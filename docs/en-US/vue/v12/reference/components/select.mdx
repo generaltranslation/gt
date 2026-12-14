@@ -1,0 +1,89 @@
+---
+
+title: "<Select>"
+description: Render one named branch from a runtime value with a default slot fallback. API reference for the <Select> component.
+
+---
+
+The `<Select>` component converts its `value` prop to a string and renders the matching named slot or primitive attribute branch, falling back to its default slot when no branch matches. `<Select>` replaces v11's `<Branch>` component.
+
+## Overview [#overview]
+
+```vue title="src/components/OrderStatus.vue"
+<script setup lang="ts">
+import { Select, T } from 'gt-vue';
+
+defineProps<{ status: 'pending' | 'shipped' | 'delivered' }>();
+</script>
+
+<template>
+  <T>
+    Order status:
+    <Select :value="status" pending="Pending" shipped="Shipped" delivered="Delivered">
+      Unknown
+    </Select>
+  </T>
+</template>
+```
+
+Use named slots when a branch needs markup or nested components:
+
+```vue title="src/components/RoleBadge.vue"
+<template>
+  <T>
+    Access level:
+    <Select :value="role">
+      <template #admin><strong>Administrator</strong></template>
+      <template #editor>Editor</template>
+      Viewer
+    </Select>
+  </T>
+</template>
+```
+
+## Props and slots [#props]
+
+`<Select>` sets `inheritAttrs: false` and renders a Vue Fragment boundary.
+
+| Name | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Runtime key matched against branch names after string conversion. | `string \| number \| boolean` | Yes | — |
+| [`<branch>`](#named-branches) | Named slot or primitive attribute for each possible key. | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
+| [`default`](#default-slot) | Fallback branch rendered when `value` matches no named branch. | `VNodeChild` | Yes | Empty |
+
+### `value`
+
+**Type** `string | number | boolean` · **Optional**
+
+The selector value converted to a branch name with `String(value)`. Pass `:value="status"` explicitly; because `value` accepts `Boolean` in Vue's prop definition, omitting `value` altogether causes Vue to cast it to `false`, which would match a `false` branch if one is defined.
+
+### Named branches
+
+Any named slot or primitive attribute (except reserved names) defines a branch. When both a named slot and an attribute share the same name, the named slot wins.
+
+- **Accepted attribute values:** `string`, `number`, `bigint`, `boolean`, and `null`. `boolean` and `null` represent present branches that render empty (`null`); `undefined`, objects, and functions are not treated as branches.
+- **Ignored attribute names:** `value`, `other`, `n`, `class`, `style`, `key`, `ref`, `ref-for`, `ref-key`, `ref_for`, `ref_key`, `aria-*`, `data-*`, and event listeners (`on*`).
+- Unlike v11's `<Branch>`, `branch` is now a regular branch name, while `value` is the selector prop.
+
+### Default slot
+
+**Type** `VNodeChild` · **Optional** · **Default** empty
+
+Always acts as the fallback branch (stored as ICU `other` in translations). Do not pass an `other` attribute or `#other` slot—`other` is rejected during extraction and ignored at runtime. If no branch matches and no default slot exists, `<Select>` renders empty.
+
+## Translation behavior inside `<T>` [#inside-t]
+
+When nested inside [`<T>`](/docs/vue/v12/reference/components/t):
+
+- The CLI extracts every named branch and the default slot as part of the enclosing sentence so translators can adapt grammar across branches.
+- Only the active branch renders at runtime.
+- If a translation omits a branch for the active `value` (and has no `other` fallback), `<Select>` falls back to the matching source branch. (See [Handling plurals and branches](/docs/vue/v12/guides/handling-plurals-and-branches)).
+
+Outside [`<T>`](/docs/vue/v12/reference/components/t), `<Select>` performs standalone branch selection and does not require a GT plugin.
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Renamed `<Branch>` to `<Select>` and renamed the `branch` prop to `value`. Rejected `other` as a branch name (the default slot is always the fallback). Ignored presentation attributes, `aria-*`, `data-*`, and event listeners during branch detection. |
+| v11 | Existed as `<Branch>` with a `branch` prop. |

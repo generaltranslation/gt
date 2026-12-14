@@ -1,0 +1,87 @@
+---
+title: resolveCanonicalLocale
+description: Resolve a custom locale alias to its canonical BCP 47 locale code. API reference for resolveCanonicalLocale.
+---
+
+`resolveCanonicalLocale` (exported from `gt-next`) resolves a configured custom locale alias (defined in `customMapping`) to its canonical BCP 47 locale code, returning standard BCP 47 codes unchanged.
+
+Use `resolveCanonicalLocale()` when emitting `<html lang>`, `hreflang` metadata alternates, sitemaps, or `Intl` API arguments for apps that use custom URL aliases such as `cn` → `zh-CN` or `uk` → `en-GB`.
+
+<Callout type="warn">
+  In `gt-next` v12, `resolveCanonicalLocale` moved from `gt-next/server` to `gt-next`. It is now available in Server Components, Client Components, Route Handlers, `generateMetadata`, and Pages Router pages.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+import { resolveCanonicalLocale } from 'gt-next';
+
+function resolveCanonicalLocale(locale: string): string;
+```
+
+### Parameters [#parameters]
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `locale` | `string` | Yes | A locale code or custom alias defined in `customMapping`. |
+
+### Returns [#returns]
+
+Returns `string`:
+- If `locale` matches an entry in `customMapping` with a `canonicalLocaleCode`, returns that canonical BCP 47 code (for example, `'zh-CN'`).
+- Otherwise returns the standardized locale string as-is (for example, `'fr-CA'`).
+
+## Examples [#examples]
+
+### Setting canonical `<html lang>` [#example-html-lang]
+
+```tsx title="app/[locale]/layout.tsx"
+import { GTProvider, resolveCanonicalLocale } from 'gt-next';
+import { getLocaleDirection } from 'gt-next/server';
+
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+
+  return (
+    <html lang={resolveCanonicalLocale(locale)} dir={getLocaleDirection(locale)}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+### Building `hreflang` alternates [#example-alternates]
+
+```ts title="app/[locale]/page.tsx"
+import type { Metadata } from 'next';
+import { getLocales, resolveCanonicalLocale } from 'gt-next';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const languages = Object.fromEntries(
+    getLocales().map((locale) => [
+      resolveCanonicalLocale(locale),
+      `https://example.com/${locale}`,
+    ])
+  );
+
+  return {
+    alternates: { languages },
+  };
+}
+```
+
+For full SEO patterns covering `customMapping`, `x-default`, and `app/sitemap.ts`, see [Managing locale alias SEO](/docs/react/v12/nextjs/locale-alias-seo).
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Moved export from `gt-next/server` to `gt-next` so it works across Server Components, Client Components, Route Handlers, and Pages Router. |

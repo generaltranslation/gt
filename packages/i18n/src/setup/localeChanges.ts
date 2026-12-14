@@ -3,10 +3,6 @@ import {
   getConditionStore,
   isConditionStoreInitialized,
 } from '../condition-store/singleton-operations';
-import {
-  getI18nCache,
-  isI18nCacheInitialized,
-} from '../i18n-cache/singleton-operations';
 import { createGlobalSingleton } from '../globals/createGlobalSingleton';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import { logger } from '../logs/logger';
@@ -82,10 +78,8 @@ function createListenerError(locale: string, error: unknown): string {
   });
 }
 
-/** Called by the cache when a locale has loaded: tells the listeners once if a marked store is in that locale. */
-export function tellOfLoadedLocale(cache: object, locale: string): void {
-  // A cache that a later setup replaced still finishes its loads, and nothing renders from it.
-  if (!isI18nCacheInitialized() || getI18nCache() !== cache) return;
+/** Tell listeners once when the starting locale of the current store finishes loading. */
+export function tellOfLoadedLocale(locale: string): void {
   if (!isConditionStoreInitialized()) return;
   const conditionStore = getConditionStore();
   const { startedInSource } = getLocaleChanges();

@@ -1,0 +1,80 @@
+---
+
+title: onLocaleChange
+description: Subscribe to locale changes triggered by setLocale in gt-i18n. API reference for onLocaleChange.
+
+---
+
+Registers a listener that runs after each active locale change made with [`setLocale`](/docs/i18n/v12/reference/functions/set-locale), and returns an unsubscribe function.
+
+## Overview [#overview]
+
+Use `onLocaleChange` to refresh text that was already rendered before a locale switch — such as native desktop menus, CLI prompts, or manual DOM nodes.
+
+```ts title="src/listeners.ts"
+import { onLocaleChange, setLocale } from 'gt-i18n';
+
+const stop = onLocaleChange((locale) => {
+  console.log(`Active locale is now ${locale}`);
+});
+
+await setLocale('es');
+stop();
+```
+
+Signature:
+
+```ts
+declare function onLocaleChange(listener: (locale: string) => void): () => void;
+```
+
+## How it works [#how-it-works]
+
+- **Runs after catalogs load:** listeners run after [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) finishes loading the new catalog and updates the active locale, so [`t`](/docs/i18n/v12/reference/functions/t), [`m`](/docs/i18n/v12/reference/functions/m), and [`getLocale`](/docs/i18n/v12/reference/functions/get-locale) inside the listener already reflect the new locale.
+- **Late starting locale:** if [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) failed to load the starting locale and fell back to source text, listeners are called once when that starting locale's translations later finish loading.
+- **Snapshot iteration:** each notification iterates over the listeners registered when the change began. A listener added inside another listener waits for the next locale change.
+- **Error isolation:** synchronous throws and rejected promises from async listeners are caught and logged as errors without preventing other listeners from running or rolling back the locale change.
+- **Shared across CJS and ESM:** the listener registry lives in a process-global singleton, so CommonJS and ESM consumers in the same process hear the same locale changes.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`listener`](#listener) | Callback invoked with the newly active locale code. | `(locale: string) => void` | No | — |
+
+### `listener`
+
+**Type** `(locale: string) => void` · **Required** · **Default** —
+
+Function called with the resolved locale code after a locale change completes. May be synchronous or `async` (returned promises are not awaited by [`setLocale`](/docs/i18n/v12/reference/functions/set-locale), though rejections are caught and logged).
+
+## Returns [#returns]
+
+**Type** `() => void`
+
+Unsubscribe function that removes `listener` from the registry. Calling it multiple times is safe.
+
+## Examples [#examples]
+
+```ts title="src/tray.ts"
+import { onLocaleChange, setLocale, t } from 'gt-i18n';
+
+function renderTrayLabel(): string {
+  return t`Status: Connected`;
+}
+
+let trayLabel = renderTrayLabel();
+
+const unsubscribe = onLocaleChange((locale) => {
+  trayLabel = renderTrayLabel();
+  console.log(`[${locale}] ${trayLabel}`);
+});
+
+await setLocale('es');
+unsubscribe();
+```
+
+## Other notes [#other-notes]
+
+- `onLocaleChange` can be called before or after [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+- Registering the exact same function reference twice only stores it once (backed by a `Set`), so calling either returned unsubscribe function removes it.

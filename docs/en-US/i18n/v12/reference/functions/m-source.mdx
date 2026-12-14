@@ -1,0 +1,98 @@
+---
+
+title: mSource
+description: Render a message in the configured default locale regardless of the active locale. API reference for mSource.
+
+---
+
+Synchronous renderer of type [`M`](/docs/i18n/v12/reference/types/m) that formats a [`Msg`](/docs/i18n/v12/reference/types/msg) or plain `string` in [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale), ignoring the active locale and translation catalogs.
+
+## Overview [#overview]
+
+Use `mSource` for output that must stay in your source language even after [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) switches the program to another locale — such as audit logs, error reports, telemetry, or search indexes.
+
+```ts title="src/logs.ts"
+import { m, msg, mSource } from 'gt-i18n';
+
+const deployed = (version: string) => msg`Deployed release ${{ version }}`;
+const entry = deployed('1.4.0');
+
+// Shown to the user in the active locale
+console.log(m(entry));
+// Logged in defaultLocale regardless of the active locale
+console.log(mSource(entry)); // "Deployed release 1.4.0"
+```
+
+Signature:
+
+```ts
+const mSource: M;
+// mSource<T extends string | Msg | null | undefined>(
+//   message: T,
+//   values?: Record<string, unknown>
+// ): T extends string | Msg ? string : T
+```
+
+## How it works [#how-it-works]
+
+- **Skips catalog lookup:** always formats the source `tree` directly using [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale), never reading translations from the cache.
+- **Consistent formatting and cutoff:** formats [`num`](/docs/i18n/v12/reference/functions/num), [`date`](/docs/i18n/v12/reference/functions/date), [`time`](/docs/i18n/v12/reference/functions/time), [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), and [`select`](/docs/i18n/v12/reference/functions/select) placeholders in `defaultLocale` (respecting the configured [`timeZone`](/docs/i18n/v12/reference/config#time-zone)) and applies `maxChars` truncation in `defaultLocale`.
+- **Plain strings and nullish values:** returns plain strings unchanged without ICU parsing, and returns `null` and `undefined` unchanged.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`message`](#message) | A `string`, a [`Msg`](/docs/i18n/v12/reference/types/msg) object from [`msg`](/docs/i18n/v12/reference/functions/msg), `null`, or `undefined`. | `T extends string \| Msg \| null \| undefined` | No | — |
+| [`values`](#values) | Runtime values overriding named variables captured in `message`. | `Record<string, unknown>` | Yes | — |
+
+### `message`
+
+**Type** `string | Msg | null | undefined` · **Required** · **Default** —
+
+The message to format in [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale). Passing an object that fails [`isMsg`](/docs/i18n/v12/reference/functions/is-msg) throws an error.
+
+### `values`
+
+**Type** `Record<string, unknown>` · **Optional** · **Default** —
+
+Optional named variable overrides merged over the captured values on a [`Msg`](/docs/i18n/v12/reference/types/msg) before formatting.
+
+## Returns [#returns]
+
+**Type** `T extends string | Msg ? string : T`
+
+Returns the source-locale `string` for `string` and [`Msg`](/docs/i18n/v12/reference/types/msg) inputs, `null` for `null`, and `undefined` for `undefined`.
+
+## Examples [#examples]
+
+```ts title="src/search-index.ts"
+import { initializeGT, m, msg, mSource, setLocale } from 'gt-i18n';
+import loadTranslations from './loadTranslations';
+
+const items = [
+  { id: 'save', label: msg('Save document') },
+  { id: 'export', label: msg`Export as ${{ format: 'PDF' }}` },
+];
+
+await initializeGT({
+  defaultLocale: 'en',
+  locales: ['es'],
+  loadTranslations,
+});
+
+await setLocale('es');
+
+const indexed = items.map((item) => ({
+  id: item.id,
+  display: m(item.label), // Spanish
+  searchKey: mSource(item.label).toLowerCase(), // English: "save document", "export as pdf"
+}));
+
+console.log(indexed);
+```
+
+## Errors and edge cases [#errors]
+
+- **Requires initialization:** calls [`getDefaultLocale`](/docs/i18n/v12/reference/functions/get-default-locale) internally so it formats in `defaultLocale`; throws an initialization error if called with a `string` or [`Msg`](/docs/i18n/v12/reference/types/msg) before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+- **Invalid object input:** throws an error when passed an object that fails [`isMsg`](/docs/i18n/v12/reference/functions/is-msg).

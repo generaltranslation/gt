@@ -1,0 +1,62 @@
+---
+
+title: .xcstrings
+description: Translate Apple String Catalogs with the General Translation CLI. API reference for the .xcstrings file format.
+
+---
+
+The CLI translates Apple `.xcstrings` String Catalogs, which store source strings and every target locale in a single JSON catalog updated in place.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Configuration](#config) | Point directly to catalogs without `[locale]` or `transform`. |
+| [How it works](#how-it-works) | Upload source-language slices and merge translated locales back into place. |
+| [Local edits](#local-edits) | Sync manual target-locale edits without triggering false changes. |
+| [Errors](#errors) | Validation checks and configuration constraints. |
+
+## Configuration [#config]
+
+Add an `xcstrings` (or `XCSTRINGS`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array pointing directly to each catalog:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "ja"],
+  "files": {
+    "xcstrings": {
+      "include": ["Resources/Localizable.xcstrings"]
+    }
+  }
+}
+```
+
+Because one String Catalog holds every locale and is updated in place:
+
+- `include` patterns must **not** contain `[locale]`.
+- `transform` is **not** allowed under `files.xcstrings`.
+- `transformationFormat` accepts only `"XCSTRINGS"` (the default identity transform).
+- Each catalog's `sourceLanguage` must resolve to the same canonical locale as [`defaultLocale`](/docs/cli/v12/reference/config#default-locale). For example, a catalog with `"sourceLanguage": "en"` works with `"defaultLocale": "en"`, but fails if `defaultLocale` is `"fr"`.
+
+## How it works [#how-it-works]
+
+- **Upload:** The CLI reads the catalog and extracts a source-only slice. Each entry keeps its `sourceLanguage` localization when one exists; entries whose key is the source text remain in the slice without a `localizations` field. Existing target-locale translations are not uploaded as source content. The source slice is hashed for `versionId`, so unchanged catalogs produce identical hashes and skip re-upload.
+- **Download:** The CLI merges each translated target locale back into the catalog on disk, modifying only that locale's localization on matching entries. All other locales, comments, extraction states, substitutions, variations, and unrecognized fields remain untouched.
+- **Removed keys:** If a downloaded translation contains a key that no longer exists in the local catalog, the CLI skips that key and logs a warning.
+- **Serialization:** Updated catalogs are serialized as two-space-indented JSON with a trailing newline.
+
+## Local edits [#local-edits]
+
+Lockfile tracking (`gt-lock.json`) records downloaded versions per locale even though every locale shares a single `.xcstrings` file. Merging one newly translated locale does not mark other unchanged locales as locally edited.
+
+Use `gt save-local`, `gt translate --save-local`, or [`options.saveLocal: true`](/docs/cli/v12/reference/config#save-local) to push manual target-locale edits from the catalog back to General Translation. Local-edit syncing is opt-in.
+
+In the General Translation dashboard, `.xcstrings` translations open in the editable **Raw** view, where saving updates only the selected target locale.
+
+## Errors [#errors]
+
+- **Invalid catalog:** Malformed JSON, a missing or empty `sourceLanguage`, or a non-object `strings` field causes the CLI to skip the file and log a warning.
+- **Locale mismatch:** A catalog whose `sourceLanguage` does not canonically match `defaultLocale` stops the run with an error before any files are uploaded.
+- **Unsupported path options:** An `include` pattern containing `[locale]` or any `transform` setting under `files.xcstrings` stops the run before upload.
+- **Reserved keys:** The key `__proto__` is rejected in `strings` and `localizations` maps. Keys named `constructor` or `prototype` are supported.

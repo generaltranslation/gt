@@ -1,30 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockClientConditionStore, mockGetGT, mockGetMessages } = vi.hoisted(
-  () => ({
-    mockClientConditionStore: {
-      getLocale: vi.fn(() => 'es'),
-    },
-    mockGetGT: vi.fn(async () => 'gt'),
-    mockGetMessages: vi.fn(async () => 'messages'),
-  })
-);
+const { mockClientConditionStore, mockLoadClientGTParams } = vi.hoisted(() => ({
+  mockClientConditionStore: {
+    getLocale: vi.fn(() => 'es'),
+  },
+  mockLoadClientGTParams: vi.fn(async () => ({})),
+}));
 
 vi.mock('@generaltranslation/react-core/pure', () => ({
   getConditionStore: () => mockClientConditionStore,
 }));
 
+vi.mock('../../setup/translations.client', () => ({
+  loadClientGTParams: mockLoadClientGTParams,
+}));
+
 vi.mock('gt-i18n/internal', () => ({
-  getGT: mockGetGT,
-  getMessages: mockGetMessages,
+  createGT: () => 'gt',
+  createMessages: () => 'messages',
 }));
 
 import { getGT, getLocale, getMessages } from '../runtime.client';
 
 describe('browser translation functions', () => {
   beforeEach(() => {
-    mockGetGT.mockClear();
-    mockGetMessages.mockClear();
+    mockLoadClientGTParams.mockClear();
   });
 
   it('reads conditions from the browser condition store', async () => {
@@ -32,7 +32,7 @@ describe('browser translation functions', () => {
     await expect(getGT()).resolves.toBe('gt');
     await expect(getMessages()).resolves.toBe('messages');
 
-    expect(mockGetGT).toHaveBeenCalledWith({ locale: 'es' });
-    expect(mockGetMessages).toHaveBeenCalledWith({ locale: 'es' });
+    expect(mockLoadClientGTParams).toHaveBeenCalledTimes(2);
+    expect(mockLoadClientGTParams).toHaveBeenCalledWith({ locale: 'es' });
   });
 });

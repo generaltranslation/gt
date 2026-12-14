@@ -1,0 +1,106 @@
+---
+
+title: withGT
+description: Bind a request locale to an execution scope using AsyncLocalStorage in gt-node. API reference for withGT.
+
+---
+
+Wrap each incoming request or background job in `withGT` so [`getGT`](/docs/node/v12/reference/functions/get-gt), [`getMessages`](/docs/node/v12/reference/functions/get-messages), [`tx`](/docs/node/v12/reference/functions/tx), [`getLocale`](/docs/node/v12/reference/functions/get-locale), and [`getLocaleProperties`](/docs/node/v12/reference/functions/get-locale-properties) read that request's locale safely across concurrent async operations.
+
+## Overview [#overview]
+
+```ts title="src/server.ts"
+import { getGT, withGT } from 'gt-node';
+
+const greeting = await withGT('fr', async () => {
+  const t = await getGT();
+  return t`Hello, world!`;
+});
+```
+
+Signature:
+
+```ts
+function withGT<T>(locale: string, fn: () => T): T
+```
+
+## How it works [#how-it-works]
+
+- **Per-request isolation:** `withGT` uses Node.js `AsyncLocalStorage` so concurrent requests running in different locales never interfere with one another across `await` boundaries, timers, or promises.
+- **Single upfront locale resolution:** when entering the scope, `withGT` resolves `locale` once against your configured [`locales`](/docs/node/v12/reference/config#locales) and [`localeMatcher`](/docs/node/v12/reference/config#locale-matcher), falling back to [`defaultLocale`](/docs/node/v12/reference/config#default-locale) if unsupported. Every subsequent call inside `fn` reads that resolved locale directly.
+- **Nesting:** you can nest `withGT(otherLocale, ...)` inside an existing `withGT` scope to render content in another locale (for example, sending a localized email to a second user) without mutating the outer request's locale.
+- **Return value propagation:** `withGT` returns whatever `fn` returns — including a `Promise` when `fn` is `async`.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | Requested locale code to bind for the scope. | `string` | No | — |
+| [`fn`](#fn) | Synchronous or asynchronous callback executed within the locale scope. | `() => T` | No | — |
+
+### `locale`
+
+**Type** `string` · **Required**
+
+A BCP 47 locale code or configured alias (commonly obtained from [`getRequestLocale`](/docs/node/v12/reference/functions/get-request-locale) or user preferences). Normalized and matched against configured `locales` once when entering the scope; unsupported values fall back to `defaultLocale`.
+
+### `fn`
+
+**Type** `() => T` · **Required**
+
+The callback whose synchronous and asynchronous execution inherits the bound locale.
+
+## Returns [#returns]
+
+**Type** `T`
+
+The return value of `fn`. If `fn` is an `async` function, `withGT` returns its `Promise`.
+
+## Examples [#examples]
+
+### Express middleware
+
+```ts title="src/app.ts"
+import express from 'express';
+import { getGT, getRequestLocale, withGT } from 'gt-node';
+
+const app = express();
+
+app.use((req, _res, next) => {
+  withGT(getRequestLocale(req), () => next());
+});
+
+app.get('/hello', async (_req, res) => {
+  const t = await getGT();
+  res.json({ message: t`Hello from Node.js!` });
+});
+```
+
+### Nested locale scope for a background notification
+
+```ts title="src/notify.ts"
+import { getGT, getLocale, withGT } from 'gt-node';
+
+export async function notifyRecipient(recipientLocale: string) {
+  const senderLocale = getLocale();
+
+  const emailSubject = await withGT(recipientLocale, async () => {
+    const t = await getGT();
+    return t`You received a new message.`;
+  });
+
+  // Outer request locale remains unchanged.
+  return { senderLocale, emailSubject };
+}
+```
+
+## Other notes [#other-notes]
+
+- Call [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) before calling `withGT`; otherwise `withGT` throws an `Error`.
+- Calling locale-reading functions ([`getLocale`](/docs/node/v12/reference/functions/get-locale), [`getGT`](/docs/node/v12/reference/functions/get-gt), [`getMessages`](/docs/node/v12/reference/functions/get-messages), [`tx`](/docs/node/v12/reference/functions/tx), or [`getLocaleProperties`](/docs/node/v12/reference/functions/get-locale-properties) without an argument) outside a `withGT` scope throws an `Error` unless `NODE_ENV === 'production'`, where it logs a warning and falls back to `defaultLocale`.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| v12 | Matches `locale` against configured `locales` once on scope entry instead of on every lookup; removed region state from request scope. |

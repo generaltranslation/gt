@@ -1,5 +1,8 @@
 import { useCallback, useRef } from 'react';
-import { getI18nConfig, getTranslateListenerKey } from 'gt-i18n/internal';
+import {
+  getTranslateListenerKey,
+  isDevHotReloadEnabled,
+} from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
 import type {
   TranslateLookup,
@@ -10,6 +13,7 @@ import {
   useTranslationsSnapshot,
 } from '../../i18n-store/useI18nStore';
 import { useHandleMissingTranslationWithConditions } from '../utils/missing-translation';
+import { subscribeToNothing } from '../../i18n-store/utils/subscriptions';
 import { useSubscribeToTrackedLookups } from './useSubscribeToTrackedLookups';
 
 /**
@@ -38,8 +42,7 @@ export function useTrackedTranslationResolver(
   const translationsSnapshot = useTranslationsSnapshot();
   const i18nStore = useI18nStore();
   const devHotReloadEnabled =
-    process.env.NODE_ENV !== 'production' &&
-    getI18nConfig().isDevHotReloadEnabled();
+    process.env.NODE_ENV !== 'production' && isDevHotReloadEnabled();
   const onMissingTranslation =
     useHandleMissingTranslationWithConditions(shouldTranslate);
 
@@ -54,7 +57,7 @@ export function useTrackedTranslationResolver(
   // (tx hot reload) Subscribe to translation updates
   const trackedLookupsVersion = useSubscribeToTrackedLookups(
     trackedKeysRef,
-    i18nStore.subscribeToTranslationEvents,
+    i18nStore?.subscribeToTranslationEvents ?? subscribeToNothing,
     getTranslateListenerKey
   );
 
@@ -65,6 +68,7 @@ export function useTrackedTranslationResolver(
    */
   return useCallback(
     <T extends Content>(lookup: TranslateLookup<T>): TranslateSnapshot<T> => {
+      if (!i18nStore || translationsSnapshot === null) return undefined;
       // Track the lookup for dev hot reload; the key reads the lookup's hash
       if (devHotReloadEnabled) {
         trackedKeysRef.current!.add(getTranslateListenerKey(lookup));

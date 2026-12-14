@@ -5,6 +5,8 @@
     "./cli",
     "./react",
     "./vue",
+    "./svelte",
+    "./i18n",
     "./node",
     "./python",
     "./integrations"

@@ -1,0 +1,71 @@
+---
+
+title: M
+description: Type of the message-rendering function returned by getMessages and implemented by mSource. API reference for M.
+
+---
+
+Use the `M` type to annotate functions or serializers that accept the `m` renderer returned by [`getMessages`](/docs/node/v12/reference/functions/get-messages) or the source-locale renderer [`mSource`](/docs/node/v12/reference/functions/m-source).
+
+## Overview [#overview]
+
+```ts title="src/notifications/render.ts"
+import { msg, type M, type Msg } from 'gt-node';
+
+const welcome = msg`Welcome, ${{ name: '' }}!`;
+
+export function renderNotification(
+  m: M,
+  title: string | Msg,
+  recipientName: string
+): string {
+  return m(title, { name: recipientName });
+}
+```
+
+## Definition [#definition]
+
+```ts
+export type M = <T extends string | Msg | null | undefined>(
+  message: T,
+  values?: Record<string, unknown>
+) => T extends string | Msg ? string : T;
+```
+
+## How it works [#how-it-works]
+
+- **String inputs:** renders a plain `string` (such as one returned by ``msg`Save` `` or `msg('Save')`) as literal text without ICU parsing, returning its translated `string`.
+- **`Msg` inputs:** renders a [`Msg`](/docs/node/v12/reference/types/msg) object using the values captured when [`msg`](/docs/node/v12/reference/functions/msg) was called, merged with any runtime overrides in `values`.
+- **Nullish pass-through:** preserves `null` and `undefined` in both runtime return value and TypeScript return type (`m(undefined)` has type `undefined`; `m(null)` has type `null`).
+- **Branching re-evaluation:** when `values` overrides a variable used by [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), or [`select`](/docs/node/v12/reference/functions/select), `m` selects the matching branch using the overridden value.
+- **Validation:** passing an object that fails [`isMsg`](/docs/node/v12/reference/functions/is-msg) throws an `Error`.
+
+## Examples [#examples]
+
+### Sharing one renderer across translated output and source-locale logs
+
+Because [`getMessages`](/docs/node/v12/reference/functions/get-messages) and [`mSource`](/docs/node/v12/reference/functions/m-source) both satisfy `M`, the same helper can format user-facing text and English audit logs:
+
+```ts title="src/services/audit.ts"
+import { getMessages, mSource, msg, type M, type Msg } from 'gt-node';
+
+const EVENT_MESSAGES = {
+  deleted: msg`Deleted project ${{ projectName: '' }}`,
+} as const;
+
+function formatEvent(m: M, entry: string | Msg, projectName: string): string {
+  return m(entry, { projectName });
+}
+
+export async function handleProjectDelete(projectName: string) {
+  const m = await getMessages();
+  return {
+    userMessage: formatEvent(m, EVENT_MESSAGES.deleted, projectName),
+    auditLog: formatEvent(mSource, EVENT_MESSAGES.deleted, projectName),
+  };
+}
+```
+
+## Other notes [#other-notes]
+
+- When a deferred message uses [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), or [`select`](/docs/node/v12/reference/functions/select) and the value is only known later, prefer a factory function returning [`msg`](/docs/node/v12/reference/functions/msg) (for example, `` const items = (count: number) => msg`${plural({ count }, ...)}` ``) so TypeScript checks the value type.

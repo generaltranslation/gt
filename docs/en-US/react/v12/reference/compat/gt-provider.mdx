@@ -1,0 +1,216 @@
+---
+
+title: "<GTProvider>"
+description: React context provider that supplies native translations and key-based dictionaries to descendant components. API reference for the compat <GTProvider> component.
+related:
+  links:
+    - /docs/react/v12/reference/compat/entrypoints
+    - /docs/react/v12/guides/translating-with-dictionaries
+    - /docs/react/v12/reference/compat/use-translations
+    - /docs/react/v12/reference/compat/initialize-gt-dictionary
+    - /docs/react/v12/reference/compat/nextjs-pages-router
+
+---
+
+Render `<GTProvider>` from your package's `/compat` entrypoint **instead of** the root `<GTProvider>` whenever any component in the tree calls [`useTranslations`](/docs/react/v12/reference/compat/use-translations). It wraps the native provider so `<T>`, `useGT`, and [`useTranslations`](/docs/react/v12/reference/compat/use-translations) all work under one provider.
+
+*Applies to `gt-react/compat`, `gt-next/compat`, and `gt-react-native/compat`. TanStack Start does not export `<GTProvider>` from `/compat`; call [`setupRouterGTIntegration`](/docs/react/v12/reference/compat/setup-router-gt-integration) from `gt-tanstack-start/compat` instead.*
+
+<Callout type="info">
+  **Changed in v12:** `dictionaries`, `onMissingDictionaryEntry`, and `onMissingDictionaryObj` moved off the root `<GTProvider>` onto `/compat`. The `region` and `enableI18n` props were removed. Calling [`useTranslations`](/docs/react/v12/reference/compat/use-translations) under a root `<GTProvider>` throws a diagnostic error.
+</Callout>
+
+## Overview [#overview]
+
+Import `<GTProvider>` from your framework's `/compat` entrypoint:
+
+```tsx title="gt-next/compat (App Router)"
+import { GTProvider } from 'gt-next/compat';
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | Descendant elements rendered inside the provider. | `ReactNode` | Yes | — |
+| [`locale`](#locale) | Active locale code (or preference list in React Native). | `string` (`string \| readonly string[]` in React Native) | Package-dependent | — |
+| [`translations`](#translations) | Preloaded native translation snapshot keyed by locale (`gt-react/compat` and Next.js Pages Router). | `TranslationsSnapshot` | Package-dependent | — |
+| [`dictionaries`](#dictionaries) | Dictionaries keyed by locale (`gt-react/compat`, Next.js Pages Router, React Native). | `Record<string, Dictionary>` | Yes | `{}` |
+| [`disableProviderStreaming`](#disableproviderstreaming) | Omit streaming `translations` to Client Components in Next.js App Router while still streaming `dictionaries`. | `boolean` | Yes | `false` |
+| [`fallback`](#fallback) | Loading UI rendered until the initial locale loads (`gt-react-native/compat` only). | `ReactNode` | Yes | Centered `<ActivityIndicator />` |
+| [`onLocaleRequest`](#onlocalerequest) | Callback fired when a locale switch is requested (`gt-react-native/compat` only). | `(locale: string) => void` | Yes | — |
+| [`onMissingTranslation`](#onmissingtranslation) | Custom dev hot reload handler for missing native translations (`gt-react/compat` browser). | `OnMissingTranslation` | Yes | — |
+| [`onMissingDictionaryEntry`](#onmissingdictionaryentry) | Custom dev hot reload handler for missing dictionary leaves (`gt-react/compat` browser, React Native). | `(lookup: { locale: string; id: string }) => void` | Yes | — |
+| [`onMissingDictionaryObj`](#onmissingdictionaryobj) | Custom dev hot reload handler for missing dictionary subtrees (`gt-react/compat` browser, React Native). | `(lookup: { locale: string; id: string }) => void` | Yes | — |
+
+## How it works [#how-it-works]
+
+Behavior depends on the package and runtime export condition:
+
+- **`gt-react/compat` (`browser` and server SSR):** Wraps the shared `<GTProvider>` around a dictionary context provider. Because `gt-react/compat`'s [`GTProviderProps`](/docs/react/v12/reference/compat/types#gtproviderprops) requires `translations`, it does not self-load translations — pass `locale` and `translations` (or `{}` if you only use dictionaries). When `dictionaries` is passed, an effect in the browser merges it into the dictionary manager; during server rendering, missing entries in development always trigger server-side translation during render (ignoring custom `onMissingDictionary*` callbacks).
+- **`gt-react/compat` (`react-server`):** Calling `<GTProvider>` through the `react-server` export condition throws an error (`GTProvider cannot be consumed via the RSC entry point`). Import it from a client module (`'use client'`) or use `gt-next/compat` in Next.js App Router.
+- **`gt-next/compat` (App Router, `react-server`):** An `async` Server Component that resolves the current request locale with `getLocale()`, loads translations and dictionaries in parallel (including the `defaultLocale` source dictionary whenever `locale !== defaultLocale`), and streams them through a client boundary to `gt-react/compat`'s `<GTProvider>`.
+- **`gt-next/compat` (Pages Router, `browser` / `server`):** Re-exports `<GTProvider>` from `gt-react/compat`. Spread `{...pageProps}` returned by [`withGTServerSideProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtserversideprops) or [`withGTStaticProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtstaticprops) from `gt-next/compat` to supply `locale`, `translations`, and `dictionaries`.
+- **`gt-react-native/compat`:** Places the dictionary provider above the self-loading native `<GTProvider>` (so the loading `fallback` renders inside the dictionary context). When `dictionaries` is omitted, [`useTranslations`](/docs/react/v12/reference/compat/use-translations) reads from the dictionary manager initialized by [`initializeGTDictionary`](/docs/react/v12/reference/compat/initialize-gt-dictionary).
+
+## Props [#props]
+
+### `children`
+
+**Type** `ReactNode` · **Optional**
+
+React elements rendered inside the translation and dictionary contexts.
+
+### `locale`
+
+**Type** `string` (`string | readonly string[]` in `gt-react-native/compat`) · **Required** in `gt-react/compat` and Next.js Pages Router · **Optional** in `gt-react-native/compat` · **Not accepted** in Next.js App Router RSC
+
+The active locale to render. In `gt-react-native/compat`, omitting `locale` follows the condition store created by `initializeGT()`; passing `locale` overrides only descendants below this provider. In Next.js App Router, `<GTProvider>` reads the locale automatically from the request via `getLocale()`.
+
+### `translations`
+
+**Type** `TranslationsSnapshot` · **Required** in `gt-react/compat` and Next.js Pages Router · **Not accepted** in Next.js App Router RSC or `gt-react-native/compat`
+
+Native hash-keyed translations snapshot keyed by locale (for example, from `getTranslationsSnapshot(locale)`). Pass `{}` if your app relies exclusively on `dictionaries` and has no inline `<T>` or `useGT()` translations.
+
+### `dictionaries`
+
+**Type** `Record<string, Dictionary>` · **Optional** · **Default** `{}`
+
+Locale-keyed map of [`Dictionary`](/docs/react/v12/reference/compat/types#dictionary) objects (for example, `{ en: sourceDict, es: esDict }`). In `gt-react/compat`, `gt-react-native/compat`, and Next.js Pages Router, [`useTranslations`](/docs/react/v12/reference/compat/use-translations) checks `dictionaries` before falling back to the dictionary manager initialized via [`initializeGTDictionary`](/docs/react/v12/reference/compat/initialize-gt-dictionary). In Next.js App Router, `<GTProvider>` loads and streams `dictionaries` automatically.
+
+### `disableProviderStreaming`
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Available only on `gt-next/compat` in the App Router (`react-server`). When `true`, `<GTProvider>` stops streaming the full native `translations` catalog to Client Components so `<GTSegment>` components can stream per-route subsets. Server Components still read all translations, and `dictionaries` are still passed to the client boundary so client [`useTranslations`](/docs/react/v12/reference/compat/use-translations) calls keep working.
+
+### `fallback`
+
+**Type** `ReactNode` · **Optional** · **Default** Centered `<ActivityIndicator />`
+
+Available only on `gt-react-native/compat`. Rendered while the initial locale's translations are loading. Because it renders inside the provider with no translations loaded yet, `<T>` and hooks inside `fallback` render source text.
+
+### `onLocaleRequest`
+
+**Type** `(locale: string) => void` · **Optional**
+
+Available only on `gt-react-native/compat`. Invoked with the resolved supported locale whenever `useSetLocale()` or a locale selector requests a locale change, before the new locale finishes loading. When you control `<GTProvider>` with an explicit `locale` prop, use this callback to update your state.
+
+### `onMissingTranslation`
+
+**Type** `OnMissingTranslation` · **Optional**
+
+Available on `gt-react/compat` in browser builds. Overrides development hot-reload handling when a native `<T>` or `useGT()` translation is missing. Ignored in production and during SSR.
+
+### `onMissingDictionaryEntry`
+
+**Type** `(lookup: { locale: string; id: string }) => void` · **Optional**
+
+Available on `gt-react/compat` (browser) and `gt-react-native/compat`. Overrides development hot-reload handling when a dictionary leaf key is missing for the active locale. No-op in production; ignored during server rendering where missing entries translate during render.
+
+### `onMissingDictionaryObj`
+
+**Type** `(lookup: { locale: string; id: string }) => void` · **Optional**
+
+Available on `gt-react/compat` (browser) and `gt-react-native/compat`. Overrides development hot-reload handling when a dictionary subtree requested via `t.obj()` is missing for the active locale. No-op in production; ignored during server rendering.
+
+## Examples [#examples]
+
+<Tabs items={['React', 'Next.js (App Router)', 'Next.js (Pages Router)', 'React Native']}>
+  <Tab value="React">
+    ```tsx title="src/Root.tsx"
+    import { GTProvider } from 'gt-react/compat';
+    import type { Dictionary } from 'gt-react/compat';
+    import en from './messages/en.json';
+    import es from './messages/es.json';
+
+    const dictionaries: Record<string, Dictionary> = { en, es };
+
+    export function Root({
+      locale,
+      children,
+    }: {
+      locale: string;
+      children: React.ReactNode;
+    }) {
+      return (
+        <GTProvider locale={locale} translations={{}} dictionaries={dictionaries}>
+          {children}
+        </GTProvider>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="Next.js (App Router)">
+    ```tsx title="app/layout.tsx"
+    import { GTProvider } from 'gt-next/compat';
+    import { getLocale } from 'gt-next/server';
+
+    export default async function RootLayout({
+      children,
+    }: Readonly<{ children: React.ReactNode }>) {
+      return (
+        <html lang={await getLocale()}>
+          <body>
+            <GTProvider>{children}</GTProvider>
+          </body>
+        </html>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="Next.js (Pages Router)">
+    ```tsx title="pages/_app.tsx"
+    import type { AppProps } from 'next/app';
+    import { GTProvider } from 'gt-next/compat';
+
+    export default function App({ Component, pageProps }: AppProps) {
+      return (
+        <GTProvider {...pageProps}>
+          <Component {...pageProps} />
+        </GTProvider>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="React Native">
+    ```tsx title="App.tsx"
+    import { Text } from 'react-native';
+    import { GTProvider } from 'gt-react-native/compat';
+    import en from './messages/en.json';
+    import es from './messages/es.json';
+
+    export default function App({ children }: { children: React.ReactNode }) {
+      return (
+        <GTProvider
+          dictionaries={{ en, es }}
+          fallback={<Text>Loading translations...</Text>}
+        >
+          {children}
+        </GTProvider>
+      );
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Errors and version history [#other-notes]
+
+- **RSC import in `gt-react/compat`:** Rendering `<GTProvider>` resolved via the `react-server` condition throws `GTProvider cannot be consumed via the RSC entry point`. Render it inside a client boundary (`'use client'`) or use `gt-next/compat`.
+- **Root provider mismatch:** Rendering root `<GTProvider>` instead of `/compat` `<GTProvider>` causes descendant [`useTranslations`](/docs/react/v12/reference/compat/use-translations) calls to throw a diagnostic error instructing you to import `<GTProvider>` from `/compat`.
+
+| Version | Changes |
+| --- | --- |
+| v12 | Moved dictionary props (`dictionaries`, `onMissingDictionaryEntry`, `onMissingDictionaryObj`) to `/compat` `<GTProvider>`. Removed `region` and `enableI18n` props. |

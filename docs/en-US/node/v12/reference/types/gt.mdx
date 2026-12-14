@@ -1,0 +1,64 @@
+---
+
+title: GT
+description: Type of the locale-bound tagged template translation function returned by getGT. API reference for GT.
+
+---
+
+Use the `GT` type to annotate helper functions, view models, or email formatters that receive the `t` function returned by [`getGT`](/docs/node/v12/reference/functions/get-gt).
+
+## Overview [#overview]
+
+```ts title="src/formatters/invoice.ts"
+import { num, type GT } from 'gt-node';
+
+export function formatInvoiceLine(t: GT, item: string, amount: number): string {
+  return t`${{ item }} — ${num({ amount }, { style: 'currency', currency: 'USD' })}`;
+}
+```
+
+## Definition [#definition]
+
+```ts
+type GTTag = <const H extends readonly unknown[]>(
+  strings: TemplateStringsArray,
+  ...holes: CheckHoles<H>
+) => string;
+
+export type GT = GTTag & ((options: GTOptions) => GTTag);
+```
+
+## How it works [#how-it-works]
+
+- **Direct tagged template call:** call ``t`...` `` directly to look up and format a translated string synchronously for the request's locale.
+- **Options currying:** call ``t(options)`...` `` with a [`GTOptions`](/docs/node/v12/reference/types/gt-options) object (`context`, `maxChars`, `requiresReview`) to return a tagged template function carrying that metadata.
+- **Compile-time hole checking:** each interpolated expression is validated by TypeScript:
+  - Allowed: named single-key objects (`${{ name }}` whose value is a primitive other than `Date`), bare primitives (`string | number | bigint | boolean | null | undefined`), and [`Placeholder`](/docs/node/v12/reference/types/placeholder) values from [`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), [`time`](/docs/node/v12/reference/functions/time), [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), [`select`](/docs/node/v12/reference/functions/select), and [`derive`](/docs/node/v12/reference/functions/derive).
+  - Rejected: raw `Date` objects (wrap with [`date`](/docs/node/v12/reference/functions/date) or [`time`](/docs/node/v12/reference/functions/time)), multi-key or empty objects, [`n`](/docs/node/v12/reference/functions/n) outside a plural or ordinal branch, and [`dyn`](/docs/node/v12/reference/functions/dyn) placeholders (supported only in [`tx`](/docs/node/v12/reference/functions/tx)).
+
+## Examples [#examples]
+
+### Passing `t` into a shared helper
+
+```ts title="src/routes/checkout.ts"
+import { getGT, withGT, type GT } from 'gt-node';
+
+function buildSubject(t: GT, orderNumber: string): string {
+  return t({ context: 'order email subject', maxChars: 60 })`Order #${{ orderNumber }} confirmed`;
+}
+
+export async function getCheckoutEmailSubject(
+  locale: string,
+  orderNumber: string
+): Promise<string> {
+  return withGT(locale, async () => {
+    const t = await getGT();
+    return buildSubject(t, orderNumber);
+  });
+}
+```
+
+## Other notes [#other-notes]
+
+- `GT` is synchronous because [`getGT`](/docs/node/v12/reference/functions/get-gt) loads the locale catalog before returning `t`.
+- Do not store a `GT` instance across requests; it is bound to the locale snapshot loaded for the active [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.

@@ -1,0 +1,46 @@
+---
+
+title: Overview
+description: Choose the General Translation React library and quickstart for your framework.
+related:
+  links:
+    - /docs/react/v12/guides/configuring
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/managing-locales
+
+---
+
+The React libraries share one translation model across server-rendered React apps, single-page apps (SPAs), React Router, Next.js, TanStack Start, and React Native. Pick your framework quickstart below, then use the shared guides for every daily translation task.
+
+## Choose your framework [#frameworks]
+
+Initialization and translation delivery differ by runtime, while components, hooks, and message helpers stay the same. Start with the quickstart that matches your stack:
+
+- **Server-rendered React:** initialize `gt-react`, load translations on the server, and hydrate `<GTProvider>`. (See [React Quickstart](/docs/react/v12/react-quickstart)).
+- **React SPA (Vite or browser-only):** initialize `gt-react` in the browser with either `<GTProvider>` (in-place locale switching) or `gt-react/spa` (synchronous `t` and `m` with reload on locale change). (See [React SPA Quickstart](/docs/react/v12/react-spa-quickstart)).
+- **React Router (framework mode):** initialize `gt-react` in `app/root.tsx`, load translations in the root loader, and wrap the root layout in `<GTProvider>`. (See [React Router Quickstart](/docs/react/v12/react-router-quickstart)).
+- **Next.js App Router:** add `withGTConfig` in `next.config.ts`, wrap the root layout in `<GTProvider>`, and use `<T>` and `useGT()` in server and client components (`getGT()` from `gt-next/server` in `async` Server Components). (See [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart)).
+- **Next.js Pages Router:** resolve the locale and load translations through `withGTServerSideProps` or `withGTStaticProps`. (See [Next.js Pages Router Quickstart](/docs/react/v12/nextjs-pages-router-quickstart)).
+- **TanStack Start:** add the `gtTanstackStart()` Vite plugin and call `setupRouterGTIntegration({ router })` in `src/router.tsx`. (See [TanStack Start Quickstart](/docs/react/v12/tanstack-start-quickstart)).
+- **React Native (Expo or bare CLI):** initialize `gt-react-native` at your entry point, add the Babel polyfill plugin, and wrap your app in `<GTProvider>`. (See [React Native Quickstart](/docs/react/v12/react-native-quickstart)).
+
+*Note: `gt-tanstack-start` and `gt-react-native` are experimental. Review their quickstarts for current platform limitations before adopting them in production.*
+
+## Shared translation model [#shared-model]
+
+Every framework package exports the same core primitives:
+
+- **`<T>` for JSX:** wrap user-facing JSX directly in `<T>` so nested elements and formatting translate together as one unit. (See [Translating JSX](/docs/react/v12/guides/translating-jsx)).
+- **Tagged template strings with `t`:** call `const t = useGT()` (or `await getGT()` outside components or in `async` Next.js Server Components) and write ``t`Search ${query}` `` for plain attributes, metadata, and string values. (See [Translating strings](/docs/react/v12/guides/translating-strings)).
+- **Variables, formatting, and branching:** pass named variables with `${{ name }}` or `<Var>`, format values with `num()`, `date()`, `time()`, `<Num>`, `<Currency>`, `<DateTime>`, and `<RelativeTime>`, and branch with `plural()`, `ordinal()`, `select()`, `<Plural>`, `<Ordinal>`, and `<Select>`. (See [Using placeholders and values](/docs/react/v12/guides/using-placeholders) and [Handling plurals, ordinals, and branches](/docs/react/v12/guides/handling-plurals-and-branches)).
+- **Reusable messages and static variants:** define messages at module scope with `msg()` and render them with `useMessages()`, or expand finite static variants at build time with `derive()` and `<Derive>`. (See [Reusing messages with msg and m](/docs/react/v12/guides/reusing-messages) and [Deriving static variants](/docs/react/v12/guides/deriving-variants)).
+- **`gt` CLI and delivery:** declare `defaultLocale`, target `locales`, and storage paths in `gt.config.json`. Choose independently who translates (`npx gt translate` with General Translation, or `npx gt generate` to translate JSON files yourself) and where translations live (bundled local files, General Translation's CDN, or your own host). (See [Storing translations](/docs/react/v12/guides/storing-translations) and the [CLI Quickstart](/docs/cli/v12/quickstart)).
+
+## Browse the guides [#guides]
+
+Once you finish your framework quickstart, the shared guides apply across all React packages, with framework differences shown in tabs:
+
+- **Configure and store translations:** initialize your runtime, manage credentials, and choose local, CDN, or custom delivery. (See [Configuring General Translation](/docs/react/v12/guides/configuring) and [Storing translations](/docs/react/v12/guides/storing-translations)).
+- **Manage locales:** wire up `<LocaleSelector>`, `useLocaleSelector()`, locale formatting hooks, and `customMapping` aliases. (See [Managing locales](/docs/react/v12/guides/managing-locales)).
+- **Lint and migrate:** catch extraction mistakes with `@generaltranslation/react-core-linter` in ESLint or oxlint, or move from another React i18n library. (See [Linting your code](/docs/react/v12/guides/linting-your-code) and [Migrating from other i18n libraries](/docs/react/v12/guides/migrating-i18n-libraries)).

@@ -1,0 +1,95 @@
+---
+
+title: MDX and Markdown
+description: Translate MDX and Markdown documentation files with the General Translation CLI. API reference for the MDX and Markdown file formats.
+
+---
+
+The CLI translates MDX (`mdx`) and Markdown (`md`) files in your repository. It translates prose, headings, frontmatter descriptions/titles, and reader-facing text while preserving Markdown formatting, code blocks, JSX component structure, and — by default — link URLs and imports.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Configuration](#config) | Select MDX or Markdown sources and translated output paths. |
+| [Validation](#validation) | AST syntax checking for MDX files. |
+| [Custom heading IDs](#heading-ids) | Preserve or generate explicit heading anchors. |
+| [Static data exports](#data-exports) | Reuse unchanged strings in eligible MDX exports. |
+| [Translated file names](#transform) | Remap output file names with `transform`. |
+| [Links, imports, and assets](#localize) | Rewrite URLs, static imports, and relative assets per locale. |
+
+## Configuration [#config]
+
+Add an `mdx` (or `MDX`) or `md` (or `MD`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing `[locale]`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["ja", "es"],
+  "files": {
+    "mdx": {
+      "include": ["content/docs/[locale]/**/*.mdx"],
+      "exclude": ["content/docs/[locale]/_drafts/**/*.mdx"]
+    },
+    "md": {
+      "include": ["content/changelog/[locale]/**/*.md"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI translates every `.mdx` file under `content/docs/en/` (skipping `_drafts/`) into `content/docs/ja/` and `content/docs/es/`, and every `.md` file under `content/changelog/en/` into `content/changelog/ja/` and `content/changelog/es/`.
+
+## Validation [#validation]
+
+- **MDX syntax checking:** The CLI parses each `.mdx` file into an MDX AST before uploading. Files with invalid JSX or MDX syntax are skipped with a warning unless [`options.skipFileValidation.mdx`](/docs/cli/v12/reference/config#options) is set to `true`.
+- **Empty files:** Files that are empty after sanitization are skipped with a warning.
+- **Transforms:** `transformationFormat` accepts only identity transforms (`"MDX"` for `mdx`, `"MD"` for `md`).
+
+## Custom heading IDs [#heading-ids]
+
+Explicit heading ID suffixes such as Mintlify-style `{#id}` stay attached to their headings across translation:
+
+```markdown title="content/docs/en/setup.mdx"
+## Configure the client {#configure-client}
+```
+
+To generate stable anchors automatically on translated headings, configure [`options.experimentalAddHeaderAnchorIds`](/docs/cli/v12/reference/config#options):
+
+- `"default"` — adds `[#id]` anchor syntax derived from the source heading.
+- `"mintlify"` — writes Mintlify-native `{#id}` syntax on every translated heading, reusing the source heading's ID. Headings indented inside JSX blocks are adjusted to the left margin when needed because Mintlify recognizes `{#id}` only on headings with up to three leading spaces.
+
+## Static data exports [#data-exports]
+
+When an updated MDX file contains `export const` static data blocks, General Translation reuses matching strings from earlier translations and translates only new or changed strings. Reuse applies when every exported variable in the chunk contains only static `string`, `number`, `bigint`, `boolean`, or `null` literals, arrays, and plain objects (including TypeScript type assertion wrappers).
+
+Exports with spreads, identifiers, function calls, template literals, JSX, or computed object keys fall back to the standard translation path. Passing `--force` to `gt translate` or applying Glossary retranslation skips incremental reuse.
+
+## Translated file names [#transform]
+
+Use `transform` under `files.mdx` or `files.md` when your documentation framework puts the locale in the filename instead of a directory segment:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["ja"],
+  "files": {
+    "mdx": {
+      "include": ["content/docs/**/*.mdx"],
+      "transform": "content/docs/*.[locale].mdx"
+    }
+  }
+}
+```
+
+For `content/docs/intro.mdx`, this writes `content/docs/intro.ja.mdx`. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Links, imports, and assets [#localize]
+
+Configure URL, import, and asset localization in `gt.config.json` (or pass the matching CLI flags to `gt translate` and `gt download`):
+
+- **Static URL localization:** Configure [`options.experimentalLocalizeStaticUrls`](/docs/cli/v12/reference/config#localize-static-urls) (boolean or `{ fallbackToSource: boolean }`) together with [`options.docsUrlPattern`](/docs/cli/v12/reference/config#docs-url-pattern) and [`options.excludeStaticUrls`](/docs/cli/v12/reference/config#options) to rewrite internal Markdown/MDX links to target-locale routes.
+- **Static import localization:** Set [`options.experimentalLocalizeStaticImports`](/docs/cli/v12/reference/config#options) to `true` and optionally configure `options.docsImportPattern`, `options.docsImportRewrites`, and `options.excludeStaticImports` to rewrite MDX `import` statements to translated snippet or component paths.
+- **Relative asset localization:** Set [`options.experimentalLocalizeRelativeAssets`](/docs/cli/v12/reference/config#options) to `true` to rewrite relative image and asset paths in translated files, including links to translated images configured under [`files.<image>`](/docs/cli/v12/reference/formats/image-files).
+- **Default locale hiding:** Set [`options.experimentalHideDefaultLocale`](/docs/cli/v12/reference/config#options) to `true` when your site serves the default locale without a locale URL prefix.
+- **Shared static assets:** Use top-level [`sharedStaticAssets`](/docs/cli/v12/reference/config#shared-static-assets) to copy non-translated assets (such as screenshots or diagrams) alongside translated documentation directories.

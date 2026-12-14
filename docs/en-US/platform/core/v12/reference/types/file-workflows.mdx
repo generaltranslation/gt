@@ -1,0 +1,225 @@
+---
+
+title: File, asset, and batch write types
+description: Payload and response types for uploading source files, translations, organization assets, moving or publishing files, and inspecting per-item batch results. API reference for FileUpload, TranslationSourceUpload, TranslationUpload, TranslationOverwrite, AssetUpload, FileReference, FileToUpload, PublishFileEntry, MoveMapping, Updates, BatchWriteResult, and BatchWriteResponse.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/file-format
+    - /docs/platform/core/v12/reference/types/data-format
+    - /docs/platform/core/v12/reference/api-client
+    - /docs/platform/core/v12/reference/api/helpers
+
+---
+
+Type source file uploads, translation uploads and overwrites, organization font asset uploads, file references, move/publish operations, inline update batches, and partial-failure batch write responses on `GeneralTranslation` (`ProjectHandle` and `OrgHandle`).
+
+All types on this page are exported from `generaltranslation`. When you pass `FileUpload`, `TranslationSourceUpload`, `TranslationUpload`, `TranslationOverwrite`, or `AssetUpload` to `GeneralTranslation`, you always supply `content: string` (UTF-8 text, or base64 for formats where [`isBinaryFileFormat()`](/docs/platform/core/v12/reference/types/file-format#is-binary-file-format) is `true`); payloads exceeding the 4 MB inline limit are automatically staged via presigned uploads.
+
+| Group | Types | Used by |
+| --- | --- | --- |
+| [Upload payloads](#upload-payloads) | `FileUpload`, `TranslationSourceUpload`, `TranslationUpload`, `TranslationOverwrite`, `AssetUpload` | `uploadSourceFiles()`, `uploadTranslations()`, `overwriteTranslations()`, `upsertAssets()` |
+| [File references and metadata](#file-references) | `FileReference`, `FileToUpload`, `Updates` | File tracking, format metadata, and inline catalog updates |
+| [File lifecycle entries](#lifecycle-entries) | `PublishFileEntry`, `MoveMapping` | `publishFiles()`, `moveFiles()` |
+| [Batch write responses](#batch-write-responses) | `BatchWriteResult<Result>`, `BatchWriteResponse<Response>` | Return types of `uploadSourceFiles()`, `uploadTranslations()`, `overwriteTranslations()`, `publishFiles()`, `moveFiles()`, and `upsertAssets()` |
+
+## Upload payloads [#upload-payloads]
+
+**Exported from** `generaltranslation`
+
+### `FileUpload`
+
+Passed inside `{ source: FileUpload }[]` to `project.uploadSourceFiles()`.
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileName` | Display or path name of the source file (for example, `'docs/intro.mdx'`). | `string` | No | — |
+| `fileFormat` | Format of the file. | [`FileFormat`](/docs/platform/core/v12/reference/types/file-format) | No | — |
+| `locale` | Source locale of the file (BCP 47 tag or `customMapping` alias). | `string` | No | — |
+| `content` | UTF-8 text content, or base64-encoded bytes for binary formats (including `.lottie` ZIP archives). | `string` | No | — |
+| `dataFormat` | Format of strings embedded in structured files (`'STRING'`, `'ICU'`, `'I18NEXT'`, or `'JSX'`). | [`FileDataFormat`](/docs/platform/core/v12/reference/types/data-format#file-data-format) | Yes | — |
+| `fileId` | Stable file identifier (at most 64 characters). | `string` | Yes | Derived by server |
+| `versionId` | Source version identifier (at most 255 characters). | `string` | Yes | Derived by server |
+| `branchId` | Target branch ID. | `string` | Yes | Project default branch |
+| `checkedOutBranchId` | Branch this branch was created from; reuses existing translations when the file has no version on its own branch yet. | `string` | Yes | — |
+| `incomingBranchId` | Branch merged into this branch; links to that branch's head version and reuses its translations. | `string` | Yes | — |
+| `metadata` | Optional file metadata, including `previewUrl?: string \| null`. | `{ previewUrl?: string \| null }` | Yes | — |
+| `formatMetadata` | Format-specific JSON metadata object (uploaded out-of-band automatically if too large to inline). | `Record<string, unknown>` | Yes | — |
+
+### `TranslationSourceUpload` and `TranslationUpload`
+
+Passed as `{ source: TranslationSourceUpload; translations: TranslationUpload[] }[]` to `project.uploadTranslations()` to upload existing translations alongside their source file.
+
+`TranslationSourceUpload` fields:
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileName` | Source file name. | `string` | No | — |
+| `fileFormat` | Source file format. | [`FileFormat`](/docs/platform/core/v12/reference/types/file-format) | No | — |
+| `content` | Source file content (text, or base64 for binary formats). | `string` | No | — |
+| `dataFormat` | Embedded string format. | [`FileDataFormat`](/docs/platform/core/v12/reference/types/data-format#file-data-format) | Yes | — |
+| `fileId` | File ID (at most 64 characters). | `string` | Yes | — |
+| `versionId` | Version ID (at most 255 characters). | `string` | Yes | — |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+
+`TranslationUpload` fields:
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileName` | Translated file name. | `string` | No | — |
+| `fileFormat` | Translated file format. | [`FileFormat`](/docs/platform/core/v12/reference/types/file-format) | No | — |
+| `locale` | Target locale of the translation. | `string` | No | — |
+| `content` | Translated file content (text, or base64 for binary formats). | `string` | No | — |
+| `dataFormat` | Embedded string format. | [`FileDataFormat`](/docs/platform/core/v12/reference/types/data-format#file-data-format) | Yes | — |
+
+### `TranslationOverwrite`
+
+Passed as `TranslationOverwrite[]` to `project.overwriteTranslations()` to replace stored translations with full local content so subsequent generations preserve manual edits.
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileId` | Target file ID. | `string` | No | — |
+| `versionId` | Target source version ID. | `string` | No | — |
+| `locale` | Locale of the translation to overwrite. | `string` | No | — |
+| `content` | Full replacement translation content (text, or base64 for binary formats). | `string` | No | — |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+
+### `AssetUpload`
+
+Passed as `AssetUpload[]` to `org.upsertAssets()` to upload organization-scoped assets (currently OpenType/TrueType fonts for formats that require the source font).
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `assetType` | Asset category. Currently `'FONT'`. | `'FONT'` | No | — |
+| `fileName` | Asset file name (for example, `'Inter-Bold.ttf'`). | `string` | No | — |
+| `content` | Base64-encoded font bytes. | `string` | No | — |
+| `family` | Font family name referenced by Lottie or design files. When set, `family` and `style` alone determine identity; when absent, identity is read from the font tables and file name. | `string` | Yes | Derived from font file |
+| `style` | Font weight and italic style (for example, `'Bold Italic'` or `'350'`). Read only when `family` is set; omitted defaults to regular (400), non-italic. | `string` | Yes | Regular (400) |
+
+## File references and inline updates [#file-references]
+
+**Exported from** `generaltranslation`
+
+### `FileReference` and `FileToUpload`
+
+`FileReference` identifies a versioned file on a branch. `FileToUpload` extends `Omit<FileReference, 'branchId'>` with upload content, locale, optional branch linkage, and format metadata.
+
+```ts title="file-reference.ts"
+import type { FileReference, FileToUpload } from 'generaltranslation';
+import { FileFormat } from 'generaltranslation/api';
+
+const ref: FileReference = {
+  fileId: 'docs-intro',
+  versionId: 'v1',
+  branchId: 'br_main',
+  fileName: 'docs/intro.mdx',
+  fileFormat: FileFormat.MDX,
+};
+
+const toUpload: FileToUpload = {
+  fileId: ref.fileId,
+  versionId: ref.versionId,
+  fileName: ref.fileName,
+  fileFormat: ref.fileFormat,
+  locale: 'en-US',
+  content: '# Introduction\n\nWelcome to the docs.',
+  branchId: ref.branchId,
+};
+```
+
+| Property (`FileReference`) | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileId` | File identifier. | `string` | No | — |
+| `versionId` | Source version identifier. | `string` | No | — |
+| `branchId` | Branch identifier. | `string` | No | — |
+| `fileName` | File name or relative path. | `string` | No | — |
+| `fileFormat` | Source file format. | [`FileFormat`](/docs/platform/core/v12/reference/types/file-format) | No | — |
+| `transformFormat` | Requested output file format for generated translations. | [`FileFormat`](/docs/platform/core/v12/reference/types/file-format) | Yes | — |
+| `dataFormat` | Embedded string format. | [`FileDataFormat`](/docs/platform/core/v12/reference/types/data-format#file-data-format) | Yes | — |
+
+`FileToUpload` makes `branchId` optional and adds `content: string`, `locale: string`, `formatMetadata?: Record<string, unknown> | Updates[number]['metadata']`, `incomingBranchId?: string`, and `checkedOutBranchId?: string`.
+
+### `Updates`
+
+Array of discriminated `{ dataFormat, source, metadata }` catalog update entries where `source` is narrowed to [`ContentFor<Format>`](/docs/platform/core/v12/reference/types/content#content-for).
+
+```ts title="updates.ts"
+import type { Updates } from 'generaltranslation';
+
+const updates: Updates = [
+  {
+    dataFormat: 'ICU',
+    source: 'Welcome, {name}!',
+    metadata: {
+      id: 'home.greeting',
+      context: 'Header welcome banner',
+      requiresReview: false,
+    },
+  },
+];
+```
+
+`metadata` accepts optional `id`, `hash`, `context`, `maxChars`, `requiresReview`, `dataFormat`, `actionType`, `staticId`, `format`, `filePaths`, `sourceCode`, and format-specific extension keys (`[key: string]: unknown`).
+
+## File lifecycle entries [#lifecycle-entries]
+
+**Exported from** `generaltranslation`
+
+### `PublishFileEntry`
+
+Passed as `PublishFileEntry[]` to `project.publishFiles()` to publish or unpublish specific file versions on the CDN.
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileId` | File identifier. | `string` | No | — |
+| `versionId` | Source version identifier. | `string` | No | — |
+| `publish` | `true` to publish to the CDN, `false` to unpublish. | `boolean` | No | — |
+| `branchId` | Branch identifier. | `string` | Yes | Project default branch |
+
+### `MoveMapping`
+
+Passed as `MoveMapping[]` to `project.moveFiles()` to clone source files and their translations to new file IDs and names. Each old and new `fileId` may appear at most once per request, and no ID may appear as both old and new.
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `oldFileId` | Existing file ID to move from. | `string` | No | — |
+| `newFileId` | Destination file ID (at most 64 characters). | `string` | No | — |
+| `newFileName` | Destination file name. | `string` | No | — |
+
+## Batch write responses [#batch-write-responses]
+
+**Exported from** `generaltranslation`
+
+```ts title="definition.d.ts"
+type BatchWriteResult<Result> =
+  | Extract<Result, { status: 'succeeded' }>
+  | (Omit<Extract<Result, { status: 'failed' }>, 'error' | 'code'> & {
+      error: string;
+      code?: ErrorCode;
+    });
+
+type BatchWriteResponse<Response extends { results: unknown[] }> =
+  Omit<Response, 'results'> & {
+    results: BatchWriteResult<Response['results'][number]>[];
+  };
+```
+
+Batch write methods on `GeneralTranslation` automatically chunk large arrays into server-sized batches and return `BatchWriteResponse<Response>` in original request order. If an entire HTTP batch request fails (for example, due to a network error), each item in that batch is returned as a failed `BatchWriteResult` with `error` populated and `code` optionally omitted when no API error code was returned.
+
+```ts title="handle-batch-write.ts"
+import type { BatchWriteResponse } from 'generaltranslation';
+import type { PublishFilesResponse } from 'generaltranslation/api';
+
+function reportPublishResults(
+  response: BatchWriteResponse<PublishFilesResponse>
+): void {
+  for (const item of response.results) {
+    if (item.status === 'failed') {
+      console.error(
+        `Failed ${item.fileId}@${item.versionId} (${item.code ?? 'network'}): ${item.error}`
+      );
+    } else {
+      console.log(`Published ${item.fileId}@${item.versionId}`);
+    }
+  }
+}
+```

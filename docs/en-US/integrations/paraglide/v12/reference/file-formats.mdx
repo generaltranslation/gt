@@ -1,0 +1,35 @@
+---
+
+title: Supported file formats
+description: Component file formats analyzed for Paraglide JS message usages and the framework packages each format requires. Reference for supported file formats.
+
+---
+
+JavaScript, TypeScript, and JSX files — including Lit-style `` html`…` `` templates — are parsed directly with zero extra packages. Every other format is converted into a JavaScript or TypeScript module by the framework's own language tooling, loaded from your project so its version matches your framework.
+
+## Built-in formats [#formats]
+
+Framework language tools are not bundled with `@generaltranslation/paraglide-js`. Install them yourself or with [`paraglide-context install`](/docs/integrations/paraglide/v12/reference/install):
+
+| File extensions | Required packages in your project |
+| --- | --- |
+| `.js`, `.ts`, `.jsx`, `.tsx`, `.mjs`, `.cjs`, `.mts`, `.cts` | None |
+| `.vue`, VitePress `.md` | `@vue/language-core` (included with `vue-tsc`) and `typescript` 5 or 6. `<template lang="pug">` also requires `@vue/language-plugin-pug`. |
+| `.svelte` | `svelte2tsx` (included with `svelte-check`), `svelte`, and `typescript` 5 or 6 |
+| `.astro` | `@astrojs/astro2tsx` (included with `@astrojs/check`), or `@astrojs/compiler` |
+| `.mdx` | `@mdx-js/language-service` and `typescript` 5 or 6 |
+| Angular `.ts` and `.html`, `.ag`, `.analog` | `@angular/compiler` |
+| `.marko` | `@marko/language-tools` and `@marko/compiler` |
+| `.gjs`, `.gts` | `@glint/ember-tsc` |
+
+## Missing or unusable tools [#missing-tools]
+
+- **Missing packages:** A format whose required package is absent is skipped with a single warning naming what to install (or a wrapper such as `vue-tsc` or `svelte-check` that provides it). Tools are resolved through your app's dependency graph, so transitive packages from `svelte-check` or `vue-tsc` work automatically.
+- **TypeScript version:** Vue, Svelte, VitePress Markdown, and MDX tools require a TypeScript release exposing a JavaScript API (`typescript` 5 or 6). TypeScript 7 is reported as unusable.
+- **Partial skips (`lang="pug"`):** If `@vue/language-plugin-pug` is missing, only Pug template blocks are reported as skipped while the rest of each `.vue` file is still analyzed. Installing `vue` via `paraglide-context install` does not install `@vue/language-plugin-pug`.
+- **Plain Markdown:** `.md` files without a `<script>` element (ignoring scripts inside fenced code blocks or HTML comments) are skipped silently when Vue tools are not installed. VitePress Markdown pages containing `<script>` warn if Vue tools are missing.
+- **Load or syntax failures:** An installed package that fails to import logs a load failure; an individual file rejected by its compiler is skipped with a warning while remaining files continue.
+
+## Custom formats [#other-formats]
+
+Every built-in format is implemented as a [`SourceLanguage`](/docs/integrations/paraglide/v12/reference/extension-api#languages) passed via [`languages`](/docs/integrations/paraglide/v12/reference/collect-context#languages). To analyze another template or component format, implement your own adapter following [Adding file formats](/docs/integrations/paraglide/v12/guides/adding-file-formats).

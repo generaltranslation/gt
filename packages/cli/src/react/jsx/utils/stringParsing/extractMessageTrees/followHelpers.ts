@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import nodePath from 'node:path';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
@@ -8,6 +7,12 @@ import { isGTMessageImportSource } from 'generaltranslation/internal';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
 import type { ParsingConfigOptions } from '../../../../../types/parsing.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
+import {
+  captureReads,
+  readSourceFile,
+  replayReads,
+  type RecordedRead,
+} from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import { getImportedName } from './imports.js';
 import type { TagOptions } from './types.js';
@@ -40,16 +45,29 @@ export type HelperFollower = {
   followed: Map<string, Set<string>>;
   /**
    * The parameter an imported function receives an argument in, by resolved
-   * export and argument position, so a followed one is not traversed again.
+   * export and argument position, so that its file is not traversed again.
    */
-  importedParameters: Map<string, { paramKey: string; followable: boolean }>;
+  importedParameters: Map<string, ImportedParameter>;
   /** Parameters whose uses are extracted once their file's types load. */
   pending: FollowedParameter[];
+  /** What parsing each file read, which every later scan that uses the parse reads again. */
+  fileReads: Map<string, RecordedRead[]>;
   /** Receives each file a function could not be followed into, more than once when it is read again: its messages are missing from the updates. */
   skippedFiles: string[];
 };
 
 type ExportSummary = { names: Set<string>; stars: string[] };
+
+type ImportedParameter = {
+  param: Binding;
+  paramKey: string;
+  file: string;
+  followable: boolean;
+  /** The files finding the parameter could not read, which every caller names. */
+  skippedFiles: string[];
+  /** What finding the parameter read, which every caller reads again. */
+  reads: RecordedRead[];
+};
 
 const maxCachedPrograms = 8;
 
@@ -66,6 +84,7 @@ export function createHelperFollower(
     followed: new Map(),
     importedParameters: new Map(),
     pending: [],
+    fileReads: new Map(),
   };
 }
 
@@ -110,13 +129,17 @@ export function followTagArgument(
   const imported =
     importKey && follower.importedParameters.get(`${importKey}\0${index}`);
   if (imported) {
+    replayReads(imported.reads);
     const key = getOptionsKey();
     if (key === undefined) return true;
-    if (follower.followed.get(imported.paramKey)?.has(key)) {
-      return imported.followable;
-    }
+    follower.skippedFiles.push(...imported.skippedFiles);
+    queueParameter(imported, key, options, optionsFile, follower);
+    return imported.followable;
   }
-  const found = findBindingFunction(binding, file, follower, new Set());
+  const skippedBefore = follower.skippedFiles.length;
+  const { value: found, reads } = captureReads(() =>
+    findBindingFunction(binding, file, follower, new Set())
+  );
   if (!found) return false;
   const param = getParameter(found.fn, index);
   if (param === undefined) return false;
@@ -125,25 +148,34 @@ export function followTagArgument(
   if (param === null) return followable;
   const key = getOptionsKey();
   if (key === undefined) return true;
-  const paramKey = `${toPathKey(found.file)}\0${param.identifier.start}`;
+  const parameter: ImportedParameter = {
+    param,
+    paramKey: `${toPathKey(found.file)}\0${param.identifier.start}`,
+    file: found.file,
+    followable,
+    skippedFiles: follower.skippedFiles.slice(skippedBefore),
+    reads,
+  };
   if (importKey) {
-    follower.importedParameters.set(`${importKey}\0${index}`, {
-      paramKey,
-      followable,
-    });
+    follower.importedParameters.set(`${importKey}\0${index}`, parameter);
   }
-  const followedOptions = follower.followed.get(paramKey) ?? new Set();
-  if (!followedOptions.has(key)) {
-    followedOptions.add(key);
-    follower.followed.set(paramKey, followedOptions);
-    follower.pending.push({
-      binding: param,
-      options,
-      optionsFile,
-      file: found.file,
-    });
-  }
+  queueParameter(parameter, key, options, optionsFile, follower);
   return followable;
+}
+
+/** Queues the uses of a parameter for a tag configured as `key`, unless they already are. */
+function queueParameter(
+  { param, paramKey, file }: ImportedParameter,
+  key: string,
+  options: TagOptions | undefined,
+  optionsFile: string,
+  follower: HelperFollower
+): void {
+  const followedOptions = follower.followed.get(paramKey) ?? new Set();
+  if (followedOptions.has(key)) return;
+  followedOptions.add(key);
+  follower.followed.set(paramKey, followedOptions);
+  follower.pending.push({ binding: param, options, optionsFile, file });
 }
 
 /**
@@ -440,7 +472,9 @@ function findExport(
 
 function parseFile(file: string, follower: HelperFollower): t.File | undefined {
   try {
-    return parse(fs.readFileSync(file, 'utf8'), {
+    const { value: code, reads } = captureReads(() => readSourceFile(file));
+    follower.fileReads.set(file, reads);
+    return parse(code, {
       sourceType: 'module',
       plugins: getSourceParserPlugins(file),
     });
@@ -494,8 +528,13 @@ function loadExportSummary(
       }
     }
     follower.exportSummaries.set(file, summary);
+    return summary ?? undefined;
   }
-  return follower.exportSummaries.get(file) ?? undefined;
+  replayReads(follower.fileReads.get(file) ?? []);
+  const summary = follower.exportSummaries.get(file);
+  // Every caller names the file it cannot follow into, not only the first.
+  if (!summary) follower.skippedFiles.push(file);
+  return summary ?? undefined;
 }
 
 /** The traversed program of a file that exports a followed function. */
@@ -508,6 +547,8 @@ function loadProgram(
     const cached = programs.get(file)!;
     programs.delete(file);
     programs.set(file, cached);
+    replayReads(follower.fileReads.get(file) ?? []);
+    if (!cached) follower.skippedFiles.push(file);
     return cached ?? undefined;
   }
   let program: NodePath<t.Program> | null = null;

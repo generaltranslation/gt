@@ -1,0 +1,228 @@
+---
+
+title: Managing locales and language switching
+description: How to configure supported locales, build language switchers, read locale metadata, and handle custom locale codes in React.
+related:
+  title: Related guides
+  links:
+    - /docs/react/v12/guides/configuring
+    - /docs/react/v12/guides/formatting-variables
+    - /docs/react/v12/guides/storing-translations
+    - /docs/react/v12/guides/translating-strings
+
+---
+
+General Translation resolves each visitor's locale against the list of locales your app supports, persists changes according to your framework, and exposes hooks and components for reading locale metadata and switching languages.
+
+## Configuring supported locales [#supported-locales]
+
+Set `defaultLocale` and `locales` in `gt.config.json` (and in `initializeGT()` for `gt-react` / `gt-react-native`, `withGTConfig()` for `gt-next`, or `gtTanstackStart()` for `gt-tanstack-start`):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr", "ja", "ar"]
+}
+```
+
+- `defaultLocale` is required across all v12 packages and identifies the language your source code is written in.
+- `locales` lists the target languages to translate into. You do not need to repeat `defaultLocale` inside `locales`; General Translation always includes `defaultLocale` in the supported set at runtime.
+- Use standard BCP 47 locale tags such as `en-US`, `fr-CA`, `zh-Hans`, or `es`. See [Supported locales](/docs/platform/dashboard/reference/supported-locales) for the full list.
+
+### Locale matching strategy [#locale-matcher]
+
+When matching a visitor's preferred locales (such as `Accept-Language` or `navigator.languages`) against your configured locales, General Translation defaults to `'best fit'` matching (for example, matching `fr-BE` to `fr`). Set `localeMatcher: 'lookup'` in `gt.config.json` or your init options if you want strict RFC 4647 lookup matching instead.
+
+## Adding a language switcher [#language-switcher]
+
+### Drop-in `<LocaleSelector>` (web) [#locale-selector]
+
+`gt-react`, `gt-next`, and `gt-tanstack-start` export `<LocaleSelector>`, an accessible `<select>` element pre-wired to your active locale and supported locales:
+
+```tsx title="src/components/Header.tsx"
+import { LocaleSelector } from 'gt-react';
+
+export function Header() {
+  return (
+    <header>
+      <LocaleSelector className="rounded border px-2 py-1" />
+    </header>
+  );
+}
+```
+
+`<LocaleSelector>` accepts standard `<select>` HTML attributes (such as `className`, `id`, and `aria-label`) plus:
+
+- `locales?: string[]` — restrict the dropdown to a subset of the app's configured locales.
+- `customMapping?: CustomMapping` — override display names per locale on this selector (for example, `{ 'en-US': 'English', es: 'Español' }`).
+
+If no locales are configured, `<LocaleSelector>` renders `null`.
+
+### Building a custom switcher with `useLocaleSelector()` [#custom-switcher]
+
+When you want custom UI — buttons, a popover menu, or React Native components (where `<LocaleSelector>` is not exported because there is no HTML `<select>`) — use `useLocaleSelector()`:
+
+<Tabs items={['Web (React / Next.js / TanStack Start)', 'React Native']}>
+<Tab value="Web (React / Next.js / TanStack Start)">
+```tsx title="src/components/LanguageMenu.tsx"
+import { useLocaleSelector } from 'gt-react';
+
+export function LanguageMenu() {
+  const { locale, locales, setLocale, getLocaleProperties } =
+    useLocaleSelector();
+
+  return (
+    <div role="group" aria-label="Language">
+      {locales.map((code) => {
+        const { nativeNameWithRegionCode } = getLocaleProperties(code);
+        return (
+          <button
+            key={code}
+            type="button"
+            aria-pressed={code === locale}
+            onClick={() => setLocale(code)}
+          >
+            {nativeNameWithRegionCode}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+```
+</Tab>
+<Tab value="React Native">
+```tsx title="src/components/LanguageMenu.tsx"
+import { Pressable, Text, View } from 'react-native';
+import { useLocaleSelector } from 'gt-react-native';
+
+export function LanguageMenu() {
+  const { locale, locales, setLocale, getLocaleProperties } =
+    useLocaleSelector();
+
+  return (
+    <View>
+      {locales.map((code) => {
+        const { nativeNameWithRegionCode } = getLocaleProperties(code);
+        return (
+          <Pressable key={code} onPress={() => setLocale(code)}>
+            <Text style={{ fontWeight: code === locale ? '700' : '400' }}>
+              {nativeNameWithRegionCode}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+```
+</Tab>
+</Tabs>
+
+You can also pass a subset of locales to `useLocaleSelector(['en-US', 'es'])`, or call `useSetLocale()` directly when you only need the setter function.
+
+## Reading locale state and metadata [#locale-hooks]
+
+Every React package exports hooks for reading locale state inside components:
+
+| Hook / function | Returns | Availability |
+| --- | --- | --- |
+| `useLocale()` | Active locale string (e.g. `'fr'`) | `gt-react`, `gt-next`, `gt-tanstack-start`, `gt-react-native` |
+| `useDefaultLocale()` | Configured `defaultLocale` string | All 4 packages |
+| `useLocales()` | Array of supported locale strings | All 4 packages |
+| `useSetLocale()` | `(locale: string) => void` | All 4 packages |
+| `useLocaleSelector(locales?)` | `{ locale, locales, setLocale, getLocaleProperties }` | All 4 packages |
+| `useLocaleDirection()` | `'ltr' \| 'rtl'` for the active locale | `gt-react`, `gt-next`, `gt-react-native` |
+| `useLocaleProperties(locale?)` | `LocaleProperties` (name, native name, direction, script, region) | `gt-react`, `gt-next`, `gt-react-native` |
+| `useFormatLocales()` | Resolved BCP 47 locale fallback array for `Intl` APIs | `gt-react`, `gt-tanstack-start`, `gt-react-native` |
+| `useCustomMapping()` | Configured `customMapping` object | `gt-react`, `gt-tanstack-start`, `gt-react-native` |
+
+In `gt-tanstack-start`, use `useLocaleSelector().getLocaleProperties(locale)` (which includes `direction`, `nativeName`, and `nativeNameWithRegionCode`) when you need locale metadata or text direction inside a component.
+
+### Setting `<html lang>` and `dir` for RTL languages [#rtl-direction]
+
+For languages such as Arabic (`ar`) or Hebrew (`he`), set both `lang` and `dir` on your document root:
+
+<Tabs items={['Next.js (App Router)', 'React (Client)']}>
+<Tab value="Next.js (App Router)">
+```tsx title="src/app/layout.tsx"
+import { GTProvider } from 'gt-next';
+import { getLocale, getLocaleDirection } from 'gt-next/server';
+
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [locale, dir] = await Promise.all([getLocale(), getLocaleDirection()]);
+
+  return (
+    <html lang={locale} dir={dir}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+</Tab>
+<Tab value="React (Client)">
+```tsx title="src/components/DocumentDirectionSync.tsx"
+import { useEffect } from 'react';
+import { useLocale, useLocaleDirection } from 'gt-react';
+
+export function DocumentDirectionSync() {
+  const locale = useLocale();
+  const dir = useLocaleDirection();
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = dir;
+  }, [locale, dir]);
+
+  return null;
+}
+```
+</Tab>
+</Tabs>
+
+### Reading and updating locales outside React components [#outside-react]
+
+- **Browser `gt-react` and `gt-react-native`**: Export `getLocale()`, `setLocale(locale)`, and `onLocaleChange(listener)` (which returns an unsubscribe function). In `gt-react-native`, `getLocale({ localeStoreKey })` can also read the persisted locale from native storage before rendering, and `getNativeLocales()` returns the device's preferred language list.
+- **Next.js (`gt-next/server`)**: Export async `getLocale()`, `getLocaleDirection()`, `registerLocale()`, and `getLocalizeHref()` for Server Components, Route Handlers, and Server Actions. `gt-next` also exports `useLocalizeHref()` and `isLocaleSupported()` on the client.
+- **TanStack Start (`gt-tanstack-start`)**: Export `getLocale()` for route loaders, `head`, and server functions.
+
+Do not call `getLocale()` inside a React component body or render hook — use `useLocale()` so components re-render when the locale changes.
+
+## How locale persistence and routing work per framework [#persistence-and-routing]
+
+| Framework | How `setLocale()` persists and navigates |
+| --- | --- |
+| `gt-react` (SPA / client) | Updates the browser condition store in place, saves the preference in a cookie/storage, and re-renders components using `<GTProvider>` without a page reload. |
+| `gt-next` (App Router & Pages Router) | Sets the locale cookie and triggers a router navigation/refresh. With `createNextMiddleware()` enabled, URLs automatically rewrite to locale prefixes (e.g., `/fr/pricing`), and `useLocalizeHref()` / `getLocalizeHref()` prefix internal links. |
+| `gt-tanstack-start` | By default, changing the locale reloads the page. Enable [`localeRouting`](/docs/react/v12/tanstack-start/setup#locale-routing) in `gt.config.json` to navigate to the localized URL instead. |
+| `gt-react-native` | Persists the chosen locale to the native store (`NativeConditionStore`), reloads translations in `<GTProvider>`, and preserves the selection across app restarts. |
+
+See [Configuring General Translation](/docs/react/v12/guides/configuring) and your framework's quickstart from the [React overview](/docs/react/v12/overview) for routing middleware setup.
+
+## Custom locale codes and aliases (`customMapping`) [#custom-mapping]
+
+If your application uses non-standard locale codes (such as `zh-CN` mapped to `zh-Hans`, a regional alias like `latam`, or custom display labels and flags), configure `customMapping` in `gt.config.json` or your init options:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["en-GB", "latam", "fr"],
+  "customMapping": {
+    "en-US": "English (US)",
+    "latam": {
+      "code": "es-419",
+      "name": "Español (Latinoamérica)"
+    }
+  }
+}
+```
+
+- A string value (such as `"en-US": "English (US)"`) overrides `name` directly.
+- An object value accepts partial `LocaleProperties` fields (`code`, `name`, `nativeName`, `emoji`, `direction`, and more). Setting `code` maps a custom or alias key (like `"latam"`) to a canonical BCP 47 tag (`"es-419"`) so General Translation translates and formats numbers, dates, and plurals accurately.
+- Use `resolveCanonicalLocale(locale)` (exported by `gt-react`, `gt-next`, and `gt-react-native`) when you need the canonical BCP 47 code for a custom alias in your own utilities.

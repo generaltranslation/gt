@@ -1,0 +1,134 @@
+---
+
+title: Dictionary types
+description: TypeScript types exported by gt-node/compat.
+related:
+  links:
+    - /docs/node/v12/reference/compat/initialize-gt-dictionary
+    - /docs/node/v12/reference/compat/get-translations
+    - /docs/node/v12/quickstart
+    - /docs/react/v12/reference/compat/types
+
+---
+
+`gt-node/compat` exports all dictionary data, loader, initializer, and lookup function types directly. In v12, there is no separate `gt-node/types` subpath; import dictionary types from `gt-node/compat`.
+
+## Core dictionary types [#core-dictionary-types]
+
+```ts
+type Dictionary = {
+  [key: string]: DictionaryValue;
+};
+
+type DictionaryValue = DictionaryLeaf | Dictionary;
+
+type DictionaryLeaf =
+  | string
+  | [string]
+  | [string, DictionaryEntryOptions];
+
+type DictionaryEntryOptions = Record<string, unknown> & {
+  $context?: string;
+  $format?: 'ICU' | 'I18NEXT' | 'STRING';
+  $maxChars?: number;
+};
+
+type DictionaryEntry = {
+  entry: string;
+  options: DictionaryEntryOptions;
+};
+
+type DictionaryObject = DictionaryValue;
+
+type DictionaryPath = string;
+
+type DictionaryKey = DictionaryPath;
+
+type DictionaryLoader = (locale: string) => Promise<Dictionary>;
+
+type DictionaryObjectTranslation =
+  | string
+  | {
+      [key: string]: DictionaryObjectTranslation;
+    };
+```
+
+### Dictionary
+
+Root or nested dictionary object mapping string keys to [`DictionaryValue`](#core-dictionary-types). Validate your source dictionary file with `satisfies Dictionary`:
+
+```ts title="src/dictionary.ts"
+import type { Dictionary } from 'gt-node/compat';
+
+const dictionary = {
+  emails: {
+    welcome: {
+      subject: ['Welcome!', { $context: 'Account signup email subject' }],
+      greeting: 'Hello, {name}!',
+    },
+  },
+} satisfies Dictionary;
+
+export default dictionary;
+```
+
+### DictionaryLeaf and DictionaryEntryOptions
+
+Each leaf entry is a `string`, `[string]`, or `[string, DictionaryEntryOptions]`.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `$context` | `string` | `undefined` | Disambiguation context included in CLI extraction and translation lookup hashes. |
+| `$format` | `'ICU' \| 'I18NEXT' \| 'STRING'` | `'ICU'` | Runtime string formatting mode. `'ICU'` runs ICU MessageFormat; `'I18NEXT'` and `'STRING'` skip ICU interpolation and still apply `$maxChars`. |
+| `$maxChars` | `number` | `undefined` | Character limit hint for CLI extraction (positive integer) and runtime truncation. |
+| `[key: string]` | `unknown` | `undefined` | Default interpolation values used by `t(id, variables)` when not overridden at the call site. |
+
+### DictionaryLoader
+
+Async loader signature accepted by [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary):
+
+```ts title="src/loadDictionary.ts"
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Dictionary, DictionaryLoader } from 'gt-node/compat';
+
+export const loadDictionary: DictionaryLoader = async (locale) => {
+  const path = join(process.cwd(), 'dictionaries', `${locale}.json`);
+  return JSON.parse(await readFile(path, 'utf-8')) as Dictionary;
+};
+```
+
+### DictionaryObjectTranslation
+
+Return type of `t.obj(id)` from [`getTranslations()`](/docs/node/v12/reference/compat/get-translations). Tuple leaves are normalized to strings while nested objects preserve their structure.
+
+## Function and initializer types [#function-and-initializer-types]
+
+### TFunctionType
+
+Return type of [`getTranslations()`](/docs/node/v12/reference/compat/get-translations).
+
+```ts
+type TFunctionType = ((
+  id: string,
+  options?: Record<string, unknown>
+) => string) & {
+  obj: (id: string) => DictionaryObjectTranslation;
+};
+```
+
+<Callout type="info">
+`TFunctionType` replaces `UseTranslationsFunction` from v11.
+</Callout>
+
+### InitializeGTDictionaryParams
+
+Parameter type accepted by [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary).
+
+```ts
+type InitializeGTDictionaryParams = {
+  dictionary?: Dictionary;
+  loadDictionary?: DictionaryLoader;
+  cacheExpiryTime?: number | null;
+};
+```

@@ -599,12 +599,26 @@ async function checkLocale(url, locale, manifest) {
     app.failures().join(' | ')
   );
   const preloads = await app.page.evaluate(() =>
-    [...document.querySelectorAll('link[rel="modulepreload"]')].map((link) =>
-      new URL(link.href).pathname.replace(/-[\w-]{8}\.js$/, '')
+    [...document.querySelectorAll('link[rel="modulepreload"]')].map(
+      (link) => new URL(link.href).pathname
     )
   );
   await app.close();
-  return preloads.sort();
+  // Rolldown can put Vite's preload helper in the translation runtime instead of its own chunk.
+  return preloads
+    .map((path) => {
+      const name = path.replace(/-[\w-]{8}\.js$/, '');
+      if (
+        name === '/assets/chunk-translations' &&
+        readFileSync(join(manifest ? ON : OFF, path), 'utf8').includes(
+          'vite:preloadError'
+        )
+      ) {
+        return '/assets/preload-helper';
+      }
+      return name;
+    })
+    .sort();
 }
 
 /** Holds back every response to a request for `path` by DELAY_MS. */
@@ -1439,10 +1453,10 @@ if (manifest.maps) {
 
 // A build whose modules run when they are first imported and not when
 // their chunk loads (Rolldown's strictExecutionOrder), of start.html, which
-// has no top-level await: the bundler then merges chunks. It keeps the
-// module that only the Orders route and the panel it opens import in the
-// route's chunk, so the panel's chunk imports the route's, and it writes the
-// import of the route as import(x).then((n) => (n.init(), n.exports)). The
+// has no top-level await. The build puts the module that only the Orders
+// route and the panel it opens import in the route's chunk, so the panel's
+// chunk imports the route's, and the bundler writes the import of the route
+// as import(x).then((n) => (n.init(), n.exports)). The
 // build has to read the chunk out of that, and what starts the module must
 // still run after its translations. The route is opened first of all, then
 // after another route.

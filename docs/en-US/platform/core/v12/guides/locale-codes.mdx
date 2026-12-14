@@ -1,0 +1,132 @@
+---
+title: Understanding locale codes
+description: What are locale codes, and how are they validated, matched, and mapped across the translation stack?
+related:
+  links:
+    - /docs/platform/core/v12/guides/translating-strings
+    - /docs/platform/core/v12/guides/translating-files
+    - /docs/platform/core/v12/guides/formatting-values
+    - /docs/platform/core/v12/guides/managing-projects-and-organizations
+---
+
+Locale codes tell the Core library and the General Translation platform which language, writing system, and regional dialect content uses. They drive translation requests, locale negotiation, and locale-aware formatting for numbers, dates, currencies, lists, and plurals.
+
+## How locale codes work [#how-they-work]
+
+General Translation follows the **[BCP 47](https://www.rfc-editor.org/info/bcp47)** standard. A locale code combines one required subtag and optional subtags separated by hyphens (`-`):
+
+- **Language** (required): primary language from **[ISO 639](https://en.wikipedia.org/wiki/List_of_ISO_639_language_codes)**, such as `en` (English) or `zh` (Chinese). Private-use language codes in the `qaa`–`qtz` range are also valid.
+- **Script** (optional): writing system from **[ISO 15924](https://en.wikipedia.org/wiki/ISO_15924)**, such as `Latn` (Latin) or `Hant` (Traditional Chinese).
+- **Region** (optional): country or region from **[ISO 3166-1](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2)** or UN M.49, such as `US` (United States), `HK` (Hong Kong), or `419` (Latin America).
+
+For example, `zh-Hant-HK` breaks down into `zh` (Chinese), `Hant` (Traditional characters), and `HK` (Hong Kong).
+
+### Equivalent and canonical tags
+
+Some tags refer to the same dialect. For example, `fr`, `fr-FR`, and `fr-Latn-FR` all represent French as used in France written in the Latin script.
+
+Use [`standardizeLocale`](/docs/platform/core/v12/reference/utility-functions/locales/standardize-locale) to normalize casing (`en-us` becomes `en-US`, `zh-hant-tw` becomes `zh-Hant-TW`). BCP 47 requires hyphens; underscore-separated values such as `en_US` are not valid BCP 47 tags and are rejected by [`isValidLocale`](/docs/platform/core/v12/reference/utility-functions/locales/is-valid-locale).
+
+The Files API resolves request locales to the supported locale used for storage. Batch [download](/docs/platform/openapi/reference/files/query-files-content) and [file information](/docs/platform/openapi/reference/files/query-files) responses preserve the locale code from each request, even when two codes resolve to the same stored translation.
+
+### Common locale codes
+
+| Locale code | Language | Script | Region | Description |
+| --- | --- | --- | --- | --- |
+| `en` | English | — | — | English |
+| `en-US` | English | — | United States | English (United States) |
+| `en-GB` | English | — | United Kingdom | English (United Kingdom) |
+| `es` | Spanish | — | — | Spanish |
+| `es-419` | Spanish | — | Latin America | Spanish (Latin America) |
+| `fr` | French | — | — | French |
+| `fr-CA` | French | — | Canada | French (Canada) |
+| `de` | German | — | — | German |
+| `de-AT` | German | — | Austria | German (Austria) |
+| `ru` | Russian | — | — | Russian |
+| `zh-CN` | Chinese | — | Mainland China | Chinese (Mainland China) |
+| `zh-Hant` | Chinese | Traditional Chinese | — | Chinese (Traditional script) |
+| `zh-Hant-SG` | Chinese | Traditional Chinese | Singapore | Traditional Chinese (Singapore) |
+| `ja` | Japanese | — | — | Japanese |
+| `ko` | Korean | — | — | Korean |
+| `pt-BR` | Portuguese | — | Brazil | Portuguese (Brazil) |
+| `it` | Italian | — | — | Italian |
+
+## Validating and matching locales [#matching]
+
+Configure your app's locale settings once with [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) to validate input tags, negotiate a user's preferred locale, check whether content needs translation, and read display metadata.
+
+```ts title="src/locales.ts"
+import { GTIntl } from 'generaltranslation';
+
+const intl = new GTIntl({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'en-GB', 'es-MX', 'zh-Hant'],
+  localeMatcher: 'best fit',
+});
+
+// Negotiate from browser or Accept-Language preferences
+console.log(intl.determineLocale(['zh-TW', 'en-US'])); // "zh-Hant"
+console.log(intl.determineLocale(['en-AU', 'es-ES'])); // "en-US"
+
+// Check whether translation is required from defaultLocale
+console.log(intl.requiresTranslation({ locale: 'es-MX' })); // true
+console.log(intl.requiresTranslation({ locale: 'en-US' })); // false
+
+// Inspect display metadata and text direction
+console.log(intl.getLocaleName('es-MX')); // "Mexican Spanish"
+console.log(intl.getLocaleDirection('ar')); // "rtl"
+```
+
+### Choosing a locale matcher
+
+[`GTIntl`](/docs/platform/core/v12/reference/gt-intl) supports the two ECMA-402 matching algorithms in `localeMatcher` for [`determineLocale`](/docs/platform/core/v12/reference/utility-functions/locales/determine-locale):
+
+- **`best fit`** (default): checks exact and truncated matches within the requested language and maximized script first, then falls back to the first configured locale that shares that language and script. A region difference is accepted (`en-AU` matches `en-GB`), while a script mismatch is avoided when a same-script locale is available (`zh-TW` prefers `zh-Hant` over `zh`).
+- **`lookup`**: implements RFC 4647 §3.4 Lookup by dropping trailing subtags one by one (`en-AU` truncates to `en`, so it matches `en` but not `en-GB`).
+
+### Comparing locales
+
+Use the comparison helpers on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) or from `@generaltranslation/format` to test relationships between tags:
+
+- [`isSameLanguage`](/docs/platform/core/v12/reference/utility-functions/locales/is-same-language): returns `true` when all locales share the same base language (`en-US` and `en-GB`).
+- [`isSameDialect`](/docs/platform/core/v12/reference/utility-functions/locales/is-same-dialect): returns `true` when locales have no conflicting language, script, or region (`en` and `en-US` are `true`; `en-US` and `en-GB` are `false`).
+- [`isSupersetLocale`](/docs/platform/core/v12/reference/utility-functions/locales/is-superset-locale): returns `true` when the first locale is equal to or broader than the second (`en` is a superset of `en-US`, not vice versa).
+- [`requiresTranslation`](/docs/platform/core/v12/reference/utility-functions/locales/requires-translation): returns `true` when source and target are valid, are not the same dialect, and the target language is in the approved locales list (if configured).
+
+## Mapping custom locale aliases [#custom-mapping]
+
+Use `customMapping` to define app-specific aliases (such as `cn` for `zh-CN` or `en-pirate` for `en-US`) or override display names, regions, scripts, and emojis.
+
+```ts title="src/custom-locales.ts"
+import { GTIntl } from 'generaltranslation';
+
+const intl = new GTIntl({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'cn'],
+  customMapping: {
+    cn: {
+      code: 'zh-CN',
+      name: 'Chinese (Mainland)',
+      emoji: '🇨🇳',
+    },
+  },
+});
+
+console.log(intl.isValidLocale('cn')); // true
+console.log(intl.resolveCanonicalLocale('cn')); // "zh-CN"
+console.log(intl.resolveAliasLocale('zh-CN')); // "cn"
+console.log(intl.determineLocale(['zh-CN'])); // "cn"
+console.log(intl.getLocaleName('cn')); // "Chinese (Mainland)"
+```
+
+[`GTIntl`](/docs/platform/core/v12/reference/gt-intl) automatically resolves configured aliases to their canonical BCP 47 codes before passing them to `Intl` formatters, while [`determineLocale`](/docs/platform/core/v12/reference/utility-functions/locales/determine-locale) returns your configured alias spelling (`"cn"`).
+
+<Callout type="info">
+  **Changed in v12:** Locale utility methods moved off `GT` onto [`GTIntl`](/docs/platform/core/v12/reference/gt-intl). Standalone locale functions are now exported from `@generaltranslation/format` rather than `generaltranslation`.
+</Callout>
+
+## Supported locales [#supported-locales]
+
+The `generaltranslation` and `@generaltranslation/format` libraries accept any valid BCP 47 tag, including private-use codes (`qaa`–`qtz`) and custom aliases mapped to valid codes.
+
+The General Translation translation service translates locales supported by the platform. (See the searchable [Supported locales](/docs/platform/dashboard/reference/supported-locales) page).

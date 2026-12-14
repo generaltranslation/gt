@@ -89,6 +89,7 @@
           "api_key_invalid",
           "api_version_too_old",
           "api_version_unsupported",
+          "billing_unavailable",
           "branch_not_found",
           "cdn_not_enabled",
           "content_empty",
@@ -119,7 +120,8 @@
           "translation_not_ready",
           "unsupported_content_encoding",
           "upload_incomplete",
-          "usage_limit_reached"
+          "usage_limit_reached",
+          "usage_unpriced"
         ],
         "description": "A stable, machine-readable cause of the error. New values may be added; fall back to the HTTP status for values you do not recognize."
       },
@@ -252,7 +254,8 @@
           "HEIC",
           "GIF",
           "MP3",
-          "WEBM"
+          "WEBM",
+          "PDF"
         ]
       },
       "DataFormat": {
@@ -9060,13 +9063,6 @@
                       "code": "payment_required"
                     }
                   },
-                  "usage_limit_reached": {
-                    "summary": "usage_limit_reached",
-                    "value": {
-                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
-                      "code": "usage_limit_reached"
-                    }
-                  },
                   "spend_limit_reached": {
                     "summary": "spend_limit_reached",
                     "value": {
@@ -9079,6 +9075,20 @@
                     "value": {
                       "error": "The organization's credit balance does not cover this request. Add credits or enable auto-reload.",
                       "code": "credits_insufficient"
+                    }
+                  },
+                  "usage_unpriced": {
+                    "summary": "usage_unpriced",
+                    "value": {
+                      "error": "The organization's contract has no rate for this usage, so it cannot be billed. Contact support.",
+                      "code": "usage_unpriced"
+                    }
+                  },
+                  "usage_limit_reached": {
+                    "summary": "usage_limit_reached",
+                    "value": {
+                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
+                      "code": "usage_limit_reached"
                     }
                   }
                 },
@@ -9094,9 +9104,10 @@
                           "type": "string",
                           "enum": [
                             "payment_required",
-                            "usage_limit_reached",
                             "spend_limit_reached",
-                            "credits_insufficient"
+                            "credits_insufficient",
+                            "usage_unpriced",
+                            "usage_limit_reached"
                           ]
                         }
                       }
@@ -9379,6 +9390,54 @@
                         "code": {
                           "type": "string",
                           "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "description": "Seconds to wait before retrying the request.",
+                  "example": "30"
+                },
+                "required": true,
+                "description": "Seconds to wait before retrying the request."
+              }
+            },
+            "content": {
+              "application/json": {
+                "examples": {
+                  "billing_unavailable": {
+                    "summary": "billing_unavailable",
+                    "value": {
+                      "error": "The organization's billing account could not be checked. Retry the request in a moment.",
+                      "code": "billing_unavailable"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["billing_unavailable"]
                         }
                       }
                     }
@@ -10197,13 +10256,6 @@
                       "code": "payment_required"
                     }
                   },
-                  "usage_limit_reached": {
-                    "summary": "usage_limit_reached",
-                    "value": {
-                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
-                      "code": "usage_limit_reached"
-                    }
-                  },
                   "spend_limit_reached": {
                     "summary": "spend_limit_reached",
                     "value": {
@@ -10216,6 +10268,20 @@
                     "value": {
                       "error": "The organization's credit balance does not cover this request. Add credits or enable auto-reload.",
                       "code": "credits_insufficient"
+                    }
+                  },
+                  "usage_unpriced": {
+                    "summary": "usage_unpriced",
+                    "value": {
+                      "error": "The organization's contract has no rate for this usage, so it cannot be billed. Contact support.",
+                      "code": "usage_unpriced"
+                    }
+                  },
+                  "usage_limit_reached": {
+                    "summary": "usage_limit_reached",
+                    "value": {
+                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
+                      "code": "usage_limit_reached"
                     }
                   }
                 },
@@ -10231,9 +10297,10 @@
                           "type": "string",
                           "enum": [
                             "payment_required",
-                            "usage_limit_reached",
                             "spend_limit_reached",
-                            "credits_insufficient"
+                            "credits_insufficient",
+                            "usage_unpriced",
+                            "usage_limit_reached"
                           ]
                         }
                       }
@@ -10509,6 +10576,54 @@
                         "code": {
                           "type": "string",
                           "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "description": "Seconds to wait before retrying the request.",
+                  "example": "30"
+                },
+                "required": true,
+                "description": "Seconds to wait before retrying the request."
+              }
+            },
+            "content": {
+              "application/json": {
+                "examples": {
+                  "billing_unavailable": {
+                    "summary": "billing_unavailable",
+                    "value": {
+                      "error": "The organization's billing account could not be checked. Retry the request in a moment.",
+                      "code": "billing_unavailable"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["billing_unavailable"]
                         }
                       }
                     }

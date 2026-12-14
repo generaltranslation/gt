@@ -1,0 +1,84 @@
+---
+title: getLocaleDirection
+description: Determine whether a locale is written left-to-right or right-to-left. API reference for getLocaleDirection.
+---
+
+`getLocaleDirection` returns `'rtl'` for right-to-left locales (such as Arabic, Hebrew, Persian, and Urdu) and `'ltr'` for all other locales.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.getLocaleDirection` to [`GTIntl.getLocaleDirection`](/docs/platform/core/v12/reference/gt-intl). Standalone `getLocaleDirection` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `getLocaleDirection` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (defaulting to the instance locale and resolving `customMapping` aliases) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/locale-direction.ts"
+import { GTIntl } from 'generaltranslation';
+import { getLocaleDirection } from '@generaltranslation/format';
+
+console.log(getLocaleDirection('ar')); // "rtl"
+console.log(getLocaleDirection('he-IL')); // "rtl"
+console.log(getLocaleDirection('en-US')); // "ltr"
+
+const intl = new GTIntl({ defaultLocale: 'en-US' }, { locale: 'fa-IR' });
+console.log(intl.getLocaleDirection()); // "rtl"
+console.log(intl.getLocaleDirection('ja-JP')); // "ltr"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+getLocaleDirection(locale: string): 'ltr' | 'rtl'
+
+// Method on `GTIntl` (defaults to target locale and resolves `customMapping` aliases)
+intl.getLocaleDirection(
+  locale?: string,
+  options?: { locale?: string }
+): 'ltr' | 'rtl'
+```
+
+## How it works [#how-it-works]
+
+- **Native `Intl.Locale` inspection.** Checks `locale.textInfo.direction` when supported by the JavaScript runtime.
+- **Script and language fallback.** When `textInfo` is unavailable or parsing throws, extracts script and language codes via [`getLocaleProperties`](/docs/platform/core/v12/reference/utility-functions/locales/get-locale-properties) and checks built-in RTL script (`Arab`, `Adlm`, `Hebr`, `Nkoo`, `Rohg`, `Samr`, `Syrc`, `Thaa`, `Yezi`) and RTL language (`ar`, `arc`, `ckb`, `dv`, `fa`, `he`, `iw`, `ku`, `lrc`, `nqo`, `ps`, `pnb`, `sd`, `syr`, `ug`, `ur`, `yi`) sets.
+- **Safe fallback.** Returns `'ltr'` for unrecognized or invalid locale strings without throwing.
+- **Alias resolution on `GTIntl`.** [`GTIntl.getLocaleDirection`](/docs/platform/core/v12/reference/gt-intl) resolves `locale` (or `options.locale || intl.locale || intl.defaultLocale` when omitted) through `customMapping` before checking direction.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | BCP 47 locale tag to inspect. | `string` | No | — |
+
+### `GTIntl.getLocaleDirection`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | BCP 47 locale tag or custom alias to inspect. | `string` | Yes | Target locale (`options.locale \|\| intl.locale \|\| intl.defaultLocale`) |
+| `options.locale` | Overrides the target locale when `locale` is omitted. | `string` | Yes | Instance `locale` or `defaultLocale` |
+
+## Returns [#returns]
+
+**Type** `'ltr' | 'rtl'`
+
+`'rtl'` for right-to-left scripts and languages, otherwise `'ltr'`.
+
+## Examples [#examples]
+
+```ts title="src/html-dir.ts"
+import { getLocaleDirection } from '@generaltranslation/format';
+
+function getHtmlAttributes(locale: string) {
+  return {
+    lang: locale,
+    dir: getLocaleDirection(locale),
+  };
+}
+
+console.log(getHtmlAttributes('ar-EG')); // { lang: 'ar-EG', dir: 'rtl' }
+console.log(getHtmlAttributes('en-US')); // { lang: 'en-US', dir: 'ltr' }
+```

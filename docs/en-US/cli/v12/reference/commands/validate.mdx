@@ -1,0 +1,82 @@
+---
+
+title: gt validate
+description: Check a General Translation project for inline and dictionary errors without calling the API. API reference for the gt validate command.
+
+---
+
+Scans your project for inline translatable content and dictionary entries, checking for syntax errors and unparseable source files without calling the General Translation API. Because it exits with a non-zero status code on errors, `gt validate` works well as an offline CI check before [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt generate`](/docs/cli/v12/reference/commands/generate).
+
+*Note: Available when the CLI detects an inline library: `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`. It is not registered for base (file-only) projects.*
+
+## Overview [#overview]
+
+```bash
+# Validate the entire project
+npx gt validate [options]
+
+# Validate specific files only
+npx gt validate [options] [files...]
+```
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json` to resolve source globs, default locale, TypeScript/JavaScript config, and dictionary path.
+2. Scans either the explicitly passed `[files...]` arguments or the configured `--src` globs using the detected library's extractor:
+   - **React-family (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`), `gt-node`, and `gt-i18n`:** validates `<T>` components, tagged-template `t` messages, and supported hook/translation calls.
+   - **`gt-vue`:** validates `.vue` single-file components and JS/TS modules.
+   - **`gt-svelte`:** validates `.svelte` components and JS/TS modules.
+   - **Python (`gt-flask`, `gt-fastapi`):** validates Python source files.
+3. Parses and validates the dictionary file (defaulting to `dictionary.[json|ts|js]` in `./src` or `./` when `--dictionary` is unset).
+4. Reports results:
+   - **Warnings:** prints non-fatal issues; warnings alone do not fail the command.
+   - **Errors and skipped files:** prints syntax errors and any source files that could not be parsed, then exits with status 1.
+   - **Summary:** on success, prints the number of translatable entries found (or reports that none were detected).
+
+`gt validate` never sends network requests or requires credentials.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `[files...]` | Positional file paths to validate instead of scanning the entire project. | `string[]` | Yes | All files matching `--src` |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--default-locale <locale>` | Source locale (e.g., `en`). | `string` | Yes | Configured default locale |
+| `--src <paths...>` | Space-separated glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
+| `--dictionary <path>` | Path to the dictionary file. | `string` | Yes | Auto-detected `dictionary.[json\|ts\|js]` in `./src` or `./` |
+| `--tsconfig <path>` | Path to a custom `tsconfig.json` or `jsconfig.json` file. | `string` | Yes | Auto-detected |
+| `--experimental-extraction-cache` | Save extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+
+Default `--src` globs match the framework defaults documented under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags):
+
+- **React-family, `gt-node`, and `gt-i18n`:** `'src/**/*.{js,jsx,ts,tsx}'`, `'app/**/*.{js,jsx,ts,tsx}'`, `'pages/**/*.{js,jsx,ts,tsx}'`, `'components/**/*.{js,jsx,ts,tsx}'`.
+- **`gt-vue`:** root `.vue` files and conventional Vue/Nuxt directories (`src`, `app`, `pages`, `components`, `composables`, `layers`, `layouts`, `middleware`, `modules`, `plugins`, `server`, `shared`, `stores`, `utils`, `views`).
+- **`gt-svelte`:** `.svelte` files (`src/**/*.svelte`, `app/**/*.svelte`, `components/**/*.svelte`) and JS/TS modules in `src`.
+- **Python (`gt-flask`, `gt-fastapi`):** `**/*.py` excluding virtual environments, `__pycache__`, migrations, and test files.
+
+## Example [#example]
+
+```bash
+# Validate every configured source file and dictionary entry
+npx gt validate
+
+# Validate specific files in a pre-commit hook or PR check
+npx gt validate src/components/Header.tsx src/app/page.tsx
+
+# Validate with incremental extraction caching enabled
+npx gt validate --experimental-extraction-cache
+```
+
+## Other notes [#notes]
+
+- Passing `[files...]` checks only those files instead of scanning all `--src` globs.
+- Extracting tagged-template `t` messages with interpolated values inspects expression types; ensure `typescript` is installed in the project so `gt validate` does not skip them with a scanning error.
+- Run `npx gt validate` in CI before [`gt translate`](/docs/cli/v12/reference/commands/translate) to catch syntax or parsing errors before sending requests to the API.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Added `--default-locale` and `--experimental-extraction-cache`. Made unparseable (skipped) source files fail validation. Removed legacy flags `--jsconfig` and `--inline`. Added support for `gt-svelte` and `gt-i18n`. |

@@ -1,0 +1,118 @@
+---
+
+title: GTAccount
+description: List accessible Organizations and projects and open scoped project or Organization handles with an Organization API key. API reference for GTAccount.
+
+---
+
+`GTAccount` is the account-scoped client returned when you construct [`GeneralTranslation`](/docs/platform/core/v12/reference/gt-class/constructor) without `projectId`, or when you call `new GTAccount(params)` directly. Use it to discover Organizations and projects across every page and obtain frozen [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) and [`OrgHandle`](/docs/platform/core/v12/reference/gt-class/org-handle) instances.
+
+| Member | Description | Returns |
+| --- | --- | --- |
+| [`constructor`](#constructor) | Create an account-scoped client from an Organization API key. | `GTAccount` |
+| [`project`](#project) | Scope project operations and runtime translation to one project. | [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) |
+| [`org`](#org) | Scope Organization operations to one Organization. | [`OrgHandle`](/docs/platform/core/v12/reference/gt-class/org-handle) |
+| [`listOrgs`](#list-orgs) | List every Organization the API key can access across all pages. | `Promise<ListOrgsResponse['items']>` |
+| [`listProjects`](#list-projects) | List every project the API key is bound to across all pages. | `Promise<ListProjectsResponse['items']>` |
+
+## Constructor [#constructor]
+
+**Signature** `new GTAccount(params: GTAccountConfig)`
+
+Creates a frozen account-scoped client. Calling `new GeneralTranslation(params)` without `projectId` constructs the same `GTAccount` instance.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `apiKey` | [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`). Project keys (`gtx-api-`) are rejected. | `string` | No | — |
+| `localeConfig` | Locale configuration inherited by every [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) and [`OrgHandle`](/docs/platform/core/v12/reference/gt-class/org-handle) created from this client. | `LocaleConfig` | Yes | `{}` |
+| `baseUrl` | API base URL override. | `string` | Yes | `https://api.gtx.dev` |
+
+- **Credential check.** Passing a project API key (`gtx-api-`) throws an `Error` immediately because project keys require a `projectId`.
+- **Immutability.** `localeConfig` is snapshotted and frozen, and the `GTAccount` instance itself is frozen.
+
+## `project` [#project]
+
+**Signature** `project(projectId: string): ProjectHandle`
+
+Creates a [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) that inherits this client's `apiKey`, `localeConfig`, and `baseUrl`. Sends no HTTP request.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `projectId` | Non-empty project identifier to scope operations to. | `string` | No | — |
+
+Throws an `Error` if `projectId` is empty or contains only whitespace.
+
+## `org` [#org]
+
+**Signature** `org(orgId: string): OrgHandle`
+
+Creates an [`OrgHandle`](/docs/platform/core/v12/reference/gt-class/org-handle) that inherits this client's transport settings and `localeConfig.customMapping`. Sends no HTTP request.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `orgId` | Non-empty Organization identifier to scope operations to. | `string` | No | — |
+
+Throws an `Error` if `orgId` is empty or contains only whitespace. If you only have a project ID, read its Organization ID first with [`get`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#get):
+
+```ts title="src/org-from-project.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const account = new GeneralTranslation({
+  apiKey: process.env.GT_ORG_API_KEY!,
+});
+
+const { orgId } = await account.project(process.env.GT_PROJECT_ID!).get();
+const org = account.org(orgId);
+```
+
+## `listOrgs` [#list-orgs]
+
+**Signature** `listOrgs(): Promise<Array<{ id: string; name: string }>>`
+
+Lists every Organization the API key can access, ordered by ID, automatically following every cursor page until `nextCursor` is `null`.
+
+- **Permissions.** Requires no specific Organization permission beyond a valid API key. With an Organization API key, returns the key's own Organization. Listing an Organization does not guarantee permission to create projects in it.
+- **Returns.** An array of `{ id: string; name: string }` objects.
+- **Errors.** Throws `ApiError` on authentication (`401`), authorization (`403`), rate limit (`429`), or server (`500`) errors.
+
+## `listProjects` [#list-projects]
+
+**Signature** `listProjects(): Promise<Array<{ id: string; name: string; orgId: string; orgName: string }>>`
+
+Lists every project the API key is bound to, ordered by ID, automatically following every cursor page until `nextCursor` is `null`.
+
+- **Permissions.** Requires no specific permission beyond a valid API key.
+- **Returns.** An array of project summaries:
+
+| Field | Description | Type |
+| --- | --- | --- |
+| `id` | Unique project identifier. | `string` |
+| `name` | Project name. | `string` |
+| `orgId` | Owning Organization ID. | `string` |
+| `orgName` | Owning Organization name. | `string` |
+
+- **Pagination note.** Pages are read independently, so projects created or deleted between cursor requests may be missed or repeated.
+- **Errors.** Throws `ApiError` on authentication (`401`), authorization (`403`), rate limit (`429`), or server (`500`) errors.
+
+## Examples [#examples]
+
+```ts title="src/discover-projects.ts"
+import { GTAccount } from 'generaltranslation';
+
+const account = new GTAccount({
+  apiKey: process.env.GT_ORG_API_KEY!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const orgs = await account.listOrgs();
+console.log('Organizations:', orgs.map((o) => `${o.name} (${o.id})`));
+
+const projects = await account.listProjects();
+for (const summary of projects) {
+  const project = account.project(summary.id);
+  const details = await project.get();
+  console.log(
+    `${summary.name}: default=${details.defaultLocale}, targets=${details.currentLocales.join(', ')}`
+  );
+}
+```

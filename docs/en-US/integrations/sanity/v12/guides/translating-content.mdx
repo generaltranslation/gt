@@ -1,0 +1,123 @@
+---
+
+title: Translating content
+description: How to translate Sanity documents from the document action, the tab view, or the Translations tool.
+related:
+  links:
+    - /docs/integrations/sanity/v12/guides/managing-translations
+    - /docs/integrations/sanity/v12/guides/querying-translations
+    - /docs/integrations/sanity/v12/guides/configuring-sanity
+
+---
+
+Generate document-level or field-level translations inside Sanity Studio, preserve editor revisions, and onboard content that was already translated before adopting General Translation.
+
+Document-level localization creates one Sanity document per target locale. Field-level localization writes localized values into `internationalizedArray*` fields on the source document.
+
+## Translate one document [#translate-one]
+
+The **Translate** document action appears on every translatable document. By default, translation controls are enabled only on documents in `sourceLocale`; opening the dialog on a translated document displays an explanation instead.
+
+<Callout type="info">
+  Set [`allowNonDefaultSourceLocales`](/docs/integrations/sanity/v12/reference/plugin-configuration#non-default-source) to translate from a document written in another locale. The dialog enables controls only on that translation group's original document; **Translate All**, **Save Local Edits**, **Upload Existing**, and field-level localization always run from `sourceLocale`.
+</Callout>
+
+1. Open a source-language document in Sanity Studio.
+2. Click **Translate** in the document action bar (or open the optional **General Translation** tab if you configured `TranslationsTab` — see [Customize Studio UI](/docs/integrations/sanity/v12/guides/configuring-sanity#studio-ui)).
+3. Select the target locales under **Translate**.
+4. Click **Translate**. The document action uses the current draft if one exists, otherwise the published document.
+
+Under **Translation Status**, each locale reports **Not translated**, **Translating…**, **Ready to import**, or **Imported**. While a job is in progress, **Translate** and **Retranslate** stay disabled.
+
+In the General Translation Dashboard, each uploaded document is labeled `sanity/<type>/<label>`, where `<label>` is the first nonempty top-level `title`, `name`, or `slug.current` value, falling back to the published document ID. Changing a title renames the display label on the next upload without altering file identity or losing translations.
+
+- **Document-level localization:** **Auto-refresh** and **Auto-import when complete** are on by default, so translations that finish while the dialog is open import automatically as drafts. A translation that was already complete when you opened the dialog is not re-imported automatically, protecting local edits. **Auto-patch after import** and **Auto-publish after import** default to off.
+- **Field-level localization:** Import merges translated entries into the `internationalizedArray*` fields of the source draft, creating a draft from the published document if needed. Review and publish that document through Sanity's normal workflow. Reference patching and translation publishing controls apply only to document-level localization.
+
+## Translate many documents [#translate-many]
+
+Open the site-wide **Translations** tool in the Studio top navigation (lazy-loaded when first opened) to act across all translatable documents. A locale menu beside **Translate All** restricts every bulk action to the selected target locales (all target locales start selected):
+
+- **Translate All** — translate every listed document into the selected locales.
+- **Import All** — import ready translations for the selected locales, overwriting existing imported content.
+- **Import Missing** — import only translations in the selected locales not yet recorded in `translation.metadata`.
+- **Save Local Edits** — save Sanity edits over finished translations that General Translation already holds for the current source version.
+- **Upload Existing** — upload source documents together with pre-existing Sanity translations as finished translations for the current source version.
+- **Patch References** — rewrite document references in translated documents to point to the matching locale's documents.
+- **Publish Translations** — publish translated drafts whose source document is published.
+
+(See [Managing translations](/docs/integrations/sanity/v12/guides/managing-translations) for details on each bulk action).
+
+## Save local edits and upload existing translations [#save-edits]
+
+Editors frequently polish translated copy inside Sanity Studio. `gt-sanity` provides three separate controls depending on whether General Translation already holds a finished translation for the current source version.
+
+### Save local edits before translating (toggle)
+
+By default, a later translation run regenerates content from General Translation's stored version and discards Studio edits. Turn on **Save local edits** (in the **Translations** tool) or **Save local edits before translating** (in the document dialog or tab) to send Sanity's current translations before each run.
+
+- Only replaces a **finished** translation that General Translation already holds for the **same source version** (including one that has not been imported yet).
+- Skips any locale that has not yet been translated from the current source version — that locale is translated normally during the run.
+- Never creates a new source file or marks changed source text as already translated.
+- Unchanged segments keep the editor's Sanity wording; changed segments are retranslated.
+
+The toggle defaults to off (override the initial value with [`preserveExistingTranslations`](/docs/integrations/sanity/v12/reference/plugin-configuration#preserve-existing-translations)). Turning it on prompts for confirmation and persists in browser storage per Sanity project and dataset. Both localization models are supported: document-level reads prefer drafts over published documents via `translation.metadata`, and field-level reads pull from the source document's internationalized arrays.
+
+<Callout type="warn">
+  Turning on **Save local edits** makes Sanity the source of truth for finished translations of the current source version. Any finished translation in General Translation that you have not imported yet will be overwritten with what is currently in Sanity. Import pending translations first.
+</Callout>
+
+If saving local edits fails, the Studio warns that edits may be overwritten and continues the translation run.
+
+### Save Local Edits (on-demand action)
+
+Click **Save Local Edits** in the **Translations** tool or document view to push Sanity edits to General Translation without starting a translation run. It uses the same rules as the toggle: it updates only finished translations General Translation already holds for the current source version, and skips untranslated or outdated versions.
+
+On the **Translations** tool, it applies to the locales selected in the locale menu; on a document, it applies to the checked locales. It runs on demand regardless of the **Save local edits** toggle.
+
+### Upload Existing (adopting pre-translated content)
+
+Use **Upload Existing** when adopting `gt-sanity` on a project that already has translations created outside General Translation, or when a document has never been uploaded to General Translation yet.
+
+1. Select the target locales (in the **Translations** tool locale menu or the document dialog).
+2. Click **Upload Existing**, review the confirmation dialog, and click **Upload**.
+
+**Upload Existing** uploads each source document (establishing its current source version in General Translation) together with its existing Sanity translations as finished translations for that version, replacing any translation General Translation already holds for that version. Future translation runs then reuse those translations for unchanged content and translate only new or modified text.
+
+## Regenerate translations [#retranslate]
+
+To discard existing translations and generate fresh ones from scratch:
+
+- **One document:** Click **Retranslate** beside **Translate** in the document's **Translate** dialog or **General Translation** tab, then confirm. The checked locales are retranslated even when the source document has not changed, and the **Save local edits** step is skipped for that run. With auto-import enabled, the new translation replaces the Studio document (as a draft unless auto-publish is on); if the run fails, the existing translation remains intact.
+- **Many documents:** Open **Translate All** on the **Translations** tool, check **Retranslate from scratch**, and confirm **Retranslate All**. The run skips **Save local edits** and regenerates only the locales selected in the locale menu.
+
+<Callout type="info">
+  For an original document in a non-default locale (when `allowNonDefaultSourceLocales` is enabled), the **Save local edits** toggle is unavailable and importing a translation can overwrite local Studio edits.
+</Callout>
+
+## What gets translated and error handling [#what-translated]
+
+### Translatable content and stop types
+
+The plugin serializes documents to HTML, sends that HTML to General Translation, and merges the translated HTML back into locale documents or internationalized arrays. It recursively processes:
+
+- String and text fields
+- Portable Text blocks (preserving significant whitespace, tag-like strings, inline objects, annotations, and custom decorators)
+- Nested objects and arrays
+
+Non-text schema types — references, dates, datetimes, files, geopoints, images, numbers, crops, hotspots, booleans, URLs, colors, and code — are preserved automatically without translation. (See [Default stop types](/docs/integrations/sanity/v12/reference/plugin-configuration#stop-types)).
+
+Slug fields are *not* stopped by default, so a slug's `current` value is translated unless controlled with `dedupeFields` or `skipFields`. Use field matchers to control copied, unique, or skipped fields:
+
+- `ignoreFields` — copy source value on initial creation or newly added blocks, then preserve each locale's own value on later imports.
+- `preserveFields` — copy source value unchanged on every import.
+- `dedupeFields` — copy source value and append the locale (for example, `about` to `about-es`) on creation, then preserve manual edits.
+- `skipFields` — never write the field during import.
+
+(See [Manage field behavior](/docs/integrations/sanity/v12/guides/managing-translations#field-behavior) and [Patch references](/docs/integrations/sanity/v12/guides/managing-translations#patch-references)).
+
+### Errors and diagnostics
+
+When an upload, status check, or translation request fails, Studio toasts surface the API error message alongside a targeted hint for billing, locale configuration, plan limit, permission, and API key errors. Status checks surface real configuration or auth errors immediately rather than silently reporting "no translations ready yet."
+
+If your API key lacks permission to sync the project's default locale on upload, the plugin logs a warning and continues translating without blocking your workflow.

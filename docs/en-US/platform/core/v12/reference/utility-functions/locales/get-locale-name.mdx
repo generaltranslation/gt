@@ -1,0 +1,91 @@
+---
+title: getLocaleName
+description: Return the localized or native human-readable display name for a locale code. API reference for getLocaleName.
+---
+
+`getLocaleName` returns the CLDR display name of a locale code (using `Intl.DisplayNames`), localized into a chosen display locale or into the locale itself when no display locale is provided.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.getLocaleName` to [`GTIntl.getLocaleName`](/docs/platform/core/v12/reference/gt-intl). Standalone `getLocaleName` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `getLocaleName` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (defaulting both the inspected locale and the display language to the instance target locale) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/locale-name.ts"
+import { GTIntl } from 'generaltranslation';
+import { getLocaleName } from '@generaltranslation/format';
+
+// Display in English
+console.log(getLocaleName('es-MX', 'en')); // "Mexican Spanish"
+// Omit display locale to get the native name
+console.log(getLocaleName('es-MX')); // "español de México"
+
+// Method on `GTIntl` names locales in the active target locale
+const intl = new GTIntl({ defaultLocale: 'en-US' }, { locale: 'fr-FR' });
+console.log(intl.getLocaleName('es-MX')); // "espagnol du Mexique"
+console.log(intl.getLocaleName()); // "français (France)"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+getLocaleName(
+  locale: string,
+  defaultLocale?: string,
+  customMapping?: CustomMapping
+): string
+
+// Method on `GTIntl`
+intl.getLocaleName(
+  locale?: string,
+  options?: { locale?: string }
+): string
+```
+
+## How it works [#how-it-works]
+
+- **Custom mapping precedence.** Resolves any canonical alias via `customMapping`, then checks for a custom `name` entry (either a string shorthand or `{ name }`) matching the original input, canonical code, standardized tag, or base language.
+- **Display locale fallback.** Standalone `getLocaleName` constructs `Intl.DisplayNames` with `[defaultLocale, standardizedLocale]` (filtering out `undefined`). Passing no `defaultLocale` names `locale` in itself (its native name).
+- **Target locale on `GTIntl`.** [`GTIntl.getLocaleName`](/docs/platform/core/v12/reference/gt-intl) uses `targetLocale = options.locale || intl.locale || intl.defaultLocale` as the display language (after resolving aliases), and inspects `locale || targetLocale`.
+- **CLDR dialect style.** Uses CLDR dialect names where available (for example, `"Mexican Spanish"` for `es-MX` in English).
+- **Error handling.** Returns `""` if `Intl.DisplayNames` fails to parse the input, or returns the standardized tag if `DisplayNames.prototype.of` returns `undefined`.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | BCP 47 locale tag or custom alias to name. | `string` | No | — |
+| `defaultLocale` | Locale used to localize the returned name. When omitted, `locale` is named in itself. | `string` | Yes | `undefined` (names `locale` in itself) |
+| `customMapping` | Custom locale aliases and display name overrides. | `CustomMapping` | Yes | `undefined` |
+
+### `GTIntl.getLocaleName`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | BCP 47 locale tag or custom alias to name. | `string` | Yes | Target locale (`options.locale \|\| intl.locale \|\| intl.defaultLocale`) |
+| `options.locale` | Display locale in which to render the name (also acts as the inspected locale when `locale` is omitted). | `string` | Yes | Instance `locale` or `defaultLocale` |
+
+## Returns [#returns]
+
+**Type** `string`
+
+The localized display name, custom override, standardized tag, or `""` if invalid.
+
+## Examples [#examples]
+
+```ts title="src/locale-names-example.ts"
+import { getLocaleName } from '@generaltranslation/format';
+
+const customMapping = {
+  'en-brand': { code: 'en-US', name: 'English (Brand Voice)' },
+};
+
+console.log(getLocaleName('en-brand', 'en', customMapping)); // "English (Brand Voice)"
+console.log(getLocaleName('zh-Hant', 'en')); // "Traditional Chinese"
+console.log(getLocaleName('zh-Hant', 'ja')); // "繁体中国語"
+```

@@ -1,0 +1,144 @@
+---
+
+title: API errors and generated types
+description: Handle HTTP API errors, detect transient failures, and use generated OpenAPI types and enums. API reference for ApiError, isTransientApiError, and generated schema types.
+
+---
+
+Import `ApiError`, `isTransientApiError`, public schema types, runtime enum objects, and per-operation request/response types from `generaltranslation/api` (or `@generaltranslation/api`).
+
+## Overview [#overview]
+
+| Export | Description |
+| --- | --- |
+| [`ApiError`](#api-error) | Error class thrown for non-2xx HTTP responses with `status`, `code`, and `retryAfterMs`. |
+| [`isTransientApiError`](#is-transient-api-error) | Type guard detecting transient HTTP error statuses safe to retry on reads. |
+| [Public runtime enums](#enums) | `ErrorCode`, `FileFormat`, `FileDataFormat`, `RuntimeFileFormat`, `DataFormat`, `ModelProvider`, and `ProjectApiKeyPermission`. |
+| [`ApiVersion`](#api-version-type) | Type-only union of supported `gt-api-version` header values. |
+| [Public schema types](#schema-types) | Shared domain models such as `ErrorResponse`, `BatchWriteSummary`, `Branch`, `Tag`, `ProjectApiKey`, `ContextGroup`, and `TranslationReview`. |
+| [Per-operation types](#operation-types) | `<Operation>Data`, `<Operation>Responses`, `<Operation>Response`, `<Operation>Errors`, and `<Operation>Error`. |
+
+## `ApiError` [#api-error]
+
+**Class** extends `Error` · **Export owner** `@generaltranslation/api` (re-exported from `generaltranslation/api`)
+
+Thrown by generated endpoint helpers when `throwOnError: true` receives a non-2xx HTTP response, as well as by [`paginate`](/docs/platform/core/v12/reference/api/endpoints#pagination), [`awaitJobs`](/docs/platform/core/v12/reference/api/helpers#await-jobs), [`putFileUpload`](/docs/platform/core/v12/reference/api/helpers#put-file-upload), [`fetchFileDownload`](/docs/platform/core/v12/reference/api/helpers#fetch-file-download), and high-level `GeneralTranslation` methods.
+
+### Properties
+
+| Property | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `name` | Always `'ApiError'`. | `'ApiError'` | No |
+| `message` | Error message extracted from JSON `body.error`, a non-HTML text body, `response.statusText`, or `HTTP <status>`. | `string` | No |
+| `status` | Numeric HTTP status code (for example, `403`, `429`, or `503`). | `number` | No |
+| `code` | Machine-readable API error code from JSON `body.code` (for example, `'permission_missing'`), or `undefined` when absent. | `ErrorCode \| (string & {})` | Yes |
+| `retryAfterMs` | On `429` responses built via `ApiError.fromResponse`, the wait duration in milliseconds parsed from `Retry-After`, `RateLimit-Reset`, or the 60-second fallback. | `number` | Yes |
+
+### Constructor and static factory
+
+```ts
+class ApiError extends Error {
+  public status: number;
+  public code?: ErrorCode | (string & {});
+  public retryAfterMs?: number;
+
+  constructor(message: string, status: number, code?: string);
+  static fromResponse(body: unknown, response: Response): ApiError;
+}
+```
+
+HTML error pages (when `Content-Type` starts with `text/html`) are never used as `message`, falling back to `response.statusText` or `HTTP <status>`. Network failures, aborts, and client timeouts throw their own `Error` rather than `ApiError`.
+
+<Callout type="info">
+  **Changed in v12:** `ApiError` moved the numeric HTTP status to `error.status`, repurposed `error.code` for the API's machine-readable string error code, and added `error.retryAfterMs` for `429` responses. The v11 `generaltranslation/errors` subpath was removed — import `ApiError` from `generaltranslation/api` or `@generaltranslation/api`.
+</Callout>
+
+```ts title="src/handle-api-error.ts"
+import { ApiError, isTransientApiError } from 'generaltranslation/api';
+
+export function describeApiFailure(error: unknown): string {
+  if (error instanceof ApiError) {
+    const codePart = error.code ? ` [${error.code}]` : '';
+    const retryPart =
+      error.retryAfterMs !== undefined ? ` (retry in ${error.retryAfterMs}ms)` : '';
+    const hint = isTransientApiError(error) ? ' [transient]' : '';
+    return `HTTP ${error.status}${codePart}: ${error.message}${retryPart}${hint}`;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+```
+
+## `isTransientApiError` [#is-transient-api-error]
+
+**Signature** `(error: unknown) => boolean`
+
+Returns `true` when `error` is an [`ApiError`](#api-error) with one of these HTTP statuses: `408`, `423`, `425`, `429`, `500`, `502`, `503`, or `504`.
+
+This predicate indicates that the failure may clear if the same **read** is retried later. It does not mean a mutating request is safe to replay — never retry non-idempotent writes based on `isTransientApiError` alone.
+
+## Public runtime enums [#enums]
+
+These symbols are exported from `generaltranslation/api` (and `@generaltranslation/api`) as both runtime `const` objects and TypeScript string-union types:
+
+| Enum | Values |
+| --- | --- |
+| `ModelProvider` | `'ANTHROPIC'`, `'OPENAI'`, `'XAI'`, `'GOOGLE'` |
+| `RuntimeFileFormat` | `'MD'`, `'MDX'` |
+| `FileDataFormat` | `'JSX'`, `'ICU'`, `'I18NEXT'`, `'STRING'` |
+| `DataFormat` | `'JSX'`, `'ICU'`, `'I18NEXT'`, `'STRING'`, `'MESSAGE_TREE'` |
+| `ProjectApiKeyPermission` | `'project:write'`, `'project:context:read'`, `'project:context:write'`, `'project:files:read'`, `'project:files:write'`, `'project:translations:generate'`, `'project:translations:enqueue'` |
+| `FileFormat` | All 32 supported file formats. (See [`FileFormat`](/docs/platform/core/v12/reference/types/file-format)). |
+| `ErrorCode` | 50 machine-readable API error codes (including `'invalid_request'`, `'unauthenticated'`, `'payment_required'`, `'permission_denied'`, `'permission_missing'`, `'not_found'`, `'conflict'`, `'route_retired'`, `'payload_too_large'`, `'unsupported_media_type'`, `'locked'`, `'not_ready'`, `'rate_limited'`, `'locale_not_allowed'`, `'internal_error'`, `'upstream_error'`, `'unavailable'`, and more). (See [Errors](/docs/platform/openapi/overview#errors)). |
+
+New `ErrorCode` values may be added by the API over time. Fall back to `error.status` for unrecognized codes.
+
+## `ApiVersion` [#api-version-type]
+
+**Type** `'2025-01-01.v0' | '2025-11-03.v1' | '2026-02-18.v1' | '2026-03-06.v1' | '2026-10-08.v1'`
+
+Exported as a type-only symbol in TypeScript so you can type `gt-api-version` headers. For the current default contract version at runtime, import [`API_VERSION`](/docs/platform/core/v12/reference/api-client#api-version) (`'2026-10-08.v1'`).
+
+## Public schema types [#schema-types]
+
+Shared domain types generated from the public OpenAPI specification:
+
+| Type | Description |
+| --- | --- |
+| `ErrorResponse` | `{ error: string; code: ErrorCode }`, the standard JSON error payload. |
+| `BatchWriteSummary` | `{ total: number; succeeded: number; failed: number }`, returned by batch write and runtime translation endpoints. |
+| `JsonValue` and `JsonObject` | Recursive JSON value union and `Record<string, JsonValue>`. |
+| `Branch` | `{ id: string; name: string; isDefault: boolean }`. |
+| `Tag` | `{ id: string; tagId: string; message: string \| null; createdAt: string; updatedAt: string }`. |
+| `ProjectApiKey` | `{ id: string; name: string; permissions: ProjectApiKeyPermission[]; createdAt: string; lastUsedAt: string \| null }`. |
+| `ContextGroup` | `{ id: string; name: string; autoUpdate: boolean }`. |
+| `TranslationReview` and `ReviewUser` | Review task status (`'open' \| 'completed'`), assignee, approver, completion timestamp, and deadline metadata. |
+| `TranslateContentRequest` and `TranslateContentResponse` | Request and response payloads for [`translateContent`](/docs/platform/openapi/reference/translation/translate-content). |
+
+## Per-operation generated types [#operation-types]
+
+For each of the 56 public operations listed in [API endpoints and pagination](/docs/platform/core/v12/reference/api/endpoints#endpoint-catalog), `generaltranslation/api` exports five generated types derived from the PascalCase operation name:
+
+- `<Operation>Data`: typed `body`, `headers`, `path`, `query`, and `url`.
+- `<Operation>Responses`: map of HTTP 2xx status codes to response body types.
+- `<Operation>Response`: union of all documented 2xx response bodies.
+- `<Operation>Errors`: map of HTTP error status codes to error body types.
+- `<Operation>Error`: union of all documented error bodies.
+
+```ts title="src/typed-operation.ts"
+import type {
+  GetProjectResponse,
+  TranslateFilesData,
+  UploadSourceFilesResponse,
+} from 'generaltranslation/api';
+
+type TranslateRequestBody = TranslateFilesData['body'];
+type UploadOutcome = UploadSourceFilesResponse['results'][number];
+
+export function summarizeProject(project: GetProjectResponse): string {
+  return `${project.name} (${project.defaultLocale})`;
+}
+
+export function isSaved(outcome: UploadOutcome): boolean {
+  return outcome.status === 'succeeded';
+}
+```

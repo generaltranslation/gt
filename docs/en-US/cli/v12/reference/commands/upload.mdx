@@ -1,0 +1,73 @@
+---
+
+title: gt upload
+description: Upload source files and local translations to the General Translation platform. API reference for the gt upload command.
+
+---
+
+Uploads your project's source files and any existing local translation files to the General Translation platform without enqueuing new translations. Pair `gt upload` with [`gt enqueue`](/docs/cli/v12/reference/commands/enqueue) and [`gt download`](/docs/cli/v12/reference/commands/download) to split translation across CI stages.
+
+*Note: Requires a project ID (`GT_PROJECT_ID`, `--project-id`, or `gt.config.json`) and either a saved [`gt login`](/docs/cli/v12/reference/commands/login) session or an explicit API key with file read and write permissions (`project:files:read`, `project:files:write`).*
+
+## Overview [#overview]
+
+```bash
+npx gt upload [options]
+```
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json` to determine which source and translation files to collect.
+2. When `includeSourceCodeContext` is enabled on JSON files, collects Paraglide JS message context before reading those files.
+3. Hashes each source file to compute its `fileId` (from path) and `versionId` (from content).
+4. Queries the platform to determine which files are new or changed.
+5. Detects moved files (identical content at a new path) and preserves their existing translations rather than triggering retranslation.
+6. Uploads new and changed source files, plus any local translation files that differ from `gt-lock.json` (or all local translation files when no lockfile exists), to the resolved branch.
+7. Applies configured CDN publish and unpublish rules. Passing `--publish` sets publishing as the global default while explicit per-file `publish: false` rules still opt files out.
+
+## Flags [#flags]
+
+`gt upload` registers the shared non-inline translation flags from [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), including `--experimental-extraction-cache`, and uses the options relevant to collecting, uploading, and publishing files. Inline source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`) are not registered on `gt upload`. The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
+| `--publish` | Use CDN publishing as the global default; explicit per-file opt-outs still apply. | `boolean` | Yes | `false` |
+| `--enable-branching` | Track uploads on a git branch. | `boolean` | Yes | — |
+| `--branch <branch>` | Custom branch name instead of git detection. Enables branching unless config explicitly disables it; pass `--enable-branching` to override. | `string` | Yes | — |
+| `--disable-branch-detection` | Use only the specified branch without relationship detection. | `boolean` | Yes | `false` |
+| `--remote-name <name>` | Git remote used for branch detection. | `string` | Yes | `origin` |
+| `--experimental-extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+
+<Callout type="warn">
+  `gt upload` accepts `--dry-run` through the shared flag parser, but still uploads files. Its shared `--timeout` flag applies to translation waiting and has no effect here. To inspect collected files without uploading them, use [`gt stage --dry-run`](/docs/cli/v12/reference/commands/stage) or [`gt setup --dry-run`](/docs/cli/v12/reference/commands/setup).
+</Callout>
+
+## Example [#example]
+
+```bash
+# Stage 1: upload source files and any local translations
+npx gt upload
+
+# Stage 2: enqueue uploaded files for translation
+npx gt enqueue
+
+# Stage 3: download finished translations
+npx gt download
+```
+
+## Other notes [#notes]
+
+- Existing local translations whose content still matches `gt-lock.json` are skipped. Modified local translations are uploaded and can overwrite stored platform translations on the resolved branch.
+- JSON and YAML translation files that fail to parse are skipped with a warning while the remaining files in the batch continue uploading.
+- Enable CDN delivery in your [project settings](/docs/platform/dashboard/reference/project-settings) before publishing. If publishing fails, the upload still succeeds and emits a warning.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Removed legacy flag aliases `--default-language` and `--new`. Added `--experimental-extraction-cache`. |

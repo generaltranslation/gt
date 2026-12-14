@@ -1,0 +1,415 @@
+---
+
+title: Setting up React Native
+description: How to configure gt-react-native for Expo, Expo Router, bare React Native CLI, React Native Web, and release builds.
+related:
+  links:
+    - /docs/react/v12/react-native-quickstart
+    - /docs/react/v12/react-native/plugin
+    - /docs/react/v12/react-native/reference/initialize-gt
+    - /docs/react/v12/react-native/reference/gt-provider
+    - /docs/react/v12/react-native/troubleshooting
+
+---
+
+This guide covers full React Native configuration beyond the quickstart: entry-point wiring for Expo, Expo Router, and bare CLI apps; Metro-compatible translation storage; custom locale pickers; translating outside React components; React Native Web; and production release builds.
+
+## Install packages [#install]
+
+Install `gt-react-native` as a runtime dependency and `gt` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react-native@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react-native@samsara
+    yarn add -D gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react-native@samsara
+    bun add -d gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react-native@samsara
+    pnpm add -D gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+<Callout type="warn">
+  **Upgrading an existing v11 inline project?** Run `npx gt migrate` before running `gt translate` or `gt stage`. For local-only projects that do not use General Translation cloud translation, run `npx gt migrate --local` before `gt generate`.
+</Callout>
+
+## Create `gt.config.json` [#config]
+
+`gt init` does not yet scaffold React Native or Expo projects automatically. Create `gt.config.json` at the project root:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+By default, the `gt` CLI scans `src/`, `app/`, `pages/`, and `components/`. If you keep translated strings directly in a root `App.tsx`, add `"src"` so the CLI includes it:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "src": ["App.tsx", "src/**/*.{ts,tsx}"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+## Configure the Babel plugin [#babel]
+
+Hermes does not ship complete `Intl` APIs for all locales. Register [`gt-react-native/plugin`](/docs/react/v12/react-native/plugin) in `babel.config.js` and set `entryPointFilePath` to the exact entry file your app boots from.
+
+<Tabs items={['Expo', 'Expo Router', 'React Native CLI']}>
+  <Tab value="Expo">
+    ```js title="babel.config.js"
+    const path = require('path');
+    const { plugin: gtPlugin } = require('gt-react-native/plugin');
+
+    module.exports = function (api) {
+      api.cache(true);
+      return {
+        presets: [
+          [
+            'babel-preset-expo',
+            {
+              unstable_transformImportMeta: true,
+            },
+          ],
+        ],
+        plugins: [
+          [
+            gtPlugin,
+            {
+              entryPointFilePath: path.resolve(__dirname, 'index.ts'),
+            },
+          ],
+        ],
+      };
+    };
+    ```
+  </Tab>
+
+  <Tab value="Expo Router">
+    ```js title="babel.config.js"
+    const { plugin: gtPlugin } = require('gt-react-native/plugin');
+
+    module.exports = function (api) {
+      api.cache(true);
+      return {
+        presets: [
+          [
+            'babel-preset-expo',
+            {
+              unstable_transformImportMeta: true,
+            },
+          ],
+        ],
+        plugins: [
+          [
+            gtPlugin,
+            {
+              entryPointFilePath: require.resolve('expo-router/entry'),
+            },
+          ],
+        ],
+      };
+    };
+    ```
+  </Tab>
+
+  <Tab value="React Native CLI">
+    ```js title="babel.config.js"
+    const path = require('path');
+    const { plugin: gtPlugin } = require('gt-react-native/plugin');
+
+    module.exports = {
+      presets: ['module:@react-native/babel-preset'],
+      plugins: [
+        [
+          gtPlugin,
+          {
+            entryPointFilePath: path.resolve(__dirname, 'index.js'),
+          },
+        ],
+      ],
+    };
+    ```
+  </Tab>
+</Tabs>
+
+After editing `babel.config.js`, restart Metro with a cleared cache (`npx expo start --dev-client -c` or `npx react-native start --reset-cache`).
+
+## Choose translation storage and workflow [#storage]
+
+Where your app loads translations from is separate from how translations are created:
+
+- **Who translates:** Use `npx gt translate` (after `npx gt login`, or with CI project credentials) to translate via General Translation, or run `npx gt generate` to write source-text catalogs that you or an external localization team translate manually.
+- **Where translations live at runtime:**
+  - **Bundled local files (recommended for mobile):** Store generated JSON catalogs in `src/_gt/` and load them with a static `loadTranslations` function. Translations work offline with zero network latency and no runtime API key.
+  - **GT CDN:** Omit `loadTranslations` and pass `projectId` to `initializeGT()` so the app fetches published translations from the General Translation CDN over the network.
+
+### Static local loader for Metro
+
+Metro does not support dynamic template-literal `import()` paths. Map each target locale to a static `import` (or `require()`):
+
+```ts title="src/loadTranslations.ts"
+import es from './_gt/es.json';
+import fr from './_gt/fr.json';
+
+const translations: Record<string, Record<string, unknown>> = {
+  es,
+  fr,
+};
+
+export async function loadTranslations(
+  locale: string
+): Promise<Record<string, unknown>> {
+  return translations[locale] ?? {};
+}
+```
+
+Every file imported in `loadTranslations.ts` must exist before Metro bundles the app. Run `npx gt translate` or `npx gt generate` first (or create empty `{}` placeholders until translations are generated).
+
+## Initialize GT and add `<GTProvider>` [#initialize]
+
+`gt-react-native` does not read `gt.config.json` automatically at runtime. Call [`initializeGT()`](/docs/react/v12/react-native/reference/initialize-gt) once at startup before mounting your root component, and wrap the app tree in [`<GTProvider>`](/docs/react/v12/react-native/reference/gt-provider).
+
+<Tabs items={['Expo', 'Expo Router', 'React Native CLI']}>
+  <Tab value="Expo">
+    ```ts title="index.ts"
+    import { registerRootComponent } from 'expo';
+    import { initializeGT } from 'gt-react-native';
+    import App from './App';
+    import gtConfig from './gt.config.json';
+    import { loadTranslations } from './src/loadTranslations';
+
+    initializeGT({
+      defaultLocale: gtConfig.defaultLocale,
+      locales: gtConfig.locales,
+      loadTranslations,
+    });
+
+    registerRootComponent(App);
+    ```
+
+    ```tsx title="App.tsx"
+    import { GTProvider } from 'gt-react-native';
+    import HomeScreen from './src/HomeScreen';
+
+    export default function App() {
+      return (
+        <GTProvider>
+          <HomeScreen />
+        </GTProvider>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="Expo Router">
+    ```tsx title="app/_layout.tsx"
+    import { Slot } from 'expo-router';
+    import { GTProvider, initializeGT } from 'gt-react-native';
+    import gtConfig from '../gt.config.json';
+    import { loadTranslations } from '../src/loadTranslations';
+
+    initializeGT({
+      defaultLocale: gtConfig.defaultLocale,
+      locales: gtConfig.locales,
+      loadTranslations,
+    });
+
+    export default function RootLayout() {
+      return (
+        <GTProvider>
+          <Slot />
+        </GTProvider>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="React Native CLI">
+    ```js title="index.js"
+    import { AppRegistry } from 'react-native';
+    import { initializeGT } from 'gt-react-native';
+    import App from './App';
+    import { name as appName } from './app.json';
+    import gtConfig from './gt.config.json';
+    import { loadTranslations } from './src/loadTranslations';
+
+    initializeGT({
+      defaultLocale: gtConfig.defaultLocale,
+      locales: gtConfig.locales,
+      loadTranslations,
+    });
+
+    AppRegistry.registerComponent(appName, () => App);
+    ```
+
+    ```tsx title="App.tsx"
+    import { GTProvider } from 'gt-react-native';
+    import HomeScreen from './src/HomeScreen';
+
+    export default function App() {
+      return (
+        <GTProvider>
+          <HomeScreen />
+        </GTProvider>
+      );
+    }
+    ```
+  </Tab>
+</Tabs>
+
+While the first locale loads, `<GTProvider>` displays a centered `<ActivityIndicator />` unless you pass a custom `fallback`. During subsequent locale switches, the previously loaded locale stays on screen until the next locale finishes loading.
+
+## Build a native locale picker [#locale-picker]
+
+React Native has no DOM, so `gt-react-native` does not export a `<LocaleSelector />` component. Use [`useLocaleSelector()`](/docs/react/v12/react-native/reference/native-locale-apis#use-locale-selector) to build native controls with `<Pressable>` and `<Text>`:
+
+```tsx title="src/components/LanguagePicker.tsx"
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLocaleSelector } from 'gt-react-native';
+
+export function LanguagePicker() {
+  const { locale, locales, setLocale, getLocaleProperties } =
+    useLocaleSelector();
+
+  return (
+    <View style={styles.row}>
+      {locales.map((code) => {
+        const props = getLocaleProperties(code);
+        const active = code === locale;
+
+        return (
+          <Pressable
+            key={code}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => setLocale(code)}
+            style={[styles.button, active && styles.activeButton]}
+          >
+            <Text style={[styles.label, active && styles.activeLabel]}>
+              {props.nativeName}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 8 },
+  button: {
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  activeButton: {
+    borderColor: '#0f766e',
+    backgroundColor: '#0f766e',
+  },
+  label: { color: '#0f172a', fontWeight: '600' },
+  activeLabel: { color: '#ffffff' },
+});
+```
+
+Calling `setLocale(code)` updates the active locale in place and writes the selection to native storage (`NSUserDefaults` on iOS, `SharedPreferences` on Android, `localStorage` on web).
+
+## Translate outside React components [#outside-components]
+
+For navigation headers, native `Alert.alert` dialogs, push notification handlers, or Redux/Zustand actions that run outside React components, await `getGT()` or `getMessages()`. Because native apps change locales in place without reloading, `gt-react-native` does not export a static top-level `t` tag — call `getGT()` when you need a translated string so it reads the active locale:
+
+```ts title="src/utils/alerts.ts"
+import { Alert } from 'react-native';
+import { getGT } from 'gt-react-native';
+
+export async function showDeleteConfirmation(itemName: string, onConfirm: () => void) {
+  const t = await getGT();
+
+  Alert.alert(
+    t`Delete item`,
+    t`Are you sure you want to delete ${itemName}?`,
+    [
+      { text: t`Cancel`, style: 'cancel' },
+      { text: t`Delete`, style: 'destructive', onPress: onConfirm },
+    ]
+  );
+}
+```
+
+Use `setLocale(locale)` and `onLocaleChange(listener)` from `gt-react-native` to change or subscribe to locale updates outside React components.
+
+## Link native code and run [#native-build]
+
+`gt-react-native` ships native code (`GtReactNative`) supporting both React Native's New Architecture (TurboModule) and Old Architecture.
+
+<Tabs items={['Expo', 'React Native CLI']}>
+  <Tab value="Expo">
+    Create and run a development build (Expo Go is not supported):
+
+    ```bash
+    npx expo run:ios
+    # or
+    npx expo run:android
+    ```
+  </Tab>
+
+  <Tab value="React Native CLI">
+    Install iOS CocoaPods after installing or upgrading `gt-react-native`, then build the native binary:
+
+    ```bash
+    cd ios && pod install && cd ..
+    npx react-native run-ios
+    # or
+    npx react-native run-android
+    ```
+  </Tab>
+</Tabs>
+
+### React Native Web
+
+When `Platform.OS === 'web'`, `gt-react-native` skips loading the `GtReactNative` TurboModule and uses `navigator.languages` (falling back to `navigator.language`) for device locale detection and `localStorage` for locale persistence. Server-side rendering in React Native Web is not explicitly supported; if `localStorage` is undefined during SSR, `getLocaleFromNativeStore()` logs a warning and returns `null`.
+
+## Release builds and credential safety [#release-builds]
+
+Generate translations ahead of time and ship compiled catalogs in your app binary:
+
+- **CI translation:** Run `npx gt translate` in your CI pipeline before EAS Build, Fastlane, Xcode, or Gradle builds. Store `GT_PROJECT_ID` and a server-only `GT_API_KEY` as CI secrets.
+- **Committed catalogs:** Run `npx gt translate` (or `npx gt generate` with manual translations) locally and commit `src/_gt/` to version control. Release builds then bundle the committed files with no CI credentials.
+
+<Callout type="warn">
+  Never ship `GT_API_KEY` in a mobile app bundle, never prefix it with `EXPO_PUBLIC_`, and never pass an API key into `initializeGT()` for production builds. For non-interactive CI runs, create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions and keep it strictly in CI environment variables.
+</Callout>

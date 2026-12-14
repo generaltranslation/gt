@@ -1,0 +1,90 @@
+---
+
+title: Splitting CI stages
+description: How to decouple file upload, translation enqueueing, and download across separate CI jobs or webhooks.
+related:
+  links:
+    - /docs/cli/v12/guides/continuous-translation
+    - /docs/cli/v12/guides/continuous-translation/staging-in-ci
+    - /docs/cli/v12/guides/continuous-translation/running-in-cd
+    - /docs/cli/v12/guides/managing-translations
+
+---
+
+For standalone content files (JSON, Markdown, MDX, YAML, PO, HTML, XCStrings, and similar formats), you can split the translation pipeline into three independent commands—`gt upload`, `gt enqueue`, and `gt download`—so each stage runs in its own job or triggers asynchronously via webhooks.
+
+<Callout type="info">
+`gt upload` only handles standalone file formats configured under `files` in `gt.config.json`; it does not upload inline `<T>`, `t`, or `msg` app content. For inline SDK projects, use [Staging in CI](/docs/cli/v12/guides/continuous-translation/staging-in-ci) with `gt stage` and `gt download` instead.
+</Callout>
+
+## Map commands to pipeline stages [#stage-map]
+
+| Stage | Command | What it does | Required key permissions |
+| :--- | :--- | :--- | :--- |
+| 1. Upload | `npx gt@samsara upload` | Uploads source files and existing local translations without starting translation jobs. | `project:files:write` |
+| 2. Enqueue | `npx gt@samsara enqueue` | Queues translation jobs for the uploaded file versions and returns immediately. | `project:files:write`, `project:translations:enqueue`, `project:context:write` |
+| 3. Download | `npx gt@samsara download` | Downloads completed translations to your configured output paths and runs postprocessing. | `project:files:read` |
+
+Using separate scoped keys per job lets you follow least privilege across build, trigger, and deployment environments. (See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys).)
+
+## Run upload and enqueue in CI [#upload-and-enqueue]
+
+Run `gt upload` and `gt enqueue` on source pushes so the CI job finishes in seconds without waiting for translation completion:
+
+```yaml title=".github/workflows/enqueue-content.yml"
+name: Enqueue content translations
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'content/en-US/**'
+
+jobs:
+  enqueue:
+    runs-on: ubuntu-latest
+    env:
+      GT_API_KEY: ${{ secrets.GT_API_KEY }}
+      GT_PROJECT_ID: ${{ secrets.GT_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx gt@samsara upload
+      - run: npx gt@samsara enqueue
+```
+
+You can also run `gt upload` alone in a separate job when you only want to register source files or seed existing local translations into a project or branch (`--enable-branching`) without triggering translation billing yet.
+
+## Trigger download from a webhook [#webhook-download]
+
+Configure a webhook in the Dashboard to trigger your download workflow once translation jobs finish. (See [Webhooks](/docs/platform/dashboard/reference/webhooks).)
+
+When your webhook handler receives the completion event and dispatches a GitHub `repository_dispatch` event (for example, `gt-translations-ready`), download and commit or deploy the translated files:
+
+```yaml title=".github/workflows/download-content.yml"
+name: Download content translations
+
+on:
+  repository_dispatch:
+    types: [gt-translations-ready]
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    env:
+      GT_API_KEY: ${{ secrets.GT_API_KEY }}
+      GT_PROJECT_ID: ${{ secrets.GT_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx gt@samsara download
+      - run: npm run build
+```
+
+For file-only projects (no inline `files.gt` content), `gt download` computes the source file hashes directly from the repository checkout and does not require `_versionId` in `gt.config.json`. Pass `--force-download` if your output directories are untracked and you want to bypass `gt-lock.json` freshness checks.

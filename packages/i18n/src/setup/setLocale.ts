@@ -33,7 +33,11 @@ export async function setLocale(
   }
   const changes = getLocaleChanges();
   const change = ++changes.latest;
-  await getI18nCache().ensureTranslations(nextLocale);
+  if (conditionStore.ensureTranslations) {
+    await conditionStore.ensureTranslations(nextLocale);
+  } else {
+    await getI18nCache().ensureTranslations(nextLocale);
+  }
   // initializeGT() has replaced the store this change was for.
   if (conditionStore !== getConditionStore()) return;
   // Already the locale; if its translations only just arrived, the cache told the listeners.

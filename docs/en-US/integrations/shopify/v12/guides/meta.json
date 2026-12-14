@@ -1,0 +1,9 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./localizing-react-router",
+    "./localizing-nextjs",
+    "./translating-products",
+    "./selling-in-markets"
+  ]
+}

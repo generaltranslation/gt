@@ -1,0 +1,112 @@
+---
+title: Tx
+description: Translate dynamic JSX content at runtime in Next.js App Router Server Components. API reference for Tx.
+---
+
+`<Tx>` is an async React Server Component exported from `gt-next/server` that translates dynamic JSX content at runtime. Unlike `<T>`, which reads pre-generated build-time catalogs, `<Tx>` sends missing content to the General Translation runtime API and caches the result so it can translate content that is only known at request time (such as CMS entries, database records, or user-generated content).
+
+<Callout type="warn">
+  `<Tx>` is exported from `gt-next/server` (`import 'server-only'`) and works only in App Router Server Components. Runtime translation requires `GT_PROJECT_ID` and `GT_API_KEY` in your server environment. For static UI copy known before deployment, use `<T>` from `gt-next` instead.
+</Callout>
+
+## Reference [#reference]
+
+```tsx
+import { Tx } from 'gt-next/server';
+
+async function Tx(props: TxProps): Promise<React.ReactNode>;
+```
+
+### Props [#props]
+
+| Prop | Type | Required | Description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | Yes | The JSX content or dynamic text to translate at runtime. |
+| `context` | `string \| DerivePlaceholder` | No | Disambiguation context passed to the translator and included in the translation cache key. |
+| `locale` | `string` | No | Overrides the request locale for this `<Tx>` subtree. Defaults to the current request locale resolved by [`getLocale()`](/docs/react/v12/nextjs/reference/functions/get-locale). |
+| `maxChars` | `number` | No | Maximum character length constraint for the translated output. |
+| `[variable]` | `ReactNode \| string \| DerivePlaceholder` | No | Named variable bindings referenced inside `children`. |
+
+### Returns [#returns]
+
+Returns a `Promise<React.ReactNode>` resolving to the translated JSX tree. If the active locale matches `defaultLocale` (no translation needed) or if runtime translation is unavailable, `<Tx>` falls back to rendering `children`.
+
+## Examples [#examples]
+
+### Translating database or CMS content [#example-dynamic-content]
+
+```tsx title="app/[locale]/articles/[slug]/page.tsx"
+import { Tx } from 'gt-next/server';
+import { getArticle } from '@/lib/articles';
+
+export default async function ArticlePage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const article = await getArticle(slug);
+
+  return (
+    <article>
+      <Tx context="article headline">
+        <h1>{article.title}</h1>
+      </Tx>
+      <Tx context="article body">
+        <p>{article.body}</p>
+      </Tx>
+    </article>
+  );
+}
+```
+
+### Rendering in an explicit locale [#example-locale-override]
+
+```tsx title="app/[locale]/preview/page.tsx"
+import { Tx } from 'gt-next/server';
+
+export default async function PreviewNotice({
+  notice,
+}: {
+  notice: string;
+}) {
+  return (
+    <aside>
+      <Tx locale="ja" context="system announcement">
+        <p>{notice}</p>
+      </Tx>
+    </aside>
+  );
+}
+```
+
+### Wrapping with `<Suspense>` for streaming [#example-suspense]
+
+Because `<Tx>` awaits a runtime translation lookup on cache misses, wrap it in `<Suspense>` so the surrounding static shell streams immediately:
+
+```tsx title="app/[locale]/reviews/page.tsx"
+import { Suspense } from 'react';
+import { Tx } from 'gt-next/server';
+
+export default function ReviewCard({ comment }: { comment: string }) {
+  return (
+    <Suspense fallback={<p>{comment}</p>}>
+      <Tx context="customer review">
+        <p>{comment}</p>
+      </Tx>
+    </Suspense>
+  );
+}
+```
+
+## Choosing between `<Tx>`, `tx`, and `<T>` [#comparison]
+
+- Use **`<T>`** (from `gt-next`) for static JSX UI copy translated ahead of time via `npx gt translate` or local translation files.
+- Use **`<Tx>`** (from `gt-next/server`) for dynamic JSX trees translated on demand on the server.
+- Use **[`tx`](/docs/react/v12/nextjs/reference/functions/tx)** with **[`dyn`](/docs/react/v12/nextjs/reference/functions/dyn)** (from `gt-next/server`) for dynamic plain strings (such as metadata, emails, or JSON payloads).
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Added `maxChars` prop and `DerivableText` support for `context`. Updated runtime translation to require `GT_PROJECT_ID` and `GT_API_KEY` (no `GT_DEV_API_KEY`). |

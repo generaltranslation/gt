@@ -1,0 +1,121 @@
+---
+title: formatRelativeTime
+description: Format a numeric time offset and unit into a localized relative time expression. API reference for formatRelativeTime.
+---
+
+`formatRelativeTime` formats a signed numeric offset and time unit (such as `-1` and `'day'`) using a cached `Intl.RelativeTimeFormat` instance, defaulting `style` to `'long'` and `numeric` to `'auto'`.
+
+*To compute the value and unit automatically from a `Date`, use [`formatRelativeTimeFromDate`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time-from-date).*
+
+## Overview [#overview]
+
+Use `formatRelativeTime` as a standalone function from `generaltranslation` (with host locale fallback) or `@generaltranslation/format` (with explicit `locales`), or as a method on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl).
+
+```ts title="src/format-relative-time.ts"
+import { GTIntl, formatRelativeTime } from 'generaltranslation';
+
+console.log(formatRelativeTime(-1, 'day', { locales: 'en-US' })); // "yesterday"
+console.log(
+  formatRelativeTime(-1, 'day', { locales: 'en-US', numeric: 'always' })
+); // "1 day ago"
+console.log(formatRelativeTime(3, 'hour', { locales: 'es' })); // "dentro de 3 horas"
+
+const intl = new GTIntl({ defaultLocale: 'de-DE' });
+console.log(intl.formatRelativeTime(2, 'week')); // "in 2 Wochen"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `generaltranslation` (`locales` defaults to host locale)
+formatRelativeTime(
+  value: number,
+  unit: Intl.RelativeTimeFormatUnit,
+  options?: Intl.RelativeTimeFormatOptions & { locales?: string | string[] }
+): string
+
+// Standalone from `@generaltranslation/format` (`locales` is required)
+formatRelativeTime(
+  value: number,
+  unit: Intl.RelativeTimeFormatUnit,
+  options: Intl.RelativeTimeFormatOptions & { locales: string | string[] }
+): string
+
+// Method on `GTIntl`
+intl.formatRelativeTime(
+  value: number,
+  unit: Intl.RelativeTimeFormatUnit,
+  options?: Intl.RelativeTimeFormatOptions & {
+    locale?: string;
+    locales?: string | string[];
+  }
+): string
+```
+
+## How it works [#how-it-works]
+
+- **Signed offset.** Negative values represent the past (`-2, 'hour'` → `"2 hours ago"`), positive values represent the future (`2, 'hour'` → `"in 2 hours"`), and `0` represents the current unit (`0, 'day'` → `"today"` when `numeric` is `'auto'`).
+- **Idiomatic defaults.** Defaults `style` to `'long'` and `numeric` to `'auto'`, producing natural phrases like `"yesterday"` or `"tomorrow"` where the locale defines them. Set `numeric: 'always'` to force numeric phrasing (`"1 day ago"`).
+- **Locale resolution.** Standalone `formatRelativeTime` in `generaltranslation` defaults `locales` to the host locale; `@generaltranslation/format` requires `locales`. On [`GTIntl`](/docs/platform/core/v12/reference/gt-intl), `options.locales` overrides the fallback list, `options.locale` overrides the instance locale, and `customMapping` aliases resolve to their canonical BCP 47 tags.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Signed relative offset (negative for past, positive for future). | `number` | No | — |
+| [`unit`](#unit) | Time unit to format (`'second'`, `'minute'`, `'hour'`, `'day'`, `'week'`, `'month'`, `'quarter'`, `'year'`, or plural forms). | `Intl.RelativeTimeFormatUnit` | No | — |
+| [`options`](#options) | Locale selection and `Intl.RelativeTimeFormatOptions`. | `Intl.RelativeTimeFormatOptions & { locales?: string \| string[]; locale?: string }` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | `{}` |
+
+### `value`
+
+**Type** `number` · **Required**
+
+A finite numeric value representing the offset in the given `unit`.
+
+### `unit`
+
+**Type** `Intl.RelativeTimeFormatUnit` · **Required**
+
+One of `'year'`, `'quarter'`, `'month'`, `'week'`, `'day'`, `'hour'`, `'minute'`, `'second'` (singular or plural forms accepted by `Intl.RelativeTimeFormat`).
+
+### `options`
+
+**Type** `Intl.RelativeTimeFormatOptions` with locale selection · **Optional** in `generaltranslation` and `GTIntl`; **Required** in `@generaltranslation/format`
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | BCP 47 locale tag or fallback array. Required in `@generaltranslation/format`; overrides the `GTIntl` target locale when passed. | `string \| string[]` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host locale (`generaltranslation`) or `GTIntl` target locale |
+| `locale` | Overrides the `GTIntl` instance locale for one call (`GTIntl` method only). | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `style` | Formatting width: `'long'` (`"in 2 months"`), `'short'` (`"in 2 mo."`), or `'narrow'` (`"in 2 mo."`). | `'long' \| 'short' \| 'narrow'` | Yes | `'long'` |
+| `numeric` | Whether to use idiomatic words when available (`'auto'`) or always include digits (`'always'`). | `'auto' \| 'always'` | Yes | `'auto'` |
+| `numberingSystem` | Numeral system such as `'latn'` or `'arab'`. | `string` | Yes | Locale default |
+
+All additional options from [`Intl.RelativeTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat/RelativeTimeFormat#options) are passed through.
+
+## Returns and errors [#returns]
+
+Returns a localized relative time `string`. Throws a `RangeError` if `value` is not finite (`NaN`, `Infinity`) or if `unit` is not a valid `Intl.RelativeTimeFormatUnit`.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.formatRelativeTime` to [`GTIntl.formatRelativeTime`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatRelativeTime` remains exported from both `generaltranslation` and `@generaltranslation/format`.
+</Callout>
+
+## Examples [#examples]
+
+```ts title="src/relative-time-examples.ts"
+import { formatRelativeTime } from 'generaltranslation';
+
+// Short and narrow styles
+console.log(
+  formatRelativeTime(-5, 'minute', { locales: 'en-US', style: 'short' })
+); // "5 min. ago"
+console.log(
+  formatRelativeTime(1, 'quarter', { locales: 'en-US', style: 'narrow' })
+); // "next qtr."
+
+// Idiomatic vs numeric output
+console.log(formatRelativeTime(0, 'day', { locales: 'fr-FR', numeric: 'auto' })); // "aujourd’hui"
+console.log(
+  formatRelativeTime(0, 'day', { locales: 'fr-FR', numeric: 'always' })
+); // "dans 0 jour"
+```

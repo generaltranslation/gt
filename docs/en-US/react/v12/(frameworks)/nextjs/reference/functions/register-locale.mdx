@@ -1,0 +1,84 @@
+---
+title: registerLocale
+description: Set the active locale for the current Next.js App Router server request context. API reference for registerLocale.
+---
+
+`registerLocale` (exported from `gt-next/server`) sets the active locale for the current asynchronous request context using Node's `AsyncLocalStorage`. Call it at the top of Route Handlers, metadata image routes (`opengraph-image.tsx`), `'use cache'` functions, or any server handler where `next/root-params` or middleware headers are unavailable.
+
+<Callout type="info">
+  `gt-next/server` includes `import 'server-only'` and is for the App Router only. For Pages Router data fetching, use [`parseLocale()`](/docs/react/v12/nextjs/reference/functions/parse-locale) from `gt-next`.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+import { registerLocale } from 'gt-next/server';
+
+function registerLocale(locale: string): void;
+```
+
+### Parameters [#parameters]
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `locale` | `string` | Yes | A locale candidate (BCP 47 tag or configured alias) to bind to the current request context. |
+
+### Returns [#returns]
+
+Returns `void`.
+
+## Behavior and precedence [#behavior]
+
+- **Validation and fallback**: `registerLocale` normalizes `locale` against your configured `locales` and `defaultLocale`. If `locale` is unsupported, it falls back to `defaultLocale` and logs a warning unless `disableInvalidLocaleWarning: true` is set in [`withGTConfig()`](/docs/react/v12/nextjs/config). To reject unsupported locales with a `404` instead of falling back, check `locale` with [`isLocaleSupported()`](/docs/react/v12/nextjs/reference/functions/is-locale-supported) first.
+- **Highest precedence**: Once called, the registered locale takes precedence over `getLocale.ts`, middleware headers, and cookies for every subsequent `gt-next/server` call (`getLocale`, `getLocaleDirection`, `getGT`, `getMessages`, `getLocalizeHref`, `tx`, `<Tx>`) in the same async execution context.
+- **Call order matters**: Because `registerLocale` uses `AsyncLocalStorage.enterWith()`, call it **before** calling any other `gt-next/server` function in the handler.
+
+## Examples [#examples]
+
+### In a Route Handler [#example-route-handler]
+
+```ts title="app/[locale]/api/checkout/route.ts"
+import { NextResponse } from 'next/server';
+import { isLocaleSupported } from 'gt-next';
+import { registerLocale, getGT } from 'gt-next/server';
+
+export async function POST(
+  _request: Request,
+  { params }: { params: Promise<{ locale: string }> }
+) {
+  const { locale } = await params;
+
+  if (!isLocaleSupported(locale)) {
+    return NextResponse.json({ error: 'Unsupported locale' }, { status: 404 });
+  }
+
+  registerLocale(locale);
+  const t = await getGT();
+
+  return NextResponse.json({
+    confirmation: t`Your order has been received.`,
+  });
+}
+```
+
+### Inside a `'use cache'` function [#example-use-cache]
+
+```tsx title="app/[locale]/components/CachedBanner.tsx"
+import { registerLocale, getGT } from 'gt-next/server';
+
+export async function CachedBanner({ locale }: { locale: string }) {
+  'use cache';
+  registerLocale(locale);
+
+  const t = await getGT();
+  return <p>{t`Free shipping on all international orders.`}</p>;
+}
+```
+
+For full walkthroughs covering Route Handlers, metadata image handlers, and `generateMetadata`, see [Registering request locales](/docs/react/v12/nextjs/registering-request-locales).
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Retained `AsyncLocalStorage.enterWith()` highest-priority scoping alongside React `cache()` memoization in `getLocale()`. |

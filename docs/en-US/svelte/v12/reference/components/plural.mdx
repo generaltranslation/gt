@@ -1,0 +1,92 @@
+---
+
+title: "<Plural>"
+description: Render cardinal plural branches using CLDR plural rules and exact numeric matches. API reference for the <Plural> component.
+
+---
+
+`<Plural>` selects a branch for a cardinal count `n` following ICU plural rules: exact numeric matches first (`_0`, `_1`, and so on), then the active locale's CLDR cardinal plural category (`zero`, `one`, `two`, `few`, `many`), and finally its default `children` as the `other` fallback.
+
+## Overview [#overview]
+
+```svelte title="src/lib/InboxCount.svelte"
+<script lang="ts">
+  import { T, Plural, Num } from 'gt-svelte';
+
+  let { count }: { count: number } = $props();
+</script>
+
+<T>
+  <Plural n={count} _0="No messages">
+    {#snippet one()}You have <b>1</b> message{/snippet}
+    You have <b><Num value={count} /></b> messages
+  </Plural>
+</T>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`n`](#n) | Cardinal count used to select a branch. | `number \| bigint` | No | — |
+| [`children`](#children) | Fallback branch corresponding to ICU `other`. | `Snippet` | No | — |
+| [`zero`, `one`, `two`, `few`, `many`](#plural-categories) | CLDR cardinal plural category branches. | `string \| Snippet` | Yes | — |
+| [`_${number}`](#exact-matches) | Exact numeric match branches (for example, `_0`, `_1`, `_2`). | `string \| Snippet` | Yes | — |
+
+## How it works [#how-it-works]
+
+- **Branch resolution order.** `<Plural>` checks exact numeric props (`_0`, `_1`, mapped to ICU `=0`, `=1`) before CLDR cardinal categories (`Intl.PluralRules` with `type: 'cardinal'`) for the active locale, then falls back to `children` (`other`). A branch passed as `undefined` counts as absent.
+- **No `other` prop.** Default `children` always represent the `other` branch. Passing an `other` prop or `{#snippet other()}` inside [`<T>`](/docs/svelte/v12/reference/components/t) raises a preprocessor error; outside [`<T>`](/docs/svelte/v12/reference/components/t), an `other` prop is ignored.
+- **Target-language plural categories.** When translated inside [`<T>`](/docs/svelte/v12/reference/components/t), translators can add or remove CLDR categories needed by the target language (such as `few` and `many` in Polish or Russian, or `one` for `0` in French).
+- **Source-locale fallback.** If an enclosing [`<T>`](/docs/svelte/v12/reference/components/t) falls back to untranslated source content, `<Plural>` evaluates plural rules in `defaultLocale` rather than the active locale so source text matches its own grammar (for example, `0` uses `other` in English rather than French's `one`).
+- **Custom locale aliases.** If the active locale is an alias in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping) with a canonical `code`, plural rules use that canonical locale.
+
+## Props [#props]
+
+### `n`
+
+**Type** `number | bigint` · **Required**
+
+The numeric quantity to evaluate. If a non-numeric value arrives at runtime, `<Plural>` renders `children` (`other`).
+
+### `children`
+
+**Type** `Snippet` · **Required**
+
+The fallback branch rendered when no exact match or CLDR category branch matches. Serves as ICU's `other` branch and may contain plain text, HTML elements, variable components, or nested branches.
+
+### Plural categories
+
+**Props** `zero`, `one`, `two`, `few`, `many` · **Type** `string | Snippet` · **Optional**
+
+Provide plain-text branches as static string attributes (`one="One item"`) or rich-markup branches as Svelte 5 named snippets (`{#snippet one()}<b>One</b> item{/snippet}`).
+
+### Exact matches
+
+**Props** `_${number}` (`_0`, `_1`, `_2`, etc.) · **Type** `string | Snippet` · **Optional**
+
+Underscore-prefixed exact numeric matches take priority over CLDR categories. Extracted as ICU `=0`, `=1`, `=2` branches.
+
+## Build-time rules inside `<T>` [#build-rules]
+
+When used inside [`<T>`](/docs/svelte/v12/reference/components/t), [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) enforces these rules:
+
+- Each branch must be either a static string attribute or a `{#snippet <branch>()}` declaration inside `<Plural>`. Dynamic branch prop expressions throw a preprocessor error.
+- Spread props (`{...props}`) are not supported on `<Plural>`.
+- Do not pass an `other` prop or `{#snippet other()}`; write the fallback directly as `<Plural>`'s children.
+
+## Examples [#examples]
+
+```svelte title="src/lib/FileCounter.svelte"
+<script lang="ts">
+  import { T, Plural, Num } from 'gt-svelte';
+
+  let { files }: { files: number } = $props();
+</script>
+
+<p>
+  <T>
+    <Plural n={files} _0="No files selected" one="1 file selected">
+      <Num value={files} /> files selected
+    </Plural>
+  </T>
+</p>
+```

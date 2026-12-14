@@ -1,0 +1,98 @@
+---
+
+title: "<DateTime>"
+description: Format dates and timestamps for the active locale inside or outside <T>. API reference for the <DateTime> component.
+
+---
+
+`<DateTime>` formats a `Date` object or Unix timestamp in milliseconds using `Intl.DateTimeFormat` for the active locale. When `options` sets neither a style nor individual date/time fields, it defaults to `dateStyle: 'medium'`.
+
+## Overview [#overview]
+
+```svelte title="src/lib/ArticleMeta.svelte"
+<script lang="ts">
+  import { T, DateTime } from 'gt-svelte';
+
+  let { updatedAt }: { updatedAt: Date } = $props();
+</script>
+
+<T>Last updated on <DateTime value={updatedAt} /></T>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | `Date` instance or epoch timestamp in milliseconds. | `Date \| number \| null \| undefined` | Yes | — |
+| [`children`](#children) | Single `{expression}` child shorthand rewritten to `value` by [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess). | `Snippet` | Yes | — |
+| [`options`](#options) | `Intl.DateTimeFormat` formatting options. | `Intl.DateTimeFormatOptions` | Yes | `{ dateStyle: 'medium' }` when no style or field is set |
+| [`name`](#name) | Static placeholder name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). | `string` | Yes | — |
+
+## How it works [#how-it-works]
+
+- **Default medium date style.** If `options` does not specify `dateStyle`, `timeStyle`, or any individual date/time field (`year`, `month`, `day`, `weekday`, `hour`, `minute`, `second`, `era`, `dayPeriod`, `timeZoneName`, `fractionalSecondDigits`), `<DateTime>` applies `dateStyle: 'medium'` automatically.
+- **Time zone resolution.** Uses `options.timeZone`, falling back to [`timeZone`](/docs/svelte/v12/reference/types/gt-svelte-config#timezone) configured in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt), and finally the host environment's time zone. Pass an explicit `timeZone` (in config or `options`) during SSR to prevent hydration mismatches between server and browser time zones.
+- **Locale selection.** Formats in the active locale from [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), or in `defaultLocale` while an enclosing [`<T>`](/docs/svelte/v12/reference/components/t) renders untranslated source copy.
+- **Child-expression shorthand.** With [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess), `<DateTime>{updatedAt}</DateTime>` rewrites to `<DateTime value={updatedAt}></DateTime>`. Passing both `value` and children, or non-expression children, throws a preprocessor error.
+- **Nullish values.** Renders an empty string when `value` is `null` or `undefined`.
+
+## Props [#props]
+
+### `value`
+
+**Type** `Date | number | null | undefined` · **Optional**
+
+A `Date` instance or millisecond timestamp (such as `Date.now()`). Renders nothing when `null` or `undefined`.
+
+### `children`
+
+**Type** `Snippet` · **Optional**
+
+Alternative shorthand for `value` accepting a single `{expression}` child (`<DateTime>{date}</DateTime>`). Requires [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess).
+
+### `options`
+
+**Type** `Intl.DateTimeFormatOptions` · **Optional** · **Default** `{ dateStyle: 'medium' }` when no style or field is set
+
+Standard [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat) options. Do not combine `dateStyle` / `timeStyle` with individual field options (`year`, `month`, `day`, `hour`, etc.), as `Intl.DateTimeFormat` throws a `RangeError`. Commonly used fields include:
+
+| Field | Common values | Purpose |
+| --- | --- | --- |
+| `dateStyle` | `'full'`, `'long'`, `'medium'`, `'short'` | Preset date formatting style. |
+| `timeStyle` | `'full'`, `'long'`, `'medium'`, `'short'` | Preset time formatting style. |
+| `timeZone` | `'UTC'`, `'America/New_York'`, `'Asia/Tokyo'` | IANA time zone identifier. |
+| `year` | `'numeric'`, `'2-digit'` | Year display format. |
+| `month` | `'numeric'`, `'2-digit'`, `'long'`, `'short'`, `'narrow'` | Month display format. |
+| `day` | `'numeric'`, `'2-digit'` | Day of month display format. |
+| `weekday` | `'long'`, `'short'`, `'narrow'` | Day of week display format. |
+| `hour` / `minute` / `second` | `'numeric'`, `'2-digit'` | Clock field display formats. |
+| `hour12` | `true`, `false` | Overrides 12-hour vs. 24-hour clock. |
+| `timeZoneName` | `'short'`, `'long'`, `'shortOffset'`, `'longOffset'` | Time zone label display. |
+
+### `name`
+
+**Type** `string` · **Optional**
+
+Static string name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). Must be a static string literal inside [`<T>`](/docs/svelte/v12/reference/components/t).
+
+## Examples [#examples]
+
+```svelte title="src/lib/ScheduleRow.svelte"
+<script lang="ts">
+  import { T, DateTime } from 'gt-svelte';
+
+  const startsAt = new Date('2026-06-15T14:30:00Z');
+</script>
+
+<p>
+  <T>
+    Starts <DateTime name="startDate" value={startsAt} options={{ timeZone: 'UTC' }} />
+  </T>
+</p>
+<p>
+  <DateTime
+    value={startsAt}
+    options={{ dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }}
+  />
+</p>
+```
+
+Output in `en`: `Starts Jun 15, 2026` and `June 15, 2026 at 2:30 PM`. Output in `es`: `15 jun 2026` and `15 de junio de 2026, 14:30`.

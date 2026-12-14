@@ -1,5 +1,75 @@
 # gtx-cli
 
+## 12.0.0-samsara.19
+
+### Minor Changes
+
+- 107aa79: New `gt migrate` command, to run once after moving to tagged templates and before `gt translate` or `gt stage`. A message rewritten as a tagged template, such as `t('Save')` as `` t`Save` `` or `t('Hi, {name}', { name })` as `` t`Hi, ${{ name }}` ``, gets a new hash as a message tree, so `gt translate` would translate it again.
+
+  For platform migration, set your project ID and use an API key (strongly recommended) or a saved `gt login` session. It downloads the translations of the version your project was last translated at: `--from-version`, else the `_versionId` that `gt translate` saved in gt.config.json, else the version in gt-lock.json. It computes the hash each current message had before and gives each plain-text message the translation of the ICU or `$format: 'STRING'` message with the same text, context and `maxChars`, gives each message with variables, plurals or other ICU syntax the translation of the ICU string that reads as the same message, with the same context and `maxChars`, when that translation still has the same variables, gives each `<T>` whose hash changed only because its unnamed variables lost their generated names, or because `<Branch>` became `<Select>`, the translation it had, and keeps the translations of entries whose hash did not change, such as dictionary entries. It uploads them, so `gt translate` translates only messages whose text or variables changed, other `<T>` content whose hash changed, strings that set `$id`, and new or edited messages. The migrated translations are uploaded under a separate seed version that the new version builds on, and the new version itself gets none, so `gt translate` reuses them without translating them again and translates only the rest.
+
+  It does not write your translation files: `gt translate` downloads them. `--dry-run` reports what would be carried without uploading. Like `gt translate`, it migrates the platform's translations, unless you pass `--save-local` (or set `options.saveLocal`), which migrates the unsaved edits in your local translation files instead, and stops before uploading anything when an edited file cannot be read. Like `gt translate`, uploading makes the new version the one the CDN serves when no version is pinned.
+
+  **Use `gt migrate --local` only if you do not use the platform.** It uploads nothing, so the platform could retranslate everything on your next `gt translate` or `gt stage`. The local command reads the translation files at `files.gt.output`, adds each carried translation under its new hash where the file has no translation of that message yet or only its source text, and keeps the previous hashes. Run `gt generate` afterward to remove them. `--dry-run` writes nothing.
+
+### Patch Changes
+
+- a3060d0: `gt generate --experimental-extraction-cache` now reads the content of unchanged files from the source locale's translation file it wrote on the previous run, so it skips them without API credentials. Each entry read from that file must reproduce its hash, or the file is scanned again.
+- 3c2ba91: Resolve JSX tags from their bindings, including direct CommonJS imports and namespace members such as `<GT.T>`, so local components and reassigned names produce the same translation content and hashes in the CLI and compiler.
+- Updated dependencies [be8f9b0]
+- Updated dependencies [d666481]
+  - generaltranslation@12.0.0-samsara.19
+  - @generaltranslation/format@12.0.0-samsara.19
+  - @generaltranslation/icu@12.0.0-samsara.19
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.19
+  - @generaltranslation/auth@12.0.0-samsara.19
+  - @generaltranslation/python-extractor@12.0.0-samsara.19
+  - @generaltranslation/vue-extractor@12.0.0-samsara.19
+  - @generaltranslation/supported-locales@12.0.0-samsara.19
+  - @generaltranslation/api@12.0.0-samsara.19
+  - gt-remark@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Minor Changes
+
+- 4604ac9: `gt translate`, `stage`, `generate`, `validate`, `download`, `enqueue` and `setup` take `--experimental-extraction-cache`, which keeps what they extracted from each source file in `gt-lock.json` and rescans only the files that changed or whose imports changed.
+- b3d67d4: `gt validate` now fails for every source file the scan could not read, as `gt generate --check` does. That adds a file reached through an import: a function a `t` tag is passed to, or one that `<Derive>` or `derive()` reads. Without file arguments, it also adds a JSON dictionary that is not valid JSON; `gt validate <files>` reads no dictionary, as before. Each is listed as an error under its file, `getValidateJson()` reports it with `level: 'error'`, and the command exits with code 1. It used to exit 0, with at most a warning.
+
+  In a `gt-flask` or `gt-fastapi` project, the `gt validate` command also fails for a Python file with a syntax error. `getValidateJson()` does not take those libraries.
+
+  A function that `derive()` reads from a file that cannot be parsed is now reported under that file as `File could not be parsed`, with the parser's message. `getValidateJson()` used to key it under the file name followed by ` (file read/parse error`.
+
+### Patch Changes
+
+- 8525f79: Add `PDF` to the SDK’s `FileFormat`. The client preserves base64-encoded PDF bytes on upload and download, and the CLI maps the API’s `PDF` format to `.pdf`. This does not add PDF to the file types you can configure in `gt.config.json`.
+- 9f98f4f: Extract messages from TypeScript files that use decorators, such as NestJS controllers. These files failed to parse and were skipped, as was anything a scanned file imported from one.
+
+  `gt validate` now reports a source file it scans and cannot parse as an error under that file, and exits with an error. It used to log the parse error and pass.
+
+  Thanks to @EthanThatOneKid for the original fix in #2823.
+
+- 4604ac9: A `<T>` message that derives from two functions of the same file extracts the second function's variants too, instead of skipping that file once its first function was read.
+- 289b5c0: `gt translate` and `gt download` now exit with code 1 when any locale fails to translate, times out or is missing from the download, so CI no longer treats a partial run as a success. Completed translations are still downloaded, and translations awaiting review approval are still skipped without failing.
+- 9863807: `gt generate` now keeps the key order of each translation file it rewrites, and puts a new message after the message before it in the scan. Before, it wrote every file in the order it read source files, which differs between operating systems: Windows lists a directory without regard to case, and macOS and Linux sort it by byte. Adding one message on Windows to files generated on macOS rewrote every translation file in a new order. Files with no saved version still take the scan's order (#3277).
+- d09371d: The inline content scan behind `gt validate`, `gt generate` and `gt translate` takes less memory and no longer peaks at twice its usual size in some runs. It empties Babel's path and scope caches before each file, and each scan thread keeps a small young generation. On a 2,000-file React Native app, `gt validate` peaked at about 365 MB instead of about 650 MB, below the 500 MB it took before the scan ran in worker threads.
+- 5cc0c24: The inline content scan behind `gt validate`, `gt generate` and `gt translate` takes less memory. It returns to the event loop before it parses each file, as it did before it could run in worker threads, so Node collects the previous file's syntax tree instead of growing the heap around it. On a 2,000-file React Native app, `gt validate` peaked at about 650 MB instead of about 820 MB, in the same time.
+- 1336e43: `gt validate <files>` reads the files of a `gt-flask` or `gt-fastapi` project with the Python extractor, as `gt validate` without arguments does. It used to scan them as JavaScript, so it found no messages and passed whatever the files held.
+
+  Of the named files it reads those that end in `.py`, so a list that also names other files, as a changed-files check passes, is accepted. A file named exactly is read even where a default exclude such as `**/tests/**` would skip it; a glob still leaves those out.
+
+- Updated dependencies [8525f79]
+  - @generaltranslation/api@12.0.0-samsara.18
+  - generaltranslation@12.0.0-samsara.18
+  - @generaltranslation/auth@12.0.0-samsara.18
+  - @generaltranslation/python-extractor@12.0.0-samsara.18
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.18
+  - @generaltranslation/vue-extractor@12.0.0-samsara.18
+  - @generaltranslation/format@12.0.0-samsara.18
+  - @generaltranslation/icu@12.0.0-samsara.18
+  - gt-remark@12.0.0-samsara.18
+  - @generaltranslation/supported-locales@12.0.0-samsara.18
+
 ## 12.0.0-samsara.17
 
 ### Major Changes

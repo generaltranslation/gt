@@ -1,0 +1,149 @@
+---
+title: Pages Router middleware
+description: How to configure internationalized routing, GTProvider, and locale detection in the Next.js Pages Router.
+related:
+  links:
+    - /docs/react/v12/nextjs/pages-router-static-site-generation
+    - /docs/react/v12/nextjs/local-translations
+    - /docs/react/v12/nextjs/app-router-middleware
+    - /docs/react/v12/nextjs/locale-alias-seo
+---
+
+In the Next.js Pages Router, locale routing is handled by Next.js's built-in `i18n` configuration rather than [`createNextMiddleware()`](/docs/react/v12/nextjs/reference/functions/create-next-middleware) (which is for the App Router). `gt-next` integrates with Pages Router routing via `withGTConfig`, [`withGTServerSideProps()`](/docs/react/v12/nextjs/reference/functions/with-gt-server-side-props), [`withGTStaticProps()`](/docs/react/v12/nextjs/reference/functions/with-gt-static-props), and [`parseLocale()`](/docs/react/v12/nextjs/reference/functions/parse-locale).
+
+<Callout type="info">
+  For a step-by-step initial setup, see the [Next.js Pages Router quickstart](/docs/react/v12/nextjs-pages-router-quickstart).
+</Callout>
+
+## Step 1: Align `next.config.ts` `i18n` with `gt.config.json` [#configure-i18n]
+
+Configure Next.js's `i18n` block in `next.config.ts` with the same `defaultLocale` and `locales` as your General Translation config, then wrap the config with [`withGTConfig()`](/docs/react/v12/nextjs/config):
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { withGTConfig } from 'gt-next/config';
+import gtConfig from './gt.config.json';
+
+const nextConfig: NextConfig = {
+  i18n: {
+    locales: gtConfig.locales,
+    defaultLocale: gtConfig.defaultLocale,
+  },
+};
+
+export default withGTConfig(nextConfig);
+```
+
+When `nextConfig.i18n` is present:
+- `withGTConfig` warns during build if `nextConfig.i18n.defaultLocale` or `nextConfig.i18n.locales` differs from `gt.config.json`.
+- Unless `nextConfig.i18n.localeDetection` is explicitly `false`, `withGTConfig` automatically sets `headersAndCookies.localeCookieName` to `'NEXT_LOCALE'` so client-side locale persistence stays synchronized with Next.js internationalized routing.
+
+## Step 2: Connect `<GTProvider>` to `next/router` in `pages/_app.tsx` [#configure-app]
+
+Pass `pageProps.locale` and `pageProps.translations` to `<GTProvider>` and wire `_reload` to `Router.push()` so `<LocaleSelector>` and `useSetLocale()` navigate through Next.js's internationalized router:
+
+```tsx title="pages/_app.tsx"
+import type { AppProps } from 'next/app';
+import Router from 'next/router';
+import {
+  GTProvider,
+  type WithGTServerSideProps,
+  type WithGTStaticProps,
+} from 'gt-next';
+
+type GTPageProps = Partial<WithGTServerSideProps | WithGTStaticProps>;
+
+export default function App({ Component, pageProps }: AppProps<GTPageProps>) {
+  return (
+    <GTProvider
+      locale={pageProps.locale}
+      translations={pageProps.translations}
+      _reload={({ locale }) => {
+        void Router.push(Router.pathname, Router.asPath, { locale });
+      }}
+    >
+      <Component {...pageProps} />
+    </GTProvider>
+  );
+}
+```
+
+If `pages/_document.tsx` hard-codes `<Html lang="en">`, remove the `lang` attribute so Next.js automatically populates `<html lang>` from the active route locale.
+
+## Step 3: Load per-request translations with `withGTServerSideProps` [#server-side-props]
+
+Wrap each server-rendered page's `getServerSideProps` with [`withGTServerSideProps()`](/docs/react/v12/nextjs/reference/functions/with-gt-server-side-props). It resolves the locale via [`parseLocale(context)`](/docs/react/v12/nextjs/reference/functions/parse-locale) and adds `locale` and `translations` to `props`:
+
+```tsx title="pages/dashboard.tsx"
+import type { InferGetServerSidePropsType } from 'next';
+import {
+  LocaleSelector,
+  T,
+  Var,
+  useGT,
+  withGTServerSideProps,
+  parseLocale,
+} from 'gt-next';
+
+export const getServerSideProps = withGTServerSideProps(async (context) => {
+  const locale = parseLocale(context);
+  return {
+    props: {
+      accountName: 'Acme Corp',
+      activeLocale: locale,
+    },
+  };
+});
+
+export default function DashboardPage({
+  accountName,
+}: InferGetServerSidePropsType<typeof getServerSideProps>) {
+  const t = useGT();
+
+  return (
+    <main>
+      <LocaleSelector />
+      <T>
+        <h1>Workspace for <Var>{accountName}</Var></h1>
+        <p>Server-rendered with locale-specific translations.</p>
+      </T>
+      <button type="button">{t({ context: 'button' })`Refresh`}</button>
+    </main>
+  );
+}
+```
+
+If a page does not fetch any custom data, export `export const getServerSideProps = withGTServerSideProps();` with no callback.
+
+For statically generated Pages Router pages, use [`withGTStaticProps()`](/docs/react/v12/nextjs/reference/functions/with-gt-static-props) instead—see [Pages Router static site generation](/docs/react/v12/nextjs/pages-router-static-site-generation).
+
+## `NEXT_LOCALE` cookie and `localeDetection: false` [#next-locale-cookie]
+
+- **Default (`localeDetection: true`)**: Next.js reads `Accept-Language` and the `NEXT_LOCALE` cookie on `/` to redirect visitors to their preferred locale. Because `withGTConfig` aligns `localeCookieName` to `'NEXT_LOCALE'`, switching locales with `<LocaleSelector>` updates `NEXT_LOCALE` automatically.
+- **Disabling automatic detection (`localeDetection: false`)**: Set `i18n.localeDetection: false` in `next.config.ts` if you only want locale selection via explicit URL prefixes (`/es/...`) or domain routing. In that mode, `withGTConfig` keeps its default `generaltranslation.locale` cookie name instead of overriding it to `NEXT_LOCALE`.
+
+## Navigating between pages [#navigation]
+
+In Pages Router components, use `next/link` directly (Next.js's Pages Router `<Link>` preserves the active locale automatically and accepts a `locale` prop) or `Router.push(pathname, asPath, { locale })`:
+
+```tsx title="components/PagesNav.tsx"
+import Link from 'next/link';
+import { T } from 'gt-next';
+
+export function PagesNav() {
+  return (
+    <nav>
+      <Link href="/dashboard">
+        <T>Dashboard</T>
+      </Link>
+      <Link href="/dashboard" locale="es">
+        Español
+      </Link>
+    </nav>
+  );
+}
+```
+
+<Callout type="warn">
+  Do not import from `gt-next/server` in Pages Router pages or `getServerSideProps`. `gt-next/server` is App Router-only; use `withGTServerSideProps`, `withGTStaticProps`, and `parseLocale` from `gt-next`.
+</Callout>

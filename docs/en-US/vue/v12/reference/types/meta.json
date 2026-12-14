@@ -1,0 +1,9 @@
+{
+  "title": "Types",
+  "pages": [
+    "./plugin-options",
+    "./gt-plugin",
+    "./catalog-types",
+    "./string-types"
+  ]
+}
