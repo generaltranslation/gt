@@ -148,6 +148,9 @@ jobs:
       - name: Check export owners
         run: pnpm check:export-owners
 
+      - name: Check SDK reference against public declarations
+        run: pnpm check:sdk-docs
+
       # The build does not type-check source: tsdown emits declarations without semantic checks.
       - name: Typecheck and run tests
         run: pnpm exec turbo run typecheck test --filter="...[$CHANGE_BASE]" --filter='!gt-next-middleware-e2e' --filter='!./examples/*'

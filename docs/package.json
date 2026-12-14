@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node scripts/test-validate-links.ts && node scripts/test-validate-unsafe-html.ts && node scripts/test-validate-docs-structure.ts",
+    "test": "node scripts/test-validate-links.ts && node scripts/test-validate-unsafe-html.ts && node scripts/test-validate-docs-structure.ts && node scripts/test-sdk-reference.ts",
     "validate": "pnpm validate:links && pnpm validate:unsafe-html && pnpm validate:structure",
     "validate:links": "node scripts/validate-links.ts",
     "validate:unsafe-html": "node scripts/validate-unsafe-html.ts",

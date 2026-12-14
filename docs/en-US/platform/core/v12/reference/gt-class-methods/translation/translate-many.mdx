@@ -9,23 +9,21 @@ Translates multiple entries into a target locale at runtime, automatically split
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| [`sources`](#parameters) | Array of entries or record keyed by hash. | `TranslateManyEntry[] \| Record<string, TranslateManyEntry>` | No | — |
-| [`options`](#parameters) | Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`. | `string \| TranslateOptions` | No | — |
-| [`timeout`](#parameters) | Per-request timeout in milliseconds (`0` is passed literally). | `number` | Yes | `60000` |
+| [`sources`](#sources) | Array of entries or record keyed by hash. | `TranslateManyEntry[] \| Record<string, TranslateManyEntry>` | No | — |
+| [`options`](#options) | Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`. | `string \| TranslateOptions` | No | — |
+| [`timeout`](#timeout) | Per-request timeout in milliseconds (`0` is passed literally). | `number` | Yes | `60000` |
 
 ## Overview [#overview]
 
 Call `translateMany()` with an API key that holds **Runtime translation** (`project:translations:generate`). Pass an array to receive an array in input order, or pass a record keyed by hash to receive a record with the same keys.
 
 ```text title="Signature"
-// Array overload
 translateMany(
   sources: TranslateManyEntry[],
   options: string | TranslateOptions,
   timeout?: number
 ): Promise<TranslateManyResult>
 
-// Record overload
 translateMany(
   sources: Record<string, TranslateManyEntry>,
   options: string | TranslateOptions,
@@ -64,7 +62,7 @@ Timeout in milliseconds applied to each batched HTTP request. `0` is passed lite
 
 ## Returns [#returns]
 
-**Type** `Promise<TranslateManyResult>` (for array input) | `Promise<Record<string, TranslationResult>>` (for record input)
+**Type** `Promise<TranslateManyResult>` or `Promise<Record<string, TranslationResult>>`
 
 `TranslateManyResult` is `TranslationResult[]`, aligned by position with the input array. Record inputs return a `Record<string, TranslationResult>` with the same keys. Each `TranslationResult` is either `{ success: true, translation, dataFormat, locale }` or `{ success: false, error, code }`.
 

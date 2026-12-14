@@ -55,7 +55,9 @@ Related SDK surfaces live on dedicated pages:
 
 ## `createApiClient` [#create-client]
 
-**Signature** `(config: ApiClientConfig) => Client`
+```text title="Signature"
+createApiClient(config: ApiClientConfig): Client
+```
 
 Creates a [`Client`](#client-type) configured with your API key, base URL, gzip request compression, per-attempt timeout, and retry behavior. The client defaults `gt-api-version` to [`API_VERSION`](#api-version). When you provide `apiKey`, it sends `Authorization: Bearer <apiKey>` with every request. It does not read environment variables automatically.
 
@@ -93,12 +95,12 @@ Keep API keys on the server or in CI; never embed them in deployed browser or mo
 
 | Option | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| `baseUrl` | API origin without a trailing slash, such as `https://api.gtx.dev`. | `string` | No | — |
-| `apiKey` | Project (`gtx-api-`) or Organization (`gtx-org-`) API key sent as `Authorization: Bearer <apiKey>`. | `string` | Yes | — |
-| `compression` | Gzip request bodies of 32 KiB or more. | `boolean` | Yes | `true` |
-| `fetch` | Custom Fetch API implementation. | `typeof fetch` | Yes | `globalThis.fetch` |
-| `retryPolicy` | Retry delay strategy for eligible requests. | [`RetryPolicy`](#retrypolicy) | Yes | `'exponential'` |
-| `timeoutMs` | Per-attempt request timeout in milliseconds. | `number` | Yes | [`DEFAULT_TIMEOUT_MS`](#timeoutms) (`60000`) |
+| [`baseUrl`](#baseurl) | API origin without a trailing slash, such as `https://api.gtx.dev`. | `string` | No | — |
+| [`apiKey`](#apikey) | Project (`gtx-api-`) or Organization (`gtx-org-`) API key sent as `Authorization: Bearer <apiKey>`. | `string` | Yes | — |
+| [`compression`](#compression) | Gzip request bodies of 32 KiB or more. | `boolean` | Yes | `true` |
+| [`fetch`](#fetch) | Custom Fetch API implementation. | `typeof fetch` | Yes | `globalThis.fetch` |
+| [`retryPolicy`](#retrypolicy) | Retry delay strategy for eligible requests. | `'exponential' \| 'linear' \| 'none'` | Yes | `'exponential'` |
+| [`timeoutMs`](#timeoutms) | Per-attempt request timeout in milliseconds. | `number` | Yes | [`DEFAULT_TIMEOUT_MS`](#timeoutms) (`60000`) |
 
 ### `baseUrl`
 

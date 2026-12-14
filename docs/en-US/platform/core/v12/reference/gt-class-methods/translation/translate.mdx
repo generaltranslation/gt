@@ -13,9 +13,9 @@ Translates one source entry on demand and returns a [`TranslationResult`](#retur
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| [`source`](#parameters) | Plain string, or an object with `source` content and optional `metadata`. | `TranslateManyEntry` | No | — |
-| [`options`](#parameters) | Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`. | `string \| TranslateOptions` | No | — |
-| [`timeout`](#parameters) | Request timeout in milliseconds (`0` is passed literally). | `number` | Yes | `60000` |
+| [`source`](#source) | Plain string, or an object with `source` content and optional `metadata`. | `TranslateManyEntry` | No | — |
+| [`options`](#options) | Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`. | `string \| TranslateOptions` | No | — |
+| [`timeout`](#timeout) | Request timeout in milliseconds (`0` is passed literally). | `number` | Yes | `60000` |
 
 ## Overview [#overview]
 
@@ -42,9 +42,9 @@ For multiple strings in one call, use [`translateMany`](/docs/platform/core/v12/
 
 ### `source`
 
-**Type** `TranslateManyEntry` (`string | { source: Content; metadata?: EntryMetadata }`) · **Required**
+**Type** `TranslateManyEntry` · **Required**
 
-A plain string or an object pairing `source` content with `metadata`:
+A [`TranslateManyEntry`](/docs/platform/core/v12/reference/types/translate-many-entry#translate-many-entry) is a plain string or an object pairing `source` content with `metadata`:
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |

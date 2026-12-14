@@ -47,6 +47,12 @@ Commit English source content only. The site build generates translations and th
 - Pin install commands to the documented package line. Before v12 the packages had different majors, so each v11 folder's `description` lists the applicable package versions.
 - To promote a release, provide the new version for every previously published section, check shared links, examples and agent instructions, then change `stable` without moving files. Limit archived changes to important corrections.
 
+## SDK signatures
+
+Run `pnpm generate:sdk-docs` from the repository root after changing `GTRuntime.translate`, `GTRuntime.translateMany`, or `createApiClient`. It builds `generaltranslation` and updates the v12 MDX from its public TypeScript declarations. `pnpm check:sdk-docs` reports stale pages without writing them.
+
+Keep one code block titled `Signature` and the parameter or option table. Edit descriptions, examples and runtime defaults by hand. The generator owns signatures, parameter types, optionality and method return types. Add a table row and a matching detail heading for a new parameter. Only include reviewed public options in the `ApiClientConfig` table.
+
 ## MDX formatting conventions
 
 - All content files use `.mdx` (Markdown with JSX support).
