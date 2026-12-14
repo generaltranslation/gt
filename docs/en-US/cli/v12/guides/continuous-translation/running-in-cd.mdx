@@ -25,7 +25,7 @@ Set `GT_API_KEY` and `GT_PROJECT_ID` as encrypted environment variables in your 
 }
 ```
 
-If `gt` is installed in `devDependencies` (`"gt": "12.0.0-samsara.19"` or `@samsara`), call `gt translate && next build` directly so builds do not fetch the package from npm on every deploy.
+If you already have the v12 release candidate of `gt` in `devDependencies`, call `gt translate && next build` directly so builds do not fetch the package from npm on every deploy.
 
 <Callout type="warn">
 If you are upgrading an existing v11 inline project, run `npx gt@samsara migrate` once before enabling v12 `gt translate` in CD so existing translations map cleanly to v12 hashes. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
