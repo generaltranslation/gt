@@ -1,6 +1,6 @@
 {
   "name": "gt-next",
-  "version": "11.4.26",
+  "version": "11.4.27",
   "description": "A Next.js library for automatic internationalization.",
   "main": "dist/index.server.js",
   "peerDependencies": {
