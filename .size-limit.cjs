@@ -128,6 +128,12 @@ module.exports = [
   format('@generaltranslation/format', 'index'),
   format('@generaltranslation/format/internal', 'internal'),
 
+  entry(
+    '@generaltranslation/icu { isMessageTree }',
+    'packages/icu/dist/index.mjs',
+    '2.05 kB',
+    { import: '{ isMessageTree }' }
+  ),
   // One named export each, so a check that pulls in more than it needs fails.
   // The tree check prints date fields from the chunk the parser shares, whose
   // table of parser errors a bundler keeps: 0.7 kB of this.
