@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const distInitGTServerPath = join(packageRoot, 'dist/setup/initGT.server.mjs');
@@ -136,6 +137,36 @@ describe('gt-next package exports', () => {
 
   swcPluginIt('ships the SWC plugin WASM alongside the built config', () => {
     expect(existsSync(distSwcPluginPath)).toBe(true);
+  });
+
+  distIt('lets a Pages Router segment supply the first translations', () => {
+    vi.stubEnv(
+      'NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS',
+      JSON.stringify({ defaultLocale: 'en', locales: ['en', 'fr'] })
+    );
+    onTestFinished(() => vi.unstubAllEnvs());
+    const require = createRequire(import.meta.url);
+    const { GTProvider, useGT } = require('gt-next');
+    const { GTSegment } = require('gt-next/experimental');
+    const { hashMessage } = require('gt-i18n/internal');
+    // The renderer must use the same React peer as the provider.
+    const fromReact = createRequire(require.resolve('gt-react'));
+    const { createElement } = fromReact('react');
+    const { renderToStaticMarkup } = fromReact('react-dom/server');
+    const translations = { [hashMessage('One', { $format: 'ICU' })]: 'Un' };
+    function Messages() {
+      const gt = useGT();
+      return [gt('One'), gt('Two')].join(' ');
+    }
+
+    const segment = createElement(
+      GTSegment,
+      { translations },
+      createElement(Messages)
+    );
+    expect(
+      renderToStaticMarkup(createElement(GTProvider, { locale: 'fr' }, segment))
+    ).toBe('Un Two');
   });
 
   distIt('keeps custom request functions visible to bundler aliases', () => {

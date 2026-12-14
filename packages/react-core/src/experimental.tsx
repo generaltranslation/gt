@@ -27,7 +27,7 @@ export function GTSegment({
       ...parent,
       translationsSnapshot: {
         ...parent.translationsSnapshot,
-        [locale]: { ...parent.translationsSnapshot[locale], ...translations },
+        [locale]: { ...parent.translationsSnapshot?.[locale], ...translations },
       },
     };
   }, [parent, locale, translations]);
