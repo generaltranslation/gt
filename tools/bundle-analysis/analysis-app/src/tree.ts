@@ -15,6 +15,20 @@ export interface TreeNode {
   children: TreeNode[];
 }
 
+export function buildComparisonTrees(
+  base: ModuleSize[],
+  head: ModuleSize[],
+  visible: ReadonlyMap<string, number>,
+  zoom: string
+) {
+  const matches = (module: ModuleSize) => visible.has(module.id);
+  const before = base.filter(matches);
+  return [
+    findNode(buildTree(before, null, zoom), zoom),
+    findNode(buildTree(head.filter(matches), before, zoom), zoom),
+  ];
+}
+
 export function buildTree(
   modules: ModuleSize[],
   previous: ModuleSize[] | null,

@@ -83,7 +83,7 @@ body {
   padding: 8px 20px;
   font-weight: 500;
 }
-.switch button:hover,
+.switch button[aria-pressed='false']:hover,
 button.ledger:hover {
   background: var(--raised);
 }

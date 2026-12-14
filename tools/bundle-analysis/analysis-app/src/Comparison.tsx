@@ -4,7 +4,7 @@ import { gtBytes } from '../shared/summary.ts';
 import { BUNDLE_KINDS, type BundleKind } from '../shared/types.ts';
 import { formatBytes, formatDelta, formatPercent } from './format.ts';
 import { GTMark, SearchIcon } from './Shell.tsx';
-import { buildTree, findNode } from './tree.ts';
+import { buildComparisonTrees } from './tree.ts';
 import { Treemap } from './Treemap.tsx';
 import '../../brand/gt-brand.css';
 import './styles.css';
@@ -206,14 +206,21 @@ function Inspector({ row }: { row: Row }) {
     }
   }
   function navigate(key: string) {
-    if (!pkg || !key.startsWith(pkg.name + '/')) {
-      setQuery('');
-      setChanged(false);
-      setByChange(false);
-    }
     setSelected('');
     setZoom(key);
   }
+  function choosePackage(name: string) {
+    setQuery('');
+    setChanged(false);
+    setByChange(false);
+    navigate(name);
+  }
+  const maps = buildComparisonTrees(
+    row.base.modules,
+    row.head.modules,
+    changes,
+    zoom
+  );
   const folder =
     pkg && zoom !== pkg.name ? zoom.slice(pkg.name.length + 1) : '';
   return (
@@ -222,7 +229,7 @@ function Inspector({ row }: { row: Row }) {
         <PackageFlow
           packages={packages}
           pkg={pkg?.name ?? ''}
-          select={navigate}
+          select={choosePackage}
         />
         <section className='inspector'>
           <h3 aria-live='polite'>{pkg?.name ?? 'All packages'}</h3>
@@ -340,12 +347,8 @@ function Inspector({ row }: { row: Row }) {
         </div>
       </div>
       <div className='maps'>
-        {[row.base, row.head].map((bundle, i) => {
-          const modules = bundle.modules.filter((m) => changes.has(m.id));
-          const root = findNode(
-            buildTree(modules, i ? row.base.modules : null, zoom),
-            zoom
-          );
+        {maps.map((root, i) => {
+          const bundle = i ? row.head : row.base;
           return (
             <div key={i} ref={i === 0 ? measure : undefined}>
               <h3>
