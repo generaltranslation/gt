@@ -81,7 +81,7 @@ export function isMessageTree(
   return checkTree(value, options) === undefined;
 }
 
-// Only validateMessageTree reads these diagnostics, so isMessageTree can ship without them.
+// Keep diagnostic text out of the shared walk so isMessageTree can drop it.
 const messages = {
   tree: 'expected text or an array of nodes',
   emptyText: 'expected text; leave out empty text',
@@ -124,7 +124,7 @@ function treeError(
   state: WalkState,
   inPlural: boolean
 ): Issue | undefined {
-  // Before text returns: the parser counts a level that holds only text, so a tree must too to print and read back.
+  // The parser counts text-only levels toward the depth limit.
   if (depth > state.maxDepth) {
     return [path, 'depth', state.maxDepth];
   }
@@ -163,7 +163,6 @@ function nodeError(
   }
   if (!Array.isArray(node)) return [path, 'node'];
   if (typeof node[0] !== 'string') return [[...path, 0], 'name'];
-  // The tree is printed as ICU for translation, so a name must parse back.
   if (node[1] === 'tag' ? !isTagName(node[0]) : !isArgumentName(node[0])) {
     return [[...path, 0], node[1] === 'tag' ? 'tagName' : 'variableName'];
   }
@@ -197,7 +196,6 @@ function kindError(
     case 'plural':
     case 'selectordinal': {
       const offset: unknown = node[3];
-      // As the parser reads it: ICU's offset is a count of things.
       if (offset !== undefined && !Number.isSafeInteger(offset)) {
         return [[...path, 3], 'offset'];
       }
@@ -222,11 +220,6 @@ function kindError(
 
 type FormattedKind = FormattedNode[1];
 
-/**
- * A number, date or time node from a style that is not checked yet, such as
- * one read from ICU text or from call options. `fail` makes the error from
- * why the style is not one a tree holds.
- */
 export function formattedNode(
   name: string,
   kind: FormattedKind,
@@ -235,17 +228,12 @@ export function formattedNode(
 ): FormattedNode {
   const problem = styleProblem(kind, style);
   if (problem) throw fail(problem.message);
-  // The check above is what makes the style one of its kind.
   return (
     style === undefined ? [name, kind] : [name, kind, style]
   ) as FormattedNode;
 }
 
-/**
- * Why `style` is not a style a tree holds for a `kind` placeholder, and the
- * option at fault, or undefined. A tree holds only what ICU spells, so
- * formatting context such as a currency or `timeZone` is rejected.
- */
+/** A message tree cannot carry formatting context such as currency or timeZone. */
 export function styleProblem(
   kind: FormattedKind,
   style: unknown
@@ -320,14 +308,12 @@ function branchesError(
   const keys = Object.keys(branches);
   // Branches count toward the budget, so empty branches cannot bypass it.
   const remaining = state.maxNodes - state.nodes;
-  // Floored because a fractional `maxNodes` leaves a fractional remainder.
   const overBudgetKey = keys[Math.floor(remaining)];
   if (overBudgetKey !== undefined) {
     return [[...path, overBudgetKey], 'budget', state.maxNodes];
   }
   state.nodes += keys.length;
   for (const key of keys) {
-    // Like names, keys must parse back; a plural also has exact `=N` keys.
     if (!isArgumentName(key) && !(isPlural && isExactKey(key))) {
       return [[...path, key], 'branchKey'];
     }
@@ -340,7 +326,6 @@ function branchesError(
     );
     if (error) return error;
   }
-  // Without it, a value that matches no branch cannot be formatted.
   return keys.includes(FALLBACK_BRANCH_KEY) ? undefined : [path, 'other'];
 }
 
