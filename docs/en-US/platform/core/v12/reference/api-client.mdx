@@ -1,10 +1,4 @@
 ---
-sdk:
-  from: generaltranslation/api
-  symbol: createApiClient
-  tableAnchor: client-config
-  returnAnchor: client
-
 title: API client
 description: Create a typed HTTP client for the General Translation API with retries, compression, and timeouts. API reference for createApiClient.
 
@@ -94,42 +88,32 @@ Keep API keys on the server or in CI; never embed them in deployed browser or mo
 
 **Type** object · **Required** input to [`createApiClient`](#create-client)
 
-| Option | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`baseUrl`](#baseurl) | API origin without a trailing slash, such as `https://api.gtx.dev`. | `string` | No | — |
-| [`apiKey`](#apikey) | Project (`gtx-api-`) or Organization (`gtx-org-`) API key sent as `Authorization: Bearer <apiKey>`. | `string` | Yes | — |
-| [`compression`](#compression) | Gzip request bodies of 32 KiB or more. | `boolean` | Yes | `true` |
-| [`fetch`](#fetch) | Custom Fetch API implementation. | `typeof fetch` | Yes | `globalThis.fetch` |
-| [`retryPolicy`](#retrypolicy) | Retry delay strategy for eligible requests. | `'exponential' \| 'linear' \| 'none'` | Yes | `'exponential'` |
-| [`timeoutMs`](#timeoutms) | Per-attempt request timeout in milliseconds. | `number` | Yes | `DEFAULT_TIMEOUT_MS` (`60000`) |
+<SDKProperties from="generaltranslation/api" symbol="ApiClientConfig">
+  <Param name="baseUrl" href="#baseurl">API origin without a trailing slash, such as `https://api.gtx.dev`.</Param>
+  <Param name="apiKey" href="#apikey">Project (`gtx-api-`) or Organization (`gtx-org-`) API key sent as `Authorization: Bearer <apiKey>`.</Param>
+  <Param name="compression" href="#compression" default="true">Gzip request bodies of 32 KiB or more.</Param>
+  <Param name="fetch" href="#fetch" default="globalThis.fetch">Custom Fetch API implementation.</Param>
+  <Param name="retryPolicy" href="#retrypolicy" default="'exponential'">Retry delay strategy for eligible requests.</Param>
+  <Param name="timeoutMs" href="#timeoutms" default="DEFAULT_TIMEOUT_MS (60000)">Per-attempt request timeout in milliseconds.</Param>
+</SDKProperties>
 
-### `baseUrl`
-
-**Type** `string` · **Required**
+### `baseUrl` [#baseurl]
 
 API origin for all requests. Use `https://api.gtx.dev` for the hosted General Translation API.
 
-### `apiKey`
-
-**Type** `string` · **Optional**
+### `apiKey` [#apikey]
 
 API key sent in the `Authorization: Bearer <apiKey>` header. Project keys (`gtx-api-`) access one project; Organization keys (`gtx-org-`) access projects and resources in one Organization, subject to their granted permissions. (See [Authentication](/docs/platform/openapi/overview#authentication)).
 
-### `compression`
-
-**Type** `boolean` · **Optional** · **Default** `true`
+### `compression` [#compression]
 
 When enabled and `globalThis.CompressionStream` is available, request bodies of at least 32 KiB (32,768 bytes) that do not already declare `Content-Encoding` are gzip-compressed automatically with `Content-Encoding: gzip`. If the server responds with `415` or with `400` and error code `invalid_content_encoding`, the client resends the uncompressed body once. Set `compression: false` when a custom `fetch` or proxy needs to inspect plain JSON request bodies.
 
-### `fetch`
-
-**Type** `typeof fetch` · **Optional** · **Default** `globalThis.fetch`
+### `fetch` [#fetch]
 
 Custom Fetch implementation wrapped by the client's timeout, retry, and compression layers. Use it for instrumentation, unit tests, or runtimes that inject a custom fetch function. Implementations must honor the `AbortSignal` passed on `init.signal` and `request.signal`.
 
-### `retryPolicy`
-
-**Type** `'exponential' | 'linear' | 'none'` · **Optional** · **Default** `'exponential'`
+### `retryPolicy` [#retrypolicy]
 
 Controls automatic transport retries (up to 3 retries after the initial attempt):
 
@@ -139,9 +123,7 @@ Controls automatic transport retries (up to 3 retries after the initial attempt)
 - **Abort handling:** retry delays listen to the caller's `AbortSignal` and stop waiting immediately on abort. If a response was already received before abort, that response is returned so the caller can distinguish a `429` from its own timeout; otherwise the signal's abort reason is thrown.
 - Set `retryPolicy: 'none'` to disable all transport retries.
 
-### `timeoutMs`
-
-**Type** `number` · **Optional** · **Default** `DEFAULT_TIMEOUT_MS` (`60000`)
+### `timeoutMs` [#timeoutms]
 
 Timeout in milliseconds applied to each individual attempt inside the retry loop. It is not a whole-operation deadline across retries. Values above `2**31 - 1` ms are clamped to the maximum `setTimeout` delay. When an attempt times out, it aborts with `Error('Request timed out after <timeoutMs>ms')`.
 
@@ -159,7 +141,7 @@ The contract version sent by default in the `gt-api-version` header on every req
 
 ### `Client`
 
-**Type** `Client` returned by [`createApiClient`](#create-client)
+<SDKReturns from="generaltranslation/api" symbol="createApiClient" /> returned by [`createApiClient`](#create-client)
 
 Pass the `Client` instance as the `client` property of any generated endpoint helper, or call its HTTP methods directly for custom paths:
 

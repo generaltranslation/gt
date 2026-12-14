@@ -4,7 +4,12 @@ import { relative, resolve } from 'node:path';
 import type { Code } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmTableFromMarkdown } from 'mdast-util-gfm-table';
-import { mdxFromMarkdown } from 'mdast-util-mdx';
+import {
+  mdxFromMarkdown,
+  type MdxJsxFlowElement,
+  type MdxJsxTextElement,
+} from 'mdast-util-mdx';
+import { visit } from 'unist-util-visit';
 import { gfmTable } from 'micromark-extension-gfm-table';
 import { mdxjs } from 'micromark-extension-mdxjs';
 import core from '../../packages/core/package.json' with { type: 'json' };
@@ -16,8 +21,8 @@ export const coreRoot = resolve(import.meta.dirname, '../../packages/core');
 export function parseSdkPage(content: string, path = 'page.mdx') {
   const header = FRONTMATTER_PATTERN.exec(content);
   if (!header?.[1]) return;
-  const { sdk, problem } = parseFrontmatter(header[1], path);
-  if (!sdk) return;
+  const { sdk } = parseFrontmatter(header[1], path);
+  if (!sdk && !content.includes('<SDK') && !content.includes('<Param')) return;
   // Keep both line numbers and source offsets intact for diagnostics and in-place edits.
   const body =
     header[0].replace(/[^\r\n]/g, ' ') + content.slice(header[0].length);
@@ -25,7 +30,16 @@ export function parseSdkPage(content: string, path = 'page.mdx') {
     extensions: [mdxjs(), gfmTable()],
     mdastExtensions: [mdxFromMarkdown(), gfmTableFromMarkdown()],
   });
-  return { path, content, tree, sdk, problem };
+  const blocks: (MdxJsxFlowElement | MdxJsxTextElement)[] = [];
+  visit(tree, (node) => {
+    if (node.type !== 'mdxJsxFlowElement' && node.type !== 'mdxJsxTextElement')
+      return;
+    if (node.name?.startsWith('SDK') || node.name === 'Param') {
+      blocks.push(node);
+      return 'skip';
+    }
+  });
+  if (sdk || blocks.length) return { path, content, tree, blocks };
 }
 
 export function shouldCheckExample(block: Code) {
@@ -34,6 +48,8 @@ export function shouldCheckExample(block: Code) {
     !/(?:^|\s)no-check$/.test(block.meta?.trim() ?? '')
   );
 }
+
+export type SdkPage = NonNullable<ReturnType<typeof parseSdkPage>>;
 
 export function* sdkPages() {
   assert(

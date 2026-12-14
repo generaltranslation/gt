@@ -49,30 +49,37 @@ Commit English source content only. The site build generates translations and th
 
 ## SDK references and examples
 
-Add `sdk` to a v12 page's frontmatter to name a public `generaltranslation` export or instance method. No generator registration is needed. Leave it out on ordinary pages.
+Put a block where the table or return type should appear in a v12 page. Each block names its own public `generaltranslation` entry and symbol. You can document several APIs on one page without a page-level SDK declaration.
 
-```yaml
-sdk:
-  from: generaltranslation/runtime
-  symbol: GTRuntime.translateMany
+```mdx
+<SDKParameters
+  from='generaltranslation/runtime'
+  symbol='GTRuntime.translateMany'
+>
+  <Param name='sources'>Entries to translate.</Param>
+  <Param name='options'>Target locale or translation options.</Param>
+  <Param name='timeout' default='60000' href='#timeout'>
+    Timeout per request in milliseconds.
+  </Param>
+</SDKParameters>
+
+### Request timeout [#timeout]
+
+A timeout applies to each batched request separately.
+
+## Result
+
+<SDKReturns
+  from='generaltranslation/runtime'
+  symbol='GTRuntime.translateMany'
+/>
 ```
 
-1. Write the examples and explanations. To include a table, use the five columns below. Choose `Parameter` for arguments, `Option` for a function's single configuration object, or `Property` for an exported object type. Review every field for public use and link its name to a detail heading. Leave Type and Optional blank. Supply the runtime default yourself.
-
-   ```md
-   | Parameter             | Description                           | Type | Optional | Default |
-   | --------------------- | ------------------------------------- | ---- | -------- | ------- |
-   | [`sources`](#sources) | Entries to translate.                 |      |          | —       |
-   | [`options`](#options) | Target locale or translation options. |      |          | —       |
-   | [`timeout`](#timeout) | Timeout per request in milliseconds.  |      |          | `60000` |
-   ```
-
-2. Add a heading for each linked row and, if you want the return type, a `## Returns [#returns]` heading. Run `pnpm generate:sdk-docs` from the repository root. It fills in the table and inserts type lines under the headings. It doesn't add missing sections or invent fields. Review and commit the MDX diff.
-3. Run `pnpm check:sdk-docs` for drift, `pnpm check:sdk-examples` for examples, and `pnpm --filter gt-docs validate` for schema, structure and links. These CI checks don't rewrite pages.
-
-**Exceptions:** If multiple tables match, put `tableAnchor` under `sdk` with the ID of the heading directly above the intended table. Use `returnAnchor` if the return section has a different ID. Omit the `#` in both values. See [the API client](en-US/platform/core/v12/reference/api-client.mdx).
-
-**Examples:** Reference pages automatically type-check each `ts` or `typescript` block independently, without executing it. Include imports and a filename. For an intentionally incomplete snippet, end its opening fence with `no-check` after the title. Guides can opt into just the example check with `sdk: { checkExamples: true }`.
+- Use `SDKParameters` for a function or instance method, `SDKProperties` for an exported object type, and `SDKReturns` for a function's return types. See [the API client](en-US/platform/core/v12/reference/api-client.mdx) for a property table and a return type from different symbols.
+- For a table, review every public field and write a `Param` with its name and a single-paragraph description. Keep positional arguments in order. Use literal strings for attributes. Supply runtime defaults yourself; the SDK declarations supply types and requiredness.
+- An optional `href` links the row to a heading on this page and puts the field's type, requiredness and default under that heading. Use distinct anchors when two symbols share a parameter name. No `href` means a table row only.
+- Run `pnpm generate:sdk-docs` from the repository root. Commit [sdk-facts.json](en-US/sdk-facts.json) if it changes. Only requested type facts go in that file. The site expands the blocks into ordinary Markdown before translation. `pnpm check:sdk-docs` checks the blocks and facts without writing.
+- `pnpm check:sdk-examples` type-checks each `ts` or `typescript` block independently on pages with SDK blocks. Include imports and a filename. For an intentionally incomplete example, end the opening fence with `no-check` after the title. Guides without SDK blocks can opt in with `sdk: { checkExamples: true }` in frontmatter.
 
 ## MDX formatting conventions
 

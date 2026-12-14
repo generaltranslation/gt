@@ -6,7 +6,7 @@ import { coreRoot, sdkPages, shouldCheckExample } from './sdk-pages.ts';
 
 // Virtual ESM files inside Core resolve package self-imports through its public exports.
 const examples = new Map<string, { source: string; code: string }>();
-for (const { path: source, tree, sdk } of sdkPages()) {
+for (const { path: source, tree, blocks } of sdkPages()) {
   const before = examples.size;
   visit(tree, 'code', (block) => {
     if (!shouldCheckExample(block)) return;
@@ -15,7 +15,7 @@ for (const { path: source, tree, sdk } of sdkPages()) {
     const code = '\n'.repeat(block.position.start.line) + block.value;
     examples.set(file, { source, code });
   });
-  if (!sdk.from)
+  if (!blocks.length)
     assert(
       examples.size > before,
       `Missing checked TypeScript example in ${source}`

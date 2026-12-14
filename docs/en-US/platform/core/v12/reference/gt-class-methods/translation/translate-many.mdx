@@ -1,8 +1,4 @@
 ---
-sdk:
-  from: generaltranslation/runtime
-  symbol: GTRuntime.translateMany
-
 title: translateMany
 description: Translate an array or hash-keyed record of strings, structured content, or documents in one batched call. API reference for translateMany.
 
@@ -10,11 +6,11 @@ description: Translate an array or hash-keyed record of strings, structured cont
 
 Translates multiple entries into a target locale at runtime, automatically splitting payloads larger than 4 MB across concurrent requests and merging the results back into your input shape. Available on [`GTRuntime`](/docs/platform/core/v12/reference/runtime) and [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`sources`](#sources) | Array of entries or record keyed by hash. | `TranslateManyEntry[] \| Record<string, TranslateManyEntry>` | No | — |
-| [`options`](#options) | Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`. | `string \| TranslateOptions` | No | — |
-| [`timeout`](#timeout) | Per-request timeout in milliseconds (`0` is passed literally). | `number` | Yes | `60000` |
+<SDKParameters from="generaltranslation/runtime" symbol="GTRuntime.translateMany">
+  <Param name="sources" href="#sources">Array of entries or record keyed by hash.</Param>
+  <Param name="options" href="#options">Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`.</Param>
+  <Param name="timeout" href="#timeout" default="60000">Per-request timeout in milliseconds (`0` is passed literally).</Param>
+</SDKParameters>
 
 ## Overview [#overview]
 
@@ -52,27 +48,21 @@ For a single entry, see [`translate`](/docs/platform/core/v12/reference/gt-class
 
 ## Parameters [#parameters]
 
-### `sources`
-
-**Type** `TranslateManyEntry[] | Record<string, TranslateManyEntry>` · **Required**
+### `sources` [#sources]
 
 Each `TranslateManyEntry` is either a plain `string` or `{ source: Content; metadata?: EntryMetadata }`. (See [`translate` parameters](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#parameters) for every `EntryMetadata` field, including `dataFormat`, `fileFormat`, `context`, `maxChars`, and `actionType`).
 
-### `options`
-
-**Type** `string | TranslateOptions` · **Required**
+### `options` [#options]
 
 Target locale string (such as `'es'`) or `{ targetLocale: string; sourceLocale?: string; modelProvider?: ModelProvider }`.
 
-### `timeout`
-
-**Type** `number` · **Optional** · **Default** `60000`
+### `timeout` [#timeout]
 
 Timeout in milliseconds applied to each batched HTTP request. `0` is passed literally.
 
 ## Returns [#returns]
 
-**Type** `Promise<TranslateManyResult>` or `Promise<Record<string, TranslationResult>>`
+<SDKReturns from="generaltranslation/runtime" symbol="GTRuntime.translateMany" />
 
 `TranslateManyResult` is `TranslationResult[]`, aligned by position with the input array. Record inputs return a `Record<string, TranslationResult>` with the same keys. Each `TranslationResult` is either `{ success: true, translation, dataFormat, locale }` or `{ success: false, error, code }`.
 

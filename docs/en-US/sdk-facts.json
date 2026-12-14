@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "symbols": {
+    "generaltranslation/api#ApiClientConfig": {
+      "properties": {
+        "fetch": {
+          "type": "typeof fetch",
+          "optional": true
+        },
+        "retryPolicy": {
+          "type": "'exponential' | 'linear' | 'none'",
+          "optional": true
+        },
+        "timeoutMs": {
+          "type": "number",
+          "optional": true
+        },
+        "apiKey": {
+          "type": "string",
+          "optional": true
+        },
+        "baseUrl": {
+          "type": "string",
+          "optional": false
+        },
+        "compression": {
+          "type": "boolean",
+          "optional": true
+        }
+      }
+    },
+    "generaltranslation/api#createApiClient": {
+      "returns": [
+        "Client"
+      ]
+    },
+    "generaltranslation/runtime#GTRuntime.translate": {
+      "parameters": {
+        "source": {
+          "type": "TranslateManyEntry",
+          "optional": false
+        },
+        "options": {
+          "type": "string | TranslateOptions",
+          "optional": false
+        },
+        "timeout": {
+          "type": "number",
+          "optional": true
+        }
+      },
+      "returns": [
+        "Promise<TranslationResult>"
+      ]
+    },
+    "generaltranslation/runtime#GTRuntime.translateMany": {
+      "parameters": {
+        "sources": {
+          "type": "TranslateManyEntry[] | Record<string, TranslateManyEntry>",
+          "optional": false
+        },
+        "options": {
+          "type": "string | TranslateOptions",
+          "optional": false
+        },
+        "timeout": {
+          "type": "number",
+          "optional": true
+        }
+      },
+      "returns": [
+        "Promise<TranslateManyResult>",
+        "Promise<Record<string, TranslationResult>>"
+      ]
+    }
+  }
+}

@@ -1,19 +1,16 @@
 import ts from 'typescript';
-import type { SdkReference } from './sdk-frontmatter.ts';
 
-type Fields = Map<string, { type: string; optional: boolean }>;
+export type Field = { type: string; optional: boolean };
+type Fields = Map<string, Field>;
 
 // Resolve only the facts the page uses: a return-only page need not have mergeable parameters.
-export type SdkFacts =
+type SdkFacts =
   | { kind: 'object'; properties(): Fields }
   | {
       kind: 'function';
       parameters(): Fields;
-      options(): Fields;
       returns(): string[];
     };
-
-type Problem = (keys: readonly unknown[], message: string) => Error;
 
 function isPublic(symbol: ts.Symbol, checker: ts.TypeChecker) {
   return (
@@ -98,20 +95,16 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
   });
   const checker = program.getTypeChecker();
 
-  return ({ from, symbol }: SdkReference, problem: Problem): SdkFacts => {
+  return (from: string, symbol: string): SdkFacts => {
     const path = entries.get(from);
     if (!path)
-      throw problem(
-        ['from'],
+      throw new Error(
         `Expected a public entry: ${[...entries.keys()].join(', ')}.`
       );
     const file = program.getSourceFile(path);
     const module = file && checker.getSymbolAtLocation(file);
     if (!module)
-      throw problem(
-        ['from'],
-        `Missing declarations for ${from}. Build the SDK first.`
-      );
+      throw new Error(`Missing declarations for ${from}. Build the SDK first.`);
     const [name, member, extra] = symbol.split('.');
     let item = checker.getExportsOfModule(module).find((s) => s.name === name);
     if (item && item.flags & ts.SymbolFlags.Alias)
@@ -120,8 +113,7 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
       item = checker.getDeclaredTypeOfSymbol(item).getProperty(member);
     }
     if (!item || extra !== undefined || !isPublic(item, checker)) {
-      throw problem(
-        ['symbol'],
+      throw new Error(
         `${symbol} is not a public export or instance member of ${from}.`
       );
     }
@@ -141,27 +133,13 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
           call.typeParameters || call.parameters.some((p) => p.dotDotDotToken)
       )
     ) {
-      throw problem(
-        ['symbol'],
+      throw new Error(
         `${symbol}: Generic and variadic signatures require manual review.`
       );
     }
     return {
       kind: 'function',
       parameters: () => parameters(first, calls),
-      options() {
-        const config = first.parameters[0];
-        if (
-          calls.length !== 1 ||
-          first.parameters.length !== 1 ||
-          !config?.type
-        ) {
-          throw new Error(
-            'An Option table requires a function with one configuration object.'
-          );
-        }
-        return properties(checker, checker.getTypeFromTypeNode(config.type));
-      },
       returns() {
         const types = calls.map((call) => {
           if (!call.type) throw new Error('Missing declared return type.');

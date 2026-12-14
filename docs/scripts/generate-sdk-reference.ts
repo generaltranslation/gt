@@ -1,9 +1,9 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import core from '../../packages/core/package.json' with { type: 'json' };
 import { createSdkExtractor } from './sdk-facts.ts';
 import { coreRoot, sdkPages } from './sdk-pages.ts';
-import { renderReference } from './sdk-reference.ts';
+import { collectSdkFacts } from './sdk-reference.ts';
 
 const entries = new Map<string, string>();
 for (const [path, target] of Object.entries(core.exports)) {
@@ -14,41 +14,22 @@ for (const [path, target] of Object.entries(core.exports)) {
     resolve(coreRoot, target.import.types)
   );
 }
-const extract = createSdkExtractor(entries);
-const changes = new Map<string, string>();
-const check = process.argv.includes('--check');
-let count = 0;
+const path = resolve(import.meta.dirname, '../en-US/sdk-facts.json');
 try {
-  for (const page of sdkPages()) {
-    if (!page.sdk.from) continue;
-    const facts = extract(page.sdk, page.problem);
-    try {
-      const updated = renderReference(page, facts, page.sdk);
-      if (page.content !== updated) changes.set(page.path, updated);
-      count++;
-    } catch (error) {
-      throw page.problem(
-        ['symbol'],
-        error instanceof Error ? error.message : String(error)
+  const facts = collectSdkFacts(sdkPages(), createSdkExtractor(entries));
+  const output = JSON.stringify(facts, null, 2) + '\n';
+  if (!existsSync(path) || readFileSync(path, 'utf8') !== output) {
+    if (process.argv.includes('--check'))
+      throw new Error(
+        'Stale docs/en-US/sdk-facts.json. Run pnpm generate:sdk-docs.'
       );
-    }
-  }
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-}
-
-if (check && changes.size) {
-  console.error(
-    `Stale SDK reference. Run pnpm generate:sdk-docs:\n${[...changes.keys()].join('\n')}`
-  );
-  process.exitCode = 1;
-} else {
-  for (const [path, content] of changes) {
-    writeFileSync(path, content);
-    process.stdout.write(`Updated ${path}\n`);
+    writeFileSync(path, output);
+    process.stdout.write('Updated docs/en-US/sdk-facts.json\n');
   }
   process.stdout.write(
-    `SDK references: ${count} checked, ${changes.size} updated.\n`
+    `SDK references: ${Object.keys(facts.symbols).length} symbols checked.\n`
   );
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
 }
