@@ -202,13 +202,6 @@ function kindError(
       if (offset === 0) {
         return [[...path, 3], 'zeroOffset'];
       }
-      // A plural matches `=N` by number, so `=01` would match nothing.
-      const inexact = isRecord(node[2])
-        ? Object.keys(node[2]).find((key) => key[0] === '=' && !isExactKey(key))
-        : undefined;
-      if (inexact !== undefined) {
-        return [[...path, 2, inexact], 'exactKey'];
-      }
       return branchesError(node[2], [...path, 2], depth, state, true);
     }
     case 'tag':
@@ -246,11 +239,12 @@ export function styleProblem(
       ? undefined
       : { message: `expected a style name: ${names.join(', ')}` };
   }
-  if (!isRecord(style)) {
+  const keys = objectKeys(style);
+  if (!keys) {
     return { message: 'expected a style name or Intl options' };
   }
   // `{}` would print and read back as no style, which formats differently.
-  if (!Object.keys(style).length) {
+  if (!keys.length) {
     return { message: 'expected options; leave out an empty style' };
   }
   const contextOptions: readonly string[] =
@@ -261,7 +255,7 @@ export function styleProblem(
       : kind === 'date'
         ? DATE_FIELD_OPTIONS
         : TIME_FIELD_OPTIONS;
-  for (const key of Object.keys(style)) {
+  for (const key of keys) {
     if (fields.includes(key)) continue;
     const message = contextOptions.includes(key)
       ? `"${key}" is formatting context, which a message tree does not hold`
@@ -279,7 +273,7 @@ export function styleProblem(
       ? undefined
       : { key: 'unit', message: 'expected a unit such as "kilometer"' };
   }
-  for (const key of Object.keys(style)) {
+  for (const key of keys) {
     const symbols: Record<string, string> =
       DATE_TIME_FIELD_SYMBOLS[key as keyof typeof DATE_TIME_FIELD_SYMBOLS];
     const value = own(style, key);
@@ -304,8 +298,16 @@ function branchesError(
   state: WalkState,
   isPlural: boolean
 ): Issue | undefined {
-  if (!isRecord(branches)) return [path, 'branches'];
-  const keys = Object.keys(branches);
+  const keys = objectKeys(branches);
+  if (!keys) return [path, 'branches'];
+  if (isPlural) {
+    // A plural matches `=N` by number, so `=01` would match nothing.
+    for (const key of keys) {
+      if (key[0] === '=' && !isExactKey(key)) {
+        return [[...path, key], 'exactKey'];
+      }
+    }
+  }
   // Branches count toward the budget, so empty branches cannot bypass it.
   const remaining = state.maxNodes - state.nodes;
   const overBudgetKey = keys[Math.floor(remaining)];
@@ -314,11 +316,11 @@ function branchesError(
   }
   state.nodes += keys.length;
   for (const key of keys) {
-    if (!isArgumentName(key) && !(isPlural && isExactKey(key))) {
+    if (key[0] === '=' ? !isPlural : !isArgumentName(key)) {
       return [[...path, key], 'branchKey'];
     }
     const error = treeError(
-      branches[key],
+      own(branches, key),
       [...path, key],
       depth + 1,
       state,
@@ -329,13 +331,15 @@ function branchesError(
   return keys.includes(FALLBACK_BRANCH_KEY) ? undefined : [path, 'other'];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function objectKeys(value: unknown): string[] | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.keys(value)
+    : undefined;
 }
 
 // Own properties only, so a polluted Object.prototype cannot fill in fields.
-function own(record: Record<string, unknown>, key: string): unknown {
+function own(record: unknown, key: string): unknown {
   return Object.prototype.hasOwnProperty.call(record, key)
-    ? record[key]
+    ? (record as Record<string, unknown>)[key]
     : undefined;
 }
