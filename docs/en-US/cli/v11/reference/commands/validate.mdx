@@ -1,0 +1,56 @@
+---
+
+title: gt validate
+description: Check a General Translation project for translation errors without calling the API. API reference for the gt validate command.
+
+---
+
+Scans your project for inline content — such as [`<T>`](/docs/react/v11/reference/components/t) components and [`useGT`](/docs/react/v11/reference/hooks/use-gt) calls — and dictionary entries, then checks for issues that would prevent successful translation. It does not call the General Translation API, so it is safe to run any time, including in development and CI.
+
+Because it exits with a non-zero status code on errors, it works well as a CI check.
+
+*Note: Available for the framework and inline libraries — `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-vue`, `gt-flask`, and `gt-fastapi`. It is not registered for base (non-framework) projects.*
+
+Validate the whole project, or pass file paths to validate only those files.
+
+```bash
+npx gt validate
+npx gt validate src/components/Header.tsx src/pages/Home.tsx
+```
+
+## What it checks [#checks]
+
+- **Inline content** in your `src` globs — [`<T>`](/docs/react/v11/reference/components/t) components, [`useGT`](/docs/react/v11/reference/hooks/use-gt)/[`useTranslations`](/docs/react/v11/reference/hooks/use-translations) calls, and other inline translation patterns — for syntax that would break translation.
+- **Dictionary entries** — parses your dictionary file (found at `dictionary.[js|json|ts]` in `./` or `./src` when `--dictionary` is not set) to check for correct syntax.
+
+`validate` never calls the General Translation API, so it is safe to run any time, including in development and CI.
+
+## Outputs [#outputs]
+
+- **Warnings** — logs a count and list of non-fatal issues found while scanning. Warnings alone do not fail the command.
+- **Errors** — logs a count and list of syntax errors, then exits with a non-zero status code. This is what makes `validate` a useful CI gate.
+- **Summary** — on success, reports the number of translatable entries found; if none are found, it reports that no inline content or dictionaries were detected.
+
+## Flags [#flags]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `-c, --config <path>` | Path to the config file. | `string` | Yes | `gt.config.json` |
+| `--src <paths...>` | Glob patterns for source files. | `string[]` | Yes | `src`, `app`, `pages`, `components` globs |
+| `--dictionary <path>` | Path to the dictionary file. | `string` | Yes | — |
+| `--tsconfig, --jsconfig <path>` | Path to a TS or JS config file. | `string` | Yes | Auto-detected |
+| `--inline` | Include inline content in validation. | `boolean` | Yes | `true` |
+
+## Example [#example]
+
+```bash
+# Validate the whole project
+npx gt validate
+
+# Validate specific files only
+npx gt validate src/components/Header.tsx src/pages/Home.tsx
+```
+
+## Other notes [#notes]
+
+Passing `[files...]` validates only those files instead of the whole project. Run `validate` in CI before [`gt translate`](/docs/cli/v11/reference/commands/translate) to catch syntax errors early — its non-zero exit on errors fails the build.

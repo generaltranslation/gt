@@ -1,0 +1,119 @@
+---
+
+title: Deploying to Databricks
+description: How to deploy a translated Databricks App with static interface translations and a General Translation API key stored as a Databricks secret.
+related:
+  links:
+    - /docs/integrations/databricks/v12/guides/translating-data
+
+---
+
+A deployed Databricks App built with `@databricks/appkit` separates static UI translations from runtime server credentials:
+
+- **Static UI translations** live in `client/src/_gt/[locale].json` and ship inside your source tree so Databricks bundles them into the Vite client build.
+- **Runtime data translation** uses `GT_PROJECT_ID` and a secret `GT_API_KEY` injected into the Express server from a Databricks secret scope.
+
+## Before you start [#before-start]
+
+- Complete the [Databricks Quickstart](/docs/integrations/databricks/v12/quickstart).
+- Install the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/) and authenticate against your workspace.
+- Have your General Translation project ID ready if your app uses `tx` on the server or `npx gt translate` for UI copy.
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`. Only run `npx gt migrate --local` before `gt generate` if you manage local translation files without the General Translation platform.
+</Callout>
+
+## Ship interface translations [#translations]
+
+Databricks builds your app from the source tree you deploy. Any locale JSON missing from `client/src/_gt/` at deploy time is missing from the deployed client.
+
+### Translate before deploying
+
+Run `npx gt translate` locally before deploying, then commit the generated files under `client/src/_gt/`:
+
+```bash
+npx gt translate
+```
+
+If you translate static UI without a General Translation account and do not use `tx` on the server, run `npx gt generate` to write source-language entries into `client/src/_gt/[locale].json`, edit those files with your own translations, and commit them. (`gt generate` writes source copies and does not machine-translate.)
+
+### Translate in CI
+
+To keep `client/src/_gt/` generated during CI instead of committing translations manually, run `npx gt translate` in your CI workflow before deploying to Databricks:
+
+- Provide `GT_PROJECT_ID` and a CI-only `GT_API_KEY` from your CI secret store.
+- Grant the CI key **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions in the [General Translation Dashboard](/docs/platform/dashboard/reference/api-keys#create-project-keys).
+- Keep your CI key separate from the runtime key stored in Databricks secrets, which only needs **Runtime translation** (`project:translations:generate`).
+
+(See the [CLI Quickstart](/docs/cli/v12/quickstart) for CLI authentication and configuration details).
+
+## Store the API key as a secret [#api-key]
+
+If your server calls `tx` to translate runtime data, configure `GT_PROJECT_ID` and `GT_API_KEY` on the server. The project ID is not sensitive, but the API key must be stored in a Databricks secret scope.
+
+1. Create a Databricks secret scope (skip if `gt` already exists):
+
+   ```bash
+   databricks secrets create-scope gt
+   ```
+
+2. Create a runtime-scoped General Translation API key and pipe it directly into the secret so the value never prints to your terminal:
+
+   ```bash
+   npx gt api-key create \
+     --project-id <project-id> \
+     --name "Databricks app" \
+     --permission project:translations:generate \
+     | databricks secrets put-secret gt api-key
+   ```
+
+3. Grant your app `READ` permission on the secret in `databricks.yml`:
+
+   ```yaml title="databricks.yml"
+   resources:
+     apps:
+       app:
+         resources:
+           - name: gt-api-key
+             secret:
+               scope: gt
+               key: api-key
+               permission: READ
+   ```
+
+4. Bind both variables in `app.yaml`, referencing the resource name from `databricks.yml` with `valueFrom`:
+
+   ```yaml title="app.yaml"
+   env:
+     - name: GT_PROJECT_ID
+       value: your-project-id
+     - name: GT_API_KEY
+       valueFrom: gt-api-key
+   ```
+
+5. Deploy your Databricks App bundle. Databricks resolves `valueFrom: gt-api-key` into `process.env.GT_API_KEY` when the server process starts, and `initializeGT(gtConfig)` reads `GT_PROJECT_ID` and `GT_API_KEY` at startup.
+
+<Callout type="warn">
+  Never hardcode `GT_API_KEY` in `app.yaml`, `databricks.yml`, or any file under `client/`. Never prefix it with `VITE_`. Everything under `client/` is bundled and shipped to the browser.
+</Callout>
+
+## Verify the deployed app [#verify]
+
+Open your deployed Databricks App, select a non-default language (such as **Español**) in `<LocaleSelector />`, and verify both layers:
+
+1. **Client UI:** after the page reloads, headings, buttons, and inputs rendered with `<T>` or ``t`...` `` appear in the selected language.
+2. **Server API:** inspect a route under `/api` (such as `/api/regions` or `/api/products`) and confirm runtime text fields are returned in the selected language.
+
+### Common deployment issues
+
+- **Client UI switches languages, but `/api` responses stay in the default language:**
+  - Verify `GT_PROJECT_ID` and `GT_API_KEY` are bound in `app.yaml` and the app has `READ` permission on the `gt` secret scope in `databricks.yml`.
+  - Confirm the key has the `project:translations:generate` permission.
+  - Check that `initializeGT(gtConfig)` runs before routes register, because `initializeGT()` reads environment variables once at initialization time.
+  - In production, when credentials are missing or invalid, `tx` logs an error and returns the original source text so the app stays available.
+- **Client build fails with missing locale JSON:**
+  - Ensure every locale listed in `gt.config.json` has a valid JSON file at `client/src/_gt/[locale].json` in the deployed source tree.
+- **Locale cookie does not reach `/api`:**
+  - Confirm your client fetches `/api/*` on the same origin so the browser attaches the `generaltranslation.locale` cookie, and that your Express middleware wraps `/api` routes in `withGT()`.
+
+(See the [AppKit Configuration Reference](/docs/integrations/databricks/v12/reference/appkit-configuration) for all configuration fields, secret bindings, and defaults).

@@ -1,0 +1,96 @@
+---
+title: isLocaleSupported
+description: Validate whether a locale candidate matches one of the configured locales in gt-next. API reference for isLocaleSupported.
+---
+
+`isLocaleSupported` (exported from `gt-next`) checks whether a locale value is valid and resolves to one of the locales configured in [`withGTConfig()`](/docs/react/v12/nextjs/config) / `gt.config.json`.
+
+Use `isLocaleSupported()` whenever untrusted inputs—such as `[locale]` route parameters or query strings—should be rejected (for example, with `notFound()` or a `404` response) instead of silently falling back to `defaultLocale`.
+
+## Reference [#reference]
+
+```ts
+import { isLocaleSupported } from 'gt-next';
+
+function isLocaleSupported(locale: unknown): boolean;
+```
+
+### Parameters [#parameters]
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `locale` | `unknown` | Yes | The locale candidate to validate (for example, a `[locale]` route parameter, query value, or custom alias). Non-string values return `false`. |
+
+### Returns [#returns]
+
+Returns `boolean`: `true` if `locale` resolves to one of your configured `locales` (including `defaultLocale` and any alias configured in `customMapping`), and `false` otherwise.
+
+<Callout type="info">
+  In `gt-next` v12, `isLocaleSupported` returns a plain `boolean` (not a TypeScript `locale is string` type guard). Narrow `unknown` inputs explicitly with `typeof locale === 'string'` if needed.
+</Callout>
+
+## Examples [#examples]
+
+### Validating `app/[locale]/layout.tsx` [#example-layout]
+
+```tsx title="app/[locale]/layout.tsx"
+import { notFound } from 'next/navigation';
+import { GTProvider, isLocaleSupported } from 'gt-next';
+import { getLocaleDirection } from 'gt-next/server';
+
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+
+  if (!isLocaleSupported(locale)) {
+    notFound();
+  }
+
+  return (
+    <html lang={locale} dir={getLocaleDirection(locale)}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+### Validating Route Handler inputs [#example-route-handler]
+
+```ts title="app/[locale]/api/status/route.ts"
+import { NextResponse } from 'next/server';
+import { isLocaleSupported } from 'gt-next';
+import { registerLocale, getGT } from 'gt-next/server';
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ locale: string }> }
+) {
+  const { locale } = await params;
+
+  if (!isLocaleSupported(locale)) {
+    return NextResponse.json({ error: 'Unsupported locale' }, { status: 404 });
+  }
+
+  registerLocale(locale);
+  const t = await getGT();
+
+  return NextResponse.json({ status: t`All systems operational` });
+}
+```
+
+## Runtime availability [#availability]
+
+`isLocaleSupported` is exported from the main `gt-next` entry point across all export conditions (`react-server`, `browser`, and Node / `workerd`), so it works in App Router Server Components, Client Components, Route Handlers, and Pages Router pages.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Changed return type from a TypeScript type guard (`locale is string`) to `boolean`. |

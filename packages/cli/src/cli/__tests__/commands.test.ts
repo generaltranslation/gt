@@ -595,6 +595,7 @@ describe('gt download', () => {
 describe('gt generate', () => {
   const upToDate = 'Translation files are up to date.';
   let root: string;
+  const saveExtractionCache = vi.fn();
   const file = (locale: string) => path.join(root, `${locale}.json`);
   const read = (locale: string) =>
     JSON.parse(fs.readFileSync(file(locale), 'utf8'));
@@ -603,10 +604,13 @@ describe('gt generate', () => {
     vi.mocked(aggregateInlineTranslations).mockImplementation(
       async (_options, _settings, _library, skippedFiles) => {
         skippedFiles?.push(...skipped);
-        return Object.entries(source).map(([hash, content]) => ({
-          source: content,
-          metadata: { hash },
-        })) as never;
+        return {
+          updates: Object.entries(source).map(([hash, content]) => ({
+            source: content,
+            metadata: { hash },
+          })) as never,
+          saveExtractionCache,
+        };
       }
     );
   }
@@ -632,10 +636,23 @@ describe('gt generate', () => {
     await generate();
     fs.writeFileSync(file('de'), JSON.stringify({ a: 'Speichern' }));
     vi.mocked(logger.step).mockClear();
+    saveExtractionCache.mockClear();
   });
 
   afterEach(() => {
     fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("scans with the source locale's translation file, which gives the content of cached entries", async () => {
+    await generate('--experimental-extraction-cache');
+
+    expect(aggregateInlineTranslations).toHaveBeenLastCalledWith(
+      expect.objectContaining({ experimentalExtractionCache: true }),
+      expect.anything(),
+      'gt-react',
+      [],
+      file('en')
+    );
   });
 
   it('passes --check when no translation file would change', async () => {
@@ -681,6 +698,14 @@ describe('gt generate', () => {
       }
       expect(read('en')).toEqual({ a: 'Save' });
       expect(read('de')).toEqual({ a: 'Speichern' });
+    }
+  );
+
+  it.each([[[]], [['--check']]])(
+    'saves the extraction cache once generate %j succeeds',
+    async (flags) => {
+      await generate(...flags);
+      expect(saveExtractionCache).toHaveBeenCalledOnce();
     }
   );
 
@@ -795,12 +820,50 @@ describe('gt generate', () => {
     expect(fs.readFileSync(file('de'), 'utf8')).toBe(compact);
   });
 
+  it('keeps the saved key order, and puts a new message after the one before it in the scan', async () => {
+    setSource({ a: 'Save', b: 'Cancel', c: 'Close' });
+    await generate();
+    fs.writeFileSync(
+      file('de'),
+      JSON.stringify({ a: 'Speichern', b: 'Abbrechen', c: 'Schließen' })
+    );
+    // As when another operating system lists the source files in a different order.
+    setSource({ s: 'Start', c: 'Close', n: 'New', a: 'Save' });
+
+    await generate();
+
+    expect(Object.entries(read('en'))).toEqual([
+      ['s', 'Start'],
+      ['a', 'Save'],
+      ['c', 'Close'],
+      ['n', 'New'],
+    ]);
+    expect(Object.entries(read('de'))).toEqual([
+      ['s', 'Start'],
+      ['a', 'Speichern'],
+      ['c', 'Schließen'],
+      ['n', 'New'],
+    ]);
+  });
+
+  it('puts a new message after the one before it in the scan, when a source file could not be scanned', async () => {
+    setSource({ a: 'Save', b: 'Cancel' });
+    await generate();
+    setSource({ a: 'Save', n: 'New', b: 'Cancel' }, ['src/x.ts']);
+
+    await generate();
+
+    expect(Object.keys(read('en'))).toEqual(['a', 'n', 'b']);
+    expect(Object.keys(read('de'))).toEqual(['a', 'n', 'b']);
+  });
+
   it('refuses to generate over a locale file that is not valid JSON', async () => {
     const broken = '{ "a": "Speichern", }';
     fs.writeFileSync(file('de'), broken);
 
     await expect(generate()).rejects.toThrow('exit 1');
 
+    expect(saveExtractionCache).not.toHaveBeenCalled();
     expect(fs.readFileSync(file('de'), 'utf8')).toBe(broken);
     expect(vi.mocked(logger.error).mock.calls.flat().join('\n')).toContain(
       path.relative(process.cwd(), file('de'))

@@ -1,0 +1,150 @@
+---
+
+title: Configuring gt-node
+description: How to configure gt-node with initializeGT, gt.config.json, environment variables, and delivery settings for a Node.js server.
+related:
+  links:
+    - /docs/node/v12/guides/detecting-locale
+    - /docs/node/v12/guides/storing-translations
+    - /docs/node/v12/guides/translating-strings
+    - /docs/node/v12/guides/translating-at-runtime
+
+---
+
+`gt-node` separates build-time extraction configuration in `gt.config.json` from runtime initialization in [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt). Call [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) once during server startup before handling requests so every request runs against a single shared configuration and translation cache.
+
+## Before you start [#before-you-start]
+
+- Node.js 18 or later for `gt-node` (Node.js 20 or later for the `gt` CLI)
+- `gt-node@samsara` installed in your project (see the [Quickstart](/docs/node/v12/quickstart))
+
+## Initialize `gt-node` at startup [#initialize]
+
+[`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) configures supported locales, time zone defaults, translation delivery, and runtime translation credentials. `gt-node` does not read `gt.config.json` automatically at runtime, so pass the options your server needs directly.
+
+```ts title="src/i18n.ts"
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { initializeGT } from 'gt-node';
+
+export function setupI18n(): void {
+  initializeGT({
+    defaultLocale: 'en-US',
+    locales: ['en-US', 'es', 'fr', 'ja'],
+    timeZone: 'UTC',
+    cacheExpiryTime: null,
+    loadTranslations: async (locale) => {
+      const filePath = path.join(
+        process.cwd(),
+        'public',
+        '_gt',
+        `${locale}.json`
+      );
+      return JSON.parse(await readFile(filePath, 'utf8'));
+    },
+  });
+}
+```
+
+- [`defaultLocale`](/docs/node/v12/reference/config#default-locale) is required and names the locale your source messages are written in. Calling [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) without it throws an error.
+- [`locales`](/docs/node/v12/reference/config#locales) lists every supported locale. `defaultLocale` is always included automatically even if omitted from the array.
+- [`timeZone`](/docs/node/v12/reference/config#time-zone) sets the default IANA time zone (such as `'UTC'` or `'America/New_York'`) for [`date`](/docs/node/v12/reference/functions/date) and [`time`](/docs/node/v12/reference/functions/time) calls that do not pass their own `timeZone`. Invalid time zones throw immediately at startup.
+
+<Callout type="warn">
+  Call [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) once when your server starts, not inside a request handler. Re-calling it replaces the active configuration, translation cache, and request store for the entire process.
+</Callout>
+
+## Keep `gt.config.json` aligned with runtime setup [#gt-config]
+
+The `gt` CLI reads `gt.config.json` when extracting and translating messages, while your server reads the object passed to [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt). Keep `defaultLocale`, `locales`, and your translation storage aligned between both places.
+
+```json title="gt.config.json"
+{
+  "$schema": "./node_modules/gt-node/config-schema.json",
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr", "ja"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+If you import `gt.config.json` in TypeScript and spread it into [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt), cast it to [`GTConfig`](/docs/node/v12/reference/types/gt-config) because JSON imports widen union fields such as [`modelProvider`](/docs/node/v12/reference/config#model-provider) and [`localeMatcher`](/docs/node/v12/reference/config#locale-matcher) to `string`:
+
+```ts title="src/i18n.ts"
+import { initializeGT, type GTConfig } from 'gt-node';
+import gtConfig from '../gt.config.json' with { type: 'json' };
+
+initializeGT({
+  ...(gtConfig as GTConfig),
+  timeZone: 'UTC',
+});
+```
+
+## Configure credentials and environment variables [#credentials]
+
+When [`projectId`](/docs/node/v12/reference/config#project-id) or [`apiKey`](/docs/node/v12/reference/config#api-key) is omitted from [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt), `gt-node` reads `GT_PROJECT_ID` and `GT_API_KEY` from `process.env` once at initialization time.
+
+```bash title=".env.local"
+GT_PROJECT_ID="prj_your_project_id"
+GT_API_KEY="your-project-api-key"
+```
+
+- Explicit nonempty options passed to [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) take precedence over environment variables.
+- An empty string counts as unset and falls back to the matching environment variable.
+- Environment variables mutated after [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) runs are not picked up; load `.env` files before calling [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt).
+- One `apiKey` covers both development hot reload (when `NODE_ENV` is `'development'`) and production runtime translation with [`tx`](/docs/node/v12/reference/functions/tx).
+
+<Callout type="warn">
+  Keep `GT_API_KEY` strictly server-side and out of version control. For runtime translation, use a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Runtime translation** (`project:translations:generate`) permission.
+</Callout>
+
+<Callout type="info">
+  **Changed in v12:** `devApiKey` and `GT_DEV_API_KEY` have been removed. Pass your key through [`apiKey`](/docs/node/v12/reference/config#api-key) or `GT_API_KEY`.
+</Callout>
+
+## Choose locale matching and custom aliases [#locales]
+
+Configure [`localeMatcher`](/docs/node/v12/reference/config#locale-matcher) and [`customMapping`](/docs/node/v12/reference/config#custom-mapping) when your service uses regional fallbacks or non-standard locale codes:
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'fr', 'brand-french'],
+  localeMatcher: 'best fit',
+  customMapping: {
+    'brand-french': {
+      code: 'fr',
+      name: 'Brand French',
+      nativeName: 'Français (Marque)',
+    },
+  },
+});
+```
+
+- **`'best fit'` (default):** runs RFC 4647 Lookup within each requested language, then falls back to a configured locale with the same language and script.
+- **`'lookup'`:** runs strict RFC 4647 Lookup without broadening to sibling dialects.
+- **`customMapping`:** overrides display metadata returned by [`getLocaleProperties`](/docs/node/v12/reference/functions/get-locale-properties) or maps a custom alias to a canonical BCP 47 `code` for formatting and locale negotiation.
+
+## Choose a translation delivery mode [#delivery]
+
+[`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) selects a translation loader automatically from the options you pass:
+
+- **Local or custom storage:** pass [`loadTranslations`](/docs/node/v12/reference/config#load-translations) to read catalogs from disk, object storage, or a database. Pair static local files with `cacheExpiryTime: null` so each locale is loaded once per process. (See [Storing translations](/docs/node/v12/guides/storing-translations)).
+- **General Translation CDN:** omit `loadTranslations` and provide `projectId` (or `GT_PROJECT_ID`). Catalogs are fetched on demand and cached for [`cacheExpiryTime`](/docs/node/v12/reference/config#cache-expiry) milliseconds (default `60000`).
+- **Custom CDN endpoint:** set [`cacheUrl`](/docs/node/v12/reference/config#cache-url) alongside `projectId` to serve catalogs from your own host.
+- **Disabled catalog loading:** set `cacheUrl: null` without `loadTranslations` when you only use source messages or [`tx`](/docs/node/v12/reference/functions/tx) runtime translation.
+
+To configure runtime translation timeouts, batching, or model providers, see [Translating at runtime](/docs/node/v12/guides/translating-at-runtime) and the [Configuration reference](/docs/node/v12/reference/config).
+
+## Server safety and `gt-node` vs. `gt-i18n` [#server-safety]
+
+Node.js servers handle concurrent requests for different users and locales in a single process. `gt-node` is built specifically for concurrent server safety:
+
+- **Isolated per-request locales:** [`withGT`](/docs/node/v12/reference/functions/with-gt) stores the active locale in Node.js `AsyncLocalStorage`, preventing requests from leaking locales across async boundaries.
+- **Async per-request lookup:** [`getGT`](/docs/node/v12/reference/functions/get-gt) and [`getMessages`](/docs/node/v12/reference/functions/get-messages) are asynchronous and snapshot the current locale's catalog for the duration of the request, even if the global cache TTL expires mid-request.
+- **No mutable global locale:** unlike [`gt-i18n`](/docs/i18n/v12/quickstart), `gt-node` does not export a global `t`, `m`, or `setLocale`. Use [`gt-i18n`](/docs/i18n/v12/quickstart) only for single-locale programs such as scripts, CLIs, or workers.

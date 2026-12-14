@@ -1,0 +1,92 @@
+---
+title: getLocaleEmoji
+description: Resolve a flag or representative emoji for a BCP 47 locale code or custom alias. API reference for getLocaleEmoji.
+---
+
+`getLocaleEmoji` returns a flag or representative emoji for a locale code based on its custom mapping, explicit region, language-specific cultural override, or maximized likely region, falling back to `🌍`.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.getLocaleEmoji` to [`GTIntl.getLocaleEmoji`](/docs/platform/core/v12/reference/gt-intl). Standalone `getLocaleEmoji` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `getLocaleEmoji` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (defaulting to the instance locale and applying `intl.customMapping`) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/locale-emoji.ts"
+import { GTIntl } from 'generaltranslation';
+import { getLocaleEmoji } from '@generaltranslation/format';
+
+console.log(getLocaleEmoji('fr-CA')); // "🇨🇦"
+console.log(getLocaleEmoji('es-419')); // "🌎"
+console.log(getLocaleEmoji('gd')); // "🏴󠁧󠁢󠁳󠁣󠁴󠁿"
+console.log(getLocaleEmoji('ja')); // "🇯🇵"
+
+const intl = new GTIntl({
+  defaultLocale: 'en-US',
+  customMapping: {
+    'en-pirate': { code: 'en-US', emoji: '🏴‍☠️' },
+  },
+});
+console.log(intl.getLocaleEmoji('en-pirate')); // "🏴‍☠️"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+getLocaleEmoji(
+  locale: string,
+  customMapping?: CustomMapping
+): string
+
+// Method on `GTIntl`
+intl.getLocaleEmoji(
+  locale?: string,
+  options?: { locale?: string }
+): string
+```
+
+## How it works [#how-it-works]
+
+`getLocaleEmoji` checks sources in this order:
+
+1. **`customMapping` overrides:** Resolves any canonical alias, then checks `emoji` in `customMapping` for the original input, canonical code, standardized tag, and base language.
+2. **Explicit region subtag:** If `locale` includes a supported ISO 3166-1 alpha-2 region (such as `US` or `CA`) or special region (`EU` → `🇪🇺`, `419` → `🌎`), returns its flag or regional emoji.
+3. **Language exceptions:** When no explicit region is given, checks built-in cultural exceptions after maximizing the locale (for example, `gd` → `🏴󠁧󠁢󠁳󠁣󠁴󠁿`, `cy` → `🏴󠁧󠁢󠁷󠁬󠁳󠁿`, `gv` → `🇮🇲`, `grc` → `🏺`, `ca`/`eu`/`ku` → `🌍`, `bo`/`ug` → `🌏`).
+4. **Maximized region:** Uses `Intl.Locale.prototype.maximize().region` to derive the most likely region flag (for example, `ja` → `JP` → `🇯🇵`).
+5. **Fallback:** Returns `🌍` for invalid tags or regions without a supported flag sequence. Never throws.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | BCP 47 locale tag or custom alias. | `string` | No | — |
+| `customMapping` | Optional custom locale mapping with `emoji` or `code` overrides. | `CustomMapping` | Yes | `undefined` |
+
+### `GTIntl.getLocaleEmoji`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | BCP 47 locale tag or custom alias. | `string` | Yes | Target locale (`options.locale \|\| intl.locale \|\| intl.defaultLocale`) |
+| `options.locale` | Overrides the target locale when `locale` is omitted. | `string` | Yes | Instance `locale` or `defaultLocale` |
+
+## Returns [#returns]
+
+**Type** `string`
+
+A Unicode flag or representative emoji string (defaults to `'🌍'`).
+
+## Examples [#examples]
+
+```ts title="src/language-picker-emoji.ts"
+import { getLocaleEmoji } from '@generaltranslation/format';
+
+const locales = ['en-US', 'es-MX', 'es-419', 'fr-FR', 'zh-CN', 'ca'];
+const badges = locales.map((code) => `${getLocaleEmoji(code)} ${code}`);
+
+console.log(badges);
+// ['🇺🇸 en-US', '🇲🇽 es-MX', '🌎 es-419', '🇫🇷 fr-FR', '🇨🇳 zh-CN', '🌍 ca']
+```

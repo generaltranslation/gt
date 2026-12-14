@@ -1,0 +1,124 @@
+---
+
+title: JSX & Component Prop Types
+description: TypeScript types for <T> options, providers, segments, and JSX formatting/branching component props (JsxTranslationOptions, GTProviderProps, GTSegmentProps, SelectProps, PluralProps, NumProps, CurrencyProps, DateTimeProps, RelativeTimeProps, RenderVariable). Reference for JSX types.
+related:
+  links:
+    - /docs/react/v12/reference/types/gt-options
+    - /docs/react/v12/reference/types/config-types
+    - /docs/react/v12/reference/functions/derive
+    - /docs/react/v12/reference/functions/get-translations-snapshot
+
+---
+
+These TypeScript types describe the option props of `<T>`, the props of `<GTProvider>` and `<GTSegment>`, formatting/branching component props, and custom variable rendering helpers.
+
+*Exported from `gt-react` (and `gt-react-native` for `GTProviderProps`, `GTSegmentProps`, and the core formatting/branching prop types).*
+
+## `JsxTranslationOptions` [#jsx-translation-options]
+
+```ts
+import type { JsxTranslationOptions } from 'gt-react';
+
+type JsxTranslationOptions = {
+  context?: string | DerivePlaceholder;
+  id?: string;
+  format?: 'JSX';
+  maxChars?: number;
+  requiresReview?: boolean;
+};
+```
+
+Optional translation metadata props accepted on `<T>`. Unlike v11's `$`-prefixed options, all public JSX props omit the `$` prefix.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `context` | `string \| DerivePlaceholder` | No | Disambiguates identical JSX content; accepts a string literal or [`derive(...)`](/docs/react/v12/reference/functions/derive#jsx-context) |
+| `id` | `string` | No | Optional explicit translation identifier |
+| `format` | `'JSX'` | No | Data format marker for JSX translations |
+| `maxChars` | `number` | No | Maximum character length for the rendered translation |
+| `requiresReview` | `boolean` | No | Marks the translation entry as requiring review before publication |
+
+## Provider and segment prop types [#provider-types]
+
+### `GTProviderProps` and `SharedGTProviderProps`
+
+```ts
+import type { GTProviderProps, SharedGTProviderProps } from 'gt-react';
+```
+
+`GTProviderProps` is a discriminated union covering both `<GTProvider>` modes:
+
+- **Preloaded snapshot mode (`SharedGTProviderProps`):** Pass `locale`, `translations` (from [`getTranslationsSnapshot()`](/docs/react/v12/reference/functions/get-translations-snapshot)), optional `children`, and optional `onMissingTranslation` so the provider renders synchronously with no loading flash.
+- **Self-loading mode (`translations?: undefined`):** Omit `translations` and let `<GTProvider>` load each locale asynchronously. Accepts optional `children`, `locale` (`string | readonly string[]`, which locks only the provider subtree without changing the global condition store), `fallback` (`ReactNode` rendered while the first locale loads), and `onLocaleRequest` (`(locale: string) => void`, called when `useSetLocale()` or `<LocaleSelector>` requests a locale).
+
+### `GTSegmentProps`
+
+```ts
+import type { GTSegmentProps } from 'gt-react';
+
+type GTSegmentProps = {
+  children?: ReactNode;
+  locale: string;
+  translations: Record<string, Content>;
+};
+```
+
+Props for `<GTSegment>`, which scopes additional route- or feature-level `translations` (for a specific `locale`) to its `children` without mutating the shared global cache. Ignored while the parent `<GTProvider>` renders a different locale.
+
+## Formatting & branching component prop types [#component-props]
+
+| Type | Key properties |
+| --- | --- |
+| `SelectProps<V>` | `value: V` (`string \| number \| boolean`), named branch props matching members of `V`, and `children` (`ReactNode`) as the fallback branch (`other`). Required `children` when `V` is an open type or includes `'other'`/`'value'` |
+| `PluralProps` | `n: number \| bigint`, `children: ReactNode` (fallback `other` branch), plus optional plural category props (`zero`, `one`, `two`, `few`, `many`) and exact count props |
+| `NProps` | Optional props for `<N>` rendering the enclosing `<Plural>` or `<Ordinal>` count |
+| `NumProps` | `children: number \| bigint \| null \| undefined`, `options?: Intl.NumberFormatOptions`, `name?: string` |
+| `CurrencyProps` | `children: number \| bigint \| null \| undefined`, `currency: string`, `options?: Intl.NumberFormatOptions`, `name?: string` |
+| `DateTimeProps` | `children: Date \| number \| null \| undefined`, `options?: Intl.DateTimeFormatOptions`, `name?: string` |
+| `RelativeTimeProps` | `children?: Date \| null \| undefined`, `value?: number`, `unit?: Intl.RelativeTimeFormatUnit`, `baseDate?: Date`, `options?: Intl.RelativeTimeFormatOptions`, `name?: string` |
+
+Each formatting and plural prop type also has a corresponding `Resolved*Props` export (`ResolvedPluralProps`, `ResolvedNProps`, `ResolvedNumProps`, `ResolvedCurrencyProps`, `ResolvedDateTimeProps`, `ResolvedRelativeTimeProps`) that adds the resolved `_locale: string` field for low-level renderers.
+
+## Render helper types [#render-helpers]
+
+### `RelativeTimeFormatOptions`
+
+```ts
+import type { RelativeTimeFormatOptions } from 'gt-react';
+
+type RelativeTimeFormatOptions = Intl.RelativeTimeFormatOptions & {
+  unit?: Intl.RelativeTimeFormatUnit;
+  baseDate?: Date;
+};
+```
+
+Extends `Intl.RelativeTimeFormatOptions` with optional `unit` and `baseDate` overrides for relative time formatting.
+
+### `RenderVariable`
+
+```ts
+import type { RenderVariable } from 'gt-react';
+
+type RenderVariable = (params: {
+  variableType: VariableType;
+  variableValue: unknown;
+  variableOptions:
+    | Intl.NumberFormatOptions
+    | Intl.DateTimeFormatOptions
+    | RelativeTimeFormatOptions
+    | undefined;
+  locales: [string, ...string[]];
+  injectionType: 'automatic' | 'manual';
+}) => React.ReactNode;
+```
+
+Callback signature for custom variable formatting in low-level `<T>` render pipelines.
+
+### `PreparedT`
+
+```ts
+import type { PreparedT } from 'gt-react';
+```
+
+Intermediate prepared-translation structure produced before rendering a `<T>` tree (`taggedSourceChildren`, `sourceJsxChildren`, `targetOptions`, `lookup`, `hash`), exported for custom rendering integrations.

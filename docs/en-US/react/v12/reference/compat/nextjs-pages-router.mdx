@@ -1,0 +1,203 @@
+---
+
+title: Next.js Pages Router (compat)
+description: Reference for withGTServerSideProps() and withGTStaticProps() in gt-next/compat.
+related:
+  links:
+    - /docs/react/v12/reference/compat/entrypoints
+    - /docs/react/v12/reference/compat/gt-provider
+    - /docs/react/v12/reference/compat/use-translations
+    - /docs/react/v12/nextjs-pages-router-quickstart
+    - /docs/react/v12/reference/compat/types
+
+---
+
+`withGTServerSideProps()` and `withGTStaticProps()` wrap Next.js Pages Router data-fetching functions so page props include `locale`, `translations`, and `dictionaries` for [`GTProvider`](/docs/react/v12/reference/compat/gt-provider#how-it-works) from `gt-next/compat`.
+
+Both wrappers extend the native Pages Router wrappers from `gt-next` by loading the active locale's dictionary and the source dictionary on the server and attaching them as `props.dictionaries`. Import them from `gt-next/compat` instead of `gt-next` on every Pages Router route that uses [`useTranslations()`](/docs/react/v12/reference/compat/use-translations).
+
+## Signatures [#signatures]
+
+```ts
+import type { GetServerSideProps, GetStaticProps, PreviewData } from 'next';
+import type { ParsedUrlQuery } from 'querystring';
+
+function withGTServerSideProps<
+  Props extends Record<string, unknown> = Record<string, unknown>,
+  Params extends ParsedUrlQuery = ParsedUrlQuery,
+  Preview extends PreviewData = PreviewData,
+>(
+  getServerSideProps?: GetServerSideProps<Props, Params, Preview>
+): GetServerSideProps<WithGTServerSideProps<Props>, Params, Preview>;
+
+function withGTStaticProps<
+  Props extends Record<string, unknown> = Record<string, unknown>,
+  Params extends ParsedUrlQuery = ParsedUrlQuery,
+  Preview extends PreviewData = PreviewData,
+>(
+  getStaticProps?: GetStaticProps<Props, Params, Preview>
+): GetStaticProps<WithGTStaticProps<Props>, Params, Preview>;
+```
+
+```ts
+type WithGTServerSideProps<
+  Props extends Record<string, unknown> = Record<string, unknown>,
+> = Props & {
+  locale: string;
+  translations: Record<string, Record<string, unknown>>;
+  dictionaries: Record<string, Dictionary>;
+};
+
+type WithGTStaticProps<
+  Props extends Record<string, unknown> = Record<string, unknown>,
+> = Props & {
+  locale: string;
+  translations: Record<string, Record<string, unknown>>;
+  dictionaries: Record<string, Dictionary>;
+};
+```
+
+## Parameters and return values [#parameters-and-return-values]
+
+### withGTServerSideProps()
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `getServerSideProps` | `GetServerSideProps<Props, Params, Preview>` | `undefined` | Optional page `getServerSideProps` function to wrap. When omitted, only GT props are returned. |
+
+Returns a `GetServerSideProps` handler that resolves:
+
+- `props.locale`: The active request locale resolved from Next.js routing context.
+- `props.translations`: Hash-keyed translations snapshot for `locale`.
+- `props.dictionaries`: Locale-keyed dictionary snapshot containing `[locale]` and, when `locale` differs from `defaultLocale`, `[defaultLocale]`.
+- Any properties returned by your wrapped `getServerSideProps` callback.
+
+If your callback returns `{ redirect }` or `{ notFound: true }`, `withGTServerSideProps()` passes that result through unchanged without loading translations or dictionaries.
+
+### withGTStaticProps()
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `getStaticProps` | `GetStaticProps<Props, Params, Preview>` | `undefined` | Optional page `getStaticProps` function to wrap. When omitted, only GT props are returned. |
+
+Returns a `GetStaticProps` handler that resolves:
+
+- `props.locale`: The statically generated locale from Next.js `i18n` routing.
+- `props.translations`: Hash-keyed translations snapshot for `locale`, or `{}` when `locale === defaultLocale`.
+- `props.dictionaries`: Locale-keyed dictionary snapshot containing `[locale]` and, when `locale` differs from `defaultLocale`, `[defaultLocale]`.
+- Any additional properties returned by your wrapped `getStaticProps` callback (including `revalidate`).
+
+If your callback returns `{ redirect }` or `{ notFound: true }`, `withGTStaticProps()` passes that result through unchanged.
+
+## Examples [#examples]
+
+### App wrapper with GTProvider
+
+Pass `locale`, `translations`, and `dictionaries` from `pageProps` into [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) in `pages/_app.tsx`.
+
+```tsx title="pages/_app.tsx"
+import type { AppProps } from 'next/app';
+import { GTProvider } from 'gt-next/compat';
+
+export default function App({ Component, pageProps }: AppProps) {
+  return (
+    <GTProvider
+      locale={pageProps.locale}
+      translations={pageProps.translations}
+      dictionaries={pageProps.dictionaries}
+    >
+      <Component {...pageProps} />
+    </GTProvider>
+  );
+}
+```
+
+### Server-side rendering with withGTServerSideProps()
+
+```tsx title="pages/dashboard.tsx"
+import type { InferGetServerSidePropsType } from 'next';
+import { useTranslations, withGTServerSideProps } from 'gt-next/compat';
+
+export const getServerSideProps = withGTServerSideProps(async () => {
+  return {
+    props: {
+      plan: 'Pro',
+    },
+  };
+});
+
+export default function DashboardPage({
+  plan,
+}: InferGetServerSidePropsType<typeof getServerSideProps>) {
+  const t = useTranslations('dashboard');
+
+  return (
+    <main>
+      <h1>{t('heading')}</h1>
+      <p>{t('planLabel', { plan })}</p>
+    </main>
+  );
+}
+```
+
+### Static generation with withGTStaticProps()
+
+Configure `i18n` in `next.config.ts` so Next.js generates one static page per locale, then wrap `getStaticProps` with `withGTStaticProps()`.
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { withGTConfig } from 'gt-next/config';
+
+const nextConfig: NextConfig = {
+  i18n: {
+    locales: ['en', 'es', 'fr'],
+    defaultLocale: 'en',
+  },
+};
+
+export default withGTConfig(nextConfig);
+```
+
+```tsx title="pages/pricing.tsx"
+import type { InferGetStaticPropsType } from 'next';
+import { useTranslations, withGTStaticProps } from 'gt-next/compat';
+
+export const getStaticProps = withGTStaticProps(async () => {
+  return {
+    props: {
+      monthlyPrice: 29,
+    },
+    revalidate: 3600,
+  };
+});
+
+export default function PricingPage({
+  monthlyPrice,
+}: InferGetStaticPropsType<typeof getStaticProps>) {
+  const t = useTranslations('pricing');
+
+  return <p>{t('summary', { monthlyPrice })}</p>;
+}
+```
+
+### Wrapping a page with no custom props
+
+Both wrappers accept no arguments when a page only needs GT props.
+
+```tsx title="pages/about.tsx"
+import { useTranslations, withGTServerSideProps } from 'gt-next/compat';
+
+export const getServerSideProps = withGTServerSideProps();
+
+export default function AboutPage() {
+  const t = useTranslations('about');
+  return <h1>{t('title')}</h1>;
+}
+```
+
+## Errors and edge cases [#errors-and-edge-cases]
+
+- **`withGTStaticProps()` without Next.js `i18n` config**: Throws a diagnostic error (`withGTStaticProps() could not determine the statically generated locale`) if neither `context.locale` nor `context.defaultLocale` is present. Add `i18n.locales` and `i18n.defaultLocale` to `next.config.ts`.
+- **Client bundle restriction**: `withGTServerSideProps` and `withGTStaticProps` are server-side Pages Router wrappers. Their type declarations are exposed across `gt-next/compat`, while runtime implementations exist only on server builds. Never call them in client-executed code.
+- **No App Router `getTranslations()` in Pages Router**: Do not call [`getTranslations()`](/docs/react/v12/reference/compat/get-translations) from `gt-next/compat/server` inside `getServerSideProps` or `getStaticProps`; `gt-next/compat/server` is App Router server-only.
+- **Mixing native and compat wrappers**: Wrapping a page with `withGTServerSideProps` or `withGTStaticProps` from `gt-next` omits `props.dictionaries`. Use `gt-next/compat` for any route rendered under compat [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) that reads translated dictionaries.

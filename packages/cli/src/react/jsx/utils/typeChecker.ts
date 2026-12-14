@@ -1,7 +1,17 @@
 import type * as TS from 'typescript';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  isTracingReads,
+  noteCrossFileRead,
+  noteResolution,
+  noteSourceText,
+  noteTypeImport,
+  noteTypesRead,
+  noteUntrackedRead,
+} from './crossFileReads.js';
 
 /**
  * `no-typescript`: the project has no `typescript` package.
@@ -155,6 +165,7 @@ function getTypeAt(
   end: number
 ): CheckedType | { issue: TypeIssue } {
   if (!readsTypes) throw new Error(`Types of ${file} are not read here`);
+  noteCrossFileRead();
   const fileName = path.resolve(file);
   const typescript = typescriptByDirectory.get(path.dirname(fileName));
   if (typescript === undefined) {
@@ -173,6 +184,8 @@ function getTypeAt(
       }
     );
   }
+  // The compiler process does not say which files a type comes from.
+  noteUntrackedRead();
   try {
     return (
       getNativeType(typescript, fileName, start, end) ?? {
@@ -293,6 +306,9 @@ function getClassicType(
 ): CheckedType | undefined {
   const program = getProgram(ts, fileName);
   const sourceFile = program.getSourceFile(fileName);
+  if (sourceFile && isTracingReads()) {
+    noteTypeDependencies(ts, program, sourceFile);
+  }
   const node = sourceFile && findNode(ts, sourceFile, start, end);
   if (!node) return;
   const checker = program.getTypeChecker();
@@ -397,12 +413,127 @@ function createProgram(
   // Project references are left out so imports resolve to source, not to
   // the referenced project's build output, which may not exist. allowJs
   // keeps a JavaScript file in a TypeScript-only project from being dropped.
-  return ts.createProgram({
+  const program = ts.createProgram({
     rootNames,
     options: { ...options, allowJs: true, noEmit: true },
     host,
   });
+  if (isTracingReads()) {
+    for (const sourceFile of program.getSourceFiles()) {
+      if (
+        notedSourceFiles.has(sourceFile) ||
+        !isProjectFile(program, sourceFile)
+      ) {
+        continue;
+      }
+      notedSourceFiles.add(sourceFile);
+      noteSourceText(sourceFile.fileName, sourceFile.text);
+    }
+  }
+  return program;
 }
+
+/** The parts of the program that TypeScript does not type publicly. */
+type ProgramInternals = {
+  forEachResolvedModule?: (
+    callback: (
+      resolution: {
+        resolvedModule?: { resolvedFileName: string };
+      },
+      specifier: string
+    ) => void,
+    file: TS.SourceFile
+  ) => void;
+};
+
+function augmentsModules(file: TS.SourceFile): boolean {
+  const { moduleAugmentations } = file as { moduleAugmentations?: unknown };
+  return !Array.isArray(moduleAugmentations) || moduleAugmentations.length > 0;
+}
+
+/** By program, the files whose imports were recorded and the files that declare types for every file. */
+const tracedPrograms = new WeakMap<
+  TS.Program,
+  { files: Set<TS.SourceFile>; globals: TS.SourceFile[] }
+>();
+
+/**
+ * Records the files types in `sourceFile` can come from as the program
+ * resolves them: what it imports, directly or not, and the scripts, module
+ * augmentations and UMD namespace exports that declare types for every file.
+ */
+function noteTypeDependencies(
+  ts: typeof TS,
+  program: TS.Program,
+  sourceFile: TS.SourceFile
+): void {
+  noteTypesRead();
+  const internals = program as TS.Program & ProgramInternals;
+  if (typeof internals.forEachResolvedModule !== 'function') {
+    noteUntrackedRead();
+    return;
+  }
+  let traced = tracedPrograms.get(program);
+  if (!traced) {
+    traced = {
+      files: new Set(),
+      globals: program
+        .getSourceFiles()
+        .filter(
+          (file) =>
+            isProjectFile(program, file) &&
+            (!ts.isExternalModule(file) ||
+              augmentsModules(file) ||
+              file.statements.some(ts.isNamespaceExportDeclaration))
+        ),
+    };
+    tracedPrograms.set(program, traced);
+  }
+  const queue = [sourceFile];
+  for (const global of traced.globals) {
+    noteTypeImport(sourceFile.fileName, global.fileName);
+    queue.push(global);
+  }
+  for (const file of queue) {
+    if (traced.files.has(file)) continue;
+    traced.files.add(file);
+    internals.forEachResolvedModule(({ resolvedModule }, specifier) => {
+      const target =
+        resolvedModule &&
+        program.getSourceFile(resolvedModule.resolvedFileName);
+      const projectFile = !!target && isProjectFile(program, target);
+      // A package import changes only with an install, which the fingerprint covers.
+      if (projectFile || specifier.startsWith('.')) {
+        noteResolution(file.fileName, specifier);
+      }
+      if (!target || !projectFile) return;
+      noteTypeImport(file.fileName, target.fileName);
+      queue.push(target);
+    }, file);
+  }
+}
+
+/**
+ * Whether a file of the program is the project's own source: a linked
+ * workspace package is, though TypeScript calls it external, while files
+ * that live in node_modules change only with an install, which the
+ * fingerprint covers.
+ */
+function isProjectFile(program: TS.Program, file: TS.SourceFile): boolean {
+  if (program.isSourceFileDefaultLibrary(file)) return false;
+  if (!program.isSourceFileFromExternalLibrary(file)) return true;
+  try {
+    return !fs
+      .realpathSync(file.fileName)
+      .split(/[\\/]/)
+      .includes('node_modules');
+  } catch {
+    return false;
+  }
+}
+
+/** The files of a program whose text was recorded, which a fallback program shares with the next one. */
+const notedSourceFiles = new WeakSet<TS.SourceFile>();
 
 function findProject(
   ts: typeof TS,

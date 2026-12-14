@@ -1,0 +1,45 @@
+---
+
+title: M
+description: Type of the m and mSource functions that render deferred Msg values or strings in the active or default locale. API reference for M.
+
+---
+
+The callable type of [`m`](/docs/i18n/v12/reference/functions/m) and [`mSource`](/docs/i18n/v12/reference/functions/m-source).
+
+## Overview [#overview]
+
+Use `M` to type callbacks or utilities that render deferred [`Msg`](/docs/i18n/v12/reference/types/msg) values or message strings without coupling them to a specific renderer (`m` for active-locale rendering vs `mSource` for default-locale source rendering).
+
+```ts title="src/render-title.ts"
+import { m, mSource, msg, type M, type Msg } from 'gt-i18n';
+
+const pageTitle = msg`Settings`;
+
+export function renderHeading(render: M, title: string | Msg): string {
+  return render(title).toUpperCase();
+}
+
+console.log(renderHeading(m, pageTitle));
+console.log(renderHeading(mSource, pageTitle));
+```
+
+Definition:
+
+```ts
+export type M = <T extends string | Msg | null | undefined>(
+  message: T,
+  values?: Record<string, unknown>
+) => T extends string | Msg ? string : T;
+```
+
+## Type behavior [#type-behavior]
+
+- **Narrowed return type:** passing a `string`, a [`Msg`](/docs/i18n/v12/reference/types/msg), or `string | Msg` narrows the return type to `string`.
+- **Nullish pass-through:** passing `null` returns `null`, and passing `undefined` returns `undefined`. Passing `string | Msg | undefined` returns `string | undefined`.
+- **Optional value overrides:** the optional second argument `values` overrides named placeholders captured in a [`Msg`](/docs/i18n/v12/reference/types/msg), including re-evaluating [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), and [`select`](/docs/i18n/v12/reference/functions/select) branches for the overridden values.
+
+## Notes [#notes]
+
+- Use [`m`](/docs/i18n/v12/reference/functions/m) when rendering text for the user in the active locale.
+- Use [`mSource`](/docs/i18n/v12/reference/functions/m-source) when rendering text that must stay in the default source locale (such as logs, telemetry, or search indexes).

@@ -1,0 +1,71 @@
+---
+
+title: fetchFileDownload
+description: Stream a large media file from a signed downloadUrl returned by getFileContent or queryFilesContent. API reference for fetchFileDownload.
+
+---
+
+Opens a signed `downloadUrl` returned by [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content) or [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content) and returns a `ReadableStream<Uint8Array>` so you can write large media directly to disk without buffering the entire file in memory. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`downloadUrl`](#parameters) | Signed download URL from a ready file content response. | `string` | No | — |
+
+## Overview [#overview]
+
+```text title="Signature"
+fetchFileDownload(downloadUrl: string): Promise<ReadableStream<Uint8Array>>
+```
+
+No additional API key permissions are sent on the download request: the signed URL itself authorizes the download for 15 minutes. If a URL expires, call [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content) or [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content) again to obtain a fresh URL.
+
+## How it works [#how-it-works]
+
+- **Streaming without buffering.** Media files over 20 MB (such as `MP4`, `WEBM`, `PDF`, or large images) return `data: null` and a signed `downloadUrl` from [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content) and [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content). `fetchFileDownload()` opens that URL and returns a Web `ReadableStream<Uint8Array>`.
+- **No API credentials on the wire.** The signed URL authorizes the request directly; no `Authorization` header or API key is attached.
+- **Retries and stall protection.** The initial request uses the default 60-second request timeout and retries transient transport errors. Once response headers arrive, the stream enforces a 60-second idle timeout per chunk: a slow download that keeps transferring bytes succeeds, while a stalled transfer fails with `Error('File download stalled for 60000ms')` and cancels the underlying reader.
+- **Always consume or cancel.** If you abandon a returned stream without reading it to completion, call `await stream.cancel()` to release the underlying HTTP connection.
+
+## Parameters [#parameters]
+
+### `downloadUrl`
+
+**Type** `string` · **Required**
+
+The signed `downloadUrl` string returned on a `status: 'ready'` response from [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content) or [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content).
+
+## Returns [#returns]
+
+**Type** `Promise<ReadableStream<Uint8Array>>`
+
+A Web `ReadableStream<Uint8Array>` yielding the raw bytes of the file. In Node.js 20+, pass it directly to `pipeline(stream, fs.createWriteStream(...))` from `node:stream/promises`.
+
+## Examples [#examples]
+
+```ts title="src/stream-large-media.ts"
+import fs from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const content = await project.getFileContent('promo-video.mp4', {
+  branchId: 'br_main',
+  versionId: 'ver_789',
+  locale: 'es',
+});
+
+if (content.status === 'ready' && content.downloadUrl) {
+  const stream = await project.fetchFileDownload(content.downloadUrl);
+  await pipeline(stream, fs.createWriteStream('out/es/promo-video.mp4'));
+  console.log('Saved out/es/promo-video.mp4');
+}
+```
+
+## Other notes [#other-notes]
+
+- **HTTP errors.** If the signed URL has expired or is rejected (for example, HTTP `403` or `404`), or if the response has no body, `fetchFileDownload()` cancels any response body and throws an `ApiError` (from `generaltranslation/api`) carrying the HTTP status.
+- **Idle timeout errors.** If no bytes arrive for 60 seconds while reading the stream, reading rejects with `Error('File download stalled for 60000ms')`.

@@ -1,0 +1,123 @@
+---
+
+title: gt-react-native/testing
+description: API reference for the gt-react-native/testing Node-safe entry point for Jest and Vitest.
+related:
+  links:
+    - /docs/react/v12/react-native/testing
+    - /docs/react/v12/react-native/reference/initialize-gt
+    - /docs/react/v12/react-native/reference/gt-provider
+
+---
+
+`gt-react-native/testing` mirrors the full public API of `gt-react-native` without importing `react-native` or loading the `GtReactNative` TurboModule. Alias `gt-react-native` to `gt-react-native/testing` in Jest or Vitest to test components, hooks, and message utilities directly in Node.
+
+## Import [#import]
+
+```ts
+import {
+  initializeGT,
+  GTProvider,
+  T,
+  useGT,
+  getLocale,
+} from 'gt-react-native/testing';
+```
+
+In most test suites, map `gt-react-native` to `gt-react-native/testing` in your runner config instead of importing the subpath directly in application code. See [Testing React Native apps](/docs/react/v12/react-native/testing#configure-runner).
+
+## `initializeGT` [#initialize-gt]
+
+Configures GT for a single fixed test locale with no provider or async loader required.
+
+### Signature
+
+```ts
+type InitializeGTParams = ReactInitializeGTParams & {
+  locale?: string;
+  translations?: Record<string, Record<string, unknown>>;
+};
+
+function initializeGT(config: InitializeGTParams): void
+```
+
+### Parameters
+
+| Parameter | Type | Optional | Default | Description |
+| --- | --- | --- | --- | --- |
+| `defaultLocale` | `string` | No | — | Source locale of your app copy. Required at runtime. |
+| `locale` | `string` | Yes | `defaultLocale` | Single fixed locale to render in the test. When omitted, renders source text in `defaultLocale`. |
+| `translations` | `Record<string, Record<string, unknown>>` | Yes | `{}` | Preloaded translation catalogs keyed by locale, then by translation hash (for example `{ es: esCatalog }`). |
+| `customMapping` | `CustomMapping` | Yes | — | Custom locale mappings preserved from your app config for formatting and locale metadata. |
+| `timeZone` | `string` | Yes | — | Default IANA time zone preserved from your app config for date/time formatting. |
+
+All other `ReactInitializeGTParams` properties (including `loadTranslations`, `locales`, `projectId`, and `apiKey`) are accepted for type compatibility with application startup code and ignored.
+
+### Behavior
+
+- Sets a fixed-locale condition store resolved from `locale ?? defaultLocale`.
+- Populates the in-memory translation cache (and production snapshot when `NODE_ENV === 'production'`) from `translations` synchronously.
+- Calling `initializeGT()` again replaces the previous test configuration, so you can switch locales across tests in `beforeEach` or inside individual test cases.
+
+## Stubbed components and native functions [#stubs]
+
+| Export | Behavior in `gt-react-native/testing` |
+| --- | --- |
+| `<GTProvider>` | Renders `{children}` directly in a React `Fragment` (ignores `locale`, `fallback`, and `onLocaleRequest`). |
+| `<GTSegment>` | Renders `{children}` directly in a React `Fragment`. |
+| `getLocale(_params?)` | Returns the fixed locale configured by `initializeGT()`. |
+| `getNativeLocales()` | Always returns `[]`. |
+| `getLocaleFromNativeStore(_key?)` | Always returns `null`. |
+| `setLocale(_locale)` | No-op; call `initializeGT()` again to test another locale. |
+
+## Shared re-exports [#re-exports]
+
+Every other React component, hook, function, and type exported by `gt-react-native` is re-exported identically and works against the test configuration set by `initializeGT()`:
+
+- **Components:** `T`, `Var`, `Num`, `Currency`, `DateTime`, `RelativeTime`, `Plural`, `Ordinal`, `Select`, `Derive`, `N`
+- **Hooks:** `useGT`, `useMessages`, `useLocale`, `useSetLocale`, `useLocales`, `useDefaultLocale`, `useFormatLocales`, `useLocaleDirection`, `useLocaleProperties`, `useLocaleSelector`, `useCustomMapping`
+- **Functions:** `getGT`, `getMessages`, `getTranslationsSnapshot`, `onLocaleChange`, `msg`, `isMsg`, `mSource`, `derive`, `plural`, `ordinal`, `select`, `num`, `date`, `time`, `part`, `n`, `getDefaultLocale`, `getLocaleProperties`, `getLocales`, `resolveCanonicalLocale`, `getVersionId`
+
+## Example [#example]
+
+```tsx title="src/PriceTag.test.tsx"
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import {
+  Currency,
+  getLocale,
+  initializeGT,
+  useGT,
+} from 'gt-react-native/testing';
+
+function PriceTag({ amount }: { amount: number }) {
+  const t = useGT();
+  return (
+    <div>
+      <span>{t`Total`}</span>
+      <Currency currency="USD">{amount}</Currency>
+    </div>
+  );
+}
+
+describe('PriceTag', () => {
+  beforeEach(() => {
+    initializeGT({
+      defaultLocale: 'en-US',
+      locale: 'en-US',
+      timeZone: 'UTC',
+    });
+  });
+
+  it('formats currency for the configured test locale', () => {
+    expect(getLocale()).toBe('en-US');
+    render(<PriceTag amount={42.5} />);
+    expect(screen.getByText('Total')).toBeTruthy();
+    expect(screen.getByText('$42.50')).toBeTruthy();
+  });
+});
+```
+
+## Version history [#version-history]
+
+- **v12:** Added the `gt-react-native/testing` entry point for running React Native tests in Node without mocking `react-native`.

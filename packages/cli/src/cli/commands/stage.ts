@@ -45,6 +45,7 @@ export async function handleStage(
     reactComponents,
     inlineLibrary,
     publishMap,
+    saveExtractionCache,
   } = await collectFiles(options, settings, library);
 
   // Point at dashboard review setup when uploading review-gated content
@@ -124,6 +125,7 @@ export async function handleStage(
       _branchId: null,
     });
   }
+  saveExtractionCache();
 
   return {
     fileVersionData,

@@ -1,3 +1,4 @@
+import type { VariableType } from '@generaltranslation/format';
 import type { BranchElementName } from '@generaltranslation/format/internal';
 
 // ===== Tree Construction ===== //
@@ -20,6 +21,7 @@ type ElementNode = {
    * own with the same name has none.
    */
   branching?: BranchElementName;
+  variableType?: VariableType;
   props?: {
     children?: JsxTree | MultiplicationNode | (JsxTree | MultiplicationNode)[];
     [key: string]: unknown;
@@ -76,6 +78,7 @@ type WhitespaceJsxTree = {
   nodeType?: 'element';
   type: string;
   branching?: BranchElementName;
+  variableType?: VariableType;
   props?: {
     children?: (WhitespaceJsxTreeResult | WhitespaceMultiplicationNode)[];
     // Other attributess
@@ -128,6 +131,7 @@ type MultipliedTree = {
   nodeType?: 'element';
   type: string;
   branching?: BranchElementName;
+  variableType?: VariableType;
   props?: {
     children?: MultipliedTreeNode;
   };

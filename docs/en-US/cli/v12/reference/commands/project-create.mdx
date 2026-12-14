@@ -1,0 +1,60 @@
+---
+
+title: gt project create
+description: Create a General Translation project from the command line using your account or an Organization API key. API reference for the gt project create command.
+
+---
+
+Provisions a new General Translation project inside an Organization before a project ID or project-scoped API key exists.
+
+## Overview [#overview]
+
+```bash
+npx gt project create \
+  --org-id <orgId> \
+  --name <name> \
+  --default-locale <locale> \
+  [options]
+```
+
+Authenticate with a saved [`gt login`](/docs/cli/v12/reference/commands/login) session or an explicit Organization API key holding `org:projects:create` in the target Organization. Project-scoped API keys cannot create projects.
+
+## How it works [#how-it-works]
+
+1. Resolves authentication from `--api-key` or `GT_API_KEY`, otherwise uses your saved [`gt login`](/docs/cli/v12/reference/commands/login) session.
+2. Validates and standardizes `--default-locale` against [supported locales](/docs/platform/dashboard/reference/supported-locales).
+3. Sends a project creation request (`POST /v2/orgs/{orgId}/projects`) for the specified Organization.
+4. Prints the created project's name and ID (`Created <name> (<id>)`).
+
+The command exits with status 1 if any required flag is missing, authentication is absent, an explicit key is project-scoped or lacks `org:projects:create`, or the API rejects the request. An invalid or unauthorized explicit key never falls back to a saved login.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--org-id <orgId>` | Organization ID that will own the new project. | `string` | No | — |
+| `--name <name>` | Project display name. | `string` | No | — |
+| `--default-locale <locale>` | Source locale for the project (e.g., `en`). | `string` | No | — |
+| `--cdn-enabled` | Enable CDN delivery for the project. | `boolean` | Yes | `false` |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | Auto-resolved `gt.config.json` |
+| `--api-key <key>` | Explicit Organization API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Shared project ID flag; not required for project creation. | `string` | Yes | Config or `GT_PROJECT_ID` |
+
+## Example [#example]
+
+```bash
+GT_API_KEY="gtx-org-..." npx gt project create \
+  --org-id "your-organization-id" \
+  --name "Storefront" \
+  --default-locale en \
+  --cdn-enabled
+```
+
+Store the printed project ID as `GT_PROJECT_ID` (or in `gt.config.json`) for subsequent project-scoped commands such as [`gt translate`](/docs/cli/v12/reference/commands/translate) and [`gt api-key create`](/docs/cli/v12/reference/commands/api-key-create).
+
+## Other notes [#notes]
+
+- The caller requires `org:projects:create` in the target Organization. Create an Organization API key with [`gt api-key create --org-id <orgId> --permission org:projects:create`](/docs/cli/v12/reference/commands/api-key-create).
+- Project creation completes synchronously and does not return a background job ID for [`gt project status`](/docs/cli/v12/reference/commands/project-status).

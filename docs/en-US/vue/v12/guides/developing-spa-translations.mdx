@@ -1,0 +1,106 @@
+---
+
+title: Developing with SPA translations
+description: How to preload a Vue SPA with initializeGTSPA and translate static strings at module scope with t().
+related:
+  links:
+    - /docs/vue/v12/guides/translating-strings
+    - /docs/vue/v12/guides/managing-locales
+    - /docs/vue/v12/guides/storing-translations
+    - /docs/vue/v12/guides/configuring
+
+---
+
+Browser-only single-page applications can preload the active locale catalog before application modules execute. That makes synchronous, module-level [`t()`](/docs/vue/v12/reference/functions/t) calls available for constants, route definitions, and navigation arrays outside Vue components.
+
+[`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) complements [`useGT()`](/docs/vue/v12/reference/composables/use-gt); it does not replace it. Continue using [`useGT()`](/docs/vue/v12/reference/composables/use-gt) and [`<T>`](/docs/vue/v12/reference/components/t) inside Vue components.
+
+## Choose between `createGT` and `initializeGTSPA` [#choose]
+
+- **Use [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa)** when the app runs only in the browser, modules evaluate static translations at import time, and reloading the document on locale changes is acceptable.
+- **Use [`createGT()`](/docs/vue/v12/reference/functions/create-gt)** when the app uses server rendering or must switch locales reactively without a full page reload. If you need shared strings outside components without a page reload, register them with [`msg()`](/docs/vue/v12/reference/functions/msg) and resolve them inside components with [`useMessages()`](/docs/vue/v12/reference/composables/use-messages).
+
+## Bootstrap before importing the app [#bootstrap]
+
+[`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) must resolve before any module that calls [`t()`](/docs/vue/v12/reference/functions/t) is imported. Calling [`t()`](/docs/vue/v12/reference/functions/t) before initialization finishes throws an error. An async bootstrap function works with Vite's default build target without requiring top-level `await`.
+
+### 1. Export a mount function from `src/main.ts`
+
+Update your application entry point to accept the initialized [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin):
+
+```ts title="src/main.ts"
+import { createApp } from 'vue';
+import type { GTPlugin } from 'gt-vue';
+import App from './App.vue';
+
+export function mount(gt: GTPlugin): void {
+  createApp(App).use(gt).mount('#app');
+}
+```
+
+### 2. Initialize and dynamically import in `src/index.ts`
+
+Create a bootstrap module that awaits [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa), dynamically imports `./main`, and installs the exact returned plugin:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-vue';
+import gtConfig from '../gt.config.json';
+import loadTranslations from './loadTranslations';
+
+async function bootstrap() {
+  const gt = await initializeGTSPA({
+    ...gtConfig,
+    loadTranslations,
+  });
+
+  const { mount } = await import('./main');
+  mount(gt);
+}
+
+void bootstrap().catch((error: unknown) => {
+  console.error('Failed to initialize translations:', error);
+});
+```
+
+Passing `{ ...gtConfig, loadTranslations }` forwards `defaultLocale`, `locales`, `localeMatcher`, and `customMapping` while ignoring CLI-only fields such as `files` and `src`. `defaultLocale` is required; omitting it throws an error.
+
+The first call owns the page-wide singleton runtime. Concurrent calls share its promise, and later calls return the same [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin). Never install a separate [`createGT()`](/docs/vue/v12/reference/functions/create-gt) instance alongside it, or component lookups and module-level [`t()`](/docs/vue/v12/reference/functions/t) lookups will diverge.
+
+### 3. Point `index.html` at the bootstrap module
+
+Update your HTML entry point to load `src/index.ts` instead of `src/main.ts`:
+
+```html title="index.html"
+<script type="module" src="/src/index.ts"></script>
+```
+
+## Translate module-level strings [#translate]
+
+Any module imported after `await initializeGTSPA(...)` can call [`t()`](/docs/vue/v12/reference/functions/t) at top level:
+
+```ts title="src/navigation.ts"
+import { t } from 'gt-vue';
+
+export const navigation = [
+  { label: t('Documentation', { $context: 'primary navigation' }), href: '/docs' },
+  { label: t('Account settings'), href: '/settings' },
+];
+```
+
+The Vue extractor statically discovers direct imports and immutable aliases of [`t()`](/docs/vue/v12/reference/functions/t). Keep both the source string and optional `$context` static so extraction hashes match runtime lookups.
+
+Like [`useGT()`](/docs/vue/v12/reference/composables/use-gt), [`t()`](/docs/vue/v12/reference/functions/t) performs plain-string lookup only: braces remain literal, ICU syntax and interpolation are not supported, tagged-template calls such as `` t`Hello` `` are not supported, and `$context` is the only accepted option. Use [`<T>`](/docs/vue/v12/reference/components/t) with [`<Var>`](/docs/vue/v12/reference/components/var) for content containing runtime values.
+
+## Switch locales and match supported codes [#locales]
+
+When you pass [`locales`](/docs/vue/v12/reference/types/plugin-options#locales) from `gt.config.json` to [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa), the runtime validates saved cookies, explicit `locale` values, and [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) requests against `[defaultLocale, ...locales]`:
+
+- Exact case-insensitive matches preserve the spelling from `gt.config.json` so [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) requests the expected filename.
+- Regional and script fallbacks use [`localeMatcher`](/docs/vue/v12/reference/types/plugin-options#localematcher) (`"best fit"` by default, or `"lookup"` for strict RFC 4647 Lookup) and [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) aliases.
+- Unsupported locales fall back to `defaultLocale`.
+
+When a user triggers [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) (or `gt.setLocale()`), the SPA plugin resolves the target locale, writes the locale cookie (`generaltranslation.locale` by default), and reloads the document via `window.location.reload()`. The active page retains its pinned locale until the reload completes, after which `src/index.ts` preloads the new catalog and re-evaluates module-level [`t()`](/docs/vue/v12/reference/functions/t) calls.
+
+<Callout type="info">
+  **Server rendering:** Both [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) and [`t()`](/docs/vue/v12/reference/functions/t) reject or throw when `window` or `document` is undefined so browser-global state cannot leak across server requests.
+</Callout>

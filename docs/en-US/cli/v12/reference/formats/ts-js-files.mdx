@@ -1,0 +1,60 @@
+---
+
+title: TypeScript and JavaScript
+description: Translate TypeScript and JavaScript files with the General Translation CLI. API reference for the TypeScript and JavaScript file formats.
+
+---
+
+The CLI translates standalone TypeScript (`ts`) and JavaScript (`js`) files while preserving source syntax, type annotations, and formatting.
+
+Use `files.ts` or `files.js` for standalone localized source files or exported copy modules. For General Translation SDK inline extraction (`<T>`, `t`, or framework translation APIs), use [`files.gt`](/docs/cli/v12/reference/formats/gt-jsx-files) instead.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Configuration](#config) | Select TypeScript or JavaScript source files and output paths. |
+| [Static data exports](#data-exports) | Reuse unchanged strings in eligible exported literals. |
+
+## Configuration [#config]
+
+Add a `ts` (or `TS`) or `js` (or `JS`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing `[locale]`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["fr", "es"],
+  "files": {
+    "ts": {
+      "include": ["content/[locale]/**/*.ts"]
+    },
+    "js": {
+      "include": ["legacy/[locale]/**/*.js"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI translates every `.ts` file under `content/en/` into `content/fr/` and `content/es/`, and every `.js` file under `legacy/en/` into `legacy/fr/` and `legacy/es/`.
+
+```ts title="content/en/pricing.ts"
+export const pricingCopy = {
+  heading: 'Simple, predictable pricing',
+  cta: 'Start free trial',
+  annualDiscount: 'Save 20% with annual billing',
+} as const;
+```
+
+Empty files (or files that are empty after sanitization) are skipped with a warning. `transformationFormat` accepts only identity transforms (`"TS"` for `ts`, `"JS"` for `js`).
+
+## Static data exports [#data-exports]
+
+When an updated TypeScript or JavaScript file contains static data exports, General Translation reuses matching strings from earlier translations and translates only new or changed strings.
+
+Incremental reuse applies when every exported variable in the chunk contains only:
+
+- Static `string`, `number`, `bigint`, `boolean`, or `null` literals
+- Arrays and plain objects composed of those literals
+- TypeScript type assertion wrappers (such as `as const` or `satisfies`)
+
+Exports containing spreads, identifier references, function calls, template literals, JSX, or computed object keys fall back to the standard translation path. Passing `--force` to `gt translate` or applying Glossary retranslation also skips incremental reuse.

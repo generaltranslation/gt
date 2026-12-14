@@ -73,6 +73,13 @@ describe('loadConfig', () => {
     expect(read).toThrow(issue);
   });
 
+  it('names an invalid API base URL without echoing its value', () => {
+    const read = load('{ "baseUrl": "https://invalid host/private-marker" }');
+    expect(read).toThrow(`gt Error: ${configPath} is invalid`);
+    expect(read).toThrow('baseUrl: Expected a valid API URL');
+    expect(read).toThrow(/^(?!.*(?:invalid host|private-marker))/s);
+  });
+
   it('rejects an API key without echoing it', () => {
     const read = load('{ "apiKey": "gtx-secret-value" }');
     expect(read).toThrow('apiKey: Remove the API key from this file');

@@ -38,6 +38,7 @@ export class ReactCLI extends InlineCLI {
   }
   public init() {
     super.init();
+    this.setupMigrateCommand();
     this.setupSetupProjectCommand();
   }
 

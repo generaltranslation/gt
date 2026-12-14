@@ -1,0 +1,297 @@
+---
+
+title: Quickstart
+description: Translate a headless Shopify Hydrogen storefront from English to Spanish with gt-next or gt-react and query catalog content in the same language.
+related:
+  links:
+    - /docs/integrations/shopify/v12/guides/localizing-react-router
+    - /docs/integrations/shopify/v12/guides/localizing-nextjs
+    - /docs/integrations/shopify/v12/guides/translating-products
+    - /docs/integrations/shopify/v12/guides/selling-in-markets
+
+---
+
+A headless Shopify storefront has two layers of text that stay synchronized on the same request locale:
+
+- **Storefront copy:** navigation, labels, buttons, and cart messages in your TypeScript code, translated ahead of time with `gt-next` (Next.js App Router, including the Vercel Shop template) or `gt-react` (React Router) and bundled locally.
+- **Catalog content:** product titles, descriptions, and collections fetched from Shopify through `@shopify/hydrogen` using `@inContext(country: $country, language: $language)`.
+
+*Note: This quickstart is for headless TypeScript storefronts using `@shopify/hydrogen` on Next.js App Router or React Router. Online Store themes built with Liquid use Shopify's theme translation apps instead.*
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript headless Shopify storefront using `@shopify/hydrogen` on Next.js App Router or React Router
+- Node.js 20 or later
+- A [General Translation project](/docs/platform/dashboard/get-started) for running `gt translate` (for an account-free local workflow, see [step 4](#4-generate-translations))
+- If serving catalog translations from Shopify, access to **Settings > Languages** in the Shopify admin with **Spanish** (`es`) added and published
+
+## Quickstart [#quickstart]
+
+Define your locales once in `gt.config.json`, map each locale to Shopify's `LanguageCode` enum, query products with `@inContext`, and generate local storefront translations before building.
+
+### 1. Install the packages
+
+For a Next.js App Router storefront, install `gt-next@samsara` and add `gt@samsara` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-next@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-next@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-next@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-next@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+For a React Router Hydrogen storefront, install `gt-react@samsara` instead of `gt-next@samsara`.
+
+### 2. Configure locales and storefront translation
+
+Define your source and target locales once in `gt.config.json` (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+*Note: On React Router, set `"output": "app/_gt/[locale].json"` and load files from `app/loadTranslations.ts`.*
+
+Wire up storefront translation for your framework:
+
+- **Next.js App Router:** Run `npx gt init` or configure `next.config.ts` (`withGTConfig`), `loadTranslations.ts`, and `app/layout.tsx` (`<GTProvider>` and `<html lang={await getLocale()}>`) following the [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart). If your storefront uses locale-prefixed URLs, keep Shopify callback and `/api` handler routes unprefixed.
+- **React Router:** In `app/root.tsx`, call `initializeGT({ ...gtConfig, loadTranslations })` from `gt-react`, resolve the request locale and call `getTranslationsSnapshot(locale)` in your root loader, pass `locale` and `translations` to `<GTProvider>`, and register the same locales in Hydrogen's i18n configuration.
+
+Create `lib/i18n.ts` to map General Translation BCP 47 locales to Shopify's uppercase `LanguageCode` enum (`EN`, `ES`, or underscore values such as `PT_BR` when adding regional locales) and your market `CountryCode`:
+
+```ts title="lib/i18n.ts"
+export type StorefrontLocale = 'en' | 'es';
+export type ShopifyLanguageCode = 'EN' | 'ES';
+export type ShopifyCountryCode = 'US';
+
+const SHOPIFY_LANGUAGE: Record<StorefrontLocale, ShopifyLanguageCode> = {
+  en: 'EN',
+  es: 'ES',
+};
+
+export function toShopifyContext(locale: string): {
+  language: ShopifyLanguageCode;
+  country: ShopifyCountryCode;
+} {
+  const normalized: StorefrontLocale = locale.startsWith('es') ? 'es' : 'en';
+  return {
+    language: SHOPIFY_LANGUAGE[normalized],
+    country: 'US',
+  };
+}
+```
+
+`language` selects catalog translations while `country` selects the Shopify market, which controls prices, currency, and availability. Keeping one market country across languages changes text without changing prices or cart currency.
+
+### 3. Query Shopify and translate storefront copy
+
+Add `@inContext(country: $country, language: $language)` to your Storefront API product query in `lib/queries.ts`:
+
+```ts title="lib/queries.ts"
+import { gql } from '@shopify/hydrogen';
+
+export const PRODUCT_QUERY = gql(`
+  query Product($handle: String!, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
+    product(handle: $handle) {
+      title
+      description
+      priceRange {
+        minVariantPrice {
+          amount
+          currencyCode
+        }
+      }
+    }
+  }
+`);
+```
+
+Create a product component that wraps static storefront JSX in `<T>`, uses the `t` tagged template from `useGT()` for string attributes, formats the Shopify price with `<Currency>`, and renders `<LocaleSelector />`:
+
+```tsx title="components/ProductView.tsx"
+'use client';
+
+import { Currency, LocaleSelector, T, useGT } from 'gt-next';
+
+export type ProductSummary = {
+  title: string;
+  description: string;
+  priceRange: {
+    minVariantPrice: {
+      amount: string;
+      currencyCode: string;
+    };
+  };
+};
+
+export function ProductView({ product }: { product: ProductSummary }) {
+  const t = useGT();
+  const { amount, currencyCode } = product.priceRange.minVariantPrice;
+
+  return (
+    <section>
+      <LocaleSelector />
+      <h1>{product.title}</h1>
+      <p>{product.description}</p>
+      <p>
+        <T>
+          Price:{' '}
+          <Currency currency={currencyCode}>{Number(amount)}</Currency>
+        </T>
+      </p>
+      <button type="button" aria-label={t`Add product to cart`}>
+        <T>Add to cart</T>
+      </button>
+    </section>
+  );
+}
+```
+
+*Note: On React Router, import `Currency`, `LocaleSelector`, `T`, and `useGT` from `gt-react` instead of `gt-next`. Always pass the `currencyCode` Shopify returns rather than inferring currency from the language.*
+
+Pass the active request locale into your Storefront API query on the server. In Next.js App Router, read the locale with `getLocale()` from `gt-next/server` (on React Router, pass the locale resolved in your route loader):
+
+```tsx title="app/products/[handle]/page.tsx"
+import { getLocale } from 'gt-next/server';
+import { ProductView, type ProductSummary } from '@/components/ProductView';
+import { toShopifyContext } from '@/lib/i18n';
+import { PRODUCT_QUERY } from '@/lib/queries';
+import { storefront } from '@/lib/shopify';
+
+export default async function ProductPage({
+  params,
+}: {
+  params: Promise<{ handle: string }>;
+}) {
+  const { handle } = await params;
+  const locale = await getLocale();
+  const { product } = await storefront.query<{ product: ProductSummary }>(
+    PRODUCT_QUERY,
+    {
+      variables: {
+        handle,
+        ...toShopifyContext(locale),
+      },
+    }
+  );
+
+  return <ProductView product={product} />;
+}
+```
+
+### 4. Generate translations
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`. Only run `npx gt migrate --local` before `gt generate` if you manage local translation files without the General Translation platform.
+</Callout>
+
+Sign in with the CLI, add your `GT_PROJECT_ID` to `.env.local`, and run `gt translate` to extract `<T>` and `t` strings and write Spanish translations to `public/_gt/es.json`:
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+```bash
+npx gt translate
+```
+
+<Callout type="info">
+  **No General Translation account?** Run `npx gt generate` to write source-language JSON copies to your configured `files.gt.output` path without signing in, then translate the string values yourself (`gt generate` writes source copies and does not machine-translate like `gt translate`). For Next.js local-file editing rules, see [Using local translations](/docs/react/v12/nextjs/local-translations).
+</Callout>
+
+### 5. Verify the localized storefront
+
+Start your development server:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run dev
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn dev
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun dev
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm dev
+    ```
+  </Tab>
+</Tabs>
+
+Open a product page (for example, `/products/<handle>`) and switch from English to Spanish with the language selector:
+
+- Confirm the `<T>` price label, **Add to cart** button, and `aria-label` (from ``t`Add product to cart` ``) render in Spanish from your local `_gt/es.json` file.
+- Confirm the Storefront API query runs with `language: "ES"`, returning Spanish product titles and descriptions when Spanish catalog translations are published in Shopify (untranslated catalog fields fall back to your store's default language).
+- Confirm prices keep the currency Shopify returned and that cart and checkout flows continue working.
+
+## Deploying to production [#production]
+
+Bundle translations with your build so cached and prerendered pages ship with them:
+
+- **Translate in CI:** run `npx gt translate` before `next build` or `react-router build` using `GT_PROJECT_ID` and a server-only [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions.
+- **Translate locally and commit files:** run `npx gt translate` when copy changes and commit your `_gt/` directory so production builds require no build-time API key.
+
+To keep new storefront copy wrapped and translated automatically in pull requests, connect your repository to [Locadex](/docs/platform/locadex/quickstart).
+
+<Callout type="warn">
+  Keep `GT_API_KEY`, private Shopify Storefront API tokens, and Shopify Admin API tokens strictly server-side — never commit `.env.local` or expose secrets with `NEXT_PUBLIC_` or `VITE_` prefixes. Never send customer PII, account records, or checkout data to translation APIs.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="Storefront copy is in Spanish, but product titles stay in English">
+    Hydrogen reads existing Shopify catalog translations through the Storefront API rather than generating them. Confirm **Spanish** is added and published under **Settings > Languages** in the Shopify admin and that the product has Spanish translations saved.
+  </Accordion>
+
+  <Accordion title="Changing the language did not change product currency">
+    Language and market are independent inputs to `@inContext`. `language` selects translated text while `country` selects the Shopify market and currency. Map each locale to a different market country in `toShopifyContext()` only if you intentionally sell each language in its own Shopify market.
+  </Accordion>
+</Accordions>

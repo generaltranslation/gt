@@ -1,0 +1,354 @@
+---
+
+title: React Router Quickstart
+description: Translate a TypeScript React Router framework app from English to Spanish with gt-react and local translation files.
+related:
+  links:
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/managing-locales
+    - /docs/react/v12/guides/storing-translations
+
+---
+
+By the end of this quickstart, your server-rendered React Router framework app switches between English and Spanish — updating `<html lang>`, JSX copy, and input placeholder text — from local JSON files under `app/_gt/`. This guide is for React Router v7 framework mode (`@react-router/dev`) with SSR enabled; if you use React Router in SPA mode (`ssr: false`) or as a library inside a Vite SPA, use the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart), or use the [React Quickstart](/docs/react/v12/react-quickstart) for a custom SSR server.
+
+<Callout type="info">
+  **No General Translation account?** You can follow this same setup without signing in or setting API keys by running `npx gt generate` in [step 4](#4-generate-translations) and translating `app/_gt/es.json` yourself.
+</Callout>
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript React Router v7 framework app (`@react-router/dev`) with SSR enabled (not `ssr: false` SPA mode, pre-rendering, or experimental RSC Framework Mode)
+- React 18 or later, Vite 6 or later, and Node.js 20 or later
+- A General Translation account for running `gt translate` (optional if you manage `app/_gt/es.json` yourself with `gt generate`)
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage local translation files without the General Translation platform.
+</Callout>
+
+## Quickstart [#quickstart]
+
+The `gt` CLI extracts strings from your routes into `app/_gt/`, `gtReact()` from `gt-react/vite` wires up Vite environment handling, and your root route resolves the request locale in its `loader` and passes a translations snapshot to `<GTProvider>`.
+
+### 1. Install the packages
+
+Install `gt-react@samsara` and add `gt@samsara` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Configure your app
+
+Add or update these files while keeping your existing routes, styles, and config:
+
+<Files>
+  <Folder name="app">
+    <File name="loadTranslations.ts" />
+    <File name="root.tsx" />
+  </Folder>
+  <File name="gt.config.json" />
+  <File name="vite.config.ts" />
+</Files>
+
+Add the `gtReact` plugin to `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import { reactRouter } from '@react-router/dev/vite';
+import { defineConfig } from 'vite';
+import { gtReact } from 'gt-react/vite'; // [!code ++]
+
+export default defineConfig({
+  plugins: [reactRouter(), gtReact()], // [!code ++]
+});
+```
+
+`gtReact()` exposes `GT_PROJECT_ID` to client code and passes `GT_API_KEY` only while the Vite dev server runs (never during `react-router build`). It also throws an error if Vite's `envPrefix` matches `GT_API_KEY`.
+
+Create `gt.config.json` at the project root (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "app/_gt/[locale].json"
+    }
+  }
+}
+```
+
+Keep `files.gt.output` under `app/` so Vite bundles translation files for both server and client code.
+
+Create `app/loadTranslations.ts` matching `files.gt.output`:
+
+```ts title="app/loadTranslations.ts"
+export default async function loadTranslations(locale: string) {
+  try {
+    const translations = await import(`./_gt/${locale}.json`);
+    return translations.default;
+  } catch {
+    return {};
+  }
+}
+```
+
+Update `app/root.tsx` to initialize `gt-react` at module scope, return `locale` and `translations` from the root `loader`, set `<html lang>`, and wrap `Layout` content before `<Scripts />` in `RootGTProvider`:
+
+```tsx title="app/root.tsx"
+import {
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  useRouteLoaderData, // [!code ++]
+} from 'react-router';
+import { // [!code ++]
+  GTProvider, // [!code ++]
+  getTranslationsSnapshot, // [!code ++]
+  initializeGT, // [!code ++]
+  parseLocale, // [!code ++]
+} from 'gt-react'; // [!code ++]
+import type { Route } from './+types/root';
+import gtConfig from '../gt.config.json'; // [!code ++]
+import loadTranslations from './loadTranslations'; // [!code ++]
+
+initializeGT({ ...gtConfig, loadTranslations }); // [!code ++]
+
+// [!code ++:12]
+// Error pages have no root loader data. Skip GTProvider there so it does not
+// overwrite the visitor's saved locale cookie with the default locale.
+function RootGTProvider({ children }: { children: React.ReactNode }) {
+  const data = useRouteLoaderData<Awaited<ReturnType<typeof loader>>>('root');
+  if (!data) return <>{children}</>;
+  return (
+    <GTProvider locale={data.locale} translations={data.translations}>
+      {children}
+    </GTProvider>
+  );
+}
+
+// [!code ++:4]
+export async function loader({ request }: Route.LoaderArgs) {
+  const locale = parseLocale(request);
+  return { locale, translations: await getTranslationsSnapshot(locale) };
+}
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  // [!code ++]
+  const locale = useRouteLoaderData<typeof loader>('root')?.locale ?? gtConfig.defaultLocale;
+  return (
+    // [!code ++]
+    <html lang={locale}>
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <Meta />
+        <Links />
+      </head>
+      <body>
+        {/* [!code ++] */}
+        <RootGTProvider>
+          {children}
+          <ScrollRestoration />
+        {/* [!code ++] */}
+        </RootGTProvider>
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+
+export default function App() {
+  return <Outlet />;
+}
+```
+
+`parseLocale` checks the `generaltranslation.locale` cookie first, then the `Accept-Language` header, and falls back to `defaultLocale`. If your root route already exports a `loader`, add `locale` and `translations` to the object it returns.
+
+*Note: Error pages without root loader data — such as a direct 404 or a root loader error — render outside `<GTProvider>`. Keep your root `ErrorBoundary` untranslated so `<T>` or `useGT()` does not throw while rendering an error page.*
+
+### 3. Add translatable content
+
+Update `app/routes/home.tsx` (or any route rendered inside `<Outlet />`):
+
+```tsx title="app/routes/home.tsx"
+import { LocaleSelector, T, useGT } from 'gt-react';
+
+export default function Home() {
+  const t = useGT();
+
+  return (
+    <main>
+      <LocaleSelector />
+      <T>
+        <h1>Search docs</h1>
+        <p>Find guides and examples.</p>
+      </T>
+      <label htmlFor="site-search">
+        <T>Search</T>
+      </label>
+      <input
+        id="site-search"
+        type="search"
+        placeholder={t`Search guides...`}
+      />
+    </main>
+  );
+}
+```
+
+- `<T>` translates static JSX — including nested `<h1>` and `<p>` elements — as one unit.
+- `useGT()` returns a `t` tagged template for plain string attributes such as `placeholder` or `aria-label`.
+- `<LocaleSelector />` renders a language dropdown from `gt.config.json`. Choosing a language saves it to the `generaltranslation.locale` cookie and reloads the page so the root `loader` renders the new locale.
+
+### 4. Generate translations
+
+Sign in and add your project ID to `.env.local` (create a project in the [Dashboard](/docs/platform/dashboard/get-started) if you do not have one yet):
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+Extract your `<T>` and `t` strings and write Spanish translations to `app/_gt/es.json`:
+
+```bash
+npx gt translate
+```
+
+<Callout type="info">
+  **No General Translation account?** Skip `gt login` and `.env.local`, and run `npx gt generate` instead. `gt generate` writes source-language copies to `app/_gt/en.json` and `app/_gt/es.json` — it does not translate them. Replace the English text values in `app/_gt/es.json` with Spanish translations yourself (keep the top-level hash keys and JSX `"t"`/`"i"` fields unchanged), then commit `app/_gt/`.
+</Callout>
+
+Run `npx gt translate` (or edit `app/_gt/es.json` after `npx gt generate`) before testing locally rather than relying on on-demand development translations. Keep `.env.local` out of version control, and never prefix `GT_API_KEY` with `VITE_` or add `GT_` to Vite's `envPrefix`.
+
+### 5. Verify in development and production
+
+Start the development server:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run dev
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn dev
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun dev
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm dev
+    ```
+  </Tab>
+</Tabs>
+
+Open `http://localhost:5173` and verify both locales with `<LocaleSelector />`:
+
+- In English, the `<T>` heading, paragraph, **Search** label, and input `placeholder` show your source copy.
+- Switch to Spanish. The page reloads with `<html lang="es">`, and both the `<T>` copy and the `placeholder` (from ``t`Search guides...` ``) render in Spanish.
+- Switch back to English to confirm both locales work.
+
+Stop the development server (`Ctrl+C`), then run a production build check to verify `react-router build` bundles `app/_gt/es.json`:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run build && npm run start
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn build && yarn start
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun run build && bun run start
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm build && pnpm start
+    ```
+  </Tab>
+</Tabs>
+
+Open the server URL printed by `react-router-serve` and switch between English and Spanish to confirm the production build serves both locales.
+
+## Deploying to production [#production]
+
+Choose how `app/_gt/` is updated for deployments:
+
+- **Translate during CI or hosting builds:** run `gt translate` before `react-router build`, and optionally add `app/_gt/` to `.gitignore`:
+
+  ```json title="package.json"
+  {
+    "scripts": {
+      "build": "gt translate && react-router build"
+    }
+  }
+  ```
+
+  Set `GT_PROJECT_ID` and a server-only `GT_API_KEY` in your CI or hosting provider.
+
+- **Translate locally and commit files:** run `npx gt translate` (or edit `app/_gt/es.json` after `npx gt generate`) whenever copy changes and commit `app/_gt/`. Production builds then run `react-router build` with no build-time API key or translation request.
+
+If a CDN or reverse proxy caches document responses, send `Vary: Cookie, Accept-Language` on document responses or exclude them from shared caches so visitors do not receive another locale's page.
+
+<Callout type="warn">
+  For non-interactive CI builds without `gt login`, create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions. Keep `GT_API_KEY` strictly server-side — never commit it or expose it to the client.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="The page stays in English after switching languages">
+    Confirm that cookies are enabled in your browser, `es` is listed in `gt.config.json`, `<LocaleSelector />` renders inside `RootGTProvider`, and `app/_gt/es.json` contains translated entries from `npx gt translate` (or your edits after `npx gt generate`).
+  </Accordion>
+</Accordions>

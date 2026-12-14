@@ -1,0 +1,140 @@
+---
+
+title: queryFilesContent
+description: Download the decoded content or signed download URLs of multiple source files and translations in one batched call. API reference for queryFilesContent.
+
+---
+
+Downloads multiple source files and translations in batches of up to 100 distinct selectors, automatically decoding text formats to UTF-8 and returning a signed `downloadUrl` for large media over 20 MB. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `queryFilesContent()` replaces v11 `downloadFileBatch()`. Instead of returning a raw string array with empty strings for missing entries, it returns structured per-selector objects with `status: 'ready' | 'pending' | 'not_found'`, decoded `data`, and `downloadUrl` for media over 20 MB.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`files`](#parameters) | Source file and translation selectors to download. | `Array<{ fileId: string; branchId?: string; versionId?: string; locale?: string }>` | No | — |
+| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `queryFilesContent()` with an API key that holds **Files > Read** (`project:files:read`).
+
+```text title="Signature"
+queryFilesContent(
+  files: Array<{
+    fileId: string;
+    branchId?: string;
+    versionId?: string;
+    locale?: string;
+  }>,
+  options?: { timeout?: number }
+): Promise<QueryFilesContentResponse>
+```
+
+To download a single source file or translation by ID, use [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content). To inspect status metadata without transferring file payloads, use [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files).
+
+## How it works [#how-it-works]
+
+- **Source vs. translation selectors.** Omit `locale` to download the source file. Include `locale` to download that translation; when `versionId` is omitted, the newest completed translation on the branch is returned.
+- **Deduplication and batching.** Selectors that resolve to the same `(fileId, branchId, versionId, resolvedLocale)` share one wire entry; the client batches up to 100 distinct selectors per request and returns one result per input selector in your original order under each selector's requested `locale`. Passing an empty array returns `{ results: [] }` without sending a request.
+- **Text vs. binary decoding.** Text formats (`JSON`, `YAML`, `MD`, `MDX`, `HTML`, `SVG`, `PO`, and others) are decoded from base64 to UTF-8 strings in `data` (preserving any leading UTF-8 BOM). Binary formats (`isBinaryFileFormat`, including `LOTTIE`, `PNG`, `JPEG`, `MP4`, `PDF`, and other media) stay base64-encoded in `data`.
+- **Large media (> 20 MB) and pending layout passes.** Ready media over 20 MB returns `status: 'ready'`, `data: null`, and a signed `downloadUrl` valid for 15 minutes; stream it with [`fetchFileDownload`](/docs/platform/core/v12/reference/gt-class-methods/translation/fetch-file-download). Translations whose post-processing (such as an `SVG` or `LOTTIE` layout pass) is still running return `status: 'pending'` and `data: null`. Translations whose job has not yet stored output return `status: 'not_found'`—wait for jobs with [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs) or [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) first.
+- **Safe read retries.** Because the request is read-only (using `POST` only to carry selectors in the body), transient `429`, `5xx`, and network errors are retried automatically.
+
+## Parameters [#parameters]
+
+### `files`
+
+**Type** `Array<{ fileId: string; branchId?: string; versionId?: string; locale?: string }>` · **Required**
+
+Each selector identifies one source file or translation:
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileId` | Source file ID. | `string` | No | — |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+| `versionId` | Source version ID. | `string` | Yes | Branch head (or newest completed translation) |
+| `locale` | Target locale to download. Omit to download the source file. | `string` | Yes | — |
+
+### `options`
+
+**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `timeout` | Per-batch request timeout in milliseconds. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<QueryFilesContentResponse>`
+
+```ts
+type QueryFilesContentResponse = {
+  results: Array<{
+    status: 'ready' | 'pending' | 'not_found';
+    branchId?: string;
+    fileId: string;
+    versionId?: string;
+    locale?: string;
+    fileName?: string;
+    data?: string | null;
+    downloadUrl?: string;
+    metadata?: Record<string, unknown>;
+    fileFormat?: FileFormat;
+  }>;
+};
+```
+
+- `branchId` is omitted only when `status` is `'not_found'` and the project has no default branch.
+- `data` is a UTF-8 string (text formats) or base64 string (binary formats) when `status` is `'ready'` and inline, `null` when `status` is `'pending'` or when `downloadUrl` carries large media, and omitted when `status` is `'not_found'`.
+
+## Examples [#examples]
+
+```ts title="src/download-translations.ts"
+import fs from 'node:fs';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { GeneralTranslation, isBinaryFileFormat } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const locales = ['es', 'fr', 'ja'];
+const { results } = await project.queryFilesContent(
+  locales.map((locale) => ({
+    fileId: 'common.json',
+    branchId: 'br_main',
+    versionId: 'ver_456',
+    locale,
+  }))
+);
+
+for (const item of results) {
+  if (item.status !== 'ready') {
+    console.log(item.fileId, item.locale, item.status);
+    continue;
+  }
+
+  const outPath = path.join('locales', item.locale ?? 'source', item.fileName ?? item.fileId);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+
+  if (typeof item.data === 'string') {
+    const bytes =
+      item.fileFormat && isBinaryFileFormat(item.fileFormat)
+        ? Buffer.from(item.data, 'base64')
+        : Buffer.from(item.data, 'utf8');
+    fs.writeFileSync(outPath, bytes);
+  } else if (item.downloadUrl) {
+    const stream = await project.fetchFileDownload(item.downloadUrl);
+    await pipeline(stream, fs.createWriteStream(outPath));
+  }
+}
+```
+
+## Other notes [#other-notes]
+
+- **Errors.** Invalid credentials (`401`), missing `project:files:read` permission (`403`), or an unknown project (`404`) throw an `ApiError` (from `generaltranslation/api`). Missing files or locales do not throw—they appear as `status: 'not_found'` in `results`.
+- **Large media streaming.** Follow up any `downloadUrl` result with [`fetchFileDownload`](/docs/platform/core/v12/reference/gt-class-methods/translation/fetch-file-download) within 15 minutes, or call `queryFilesContent()` again to obtain a fresh signed URL.

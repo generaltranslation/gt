@@ -1,0 +1,9 @@
+{
+  "title": "Reference",
+  "pages": [
+    "./initialize-gt",
+    "./gt-provider",
+    "./native-locale-apis",
+    "./testing-entrypoint"
+  ]
+}

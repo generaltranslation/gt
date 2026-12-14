@@ -1,0 +1,187 @@
+---
+
+title: Translating JSX
+description: How to translate React JSX in place with the <T> component, context, IDs, and character limits.
+related:
+  links:
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/using-placeholders
+    - /docs/react/v12/guides/formatting-variables
+    - /docs/react/v12/guides/handling-plurals-and-branches
+
+---
+
+Wrap user-facing JSX in [`<T>`](/docs/react/v12/reference/components/t) to translate complete sentences and nested elements together in place. General Translation extracts the JSX structure as one entry, hashes it from its content and metadata, and maps translated text back onto your original elements and props at render time.
+
+## Wrap JSX in `<T>` [#wrap]
+
+Wrap any static JSX block containing visible text. Keep whole sentences inside one `<T>` so translators see full grammatical context and can reorder nested inline elements (such as `<strong>` or `<a>`) naturally for each language.
+
+<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>
+  <Tab value="React">
+    ```tsx title="src/OrderBanner.tsx"
+    import { T } from 'gt-react';
+
+    export function OrderBanner() {
+      return (
+        <T>
+          <h1>Order confirmed</h1>
+          <p>
+            Check your <strong>inbox</strong> for shipping updates.
+          </p>
+        </T>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="Next.js">
+    ```tsx title="app/order/OrderBanner.tsx"
+    import { T } from 'gt-next';
+
+    export function OrderBanner() {
+      return (
+        <T>
+          <h1>Order confirmed</h1>
+          <p>
+            Check your <strong>inbox</strong> for shipping updates.
+          </p>
+        </T>
+      );
+    }
+    ```
+
+    *Note: The same `import { T } from 'gt-next'` works in both Server Components and `'use client'` Client Components.*
+  </Tab>
+
+  <Tab value="TanStack Start">
+    ```tsx title="src/components/OrderBanner.tsx"
+    import { T } from 'gt-tanstack-start';
+
+    export function OrderBanner() {
+      return (
+        <T>
+          <h1>Order confirmed</h1>
+          <p>
+            Check your <strong>inbox</strong> for shipping updates.
+          </p>
+        </T>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="React Native">
+    ```tsx title="src/OrderBanner.tsx"
+    import { Text } from 'react-native';
+    import { T } from 'gt-react-native';
+
+    export function OrderBanner() {
+      return (
+        <T>
+          <Text>Order confirmed</Text>
+          <Text>Check your inbox for shipping updates.</Text>
+        </T>
+      );
+    }
+    ```
+
+    *Note: In React Native, wrap native `<Text>` nodes rather than HTML elements.*
+  </Tab>
+</Tabs>
+
+When the active locale equals `defaultLocale`, `<T>` renders your source JSX directly without a translation lookup.
+
+## Keep children static [#static-children]
+
+Direct children of `<T>` must be static JSX so the CLI can extract them at build time. Do not interpolate raw JavaScript expressions or inline ternaries inside `<T>` — use the matching component instead:
+
+- **Raw dynamic values** (usernames, emails, custom components): wrap in `<Var>`. (See [Using placeholders and values](/docs/react/v12/guides/using-placeholders#jsx-var)).
+- **Formatted numbers, currency, dates, and relative times:** wrap in `<Num>`, `<Currency>`, `<DateTime>`, or `<RelativeTime>`. (See [Formatting numbers and dates](/docs/react/v12/guides/formatting-variables)).
+- **Counts, ordinals, and conditional branches:** use `<Plural>`, `<Ordinal>`, or `<Select>`. (See [Handling plurals, ordinals, and branches](/docs/react/v12/guides/handling-plurals-and-branches)).
+- **Finite static text variants from helper functions or ternaries:** wrap in `<Derive>`. (See [Deriving static variants](/docs/react/v12/guides/deriving-variants#derive-jsx)).
+
+```tsx title="src/WelcomeCard.tsx"
+import { Currency, Plural, T, Var, N } from 'gt-react';
+
+export function WelcomeCard({
+  name,
+  itemCount,
+  total,
+}: {
+  name: string;
+  itemCount: number;
+  total: number;
+}) {
+  return (
+    <T>
+      <p>
+        Welcome back, <Var name="userName">{name}</Var>. You have{' '}
+        <Plural n={itemCount} one={<><N /> item</>}>
+          <N /> items
+        </Plural>{' '}
+        totaling <Currency currency="USD">{total}</Currency>.
+      </p>
+    </T>
+  );
+}
+```
+
+Use the `static-jsx` lint rule from `@generaltranslation/react-core-linter` to catch unwrapped dynamic expressions inside `<T>` automatically. (See [Linting your code](/docs/react/v12/guides/linting-your-code)).
+
+<Callout type="info">
+  For plain string props such as `placeholder`, `aria-label`, `alt`, or `title` — which accept strings rather than JSX — use `const t = useGT()` with a tagged template instead of `<T>`. (See [Translating strings](/docs/react/v12/guides/translating-strings)).
+</Callout>
+
+## Configure `<T>` options [#options]
+
+`<T>` accepts four optional metadata props that control disambiguation, identity, length, and review gating:
+
+- **`context`:** disambiguates identical source text with different meanings (or tone). Accepts a static string literal or a single `derive()` call whose value is the entire `context` prop.
+- **`id`:** assigns a stable custom identifier so the entry keeps its key if you edit surrounding markup.
+- **`maxChars`:** truncates the rendered translation to a maximum character count with a locale-aware ellipsis. Positive values keep the start (`5` → `"Hello..."`); negative values keep the end (`-3` → `"...ld!"`); `0` renders an empty string.
+- **`requiresReview`:** boolean literal (`true` or `false`) marking whether the entry must be approved in the Dashboard before the CLI downloads its translation.
+
+```tsx title="src/NavBadge.tsx"
+import { T, derive } from 'gt-react';
+
+type Tone = 'formal' | 'casual';
+
+function getToneContext(tone: Tone) {
+  return tone === 'formal' ? 'formal enterprise copy' : 'friendly consumer copy';
+}
+
+export function NavBadge({ tone }: { tone: Tone }) {
+  return (
+    <div>
+      {/* Disambiguate homographs with static context */}
+      <T context="financial institution">
+        <span>Bank</span>
+      </T>
+
+      {/* Derive context from a finite helper */}
+      <T context={derive(getToneContext(tone))}>
+        <p>Welcome aboard</p>
+      </T>
+
+      {/* Stable ID, length cap, and review gate */}
+      <T id="nav.cta.upgrade" maxChars={24} requiresReview={true}>
+        <span>Upgrade plan</span>
+      </T>
+    </div>
+  );
+}
+```
+
+Each of `context`, `maxChars`, and `requiresReview` is part of the entry's hash. Changing any of them creates a distinct translation entry.
+
+<Callout type="info">
+  **Changed in v12:** `<T>` no longer reads `$`-prefixed props (`$context`, `$id`, `$maxChars`, `$requiresReview`). Use `context`, `id`, `maxChars`, and `requiresReview` instead. When using `derive()` in `context`, it must be the whole prop value (`context={derive(fn())}`), not concatenated with another string.
+</Callout>
+
+## Avoid common pitfalls [#pitfalls]
+
+- **Do not split one sentence across multiple `<T>` tags:** `<T>You have</T> <Num>{count}</Num> <T>files</T>` breaks word order in languages where the verb or count moves. Wrap the whole sentence in one `<T>`.
+- **Do not wrap un-translatable identifiers in `<T>`:** emails, codes, and proper names belong in `<Var>`, or outside `<T>` entirely.
+- **Do not nest dynamic JSX elements as untranslated text:** if you pass a React component inside `<T>`, wrap it in `<Var>` if it renders dynamic data, or keep its own `<T>` inside that component.
+- **Upgrading an existing v11 inline project:** run `npx gt migrate` before running `gt translate` or `gt stage` (or `npx gt migrate --local` before `gt generate` for local-only projects) so existing v11 entries carry forward cleanly.

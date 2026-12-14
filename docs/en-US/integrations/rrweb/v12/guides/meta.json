@@ -1,0 +1,8 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./configuring-recordings",
+    "./recording-walkthroughs",
+    "./replaying-recordings"
+  ]
+}

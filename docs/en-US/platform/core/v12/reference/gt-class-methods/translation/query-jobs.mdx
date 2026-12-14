@@ -1,0 +1,107 @@
+---
+
+title: queryJobs
+description: Read the current status of multiple file translation and context generation jobs in automatic batches. API reference for queryJobs.
+
+---
+
+Reads the status of one or more project jobs in a single non-polling operation, automatically batching requests in groups of up to 100 job IDs. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `queryJobs()` (for batches) and [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job) (for a single job) replace v11 `checkJobStatus()`. Unrecognized job IDs now appear inline with `status: 'not_found'` rather than failing the request.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`jobIds`](#parameters) | Unique job IDs to inspect (each max 64 characters). | `string[]` | No | — |
+| [`options`](#parameters) | Optional `AbortSignal` and request `timeout` in milliseconds. | `{ signal?: AbortSignal; timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `queryJobs()` with an API key that holds **Files > Read** (`project:files:read`).
+
+```text title="Signature"
+queryJobs(
+  jobIds: string[],
+  options?: { signal?: AbortSignal; timeout?: number }
+): Promise<QueryJobsResponse>
+```
+
+To wait until all jobs finish automatically, use [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs). To look up one job ID with a `404` error when absent, use [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job).
+
+## How it works [#how-it-works]
+
+- **Automatic batching.** Lists longer than 100 job IDs are split into concurrent batches of up to 100 and merged back in your input order. Passing `[]` sends no request and returns `{ results: [] }`.
+- **No duplicate IDs.** Each job ID may appear at most once; repeating an ID within a batch is rejected by the server with HTTP `400`.
+- **Missing jobs.** A job ID that does not belong to the project resolves with `{ id, status: 'not_found' }` (without `subject` or `error`) instead of rejecting the batch.
+- **Cancellation and locale restoration.** Pass `options.signal` to abort in-flight requests. Returned `subject.locale` values are restored to your configured `localeConfig` spellings/aliases.
+
+## Parameters [#parameters]
+
+### `jobIds`
+
+**Type** `string[]` · **Required**
+
+Job IDs returned by [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context).
+
+### `options`
+
+**Type** `{ signal?: AbortSignal; timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `signal` | `AbortSignal` that aborts in-flight HTTP requests. | `AbortSignal` | Yes | — |
+| `timeout` | Per-request timeout in milliseconds. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<QueryJobsResponse>`
+
+```ts
+type QueryJobsResponse = {
+  results: Array<{
+    id: string;
+    status: 'queued' | 'processing' | 'completed' | 'failed' | 'not_found';
+    subject?:
+      | {
+          type: 'file_translation';
+          branchId: string;
+          fileId: string;
+          versionId: string;
+          locale: string;
+        }
+      | { type: 'context_generation' }
+      | { type: 'search_index' };
+    error?: string | null;
+  }>;
+};
+```
+
+## Examples [#examples]
+
+```ts title="src/query-jobs.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const controller = new AbortController();
+const { results } = await project.queryJobs(['job_123', 'job_456'], {
+  signal: controller.signal,
+  timeout: 15_000,
+});
+
+for (const job of results) {
+  if (job.status === 'failed') {
+    console.error(`${job.id} failed: ${job.error}`);
+  } else {
+    console.log(`${job.id}: ${job.status}`);
+  }
+}
+```
+
+## Other notes [#other-notes]
+
+- Errors include HTTP `400` (duplicate or invalid job IDs), `401` (unauthenticated), `403` (missing `project:files:read`), `429` (rate limited), and `500`.

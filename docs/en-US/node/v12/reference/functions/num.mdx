@@ -1,0 +1,133 @@
+---
+
+title: num
+description: Format a number or bigint inside a tagged template message using locale-aware Intl.NumberFormat options. API reference for num.
+
+---
+
+Use `num` inside a tagged template (`t`, [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx)) to format decimals, currencies, percentages, and measurement units for the active request locale without writing ICU skeleton strings.
+
+## Overview [#overview]
+
+```ts title="src/routes/pricing.ts"
+import { getGT, num } from 'gt-node';
+
+export async function formatPrice(amount: number, currency: string): Promise<string> {
+  const t = await getGT();
+  return t`Total: ${num({ amount }, { style: 'currency', currency })}`;
+}
+```
+
+Signature:
+
+```ts
+function num<
+  const O extends Record<string, number | bigint>,
+  const F extends NumberOptions = {},
+>(
+  value: number | bigint | OneKey<O>,
+  options?: F
+): Placeholder
+```
+
+## How it works [#how-it-works]
+
+- **Named or anonymous values:** pass `{ amount }` to name the placeholder (`{amount}`) for translators, or pass a bare `number | bigint` (`num(amount)`) for an anonymous placeholder (`_gt_1`).
+- **Message options vs. formatting context:** `style` and `unit` are **message options** stored in the message tree and hashed because translators need to see whether a value is a currency, percentage, or unit; they must be single literal values. All other supported `Intl.NumberFormat` options (such as `currency`, `maximumFractionDigits`, or `notation`) are **formats (formatting context)** applied at render time and can come from dynamic variables.
+- **Required option pairings:** `style: 'currency'` requires a `currency` option (`{ style: 'currency', currency: 'USD' }`), and `style: 'unit'` requires a literal `unit` option (`{ style: 'unit', unit: 'kilometer' }`). Passing `unit` without `style: 'unit'` is rejected by TypeScript.
+- **Consistent formatting per variable:** if the same named variable appears twice in one message, both occurrences must use compatible formatting context; formatting one variable with two conflicting contexts throws an `Error`.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Named single-key object (`{ amount }`) or bare numeric value. | `number \| bigint \| Record<string, number \| bigint>` | No | — |
+| [`options`](#options) | Supported `Intl.NumberFormat` message options and formatting context. | `NumberMessageOptions & NumberFormattingContext` | Yes | `{}` |
+
+### `value`
+
+**Type** `number | bigint | OneKey<Record<string, number | bigint>>` · **Required**
+
+The numeric value to format. Pass `{ count }` so translators see a named placeholder (`{count}`), or pass a bare `number` or `bigint`. Variable names must not start with `_gt_` or contain whitespace or ICU syntax characters.
+
+### `options`
+
+**Type** `NumberMessageOptions & NumberFormattingContext` · **Optional** · **Default** `{}`
+
+Supports `Intl.NumberFormat` options split into message options (literal only) and formatting context (static or dynamic). See [MDN `Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) for full runtime specifications and future standard additions.
+
+#### Message options (literal values only)
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `style` | Number formatting style. `'currency'` requires `currency`; `'unit'` requires `unit`. | `'decimal' \| 'currency' \| 'percent' \| 'unit'` | Yes | `'decimal'` |
+| `unit` | Sanctioned UTS #35 unit identifier (for example, `'kilometer'`, `'byte'`, `'hour'`). Requires `style: 'unit'`. | `string` | Conditional | — |
+
+#### Formatting context options (static or dynamic)
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `currency` | ISO 4217 currency code (for example, `'USD'`, `'EUR'`, `'JPY'`). Required when `style` is `'currency'`. | `string` | Conditional | — |
+| `currencyDisplay` | How the currency is displayed. | `'symbol' \| 'narrowSymbol' \| 'code' \| 'name'` | Yes | `'symbol'` |
+| `currencySign` | Accounting format for negative amounts. | `'standard' \| 'accounting'` | Yes | `'standard'` |
+| `unitDisplay` | Length of the formatted unit label. | `'short' \| 'narrow' \| 'long'` | Yes | `'short'` |
+| `notation` | Scientific, engineering, compact, or standard display. | `'standard' \| 'scientific' \| 'engineering' \| 'compact'` | Yes | `'standard'` |
+| `compactDisplay` | Display length when `notation` is `'compact'`. | `'short' \| 'long'` | Yes | `'short'` |
+| `minimumIntegerDigits` | Minimum integer digits (`1`–`21`). | `number` | Yes | `1` |
+| `minimumFractionDigits` | Minimum fractional digits (`0`–`100`). | `number` | Yes | Style-dependent |
+| `maximumFractionDigits` | Maximum fractional digits (`0`–`100`). | `number` | Yes | Style-dependent |
+| `minimumSignificantDigits` | Minimum significant digits (`1`–`21`). | `number` | Yes | — |
+| `maximumSignificantDigits` | Maximum significant digits (`1`–`21`). | `number` | Yes | — |
+| `roundingMode` | Rounding strategy (ES2023 runtimes). | `'ceil' \| 'floor' \| 'expand' \| 'trunc' \| 'halfCeil' \| 'halfFloor' \| 'halfExpand' \| 'halfTrunc' \| 'halfEven'` | Yes | `'halfExpand'` |
+| `roundingPriority` | Conflict resolution when both fraction and significant digits are set. | `'auto' \| 'morePrecision' \| 'lessPrecision'` | Yes | `'auto'` |
+| `roundingIncrement` | Rounding increment for fraction digits (`1`, `2`, `5`, `10`, `20`, `25`, `50`, `100`, `200`, `250`, `500`, `1000`, `2000`, `2500`, `5000`). | `number` | Yes | `1` |
+| `trailingZeroDisplay` | Whether to strip trailing zeros on whole numbers. | `'auto' \| 'stripIfInteger'` | Yes | `'auto'` |
+| `signDisplay` | When to render the numeric sign. | `'auto' \| 'never' \| 'always' \| 'exceptZero' \| 'negative'` | Yes | `'auto'` |
+| `useGrouping` | Whether and how to group digits. | `boolean \| 'always' \| 'auto' \| 'min2'` | Yes | `'auto'` |
+| `numberingSystem` | Unicode numbering system identifier (for example, `'latn'`, `'arab'`). | `string` | Yes | Locale default |
+| `localeMatcher` | `Intl` locale matching algorithm for the formatter. | `'lookup' \| 'best fit'` | Yes | `'best fit'` |
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/node/v12/reference/types/placeholder)
+
+A number placeholder consumed by `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)), [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx).
+
+## Examples [#examples]
+
+```ts title="src/routes/metrics.ts"
+import { getGT, num, withGT } from 'gt-node';
+
+const report = await withGT('de', async () => {
+  const t = await getGT();
+  const revenue = 12450.5;
+  const growth = 0.148;
+  const distance = 42;
+
+  return {
+    revenue: t`Revenue: ${num({ revenue }, { style: 'currency', currency: 'EUR' })}`,
+    growth: t`Growth: ${num({ growth }, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' })}`,
+    distance: t`Distance: ${num({ distance }, { style: 'unit', unit: 'kilometer', unitDisplay: 'short' })}`,
+  };
+});
+```
+
+```json title="Output"
+{
+  "revenue": "Revenue: 12.450,50 €",
+  "growth": "Growth: +14,8 %",
+  "distance": "Distance: 42 km"
+}
+```
+
+*Note: Output shows German number formatting with untranslated English source text before running `gt translate`.*
+
+## Other notes [#other-notes]
+
+- Invalid `Intl` option values (such as an unknown ISO currency code) throw a `RangeError` from `Intl.NumberFormat` when rendered.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| v12 | Introduced `num` as the native tagged template number helper (renamed from prerelease `number`). |

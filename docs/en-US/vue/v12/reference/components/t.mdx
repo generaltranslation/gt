@@ -1,0 +1,107 @@
+---
+
+title: "<T>"
+description: Translate rich Vue template content in place. API reference for the <T> component.
+
+---
+
+The `<T>` component reads statically authored text, markup, and nested GT components from its default slot and renders the matching rich-content entry from the active locale's catalog. It returns a Vue Fragment boundary without inserting an extra DOM wrapper element.
+
+## Overview [#overview]
+
+Wrap text and inline markup that belong together as one translatable unit:
+
+```vue title="src/components/WelcomeBanner.vue"
+<script setup lang="ts">
+import { T, Var } from 'gt-vue';
+
+defineProps<{ userName: string }>();
+</script>
+
+<template>
+  <T context="dashboard welcome heading">
+    Welcome back, <strong><Var>{{ userName }}</Var></strong>.
+  </T>
+</template>
+```
+
+Use [`<Var>`](/docs/vue/v12/reference/components/var), [`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), and [`<DateTime>`](/docs/vue/v12/reference/components/datetime) for runtime values. Use [`<Plural>`](/docs/vue/v12/reference/components/plural), [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal), or [`<Select>`](/docs/vue/v12/reference/components/select) for conditional branches.
+
+## How it works [#how-it-works]
+
+- **Static extraction:** The CLI extracts literal text, nested HTML and component structure, translation metadata props, supported static HTML text attributes, and every branch of nested branch components. Runtime values that appear in translated output must be wrapped in a variable component.
+- **Content-addressed lookup:** At runtime, `<T>` serializes its source structure and metadata to compute the entry hash, then reads that entry from the active [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) catalog. When the active locale equals `defaultLocale`, `<T>` renders the source slot directly without catalog lookup.
+- **Fallback behavior:** If the catalog has no entry for the hash, or the entry is incompatible with the current slot structure, `<T>` renders the source slot unchanged.
+- **Reactive updates:** With [`createGT()`](/docs/vue/v12/reference/functions/create-gt), loading a catalog or switching locales rerenders `<T>` reactively while preserving keyed component state across translated element reorders. With [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa), catalogs preload before mount and locale changes reload the document.
+- **No string interpolation:** `<T>` does not parse ICU syntax or replace `{name}` placeholders. Wrap runtime expressions in [`<Var>`](/docs/vue/v12/reference/components/var) or a formatting component.
+
+## Props and slots [#props]
+
+| Name | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`default`](#default-slot) | Static template content to translate. | `VNodeChild` | Yes | Empty |
+| [`context`](#context) | Context string that disambiguates identical source content. | `string` | Yes | — |
+| [`id`](#id) | Deprecated compatibility metadata. | `string` | Yes | — |
+| [`maxChars`](#maxchars) | Maximum translated character count hint for translation tooling. | `number` | Yes | — |
+| [`requiresReview`](#requiresreview) | Marks the entry as requiring human review before publication. | `boolean` | Yes | `false` |
+
+### Default slot
+
+**Type** `VNodeChild` · **Optional** · **Default** empty
+
+The text, HTML elements, Vue components, variable wrappers, and branch components that form one translation entry. All content except expressions wrapped in variable components must be static so the CLI can extract it.
+
+Static HTML attributes `placeholder`, `title`, `alt`, `aria-label`, `aria-labelledby`, and `aria-describedby` on elements inside `<T>` are extracted and translated only when both the source element and the translated element have truthy child content. Childless elements such as `<input>` and `<img>` retain their source attributes; translate attributes on childless elements with [`useGT()`](/docs/vue/v12/reference/composables/use-gt).
+
+### `context`
+
+**Type** `string` · **Optional**
+
+Static context string included in the content hash. Use it when identical source text needs different translations in different places, such as `"Close"` on a modal button versus `"Close"` describing distance.
+
+```vue title="src/components/CloseButton.vue"
+<T context="Button that dismisses the dialog">Close</T>
+```
+
+Because `context` changes the hash, passing a dynamic value breaks catalog matching.
+
+### `id`
+
+**Type** `string` · **Optional** · **Deprecated**
+
+Retained for compatibility with React-originated content. It is not included in the content hash and is ignored for catalog lookup. Use [`context`](#context) to disambiguate identical strings.
+
+### `maxChars`
+
+**Type** `number` · **Optional**
+
+Advises translation tooling to keep the translated output within the specified character limit. Useful for compact UI labels, navigation tabs, and buttons.
+
+```vue title="src/components/UpgradeButton.vue"
+<T :max-chars="16">Upgrade plan</T>
+```
+
+### `requiresReview`
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Flags this entry for human review approval before the CLI writes its translation to local catalogs, overriding the project-level [`requiresReview`](/docs/vue/v12/reference/config#requiresreview) setting in `gt.config.json`.
+
+```vue title="src/components/LegalNotice.vue"
+<T requires-review>
+  By continuing, you agree to our Terms of Service.
+</T>
+```
+
+## Errors and constraints [#errors]
+
+- **Missing plugin:** Rendering `<T>` without installing a plugin from [`createGT()`](/docs/vue/v12/reference/functions/create-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) throws a diagnostic error.
+- **Fallthrough attributes:** `<T>` sets `inheritAttrs: false`, so undeclared attributes such as `class` or `style` are not forwarded to rendered children. Apply styling to a wrapper element inside or around `<T>`.
+- **Vue directives:** Static structural directives (`v-if`, `v-for`) inside `<T>` cannot be extracted as a single translated sentence; put `<T>` inside each conditional or loop branch instead, or use [`<Select>`](/docs/vue/v12/reference/components/select) / [`<Plural>`](/docs/vue/v12/reference/components/plural). (See [Translating content](/docs/vue/v12/guides/translating-content)).
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Unnamed variable slots inside `<T>` match by position rather than generated names. Pairs with [`<Select>`](/docs/vue/v12/reference/components/select) and [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal) (replacing `<Branch>`). Preserves component identity across translated reorders, `KeepAlive`, and `Suspense`. |
+| v11 | Initial `<T>` component for `gt-vue`. |

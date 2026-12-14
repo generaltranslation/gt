@@ -1,0 +1,432 @@
+---
+
+title: Sanity plugin configuration
+description: Configure the General Translation gt-sanity plugin for Sanity Studio. API reference for gtPlugin.
+
+---
+
+Register General Translation in Sanity Studio with `gtPlugin` from `gt-sanity`.
+
+```ts title="sanity.config.ts"
+import { defineConfig } from 'sanity';
+import { gtPlugin } from 'gt-sanity';
+
+export default defineConfig({
+  plugins: [
+    gtPlugin({
+      sourceLocale: 'en',
+      locales: ['es', 'fr'],
+      translateDocuments: [{ type: 'article' }],
+    }),
+  ],
+});
+```
+
+**Requirements:** ESM-only package requiring Node.js `>=22.21`, React `^19.2.2` (Sanity Studio v7 itself requires React `^19.3.1` and `styled-components` `^6.7.0`), `sanity` `^6.27.0 || ^7.0.0`, and `@sanity/schema` `^6.27.0 || ^7.0.0`. `@sanity/ui`, `@sanity/icons`, and `@sanity/language-filter` are bundled as direct dependencies.
+
+## Options [#options]
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`sourceLocale`](#source-locale) | Source language code, such as `'en'`. Required unless `defaultLocale` is set. | `string` | Conditional | — |
+| [`defaultLocale`](#default-locale) | Alias for `sourceLocale`, for spreading `gt.config.json`. Required unless `sourceLocale` is set. | `string` | Conditional | — |
+| [`locales`](#locales) | Target locale codes. Source-locale and duplicate entries are removed. | `string[]` | No | — |
+| [`allowNonDefaultSourceLocales`](#non-default-source) | Translate from a document written outside `sourceLocale`. | `boolean` | Yes | `false` |
+| [`customMapping`](#custom-mapping) | Custom locale code mappings and property overrides. | `CustomMapping` | Yes | — |
+| [`secretsNamespace`](#secrets-namespace) | `_id` of the private Sanity credentials document. | `string` | Yes | `'generaltranslation.secrets'` |
+| [`languageField`](#language-field) | Document field that stores each translation's locale. | `string` | Yes | `'language'` |
+| [`translateDocuments`](#translate-documents) | Filter which documents can be translated. | `TranslateDocumentFilter[] \| string[]` | Yes | `[]` |
+| [`singletons`](#singletons) | Document IDs treated as singletons. | `string[]` | Yes | `[]` |
+| [`singletonMapping`](#singleton-mapping) | Maps a source ID and locale to a translated singleton ID. | `(sourceDocumentId: string, locale: string) => string` | Yes | `` `${sourceDocumentId}-${locale}` `` |
+| [`showDocumentInternationalization`](#show-doc-i18n) | Auto-register `@sanity/document-internationalization`. | `boolean` | Yes | `true` |
+| [`fieldLevelLocalization`](#field-level-localization) | Configure `sanity-plugin-internationalized-array` for field-level localization. | `GTFieldLevelLocalizationConfig` | Yes | — |
+| [`translationLevel`](#translation-level) | Choose document-level, field-level, or mixed translation. | `'document' \| 'internationalizedArray' \| 'mixed'` | Yes | `'document'` |
+| [`fieldLevelDocuments`](#field-level-documents) | Document types that use field-level localization in `'mixed'` mode. | `TranslateDocumentFilter[] \| string[]` | Yes | `[]` |
+| [`autoRefresh`](#auto-refresh) | Initial state of automatic translation-status polling. | `boolean` | Yes | `true` |
+| [`autoImport`](#auto-import) | Initial state of automatic import when a translation completes. | `boolean` | Yes | `true` |
+| [`autoPatchReferences`](#auto-patch-references) | Initial state of reference patching after import. | `boolean` | Yes | `false` |
+| [`autoPublish`](#auto-publish) | Initial state of publishing after import. | `boolean` | Yes | `false` |
+| [`preserveExistingTranslations`](#preserve-existing-translations) | Initial state of the **Save local edits** toggle. | `boolean` | Yes | `false` |
+| [`previewUrl`](#preview-url) | Site pages that show each document and translation, for Dashboard preview links. | `PreviewUrlConfig` | Yes | — |
+| [`ignoreFields`](#ignore-fields) | Fields copied from source once, then kept as the translation has them. | `FieldMatcher[]` | Yes | `[]` |
+| [`preserveFields`](#preserve-fields) | Fields copied from source on every import. | `FieldMatcher[]` | Yes | `[]` |
+| [`dedupeFields`](#dedupe-fields) | Fields copied from source and made unique per locale. | `FieldMatcher[]` | Yes | `[]` |
+| [`skipFields`](#skip-fields) | Fields never written to translated documents during import. | `FieldMatcher[]` | Yes | `[]` |
+| [`additionalStopTypes`](#additional-stop-types) | Extra schema types to preserve without translating. | `string[]` | Yes | `[]` |
+| [`additionalSerializers`](#additional-serializers) | Custom HTML serializers for marks and block types. | `Partial<PortableTextHtmlComponents>` | Yes | `{}` |
+| [`additionalDeserializers`](#additional-deserializers) | Custom HTML deserializers. | `CustomDeserializers` | Yes | `{}` |
+| [`additionalBlockDeserializers`](#additional-block-deserializers) | Custom Portable Text block deserializer rules. | `unknown[]` | Yes | `[]` |
+
+<Callout type="info">
+  **Changed in v12:** `sourceLocale` (or `defaultLocale`) is now required — `gtPlugin` throws if neither is provided. The `apiKey`, `projectId`, and `internationalizedArray` plugin options were removed; store credentials in the private secrets document (`secretsNamespace`) and configure field-level localization via `fieldLevelLocalization`.
+</Callout>
+
+## Locales and credentials [#locales-credentials]
+
+### `sourceLocale` [#source-locale]
+
+**Type** `string` · **Required** (unless `defaultLocale` is set)
+
+The source language code, such as `'en'`. If both `sourceLocale` and `defaultLocale` are set, `sourceLocale` takes precedence. Calling `gtPlugin` without either throws an error at startup.
+
+### `defaultLocale` [#default-locale]
+
+**Type** `string` · **Required** (unless `sourceLocale` is set)
+
+Alias for `sourceLocale`, accepted so you can spread a `gt.config.json` directly into `gtPlugin`.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+import gtConfig from './gt.config.json';
+
+gtPlugin({ ...gtConfig });
+```
+
+### `locales` [#locales]
+
+**Type** `string[]` · **Required**
+
+Target locale codes to translate into, such as `['es', 'fr', 'ja']`. Duplicate entries and any entry matching the resolved source locale are removed before configuring translation and Sanity's localization plugins.
+
+### `allowNonDefaultSourceLocales` [#non-default-source]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Allows a document written in a locale other than `sourceLocale` to be translated from its **Translate** dialog.
+
+Each `translation.metadata` group has one original document. Translating a document outside `sourceLocale` records that document as the group's original (`gtSourceLanguage`); every other document in the group is treated as a translation and cannot be translated from. **Translate All**, **Save Local Edits**, **Upload Existing**, and field-level localization always run from `sourceLocale`, and **Translate All** skips source-locale documents belonging to a group whose original is another locale.
+
+<Callout type="warn">
+  Turning `allowNonDefaultSourceLocales` off after groups have been marked is not supported; translations of a non-default original could then be treated as originals again.
+</Callout>
+
+### `customMapping` [#custom-mapping]
+
+**Type** `CustomMapping` (`Record<string, string | LocaleProperties>` from `generaltranslation`) · **Optional**
+
+Custom locale code mappings or locale property overrides passed through to `generaltranslation`.
+
+### `secretsNamespace` [#secrets-namespace]
+
+**Type** `string` · **Optional** · **Default** `'generaltranslation.secrets'`
+
+The `_id` of the private Sanity document holding your General Translation credentials. The plugin reads its `secret` field as the API key and its `project` field as the project ID. Keep a dot in the `_id` so Sanity treats the document as private even in public datasets. (See [Store credentials](/docs/integrations/sanity/v12/guides/configuring-sanity#store-credentials)).
+
+## Documents and localization [#documents-localization]
+
+### `languageField` [#language-field]
+
+**Type** `string` · **Optional** · **Default** `'language'`
+
+Document field storing each document-level translation's locale. Re-importing preserves the locale in this field, including for custom names such as `'locale'`. Unused by field-level localization.
+
+### `translateDocuments` [#translate-documents]
+
+**Type** `TranslateDocumentFilter[] | string[]` · **Optional** · **Default** `[]`
+
+Filters which documents can be translated. String entries such as `'article'` normalize to `{ type: 'article' }`; entries lacking both `documentId` and `type` are dropped.
+
+```ts
+type TranslateDocumentFilter = {
+  documentId?: string;
+  type?: string;
+};
+```
+
+The `type` entries determine which schema types [`showDocumentInternationalization`](#show-doc-i18n) and [`gtStructure` / `gtStructureItems`](#structure-helpers) include.
+
+### `singletons` [#singletons]
+
+**Type** `string[]` · **Optional** · **Default** `[]`
+
+Document IDs treated as singletons (for example, `'siteSettings'`). Translated singleton IDs are computed by [`singletonMapping`](#singleton-mapping).
+
+### `singletonMapping` [#singleton-mapping]
+
+**Type** `(sourceDocumentId: string, locale: string) => string` · **Optional** · **Default** `` `${sourceDocumentId}-${locale}` ``
+
+Derives each translated singleton's document ID from its source ID and target locale.
+
+### `showDocumentInternationalization` [#show-doc-i18n]
+
+**Type** `boolean` · **Optional** · **Default** `true`
+
+When `true`, automatically registers `@sanity/document-internationalization` with language badges, translation menus, and per-locale templates for the `type` entries in `translateDocuments` (excluding types localized in place via internationalized arrays).
+
+Set to `false` if you register `@sanity/document-internationalization` yourself to avoid duplicate `translation.metadata` schema registration errors. Match the language IDs and `languageField` across both configs.
+
+### Field-level localization [#field-level]
+
+Field-level localization stores every locale inside one document using [`sanity-plugin-internationalized-array`](https://github.com/sanity-io/sanity-plugin-internationalized-array) (`{ _key, _type, language, value }` items).
+
+#### `fieldLevelLocalization` [#field-level-localization]
+
+**Type** `GTFieldLevelLocalizationConfig` · **Optional**
+
+Configures `sanity-plugin-internationalized-array`. Leave unset if you register `internationalizedArray()` yourself so schema types are registered only once.
+
+```ts
+type GTFieldLevelLocalizationConfig = {
+  enabled?: boolean; // default: false
+  fieldTypes?: FieldLevelFieldType[]; // default: ['string', 'text']
+  languageTitles?: Record<string, string>;
+  getLanguageTitle?: (locale: string) => string;
+  defaultLanguages?: string[]; // default: [sourceLocale]
+  // Passed through to sanity-plugin-internationalized-array
+  apiVersion?: string;
+  buttonLocations?: ('field' | 'unstable__fieldAction' | 'document')[];
+  buttonAddAll?: boolean;
+  languageDisplay?: 'titleOnly' | 'codeOnly' | 'titleAndCode';
+};
+
+type FieldLevelFieldType =
+  | string
+  | {
+      name: string;
+      type: string;
+      title?: string;
+      of?: unknown[];
+      fields?: unknown[];
+      options?: Record<string, unknown>;
+    };
+```
+
+`fieldTypes` accepts Sanity type names (`'string'`, `'text'`), `'block'` (Portable Text array), or custom object definitions (an entry named `'seo'` registers `internationalizedArraySeo`). `getLanguageTitle` overrides `languageTitles` when both are set.
+
+#### `translationLevel` [#translation-level]
+
+**Type** `'document' | 'internationalizedArray' | 'mixed'` · **Optional** · **Default** `'document'`
+
+- `'document'` — one Sanity document per locale.
+- `'internationalizedArray'` — localized arrays inside the source document.
+- `'mixed'` — field-level localization for [`fieldLevelDocuments`](#field-level-documents) and document-level for all other matched types.
+
+#### `fieldLevelDocuments` [#field-level-documents]
+
+**Type** `TranslateDocumentFilter[] | string[]` · **Optional** · **Default** `[]`
+
+Document types localized via internationalized arrays when `translationLevel` is `'mixed'`. Supports type filters (`{ type: 'siteSettings' }`) or shorthand strings (`'siteSettings'`); document ID filters are not supported here.
+
+## Workflow options and preview URLs [#workflow-options]
+
+The five workflow options set initial switch values. When an editor changes any switch in the Studio, all five preferences are persisted to `localStorage` keyed by Sanity project and dataset, taking precedence over config defaults on later visits.
+
+### `autoRefresh` [#auto-refresh]
+
+**Type** `boolean` · **Optional** · **Default** `true`
+
+Initial state of **Auto-refresh** (polls translation status every 10 seconds while the document dialog is open).
+
+### `autoImport` [#auto-import]
+
+**Type** `boolean` · **Optional** · **Default** `true`
+
+Initial state of **Auto-import when complete**. Automatically imports translations that finish while the dialog is open without overwriting translations that were already complete when the dialog opened.
+
+### `autoPatchReferences` [#auto-patch-references]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Initial state of **Auto-patch after import** (document-level only). Repoints references on imported translations to the matching locale's documents, creating a draft from published translations when needed.
+
+### `autoPublish` [#auto-publish]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Initial state of **Auto-publish after import** (document-level only). Publishes imported translation drafts automatically when their source document is published.
+
+### `preserveExistingTranslations` [#preserve-existing-translations]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Initial state of the **Save local edits** toggle. When enabled, each translation run first sends Sanity's current content over finished translations General Translation already holds for the current source version so unchanged text retains local edits. Untranslated locales and changed source versions are skipped and translated normally. (See [Save local edits and upload existing translations](/docs/integrations/sanity/v12/guides/translating-content#save-edits)).
+
+### `previewUrl` [#preview-url]
+
+**Type** `PreviewUrlConfig` · **Optional**
+
+Maps document types to site URLs so reviewers can jump from the General Translation Dashboard straight to the page showing each string.
+
+```ts
+type PreviewUrlConfig = {
+  origin: string;
+  locations: Record<string, PreviewUrlResolver | DocumentLocationsState>;
+};
+
+type PreviewUrlResolver = {
+  select: Record<string, string>;
+  resolve: (
+    document: Record<string, any> | null,
+    context: { language: string }
+  ) => DocumentLocationsState | null | undefined | void;
+};
+
+type DocumentLocationsState = {
+  locations?: { title: string; href: string }[];
+};
+```
+
+- `select` maps keys to dotted field paths (including across references).
+- `resolve` receives the selected fields and `{ language }`.
+- The first location's `href` is used; relative paths resolve against `origin`, absolute URLs are used as-is.
+- Preview URLs are sent on **Upload** (from the published source document), **Import** and **Patch References** (from the target document, including drafts), **Save Local Edits** (for saved translations), and **Upload Existing** (for source and saved translations). Resolution failures show a warning and let the operation continue.
+
+## Field matchers and schema exclusion [#field-matchers]
+
+`ignoreFields`, `preserveFields`, `dedupeFields`, and `skipFields` accept arrays of `FieldMatcher` objects. Matched fields are never sent for translation.
+
+```ts
+type FieldMatcher = {
+  documentId?: string | null;
+  fields?: {
+    property: string; // JSONPath expression, e.g. '$.slug' or '$..asset'
+    type?: string; // Optional schema type hint, e.g. 'slug' or 'reference'
+  }[];
+};
+```
+
+| Option | New translation or newly added block | Translation already has a value |
+| --- | --- | --- |
+| `ignoreFields` | Copies the source value | Keeps the translation's value |
+| `preserveFields` | Copies the source value | Copies the source value |
+| `dedupeFields` | Copies the source value with the locale appended | Keeps the translation's value |
+| `skipFields` | Leaves the field empty | Keeps the translation's value |
+
+Array items are matched across source and translation by `_key`.
+
+### `ignoreFields` [#ignore-fields]
+
+**Type** `FieldMatcher[]` · **Optional** · **Default** `[]`
+
+Copies source value on new translations and newly added blocks, then preserves each locale's own value on later imports (ideal for localized images and files via `{ property: '$..asset', type: 'reference' }`).
+
+### `preserveFields` [#preserve-fields]
+
+**Type** `FieldMatcher[]` · **Optional** · **Default** `[]`
+
+Copies the source value unchanged on every import (ideal for categories, tags, or shared metadata).
+
+### `dedupeFields` [#dedupe-fields]
+
+**Type** `FieldMatcher[]` · **Optional** · **Default** `[]`
+
+Copies the source value and appends `-${locale}` on initial creation (updating `current` on slug objects), then preserves manual edits on later imports.
+
+### `skipFields` [#skip-fields]
+
+**Type** `FieldMatcher[]` · **Optional** · **Default** `[]`
+
+Never writes matched fields during import.
+
+### Schema exclusion options [#schema-exclusion]
+
+To exclude a field or custom type everywhere without plugin config, set `true` on any of these schema `options` namespaces (checked recursively at any depth; `localize: false` is also honored):
+
+| Option | Source plugin |
+| --- | --- |
+| `options.gt.exclude` | `gt-sanity` (`GTSchemaFieldOptions`) |
+| `options.documentInternationalization.exclude` | `@sanity/document-internationalization` |
+| `options.aiAssist.exclude` | `@sanity/assist` |
+
+## Serialization and stop types [#serialization]
+
+### `additionalStopTypes` [#additional-stop-types]
+
+**Type** `string[]` · **Optional** · **Default** `[]`
+
+Extra schema types preserved without translating, appended to `defaultStopTypes`.
+
+### Default stop types [#stop-types]
+
+```ts
+const defaultStopTypes = [
+  'reference',
+  'date',
+  'datetime',
+  'file',
+  'geopoint',
+  'image',
+  'number',
+  'crop',
+  'hotspot',
+  'boolean',
+  'url',
+  'color',
+  'code',
+];
+```
+
+Slug fields are not in `defaultStopTypes`; control them with `dedupeFields` or `skipFields`.
+
+### `additionalSerializers` [#additional-serializers]
+
+**Type** `Partial<PortableTextHtmlComponents>` · **Optional** · **Default** `{}`
+
+Custom `@portabletext/to-html` serializers merged with defaults. Wrap custom annotation or inline object output with `attachGTData` so metadata survives translation:
+
+```ts
+function attachGTData(
+  html: string,
+  data: Record<string, unknown>,
+  type: 'markDef' | 'inlineObject'
+): string;
+```
+
+### `additionalDeserializers` [#additional-deserializers]
+
+**Type** `CustomDeserializers` · **Optional** · **Default** `{}`
+
+Custom HTML deserializers keyed by Sanity type:
+
+```ts
+type CustomDeserializers = {
+  types?: Record<
+    string,
+    (element: HTMLElement) => Record<string, unknown> | unknown[]
+  >;
+} & Record<string, unknown>;
+```
+
+### `additionalBlockDeserializers` [#additional-block-deserializers]
+
+**Type** `unknown[]` · **Optional** · **Default** `[]`
+
+Extra `@portabletext/block-tools` deserializer rules (`{ deserialize(node, next) }`) appended to the built-in rules.
+
+## Exported helpers and structure [#structure-helpers]
+
+### Studio structure helpers
+
+| Helper | Description | Returns |
+| --- | --- | --- |
+| `gtStructureItems` | Build locale-grouped list items to compose into a custom structure. | `ListItemBuilder[]` |
+| `gtStructure` | Build a complete **Content** structure containing locale-grouped items. | `StructureResolver` |
+
+```ts
+type GTStructureOptions = {
+  types?: string[];
+  sourceTitle?: string;
+  localeTitle?: (typeTitle: string, locale: string, label: string) => string;
+};
+
+function gtStructureItems(
+  S: StructureBuilder,
+  context?: StructureResolverContext,
+  options?: GTStructureOptions
+): ListItemBuilder[];
+
+function gtStructure(options?: GTStructureOptions): StructureResolver;
+```
+
+By default, both helpers group document-level types from `translateDocuments` (skipping field-level types). When no types resolve, they log a warning and return no items.
+
+### Additional exports
+
+- `TranslationsTab` — document tab component for `structureTool` (`defaultDocumentNode`).
+- `translateAction` — the document action component registered by `gtPlugin`.
+- `findLatestDraft` — helper to resolve the latest draft of a Sanity document.
+- `attachGTData` / `detachGTData` — encode and read `data-gt-internal` metadata (`'markDef' | 'inlineObject'`) for custom serializers.
+- `BaseDocumentSerializer`, `BaseDocumentDeserializer`, `BaseDocumentMerger`, `defaultStopTypes`, `customSerializers` — default serialization building blocks.
+- Re-exports from `@sanity/document-internationalization`: `documentInternationalization`, `DocumentInternationalizationMenu`, `useDeleteTranslationAction`, `useDocumentInternationalizationContext`, `useDuplicateWithTranslationsAction`, and types `DocumentInternationalizationConfig`, `Language`, `Metadata`, `TranslationReference`.
+- Re-exports from `sanity-plugin-internationalized-array`: `internationalizedArray`, `internationalizedArrayLanguageFilter`, `isInternationalizedArrayItemType`, and types `InternationalizedArrayPluginConfig`, `InternationalizedArrayLanguage`.
+- Exported types: `GTPluginConfig`, `GTFieldLevelLocalizationConfig`, `FieldLevelFieldType`, `FieldLevelTranslationMode`, `GTSchemaFieldOptions`, `GTStructureOptions`, `PreviewUrlConfig`, `Secrets`, `SerializedDocument`, `TranslationFunctionContext`.

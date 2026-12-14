@@ -1,0 +1,130 @@
+---
+title: formatNum
+description: Format numbers and bigints with locale-aware grouping, decimals, percentages, and units. API reference for formatNum.
+---
+
+`formatNum` formats a `number` or `bigint` using a cached `Intl.NumberFormat` instance, defaulting `numberingSystem` to `'latn'` for consistent Latin digits unless overridden.
+
+## Overview [#overview]
+
+Use `formatNum` as a standalone function from `generaltranslation` (with host locale fallback) or `@generaltranslation/format` (with explicit `locales`), or as a method on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (inheriting the instance locale and custom aliases).
+
+```ts title="src/format-num.ts"
+import { GTIntl, formatNum } from 'generaltranslation';
+
+console.log(formatNum(1234.56, { locales: 'de-DE' })); // "1.234,56"
+console.log(formatNum(0.856, { locales: 'en-US', style: 'percent' })); // "86%"
+console.log(formatNum(123456789012345n, { locales: 'en-US' })); // "123,456,789,012,345"
+
+const intl = new GTIntl({ defaultLocale: 'fr-FR' });
+console.log(intl.formatNum(1234.56)); // "1 234,56"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `generaltranslation` (`locales` defaults to host locale)
+formatNum(
+  number: number | bigint,
+  options?: Intl.NumberFormatOptions & { locales?: string | string[] }
+): string
+
+// Standalone from `@generaltranslation/format` (`locales` is required)
+formatNum(
+  number: number | bigint,
+  options: Intl.NumberFormatOptions & { locales: string | string[] }
+): string
+
+// Method on `GTIntl`
+intl.formatNum(
+  value: number | bigint,
+  options?: Intl.NumberFormatOptions & {
+    locale?: string;
+    locales?: string | string[];
+  }
+): string
+```
+
+## How it works [#how-it-works]
+
+- **Latin digit default.** Sets `numberingSystem: 'latn'` before merging your `options`, so Arabic, Hindi, or other locales format with Western Arabic numerals (`0`–`9`) unless you explicitly pass another `numberingSystem`.
+- **Formatter caching.** `Intl.NumberFormat` instances are cached by locale list and option set to avoid reconstruction overhead on repeated calls.
+- **Locale resolution.** Standalone `formatNum` in `generaltranslation` defaults `locales` to the host locale; `@generaltranslation/format` requires `locales`. On [`GTIntl`](/docs/platform/core/v12/reference/gt-intl), `options.locales` overrides the fallback list, `options.locale` overrides the instance locale, and configured `customMapping` aliases are resolved to canonical BCP 47 tags before formatting.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`number`](#number) | Numeric value to format. | `number \| bigint` | No | — |
+| [`options`](#options) | Locale selection and `Intl.NumberFormatOptions`. | `Intl.NumberFormatOptions & { locales?: string \| string[]; locale?: string }` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | `{}` |
+
+### `number`
+
+**Type** `number | bigint` · **Required**
+
+The numeric value to format. Both IEEE 754 numbers and `bigint` integers are supported.
+
+### `options`
+
+**Type** `Intl.NumberFormatOptions` with locale selection · **Optional** in `generaltranslation` and `GTIntl`; **Required** in `@generaltranslation/format`
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | BCP 47 locale tag or fallback array. Required in `@generaltranslation/format`; overrides the `GTIntl` target locale when passed. | `string \| string[]` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host locale (`generaltranslation`) or `GTIntl` target locale |
+| `locale` | Overrides the `GTIntl` instance locale for one call (`GTIntl` method only). | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `style` | Formatting style: `'decimal'`, `'percent'`, `'unit'`, or `'currency'` (prefer [`formatCurrency`](/docs/platform/core/v12/reference/utility-functions/formatting/format-currency) for currencies). | `'decimal' \| 'percent' \| 'unit' \| 'currency'` | Yes | `'decimal'` |
+| `notation` | Number display form: `'standard'`, `'scientific'`, `'engineering'`, or `'compact'`. | `'standard' \| 'scientific' \| 'engineering' \| 'compact'` | Yes | `'standard'` |
+| `compactDisplay` | Width of compact suffixes when `notation` is `'compact'`: `'short'` or `'long'`. | `'short' \| 'long'` | Yes | `'short'` |
+| `unit` | Unit identifier (such as `'kilometer'`, `'celsius'`, `'byte'`) required when `style` is `'unit'`. | `string` | Yes | — |
+| `unitDisplay` | Unit formatting width: `'short'`, `'narrow'`, or `'long'`. | `'short' \| 'narrow' \| 'long'` | Yes | `'short'` |
+| `numberingSystem` | Numeral system such as `'latn'`, `'arab'`, or `'hanidec'`. | `string` | Yes | `'latn'` |
+| `useGrouping` | Whether to display thousands/grouping separators (`true`, `false`, `'always'`, `'auto'`, `'min2'`). | `boolean \| 'always' \| 'auto' \| 'min2'` | Yes | `'auto'` |
+| `minimumIntegerDigits` | Minimum integer digits (`1`–`21`). | `number` | Yes | `1` |
+| `minimumFractionDigits` | Minimum fraction digits (`0`–`100`). | `number` | Yes | Style-dependent |
+| `maximumFractionDigits` | Maximum fraction digits (`0`–`100`). | `number` | Yes | Style-dependent |
+| `minimumSignificantDigits` | Minimum significant digits (`1`–`21`). | `number` | Yes | — |
+| `maximumSignificantDigits` | Maximum significant digits (`1`–`21`). | `number` | Yes | — |
+| `signDisplay` | When to show the sign: `'auto'`, `'never'`, `'always'`, `'exceptZero'`, or `'negative'`. | `'auto' \| 'never' \| 'always' \| 'exceptZero' \| 'negative'` | Yes | `'auto'` |
+
+All additional options supported by [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat#options) (such as `roundingMode` and `trailingZeroDisplay`) are passed through.
+
+## Returns and errors [#returns]
+
+Returns a formatted `string`. Throws a `RangeError` if an `Intl.NumberFormat` option is invalid (for example, `style: 'unit'` without `unit`, or out-of-range digit counts).
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.formatNum` to [`GTIntl.formatNum`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatNum` remains exported from both `generaltranslation` and `@generaltranslation/format`.
+</Callout>
+
+## Examples [#examples]
+
+```ts title="src/numbers-examples.ts"
+import { formatNum } from 'generaltranslation';
+
+// Compact notation
+console.log(
+  formatNum(1_250_000, {
+    locales: 'en-US',
+    notation: 'compact',
+    compactDisplay: 'short',
+  })
+); // "1.3M"
+
+// Unit formatting
+console.log(
+  formatNum(42.5, {
+    locales: 'de-DE',
+    style: 'unit',
+    unit: 'kilometer-per-hour',
+    unitDisplay: 'short',
+  })
+); // "42,5 km/h"
+
+// Explicit non-Latin numbering system
+console.log(
+  formatNum(1234, {
+    locales: 'ar-EG',
+    numberingSystem: 'arab',
+  })
+); // "١٬٢٣٤"
+```

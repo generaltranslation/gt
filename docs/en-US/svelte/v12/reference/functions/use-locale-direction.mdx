@@ -1,0 +1,77 @@
+---
+
+title: useLocaleDirection
+description: Get the reactive text direction ('ltr' or 'rtl') for the active or specified locale in a Svelte component. API reference for useLocaleDirection.
+
+---
+
+`useLocaleDirection()` returns a reactive `{ readonly current: 'ltr' | 'rtl' }` reference for a locale's text direction. When called without arguments, `current` tracks the active locale from the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) and updates automatically when the locale changes.
+
+## Overview [#overview]
+
+```ts
+import { useLocaleDirection } from 'gt-svelte';
+
+function useLocaleDirection(locale?: string): {
+  readonly current: 'ltr' | 'rtl';
+};
+```
+
+```svelte title="src/lib/ArticleShell.svelte"
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { useLocaleDirection } from 'gt-svelte';
+
+  let { children }: { children: Snippet } = $props();
+  const dir = useLocaleDirection();
+</script>
+
+<article dir={dir.current}>
+  {@render children()}
+</article>
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | Fixed locale tag to inspect instead of the active locale. | `string` | Yes | Active locale |
+
+## How it works [#how-it-works]
+
+- **Delegates to [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction).** Resolves `'rtl'` for right-to-left scripts (such as Arabic, Hebrew, Persian, and Urdu) and `'ltr'` otherwise, honoring any canonical `code` in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping).
+- **Reactive active locale.** Without a `locale` argument, `dir.current` reads the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) state and re-evaluates whenever [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) switches locales. Without a provider, it uses `defaultLocale`.
+- **Fixed locale mode.** Passing a `locale` argument always returns the direction for that locale.
+
+## Parameters [#parameters]
+
+### `locale`
+
+**Type** `string` · **Optional** · **Default** Active locale
+
+An optional BCP 47 locale tag (or configured alias). When omitted, `useLocaleDirection()` tracks the active locale.
+
+## Returns [#returns]
+
+**Type** `{ readonly current: 'ltr' | 'rtl' }`
+
+An object with a read-only reactive `current` getter returning `'ltr'` or `'rtl'`. Do not destructure `current` at initialization if you want reactive updates.
+
+## Examples [#examples]
+
+```svelte title="src/lib/DirectionDemo.svelte"
+<script lang="ts">
+  import { T, useLocaleDirection } from 'gt-svelte';
+
+  const activeDir = useLocaleDirection();
+  const arabicDir = useLocaleDirection('ar');
+</script>
+
+<section dir={activeDir.current}>
+  <p><T>This container follows the active locale direction.</T></p>
+  <p dir={arabicDir.current}>مرحبا</p>
+</section>
+```
+
+## Other notes [#other-notes]
+
+- Call `useLocaleDirection()` synchronously during component initialization (top level of `<script>`).
+- For server hooks (such as setting `dir="%dir%"` in `hooks.server.ts`) or non-component code, call [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction) instead.

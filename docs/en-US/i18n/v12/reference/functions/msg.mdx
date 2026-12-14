@@ -1,0 +1,107 @@
+---
+
+title: msg
+description: Declare a deferred message for later translation with m or mSource in gt-i18n. API reference for msg.
+
+---
+
+Declares a translatable message outside of a render call — such as at module level, in lookup tables, or in helper functions — so the `gt` CLI extracts it and [`m`](/docs/i18n/v12/reference/functions/m) or [`mSource`](/docs/i18n/v12/reference/functions/m-source) can render it later in any locale.
+
+## Overview [#overview]
+
+Call `msg` with a string literal, as a tagged template, or with a [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) object followed by a tagged template. Plain text returns a `string`; messages with placeholders or metadata return a plain [`Msg`](/docs/i18n/v12/reference/types/msg) object.
+
+```ts title="src/messages.ts"
+import { m, msg, n, part, plural } from 'gt-i18n';
+
+const saveLabel = msg('Save');
+const buttonSave = msg({ context: 'toolbar button' })`Save`;
+const greeting = msg`Hello, ${{ name: 'Ada' }}!`;
+const files = (count: number) =>
+  msg`${plural({ count }, { one: part`${n} file`, other: part`${n} files` })}`;
+
+console.log(m(saveLabel));
+console.log(m(buttonSave));
+console.log(m(greeting));
+console.log(m(files(3)));
+```
+
+Signature:
+
+```ts
+declare function msg<const T extends string>(message: T): T;
+declare function msg<const H extends readonly unknown[]>(
+  strings: TemplateStringsArray,
+  ...holes: CheckHoles<H>
+): string | Msg;
+declare function msg(options: GTOptions): <const H extends readonly unknown[]>(
+  strings: TemplateStringsArray,
+  ...holes: CheckHoles<H>
+) => string | Msg;
+```
+
+## How it works [#how-it-works]
+
+- **Safe before initialization:** `msg` does not read the active locale or translation cache, so it can run at module load time before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+- **Plain strings stay strings:** `msg('Save')` and ``msg`Save` `` (with no placeholders and no active `context`, `maxChars`, or `requiresReview: true`) return the literal string `'Save'`. [`m`](/docs/i18n/v12/reference/functions/m) looks it up using the exact same hash as [`t`](/docs/i18n/v12/reference/functions/t).
+- **Plain serializable [`Msg`](/docs/i18n/v12/reference/types/msg) objects:** templates containing placeholders or metadata return a fresh copy of `{ tree, values, formats, $_hash, context, maxChars, requiresReview }` with a standard `Object.prototype` on `values`. Mutating one returned [`Msg`](/docs/i18n/v12/reference/types/msg) does not affect future calls at the same call site.
+- **Call-site hash reuse:** when a factory function builds a `msg` repeatedly (such as `` (count: number) => msg`...` ``), the message tree is hashed once per call site while its structure stays the same.
+- **Factory pattern for typed helpers:** [`plural`](/docs/i18n/v12/reference/functions/plural) and [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) type their count as `number | bigint`, and [`select`](/docs/i18n/v12/reference/functions/select) types its value as a `string`. When those values arrive later, wrap `msg` in a function that takes them rather than passing `undefined`.
+
+## Parameters [#parameters]
+
+| Form | Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- | --- |
+| String call | [`message`](#message) | Static literal string to register for extraction. | `string` | No | — |
+| Tagged template | [`strings`, `...holes`](#strings-and-holes) | Template literal and placeholders (variables or helpers). | `TemplateStringsArray`, `...unknown[]` | No | — |
+| Options + tag | [`options`](#options) | Metadata attached to the message hash. | [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) | No | — |
+
+### `message`
+
+**Type** `string` · **Required** · **Default** —
+
+A literal string to mark for CLI extraction. Returned unchanged as a `string`. Literal `{` and `#` characters are preserved as text.
+
+### `strings` and `holes`
+
+**Type** `TemplateStringsArray`, `...CheckHoles<H>` · **Required** · **Default** —
+
+Accepts the same named variables (`${{ name }}`), anonymous primitives, formatting helpers ([`num`](/docs/i18n/v12/reference/functions/num), [`date`](/docs/i18n/v12/reference/functions/date), [`time`](/docs/i18n/v12/reference/functions/time)), branching helpers ([`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), [`select`](/docs/i18n/v12/reference/functions/select), [`part`](/docs/i18n/v12/reference/functions/part)), and [`derive`](/docs/i18n/v12/reference/functions/derive) calls as [`t`](/docs/i18n/v12/reference/functions/t).
+
+### `options`
+
+**Type** [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) · **Required** · **Default** —
+
+Metadata object (`context`, `maxChars`, `requiresReview`) that returns a template tag function.
+
+## Returns [#returns]
+
+**Type** `T` (for `msg(string)`) or `string | Msg` (for tagged templates)
+
+Returns a `string` when no placeholders or hash-affecting metadata are present, or a [`Msg`](/docs/i18n/v12/reference/types/msg) object otherwise.
+
+## Examples [#examples]
+
+```ts title="src/catalog.ts"
+import { date, m, msg, mSource } from 'gt-i18n';
+
+export const STATUS = {
+  ready: msg('Ready'),
+  retry: msg({ context: 'retry button' })`Try again`,
+};
+
+export const updatedAt = (when: Date) =>
+  msg`Last updated ${date({ when }, { style: 'medium', timeZone: 'UTC' })}`;
+
+// Render in active locale or default locale
+export function printStatus(when: Date): void {
+  console.log(m(STATUS.ready));
+  console.log(m(updatedAt(when)));
+  console.debug(mSource(updatedAt(when)));
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Invalid placeholders:** follows the same compile-time and runtime validation as [`t`](/docs/i18n/v12/reference/functions/t) (multi-key or empty variable objects throw, conflicting duplicate variable names throw, raw `Date` values require [`date`](/docs/i18n/v12/reference/functions/date) or [`time`](/docs/i18n/v12/reference/functions/time), and [`n`](/docs/i18n/v12/reference/functions/n) is only allowed inside [`plural`](/docs/i18n/v12/reference/functions/plural) or [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) branches).
+- **Type narrowing:** `msg('Save')` returns a `string`, not a [`Msg`](/docs/i18n/v12/reference/types/msg). Use `typeof x === 'string' || isMsg(x)` with [`isMsg`](/docs/i18n/v12/reference/functions/is-msg) to check unknown values that may come from any `msg` call.

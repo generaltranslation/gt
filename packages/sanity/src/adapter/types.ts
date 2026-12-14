@@ -5,6 +5,8 @@ export type FieldMatcher = {
 
 export type IgnoreFields = FieldMatcher;
 
+export type PreserveFields = FieldMatcher;
+
 export type DedupeFields = FieldMatcher;
 
 export type SkipFields = FieldMatcher;

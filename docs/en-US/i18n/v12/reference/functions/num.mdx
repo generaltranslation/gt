@@ -1,0 +1,106 @@
+---
+
+title: num
+description: Format numbers, currencies, percentages, and units inside t, msg, or part templates. API reference for num.
+
+---
+
+Creates a locale-aware number [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) for use inside [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part) templates using `Intl.NumberFormat`.
+
+## Overview [#overview]
+
+Pass a single-key named variable (`{ count }`) or a bare `number | bigint`, plus optional `Intl.NumberFormat` options. Message options (`style` and `unit`) must be static literals; formatting context options (such as `currency` and digit bounds) can be dynamic at runtime.
+
+```ts title="src/numbers.ts"
+import { num, t } from 'gt-i18n';
+
+const count = 12500;
+const total = 49.95;
+const currency = 'USD';
+const ratio = 0.875;
+const distance = 12.4;
+
+console.log(t`Items: ${num({ count })}`);
+console.log(t`Total: ${num({ total }, { style: 'currency', currency })}`);
+console.log(t`Progress: ${num({ ratio }, { style: 'percent', maximumFractionDigits: 1 })}`);
+console.log(t`Distance: ${num({ distance }, { style: 'unit', unit: 'kilometer', unitDisplay: 'short' })}`);
+```
+
+## How it works [#how-it-works]
+
+- **Message options vs. formatting context:** `style` and `unit` belong to the message tree and are hashed so translators see whether a placeholder is a decimal, currency, percentage, or unit. All other supported options are formatting context applied only at render time and never change the message hash.
+- **Locale-aware formatting:** formats the value with `Intl.NumberFormat` in the rendered locale (or in [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) when falling back to source text or rendering via [`mSource`](/docs/i18n/v12/reference/functions/m-source)). Custom aliases from [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping) are resolved to canonical BCP 47 codes first.
+- **Named vs. anonymous values:** `{ count }` binds a named variable (`count`); a bare number such as `num(42)` creates an anonymous variable (`_gt_1`). Prefer named variables for translator clarity and so [`m`](/docs/i18n/v12/reference/functions/m) can override them by name.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | A `number`, `bigint`, or single-key object `{ name: value }`. | `number \| bigint \| Record<string, number \| bigint>` | No | — |
+| [`options`](#options) | Message options and `Intl.NumberFormat` formatting context. | `NumberOptions` | Yes | `{}` |
+
+### `value`
+
+**Type** `number | bigint | OneKey<Record<string, number | bigint>>` · **Required** · **Default** —
+
+The numeric value to format, either wrapped in a single-key object (`{ price }`) or passed directly. Passing `{}` or an object with multiple keys throws an error at runtime.
+
+### `options`
+
+**Type** `NumberMessageOptions & NumberFormattingContext` · **Optional** · **Default** `{}`
+
+Supported options are divided into static message options and dynamic formatting context (see [MDN `Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) for full upstream value lists).
+
+#### Message options (must be static literals)
+
+| Option | Description | Accepted values | Constraints |
+| --- | --- | --- | --- |
+| `style` | Formatting style. | `'decimal'`, `'currency'`, `'percent'`, `'unit'` | `'currency'` requires `currency`; `'unit'` requires `unit`. |
+| `unit` | Measurement unit identifier (for example, `'kilometer'`, `'byte'`, `'hour'`). | Valid `Intl.NumberFormat` unit literal | Requires `style: 'unit'`. |
+
+#### Formatting context (may vary dynamically at runtime)
+
+| Option | Description | Accepted values / type |
+| --- | --- | --- |
+| `currency` | ISO 4217 currency code (for example, `'USD'`, `'EUR'`, `'JPY'`). | `string` (required when `style: 'currency'`) |
+| `currencyDisplay` | How to display the currency. | `'symbol'`, `'narrowSymbol'`, `'code'`, `'name'` |
+| `currencySign` | Negative currency style. | `'standard'`, `'accounting'` |
+| `unitDisplay` | Length of unit label. | `'short'`, `'narrow'`, `'long'` |
+| `notation` | Numeric notation style. | `'standard'`, `'scientific'`, `'engineering'`, `'compact'` |
+| `compactDisplay` | Length of compact suffix when `notation: 'compact'`. | `'short'`, `'long'` |
+| `minimumIntegerDigits` | Minimum integer digits (`1`–`21`). | `number` |
+| `minimumFractionDigits` | Minimum fractional digits (`0`–`100`). | `number` |
+| `maximumFractionDigits` | Maximum fractional digits (`0`–`100`). | `number` |
+| `minimumSignificantDigits` | Minimum significant digits (`1`–`21`). | `number` |
+| `maximumSignificantDigits` | Maximum significant digits (`1`–`21`). | `number` |
+| `roundingMode` | Rounding strategy (ES2023 runtimes). | `'ceil'`, `'floor'`, `'expand'`, `'trunc'`, `'halfCeil'`, `'halfFloor'`, `'halfExpand'`, `'halfTrunc'`, `'halfEven'` |
+| `roundingPriority` | Conflict resolution between fraction and significant digits. | `'auto'`, `'morePrecision'`, `'lessPrecision'` |
+| `roundingIncrement` | Rounding increment step (`1`, `2`, `5`, `10`, `20`, `25`, `50`, `100`, `200`, `250`, `500`, `1000`, `2000`, `2500`, `5000`). | `number` |
+| `trailingZeroDisplay` | Whether to keep trailing fractional zeros. | `'auto'`, `'stripIfInteger'` |
+| `signDisplay` | When to show the numeric sign. | `'auto'`, `'never'`, `'always'`, `'exceptZero'`, `'negative'` |
+| `useGrouping` | Grouping separator behavior. | `boolean \| 'always' \| 'auto' \| 'min2'` |
+| `numberingSystem` | Unicode numbering system identifier (for example, `'latn'`, `'arab'`). | `string` |
+| `localeMatcher` | `Intl` locale matcher algorithm. | `'best fit'`, `'lookup'` |
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/i18n/v12/reference/types/placeholder)
+
+A number placeholder object consumed by [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part).
+
+## Examples [#examples]
+
+```ts title="src/metrics.ts"
+import { num, t } from 'gt-i18n';
+
+export function formatMetrics(revenue: number, currency: string, users: number): string {
+  return t`Revenue: ${num({ revenue }, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })} across ${num({ users }, { notation: 'compact', compactDisplay: 'short' })} users.`;
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Dynamic `style` or `unit`:** TypeScript rejects non-literal `style` or `unit` values because they are part of the message tree. Write a separate message for each style or unit.
+- **Missing required companion option:** `style: 'currency'` without `currency`, `style: 'unit'` without `unit`, or `unit` without `style: 'unit'` is rejected by TypeScript and throws a `TypeError` / `RangeError` in `Intl.NumberFormat`.
+- **Invalid object keys:** passing an empty or multi-key object throws an error listing the invalid keys.
+- **Currency formatting does not convert amounts:** `{ style: 'currency', currency: 'EUR' }` formats the numeric value with Euro symbols and locale grouping; it does not perform exchange-rate conversion.

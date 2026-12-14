@@ -1,0 +1,94 @@
+---
+title: getLocaleDirection
+description: Get the text direction (ltr or rtl) for the active request locale or a specified locale on the server. API reference for getLocaleDirection.
+---
+
+`getLocaleDirection` (exported from `gt-next/server`) returns `'ltr'` or `'rtl'` for a given locale—synchronously when you pass a `locale` argument, or asynchronously for the active request locale when called with no arguments.
+
+## Reference [#reference]
+
+```ts
+import { getLocaleDirection } from 'gt-next/server';
+
+function getLocaleDirection(locale: string): 'ltr' | 'rtl';
+function getLocaleDirection(): Promise<'ltr' | 'rtl'>;
+```
+
+### Parameters [#parameters]
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `locale` | `string` | No | BCP 47 locale code or configured alias (for example, `'ar'`, `'he'`, `'en-US'`). When omitted, resolves the current request locale via [`getLocale()`](/docs/react/v12/nextjs/reference/functions/get-locale). |
+
+### Returns [#returns]
+
+- When `locale` is provided: `'ltr' | 'rtl'` synchronously.
+- When `locale` is omitted: `Promise<'ltr' | 'rtl'>`.
+
+Returns `'rtl'` for right-to-left scripts (such as Arabic, Hebrew, Persian, and Urdu) and `'ltr'` otherwise. Custom locale aliases configured in `customMapping` resolve direction using their canonical locale code.
+
+## Examples [#examples]
+
+### Synchronous call with a route `locale` param [#example-sync]
+
+```tsx title="app/[locale]/layout.tsx"
+import { GTProvider } from 'gt-next';
+import { getLocaleDirection } from 'gt-next/server';
+
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  const dir = getLocaleDirection(locale);
+
+  return (
+    <html lang={locale} dir={dir}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+### Asynchronous call using the current request locale [#example-async]
+
+```tsx title="app/layout.tsx"
+import { GTProvider } from 'gt-next';
+import { getLocale, getLocaleDirection } from 'gt-next/server';
+
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [locale, dir] = await Promise.all([
+    getLocale(),
+    getLocaleDirection(),
+  ]);
+
+  return (
+    <html lang={locale} dir={dir}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+## Notes [#notes]
+
+- Passing `locale` when you already have it (such as from `params` or `await getLocale()`) avoids an extra async lookup.
+- For synchronous Server Components and Client Components, use `useLocaleDirection(locale?)` from `gt-next`.
+- `gt-next/server` includes `import 'server-only'` and is for the App Router only.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Preserved overloaded sync/async signatures and custom locale alias resolution via `customMapping`. |

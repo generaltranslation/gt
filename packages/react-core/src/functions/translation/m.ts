@@ -2,10 +2,12 @@ import type { M, Msg } from 'gt-i18n';
 import { createMessages, lookupSource } from 'gt-i18n/internal';
 import { getConditionStore } from '../../condition-store/singleton-operations';
 import { getI18nConfig } from '../../setup/i18nConfig';
+import { lookupSpaTranslation } from './lookupSpaTranslation';
 import { isSpa, reportServerRenderedUse } from './spaOnly';
 
 const messages = /* @__PURE__ */ createMessages({
   getLocale: () => getConditionStore().getLocale(),
+  lookupTranslation: lookupSpaTranslation,
 });
 
 // Outside an SPA, m renders the source once the misuse is reported.

@@ -1,0 +1,145 @@
+---
+
+title: Message & Translation Types
+description: TypeScript types for tagged-template translation functions, options, deferred Msg objects, and helper placeholders (GTOptions, GT, M, Msg, Part, Placeholder). Reference for message types.
+related:
+  links:
+    - /docs/react/v12/reference/functions/t-function
+    - /docs/react/v12/reference/functions/m-function
+    - /docs/react/v12/reference/functions/msg
+    - /docs/react/v12/reference/functions/branching-helpers
+    - /docs/react/v12/reference/functions/formatting-helpers
+    - /docs/react/v12/reference/types/jsx-translation-options
+
+---
+
+These TypeScript types describe tagged-template translation functions (`GT`), their metadata options (`GTOptions`), deferred message renderers (`M`), serializable message objects (`Msg`), and helper outputs (`Part`, `Placeholder`).
+
+*Exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native` (across browser, server, and RSC entries).*
+
+## Overview [#overview]
+
+| Type | Description |
+| --- | --- |
+| [`GTOptions`](#gt-options) | Metadata options passed to ``t(options)`...` `` and ``msg(options)`...` `` |
+| [`GT`](#gt) | Function type of `t` returned by `useGT()`, [`getGT()`](/docs/react/v12/reference/functions/get-gt#get-gt), and `gt-react/spa` |
+| [`M`](#m) | Function type of `m` returned by `useMessages()`, [`getMessages()`](/docs/react/v12/reference/functions/get-gt#get-messages), [`mSource`](/docs/react/v12/reference/functions/m-source), and `gt-react/spa` |
+| [`Msg`](#msg) | Plain JSON-serializable object returned by [`msg()`](/docs/react/v12/reference/functions/msg) when a message contains variables or key-changing options |
+| [`Part`](#part) | Return type of [`part`](/docs/react/v12/reference/functions/branching-helpers#part) for branch text inside `plural()`, `ordinal()`, and `select()` |
+| [`Placeholder`](#placeholder) | Opaque placeholder type returned by `plural()`, `ordinal()`, `select()`, `num()`, `date()`, `time()`, and `derive()` |
+
+<Callout type="info">
+  **Replaced in v12:** `InlineTranslationOptions` and `GTTranslationOptions` (with `$`-prefixed keys such as `$context`, `$id`, `$format`, `$locale`) were replaced by `GTOptions` for tagged templates and [`JsxTranslationOptions`](/docs/react/v12/reference/types/jsx-translation-options#jsx-translation-options) for `<T>`.
+</Callout>
+
+## `GTOptions` [#gt-options]
+
+```ts
+import type { GTOptions } from 'gt-react';
+
+type GTOptions = {
+  context?: string;
+  maxChars?: number;
+  requiresReview?: boolean;
+};
+```
+
+Metadata options that affect message hashing, translator guidance, or output truncation when calling ``t(options)`...` `` or ``msg(options)`...` ``.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `context` | `string` | No | Disambiguates identical source text (for example, `'button'` vs `'noun'`) and produces a distinct translation hash |
+| `maxChars` | `number` | No | Maximum character length for the rendered output. A negative number keeps the trailing characters from the end of the text |
+| `requiresReview` | `boolean` | No | Marks the translation entry as requiring human review before publication |
+
+```ts title="src/labels.ts"
+import { msg, type GTOptions } from 'gt-react';
+
+const compactButton: GTOptions = {
+  context: 'toolbar action button',
+  maxChars: 16,
+  requiresReview: true,
+};
+
+export const SAVE_ACTION = msg(compactButton)`Save`;
+```
+
+## `GT` [#gt]
+
+```ts
+import type { GT } from 'gt-react';
+
+type GTTag = <const H extends readonly unknown[]>(
+  strings: TemplateStringsArray,
+  ...holes: CheckHoles<H>
+) => string;
+
+type GT = GTTag & ((options: GTOptions) => GTTag);
+```
+
+Type of the `t` tagged-template function returned by `useGT()`, [`getGT()`](/docs/react/v12/reference/functions/get-gt#get-gt), and [`t`](/docs/react/v12/reference/functions/t-function) from `gt-react/spa`. Use it when passing `t` into shared helper functions outside components:
+
+```ts title="src/utils/formatBanner.ts"
+import type { GT } from 'gt-react';
+
+export function formatTrialBanner(t: GT, daysLeft: number): string {
+  return t`Your trial ends in ${{ daysLeft }} days.`;
+}
+```
+
+## `M` [#m]
+
+```ts
+import type { M } from 'gt-react';
+
+type M = <T extends string | Msg | null | undefined>(
+  message: T,
+  values?: Record<string, unknown>
+) => T extends string | Msg ? string : T;
+```
+
+Type of the `m` renderer returned by `useMessages()`, [`getMessages()`](/docs/react/v12/reference/functions/get-gt#get-messages), [`m`](/docs/react/v12/reference/functions/m-function) from `gt-react/spa`, and [`mSource`](/docs/react/v12/reference/functions/m-source). Preserves `null` and `undefined` in its return type while resolving `string` and `Msg` inputs to `string`.
+
+## `Msg` [#msg]
+
+```ts
+import type { Msg } from 'gt-react';
+
+type Msg = {
+  tree: MessageTree;
+  values: Record<string, unknown>;
+  formats: Readonly<Record<string, Record<string, string | number | boolean | undefined>>>;
+  $_hash: string;
+  context?: string;
+  maxChars?: number;
+  requiresReview?: boolean;
+};
+```
+
+Plain object returned by [`msg()`](/docs/react/v12/reference/functions/msg) whenever a message includes interpolated holes or key-changing `GTOptions`. Because plain text calls like `msg('Save')` return a `string`, type props or data fields that accept any `msg()` return value as `string | Msg`.
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `tree` | `MessageTree` | Parsed message tree for the source text and placeholders |
+| `values` | `Record<string, unknown>` | Plain object holding the variable values captured when `msg()` was called |
+| `formats` | `Readonly<Record<string, ...>>` | Formatting context options (such as `currency` or `timeZone`) keyed by variable name, or `{}` when none |
+| `$_hash` | `string` | Content hash identifying the message entry in translation catalogs |
+| `context` | `string \| undefined` | Optional context from `GTOptions` |
+| `maxChars` | `number \| undefined` | Optional character limit from `GTOptions` |
+| `requiresReview` | `boolean \| undefined` | Optional review flag from `GTOptions` |
+
+Validate unknown inputs (for example, JSON payloads or component props) at runtime with [`isMsg()`](/docs/react/v12/reference/functions/msg#is-msg).
+
+## `Part` and `Placeholder` [#part-and-placeholder]
+
+```ts
+import type { Part, Placeholder } from 'gt-react';
+```
+
+### `Part` [#part]
+
+`Part<UsesPluralCount, UsesDyn>` is the opaque tagged-template fragment returned by [`part`](/docs/react/v12/reference/functions/branching-helpers#part) for branch text in `plural()`, `ordinal()`, and `select()`. Its type parameters track whether the fragment references [`n`](/docs/react/v12/reference/functions/branching-helpers#n) so TypeScript rejects `n` inside `select()` branches.
+
+### `Placeholder` [#placeholder]
+
+`Placeholder` is the opaque hole value returned by [`plural()`](/docs/react/v12/reference/functions/branching-helpers#plural), [`ordinal()`](/docs/react/v12/reference/functions/branching-helpers#ordinal), [`select()`](/docs/react/v12/reference/functions/branching-helpers#select), [`num()`](/docs/react/v12/reference/functions/formatting-helpers#num), [`date()`](/docs/react/v12/reference/functions/formatting-helpers#date), [`time()`](/docs/react/v12/reference/functions/formatting-helpers#time), and [`derive()`](/docs/react/v12/reference/functions/derive) for interpolation inside `t`, `msg`, and `part` templates.

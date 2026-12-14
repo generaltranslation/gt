@@ -1,3 +1,4 @@
+import { createGTRuntime } from '../i18n-config/createGTRuntime';
 import { logger } from '../logs/logger';
 import { I18nCacheConfig, I18nCacheConstructorParams } from './types';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
@@ -21,6 +22,8 @@ import type {
 } from './translations-manager/TranslationsCache';
 import { guard, guardAsync, handleCacheError } from './utils/handleCacheError';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
+import { isDevHotReloadEnabled } from '../i18n-config/isDevHotReloadEnabled';
+import { getI18nCache, isI18nCacheInitialized } from './singleton-operations';
 import { tellOfLoadedLocale } from '../setup/localeChanges';
 import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
 import { copyJson } from '../utils/copyJson';
@@ -125,7 +128,6 @@ class I18nCache<TranslationValue extends Content = Content> {
           : params.cacheExpiryTime,
       batchConfig: params.batchConfig,
       runtimeTranslation: params.runtimeTranslation,
-      _versionId: params._versionId,
     };
 
     // Create cache miss handlers
@@ -146,7 +148,7 @@ class I18nCache<TranslationValue extends Content = Content> {
     // Without a project ID or API key, each runtime translation request rejects.
     const i18nConfig = getI18nConfig();
     this.createTranslateMany = createTranslateManyFactory(
-      () => i18nConfig.getTranslationRuntime(),
+      () => createGTRuntime(i18nConfig),
       this.config.runtimeTranslation?.timeout ?? DEFAULT_TRANSLATION_TIMEOUT,
       {
         ...(this.config.modelProvider && {
@@ -170,7 +172,12 @@ class I18nCache<TranslationValue extends Content = Content> {
       // What a snapshot supplied and the loader did not is kept.
       onReplace: (replaced, loaded) => loaded.addMissing(replaced),
       // A store that rendered the source in this locale until now has listeners to tell.
-      onLoad: (locale) => tellOfLoadedLocale(this, locale),
+      onLoad: (locale) => {
+        // A load from a cache replaced by a later setup must not notify the new store.
+        if (isI18nCacheInitialized() && Object.is(getI18nCache(), this)) {
+          tellOfLoadedLocale(locale);
+        }
+      },
     });
   }
 
@@ -205,13 +212,6 @@ class I18nCache<TranslationValue extends Content = Content> {
   }
 
   // ========== Getters and Setters ========== //
-
-  /**
-   * Get the version ID
-   */
-  getVersionId(): string | undefined {
-    return this.config._versionId;
-  }
 
   /** The translation TTL in milliseconds: `null` never expires. */
   getCacheExpiryTime(): number | null {
@@ -361,7 +361,7 @@ class I18nCache<TranslationValue extends Content = Content> {
         ) => {
           if (
             process.env.NODE_ENV !== 'production' &&
-            getI18nConfig().isDevHotReloadEnabled()
+            isDevHotReloadEnabled()
           ) {
             // Invariant: all prefetchEntries must be the same locale
             // TODO: investigate why we have made this an invariant, we may be able to drop this requirement

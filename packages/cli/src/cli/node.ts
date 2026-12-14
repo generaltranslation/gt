@@ -27,6 +27,7 @@ export class NodeCLI extends InlineCLI {
 
   public init() {
     super.init();
+    this.setupMigrateCommand();
     // A package with gt-i18n alone had setup, from the base CLI, before it was detected.
     if (this.library === Libraries.GT_I18N) this.setupSetupProjectCommand();
   }

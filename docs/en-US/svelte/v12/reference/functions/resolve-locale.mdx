@@ -1,0 +1,97 @@
+---
+
+title: resolveLocale
+description: Match a requested locale or preference list against configured supported locales. API reference for resolveLocale.
+
+---
+
+`resolveLocale()` negotiates a single locale string or an ordered list of preferred locales against the locales configured in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt), falling back to `defaultLocale` when no candidate matches. It works in both server hooks and browser code.
+
+## Overview [#overview]
+
+```ts
+import { resolveLocale } from 'gt-svelte';
+
+function resolveLocale(candidates?: string | string[]): string;
+```
+
+```ts
+resolveLocale('es-MX'); // 'es' (when locales includes 'es')
+resolveLocale(['ja', 'fr-CA', 'en']); // 'fr' (when locales includes 'fr')
+resolveLocale(undefined); // defaultLocale (for example, 'en')
+```
+
+## How it works [#how-it-works]
+
+- **Matching algorithm.** Matches `candidates` against `[defaultLocale, ...locales]` using the [`localeMatcher`](/docs/svelte/v12/reference/types/gt-svelte-config#localematcher) setting (`'best fit'` by default, or `'lookup'`).
+- **Custom mappings.** Recognizes custom locale aliases declared in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping) alongside standard BCP 47 codes.
+- **Safe fallback.** Never throws on unsupported or empty inputs; returns `defaultLocale` whenever `candidates` is `undefined`, empty, invalid, or unsupported.
+- **Consistent across server and client.** [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations), [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), and [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) all use `resolveLocale()` internally, so calling it in `hooks.server.ts` produces the exact same locale as `+layout.server.ts`.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`candidates`](#candidates) | Preferred locale code or ordered list of candidate codes. | `string \| string[]` | Yes | `undefined` |
+
+### `candidates`
+
+**Type** `string | string[] | undefined` · **Optional**
+
+A single BCP 47 tag, custom alias, or ordered preference array (highest priority first, such as `[cookieLocale, ...acceptLanguageLocales]`).
+
+## Returns [#returns]
+
+**Type** `string`
+
+A locale code guaranteed to be one of your configured supported locales (including `defaultLocale`).
+
+## Examples [#examples]
+
+Set `<html lang>` and `dir` in `src/hooks.server.ts` so the initial HTML document matches the resolved locale:
+
+<Tabs items={['SvelteKit 3', 'SvelteKit 2']}>
+  <Tab value="SvelteKit 3">
+    ```ts title="src/hooks.server.ts"
+    import type { Handle } from '@sveltejs/kit/hooks';
+    import '#lib/gt.ts';
+    import { getLocaleDirection, resolveLocale } from 'gt-svelte';
+
+    export const handle: Handle = ({ event, resolve }) => {
+      const locale = resolveLocale(
+        event.cookies.get('generaltranslation.locale')
+      );
+      return resolve(event, {
+        transformPageChunk: ({ html }) =>
+          html
+            .replace('%lang%', locale)
+            .replace('%dir%', getLocaleDirection(locale)),
+      });
+    };
+    ```
+  </Tab>
+
+  <Tab value="SvelteKit 2">
+    ```ts title="src/hooks.server.ts"
+    import type { Handle } from '@sveltejs/kit';
+    import '$lib/gt';
+    import { getLocaleDirection, resolveLocale } from 'gt-svelte';
+
+    export const handle: Handle = ({ event, resolve }) => {
+      const locale = resolveLocale(
+        event.cookies.get('generaltranslation.locale')
+      );
+      return resolve(event, {
+        transformPageChunk: ({ html }) =>
+          html
+            .replace('%lang%', locale)
+            .replace('%dir%', getLocaleDirection(locale)),
+      });
+    };
+    ```
+  </Tab>
+</Tabs>
+
+## Other notes [#other-notes]
+
+- Call [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) before calling `resolveLocale()`.

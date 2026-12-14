@@ -1,0 +1,141 @@
+---
+
+title: Quickstart
+description: Install the General Translation gt-node library and translate your first Node.js service.
+related:
+  links:
+    - /docs/node/v11/guides/translating-strings
+    - /docs/node/v11/guides/detecting-locale
+    - /docs/node/v11/guides/configuring
+    - /docs/node/v11/guides/storing-translations
+
+---
+
+`gt-node` translates strings in Node.js servers and services. You initialize it once, bind the locale for each incoming request, and translate strings in your handlers.
+
+Use `gt-node` for backend services such as Express or Fastify APIs. For React apps use [`gt-react`](/docs/react/v11/react-quickstart); for Next.js use [`gt-next`](/docs/react/v11/nextjs-quickstart).
+
+*Note: `gt-node` requires Node.js 18 or later. Per-request locale binding uses `AsyncLocalStorage` from `node:async_hooks`.*
+
+## What gt-node does [#what-it-does]
+
+`gt-node` gives you:
+
+- **String translation** with [`getGT`](/docs/node/v11/reference/functions/get-gt), for handler-local strings.
+- **Registered messages** with [`msg`](/docs/node/v11/reference/functions/msg) and [`getMessages`](/docs/node/v11/reference/functions/get-messages), for shared constants and errors.
+- **Runtime translation** with [`tx`](/docs/node/v11/reference/functions/tx), for dynamic content.
+- **Per-request locale** binding with [`withGT`](/docs/node/v11/reference/functions/with-gt), plus helpers to detect the request locale.
+
+## Quickstart [#quickstart]
+Install the library, initialize it, bind a locale per request, and translate a string.
+
+### 1. Install `gt-node`
+
+Install `gt-node` and Express as dependencies and the [`gt` CLI](/docs/cli/v11/quickstart) as a dev dependency.
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-node@1 express && npm install gt@2 --save-dev
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-node@1 express && yarn add --dev gt@2
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-node@1 express && bun add --dev gt@2
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-node@1 express && pnpm add --save-dev gt@2
+    ```
+  </Tab>
+</Tabs>
+
+*Note: The server code below uses ES module `import` syntax. Set `"type": "module"` in your `package.json` so Node.js can run it.*
+
+### 2. Initialize the library
+
+Make your project ID and project API key with runtime translation permission available to the Node.js process:
+
+```bash
+export GT_PROJECT_ID="your-project-id"
+export GT_DEV_API_KEY="gtx-api-your-runtime-key"
+```
+
+Use a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Runtime translation** enabled. `GT_DEV_API_KEY` is the SDK setting for development hot reload; it accepts a project key starting with `gtx-api-`.
+
+Call [`initializeGT`](/docs/node/v11/reference/functions/initialize-gt) once at startup, before handling requests. Pass your locales directly. When credential fields are omitted, `gt-node` reads `GT_PROJECT_ID`, `GT_API_KEY`, and `GT_DEV_API_KEY` from the environment; it does not read `gt.config.json` automatically.
+
+```ts title="server.js"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+});
+```
+
+### 3. Bind the request locale
+
+Wrap each request in [`withGT`](/docs/node/v11/reference/functions/with-gt) so translation functions know the target locale. Use [`getRequestLocale`](/docs/node/v11/reference/functions/get-request-locale) to detect it from the `Accept-Language` header.
+
+```js title="server.js"
+import express from 'express';
+import { withGT, getRequestLocale } from 'gt-node';
+
+const app = express();
+app.use((req, res, next) => withGT(getRequestLocale(req), () => next()));
+```
+
+### 4. Translate a string
+
+Inside a handler, await [`getGT`](/docs/node/v11/reference/functions/get-gt) to get a translation function for the request's locale, then translate strings. Interpolate values with ICU placeholders.
+
+```js title="server.js"
+import { getGT } from 'gt-node';
+
+app.get('/api/greeting', async (req, res) => {
+  const gt = await getGT();
+  res.json({ message: gt('Hello, {name}!', { name: 'Alice' }) });
+});
+
+app.listen(3000, () => console.log('Listening on http://localhost:3000'));
+```
+
+### 5. Run and verify
+
+Combine the snippets from steps 2–4 into one `server.js` file, then start the server. Before you generate translations, the handler returns your source string, which confirms the service is wired up correctly.
+
+```bash
+node server.js
+```
+
+In another terminal, send a request:
+
+```bash
+curl http://localhost:3000/api/greeting
+```
+
+```json title="Output"
+{"message":"Hello, Alice!"}
+```
+
+### 6. Generate translations
+
+Run the CLI before you deploy to production so translations are available at runtime.
+
+```bash
+npx gt translate
+```
+
+*Note: [`gt translate`](/docs/cli/v11/reference/commands/translate) reads a `gt.config.json` and requires a project ID and API key. Run [`npx gt init`](/docs/cli/v11/reference/commands/init) first to create them.*
+
+(See [Translating strings](/docs/node/v11/guides/translating-strings) for when to use [`getGT`](/docs/node/v11/reference/functions/get-gt), [`msg`](/docs/node/v11/reference/functions/msg), and [`tx`](/docs/node/v11/reference/functions/tx), and [Configuring gt-node](/docs/node/v11/guides/configuring) for credentials and delivery).

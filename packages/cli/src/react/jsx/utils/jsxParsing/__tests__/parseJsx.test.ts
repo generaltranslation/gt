@@ -1,3 +1,4 @@
+import compilerCliParity from '../../../../../../../../test-fixtures/compiler-cli-parity.json' with { type: 'json' };
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import nodePath from 'node:path';
@@ -1263,6 +1264,287 @@ describe('autoderive: <T> implicitly acts as <Derive>', () => {
     expect(derivedUpdates[0].metadata.staticId).toEqual(expect.any(String));
     expect(derivedUpdates[1].metadata.staticId).toBe(
       derivedUpdates[0].metadata.staticId
+    );
+  });
+});
+
+describe('a tag name rebound in the enclosing scope', () => {
+  it.each([
+    ['a parameter', 'export default function Page({ Plural }) {'],
+    [
+      'a local const',
+      'export default function Page() {\n  const Plural = prop;\n',
+    ],
+  ])(
+    'reads %s as the rendered binding, not the imported GT component',
+    (_name, declaration) => {
+      const code = [
+        'import { T, Plural } from "gt-next";',
+        declaration,
+        '  return <T><Plural n={2} one="item">items</Plural></T>;',
+        '}',
+      ].join('\n');
+
+      const result = extractUserT(code);
+
+      expect(result.errors).toEqual([]);
+      expect(sources(result)).toEqual([{ t: 'Plural', i: 1, c: 'items' }]);
+    }
+  );
+
+  it.each([
+    ['parameter', 'function Page({ Var }) {'],
+    ['local const', 'function Page() { const Var = Local;'],
+  ])(
+    'distinguishes a %s from the imported Var in another scope',
+    (_, declaration) => {
+      const result = extractUserT(
+        [
+          'import { T, Var } from "gt-next";',
+          declaration,
+          '  return <T>Hello <Var>name</Var></T>;',
+          '}',
+          'function Other() { return <T>Hello <Var>{name}</Var></T>; }',
+        ].join('\n')
+      );
+      expect(result.errors).toEqual([]);
+      expect(sources(result)).toEqual([
+        ['Hello ', { t: 'Var', i: 1, c: 'name' }],
+        ['Hello ', { i: 1, v: 'v' }],
+      ]);
+    }
+  );
+
+  it('treats a shadowed branching component as its rendered binding', () => {
+    const code = [
+      'import { T, Select } from "gt-next";',
+      'export default function Page({ Select }) {',
+      '  return <T><Select value="selected" fallback="none">one</Select></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractUserT(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Select', i: 1, c: 'one' }]);
+  });
+
+  it('keeps CommonJS require imports as GT components', () => {
+    const code = [
+      'const { T, Plural } = require("gt-next");',
+      'export default function Page() {',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, d: { b: { one: 'item', other: 'items' }, t: 'p' } },
+    ]);
+  });
+
+  it('keeps an ordinary HTML content prop on a shadowed tag', () => {
+    const code = [
+      'import { T } from "gt-next";',
+      'export default function Page() {',
+      '  const Link = local;',
+      '  return <T><Link title="Help">Open</Link></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractUserT(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Link', i: 1, d: { ti: 'Help' }, c: 'Open' },
+    ]);
+  });
+
+  it('keeps a sibling GT component when only one tag is shadowed', () => {
+    const code = [
+      'import { T, Plural } from "gt-next";',
+      'export default function Page({ Plural }) {',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+      'function Other() { return <T><Plural n={3} one="item">more</Plural></T>; }',
+    ].join('\n');
+
+    const result = extractUserT(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, c: 'items' },
+      { t: 'Plural', i: 1, d: { b: { one: 'item', other: 'more' }, t: 'p' } },
+    ]);
+  });
+
+  it('resolves one local name to the export each binding imports', () => {
+    const code = [
+      'function First() {',
+      '  const { Plural: Choice } = require("gt-next");',
+      '  return <Choice n={2} one="item">items</Choice>;',
+      '}',
+      'function Second() {',
+      '  const { Select: Choice } = require("gt-next");',
+      '  return <Choice value="selected" fallback="none">items</Choice>;',
+      '}',
+      'export default function Page() { return <div><First/><Second/></div>; }',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, d: { b: { one: 'item', other: 'items' }, t: 'p' } },
+      {
+        t: 'Select',
+        i: 1,
+        d: { b: { fallback: 'none', other: 'items' }, t: 's' },
+      },
+    ]);
+  });
+
+  it('does not read an ordinary export under a GT alias as a GT component', () => {
+    const code = [
+      'function Outer() {',
+      '  const { Plural: Choice } = require("gt-next");',
+      '  return <Choice n={2} one="a">outer</Choice>;',
+      '}',
+      'function Inner() {',
+      '  const { GTProvider: Choice } = require("gt-next");',
+      '  return <Choice>Welcome</Choice>;',
+      '}',
+      'export default function Page() { return <div><Outer/><Inner/></div>; }',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, d: { b: { one: 'a', other: 'outer' }, t: 'p' } },
+      'Welcome',
+    ]);
+  });
+
+  it('reads a package that only starts with a GT name as unrelated', () => {
+    const code = [
+      'import { T } from "gt-next";',
+      'export default function Page() {',
+      '  const { Plural } = require("gt-next-widgets");',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractUserT(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Plural', i: 1, c: 'items' }]);
+  });
+});
+
+describe('CommonJS require bindings', () => {
+  it('extracts a <T> bound by a member require', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  return <T>Hello world</T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual(['Hello world']);
+  });
+
+  it('reads a member require as the GT export', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'const Plural = require("gt-next").Plural;',
+      'export default function Page() {',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, d: { b: { one: 'item', other: 'items' }, t: 'p' } },
+    ]);
+  });
+
+  it('does not read a computed require member as the GT export', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  const Plural = "GTProvider";',
+      '  const Choice = require("gt-next")[Plural];',
+      '  return <T><Choice>Welcome</Choice></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Choice', i: 1, c: 'Welcome' }]);
+  });
+
+  it('reads a reassigned require binding as the rendered local', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  const Local = () => null;',
+      '  let Choice = require("gt-next").Plural;',
+      '  Choice = Local;',
+      '  return <T><Choice n={2} one="item">Welcome</Choice></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Choice', i: 1, c: 'Welcome' }]);
+  });
+
+  it('does not read a call of a shadowed require as an import', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  const Card = () => null;',
+      '  const require = () => ({ Plural: Card });',
+      '  const Choice = require("gt-next").Plural;',
+      '  return <T><Choice n={2} one="item">Welcome</Choice></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Choice', i: 1, c: 'Welcome' }]);
+  });
+});
+
+describe('compiler-cli-parity fixtures', () => {
+  it.each(compilerCliParity)('$name', async (fixture) => {
+    const result = fixture.auto
+      ? extractWithAutoInjection(fixture.jsx)
+      : extractUserT(fixture.jsx);
+    expect(result.errors).toEqual([]);
+    await calculateHashes(result.updates);
+    expect(
+      result.updates.map((update) => ({
+        source: update.source,
+        ...(update.metadata.context && { context: update.metadata.context }),
+        hash: update.metadata.hash,
+      }))
+    ).toEqual(
+      fixture.sources.map((entry) => ({
+        ...entry,
+        hash: hashSource({ ...entry, dataFormat: 'JSX' }),
+      }))
     );
   });
 });

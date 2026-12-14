@@ -1,0 +1,108 @@
+---
+
+title: initializeGTDictionary()
+description: Reference for initializing the dictionary store in gt-node/compat.
+related:
+  links:
+    - /docs/node/v12/reference/compat/get-translations
+    - /docs/node/v12/reference/compat/types
+    - /docs/node/v12/quickstart
+    - /docs/react/v12/guides/translating-with-dictionaries
+
+---
+
+`initializeGTDictionary()` registers your source dictionary, optional locale dictionary loader, and dictionary cache TTL for [`getTranslations()`](/docs/node/v12/reference/compat/get-translations) in Node.js applications.
+
+Import it from `gt-node/compat` (available under both ESM `import` and CommonJS `require` export conditions). Native `gt-node` APIs (`initializeGT()`, `withGT()`, `getGT()`, `tx()`) remain on the main `gt-node` entrypoint; use `gt-node/compat` when migrating or maintaining key-based dictionaries.
+
+## Signature [#signature]
+
+```ts
+function initializeGTDictionary(
+  params?: InitializeGTDictionaryParams
+): void;
+```
+
+```ts
+type InitializeGTDictionaryParams = {
+  dictionary?: Dictionary;
+  loadDictionary?: DictionaryLoader;
+  cacheExpiryTime?: number | null;
+};
+```
+
+## Parameters [#parameters]
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `params` | [`InitializeGTDictionaryParams`](/docs/node/v12/reference/compat/types#initializegtdictionaryparams) | `{}` | Optional dictionary configuration object. |
+| `params.dictionary` | [`Dictionary`](/docs/node/v12/reference/compat/types#dictionary) | `{}` | Source dictionary keyed by your `defaultLocale`. Required whenever `loadDictionary` is provided. |
+| `params.loadDictionary` | [`DictionaryLoader`](/docs/node/v12/reference/compat/types#dictionaryloader) | `() => Promise.resolve({})` | Async loader `(locale: string) => Promise<Dictionary>` that returns a translated dictionary for non-default locales. |
+| `params.cacheExpiryTime` | `number \| null` | `60_000` | Cache TTL in milliseconds for loaded target dictionaries. Pass `null` to disable expiry. |
+
+## Behavior and caching [#behavior-and-caching]
+
+- **Call order**: Call `initializeGTDictionary()` once at startup **after** `initializeGT()` from `gt-node`. The source `dictionary` is registered under the `defaultLocale` configured in `initializeGT()`.
+- **Source dictionary lifetime**: The default locale's source `dictionary` is stored synchronously and never expires, regardless of `cacheExpiryTime`.
+- **Target dictionary TTL**: Dictionaries returned by `loadDictionary(locale)` are cached in memory for `cacheExpiryTime` milliseconds (default `60_000` ms). Set `cacheExpiryTime: null` if your Node.js process bundles static JSON files from disk and should never reload them.
+- **Fallback to hash-keyed translations**: If `loadDictionary` is omitted or returns a partial dictionary, [`getTranslations()`](/docs/node/v12/reference/compat/get-translations) falls back to the hash-keyed translation catalog loaded by `initializeGT({ loadTranslations })`, and finally to the source dictionary formatted in `defaultLocale`.
+- **Re-initialization**: Calling `initializeGTDictionary()` again replaces the active dictionary store and discards previously cached target dictionaries.
+
+## Examples [#examples]
+
+### Server startup with local JSON dictionaries
+
+```ts title="src/i18n.ts"
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { initializeGT } from 'gt-node';
+import { initializeGTDictionary, type Dictionary } from 'gt-node/compat';
+import dictionary from './dictionary';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+  loadTranslations: async (locale) => {
+    const file = join(process.cwd(), 'translations', `${locale}.json`);
+    return JSON.parse(await readFile(file, 'utf-8'));
+  },
+});
+
+initializeGTDictionary({
+  dictionary,
+  loadDictionary: async (locale): Promise<Dictionary> => {
+    const file = join(process.cwd(), 'dictionaries', `${locale}.json`);
+    return JSON.parse(await readFile(file, 'utf-8')) as Dictionary;
+  },
+  cacheExpiryTime: 300_000,
+});
+```
+
+### Source dictionary backed by hash-keyed translations
+
+If you translate dictionary entries through the General Translation CLI into hash-keyed translation files (without separate per-locale dictionary files), omit `loadDictionary`:
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+import { initializeGTDictionary } from 'gt-node/compat';
+import dictionary from './dictionary';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'ja'],
+  loadTranslations: async (locale) =>
+    (await import(`./translations/${locale}.json`, { with: { type: 'json' } }))
+      .default,
+});
+
+initializeGTDictionary({
+  dictionary,
+  cacheExpiryTime: null,
+});
+```
+
+## Errors and edge cases [#errors-and-edge-cases]
+
+- **`loadDictionary` without `dictionary`**: Throws `Error: Validation errors occurred` and logs a diagnostic explaining that `loadDictionary` requires a source `dictionary` for the default locale.
+- **Called before `initializeGT()`**: Throws a core configuration error because `defaultLocale` has not been initialized.
+- **Not called before [`getTranslations()`](/docs/node/v12/reference/compat/get-translations)**: Calling `getTranslations()` without first calling `initializeGTDictionary()` throws a diagnostic instructing you to call `initializeGTDictionary()` after `initializeGT()`.

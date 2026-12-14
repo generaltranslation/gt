@@ -1,0 +1,79 @@
+---
+title: "<Derive>"
+description: Marks a statically analyzable dynamic expression inside T for build-time variant extraction. API reference for the Derive component.
+---
+
+`<Derive>` tells the General Translation CLI (Autoderive) to statically trace a dynamic expression inside [`<T>`](/docs/react/v12/reference/components/t) and extract a translation entry for each possible literal value. At runtime, `<Derive>` renders `children` unchanged while [`<T>`](/docs/react/v12/reference/components/t) looks up the translation matching the resolved variant.
+
+`<Derive>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | Statically analyzable expression whose finite string variants should be extracted. | `T` (`T extends ReactNode`) | No | — |
+
+### `children`
+
+**Type** `T` (`T extends ReactNode`) · **Required** · **Default** —
+
+An expression whose possible values can be determined at build time—such as a prop typed as a string literal union, a lookup in a `const` object or array, or a conditional expression returning string literals.
+
+## Examples [#examples]
+
+### Translating a finite union prop inside `<T>`
+
+```tsx title="src/PlanBadge.tsx"
+import { Derive, T } from 'gt-react';
+
+type BillingInterval = 'monthly' | 'annual';
+
+export function PlanBadge({ interval }: { interval: BillingInterval }) {
+  return (
+    <span>
+      <T>
+        Billed <Derive>{interval}</Derive>
+      </T>
+    </span>
+  );
+}
+// CLI extracts both variants:
+//   "Billed monthly"
+//   "Billed annual"
+// Runtime looks up the matching full sentence translation for the active locale
+```
+
+### Deriving from a lookup table
+
+```tsx title="src/RoleBanner.tsx"
+import { Derive, T } from 'gt-react';
+
+const ROLE_LABELS = {
+  owner: 'workspace owner',
+  editor: 'editor',
+  viewer: 'viewer',
+} as const;
+
+type Role = keyof typeof ROLE_LABELS;
+
+export function RoleBanner({ role }: { role: Role }) {
+  return (
+    <p>
+      <T>
+        You are signed in as a <Derive>{ROLE_LABELS[role]}</Derive>.
+      </T>
+    </p>
+  );
+}
+// Translators receive three complete sentences so grammatical gender and articles
+// ("a" vs. "an", or French "un"/"une") translate accurately
+```
+
+## Behavior [#behavior]
+
+- **Runtime pass-through:** `<Derive>` performs no transformation at runtime—it returns `children` as-is so [`<T>`](/docs/react/v12/reference/components/t) hashes the resolved message variant and looks up its translation.
+- **Must be statically finite:** Only use `<Derive>` when the CLI can enumerate every possible string value at build time. Unbounded runtime data (such as user names, API-fetched titles, or arbitrary database strings) must use [`<Var>`](/docs/react/v12/reference/components/var) instead.
+- **Choosing between `<Derive>` and [`<Select>`](/docs/react/v12/reference/components/select):**
+  - Use `<Derive>` when each variant produces a full sentence variant extracted separately by the CLI (helpful when surrounding words change grammatically depending on the substituted word).
+  - Use [`<Select>`](/docs/react/v12/reference/components/select) when you want to write explicit per-branch JSX inline inside a single ICU `select` message, or when you need a fallback branch for unknown runtime values.
+- **For tagged templates:** Inside [`useGT`](/docs/react/v12/reference/hooks/use-gt) template literals and the `context` prop on [`<T>`](/docs/react/v12/reference/components/t), use the `derive()` helper function instead of the `<Derive>` component.

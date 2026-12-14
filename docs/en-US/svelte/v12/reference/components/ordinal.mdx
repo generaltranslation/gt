@@ -1,0 +1,91 @@
+---
+
+title: "<Ordinal>"
+description: Render ordinal plural branches such as 1st, 2nd, and 3rd using CLDR ordinal rules. API reference for the <Ordinal> component.
+
+---
+
+`<Ordinal>` works like [`<Plural>`](/docs/svelte/v12/reference/components/plural) for ordinal numbers (`1st`, `2nd`, `3rd`, `4th`). It selects an exact numeric match first (`_1`, `_2`, and so on), then the active locale's CLDR ordinal plural category (`Intl.PluralRules` with `type: 'ordinal'`), and finally its default `children` as the `other` fallback.
+
+## Overview [#overview]
+
+```svelte title="src/lib/LeaderboardRank.svelte"
+<script lang="ts">
+  import { T, Ordinal, Num } from 'gt-svelte';
+
+  let { rank }: { rank: number } = $props();
+</script>
+
+<T>
+  Finished
+  <Ordinal n={rank}>
+    {#snippet one()}<Num value={rank} />st{/snippet}
+    {#snippet two()}<Num value={rank} />nd{/snippet}
+    {#snippet few()}<Num value={rank} />rd{/snippet}
+    <Num value={rank} />th
+  </Ordinal>
+</T>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`n`](#n) | Numeric rank or position to evaluate. | `number \| bigint` | No | — |
+| [`children`](#children) | Fallback branch corresponding to ICU `other`. | `Snippet` | No | — |
+| [`zero`, `one`, `two`, `few`, `many`](#ordinal-categories) | CLDR ordinal plural category branches. | `string \| Snippet` | Yes | — |
+| [`_${number}`](#exact-matches) | Exact numeric match branches (for example, `_1`). | `string \| Snippet` | Yes | — |
+
+## How it works [#how-it-works]
+
+- **Ordinal CLDR rules.** In English, `1`, `21`, and `31` select `one` (`st`); `2` and `22` select `two` (`nd`); `3` and `23` select `few` (`rd`); and `11`, `12`, `13`, `4` select `other` (`th`). Other locales follow their own CLDR ordinal rules automatically.
+- **Exact match precedence.** An exact prop such as `_1="winner"` overrides the `one` category for `n = 1`, while `n = 21` still selects `one`.
+- **No `other` prop.** Default `children` represent `other`. Passing an `other` prop or `{#snippet other()}` inside [`<T>`](/docs/svelte/v12/reference/components/t) raises a preprocessor error; outside [`<T>`](/docs/svelte/v12/reference/components/t), an `other` prop is ignored.
+- **Source-locale fallback.** While an enclosing [`<T>`](/docs/svelte/v12/reference/components/t) renders untranslated source content, `<Ordinal>` evaluates ordinal rules in `defaultLocale`.
+
+## Props [#props]
+
+### `n`
+
+**Type** `number | bigint` · **Required**
+
+The ordinal number to evaluate. Non-numeric values at runtime render `children` (`other`).
+
+### `children`
+
+**Type** `Snippet` · **Required**
+
+Fallback branch rendered when no exact match or ordinal category matches (ICU `other`).
+
+### Ordinal categories
+
+**Props** `zero`, `one`, `two`, `few`, `many` · **Type** `string | Snippet` · **Optional**
+
+Provide plain-text branches as static string attributes (`one="first"`) or rich branches as named Svelte 5 snippets (`{#snippet one()}...{/snippet}`). A branch passed as `undefined` counts as absent.
+
+### Exact matches
+
+**Props** `_${number}` (`_1`, `_2`, etc.) · **Type** `string | Snippet` · **Optional**
+
+Underscore-prefixed exact numeric matches evaluated before ordinal categories.
+
+## Build-time rules inside `<T>` [#build-rules]
+
+Inside [`<T>`](/docs/svelte/v12/reference/components/t), [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) enforces the same rules as [`<Plural>`](/docs/svelte/v12/reference/components/plural):
+
+- Every branch must be a static string attribute or a `{#snippet <branch>()}` declaration inside `<Ordinal>`.
+- Spread props (`{...props}`) and `other` props/snippets are rejected at build time.
+
+## Examples [#examples]
+
+```svelte title="src/lib/RaceResult.svelte"
+<script lang="ts">
+  import { T, Ordinal } from 'gt-svelte';
+
+  let { place }: { place: number } = $props();
+</script>
+
+<p>
+  <T>
+    Place: <Ordinal n={place} _1="Champion" one="1st tier" two="2nd tier" few="3rd tier">Finisher</Ordinal>
+  </T>
+</p>
+```

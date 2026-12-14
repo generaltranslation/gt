@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
+import { isDevHotReloadEnabled } from 'gt-i18n/internal';
 import { BrowserI18nCache } from '../BrowserI18nCache';
+
+vi.mock('gt-i18n/internal', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('gt-i18n/internal')>();
+  return {
+    ...actual,
+    isDevHotReloadEnabled: vi.fn(actual.isDevHotReloadEnabled),
+  };
+});
 
 class RuntimeTranslationCache extends BrowserI18nCache {
   receiveRuntimeTranslation(locale: string, hash: string, translation: string) {
@@ -22,6 +31,7 @@ describe('BrowserI18nCache locale persistence', () => {
   });
 
   afterEach(() => {
+    vi.mocked(isDevHotReloadEnabled).mockReset();
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -60,7 +70,7 @@ describe('BrowserI18nCache locale persistence', () => {
   );
 
   it('does not read localStorage in a build that does not validate catalog trees', async () => {
-    const config = initializeI18nConfig({
+    initializeI18nConfig({
       defaultLocale: 'en-US',
       locales: ['en-US', 'en-GB'],
       projectId: 'test-project',
@@ -74,7 +84,7 @@ describe('BrowserI18nCache locale persistence', () => {
 
     // `vite build --mode development`: NODE_ENV is production, and the mode still turns dev hot reload on.
     vi.stubEnv('NODE_ENV', 'production');
-    vi.spyOn(config, 'isDevHotReloadEnabled').mockReturnValue(true);
+    vi.mocked(isDevHotReloadEnabled).mockReturnValue(true);
     const built = new RuntimeTranslationCache({ loadTranslations });
     expect(built.isDevHotReloadJsx()).toBe(false);
     await expect(built.loadTranslations('en-GB')).resolves.toEqual({

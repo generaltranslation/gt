@@ -1,0 +1,85 @@
+---
+
+title: isMsg
+description: Check whether an unknown value has the structure of a Msg object. API reference for isMsg.
+
+---
+
+Type guard that checks whether a runtime value matches the structure of a [`Msg`](/docs/i18n/v12/reference/types/msg) object — useful when receiving serialized messages from JSON, worker messages, IPC channels, or external storage before rendering with [`m`](/docs/i18n/v12/reference/functions/m) or [`mSource`](/docs/i18n/v12/reference/functions/m-source).
+
+## Overview [#overview]
+
+Use `isMsg` together with `typeof value === 'string'` to accept any message returned by [`msg`](/docs/i18n/v12/reference/functions/msg).
+
+```ts title="src/guard.ts"
+import { isMsg, m, msg } from 'gt-i18n';
+
+const plain = msg('Save');
+const structured = msg`Hello, ${{ name: 'Ada' }}!`;
+
+console.log(isMsg(plain)); // false — plain text stays a string
+console.log(isMsg(structured)); // true
+console.log(isMsg(JSON.parse(JSON.stringify(structured)))); // true
+
+export function renderAny(value: unknown): string | undefined {
+  if (typeof value === 'string' || isMsg(value)) {
+    return m(value);
+  }
+  return undefined;
+}
+```
+
+Signature:
+
+```ts
+declare function isMsg(value: unknown): value is Msg;
+```
+
+## How it works [#how-it-works]
+
+`isMsg` validates all structural fields of a [`Msg`](/docs/i18n/v12/reference/types/msg):
+
+- `value` is a non-null object.
+- `tree` is a valid message tree (including nested branch structure and depth bounds).
+- `values` is a plain non-array record object.
+- `formats` is a plain non-array record whose entries contain only recognized formatting-context keys with matching primitive types (`string`, `number`, or `boolean`, with `useGrouping` accepting `boolean | string`).
+- `$_hash` is a `string`.
+- Optional metadata fields have valid types when present: `context` (`string`), `requiresReview` (`boolean`), and `maxChars` (finite `number`).
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Value to check. | `unknown` | No | — |
+
+### `value`
+
+**Type** `unknown` · **Required** · **Default** —
+
+Any value to test against the [`Msg`](/docs/i18n/v12/reference/types/msg) structure.
+
+## Returns [#returns]
+
+**Type** `value is Msg`
+
+`true` if `value` has the structural shape of a [`Msg`](/docs/i18n/v12/reference/types/msg), `false` otherwise.
+
+## Examples [#examples]
+
+```ts title="src/worker-handler.ts"
+import { isMsg, m } from 'gt-i18n';
+
+export function handleWorkerMessage(rawJson: string): string {
+  const parsed: unknown = JSON.parse(rawJson);
+  if (typeof parsed === 'string' || isMsg(parsed)) {
+    return m(parsed);
+  }
+  throw new TypeError('Invalid message payload');
+}
+```
+
+## Other notes [#other-notes]
+
+- **Structural check only:** `isMsg` verifies field names and primitive types, not provenance or `Intl` enum validity. For example, `{ hourCycle: 'h13' }` passes `isMsg` because `hourCycle` expects a `string`, and `Intl` throws a `RangeError` when [`m`](/docs/i18n/v12/reference/functions/m) renders it.
+- **Plain strings return `false`:** because `msg('Save')` and ``msg`Save` `` return a `string`, `isMsg` returns `false` for them. Always check `typeof value === 'string' || isMsg(value)` when accepting any result of [`msg`](/docs/i18n/v12/reference/functions/msg).
+- **Safe before initialization:** `isMsg` does not depend on [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).

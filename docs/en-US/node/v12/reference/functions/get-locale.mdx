@@ -1,0 +1,86 @@
+---
+
+title: getLocale
+description: Return the active locale for the current withGT request scope. API reference for getLocale.
+
+---
+
+Read the resolved locale bound to the current [`withGT`](/docs/node/v12/reference/functions/with-gt) execution scope synchronously from any handler, service, or helper.
+
+## Overview [#overview]
+
+```ts title="src/routes/profile.ts"
+import { getLocale } from 'gt-node';
+
+export function buildProfileResponse(user: { name: string }) {
+  const locale = getLocale();
+  return {
+    locale,
+    name: user.name,
+  };
+}
+```
+
+Signature:
+
+```ts
+function getLocale(): string
+```
+
+## How it works [#how-it-works]
+
+- **Request-scoped isolation:** reads the locale stored in Node.js `AsyncLocalStorage` by the enclosing [`withGT`](/docs/node/v12/reference/functions/with-gt) call, remaining safe across concurrent async requests and nested `await` chains.
+- **Resolved configured locale:** returns the supported locale resolved when [`withGT`](/docs/node/v12/reference/functions/with-gt) was entered (for example, `'fr'` if `'fr-CA'` was passed and `'fr'` is configured, or [`defaultLocale`](/docs/node/v12/reference/config#default-locale) if the passed locale was unsupported).
+- **Outside a `withGT` scope:** in non-production environments (`process.env.NODE_ENV !== 'production'`), calling `getLocale` outside [`withGT`](/docs/node/v12/reference/functions/with-gt) throws an `Error`. In production (`process.env.NODE_ENV === 'production'`), it logs a `console.warn` warning and returns [`defaultLocale`](/docs/node/v12/reference/config#default-locale).
+
+## Parameters [#parameters]
+
+`getLocale` takes no parameters.
+
+## Returns [#returns]
+
+**Type:** `string`
+
+The resolved locale code for the active [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.
+
+## Examples [#examples]
+
+### Formatting response headers with the active locale
+
+```ts title="src/server.ts"
+import { createServer } from 'node:http';
+import { getGT, getLocale, getRequestLocale, withGT } from 'gt-node';
+
+const server = createServer((req, res) => {
+  const detected = getRequestLocale(req);
+  void withGT(detected, async () => {
+    const t = await getGT();
+    res.setHeader('Content-Language', getLocale());
+    res.end(t`Welcome back!`);
+  });
+});
+```
+
+### Nested `withGT` scopes
+
+A nested [`withGT`](/docs/node/v12/reference/functions/with-gt) call overrides `getLocale` only inside its own callback and restores the outer locale afterward:
+
+```ts title="src/jobs/digest.ts"
+import { getLocale, withGT } from 'gt-node';
+
+await withGT('fr', async () => {
+  console.log(getLocale()); // 'fr'
+
+  await withGT('es', async () => {
+    console.log(getLocale()); // 'es'
+  });
+
+  console.log(getLocale()); // 'fr'
+});
+```
+
+## Other notes [#other-notes]
+
+- Call [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) before calling `getLocale`; otherwise it throws an `Error`.
+- `gt-node` does not provide a `setLocale` function. To switch locales for a specific operation (such as sending an email in another user's language), enter a new [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.
+- To read the configured fallback locale without needing a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope, use [`getDefaultLocale`](/docs/node/v12/reference/functions/get-default-locale).

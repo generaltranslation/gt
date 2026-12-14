@@ -1,0 +1,140 @@
+---
+title: Registering request locales
+description: How to set the active locale in Next.js Route Handlers, metadata image routes, and metadata functions with registerLocale.
+related:
+  links:
+    - /docs/react/v12/nextjs/app-router-middleware
+    - /docs/react/v12/nextjs/server-components
+    - /docs/react/v12/nextjs/app-router-static-site-generation
+    - /docs/react/v12/nextjs/locale-alias-seo
+---
+
+In App Router pages and layouts, `gt-next` resolves the request locale automatically from middleware headers, cookies, or your custom `getLocale.ts` file. However, some server entry points run outside the page render tree or do not have access to `next/root-params`—most notably Route Handlers, dynamic Open Graph / Twitter image routes, and metadata generators where you already have the locale parameter in hand.
+
+Call [`registerLocale(locale)`](/docs/react/v12/nextjs/reference/functions/register-locale) at the start of those handlers so every subsequent `gt-next/server` call (`getGT`, `getMessages`, `getLocale`, `getLocaleDirection`, `getLocalizeHref`, `tx`, `<Tx>`) uses that locale for the rest of the request.
+
+## Route Handlers [#route-handlers]
+
+When an API route lives under `app/[locale]/api/`, Next.js provides `params.locale`, but `next/root-params` is unavailable inside Route Handlers. Validate the locale with [`isLocaleSupported()`](/docs/react/v12/nextjs/reference/functions/is-locale-supported) if you want to reject unsupported locales with `404`, then call `registerLocale(locale)` before calling `getGT()`:
+
+```ts title="app/[locale]/api/welcome/route.ts"
+import { NextResponse } from 'next/server';
+import { isLocaleSupported } from 'gt-next';
+import { registerLocale, getGT } from 'gt-next/server';
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ locale: string }> }
+) {
+  const { locale } = await params;
+
+  if (!isLocaleSupported(locale)) {
+    return NextResponse.json({ error: 'Unsupported locale' }, { status: 404 });
+  }
+
+  registerLocale(locale);
+  const t = await getGT();
+
+  return NextResponse.json({
+    locale,
+    message: t`Welcome to our API.`,
+  });
+}
+```
+
+You can also register a locale parsed from a query parameter or custom request header in a non-prefixed route such as `app/api/summary/route.ts`:
+
+```ts title="app/api/summary/route.ts"
+import { NextRequest, NextResponse } from 'next/server';
+import { registerLocale, getGT } from 'gt-next/server';
+
+export async function GET(request: NextRequest) {
+  const requestedLocale = request.nextUrl.searchParams.get('locale') ?? 'en';
+  registerLocale(requestedLocale);
+
+  const t = await getGT();
+  const count = 12;
+
+  return NextResponse.json({
+    summary: t`Loaded ${{ count }} records.`,
+  });
+}
+```
+
+If `requestedLocale` is not configured in your `locales`, `registerLocale()` normalizes and falls back to `defaultLocale` (and logs a warning unless `disableInvalidLocaleWarning: true` is set in [`withGTConfig()`](/docs/react/v12/nextjs/config)).
+
+## Dynamic metadata image routes [#metadata-images]
+
+`opengraph-image.tsx` and `twitter-image.tsx` inside `app/[locale]/` cannot read `next/root-params`. Register `params.locale` at the top of the image handler so `getGT()` and `getLocaleDirection()` render translated text for the requested locale:
+
+```tsx title="app/[locale]/opengraph-image.tsx"
+import { ImageResponse } from 'next/og';
+import { registerLocale, getGT, getLocaleDirection } from 'gt-next/server';
+
+export const size = { width: 1200, height: 630 };
+export const contentType = 'image/png';
+
+export default async function Image({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  registerLocale(locale);
+
+  const t = await getGT();
+  const dir = getLocaleDirection(locale);
+
+  return new ImageResponse(
+    (
+      <div
+        style={{
+          display: 'flex',
+          width: '100%',
+          height: '100%',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 64,
+          direction: dir,
+        }}
+      >
+        {t`Ship globally in minutes`}
+      </div>
+    ),
+    { ...size }
+  );
+}
+```
+
+## `generateMetadata` and `generateViewport` [#generate-metadata]
+
+In `generateMetadata`, `getLocale()` works automatically when middleware or `getLocale.ts` is configured. Calling `registerLocale(locale)` explicitly is useful when you have static routes without `getLocale.ts` or want to avoid reading request headers in metadata generation:
+
+```ts title="app/[locale]/pricing/page.tsx"
+import type { Metadata } from 'next';
+import { registerLocale, getGT } from 'gt-next/server';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  registerLocale(locale);
+
+  const t = await getGT();
+  return {
+    title: t`Pricing`,
+    description: t`Compare plans and find the right fit for your team.`,
+  };
+}
+```
+
+## Precedence and scoping rules [#precedence]
+
+`registerLocale()` stores the locale in an `AsyncLocalStorage` context via `enterWith()` for the current async execution flow:
+
+- **Call it first**: Always call `registerLocale()` at the top of your handler before calling `getGT()`, `getMessages()`, `getLocale()`, `getLocaleDirection()`, `getLocalizeHref()`, `tx`, or `<Tx>`.
+- **Overrides automatic detection**: A registered locale takes precedence over `getLocale.ts`, middleware headers, and cookies for the duration of that async execution context.
+- **Per-request isolation**: Because `AsyncLocalStorage` binds to the current request's async execution tree, concurrent requests do not leak locales into one another.
+- **App Router only**: `registerLocale` is exported from `gt-next/server` (`import 'server-only'`) and is not used in Pages Router handlers (where you read the locale with [`parseLocale()`](/docs/react/v12/nextjs/reference/functions/parse-locale)).

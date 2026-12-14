@@ -1,0 +1,66 @@
+---
+
+title: getDefaultLocale
+description: Read the configured default source locale synchronously after initializeGT has run. API reference for getDefaultLocale.
+
+---
+
+Returns the `defaultLocale` configured in [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+
+## Overview [#overview]
+
+Use `getDefaultLocale()` to inspect the source locale used for fallback resolution, [`mSource`](/docs/i18n/v12/reference/functions/m-source) formatting, and source text rendering.
+
+```ts title="src/default-locale.ts"
+import { getDefaultLocale, getLocale, initializeGT, setLocale } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'ja-JP'],
+});
+
+await setLocale('ja-JP');
+
+console.log(getLocale()); // "ja-JP"
+console.log(getDefaultLocale()); // "en-US"
+```
+
+Signature:
+
+```ts
+declare function getDefaultLocale(): string;
+```
+
+## How it works [#how-it-works]
+
+- **Independent of active locale:** `getDefaultLocale()` always returns the `defaultLocale` passed to [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt), even after [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) switches the active locale.
+- **Used as fallback:** when no candidate passed to `initializeGT({ locale })` or `setLocale()` matches a configured locale, `gt-i18n` falls back to `defaultLocale`.
+
+## Parameters [#parameters]
+
+`getDefaultLocale()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `string`
+
+The configured `defaultLocale` string (for example, `'en-US'`).
+
+## Examples [#examples]
+
+### Resetting to the default locale
+
+```ts title="src/reset-locale.ts"
+import { getDefaultLocale, getLocale, setLocale } from 'gt-i18n';
+
+export async function resetToDefaultLocale(): Promise<void> {
+  const defaultLocale = getDefaultLocale();
+  if (getLocale() !== defaultLocale) {
+    await setLocale(defaultLocale);
+  }
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Called before initialization:** throws an error if called before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).

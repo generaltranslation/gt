@@ -1,0 +1,69 @@
+---
+
+title: getLocales
+description: Read the configured list of supported locales synchronously after initializeGT has run. API reference for getLocales.
+
+---
+
+Returns the list of locales configured for the `gt-i18n` runtime.
+
+## Overview [#overview]
+
+Call `getLocales()` after [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) to populate a language switcher, validate user input, or iterate over all supported locales.
+
+```ts title="src/locales.ts"
+import { getLocales, initializeGT } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['es-ES', 'fr-FR'],
+});
+
+console.log(getLocales()); // ['en-US', 'es-ES', 'fr-FR']
+```
+
+Signature:
+
+```ts
+declare function getLocales(): string[];
+```
+
+## How it works [#how-it-works]
+
+- **Always includes `defaultLocale`:** if you omit [`locales`](/docs/i18n/v12/reference/config#locales) or omit `defaultLocale` from the array passed to `initializeGT()`, `getLocales()` automatically includes `defaultLocale` and removes duplicate entries.
+- **Returns a fresh array:** `getLocales()` returns a shallow copy of the internal locale list, so mutating the returned array does not affect runtime configuration.
+- **Preserves configured keys:** if you use custom aliases in [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping), `getLocales()` returns those configured keys. Use [`getLocaleProperties`](/docs/i18n/v12/reference/functions/get-locale-properties) for display labels and [`resolveCanonicalLocale`](/docs/i18n/v12/reference/functions/resolve-canonical-locale) for canonical BCP 47 codes.
+
+## Parameters [#parameters]
+
+`getLocales()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `string[]`
+
+A new array containing all configured locale codes, including `defaultLocale`.
+
+## Examples [#examples]
+
+### Building locale picker options
+
+```ts title="src/picker.ts"
+import { getLocaleProperties, getLocales } from 'gt-i18n';
+
+export function buildLocaleOptions() {
+  return getLocales().map((code) => {
+    const props = getLocaleProperties(code);
+    return {
+      code,
+      label: props.nativeName,
+      emoji: props.emoji,
+    };
+  });
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Called before initialization:** throws an error if called before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+- **Single-locale configuration:** when `locales` is omitted in `initializeGT({ defaultLocale: 'de' })`, `getLocales()` returns `['de']`.

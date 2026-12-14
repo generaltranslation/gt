@@ -1,0 +1,137 @@
+---
+
+title: initializeGTDictionary()
+description: Reference for initializing the dictionary store in gt-react/compat and gt-react-native/compat.
+related:
+  links:
+    - /docs/react/v12/reference/compat/entrypoints
+    - /docs/react/v12/guides/translating-with-dictionaries
+    - /docs/react/v12/reference/compat/gt-provider
+    - /docs/react/v12/reference/compat/use-translations
+    - /docs/react/v12/reference/compat/types
+
+---
+
+`initializeGTDictionary()` registers your source dictionary, optional locale dictionary loader, and dictionary cache TTL for [`useTranslations()`](/docs/react/v12/reference/compat/use-translations) and [`GTProvider`](/docs/react/v12/reference/compat/gt-provider).
+
+It is exported by `gt-react/compat` and `gt-react-native/compat`. Next.js (`gt-next/compat`) and TanStack Start (`gt-tanstack-start/compat`) initialize the dictionary store automatically from their build plugins and do not export `initializeGTDictionary()`. (See [Compatibility entrypoints](/docs/react/v12/reference/compat/entrypoints).)
+
+## Signature [#signature]
+
+```ts
+function initializeGTDictionary(
+  params?: InitializeGTDictionaryParams
+): void;
+```
+
+```ts
+type InitializeGTDictionaryParams = {
+  dictionary?: Dictionary;
+  loadDictionary?: DictionaryLoader;
+  cacheExpiryTime?: number | null;
+};
+```
+
+## Parameters [#parameters]
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `params` | [`InitializeGTDictionaryParams`](/docs/react/v12/reference/compat/types#initializegtdictionaryparams) | `{}` | Optional dictionary configuration object. |
+| `params.dictionary` | [`Dictionary`](/docs/react/v12/reference/compat/types#dictionary) | `{}` | Source dictionary keyed by your default locale. Required whenever `loadDictionary` is provided. |
+| `params.loadDictionary` | [`DictionaryLoader`](/docs/react/v12/reference/compat/types#dictionaryloader) | `() => Promise.resolve({})` | Async loader `(locale: string) => Promise<Dictionary>` that returns a translated dictionary for non-default locales. |
+| `params.cacheExpiryTime` | `number \| null` | `60_000` | Cache TTL in milliseconds for loaded target dictionaries. Pass `null` to disable expiry. |
+
+## Behavior and caching [#behavior-and-caching]
+
+- **Initialization order**: Call `initializeGTDictionary()` after `initializeGT()` (or `initializeGTSPA()` in a React SPA). The source dictionary is registered under the `defaultLocale` configured during core initialization.
+- **Source dictionary lifetime**: The `dictionary` passed for `defaultLocale` is stored synchronously and never expires, regardless of `cacheExpiryTime`.
+- **Browser and React Native cache expiry**: Unlike `initializeGT()` in browser and React Native runtimes (which disables translation cache expiry by default), `initializeGTDictionary()` defaults `cacheExpiryTime` to `60_000` ms (60 seconds). Pass `cacheExpiryTime: null` in browser SPAs and React Native apps so loaded dictionaries stay cached for the session.
+- **Re-initialization**: Calling `initializeGTDictionary()` again replaces the active dictionary store with the new configuration and clears previously cached target dictionaries.
+- **Empty defaults**: Calling `initializeGTDictionary()` with no arguments registers an empty `{}` source dictionary and a no-op loader, which causes every key lookup to throw until a dictionary containing that key is registered.
+
+## Examples [#examples]
+
+### React client or SPA setup
+
+```ts title="src/gt.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import { initializeGTDictionary } from 'gt-react/compat';
+import dictionary from './dictionary';
+
+await initializeGTSPA({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+  loadTranslations: async (locale) =>
+    (await import(`./translations/${locale}.json`)).default,
+});
+
+initializeGTDictionary({
+  dictionary,
+  loadDictionary: async (locale) =>
+    (await import(`./dictionaries/${locale}.json`)).default,
+  cacheExpiryTime: null,
+});
+```
+
+### React server-side rendering setup
+
+On a Node.js server rendering with `gt-react/compat`, omit `cacheExpiryTime` to use the 60-second TTL or specify a custom duration in milliseconds.
+
+```ts title="src/gt.server.ts"
+import { initializeGT } from 'gt-react';
+import { initializeGTDictionary } from 'gt-react/compat';
+import dictionary from './dictionary';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es'],
+  loadTranslations: async (locale) =>
+    (await import(`./translations/${locale}.json`)).default,
+});
+
+initializeGTDictionary({
+  dictionary,
+  loadDictionary: async (locale) =>
+    (await import(`./dictionaries/${locale}.json`)).default,
+  cacheExpiryTime: 300_000,
+});
+```
+
+### React Native setup
+
+```ts title="src/gt.ts"
+import { initializeGT } from 'gt-react-native';
+import { initializeGTDictionary } from 'gt-react-native/compat';
+import dictionary from './dictionary';
+
+const loaders: Record<string, () => Promise<Record<string, unknown>>> = {
+  es: async () => (await import('./dictionaries/es.json')).default,
+  fr: async () => (await import('./dictionaries/fr.json')).default,
+};
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+  loadTranslations: async (locale) => {
+    const map: Record<string, () => Promise<Record<string, unknown>>> = {
+      es: async () => (await import('./translations/es.json')).default,
+      fr: async () => (await import('./translations/fr.json')).default,
+    };
+    return map[locale] ? await map[locale]() : {};
+  },
+});
+
+initializeGTDictionary({
+  dictionary,
+  loadDictionary: async (locale) =>
+    loaders[locale] ? ((await loaders[locale]()) as typeof dictionary) : {},
+  cacheExpiryTime: null,
+});
+```
+
+## Errors and edge cases [#errors-and-edge-cases]
+
+- **`loadDictionary` without `dictionary`**: Throws `Error: Validation errors occurred` and logs a diagnostic explaining that `loadDictionary` requires a source `dictionary` for the default locale.
+- **Called before `initializeGT()`**: Throws a core configuration error because `defaultLocale` is not initialized yet.
+- **Not called before [`useTranslations()`](/docs/react/v12/reference/compat/use-translations)**: Throws a diagnostic instructing you to call `initializeGTDictionary()` from your package's `/compat` entrypoint after `initializeGT()`.
+- **Synchronous client renders**: Registering `loadDictionary` does not make [`useTranslations()`](/docs/react/v12/reference/compat/use-translations) suspend in production builds of `gt-react/compat` or `gt-react-native/compat`. Pass preloaded locale dictionaries to [`<GTProvider dictionaries={...}>`](/docs/react/v12/reference/compat/gt-provider) or supply hash-keyed `translations` snapshots. (See [Translating with dictionaries](/docs/react/v12/guides/translating-with-dictionaries#storage-and-translation).)

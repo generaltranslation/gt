@@ -33,6 +33,7 @@ const SUPPORTED_TRANSFORMATIONS = {
   GIF: ['GIF'],
   MP3: ['MP3'],
   WEBM: ['WEBM'],
+  PDF: ['PDF'],
 } as const satisfies Record<FileFormat, FileFormat[]>;
 
 /**

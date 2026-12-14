@@ -1,0 +1,100 @@
+---
+title: getLocalizeHref
+description: Localize internal URLs in async Server Components, Route Handlers, and Server Actions. API reference for getLocalizeHref.
+---
+
+`getLocalizeHref` (exported from `gt-next/server`) resolves the current request locale and returns a function that formats internal paths using the exact same rules as [`<Link>`](/docs/react/v12/nextjs/link) and [`useLocalizeHref()`](/docs/react/v12/nextjs/reference/hooks/use-localize-href).
+
+<Callout type="info">
+  `gt-next/server` includes `import 'server-only'` and is for the App Router only.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+import { getLocalizeHref } from 'gt-next/server';
+import type { LinkLocale } from 'gt-next/link';
+
+function getLocalizeHref(): Promise<(href: string, locale?: LinkLocale) => string>;
+```
+
+### Parameters [#parameters]
+
+`getLocalizeHref()` takes no parameters. The returned function accepts:
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `href` | `string` | Required | Path or URL to localize. |
+| `locale` | `string \| false \| undefined` | `undefined` | Target locale to prefix. Omit or pass `undefined` for the request locale, pass a locale string (for example, `'fr'`) for a specific locale, or pass `false` to leave `href` unchanged. |
+
+### Returns [#returns]
+
+Returns `Promise<(href: string, locale?: LinkLocale) => string>`.
+
+## Localization rules [#rules]
+
+The returned function applies your [`withGTConfig()`](/docs/react/v12/nextjs/config) routing configuration:
+
+- Internal paths (leading `/`) are prefixed with the target locale (for example, `/billing` → `/es/billing`).
+- With `prefixDefaultLocale: false` (default), default-locale paths are unprefixed when targeting the current default locale. Passing an explicit default `locale` string keeps the prefix while `enableSmartRouting` is `true`, and omits it when `enableSmartRouting` is `false`.
+- External URLs, paths excluded by `pathRegex`, and calls with `locale = false` are left unchanged.
+- Localized path aliases (`pathConfig`) and locale route allowlists (`localeRoutes`) are resolved by [`createNextMiddleware()`](/docs/react/v12/nextjs/reference/functions/create-next-middleware).
+
+## Examples [#examples]
+
+### Server Action redirect [#example-server-action]
+
+```ts title="app/[locale]/actions.ts"
+'use server';
+
+import { redirect } from 'next/navigation';
+import { getLocalizeHref } from 'gt-next/server';
+
+export async function completeCheckout(orderId: string) {
+  const localizeHref = await getLocalizeHref();
+  redirect(localizeHref(`/orders/${orderId}`));
+}
+```
+
+### Async Server Component [#example-server-component]
+
+```tsx title="app/[locale]/components/ActionCard.tsx"
+import { getLocalizeHref, getGT } from 'gt-next/server';
+
+export async function ActionCard() {
+  const [localizeHref, t] = await Promise.all([
+    getLocalizeHref(),
+    getGT(),
+  ]);
+
+  return (
+    <a href={localizeHref('/billing')}>
+      {t`Manage billing`}
+    </a>
+  );
+}
+```
+
+### Route Handler redirect with `registerLocale` [#example-route-handler]
+
+```ts title="app/[locale]/api/start/route.ts"
+import { NextResponse } from 'next/server';
+import { registerLocale, getLocalizeHref } from 'gt-next/server';
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ locale: string }> }
+) {
+  const { locale } = await params;
+  registerLocale(locale);
+
+  const localizeHref = await getLocalizeHref();
+  return NextResponse.redirect(new URL(localizeHref('/onboarding'), request.url));
+}
+```
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Aligns with `withGTConfig()` options (`prefixDefaultLocale`, `enableSmartRouting`, `pathRegex`) and accepts `LinkLocale` (`string \| false \| undefined`). |

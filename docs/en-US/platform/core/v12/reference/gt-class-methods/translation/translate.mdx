@@ -1,0 +1,162 @@
+---
+
+title: translate
+description: Translate a single string, structured content value, or Markdown or MDX document into a target locale at runtime. API reference for translate.
+
+---
+
+Translates one source entry on demand and returns a [`TranslationResult`](#returns) indicating success or failure. Available on both [`GTRuntime`](/docs/platform/core/v12/reference/runtime) and [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `translate()` no longer falls back to an instance-level `targetLocale` or an assumed source language. Always pass `targetLocale` on each call and set `localeConfig.defaultLocale` or `options.sourceLocale`.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`source`](#parameters) | Plain string, or an object with `source` content and optional `metadata`. | `TranslateManyEntry` | No | — |
+| [`options`](#parameters) | Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`. | `string \| TranslateOptions` | No | — |
+| [`timeout`](#parameters) | Request timeout in milliseconds (`0` is passed literally). | `number` | Yes | `60000` |
+
+## Overview [#overview]
+
+Call `translate()` with an API key that has **Runtime translation** (`project:translations:generate`) permission. Passing a locale string as the second argument is shorthand for `{ targetLocale: locale }`.
+
+```text title="Signature"
+translate(
+  source: TranslateManyEntry,
+  options: string | TranslateOptions,
+  timeout?: number
+): Promise<TranslationResult>
+```
+
+For multiple strings in one call, use [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many).
+
+## How it works [#how-it-works]
+
+- **Locale validation and resolution.** Both `targetLocale` and the resolved source locale (`options.sourceLocale` or `localeConfig.defaultLocale`) are required; missing either throws an `Error` before any network request is sent. Locales are resolved through `localeConfig.customMapping` and standardized to canonical BCP 47 before crossing the wire. The returned `locale` field reflects the service locale as sent by the API, not a custom alias.
+- **Structured content and whole documents.** Plain strings default to `dataFormat: 'STRING'`. Pass `metadata.dataFormat` as `'ICU'`, `'I18NEXT'`, `'JSX'`, or `'MESSAGE_TREE'` for structured content. Set `metadata.fileFormat` to `'MD'` or `'MDX'` with a string source, `dataFormat: 'STRING'`, and no `maxChars` to parse and translate an entire Markdown or MDX document while preserving structure; if any chunk fails or the output document is invalid, the entry fails instead of returning partial output.
+- **No automatic retries.** Runtime translation uses a direct HTTP client without retry backoff so latency stays bounded. Handle transient errors in your caller if needed.
+- **Error reporting.** Entry-level failures resolve with `{ success: false, error, code }` rather than throwing. Request-level failures (HTTP `401`, `402`, `403`, `429`, `5xx`, timeouts, or network errors) reject the returned promise.
+
+## Parameters [#parameters]
+
+### `source`
+
+**Type** `TranslateManyEntry` (`string | { source: Content; metadata?: EntryMetadata }`) · **Required**
+
+A plain string or an object pairing `source` content with `metadata`:
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `id` | Optional caller identifier for the entry. | `string` | Yes | — |
+| `hash` | Custom content hash. Computed from `source` and metadata when omitted. | `string` | Yes | Computed |
+| `context` | Surrounding context or translator instructions for ambiguous text. | `string` | Yes | — |
+| `maxChars` | Soft character budget for the translation. Not allowed with `fileFormat`. | `number` | Yes | — |
+| `dataFormat` | Content format: `'STRING'`, `'ICU'`, `'I18NEXT'`, `'JSX'`, or `'MESSAGE_TREE'`. | `DataFormat` | Yes | `'STRING'` |
+| `fileFormat` | Set `'MD'` or `'MDX'` to translate a complete document. Requires string source and `dataFormat: 'STRING'`. | `'MD' \| 'MDX'` | Yes | — |
+| `actionType` | Translation mode: `'fast'` or `'standard'`. | `'fast' \| 'standard'` | Yes | `'fast'` |
+
+### `options`
+
+**Type** `string | TranslateOptions` · **Required**
+
+A target locale string (for example, `'es'`) or a `TranslateOptions` object:
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `targetLocale` | Target locale code to translate into. | `string` | No | — |
+| `sourceLocale` | Source locale code for this call. Required when `localeConfig.defaultLocale` is unset. | `string` | Yes | `localeConfig.defaultLocale` |
+| `modelProvider` | Enterprise-only model provider override: `'ANTHROPIC'`, `'OPENAI'`, `'XAI'`, or `'GOOGLE'`. | `ModelProvider` | Yes | — |
+
+### `timeout`
+
+**Type** `number` · **Optional** · **Default** `60000`
+
+Request timeout in milliseconds. A value of `0` is passed literally to the transport.
+
+## Returns [#returns]
+
+**Type** `Promise<TranslationResult>`
+
+```ts
+type TranslationResult =
+  | {
+      success: true;
+      translation: Content;
+      dataFormat: 'STRING' | 'ICU' | 'I18NEXT' | 'JSX' | 'MESSAGE_TREE';
+      locale: string;
+    }
+  | {
+      success: false;
+      error: string;
+      code: ErrorCode | (string & {});
+    };
+```
+
+Always check `result.success` before reading `result.translation`. When `result.success` is `false`, `result.code` holds the machine-readable error code (for example, `'invalid_request'`, `'plan_feature_unavailable'`, `'upstream_error'`, or `'internal_error'`).
+
+## Examples [#examples]
+
+### Plain string with context and character limit
+
+```ts title="src/translate-string.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
+
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const result = await runtime.translate(
+  {
+    source: 'Cells',
+    metadata: {
+      context: 'Spreadsheet column header',
+      maxChars: 16,
+    },
+  },
+  'es'
+);
+
+if (result.success) {
+  console.log(result.translation, result.locale);
+} else {
+  console.error(result.code, result.error);
+}
+```
+
+### ICU string and Markdown document
+
+```ts title="src/translate-structured.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const icu = await project.translate(
+  {
+    source: '{count, plural, one {# item} other {# items}} in your cart',
+    metadata: { dataFormat: 'ICU' },
+  },
+  { sourceLocale: 'en', targetLocale: 'fr' }
+);
+
+const doc = await project.translate(
+  {
+    source: '# Release notes\n\nAdded dark mode and faster search.',
+    metadata: { dataFormat: 'STRING', fileFormat: 'MD' },
+  },
+  { sourceLocale: 'en', targetLocale: 'ja' },
+  30_000
+);
+
+console.log(icu, doc);
+```
+
+## Other notes [#other-notes]
+
+- Selecting `modelProvider` requires an Enterprise plan; on other plans the entry fails with `code: 'plan_feature_unavailable'`.
+- Existing legacy `gtx-dev-` keys are accepted alongside project (`gtx-api-`) and Organization (`gtx-org-`) keys that hold `project:translations:generate`.

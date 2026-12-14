@@ -1,0 +1,105 @@
+---
+
+title: ordinal
+description: Select a locale-appropriate ordinal plural branch (1st, 2nd, 3rd) inside a tagged template message. API reference for ordinal.
+
+---
+
+Use `ordinal` inside a tagged template (`t`, [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx)) to choose a branch using the active locale's ordinal plural rules (equivalent to ICU `selectordinal`).
+
+## Overview [#overview]
+
+```ts title="src/routes/ranks.ts"
+import { getGT, n, ordinal, part } from 'gt-node';
+
+export async function formatPlace(place: number): Promise<string> {
+  const t = await getGT();
+  return t`You finished ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}.`;
+}
+```
+
+Signature:
+
+```ts
+function ordinal<
+  const O extends Record<string, number | bigint>,
+  const B extends PluralBranches,
+>(
+  value: number | bigint | OneKey<O>,
+  branches: CheckBranches<B, PluralCategory | 'other', ExactPluralKey>
+): Placeholder
+```
+
+## How it works [#how-it-works]
+
+- **Ordinal plural rules:** `ordinal` evaluates `Intl.PluralRules(locale, { type: 'ordinal' })` after checking exact integer keys (`=1`, `=2`, and so on) and falls back to the required `other` branch.
+- **Formatted count [`n`](/docs/node/v12/reference/functions/n):** inside any `ordinal` branch, [`n`](/docs/node/v12/reference/functions/n) formats the enclosing number for the active locale inside a [`part`](/docs/node/v12/reference/functions/part) template.
+- **Branch validation:** exact keys must be `=` followed by a decimal integer; branches containing variables or [`n`](/docs/node/v12/reference/functions/n) must use [`part`](/docs/node/v12/reference/functions/part); and [`dyn`](/docs/node/v12/reference/functions/dyn) inside any branch restricts the message to [`tx`](/docs/node/v12/reference/functions/tx).
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Named single-key object (`{ place }`) or bare `number \| bigint` value. | `number \| bigint \| Record<string, number \| bigint>` | No | — |
+| [`branches`](#branches) | Map of exact keys and LDML ordinal categories to branch text or [`Part`](/docs/node/v12/reference/types/part) values. | `PluralBranches` | No | — |
+
+### `value`
+
+**Type** `number | bigint | OneKey<Record<string, number | bigint>>` · **Required**
+
+The ordinal number used to choose a branch. Pass `{ place }` to name the placeholder (`{place}`), or pass a bare `number` or `bigint`.
+
+### `branches`
+
+**Type** `` { other: string | Part } & Partial<Record<'zero' | 'one' | 'two' | 'few' | 'many' | `=${bigint}`, string | Part>> `` · **Required**
+
+An object mapping ordinal categories or exact decimal integer keys to plain strings or [`part`](/docs/node/v12/reference/functions/part) templates. `other` is always required.
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/node/v12/reference/types/placeholder)
+
+A branching placeholder consumed by `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)), [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx).
+
+## Examples [#examples]
+
+```ts title="src/routes/ranks.ts"
+import { getGT, n, ordinal, part, withGT } from 'gt-node';
+
+const results = await withGT('en-US', async () => {
+  const t = await getGT();
+  return [1, 2, 3, 4, 21].map((place) =>
+    t`${ordinal(
+      { place },
+      {
+        one: part`${n}st`,
+        two: part`${n}nd`,
+        few: part`${n}rd`,
+        other: part`${n}th`,
+      }
+    )}`
+  );
+});
+```
+
+```json title="Output"
+["1st", "2nd", "3rd", "4th", "21st"]
+```
+
+## Other notes [#other-notes]
+
+- For cardinal quantities (`0 items`, `1 item`, `2 items`), use [`plural`](/docs/node/v12/reference/functions/plural).
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| v12 | Introduced `ordinal` as the native tagged template ordinal helper (renamed from prerelease `selectordinal`). |

@@ -976,9 +976,8 @@ describe('createInlineUpdates: tagged templates', () => {
       '3',
       '4',
     ]);
-    // <GT.T> is not followed either, so the warning names T
     expect(unsupported[0]).toContain(
-      "Could not extract messages that use gt-react through require(), import(), a namespace import, or a re-export because only named imports are followed. Import T, t, msg, useGT, or getGT by name from 'gt-react' in each file that translates."
+      "Could not extract messages that use gt-react through require(), import(), a namespace import, or a re-export because only named imports are followed. Import t, msg, useGT, or getGT by name from 'gt-react' in each file that translates."
     );
   });
 
@@ -1714,6 +1713,37 @@ ${
     expect(updates.map((u) => u.source)).toEqual(['Settings']);
     expect(
       Object.values(updates[0].metadata.sourceCode ?? {}).flat()
+    ).toHaveLength(1);
+  });
+
+  it('extracts a nested use once in a helper file that another file already followed', async () => {
+    const { result } = await extractProject(
+      Libraries.GT_NEXT,
+      () => ({
+        'a.tsx': withTag(
+          nextHost,
+          'return warm(t);',
+          "import { warm } from './nav';"
+        ),
+        'b.tsx': withTag(
+          nextHost,
+          'return target(t);',
+          "import { target } from './nav';"
+        ),
+        'nav.ts': nav(
+          nextHost,
+          'export function warm(t: GT) {\n  return t`Warm`;\n}\nexport function target(t: GT) {\n  return (() => t`Nested`)();\n}'
+        ),
+      }),
+      ['a.tsx', 'b.tsx'],
+      { includeSourceCodeContext: true }
+    );
+
+    expect(result.warnings).toEqual([]);
+    const updates = treeUpdates(result);
+    expect(updates.map((u) => u.source)).toEqual(['Warm', 'Nested']);
+    expect(
+      Object.values(updates[1]!.metadata.sourceCode ?? {}).flat()
     ).toHaveLength(1);
   });
 

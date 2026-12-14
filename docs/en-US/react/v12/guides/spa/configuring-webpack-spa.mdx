@@ -1,0 +1,246 @@
+---
+
+title: Configuring a webpack SPA
+description: How to configure gt-react, the webpack compiler plugin, and translation loading in a webpack single-page React app.
+related:
+  links:
+    - /docs/react/v12/guides/spa/internationalizing-react-spa
+    - /docs/react/v12/guides/developing-spa-translations
+    - /docs/react/v12/guides/spa/configuring-vite-spa
+    - /docs/react/v12/guides/spa/configuring-esbuild-spa
+
+---
+
+Initialize `gt-react` in a webpack bootstrap entry before React renders so components and module-level strings use the resolved locale from startup. This guide configures `@generaltranslation/compiler`, bundled locale chunks, and safe credential handling for webpack (and Rspack) SPAs.
+
+*Note: To switch locales in place without reloading the page using `<GTProvider>` instead of `initializeGTSPA`, follow the [provider setup](/docs/react/v12/guides/configuring#provider).*
+
+## Set up the runtime and webpack config [#setup]
+
+### 1. Install the packages
+
+Install `gt-react@samsara` as a runtime dependency, plus `@generaltranslation/compiler@samsara` and `gt@samsara` as development dependencies:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react@samsara
+    npm install --save-dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react@samsara
+    yarn add --dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react@samsara
+    bun add --dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react@samsara
+    pnpm add --save-dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Add `gt.config.json`
+
+Create `gt.config.json` at the project root. `defaultLocale` is required — `initializeGTSPA` throws if it is omitted. Preserve any existing `defaultLocale` and `locales` already configured in your project:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"]
+}
+```
+
+When omitted, the CLI scans `src`, `app`, `pages`, and `components` for `.js`, `.jsx`, `.ts`, and `.tsx` files. Add a `src` array if your application files live elsewhere:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "src": ["src/**/*.{js,jsx,ts,tsx}"]
+}
+```
+
+### 3. Configure `webpack.config.mjs`
+
+Point `entry` at a new bootstrap file (`./src/index.ts`), register `webpack as gtCompiler` from `@generaltranslation/compiler` as the first plugin, and define `process.env.NODE_ENV` so production builds take the snapshot path:
+
+```js title="webpack.config.mjs"
+import { webpack as gtCompiler } from '@generaltranslation/compiler'; // [!code highlight]
+import webpack from 'webpack';
+import gtConfig from './gt.config.json' with { type: 'json' };
+
+export default (_env, argv) => {
+  const mode = argv.mode ?? 'production';
+
+  return {
+    mode,
+    entry: './src/index.ts', // [!code highlight]
+    // Preserve your existing output, resolve, module rules, and devServer settings.
+    plugins: [
+      // Run before other plugins so <T> and t`...` transform ahead of loaders.
+      gtCompiler({ ...gtConfig }), // [!code highlight]
+      new webpack.DefinePlugin({
+        'process.env.NODE_ENV': JSON.stringify(mode),
+      }),
+      // Keep your existing plugins (such as HtmlWebpackPlugin).
+    ],
+  };
+};
+```
+
+For Rspack, follow the same config structure and import `rspack as gtCompiler` from `@generaltranslation/compiler` instead.
+
+### 4. Bootstrap before rendering
+
+Create `src/index.ts` next to your existing entry (`src/main.tsx`). Initialize `gt-react/spa` first, then dynamically import `./main` so module-level `t` calls run after translations load:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA(gtConfig);
+
+await import('./main'); // render the app only after GT is ready
+```
+
+If your webpack target does not enable top-level `await` (or emits CommonJS), keep your existing output settings and wrap startup in an async function instead:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+async function bootstrap() {
+  await initializeGTSPA(gtConfig);
+  await import('./main');
+}
+
+void bootstrap();
+```
+
+## Load translations [#translations]
+
+Without a `loadTranslations` callback, `initializeGTSPA` loads translations from the General Translation CDN when `projectId` is configured (or from a custom `cacheUrl`; pass `cacheUrl: null` to disable remote loading without a warning).
+
+To bundle translations with webpack so the app switches locales offline without a `projectId` or API key, store locale JSON files under `src/_gt/`.
+
+### 1. Set the output path
+
+Add `files.gt.output` to `gt.config.json` while preserving your project's configured `defaultLocale` and `locales`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+### 2. Create locale stubs
+
+Create an empty JSON file for each target locale (excluding `defaultLocale`) so webpack resolves the dynamic import before translations are generated:
+
+<Files>
+  <Folder name="src">
+    <Folder name="_gt">
+      <File name="es.json" />
+      <File name="fr.json" />
+    </Folder>
+  </Folder>
+</Files>
+
+```json title="src/_gt/es.json"
+{}
+```
+
+```json title="src/_gt/fr.json"
+{}
+```
+
+### 3. Add `loadTranslations`
+
+Create `src/loadTranslations.ts` pointing at `src/_gt/`. Webpack analyzes the template literal import and emits a separate async chunk for each locale JSON file:
+
+```ts title="src/loadTranslations.ts"
+export async function loadTranslations(locale: string) {
+  try {
+    const translations = await import(`./_gt/${locale}.json`);
+    return translations.default;
+  } catch (error) {
+    console.warn(`No translations found for locale "${locale}"`, error);
+    return {};
+  }
+}
+```
+
+### 4. Pass the loader to `initializeGTSPA`
+
+Update `src/index.ts`, keeping whichever top-level `await` or async `bootstrap()` form your webpack target uses:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+import { loadTranslations } from './loadTranslations';
+
+await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations,
+});
+
+await import('./main');
+```
+
+Populate `src/_gt/*.json` using either workflow:
+
+- **Translate with General Translation:** sign in with `npx gt login` and run `npx gt translate` (see the [CLI Quickstart](/docs/cli/v12/quickstart)), or connect [Locadex](/docs/platform/locadex/quickstart).
+- **Translate locally without an account:** run `npx gt generate` to extract source JSON templates into `src/_gt/`, edit the translated values in place while leaving hash keys unchanged, and run `npx gt generate --check` in CI.
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `npx gt translate` or `npx gt stage` — or run `npx gt migrate --local` before `npx gt generate` for local-only projects.
+</Callout>
+
+## Development credentials and production builds [#dev-vs-prod]
+
+With bundled `src/_gt/*.json` files, both development and production builds work with no `projectId` or API key. When you edit source copy, re-run `npx gt translate` (or `npx gt generate`) and rebuild.
+
+Unlike Vite (which has `gtReact()` from `gt-react/vite`), General Translation does not provide a webpack plugin that scopes `GT_API_KEY` to `webpack serve`. Browser code in `gt-react` also never reads `process.env.GT_API_KEY` automatically. If you want live development translation under `webpack serve`, follow [Enable live development translations](/docs/react/v12/guides/developing-spa-translations#live-dev) to inject a generate-only runtime key strictly when `process.env.WEBPACK_SERVE === 'true'` and never in builds written to disk.
+
+(See the complete [`gt-react` webpack example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/webpack-spa)).
+
+## Create React App [#cra]
+
+Create React App blocks imports outside `src/` and does not enable top-level `await`. Keep the root `gt.config.json` for the CLI, rename your existing `src/index.tsx` to `src/main.tsx`, and pass your locale settings explicitly inside a new `src/index.ts`:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import { loadTranslations } from './loadTranslations';
+
+async function bootstrap() {
+  await initializeGTSPA({
+    defaultLocale: 'en',
+    locales: ['es', 'fr'],
+    loadTranslations,
+  });
+
+  await import('./main');
+}
+
+void bootstrap();
+```
+
+Keep `defaultLocale` and `locales` in `src/index.ts` synchronized with the root `gt.config.json` whenever you add or remove a language. Leave `public/index.html` unchanged because Create React App already loads `src/index`.

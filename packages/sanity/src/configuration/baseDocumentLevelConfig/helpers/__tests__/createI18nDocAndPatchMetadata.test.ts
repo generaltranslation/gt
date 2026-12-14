@@ -63,4 +63,28 @@ describe('createI18nDocAndPatchMetadata', () => {
       }),
     ]);
   });
+
+  test.each(['getIgnoreFields', 'getPreserveFields'] as const)(
+    'copies %s matches from the source into a new translation',
+    async (option) => {
+      const page = { ...source, sku: 'EN-1' };
+      vi.spyOn(pluginConfig, option).mockReturnValue([
+        { fields: [{ property: '$.sku' }] },
+      ]);
+      const { client, create } = createGroqClient([page, group]);
+
+      await createI18nDocAndPatchMetadata(
+        page,
+        { _id: 'page', _type: 'page', title: 'Hallo' },
+        'de',
+        client,
+        group,
+        'page'
+      );
+
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Hallo', sku: 'EN-1' })
+      );
+    }
+  );
 });

@@ -1,0 +1,140 @@
+---
+title: withGTServerSideProps
+description: Wrap Next.js Pages Router getServerSideProps to inject locale and translations props. API reference for withGTServerSideProps.
+---
+
+`withGTServerSideProps` (exported from `gt-next`) wraps a Next.js Pages Router `getServerSideProps` function—or creates one when called with no arguments—to resolve the active locale and inject `locale` and `translations` into `pageProps` for `<GTProvider>`.
+
+## Reference [#reference]
+
+```ts
+import {
+  withGTServerSideProps,
+  type WithGTServerSideProps,
+} from 'gt-next';
+
+function withGTServerSideProps<
+  Props extends Record<string, unknown> = Record<string, unknown>,
+  Params extends ParsedUrlQuery = ParsedUrlQuery,
+  Preview extends PreviewData = PreviewData,
+>(
+  getServerSideProps?: GetServerSideProps<Props, Params, Preview>
+): GetServerSideProps<WithGTServerSideProps<Props>, Params, Preview>;
+
+type WithGTServerSideProps<
+  Props extends Record<string, unknown> = Record<string, unknown>,
+> = Props & {
+  locale: string;
+  translations: TranslationsSnapshot;
+};
+```
+
+### Parameters [#parameters]
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `getServerSideProps` | `GetServerSideProps<Props, Params, Preview>` | No | Your page's `getServerSideProps` handler. When omitted, `withGTServerSideProps()` returns `{ props: { locale, translations } }`. |
+
+### Returns [#returns]
+
+Returns a `GetServerSideProps` function:
+- If your callback returns `{ redirect: ... }` or `{ notFound: true }`, `withGTServerSideProps` returns that result unchanged without loading translations.
+- If your callback returns `{ props }`, `withGTServerSideProps` awaits `props`, resolves the locale via [`parseLocale(context)`](/docs/react/v12/nextjs/reference/functions/parse-locale), loads that locale's snapshot with `getTranslationsSnapshot(locale)`, and returns `{ props: { ...props, locale, translations } }`.
+
+## Examples [#examples]
+
+### Page with no custom server data [#example-no-callback]
+
+```tsx title="pages/help.tsx"
+import { T, withGTServerSideProps } from 'gt-next';
+
+export const getServerSideProps = withGTServerSideProps();
+
+export default function HelpPage() {
+  return (
+    <main>
+      <T>
+        <h1>Help center</h1>
+        <p>Find answers to common questions.</p>
+      </T>
+    </main>
+  );
+}
+```
+
+### Wrapping an existing `getServerSideProps` with `redirect` / `notFound` [#example-with-callback]
+
+```tsx title="pages/orders/[id].tsx"
+import type { InferGetServerSidePropsType } from 'next';
+import { T, Var, withGTServerSideProps, parseLocale } from 'gt-next';
+import { getOrderById } from '@/lib/orders';
+
+export const getServerSideProps = withGTServerSideProps<{ orderNumber: string; status: string }>(async (context) => {
+  const orderId = String(context.params?.id ?? '');
+  const locale = parseLocale(context);
+  const order = await getOrderById(orderId, locale);
+
+  if (!order) {
+    return { notFound: true };
+  }
+
+  return {
+    props: {
+      orderNumber: order.number,
+      status: order.status,
+    },
+  };
+});
+
+export default function OrderPage({
+  orderNumber,
+  status,
+}: InferGetServerSidePropsType<typeof getServerSideProps>) {
+  return (
+    <main>
+      <T>
+        <h1>Order #<Var>{orderNumber}</Var></h1>
+        <p>Status: <Var>{status}</Var></p>
+      </T>
+    </main>
+  );
+}
+```
+
+### Wiring `pageProps` in `pages/_app.tsx` [#example-app]
+
+Pass `pageProps.locale` and `pageProps.translations` into `<GTProvider>` in `pages/_app.tsx` (see [Pages Router middleware](/docs/react/v12/nextjs/pages-router-middleware#configure-app)):
+
+```tsx title="pages/_app.tsx"
+import type { AppProps } from 'next/app';
+import Router from 'next/router';
+import { GTProvider, type WithGTServerSideProps } from 'gt-next';
+
+export default function App({
+  Component,
+  pageProps,
+}: AppProps<Partial<WithGTServerSideProps>>) {
+  return (
+    <GTProvider
+      locale={pageProps.locale}
+      translations={pageProps.translations}
+      _reload={({ locale }) => {
+        void Router.push(Router.pathname, Router.asPath, { locale });
+      }}
+    >
+      <Component {...pageProps} />
+    </GTProvider>
+  );
+}
+```
+
+## Notes [#notes]
+
+- **Pages Router server runtime only**: `withGTServerSideProps` is exported from the Node / `workerd` entry point of `gt-next` (with type declarations exposed under the `browser` condition so page files type-check cleanly). Do not call it in Client Components or App Router routes.
+- **Locale routing warning**: If Next.js `i18n` is not configured in `next.config.ts`, `context.locale` is `undefined` and `parseLocale(context)` logs a warning before falling back to `defaultLocale`.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Documented as a first-class Pages Router API with `WithGTServerSideProps` helper type and full `redirect`/`notFound` pass-through. |

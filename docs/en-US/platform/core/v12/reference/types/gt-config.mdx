@@ -1,0 +1,173 @@
+---
+
+title: GTConfig and project configuration types
+description: TypeScript types for gt.config.json, generated output files, inline parsing flags, and compiler options. API reference for GTConfig, GTFilesConfig, GTOutputFileConfig, GTParsingFlags, and GTCompilerOptions.
+related:
+  links:
+    - /docs/platform/core/v12/reference/config-schema
+    - /docs/platform/core/v12/reference/types/client-config
+    - /docs/platform/core/v12/reference/types/custom-mapping
+    - /docs/platform/core/v12/reference/api/errors-and-types
+
+---
+
+Type `gt.config.json` files and compiler plugin options across the General Translation CLI, compiler, and framework runtimes.
+
+All five types are exported from `generaltranslation`. For runtime validation of parsed `gt.config.json` objects against the underlying Valibot schemas, use `generaltranslation/config-schema` (see [Config schema](/docs/platform/core/v12/reference/config-schema)).
+
+| Type | Summary |
+| --- | --- |
+| [`GTConfig`](#gt-config) | Shared `gt.config.json` configuration object (`defaultLocale` required). |
+| [`GTFilesConfig`](#gt-files-config) | Top-level `files` block configuring GT output and file-based workflows. |
+| [`GTOutputFileConfig`](#gt-output-file-config) | `files.gt` settings for local translation output, CDN publishing, and parsing flags. |
+| [`GTParsingFlags`](#gt-parsing-flags) | `files.gt.parsingFlags` options controlling inline source extraction and compiler behavior. |
+| [`GTCompilerOptions`](#gt-compiler-options) | Options forwarded by framework integrations to `@generaltranslation/compiler`. |
+
+## `GTConfig` [#gt-config]
+
+**Exported from** `generaltranslation`
+
+Configuration shape stored in `gt.config.json`. Only `defaultLocale` is required; no source language is assumed when it is absent.
+
+`GTConfig` intentionally omits the schema's string `dictionary` path so the same object can be passed directly into framework initialization helpers that accept an already-loaded dictionary object. Unknown keys outside the shared schema are accepted at validation time by `GTConfigSchema` so CLI and framework extensions can coexist in one file.
+
+```ts title="gt-config.ts"
+import type { GTConfig } from 'generaltranslation';
+
+const config: GTConfig = {
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'es', 'fr'],
+  timeZone: 'UTC',
+  localeMatcher: 'best fit',
+  projectId: 'prj_example123',
+  files: {
+    gt: {
+      output: 'public/i18n/[locale].json',
+      publish: true,
+    },
+  },
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `defaultLocale` | Source and fallback locale for the project. | `string` | No | — |
+| `locales` | Locales the project translates into. | `string[]` | Yes | — |
+| `customMapping` | Custom locale aliases and display property overrides. | [`CustomMapping`](/docs/platform/core/v12/reference/types/custom-mapping) | Yes | — |
+| `localeMatcher` | Locale negotiation algorithm (`'best fit'` or `'lookup'`). | [`LocaleMatcher`](/docs/platform/core/v12/reference/types/client-config#locale-matcher) | Yes | `'best fit'` |
+| `timeZone` | IANA time zone for dates and times formatted without an explicit time zone. | `string` | Yes | Host time zone |
+| `localeRouting` | Enable framework-provided locale path routing when supported. | `boolean` | Yes | — |
+| `projectId` | General Translation project ID. | `string` | Yes | — |
+| `apiKey` | API key string. Prefer the `GT_API_KEY` environment variable instead of committing keys to `gt.config.json`. | `string` | Yes | — |
+| `runtimeUrl` | Runtime URL for the General Translation service. Set to `null` or `''` to disable runtime translation. | `string \| null` | Yes | — |
+| `cacheUrl` | Base URL for cached translations. Set to `null` to disable remote cache loading. | `string \| null` | Yes | — |
+| `cacheExpiryTime` | Cache lifetime in milliseconds before a server reloads translations (in `gt-svelte`, also applies in the browser). | `number` | Yes | — |
+| `modelProvider` | AI model provider used for translations. | [`ModelProvider`](/docs/platform/core/v12/reference/api/errors-and-types#enums) | Yes | — |
+| `maxConcurrentRequests` | Maximum number of concurrent translation requests. | `number` | Yes | — |
+| `maxBatchSize` | Maximum number of translation entries in a single batch. | `number` | Yes | — |
+| `batchInterval` | Delay between batched translation requests, in milliseconds. | `number` | Yes | — |
+| `renderSettings` | Controls how UI content renders while a translation loads: `{ method: 'skeleton' \| 'replace' \| 'default'; timeout?: number }`. | `{ method: 'skeleton' \| 'replace' \| 'default'; timeout?: number }` | Yes | — |
+| `loadTranslationsPath` | Path to a custom `loadTranslations` module. | `string` | Yes | — |
+| `loadDictionaryPath` | Path to a custom `loadDictionary` module. | `string` | Yes | — |
+| `description` | Human-readable project or configuration description. | `string` | Yes | — |
+| `files` | Output file and inline parsing configuration. | [`GTFilesConfig`](#gt-files-config) | Yes | — |
+
+## `GTFilesConfig` [#gt-files-config]
+
+**Exported from** `generaltranslation`
+
+Top-level `files` section of `gt.config.json`. Runtimes and the compiler inspect `files.gt`; the CLI accepts additional format keys in the same object.
+
+```ts title="files-config.ts"
+import type { GTFilesConfig } from 'generaltranslation';
+
+const files: GTFilesConfig = {
+  gt: {
+    output: 'translations/[locale].json',
+    publish: false,
+  },
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `gt` | Configuration for generated General Translation files and inline extraction. | [`GTOutputFileConfig`](#gt-output-file-config) | Yes | — |
+
+## `GTOutputFileConfig` [#gt-output-file-config]
+
+**Exported from** `generaltranslation`
+
+Configuration under `files.gt` controlling where generated translations are stored and how inline source content is extracted.
+
+```ts title="output-file-config.ts"
+import type { GTOutputFileConfig } from 'generaltranslation';
+
+const gtOutput: GTOutputFileConfig = {
+  output: 'public/i18n/[locale].json',
+  publish: true,
+  parsingFlags: {
+    autoderive: true,
+    includeSourceCodeContext: true,
+  },
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `output` | Output path pattern containing a `[locale]` placeholder for saving translations locally (for example, `'public/i18n/[locale].json'`). | `string` | Yes | — |
+| `publish` | Publish generated GT translation files to the CDN. | `boolean` | Yes | — |
+| `parsingFlags` | Options controlling inline source extraction and compiler transforms. | [`GTParsingFlags`](#gt-parsing-flags) | Yes | — |
+
+## `GTParsingFlags` [#gt-parsing-flags]
+
+**Exported from** `generaltranslation`
+
+Options shared by the CLI, compiler, and framework runtimes under `files.gt.parsingFlags`.
+
+```ts title="parsing-flags.ts"
+import type { GTParsingFlags } from 'generaltranslation';
+
+const parsingFlags: GTParsingFlags = {
+  autoderive: false,
+  includeSourceCodeContext: true,
+  enableAutoJsxInjection: false,
+  devHotReload: { jsx: true },
+  vueCompilerOptions: {
+    whitespace: 'condense',
+    delimiters: ['{{', '}}'],
+  },
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `autoderive` | Treat interpolated values inside `<T>` as `derive()` calls. | `boolean` | Yes | — |
+| `includeSourceCodeContext` | Include surrounding source code lines as translation context. | `boolean` | Yes | — |
+| `enableAutoJsxInjection` | Automatically wrap translatable JSX nodes in `<T>`. | `boolean` | Yes | — |
+| `devHotReload` | Compiler option for development hot reload. Setting `{ jsx: true }` injects runtime translation calls for `<T>` content. | `{ jsx?: boolean }` | Yes | — |
+| `viteConfigPath` | Vite config path relative to the project root. Must contain at least one non-whitespace character. | `string` | Yes | — |
+| `vueCompilerOptions` | Hash-affecting Vue template compiler options: `whitespace` (`'condense' \| 'preserve'`) and `delimiters` (non-empty `[open, close]` tuple). | `{ whitespace?: 'condense' \| 'preserve'; delimiters?: [string, string] }` | Yes | — |
+
+## `GTCompilerOptions` [#gt-compiler-options]
+
+**Exported from** `generaltranslation`
+
+Options passed by framework integrations (such as `gt-next` and `gt-tanstack-start`) to `@generaltranslation/compiler`.
+
+```ts title="compiler-options.ts"
+import type { GTCompilerOptions } from 'generaltranslation';
+
+const compilerOptions: GTCompilerOptions = {
+  logLevel: 'warn',
+  compileTimeHash: true,
+  disableBuildChecks: false,
+  enableAutoJsxInjection: false,
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `logLevel` | Diagnostic verbosity for the compiler plugin. | `'silent' \| 'error' \| 'warn' \| 'info' \| 'debug'` | Yes | `'warn'` |
+| `compileTimeHash` | Compute message hashes at build time instead of runtime. | `boolean` | Yes | `true` |
+| `disableBuildChecks` | Disable build-time checks for dynamic content. | `boolean` | Yes | `false` |
+| `enableAutoJsxInjection` | Automatically wrap translatable JSX (for example, `<div>Hello</div>` becomes `<div><T>Hello</T></div>`). Integrations that forward `gt.config.json` fall back to `files.gt.parsingFlags.enableAutoJsxInjection`. | `boolean` | Yes | `false` |

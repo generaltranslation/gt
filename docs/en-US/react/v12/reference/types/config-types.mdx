@@ -1,0 +1,169 @@
+---
+
+title: Configuration & Compiler Types
+description: TypeScript types for gt.config.json, runtime initialization, locale metadata, and @generaltranslation/compiler options (GTConfig, InitializeGTSPAParams, InitializeGTParams, CustomMapping, LocaleProperties, GTCompilerOptions, GTParsingFlags, PluginConfig, SplitTranslationsOptions). Reference for configuration types.
+related:
+  links:
+    - /docs/react/v12/reference/config
+    - /docs/react/v12/reference/compiler
+    - /docs/react/v12/reference/testing
+    - /docs/react/v12/reference/functions/locale-functions
+
+---
+
+These TypeScript types cover shared `gt.config.json` configuration, runtime initialization parameters, locale metadata, and `@generaltranslation/compiler` plugin options.
+
+## `GTConfig` [#gt-config]
+
+Exported from `generaltranslation`. Describes the shared `gt.config.json` schema read by the React runtimes and compiler. Every property except `defaultLocale` is optional.
+
+```ts
+import type { GTConfig } from 'generaltranslation';
+```
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `defaultLocale` | `string` | Yes | Source and fallback BCP 47 locale code |
+| `locales` | `string[]` | No | Supported target locales |
+| `customMapping` | [`CustomMapping`](#custom-mapping) | No | Custom locale display overrides and locale aliases |
+| `localeMatcher` | `'best fit' \| 'lookup'` | No | Locale matching algorithm (default `'best fit'`) |
+| `timeZone` | `string` | No | Default IANA time zone for date/time formatting |
+| `localeRouting` | `boolean` | No | Enables framework locale path routing where supported |
+| `projectId` | `string` | No | General Translation project ID |
+| `apiKey` | `string` | No | API key (prefer `GT_API_KEY` env var; never commit secrets or expose in production browser bundles) |
+| `cacheUrl` | `string \| null` | No | CDN cache URL, or `null` to disable remote CDN fetches |
+| `runtimeUrl` | `string \| null` | No | Runtime translation endpoint, or `null`/`''` to disable |
+| `cacheExpiryTime` | `number` | No | Server cache TTL in milliseconds (default `60000`; ignored in browser and React Native) |
+| `modelProvider` | `ModelProvider` | No | Translation model provider |
+| `maxConcurrentRequests` | `number` | No | Concurrency cap for runtime translation batches |
+| `maxBatchSize` | `number` | No | Maximum entries per runtime translation batch |
+| `batchInterval` | `number` | No | Batching window in milliseconds |
+| `renderSettings` | `{ method: 'skeleton' \| 'replace' \| 'default'; timeout?: number }` | No | Loading display strategy while translations load |
+| `loadTranslationsPath` | `string` | No | Path to a custom `loadTranslations` module (framework plugins) |
+| `files` | `GTFilesConfig` | No | CLI and build file output config (`files.gt.output`, `files.gt.publish`, `files.gt.parsingFlags`) |
+| `description` | `string` | No | Project description |
+| `_disableDevHotReload` | `boolean` | No | Disables development hot reload |
+| `_tagIds` | `boolean` | No | Enables opt-in `data-_gt-hash` DOM tagging on `<T>` |
+| `_versionId` | `string` | No | Optional config version identifier read by [`getVersionId()`](/docs/react/v12/reference/functions/locale-functions#config-helpers) |
+
+## Runtime initialization types [#init-types]
+
+### `InitializeGTSPAParams` [#initialize-gt-spa-params]
+
+Exported from `gt-react/spa`. Parameter type for [`initializeGTSPA()`](/docs/react/v12/reference/config#initialize-gt-spa). Combines runtime-read `GTConfig` keys with:
+
+- `loadTranslations?: (locale: string) => Promise<unknown>`
+- `locale?: string | string[]` — initial locale candidates checked before cookies and `navigator.languages`
+- `localeCookieName?: string` — cookie name (default `'generaltranslation.locale'`)
+- `cacheExpiryTime?: number | null` — accepted for config compatibility, ignored in browser SPAs
+
+### `InitializeGTParams`
+
+Exported from `gt-react-native` (`InitializeGTParams`), `gt-react-native/testing` (aliased to `InitializeGTForTestingParams`), and `gt-i18n` / `gt-tanstack-start`. Accepts the runtime-read `GTConfig` keys plus `loadTranslations`, `localeCookieName`, `cacheExpiryTime`, `batchConfig`, and `runtimeTranslation`.
+
+In `gt-react/testing` and `gt-react-native/testing`, `initializeGT()` additionally accepts:
+
+- `locale?: string` — active locale rendered by the test setup (defaults to `defaultLocale`)
+- `translations?: Record<string, Record<string, unknown>>` — in-memory catalog keyed by locale then hash
+
+## Locale metadata types [#locale-types]
+
+### `LocaleProperties` [#locale-properties]
+
+Returned by [`getLocaleProperties()`](/docs/react/v12/reference/functions/locale-functions#config-helpers) and `useLocaleProperties()`.
+
+```ts
+type LocaleProperties = {
+  code: string;
+  name: string;
+  nativeName: string;
+  maximizedCode: string;
+  maximizedName: string;
+  nativeMaximizedName: string;
+  minimizedCode: string;
+  minimizedName: string;
+  nativeMinimizedName: string;
+  languageCode: string;
+  languageName: string;
+  nativeLanguageName: string;
+  nameWithRegionCode: string;
+  nativeNameWithRegionCode: string;
+  regionCode: string;
+  regionName: string;
+  nativeRegionName: string;
+  scriptCode: string;
+  scriptName: string;
+  nativeScriptName: string;
+  emoji: string;
+};
+```
+
+### `CustomMapping` [#custom-mapping]
+
+```ts
+type CustomMapping = Readonly<
+  Record<string, string | Readonly<Partial<LocaleProperties>>>
+>;
+```
+
+Maps a locale code (or custom alias) to either a display-name `string` or a partial `LocaleProperties` override object. Setting `code` inside the override object defines a locale alias resolved by [`resolveCanonicalLocale()`](/docs/react/v12/reference/functions/locale-functions#config-helpers).
+
+```ts title="src/config/customMapping.ts"
+import type { CustomMapping } from '@generaltranslation/format';
+
+export const customMapping: CustomMapping = {
+  'en-US': 'English (US)',
+  cn: {
+    code: 'zh-Hans',
+    name: 'Chinese (Simplified)',
+    nativeName: '简体中文',
+  },
+};
+```
+
+## Compiler types [#compiler-types]
+
+Exported from `generaltranslation` (`GTCompilerOptions`, `GTParsingFlags`) and `@generaltranslation/compiler` (`PluginConfig`, `SplitTranslationsOptions`).
+
+### `GTCompilerOptions`
+
+```ts
+type GTCompilerOptions = {
+  logLevel?: 'silent' | 'error' | 'warn' | 'info' | 'debug';
+  compileTimeHash?: boolean;
+  disableBuildChecks?: boolean;
+  enableAutoJsxInjection?: boolean;
+};
+```
+
+### `GTParsingFlags`
+
+Options under `files.gt.parsingFlags` in `gt.config.json`:
+
+- `autoderive?: boolean` — treat interpolated values inside `<T>` as `derive()` calls
+- `includeSourceCodeContext?: boolean` — include surrounding source lines as context during extraction
+- `enableAutoJsxInjection?: boolean` — automatically wrap translatable JSX in `<T>`
+- `devHotReload?: { jsx?: boolean }` — inject runtime translation calls for `<T>` during development hot reload
+- `viteConfigPath?: string` — Vite config path relative to project root
+
+### `PluginConfig` and `SplitTranslationsOptions`
+
+`PluginConfig` extends `GTCompilerOptions` and `Pick<GTParsingFlags, 'autoderive' | 'devHotReload'>` with:
+
+- `gtConfig?: Partial<GTConfig>`
+- `autoJsxImportSource?: string`
+- `precomputeMessages?: boolean`
+- `experimentalSplitTranslations?: SplitTranslationsOptions`
+
+```ts
+type SplitTranslationsOptions = {
+  enabled?: boolean;
+  by?: 'chunk' | 'module';
+  minifyHashes?: boolean;
+  naming?: 'token' | 'map';
+  requestCost?: number;
+  previous?: string;
+};
+```
+
+See [Compiler & Translation Splitting](/docs/react/v12/reference/compiler) for detailed option semantics, environment variables, and deployment requirements.

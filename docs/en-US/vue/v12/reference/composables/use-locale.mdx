@@ -1,0 +1,41 @@
+---
+
+title: useLocale
+description: Read the active locale reactively inside Vue components. API reference for useLocale.
+
+---
+
+`useLocale()` returns a readonly Vue `Ref<string>` reflecting the active locale of the installed [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin). Vue templates unwrap the ref automatically.
+
+## Overview [#overview]
+
+```vue title="src/components/LocaleBadge.vue"
+<script setup lang="ts">
+import { useLocale } from 'gt-vue';
+
+const locale = useLocale();
+</script>
+
+<template>
+  <span>Active locale: {{ locale }}</span>
+</template>
+```
+
+## Signature [#signature]
+
+```ts
+function useLocale(): Readonly<Ref<string>>;
+```
+
+`useLocale()` takes no parameters and returns a `Readonly<Ref<string>>` backed by a `computed()` getter over the active plugin state.
+
+## Reactivity and runtime differences [#reactivity]
+
+- **With [`createGT()`](/docs/vue/v12/reference/functions/create-gt):** Reading `locale.value` inside templates, `computed()`, or `watch()` updates reactively after [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) or [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) finishes loading the new catalog and writes the locale cookie.
+- **With [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa):** The returned ref stays pinned to the locale the page initialized with; switching locales updates the cookie and reloads the document so module-level [`t()`](/docs/vue/v12/reference/functions/t) calls re-execute.
+- **Custom aliases preserved:** When [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) maps an alias (such as `"pirate": { code: "fr-FR" }`), `useLocale()` returns `"pirate"`, matching the catalog key and cookie value rather than the formatting code.
+- **Readonly:** Assigning to `locale.value` is prevented at compile time and triggers a Vue readonly warning at runtime. Always change locales through [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) or [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale). (See [Managing locales](/docs/vue/v12/guides/managing-locales)).
+
+## Errors [#errors]
+
+- **Missing plugin or outside `setup()`:** Calling `useLocale()` outside a component `setup()` context or without installing a [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) via `app.use()` throws a diagnostic error.

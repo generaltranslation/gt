@@ -1,0 +1,66 @@
+---
+
+title: InitializeGTParams
+description: Configuration object type accepted by initializeGT to set locales, loaders, formatting defaults, and delivery options. API reference for InitializeGTParams.
+
+---
+
+The parameter object type passed to [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+
+## Overview [#overview]
+
+Use `InitializeGTParams` to type shared configuration objects or factory helpers that construct options for [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+
+```ts title="src/i18n-config.ts"
+import { readFile } from 'node:fs/promises';
+import type { InitializeGTParams } from 'gt-i18n';
+
+export const i18nConfig: InitializeGTParams = {
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'es-ES', 'fr-FR'],
+  locale: 'es-ES',
+  loadTranslations: async (locale) => {
+    const url = new URL(`../public/_gt/${locale}.json`, import.meta.url);
+    return JSON.parse(await readFile(url, 'utf8'));
+  },
+};
+```
+
+Definition:
+
+```ts
+export type InitializeGTParams = {
+  defaultLocale: string;
+  locales?: string[];
+  locale?: string | readonly string[] | null;
+  loadTranslations?: (locale: string) => Promise<Record<string, unknown> | undefined>;
+  customMapping?: CustomMapping;
+  localeMatcher?: 'best fit' | 'lookup';
+  timeZone?: string;
+  projectId?: string;
+  cacheUrl?: string | null;
+  cacheExpiryTime?: number | null;
+};
+```
+
+## Properties [#properties]
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) | Source locale of strings written in code and fallback locale. | `string` | No | — |
+| [`locales`](/docs/i18n/v12/reference/config#locales) | List of supported locale codes. `defaultLocale` is always included. | `string[]` | Yes | `[defaultLocale]` |
+| [`locale`](/docs/i18n/v12/reference/config#locale) | Preferred starting locale or ordered list of candidate locales. | `string \| readonly string[] \| null` | Yes | `defaultLocale` |
+| [`loadTranslations`](/docs/i18n/v12/reference/config#load-translations) | Async function returning the translation catalog for a locale. | `(locale: string) => Promise<Record<string, unknown> \| undefined>` | Yes | `undefined` |
+| [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping) | Map of custom locale aliases to canonical BCP 47 codes and display metadata. | `CustomMapping` | Yes | `undefined` |
+| [`localeMatcher`](/docs/i18n/v12/reference/config#locale-matcher) | Locale negotiation algorithm used when matching candidates. | `'best fit' \| 'lookup'` | Yes | `'best fit'` |
+| [`timeZone`](/docs/i18n/v12/reference/config#time-zone) | Default IANA time zone for [`date`](/docs/i18n/v12/reference/functions/date) and [`time`](/docs/i18n/v12/reference/functions/time) formatting. | `string` | Yes | Host runtime time zone |
+| [`projectId`](/docs/i18n/v12/reference/config#project-id) | General Translation project ID for fetching published catalogs from the CDN. | `string` | Yes | `undefined` |
+| [`cacheUrl`](/docs/i18n/v12/reference/config#cache-url) | Custom CDN base URL, or `null` to disable CDN catalog fetches. | `string \| null` | Yes | General Translation CDN URL (when `projectId` is set) |
+| [`cacheExpiryTime`](/docs/i18n/v12/reference/config#cache-expiry-time) | Accepted by the shared cache type, but ignored by `initializeGT()` (catalogs do not expire in standalone runtimes). | `number \| null` | Yes | Ignored (`null`) |
+
+See the [Configuration reference](/docs/i18n/v12/reference/config) for detailed behavior, validation rules, and examples for every option.
+
+## Notes [#notes]
+
+- `gt-i18n` does not read `gt.config.json` or environment variables automatically. Populate `InitializeGTParams` explicitly in code, or import your configuration values and pass them alongside `loadTranslations`.
+- Because [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) sets `cacheExpiryTime: null` internally, any `cacheExpiryTime` value on `InitializeGTParams` has no effect.
