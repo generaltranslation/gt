@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { diagram } from '../server/comment.ts';
+import { snapshotBundle, validateSnapshot } from '../server/snapshot.ts';
+import { compare } from '../shared/comparison.ts';
+import { diffBundles } from '../shared/summary.ts';
 import {
   bundleDetail,
-  diffBundles,
   summarizeBundle,
   summarizeExample,
 } from '../server/report.ts';
@@ -46,6 +49,73 @@ const after = report([
   module('gt-i18n', 'dist/new.mjs', 20, true),
   module('react-dom', 'cjs/x.js', 600),
 ]);
+
+describe('PR snapshots', () => {
+  const snapshot = (bundle: BundleReport) => ({
+    sha: 'a'.repeat(40),
+    bundles: [snapshotBundle('vite-react', bundle)],
+  });
+
+  it('keeps removed files and counts only GT towards the GT delta', () => {
+    const [row] = compare(snapshot(after), snapshot(before));
+    expect(row?.delta).toBe(30);
+    expect(row?.files.map(({ path, change }) => [path, change])).toEqual([
+      ['dist/index.mjs', 50],
+      ['dist/new.mjs', -20],
+    ]);
+    expect(row?.head.totalBytes).toBe(1000);
+  });
+
+  it('labels growth and savings independently of the whole app', () => {
+    const growth = diagram(compare(snapshot(after), snapshot(before)));
+    expect(growth).toContain('"+30 B"');
+    expect(growth).toContain('"400 B"');
+    expect(diagram(compare(snapshot(before), snapshot(after)))).toContain(
+      '"−30 B"'
+    );
+  });
+
+  it('omits source paths and folds Next virtual proxies into their built module', () => {
+    const data = snapshot(
+      report([
+        module('gt-next', 'dist/a.mjs', 10, true),
+        module(
+          'gt-next',
+          'dist/a.mjs/__nextjs-internal-proxy.mjs { server => "/Users/dev" }',
+          20,
+          true
+        ),
+        module('other', '/Users/dev', 15),
+      ])
+    );
+    expect(data.bundles[0]?.modules).toEqual([['gt-next', 'dist/a.mjs', 30]]);
+    expect(JSON.stringify(data)).not.toContain('Users');
+    expect(validateSnapshot(data)).toEqual(data);
+  });
+
+  it('rejects missing maps, impossible counts and unsafe publication data', () => {
+    expect(() =>
+      snapshot(report([module('(unmapped)', 'app.js', 200)]))
+    ).toThrow();
+    const data = snapshot(before);
+    const [bundle] = data.bundles;
+    expect(() =>
+      validateSnapshot({ ...data, bundles: [{ ...bundle, totalBytes: 1 }] })
+    ).toThrow();
+    expect(() =>
+      validateSnapshot({
+        ...data,
+        bundles: [
+          { ...bundle, modules: [['gt-react', 'dist/../../private.js', 1]] },
+        ],
+      })
+    ).toThrow();
+    expect(() =>
+      validateSnapshot({ ...data, sourcesContent: ['secret'] })
+    ).toThrow();
+    expect(() => compare(data, { ...data, bundles: [] })).toThrow();
+  });
+});
 
 describe('summarizeBundle', () => {
   it('reports GT bytes, share, packages, and change', () => {

@@ -49,7 +49,7 @@ jobs:
           changed vue packages/{vue,vue-extractor}/
           changed cli packages/{cli,auth,python-extractor,vue-extractor,paraglide-js}/
           changed size .size-limit.cjs package.json pnpm-lock.yaml pnpm-workspace.yaml \
-            tsconfig.base.json tsdown.preset.mts turbo.json packages/
+            tsconfig.base.json tsdown.preset.mts turbo.json packages/ tools/bundle-analysis/
 
   lint:
     runs-on: ubuntu-latest
@@ -429,7 +429,7 @@ jobs:
           pnpm run build
           pnpm exec size-limit --json
 
-      - name: Measure bundle sizes on head and base
+      - name: Measure bundle sizes on the PR merge
         if: github.event_name == 'pull_request'
         run: |
           out="$RUNNER_TEMP/size"
@@ -438,16 +438,73 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
           pnpm exec size-limit --json > "$out/head.json" || echo "$?" > "$out/head-exit-code"
+
+      - name: Test the bundle explorer when its code changes
+        if: github.event_name == 'pull_request'
+        run: |
+          if ! git diff --quiet "$CHANGE_BASE" HEAD -- tools/bundle-analysis/analysis-app; then
+            pnpm --filter gt-bundle-analysis typecheck
+            pnpm --filter gt-bundle-analysis test
+          fi
+
+      - name: Capture production example bundles on the PR merge
+        id: head_snapshot
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          mkdir -p "$RUNNER_TEMP/bundle-data"
+          pnpm --filter gt-bundle-analysis run snapshot "$RUNNER_TEMP/bundle-data/head.json"
+
+      - name: Measure bundle sizes on the base
+        if: github.event_name == 'pull_request'
+        run: |
+          out="$RUNNER_TEMP/size"
           git checkout --force --detach "$CHANGE_BASE"
           pnpm install --frozen-lockfile
           pnpm run build
           pnpm exec size-limit --json > "$out/base.json" || true
+
+      - name: Compare both package builds using the same examples and analyzer
+        id: explorer
+        if: github.event_name == 'pull_request' && steps.head_snapshot.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          git restore --source="$GITHUB_SHA" --worktree -- tools/bundle-analysis
+          data="$RUNNER_TEMP/bundle-data"
+          pnpm --filter gt-bundle-analysis run snapshot "$data/base.json"
+          pnpm --filter gt-bundle-analysis run report "$RUNNER_TEMP/explorer" "$data/base.json" "$data/head.json"
+
+      - name: Save comparison data for the trusted publisher
+        if: steps.explorer.outcome == 'success' && vars.BUNDLE_REPORTS_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bundle-data-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/bundle-data/base.json
+            ${{ runner.temp }}/bundle-data/head.json
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Save the offline bundle explorer
+        id: download
+        if: steps.explorer.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bundle-explorer-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/explorer/index.html
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Compare bundle sizes
         id: size_report
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EXPLORER_URL: ${{ steps.download.outputs.artifact-url }}
         run: |
           out="$RUNNER_TEMP/size"
           mkdir -p "$out"
@@ -455,6 +512,18 @@ jobs:
           node "$out/size-report.mjs" "$out/base.json" "$out/head.json" "$out/report.md" || status=$?
           if [ ! -f "$out/report.md" ]; then
             printf '## size-limit report 📦\n\nThe bundle sizes could not be compared; see the [job log](%s).\n' "$RUN_URL" > "$out/report.md"
+          fi
+          if [ -n "$EXPLORER_URL" ] && [ -s "$RUNNER_TEMP/explorer/diagram.md" ]; then
+            {
+              head -n 1 "$out/report.md"
+              printf '\n### Browser bundles · GT code\n\n<!-- bundle-preview:%s:%s:%s -->\n\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA"
+              cat "$RUNNER_TEMP/explorer/diagram.md"
+              printf '\n\n<!-- /bundle-preview -->\n\n[Download interactive comparison](%s) · Unzip and open index.html offline.\n\n' "$EXPLORER_URL"
+              tail -n +2 "$out/report.md"
+            } > "$out/combined.md"
+            mv "$out/combined.md" "$out/report.md"
+          else
+            printf '\n[Example comparison unavailable](%s).\n' "$RUN_URL" >> "$out/report.md"
           fi
           cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -eq 0 ] && [ -f "$out/head-exit-code" ]; then
@@ -468,10 +537,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REPO: ${{ github.repository }}
         run: |
           set -o pipefail
           report="$RUNNER_TEMP/size/report.md"
+          [[ $(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha') == "$HEAD_SHA" ]] || exit 0
           comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report 📦"))) | .id' | tail -n 1)
           if [ -n "$comment_id" ]; then

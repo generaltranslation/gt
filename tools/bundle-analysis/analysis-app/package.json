@@ -6,6 +6,9 @@
   "scripts": {
     "start": "vite build --logLevel warn && node server/main.ts",
     "dev:ui": "vite",
+    "snapshot": "node server/capture.ts",
+    "report": "node server/render.ts",
+    "report:png": "node server/preview.ts",
     "build": "vite build",
     "test": "vitest run",
     "test:e2e": "vite build --logLevel warn && node e2e/run.ts",
