@@ -1,5 +1,19 @@
 # gt-next
 
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- 3d868dd: Next.js App Router and TanStack Start now render the translations they supply directly, so bundlers can drop the self-loading provider. The public `GTProvider` still loads translations when none are supplied.
+- Updated dependencies [e1753e2]
+- Updated dependencies [3d868dd]
+  - @generaltranslation/react-core@12.0.0-samsara.21
+  - gt-react@12.0.0-samsara.21
+  - @generaltranslation/compiler@12.0.0-samsara.21
+  - generaltranslation@12.0.0-samsara.21
+  - @generaltranslation/format@12.0.0-samsara.21
+  - gt-i18n@12.0.0-samsara.21
+
 ## 12.0.0-samsara.20
 
 ### Patch Changes

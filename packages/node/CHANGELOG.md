@@ -1,5 +1,12 @@
 # gt-node
 
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.21
+  - gt-i18n@12.0.0-samsara.21
+
 ## 12.0.0-samsara.20
 
 ### Patch Changes

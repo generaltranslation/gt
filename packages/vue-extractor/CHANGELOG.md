@@ -1,5 +1,12 @@
 # @generaltranslation/vue-extractor
 
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.21
+  - @generaltranslation/format@12.0.0-samsara.21
+
 ## 12.0.0-samsara.20
 
 ### Patch Changes
