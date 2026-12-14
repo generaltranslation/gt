@@ -50,9 +50,10 @@ jobs:
           pr=$(gh api "$repo/pulls/$PR")
           merge=$(jq -r --arg head "$HEAD_SHA" 'select(.state == "open" and .head.sha == $head) | .merge_commit_sha' <<< "$pr")
           [[ "$merge" =~ ^[0-9a-f]{40}$ ]] || exit 0
-          base=$(jq -r '.base.sha' <<< "$pr")
+          # The PR's recorded base can lag the first parent that CI measured.
           commit=$(gh api "$repo/git/commits/$merge")
-          jq -e --arg base "$base" --arg head "$HEAD_SHA" '[.parents[].sha] == [$base, $head]' <<< "$commit" >/dev/null || exit 0
+          base=$(jq -r --arg head "$HEAD_SHA" 'select((.parents | length) == 2 and .parents[1].sha == $head) | .parents[0].sha' <<< "$commit")
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || exit 0
           marker="<!-- bundle-preview:$RUN_ID:$ATTEMPT:$merge -->"
           id=$(gh api "$repo/issues/$PR/comments" --paginate | jq -r --arg marker "$marker" '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report") and contains($marker))) | .id' | tail -1)
           [[ -n "$id" ]] || exit 0

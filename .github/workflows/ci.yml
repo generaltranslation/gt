@@ -14,6 +14,7 @@ env:
   CHANGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
   CARGO_HTTP_MULTIPLEXING: false
   CARGO_NET_RETRY: 10
+  SWC_PLUGIN_DIR: packages/next/swc-plugin
 permissions:
   contents: read
 
@@ -69,8 +70,8 @@ jobs:
           path: &swc-cache-paths |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
-            packages/next/swc-plugin/target
-            packages/next/swc-plugin/target-legacy
+            ${{ env.SWC_PLUGIN_DIR }}/target
+            ${{ env.SWC_PLUGIN_DIR }}/target-legacy
           key: &swc-release-key ${{ runner.os }}-${{ runner.arch }}-cargo-release-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
 
       - name: Setup development tools
@@ -403,11 +404,16 @@ jobs:
     env:
       RUSTFLAGS: '-C link-arg=--allow-undefined'
       TURBO_ENV_MODE: loose
+      SWC_PLUGIN_DIR: .bundle-build/packages/next/swc-plugin
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 2
+
+      # Turbopack embeds workspace paths in chunks, and the cache version includes the target paths.
+      - name: Prepare the package worktree
+        run: git worktree add --detach .bundle-build HEAD
 
       - name: Setup Rust
         id: rust
@@ -424,6 +430,7 @@ jobs:
 
       - name: Check bundle sizes on main
         if: github.event_name == 'push'
+        working-directory: .bundle-build
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
@@ -435,8 +442,6 @@ jobs:
           out="$RUNNER_TEMP/size"
           mkdir -p "$out"
           cp scripts/size-report.mjs "$out/"
-          # Turbopack embeds workspace paths in chunks, so build both revisions at the same path.
-          git worktree add --detach .bundle-build HEAD
           cd .bundle-build
           pnpm install --frozen-lockfile
           pnpm run build
