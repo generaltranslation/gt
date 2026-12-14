@@ -1,21 +1,18 @@
 import assert from 'node:assert/strict';
-import { relative, resolve } from 'node:path';
+import { basename, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { visit } from 'unist-util-visit';
 import { coreRoot, sdkPages } from './sdk-pages.ts';
 
 // Virtual ESM files inside Core resolve package self-imports through its public exports.
 const examples = new Map<string, { source: string; code: string }>();
-for (const { path, tree } of sdkPages()) {
-  const source = relative(process.cwd(), path);
+for (const { path: source, tree, sdk } of sdkPages()) {
+  if (!sdk.checkExamples) continue;
   const before = examples.size;
   visit(tree, 'code', (block) => {
     if (block.lang !== 'ts' && block.lang !== 'typescript') return;
-    const title = block.meta?.match(/^title="src\/([\w-]+)\.ts"$/)?.[1];
-    assert(title, `Expected a TypeScript filename in ${source}`);
-    const file = resolve(coreRoot, `${title}.mts`);
-    assert(!examples.has(file), `Duplicate example ${title} in ${source}`);
     assert(block.position);
+    const file = resolve(coreRoot, `${examples.size}-${basename(source)}.mts`);
     const code = '\n'.repeat(block.position.start.line) + block.value;
     examples.set(file, { source, code });
   });

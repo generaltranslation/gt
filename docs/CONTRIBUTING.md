@@ -47,20 +47,24 @@ Commit English source content only. The site build generates translations and th
 - Pin install commands to the documented package line. Before v12 the packages had different majors, so each v11 folder's `description` lists the applicable package versions.
 - To promote a release, provide the new version for every previously published section, check shared links, examples and agent instructions, then change `stable` without moving files. Limit archived changes to important corrections.
 
-## SDK reference pilot
+## SDK references and examples
 
-Edit the v12 `translate`, `translateMany` and `createApiClient` pages directly under `en-US/platform/core/v12/reference/`. Each page names the public SDK export and the facts TypeScript supplies in its frontmatter:
+Edit the MDX page directly. V12 pages opt in through `sdk` frontmatter; no page list or template is needed. The pilot resolves public TypeScript entries of `generaltranslation`. Leave `sdk` out on ordinary pages.
 
 ```yaml
 sdk:
   from: generaltranslation/runtime
   symbol: GTRuntime.translateMany
   infer: [parameterTypes, optionality, returnType]
+  checkExamples: true
 ```
 
-- Write descriptions, runtime defaults, permissions and examples in the page. Review new fields for public use before adding a linked table row and matching detail heading.
-- Run `pnpm generate:sdk-docs` from the repository root to update the Type and Optional columns, the corresponding field details and the return type. The client page uses `optionTypes` for its configuration table. Commit the updated MDX. CI runs `pnpm check:sdk-docs` without writing files.
-- Show real calls instead of declarations. Include imports and a unique filename such as `title="src/translate.ts"`. Run `pnpm check:sdk-examples` to type-check each TypeScript block independently against the built SDK without executing it.
+- `from` is the import path. `symbol` names an export or an instance member. Review fields for public use before documenting them.
+- To sync a table, choose one of `parameterTypes` (function arguments), `optionTypes` (a function's single configuration object) or `propertyTypes` (an exported object type such as `ApiClientConfig`). Add `optionality` to sync requiredness. Keep a linked row per field and a matching detail section. The generator follows each row's anchor, so headings can be renamed. Descriptions, behavior and runtime defaults stay authored.
+- `returnType` updates the type line under `[#returns]`, or another heading ID named by `returnAnchor`. It works without a table.
+- For a guide that only needs example checks, use `sdk: { checkExamples: true }`. Each TypeScript block is checked independently, not executed. Include its imports and a filename such as `title="src/translate.ts"`.
+
+Run `pnpm generate:sdk-docs` from the repository root and review the diff. CI runs `pnpm --filter gt-docs validate` for the frontmatter schema, `pnpm check:sdk-docs` for SDK symbols and stale facts, and `pnpm check:sdk-examples` for examples. None of these checks rewrites pages.
 
 ## MDX formatting conventions
 

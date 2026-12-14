@@ -19,6 +19,7 @@
     "micromark-extension-gfm-table": "^2.1.2",
     "micromark-extension-mdxjs": "^3.0.0",
     "unist-util-visit": "^5.0.0",
+    "valibot": "catalog:",
     "yaml": "^2.9.0"
   },
   "devDependencies": {
