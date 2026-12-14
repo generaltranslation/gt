@@ -44,6 +44,7 @@ import {
   getVersionId,
 } from 'gt-react';
 import { GTProvider as _GTProvider } from 'gt-react';
+import type { GTProviderProps } from './utils/types';
 import type { GTTranslationOptions, RuntimeTranslationOptions } from 'gt-react';
 import type { StringFormat } from '@generaltranslation/format/types';
 import {
@@ -78,7 +79,8 @@ type Messages = Message[];
 export function GTProvider(
   _: {
     id?: string;
-  } & Partial<Parameters<typeof _GTProvider>[0]>
+  } & GTProviderProps &
+    Partial<Parameters<typeof _GTProvider>[0]>
 ): React.ReactNode {
   throw new Error(typesFileError);
 }

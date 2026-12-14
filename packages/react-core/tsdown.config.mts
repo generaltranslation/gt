@@ -4,6 +4,7 @@ import { createTsdownUnbundleConfig } from '../../tsdown.preset.mts';
 const entries = [
   'src/pure.ts',
   'src/hooks.ts',
+  'src/experimental.tsx',
   'src/components.ts',
   'src/components-rsc.ts',
 ];

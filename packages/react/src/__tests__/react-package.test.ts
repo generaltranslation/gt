@@ -13,6 +13,8 @@ const runtimeArtifactNames = [
   'index.client.mjs',
   'index.server.cjs',
   'index.server.mjs',
+  'index.experimental.cjs',
+  'index.experimental.mjs',
   'macros.cjs',
   'macros.mjs',
 ].sort();
@@ -68,10 +70,12 @@ describe('gt-react package exports', () => {
           const assert = require('node:assert/strict');
 
           (async () => {
-            for (const [format, react] of [
-              ['cjs', require('gt-react')],
-              ['esm', await import('gt-react')],
+            for (const [format, react, experimental] of [
+              ['cjs', require('gt-react'), require('gt-react/experimental')],
+              ['esm', await import('gt-react'), await import('gt-react/experimental')],
             ]) {
+              assert.equal('GTSegment' in react, false);
+              assert.deepEqual(Object.keys(experimental), ['GTSegment']);
               for (const name of [
                 'GTProvider',
                 'T',
@@ -183,6 +187,8 @@ describe('gt-react package exports', () => {
 
   it('preserves use client in emitted client entrypoints', () => {
     for (const file of [
+      'dist/index.experimental.cjs',
+      'dist/index.experimental.mjs',
       'dist/index.client.cjs',
       'dist/index.client.mjs',
       'dist/index.server.cjs',

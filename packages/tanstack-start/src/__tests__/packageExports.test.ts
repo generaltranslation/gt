@@ -51,11 +51,17 @@ describe('gt-tanstack-start package exports', () => {
       readdirSync(join(packageRoot, 'dist'))
         .filter((file) => /\.(cjs|mjs)$/.test(file))
         .sort()
-    ).toEqual(['index.client.mjs', 'index.server.mjs', 'server.mjs']);
+    ).toEqual([
+      'experimental.mjs',
+      'index.client.mjs',
+      'index.server.mjs',
+      'server.mjs',
+    ]);
   });
 
   it('references only declared dependencies from public declarations', () => {
     for (const file of [
+      'experimental.d.mts',
       'index.client.d.mts',
       'index.server.d.mts',
       'server.d.mts',
@@ -74,9 +80,11 @@ describe('gt-tanstack-start package exports', () => {
       '-e',
       `
         import assert from 'node:assert/strict';
+        import { GTSegment } from 'gt-tanstack-start/experimental';
         import { GTProvider, getGT, getLocale, gtMiddleware, parseLocale } from 'gt-tanstack-start';
         import { getGT as legacyGetGT, gtMiddleware as legacyGtMiddleware } from 'gt-tanstack-start/server';
 
+        assert.equal(GTSegment, (await import('gt-react/experimental')).GTSegment);
         assert.equal(typeof GTProvider, 'function');
         assert.equal(typeof parseLocale, 'function');
         assert.equal(typeof getGT, 'function');

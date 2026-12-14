@@ -131,6 +131,16 @@
     "./internal/_getRegion": {
       "import": "./dist/internal/_getRegion.mjs",
       "default": "./dist/internal/_getRegion.js"
+    },
+    "./experimental": {
+      "react-server": {
+        "types": "./dist/experimental.rsc.d.ts",
+        "import": "./dist/experimental.rsc.mjs",
+        "default": "./dist/experimental.rsc.js"
+      },
+      "types": "./dist/experimental.d.ts",
+      "import": "./dist/experimental.mjs",
+      "default": "./dist/experimental.js"
     }
   },
   "typesVersions": {
@@ -161,6 +171,9 @@
       ],
       "internal/_getRegion": [
         "./dist/internal/_getRegion.d.ts"
+      ],
+      "experimental": [
+        "./dist/experimental.d.ts"
       ]
     }
   },

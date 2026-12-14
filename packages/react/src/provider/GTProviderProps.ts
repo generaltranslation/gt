@@ -18,4 +18,6 @@ export type SharedGTProviderProps = Omit<
 > &
   Omit<BrowserConditionStoreParams, 'locale'> & {
     locale: string;
+    /** @internal The App Router omitted the catalog, so only provider and segment snapshots can be rendered. */
+    _snapshotOnly?: boolean;
   };

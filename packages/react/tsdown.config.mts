@@ -30,6 +30,7 @@ const entries = [
   'src/index.client.ts',
   'src/index.server.ts',
   'src/index.types.ts',
+  'src/index.experimental.ts',
   'src/macros.ts',
 ];
 

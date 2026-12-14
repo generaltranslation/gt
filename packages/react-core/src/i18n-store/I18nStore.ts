@@ -44,11 +44,6 @@ function getRuntimeTranslationErrorDedupeKey(error: unknown): string {
 /**
  * I18nStore gives us the ability to perform client-side updates to translations.
  * Primarily useful for dev hot reload.
- *
- * This is the stateful primitive behind lookup subscriptions and runtime
- * translation requests. It intentionally does not know whether lookups are
- * being served from SPA singletons or SRA provider snapshots; that policy lives
- * in LookupAdapter, not in this store.
  */
 export class I18nStore {
   // ----- Listener Sets ----- //
@@ -61,7 +56,9 @@ export class I18nStore {
   /**
    * I18nCache must be already initialized
    */
-  constructor() {}
+  constructor(
+    private readonly translationSource: 'snapshot' | 'cache' = 'cache'
+  ) {}
 
   // ========== Translation Updates ========== //
 
@@ -184,13 +181,15 @@ export class I18nStore {
     lookup: TranslateLookup<T>,
     translationsSnapshot: Record<Locale, Record<Hash, Translation>> = {}
   ): TranslateSnapshot<T> => {
-    return (
-      lookupTranslation(translationsSnapshot, lookup) ??
-      getReactI18nCache().lookupTranslation<T>(
-        lookup.locale,
-        lookup.message,
-        lookup.options
-      )
+    const translation = lookupTranslation(translationsSnapshot, lookup);
+    // The shared cache can contain translations that were never sent to this subtree.
+    if (translation != null || this.translationSource === 'snapshot') {
+      return translation;
+    }
+    return getReactI18nCache().lookupTranslation<T>(
+      lookup.locale,
+      lookup.message,
+      lookup.options
     );
   };
 
