@@ -4,7 +4,7 @@ import generate from '@babel/generator';
 import * as t from '@babel/types';
 import { jsxInsertionPass } from '../jsxInsertionPass';
 import { collectionPass } from '../collectionPass';
-import { injectionPass } from '../injectionPass';
+import { injectJsxHashes } from '../../transform/injection/injectTComponentParameters';
 import { runtimeTranslatePass } from '../runtimeTranslatePass';
 import { initializeState } from '../../state/utils/initializeState';
 import type { TransformState } from '../../state/types';
@@ -12,11 +12,10 @@ import type { TransformState } from '../../state/types';
 const PASSES = {
   jsxInsertion: jsxInsertionPass,
   collection: collectionPass,
-  injection: injectionPass,
   runtimeTranslate: runtimeTranslatePass,
 };
 
-export type PassName = keyof typeof PASSES;
+export type PassName = keyof typeof PASSES | 'injection';
 
 export type PipelineResult = {
   ast: t.File;
@@ -55,7 +54,10 @@ export function runPasses(
   });
 
   for (const pass of passes) {
-    if (pass === 'injection' && !state.stringCollector.hasContent()) continue;
+    if (pass === 'injection') {
+      injectJsxHashes(state);
+      continue;
+    }
     traverse(ast, PASSES[pass](state));
     if (pass === 'collection' && state.errorTracker.getErrors().length > 0) {
       return result(code);

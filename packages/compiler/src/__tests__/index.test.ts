@@ -263,6 +263,22 @@ describe('gtUnplugin config loading', () => {
  * and dev hot reload runs independently of both.
  */
 describe('pass gating by plugin options', () => {
+  it('injects JSX hashes without walking the file again', async () => {
+    const visit = vi.spyOn(NodePath.prototype, 'visit');
+    onTestFinished(() => visit.mockRestore());
+    const code = `
+      import { jsx } from 'react/jsx-runtime';
+      const T = require('gt-react').T;
+      export const el = jsx(T, { children: 'Save' });
+    `;
+    await transformWithPlugin({ compileTimeHash: false }, code);
+    const collectionVisits = visit.mock.calls.length;
+    visit.mockClear();
+    const output = await transformWithPlugin({}, code);
+    expect(output).toContain('_hash: "');
+    expect(visit.mock.calls.length).toBe(collectionVisits);
+  });
+
   const CODE = {
     '<T>': T_COMPONENT_CODE,
     '<T> (gt-react-native)': T_NATIVE_COMPONENT_CODE,
