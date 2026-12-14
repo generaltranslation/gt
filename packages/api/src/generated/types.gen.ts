@@ -27,6 +27,7 @@ export const ErrorCode = {
   API_KEY_INVALID: 'api_key_invalid',
   API_VERSION_TOO_OLD: 'api_version_too_old',
   API_VERSION_UNSUPPORTED: 'api_version_unsupported',
+  BILLING_UNAVAILABLE: 'billing_unavailable',
   BRANCH_NOT_FOUND: 'branch_not_found',
   CDN_NOT_ENABLED: 'cdn_not_enabled',
   CONTENT_EMPTY: 'content_empty',
@@ -61,6 +62,7 @@ export const ErrorCode = {
   UNSUPPORTED_CONTENT_ENCODING: 'unsupported_content_encoding',
   UPLOAD_INCOMPLETE: 'upload_incomplete',
   USAGE_LIMIT_REACHED: 'usage_limit_reached',
+  USAGE_UNPRICED: 'usage_unpriced',
   USER_IP_MISSING: 'user_ip_missing',
 } as const;
 
@@ -473,9 +475,10 @@ export type WorkspacePluginTranslateErrors = {
   402: ErrorResponse & {
     code?:
       | 'payment_required'
-      | 'usage_limit_reached'
       | 'spend_limit_reached'
-      | 'credits_insufficient';
+      | 'credits_insufficient'
+      | 'usage_unpriced'
+      | 'usage_limit_reached';
   };
   /**
    * The caller is authenticated but not allowed to perform this operation or access the requested resource.
@@ -525,6 +528,12 @@ export type WorkspacePluginTranslateErrors = {
    */
   502: ErrorResponse & {
     code?: 'upstream_error';
+  };
+  /**
+   * The service is temporarily unavailable. Retry later.
+   */
+  503: ErrorResponse & {
+    code?: 'billing_unavailable';
   };
 };
 
@@ -1520,9 +1529,10 @@ export type PluginEnqueueErrors = {
   402: ErrorResponse & {
     code?:
       | 'payment_required'
-      | 'usage_limit_reached'
       | 'spend_limit_reached'
-      | 'credits_insufficient';
+      | 'credits_insufficient'
+      | 'usage_unpriced'
+      | 'usage_limit_reached';
   };
   /**
    * The caller is authenticated but not allowed to perform this operation or access the requested resource.
@@ -1572,6 +1582,12 @@ export type PluginEnqueueErrors = {
    */
   500: ErrorResponse & {
     code?: 'internal_error';
+  };
+  /**
+   * The service is temporarily unavailable. Retry later.
+   */
+  503: ErrorResponse & {
+    code?: 'billing_unavailable';
   };
 };
 
@@ -5002,9 +5018,10 @@ export type TranslateFilesErrors = {
   402: ErrorResponse & {
     code?:
       | 'payment_required'
-      | 'usage_limit_reached'
       | 'spend_limit_reached'
-      | 'credits_insufficient';
+      | 'credits_insufficient'
+      | 'usage_unpriced'
+      | 'usage_limit_reached';
   };
   /**
    * The caller is authenticated but not allowed to perform this operation or access the requested resource.
@@ -5048,6 +5065,12 @@ export type TranslateFilesErrors = {
    */
   500: ErrorResponse & {
     code?: 'internal_error';
+  };
+  /**
+   * The service is temporarily unavailable. Retry later.
+   */
+  503: ErrorResponse & {
+    code?: 'billing_unavailable';
   };
 };
 
@@ -5331,9 +5354,10 @@ export type TranslateContentErrors = {
   402: ErrorResponse & {
     code?:
       | 'payment_required'
-      | 'usage_limit_reached'
       | 'spend_limit_reached'
-      | 'credits_insufficient';
+      | 'credits_insufficient'
+      | 'usage_unpriced'
+      | 'usage_limit_reached';
   };
   /**
    * The caller is authenticated but not allowed to perform this operation or access the requested resource.
@@ -5377,6 +5401,12 @@ export type TranslateContentErrors = {
    */
   500: ErrorResponse & {
     code?: 'internal_error';
+  };
+  /**
+   * The service is temporarily unavailable. Retry later.
+   */
+  503: ErrorResponse & {
+    code?: 'billing_unavailable';
   };
 };
 
