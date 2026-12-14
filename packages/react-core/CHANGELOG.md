@@ -1,5 +1,11 @@
 # @generaltranslation/react-core
 
+## 11.4.27
+
+### Patch Changes
+
+- [#3331](https://github.com/generaltranslation/gt/pull/3331) [`6b02afe`](https://github.com/generaltranslation/gt/commit/6b02afecef272353d50902909a6c0e24f20af612) Thanks [@eoinest](https://github.com/eoinest)! - Add `GTSegment` under `/experimental` to provide hash-keyed translations to a route or subtree inside `GTProvider`. Pass `locale` and `translations` to each segment. In `gt-next`, the segment reads the locale automatically. Its App Router `GTProvider` now accepts `disableProviderStreaming` to skip sending the full translation catalog to the browser. Dictionaries and server component translations remain available.
+
 ## 11.4.26
 
 ### Patch Changes
