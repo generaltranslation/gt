@@ -1,5 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
 import core from '../../packages/core/package.json' with { type: 'json' };
 import { createSdkExtractor } from './sdk-facts.ts';
 import { coreRoot, sdkPages } from './sdk-pages.ts';
@@ -30,6 +34,14 @@ try {
     `SDK references: ${Object.keys(facts.symbols).length} symbols checked.\n`
   );
 } catch (error) {
-  console.error(error instanceof Error ? error.message : error);
+  const diagnostic = createDiagnosticMessage({
+    source: 'gt-docs',
+    severity: 'Error',
+    whatHappened: 'SDK reference generation failed',
+    details: formatDiagnosticErrorDetails(
+      error instanceof Error ? error.message : error
+    ),
+  });
+  console.error(diagnostic);
   process.exitCode = 1;
 }

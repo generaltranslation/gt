@@ -26,7 +26,8 @@ function isPublic(symbol: ts.Symbol, checker: ts.TypeChecker) {
 
 function parameters(
   first: ts.SignatureDeclaration,
-  calls: ts.SignatureDeclaration[]
+  calls: ts.SignatureDeclaration[],
+  typeText: (node: ts.TypeNode) => string
 ): Fields {
   const fields: Fields = new Map();
   if (
@@ -45,7 +46,7 @@ function parameters(
       ) {
         throw new Error(`Incompatible overload for ${name}.`);
       }
-      return p.type.getText();
+      return typeText(p.type);
     });
     fields.set(name, {
       type: [...new Set(types)].join(' | '),
@@ -71,6 +72,16 @@ function properties(checker: ts.TypeChecker, object: ts.Type): Fields {
       throw new Error(`Missing property type for ${property.name}.`);
     }
     const value = checker.getTypeFromTypeNode(declaration.type);
+    // Mapped and intersected properties may point at a different declaration than the consumer sees.
+    const effective = checker.getTypeOfSymbol(property);
+    if (
+      property.declarations?.length !== 1 ||
+      (effective !== value && checker.getNonNullableType(effective) !== value)
+    ) {
+      throw new Error(
+        `Review the effective property type for ${property.name} before publishing.`
+      );
+    }
     const alias = value.aliasSymbol?.declarations?.[0];
     fields.set(property.name, {
       type:
@@ -94,8 +105,52 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
     noEmit: true,
   });
   const checker = program.getTypeChecker();
+  const publicTypes = new Set<ts.Symbol>();
+  for (const fileName of entries.values()) {
+    const file = program.getSourceFile(fileName);
+    const module = file && checker.getSymbolAtLocation(file);
+    if (!module) continue;
+    for (const exported of checker.getExportsOfModule(module)) {
+      publicTypes.add(
+        exported.flags & ts.SymbolFlags.Alias
+          ? checker.getAliasedSymbol(exported)
+          : exported
+      );
+    }
+  }
+
+  function typeText(node: ts.TypeNode) {
+    function check(child: ts.Node) {
+      if (ts.isTypeReferenceNode(child)) {
+        let type = checker.getSymbolAtLocation(child.typeName);
+        if (type && type.flags & ts.SymbolFlags.Alias)
+          type = checker.getAliasedSymbol(type);
+        if (
+          !type ||
+          (!publicTypes.has(type) &&
+            !type.declarations?.some((d) =>
+              program.isSourceFileDefaultLibrary(d.getSourceFile())
+            ))
+        ) {
+          throw new Error(
+            `${child.typeName.getText()} is not a public SDK type.`
+          );
+        }
+      }
+      ts.forEachChild(child, check);
+    }
+    check(node);
+    return node.getText();
+  }
 
   return (from: string, symbol: string): SdkFacts => {
+    // The full SDK exposes organization-key creation, but the HTTP contract requires user authentication.
+    if (
+      symbol === 'OrgHandle.createApiKey' ||
+      /^createOrgApiKey/i.test(symbol)
+    ) {
+      throw new Error(`${symbol} is not a public SDK reference.`);
+    }
     const path = entries.get(from);
     if (!path)
       throw new Error(
@@ -139,11 +194,11 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
     }
     return {
       kind: 'function',
-      parameters: () => parameters(first, calls),
+      parameters: () => parameters(first, calls, typeText),
       returns() {
         const types = calls.map((call) => {
           if (!call.type) throw new Error('Missing declared return type.');
-          return call.type.getText();
+          return typeText(call.type);
         });
         return [...new Set(types)];
       },

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { basename, relative, resolve } from 'node:path';
+import { basename, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { visit } from 'unist-util-visit';
 import { coreRoot, sdkPages, shouldCheckExample } from './sdk-pages.ts';
@@ -11,7 +11,10 @@ for (const { path: source, tree, blocks } of sdkPages()) {
   visit(tree, 'code', (block) => {
     if (!shouldCheckExample(block)) return;
     assert(block.position);
-    const file = resolve(coreRoot, `${examples.size}-${basename(source)}.mts`);
+    const file = resolve(
+      coreRoot,
+      `${examples.size}-${basename(source)}.mts`
+    ).replaceAll(sep, '/');
     const code = '\n'.repeat(block.position.start.line) + block.value;
     examples.set(file, { source, code });
   });
@@ -40,7 +43,10 @@ const diagnostics = ts.getPreEmitDiagnostics(program);
 if (diagnostics.length) {
   let message = ts.formatDiagnostics(diagnostics, host);
   for (const [file, { source }] of examples) {
-    message = message.replaceAll(relative(process.cwd(), file), source);
+    message = message.replaceAll(
+      relative(process.cwd(), file).replaceAll(sep, '/'),
+      source
+    );
   }
   process.stderr.write(message);
   process.exit(1);

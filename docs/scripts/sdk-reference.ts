@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import type { Heading } from 'mdast';
+import { visit } from 'unist-util-visit';
 import * as v from 'valibot';
 import type { Field, createSdkExtractor } from './sdk-facts.ts';
 import type { SdkPage } from './sdk-pages.ts';
 import { headingAnchors } from './validate-links.ts';
 
-const name = v.pipe(v.string(), v.nonEmpty());
+const name = v.pipe(v.string(), v.nonEmpty('Expected a non-empty string.'));
 const reference = v.strictObject({ from: name, symbol: name });
 const param = v.strictObject({
   name: v.pipe(name, v.regex(/^[\w$]+$/)),
@@ -41,7 +42,8 @@ function validateRows(
   block: Block,
   fields: Fields,
   anchors: Map<string, Heading>,
-  used: Set<Heading>
+  used: Set<Heading>,
+  path: string
 ) {
   assert(
     block.type === 'mdxJsxFlowElement',
@@ -57,10 +59,34 @@ function validateRows(
           row.name === 'Param',
         `Expected <Param> inside <${block.name}>.`
       );
-      const { name, href } = v.parse(param, attributes(row));
+      const attrs = attributes(row);
+      const parsed = v.safeParse(param, attrs);
+      if (!parsed.success) {
+        const issue = parsed.issues[0];
+        const key = issue.path?.[0]?.key;
+        assert(typeof key === 'string', issue.message);
+        const attr = row.attributes.find(
+          (a) => a.type === 'mdxJsxAttribute' && a.name === key
+        );
+        throw new Error(
+          `${path}:${attr?.position?.start.line ?? row.position?.start.line}: ${attrs.name || 'Param'}.${key}: ${issue.message}`
+        );
+      }
+      const { name, href } = parsed.output;
       assert(!names.has(name), `Duplicate SDK field: ${name}`);
       assert(Object.hasOwn(fields, name), `Unknown SDK field: ${name}`);
       names.add(name);
+      visit(row, (node) => {
+        if (
+          node !== row &&
+          (node.type === 'mdxJsxFlowElement' ||
+            node.type === 'mdxJsxTextElement')
+        ) {
+          throw new Error(
+            `${path}:${node.position?.start.line}: Nested <${node.name}> inside ${name}.`
+          );
+        }
+      });
       const description =
         row.children.length === 1 && row.children[0]?.type === 'paragraph'
           ? row.children[0].children
@@ -126,11 +152,11 @@ export function collectSdkFacts(
         } else if (block.name === 'SDKParameters') {
           assert(facts.kind === 'function', `${key} is not a function.`);
           selected.parameters = Object.fromEntries(facts.parameters());
-          validateRows(block, selected.parameters, anchors, used);
+          validateRows(block, selected.parameters, anchors, used, path);
         } else {
           assert(facts.kind === 'object', `${key} is not an object type.`);
           selected.properties = Object.fromEntries(facts.properties());
-          validateRows(block, selected.properties, anchors, used);
+          validateRows(block, selected.properties, anchors, used, path);
         }
         const codes = [
           ...Object.values(
@@ -144,6 +170,8 @@ export function collectSdkFacts(
         );
         symbols.set(key, selected);
       } catch (error) {
+        if (error instanceof Error && error.message.startsWith(path + ':'))
+          throw error;
         throw new Error(
           `${path}:${block.position?.start.line}: ${error instanceof Error ? error.message : String(error)}`
         );
