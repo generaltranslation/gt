@@ -36,7 +36,7 @@ npx gt download [options]
 | `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
 | `--version-id <id>` | Accepted by the shared parser; has no effect. | `string` | Yes | — |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
-| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | [`defaultLocale`](/docs/cli/v12/reference/config#default-locale) from `gt.config.json` |
 | `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
 | `--timeout <seconds>` | Accepted by the shared parser; has no effect because `download` does not wait. | `number` | Yes | `900` |
 | `--dry-run` | Accepted by the shared parser, but still contacts the API and downloads available translations. | `boolean` | Yes | `false` |

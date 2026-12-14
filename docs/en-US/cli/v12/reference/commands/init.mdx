@@ -97,7 +97,7 @@ The [global options](/docs/cli/v12/reference/global-options) also apply. In `gt-
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `--src <paths...>` | Space-separated glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
-| `--default-locale <locale>` | Source locale, such as `en`. | `string` | Yes | `en` with `--defaults` |
+| `--default-locale <locale>` | Source locale, such as `en`. | `string` | Yes | Configured [`defaultLocale`](/docs/cli/v12/reference/config#default-locale), otherwise prompted |
 | `--locales <locales...>` | Target locales, such as `fr es`. Replaces the configured list. | `string[]` | Yes | — |
 | `--storage <storage>` | Where GT translations are stored for GT runtimes: `local` or `cdn`. `gt-vue` supports only `local`. | `string` | Yes | `local` with `--defaults` |
 | `--translations-dir <path>` | Directory for local GT translation files. | `string` | Yes | Framework-specific with `--defaults` |
