@@ -1,0 +1,228 @@
+---
+title: GTIntl
+description: Share locale configuration, custom aliases, time zone, and locale-aware formatting across calls without API credentials. API reference for the GTIntl class.
+---
+
+`GTIntl` groups all locale inspection, locale matching, plural selection, and formatting methods under one immutable locale configuration. It requires no API key, project ID, or network access.
+
+<Callout type="info">
+  **Changed in v12:** Formatting and locale methods moved off `GT` onto `GTIntl`. `GeneralTranslation` and `GTRuntime` no longer expose formatting or locale helpers, and `formatMessage` was replaced by [`formatMessageTree`](/docs/platform/core/v12/reference/utility-functions/formatting/format-message-tree) (and [`formatIcu`](/docs/platform/core/v12/reference/icu#formaticu) in `@generaltranslation/icu/parser`).
+</Callout>
+
+## Overview [#overview]
+
+`GTIntl` is exported from both `generaltranslation` and `@generaltranslation/format`:
+
+- **`generaltranslation`** resolves omitted settings to host defaults (`defaultLocale` from `Intl.DateTimeFormat().resolvedOptions().locale`, `timeZone` from the host time zone, `localeMatcher` to `'best fit'`), validates `timeZone` at construction, defaults `baseDate` in [`formatRelativeTimeFromDate`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time-from-date) to `new Date()`, and adds [`getPluralForm`](#getpluralform).
+- **`@generaltranslation/format`** applies no host defaults and never reads the clock. Its constructor requires `ResolvedLocaleConfig` (`defaultLocale`, `timeZone`, and `localeMatcher` are required), `formatRelativeTimeFromDate` requires `baseDate`, and `getPluralForm` is not included.
+
+```ts title="src/intl.ts"
+import { GTIntl } from 'generaltranslation';
+
+const intl = new GTIntl(
+  {
+    defaultLocale: 'en-US',
+    locales: ['en-US', 'es-MX', 'fr-FR'],
+    timeZone: 'UTC',
+  },
+  { locale: 'es-MX' }
+);
+
+console.log(intl.formatNum(1234.5)); // "1,234.5"
+console.log(intl.formatNum(1234.5, { locale: 'fr-FR' })); // "1 234,5"
+console.log(intl.getLocaleName()); // "español de México"
+```
+
+Signatures:
+
+```text title="Signature"
+// From `generaltranslation`
+new GTIntl(
+  localeConfig?: LocaleConfig,
+  options?: { locale?: string }
+): GTIntl
+
+// From `@generaltranslation/format`
+new GTIntl(
+  localeConfig: ResolvedLocaleConfig,
+  options?: { locale?: string }
+): GTIntl
+```
+
+## Constructor and properties [#constructor]
+
+### `localeConfig`
+
+**Type** `LocaleConfig` (in `generaltranslation`, optional, defaults to `{}`) · `ResolvedLocaleConfig` (in `@generaltranslation/format`, required)
+
+The locale configuration is snapshotted and frozen at construction, so mutating the input objects or arrays afterward has no effect on the instance.
+
+| Property | Description | Type | Optional | Default (`generaltranslation`) |
+| --- | --- | --- | --- | --- |
+| `defaultLocale` | Fallback locale when no instance or per-call `locale` is set. | `string` | Yes (`generaltranslation`) / No (`@generaltranslation/format`) | Host locale |
+| `locales` | Approved locales eligible for matching and translation checks. Omitting `locales` means no restriction; passing `[]` approves no locale. | `readonly string[]` | Yes | `undefined` (exposed as `[]` on `intl.locales`) |
+| `customMapping` | Custom alias and metadata overrides keyed by locale code. | `CustomMapping` | Yes | `undefined` |
+| `timeZone` | IANA time zone used when formatting dates, times, and message trees without an explicit `timeZone`. | `string` | Yes (`generaltranslation`) / No (`@generaltranslation/format`) | Host time zone |
+| `localeMatcher` | ECMA-402 locale matching algorithm used by `determineLocale`: `'best fit'` or `'lookup'`. | `'best fit' \| 'lookup'` | Yes (`generaltranslation`) / No (`@generaltranslation/format`) | `'best fit'` |
+
+### `options`
+
+**Type** `{ locale?: string }` · **Optional** · **Default** `{}`
+
+Sets the instance's active `locale` (`intl.locale`), used as the target locale for every formatting and locale description call unless overridden per call.
+
+### Readonly instance properties
+
+Every `GTIntl` instance exposes the resolved, frozen configuration fields as readonly properties:
+
+- `defaultLocale`: `string`
+- `locales`: `readonly string[]` (frozen empty array when omitted in `localeConfig`)
+- `customMapping`: `CustomMapping | undefined` (deeply frozen copy of each mapping entry)
+- `timeZone`: `string`
+- `localeMatcher`: `'best fit' | 'lookup'`
+- `locale`: `string | undefined`
+
+## Locale resolution and caching [#resolution]
+
+- **Target locale precedence.** Every method that accepts `{ locale?: string }` resolves its target locale as `options.locale || this.locale || this.defaultLocale`.
+- **Formatting fallback lists.** Formatting methods and [`getPluralRules`](#getpluralrules) also accept `{ locales?: string | string[] }`. When `locales` is provided, it replaces the target locale and is passed directly to `Intl` after resolving any configured `customMapping` aliases.
+- **Locale description helpers.** [`getLocaleName`](/docs/platform/core/v12/reference/utility-functions/locales/get-locale-name), [`getLocaleEmoji`](/docs/platform/core/v12/reference/utility-functions/locales/get-locale-emoji), [`getLocaleProperties`](/docs/platform/core/v12/reference/utility-functions/locales/get-locale-properties), and [`getLocaleDirection`](/docs/platform/core/v12/reference/utility-functions/locales/get-locale-direction) describe the target locale when called without a first argument, and localize display names into that target locale.
+- **Host defaults are read once.** In `generaltranslation`, the host locale and host time zone are read once per process and cached; pass `defaultLocale` or `timeZone` explicitly if your process changes time zones at runtime.
+- **Lazy scope and formatter caching.** Underlying `Intl` formatter instances are cached across calls, and the approved-locale resolution scope used by [`determineLocale`](/docs/platform/core/v12/reference/utility-functions/locales/determine-locale) and [`requiresTranslation`](/docs/platform/core/v12/reference/utility-functions/locales/requires-translation) is built lazily on first use.
+- **Time zone validation.** In `generaltranslation`, passing an invalid `timeZone` to `new GTIntl({ timeZone })` throws an `Error` immediately with a diagnostic message rather than deferring the failure until the first date format call.
+
+## Methods [#methods]
+
+### Formatting methods
+
+| Method | Description | Reference |
+| --- | --- | --- |
+| `formatNum(value, options?)` | Formats a `number` or `bigint` with `Intl.NumberFormat`. | [`formatNum`](/docs/platform/core/v12/reference/utility-functions/formatting/format-num) |
+| `formatCurrency(value, currency, options?)` | Formats a `number` or `bigint` currency amount. | [`formatCurrency`](/docs/platform/core/v12/reference/utility-functions/formatting/format-currency) |
+| `formatDateTime(value, options?)` | Formats a `Date` or timestamp in the instance or call `timeZone`. | [`formatDateTime`](/docs/platform/core/v12/reference/utility-functions/formatting/format-date-time) |
+| `formatRelativeTime(value, unit, options?)` | Formats a numeric relative time offset and unit. | [`formatRelativeTime`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time) |
+| `formatRelativeTimeFromDate(date, options?)` | Formats a `Date` as relative time by picking the best unit. | [`formatRelativeTimeFromDate`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time-from-date) |
+| `formatList(array, options?)` | Formats an array of strings or numbers into a localized list string. | [`formatList`](/docs/platform/core/v12/reference/utility-functions/formatting/format-list) |
+| `formatListToParts(array, options?)` | Formats an array of arbitrary items into alternating items and connectors. | [`formatListToParts`](/docs/platform/core/v12/reference/utility-functions/formatting/format-list-to-parts) |
+| `formatCutoff(value, options?)` | Truncates a string to a maximum character count with locale-aware terminators. | [`formatCutoff`](/docs/platform/core/v12/reference/utility-functions/formatting/format-cutoff) |
+| `formatMessageTree(tree, options)` | Formats a message tree with values, formats, and the instance `timeZone`. | [`formatMessageTree`](/docs/platform/core/v12/reference/utility-functions/formatting/format-message-tree) |
+
+### Plural methods
+
+#### `getPluralRules`
+
+Returns a cached `Intl.PluralRules` instance for the target locale (resolving any `customMapping` alias). Available on `GTIntl` in both `generaltranslation` and `@generaltranslation/format`.
+
+```text title="Signature"
+intl.getPluralRules(
+  options?: Intl.PluralRulesOptions & {
+    locale?: string;
+    locales?: string | string[];
+  }
+): Intl.PluralRules
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `options.locale` | Overrides the instance locale for this call. | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `options.locales` | Overrides the entire formatting fallback list for this call. | `string \| string[]` | Yes | — |
+| `options.type` | `'cardinal'` (1 item, 2 items) or `'ordinal'` (1st, 2nd, 3rd). | `'cardinal' \| 'ordinal'` | Yes | `'cardinal'` |
+| `...intlOptions` | Any standard [`Intl.PluralRulesOptions`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules/PluralRules#options) such as `minimumFractionDigits` or `maximumSignificantDigits`. | `Intl.PluralRulesOptions` | Yes | — |
+
+#### `getPluralForm`
+
+*Available only on `GTIntl` imported from `generaltranslation`.*
+
+Selects a plural branch key from `forms` using ICU MessageFormat rules:
+
+1. Exact match `=${n}` (without taking the absolute value: `-1` matches `=-1`, not `=1`).
+2. CLDR plural category from `this.getPluralRules(options)` when `forms` contains at least one category branch (a key other than `'other'` and not starting with `'='`).
+3. `'other'` if present in `forms`, otherwise `''`.
+
+```text title="Signature"
+intl.getPluralForm(
+  n: number | bigint,
+  forms: readonly string[],
+  options?: Intl.PluralRulesOptions & {
+    locale?: string;
+    locales?: string | string[];
+  }
+): string
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `n` | Count to select a branch for. A `bigint` outside safe integer range throws a `RangeError` if category rules must be evaluated. | `number \| bigint` | No | — |
+| `forms` | Available branch keys, such as `['=0', 'one', 'other']`. | `readonly string[]` | No | — |
+| `options` | `Intl.PluralRulesOptions` plus `locale` and `locales`. | `Intl.PluralRulesOptions & { locale?: string; locales?: string \| string[] }` | Yes | `{}` |
+
+*Note: `getPluralForm` only calls `Intl.PluralRules` when `forms` contains a category branch and no exact `=n` branch matches. Branch keys such as `'zero'`, `'one'`, and `'two'` are evaluated as CLDR categories, not as literal numbers (for example, `0` selects `'other'` in English when `forms` is `['zero', 'other']`, and `'one'` in French when `forms` is `['one', 'other']`).*
+
+### Locale methods
+
+| Method | Description | Reference |
+| --- | --- | --- |
+| `determineLocale(locales)` | Matches requested locales against `this.locales` using `this.localeMatcher`. | [`determineLocale`](/docs/platform/core/v12/reference/utility-functions/locales/determine-locale) |
+| `requiresTranslation(options?)` | Checks whether `sourceLocale` needs translation into the target locale within `this.locales`. | [`requiresTranslation`](/docs/platform/core/v12/reference/utility-functions/locales/requires-translation) |
+| `getLocaleName(locale?, options?)` | Returns the display name of `locale` in the target locale. | [`getLocaleName`](/docs/platform/core/v12/reference/utility-functions/locales/get-locale-name) |
+| `getLocaleEmoji(locale?, options?)` | Returns the representative flag or globe emoji for `locale`. | [`getLocaleEmoji`](/docs/platform/core/v12/reference/utility-functions/locales/get-locale-emoji) |
+| `getLocaleProperties(locale?, options?)` | Returns full localized and native metadata for `locale`. | [`getLocaleProperties`](/docs/platform/core/v12/reference/utility-functions/locales/get-locale-properties) |
+| `getRegionProperties(region, options?)` | Returns code, localized name, and emoji for a region code. | [`getRegionProperties`](/docs/platform/core/v12/reference/utility-functions/locales/get-region-properties) |
+| `getLocaleDirection(locale?, options?)` | Returns `'ltr'` or `'rtl'` for `locale`. | [`getLocaleDirection`](/docs/platform/core/v12/reference/utility-functions/locales/get-locale-direction) |
+| `isValidLocale(locale)` | Validates a BCP 47 tag or mapped alias. | [`isValidLocale`](/docs/platform/core/v12/reference/utility-functions/locales/is-valid-locale) |
+| `isSameLanguage(...locales)` | Checks whether all locales share the same base language after alias resolution. | [`isSameLanguage`](/docs/platform/core/v12/reference/utility-functions/locales/is-same-language) |
+| `isSameDialect(...locales)` | Checks whether all locales match in dialect after alias resolution. | [`isSameDialect`](/docs/platform/core/v12/reference/utility-functions/locales/is-same-dialect) |
+| `isSupersetLocale(superLocale, subLocale)` | Checks whether `superLocale` is equal to or broader than `subLocale` after alias resolution. | [`isSupersetLocale`](/docs/platform/core/v12/reference/utility-functions/locales/is-superset-locale) |
+| `standardizeLocale(locale)` | Normalizes BCP 47 casing without resolving `customMapping` aliases. | [`standardizeLocale`](/docs/platform/core/v12/reference/utility-functions/locales/standardize-locale) |
+| `resolveCanonicalLocale(locale)` | Resolves a custom alias to its canonical BCP 47 tag. | [`resolveCanonicalLocale`](/docs/platform/core/v12/reference/utility-functions/locales/resolve-canonical-locale) |
+| `resolveAliasLocale(locale)` | Resolves a canonical tag back to its configured alias. | [`resolveAliasLocale`](/docs/platform/core/v12/reference/utility-functions/locales/resolve-alias-locale) |
+
+## Examples [#examples]
+
+### Shared locale configuration with custom aliases
+
+```ts title="src/gt-intl-example.ts"
+import { GTIntl } from 'generaltranslation';
+
+const intl = new GTIntl(
+  {
+    defaultLocale: 'en-US',
+    locales: ['en-US', 'portal-fr', 'es-MX'],
+    timeZone: 'Europe/Paris',
+    customMapping: {
+      'portal-fr': { code: 'fr-FR', name: 'Français (Portail)', emoji: '🇫🇷' },
+    },
+  },
+  { locale: 'portal-fr' }
+);
+
+console.log(intl.formatCurrency(1200.5, 'EUR')); // "1 200,50 €"
+console.log(intl.getPluralForm(0, ['one', 'other'])); // "one"
+console.log(intl.getLocaleName()); // "Français (Portail)"
+console.log(intl.determineLocale(['fr-CA', 'en-US'])); // "portal-fr"
+console.log(intl.requiresTranslation()); // true
+```
+
+### Pure explicit configuration with `@generaltranslation/format`
+
+```ts title="src/pure-intl.ts"
+import { GTIntl } from '@generaltranslation/format';
+
+const intl = new GTIntl({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'ja-JP'],
+  timeZone: 'Asia/Tokyo',
+  localeMatcher: 'best fit',
+});
+
+const createdAt = new Date('2026-03-15T10:00:00Z');
+const now = new Date('2026-03-15T12:00:00Z');
+
+console.log(
+  intl.formatRelativeTimeFromDate(createdAt, {
+    locale: 'ja-JP',
+    baseDate: now,
+  })
+); // "2 時間前"
+console.log(intl.getPluralRules({ locale: 'ja-JP' }).select(1)); // "other"
+```

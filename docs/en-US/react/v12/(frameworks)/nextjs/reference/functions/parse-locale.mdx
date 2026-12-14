@@ -1,0 +1,96 @@
+---
+title: parseLocale
+description: Read and validate the active Next.js Pages Router locale inside getServerSideProps. API reference for parseLocale.
+---
+
+`parseLocale` (exported from `gt-next`) reads the active locale from a Next.js Pages Router `GetServerSidePropsContext`, validates it against your configured `locales`, and returns a supported locale string.
+
+## Reference [#reference]
+
+```ts
+import { parseLocale } from 'gt-next';
+
+import type { GetServerSidePropsContext } from 'next';
+
+export function readLocale(context: GetServerSidePropsContext): string {
+  return parseLocale(context);
+}
+```
+
+### Parameters [#parameters]
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `context` | `GetServerSidePropsContext` | Yes | Next.js Pages Router request context. |
+
+### Returns [#returns]
+
+Returns `string`:
+- Reads `context.locale ?? context.defaultLocale`.
+- If the candidate is supported by your `gt-next` configuration (`isLocaleSupported`), returns the configured locale spelling unchanged.
+- Otherwise resolves and falls back via your configured locales / `defaultLocale`.
+- Logs a console warning if `context.locale` is `undefined` (typically indicating `i18n` is missing from `next.config.ts`).
+
+## Examples [#examples]
+
+### Fetching locale-specific data inside `withGTServerSideProps` [#example-gssp]
+
+```tsx title="pages/news.tsx"
+import type { InferGetServerSidePropsType } from 'next';
+import { T, parseLocale, withGTServerSideProps } from 'gt-next';
+import { fetchNewsForLocale } from '@/lib/news';
+
+export const getServerSideProps = withGTServerSideProps(async (context) => {
+  const locale = parseLocale(context);
+  const headlines = await fetchNewsForLocale(locale);
+
+  return {
+    props: { headlines },
+  };
+});
+
+export default function NewsPage({
+  headlines,
+}: InferGetServerSidePropsType<typeof getServerSideProps>) {
+  return (
+    <main>
+      <T>
+        <h1>Latest news</h1>
+      </T>
+      <ul>
+        {headlines.map((item) => (
+          <li key={item.id}>{item.title}</li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+```
+
+### Reading locale in `getStaticProps` [#example-gsp]
+
+```ts title="pages/catalog.tsx"
+import { withGTStaticProps } from 'gt-next';
+import { loadCatalog } from '@/lib/catalog';
+
+export const getStaticProps = withGTStaticProps(async (context) => {
+  const locale = context.locale ?? context.defaultLocale;
+  if (!locale) return { notFound: true };
+  const items = await loadCatalog(locale);
+
+  return {
+    props: { items },
+  };
+});
+```
+
+## Notes [#notes]
+
+- **Pages Router only**: Use `parseLocale()` in `getServerSideProps`. For `getStaticProps`, read `context.locale` directly; the public TypeScript signature of `parseLocale()` requires a server-side request context. In App Router Server Components and Route Handlers, use [`getLocale()`](/docs/react/v12/nextjs/reference/functions/get-locale) from `gt-next/server`.
+- Both [`withGTServerSideProps()`](/docs/react/v12/nextjs/reference/functions/with-gt-server-side-props) and [`withGTStaticProps()`](/docs/react/v12/nextjs/reference/functions/with-gt-static-props) call `parseLocale(context)` internally when injecting `pageProps.locale`.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Documented as a public Pages Router helper exported from `gt-next`. |

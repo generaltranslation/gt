@@ -1,0 +1,75 @@
+---
+
+title: getGT
+description: Load translations for the active withGT locale and return a locale-bound tagged template translation function. API reference for getGT.
+
+---
+
+Await `getGT` inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope to load the request's translation catalog and receive a synchronous [`GT`](/docs/node/v12/reference/types/gt) tagged template function (`t`) bound to that locale.
+
+## Overview [#overview]
+
+```ts title="src/routes/greeting.ts"
+import { getGT } from 'gt-node';
+
+export async function greet(name: string): Promise<string> {
+  const t = await getGT();
+  return t`Hello, ${{ name }}!`;
+}
+```
+
+Signature:
+
+```ts
+function getGT(): Promise<GT>
+```
+
+## How it works [#how-it-works]
+
+- **Async catalog loading:** `getGT` reads the active locale from the enclosing [`withGT`](/docs/node/v12/reference/functions/with-gt) scope, ensures that locale's catalog is loaded into the translation cache, and returns a synchronous `t` function bound to that locale.
+- **Default locale fast path:** when the active locale matches [`defaultLocale`](/docs/node/v12/reference/config#default-locale), `getGT` skips catalog loading and hashing and renders source messages directly.
+- **Request-safe snapshot:** the returned `t` holds a reference to the loaded catalog snapshot for that locale, so it remains consistent for the entire request even if [`cacheExpiryTime`](/docs/node/v12/reference/config#cache-expiry) expires mid-request or [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) is called again later.
+- **Tagged template syntax:** call ``t`...` `` directly or pass [`GTOptions`](/docs/node/v12/reference/types/gt-options) first as ``t({ context, maxChars, requiresReview })`...` ``. Template text is literal (`{`, `}`, and `#` are never parsed as ICU syntax).
+- **Placeholders:** pass named values as single-key objects (`${{ name }}`), bare primitives as anonymous values (`${count}`), or helper calls ([`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), [`time`](/docs/node/v12/reference/functions/time), [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), [`select`](/docs/node/v12/reference/functions/select), [`derive`](/docs/node/v12/reference/functions/derive)). `Date` values must go through [`date`](/docs/node/v12/reference/functions/date) or [`time`](/docs/node/v12/reference/functions/time), and [`dyn`](/docs/node/v12/reference/functions/dyn) is rejected at the type level.
+- **Fallback and dev hot reload:** if a translation is missing or fails to format, `t` falls back to the source message formatted with your values. In development (`NODE_ENV === 'development'`) with `projectId` and `apiKey`, a cache miss triggers background runtime translation so subsequent lookups resolve the translation.
+
+## Parameters [#parameters]
+
+`getGT` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `Promise<`[`GT`](/docs/node/v12/reference/types/gt)`>`
+
+A promise resolving to a locale-bound [`GT`](/docs/node/v12/reference/types/gt) tagged template function (`t`).
+
+## Examples [#examples]
+
+### Named variables and `GTOptions`
+
+```ts title="src/routes/order.ts"
+import { getGT, num, withGT } from 'gt-node';
+
+const summary = await withGT('es', async () => {
+  const t = await getGT();
+  const orderId = 'ORD-42';
+  const total = 49.95;
+
+  return {
+    heading: t({ context: 'order confirmation title' })`Order confirmed`,
+    receipt: t`Order ${{ orderId }} total: ${num({ total }, { style: 'currency', currency: 'USD' })}`,
+  };
+});
+```
+
+## Other notes [#other-notes]
+
+- Calling `getGT` outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope throws an `Error` unless `NODE_ENV === 'production'`, where it logs a warning and uses `defaultLocale`.
+- Variable names starting with `_gt_` are reserved for anonymous placeholders and throw an `Error`. Passing an object with zero or multiple keys (such as `${{ a, b }}`) throws an `Error`.
+- Unlike [`gt-i18n`](/docs/i18n/v12/quickstart), `gt-node` does not export a top-level synchronous `t`; always call `await getGT()` per request.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| v12 | Returned function is now a tagged template (`` t`...` `` and `` t(options)`...` ``) using native helpers instead of ICU string calls (`gt('...', { ... })`). |

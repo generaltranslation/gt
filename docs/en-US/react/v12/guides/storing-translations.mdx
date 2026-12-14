@@ -1,0 +1,195 @@
+---
+
+title: Storing and loading translations
+description: How to choose between local translation files, the General Translation CDN, or a custom store, and how to load and cache translations in React.
+related:
+  title: Related guides
+  links:
+    - /docs/react/v12/guides/configuring
+    - /docs/react/v12/guides/managing-locales
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/migrating-i18n-libraries
+
+---
+
+Deciding **where translations live at runtime** is separate from deciding **who produces the translations**. General Translation lets you mix and match storage and translation workflows independently so you can start with the managed CDN, bundle local JSON files in your repo, or serve translations from your own storage bucket without changing your React components.
+
+## Storage vs. translation workflow [#storage-vs-workflow]
+
+Keep these two choices distinct when designing your setup:
+
+| Dimension | Option A: General Translation platform | Option B: Self-managed / local |
+| --- | --- | --- |
+| **Who translates** | `npx gt translate` (CLI) or [Locadex](/docs/platform/locadex/quickstart) translates extracted messages using your GT project. | `npx gt generate` writes a source template JSON file (no GT account or API key required); your team or TMS fills in target locale files. |
+| **Where translations are stored** | Hosted on the General Translation CDN (fetched automatically using `GT_PROJECT_ID`), or downloaded to your repo via `files.gt.output`. | Committed in your repo and bundled or read from disk, or uploaded to your own CDN / object storage (`cacheUrl` or custom `loadTranslations`). |
+
+You can combine them freely:
+
+- **GT translates + GT CDN**: Run `npx gt translate` in CI; your app fetches translations from the GT CDN at runtime using `GT_PROJECT_ID`.
+- **GT translates + local files**: Configure `files.gt.output` in `gt.config.json` and run `npx gt translate`; translations are saved locally so your app has zero runtime dependency on the GT CDN.
+- **Self-translated + local files (zero platform account)**: Configure `files.gt.output` and run `npx gt generate` to produce the source locale file. Your translators produce the target locale JSON files, and your app loads them locally. Use `npx gt generate --check` in CI to fail builds if the source template is out of date or any source file fails to parse.
+
+<Callout type="warn">
+  Upgrading an existing v11 inline project? Run `npx gt migrate` **before** running `npx gt translate` or `npx gt stage` so existing translations carry over to v12 hashes without re-translating. For local-only projects that do not use the GT platform, run `npx gt migrate --local` before `npx gt generate`.
+</Callout>
+
+## Loading local translations [#local-translations]
+
+To store translations in your repository, set `files.gt.output` in `gt.config.json`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/locales/[locale].json"
+    }
+  }
+}
+```
+
+Then wire a loader for your framework:
+
+<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>
+<Tab value="React">
+```ts title="src/gt.ts"
+import { initializeGT } from 'gt-react';
+
+initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['es', 'fr'],
+  loadTranslations: async (locale) => {
+    const mod = await import(`./locales/${locale}.json`);
+    return mod.default;
+  },
+});
+```
+</Tab>
+<Tab value="Next.js">
+Create `src/loadTranslations.ts` (auto-discovered by `withGTConfig()`, or specify a custom path with `loadTranslationsPath` in `next.config.ts`):
+
+```ts title="src/loadTranslations.ts"
+export default async function loadTranslations(locale: string) {
+  const translations = await import(`./locales/${locale}.json`);
+  return translations.default;
+}
+```
+
+See [Local translations in Next.js](/docs/react/v12/nextjs/local-translations) for the complete Next.js setup, including Cache Components (`"use cache"`) guidance.
+</Tab>
+<Tab value="TanStack Start">
+`gtTanstackStart()` auto-discovers `src/loadTranslations.ts` (or falls back to the `files.gt.output` pattern in `gt.config.json`). You can also point explicitly to a loader in `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import { defineConfig } from 'vite';
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
+export default defineConfig({
+  plugins: [
+    gtTanstackStart({
+      loadTranslationsPath: './src/loadTranslations.ts',
+    }),
+  ],
+});
+```
+</Tab>
+<Tab value="React Native">
+Metro requires static `require()` paths for bundled JSON files:
+
+```ts title="src/gt.ts"
+import { initializeGT } from 'gt-react-native';
+
+const localBundles: Record<string, () => Record<string, unknown>> = {
+  es: () => require('./locales/es.json'),
+  fr: () => require('./locales/fr.json'),
+};
+
+initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['es', 'fr'],
+  loadTranslations: async (locale) => localBundles[locale]?.() ?? {},
+});
+```
+</Tab>
+</Tabs>
+
+When `loadTranslations` is provided, General Translation loads translations from your loader instead of fetching from the CDN.
+
+## Using the GT CDN or a custom `cacheUrl` [#cdn-storage]
+
+If you do not provide `loadTranslations`, General Translation fetches compiled translation catalogs over HTTP:
+
+- **Default GT CDN**: Set `GT_PROJECT_ID` (via environment variables or `gt.config.json`). No `loadTranslations` function is needed.
+- **Custom CDN / object storage**: Set `cacheUrl` in your init options or `withGTConfig()` to point at your own CDN base URL (for example, `https://cdn.example.com/translations`). General Translation still needs `projectId` when fetching from a custom `cacheUrl`.
+- **Disabling remote fetching**: Set `cacheUrl: null` (or provide a local `loadTranslations` function) to ensure the runtime never makes network requests for translations.
+
+## Splitting client payloads with `<GTSegment>` [#gt-segment]
+
+By default in Next.js App Router, `<GTProvider>` loads all translations for the current locale and streams them to Client Components. For large apps where most routes only need a subset of translations on the client, disable root streaming and deliver route-specific translations with `<GTSegment>`:
+
+```tsx title="src/app/layout.tsx"
+import { GTProvider } from 'gt-next';
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en">
+      <body>
+        <GTProvider disableProviderStreaming>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+```tsx title="src/app/checkout/page.tsx"
+import { GTSegment } from 'gt-next';
+import { getLocale } from 'gt-next/server';
+import { CheckoutForm } from './CheckoutForm';
+
+async function loadCheckoutTranslations(locale: string) {
+  const mod = await import(`../../locales/checkout/${locale}.json`);
+  return mod.default;
+}
+
+export default async function CheckoutPage() {
+  const locale = await getLocale();
+  const translations = await loadCheckoutTranslations(locale);
+
+  return (
+    <GTSegment translations={translations}>
+      <CheckoutForm />
+    </GTSegment>
+  );
+}
+```
+
+- In `gt-next`, `<GTSegment>` reads the active locale automatically on both the server and the client — pass `translations` and `children`.
+- In `gt-react` and `gt-react-native`, pass both `locale` and `translations` to `<GTSegment locale={locale} translations={translations}>`.
+- Server Components still translate normally even when `disableProviderStreaming` is `true`; only the payload streamed to Client Components is affected.
+
+## Controlling server cache expiry (`cacheExpiryTime`) [#cache-expiry]
+
+On the server (`gt-next`, `gt-tanstack-start`, and server-side `gt-react`), `cacheExpiryTime` controls how long loaded translations remain cached in memory before re-fetching:
+
+- **Default (`undefined`)**: `60000` ms (60 seconds).
+- **`null`**: Disable expiry for a server initialized with `gt-react` or `gt-tanstack-start`. Next.js requires a number.
+- **`0`**: Re-fetches on the next request while keeping the current snapshot consistent for in-flight renders.
+- **Positive number (ms)**: Custom TTL, such as `300_000` for 5 minutes.
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { withGTConfig } from 'gt-next/config';
+
+const nextConfig: NextConfig = {};
+
+export default withGTConfig(nextConfig, {
+  cacheExpiryTime: 300_000,
+});
+```
+
+In browser `gt-react` (`initializeGTSPA()` and browser `initializeGT()`) and `gt-react-native`, translations are kept for the active session and `cacheExpiryTime` is ignored.

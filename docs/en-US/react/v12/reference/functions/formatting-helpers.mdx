@@ -1,0 +1,162 @@
+---
+
+title: Formatting Helpers (num, date, time)
+description: Format numbers, currencies, units, dates, and times inside tagged-template messages using Intl options with num, date, and time. API reference for formatting helpers.
+related:
+  links:
+    - /docs/react/v12/reference/functions/branching-helpers
+    - /docs/react/v12/reference/functions/t-function
+    - /docs/react/v12/reference/functions/msg
+    - /docs/react/v12/reference/config
+    - /docs/react/v12/reference/types/gt-options
+
+---
+
+Use `num`, `date`, and `time` inside `t`, `msg`, and `part` tagged templates to format values with standard `Intl` options instead of ICU skeleton strings.
+
+*Available in `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native` (across browser, server, and RSC entries).*
+
+## Message options vs formatting context [#option-kinds]
+
+Every formatting helper divides its `options` object into two categories with different static rules:
+
+- **Message options** are stored in the message tree, included in the message hash, and read statically by the CLI. Each message option **must be a single literal value** (for example, `style: 'currency'`, `unit: 'kilometer'`, `year: 'numeric'`). Passing a runtime variable or union type to a message option is rejected by TypeScript — write a separate message per variant instead.
+- **Formatting context options** are supplied at runtime when the message renders (for example, `currency: userCurrency`, `timeZone: userTimeZone`, `maximumFractionDigits`). They may be dynamic variables and are serialized in [`Msg.formats`](/docs/react/v12/reference/types/gt-options#msg).
+
+## `num` [#num]
+
+```ts
+import { num } from 'gt-react';
+
+function num(
+  value: number | bigint | { [name: string]: number | bigint },
+  options?: NumberMessageOptions & NumberFormattingContext
+): Placeholder;
+```
+
+Formats a `number` or `bigint` using `Intl.NumberFormat` in the active locale and returns a [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder).
+
+### Parameters
+
+- `value` (`number | bigint | { [name: string]: number | bigint }`, **Required**): The numeric value, or a single-key object (`{ price }`) to name the placeholder for translators.
+- `options` (**Optional**): Combined `Intl.NumberFormatOptions`:
+
+| Kind | Allowed keys | Rules |
+| --- | --- | --- |
+| **Message options** (must be single literals) | `style` (`'decimal' \| 'currency' \| 'percent' \| 'unit'`), `unit` | `style: 'currency'` requires `currency` in options; `style: 'unit'` requires a literal `unit` (and `unit` requires `style: 'unit'`) |
+| **Formatting context** (may be dynamic) | `currency`, `currencyDisplay`, `currencySign`, `unitDisplay`, `notation`, `compactDisplay`, `minimumIntegerDigits`, `minimumFractionDigits`, `maximumFractionDigits`, `minimumSignificantDigits`, `maximumSignificantDigits`, `roundingMode`, `roundingPriority`, `roundingIncrement`, `trailingZeroDisplay`, `signDisplay`, `useGrouping`, `numberingSystem`, `localeMatcher` | Passed to `Intl.NumberFormat` at render time; invalid `Intl` values throw a `RangeError` at render time |
+
+```tsx title="src/components/PriceLine.tsx"
+import { useGT, num } from 'gt-react';
+
+export function PriceLine({
+  price,
+  currency,
+  discount,
+  distanceKm,
+}: {
+  price: number;
+  currency: string;
+  discount: number;
+  distanceKm: number;
+}) {
+  const t = useGT();
+
+  return (
+    <div>
+      <p>{t`Total: ${num({ price }, { style: 'currency', currency })}`}</p>
+      <p>{t`You save ${num({ discount }, { style: 'percent', maximumFractionDigits: 0 })}`}</p>
+      <p>{t`Delivery radius: ${num({ distanceKm }, { style: 'unit', unit: 'kilometer', unitDisplay: 'short' })}`}</p>
+    </div>
+  );
+}
+```
+
+## `date` [#date]
+
+```ts
+import { date } from 'gt-react';
+
+function date(
+  value: Date | number | { [name: string]: Date | number },
+  options?: DateMessageOptions & DateTimeFormattingContext
+): Placeholder;
+```
+
+Formats a `Date` instance or epoch timestamp (`number`) using `Intl.DateTimeFormat` in the active locale and returns a [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder).
+
+Bare `Date` objects interpolated directly into `t` or `msg` templates (such as ``t`Due ${dueDate}` ``) are rejected by TypeScript — always wrap them in `date()` or `time()`.
+
+### Parameters
+
+- `value` (`Date | number | { [name: string]: Date | number }`, **Required**): A `Date` or millisecond timestamp, or a single-key named binding (`{ publishedAt }`).
+- `options` (**Optional**):
+
+| Kind | Allowed keys | Rules |
+| --- | --- | --- |
+| **Message options — named style** (literal) | `style` (`'full' \| 'long' \| 'medium' \| 'short'`) | Maps to `Intl` `dateStyle`. **Cannot be combined with individual field options** (rejected by TypeScript; `Intl` throws `TypeError`) |
+| **Message options — individual fields** (literals) | `era`, `year`, `month`, `day`, `weekday`, `hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName` | Use instead of `style` for custom skeletons |
+| **Formatting context** (may be dynamic) | `timeZone`, `calendar`, `numberingSystem`, `hour12`, `hourCycle`, `formatMatcher`, `localeMatcher` | `timeZone` defaults to the configured [`timeZone`](/docs/react/v12/reference/config#runtime-options) or host time zone |
+
+```tsx title="src/components/ReleaseMeta.tsx"
+import { useGT, date } from 'gt-react';
+
+export function ReleaseMeta({
+  publishedAt,
+  timeZone,
+}: {
+  publishedAt: Date;
+  timeZone: string;
+}) {
+  const t = useGT();
+
+  return (
+    <div>
+      <p>{t`Published ${date({ publishedAt }, { style: 'medium', timeZone })}`}</p>
+      <p>{t`Month: ${date({ publishedAt }, { year: 'numeric', month: 'long', timeZone })}`}</p>
+    </div>
+  );
+}
+```
+
+## `time` [#time]
+
+```ts
+import { time } from 'gt-react';
+
+function time(
+  value: Date | number | { [name: string]: Date | number },
+  options?: TimeMessageOptions & DateTimeFormattingContext
+): Placeholder;
+```
+
+Formats the time portion of a `Date` or epoch timestamp (`number`) using `Intl.DateTimeFormat` in the active locale and returns a [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder).
+
+### Parameters
+
+- `value` (`Date | number | { [name: string]: Date | number }`, **Required**): A `Date` or millisecond timestamp, or a single-key named binding (`{ startsAt }`).
+- `options` (**Optional**):
+
+| Kind | Allowed keys | Rules |
+| --- | --- | --- |
+| **Message options — named style** (literal) | `style` (`'full' \| 'long' \| 'medium' \| 'short'`) | Maps to `Intl` `timeStyle`. **Cannot be combined with field options** |
+| **Message options — time fields** (literals) | `hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName` | Date fields (`year`, `month`, `day`, `weekday`, `era`) are not options of `time()` — use `date()` instead |
+| **Formatting context** (may be dynamic) | `timeZone`, `calendar`, `numberingSystem`, `hour12`, `hourCycle`, `formatMatcher`, `localeMatcher` | `timeZone` defaults to the configured [`timeZone`](/docs/react/v12/reference/config#runtime-options) or host time zone |
+
+```tsx title="src/components/MeetingTime.tsx"
+import { useGT, time } from 'gt-react';
+
+export function MeetingTime({
+  startsAt,
+  timeZone,
+}: {
+  startsAt: Date;
+  timeZone: string;
+}) {
+  const t = useGT();
+
+  return (
+    <p>{t`Starts at ${time({ startsAt }, { style: 'short', timeZone })}`}</p>
+  );
+}
+```

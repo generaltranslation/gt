@@ -1,0 +1,68 @@
+---
+
+title: MFunctionType
+description: Signature of the synchronous resolver function returned by useMessages for decoding msg values. API reference for the MFunctionType type.
+
+---
+
+Calling [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) during component initialization returns an `MFunctionType` callback, conventionally named `m`. It translates strings previously registered with [`msg()`](/docs/svelte/v12/reference/functions/msg).
+
+## Overview [#overview]
+
+```ts
+import type { MFunctionType, GTTranslationOptions } from 'gt-svelte';
+
+type MFunctionType = <T extends string | null | undefined>(
+  encodedMsg: T,
+  options?: GTTranslationOptions
+) => T extends string ? string : T;
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`encodedMsg`](#encodedmsg) | Encoded string returned by [`msg()`](/docs/svelte/v12/reference/functions/msg), plain string, or nullish value. | `T extends string \| null \| undefined` | No | — |
+| [`options`](#options) | Fallback interpolation values and metadata when `encodedMsg` has no encoded options. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | `{}` |
+
+## Parameters [#parameters]
+
+### `encodedMsg`
+
+**Type** `T extends string | null | undefined` · **Required**
+
+A message returned by [`msg()`](/docs/svelte/v12/reference/functions/msg) or a plain string. When `null` or `undefined` is passed, `m()` returns that value unchanged without looking up a translation.
+
+### `options`
+
+**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional** · **Default** `{}`
+
+Used only when `encodedMsg` was not encoded with options by [`msg()`](/docs/svelte/v12/reference/functions/msg). When `encodedMsg` already carries encoded options from `msg('...', { ... })`, the decoded options from [`msg()`](/docs/svelte/v12/reference/functions/msg) are used for lookup and interpolation.
+
+## Returns [#returns]
+
+**Type** `T extends string ? string : T`
+
+- When `encodedMsg` is a `string`, returns the translated and interpolated `string` in the active locale (falling back to the formatted source string if no translation is cached).
+- When `encodedMsg` is `null` or `undefined`, returns `null` or `undefined` respectively.
+
+## Examples [#examples]
+
+```ts title="src/lib/labels.ts"
+import { msg } from 'gt-svelte';
+
+export const STATUS_LABELS = {
+  open: msg('Open', { $context: 'Support ticket status' }),
+  closed: msg('Closed', { $context: 'Support ticket status' }),
+} as const;
+```
+
+```svelte title="src/lib/StatusBadge.svelte"
+<script lang="ts">
+  import { useMessages, type MFunctionType } from 'gt-svelte';
+  import { STATUS_LABELS } from './labels.ts';
+
+  let { status }: { status?: keyof typeof STATUS_LABELS } = $props();
+  const m: MFunctionType = useMessages();
+</script>
+
+<span>{m(status ? STATUS_LABELS[status] : undefined) ?? '—'}</span>
+```

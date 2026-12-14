@@ -8,6 +8,7 @@ import {
 } from 'gt-i18n/internal';
 import { getConditionStore } from '../../condition-store/singleton-operations';
 import { getI18nConfig } from '../../setup/i18nConfig';
+import { lookupSpaTranslation } from './lookupSpaTranslation';
 import { isSpa, reportServerRenderedUse } from './spaOnly';
 
 type LooseTag = (strings: TemplateStringsArray, ...holes: unknown[]) => string;
@@ -17,7 +18,8 @@ type PrecomputedFormats = Parameters<typeof renderCachedMessage>[2];
 
 const gt = /* @__PURE__ */ createGT({
   getLocale: () => getConditionStore().getLocale(),
-}) as unknown as LooseGT;
+  lookupTranslation: lookupSpaTranslation,
+}) as unknown as typeof sourceGT;
 
 // Outside an SPA, t renders the source once the misuse is reported.
 const sourceGT = /* @__PURE__ */ createGT({
@@ -78,6 +80,13 @@ export const t = ((
         message: sourceText(first.$_tree),
       });
       return sourceGT(
+        first,
+        holes[0] as PrecomputedValues,
+        holes[1] as PrecomputedFormats
+      );
+    }
+    if (process.env.NODE_ENV === 'production') {
+      return gt(
         first,
         holes[0] as PrecomputedValues,
         holes[1] as PrecomputedFormats

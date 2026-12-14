@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getI18nConfig,
   getReactI18nCache,
+  getTranslationsSnapshot,
   ReactI18nCache,
 } from '@generaltranslation/react-core/pure';
-import { isI18nConfigInitialized } from 'gt-i18n/internal';
+import {
+  isDevHotReloadEnabled,
+  isI18nConfigInitialized,
+} from 'gt-i18n/internal';
 import { initializeGT } from '../initGT';
 import { initializeGTClient } from '../initGT.client';
 import { initializeGTServer } from '../initGT.server';
@@ -60,7 +64,7 @@ describe('initializeGT', () => {
     initializeGTServer();
 
     expect(getReactI18nCache()).toBeInstanceOf(ReactI18nCache);
-    expect(getI18nConfig().isDevHotReloadEnabled()).toBe(true);
+    expect(isDevHotReloadEnabled(getI18nConfig())).toBe(true);
   });
 
   // Every gt-next entry module initializes GT when it is imported.
@@ -132,6 +136,8 @@ describe('initializeGT', () => {
 });
 
 describe('initializeGTClient', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   beforeEach(() => {
     resetI18nGlobals();
     vi.restoreAllMocks();
@@ -148,6 +154,20 @@ describe('initializeGTClient', () => {
 
     const cache = getReactI18nCache();
     expect(cache).toBeInstanceOf(ReactI18nCache);
+  });
+
+  it('loads translations snapshots without a cache in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const loadTranslations = vi.fn(async () => ({ hash: 'Bonjour' }));
+    initializeGTClient({
+      i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
+      i18nCacheParams: { loadTranslations },
+    });
+
+    await expect(getTranslationsSnapshot('fr')).resolves.toEqual({
+      fr: { hash: 'Bonjour' },
+    });
+    expect(() => getReactI18nCache()).toThrow();
   });
 });
 

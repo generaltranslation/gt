@@ -1,0 +1,100 @@
+---
+
+title: getGT & getMessages
+description: Asynchronously obtain t and m translation functions outside React components after the current locale's translations load. API reference for getGT and getMessages.
+related:
+  links:
+    - /docs/react/v12/reference/functions/t-function
+    - /docs/react/v12/reference/functions/m-function
+    - /docs/react/v12/reference/functions/msg
+    - /docs/react/v12/reference/functions/locale-functions
+    - /docs/react/v12/reference/lint-rules
+    - /docs/react/v12/reference/config
+
+---
+
+`getGT` and `getMessages` asynchronously return [`GT`](/docs/react/v12/reference/types/gt-options#gt) (`t`) and [`M`](/docs/react/v12/reference/types/gt-options#m) (`m`) functions bound to the current locale after its translations have loaded. Use them outside React components — in event handlers, utility functions, form validators, notifications, or route loaders.
+
+*Exported from `gt-react` (`browser`, `node`, `worker`, `workerd`, and `gt-react/testing` — **not** `react-server`), `gt-react-native`, and `gt-tanstack-start`. Next.js server code imports its server `getGT` / `getMessages` from `gt-next/server` (covered in the Next.js docs).*
+
+## Availability matrix [#availability]
+
+| Package / entry | `getGT` & `getMessages` | Notes |
+| --- | --- | --- |
+| `gt-react` (`browser`, `gt-react/testing`) | Yes | Reads the browser condition store locale initialized by `initializeGT()` or `<GTProvider>` |
+| `gt-react` (`node`, `worker`, `workerd`) | Yes | Requires an initialized condition store; throws if none is set up |
+| `gt-react` (`react-server` / RSC) | No | Not exported from the RSC entry point |
+| `gt-react-native` | Yes | Reads the native-storage condition store set up by `initializeGT()` |
+| `gt-tanstack-start` | Yes | Reads the request locale on the server and app locale on the client |
+| `gt-next` | Server-only via `gt-next/server` | Not exported from the main `gt-next` entry |
+
+## `getGT` [#get-gt]
+
+```ts
+import { getGT } from 'gt-react';
+
+function getGT(): Promise<GT>;
+```
+
+### Parameters
+
+None.
+
+### Returns
+
+`Promise<GT>` — resolves to a [`GT`](/docs/react/v12/reference/types/gt-options#gt) tagged-template function (`t`) bound to the locale read from the active condition store.
+
+### Example
+
+```ts title="src/utils/notify.ts"
+import { getGT, plural, part, n } from 'gt-react';
+
+export async function showUploadToast(fileCount: number): Promise<void> {
+  const t = await getGT();
+  const message = t`${plural(
+    { fileCount },
+    {
+      one: 'Uploaded 1 file',
+      other: part`Uploaded ${n} files`,
+    }
+  )}`;
+  window.dispatchEvent(new CustomEvent('app:toast', { detail: message }));
+}
+```
+
+## `getMessages` [#get-messages]
+
+```ts
+import { getMessages } from 'gt-react';
+
+function getMessages(): Promise<M>;
+```
+
+### Parameters
+
+None.
+
+### Returns
+
+`Promise<M>` — resolves to an [`M`](/docs/react/v12/reference/types/gt-options#m) renderer (`m`) that formats [`msg()`](/docs/react/v12/reference/functions/msg) messages in the current locale.
+
+### Example
+
+```ts title="src/utils/errors.ts"
+import { getMessages, msg } from 'gt-react';
+
+const SESSION_EXPIRED = msg('Your session has expired. Please sign in again.');
+const FIELD_REQUIRED = (field: string) => msg`${{ field }} is required.`;
+
+export async function formatValidationError(field?: string): Promise<string> {
+  const m = await getMessages();
+  return field ? m(FIELD_REQUIRED(field)) : m(SESSION_EXPIRED);
+}
+```
+
+## Behavior and errors [#behavior]
+
+- **Condition store required:** Both functions read the current locale from the active condition store. If no condition store has been initialized (for example, calling `getGT()` on a plain `gt-react` SSR server where `initializeGT()` only creates a cache and `<GTProvider>` receives its locale from props), `getGT()` and `getMessages()` throw an `Error`. In those setups, call `useGT()` or `useMessages()` inside a component and pass the returned function to helper code.
+- **Production snapshot path:** In production browser builds using the global translations snapshot (such as `initializeGTSPA()` or a hydrated `<GTProvider>`), `getGT()` and `getMessages()` wait for the global snapshot for the active locale and look up translations directly from it. When the active locale equals `defaultLocale`, no catalog load occurs.
+- **Do not call in component render or at module scope:** Calling `getGT()` or `getMessages()` at module top level or directly inside React components/hooks captures a stale locale or triggers lint violations under [`translation-function-placement`](/docs/react/v12/reference/lint-rules#translation-function-placement). Inside components and hooks, use `useGT()` and `useMessages()` instead; calling `getGT()` or `getMessages()` inside event handlers (`onClick`, `onSubmit`) or `useCallback` is allowed.
+- **Replaces `getCurrentMessages`:** If your app needs to react whenever the locale changes outside React components, combine [`onLocaleChange()`](/docs/react/v12/reference/functions/locale-functions#on-locale-change) with `await getMessages()` or `await getGT()`.

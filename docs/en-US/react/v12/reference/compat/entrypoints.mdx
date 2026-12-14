@@ -1,0 +1,95 @@
+---
+
+title: Compat entrypoints and exports
+description: Subpath exports, runtime export conditions, and symbol availability for the key-based dictionary compatibility layer. Reference for /compat entrypoints.
+related:
+  links:
+    - /docs/react/v12/guides/translating-with-dictionaries
+    - /docs/react/v12/reference/compat/gt-provider
+    - /docs/react/v12/reference/compat/use-translations
+    - /docs/react/v12/reference/compat/get-translations
+    - /docs/react/v12/reference/compat/types
+
+---
+
+The React SDKs and `gt-node` isolate key-based dictionary APIs under `/compat` (and `gt-next/compat/server`) so native inline applications using `<T>` and tagged templates never pull the dictionary runtime or ICU string helpers into their bundles.
+
+<Callout type="info">
+  **Changed in v12:** Dictionary functions, hooks, provider props, and types moved off the root packages (`gt-react`, `gt-next`, `gt-next/server`, `gt-react-native`, `gt-tanstack-start`, and `gt-node`) into `/compat` and `gt-next/compat/server`. `UseTranslationsFunction` was removed in favor of [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype). Runtime `enableI18n` toggles and region APIs (`RegionSelector`, `useRegion`, `useSetRegion`, `useRegionSelector`, `getRegion`, `region`, `regionCookieName`, `getRegionPath`) were also removed in v12.
+</Callout>
+
+## Export inventory [#exports]
+
+Use this overview table to find which `/compat` subpath exports each runtime symbol and type.
+
+| Symbol | `gt-react/compat` | `gt-next/compat` | `gt-next/compat/server` | `gt-react-native/compat` | `gt-tanstack-start/compat` | `gt-node/compat` |
+| --- | --- | --- | --- | --- | --- | --- |
+| [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) | Yes (throws on `react-server`) | Yes (RSC + client/Pages) | No | Yes | No | No |
+| [`useTranslations`](/docs/react/v12/reference/compat/use-translations) | Yes | Yes | No | Yes | Yes | No |
+| [`getTranslations`](/docs/react/v12/reference/compat/get-translations) | No | No | Yes (server-only) | No | Yes | Yes ([Node ref](/docs/node/v12/reference/compat/get-translations)) |
+| [`initializeGTDictionary`](/docs/react/v12/reference/compat/initialize-gt-dictionary) | Yes | No | No | Yes | No | Yes ([Node ref](/docs/node/v12/reference/compat/initialize-gt-dictionary)) |
+| [`withGTServerSideProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtserversideprops) | No | Yes (Pages Router server) | No | No | No | No |
+| [`withGTStaticProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtstaticprops) | No | Yes (Pages Router server) | No | No | No | No |
+| [`setupRouterGTIntegration`](/docs/react/v12/reference/compat/setup-router-gt-integration) | No | No | No | No | Yes | No |
+| [`GTProviderProps`](/docs/react/v12/reference/compat/types#gtproviderprops) | Yes | Yes | No | Yes | No | No |
+| [`InitializeGTDictionaryParams`](/docs/react/v12/reference/compat/types#initializegtdictionaryparams) | Yes | No | No | Yes | No | Yes ([Node ref](/docs/node/v12/reference/compat/types#initializegtdictionaryparams)) |
+| [`WithGTServerSideProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtserversideprops) / [`WithGTStaticProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtstaticprops) | No | Yes | No | No | No | No |
+| [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype) | Yes | No | Yes | Yes | Yes | Yes ([Node ref](/docs/node/v12/reference/compat/types#tfunctiontype)) |
+| [`Dictionary*` types](/docs/react/v12/reference/compat/types) (10 types) | Yes | Yes | No | Yes | Yes | Yes ([Node ref](/docs/node/v12/reference/compat/types)) |
+
+The 10 shared dictionary types exported by every `/compat` entrypoint are [`Dictionary`](/docs/react/v12/reference/compat/types#dictionary), [`DictionaryEntry`](/docs/react/v12/reference/compat/types#core-dictionary-types), [`DictionaryEntryOptions`](/docs/react/v12/reference/compat/types#dictionaryleaf-and-dictionaryentryoptions), [`DictionaryKey`](/docs/react/v12/reference/compat/types#core-dictionary-types), [`DictionaryLeaf`](/docs/react/v12/reference/compat/types#dictionaryleaf-and-dictionaryentryoptions), [`DictionaryLoader`](/docs/react/v12/reference/compat/types#dictionaryloader), [`DictionaryObject`](/docs/react/v12/reference/compat/types#core-dictionary-types), [`DictionaryObjectTranslation`](/docs/react/v12/reference/compat/types#dictionaryobjecttranslation), [`DictionaryPath`](/docs/react/v12/reference/compat/types#core-dictionary-types), and [`DictionaryValue`](/docs/react/v12/reference/compat/types#core-dictionary-types).
+
+*Note: In `gt-next`, `TFunctionType` is exported from `gt-next/compat/server`, not from `gt-next/compat`.*
+
+## Export conditions [#conditions]
+
+Each package's `package.json` `exports` map resolves `/compat` to the appropriate runtime build using Node.js and bundler export conditions.
+
+### `gt-react/compat`
+
+| Condition | Runtime module | Behavior |
+| --- | --- | --- |
+| `react-server` | `compat.rsc.{mjs,cjs}` | [`useTranslations`](/docs/react/v12/reference/compat/use-translations) calls React `use()` on async dictionary lookup; [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) throws a diagnostic error. |
+| `browser` | `compat.client.{mjs,cjs}` | Client-boundary (`'use client'`) browser [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) and React hook [`useTranslations`](/docs/react/v12/reference/compat/use-translations). |
+| `workerd`, `worker`, `import`, `require`, `default` | `compat.server.{mjs,cjs}` | Client-boundary (`'use client'`) SSR [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) that translates missing dev entries during render, plus hook [`useTranslations`](/docs/react/v12/reference/compat/use-translations). |
+
+Both ESM (`import`) and CommonJS (`require`) builds and `.d.mts`/`.d.cts` type declarations are shipped for every condition.
+
+### `gt-next/compat` and `gt-next/compat/server`
+
+| Subpath | Condition | Runtime module | Behavior |
+| --- | --- | --- | --- |
+| `gt-next/compat` | `react-server` | `compat.rsc.{mjs,js}` | Async Server Component [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) and synchronous RSC [`useTranslations`](/docs/react/v12/reference/compat/use-translations). Initializes server GT runtime. |
+| `gt-next/compat` | `browser` | `compat.client.{mjs,js}` | Client-boundary [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) and hook [`useTranslations`](/docs/react/v12/reference/compat/use-translations) from `gt-react/compat`. `withGTServerSideProps` and `withGTStaticProps` are type-declared only (not exported at runtime). |
+| `gt-next/compat` | `workerd`, `worker`, `import`, `default` | `compat.server.{mjs,js}` | Client-boundary SSR [`GTProvider`](/docs/react/v12/reference/compat/gt-provider), hook [`useTranslations`](/docs/react/v12/reference/compat/use-translations), and Pages Router [`withGTServerSideProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtserversideprops) / [`withGTStaticProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtstaticprops). TypeScript resolves `compat.types.d.{mts,ts}` for `import`/`default`. |
+| `gt-next/compat/server` | `import`, `default` | `compat/server.{mjs,js}` | Protected by `'server-only'`. Exports async [`getTranslations`](/docs/react/v12/reference/compat/get-translations) and [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype) for Next.js App Router server code. |
+
+### `gt-tanstack-start/compat`
+
+| Condition | Runtime module | Behavior |
+| --- | --- | --- |
+| `browser` | `compat.client.mjs` | Client [`setupRouterGTIntegration`](/docs/react/v12/reference/compat/setup-router-gt-integration) (hydrates server dictionaries or loads client dictionaries for SPA shells), client [`getTranslations`](/docs/react/v12/reference/compat/get-translations), and [`useTranslations`](/docs/react/v12/reference/compat/use-translations). Sets browser dictionary `cacheExpiryTime: null`. |
+| `workerd`, `worker`, `import`, `default` | `compat.server.mjs` | Server [`setupRouterGTIntegration`](/docs/react/v12/reference/compat/setup-router-gt-integration) (dehydrates non-default locale dictionaries), server [`getTranslations`](/docs/react/v12/reference/compat/get-translations), and [`useTranslations`](/docs/react/v12/reference/compat/use-translations). |
+
+### `gt-react-native/compat`
+
+| Condition | Runtime module | Behavior |
+| --- | --- | --- |
+| `source` / `types` / `default` | `dist/module/compat.js` (`src/compat.ts`) | Single React Native entrypoint exporting [`GTProvider`](/docs/react/v12/reference/compat/gt-provider), [`useTranslations`](/docs/react/v12/reference/compat/use-translations), [`initializeGTDictionary`](/docs/react/v12/reference/compat/initialize-gt-dictionary), and dictionary types. |
+
+### `gt-node/compat`
+
+| Condition | Runtime module | Behavior |
+| --- | --- | --- |
+| `import` | `dist/compat.mjs` (`dist/compat.d.mts`) | ESM entrypoint exporting [`initializeGTDictionary`](/docs/node/v12/reference/compat/initialize-gt-dictionary), [`getTranslations`](/docs/node/v12/reference/compat/get-translations), and dictionary types. |
+| `require` | `dist/compat.cjs` (`dist/compat.d.cts`) | CommonJS entrypoint with identical exports. |
+
+## Bundle isolation [#isolation]
+
+Native entrypoints (`gt-react`, `gt-next`, `gt-next/server`, `gt-react-native`, `gt-tanstack-start`, `gt-node`) have zero runtime imports of `/compat` modules or build-time dictionary aliases. In Next.js (`withGTConfig`) and TanStack Start (`gtTanstackStart()`), the bundled source dictionary and `loadDictionary` module are placed behind separate compat virtual/aliased modules so applications that do not import `/compat` never bundle dictionary files.
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Moved all dictionary APIs to `/compat` and `gt-next/compat/server`. Replaced `UseTranslationsFunction` with `TFunctionType`. Removed `enableI18n` and region APIs across all packages. |

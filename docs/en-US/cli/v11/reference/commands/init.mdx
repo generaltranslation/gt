@@ -1,0 +1,151 @@
+---
+
+title: gt init
+description: Run the General Translation setup wizard to configure a project. API reference for the gt init command.
+
+---
+
+`init` is the default command: running `npx gt` with no command runs it.
+
+The setup wizard detects your framework and, depending on the project, installs dependencies, configures your framework, creates a `gt.config.json`, and generates credentials. For a step-by-step walkthrough, see [Configuring the CLI](/docs/cli/v11/guides/configuring).
+
+```bash
+npx gt init
+```
+
+For a v11 React setup, install `gt@2` and the runtime from the matching [quickstart](/docs/react/v11/overview) before running the wizard. The wizard installs missing packages without version pins.
+
+## How it works [#how-it-works]
+
+1. Detects your framework. In an Expo or React Native app, it stops here without changing any file and points to the [React Native Quickstart](/docs/react/v11/react-native-quickstart). For a Next.js App Router or Mintlify project, it offers to connect the [Locadex](/docs/platform/locadex/quickstart) AI agent instead.
+2. For a React-based project, optionally installs the matching runtime and configures the framework (experimental):
+   - **Next.js App Router:** [`GTProvider`](/docs/react/v11/reference/components/gt-provider) and `withGTConfig`.
+
+     With this setup, `gt-next` reads request headers and cookies to resolve the locale and region. Without Cache Components, each route renders on demand; to prerender those routes, follow [App Router static site generation](/docs/react/v11/nextjs/app-router-static-site-generation). With Cache Components enabled (`cacheComponents: true`, the `create-next-app` default since Next.js 16.4), the production build fails because that request data is read during prerendering. Follow [Handle blocking routes](/docs/react/v11/nextjs/cache-components#blocking-routes).
+   - **Next.js Pages Router:** no application changes and no `gt-next` install. Setup still writes `gt.config.json`, adding `defaultLocale` to `locales`, and runs the remaining steps below. It reports the app wiring as a manual step, so a `--json` run ends with `needs_human_action`. Install `gt-next` and wire the app from the [Pages Router Quickstart](/docs/react/v11/nextjs-pages-router-quickstart).
+   - **Vite:** an [`initializeGTSPA`](/docs/react/v11/reference/config#initialize-spa) bootstrap that runs before the existing app entry.
+   - **TanStack Start:** `gt-tanstack-start`, `src/loadTranslations.ts`, [`gtMiddleware`](/docs/react/v11/tanstack-start/reference/functions/gt-middleware) in `src/start.ts`, [`initializeGT`](/docs/react/v11/tanstack-start/setup#initialize) in `src/router.tsx`, and [`GTProvider`](/docs/react/v11/reference/components/gt-provider) in the root route.
+   - **React Router framework apps:** `gt-react`, `app/loadTranslations.ts`, and an `app/root.tsx` that calls [`initializeGT`](/docs/react/v11/reference/config#initialize), loads the locale and translations in the root loader, and renders [`GTProvider`](/docs/react/v11/reference/components/gt-provider). (See the [React Router Quickstart](/docs/react/v11/react-router-quickstart)).
+   - **Other React apps:** the library only.
+3. Resolves the default and target locales and creates or updates `gt.config.json`. `--locales` replaces the configured locale list and `--file-formats` replaces the formats setup offers; other formats and unrelated settings are kept. An invalid `gt.config.json` stops setup before any change. For local Vite, TanStack Start, or React Router storage, it also creates a [`loadTranslations`](/docs/react/v11/reference/functions/load-translations) file and empty target-locale files.
+4. Installs `gt` as a dev dependency when the configured workflow needs a persistent CLI installation. Vite framework setup does not add `gt`; continue to run it with `npx gt`.
+5. Optionally selects or creates a project and provisions a development runtime key in `.env.local`. Setup signs in only for this step, before changing files, and uses an explicit tooling key or saved login when available. Local Vite, TanStack Start, and React Router setups ask whether to enable live development translations (default no); declining skips sign-in, project discovery, and key creation.
+
+*Note: The React setup step is experimental and may not work for every project. Review the changes it makes.*
+
+### Project selection and runtime credentials
+
+A configured project ID is reused. Otherwise, the wizard lists [accessible projects](/docs/platform/openapi/reference/projects/list-projects) to select or offers to create one. When creating a project, choose an Organization where you have permission to create projects. If none are available, create an Organization in the Dashboard or ask an administrator for access. Interactive project names default to the app directory name; headless creation requires `--project-name`. Creation uses your selected source locale.
+
+Selecting an existing project does not require Organization project-creation access. Provisioning a key still requires key-write authorization and permission to delegate runtime generation. An invalid or insufficient explicit tooling key never falls back to login.
+
+Provisioning creates one key named `Development key (gt init)` with only `project:translations:generate`. It writes the project ID and development key to `.env.local` without printing the secret. For Next.js, the key is saved as `GT_API_KEY` and replaces a `GT_API_KEY` already in `.env.local`; other frameworks leave `GT_API_KEY` unchanged. The key permits runtime translation only, so it cannot run CLI management commands; use your login or a separately scoped tooling key. (See [credentials](/docs/cli/v11/guides/configuring#credentials)).
+
+Existing framework runtime credentials for the same project can skip provisioning. For Next.js, that is a project ID with `GT_API_KEY`, or with `NEXT_PUBLIC_GT_DEV_API_KEY` from an earlier setup. Other frameworks that translate in the browser need their prefixed development key and do not treat an unprefixed `GT_API_KEY` as a runtime key. Server-only setups with a project ID also skip it when `GT_DEV_API_KEY` is set or the CLI resolves a `GT_API_KEY`. A `GT_API_KEY` that comes only from an env file does not count when the CLI uses your saved login.
+
+The generated variables are:
+
+- Next.js (App Router and Pages Router): `GT_PROJECT_ID` and `GT_API_KEY`
+- Vite, TanStack Start, and React Router: `VITE_GT_PROJECT_ID` and `VITE_GT_DEV_API_KEY`
+- Gatsby: `GATSBY_GT_PROJECT_ID` and `GATSBY_GT_DEV_API_KEY`
+- React: `REACT_APP_GT_PROJECT_ID` and `REACT_APP_GT_DEV_API_KEY`
+- Redwood: `REDWOOD_ENV_GT_PROJECT_ID` and `REDWOOD_ENV_GT_DEV_API_KEY`
+
+Other setups use unprefixed `GT_PROJECT_ID` and `GT_DEV_API_KEY`. Development keys are for local development only; for production credentials, see [Next.js credentials](/docs/react/v11/nextjs/config#credentials). Never include API keys in deployed browser or mobile bundles.
+
+<Callout type="info">
+  **Changed in v2.27.1:** For Next.js, setup writes `GT_PROJECT_ID` and `GT_API_KEY` instead of the `NEXT_PUBLIC_` names.
+</Callout>
+
+## Flags [#flags]
+
+Flags answer the wizard's questions, so a run asks only what is left. The same configuration and credential flags work with [`gt configure`](/docs/cli/v11/reference/commands/configure).
+
+### Setup mode
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--no-interactive` | Never prompt. Stops before changing files and lists any options still needed. Automatic when stdin or stdout is not a terminal. | `boolean` | Yes | `false` |
+| `--json` | Write sign-in, handoff, and result events to stdout as JSON lines, and all other output to stderr. Implies `--no-interactive`. | `boolean` | Yes | `false` |
+| `--defaults` | Accept the recommended value for every local choice that no flag or `gt.config.json` answers. Never creates projects or keys. | `boolean` | Yes | — |
+| `--no-defaults` | Do not offer the recommended defaults. | `boolean` | Yes | — |
+| `-c, --config <path>` | Path to the config file. | `string` | Yes | `gt.config.json` |
+
+### Configuration
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--src <paths...>` | Glob patterns for the app's source code. | `string[]` | Yes | [Framework-specific](/docs/cli/v11/reference/config#src) |
+| `--default-locale <locale>` | Default locale, such as `en`. | `string` | Yes | `en` with `--defaults` |
+| `--locales <locales...>` | Target locales, such as `fr es`. Replaces the configured list. | `string[]` | Yes | — |
+| `--storage <storage>` | Where framework translations are stored: `local` or `cdn`. `gt-vue` supports only `local`. | `string` | Yes | `local` with `--defaults` |
+| `--translations-dir <path>` | Directory for local translation files. | `string` | Yes | Framework-specific with `--defaults` |
+| `--file-formats <formats...>` | `json`, `md`, `mdx`, `ts`, `js`, `yaml`, or `none`. Replaces the configured selection among these; other configured formats are kept with a warning. | `string[]` | Yes | `none` with `--defaults` in framework projects |
+| `--file-patterns <patterns...>` | `<format>=<glob>` patterns that include `[locale]`, such as `json=./locales/[locale]/*.json`. Selects the format. | `string[]` | Yes | `./**/[locale]/*.<format>` with `--defaults` |
+| `--package-manager <id>` | Package manager for installs: `npm`, `yarn_v1`, `yarn_v2`, `pnpm`, `bun`, or `deno`. Detection uses the nearest `packageManager` or `devEngines` field, lockfile, or recognized workspace indicator up to the Git root. | `string` | Yes | Detected |
+
+### Project and development credentials
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--dev-credentials` | Save a project ID and a new development key to `.env.local`. Use `--no-dev-credentials` to skip. | `boolean` | Yes | — |
+| `--live-translations` | Local Vite, TanStack Start, or React Router storage: set up live development translations, which creates a development key. Use `--no-live-translations` to skip. | `boolean` | Yes | `false` with `--defaults` |
+| `--project-id <id>` | Existing project for the development credentials. | `string` | Yes | — |
+| `--create-project` | Create a new project for the development credentials. | `boolean` | Yes | `false` |
+| `--org-id <id>` | Organization that owns the new project. Needed only when you can access more than one. A headless run that still needs it, or any run given an ID you cannot access, stops before changing files and lists the Organizations you can access. | `string` | Yes | — |
+| `--project-name <name>` | Name of the new project. | `string` | Yes | App directory name, when prompted |
+
+### Framework setup
+
+These flags apply to `gt init` only. In `gt-vue` projects, `gt init` accepts the [`gt configure`](/docs/cli/v11/reference/commands/configure) flags and skips React setup.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--locadex` | Mintlify and Next.js App Router: hand setup to the Locadex AI agent through GitHub. Use `--no-locadex` to set up locally. | `boolean` | Yes | `false` with `--defaults` |
+| `--react-setup` | React projects: install the library and, for Next.js App Router, Vite, TanStack Start, or React Router, add its setup (see [How it works](#how-it-works)). Use `--no-react-setup` to leave application source unchanged. | `boolean` | Yes | `true` with `--defaults` |
+| `--framework <framework>` | React framework for `--react-setup`: `next-app`, `next-pages`, `vite`, `gatsby`, `react`, `redwood`, `tanstack-start`, or `react-router`. Overrides detection. | `string` | Yes | Detected, with `--defaults` |
+| `--format` | Next.js App Router: format files changed by setup with the detected formatter. Use `--no-format` to skip. | `boolean` | Yes | `true` with `--defaults` |
+
+## Headless runs [#headless]
+
+A noninteractive run resolves each answer from its flag, then `gt.config.json`, then the recommended value when `--defaults` is set. If an answer is still missing, it exits before changing files and lists the options to pass. Development credentials are never created by default. For local Vite, TanStack Start, and React Router storage, pass `--live-translations` with a project ID or `--create-project --project-name <name>`, or pass `--no-live-translations`. For other setups, use `--dev-credentials` or `--no-dev-credentials`. Do not combine the `--[no-]live-translations` and `--[no-]dev-credentials` flag families; the CLI rejects every pair before changing files. Existing runtime credentials for the project skip this step.
+
+Setup signs in only when it provisions credentials and has no tooling key or saved login. Without a terminal, sign-in uses a device code and waits for a person to approve it; it does not open a browser. With `--json`, the command writes one JSON object per line, identified by its `type` field:
+
+- `authorization_required` — `verificationUri`, `userCode`, and, when available, `verificationUriComplete`.
+- `handoff` — the Locadex GitHub `url`, with `reason: "locadex"`.
+- `result` — `command`, `outcome` (`success`, `needs_human_action`, or `failed`), `completedSteps`, and, when present, `url`, `actions` for manual follow-up, `nextSteps`, `missingOptions`, and `error`.
+
+When the React setup runs, `nextSteps` lists what is left, such as marking content for translation, adding a language switcher, running [`gt translate`](/docs/cli/v11/reference/commands/translate), and starting the dev server. An interactive run prints the same steps after its completion message. Setup never marks content for translation.
+
+`completedSteps` leaves unchanged `gt.config.json` and generated translation-loader files out of the list. When either file changes, the step identifies it as created or updated.
+
+## Example [#example]
+
+```bash
+# Run the full setup wizard
+npx gt init
+
+# Running gt with no command does the same thing
+npx gt
+
+# Headless standalone setup: translate JSON files without creating credentials
+npx gt init \
+  --no-interactive \
+  --defaults \
+  --locales fr es \
+  --file-formats json \
+  --file-patterns 'json=./locales/[locale].json' \
+  --no-dev-credentials \
+  --json
+```
+
+## Other notes [#notes]
+
+- `init` shares its configuration, loader, CLI installation, and credential flow with [`gt configure`](/docs/cli/v11/reference/commands/configure), and adds the experimental React setup step. It does not run [`gt setup`](/docs/cli/v11/reference/commands/setup), which uploads your source files.
+- In a monorepo, run `init` from the specific app directory. The command stops without changing files at a workspace root with `pnpm-workspace.yaml` or a `workspaces` field, unless it lists only the app itself.
+- Automatic setup is not available for Electron applications.
+- The API key and project ID are not required to use `gt-react` or `gt-next` — they are only needed to call the General Translation API.
+- If the experimental React setup does not work for your project, choose the matching manual Quickstart from the [React overview](/docs/react/v11/overview).
+- Git must be installed when provisioning development credentials. Keep `.env.local` untracked: init refuses a tracked file. If the file is not yet Git-ignored, init adds `.env.local` to the app's `.gitignore`. Use your repository's normal Git configuration. Init refuses unsafe file locations or Git overrides. A symlink must point to an existing regular file that meets the same safety requirements. Existing unrelated environment variables are preserved.
+- Run one setup command at a time. If `.env.local` cannot be updated, including because of unsupported multiline assignments, newly created projects or keys may remain. Earlier configuration and dependency changes are not undone.

@@ -1,0 +1,201 @@
+---
+
+title: Quickstart
+description: Translate Paraglide JS inlang message files from English to Spanish with the General Translation CLI.
+related:
+  links:
+    - /docs/integrations/paraglide/v12/guides/adding-source-context
+    - /docs/integrations/paraglide/v12/guides/resolving-imports
+    - /docs/integrations/paraglide/v12/guides/adding-file-formats
+
+---
+
+Keep Paraglide JS as your i18n compiler and runtime. The `gt` CLI reads your base-locale message file (`messages/en.json`), translates only the message text while preserving keys, placeholders, [markup](https://paraglidejs.com/markup), nested objects, and [variants](https://paraglidejs.com/variants), and writes `messages/es.json` directly in your repository. Translations follow the Glossary and Custom Prompts in your project's [Context Groups](/docs/platform/dashboard/guides/defining-context-for-translations).
+
+## Before you start [#before-you-start]
+
+- Node.js 20 or later
+- An existing TypeScript Paraglide JS project using the inlang message format (`plugin.inlang.messageFormat` in `project.inlang/settings.json`), with `en` as `baseLocale` and `es` in `locales`
+- A General Translation account (a free Organization includes a rolling allowance of platform credits; see [Managing billing](/docs/platform/dashboard/guides/managing-billing))
+
+## Quickstart [#quickstart]
+
+### 1. Install the CLI
+
+Install `gt@samsara` as a development dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Configure `gt.config.json`
+
+Use the setup wizard or create `gt.config.json` manually, then keep the `jsonSchema` rule so Paraglide variant syntax is never translated.
+
+#### a) Automatic setup with the wizard
+
+Run `gt init` from your project root (replace `messages/[locale].json` if your `pathPattern` in `project.inlang/settings.json` points elsewhere, using `[locale]` instead of `{locale}`):
+
+```bash
+npx gt init --no-react-setup --file-patterns "json=messages/[locale].json" --dev-credentials
+```
+
+When prompted:
+
+- Decline any GitHub or Locadex prompt to configure the project locally.
+- Set `en` as the default locale and `es` as the target locale.
+- Sign in and select or create a project to save `GT_PROJECT_ID` to `.env.local`, or pass `--no-dev-credentials` and sign in during [step 3](#3-translate-and-verify-your-messages).
+
+`--no-react-setup` leaves your application source unchanged so Paraglide JS keeps compiling and rendering your messages. After the wizard creates `gt.config.json`, merge the `options` block (`saveLocal` and `jsonSchema`) from the manual configuration below into `gt.config.json`.
+
+#### b) Manual setup
+
+Create `gt.config.json` at the project root (choose target codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "json": {
+      "include": ["messages/[locale].json"]
+    }
+  },
+  "options": {
+    "saveLocal": true,
+    "jsonSchema": {
+      "messages/*.json": {
+        "include": [
+          "$..[?(typeof @ === 'string' && @property !== '$schema' && !(typeof @property === 'number' && (@parentProperty === 'declarations' || @parentProperty === 'selectors')))]"
+        ]
+      }
+    }
+  }
+}
+```
+
+- Match the `jsonSchema` glob key (`"messages/*.json"`) to your message folder — for example, use `"locales/*.json"` if `include` is `"locales/[locale].json"`.
+- `jsonSchema` selects message strings, nested objects, and variant branches while skipping `$schema`, `declarations`, and `selectors`.
+- `saveLocal: true` preserves manual edits you make to translated message files on later runs via `gt-lock.json`.
+
+<Callout type="warn">
+  Keep the `jsonSchema` rule for inlang message files. Without it, `$schema` URLs and variant `declarations` or `selectors` (such as `input count`) are sent for translation, and Paraglide JS can no longer compile the translated files.
+</Callout>
+
+If you configured `gt.config.json` manually or skipped `--dev-credentials`, sign in and add your project ID to `.env.local`:
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+### 3. Translate and verify your messages
+
+Ensure your source message file (`messages/en.json`) uses the inlang message format. For example:
+
+```json title="messages/en.json"
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "greeting": "Welcome back, {name}!",
+  "nav": {
+    "settings": "Settings",
+    "sign_out": "Sign out"
+  },
+  "cart_items": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "You have {count} item in your cart",
+        "countPlural=*": "You have {count} items in your cart"
+      }
+    }
+  ]
+}
+```
+
+<Callout type="warn">
+  The first `gt translate` run overwrites existing target-locale files from your source messages. Commit your message files first so you can review the diff and restore any translations you want to keep.
+</Callout>
+
+Generate Spanish translations:
+
+```bash
+npx gt translate
+```
+
+`gt translate` uses your signed-in session (even if `gt init` wrote a development `GT_API_KEY` to `.env.local`), writes `messages/es.json`, and creates `gt-lock.json` to track downloaded translations.
+
+Verify the result:
+
+1. Open `messages/es.json` and confirm `"greeting"`, `"nav"`, and the `"match"` branches are in Spanish while `"$schema"`, `{name}`, `{count}`, `"declarations"`, and `"selectors"` remain unchanged.
+2. Validate the translated files with the inlang CLI (3.4.0 or later):
+
+   ```bash
+   npx @inlang/cli check --project ./project.inlang
+   ```
+
+3. Build or run your app and switch to Spanish (`es`) to confirm Paraglide JS compiles and renders the translated messages.
+4. Commit `messages/es.json` and `gt-lock.json`.
+
+## Supported messages and plural limits [#supported-messages]
+
+The CLI translates plain strings, `{placeholder}` variables, [markup](https://paraglidejs.com/markup), nested message objects, and [variants](https://paraglidejs.com/variants) such as plurals.
+
+- End every plural variant in your source file with a `*` fallback branch (such as `countPlural=*`) instead of `countPlural=other`, so target languages with additional forms (such as Spanish and French for large round numbers) fall back cleanly.
+- **Languages with more plural forms:** Plural variants targeting languages that need more everyday plural forms than your source language (such as Russian, Ukrainian, Polish, Czech, or Arabic from English) are not yet supported — the CLI does not add extra branches, so `@inlang/cli check` fails on missing forms. Leave those languages out of `locales` when your catalog contains plurals; messages without plurals work in any supported language.
+
+## Translating in CI [#ci]
+
+Run `npx gt translate` before your build or in a pull-request workflow so new and edited messages stay translated automatically. Create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions, and store `GT_API_KEY` and `GT_PROJECT_ID` as CI secrets (the development key written by `gt init` to `.env.local` cannot run translations in CI).
+
+```yaml title=".github/workflows/translate.yml"
+- run: npx gt translate
+  env:
+    GT_API_KEY: ${{ secrets.GT_API_KEY }}
+    GT_PROJECT_ID: ${{ secrets.GT_PROJECT_ID }}
+- run: npx @inlang/cli check --project ./project.inlang
+```
+
+Run this workflow only on trusted branches that can access secrets (not pull requests from forks), and commit the updated message files alongside `gt-lock.json`. Keep `GT_API_KEY` strictly server-side and never commit it to source control.
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="Paraglide fails to compile translated message files">
+    Confirm `gt.config.json` includes the `jsonSchema` rule and its glob key (for example, `"messages/*.json"`) matches the directory containing your message files so `declarations` and `selectors` are not translated.
+  </Accordion>
+
+  <Accordion title="gt translate fails with an authentication error in CI">
+    Verify `GT_PROJECT_ID` and a project API key with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions are set as CI environment variables rather than a runtime-only development key.
+  </Accordion>
+
+  <Accordion title="@inlang/cli check reports missing plural branches">
+    Ensure plural variants in your source file end with a `*` branch (such as `countPlural=*`), and review [Supported messages and plural limits](#supported-messages) if targeting languages with more plural categories than your source language.
+  </Accordion>
+</Accordions>

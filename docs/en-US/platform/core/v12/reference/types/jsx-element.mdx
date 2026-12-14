@@ -1,0 +1,161 @@
+---
+
+title: JsxElement, GTProp, and HTML content props
+description: Serialized JSX element nodes, branching metadata, translatable HTML attributes, and CLDR plural categories. API reference for JsxElement, GTProp, HTML_CONTENT_PROPS, HtmlContentPropKeysRecord, HtmlContentPropValuesRecord, and PluralType.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/jsx-children
+    - /docs/platform/core/v12/reference/types/variable
+    - /docs/platform/core/v12/reference/types/content
+
+---
+
+Inspect and construct serialized JSX element nodes, branching definitions (`<Select>`, `<Plural>`, `<Ordinal>`), translatable HTML attribute records, and CLDR plural category keys.
+
+`JsxElement`, `GTProp`, `HTML_CONTENT_PROPS`, `HtmlContentPropKeysRecord`, and `HtmlContentPropValuesRecord` are owned by `@generaltranslation/format` and re-exported from `generaltranslation`. `PluralType` is exported from `generaltranslation`.
+
+| Symbol | Export owner | Summary |
+| --- | --- | --- |
+| [`JsxElement`](#jsx-element) | `generaltranslation`, `@generaltranslation/format` | Serialized element node with tag name, index, `GTProp` metadata, and children. |
+| [`GTProp`](#gt-prop) | `generaltranslation`, `@generaltranslation/format` | Branch definitions (`b`, `t`) and shorthand translatable HTML attributes on a `JsxElement`. |
+| [`HTML_CONTENT_PROPS`](#html-content-props) | `generaltranslation`, `@generaltranslation/format` | Runtime mapping from compact attribute keys (`pl`, `ti`, `alt`, `arl`, `arb`, `ard`) to HTML prop names. |
+| [`HtmlContentPropKeysRecord` & `HtmlContentPropValuesRecord`](#html-content-prop-records) | `generaltranslation`, `@generaltranslation/format` | Partial string records keyed by compact keys or full HTML attribute names. |
+| [`PluralType`](#plural-type) | `generaltranslation` | CLDR plural category union (`'zero' \| 'one' \| 'two' \| 'few' \| 'many' \| 'other'`). |
+
+## `JsxElement` [#jsx-element]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+type JsxElement = {
+  t?: string;
+  i?: number;
+  d?: GTProp;
+  c?: JsxChildren;
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `t` | Element or component tag name (for example, `'strong'`, `'a'`, `'input'`, or `'Plural'`). | `string` | Yes | — |
+| `i` | Numeric position index used to match translated elements back to original React elements and preserve non-translatable props. | `number` | Yes | — |
+| `d` | Additional translatable data on the element, including branch maps and translatable HTML attributes. | [`GTProp`](#gt-prop) | Yes | — |
+| `c` | Nested child content inside the element. | [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children) | Yes | — |
+
+```ts title="jsx-element.ts"
+import type { JsxElement } from 'generaltranslation';
+
+const searchInput: JsxElement = {
+  t: 'input',
+  i: 1,
+  d: {
+    pl: 'Search documentation...',
+    arl: 'Search',
+  },
+};
+
+const link: JsxElement = {
+  t: 'a',
+  i: 2,
+  d: { ti: 'Open billing portal' },
+  c: 'Manage subscription',
+};
+```
+
+## `GTProp` [#gt-prop]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+type GTProp = {
+  b?: Record<string, JsxChildren>;
+  t?: 's' | 'p' | 'o';
+} & HtmlContentPropKeysRecord;
+```
+
+Carries branch alternatives for branching components and compact translatable HTML attributes on a [`JsxElement`](#jsx-element).
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `b` | Map from branch key (such as CLDR plural category or `<Select>` value) to serialized branch content. | `Record<string, JsxChildren>` | Yes | — |
+| `t` | Branch transformation type: `'s'` for `<Select>`, `'p'` for `<Plural>`, or `'o'` for `<Ordinal>`. | `'s' \| 'p' \| 'o'` | Yes | — |
+| `pl`, `ti`, `alt`, `arl`, `arb`, `ard` | Compact keys for translatable HTML attributes defined in [`HTML_CONTENT_PROPS`](#html-content-props). | `string` | Yes | — |
+
+## `HTML_CONTENT_PROPS` [#html-content-props]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+Runtime constant mapping compact `GTProp` attribute keys to their corresponding HTML/React attribute names.
+
+```ts title="html-content-props.ts"
+import { HTML_CONTENT_PROPS } from 'generaltranslation';
+
+console.log(HTML_CONTENT_PROPS.pl);  // 'placeholder'
+console.log(HTML_CONTENT_PROPS.arl); // 'aria-label'
+```
+
+| Compact key (`GTProp`) | HTML / React attribute |
+| --- | --- |
+| `pl` | `'placeholder'` |
+| `ti` | `'title'` |
+| `alt` | `'alt'` |
+| `arl` | `'aria-label'` |
+| `arb` | `'aria-labelledby'` |
+| `ard` | `'aria-describedby'` |
+
+## `HtmlContentPropKeysRecord` and `HtmlContentPropValuesRecord` [#html-content-prop-records]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+type HtmlContentPropKeysRecord = Partial<
+  Record<keyof typeof HTML_CONTENT_PROPS, string>
+>;
+
+type HtmlContentPropValuesRecord = Partial<
+  Record<(typeof HTML_CONTENT_PROPS)[keyof typeof HTML_CONTENT_PROPS], string>
+>;
+```
+
+Use `HtmlContentPropKeysRecord` when constructing or reading compact `GTProp` fields (`pl`, `ti`, `alt`, `arl`, `arb`, `ard`), and `HtmlContentPropValuesRecord` when working with standard HTML/React attribute names (`placeholder`, `title`, `alt`, `aria-label`, `aria-labelledby`, `aria-describedby`).
+
+```ts title="expand-html-props.ts"
+import {
+  HTML_CONTENT_PROPS,
+  type HtmlContentPropKeysRecord,
+  type HtmlContentPropValuesRecord,
+} from 'generaltranslation';
+
+function expandHtmlProps(
+  compact: HtmlContentPropKeysRecord
+): HtmlContentPropValuesRecord {
+  const expanded: HtmlContentPropValuesRecord = {};
+  for (const [shortKey, htmlAttr] of Object.entries(HTML_CONTENT_PROPS) as Array<
+    [keyof typeof HTML_CONTENT_PROPS, (typeof HTML_CONTENT_PROPS)[keyof typeof HTML_CONTENT_PROPS]]
+  >) {
+    if (compact[shortKey] !== undefined) {
+      expanded[htmlAttr] = compact[shortKey];
+    }
+  }
+  return expanded;
+}
+```
+
+## `PluralType` [#plural-type]
+
+**Exported from** `generaltranslation`
+
+Union of the six standard CLDR plural category names used as branch keys in pluralized content and formatting helpers.
+
+```ts title="plural-type.ts"
+import type { PluralType } from 'generaltranslation';
+
+const categories: readonly PluralType[] = [
+  'zero',
+  'one',
+  'two',
+  'few',
+  'many',
+  'other',
+];
+```

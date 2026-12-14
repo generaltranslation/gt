@@ -11,6 +11,6 @@ export function processVariableDeclarator(
   state: TransformState
 ): VisitNode<t.Node, t.VariableDeclarator> {
   return (path) => {
-    trackVariableDeclarator(path.node, state);
+    trackVariableDeclarator(path.node, state, path.scope);
   };
 }

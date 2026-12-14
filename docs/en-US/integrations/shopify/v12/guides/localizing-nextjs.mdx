@@ -1,0 +1,684 @@
+---
+title: Localizing a Next.js Shopify storefront
+description: How to add localized routes, metadata, sitemaps, and Hydrogen request handling to a Next.js Shopify storefront.
+related:
+  links:
+    - /docs/integrations/shopify/v12/guides/localizing-react-router
+    - /docs/integrations/shopify/v12/guides/selling-in-markets
+    - /docs/integrations/shopify/v12/guides/translating-products
+---
+
+Add locale-prefixed URLs, Cache Components-compatible local translations, synchronized Hydrogen handlers, and localized SEO metadata to a Next.js App Router Shopify storefront such as Vercel Shop.
+
+## Before you start [#before-start]
+
+Install `gt-next@samsara`, and add `gt@samsara` as a dev dependency, as shown in the [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart). This guide integrates with the storefront template's existing `proxy.ts` rather than adding separate middleware.
+
+## Configure `gt-next` [#configure]
+
+### 1. Add `withGTConfig`
+
+Add `withGTConfig` to the plugin list passed to `withShopConfig` in `next.config.ts`:
+
+```ts title="next.config.ts"
+import { withGTConfig } from "gt-next/config";
+
+export default withShopConfig(nextConfig, [
+  (config: NextConfig) => withGTConfig(config), // [!code ++]
+  // ...the template's other plugins
+]);
+```
+
+### 2. Add the `getLocale` request function
+
+Under Next.js Cache Components, the locale must come from the `[locale]` root param rather than request headers or cookies so pages remain prerenderable. Create `getLocale.ts` at the project root; `withGTConfig` detects it automatically:
+
+```ts title="getLocale.ts"
+import { locale } from "next/root-params";
+
+import { defaultLocale } from "@/lib/i18n";
+
+// The `[locale]` root param is part of the static cache key, keeping pages prerenderable.
+export default async function getLocale(): Promise<string> {
+  return (await locale()) ?? defaultLocale;
+}
+```
+
+<Callout type="info">
+  **Changed in v12:** `gt-next` v12 removed `getRegion()`, `getRegion.ts`, and `getRegionPath`. If you are upgrading from v11, delete `getRegion.ts` and read the Shopify market country from your own `getCommerceLocale()` helper in `lib/i18n/index.ts`.
+</Callout>
+
+### 3. Configure and load local translations
+
+Cache Components require a custom `loadTranslations` function that bundles translations with the build because remote CDN fetches are not safe during prerendering. (See [Using local translations](/docs/react/v12/nextjs/local-translations)).
+
+Define `defaultLocale` (required in v12) and your target `locales` in `gt.config.json`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["fr", "ja", "ko", "id"],
+  "src": ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"],
+  "files": {
+    "gt": { "output": "public/_gt/[locale].json" }
+  }
+}
+```
+
+- Adding `lib/**/*.{ts,tsx}` to `src` ensures the CLI scans metadata and shared label helpers outside `app/` and `components/`.
+
+Create `loadTranslations.ts` at the project root:
+
+```ts title="loadTranslations.ts"
+// `npx gt translate` writes these files before the build; bundling them keeps pages prerenderable.
+const translations: Record<string, () => Promise<{ default: object }>> = {
+  fr: () => import("./public/_gt/fr.json"),
+  ja: () => import("./public/_gt/ja.json"),
+  ko: () => import("./public/_gt/ko.json"),
+  id: () => import("./public/_gt/id.json"),
+};
+
+export default async function loadTranslations(locale: string): Promise<object> {
+  const loaded = await translations[locale]?.();
+  return loaded?.default ?? {};
+}
+```
+
+Mark at least one string with `<T>` (for example, the home page heading in `app/page.tsx`) before running the CLI so each imported locale file is created:
+
+```tsx title="app/page.tsx"
+import { T } from "gt-next"; // [!code ++]
+
+<h1 className="text-3xl md:text-5xl max-w-3xl text-foreground">
+  <T>A Storefront Built on Vercel Shop</T> {/* [!code highlight] */}
+</h1>
+```
+
+<Callout type="warn">
+  **Upgrading an existing v11 inline project?** Run `npx gt migrate` before `gt translate` or `gt stage`. Only run `npx gt migrate --local` before `gt generate` if you manage local translation files without the General Translation platform.
+</Callout>
+
+Local files under `public/_gt/` store the translations; choose how to populate them:
+
+- **Translate with General Translation:** Sign in, link a project, and run `npx gt translate`:
+
+  ```bash
+  npx gt login
+  npx gt api /v2/projects # List your projects and IDs
+  ```
+
+  On a headless machine or over SSH, run `npx gt login --no-browser` to approve sign-in on another device. To create a project from the CLI, list your Organizations with `npx gt api /v2/orgs`, then run:
+
+  ```bash
+  npx gt project create --org-id <orgId> --name "Storefront" --default-locale en
+  ```
+
+  Add `projectId` to `gt.config.json` (or `GT_PROJECT_ID` in your environment) and generate translations:
+
+  ```bash
+  npx gt translate
+  ```
+
+  Confirm `public/_gt/` contains `fr.json`, `ja.json`, `ko.json`, and `id.json`. Run `npx gt translate` after copy changes and commit the files (so production builds require no build-time API key), or run it in CI before `next build` using a server-only [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions.
+
+- **Translate locally without an account:** Run `npx gt generate` to write source-language JSON copies to `public/_gt/[locale].json`, then translate the values manually (`gt generate` writes source copies and does not machine-translate).
+
+If your template enforces default-export or filename lint rules (such as `.oxlintrc.json` and `.oxfmtrc.json` in Vercel Shop), exempt `getLocale.ts` and `loadTranslations.ts` and ignore CLI-generated files:
+
+```json title=".oxlintrc.json"
+{
+  "overrides": [
+    {
+      "files": ["getLocale.ts", "loadTranslations.ts"],
+      "rules": { "import/no-default-export": "off", "unicorn/filename-case": "off" }
+    }
+  ]
+}
+```
+
+```json title=".oxfmtrc.json"
+{
+  "ignorePatterns": ["gt-lock.json", "gt.config.json", "public/_gt/**"]
+}
+```
+
+If you also [bundle catalog translations](/docs/integrations/shopify/v12/guides/translating-products#bundle), add their directory (such as `catalog/**`) to `ignorePatterns`.
+
+## Route requests by locale [#routing]
+
+### Move storefront routes under `app/[locale]/`
+
+1. Move `app/layout.tsx`, `page.tsx`, `error.tsx`, `not-found.tsx`, and all storefront route folders into `app/[locale]/` so `[locale]` is a root param. Update `import "./globals.css"` in the moved layout to `import "../globals.css"`. Keep `globals.css`, `api/`, `md/`, `agent/`, `sitemap*`, `robots.ts`, `manifest.ts`, `llms.txt`, `global-error.tsx`, and static icons directly under `app/`.
+2. Update `PageProps<"/...">` and `LayoutProps<"/...">` type arguments to `"/[locale]/..."`.
+3. In `app/[locale]/layout.tsx`, return all configured locales from `generateStaticParams`, reject unsupported locales with `notFound()`, set `<html lang>`, and wrap the body in `GTProvider`:
+
+   ```tsx title="app/[locale]/layout.tsx"
+   import { GTProvider } from "gt-next";
+   import { getLocale } from "gt-next/server";
+   import { notFound } from "next/navigation";
+
+   import { isSupportedLocale, locales } from "@/lib/i18n";
+
+   export const ensureStatic = "prefetch";
+
+   export function generateStaticParams() {
+     return locales.map((locale) => ({ locale }));
+   }
+
+   export default async function RootLayout({
+     children,
+   }: LayoutProps<"/[locale]">) {
+     const locale = await getLocale();
+     if (!isSupportedLocale(locale)) notFound();
+     return (
+       <html lang={locale}>
+         <body>
+           <GTProvider>
+             {/* skip link, cart provider, nav, main, footer */}
+             {children}
+           </GTProvider>
+         </body>
+       </html>
+     );
+   }
+   ```
+
+4. Add a catch-all route calling `notFound()` so unmatched paths render `app/[locale]/not-found.tsx` inside the localized layout instead of Next.js's default 404 page. Under Cache Components, the server serves an empty shell marked `noindex` and the browser renders the localized not-found UI (the first request can return status 200 before subsequent requests return 404):
+
+   ```tsx title="app/[locale]/[...rest]/page.tsx"
+   import { notFound } from "next/navigation";
+
+   import { PLACEHOLDER_HANDLE } from "@/lib/static-params";
+
+   export function generateStaticParams() {
+     return [{ rest: [PLACEHOLDER_HANDLE] }];
+   }
+
+   export default function CatchAllPage(): never {
+     notFound();
+   }
+   ```
+
+<Callout type="warn">
+  `GTProvider` in `gt-next` reads `usePathname()` on the client. Under Cache Components, a dynamic route with no static params fails to prerender unless it returns a placeholder entry from `generateStaticParams` (such as the catch-all route and `account/orders/[id]`).
+</Callout>
+
+```tsx title="app/[locale]/account/(authenticated)/orders/[id]/page.tsx"
+import { PLACEHOLDER_HANDLE } from "@/lib/static-params";
+
+export function generateStaticParams() {
+  return [{ id: PLACEHOLDER_HANDLE }];
+}
+```
+
+### Rewrite requests in `proxy.ts`
+
+Read locales once from `gt.config.json` and provide path-splitting helpers in `lib/i18n/index.ts`:
+
+```ts title="lib/i18n/index.ts"
+import gtConfig from "@/gt.config.json";
+
+export const defaultLocale = gtConfig.defaultLocale;
+export const locales = [gtConfig.defaultLocale, ...gtConfig.locales];
+
+export function isSupportedLocale(value: string | undefined): value is string {
+  return value !== undefined && locales.includes(value);
+}
+
+/** Splits `/fr/products/x` into `fr` and `/products/x`; unprefixed paths belong to defaultLocale. */
+export function splitLocalePath(pathname: string): {
+  locale: string;
+  pathname: string;
+} {
+  const [, segment, ...rest] = pathname.split("/");
+  // Hydrogen builds lowercase prefixes such as /pt-br for pt-BR, so match case-insensitively.
+  const locale = locales.find(
+    (code) => code.toLowerCase() === segment?.toLowerCase()
+  );
+  if (locale && locale !== defaultLocale) {
+    return { locale, pathname: `/${rest.join("/")}` };
+  }
+  return { locale: defaultLocale, pathname };
+}
+
+/** Keeps defaultLocale unprefixed so every page has one canonical URL. */
+export function localizePath(pathname: string, locale: string): string {
+  if (locale === defaultLocale) return pathname;
+  return pathname === "/" ? `/${locale}` : `/${locale}${pathname}`;
+}
+```
+
+In `proxy.ts`, keep `handleShopifyRoutes` first so Hydrogen handles cart, predictive search, and customer account routes before page rewrites. Then rewrite page requests to `/[locale]/...` while leaving API, Markdown, and non-page routes unprefixed:
+
+```ts title="proxy.ts"
+// Keep the template's Shopify dispatch first so cart, search, and account handlers run before rewrites.
+const shopifyRoute = customerSession
+  ? handleShopifyRoutes({
+      ...routeOptions,
+      handlers: customerHandlers(customerSession, isAuthPath),
+      sessionManager: createCustomerSessionManager(request),
+    })
+  : handleShopifyRoutes({
+      ...routeOptions,
+      handlers: [cartHandlers, predictiveSearchHandlers],
+    });
+if (shopifyRoute) return shopifyRoute;
+
+const { locale, pathname: unprefixedPathname } = splitLocalePath(pathname);
+// Redirect Hydrogen's lowercase prefixes (such as /pt-br) to the locale's canonical casing (/pt-BR).
+const canonicalPath = localizePath(unprefixedPathname, locale);
+if (
+  isPagePath(pathname) &&
+  locale !== defaultLocale &&
+  canonicalPath !== pathname
+) {
+  return NextResponse.redirect(
+    new URL(`${canonicalPath}${request.nextUrl.search}`, request.url),
+    308
+  );
+}
+const localizedPath = isUnlocalizedPath(pathname)
+  ? null
+  : `/${locale}${unprefixedPathname === "/" ? "" : unprefixedPathname}`;
+// Match Markdown routes (/md/...) on the unprefixed path so /fr/products/x.md resolves cleanly.
+const markdownUrl = new URL(request.url);
+markdownUrl.pathname = unprefixedPathname;
+const markdownPath = getMarkdownRewritePath(
+  new Request(markdownUrl, { headers: request.headers, method: request.method })
+);
+// Pages live under app/[locale]; defaultLocale is served unprefixed and rewritten internally.
+const rewritePath =
+  markdownPath ?? (localizedPath === pathname ? null : localizedPath);
+```
+
+Define which paths bypass locale prefixing:
+
+```ts title="proxy.ts"
+// Routes served outside app/[locale]; add any custom unlocalized routes your storefront uses.
+const UNLOCALIZED_PATH = /^\/(?:api|md|agent|\.well-known|__shopify)(?:\/|$)/;
+
+function isUnlocalizedPath(pathname: string): boolean {
+  return UNLOCALIZED_PATH.test(pathname);
+}
+
+// Storefront pages, excluding API routes, dotted Shopify endpoints such as /cart.js, and AUTH_PATHS.
+function isPagePath(pathname: string): boolean {
+  return (
+    !isUnlocalizedPath(pathname) &&
+    !AUTH_PATHS.has(pathname) &&
+    !/\.[a-z]+$/i.test(pathname)
+  );
+}
+```
+
+A prefixed default locale such as `/en/products/x` falls through to the catch-all route and renders the not-found page with `noindex`.
+
+### Localize links, switcher, and server redirects
+
+Pass string `href` values through `useLocalizeHref()` from `gt-next/link` in your shared `Link` component, and apply it to `router.push`, `router.replace`, and search navigation:
+
+```tsx title="components/ui/link.tsx"
+import { useLocalizeHref } from "gt-next/link";
+
+// Keep navigation in the active locale; defaultLocale stays unprefixed.
+const localizeHref = useLocalizeHref();
+const localizedHref = typeof href === "string" ? localizeHref(href) : href;
+```
+
+Build a language switcher that swaps the URL prefix with a full page load so Shopify's scripts and root layout reload in the selected locale:
+
+```tsx title="components/nav/language-switcher.tsx"
+"use client";
+
+import { T, useLocale, useLocales } from "gt-next";
+import { useId } from "react";
+
+import { localizePath, splitLocalePath } from "@/lib/i18n";
+
+/** Names each language in itself ("Français", "日本語") so shoppers recognize their own. */
+function getEndonym(locale: string): string {
+  const name =
+    new Intl.DisplayNames([locale], { type: "language" }).of(locale) ?? locale;
+  return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
+}
+
+export function LanguageSwitcher() {
+  const id = useId();
+  const locale = useLocale();
+  const locales = useLocales();
+
+  return (
+    <>
+      <label htmlFor={id} className="sr-only">
+        <T>Language</T>
+      </label>
+      <select
+        id={id}
+        value={locale}
+        onChange={(event) => {
+          // Switching locales changes the root layout and Shopify script context.
+          const { pathname } = splitLocalePath(window.location.pathname);
+          window.location.assign(
+            `${localizePath(pathname, event.target.value)}${window.location.search}`
+          );
+        }}
+      >
+        {locales.map((option) => (
+          <option key={option} lang={option} value={option}>
+            {getEndonym(option)}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+```
+
+Localize server `redirect()` calls under `app/[locale]/` so redirects do not drop the locale prefix:
+
+```tsx title="app/[locale]/account/(authenticated)/page.tsx"
+import { getLocale } from "gt-next/server"; // [!code ++]
+import { redirect } from "next/navigation";
+
+import { localizePath } from "@/lib/i18n"; // [!code ++]
+
+export default function AccountPage() { // [!code --]
+  redirect("/account/profile"); // [!code --]
+// [!code ++:3]
+export default async function AccountPage() {
+  redirect(localizePath("/account/profile", await getLocale()));
+}
+```
+
+## Query Shopify in each language [#shopify-language]
+
+### Map locales and pass context to catalog reads
+
+Map each General Translation locale to a Storefront API `LanguageCode` and market `CountryCode` in `lib/i18n/index.ts`. To pair each language with its own market instead of one shared market, see [Selling in multiple markets](/docs/integrations/shopify/v12/guides/selling-in-markets#nextjs).
+
+```ts title="lib/i18n/index.ts"
+import type { CommerceLocale } from "@/lib/config/types";
+
+// The market every language sells in. Currency always comes from Shopify's response.
+const STORE_COUNTRY: CommerceLocale["country"] = "US";
+
+// Storefront API LanguageCode for each locale in gt.config.json.
+const SHOPIFY_LANGUAGES: Record<string, CommerceLocale["language"]> = {
+  en: "EN",
+  fr: "FR",
+  ja: "JA",
+  ko: "KO",
+  id: "ID",
+};
+
+export function getCommerceLocale(locale: string): CommerceLocale {
+  const language = SHOPIFY_LANGUAGES[locale];
+  if (!language) throw new Error(`No Shopify language for locale: ${locale}`);
+  return { country: STORE_COUNTRY, language };
+}
+
+/** Remembered page locale for unprefixed Hydrogen handlers such as /api/cart. */
+export const LOCALE_COOKIE_NAME = "shop_locale";
+/** Forwarded locale header for server actions and the server-rendered cart seed. */
+export const LOCALE_HEADER_NAME = "x-shop-locale";
+```
+
+Every language code must be a valid Storefront API `LanguageCode`. (See [Locale codes](/docs/integrations/shopify/v12/reference/locale-handling#locale-codes)). If you [store catalog translations in Shopify](/docs/integrations/shopify/v12/guides/translating-products#store-in-shopify), publish each language in the Shopify admin under **Settings > Languages**; Shopify returns source text for unpublished languages.
+
+Add server helpers in `lib/i18n/server.ts` for route renders and server actions:
+
+```ts title="lib/i18n/server.ts"
+import { getLocale } from "gt-next/server";
+import { headers } from "next/headers";
+
+import type { CommerceLocale } from "@/lib/config/types";
+import {
+  defaultLocale,
+  getCommerceLocale,
+  isSupportedLocale,
+  LOCALE_HEADER_NAME,
+} from "@/lib/i18n";
+
+/** Shopify country and language for the page's [locale]; pass to every catalog read. */
+export async function getRequestCommerceLocale(): Promise<CommerceLocale> {
+  return getCommerceLocale(await getLocale());
+}
+
+/** Same value for code without route params (server actions, cart seed), from the proxy header. */
+export async function getForwardedCommerceLocale(): Promise<CommerceLocale> {
+  const locale = (await headers()).get(LOCALE_HEADER_NAME) ?? undefined;
+  return getCommerceLocale(isSupportedLocale(locale) ? locale : defaultLocale);
+}
+```
+
+Pass `locale: await getRequestCommerceLocale()` to every catalog getter (products, collections, search, pages, policies, blog, related/bundle products), and `await getForwardedCommerceLocale()` in server actions such as quick shop and **Load more**. Getters marked `"use cache"` include `locale` in their cache key automatically.
+
+Three template helpers omit `locale` by default; add an optional `locale?: CommerceLocale` parameter to each and forward it:
+
+| Helper | Used for | Forward `locale` to |
+| --- | --- | --- |
+| `fetchCollectionResults` in `lib/collections/server.ts` | Filtered and sorted collection views | `fetchCollectionProducts` |
+| `fetchSearchResults` in `lib/search/server.ts` | Search and filtered/sorted `/collections/all` | `fetchSearchIndexProducts` and `fetchSearchFacets` |
+| `getCollectionMetadata` in `lib/collections/server.ts` | Collection SEO title and description | `getCollection` |
+
+### Run Hydrogen's handlers in the same language
+
+Because requests such as `/api/cart` and `/api/predictive-search` carry no locale prefix in Next.js storefronts, remember the page locale in `LOCALE_COOKIE_NAME` on document navigations only (ignoring prefetches), validate it against configured locales, and forward it via `LOCALE_HEADER_NAME`:
+
+```ts title="proxy.ts"
+import {
+  defaultLocale,
+  isSupportedLocale,
+  LOCALE_COOKIE_NAME,
+  LOCALE_HEADER_NAME,
+  localizePath,
+  splitLocalePath,
+} from "@/lib/i18n";
+
+const rememberedLocale = request.cookies.get(LOCALE_COOKIE_NAME)?.value;
+const requestLocale = resolveRequestLocale(request);
+// Only full document loads update the cookie so prefetches do not overwrite the active language.
+const fetchDest = request.headers.get("sec-fetch-dest");
+const isPageNavigation =
+  request.method === "GET" &&
+  isPagePath(pathname) &&
+  (fetchDest === null || fetchDest === "document") &&
+  !request.headers.get("sec-purpose")?.includes("prefetch");
+
+// Hydrogen's cart and predictive search handlers run in the shopper's language.
+const requestContext = createCustomerRequestContext(request, requestLocale);
+
+// After handleShopifyRoutes declines the request:
+const headers = forwardCustomerRefreshAttempt(
+  request.nextUrl,
+  requestContext.getForwardedRequestHeaders()
+);
+headers.set(LOCALE_HEADER_NAME, requestLocale);
+
+const response = rewritePath
+  ? NextResponse.rewrite(
+      new URL(`${rewritePath}${request.nextUrl.search}`, request.url),
+      { request: { headers } }
+    )
+  : NextResponse.next({ request: { headers } });
+
+if (isPageNavigation && rememberedLocale !== locale) {
+  response.cookies.set(LOCALE_COOKIE_NAME, locale, {
+    path: "/",
+    sameSite: "lax",
+  });
+}
+
+/** URL locale for pages; remembered cookie locale for unprefixed endpoints such as /api/cart. */
+function resolveRequestLocale(request: NextRequest): string {
+  const { pathname } = request.nextUrl;
+  const { locale } = splitLocalePath(pathname);
+  if (locale !== defaultLocale || isPagePath(pathname)) return locale;
+  const remembered = request.cookies.get(LOCALE_COOKIE_NAME)?.value;
+  return isSupportedLocale(remembered) ? remembered : defaultLocale;
+}
+```
+
+Keep `forwardCustomerRefreshAttempt` before constructing the response and keep `applyProxyResponseHeaders(requestContext, response.headers)` before returning it.
+
+Define a multi-locale Hydrogen i18n object in `lib/shopify/i18n/index.ts` and pass both `i18n: storefrontI18n` and `locale: getCommerceLocale(locale)` in `createCustomerRequestContext` (`lib/auth/request.ts`) so Hydrogen preserves prefixes on variant redirects and `/__shopify/hydrogen/manifest.json` while still honoring the proxy-resolved locale for `/api/cart`:
+
+```ts title="lib/shopify/i18n/index.ts"
+import gtConfig from "@/gt.config.json"; // [!code ++]
+import { getCommerceLocale } from "@/lib/i18n"; // [!code ++]
+
+// [!code ++:12]
+/** Every locale with its URL segment so Hydrogen knows each page's prefix. */
+export const storefrontI18n = defineShopifyI18n({
+  defaultLocale: getCommerceLocale(gtConfig.defaultLocale),
+  routing: {
+    locales: gtConfig.locales.map((locale) => ({
+      ...getCommerceLocale(locale),
+      pathSegment: locale.toLowerCase(),
+    })),
+    type: "pathname",
+  },
+});
+```
+
+Each entry must map to a distinct Storefront API language, or `defineShopifyI18n` throws. Update `lib/cart/server.ts` to read `await getForwardedCommerceLocale()` instead of `shopConfig.localization` so the server-rendered cart seed matches the page language.
+
+## Add SEO metadata and sitemaps [#seo]
+
+Give each page a canonical URL in its own locale and `hreflang` alternates for every locale. Move `buildAlternates` and `buildOpenGraph` from `lib/seo/index.ts` into async helpers in `lib/seo/server.ts`:
+
+1. Export `buildCanonicalPath` from `lib/seo/index.ts` and delete the synchronous `buildAlternates` and `buildOpenGraph` helpers so TypeScript flags any unmigrated call site.
+2. Add async versions in `lib/seo/server.ts`:
+
+   ```ts title="lib/seo/server.ts"
+   import { getLocale } from "gt-next/server";
+   import type { Metadata } from "next";
+
+   import { localizePath, locales } from "@/lib/i18n";
+   import { buildCanonicalPath } from "@/lib/seo";
+   import type { SearchParamsInput } from "@/lib/seo/types";
+
+   /** Canonical URL for the request locale plus hreflang alternates for every locale. */
+   export async function buildAlternates({
+     pathname,
+     searchParams,
+   }: {
+     pathname: string;
+     searchParams?: SearchParamsInput;
+   }): Promise<Metadata["alternates"]> {
+     const canonicalPath = buildCanonicalPath(pathname, searchParams);
+     const locale = await getLocale();
+     return {
+       canonical: localizePath(canonicalPath, locale),
+       languages: {
+         ...Object.fromEntries(
+           locales.map((code) => [code, localizePath(canonicalPath, code)])
+         ),
+         "x-default": canonicalPath,
+       },
+     };
+   }
+
+   /** Open Graph expects language_TERRITORY (for example, fr_FR). */
+   function toOpenGraphLocale(locale: string): string {
+     const { language, region } = new Intl.Locale(locale).maximize();
+     return `${language}_${region}`;
+   }
+   ```
+
+   Use `toOpenGraphLocale` in `buildOpenGraph` for `locale` and `alternateLocale`, and localize `url` with `localizePath(url, locale)`. Replace `maximize()` with an explicit map for any locale whose default territory differs from the region you serve.
+3. Await `buildAlternates` and `buildOpenGraph` in every page's `generateMetadata` and shared metadata builders, using the `t` tagged template from `getGT()`:
+
+   ```tsx title="app/[locale]/page.tsx"
+   import { getGT } from "gt-next/server";
+   import { buildAlternates, buildOpenGraph } from "@/lib/seo/server"; // [!code highlight]
+
+   export async function generateMetadata(): Promise<Metadata> {
+     const t = await getGT();
+     const title = t`Home`;
+     const description = t`Explore featured products, curated collections, and seasonal campaigns.`;
+     return {
+       alternates: await buildAlternates({ pathname: "/" }), // [!code highlight]
+       description,
+       openGraph: await buildOpenGraph({
+         description,
+         title,
+         type: "website",
+         url: "/",
+       }), // [!code highlight]
+       title: `${title} | ${shopConfig.site.name}`,
+     };
+   }
+   ```
+
+4. In `app/sitemap/[shard]/route.ts`, add `xmlns:xhtml="http://www.w3.org/1999/xhtml"` to `<urlset>` and emit one `<url>` per locale listing all locale alternates:
+
+   ```ts title="app/sitemap/[shard]/route.ts"
+   import { localizePath, locales } from "@/lib/i18n"; // [!code ++]
+
+   // [!code ++:18]
+   /** One <url> per locale, each listing every locale's URL as an hreflang alternate. */
+   function localizedEntries(pathname: string, extra = ""): string {
+     const links = locales
+       .map(
+         (code) =>
+           `    <xhtml:link rel="alternate" hreflang="${code}" href="${escapeXml(toAbsoluteUrl(localizePath(pathname, code)))}"/>`
+       )
+       .join("\n");
+     return locales
+       .map(
+         (code) =>
+           `  <url>\n    <loc>${escapeXml(toAbsoluteUrl(localizePath(pathname, code)))}</loc>\n${extra}${links}\n  </url>`
+       )
+       .join("\n");
+   }
+   ```
+
+## Translate copy and catalog content [#copy]
+
+### Wrap storefront JSX and strings
+
+- Wrap JSX in `<T>`. Wrap dynamic values in `<Var>`, `<Num>`, `<Currency>`, or `<DateTime>`, counts in `<Plural>`, and conditional branches in `<Select>`. `<T>` works in both Server and Client Components.
+- Translate strings (metadata, `aria-label`, props) with the `t` tagged template returned by `getGT()` in Server Components and `useGT()` in Client Components.
+- Mark labels defined outside components (such as sort options) with `msg` (`` msg`Price: low to high` `` or `msg("Price: low to high")`) and resolve them with `getMessages()` or `useMessages()`. Use `mSource()` only when you intentionally need source-language text (such as analytics keys or logs).
+
+```tsx title="app/[locale]/page.tsx"
+import { T } from "gt-next";
+import { getGT } from "gt-next/server";
+
+export default async function HomePage() {
+  const t = await getGT();
+  return (
+    <>
+      <h1>
+        <T>A storefront localized with General Translation</T>
+      </h1>
+      <ProductsGrid title={t`Products`} />
+    </>
+  );
+}
+```
+
+```tsx title="app/[locale]/search/page.tsx"
+<T>
+  <Plural
+    n={total}
+    one={<><Num>{total}</Num> result</>}
+    other={<><Num>{total}</Num> results</>}
+  />
+</T>
+```
+
+<Callout type="warn">
+  The CLI finds `t` tagged templates by tracing the variable assigned from `getGT()` or `useGT()`. Assign it on its own line (`const t = await getGT()`). Templates read through a destructured `Promise.all` result are not extracted and render in the source language.
+</Callout>
+
+### Format prices and translate catalog content
+
+Pass the page's locale from `useLocale()` (which works in both Server and Client Components in `gt-next`) to `formatPrice(money, locale)` and any remaining `shopConfig.localization.locale` callers (dates, filter counts, buy buttons, order pages, and schema `inLanguage`). Never convert prices or infer currency from the locale — always format with the currency code Shopify returns.
+
+Product titles, descriptions, and options come from Shopify rather than your code. Either store their translations in Shopify and read them via `@inContext(language:)`, or bundle them with your storefront through `files.json` in `gt.config.json`. (See [Translating Shopify products](/docs/integrations/shopify/v12/guides/translating-products)).
+
+<Callout type="warn">
+  Keep `GT_API_KEY`, private Shopify Storefront API tokens, and Shopify Admin API tokens strictly server-side. Never expose secrets with `NEXT_PUBLIC_` prefixes or send customer PII, account records, or checkout data to translation APIs.
+</Callout>

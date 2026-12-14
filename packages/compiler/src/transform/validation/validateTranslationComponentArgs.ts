@@ -112,12 +112,12 @@ function validateTComponentArgs(
   }
 
   // Validate id
-  const idValidation = validateStringProperty(args, 'id');
+  const idValidation = validateStringProperty(argsPath, 'id');
   errors.push(...idValidation.errors);
   const id = idValidation.value;
 
   // Validate context (with derive fallback)
-  const contextValidation = validateStringProperty(args, 'context', state);
+  const contextValidation = validateStringProperty(argsPath, 'context', state);
   errors.push(...contextValidation.errors);
   const context = contextValidation.value;
   // Validate maxChars
@@ -134,7 +134,7 @@ function validateTComponentArgs(
   const requiresReview = requiresReviewValidation.value;
 
   // Validate hash
-  const hashValidation = validateStringProperty(args, '_hash');
+  const hashValidation = validateStringProperty(argsPath, '_hash');
   errors.push(...hashValidation.errors);
   const _hash = hashValidation.value;
 
@@ -224,7 +224,7 @@ function validateChildrenProperty(
  * property may also be one derive() call.
  */
 function validateStringProperty(
-  args: t.ObjectExpression,
+  argsPath: NodePath<t.ObjectExpression>,
   name: string,
   state?: TransformState
 ): {
@@ -235,7 +235,7 @@ function validateStringProperty(
   const errors: string[] = [];
 
   // Get the property
-  const property = getObjectPropertyFromObjectExpression(args, name);
+  const property = getObjectPropertyFromObjectExpression(argsPath.node, name);
   if (!property) {
     return { errors };
   }
@@ -254,7 +254,7 @@ function validateStringProperty(
   if (
     t.isObjectProperty(property) &&
     t.isExpression(property.value) &&
-    isDeriveCall(property.value, state)
+    isDeriveCall(property.value, state, argsPath.scope)
   ) {
     return { errors, hasDeriveExpression: true };
   }

@@ -1,0 +1,74 @@
+---
+
+title: useLocaleProperties
+description: Get reactive locale metadata such as native name, English name, region, and emoji in a Svelte component. API reference for useLocaleProperties.
+
+---
+
+`useLocaleProperties()` returns a reactive `{ readonly current: LocaleProperties }` reference describing either a specific locale or the active locale from the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider).
+
+## Overview [#overview]
+
+```ts
+import { useLocaleProperties, type LocaleProperties } from 'gt-svelte';
+
+function useLocaleProperties(locale?: string): {
+  readonly current: LocaleProperties;
+};
+```
+
+```svelte title="src/lib/LanguageBadge.svelte"
+<script lang="ts">
+  import { useLocaleProperties } from 'gt-svelte';
+
+  const props = useLocaleProperties();
+</script>
+
+<span>{props.current.emoji} {props.current.nativeName}</span>
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | Fixed locale tag to inspect instead of the active locale. | `string` | Yes | Active locale |
+
+## How it works [#how-it-works]
+
+- **Stable object identity.** `useLocaleProperties()` caches the resolved [`LocaleProperties`](/docs/svelte/v12/reference/types/locale-properties) object and returns the same reference until the resolved locale changes.
+- **Custom mapping overrides.** If the locale matches an entry in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping), its `name`, `nativeName`, and canonical `code` are reflected in the returned metadata.
+- **Reactive updates.** Without a `locale` argument, `props.current` tracks the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) locale and falls back to `defaultLocale` outside a provider.
+
+## Parameters [#parameters]
+
+### `locale`
+
+**Type** `string` · **Optional** · **Default** Active locale
+
+An optional BCP 47 locale tag or configured alias. When omitted, tracks the active locale.
+
+## Returns [#returns]
+
+**Type** `{ readonly current: LocaleProperties }`
+
+A reactive getter yielding a [`LocaleProperties`](/docs/svelte/v12/reference/types/locale-properties) object (`code`, `name`, `nativeName`, `nativeNameWithRegionCode`, `emoji`, `region`, `script`, and related BCP 47 fields).
+
+## Examples [#examples]
+
+Render each supported locale with its native name in a language switcher:
+
+```svelte title="src/lib/LocaleOption.svelte"
+<script lang="ts">
+  import { useLocaleProperties } from 'gt-svelte';
+
+  let { code }: { code: string } = $props();
+  const info = useLocaleProperties(code);
+</script>
+
+<option value={code}>
+  {info.current.nativeName} ({info.current.name})
+</option>
+```
+
+## Other notes [#other-notes]
+
+- Call `useLocaleProperties()` during component initialization (top level of `<script>`). Do not call it inside a template `{#each}` expression; wrap each option in a child component (as shown above) when inspecting a dynamic list of locales.
+- Do not destructure `current` at initialization if you rely on reactive updates when the active locale changes.

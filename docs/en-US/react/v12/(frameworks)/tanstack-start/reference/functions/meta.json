@@ -1,0 +1,9 @@
+{
+  "title": "Functions",
+  "pages": [
+    "./setup-router-gt-integration",
+    "./get-locale",
+    "./get-gt",
+    "./get-messages"
+  ]
+}

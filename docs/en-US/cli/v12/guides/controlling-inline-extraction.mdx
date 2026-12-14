@@ -1,0 +1,119 @@
+---
+
+title: Controlling inline extraction
+description: How to configure inline source extraction flags, compiler options, monorepo resolution, validation, and extraction caching.
+related:
+  links:
+    - /docs/cli/v12/guides/using-autoderive
+    - /docs/cli/v12/guides/using-auto-jsx
+    - /docs/cli/v12/guides/configuring
+    - /docs/cli/v12/guides/generating-translations
+
+---
+
+When the CLI extracts inline `<T>`, `t`, and `msg` calls from your source code, `files.gt.parsingFlags` and `parsingOptions` in `gt.config.json` control how expressions are resolved, what context is sent, and how frameworks such as Vue or monorepos are parsed.
+
+## Configure `files.gt.parsingFlags` [#parsing-flags]
+
+All inline extraction flags live under `files.gt.parsingFlags` in `gt.config.json` and are shared across the CLI, compiler, and runtimes:
+
+| Flag | Type | Default | Purpose |
+| :--- | :--- | :--- | :--- |
+| `autoderive` | `boolean` | `false` | Treats interpolated expressions in `<T>` components as `derive()` calls. (See [Using auto-derived translations](/docs/cli/v12/guides/using-autoderive).) |
+| `enableAutoJsxInjection` | `boolean` | `false` | Automatically wraps translatable JSX text at build time when paired with `@generaltranslation/compiler`. (See [Using automatic JSX injection](/docs/cli/v12/guides/using-auto-jsx).) |
+| `includeSourceCodeContext` | `boolean` | `false` | Sends surrounding source code lines as translation context for extracted messages. |
+| `devHotReload` | `{ jsx?: boolean }` | `{ jsx: false }` | Compiler option for development hot reload; `{ jsx: true }` injects runtime translation calls for `<T>` content. |
+| `vueCompilerOptions` | `{ whitespace?, delimiters? }` | Vue defaults | Hash-affecting Vue template compiler options (`whitespace: 'condense' \| 'preserve'`, `delimiters: [string, string]`). |
+| `viteConfigPath` | `string` | Auto-detected | Path to the Vite config relative to the project root for Vue extraction. |
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json",
+      "parsingFlags": {
+        "autoderive": false,
+        "enableAutoJsxInjection": false,
+        "includeSourceCodeContext": true,
+        "devHotReload": { "jsx": false }
+      }
+    }
+  }
+}
+```
+
+## Send surrounding source code as context [#source-context]
+
+Enabling `includeSourceCodeContext` attaches the surrounding lines of source code around each extracted message so the translation engine can disambiguate short labels such as "Open", "Post", or "Save" without requiring manual `context` annotations on every call.
+
+- For inline SDKs (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`), set `files.gt.parsingFlags.includeSourceCodeContext: true`.
+- For Paraglide JS message files, set `files.json.parsingFlags.includeSourceCodeContext: true`. (See the [Paraglide Quickstart](/docs/integrations/paraglide/v12/quickstart).)
+
+<Callout type="warn">
+Do not enable `includeSourceCodeContext` if source files scanned by `src` contain secrets, internal URLs, or sensitive literal data near translatable strings. Surrounding code lines are sent to the General Translation API during extraction.
+</Callout>
+
+## Configure Vue and development hot reload [#vue-and-hmr]
+
+### Vue template compiler options
+
+If your Vue app customizes template whitespace handling or interpolation delimiters in Vite, mirror those settings under `files.gt.parsingFlags` so extracted message hashes match the runtime template compiler:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "ja"],
+  "files": {
+    "gt": {
+      "output": "src/translations/[locale].json",
+      "parsingFlags": {
+        "viteConfigPath": "vite.config.ts",
+        "vueCompilerOptions": {
+          "whitespace": "preserve",
+          "delimiters": ["[[", "]]"]
+        }
+      }
+    }
+  }
+}
+```
+
+### Development hot reload for JSX
+
+By default (`devHotReload: { jsx: false }`), `<T>` translates at runtime through React Suspense without compiler injection. Set `devHotReload: { jsx: true }` under `files.gt.parsingFlags` (or in `@generaltranslation/compiler` options) when you want the compiler to inject runtime translation calls for `<T>` content during development hot reload.
+
+## Resolve monorepo packages [#monorepo-conditions]
+
+When your app imports shared UI packages from a monorepo workspace that expose custom `package.json` export conditions (for example, `"source"` or `"development"`), list those conditions in top-level `parsingOptions.conditionNames` so the CLI resolves workspace source files during extraction:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "de"],
+  "parsingOptions": {
+    "conditionNames": ["source", "development"]
+  }
+}
+```
+
+## Validate extraction and speed up scans [#validate-and-cache]
+
+Run `gt validate` offline to verify that every `<T>`, `t`, and `msg` call in your project parses cleanly before submitting translations:
+
+```bash
+# Validate the entire project
+npx gt@samsara validate
+
+# Validate specific files with a custom tsconfig
+npx gt@samsara validate src/components/Checkout.tsx --tsconfig tsconfig.app.json
+```
+
+For large codebases, pass `--experimental-extraction-cache` to `translate`, `stage`, `generate`, `setup`, or `validate`:
+
+```bash
+npx gt@samsara translate --experimental-extraction-cache
+```
+
+The extraction cache is stored inside `gt-lock.json` (version 2). On subsequent runs, the CLI skips re-parsing source files whose content and extraction settings have not changed.

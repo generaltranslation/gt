@@ -1,11 +1,11 @@
-import { VisitNode } from '@babel/traverse';
+import { NodePath, VisitNode } from '@babel/traverse';
 import { TransformState } from '../../state/types';
-import * as t from '@babel/types';
-import { getCalleeNameFromExpression } from '../../utils/parsing/getCalleeNameFromExpression';
-import { getTrackedVariable } from '../../transform/getTrackedVariable';
+import type * as t from '@babel/types';
+import {
+  isTrackedJsxCall,
+  getTrackedJsxComponent,
+} from '../../transform/getTrackedVariable';
 import { isTranslationComponent } from '../../utils/constants/gt/helpers';
-import { isReactFunction } from '../../utils/constants/react/helpers';
-import { getCalleeNameFromJsxExpressionParam } from '../../transform/jsx-children/utils/getCalleeNameFromJsxExpressionParam';
 import { injectTComponentParameters } from '../../transform/injection/injectTComponentParameters';
 
 /**
@@ -15,30 +15,8 @@ export function processCallExpression(
   state: TransformState
 ): VisitNode<t.Node, t.CallExpression> {
   return (callExprPath) => {
-    // Get the call expression
-    const callExpr = callExprPath.node;
-
-    // Get function name from callee
-    const { namespaceName, functionName } =
-      getCalleeNameFromExpression(callExpr);
-    if (!functionName) {
-      return;
-    }
-
-    // Get the canonical function name
-    const { canonicalName, type } = getTrackedVariable(
-      state.scopeTracker,
-      namespaceName,
-      functionName
-    );
-    if (!canonicalName) {
-      return;
-    }
-
-    if (type === 'react' && isReactFunction(canonicalName)) {
-      // Handle react variables (jsxDEV, etc.)
-      handleReactInvocation(callExpr, state);
-    }
+    if (isTrackedJsxCall(callExprPath, state))
+      handleReactInvocation(callExprPath, state);
   };
 }
 
@@ -53,21 +31,10 @@ export function processCallExpression(
  * We want to check these because they wrap <T> and other components
  */
 function handleReactInvocation(
-  callExpr: t.CallExpression,
+  callExprPath: NodePath<t.CallExpression>,
   state: TransformState
 ) {
-  // As in the collection pass: an element type without a name is not a GT component
-  const firstArg = callExpr.arguments[0];
-  if (!t.isExpression(firstArg)) return;
-  const { namespaceName, functionName } =
-    getCalleeNameFromJsxExpressionParam(firstArg);
-  if (!functionName) return;
-  // Get the canonical function name
-  const { canonicalName, type } = getTrackedVariable(
-    state.scopeTracker,
-    namespaceName,
-    functionName
-  );
+  const { canonicalName, type } = getTrackedJsxComponent(callExprPath, state);
   if (!canonicalName) {
     return;
   }
@@ -78,5 +45,5 @@ function handleReactInvocation(
   }
 
   // Track the component (increment counter, initialize aggregator, set hash)
-  injectTComponentParameters(callExpr, state);
+  injectTComponentParameters(callExprPath.node, state);
 }

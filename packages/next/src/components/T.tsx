@@ -34,7 +34,7 @@ function createUnhashedWarningT(): typeof ReactT {
   return UnhashedWarningT;
 }
 
-export const T =
+export const T: typeof ReactT =
   process.env.NODE_ENV === 'development' &&
   process.env._GENERALTRANSLATION_SPLIT_TRANSLATIONS === 'true'
     ? createUnhashedWarningT()

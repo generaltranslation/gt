@@ -1,0 +1,225 @@
+---
+
+title: API endpoints and pagination
+description: Call the 56 public generated endpoint helpers and iterate cursor-paginated lists with generaltranslation/api. API reference for generated endpoint functions and paginate.
+
+---
+
+Every operation in the public `2026-10-08.v1` [OpenAPI specification](/docs/platform/core/v12/reference/openapi) is exported as a typed function from `generaltranslation/api` (and `@generaltranslation/api`). Pass a [`Client`](/docs/platform/core/v12/reference/api-client#create-client) created with [`createApiClient`](/docs/platform/core/v12/reference/api-client#create-client) along with the endpoint's `path`, `query`, `body`, and `headers`.
+
+For full HTTP permissions, status codes, rate limits, and request/response schemas, use the shared [OpenAPI overview](/docs/platform/openapi/overview) and its generated endpoint reference pages rather than duplicating them here.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Required version header](#version-header) | Why 22 canonical endpoints require `headers: { 'gt-api-version': API_VERSION }` in TypeScript. |
+| [Public endpoint catalog](#endpoint-catalog) | All 56 public generated endpoint helpers grouped by API resource. |
+| [`paginate`](#pagination) | Lazily iterate all pages of any cursor-paginated list endpoint. |
+| [Discovery and provisioning](#discovery-provisioning) | Common multi-step flows for listing Organizations and projects and creating project API keys. |
+
+## Required version header [#version-header]
+
+[`createApiClient`](/docs/platform/core/v12/reference/api-client#create-client) sends `gt-api-version: 2026-10-08.v1` by default on every request. However, the 22 operations whose OpenAPI definition marks `gt-api-version` as a required header parameter require `headers: { 'gt-api-version': API_VERSION }` in TypeScript:
+
+`createAssetUploads`, `createBranch`, `createFileUploads`, `generateProjectContext`, `getFileContent`, `getFileStatus`, `getProject`, `listBranches`, `listBranchFiles`, `moveFiles`, `overwriteTranslations`, `publishFiles`, `queryFiles`, `queryFilesContent`, `queryJobs`, `setTag`, `translateContent`, `translateFiles`, `updateProject`, `uploadSourceFiles`, `uploadTranslations`, and `upsertAssets`.
+
+```ts title="src/call-canonical-endpoint.ts"
+import {
+  API_VERSION,
+  createApiClient,
+  listBranches,
+} from 'generaltranslation/api';
+
+const client = createApiClient({
+  apiKey: process.env.GT_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+const { data } = await listBranches({
+  client,
+  path: { projectId: process.env.GT_PROJECT_ID! },
+  headers: { 'gt-api-version': API_VERSION },
+  throwOnError: true,
+});
+
+console.log(data.items.map((branch) => branch.name));
+```
+
+## Public endpoint catalog [#endpoint-catalog]
+
+All 56 public endpoint helpers below authenticate with `Authorization: Bearer <api-key>` using a project (`gtx-api-`) or Organization (`gtx-org-`) API key. Check the linked HTTP reference or the [OpenAPI overview](/docs/platform/openapi/overview#permissions) for required permissions.
+
+### Organizations and projects
+
+| Helper | Method and path | Summary |
+| --- | --- | --- |
+| [`listOrgs`](/docs/platform/openapi/reference/organizations/list-orgs) | `GET /v2/orgs` | List Organizations accessible to the API key. |
+| [`upsertAssets`](/docs/platform/openapi/reference/organizations/upsert-assets) | `POST /v2/orgs/{orgId}/assets` | Upsert Organization font assets (requires `headers['gt-api-version']`). |
+| [`createAssetUploads`](/docs/platform/openapi/reference/organizations/create-asset-uploads) | `POST /v2/orgs/{orgId}/assets/uploads` | Create presigned upload URLs for Organization assets (requires `headers['gt-api-version']`). |
+| [`listProjects`](/docs/platform/openapi/reference/projects/list-projects) | `GET /v2/projects` | List one page of accessible projects. |
+| [`createProject`](/docs/platform/openapi/reference/projects/create-project) | `POST /v2/orgs/{orgId}/projects` | Create a project in an Organization. |
+| [`getProject`](/docs/platform/openapi/reference/projects/get-project) | `GET /v2/projects/{projectId}` | Read a project's metadata and settings (requires `headers['gt-api-version']`). |
+| [`updateProject`](/docs/platform/openapi/reference/projects/update-project) | `PATCH /v2/projects/{projectId}` | Update project settings (requires `headers['gt-api-version']`). |
+
+### API keys
+
+| Helper | Method and path | Summary |
+| --- | --- | --- |
+| [`listProjectApiKeys`](/docs/platform/openapi/reference/api-keys/list-project-api-keys) | `GET /v2/projects/{projectId}/api-keys` | List project API keys (requires an Organization key with `project:api_keys:read`). |
+| [`createProjectApiKey`](/docs/platform/openapi/reference/api-keys/create-project-api-key) | `POST /v2/projects/{projectId}/api-keys` | Create a project API key with delegated permissions. |
+| [`getProjectApiKey`](/docs/platform/openapi/reference/api-keys/get-project-api-key) | `GET /v2/projects/{projectId}/api-keys/{apiKeyId}` | Read one project API key's metadata. |
+| [`deleteProjectApiKey`](/docs/platform/openapi/reference/api-keys/delete-project-api-key) | `DELETE /v2/projects/{projectId}/api-keys/{apiKeyId}` | Revoke and delete a project API key. |
+
+### Files
+
+| Helper | Method and path | Summary |
+| --- | --- | --- |
+| [`uploadSourceFiles`](/docs/platform/openapi/reference/files/upload-source-files) | `POST /v2/projects/{projectId}/files` | Upload 1–100 source files (requires `headers['gt-api-version']`). |
+| [`updateFiles`](/docs/platform/openapi/reference/files/update-files) | `PATCH /v2/projects/{projectId}/files` | Update source files or translations in one atomic batch. |
+| [`uploadTranslations`](/docs/platform/openapi/reference/files/upload-translations) | `POST /v2/projects/{projectId}/files/translations` | Upload translated files linked to existing source files (requires `headers['gt-api-version']`). |
+| [`overwriteTranslations`](/docs/platform/openapi/reference/files/overwrite-translations) | `POST /v2/projects/{projectId}/files/translations/overwrite` | Overwrite existing translations (requires `headers['gt-api-version']`). |
+| [`createFileUploads`](/docs/platform/openapi/reference/files/create-file-uploads) | `POST /v2/projects/{projectId}/files/uploads` | Create presigned upload URLs for files over the 4MB request body limit (requires `headers['gt-api-version']`). |
+| [`queryFiles`](/docs/platform/openapi/reference/files/query-files) | `POST /v2/projects/{projectId}/files/query` | Query file metadata and status in batches (requires `headers['gt-api-version']`). |
+| [`queryFilesContent`](/docs/platform/openapi/reference/files/query-files-content) | `POST /v2/projects/{projectId}/files/content/query` | Query file content or signed download URLs in batches (requires `headers['gt-api-version']`). |
+| [`getFileStatus`](/docs/platform/openapi/reference/files/get-file-status) | `GET /v2/projects/{projectId}/files/{fileId}/status` | Read translation status for one file (requires `headers['gt-api-version']`). |
+| [`getFileContent`](/docs/platform/openapi/reference/files/get-file-content) | `GET /v2/projects/{projectId}/files/{fileId}/content` | Read content for one file (requires `headers['gt-api-version']`). |
+| [`publishFiles`](/docs/platform/openapi/reference/files/publish-files) | `POST /v2/projects/{projectId}/files/publish` | Publish or unpublish file versions to the CDN (requires `headers['gt-api-version']`). |
+| [`moveFiles`](/docs/platform/openapi/reference/files/move-files) | `POST /v2/projects/{projectId}/files/move` | Move or rename up to 25 files (requires `headers['gt-api-version']`). |
+
+### Branches and tags
+
+All branch and tag endpoints follow the permissions and response conventions documented in the [OpenAPI overview](/docs/platform/openapi/overview#permissions).
+
+| Helper | Method and path | Summary |
+| --- | --- | --- |
+| `listBranches` | `GET /v2/projects/{projectId}/branches` | List branches in a project (requires `headers['gt-api-version']`). |
+| `createBranch` | `POST /v2/projects/{projectId}/branches` | Create a branch (requires `headers['gt-api-version']`). |
+| `updateBranch` | `PATCH /v2/projects/{projectId}/branches/{branchId}` | Update a branch's name or settings. |
+| `listBranchFiles` | `GET /v2/projects/{projectId}/branches/{branchId}/files` | List files on a branch (requires `headers['gt-api-version']`). |
+| `setTag` | `PUT /v2/projects/{projectId}/tags/{tagId}` | Create or update a tag pointing to file versions (requires `headers['gt-api-version']`). |
+
+### Translation and jobs
+
+| Helper | Method and path | Summary |
+| --- | --- | --- |
+| [`translateContent`](/docs/platform/openapi/reference/translation/translate-content) | `POST /v2/projects/{projectId}/translate` | Translate strings, structured content, or Markdown/MDX documents at runtime (requires `headers['gt-api-version']`). |
+| [`translateFiles`](/docs/platform/openapi/reference/translation/translate-files) | `POST /v2/projects/{projectId}/files/translate` | Enqueue uploaded files for asynchronous translation (requires `headers['gt-api-version']`). |
+| [`generateProjectContext`](/docs/platform/openapi/reference/translation/generate-project-context) | `POST /v2/projects/{projectId}/context/generate` | Start an asynchronous project context generation job (requires `headers['gt-api-version']`). |
+| [`getJob`](/docs/platform/openapi/reference/jobs/get-job) | `GET /v2/projects/{projectId}/jobs/{jobId}` | Read status for one asynchronous job. |
+| [`queryJobs`](/docs/platform/openapi/reference/jobs/query-jobs) | `POST /v2/projects/{projectId}/jobs/query` | Query status for 1–100 jobs in one call (requires `headers['gt-api-version']`). |
+
+### Context groups, Glossary, and Custom Prompts
+
+| Helper | Method and path | Summary |
+| --- | --- | --- |
+| [`listContextGroups`](/docs/platform/openapi/reference/context-groups/list-context-groups) | `GET /v2/orgs/{orgId}/context-groups` | List Context Groups in an Organization. |
+| [`createContextGroup`](/docs/platform/openapi/reference/context-groups/create-context-group) | `POST /v2/orgs/{orgId}/context-groups` | Create a Context Group. |
+| [`getContextGroup`](/docs/platform/openapi/reference/context-groups/get-context-group) | `GET /v2/context-groups/{groupId}` | Read a Context Group. |
+| [`updateContextGroup`](/docs/platform/openapi/reference/context-groups/update-context-group) | `PATCH /v2/context-groups/{groupId}` | Update a Context Group. |
+| [`deleteContextGroup`](/docs/platform/openapi/reference/context-groups/delete-context-group) | `DELETE /v2/context-groups/{groupId}` | Delete a Context Group. |
+| [`listProjectContextGroups`](/docs/platform/openapi/reference/context-groups/list-project-context-groups) | `GET /v2/projects/{projectId}/context-groups` | List Context Groups assigned to a project. |
+| [`getProjectContextGroup`](/docs/platform/openapi/reference/context-groups/get-project-context-group) | `GET /v2/projects/{projectId}/context-groups/{groupId}` | Read one assigned Context Group on a project. |
+| [`assignContextGroup`](/docs/platform/openapi/reference/context-groups/assign-context-group) | `PUT /v2/projects/{projectId}/context-groups/{groupId}` | Assign a Context Group to a project. |
+| [`unassignContextGroup`](/docs/platform/openapi/reference/context-groups/unassign-context-group) | `DELETE /v2/projects/{projectId}/context-groups/{groupId}` | Unassign a Context Group from a project. |
+| [`reorderContextGroup`](/docs/platform/openapi/reference/context-groups/reorder-context-group) | `PATCH /v2/projects/{projectId}/context-groups/{groupId}` | Change an assigned Context Group's priority. |
+| [`importContextContent`](/docs/platform/openapi/reference/context-groups/import-context-content) | `POST /v2/context-groups/{groupId}/import` | Import Glossary terms and Custom Prompts. |
+| [`exportContextContent`](/docs/platform/openapi/reference/context-groups/export-context-content) | `GET /v2/context-groups/{groupId}/export` | Export Glossary terms and Custom Prompts. |
+| [`listContextGlossary`](/docs/platform/openapi/reference/glossary/list-context-glossary) | `GET /v2/context-groups/{groupId}/glossary` | List Glossary terms in a Context Group. |
+| [`upsertContextGlossary`](/docs/platform/openapi/reference/glossary/upsert-context-glossary) | `POST /v2/context-groups/{groupId}/glossary` | Create or update Glossary terms in a batch. |
+| [`getContextGlossaryEntry`](/docs/platform/openapi/reference/glossary/get-context-glossary-entry) | `GET /v2/context-groups/{groupId}/glossary/{entryId}` | Read one Glossary term. |
+| [`updateContextGlossaryEntry`](/docs/platform/openapi/reference/glossary/update-context-glossary-entry) | `PATCH /v2/context-groups/{groupId}/glossary/{entryId}` | Update one Glossary term. |
+| [`deleteContextGlossaryEntry`](/docs/platform/openapi/reference/glossary/delete-context-glossary-entry) | `DELETE /v2/context-groups/{groupId}/glossary/{entryId}` | Delete one Glossary term. |
+| [`listContextGlossaryTranslations`](/docs/platform/openapi/reference/glossary/list-context-glossary-translations) | `GET /v2/context-groups/{groupId}/glossary/{entryId}/translations` | List translations for a Glossary term. |
+| [`setContextGlossaryTranslation`](/docs/platform/openapi/reference/glossary/set-context-glossary-translation) | `PUT /v2/context-groups/{groupId}/glossary/{entryId}/translations/{locale}` | Set one locale translation for a Glossary term. |
+| [`deleteContextGlossaryTranslation`](/docs/platform/openapi/reference/glossary/delete-context-glossary-translation) | `DELETE /v2/context-groups/{groupId}/glossary/{entryId}/translations/{locale}` | Delete one locale translation for a Glossary term. |
+| [`listContextCustomPrompts`](/docs/platform/openapi/reference/custom-prompts/list-context-custom-prompts) | `GET /v2/context-groups/{groupId}/custom-prompts` | List Custom Prompts in a Context Group. |
+| [`upsertContextCustomPrompts`](/docs/platform/openapi/reference/custom-prompts/upsert-context-custom-prompts) | `POST /v2/context-groups/{groupId}/custom-prompts` | Create or update Custom Prompts in a batch. |
+| [`updateContextCustomPrompt`](/docs/platform/openapi/reference/custom-prompts/update-context-custom-prompt) | `PATCH /v2/context-groups/{groupId}/custom-prompts/{customPromptId}` | Update one Custom Prompt. |
+| [`deleteContextCustomPrompt`](/docs/platform/openapi/reference/custom-prompts/delete-context-custom-prompt) | `DELETE /v2/context-groups/{groupId}/custom-prompts/{customPromptId}` | Delete one Custom Prompt. |
+
+<Callout type="info">
+  **Changed in v12:** Generated endpoint names now match the canonical `2026-10-08.v1` OpenAPI operation IDs. Notable renames from v11 include `getProjectInfo` → `getProject`, `updateProjectInfo` → `updateProject`, `translate` → `translateContent`, `enqueueFileTranslations` → `translateFiles`, `getTranslationJobInfo` → `getJob` / `queryJobs`, `downloadFile` → `getFileContent`, `downloadFiles` → `queryFilesContent`, `getFileInfo` / `getTranslationStatus` → `queryFiles` / `getFileStatus`, `getBranchInfo` → `listBranches`, `createTag` → `setTag`, `processFileMoves` → `moveFiles`, `uploadAssets` → `upsertAssets`, and `submitUserEditDiffs` → `overwriteTranslations`.
+</Callout>
+
+## `paginate` [#pagination]
+
+**Signature**
+
+```ts
+function paginate<
+  Options extends {
+    client?: Client;
+    query?: { cursor?: string; limit?: number };
+  },
+  Item,
+>(
+  list: (
+    options: Options & { throwOnError: true }
+  ) => Promise<{ data: { items: Item[]; nextCursor: string | null } }>,
+  options: Options
+): AsyncGenerator<Item>;
+```
+
+Iterates every item returned by a cursor-paginated list helper (such as `listProjects`, `listOrgs`, `listProjectApiKeys`, `listContextGroups`, `listContextGlossary`, or `listContextCustomPrompts`).
+
+- Requests the next page lazily only after the current page's items have been consumed; breaking out of `for await` stops further requests.
+- Starts at `options.query.cursor` when provided so you can resume from a saved `nextCursor`.
+- Calls the underlying operation with `throwOnError: true`, so a failed page rejects with [`ApiError`](/docs/platform/core/v12/reference/api/errors-and-types#api-error).
+- Pages are read independently, so items modified between requests can be missed or repeated. (See [Pagination](/docs/platform/openapi/overview#pagination)).
+
+```ts title="src/list-all-projects.ts"
+import {
+  createApiClient,
+  listProjects,
+  paginate,
+} from 'generaltranslation/api';
+
+const client = createApiClient({
+  apiKey: process.env.GT_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+for await (const project of paginate(listProjects, {
+  client,
+  query: { limit: 100 },
+})) {
+  console.log(project.id, project.name);
+}
+```
+
+## Discovery and provisioning [#discovery-provisioning]
+
+- **Organization and project discovery:** [`listOrgs`](/docs/platform/openapi/reference/organizations/list-orgs) and [`listProjects`](/docs/platform/openapi/reference/projects/list-projects) accept either a project key or an Organization key and require no resource permission beyond access to the returned resources.
+- **Creating projects:** [`createProject`](/docs/platform/openapi/reference/projects/create-project) requires an Organization key (`gtx-org-`) with `org:projects:create`.
+- **Creating project API keys:** [`createProjectApiKey`](/docs/platform/openapi/reference/api-keys/create-project-api-key) requires an Organization key with `project:api_keys:write`. Pass explicit least-privilege `permissions` from [`ProjectApiKeyPermission`](/docs/platform/core/v12/reference/api/errors-and-types#enums); omitting `permissions` grants all delegable project permissions held by the caller. The secret `key` is returned only in the creation response — store it securely and never log it.
+
+```ts title="src/provision-key.ts"
+import {
+  createApiClient,
+  createProjectApiKey,
+  ProjectApiKeyPermission,
+} from 'generaltranslation/api';
+
+const client = createApiClient({
+  apiKey: process.env.GT_ORG_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+const { data } = await createProjectApiKey({
+  client,
+  path: { projectId: process.env.GT_PROJECT_ID! },
+  body: {
+    name: 'CI file pipeline',
+    permissions: [
+      ProjectApiKeyPermission.PROJECT_FILES_READ,
+      ProjectApiKeyPermission.PROJECT_FILES_WRITE,
+      ProjectApiKeyPermission.PROJECT_TRANSLATIONS_ENQUEUE,
+    ],
+  },
+  throwOnError: true,
+});
+
+// Persist `data.key` in your secret manager; later GET responses omit it.
+console.log(`Created key ${data.id} (${data.name})`);
+```

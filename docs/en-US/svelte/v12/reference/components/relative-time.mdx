@@ -1,0 +1,105 @@
+---
+
+title: "<RelativeTime>"
+description: Format relative time intervals from dates or numeric offsets for the active locale inside or outside <T>. API reference for the <RelativeTime> component.
+
+---
+
+`<RelativeTime>` formats relative phrases such as `"3 days ago"` or `"in 2 hours"` using `Intl.RelativeTimeFormat` for the active locale. Pass either a `Date` (which automatically selects the largest fitting unit relative to `baseDate`) or a signed `number` paired with an explicit `unit`.
+
+## Overview [#overview]
+
+```svelte title="src/lib/ActivityItem.svelte"
+<script lang="ts">
+  import { T, RelativeTime } from 'gt-svelte';
+
+  let { postedAt, daysRemaining }: { postedAt: Date; daysRemaining: number } = $props();
+</script>
+
+<p><T>Posted <RelativeTime value={postedAt} /></T></p>
+<p><T>Expires <RelativeTime value={daysRemaining} unit="day" /></T></p>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Target `Date`, or numeric offset when paired with `unit`. | `Date \| number \| null \| undefined` | Yes | — |
+| [`unit`](#unit) | Time unit required when `value` is (or may be) a `number`. | `Intl.RelativeTimeFormatUnit` | Conditional | — |
+| [`baseDate`](#basedate) | Reference `Date` to compare against when `value` is a `Date`. | `Date` | Yes | Current time (`new Date()`) |
+| [`children`](#children) | Single `{expression}` child shorthand rewritten to `value` by [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess). | `Snippet` | Yes | — |
+| [`options`](#options) | `Intl.RelativeTimeFormat` formatting options. | `Intl.RelativeTimeFormatOptions` | Yes | `{}` |
+| [`name`](#name) | Static placeholder name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). | `string` | Yes | — |
+
+## How it works [#how-it-works]
+
+- **Date mode.** When `value` is a `Date`, `<RelativeTime>` computes `value.getTime() - baseDate.getTime()` (using `Math.floor` on the absolute difference to avoid boundary jumps) and chooses the largest applicable unit from `'second'`, `'minute'`, `'hour'`, `'day'`, `'week'`, `'month'`, or `'year'`.
+- **Numeric mode.** When `value` is a `number`, `unit` is **required** by TypeScript (negative numbers format in the past, positive numbers in the future). At runtime, a numeric `value` without `unit` renders an empty string.
+- **SSR hydration.** Because omitting `baseDate` reads the current clock on each render, pass a deterministic `baseDate` from your `load` function during SSR so server and client render the same output.
+- **Locale selection.** Formats in the active locale from [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), or in `defaultLocale` while an enclosing [`<T>`](/docs/svelte/v12/reference/components/t) renders untranslated source copy.
+- **Child-expression shorthand.** With [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess), `<RelativeTime>{postedAt}</RelativeTime>` rewrites to `<RelativeTime value={postedAt}></RelativeTime>`.
+- **Nullish values.** Renders an empty string when `value` is `null` or `undefined`.
+
+## Props [#props]
+
+### `value`
+
+**Type** `Date | number | null | undefined` · **Optional**
+
+A `Date` object to compare against `baseDate`, or a numeric offset (for example, `-3` for `"3 days ago"` or `2` for `"in 2 days"`) when `unit` is provided. Renders nothing when `null` or `undefined`.
+
+### `unit`
+
+**Type** `Intl.RelativeTimeFormatUnit` · **Required when `value` is a `number`; optional for `Date`**
+
+Time unit for numeric `value` inputs. Accepted values: `'year'`, `'years'`, `'quarter'`, `'quarters'`, `'month'`, `'months'`, `'week'`, `'weeks'`, `'day'`, `'days'`, `'hour'`, `'hours'`, `'minute'`, `'minutes'`, `'second'`, `'seconds'`. Ignored when `value` is a `Date`.
+
+### `baseDate`
+
+**Type** `Date` · **Optional** · **Default** Current time
+
+Reference point for computing the difference when `value` is a `Date`. Useful for deterministic SSR output and unit tests.
+
+### `children`
+
+**Type** `Snippet` · **Optional**
+
+Alternative shorthand for `value` accepting a single `{expression}` child (`<RelativeTime>{date}</RelativeTime>`). Requires [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess).
+
+### `options`
+
+**Type** `Intl.RelativeTimeFormatOptions` · **Optional** · **Default** `{}`
+
+Standard [`Intl.RelativeTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat/RelativeTimeFormat) options:
+
+| Field | Common values | Purpose |
+| --- | --- | --- |
+| `numeric` | `'always'` (default), `'auto'` | `'always'` formats `"1 day ago"`; `'auto'` allows idiomatic words like `"yesterday"`. |
+| `style` | `'long'` (default), `'short'`, `'narrow'` | Controls `"in 3 minutes"`, `"in 3 min."`, or `"in 3m"`. |
+| `localeMatcher` | `'best fit'` (default), `'lookup'` | Locale matching algorithm for `Intl.RelativeTimeFormat`. |
+
+### `name`
+
+**Type** `string` · **Optional**
+
+Static string name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). Must be a static string literal inside [`<T>`](/docs/svelte/v12/reference/components/t).
+
+## Examples [#examples]
+
+```svelte title="src/lib/RelativeTimestamps.svelte"
+<script lang="ts">
+  import { T, RelativeTime } from 'gt-svelte';
+
+  const now = new Date('2026-06-15T12:00:00Z');
+  const yesterday = new Date('2026-06-14T12:00:00Z');
+</script>
+
+<p>
+  <T>
+    Updated <RelativeTime value={yesterday} baseDate={now} options={{ numeric: 'auto' }} />
+  </T>
+</p>
+<p>
+  <RelativeTime value={-3} unit="hour" options={{ style: 'short' }} />
+</p>
+```
+
+Output in `en`: `Updated yesterday` and `3 hr. ago`. Output in `fr`: `hier` and `il y a 3 h`.

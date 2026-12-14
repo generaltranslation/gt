@@ -1,0 +1,133 @@
+---
+
+title: Content hashing and IDs
+description: Compute deterministic translation content hashes for strings, JSX, and message trees. API reference for hashSource, hashString, and MessageTreeHashMetadata.
+
+---
+
+Import deterministic hashing helpers from `generaltranslation/id`. General Translation uses these functions across its compiler, CLI, and runtimes to compute stable translation entry IDs from source content and hash-affecting metadata.
+
+## Overview [#overview]
+
+| Export | Description |
+| --- | --- |
+| [`hashSource`](#hash-source) | Compute a deterministic hash for source content and metadata. |
+| [`hashString`](#hash-string) | Compute a 16-character lowercase hex SHA-256 hash of a string. |
+| [`MessageTreeHashMetadata`](#message-tree-hash-metadata) | Subset of [`HashMetadata`](/docs/platform/core/v12/reference/types/entry-metadata#hash-metadata) used when hashing a message tree. |
+
+`HashMetadata` is exported from `generaltranslation` (not `generaltranslation/id`). (See [`HashMetadata`](/docs/platform/core/v12/reference/types/entry-metadata#hash-metadata)).
+
+## `hashSource` [#hash-source]
+
+**Signature** `(input: { source: Content } & HashMetadata, hashFunction?: (string: string) => string) => string`
+
+Produces a stable hash string for a translatable entry. It normalizes the source and metadata into a deterministic JSON string (with sorted object keys) and passes that string to `hashFunction`, which defaults to [`hashString`](#hash-string).
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `input.source` | Source content to hash: plain string, ICU string, i18next string, [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children), or message tree. | [`Content`](/docs/platform/core/v12/reference/types/content) | No | — |
+| `input.dataFormat` | Content data format included in the hash payload. | [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) | Yes | — |
+| `input.context` | Translator context string. Included only when non-empty. | `string` | Yes | — |
+| `input.maxChars` | Character limit hint. Normalized with `Math.abs(maxChars)` whenever not `null` or `undefined` (including `0`). | `number` | Yes | — |
+| `input.requiresReview` | Review requirement flag. Included in the hash payload only when strictly `true`. | `boolean` | Yes | — |
+| `input.fileFormat` | Document format (`'MD'` or `'MDX'`) for whole-document string entries. | [`RuntimeFileFormat`](/docs/platform/core/v12/reference/types/file-format#runtime-file-format) | Yes | — |
+| `hashFunction` | Custom hash function receiving the canonicalized JSON string. | `(value: string) => string` | Yes | [`hashString`](#hash-string) |
+
+### Normalization rules
+
+- **Key order independence:** object keys at every nesting depth are sorted deterministically before hashing, so `{ a: 1, b: 2 }` and `{ b: 2, a: 1 }` produce the same hash.
+- **Metadata omission:** `context: ''`, `requiresReview: false`, and `undefined` metadata fields are omitted from the serialized payload so they hash identically to omitting those fields. `maxChars: 0` is preserved and produces a different hash than omitting `maxChars`.
+- **JSX sanitization (`dataFormat: 'JSX'`):** before serialization, `hashSource` strips element tag names (`t`), element IDs (`i`), HTML attribute maps, and variable IDs (`i`), retaining only child trees (`c`), branch maps (`b`), branch transformation markers (`t`), variable types (`v`), and variable names (`k`). Changing a variable's positional `i` does not change the hash, while changing its `v` or `k` does.
+- **Format isolation:** including `dataFormat` or `fileFormat` isolates hashes across formats — `'Save'` hashed with `dataFormat: 'MESSAGE_TREE'` differs from `'Save'` hashed with `dataFormat: 'ICU'`, and a Markdown document with `fileFormat: 'MD'` differs from the identical plain string.
+
+```ts title="src/hash-content.ts"
+import { hashSource } from 'generaltranslation/id';
+
+// ICU string hash
+const icuHash = hashSource({
+  source: 'Hello world',
+  dataFormat: 'ICU',
+});
+console.log(icuHash); // 05a87bce151d258b
+
+// Message tree hash (for tagged-template messages)
+const treeHash = hashSource({
+  source: ['Welcome, ', ['name']],
+  dataFormat: 'MESSAGE_TREE',
+  context: 'Dashboard header',
+});
+console.log(treeHash); // 16-character hex hash
+
+// JSX content hash ignores variable positional IDs (`i`)
+const jsxA = hashSource({
+  dataFormat: 'JSX',
+  source: ['Total: ', { i: 1, k: 'count', v: 'n' }],
+});
+const jsxB = hashSource({
+  dataFormat: 'JSX',
+  source: ['Total: ', { i: 7, k: 'count', v: 'n' }],
+});
+console.log(jsxA === jsxB, jsxA); // true 42c3509522b78e61
+```
+
+Pass a custom `hashFunction` when you need to inspect the exact canonical payload or apply a different digest algorithm:
+
+```ts title="src/inspect-canonical.ts"
+import { hashSource } from 'generaltranslation/id';
+
+const canonical = hashSource(
+  { source: ['Hi', ['name']], dataFormat: 'MESSAGE_TREE' },
+  (payload) => payload
+);
+
+console.log(canonical);
+// {"dataFormat":"MESSAGE_TREE","source":["Hi",["name"]]}
+```
+
+## `hashString` [#hash-string]
+
+**Signature** `(string: string) => string`
+
+Computes the SHA-256 digest of the UTF-8 bytes of `string` and returns the first 16 lowercase hexadecimal characters (64 bits). It uses a pure-JavaScript SHA-256 implementation (`@noble/hashes`) so it produces identical results in Node.js, browsers, and edge runtimes without Web Crypto or `node:crypto`.
+
+```ts title="src/hash-string.ts"
+import { hashString } from 'generaltranslation/id';
+
+const id = hashString('Hello, world!');
+console.log(id.length, id); // 16 315f5bdb76d078c4
+```
+
+## `MessageTreeHashMetadata` [#message-tree-hash-metadata]
+
+**Type** `Pick<HashMetadata, 'context' | 'maxChars' | 'requiresReview'>`
+
+The metadata fields that affect a message tree's translation hash. Unlike full [`HashMetadata`](/docs/platform/core/v12/reference/types/entry-metadata#hash-metadata), it excludes `dataFormat` (which is always `'MESSAGE_TREE'`) and `fileFormat` (which applies only to `'STRING'` documents).
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `context` | Translator context string. Ignored when empty. | `string` | Yes | — |
+| `maxChars` | Character limit hint, normalized with `Math.abs`. | `number` | Yes | — |
+| `requiresReview` | Marks the entry as requiring human review when `true`. | `boolean` | Yes | — |
+
+```ts title="src/hash-message-tree.ts"
+import {
+  hashSource,
+  type MessageTreeHashMetadata,
+} from 'generaltranslation/id';
+
+const metadata: MessageTreeHashMetadata = {
+  context: 'Primary submit button',
+  maxChars: 24,
+  requiresReview: true,
+};
+
+const hash = hashSource({
+  source: 'Save changes',
+  dataFormat: 'MESSAGE_TREE',
+  ...metadata,
+});
+
+console.log(hash);
+```

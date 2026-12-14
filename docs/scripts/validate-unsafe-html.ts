@@ -24,36 +24,6 @@ const CONTENT_ROOT = resolve(import.meta.dirname, '..', '..');
 const CONTENT_DIRS = ['docs'];
 const UNSAFE_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'style']);
 
-interface Estree {
-  body: {
-    type: string;
-    expression?: {
-      type: string;
-      elements?: ({ type: string; value?: unknown } | null)[];
-    };
-  }[];
-}
-
-interface AstAttribute {
-  type: string;
-  name?: string;
-  value?: string | { data?: { estree?: Estree } } | null;
-}
-
-interface AstNode {
-  type: string;
-  name?: string | null;
-  url?: string;
-  attributes?: AstAttribute[];
-  data?: { estree?: Estree };
-  position?: {
-    start: {
-      line: number;
-      column: number;
-    };
-  };
-}
-
 export interface UnsafeHtmlFinding {
   /** What the page contains, worded to follow "must not contain". */
   found: string;
@@ -64,19 +34,6 @@ export interface UnsafeHtmlFinding {
 // Browsers ignore whitespace and control characters inside a URL scheme.
 function isJavascriptUrl(url: string): boolean {
   return /^javascript:/i.test(url.replace(/[\s\u0000-\u001f]/g, ''));
-}
-
-// `items={['npm', 'pnpm']}` is data; any other expression is code.
-function isStringArray(estree: Estree | undefined): boolean {
-  const expression =
-    estree?.body.length === 1 ? estree.body[0].expression : undefined;
-  return (
-    expression?.type === 'ArrayExpression' &&
-    (expression.elements ?? []).every(
-      (element) =>
-        element?.type === 'Literal' && typeof element.value === 'string'
-    )
-  );
 }
 
 /**
@@ -92,8 +49,7 @@ export function findUnsafeHtml(source: string): UnsafeHtmlFinding[] {
   });
   const findings: UnsafeHtmlFinding[] = [];
 
-  visit(tree, (node) => {
-    const candidate = node as AstNode;
+  visit(tree, (candidate) => {
     const add = (found: string): void => {
       findings.push({
         found,
@@ -110,7 +66,7 @@ export function findUnsafeHtml(source: string): UnsafeHtmlFinding[] {
     ) {
       // A comment, `{/* ... */}`, parses to a program with no statements.
       if (candidate.data?.estree?.body.length !== 0) add('a {expression}');
-    } else if (candidate.url !== undefined && isJavascriptUrl(candidate.url)) {
+    } else if ('url' in candidate && isJavascriptUrl(candidate.url)) {
       add('a javascript: URL');
     } else if (
       candidate.type === 'mdxJsxFlowElement' ||
@@ -119,16 +75,27 @@ export function findUnsafeHtml(source: string): UnsafeHtmlFinding[] {
       const tag = candidate.name?.toLowerCase();
       if (tag && UNSAFE_TAGS.has(tag)) add(`<${tag}> elements`);
 
-      for (const attribute of candidate.attributes ?? []) {
+      for (const attribute of candidate.attributes) {
         if (attribute.type === 'mdxJsxExpressionAttribute') {
           add('a {...spread} attribute');
         } else if (typeof attribute.value === 'string') {
           if (isJavascriptUrl(attribute.value)) add('a javascript: URL');
-        } else if (
-          attribute.value &&
-          !isStringArray(attribute.value.data?.estree)
-        ) {
-          add(`an expression in the ${attribute.name} attribute`);
+        } else if (attribute.value) {
+          // Only a single literal string array (e.g. Tabs items) is data, not code.
+          const body = attribute.value.data?.estree?.body;
+          const statement = body?.length === 1 ? body[0] : undefined;
+          const expression =
+            statement?.type === 'ExpressionStatement'
+              ? statement.expression
+              : undefined;
+          if (
+            expression?.type !== 'ArrayExpression' ||
+            !expression.elements.every(
+              (element) =>
+                element?.type === 'Literal' && typeof element.value === 'string'
+            )
+          )
+            add(`an expression in the ${attribute.name} attribute`);
         }
       }
     }

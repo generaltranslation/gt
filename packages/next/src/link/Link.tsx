@@ -62,19 +62,18 @@ export type LinkProps = ComponentProps<typeof NextLink>;
  * @param locale - Locale to prefix, or `false` to disable GT locale prefixing.
  * @returns The rendered Next.js link.
  */
-export const Link = forwardRef<LinkRef, LinkProps>(function Link(
-  { href, locale, ...props },
-  ref
-) {
-  const localizeHref = useLocalizeHref();
+export const Link = /* @__PURE__ */ forwardRef<LinkRef, LinkProps>(
+  function Link({ href, locale, ...props }, ref) {
+    const localizeHref = useLocalizeHref();
 
-  let localizedHref = href;
-  if (typeof href === 'string') {
-    localizedHref = localizeHref(href, locale);
-  } else if (typeof href.pathname === 'string') {
-    const pathname = localizeHref(href.pathname, locale);
-    if (pathname !== href.pathname) localizedHref = { ...href, pathname };
+    let localizedHref = href;
+    if (typeof href === 'string') {
+      localizedHref = localizeHref(href, locale);
+    } else if (typeof href.pathname === 'string') {
+      const pathname = localizeHref(href.pathname, locale);
+      if (pathname !== href.pathname) localizedHref = { ...href, pathname };
+    }
+
+    return <NextLink {...props} href={localizedHref} ref={ref} />;
   }
-
-  return <NextLink {...props} href={localizedHref} ref={ref} />;
-});
+);

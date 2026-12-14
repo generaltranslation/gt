@@ -1,0 +1,64 @@
+---
+
+title: useDefaultLocale
+description: Read the configured default source locale anywhere after initializeGT(). API reference for useDefaultLocale.
+
+---
+
+`useDefaultLocale()` returns the `defaultLocale` configured via [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt). Because `defaultLocale` does not change at runtime, `useDefaultLocale()` returns a plain `string` directly and does not require component context or [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider).
+
+## Overview [#overview]
+
+```ts
+import { useDefaultLocale } from 'gt-svelte';
+
+function useDefaultLocale(): string;
+```
+
+```svelte title="src/lib/SourceNote.svelte"
+<script lang="ts">
+  import { useDefaultLocale, useLocale } from 'gt-svelte';
+
+  const defaultLocale = useDefaultLocale();
+  const locale = useLocale();
+</script>
+
+{#if locale.current !== defaultLocale}
+  <p>Translated from {defaultLocale}</p>
+{/if}
+```
+
+## How it works [#how-it-works]
+
+- **Plain string return.** Unlike [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale), which returns `{ readonly current: string }`, `useDefaultLocale()` returns the `string` directly.
+- **No component context required.** Safe to call anywhere after [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) has run — including SvelteKit server hooks, `+layout.server.ts` load functions, and plain TypeScript modules.
+- **Default value.** Returns `'en-US'` if `defaultLocale` was not specified in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt).
+
+## Parameters [#parameters]
+
+`useDefaultLocale()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `string`
+
+The configured default locale tag (for example, `'en-US'`).
+
+## Examples [#examples]
+
+Omit the locale prefix from URLs for the default locale in a SvelteKit helper:
+
+```ts title="src/lib/urls.ts"
+import { useDefaultLocale } from 'gt-svelte';
+import './gt.ts';
+
+export function localizedPath(path: string, locale: string): string {
+  if (locale === useDefaultLocale()) return path;
+  return `/${locale}${path}`;
+}
+```
+
+## Other notes [#other-notes]
+
+- Ensure your GT configuration module (which calls [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt)) is imported before calling `useDefaultLocale()`.
+- To read the currently active locale inside a component, use [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale). To list all supported locales, use [`useLocales()`](/docs/svelte/v12/reference/functions/use-locales).

@@ -1,0 +1,149 @@
+---
+
+title: OrgHandle
+description: Create projects and upload persistent Organization font assets from an account-scoped GeneralTranslation client. API reference for OrgHandle.
+
+---
+
+`OrgHandle` scopes Organization-level operations to one Organization ID. Obtain an instance from [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account) by calling [`org`](/docs/platform/core/v12/reference/gt-class/gt-account#org). `OrgHandle` is exported as a TypeScript type only and cannot be constructed directly.
+
+<Callout type="info">
+  **Changed in v12:** Persistent font uploads moved from the v11 project method `gt.uploadFonts()` to `org.upsertAssets()` on `OrgHandle`, which now automatically batches uploads into requests of up to 10 fonts, stages fonts over 4 MB via presigned URLs, supports explicit `family` and `style` identity overrides, and returns a `BatchWriteResponse`.
+</Callout>
+
+| Method | Description | Permission | Returns |
+| --- | --- | --- | --- |
+| [`createProject`](#create-project) | Create a new project in the Organization. | `org:projects:create` | `Promise<CreateProjectResponse>` |
+| [`upsertAssets`](#upsert-assets) | Upload persistent TrueType or OpenType fonts for Lottie translations. | `org:assets:write` | `Promise<BatchWriteResponse<UpsertAssetsResponse>>` |
+
+## Overview [#overview]
+
+Create an account-scoped [`GeneralTranslation`](/docs/platform/core/v12/reference/gt-class/constructor) client with an [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`), then call [`org`](/docs/platform/core/v12/reference/gt-class/gt-account#org):
+
+```ts
+import { GeneralTranslation, type OrgHandle } from 'generaltranslation';
+
+const account = new GeneralTranslation({ apiKey: process.env.GT_ORG_API_KEY! });
+const org: OrgHandle = account.org('org_123');
+```
+
+## `createProject` [#create-project]
+
+**Signature** `createProject(body: CreateProjectData['body']): Promise<CreateProjectResponse>`
+
+Creates a new project in the Organization. Requires an Organization API key with **Project creation** (`org:projects:create`), which also allows enabling CDN delivery at creation time without needing `project:write`.
+
+### Parameters
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `name` | Trimmed project name, 1–64 UTF-16 code units. Accepts letters, numbers, punctuation, symbols, emoji, and spaces; no control characters. | `string` | No | — |
+| `defaultLocale` | Source locale for the project. Resolved through `localeConfig.customMapping` before sending; returned in the spelling you passed. | `string` | No | — |
+| `cdnEnabled` | Enable CDN delivery for the project. | `boolean` | Yes | `false` |
+
+### Returns
+
+Resolves to a `CreateProjectResponse`:
+
+| Field | Description | Type |
+| --- | --- | --- |
+| `id` | Created project identifier. | `string` |
+| `name` | Project name. | `string` |
+| `orgId` | Owning Organization ID. | `string` |
+| `defaultLocale` | Project source locale (echoed as passed). | `string` |
+| `currentLocales` | Configured target locales (initially empty). | `string[]` |
+| `autoApprove` | Whether translations are auto-approved without review. | `boolean` |
+| `cdnEnabled` | Whether CDN delivery is enabled. | `boolean` |
+
+### Errors
+
+Throws `ApiError` on invalid input (`400`), missing `org:projects:create` permission or project limit (`403`, such as `permission_missing` or `project_limit_reached`), naming conflict (`409`), rate limit (`429`), or server failure (`500`).
+
+## `upsertAssets` [#upsert-assets]
+
+**Signature** `upsertAssets(assets: AssetUpload[], options?: { timeout?: number }): Promise<BatchWriteResponse<UpsertAssetsResponse>>`
+
+Uploads persistent font assets used when translating formats that require the source font, such as Lottie files. Uploaded fonts persist at Organization scope and are reused across translation jobs for all projects in the Organization. Requires an Organization API key with **Organization assets > Write** (`org:assets:write`).
+
+### How it works
+
+- **Supported assets.** Only TrueType (`.ttf`) and OpenType (`.otf`) fonts (`assetType: 'FONT'`) are supported. Pass `content` as a base64-encoded string.
+- **Identity and replacement.** When `family` is provided, `family` and `style` (defaulting to regular weight `400`, not italic, when `style` is omitted) define the font's identity (`assetKey`). When `family` is omitted, family, weight, and italic style are derived from the font's internal tables and then its file name, and `style` is ignored. Uploading a font with an existing identity replaces the stored asset Organization-wide. Two fonts with the same identity in one request cause the request to fail.
+- **Batching and large uploads.** Requests are sent sequentially (`parallel: false`) in batches of at most 10 fonts (the server cap) and at most 4 MB inline per request (150 MB of staged uploads per request). Any font whose base64 content exceeds 4 MB inline is automatically staged via presigned `PUT` URLs (in its own request, skipping the `PUT` if the SHA-256 bytes are already stored) and sent by reference. Calling `upsertAssets([])` sends no request and returns an empty summary.
+- **Partial failures.** Each font result reports its own `status` (`'succeeded'` or `'failed'`). If some batches succeed and another batch fails, items from the failed batch are reported with `status: 'failed'` rather than throwing. An `ApiError` is thrown only when every batch fails. Always inspect `summary.failed` and each item's `status`.
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `assets` | Fonts to upload. | `AssetUpload[]` | No | — |
+| `options` | Request options (`timeout` in milliseconds; default `60000`). | `{ timeout?: number }` | Yes | `{}` |
+
+Each `AssetUpload` object has these fields:
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `assetType` | Asset type; only `'FONT'` is supported. | `'FONT'` | No | — |
+| `fileName` | Font file name ending in `.ttf` or `.otf`, max 255 characters. | `string` | No | — |
+| `content` | Base64-encoded font bytes. | `string` | No | — |
+| `family` | Font family name referenced by Lottie files, max 255 characters. | `string` | Yes | Derived from font tables |
+| `style` | Weight and italic style (for example, `'Bold Italic'` or `'350'`), max 100 characters. Used only when `family` is set. | `string` | Yes | Regular (`400`) |
+
+### Returns
+
+Resolves to `BatchWriteResponse<UpsertAssetsResponse>` with `summary` (`{ total, succeeded, failed }`) and `results` in request order:
+
+- **Succeeded item:** `{ fileName: string; status: 'succeeded'; id: string; assetKey: string }`
+- **Failed item:** `{ fileName: string; status: 'failed'; error: string; code: ErrorCode | (string & {}) }`
+
+## Examples [#examples]
+
+```ts title="src/org-setup.ts"
+import fs from 'node:fs';
+import { GeneralTranslation } from 'generaltranslation';
+
+const account = new GeneralTranslation({
+  apiKey: process.env.GT_ORG_API_KEY!,
+});
+
+const [firstOrg] = await account.listOrgs();
+const org = account.org(firstOrg.id);
+
+// 1. Create a project with CDN delivery enabled
+const created = await org.createProject({
+  name: 'Marketing Site',
+  defaultLocale: 'en-US',
+  cdnEnabled: true,
+});
+console.log(`Created project ${created.id} (${created.defaultLocale})`);
+
+// 2. Upload a custom font for Lottie layout processing
+const fontBase64 = fs.readFileSync('fonts/BrandSans-Bold.ttf').toString('base64');
+const upload = await org.upsertAssets(
+  [
+    {
+      assetType: 'FONT',
+      fileName: 'BrandSans-Bold.ttf',
+      family: 'Brand Sans',
+      style: 'Bold',
+      content: fontBase64,
+    },
+  ],
+  { timeout: 30_000 }
+);
+
+if (upload.summary.failed > 0) {
+  for (const item of upload.results) {
+    if (item.status === 'failed') {
+      console.error(`Font failed (${item.code}): ${item.fileName} — ${item.error}`);
+    }
+  }
+} else {
+  console.log(`Uploaded ${upload.summary.succeeded} font(s)`);
+}
+```
+
+## Other notes [#other-notes]
+
+- Passing a project API key (`gtx-api-`) to Organization operations is rejected with HTTP `403`. Use an [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`).
+- Presigned font uploads are capped at 4 concurrent `PUT` requests and respect `options.timeout` or the presigned URL expiry, whichever is shorter.

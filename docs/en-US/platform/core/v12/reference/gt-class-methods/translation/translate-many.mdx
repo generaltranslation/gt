@@ -1,0 +1,134 @@
+---
+
+title: translateMany
+description: Translate an array or hash-keyed record of strings, structured content, or documents in one batched call. API reference for translateMany.
+
+---
+
+Translates multiple entries into a target locale at runtime, automatically splitting payloads larger than 4 MB across concurrent requests and merging the results back into your input shape. Available on [`GTRuntime`](/docs/platform/core/v12/reference/runtime) and [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`sources`](#parameters) | Array of entries or record keyed by hash. | `TranslateManyEntry[] \| Record<string, TranslateManyEntry>` | No | — |
+| [`options`](#parameters) | Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`. | `string \| TranslateOptions` | No | — |
+| [`timeout`](#parameters) | Per-request timeout in milliseconds (`0` is passed literally). | `number` | Yes | `60000` |
+
+## Overview [#overview]
+
+Call `translateMany()` with an API key that holds **Runtime translation** (`project:translations:generate`). Pass an array to receive an array in input order, or pass a record keyed by hash to receive a record with the same keys.
+
+```text title="Signature"
+// Array overload
+translateMany(
+  sources: TranslateManyEntry[],
+  options: string | TranslateOptions,
+  timeout?: number
+): Promise<TranslateManyResult>
+
+// Record overload
+translateMany(
+  sources: Record<string, TranslateManyEntry>,
+  options: string | TranslateOptions,
+  timeout?: number
+): Promise<Record<string, TranslationResult>>
+```
+
+For a single entry, see [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate).
+
+## How it works [#how-it-works]
+
+- **Deduplication by hash.** For array inputs, each entry's hash is `metadata.hash` if provided, or a SHA-256 digest of its `source`, `context`, `maxChars`, `fileFormat`, and `dataFormat` (default `'STRING'`). Entries that share a hash are sent once on the wire and their single result is returned for every matching input position. For record inputs, the object keys serve as hashes.
+- **Automatic 4 MB batching.** Entries are grouped so each HTTP request body stays within the 4 MB (`4,000,000` bytes) API limit. Groups are sent concurrently with `Promise.all` and merged into the return value.
+- **Independent entry results.** One entry failing with `{ success: false, error, code }` does not stop other entries in the batch. A missing result for an array position synthesizes `{ success: false, error: 'No translation returned', code: 'internal_error' }`.
+- **Locale and transport rules.** Requires `targetLocale` and a source locale (`options.sourceLocale` or `localeConfig.defaultLocale`); missing either throws an `Error` before fetch. Locales resolve through `localeConfig.customMapping` and standardize to canonical BCP 47, and returned `locale` values reflect the service locale. Requests are not retried automatically.
+
+## Parameters [#parameters]
+
+### `sources`
+
+**Type** `TranslateManyEntry[] | Record<string, TranslateManyEntry>` · **Required**
+
+Each `TranslateManyEntry` is either a plain `string` or `{ source: Content; metadata?: EntryMetadata }`. (See [`translate` parameters](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#parameters) for every `EntryMetadata` field, including `dataFormat`, `fileFormat`, `context`, `maxChars`, and `actionType`).
+
+### `options`
+
+**Type** `string | TranslateOptions` · **Required**
+
+Target locale string (such as `'es'`) or `{ targetLocale: string; sourceLocale?: string; modelProvider?: ModelProvider }`.
+
+### `timeout`
+
+**Type** `number` · **Optional** · **Default** `60000`
+
+Timeout in milliseconds applied to each batched HTTP request. `0` is passed literally.
+
+## Returns [#returns]
+
+**Type** `Promise<TranslateManyResult>` (for array input) | `Promise<Record<string, TranslationResult>>` (for record input)
+
+`TranslateManyResult` is `TranslationResult[]`, aligned by position with the input array. Record inputs return a `Record<string, TranslationResult>` with the same keys. Each `TranslationResult` is either `{ success: true, translation, dataFormat, locale }` or `{ success: false, error, code }`.
+
+## Examples [#examples]
+
+### Translating an array of strings
+
+```ts title="src/translate-array.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const results = await project.translateMany(
+  [
+    'Sign in',
+    {
+      source: 'Archive',
+      metadata: { context: 'Verb on an email toolbar button' },
+    },
+    'Sign in', // Deduplicated with the first entry on the wire
+  ],
+  'de'
+);
+
+for (const result of results) {
+  if (result.success) {
+    console.log(result.translation);
+  } else {
+    console.error(`Failed (${result.code}): ${result.error}`);
+  }
+}
+```
+
+### Translating a keyed record
+
+```ts title="src/translate-record.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
+
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const translated = await runtime.translateMany(
+  {
+    hero_title: 'Build globally from day one',
+    hero_cta: {
+      source: 'Get started',
+      metadata: { maxChars: 24 },
+    },
+  },
+  { sourceLocale: 'en', targetLocale: 'pt-BR' }
+);
+
+if (translated.hero_title.success && translated.hero_cta.success) {
+  console.log(translated.hero_title.translation, '|', translated.hero_cta.translation);
+}
+```
+
+## Other notes [#other-notes]
+
+- Passing an empty array `[]` or empty object `{}` still sends one request with `requests: []`, which the API rejects with HTTP `400` (`minItems: 1`). Guard against empty inputs before calling `translateMany()`.
+- A single entry whose serialized JSON exceeds the 4 MB request body limit gets a request of its own and is rejected by the API with HTTP `413`. For large files, use the file translation pipeline starting with [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files).

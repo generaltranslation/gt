@@ -173,6 +173,7 @@ const ID_COMPATIBILITY_WARNING_COMMANDS = new Set([
   'download',
   'enqueue',
   'generate',
+  'migrate',
   'setup',
   'stage',
   'translate',

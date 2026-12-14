@@ -1,0 +1,129 @@
+---
+
+title: getLocaleProperties
+description: Return display names, language/region/script subtags, and emoji metadata for a locale. API reference for getLocaleProperties.
+
+---
+
+Look up rich metadata for the active request locale or any explicit locale code, including localized display names, native names, maximized/minimized BCP 47 subtags, and any overrides defined in [`customMapping`](/docs/node/v12/reference/config#custom-mapping).
+
+## Overview [#overview]
+
+```ts title="src/routes/locale-info.ts"
+import { getLocaleProperties } from 'gt-node';
+
+// Inside a withGT() scope — inspects the active locale
+const active = getLocaleProperties();
+
+// Anywhere after initializeGT() — inspects an explicit locale
+const austrianGerman = getLocaleProperties('de-AT');
+// { code: 'de-AT', name: 'Austrian German', nativeName: 'Österreichisches Deutsch', ... }
+```
+
+Signature:
+
+```ts
+function getLocaleProperties(locale?: string): LocaleProperties
+```
+
+## How it works [#how-it-works]
+
+- **Default argument:** when `locale` is omitted, `getLocaleProperties` calls [`getLocale`](/docs/node/v12/reference/functions/get-locale) to read the active [`withGT`](/docs/node/v12/reference/functions/with-gt) locale.
+- **Explicit locale:** passing a `locale` argument works both inside and outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope as long as [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) has run.
+- **Display names:** non-native fields (`name`, `languageName`, `regionName`, `scriptName`, `nameWithRegionCode`, `maximizedName`, `minimizedName`) are formatted in [`defaultLocale`](/docs/node/v12/reference/config#default-locale). Native fields (`nativeName`, `nativeLanguageName`, etc.) are formatted in the target locale itself.
+- **Custom mapping overrides:** any string or property overrides configured in [`customMapping`](/docs/node/v12/reference/config#custom-mapping) are merged into the returned object. If the locale is a custom alias (for example, `'brand-french'` mapped to `{ code: 'fr-FR' }`), canonical properties are derived from the target `code` and overlaid with the alias's custom fields.
+- **Unrecognized codes:** if the input cannot be parsed as a standard BCP 47 tag, `getLocaleProperties` falls back to splitting the tag on `'-'`, applying any matching [`customMapping`](/docs/node/v12/reference/config#custom-mapping) overrides, and returning safe string defaults rather than throwing.
+
+## Parameters [#parameters]
+
+| Name | Type | Description |
+| --- | --- | --- |
+| [`locale`](#locale) | `string` | Optional locale code to inspect. Defaults to [`getLocale()`](/docs/node/v12/reference/functions/get-locale). |
+
+### locale
+
+- **Type:** `string`
+- **Required:** No
+- **Default:** `getLocale()`
+
+A BCP 47 locale tag (such as `'de-AT'` or `'zh-Hans-CN'`) or a custom alias key from [`customMapping`](/docs/node/v12/reference/config#custom-mapping). Omit to inspect the active request's locale inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.
+
+## Returns [#returns]
+
+**Type:** `LocaleProperties`
+
+An object with 21 string properties describing the locale. Example values below assume `locale = 'de-AT'` and `defaultLocale = 'en-US'`:
+
+| Property | Type | Description | Example (`'de-AT'`) |
+| --- | --- | --- | --- |
+| `code` | `string` | Standardized locale code (or custom alias override). | `'de-AT'` |
+| `name` | `string` | Display name in `defaultLocale`. | `'Austrian German'` |
+| `nativeName` | `string` | Display name in the locale itself. | `'Österreichisches Deutsch'` |
+| `languageCode` | `string` | ISO 639 language subtag. | `'de'` |
+| `languageName` | `string` | Language name in `defaultLocale`. | `'German'` |
+| `nativeLanguageName` | `string` | Language name in the locale itself. | `'Deutsch'` |
+| `nameWithRegionCode` | `string` | Language name with region code in `defaultLocale` (does not call `maximize()`). | `'German (AT)'` |
+| `nativeNameWithRegionCode` | `string` | Native language name with region code (does not call `maximize()`). | `'Deutsch (AT)'` |
+| `regionCode` | `string` | ISO 3166 region subtag (derived via `maximize()` when omitted). | `'AT'` |
+| `regionName` | `string` | Region name in `defaultLocale`. | `'Austria'` |
+| `nativeRegionName` | `string` | Region name in the locale itself. | `'Österreich'` |
+| `scriptCode` | `string` | ISO 15924 script subtag (derived via `maximize()` when omitted). | `'Latn'` |
+| `scriptName` | `string` | Script name in `defaultLocale`. | `'Latin'` |
+| `nativeScriptName` | `string` | Script name in the locale itself. | `'Lateinisch'` |
+| `maximizedCode` | `string` | Maximized BCP 47 code with likely script and region. | `'de-Latn-AT'` |
+| `maximizedName` | `string` | Display name of `maximizedCode` in `defaultLocale`. | `'Austrian German (Latin)'` |
+| `nativeMaximizedName` | `string` | Display name of `maximizedCode` in the locale itself. | `'Österreichisches Deutsch (Lateinisch)'` |
+| `minimizedCode` | `string` | Minimized BCP 47 code with redundant subtags removed (`'de-DE'` -> `'de'`). | `'de-AT'` |
+| `minimizedName` | `string` | Display name of `minimizedCode` in `defaultLocale`. | `'Austrian German'` |
+| `nativeMinimizedName` | `string` | Display name of `minimizedCode` in the locale itself. | `'Österreichisches Deutsch'` |
+| `emoji` | `string` | Flag or globe emoji associated with the locale's region. | `'🇦🇹'` |
+
+## Examples [#examples]
+
+### Returning locale metadata for a language switcher
+
+```ts title="src/routes/languages.ts"
+import { getLocale, getLocaleProperties, getLocales } from 'gt-node';
+
+export function getLanguageMenu() {
+  const current = getLocale();
+  return getLocales().map((code) => {
+    const { nativeName, name, emoji } = getLocaleProperties(code);
+    return {
+      code,
+      label: nativeName,
+      englishName: name,
+      emoji,
+      active: code === current,
+    };
+  });
+}
+```
+
+### Inspecting a custom mapped locale
+
+```ts title="src/locale-alias.ts"
+import { getLocaleProperties, initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'cn'],
+  customMapping: {
+    cn: {
+      code: 'zh-Hans-CN',
+      name: 'Chinese (Simplified)',
+      nativeName: '简体中文',
+    },
+  },
+});
+
+const props = getLocaleProperties('cn');
+// props.name === 'Chinese (Simplified)'
+// props.nativeName === '简体中文'
+// props.scriptCode === 'Hans'
+```
+
+## Other notes [#other-notes]
+
+- Calling `getLocaleProperties()` with no arguments outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope behaves like [`getLocale`](/docs/node/v12/reference/functions/get-locale): it throws an `Error` in non-production environments and warns while falling back to `defaultLocale` in production.
+- Call [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) before calling `getLocaleProperties`; otherwise it throws an `Error`.

@@ -1,0 +1,196 @@
+---
+
+title: Using placeholders and dynamic values
+description: How to pass dynamic values and named placeholders into JSX components and tagged template strings in React.
+related:
+  title: Related guides
+  links:
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/formatting-variables
+    - /docs/react/v12/guides/handling-plurals-and-branches
+
+---
+
+Translatable messages must keep static text separate from dynamic runtime data so General Translation can extract every message at build time and translators can reorder placeholders for each target language. React gives you two mechanisms that map to the same underlying placeholder model: variable components inside `<T>` and template interpolations inside ``t`...` `` or ``msg`...` ``.
+
+## Named placeholders in tagged templates [#named-placeholders]
+
+In tagged templates (``t`...` ``, ``msg`...` ``, and ``part`...` ``), wrap a variable in a single-key object to give the placeholder a descriptive name:
+
+```tsx title="src/components/WelcomeBanner.tsx"
+import { useGT } from 'gt-react';
+
+type WelcomeBannerProps = {
+  userName: string;
+  unreadCount: number;
+};
+
+export function WelcomeBanner({ userName, unreadCount }: WelcomeBannerProps) {
+  const t = useGT();
+
+  // Extracted as: "Welcome back, {userName}. You have {unreadCount} alerts."
+  const summary = t`Welcome back, ${{ userName }}. You have ${{ unreadCount }} alerts.`;
+
+  return <p>{summary}</p>;
+}
+```
+
+Use an explicit property key when the expression is not a plain identifier:
+
+```tsx title="src/components/OrderSummary.tsx"
+import { useGT } from 'gt-react';
+
+type Order = { id: string; customer: { firstName: string } };
+
+export function OrderSummary({ order }: { order: Order }) {
+  const t = useGT();
+
+  // Extracted as: "Order {orderId} for {customer}"
+  const label = t`Order ${{ orderId: order.id }} for ${{ customer: order.customer.firstName }}`;
+
+  return <span>{label}</span>;
+}
+```
+
+Each named-placeholder object must have **exactly one key**. Passing an empty object (`${{}}`) or multiple keys (`${{ first, last }}`) fails type-checking and throws an error at runtime.
+
+## Anonymous placeholders in tagged templates [#anonymous-placeholders]
+
+You can also interpolate a plain expression directly (`${value}`):
+
+```tsx title="src/components/StatusPill.tsx"
+import { useGT } from 'gt-react';
+
+export function StatusPill({ region }: { region: string }) {
+  const t = useGT();
+
+  // Extracted as: "Region: {0}"
+  return <span>{t`Region: ${region}`}</span>;
+}
+```
+
+Anonymous holes are numbered positionally (`{0}`, `{1}`, ...). Prefer named placeholders whenever a message has more than one variable or when a placeholder's role is not obvious from the surrounding text, because translators see the placeholder names when translating.
+
+## Supported placeholder value types [#supported-types]
+
+Plain holes (`${value}` and `${{ name }}`) accept `string`, `number`, `bigint`, `boolean`, `null`, and `undefined`:
+
+- `string`, `number`, `bigint`, and `boolean` render via standard string conversion (unformatted — use `num()` for locale-aware numbers).
+- `null` and `undefined` render as an empty string (`""`).
+- `Date` instances are **rejected by TypeScript** in plain holes. Wrap dates in [`date()` or `time()`](/docs/react/v12/guides/formatting-variables#tagged-template-helpers) so they are formatted for the active locale.
+- Plain objects other than single-key named placeholders, arrays, and React elements are rejected in tagged templates. Use `<T>` with `<Var>` when you need to interpolate JSX elements.
+
+```tsx title="src/components/InvoiceLine.tsx"
+import { date, num, useGT } from 'gt-react';
+
+type InvoiceLineProps = {
+  invoiceNumber: string;
+  amount: number;
+  dueDate: Date;
+};
+
+export function InvoiceLine({ invoiceNumber, amount, dueDate }: InvoiceLineProps) {
+  const t = useGT();
+
+  const text = t`Invoice ${{ invoiceNumber }} for ${num({ amount }, { style: 'currency', currency: 'USD' })} is due ${date({ dueDate }, { style: 'medium' })}.`;
+
+  return <p>{text}</p>;
+}
+```
+
+## Dynamic values in JSX with `<Var>` [#jsx-var]
+
+Inside `<T>`, wrap any dynamic runtime expression — strings, numbers, computed values, or nested components whose content should not be translated — in `<Var>`:
+
+```tsx title="src/components/UserGreeting.tsx"
+import { T, Var } from 'gt-react';
+
+type UserGreetingProps = {
+  name: string;
+  badge: React.ReactNode;
+};
+
+export function UserGreeting({ name, badge }: UserGreetingProps) {
+  return (
+    <T>
+      Hello, <Var name="name">{name}</Var> <Var name="badge">{badge}</Var>!
+    </T>
+  );
+}
+```
+
+`<Var>` passes its children through verbatim without sending them for translation. Because `<Var>` can wrap arbitrary JSX, it is also the right tool when an inline component carries user-supplied data or third-party markup inside a translated sentence.
+
+If a component inside `<Var>` contains its own translatable UI copy, wrap that copy in its own `<T>` inside the child component:
+
+```tsx title="src/components/ProjectLink.tsx"
+import { T, Var } from 'gt-react';
+
+function StatusBadge() {
+  return (
+    <span className="badge">
+      <T>Active</T>
+    </span>
+  );
+}
+
+export function ProjectLink({ projectName }: { projectName: string }) {
+  return (
+    <T>
+      Workspace <Var name="projectName">{projectName}</Var> is{' '}
+      <Var name="status">
+        <StatusBadge />
+      </Var>
+      .
+    </T>
+  );
+}
+```
+
+## Naming JSX variable components [#naming-jsx-variables]
+
+Every JSX variable component — `<Var>`, `<Num>`, `<Currency>`, `<DateTime>`, and `<RelativeTime>` — accepts an optional `name` prop:
+
+```tsx title="src/components/TransferNotice.tsx"
+import { Currency, DateTime, T, Var } from 'gt-react';
+
+type TransferNoticeProps = {
+  recipient: string;
+  amount: number;
+  arrivalDate: Date;
+};
+
+export function TransferNotice({ recipient, amount, arrivalDate }: TransferNoticeProps) {
+  return (
+    <T>
+      Sending <Currency name="amount" currency="EUR">{amount}</Currency> to{' '}
+      <Var name="recipient">{recipient}</Var>, arriving{' '}
+      <DateTime name="arrivalDate">{arrivalDate}</DateTime>.
+    </T>
+  );
+}
+```
+
+When you omit `name`, General Translation assigns a positional placeholder name. Adding `name` gives translators meaningful placeholder labels and makes the extracted message self-documenting.
+
+## Choosing between `<Var>` and formatting components [#var-vs-formatters]
+
+`<Var>` outputs values without locale-aware formatting. Whenever a value represents a number, currency amount, date, time, or relative duration, use the matching formatter instead:
+
+| Value kind | Inside `<T>` | Inside ``t`...` `` / ``msg`...` `` |
+| --- | --- | --- |
+| Arbitrary string, ID, or JSX | `<Var name="...">` | `${{ name }}` or `${value}` |
+| Number or percentage | `<Num name="...">` | `num({ count })` |
+| Currency amount | `<Currency currency="USD" name="...">` | `num({ total }, { style: 'currency', currency: 'USD' })` |
+| Date or time | `<DateTime name="...">` | `date({ createdAt })` / `time({ startsAt })` |
+| Relative time ("in 3 days") | `<RelativeTime name="...">` | Format with `Intl.RelativeTimeFormat` and pass to `${{ relative }}` |
+| Plural count inside a branch | `<N />` | `${n}` inside ``part`...` `` |
+
+See [Formatting variables](/docs/react/v12/guides/formatting-variables) for all formatting options and [Handling plurals and branches](/docs/react/v12/guides/handling-plurals-and-branches) for `<N />`, `n`, and ``part`...` ``.
+
+## Escaping syntax and runtime-only text [#escaping-and-runtime]
+
+- **Literal braces and backticks**: Inside tagged templates, write `{` and `}` normally — General Translation escapes literal braces automatically when converting templates to ICU MessageFormat. Escape literal backticks with `` \` `` as in standard JavaScript.
+- **Keep translations static**: Never pass user-generated text or database rows into `t` expecting on-the-fly translation. Plain placeholders are interpolated verbatim. In Next.js Server Components, if you specifically need on-demand runtime translation of dynamic text, `gt-next/server` provides `tx` / `<Tx>` and `dyn()` for runtime strings; `t` and `msg` reject `dyn()` at the type level.
+- **Avoid splitting sentences across separate messages**: Word order varies across languages. Keep the full sentence in one `<T>` or ``t`...` `` with placeholders instead of concatenating two translated fragments.

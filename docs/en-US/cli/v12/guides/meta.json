@@ -1,0 +1,13 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./configuring",
+    "./generating-translations",
+    "./continuous-translation",
+    "./managing-translations",
+    "./branching",
+    "./using-autoderive",
+    "./using-auto-jsx",
+    "./controlling-inline-extraction"
+  ]
+}

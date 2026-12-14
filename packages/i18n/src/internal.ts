@@ -1,12 +1,16 @@
 export {
   createGT,
-  getGT,
-  loadCreateGTParams,
   lookupSource,
-  renderCachedMessage,
   type CreateGTParams,
 } from './translation-functions/gt';
-export { createMessages, getMessages } from './translation-functions/messages';
+export {
+  getGT,
+  loadCreateGTParams,
+  lookupCachedTranslation,
+  renderCachedMessage,
+} from './translation-functions/cachedGT';
+export { createMessages } from './translation-functions/messages';
+export { getMessages } from './translation-functions/cachedMessages';
 export {
   isPrecomputedMessage,
   type PrecomputedMessage,
@@ -20,8 +24,17 @@ export {
 export { GtInternalRuntimeTranslateJsx } from './translation-functions/internal/runtime-translate';
 export { createLookupOptions } from './translation-functions/internal/helpers';
 export { I18nCache } from './i18n-cache/I18nCache';
+export { getTranslationRuntimeParams } from './i18n-config/createGTRuntime';
+export { getLoadTranslationsType } from './i18n-cache/utils/getLoadTranslationsType';
+export { dedupePending } from './i18n-cache/translations-manager/utils/dedupePending';
+export { routeCreateTranslationLoader } from './i18n-cache/translations-manager/translations-loaders/routeCreateTranslationLoader';
 export { ConditionStore } from './condition-store/ConditionStore';
-export { markStartedInSource, tellListeners } from './setup/localeChanges';
+export { copyJson } from './utils/copyJson';
+export {
+  markStartedInSource,
+  tellListeners,
+  tellOfLoadedLocale,
+} from './setup/localeChanges';
 export type { ConditionStoreParams } from './condition-store/ConditionStore';
 export type {
   ConfiguredLocale,
@@ -38,6 +51,7 @@ export {
   setI18nConfig,
 } from './i18n-config/singleton-operations';
 export { I18nConfig } from './i18n-config/I18nConfig';
+export { isDevHotReloadEnabled } from './i18n-config/isDevHotReloadEnabled';
 export type { I18nConfigParams } from './i18n-config/I18nConfig';
 export { createConditionStoreSingleton } from './condition-store/createConditionStoreSingleton';
 export { createGlobalSingleton } from './globals/createGlobalSingleton';

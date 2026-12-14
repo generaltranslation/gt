@@ -1,0 +1,118 @@
+---
+
+title: Images
+description: Translate text inside PNG, JPEG, WebP, TIFF, BMP, AVIF, and HEIC images with the General Translation CLI. API reference for image file formats.
+
+---
+
+The CLI translates text embedded inside raster images and writes each translated result as a complete image file in the same format.
+
+## Supported image formats [#formats]
+
+Each image format has its own key under [`files`](/docs/cli/v12/reference/config#files) (and accepts its uppercase API enum alias):
+
+| Config key | Uppercase alias | API format | Default output extension |
+| --- | --- | --- | --- |
+| `png` | `PNG` | `PNG` | `.png` |
+| `jpeg` | `JPEG` | `JPEG` | `.jpg` |
+| `webp` | `WEBP` | `WEBP` | `.webp` |
+| `tiff` | `TIFF` | `TIFF` | `.tif` |
+| `bmp` | `BMP` | `BMP` | `.bmp` |
+| `avif` | `AVIF` | `AVIF` | `.avif` |
+| `heic` | `HEIC` | `HEIC` | `.heic` |
+
+Every image format supports only its identity `transformationFormat` (for example, `PNG` → `PNG`). Image formats cannot be converted to another image format during translation.
+
+Only files matching an `include` pattern are uploaded. The CLI tags each matched file with the configured format key, and the API rejects any file whose actual bytes do not match that format (for example, a PNG file matched under `files.jpeg`).
+
+## Requirements [#requirements]
+
+Image translation requires all of the following on your General Translation account:
+
+- Media translation enabled for the organization.
+- A project whose translation agent uses an Anthropic model.
+- An active billing account for the organization.
+
+The API rejects the upload or translation job if any requirement is not met.
+
+## Configuration [#config]
+
+Add one or more image format entries under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing `[locale]`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "png": {
+      "include": ["public/[locale]/**/*.png"]
+    },
+    "jpeg": {
+      "include": ["public/[locale]/**/*.{jpg,jpeg}"]
+    },
+    "webp": {
+      "include": ["public/[locale]/**/*.webp"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads images under `public/en/` and writes translated images under `public/es/` and `public/fr/`.
+
+When source images are not stored in a locale directory, use `transform` to route translated images into per-locale paths and exclude `[locales]` so translated images are not re-matched as sources:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "png": {
+      "include": ["images/**/*.png"],
+      "exclude": ["images/[locales]/**"],
+      "transform": {
+        "match": "^images/",
+        "replace": "images/{locale}/"
+      }
+    }
+  }
+}
+```
+
+(See [Files](/docs/cli/v12/reference/config#files) for all shared file entry keys.)
+
+## Translation workflow [#workflow]
+
+Run `gt translate` to submit images and download finished translations, or use `gt stage` followed by `gt download` for an asynchronous workflow.
+
+Image translation takes longer than text translation — often several minutes per image. Increase the polling wait with `--timeout` when translating new or modified images:
+
+```bash
+npx gt translate --timeout 1800
+```
+
+- If the timeout expires before every image finishes, the CLI downloads all completed translations and leaves remaining jobs running on the server. Re-run `gt download` later to fetch them.
+- Each image is versioned by the hash of its raw bytes (`versionId`), so an image is retranslated only when its bytes change. Subsequent runs with unchanged images do not wait on image jobs.
+- Empty or unreadable image files are skipped with a warning.
+
+## Image references in Markdown and MDX [#references]
+
+When [`options.experimentalLocalizeStaticUrls`](/docs/cli/v12/reference/config#localize-static-urls) is enabled, the CLI rewrites root-relative URLs in translated [Markdown and MDX](/docs/cli/v12/reference/formats/mdx-md-files) files that point to configured image files:
+
+- If the target locale's translated image exists on disk, the URL is rewritten to the localized image path.
+- If the translated image does not yet exist, the URL stays pointed at the source image.
+
+References are updated only for pages downloaded during that run. If an image finishes translating after its referencing Markdown or MDX page was already downloaded, re-run `gt download` with `--force-download` to rewrite the page's image URLs:
+
+```bash
+npx gt download --force-download
+```
+
+## Binary transport and large files [#binary]
+
+The CLI reads images as raw bytes and writes translated output back as binary files.
+
+<Callout type="info">
+  **Changed in v12:** Translated images larger than 20MB are now downloaded automatically via a signed download URL streamed through a temporary file. Earlier CLI releases skipped downloading translated images above 20MB.
+</Callout>
+
+Source images larger than 20MB are uploaded to storage by reference rather than inline in the request body. If a large download stream is interrupted, the CLI marks it retryable so a subsequent `gt download` resumes cleanly.

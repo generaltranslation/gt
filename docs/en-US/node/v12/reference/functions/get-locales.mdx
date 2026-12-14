@@ -1,0 +1,67 @@
+---
+
+title: getLocales
+description: Return all configured locales supported by the application. API reference for getLocales.
+
+---
+
+Retrieve the full list of supported locale codes configured in [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt), including [`defaultLocale`](/docs/node/v12/reference/config#default-locale).
+
+## Overview [#overview]
+
+```ts title="src/routes/locales.ts"
+import { getLocales } from 'gt-node';
+
+export function listSupportedLocales(): string[] {
+  return getLocales();
+}
+```
+
+Signature:
+
+```ts
+function getLocales(): string[]
+```
+
+## How it works [#how-it-works]
+
+- Returns a deduplicated array of all locales passed to [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) via [`locales`](/docs/node/v12/reference/config#locales), always including [`defaultLocale`](/docs/node/v12/reference/config#default-locale).
+- Returns a fresh shallow copy on each call, so mutating the returned array (for example, sorting or pushing) does not affect internal GT state.
+- Safe to call both inside and outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.
+
+## Parameters [#parameters]
+
+`getLocales` takes no parameters.
+
+## Returns [#returns]
+
+**Type:** `string[]`
+
+A shallow copy of the configured locale codes (for example, `['en', 'fr', 'es']`).
+
+## Examples [#examples]
+
+### Building a locale switcher API endpoint
+
+Combine `getLocales` with [`getLocaleProperties`](/docs/node/v12/reference/functions/get-locale-properties) to return display labels and native names for every supported locale:
+
+```ts title="src/routes/locales.ts"
+import { getLocaleProperties, getLocales } from 'gt-node';
+
+export function getLocaleOptions() {
+  return getLocales().map((code) => {
+    const props = getLocaleProperties(code);
+    return {
+      code,
+      name: props.name,
+      nativeName: props.nativeName,
+      emoji: props.emoji,
+    };
+  });
+}
+```
+
+## Other notes [#other-notes]
+
+- Call [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) before calling `getLocales`; otherwise it throws an `Error`.
+- Custom alias keys configured in [`customMapping`](/docs/node/v12/reference/config#custom-mapping) and included in [`locales`](/docs/node/v12/reference/config#locales) appear in the returned array as configured.

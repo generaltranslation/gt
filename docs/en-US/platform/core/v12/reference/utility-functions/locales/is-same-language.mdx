@@ -1,0 +1,70 @@
+---
+title: isSameLanguage
+description: Check whether two or more locale codes share the same base ISO 639 language subtag. API reference for isSameLanguage.
+---
+
+`isSameLanguage` compares any number of locale tags (passed individually or inside nested arrays) and returns `true` when every tag shares the same base language subtag, ignoring region and script differences.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.isSameLanguage` to [`GTIntl.isSameLanguage`](/docs/platform/core/v12/reference/gt-intl). Standalone `isSameLanguage` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `isSameLanguage` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (which resolves `customMapping` aliases before comparing) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/same-language.ts"
+import { GTIntl } from 'generaltranslation';
+import { isSameLanguage } from '@generaltranslation/format';
+
+console.log(isSameLanguage('en-US', 'en-GB', 'en')); // true
+console.log(isSameLanguage('zh-Hans-CN', 'zh-Hant-TW')); // true
+console.log(isSameLanguage('en-US', 'es-MX')); // false
+console.log(isSameLanguage(['fr-FR', 'fr-CA'], 'fr')); // true
+
+const intl = new GTIntl({
+  customMapping: { cn: { code: 'zh-CN' } },
+});
+console.log(intl.isSameLanguage('cn', 'zh-TW')); // true
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+isSameLanguage(...locales: (string | string[])[]): boolean
+
+// Method on `GTIntl` (resolves `customMapping` aliases first)
+intl.isSameLanguage(...locales: (string | string[])[]): boolean
+```
+
+## How it works [#how-it-works]
+
+- **Language-only comparison.** Flattens the arguments by one level, parses each tag with `Intl.Locale`, and compares `locale.language`. Region and script subtags are ignored.
+- **Alias resolution on `GTIntl`.** [`GTIntl.isSameLanguage`](/docs/platform/core/v12/reference/gt-intl) resolves every locale argument through `intl.resolveCanonicalLocale` before comparing.
+- **Empty or single input.** Returns `true` for zero or one valid locale tag.
+- **Invalid tags.** Returns `false` if any argument cannot be parsed by `Intl.Locale` (without throwing).
+
+*To check whether locales also match in script and region without conflict, use [`isSameDialect`](/docs/platform/core/v12/reference/utility-functions/locales/is-same-dialect).*
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `...locales` | Locale codes (individual strings or string arrays) to compare. | `(string \| string[])[]` | No | — |
+
+## Returns [#returns]
+
+**Type** `boolean`
+
+`true` if all provided locale tags share the same base language subtag, otherwise `false`.
+
+## Examples [#examples]
+
+```ts title="src/group-by-language.ts"
+import { isSameLanguage } from '@generaltranslation/format';
+
+const spanishVariants = ['es', 'es-ES', 'es-MX', 'es-419'];
+console.log(isSameLanguage(spanishVariants)); // true
+console.log(isSameLanguage(spanishVariants, 'pt-BR')); // false
+```

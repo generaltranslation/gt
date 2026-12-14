@@ -27,6 +27,7 @@ import { SUPPORTED_FILE_EXTENSIONS } from '../formats/files/supportedFiles.js';
 import { hasNonIdentityFileFormatTransformForType } from '../formats/files/transformFormat.js';
 import { getRelative } from '../fs/findFilepath.js';
 import { encodeFileContent } from '../fs/fileContent.js';
+import { sortJsonString } from '../fs/sortedJson.js';
 import {
   getInlineElementsLabel,
   type InlineLibrary,
@@ -81,19 +82,6 @@ function countGtJsonEntries(content: string): number | undefined {
   } catch {
     return undefined;
   }
-}
-
-function sortJsonString(data: string): string {
-  return JSON.stringify(JSON.parse(data), sortKeys, 2);
-}
-
-function sortKeys(_key: string, value: unknown): unknown {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return value;
-  }
-  return Object.fromEntries(
-    Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  );
 }
 
 /**

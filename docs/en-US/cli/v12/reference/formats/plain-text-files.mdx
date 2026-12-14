@@ -1,0 +1,34 @@
+---
+
+title: .txt
+description: Translate plain-text files with the General Translation CLI. API reference for the .txt file format.
+
+---
+
+The CLI translates the entire contents of plain-text (`txt`) files without markup parsing. Whitespace and line-break layout are preserved, and no sections are skipped based on syntax.
+
+## Configuration [#config]
+
+Add a `txt` (or `TXT`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing `[locale]`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "txt": {
+      "include": ["docs/[locale]/**/*.txt"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads every `.txt` file under `docs/en/` and writes translated copies to `docs/es/` and `docs/fr/`.
+
+Use `transform` if your source files do not include `[locale]` in their path or if translated output uses a different directory or filename convention. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Behavior [#behavior]
+
+- Empty files (or files that are empty after sanitization) are skipped with a warning.
+- `transformationFormat` accepts only `"TXT"` (or `"txt"`), the default identity transform.
+- For structured documents where tags, code blocks, or keys should remain untranslated, use a structured format such as [`html`](/docs/cli/v12/reference/formats/html-files), [`md` / `mdx`](/docs/cli/v12/reference/formats/mdx-md-files), [`json`](/docs/cli/v12/reference/formats/json-files), or [`yaml`](/docs/cli/v12/reference/formats/yaml-files).

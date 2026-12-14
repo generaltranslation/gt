@@ -1,0 +1,132 @@
+---
+title: "<RelativeTime>"
+description: Formats dates or signed numeric offsets as localized relative time phrases using Intl.RelativeTimeFormat. API reference for the RelativeTime component.
+---
+
+`<RelativeTime>` formats a `Date` relative to a reference time—or an explicit signed `value` and `unit` pair—into a localized phrase such as `"yesterday"`, `"in 3 hours"`, or `"2 weeks ago"` using `Intl.RelativeTimeFormat`. It works both standalone and inside [`<T>`](/docs/react/v12/reference/components/t).
+
+`<RelativeTime>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+<Callout type="info">
+**Changed in v12:** The `locales` and `date` props have been removed. Pass a `Date` as `children`, or pass both `value` and `unit`.
+</Callout>
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | Target `Date` to compare against `baseDate`. Ignored when both `value` and `unit` are provided. | `Date \| null \| undefined` | Yes | `undefined` |
+| [`value`](#value) | Explicit signed numeric offset (negative for past, positive for future). Requires `unit`. | `number` | Yes | `undefined` |
+| [`unit`](#unit) | Time unit for `value` (for example, `'day'`, `'hour'`, `'minute'`). | `Intl.RelativeTimeFormatUnit` | Yes | `undefined` |
+| [`baseDate`](#basedate) | Reference `Date` used when calculating the offset from `children`. | `Date` | Yes | `new Date()` at render time |
+| [`options`](#options) | Formatting options forwarded to `Intl.RelativeTimeFormat`. | `Intl.RelativeTimeFormatOptions` | Yes | `{ style: 'long', numeric: 'auto' }` |
+| [`name`](#name) | Explicit placeholder name when used inside [`<T>`](/docs/react/v12/reference/components/t). | `string` | Yes | Inferred or positional |
+
+### `children`
+
+**Type** `Date | null | undefined` · **Optional** · **Default** `undefined`
+
+The target `Date` to format relative to `baseDate`. GT calculates the difference (`children.getTime() - baseDate.getTime()`) and selects the largest appropriate unit automatically. Ignored when both `value` and `unit` are provided. If neither `value` + `unit` nor a non-null `Date` is passed, `<RelativeTime>` renders `null`.
+
+### `value`
+
+**Type** `number` · **Optional** · **Default** `undefined`
+
+An explicit signed offset to format with `unit`—negative numbers represent the past (for example, `-2` with `'hour'` renders `"2 hours ago"`) and positive numbers represent the future (`3` with `'day'` renders `"in 3 days"`). Must be paired with `unit`; passing `value` without `unit` logs a warning in development and ignores `value`.
+
+### `unit`
+
+**Type** `Intl.RelativeTimeFormatUnit` (`'year' | 'quarter' | 'month' | 'week' | 'day' | 'hour' | 'minute' | 'second'` and plural forms) · **Optional** · **Default** `undefined`
+
+The time unit applied to `value`.
+
+### `baseDate`
+
+**Type** `Date` · **Optional** · **Default** `new Date()` at render time
+
+The reference timestamp subtracted from `children` when computing automatic relative offsets. In server-rendered apps, pass a stable `baseDate` computed once on the server so the server and client hydrate identically.
+
+### `options`
+
+**Type** `Intl.RelativeTimeFormatOptions` · **Optional** · **Default** `{ style: 'long', numeric: 'auto' }`
+
+Standard [`Intl.RelativeTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat/RelativeTimeFormat) options (`style`, `numeric`, and `localeMatcher`):
+
+| Option | Values | Default | Effect |
+| --- | --- | --- | --- |
+| `style` | `'long'`, `'short'`, `'narrow'` | `'long'` | Controls verbosity (for example, `"3 days ago"` vs. `"3d ago"`). |
+| `numeric` | `'auto'`, `'always'` | `'auto'` | `'auto'` uses natural words like `"yesterday"`; `'always'` forces numeric phrases like `"1 day ago"`. |
+| `localeMatcher` | `'best fit'`, `'lookup'` | `'best fit'` | Standard `Intl` locale matching algorithm. |
+
+### `name`
+
+**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
+
+Sets the placeholder name when `<RelativeTime>` appears inside [`<T>`](/docs/react/v12/reference/components/t). Ignored when rendered standalone.
+
+## Examples [#examples]
+
+### Formatting a `Date` with a shared SSR `baseDate`
+
+```tsx title="src/CommentMeta.tsx"
+import { RelativeTime, T } from 'gt-react';
+
+export function CommentMeta({
+  createdAt,
+  now,
+}: {
+  createdAt: Date;
+  now: Date;
+}) {
+  return (
+    <span>
+      <T>
+        Updated <RelativeTime name="updatedAt" baseDate={now}>{createdAt}</RelativeTime>
+      </T>
+    </span>
+  );
+}
+// When createdAt is 1 day before now:
+// en-US: "Updated yesterday"
+// es-ES: "Actualizado ayer"
+```
+
+### Explicit `value` and `unit` with `numeric: 'always'`
+
+```tsx title="src/SessionExpiry.tsx"
+import { RelativeTime, T } from 'gt-react';
+
+export function SessionExpiry({ minutesRemaining }: { minutesRemaining: number }) {
+  return (
+    <p>
+      <T>
+        Your session expires{' '}
+        <RelativeTime
+          value={minutesRemaining}
+          unit="minute"
+          options={{ style: 'short', numeric: 'always' }}
+        />
+        .
+      </T>
+    </p>
+  );
+}
+// minutesRemaining = 1:
+// en-US: "Your session expires in 1 min."
+// fr-FR: "Votre session expire dans 1 min."
+```
+
+## Behavior [#behavior]
+
+- **Automatic unit selection (`children` mode):** GT takes the floor of the absolute difference between `children` and `baseDate` so values near unit boundaries do not jump prematurely (for example, 3.5 days stays `"3 days ago"` rather than rounding to a week):
+  - Under 60 seconds: `'second'`
+  - Under 60 minutes: `'minute'`
+  - Under 24 hours: `'hour'`
+  - Under 7 days: `'day'`
+  - Under 30 days (under 1 month): `'week'`
+  - Under 365 days (under 1 year): `'month'`
+  - 365 days or more: `'year'`
+- **Explicit `value` + `unit` precedence:** When both `value` and `unit` are passed, they take precedence over `children` and `baseDate`.
+- **Null handling:** Passing `null` or `undefined` as `children` (without `value` and `unit`) renders `null`. Passing `value` without `unit` logs a development warning and falls back to `children` (or `null` if `children` is also absent).
+- **Render-locale alignment:** Standalone `<RelativeTime>` formats in the active render locale; inside [`<T>`](/docs/react/v12/reference/components/t), it formats in the language the message renders in.
+- **Does not auto-tick:** `<RelativeTime>` computes the string on render. To update live timestamps over time, re-render with an updated `baseDate` on an interval.

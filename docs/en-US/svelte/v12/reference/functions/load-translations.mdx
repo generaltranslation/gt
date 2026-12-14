@@ -1,0 +1,88 @@
+---
+
+title: loadTranslations
+description: Resolve a requested locale and preload its translation catalog for <GTProvider>. API reference for loadTranslations.
+
+---
+
+`loadTranslations()` resolves a candidate locale (or ordered preference list) to a supported locale and loads its translation catalog through the loader configured in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt). Call it in a SvelteKit `load` function so SSR and client hydration receive the same catalog synchronously.
+
+## Overview [#overview]
+
+```ts
+import { loadTranslations, type GTTranslationsData } from 'gt-svelte';
+
+function loadTranslations(
+  locale?: string | string[]
+): Promise<GTTranslationsData>;
+```
+
+```ts title="src/routes/+layout.server.ts"
+import '#lib/gt.ts';
+import { loadTranslations } from 'gt-svelte';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async ({ cookies }) => ({
+  gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+});
+```
+
+## How it works [#how-it-works]
+
+- **Locale resolution.** Resolves `locale` with [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale). If `locale` is `undefined`, empty, or matches no supported locale, it resolves to `defaultLocale`.
+- **Default locale shortcut.** When the resolved locale equals `defaultLocale`, `loadTranslations()` returns `{ locale: defaultLocale, translations: {} }` without invoking your configured `loadTranslations` callback.
+- **Caching and deduplication.** Concurrent calls for the same locale share one in-flight load. Loaded catalogs are cached according to [`cacheExpiryTime`](/docs/svelte/v12/reference/types/gt-svelte-config#cacheexpirytime), and `loadTranslations()` records the cached version so [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) avoids re-copying the catalog during SSR.
+- **Error behavior.** If your loader throws or rejects, in development (`NODE_ENV === 'development'`) the error propagates; in production it is logged and `loadTranslations()` resolves with `{ locale: resolvedLocale, translations: {} }` so the page still renders in source fallback.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | Preferred locale code or ordered list of candidate locale codes. | `string \| string[]` | Yes | Configured `defaultLocale` |
+
+### `locale`
+
+**Type** `string | string[] | undefined` · **Optional** · **Default** Configured `defaultLocale`
+
+Pass a single locale string (such as a cookie value or route parameter) or an ordered preference array (such as `[cookieLocale, ...acceptLanguageLocales]`).
+
+## Returns [#returns]
+
+**Type** `Promise<`[`GTTranslationsData`](/docs/svelte/v12/reference/types/gt-translations-data)`>`
+
+Resolves to `{ locale, translations }`, ready to forward to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider):
+
+```svelte
+<GTProvider locale={data.gt.locale} translations={data.gt.translations}>
+  {@render children()}
+</GTProvider>
+```
+
+## Examples [#examples]
+
+Combine a saved cookie with the `Accept-Language` header in `+layout.server.ts`:
+
+```ts title="src/routes/+layout.server.ts"
+import '#lib/gt.ts';
+import { loadTranslations } from 'gt-svelte';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async ({ cookies, request }) => {
+  const acceptLanguage = (request.headers.get('accept-language') ?? '')
+    .split(',')
+    .map((part) => part.split(';')[0].trim())
+    .filter(Boolean);
+  const cookieLocale = cookies.get('generaltranslation.locale');
+
+  return {
+    gt: await loadTranslations(
+      cookieLocale ? [cookieLocale, ...acceptLanguage] : acceptLanguage
+    ),
+  };
+};
+```
+
+## Other notes [#other-notes]
+
+- Always import your shared initialization module (for example, `import '#lib/gt.ts'` or `import '$lib/gt'`) before calling `loadTranslations()`.
+- You can call `loadTranslations()` in `+layout.server.ts` (server-only), `+layout.ts` (universal), or client bootstrap code before `mount()`.

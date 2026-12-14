@@ -1,0 +1,333 @@
+---
+
+title: Using coding agents
+description: How to use AI coding agents and LLMs with General Translation v12 using the start prompt, drop-in AGENTS.md guide, machine-readable docs, and hosted MCP server.
+
+---
+
+This guide covers General Translation v12 (`@samsara`). The SDKs and CLI are open-source, non-interactive setup flags are deterministic, and the documentation is published in machine-readable Markdown so agents such as Cursor, Claude Code, and GitHub Copilot can integrate General Translation safely.
+
+*For a managed GitHub agent that opens localization pull requests automatically without driving your own agent, use [Locadex](/docs/platform/locadex/quickstart).*
+
+## Start prompt [#start-prompt]
+
+The prompt below starts a coding-agent session that inspects your repository, selects the matching v12 integration, signs in with `gt login` when using the platform, implements a first working translation, and verifies it. Copy the prompt below for v12. The **Setup for Agents** button and [`/agent-prompt.md`](/agent-prompt.md) use the stable edition.
+
+````markdown title="agent-prompt.md"
+# Get started with General Translation (v12)
+
+Help me add General Translation v12 to my app, website, or content, and get a real translation working end-to-end. Inspect the repository first, confirm the stack and scope with me, then implement, translate, and verify rather than stopping at a plan.
+
+## About General Translation
+
+General Translation (GT) combines open-source internationalization libraries, a translation CLI (`gt`), and a hosted translation platform. Source copy stays in your code or content files. The libraries render translations and format locale-sensitive values; the platform translates and hosts them (or you can manage local files offline with `gt generate`). Locadex is an optional managed GitHub agent that keeps translations up to date through pull requests.
+
+- Website: https://generaltranslation.com
+- Dashboard: https://dash.generaltranslation.com
+- Open-source libraries and CLI: https://github.com/generaltranslation/gt
+- Curated docs entry point: https://generaltranslation.com/llms.txt
+- Complete docs index: https://generaltranslation.com/llms-index.txt
+- CLI v12 docs index: https://generaltranslation.com/docs/cli/v12/llms.txt
+- OpenAPI specification: https://generaltranslation.com/openapi.yaml
+
+This prompt targets General Translation v12 (`@samsara`). Always check the installed package versions and command `--help` output instead of guessing APIs or flags. Append `.mdx` to any docs URL to read clean raw Markdown.
+
+## Inspect the project and agree on scope
+
+1. Inspect `package.json`, framework config files, workspace layout, and any existing `gt.config.json` or i18n setup.
+2. Identify the matching v12 stack:
+   - Next.js App Router: `gt-next@samsara` (https://generaltranslation.com/docs/react/v12/nextjs-quickstart.mdx)
+   - Next.js Pages Router: `gt-next@samsara` (https://generaltranslation.com/docs/react/v12/nextjs-pages-router-quickstart.mdx)
+   - React SPA (Vite): `gt-react@samsara` (https://generaltranslation.com/docs/react/v12/react-spa-quickstart.mdx)
+   - React Router framework mode / Hydrogen: `gt-react@samsara` (https://generaltranslation.com/docs/react/v12/react-router-quickstart.mdx)
+   - TanStack Start: `gt-tanstack-start@samsara` (https://generaltranslation.com/docs/react/v12/tanstack-start-quickstart.mdx)
+   - React Native / Expo: `gt-react-native@samsara` (https://generaltranslation.com/docs/react/v12/react-native-quickstart.mdx)
+   - React (server-rendered / custom): `gt-react@samsara` (https://generaltranslation.com/docs/react/v12/react-quickstart.mdx)
+   - Vue 3: `gt-vue@samsara` (https://generaltranslation.com/docs/vue/v12/quickstart.mdx)
+   - Svelte 5 / SvelteKit: `gt-svelte@samsara` (https://generaltranslation.com/docs/svelte/v12/quickstart.mdx)
+   - Node.js server: `gt-node@samsara` (https://generaltranslation.com/docs/node/v12/quickstart.mdx)
+   - Standalone JS/TS: `gt-i18n@samsara` (https://generaltranslation.com/docs/i18n/v12/quickstart.mdx)
+   - Core library (direct API): `generaltranslation@samsara` (https://generaltranslation.com/docs/platform/core/v12/quickstart.mdx)
+   - Standalone files (JSON, MDX, Markdown, YAML, PO, HTML, etc.) or CI workflows: `gt@samsara` (https://generaltranslation.com/docs/cli/v12/quickstart.mdx)
+3. Read the matching v12 quickstart before editing files.
+4. Confirm with me:
+   - Default locale and target locales (start with 1–2 target locales for a fast first verification).
+   - **Where translations are stored**: local files (`files.gt.output`) vs General Translation CDN (`--publish`, not supported for `gt-vue`).
+   - **Who translates**: General Translation platform (`gt translate`) vs local-only without an account (`gt generate`).
+   - Whether any existing v11 inline project needs migration first.
+5. **Existing v11 inline project rule**: if this repository already uses a v11 inline SDK (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`), warn me and run `npx gt@samsara migrate` **before** running `gt translate` or `gt stage` (or `npx gt@samsara migrate --local` before `gt generate` **only** for local-only projects that do not use the platform). Check https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx first.
+
+## Run CLI commands non-interactively
+
+- Install the matching `@samsara` SDK and CLI before running the setup wizard. For a Next.js app using npm, run `npm install gt-next@samsara` and `npm install --save-dev gt@samsara` first. Otherwise, the wizard may install the stable SDK.
+- Check the CLI version and flags:
+  ```bash
+  npx gt@samsara --version
+  npx gt@samsara init --help
+  npx gt@samsara configure --help
+  ```
+- Always run `gt init` and `gt configure` from the specific app directory (not a monorepo workspace root) with `--no-interactive` and explicit flags for every answer. Pass `--json` to emit newline-delimited JSON events (`authorization_required`, `handoff`, `result`) to `stdout` while routing diagnostics to `stderr`.
+- Never pass `--dev-credentials` or `--create-project` without my explicit approval, because they create projects or mint API keys. `--defaults` accepts recommended local choices and never creates projects or keys.
+- Never pass both `--dev-credentials` and `--live-translations` together; they conflict.
+- Example non-interactive Next.js setup (no credentials minted):
+  ```bash
+  npx gt@samsara init \
+    --no-interactive \
+    --json \
+    --defaults \
+    --default-locale en-US \
+    --locales es fr \
+    --storage local \
+    --translations-dir public/_gt \
+    --file-formats none \
+    --no-locadex \
+    --react-setup \
+    --no-dev-credentials
+  ```
+- For local Vite, TanStack Start, or React Router setups, use `--no-live-translations` instead of `--no-dev-credentials`.
+- On `gt-vue` and `gt-svelte`, `gt init` runs the configuration flow without modifying app source files. React Native / Expo requires manual setup (do not run `gt init`).
+- If `gt init` or `gt configure` waits for input, stop it and rerun with `--no-interactive` and the missing flags.
+
+## Authenticate and protect secrets
+
+- For local interactive platform work, use `gt login` instead of asking me to paste an API key. Check session state first with `npx gt@samsara whoami`. If sign-in is required, run `npx gt@samsara login` (or `--no-browser` if no browser can open, then give me the URL and wait for confirmation).
+- In v12, **all** frameworks and the CLI use ONLY two environment variables: `GT_PROJECT_ID` and `GT_API_KEY`.
+  - Never use `GT_DEV_API_KEY` or public framework prefixes such as `NEXT_PUBLIC_GT_*`, `VITE_GT_*`, or `EXPO_PUBLIC_GT_*`.
+  - Never write `apiKey` into `gt.config.json` (the config validator rejects it).
+  - Never commit `.env.local` or ship `GT_API_KEY` in production browser or mobile bundles.
+  - `withGTConfig` from `gt-next/config`, `gtReact()` from `gt-react/vite`, and `gtTanstackStart()` from `gt-tanstack-start/plugin/vite` expose `GT_API_KEY` to client code only during local dev, never in production builds.
+- Understand CLI credential precedence: `--api-key` > shell/CI `GT_API_KEY` > saved `gt login` > `.env*` `GT_API_KEY` (runtime key). When signed in via `gt login`, hosted CLI commands use the saved login rather than a `.env.local` runtime key.
+- Create separate scoped project API keys only when a runtime or CI workflow needs one, after getting my approval. Inspect `npx gt@samsara api-key create --help`. `gt api-key create` prints the secret once to `stdout` and diagnostics to `stderr`—pipe it directly into an ignored local env file or secret store without displaying it in chat, tool output, or logs.
+  - Development runtime key permission: `project:translations:generate`
+  - Standard CI translation permissions: `project:files:read`, `project:files:write`, `project:translations:enqueue`, `project:context:write`. Publishing also requires CDN delivery enabled on the project.
+  - Only pass `--org-id <id>` when I explicitly ask for an Organization key (always requires `gt login`).
+
+## Implement a complete v12 translation
+
+1. Install the v12 packages with `@samsara` (for example, `gt-next@samsara` and `gt@samsara`) and wire up the framework config and provider per the matching v12 quickstart.
+2. Create or update `gt.config.json` with `defaultLocale`, `locales`, `src`, and `files.gt.output` (aligned with the framework loader). Keep existing settings intact.
+3. Follow the exact v12 syntax for the detected stack:
+   - **React, Next.js, TanStack Start, React Native**: wrap JSX in `<T>` (with `<Var>`, `<Num>`, `<Currency>`, `<DateTime>`, `<RelativeTime>`, `<Plural>`, `<Ordinal>`, `<Select>`, `<Derive>`). For standalone strings, call `const t = useGT()` (or `const t = await getGT()` from `gt-next/server` in async Server Components and `generateMetadata`) and use `t` as a **tagged template**: ``t`Hello, ${{ name }}!` `` or ``t({ context: 'navigation' })`Home` ``. For shared/out-of-component strings, define with `msg` and read with `const m = useMessages()` / `await getMessages()`. Use `num()`, `date()`, `time()`, `plural()`, `ordinal()`, `select()`, and `derive()` inside tagged templates. Keep `/compat` APIs strictly separate from native v12 code.
+   - **Node.js (`gt-node`)**: configure `initializeGT(...)`, wrap each request with `withGT(locale, ...)`, and use `const t = await getGT()` as a tagged template.
+   - **Standalone JS/TS (`gt-i18n`)**: configure `initializeGT()`, switch locale with `setLocale()`, and use `t` tagged templates.
+   - **Vue 3 (`gt-vue`)**: configure `createGT({ defaultLocale, loadTranslations })`, use `<T>` in templates, and `const t = useGT()` as a **string lookup function** `t('Save')` (Vue does not use tagged templates and only supports local storage).
+   - **Svelte 5 / SvelteKit (`gt-svelte`)**: configure `gtPreprocess()`, `initializeGT()`, `loadTranslations()`, and `<GTProvider>`, use `<T>` in `.svelte` templates, and `const t = useGT()` as a **string function** `t('Save')` (Svelte does not use tagged templates).
+4. Add a locale switcher where appropriate (for example, `<LocaleSelector>` in React/Next.js with an accessible label) and preserve locale selection across navigation and reloads.
+5. Keep user data and secrets out of translation source strings (always wrap dynamic data in `<Var>` or tagged-template interpolations). Add concise `context` for ambiguous short strings.
+6. Run offline validation first:
+   ```bash
+   npx gt@samsara validate
+   ```
+7. Generate translations:
+   - **Platform workflow**: inspect scope with `npx gt@samsara translate --dry-run`, confirm if the corpus is unexpectedly large, then run `npx gt@samsara translate`.
+   - **Local-only (no account)**: run `npx gt@samsara generate` to create/sync source and target locale files, and use `npx gt@samsara generate --check` in CI.
+
+## Verify and hand off
+
+1. Run `npx gt@samsara validate`, type checking (`npx tsc --noEmit`), and the production build. Run existing lint or test scripts if present.
+2. Start the app and verify a real target locale (switch locale in the browser if browser tools are available, or send `Accept-Language: <locale>` / `Cookie: generaltranslation.locale=<locale>` for server routes). Check interpolation, formatting, and layout. Never claim browser checks you did not run.
+3. For CI/CD builds, only add `gt translate` to the build script if a scoped `GT_API_KEY` is configured in CI; otherwise keep generated local files committed and leave the build script unchanged. Never merge PRs or deploy to production without my request.
+4. Report concisely: files changed, project/locales/storage mode configured, commands run, what was verified, and any remaining manual steps (no credentials in output).
+````
+
+## Drop-in agent guide [#agent-guide]
+
+Copy this guide into your repository's `AGENTS.md` (or `CLAUDE.md`, Cursor rule, or Copilot instructions file) so coding agents follow General Translation v12 conventions automatically. The stable guide is also served raw at [`/AGENTS.md`](/AGENTS.md).
+
+````markdown title="AGENTS.md"
+# General Translation v12 — agent guide
+
+These instructions target General Translation v12 (`@samsara`). Check installed package versions and `--help` output before editing.
+
+## Packages by stack
+
+- **Next.js (App Router or Pages Router)** -> `gt-next@samsara`
+- **React (SPA / Vite, SSR, React Router / Hydrogen)** -> `gt-react@samsara`
+- **TanStack Start** -> `gt-tanstack-start@samsara`
+- **React Native / Expo** -> `gt-react-native@samsara`
+- **Vue 3** -> `gt-vue@samsara`
+- **Svelte 5 / SvelteKit** -> `gt-svelte@samsara`
+- **Node.js server** -> `gt-node@samsara`
+- **Standalone JavaScript / TypeScript** -> `gt-i18n@samsara`
+- **Direct API client (no inline extraction)** -> `generaltranslation@samsara`
+- **Build-time compiler (optional auto JSX / chunk splitting)** -> `@generaltranslation/compiler@samsara`
+- **CLI (extraction, validation, local generation, platform translation, CI)** -> `gt@samsara`
+
+## Setup and configuration
+
+- Configuration lookup order: `gt.config.json`, `.gt/gt.config.json`, `.locadex/gt.config.json`.
+- Always pass `--no-interactive` (and `--json` for machine output) to `gt init` and `gt configure`. Run from the app directory, never a monorepo workspace root. Do not run `gt init` on React Native / Expo.
+- Never pass `--dev-credentials` or `--create-project` without explicit human approval. `--defaults` applies local defaults only and never creates projects or keys.
+- Never combine `--dev-credentials` and `--live-translations` (they conflict).
+- Distinguish **where translations are stored** (`files.gt.output` local files vs CDN `--publish`, unsupported on `gt-vue`) from **who translates** (platform `gt translate`/`gt stage` vs account-free local `gt generate`).
+- Align `files.gt.output` with the framework's `loadTranslations` path (for example, `public/_gt/[locale].json` in Next.js or `src/translations/[locale].json` in Vite SPAs).
+
+Example `gt.config.json`:
+
+```json
+{
+  "$schema": "https://assets.gtx.dev/config-schema.json",
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "src": ["src/**/*.{ts,tsx}"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+## Credentials and secret safety
+
+- v12 uses ONLY `GT_PROJECT_ID` and `GT_API_KEY` across all SDKs and the CLI.
+- Never use `GT_DEV_API_KEY` or public prefixes (`NEXT_PUBLIC_GT_*`, `VITE_GT_*`, `EXPO_PUBLIC_GT_*`).
+- Never place `apiKey` inside `gt.config.json` (rejected by schema validation).
+- Never commit `.env.local` or print API keys in logs, chat, or committed examples.
+- Local interactive CLI runs use `gt login` (`gt whoami` checks status). Precedence: `--api-key` > shell/CI `GT_API_KEY` > saved `gt login` > `.env*` `GT_API_KEY`.
+- `gt api-key create` requires `--name` and explicit `--permission` values, prints the key once to `stdout`, and routes diagnostics to `stderr`. Require human approval before creating keys.
+
+## Upgrading existing v11 inline projects
+
+If an existing repository uses v11 inline packages (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`), run `npx gt@samsara migrate` **before** running `gt translate` or `gt stage`. Run `npx gt@samsara migrate --local` before `gt generate` **only** for local-only projects that do not use the General Translation platform. See https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx.
+
+## Native v12 SDK syntax
+
+Keep `/compat` imports strictly separate from native v12 APIs.
+
+### React, Next.js, TanStack Start, React Native
+
+- **JSX**: wrap coherent sentences and blocks in `<T>`. Keep dynamic values in `<Var>`, formatted values in `<Num>`, `<Currency>`, `<DateTime>`, `<RelativeTime>`, and grammar branches in `<Plural>`, `<Ordinal>`, `<Select>`, or `<Derive>`.
+- **Strings**: call `const t = useGT()` (or `const t = await getGT()` from `gt-next/server` in async Server Components and `generateMetadata`). `t` is a **tagged template**, not a plain `gt()` call:
+
+```tsx
+import { Num, T, Var, useGT } from 'gt-next'; // or 'gt-react'
+
+export function Welcome({ name, count }: { name: string; count: number }) {
+  const t = useGT();
+  const label = t({ context: 'navigation' })`Dashboard`;
+  const summary = t`Welcome back, ${{ name }}!`;
+
+  return (
+    <section aria-label={label}>
+      <T>
+        <h1>Hello, <Var>{name}</Var></h1>
+        <p>You have <Num>{count}</Num> unread messages.</p>
+      </T>
+      <p>{summary}</p>
+    </section>
+  );
+}
+```
+
+- **Shared / static module strings**: define with `msg\`...\`` or `msg('...')` and resolve with `const m = useMessages()` / `await getMessages()`.
+- **Tagged-template helpers**: use `num()`, `date()`, `time()`, `plural()`, `ordinal()`, `select()`, `derive()`, `part`, and `n` inside template holes.
+
+### Node.js (`gt-node`) and standalone JS/TS (`gt-i18n`)
+
+- `gt-node`: initialize with `initializeGT(...)`, scope each request with `withGT(locale, ...)`, and translate with `const t = await getGT()` tagged templates.
+- `gt-i18n`: initialize with `initializeGT()`, change locale with `setLocale(locale)`, and translate with `t\`...\`` tagged templates.
+
+### Vue 3 (`gt-vue`) and Svelte 5 / SvelteKit (`gt-svelte`)
+
+- Both frameworks use `<T>` in templates and `const t = useGT()` as a **string function** (`t('Save')`), **not** a tagged template.
+- `gt-vue` supports local translation storage only (no CDN delivery).
+
+## Inline extraction controls (`files.gt.parsingFlags`)
+
+- `autoderive`: boolean (default `false`), applies **only** to JSX expressions inside `<T>`. For tagged templates, call `derive(value)` explicitly inside the hole.
+- `enableAutoJsxInjection`: boolean (default `false`), requires `@generaltranslation/compiler@samsara` (or `experimentalCompilerOptions: { type: 'babel', enableAutoJsxInjection: true }` with `next build --webpack` in Next.js).
+- `includeSourceCodeContext`: boolean (default `false`), sends surrounding source lines as context—do not enable if scanned files contain sensitive literals.
+- `devHotReload`: `{ jsx?: boolean }` (default `{ jsx: false }`).
+- `vueCompilerOptions` (`whitespace`, `delimiters`) and `viteConfigPath` for Vue extraction.
+- `parsingOptions.conditionNames` at top level for monorepo export conditions.
+
+## Everyday CLI commands
+
+- Validate offline: `npx gt@samsara validate`
+- Preview platform run: `npx gt@samsara translate --dry-run`
+- Translate with platform: `npx gt@samsara translate`
+- Account-free local extraction / CI drift check: `npx gt@samsara generate` and `npx gt@samsara generate --check`
+- Review-gated staging: `npx gt@samsara stage` then `npx gt@samsara download`
+- Sync manual local edits: `npx gt@samsara save-local`
+- Configure Git merge drivers for `gt-lock.json` and GT JSON files: `npx gt@samsara git setup`
+
+## Versioned v12 documentation
+
+- CLI v12 index: https://generaltranslation.com/docs/cli/v12/llms.txt
+- React / Next.js v12 index: https://generaltranslation.com/docs/react/v12/llms.txt
+- Vue v12 index: https://generaltranslation.com/docs/vue/v12/llms.txt
+- Svelte v12 index: https://generaltranslation.com/docs/svelte/v12/llms.txt
+- Standalone JS (`gt-i18n`) v12 index: https://generaltranslation.com/docs/i18n/v12/llms.txt
+- Node.js v12 index: https://generaltranslation.com/docs/node/v12/llms.txt
+- Core v12 index: https://generaltranslation.com/docs/platform/core/v12/llms.txt
+- CLI configuration guide: https://generaltranslation.com/docs/cli/v12/guides/configuring.mdx
+- Key concepts: https://generaltranslation.com/docs/overview/key-concepts.mdx
+````
+
+## Point agents at the docs [#point-agents]
+
+Give your agent direct access to machine-readable documentation so it reads exact v12 signatures instead of guessing. General Translation publishes these entry points at the site root and under `/docs`:
+
+- [`/llms.txt`](/llms.txt) — curated [llmstxt.org](https://llmstxt.org/)-style entry point with primary Quickstarts and focused indexes.
+- [`/llms-index.txt`](/llms-index.txt) — index of stable and unversioned docs.
+- [`/llms-full.txt`](/llms-full.txt) — stable and unversioned docs in one file, excluding the generated OpenAPI reference.
+- [`/AGENTS.md`](/AGENTS.md) — stable drop-in agent guide as raw Markdown.
+- [`/agent-prompt.md`](/agent-prompt.md) — stable start prompt as raw Markdown.
+- [`/sitemap.md`](/sitemap.md) and [`/sitemap.xml`](/sitemap.xml) — Markdown and XML sitemaps for the default edition.
+
+Use a scoped v12 index when your agent already knows which stack it is working on:
+
+- [Overview](/docs/overview/llms.txt)
+- [Platform](/docs/platform/llms.txt), with focused indexes for [Dashboard](/docs/platform/dashboard/llms.txt), [Locadex](/docs/platform/locadex/llms.txt), [Core v12](/docs/platform/core/v12/llms.txt), and [OpenAPI](/docs/platform/openapi/llms.txt)
+- [CLI v12](/docs/cli/v12/llms.txt)
+- [React v12](/docs/react/v12/llms.txt)
+- [Vue v12](/docs/vue/v12/llms.txt)
+- [Svelte v12](/docs/svelte/v12/llms.txt)
+- [gt-i18n v12](/docs/i18n/v12/llms.txt)
+- [Node.js v12](/docs/node/v12/llms.txt)
+- [Python](/docs/python/llms.txt)
+- [Integrations](/docs/integrations/llms.txt)
+
+For HTTP API work, point agents at the [OpenAPI operation bundle](/docs/platform/openapi/llms-full.txt) or the canonical [`/openapi.yaml`](/openapi.yaml) specification. Every docs page is also served as raw Markdown by appending `.md` or `.mdx` to its URL (for example, `/docs/cli/v12/quickstart.mdx`).
+
+## MCP server [#mcp]
+
+Connect coding agents to the hosted [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server at `https://api.gtx.dev/mcp` (streamable HTTP) for live project inspection and Context Management.
+
+The server exposes Context Management tools that list, create, and update Context Groups, Glossary terms, Custom Prompts, imports/exports, and project assignments, mirroring the [Context Management API](/docs/platform/openapi/reference/context-groups/list-context-groups). It also exposes [Google Drive MCP tools](/docs/integrations/google-drive/reference/mcp-tools) for translating connected Google Docs, Google Sheets, and Google Slides.
+
+Add the server to your MCP client configuration (exact field names vary by client):
+
+```json title=".mcp.json"
+{
+  "mcpServers": {
+    "generaltranslation": {
+      "type": "http",
+      "url": "https://api.gtx.dev/mcp"
+    }
+  }
+}
+```
+
+### Authenticate with the MCP server
+
+Authenticate through your MCP client's OAuth sign-in flow, or pass `Authorization: Bearer <api-key>` via your client's secret-header settings. API-key connections accept project keys (`gtx-api-`) and Organization keys (`gtx-org-`); existing `gtx-dev-` keys continue to authenticate as project keys. Configure [scoped key permissions](/docs/platform/dashboard/reference/api-keys) for only the actions the agent needs.
+
+- Call `list_orgs` and `list_projects` to discover IDs without needing resource permissions. Project keys can omit `projectId` to target their own project.
+- Context Management tools accept `org:context:read` / `org:context:write` across the Organization. Operations scoped to a Context Group already assigned to a project also accept `project:context:read` / `project:context:write`. Creating, updating, deleting, listing all, assigning, or unassigning Context Groups requires Organization Context access.
+- Request bodies are capped at 4 MB. For larger files, call `create_file_uploads` (or `create_asset_uploads` for fonts), `PUT` the exact bytes to `upload.url` with `upload.headers` before `upload.expiresAt` if an upload target is returned, and pass `upload: { sha256 }` instead of inline `content`.
+
+## Editor-specific tips [#editor-tips]
+
+- **Cursor** — register the MCP server, add `/docs/cli/v12/llms.txt` (or `/llms.txt`) as a docs source, and copy the [drop-in guide](#agent-guide) into `.cursor/rules/` or `AGENTS.md`.
+- **Claude Code** — copy the [drop-in guide](#agent-guide) into your repository root `CLAUDE.md`, register the MCP server in `.mcp.json`, and ask it to use the `generaltranslation` MCP server.
+- **GitHub Copilot** — place the [drop-in guide](#agent-guide) in `.github/copilot-instructions.md` and reference the matching v12 `llms.txt` index for your stack.
+
+## Best practices [#best-practices]
+
+Divide work cleanly between automated agent edits and human review:
+
+- **Hand to the agent** — wrapping static UI text in `<T>`, converting standalone strings to `t` tagged templates (or `t('...')` in Vue/Svelte), scaffolding `gt.config.json`, running `npx gt@samsara validate`, and adding `gt generate --check` to CI. Always require approval before running `gt init` with `--dev-credentials` or `--create-project`, or running `gt api-key create`.
+- **Verify by hand** — [translation context](/docs/overview/key-concepts#context) (Glossary terms and Custom Prompts), `defaultLocale` and `locales`, and that every dynamic or sensitive user value stays inside `<Var>` or a template interpolation instead of translation source.
+- **Never let the agent do** — minting or echoing API keys without approval, writing `apiKey` into `gt.config.json`, adding public env prefixes (`NEXT_PUBLIC_` / `VITE_`) to `GT_API_KEY`, editing generated locale files without syncing via `gt save-local`, or running `gt translate` on an unmigrated v11 inline project before `gt migrate`.

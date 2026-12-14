@@ -1,0 +1,279 @@
+---
+
+title: Formatting numbers, currencies, dates, and times
+description: How to format numbers, currencies, dates, times, and relative times for the active locale in React JSX and tagged templates.
+related:
+  title: Related guides
+  links:
+    - /docs/react/v12/guides/using-placeholders
+    - /docs/react/v12/guides/handling-plurals-and-branches
+    - /docs/react/v12/guides/managing-locales
+    - /docs/react/v12/guides/translating-strings
+
+---
+
+Numbers, currencies, dates, and times follow locale-specific conventions for decimal separators, symbol placement, calendars, and 12-hour vs. 24-hour clocks. General Translation formats these values automatically using the active locale in both JSX (`<Num>`, `<Currency>`, `<DateTime>`, `<RelativeTime>`) and tagged templates (`num()`, `date()`, `time()`).
+
+## Formatting inside JSX [#jsx-formatters]
+
+All four JSX formatting components work both inside `<T>` (where they become typed placeholders in the translated message) and standalone outside `<T>` (where they format a value for the current locale without creating a translatable message).
+
+If the value passed to `<Num>`, `<Currency>`, `<DateTime>`, or `<RelativeTime>` is `null` or `undefined`, the component renders `null`.
+
+### Numbers and units with `<Num>` [#jsx-num]
+
+`<Num>` wraps `Intl.NumberFormat` and accepts a `number` or `bigint`:
+
+```tsx title="src/components/MetricsRow.tsx"
+import { Num, T } from 'gt-react';
+
+type MetricsRowProps = {
+  downloads: number;
+  conversionRate: number;
+  fileSizeMb: number;
+};
+
+export function MetricsRow({ downloads, conversionRate, fileSizeMb }: MetricsRowProps) {
+  return (
+    <div>
+      <T>
+        <Num name="downloads" options={{ notation: 'compact' }}>
+          {downloads}
+        </Num>{' '}
+        downloads (
+        <Num name="rate" options={{ style: 'percent', maximumFractionDigits: 1 }}>
+          {conversionRate}
+        </Num>
+        )
+      </T>
+      <span>
+        <Num options={{ style: 'unit', unit: 'megabyte', unitDisplay: 'short' }}>
+          {fileSizeMb}
+        </Num>
+      </span>
+    </div>
+  );
+}
+```
+
+For `en-US`, `12500`, `0.0425`, and `18.4` render as `12.5K downloads (4.3%)` and `18.4 MB`. For `de-DE`, the decimal and grouping separators switch automatically (`12.500`, `4,3 %`, `18,4 MB`).
+
+### Currencies with `<Currency>` [#jsx-currency]
+
+`<Currency>` formats monetary values using a required ISO 4217 `currency` code prop:
+
+```tsx title="src/components/PriceTag.tsx"
+import { Currency, T } from 'gt-react';
+
+type PriceTagProps = {
+  amount: number;
+  currency: string;
+};
+
+export function PriceTag({ amount, currency }: PriceTagProps) {
+  return (
+    <T>
+      Total due:{' '}
+      <Currency
+        name="amount"
+        currency={currency}
+        options={{ currencyDisplay: 'narrowSymbol' }}
+      >
+        {amount}
+      </Currency>
+    </T>
+  );
+}
+```
+
+`currency` is required — `<Currency>` does not default to `'USD'`. Pass additional `Intl.NumberFormatOptions` via `options`.
+
+### Dates and times with `<DateTime>` [#jsx-datetime]
+
+`<DateTime>` accepts a `Date` object, timestamp (`number`), or ISO date string and formats it with `Intl.DateTimeFormat`:
+
+```tsx title="src/components/EventHeader.tsx"
+import { DateTime, T } from 'gt-react';
+
+type EventHeaderProps = {
+  startsAt: Date;
+  timeZone: string;
+};
+
+export function EventHeader({ startsAt, timeZone }: EventHeaderProps) {
+  return (
+    <T>
+      Starts{' '}
+      <DateTime
+        name="startsAt"
+        options={{
+          dateStyle: 'medium',
+          timeStyle: 'short',
+          timeZone,
+        }}
+      >
+        {startsAt}
+      </DateTime>
+    </T>
+  );
+}
+```
+
+When you omit `options` (or pass none of `dateStyle`, `timeStyle`, or individual date/time fields), `<DateTime>` defaults to `dateStyle: 'medium'`.
+
+### Relative durations with `<RelativeTime>` [#jsx-relativetime]
+
+`<RelativeTime>` formats relative offsets such as `"3 days ago"` or `"in 2 hours"` via `Intl.RelativeTimeFormat`. You can use it in two modes:
+
+1. **Date mode** — pass a `Date` as `children` (and an optional `baseDate`, which defaults to `new Date()`). General Translation chooses the most appropriate unit automatically.
+2. **Explicit value + unit mode** — pass both `value` (signed number) and `unit` (`'second' | 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year'`).
+
+```tsx title="src/components/ActivityTimestamp.tsx"
+import { RelativeTime, T } from 'gt-react';
+
+type ActivityTimestampProps = {
+  updatedAt: Date;
+  expiresInDays: number;
+};
+
+export function ActivityTimestamp({ updatedAt, expiresInDays }: ActivityTimestampProps) {
+  return (
+    <div>
+      <T>
+        Updated <RelativeTime name="updatedAt">{updatedAt}</RelativeTime>
+      </T>
+      <T>
+        Link expires{' '}
+        <RelativeTime
+          name="expires"
+          value={expiresInDays}
+          unit="day"
+          options={{ numeric: 'auto' }}
+        />
+      </T>
+    </div>
+  );
+}
+```
+
+Providing `value` without `unit` logs a warning in development and ignores `value`.
+
+## Formatting inside tagged templates [#tagged-template-helpers]
+
+Inside ``t`...` ``, ``msg`...` ``, and ``part`...` ``, use `num()`, `date()`, and `time()`. Each helper accepts either a named single-key object (`{ amount }`) or a raw value (`amount`), plus an optional options object:
+
+```tsx title="src/components/BillingSummary.tsx"
+import { date, num, time, useGT } from 'gt-react';
+
+type BillingSummaryProps = {
+  total: number;
+  currency: string;
+  renewalDate: Date;
+  cutoffTime: Date;
+  userTimeZone: string;
+};
+
+export function BillingSummary({
+  total,
+  currency,
+  renewalDate,
+  cutoffTime,
+  userTimeZone,
+}: BillingSummaryProps) {
+  const t = useGT();
+
+  const notice = t`Your plan renews on ${date({ renewalDate }, { style: 'long', timeZone: userTimeZone })} at ${time({ cutoffTime }, { style: 'short', timeZone: userTimeZone })} for ${num({ total }, { style: 'currency', currency })}.`;
+
+  return <p>{notice}</p>;
+}
+```
+
+- `num(value, options?)` formats `number | bigint` values (`decimal`, `percent`, `currency`, or `unit`).
+- `date(value, options?)` formats `Date` values with a `style` (`'full' | 'long' | 'medium' | 'short'`, defaulting to `'medium'`) or explicit date/time fields (`year`, `month`, `day`, `weekday`, `era`, `hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName`).
+- `time(value, options?)` formats `Date` values with a `style` (`'full' | 'long' | 'medium' | 'short'`, defaulting to `'medium'`) or explicit time fields (`hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName`).
+- In `date()` and `time()`, `style` and explicit fields (like `year` or `hour`) are mutually exclusive — TypeScript rejects mixing them.
+
+## Message options vs. formatting context [#options-vs-context]
+
+Tagged template helpers separate options into two categories:
+
+- **Message options** affect how the message itself is read or translated, so they are baked into the extracted message and **must be static literals** (not dynamic variables or unions):
+  - `num()`: `style`, `unit` (and when `style: 'unit'`, `unit` is required; when `style: 'currency'`, `currency` is required).
+  - `date()` / `time()`: `style`, or the individual date/time fields (`era`, `year`, `month`, `day`, `weekday`, `hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName`).
+- **Formatting context** only adjusts runtime rendering and **can be dynamic** (passed from state, props, or user preferences):
+  - `num()`: `currency`, `currencyDisplay`, `currencySign`, `unitDisplay`, `notation`, `compactDisplay`, `minimumIntegerDigits`, `minimumFractionDigits`, `maximumFractionDigits`, `minimumSignificantDigits`, `maximumSignificantDigits`, `roundingMode`, `roundingPriority`, `roundingIncrement`, `trailingZeroDisplay`, `signDisplay`, `useGrouping`, `numberingSystem`, `localeMatcher`.
+  - `date()` / `time()`: `timeZone`, `calendar`, `numberingSystem`, `hour12`, `hourCycle`, `formatMatcher`, `localeMatcher`.
+
+```tsx title="src/components/DynamicContextExample.tsx"
+import { num, useGT } from 'gt-react';
+
+type DynamicContextExampleProps = {
+  amount: number;
+  currency: string;
+  compact: boolean;
+};
+
+export function DynamicContextExample({
+  amount,
+  currency,
+  compact,
+}: DynamicContextExampleProps) {
+  const t = useGT();
+
+  // Valid: style is a static literal; currency and notation are dynamic formatting context
+  const label = t`Balance: ${num(
+    { amount },
+    {
+      style: 'currency',
+      currency,
+      notation: compact ? 'compact' : 'standard',
+    }
+  )}`;
+
+  return <span>{label}</span>;
+}
+```
+
+Because `currency` and `timeZone` are formatting context rather than message options, a single extracted message works across every currency and time zone without re-translating.
+
+## Avoiding SSR hydration mismatches with dates and times [#ssr-hydration]
+
+Formatting a `Date` without an explicit `timeZone` uses the server's time zone during SSR and the browser's time zone during hydration, which can produce different strings and trigger React hydration warnings.
+
+Pass an explicit `timeZone` option whenever you render dates or times on the server:
+
+```tsx title="src/components/ServerSafeDate.tsx"
+import { DateTime } from 'gt-react';
+
+export function ServerSafeDate({ publishedAt }: { publishedAt: Date }) {
+  return (
+    <DateTime options={{ dateStyle: 'medium', timeZone: 'UTC' }}>
+      {publishedAt}
+    </DateTime>
+  );
+}
+```
+
+For `<RelativeTime>` in date mode, also pass a stable `baseDate` from the server render if the output must match byte-for-byte during hydration.
+
+## Locale selection for formatters [#formatter-locales]
+
+JSX formatting components do not take a `locales` prop — they always format using the active locale from `<GTProvider>` (or the runtime condition store).
+
+If you use native `Intl` formatters directly (such as `Intl.ListFormat` or `Intl.RelativeTimeFormat`) and want the exact locale fallback chain General Translation uses, call `useFormatLocales()` in `gt-react`, `gt-tanstack-start`, or `gt-react-native`, or `useLocale()` in `gt-next`:
+
+```tsx title="src/components/TagList.tsx"
+import { useFormatLocales } from 'gt-react';
+
+export function TagList({ tags }: { tags: string[] }) {
+  const locales = useFormatLocales();
+  const formatted = new Intl.ListFormat(locales, {
+    style: 'long',
+    type: 'conjunction',
+  }).format(tags);
+
+  return <span>{formatted}</span>;
+}
+```
+
+When your app uses custom locale codes or aliases via `customMapping`, General Translation resolves them to standard BCP 47 locales before invoking `Intl` so formatting stays valid. See [Managing locales](/docs/react/v12/guides/managing-locales#custom-mapping) for details.

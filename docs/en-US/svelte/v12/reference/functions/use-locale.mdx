@@ -1,0 +1,65 @@
+---
+
+title: useLocale
+description: Read the active locale reactively inside a Svelte component. API reference for useLocale.
+
+---
+
+`useLocale()` returns a reactive reference whose `current` property holds the active locale for the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider). Call it during component initialization; template expressions and `$derived` values reading `locale.current` update automatically whenever the locale changes.
+
+## Overview [#overview]
+
+```ts
+import { useLocale } from 'gt-svelte';
+
+function useLocale(): { readonly current: string };
+```
+
+```svelte title="src/lib/CurrentLocale.svelte"
+<script lang="ts">
+  import { useLocale } from 'gt-svelte';
+
+  const locale = useLocale();
+</script>
+
+<p>Active locale: {locale.current}</p>
+```
+
+## How it works [#how-it-works]
+
+- **Reactive getter.** The returned `{ readonly current: string }` object reads the Svelte 5 `$state` locale inside the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider). Access `locale.current` inside templates, `$derived`, or `$effect` — do not destructure `const { current } = useLocale()`, which captures a non-reactive snapshot.
+- **Fallback without a provider.** When called outside [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), `locale.current` returns `defaultLocale` from [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt).
+- **Syncing `<html lang>`.** Because `<html lang>` lives outside Svelte component markup in `src/app.html`, update `document.documentElement.lang` in a `$effect` when changing locales on the client, and replace a placeholder in `hooks.server.ts` during SSR. (See [Managing locales](/docs/svelte/v12/guides/managing-locales)).
+
+## Parameters [#parameters]
+
+`useLocale()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `{ readonly current: string }`
+
+An object with a read-only reactive `current` getter containing the active BCP 47 locale tag (or configured alias from [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping)).
+
+## Examples [#examples]
+
+Sync the document language and direction attributes in your root layout after client-side locale switches:
+
+```svelte title="src/routes/+layout.svelte"
+<script lang="ts">
+  import { useLocale, useLocaleDirection } from 'gt-svelte';
+
+  const locale = useLocale();
+  const dir = useLocaleDirection();
+
+  $effect(() => {
+    document.documentElement.lang = locale.current;
+    document.documentElement.dir = dir.current;
+  });
+</script>
+```
+
+## Other notes [#other-notes]
+
+- Call `useLocale()` synchronously during component initialization (at the top level of `<script>`). Calling it inside an event handler, async callback, or plain `.ts` server module fails because Svelte's `getContext()` is only available during initialization.
+- To switch locales on the client, use [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale). To read the static default locale or supported locale list anywhere (including on the server), use [`useDefaultLocale()`](/docs/svelte/v12/reference/functions/use-default-locale) and [`useLocales()`](/docs/svelte/v12/reference/functions/use-locales).

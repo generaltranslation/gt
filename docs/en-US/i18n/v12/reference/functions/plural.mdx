@@ -1,0 +1,99 @@
+---
+
+title: plural
+description: Select a cardinal plural branch based on a numeric count inside t, msg, or part templates. API reference for plural.
+
+---
+
+Creates a cardinal plural [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) that chooses a branch from exact integer matches or the active locale's CLDR cardinal plural rules (`Intl.PluralRules`).
+
+## Overview [#overview]
+
+Pass a named count (`{ count }`) or bare `number | bigint`, followed by a branch map with a required `other` fallback. Use plain strings for static branches and [`part`](/docs/i18n/v12/reference/functions/part) templates (with [`n`](/docs/i18n/v12/reference/functions/n) for the formatted count) when a branch contains placeholders.
+
+```ts title="src/cart.ts"
+import { n, part, plural, t } from 'gt-i18n';
+
+export function formatCart(count: number): string {
+  return t`${plural(
+    { count },
+    {
+      '=0': 'Your cart is empty',
+      one: part`${n} item in your cart`,
+      other: part`${n} items in your cart`,
+    }
+  )}`;
+}
+```
+
+## How it works [#how-it-works]
+
+- **Exact match before category:** exact integer keys such as `'=0'`, `'=1'`, or `'=-1'` are checked before CLDR plural categories (`zero`, `one`, `two`, `few`, `many`, `other`).
+- **Locale-specific categories:** during translation, translators and General Translation can add or adjust branches required by the target locale (for example, `few` and `many` in Polish or `zero` in Arabic). At runtime, `Intl.PluralRules` evaluates the count in the rendered locale.
+- **Fallback language consistency:** when a translation is missing and `gt-i18n` falls back to the source message, plural rules run in [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) (for example, English treats `0` as `other` even when the requested locale is French).
+- **Formatting the count with [`n`](/docs/i18n/v12/reference/functions/n):** inside a [`part`](/docs/i18n/v12/reference/functions/part) branch, `${n}` formats the nearest enclosing `plural()` count for the active locale (for example, `1,000` in `en` and `1.000` in `es`). Literal `#` characters remain literal text.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Count as a `number`, `bigint`, or single-key object `{ name: count }`. | `number \| bigint \| Record<string, number \| bigint>` | No | — |
+| [`branches`](#branches) | Map of plural categories and exact integer keys to strings or [`Part`](/docs/i18n/v12/reference/types/part) templates. | `PluralBranches` | No | — |
+
+### `value`
+
+**Type** `number | bigint | OneKey<Record<string, number | bigint>>` · **Required** · **Default** —
+
+The cardinal count used to select a branch and format [`n`](/docs/i18n/v12/reference/functions/n). Wrap in a single-key object (`{ count }`) to name the variable for translators and [`m`](/docs/i18n/v12/reference/functions/m) overrides.
+
+### `branches`
+
+**Type** `` { other: string | Part } & Partial<Record<'zero' | 'one' | 'two' | 'few' | 'many' | `=${bigint}`, string | Part>> `` · **Required** · **Default** —
+
+Branch map keyed by:
+
+- `other` (**required**): fallback branch when no exact key or category matches.
+- CLDR cardinal categories: `zero`, `one`, `two`, `few`, `many`.
+- Exact decimal integer keys: `'=0'`, `'=1'`, `'=-1'`, and so on.
+
+Each branch value must be a static `string` literal (without interpolated expressions) or a [`part`](/docs/i18n/v12/reference/functions/part) template.
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/i18n/v12/reference/types/placeholder)
+
+A choice placeholder object consumed by [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part).
+
+## Examples [#examples]
+
+```ts title="src/nested-plurals.ts"
+import { n, part, plural, t } from 'gt-i18n';
+
+export function formatInbox(messages: number, senders: number): string {
+  const from = part`from ${plural(
+    { senders },
+    {
+      one: part`${n} person`,
+      other: part`${n} people`,
+    }
+  )}`;
+
+  return t`${plural(
+    { messages },
+    {
+      one: part`${n} message ${from}`,
+      other: part`${n} messages ${from}`,
+    }
+  )}`;
+}
+
+console.log(formatInbox(3, 2)); // "3 messages from 2 people"
+```
+
+## Errors and edge cases [#errors]
+
+- **Missing `other` branch:** rejected by TypeScript. Every `plural()` call must include `other`.
+- **Non-decimal exact keys:** `'=0x10'`, `'=0b1'`, `'=0o7'`, `'=1.5'`, and `'=-0'` are rejected by TypeScript because ICU exact plural keys require decimal integers.
+- **Interpolated plain strings:** writing ``one: `${count} item` `` instead of ``one: part`${n} item` `` is rejected by TypeScript so the CLI can extract placeholders inside branches.
+- **Invalid object keys:** passing `{}` or a multi-key object for `value` throws an error.
+- **For ordinals (`1st`, `2nd`, `3rd`):** use [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) instead of `plural`.

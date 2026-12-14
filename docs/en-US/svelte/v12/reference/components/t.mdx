@@ -1,0 +1,110 @@
+---
+
+title: "<T>"
+description: Translate static Svelte template markup, nested components, and attributes in place. API reference for the <T> component.
+
+---
+
+`<T>` translates a unit of Svelte markup — including nested HTML elements, child components, variables, and branches — using build-time hashing and snippet generation from [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess). It adds no wrapper DOM element.
+
+## Overview [#overview]
+
+```svelte title="src/lib/Welcome.svelte"
+<script lang="ts">
+  import { T, Var } from 'gt-svelte';
+
+  let { name }: { name: string } = $props();
+</script>
+
+<T context="Dashboard greeting">
+  Welcome back, <strong><Var>{name}</Var></strong>!
+</T>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | Static Svelte markup, variables, and branches to translate. | `Snippet` | Yes | — |
+| [`context`](#context) | Disambiguates identical source content for translators. | `string` | Yes | — |
+| [`id`](#id) | Optional identifier stored in extraction metadata. | `string` | Yes | — |
+| [`maxChars`](#maxchars) | Maximum target character count hint for translators. | `number` | Yes | — |
+| [`requiresReview`](#requiresreview) | Marks the entry as requiring approval before use. | `boolean` | Yes | `false` |
+
+## How it works [#how-it-works]
+
+- **Build-time preprocessing.** [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) parses each `<T>` block, computes its content hash, and generates keyed `{#snippet}` wrappers for every child element, component, variable, and branch so translations can reorder elements while preserving existing DOM nodes and component instances.
+- **Missing preprocessor warning.** If `<T>` renders without having been transformed by [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess), it logs a warning once in development and renders its source `children`.
+- **Target validation and fallback.** Before rendering a translation, `<T>` validates that every element, variable, and branch reference in the translated tree maps to a generated snippet. If a translation is missing or invalid, `<T>` falls back to rendering its source `children` (logging a warning in development for invalid translations).
+- **Source-locale consistency.** While `<T>` falls back to its untranslated source children in a non-default locale, nested formatting and plural components ([`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time), [`<Plural>`](/docs/svelte/v12/reference/components/plural), [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal)) automatically format using `defaultLocale` so English source text is not mixed with foreign number or plural rules.
+- **Translatable HTML attributes.** Static string values on `placeholder`, `title`, `alt`, `aria-label`, `aria-labelledby`, and `aria-describedby` on elements inside `<T>` are extracted and replaced with translated values at render time.
+- **Whitespace handling.** Whitespace inside `<T>` matches Svelte's compiler rules: leading and trailing fragment whitespace is trimmed, line breaks between text and elements collapse to a single space, `<pre>` and `<textarea>` (and `<svelte:options preserveWhitespace />`) preserve whitespace, and lone spaces inside `<svg>` and table-like elements are dropped.
+
+## Props [#props]
+
+All metadata props on `<T>` must be statically analyzable at build time. Spread props (`{...props}`) and unknown/misspelled props are rejected by the preprocessor and TypeScript.
+
+### `children`
+
+**Type** `Snippet` · **Optional**
+
+The Svelte markup to translate. Text, HTML elements, Svelte components, variable components ([`<Var>`](/docs/svelte/v12/reference/components/var), [`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time)), and branch components ([`<Plural>`](/docs/svelte/v12/reference/components/plural), [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal), [`<Select>`](/docs/svelte/v12/reference/components/select)) are supported.
+
+### `context`
+
+**Type** `string` · **Optional**
+
+Must be a static string literal (or static template literal without expressions). Disambiguates identical source copy that translates differently depending on context, and is included in the content hash.
+
+```svelte
+<T context="Button that opens a modal">Open</T>
+```
+
+### `id`
+
+**Type** `string` · **Optional**
+
+Must be a static string literal. Recorded in extraction metadata for tooling and dashboards; catalog lookup uses the content hash.
+
+### `maxChars`
+
+**Type** `number` · **Optional**
+
+Must be a static integer literal. Advises translators and translation tooling of the maximum character length. Included in the content hash. Negative integers have their sign ignored (`Math.abs()`). The runtime does not truncate rendered output.
+
+```svelte
+<T maxChars={24}>Continue to checkout</T>
+```
+
+### `requiresReview`
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Must be a static boolean attribute (`requiresReview` or `requiresReview={true}` / `requiresReview={false}`). When `true`, marks the entry as requiring review approval and is included in the content hash.
+
+## Markup rules and preprocessor errors [#markup-rules]
+
+[`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) throws a build error pointing to the original file line and column when a `<T>` block violates any of these rules:
+
+- **No nested `<T>`.** Do not place `<T>` inside another `<T>` (including inside a [`<Var>`](/docs/svelte/v12/reference/components/var)).
+- **No raw dynamic expressions.** Wrap dynamic `{expression}` values in [`<Var>`](/docs/svelte/v12/reference/components/var) or a formatting component. Static string and number literals (such as `{'hello'}` or `{42}`) are permitted.
+- **No Svelte control-flow or special tags.** `{#if}`, `{#each}`, `{#await}`, `{#key}`, `{@html}`, `{@const}`, `{@render}`, and `{@debug}` are not allowed directly inside `<T>`. Use [`<Select>`](/docs/svelte/v12/reference/components/select), [`<Plural>`](/docs/svelte/v12/reference/components/plural), or [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal) for conditional content, or wrap dynamic rendering inside [`<Var>`](/docs/svelte/v12/reference/components/var).
+- **No `<script>` or `<style>` elements.** Move them outside `<T>`.
+- **No `animate:` or `let:` directives.** Move `<T>` inside the component that provides `let:` slot props.
+- **No explicit `{#snippet children()}` on child components.** Pass regular child markup to components inside `<T>`. Named snippets passed as component props and local `{#snippet}` declarations inside elements or branches are supported and stay in scope when elements reorder.
+- **No spread props on `<T>`.** Pass metadata props explicitly.
+
+## Examples [#examples]
+
+```svelte title="src/lib/Notice.svelte"
+<script lang="ts">
+  import { T, Var } from 'gt-svelte';
+
+  let { docUrl }: { docUrl: string } = $props();
+</script>
+
+<p>
+  <T>
+    Read the <a href={docUrl} title="API documentation">documentation</a> before
+    updating <Var>{docUrl}</Var>.
+  </T>
+</p>
+```

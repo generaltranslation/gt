@@ -1,0 +1,41 @@
+---
+
+title: TanStack Start
+description: Configure the Vite plugin, router integration, locale routing, and isomorphic runtime functions for TanStack Start apps.
+related:
+  links:
+    - /docs/react/v12/tanstack-start/setup
+    - /docs/react/v12/tanstack-start/using-server-functions
+    - /docs/react/v12/tanstack-start/troubleshooting
+
+---
+
+`gt-tanstack-start` integrates General Translation with TanStack Start across server-side rendering (SSR), per-route SPA islands, data-only routes, and prerendered SPA shells. It shares `<T>`, variable components, and hooks such as `useGT` and `useLocale` with the rest of the React ecosystem, while handling request-scoped locales and router hydration automatically.
+
+If you are adding translations to a project for the first time, follow the [TanStack Start Quickstart](/docs/react/v12/tanstack-start-quickstart).
+
+*Note: `gt-tanstack-start` is ESM-only (use `import`, not CommonJS `require()`). It requires `@tanstack/react-start` 1.159.0 or later, Vite 6.0.0 or later, and React 16.8.0 or later, and resolves server entrypoints on both Node.js and Cloudflare Workers (`worker` and `workerd` export conditions).*
+
+## What is TanStack Start-specific [#overview]
+
+- **Vite plugin configuration.** Register [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) from `gt-tanstack-start/plugin/vite` in `vite.config.ts`. It reads `gt.config.json`, wires up your local translation files or CDN loader, exposes `GT_PROJECT_ID` (and `GT_API_KEY` during `vite dev` only), and optionally enables the experimental GT compiler.
+- **Router integration.** Call [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration) inside `getRouter()` in `src/router.tsx`. It resolves the request locale on the server, loads and dehydrates translations, hydrates them in the browser, and wraps the app in `GTProvider` automatically — no root-route loader or manual provider is needed. (See [Setting up TanStack Start](/docs/react/v12/tanstack-start/setup)).
+- **Opt-in locale routing.** Set `"localeRouting": true` in `gt.config.json` to prefix non-default locales in URLs (such as `/es/about`) while keeping the default locale unprefixed (`/about`). By default, [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration) installs a router URL rewrite so your route files and `<Link>` targets stay locale-free. (See [Enable locale routing](/docs/react/v12/tanstack-start/setup#locale-routing)).
+- **Isomorphic runtime functions.** Use [`getLocale`](/docs/react/v12/tanstack-start/reference/functions/get-locale), [`getGT`](/docs/react/v12/tanstack-start/reference/functions/get-gt), and [`getMessages`](/docs/react/v12/tanstack-start/reference/functions/get-messages) in route loaders, `head` metadata, server functions, server routes, and browser code outside components. (See [Using server functions](/docs/react/v12/tanstack-start/using-server-functions)).
+
+<Callout type="info">
+  **Changed in v12:** `gtMiddleware`, `initializeGT`, `getEnableI18n`, `getTranslationsSnapshot`, and `GTProvider` are no longer part of the `gt-tanstack-start` setup flow. Register [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) in `vite.config.ts` and call [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration) in `src/router.tsx` instead.
+</Callout>
+
+## Pages [#pages]
+
+| Page | Description |
+| --- | --- |
+| [Setting up TanStack Start](/docs/react/v12/tanstack-start/setup) | Configure the Vite plugin, router integration, storage, locale routing, and SPA mode. |
+| [Using server functions](/docs/react/v12/tanstack-start/using-server-functions) | Translate strings and read the request locale in loaders, `head` functions, and server functions. |
+| [Troubleshooting TanStack Start](/docs/react/v12/tanstack-start/troubleshooting) | Diagnose plugin, request-scope, locale routing, hydration, and SPA shell issues. |
+| [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) | API reference for the `gt-tanstack-start/plugin/vite` plugin and its options. |
+| [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration) | API reference for integrating TanStack Router with General Translation. |
+| [`getLocale`](/docs/react/v12/tanstack-start/reference/functions/get-locale) | API reference for reading the active request or browser locale. |
+| [`getGT`](/docs/react/v12/tanstack-start/reference/functions/get-gt) | API reference for translating standalone strings with tagged templates outside components. |
+| [`getMessages`](/docs/react/v12/tanstack-start/reference/functions/get-messages) | API reference for rendering messages registered with `msg` outside components. |

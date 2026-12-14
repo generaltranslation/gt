@@ -1,0 +1,101 @@
+---
+
+title: date
+description: Format Date values and timestamps inside t, msg, or part templates. API reference for date.
+
+---
+
+Creates a locale-aware date [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) for use inside [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part) templates using `Intl.DateTimeFormat`.
+
+## Overview [#overview]
+
+Pass a `Date` or epoch-millisecond `number` (wrapped as `{ due }` or directly), plus either a named `style` or explicit date/time fields and optional formatting context such as `timeZone`.
+
+```ts title="src/dates.ts"
+import { date, t } from 'gt-i18n';
+
+const due = new Date('2025-06-15T14:30:00Z');
+
+console.log(t`Due on ${date({ due }, { style: 'medium', timeZone: 'UTC' })}`);
+console.log(t`Scheduled for ${date({ due }, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })}`);
+```
+
+## How it works [#how-it-works]
+
+- **Message options vs. formatting context:** `style` and all date/time field selectors (`era`, `year`, `month`, `day`, `weekday`, `hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName`) belong to the message tree and must be static literals. Context options (`timeZone`, `calendar`, `numberingSystem`, `hour12`, `hourCycle`, `formatMatcher`, `localeMatcher`) are applied only at render time and can vary dynamically.
+- **Named `style` maps to `dateStyle`:** `date()` uses `style: 'full' | 'long' | 'medium' | 'short'` rather than `dateStyle`, mirroring `num()`.
+- **Time zone precedence:** uses the call site's `timeZone` if provided, then the [`timeZone`](/docs/i18n/v12/reference/config#time-zone) configured in [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt), and finally the host process time zone.
+- **Required for `Date` values:** raw `Date` values cannot be interpolated directly into [`t`](/docs/i18n/v12/reference/functions/t) or [`msg`](/docs/i18n/v12/reference/functions/msg); wrap them in `date()` or [`time`](/docs/i18n/v12/reference/functions/time).
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | A `Date`, timestamp `number`, or single-key object `{ name: value }`. | `Date \| number \| Record<string, Date \| number>` | No | — |
+| [`options`](#options) | Named `style` or date/time fields plus formatting context. | `DateOptions` | Yes | `{}` |
+
+### `value`
+
+**Type** `Date | number | OneKey<Record<string, Date | number>>` · **Required** · **Default** —
+
+The `Date` instance or Unix epoch timestamp in milliseconds to format. Wrap in a single-key object (`{ updatedAt }`) to give translators a named placeholder.
+
+### `options`
+
+**Type** `DateMessageOptions & DateTimeFormattingContext` · **Optional** · **Default** `{}`
+
+Supported options are divided into static message options and dynamic formatting context (see [MDN `Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat) for full upstream details).
+
+#### Message options (must be static literals)
+
+Choose **either** `style` **or** individual fields — never both in the same call.
+
+| Option | Description | Accepted values |
+| --- | --- | --- |
+| `style` | Preset date formatting style (maps to `Intl` `dateStyle`). | `'full'`, `'long'`, `'medium'`, `'short'` |
+| `era` | Era display. | `'short'`, `'long'`, `'narrow'` |
+| `year` | Year format. | `'numeric'`, `'2-digit'` |
+| `month` | Month format. | `'numeric'`, `'2-digit'`, `'short'`, `'long'`, `'narrow'` |
+| `day` | Day-of-month format. | `'numeric'`, `'2-digit'` |
+| `weekday` | Day-of-week format. | `'short'`, `'long'`, `'narrow'` |
+| `hour` | Hour format. | `'numeric'`, `'2-digit'` |
+| `minute` | Minute format. | `'numeric'`, `'2-digit'` |
+| `second` | Second format. | `'numeric'`, `'2-digit'` |
+| `fractionalSecondDigits` | Fractional second precision. | `1`, `2`, `3` |
+| `dayPeriod` | Time-of-day label (such as "in the morning"). | `'short'`, `'long'`, `'narrow'` |
+| `timeZoneName` | Time zone display format. | `'short'`, `'long'`, `'shortOffset'`, `'longOffset'`, `'shortGeneric'`, `'longGeneric'` |
+
+#### Formatting context (may vary dynamically at runtime)
+
+| Option | Description | Accepted values / type |
+| --- | --- | --- |
+| `timeZone` | IANA time zone identifier (for example, `'UTC'`, `'Asia/Tokyo'`). | `string` (defaults to config `timeZone`, then host time zone) |
+| `calendar` | Unicode calendar identifier (for example, `'gregory'`, `'japanese'`). | `string` |
+| `numberingSystem` | Unicode numbering system identifier. | `string` |
+| `hour12` | Whether to use 12-hour clock (`true`) or 24-hour clock (`false`). | `boolean` |
+| `hourCycle` | Explicit hour cycle. | `'h11'`, `'h12'`, `'h23'`, `'h24'` |
+| `formatMatcher` | `Intl` format matcher algorithm. | `'basic'`, `'best fit'` |
+| `localeMatcher` | `Intl` locale matcher algorithm. | `'best fit'`, `'lookup'` |
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/i18n/v12/reference/types/placeholder)
+
+A date placeholder object consumed by [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part).
+
+## Examples [#examples]
+
+```ts title="src/invoice.ts"
+import { date, t } from 'gt-i18n';
+
+export function formatDueDate(due: Date, userTimeZone: string): string {
+  return t`Payment due ${date({ due }, { style: 'long', timeZone: userTimeZone })}.`;
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Combining `style` with fields:** rejected by TypeScript and throws a `TypeError` in `Intl.DateTimeFormat`. Use either `style` or explicit field options.
+- **Dynamic message options:** non-literal `style` or field values are rejected by TypeScript because they change the message tree hash.
+- **Invalid `timeZone` or `hourCycle`:** throws a `RangeError` from `Intl.DateTimeFormat` when formatted.
+- **Need time-only presets?** Use [`time`](/docs/i18n/v12/reference/functions/time) for `timeStyle` presets (`'full'`, `'long'`, `'medium'`, `'short'`).

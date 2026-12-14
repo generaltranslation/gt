@@ -1,0 +1,80 @@
+---
+
+title: gt stage
+description: Submit a project for asynchronous translation and later download. API reference for the gt stage command.
+
+---
+
+Submits your project for asynchronous translation without waiting for, downloading, or publishing results in the same run. Use `gt stage` when your project requires human review before release or when translating asynchronous formats such as Lottie animations that cannot complete inside a single [`gt translate`](/docs/cli/v12/reference/commands/translate) call.
+
+<Callout type="warn">
+  If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`), run [`gt migrate`](/docs/cli/v12/reference/commands/migrate) **before** running `gt stage` so existing translations carry over to v12 hashes instead of being retranslated.
+</Callout>
+
+*Note: Requires a project ID (`GT_PROJECT_ID`, `--project-id`, or `gt.config.json`) and either a saved [`gt login`](/docs/cli/v12/reference/commands/login) session or an explicit API key with file, translation-enqueue, and context write permissions.*
+
+## Overview [#overview]
+
+```bash
+npx gt stage [options]
+```
+
+Running `gt stage` sets `stageTranslations: true` in `gt.config.json`. Once enabled, [`gt translate`](/docs/cli/v12/reference/commands/translate) only downloads previously staged versions. When translations are ready (and approved if human review is required), retrieve them with [`gt download`](/docs/cli/v12/reference/commands/download).
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json`, scans inline content and dictionaries when an inline library is installed (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`), and collects configured content files.
+2. When `includeSourceCodeContext` is enabled on JSON files, collects Paraglide JS message context before reading those files.
+3. Uploads new and changed source files (using the same 20 MB inline / 150 MB non-media upload limits as [`gt translate`](/docs/cli/v12/reference/commands/translate#how-it-works)), optionally syncs local edits when `--save-local` or `options.saveLocal: true` is set, and enqueues translation jobs.
+4. Sets `stageTranslations: true` in `gt.config.json` and records staged version data in `gt-lock.json` (and `_versionId` / `_branchId` in `gt.config.json` unless `--omit-config-ids` or `omitConfigIds: true` is set).
+5. Exits without downloading or publishing translations. Review-gated projects hold completed translations until approved in the Dashboard.
+
+## Flags [#flags]
+
+`gt stage` accepts the same flags as [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), including `--experimental-extraction-cache` and framework-specific source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`) when an inline library is detected. The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+The flags most commonly used with `gt stage` are listed below:
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
+| `--dry-run` | Collect files without uploading or enqueuing translations. Still enables `stageTranslations: true` in `gt.config.json`. | `boolean` | Yes | `false` |
+| `--save-local`, `--no-save-local` | Enable or disable syncing local edits before enqueuing. Overrides `options.saveLocal`. | `boolean` | Yes | `false` |
+| `--force` | Force retranslation, invalidating cached translations. | `boolean` | Yes | `false` |
+| `--omit-config-ids` | Do not write `_versionId` or `_branchId` to `gt.config.json`. | `boolean` | Yes | — |
+| `--enable-branching` | Enable branch-based tracking. | `boolean` | Yes | — |
+| `--branch <branch>` | Custom branch name instead of git detection. | `string` | Yes | — |
+| `--disable-branch-detection` | Use only the specified branch without relationship detection. | `boolean` | Yes | `false` |
+| `--remote-name <name>` | Git remote used for branch detection. | `string` | Yes | `origin` |
+| `--tag [value]` | Tag the staged run (auto-resolves from git when omitted). | `string \| boolean` | Yes | — |
+| `-m, --message <message>` | Message attached to the translation tag. | `string` | Yes | — |
+| `--experimental-extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+
+## Example [#example]
+
+```bash
+# Stage translations for human review or asynchronous processing
+npx gt stage
+
+# Stage and tag the run for Dashboard tracking
+npx gt stage --tag v12.0.0 -m "Q4 release"
+
+# Download translations once ready and approved
+npx gt download
+```
+
+## Other notes [#notes]
+
+- When `stageTranslations: true` is set, [`gt translate`](/docs/cli/v12/reference/commands/translate) switches to download-only mode for staged versions. If nothing is staged, it finishes without downloading files.
+- A staged file remains tracked in `gt-lock.json` until every configured target locale has been downloaded.
+- Source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`) are registered only for inline libraries (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, `gt-fastapi`), not base file-only projects.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Removed legacy flag aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added `--experimental-extraction-cache`. Added inline scanning support for `gt-svelte` and `gt-i18n`. |

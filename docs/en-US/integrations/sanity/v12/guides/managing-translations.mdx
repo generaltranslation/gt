@@ -1,0 +1,168 @@
+---
+
+title: Managing translations
+description: How to import, patch references, bulk publish, and manage field behavior for Sanity translations.
+related:
+  links:
+    - /docs/integrations/sanity/v12/guides/translating-content
+    - /docs/integrations/sanity/v12/guides/querying-translations
+    - /docs/integrations/sanity/v12/guides/configuring-sanity
+
+---
+
+Manage Sanity translations at scale using the site-wide **Translations** tool, reference patching, bulk publishing, field matchers, and custom serialization.
+
+## Use the Translations tool [#translations-tool]
+
+The **Translations** tool lists every translatable document in your dataset. A locale menu beside **Translate All** chooses which target locales the tool acts on (every target locale starts selected, and `sourceLocale` is omitted).
+
+The seven bulk-action buttons stay disabled until at least one locale is selected:
+
+- **Translate All** — generate translations for every listed document in the selected locales (with an optional **Retranslate from scratch** checkbox).
+- **Import All** — import ready translations in the selected locales, overwriting existing ones.
+- **Import Missing** — import only translations in the selected locales not yet recorded in `translation.metadata`.
+- **Save Local Edits** — send Studio edits over finished translations General Translation already holds for the current source version.
+- **Upload Existing** — upload source documents together with pre-existing Sanity translations as finished translations for the current source version.
+- **Patch References** — rewrite references in translated documents to point to the matching locale's translated documents.
+- **Publish Translations** — publish translated drafts whose source document is published.
+
+**Translate All**, **Import All**, **Import Missing**, **Save Local Edits**, and **Upload Existing** confirm the selected locales before running; **Patch References** and **Publish Translations** start immediately. The locale menu selection resets when you reload the Studio, and clearing a locale does not cancel a job already running for it. Searching the menu and clicking select-all toggles only matching locales. The single-document **Translate** dialog maintains its own independent locale checkboxes.
+
+**Auto-refresh** and **Auto-import** start on; **Auto-patch**, **Auto-publish**, and **Save local edits** start off. Toggling any of these five switches saves the preference to browser storage for the current Sanity project and dataset.
+
+<Callout type="info">
+  **Import Missing**, **Patch References**, and **Publish Translations** rely on document-level `translation.metadata`. For field-level localization, use **Import All** (or import per locale from the document view), then review and publish the source document normally.
+</Callout>
+
+## Import, patch, and publish [#import-patch-publish]
+
+### Import translations
+
+Generated translations stay in General Translation until imported into Sanity:
+
+- **Document-level localization:** Import merges translated fields into each locale's document (carrying over non-translatable fields) as a draft. If a translated document was deleted while its `translation.metadata` entry remained, use **Import All** or import the locale from its status row to recreate the document and update metadata (**Import Missing** skips locales still listed in metadata). Import fails if the source document no longer exists.
+- **Field-level localization:** Import updates `internationalizedArray*` fields on the source document’s latest draft, preserving other locales. If only a published version exists, the plugin creates a draft from it. Import does not publish these changes.
+
+### Patch references
+
+Reference patching rewrites each document reference's `_ref` to point to the referenced document's translation in the same locale (resolved through `translation.metadata`), whenever one exists.
+
+Run **Patch References** on the **Translations** tool for the selected locales, or enable **Auto-patch after import** in the single-document dialog. If a translated document is already published and has no draft, patching seeds a draft from the published document and patches that draft without modifying published content directly. Patching also resends preview URLs when `previewUrl` is configured.
+
+### Publish translations
+
+Imported document-level translations are created as drafts so editors can review them first. Click **Publish Translations** on the **Translations** tool to publish every translated draft in the selected locales whose source document is published, or turn on **Auto-publish after import** in the document dialog.
+
+## Manage field behavior [#field-behavior]
+
+Use field matchers when fields need special handling during document-level imports. Each matcher targets fields via a JSONPath `property` expression and can optionally scope to one source document by `documentId`.
+
+### Keep each locale's own value (`ignoreFields`)
+
+Use `ignoreFields` for fields that are never translated and may be replaced per locale, such as localized images or downloadable files. A newly created translation (or a block added to the source after the last import) copies the source value; later imports preserve whatever value the translated document holds.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  // Matches image/file asset references while keeping alt text in translation
+  ignoreFields: [{ fields: [{ property: '$..asset', type: 'reference' }] }],
+});
+```
+
+### Copy fields on every import (`preserveFields`)
+
+Use `preserveFields` for fields that must stay identical to the source document across every import, such as categories, tags, or internal flags. Updating the source replaces the value on translated documents on the next import.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  preserveFields: [
+    { fields: [{ property: '$.category' }] },
+    { fields: [{ property: '$..linkType' }] },
+  ],
+});
+```
+
+### Make fields unique per locale (`dedupeFields`)
+
+Use `dedupeFields` for fields that start from the source value with the locale appended, such as slugs (`about` becomes `about-es`). If an editor later edits the translated slug, subsequent imports keep the edited value.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  dedupeFields: [{ fields: [{ property: '$.slug', type: 'slug' }] }],
+});
+```
+
+### Leave fields out of imports (`skipFields`)
+
+Use `skipFields` for fields the import should never write (such as source-only metadata or manually curated per-locale slugs). New translations omit the field, and later imports keep any existing value.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  skipFields: [
+    { fields: [{ property: '$.slug', type: 'slug' }] },
+    { fields: [{ property: '$.canonicalUrl' }] },
+  ],
+});
+```
+
+(See the [field matchers reference](/docs/integrations/sanity/v12/reference/plugin-configuration#field-matchers) for the full `FieldMatcher` type and behavior matrix).
+
+## Customize stop types and serialization [#serialization]
+
+### Stop custom schema types
+
+`gt-sanity` preserves built-in non-text types automatically. Add custom schema types that should never be sent for translation with `additionalStopTypes`:
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  additionalStopTypes: ['codeBlock', 'mux.video', 'mux.videoAsset'],
+});
+```
+
+(See [Default stop types](/docs/integrations/sanity/v12/reference/plugin-configuration#stop-types)).
+
+### Custom HTML serializers
+
+Built-in links, annotations, inline objects, and custom decorators preserve their full Portable Text structure automatically. Add `additionalSerializers` only when a custom mark or inline object type requires bespoke HTML serialization, and wrap its output with `attachGTData` so metadata survives round-trip translation:
+
+```ts title="sanity.config.ts"
+import { attachGTData, gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  additionalSerializers: {
+    marks: {
+      inlineMath: ({ value, children }) =>
+        attachGTData(`<span>${children}</span>`, value, 'markDef'),
+    },
+  },
+});
+```
+
+`attachGTData` accepts `'markDef'` for annotations and `'inlineObject'` for inline objects inside Portable Text blocks. (See [Serialization](/docs/integrations/sanity/v12/reference/plugin-configuration#serialization)).
+
+## Inspect debug information [#debug-info]
+
+The footer of both the **Translations** tool and the document translation view displays the installed `gt-sanity` version and a **Debug info** button. Click **Debug info** to inspect and copy the plugin's resolved configuration for troubleshooting or support tickets.
+
+The snapshot includes resolved locales, translation mode, document and field rules, current preference switches, translation counts, Sanity project and dataset IDs, and whether the secrets document was found — never the API key itself.

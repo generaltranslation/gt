@@ -1,0 +1,93 @@
+---
+
+title: m
+description: Render a message declared with msg or a plain string in the active gt-i18n locale. API reference for m.
+
+---
+
+Synchronous renderer of type [`M`](/docs/i18n/v12/reference/types/m) that translates and formats a [`Msg`](/docs/i18n/v12/reference/types/msg) or plain `string` in the active locale loaded by [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) and [`setLocale`](/docs/i18n/v12/reference/functions/set-locale).
+
+## Overview [#overview]
+
+Pass any value returned by [`msg`](/docs/i18n/v12/reference/functions/msg) — a plain `string`, a [`Msg`](/docs/i18n/v12/reference/types/msg) object, or `null` / `undefined` — and optionally override captured named values.
+
+```ts title="src/render.ts"
+import { m, msg } from 'gt-i18n';
+
+const save = msg('Save');
+const welcome = msg`Hello, ${{ name: 'Guest' }}!`;
+
+console.log(m(save)); // "Guardar" (when locale is 'es')
+console.log(m(welcome)); // "¡Hola, Guest!"
+console.log(m(welcome, { name: 'Ada' })); // "¡Hola, Ada!"
+console.log(m(null)); // null
+```
+
+Signature:
+
+```ts
+const m: M;
+// m<T extends string | Msg | null | undefined>(
+//   message: T,
+//   values?: Record<string, unknown>
+// ): T extends string | Msg ? string : T
+```
+
+## How it works [#how-it-works]
+
+- **Plain strings are literal text:** when `message` is a `string`, `m` treats it as literal text with no ICU parsing (characters such as `{`, `}`, and `#` stay literal) and looks up its message-tree hash in the active catalog. Short plain-string hashes are cached in a bounded cache of up to 5,000 entries to avoid rehashing labels on repeated renders.
+- **[`Msg`](/docs/i18n/v12/reference/types/msg) objects:** validates `message` with [`isMsg`](/docs/i18n/v12/reference/functions/is-msg), merges its captured `values` with optional `values` overrides, looks up `$_hash` in the active catalog, formats placeholders with `formats`, and applies `maxChars` if set.
+- **Branch re-evaluation on override:** overriding a variable used by [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), or [`select`](/docs/i18n/v12/reference/functions/select) picks the branch matching the overridden value.
+- **Nullish pass-through:** `null` returns `null` and `undefined` returns `undefined`, preserving their TypeScript types.
+- **Fallback on miss or error:** when the active locale is [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale), or when no valid translation exists in the catalog, `m` renders the source message in `defaultLocale`.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`message`](#message) | A `string`, a [`Msg`](/docs/i18n/v12/reference/types/msg) object from [`msg`](/docs/i18n/v12/reference/functions/msg), `null`, or `undefined`. | `T extends string \| Msg \| null \| undefined` | No | — |
+| [`values`](#values) | Runtime values overriding named variables captured in `message`. | `Record<string, unknown>` | Yes | — |
+
+### `message`
+
+**Type** `string | Msg | null | undefined` · **Required** · **Default** —
+
+The message to render. Passing any non-null object that fails [`isMsg`](/docs/i18n/v12/reference/functions/is-msg) throws an error.
+
+### `values`
+
+**Type** `Record<string, unknown>` · **Optional** · **Default** —
+
+Optional map of variable names to override values captured when [`msg`](/docs/i18n/v12/reference/functions/msg) was created. Ignored when `message` is a plain `string`, `null`, or `undefined`.
+
+## Returns [#returns]
+
+**Type** `T extends string | Msg ? string : T`
+
+Returns a translated `string` for `string` and [`Msg`](/docs/i18n/v12/reference/types/msg) inputs, `null` for `null`, and `undefined` for `undefined`.
+
+## Examples [#examples]
+
+```ts title="src/notifications.ts"
+import { m, msg, n, part, plural } from 'gt-i18n';
+
+const inbox = msg`${plural(
+  { count: 0 },
+  {
+    '=0': 'Inbox empty',
+    one: part`${n} unread message`,
+    other: part`${n} unread messages`,
+  }
+)}`;
+
+console.log(m(inbox)); // "Inbox empty"
+console.log(m(inbox, { count: 1 })); // "1 unread message"
+console.log(m(inbox, { count: 4 })); // "4 unread messages"
+```
+
+## Errors and edge cases [#errors]
+
+- **Invalid object input:** throws an error (`m() received an object that is not a message from msg()`) when given an object that fails [`isMsg`](/docs/i18n/v12/reference/functions/is-msg).
+- **Called before initialization:** throws an error when called with a `string` or [`Msg`](/docs/i18n/v12/reference/types/msg) before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt). Passing `null` or `undefined` returns immediately without reading the store.
+- **Invalid `Intl` format values:** if a deserialized [`Msg`](/docs/i18n/v12/reference/types/msg) carries an invalid `Intl` option value (such as `{ hourCycle: 'h13' }`), `Intl` throws a `RangeError` during formatting.
+- **Prototype-safe variable names:** variable merging uses a null-prototype object so names like `__proto__` work safely as own keys.
