@@ -62,6 +62,6 @@ An automation cannot produce correct results until its target directory is set u
 
 Choose the source locale and target languages, then start setup. Locadex prepares the repository and opens a pull request. Merge that pull request before running the automation. If setup fails, **Run setup** becomes available again so you can retry.
 
-For server-rendered React frameworks, setup configures `gt.config.json`, translation loading, runtime initialization, and [`GTProvider`](/docs/react/reference/components/gt-provider) placement. For client-rendered React applications, including Bazel and other SPA build systems, setup calls [`initializeGTSPA()`](/docs/react/reference/config#initialize-spa) before the application entry and configures browser translation loading. It then runs the repository's existing build or type-check command.
+For server-rendered React frameworks, setup configures `gt.config.json`, translation loading, runtime initialization, and [`GTProvider`](/docs/react/reference/components/gt-provider) placement. For client-rendered React applications, including Bazel and other SPA build systems, setup calls [`initializeGTSPA()`](/docs/react/reference/config#overview) before the application entry and configures browser translation loading. It then runs the repository's existing build or type-check command.
 
 Setup does not wrap application strings with [`<T>`](/docs/react/reference/components/t) or other translation APIs; the **Generate code** automation handles source content after the setup pull request is merged.
