@@ -62,7 +62,8 @@ const nativeModules = [
   'packages/next/src/server-dir/buildtime/getGT.ts',
   'packages/next/src/server-dir/runtime/tx.ts',
   'packages/tanstack-start/src/internal/_config.ts',
-  'packages/tanstack-start/src/functions/runtime.ts',
+  'packages/tanstack-start/src/functions/runtime.client.ts',
+  'packages/tanstack-start/src/functions/runtime.server.ts',
 ];
 
 // The compat internal subpaths, and bundler aliases that resolve to the app's

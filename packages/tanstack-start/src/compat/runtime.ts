@@ -4,10 +4,6 @@ import {
   type TFunctionType,
 } from 'gt-i18n/internal/compat';
 
-/**
- * The dictionary translation function, bound to where an entry reads the
- * locale, like the native createRuntime() functions.
- */
 export function createGetTranslations(
   getStore: () => ConditionStoreInterface,
   ensureDictionaryManager: () => void
