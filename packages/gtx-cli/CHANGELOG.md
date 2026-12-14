@@ -1,5 +1,11 @@
 # gtx-cli
 
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- gt@12.0.0-samsara.21
+
 ## 12.0.0-samsara.20
 
 ### Patch Changes
