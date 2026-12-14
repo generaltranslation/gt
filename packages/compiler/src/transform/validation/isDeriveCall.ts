@@ -1,8 +1,9 @@
+import type { Scope } from '@babel/traverse';
 import * as t from '@babel/types';
+import type { TransformState } from '../../state/types';
 import { GT_OTHER_FUNCTIONS } from '../../utils/constants/gt/constants';
-import { TransformState } from '../../state/types';
-import { getCalleeNameFromExpression } from '../../utils/parsing/getCalleeNameFromExpression';
-import { getTrackedVariable } from '../getTrackedVariable';
+import { resolveGTMemberName } from '../../utils/constants/resolveIdentifier/isGTComponent';
+import { getMemberCallee } from '../getTrackedVariable';
 
 /**
  * Whether an expression is one derive() call with one argument. <T> reads
@@ -10,19 +11,25 @@ import { getTrackedVariable } from '../getTrackedVariable';
  */
 export function isDeriveCall(
   expr: t.Expression,
-  state: TransformState
+  state: TransformState,
+  scope: Scope
 ): boolean {
-  if (!t.isCallExpression(expr)) return false;
-  const { namespaceName, functionName } = getCalleeNameFromExpression(expr);
-  const { canonicalName, type } = getTrackedVariable(
-    state.scopeTracker,
-    namespaceName,
-    functionName
-  );
+  if (
+    !t.isCallExpression(expr) ||
+    expr.arguments.length !== 1 ||
+    !t.isExpression(expr.arguments[0])
+  )
+    return false;
+
+  const { callee } = expr;
+  if (t.isIdentifier(callee)) {
+    return (
+      state.scopeTracker.getTranslationVariable(callee.name)?.canonicalName ===
+      GT_OTHER_FUNCTIONS.derive
+    );
+  }
+  const member = getMemberCallee(callee);
   return (
-    type === 'generaltranslation' &&
-    canonicalName === GT_OTHER_FUNCTIONS.derive &&
-    expr.arguments.length === 1 &&
-    t.isExpression(expr.arguments[0])
+    !!member && resolveGTMemberName(member, scope) === GT_OTHER_FUNCTIONS.derive
   );
 }

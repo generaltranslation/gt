@@ -1,0 +1,90 @@
+---
+
+title: strings.xml
+description: Translate Android strings.xml resource files with the General Translation CLI. API reference for the strings.xml file format.
+
+---
+
+The CLI translates Android XML string resources (`res/values/strings.xml`) into locale-qualified sibling directories (such as `res/values-es/strings.xml`), preserving resource names, `<xliff:g>` placeholders, format specifiers, and inline markup.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Configuration](#config) | Route the default `res/values/strings.xml` into locale-qualified directories. |
+| [Resource directory qualifiers](#qualifiers) | Automatic conversion from BCP 47 locales to Android `values-*` qualifiers. |
+| [Plurals](#plurals) | CLDR-based `<plurals>` generation per target locale. |
+| [Untranslated resources](#untranslated) | Resources left untouched in translated files. |
+
+## Configuration [#config]
+
+Add an `androidStrings` (or `ANDROID_STRINGS`) entry under [`files`](/docs/cli/v12/reference/config#files). Because standard Android projects store the default locale in `res/values/strings.xml` with no locale segment in the path, point `include` at the base file and use `transform` to route translations into `values-{locale}` directories:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr", "pl"],
+  "files": {
+    "androidStrings": {
+      "include": ["res/values/strings.xml"],
+      "transform": {
+        "match": "res/values/(.*)",
+        "replace": "res/values-{locale}/$1"
+      }
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads `res/values/strings.xml` and writes `res/values-es/strings.xml`, `res/values-fr/strings.xml`, and `res/values-pl/strings.xml`.
+
+Using `res/values-[locale]/strings.xml` without a `transform` resolves `[locale]` to `defaultLocale` (`res/values-en/strings.xml`), which matches nothing in a standard Android layout. Use the `[locale]` placeholder form only when your project stores default-locale resources in a qualified directory:
+
+```json title="gt.config.json"
+{
+  "files": {
+    "androidStrings": {
+      "include": ["res/values-[locale]/strings.xml"]
+    }
+  }
+}
+```
+
+Only identity `transformationFormat` (`"ANDROID_STRINGS"`) is supported. Empty files are skipped with a warning. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Resource directory qualifiers [#qualifiers]
+
+Android parses the locale directly from `values-*` directory names and fails the build on unrecognized qualifiers. For `androidStrings`, the CLI converts each configured locale in [`locales`](/docs/cli/v12/reference/config#locales) to an Android resource qualifier for both `[locale]` and `{locale}` substitutions:
+
+| Configured locale | Resource directory |
+| --- | --- |
+| `es` | `res/values-es` |
+| `fr-CA` | `res/values-fr-rCA` |
+| `zh-Hans` | `res/values-b+zh+Hans` |
+| `es-419` | `res/values-b+es+419` |
+
+Two-letter region subtags use the legacy `-r` form, while script subtags and numeric M.49 regions use the BCP 47 `b+` form. This qualifier conversion applies only to `androidStrings`; all other formats substitute the locale string as configured (or per [`customMapping`](/docs/cli/v12/reference/config#custom-mapping)).
+
+## Plurals [#plurals]
+
+Android quantity strings are `<plurals>` elements containing one `<item quantity="...">` per CLDR category:
+
+```xml title="res/values/strings.xml"
+<plurals name="photo_count">
+  <item quantity="one">%d photo</item>
+  <item quantity="other">%d photos</item>
+</plurals>
+```
+
+The CLI rebuilds each `<plurals>` block against the target language's CLDR rules, adding required categories (for example, three forms in Polish or six in Arabic) and dropping unreachable ones (for example, collapsing to `other` in Chinese). Because Android resolves plural quantities strictly via CLDR, unreachable source categories — including `zero` when the target language's CLDR rules do not select it — are removed. Compare rendered output at representative counts rather than expecting identical `quantity` attributes.
+
+## Untranslated resources [#untranslated]
+
+The CLI translates `<string>` values and `<string-array>` items containing user-facing text, and passes XML comments immediately above a resource to the translation engine as context.
+
+The following resources remain unchanged in translated files:
+
+- Resources with `translatable="false"` (matched case-insensitively like AAPT, including `False` and `FALSE`).
+- Unquoted values whose trimmed text starts with `@` or `?` (resource references). Quoted strings and escaped `\@` values remain translatable.
+- Any `<plurals>` or `<string-array>` in which one or more items is a resource reference (the entire resource is left untouched to avoid broken references).
+- Non-text resource elements such as `<bool>`, `<integer>`, and `<color>`.

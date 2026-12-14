@@ -1,0 +1,132 @@
+---
+title: App Router static site generation
+description: How to statically generate localized pages in the Next.js App Router with generateStaticParams and getLocale.ts.
+related:
+  links:
+    - /docs/react/v12/nextjs/app-router-middleware
+    - /docs/react/v12/nextjs/cache-components
+    - /docs/react/v12/nextjs/local-translations
+    - /docs/react/v12/nextjs/pages-router-static-site-generation
+---
+
+By default, `gt-next` determines the request locale from headers and cookies, which causes Next.js to render App Router pages dynamically at request time. To pre-render localized pages at build time with static site generation (SSG), route locales through `app/[locale]/`, add a `getLocale.ts` file backed by Next.js root params, and export `generateStaticParams()`.
+
+## Next.js version compatibility [#version-compatibility]
+
+Root params are required so Server Components can read `[locale]` without accessing `headers()` or `cookies()`:
+
+| Next.js version | Root params API | Notes |
+| --- | --- | --- |
+| `16.3+` | `import { locale } from 'next/root-params'` | Stable API. |
+| `15.5–16.2` | `import { locale } from 'next/root-params'` | `withGTConfig` automatically enables `experimental.rootParams = true`. |
+| `15.2.0`, `15.2.3–15.4` | `import { unstable_rootParams } from 'next/server'` | Legacy unstable API. |
+| `15.2.1`, `15.2.2` | Unsupported | Upgrade Next.js; excluded by `gt-next` peer dependencies. |
+| `< 15.2.0` | Unavailable | App Router SSG via root params is not supported; use dynamic rendering or upgrade Next.js. |
+
+<Callout type="info">
+  In `gt-next` v12, `getRegion.ts` is no longer needed or used. Only `getLocale.ts` is required for App Router static generation.
+</Callout>
+
+## Step 1: Create `getLocale.ts` [#create-get-locale]
+
+Add `getLocale.ts` in your project root (or `src/`). `withGTConfig` detects it automatically (or you can specify a custom path with `getLocalePath`).
+
+<Tabs items={['Next.js 15.5+', 'Next.js 15.2.0 / 15.2.3–15.4']}>
+  <Tab value="Next.js 15.5+">
+```ts title="getLocale.ts"
+import { locale } from 'next/root-params';
+
+export default async function getLocale() {
+  return await locale();
+}
+```
+  </Tab>
+  <Tab value="Next.js 15.2.0 / 15.2.3–15.4">
+```ts title="getLocale.ts"
+import { unstable_rootParams } from 'next/server';
+
+export default async function getLocale() {
+  const params = await unstable_rootParams();
+  return params.locale as string;
+}
+```
+  </Tab>
+</Tabs>
+
+## Step 2: Export `generateStaticParams` in `app/[locale]/layout.tsx` [#generate-static-params]
+
+Return every configured locale from `generateStaticParams()` in `app/[locale]/layout.tsx` so Next.js pre-renders each locale at build time:
+
+```tsx title="app/[locale]/layout.tsx"
+import { notFound } from 'next/navigation';
+import { GTProvider, getLocales, isLocaleSupported } from 'gt-next';
+import { getLocaleDirection } from 'gt-next/server';
+
+export function generateStaticParams() {
+  return getLocales().map((locale) => ({ locale }));
+}
+
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+
+  if (!isLocaleSupported(locale)) {
+    notFound();
+  }
+
+  return (
+    <html lang={locale} dir={getLocaleDirection(locale)}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+Nested dynamic routes (such as `app/[locale]/blog/[slug]/page.tsx`) inherit `[locale]` from the parent layout's `generateStaticParams` and only need to return `{ slug }` entries from their own `generateStaticParams()`.
+
+## Step 3: Build and verify static output [#verify-build]
+
+Run `next build` and confirm that routes under `/[locale]` appear with the static `●` (SSG) marker instead of `ƒ` (Dynamic):
+
+```bash
+npx next build
+```
+
+Expected build output excerpt:
+
+```text
+Route (app)
+├ ● /[locale]
+├   ├ /en
+├   ├ /es
+├   └ /fr
+└ ● /[locale]/pricing
+    ├ /en/pricing
+    ├ /es/pricing
+    └ /fr/pricing
+
+●  (SSG) prerendered as static HTML (uses generateStaticParams)
+```
+
+If a route still shows `ƒ`, check whether the page or layout calls `headers()`, `cookies()`, `connection()`, or `searchParams`, or whether `getLocale.ts` is missing or placed inside `app/` instead of the project root or `src/`.
+
+## Static export (`output: 'export'`) [#static-export]
+
+When exporting a fully static site with `output: 'export'` in `next.config.ts`:
+- Next.js disables `proxy.ts` / `middleware.ts`, so automatic locale redirects and unprefixed default-locale rewrites do not run on the server.
+- Set `prefixDefaultLocale: true` in [`withGTConfig()`](/docs/react/v12/nextjs/config) so [`<Link>`](/docs/react/v12/nextjs/link) always generates explicit `/en/...`, `/es/...`, `/fr/...` paths that match your exported HTML files.
+- Provide a root redirect or landing page at `app/page.tsx` if visitors can open `/`.
+- Use [local translations](/docs/react/v12/nextjs/local-translations) if you want zero network dependency during builds.
+
+## Troubleshooting build failures [#troubleshooting]
+
+- **Missing translations at build time**: If you use CDN delivery, run `npx gt translate` (or publish your staged translations) before `next build` so the CDN contains every locale. If you use local translations, verify `loadTranslations.ts` handles every locale returned by `getLocales()`.
+- **Route Handlers or `opengraph-image.tsx` failing during build**: `next/root-params` is not available in Route Handlers or metadata image handlers. Call [`registerLocale(locale)`](/docs/react/v12/nextjs/reference/functions/register-locale) at the top of those files—see [Registering request locales](/docs/react/v12/nextjs/registering-request-locales).
+- **Dynamic API usage inside SSG pages**: Avoid calling `tx` or `<Tx>` on statically generated pages unless you intentionally want build-time runtime translation with `GT_PROJECT_ID` and `GT_API_KEY` available in your build environment.

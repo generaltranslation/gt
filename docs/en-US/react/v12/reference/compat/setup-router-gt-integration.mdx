@@ -1,0 +1,109 @@
+---
+
+title: setupRouterGTIntegration()
+description: Reference for wiring TanStack Router with dictionary compatibility in gt-tanstack-start/compat.
+related:
+  links:
+    - /docs/react/v12/reference/compat/entrypoints
+    - /docs/react/v12/guides/translating-with-dictionaries
+    - /docs/react/v12/reference/compat/use-translations
+    - /docs/react/v12/reference/compat/get-translations
+    - /docs/react/v12/tanstack-start-quickstart
+
+---
+
+`setupRouterGTIntegration()` from `gt-tanstack-start/compat` wires General Translation into a TanStack Router instance with dictionary support. It wraps the router in the compatibility [`GTProvider`](/docs/react/v12/reference/compat/gt-provider), loads and dehydrates locale dictionaries during SSR, and hydrates or loads them on the client for [`useTranslations()`](/docs/react/v12/reference/compat/use-translations) and [`getTranslations()`](/docs/react/v12/reference/compat/get-translations).
+
+Call `setupRouterGTIntegration()` from `gt-tanstack-start/compat` **instead of** the native `setupRouterGTIntegration()` from `gt-tanstack-start`.
+
+## Signature [#signature]
+
+```ts
+function setupRouterGTIntegration(options: {
+  router: GTIntegrableRouter;
+  localeRewrite?: false;
+}): void;
+```
+
+## Parameters [#parameters]
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `options.router` | `GTIntegrableRouter` | Required | The TanStack Router instance returned by `createRouter()`. Accepts any structurally compatible TanStack Router instance. |
+| `options.localeRewrite` | `false` | `undefined` (enabled when `localeRouting` is enabled in `gt.config.json`) | Pass `false` to disable automatic locale prefix URL rewriting when your app declares explicit locale route segments or installs its own rewrite. |
+
+## Behavior [#behavior]
+
+1. **Automatic dictionary initialization**: Initializes the dictionary store from the dictionary and loader discovered by `gtTanstackStart()` in `vite.config.ts` (auto-detected `dictionary.{ts,js,json}` and `loadDictionary.{ts,js}` in the project root or `src/`, or configured via `dictionary` and `loadDictionaryPath`).
+2. **Server-side dehydration**: Hooks into `router.options.dehydrate()` to load the request locale's translations and non-default dictionary and attach them under the `gt` key. Because both server and client bundle the source dictionary through the Vite plugin, the default locale returns `{}` for `dictionaries`.
+3. **Client-side hydration and SPA shells**: Hooks into `router.options.hydrate()` to hydrate the server's locale, translations, and dictionaries before the first render. For client-only roots (`ssr: false`) and prerendered SPA shells (`router.isShell()`), it loads the visitor's locale translations and dictionary on the client.
+4. **Provider wrapping**: Installs a `Wrap` component around any existing `router.options.Wrap` that renders [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) from `gt-react/compat` with the resolved `locale`, `translations`, and `dictionaries`.
+5. **Caching**: Server dictionary caching uses `cacheExpiryTime` from the `gtTanstackStart()` Vite plugin config (defaulting to 60 seconds). Browser dictionary caching sets `cacheExpiryTime: null` so dictionaries do not expire during a session.
+6. **Locale prefix rewriting**: When `localeRouting` is enabled in `gt.config.json` and `localeRewrite` is not `false`, installs a router `rewrite` so routes and links stay locale-free.
+
+## Examples [#examples]
+
+### Router setup
+
+```ts title="src/router.tsx"
+import { createRouter } from '@tanstack/react-router';
+import { setupRouterGTIntegration } from 'gt-tanstack-start/compat';
+import { routeTree } from './routeTree.gen';
+
+export function getRouter() {
+  const router = createRouter({
+    routeTree,
+    scrollRestoration: true,
+  });
+
+  setupRouterGTIntegration({ router });
+
+  return router;
+}
+```
+
+### Vite plugin configuration with custom dictionary paths
+
+```ts title="vite.config.ts"
+import { defineConfig } from 'vite';
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
+export default defineConfig({
+  plugins: [
+    gtTanstackStart({
+      dictionary: './src/i18n/dictionary.ts',
+      loadDictionaryPath: './src/i18n/loadDictionary.ts',
+    }),
+    tanstackStart(),
+  ],
+});
+```
+
+### Disabling automatic locale prefix rewriting
+
+```ts title="src/router.tsx"
+import { createRouter } from '@tanstack/react-router';
+import { setupRouterGTIntegration } from 'gt-tanstack-start/compat';
+import { routeTree } from './routeTree.gen';
+
+export function getRouter() {
+  const router = createRouter({
+    routeTree,
+  });
+
+  setupRouterGTIntegration({
+    router,
+    localeRewrite: false,
+  });
+
+  return router;
+}
+```
+
+## Errors and edge cases [#errors-and-edge-cases]
+
+- **Do not call both native and compat `setupRouterGTIntegration()`**: Router integration is idempotent per router instance. If you call `setupRouterGTIntegration({ router })` from `gt-tanstack-start` first, a subsequent call from `gt-tanstack-start/compat` returns without attaching dictionaries, causing [`useTranslations()`](/docs/react/v12/reference/compat/use-translations) to throw a missing provider error.
+- **Reserved `gt` dehydration key**: The integration adds a `gt` key to the router's dehydrated payload. Do not return a `gt` property from your own `router.options.dehydrate()` callback.
+- **Missing Vite plugin**: Calling `setupRouterGTIntegration()` or [`getTranslations()`](/docs/react/v12/reference/compat/get-translations) without `gtTanstackStart()` registered in `vite.config.ts` throws a plugin setup error on the server.
+- **Native APIs continue working**: Because the compat router integration wraps the app in [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) from `gt-react/compat`, native APIs (`useGT()`, `<T>`, `getGT()`) work alongside [`useTranslations()`](/docs/react/v12/reference/compat/use-translations) and [`getTranslations()`](/docs/react/v12/reference/compat/get-translations) in the same router.

@@ -1,0 +1,233 @@
+---
+
+title: Quickstart
+description: Translate Sanity Studio documents from English to Spanish with gt-sanity.
+related:
+  links:
+    - /docs/integrations/sanity/v12/guides/configuring-sanity
+    - /docs/integrations/sanity/v12/guides/translating-content
+    - /docs/integrations/sanity/v12/guides/managing-translations
+    - /docs/integrations/sanity/v12/guides/querying-translations
+
+---
+
+The `gt-sanity` plugin adds document translation controls directly inside Sanity Studio. By default it uses document-level localization, storing each translation as a separate document with a `language` field and linking translations through `@sanity/document-internationalization`.
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript Sanity Studio project on Sanity Studio 6.27.0 or later, or Sanity Studio 7 (`@sanity/schema` in the same range; Studio 7 also requires React 19.3.1 or later and `styled-components` 6.7.0 or later)
+- React 19.2.2 or later
+- Node.js 22.21 or later
+- A General Translation [project ID](/docs/platform/dashboard/get-started) and a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **All** permissions
+
+## Quickstart [#quickstart]
+
+### 1. Install the package
+
+Install `gt-sanity@samsara` in your Sanity Studio project. `@sanity/document-internationalization`, `@sanity/ui`, and `@sanity/icons` install as direct dependencies, while `sanity`, `@sanity/schema`, and `react` are resolved from your Studio as peer dependencies.
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-sanity@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-sanity@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-sanity@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-sanity@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Add the plugin to Sanity Studio
+
+Add `gtPlugin` to `sanity.config.ts` with a required `sourceLocale`, target `locales` from the [supported locales list](/docs/platform/dashboard/reference/supported-locales), and the document types to translate:
+
+```ts title="sanity.config.ts"
+import { defineConfig } from 'sanity';
+import { gtPlugin } from 'gt-sanity'; // [!code ++]
+
+export default defineConfig({
+  // ... your existing config
+  plugins: [
+    // ... your existing plugins
+    // [!code ++:5]
+    gtPlugin({
+      sourceLocale: 'en',
+      locales: ['es'],
+      translateDocuments: ['article'],
+    }),
+  ],
+});
+```
+
+When `translateDocuments` lists document types under the default document-level mode, `gtPlugin` automatically registers `@sanity/document-internationalization`, adding language badges, a toolbar translation menu, and per-language templates. Pass `showDocumentInternationalization: false` if you already register it yourself.
+
+### 3. Add a language field to your schema
+
+Every document type translated at the document level needs a string field matching `languageField` (default `language`). Add it to your `article` schema:
+
+```ts title="schemaTypes/article.ts"
+import { defineField, defineType } from 'sanity';
+
+export const articleType = defineType({
+  name: 'article',
+  title: 'Article',
+  type: 'document',
+  fields: [
+    defineField({
+      name: 'title',
+      title: 'Title',
+      type: 'string',
+    }),
+    defineField({
+      name: 'body',
+      title: 'Body',
+      type: 'text',
+    }),
+    // [!code ++:6]
+    defineField({
+      name: 'language',
+      type: 'string',
+      readOnly: true,
+      hidden: true,
+    }),
+  ],
+});
+```
+
+### 4. Store your credentials in Sanity
+
+`gt-sanity` reads your API key (`secret`) and project ID (`project`) from a private Sanity document whose `_id` matches `secretsNamespace` (default `generaltranslation.secrets`).
+
+Create a temporary `populateSecrets.ts` script in your Studio folder:
+
+```ts title="populateSecrets.ts"
+import { getCliClient } from 'sanity/cli';
+
+const client = getCliClient({ apiVersion: '2025-09-15' });
+
+client
+  .createOrReplace({
+    // A dot in the document ID excludes it from unauthenticated queries.
+    _id: 'generaltranslation.secrets',
+    _type: 'generaltranslationSettings',
+    secret: process.env.GT_API_KEY,
+    project: process.env.GT_PROJECT_ID,
+  })
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+```
+
+Run the script with your credentials (add `--dataset <name>` if you are not targeting your default dataset):
+
+```bash
+GT_API_KEY="your-api-key" GT_PROJECT_ID="your-project-id" npx sanity exec populateSecrets.ts --with-user-token
+```
+
+Verify the document exists with the Vision tool in Sanity Studio:
+
+```text
+*[_id == 'generaltranslation.secrets']
+```
+
+After verifying, delete `populateSecrets.ts`.
+
+<Callout type="warn">
+  A dot in `_id` keeps this document out of unauthenticated public queries, but authenticated Studio access still follows your Sanity project roles. Use [Sanity access control](https://www.sanity.io/docs/access-control) so only users who need the integration can read the dataset, and never commit `populateSecrets.ts` or your API key.
+</Callout>
+
+### 5. Translate a document and verify the result
+
+Start Sanity Studio:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run dev
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn dev
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun dev
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm dev
+    ```
+  </Tab>
+</Tabs>
+
+1. Open an English `article` document with a title and body.
+2. Click **Translate** in the document action bar.
+3. Select **Spanish** (`es`) and click **Translate**.
+4. Wait for the translation to finish. With `autoRefresh` and `autoImport` enabled by default, the plugin polls for the completed translation and imports it automatically as a draft (`autoPatchReferences` and `autoPublish` are off by default).
+5. Open the Spanish document from Sanity's **Drafts** perspective or the toolbar **Translations** menu, verify the translated title and body, and publish it when ready.
+
+Query the published Spanish document in the Vision tool or your frontend by filtering on `language`:
+
+<Tabs items={['Spanish query', 'Source query']}>
+  <Tab value="Spanish query">
+    ```text
+    *[_type == "article" && language == "es"]{
+      title,
+      body
+    }
+    ```
+  </Tab>
+
+  <Tab value="Source query">
+    ```text
+    // Existing source documents may not have the language field set
+    *[_type == "article" && (!defined(language) || language == "en")]{
+      title,
+      body
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Deploying to production [#production]
+
+- If you use multiple Sanity datasets (such as `development` and `production`), run `populateSecrets.ts` against each dataset where editors translate content (`--dataset <name>`), then delete the script.
+- Deploy Sanity Studio as usual (`npx sanity deploy`). The plugin reads `generaltranslation.secrets` from the active dataset at runtime and needs no build-time API key environment variables.
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="The plugin reports missing secrets or an invalid API key">
+    Confirm `*[_id == 'generaltranslation.secrets']` returns a document with both `secret` and `project` fields in the active dataset. You can also open the **Translations** tool and click **Debug info** in the footer to verify whether the secrets document and API key were detected.
+  </Accordion>
+
+  <Accordion title="A translated document does not appear in frontend queries">
+    Translations are imported as drafts by default (`autoPublish: false`). Open the Spanish document in Sanity's **Drafts** perspective and publish it before querying published content.
+  </Accordion>
+
+  <Accordion title="The Translate dialog says translation tools are only available for source documents">
+    By default, translations can only be started from documents in `sourceLocale` (or documents without a `language` field). Open the English source document to translate it.
+  </Accordion>
+</Accordions>

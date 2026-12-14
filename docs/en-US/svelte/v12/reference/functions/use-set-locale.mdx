@@ -1,0 +1,104 @@
+---
+
+title: useSetLocale
+description: Switch the active locale on the client after loading its translations. API reference for useSetLocale.
+
+---
+
+`useSetLocale()` returns an async setter function that switches the active locale of the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider). It loads the target locale's translations before updating the UI so the current render stays visible until the new catalog is ready.
+
+## Overview [#overview]
+
+```ts
+import { useSetLocale } from 'gt-svelte';
+
+function useSetLocale(): (locale: string) => Promise<void>;
+```
+
+```svelte title="src/lib/LocaleSwitcher.svelte"
+<script lang="ts">
+  import { useLocale, useLocales, useSetLocale } from 'gt-svelte';
+
+  const locale = useLocale();
+  const locales = useLocales();
+  const setLocale = useSetLocale();
+
+  async function onChange(event: Event) {
+    const next = (event.currentTarget as HTMLSelectElement).value;
+    await setLocale(next);
+  }
+</script>
+
+<select value={locale.current} onchange={onChange}>
+  {#each locales as code}
+    <option value={code}>{code}</option>
+  {/each}
+</select>
+```
+
+## How it works [#how-it-works]
+
+- **Locale resolution.** The requested `locale` string is passed through [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale) before loading, so language tags such as `'es-MX'` resolve to the closest configured locale (or `defaultLocale` if unsupported).
+- **Load before switch.** `setLocale(next)` awaits the translation catalog for the resolved locale before updating the provider's locale state. Existing content stays on screen while the new catalog loads, preventing a flash of untranslated source text.
+- **Last request wins.** If `setLocale()` is called again before an earlier load finishes, the older request is ignored even if it resolves later. A [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) prop change also cancels any pending `setLocale()`.
+- **No automatic persistence.** `setLocale()` updates in-memory component state only. Persist the user's choice yourself (for example, in a cookie, `localStorage`, or URL route) so server-side renders and page reloads keep the chosen locale. (See [Managing locales](/docs/svelte/v12/guides/managing-locales)).
+
+## Parameters [#parameters]
+
+`useSetLocale()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `(locale: string) => Promise<void>`
+
+An async function accepting a BCP 47 locale tag (or configured alias). The returned promise resolves after the target locale's translations have loaded and the provider state has updated (or immediately if the request was superseded by a newer call).
+
+## Errors [#errors]
+
+Calling the returned `setLocale()` function when no enclosing [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) exists rejects with a diagnostic error (`Cannot change the locale outside <GTProvider>`). Wrap your component tree in [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) before calling `setLocale()`.
+
+If the underlying translation loader rejects (for example, a network failure or an error thrown by [`loadTranslations`](/docs/svelte/v12/reference/types/gt-svelte-config#loadtranslations)), the promise rejects and the active locale remains unchanged.
+
+## Examples [#examples]
+
+Persist the selected locale in a cookie alongside updating client state:
+
+```svelte title="src/lib/LocaleMenu.svelte"
+<script lang="ts">
+  import { useLocale, useLocales, useSetLocale } from 'gt-svelte';
+
+  const locale = useLocale();
+  const locales = useLocales();
+  const setLocale = useSetLocale();
+
+  let loading = $state(false);
+
+  async function selectLocale(next: string) {
+    loading = true;
+    try {
+      await setLocale(next);
+      document.cookie = `locale=${encodeURIComponent(next)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    } finally {
+      loading = false;
+    }
+  }
+</script>
+
+<div role="group" aria-busy={loading}>
+  {#each locales as code}
+    <button
+      type="button"
+      aria-pressed={locale.current === code}
+      disabled={loading}
+      onclick={() => selectLocale(code)}
+    >
+      {code}
+    </button>
+  {/each}
+</div>
+```
+
+## Other notes [#other-notes]
+
+- Call `useSetLocale()` during component initialization (top level of `<script>`), then invoke the returned `setLocale` function from event handlers or effects.
+- If [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) receives a new `locale` prop from a SvelteKit layout reload, that prop update takes effect and cancels any in-flight `setLocale()`.

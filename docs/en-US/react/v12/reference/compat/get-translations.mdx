@@ -1,0 +1,172 @@
+---
+
+title: getTranslations
+description: Load an asynchronous dictionary lookup function for the current locale in Next.js App Router server code and TanStack Start. API reference for getTranslations.
+related:
+  links:
+    - /docs/react/v12/reference/compat/entrypoints
+    - /docs/react/v12/guides/translating-with-dictionaries
+    - /docs/react/v12/reference/compat/use-translations
+    - /docs/react/v12/reference/compat/setup-router-gt-integration
+    - /docs/node/v12/reference/compat/get-translations
+
+---
+
+`getTranslations` resolves the active locale's source dictionary, target dictionary, and translation catalog asynchronously and returns a synchronous `t` lookup function. Use it where React hooks cannot run — `async` Next.js App Router Server Components, `generateMetadata`, Route Handlers, Server Actions, and TanStack Start route loaders, `head`, and server functions.
+
+*Applies to `gt-next/compat/server` and `gt-tanstack-start/compat`. For Node.js servers and scripts, see `gt-node/compat`'s [`getTranslations`](/docs/node/v12/reference/compat/get-translations). `gt-react/compat` and `gt-react-native/compat` do not export `getTranslations`.*
+
+<Callout type="info">
+  **Changed in v12:** `getTranslations` moved from `gt-next/server` to `gt-next/compat/server`, and from `gt-tanstack-start` to `gt-tanstack-start/compat`.
+</Callout>
+
+## Overview [#overview]
+
+```tsx title="app/account/page.tsx (Next.js App Router)"
+import { getTranslations } from 'gt-next/compat/server';
+
+export default async function AccountPage() {
+  const t = await getTranslations('account');
+  return <h1>{t('heading')}</h1>;
+}
+```
+
+Signature:
+
+```ts
+function getTranslations(rootId?: string): Promise<TFunctionType>;
+
+type TFunctionType = ((
+  id: string,
+  options?: Record<string, unknown>
+) => string) & {
+  obj: (id: string) => DictionaryObjectTranslation;
+};
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`rootId`](#rootid) | Dot-delimited prefix prepended to every key passed to `t()` and `t.obj()`. | `string` | Yes | — |
+| [`id`](#id) | Dictionary key path passed to `t(id, options?)` or `t.obj(id)`. | `string` | No | — |
+| [`options`](#options) | Interpolation values passed to `t(id, options?)`. | `Record<string, unknown>` | Yes | `{}` |
+
+## How it works [#how-it-works]
+
+1. **Initializes the dictionary manager:** Both `gt-next/compat/server` and `gt-tanstack-start/compat` lazily initialize the dictionary manager on first call from their build plugin's resolved `dictionary` and `loadDictionary` files (`withGTConfig` in Next.js; `gtTanstackStart()` in TanStack Start).
+2. **Reads the active locale:**
+   - In **`gt-next/compat/server`**: reads request locale conditions from the current App Router request (`server-only` — cannot be imported into Client Components or used in the Pages Router).
+   - In **`gt-tanstack-start/compat`**: on the server (`workerd`, `worker`, `import`, `default`), reads the request locale from the server condition store populated by `gtMiddleware` (or request headers/cookies); in the browser (`browser`), reads the client condition store initialized by [`setupRouterGTIntegration`](/docs/react/v12/reference/compat/setup-router-gt-integration).
+3. **Loads dictionaries and translations in parallel:** Awaits the source dictionary (`defaultLocale`), the target locale dictionary (calling `loadDictionary(locale)` if configured and not cached), and the target locale's translation catalog.
+4. **Returns a synchronous [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype):** Lookups check the target dictionary first, then the hash-keyed translation catalog, and fall back to the source entry formatted in `defaultLocale`.
+
+## Parameters [#parameters]
+
+### `rootId`
+
+**Type** `string` · **Optional**
+
+Optional dot-delimited prefix applied to every `id` passed to `t()` and `t.obj()`. Calling `await getTranslations('account')` then `t('heading')` resolves `'account.heading'`.
+
+### `id`
+
+**Type** `string` · **Required**
+
+Dot-delimited key path in the source dictionary (relative to `rootId` when provided).
+
+### `options`
+
+**Type** `Record<string, unknown>` · **Optional** · **Default** `{}`
+
+Interpolation values inserted into ICU placeholders in the resolved string. Overrides any default variables declared in the dictionary leaf's [`DictionaryEntryOptions`](/docs/react/v12/reference/compat/types#dictionaryleaf-and-dictionaryentryoptions). Not accepted by `t.obj()`.
+
+## Returns [#returns]
+
+**Type** `Promise<TFunctionType>`
+
+Resolves to a [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype) with:
+
+- `t(id, options?)`: returns the formatted translated `string`.
+- `t.obj(id)`: returns a [`DictionaryObjectTranslation`](/docs/react/v12/reference/compat/types#dictionaryobjecttranslation) subtree of translated strings without variable interpolation.
+
+## Examples [#examples]
+
+<Tabs items={['Next.js App Router (metadata)', 'Next.js App Router (Route Handler)', 'TanStack Start (server function)', 'TanStack Start (route loader)']}>
+  <Tab value="Next.js App Router (metadata)">
+    ```tsx title="app/pricing/page.tsx"
+    import type { Metadata } from 'next';
+    import { getTranslations } from 'gt-next/compat/server';
+
+    export async function generateMetadata(): Promise<Metadata> {
+      const t = await getTranslations('pricing.meta');
+      return {
+        title: t('title'),
+        description: t('description'),
+      };
+    }
+
+    export default async function PricingPage() {
+      const t = await getTranslations('pricing');
+      return <h1>{t('heading')}</h1>;
+    }
+    ```
+  </Tab>
+
+  <Tab value="Next.js App Router (Route Handler)">
+    ```ts title="app/api/welcome/route.ts"
+    import { NextResponse } from 'next/server';
+    import { getTranslations } from 'gt-next/compat/server';
+
+    export async function GET(request: Request) {
+      const name = new URL(request.url).searchParams.get('name') ?? 'friend';
+      const t = await getTranslations('home');
+      return NextResponse.json({ message: t('greeting', { name }) });
+    }
+    ```
+  </Tab>
+
+  <Tab value="TanStack Start (server function)">
+    ```ts title="src/functions/account.ts"
+    import { createServerFn } from '@tanstack/react-start';
+    import { getTranslations } from 'gt-tanstack-start/compat';
+
+    export const loadAccountHeading = createServerFn({ method: 'GET' }).handler(
+      async () => {
+        const t = await getTranslations('account');
+        return {
+          heading: t('heading'),
+          tabs: t.obj('tabs'),
+        };
+      }
+    );
+    ```
+  </Tab>
+
+  <Tab value="TanStack Start (route loader)">
+    ```ts title="src/routes/account.tsx"
+    import { createFileRoute } from '@tanstack/react-router';
+    import { getTranslations } from 'gt-tanstack-start/compat';
+
+    export const Route = createFileRoute('/account')({
+      loader: async () => {
+        const t = await getTranslations('account');
+        return { title: t('heading') };
+      },
+      head: ({ loaderData }) => ({
+        meta: [{ title: loaderData?.title ?? '' }],
+      }),
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## Errors and constraints [#errors]
+
+- **Client import in Next.js:** `gt-next/compat/server` imports `'server-only'`; importing it in a Client Component fails the build. Use [`useTranslations`](/docs/react/v12/reference/compat/use-translations) from `gt-next/compat` in Client Components.
+- **Next.js Pages Router:** `getTranslations` is App Router only. In the Pages Router, wrap `getServerSideProps` or `getStaticProps` with [`withGTServerSideProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtserversideprops) or [`withGTStaticProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtstaticprops) and read keys with [`useTranslations`](/docs/react/v12/reference/compat/use-translations).
+- **Unknown key:** Calling `t(id)` or `t.obj(id)` for a key missing from the source dictionary throws `Error("Dictionary entry <id> cannot be found")`.
+- **Unsafe path segments:** Keys containing `__proto__`, `constructor`, or `prototype` throw `Error('Dictionary path "<path>" contains an unsafe segment')`.
+- **Missing Vite plugin in TanStack Start:** Calling `getTranslations` on the server without configuring `gtTanstackStart()` in `vite.config.ts` throws a plugin setup error.
+
+| Version | Changes |
+| --- | --- |
+| v12 | Moved `getTranslations` to `gt-next/compat/server` and `gt-tanstack-start/compat`. Removed `enableI18n` gating. |

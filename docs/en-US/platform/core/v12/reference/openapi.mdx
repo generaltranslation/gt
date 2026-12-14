@@ -1,0 +1,62 @@
+---
+
+title: OpenAPI specification export
+description: Load the bundled public OpenAPI 3.1 specification from generaltranslation or @generaltranslation/api for offline codegen and validation. Reference for the OpenAPI JSON export.
+
+---
+
+Both `generaltranslation` and `@generaltranslation/api` ship the exact public OpenAPI 3.1.0 specification matching the package's generated client contract (`2026-10-08.v1`). Use the bundled JSON export when you need offline schema validation, custom client generation, or contract testing pinned to your installed SDK version.
+
+For the live hosted HTTP documentation — including permissions, rate limits, request body rules, and per-endpoint schemas — use the [OpenAPI overview](/docs/platform/openapi/overview) and the hosted [`/openapi.json`](/openapi.json) specification.
+
+## Overview [#overview]
+
+| Export path | Package | Format | Contract version |
+| --- | --- | --- | --- |
+| `generaltranslation/api/openapi.json` | `generaltranslation` | OpenAPI 3.1.0 JSON | `2026-10-08.v1` |
+| `@generaltranslation/api/spec/openapi.json` | `@generaltranslation/api` | OpenAPI 3.1.0 JSON | `2026-10-08.v1` |
+
+Both paths resolve to identical JSON content containing only the public General Translation API surface (56 operations authenticated with `BearerAuth` API keys).
+
+## Loading the specification [#loading-spec]
+
+### ESM import with import attributes
+
+```ts title="src/load-spec.ts"
+import spec from 'generaltranslation/api/openapi.json' with { type: 'json' };
+
+console.log(spec.openapi); // 3.1.0
+console.log(spec.info.version); // 2026-10-08.v1
+console.log(Object.keys(spec.paths).length); // 39 path templates
+```
+
+If you install `@generaltranslation/api` standalone, import from `'@generaltranslation/api/spec/openapi.json'` with the same import attribute.
+
+### Reading from disk with Node.js
+
+Use `import.meta.resolve` or `createRequire` when passing the specification file path to external tools such as OpenAPI generators or validators:
+
+```ts title="src/resolve-spec-path.ts"
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const specPath = require.resolve('generaltranslation/api/openapi.json');
+const spec = JSON.parse(readFileSync(specPath, 'utf8'));
+
+console.log(spec.servers[0].url); // https://api.gtx.dev
+```
+
+## Specification contents [#contents]
+
+The bundled specification mirrors the public HTTP contract for `2026-10-08.v1`:
+
+- **Server:** `https://api.gtx.dev`.
+- **Security scheme:** `BearerAuth` (`type: "http"`, `scheme: "bearer"`) using project (`gtx-api-`) or Organization (`gtx-org-`) API keys.
+- **Operations:** 56 public operations across 10 tags — Files (11), Context groups (12), Glossary (8), Branches and tags (5), Projects (4), API keys (4), Custom prompts (4), Translation (3), Organizations (3), and Jobs (2). (See [API endpoints and pagination](/docs/platform/core/v12/reference/api/endpoints)).
+- **Component schemas:** shared public types and enums including `ApiVersion`, `BatchWriteSummary`, `Branch`, `ContextGroup`, `DataFormat`, `ErrorCode`, `ErrorResponse`, `FileDataFormat`, `FileFormat`, `JsonObject`, `JsonValue`, `ModelProvider`, `ProjectApiKey`, `ProjectApiKeyPermission`, `ReviewUser`, `RuntimeFileFormat`, `Tag`, `TranslateContentRequest`, `TranslateContentResponse`, and `TranslationReview`.
+
+## Bundled vs. hosted specification [#bundled-vs-hosted]
+
+- **Bundled (`generaltranslation/api/openapi.json`):** pinned to your installed SDK release and available offline. Its operation IDs and schemas match the helpers exported by [`generaltranslation/api`](/docs/platform/core/v12/reference/api-client) for that exact package version.
+- **Hosted ([`/openapi.json`](/openapi.json)):** reflects the latest live General Translation API contract. Earlier hosted contract versions are available at `/openapi/<version>.json`. (See [OpenAPI overview](/docs/platform/openapi/overview#openapi-spec)).

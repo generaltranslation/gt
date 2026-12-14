@@ -83,6 +83,22 @@ export function createTsdownConfig(entry: string[], deps?: UserConfig['deps']) {
   ];
 }
 
+// Turbopack can keep an entire shared chunk even when an app uses only one export.
+export function createLibraryConfig(
+  entry: string[],
+  deps?: UserConfig['deps']
+) {
+  const [cjs] = createTsdownConfig(entry, deps);
+  const esm = createTsdownUnbundleConfig({
+    entry,
+    format: 'esm',
+    clean: false,
+    dts: true,
+    outExtensions: () => ({ js: '.mjs', dts: '.d.mts' }),
+  });
+  return [cjs, esm] as const;
+}
+
 type TsdownUnbundleConfigOptions = Pick<
   UserConfig,
   | 'clean'

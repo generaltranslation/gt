@@ -1,0 +1,68 @@
+---
+
+title: GTFunctionType
+description: Signature of the synchronous string translation function returned by useGT. API reference for the GTFunctionType type.
+
+---
+
+Calling [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) during component initialization returns a `GTFunctionType` callback, conventionally named `t`.
+
+## Overview [#overview]
+
+```ts
+import type { GTFunctionType, GTTranslationOptions } from 'gt-svelte';
+
+type GTFunctionType = (
+  message: string,
+  options?: GTTranslationOptions
+) => string;
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`message`](#message) | Static source string or ICU message to translate. | `string` | No | — |
+| [`options`](#options) | Interpolation values and `$`-prefixed translation metadata. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | `{}` |
+
+## Parameters [#parameters]
+
+### `message`
+
+**Type** `string` · **Required**
+
+A statically extractable string literal (or `+` concatenation of string and number literals). By default it is parsed as an ICU MessageFormat string; pass `$format: 'STRING'` in `options` to keep curly braces literal.
+
+### `options`
+
+**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional** · **Default** `{}`
+
+An object combining ICU interpolation values (any unprefixed key such as `count` or `name`) with `$`-prefixed metadata options (`$context`, `$id`, `$format`, `$locale`, `$maxChars`, `$requiresReview`).
+
+## Returns [#returns]
+
+**Type** `string`
+
+Returns the translated and interpolated string for the active locale (or `options.$locale` when specified). If no translation exists in the loaded catalog, it formats and returns `message` in `defaultLocale`.
+
+## Examples [#examples]
+
+```svelte title="src/lib/SearchInput.svelte"
+<script lang="ts">
+  import { useGT, type GTFunctionType } from 'gt-svelte';
+
+  let { count }: { count: number } = $props();
+  const t: GTFunctionType = useGT();
+</script>
+
+<input
+  type="search"
+  placeholder={t('Search {count, plural, =0 {no items} one {# item} other {# items}}', {
+    count,
+    $context: 'Header search input',
+  })}
+/>
+```
+
+## Other notes [#other-notes]
+
+- `gt-svelte` uses the string API (`t('...')`), not tagged template literals.
+- Calling `t(...)` inside a Svelte template or `$derived` expression automatically reacts to locale changes and catalog loads from [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider).

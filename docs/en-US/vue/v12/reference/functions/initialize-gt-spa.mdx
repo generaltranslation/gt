@@ -1,0 +1,72 @@
+---
+
+title: initializeGTSPA
+description: Initialize the browser-only SPA singleton runtime and preload the active catalog before app modules execute. API reference for initializeGTSPA.
+
+---
+
+`initializeGTSPA()` initializes the browser-only page-wide GT runtime, resolves the active locale, and preloads its translation catalog before your application modules run—enabling synchronous module-level [`t()`](/docs/vue/v12/reference/functions/t) calls alongside component translations.
+
+## Overview [#overview]
+
+Use a thin bootstrap entry point that awaits `initializeGTSPA()` and then dynamically imports your main application module:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-vue';
+import gtConfig from '../gt.config.json';
+
+const gt = await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations: async (locale) =>
+    (await import(`./_gt/${locale}.json`)).default,
+});
+
+const { mount } = await import('./main');
+mount(gt);
+```
+
+```ts title="src/main.ts"
+import { createApp } from 'vue';
+import type { GTPlugin } from 'gt-vue';
+import App from './App.vue';
+
+export function mount(gt: GTPlugin) {
+  createApp(App).use(gt).mount('#app');
+}
+```
+
+<Callout type="warn">
+  Always install the exact [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) returned by `initializeGTSPA()` with `app.use(gt)`. Creating a separate plugin with [`createGT()`](/docs/vue/v12/reference/functions/create-gt) disconnects component lookups from module-level [`t()`](/docs/vue/v12/reference/functions/t) lookups.
+</Callout>
+
+## Signature [#signature]
+
+```ts
+function initializeGTSPA(options: InitializeGTSPAOptions): Promise<GTPlugin>;
+```
+
+| Parameter | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `options` | SPA locale, cookie, matching, and loader options; [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) is required. | [`InitializeGTSPAOptions`](/docs/vue/v12/reference/types/plugin-options#initialize-gt-spa-options) | No |
+
+Returns a `Promise<GTPlugin>` resolving to the preloaded singleton [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin).
+
+## Singleton and locale resolution [#behavior]
+
+- **Page-wide singleton:** The first call initializes the page-wide runtime. Concurrent calls share the in-flight initialization promise, and subsequent calls return the same [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin). If initialization fails (for example, `loadTranslations` rejects), the failure is cleared so a subsequent call can retry.
+- **Locale normalization:** When [`locales`](/docs/vue/v12/reference/types/plugin-options#locales) is supplied, `initializeGTSPA()` matches cookies, explicit `locale`, `loadTranslations()` preloads, and `setLocale()` targets against `[defaultLocale, ...locales]` using [`localeMatcher`](/docs/vue/v12/reference/types/plugin-options#localematcher) (`"best fit"` by default, or `"lookup"`). Case-insensitive exact matches preserve the exact spelling from `gt.config.json` for catalog file loading; canonical cookies also map back to configured [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) aliases. Unsupported locales fall back to `defaultLocale`.
+- **When `locales` is omitted:** Only casing and canonical aliases matching `defaultLocale` normalize to `defaultLocale`; other locale strings pass through to `loadTranslations`.
+- **Reload-based locale switching:** The active locale is pinned for the lifetime of the current page. Calling [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) or [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) resolves the target locale, writes the cookie without loading the target catalog on the current page, and calls `window.location.reload()` so module-level [`t()`](/docs/vue/v12/reference/functions/t) calls re-execute cleanly. (See [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).
+
+## Errors [#errors]
+
+- **Server environment:** Calling `initializeGTSPA()` where `window` or `document` is undefined throws a diagnostic error. Use request-scoped [`createGT()`](/docs/vue/v12/reference/functions/create-gt) for SSR.
+- **Missing `defaultLocale`:** Omitting `options` or `defaultLocale` throws a diagnostic error.
+- **Loader failure:** If [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) throws while preloading the initial locale, `initializeGTSPA()` logs a diagnostic error and rejects with the underlying error.
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Made `options` and `defaultLocale` required. Added [`localeMatcher`](/docs/vue/v12/reference/types/plugin-options#localematcher) support (`"best fit"` or `"lookup"`). Preserved exact configured locale casing for catalog loads and mapped canonical cookies back to [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) aliases. |
+| v11 | Initial `initializeGTSPA()` function for `gt-vue`. |

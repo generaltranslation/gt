@@ -1,8 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { markStartedInSource } from 'gt-i18n/internal';
+import { onLocaleChange } from 'gt-i18n';
+import { setConditionStore } from '../../../condition-store/singleton-operations';
 import { ReactI18nCache } from '../../../i18n-cache/ReactI18nCache';
 import { setReactI18nCache } from '../../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../../setup/i18nConfig';
 import { getReactI18nCache } from '../../../i18n-cache/singleton-operations';
+import {
+  getGlobalTranslationsSnapshot,
+  setGlobalTranslationsSnapshot,
+  setTranslationsSnapshotLoader,
+  updateGlobalTranslationsSnapshot,
+} from '../../../translations-snapshot/singleton-operations';
+import {
+  ensureGlobalTranslationsSnapshot,
+  getLoadedSnapshotTranslations,
+} from '../../../translations-snapshot/loadGlobalTranslationsSnapshot';
 import {
   getTranslationsSnapshot,
   preloadTranslations,
@@ -79,6 +92,140 @@ describe('getTranslationsSnapshot', () => {
       es: { hash1: 'hola' },
     });
     expect(consoleWarnSpy).not.toHaveBeenCalled();
+  });
+
+  it('production: copies a loaded locale and loads others without a cache', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    initializeI18nConfig(
+      { defaultLocale: 'en', locales: ['en', 'es', 'fr'] },
+      'SPA'
+    );
+    const loadTranslations = vi.fn(async () => ({ hash1: 'bonjour' }));
+    setTranslationsSnapshotLoader({ loadTranslations });
+    const global = { es: { hash1: 'hola' } };
+    setGlobalTranslationsSnapshot(global);
+
+    const snapshot = await getTranslationsSnapshot('es');
+    expect(snapshot).toEqual({ es: { hash1: 'hola' } });
+    expect(snapshot.es).not.toBe(global.es);
+    await expect(getTranslationsSnapshot('fr')).resolves.toEqual({
+      fr: { hash1: 'bonjour' },
+    });
+    expect(loadTranslations.mock.calls).toEqual([['fr']]);
+  });
+
+  it('adds a chunk without reading entries from earlier chunks', () => {
+    setTranslationsSnapshotLoader({});
+    updateGlobalTranslationsSnapshot({ fr: { save: 'Sauver' } });
+    const snapshot = getGlobalTranslationsSnapshot();
+    const read = vi.fn(() => 'Sauver');
+    Object.defineProperty(snapshot.fr!, 'save', {
+      enumerable: true,
+      get: read,
+    });
+
+    updateGlobalTranslationsSnapshot({ fr: { open: 'Ouvrir' } });
+
+    expect(read).not.toHaveBeenCalled();
+    expect(snapshot.fr).toEqual({ save: 'Sauver', open: 'Ouvrir' });
+  });
+
+  it('production: keeps entries republished while a locale loads', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] }, 'SPA');
+    let finishLoad!: (translations: Record<string, string>) => void;
+    setTranslationsSnapshotLoader({
+      loadTranslations: () =>
+        new Promise((resolve) => {
+          finishLoad = resolve;
+        }),
+    });
+
+    updateGlobalTranslationsSnapshot({
+      fr: { shared: 'Sauver', old: 'Avant' },
+    });
+    const pending = ensureGlobalTranslationsSnapshot('fr');
+    updateGlobalTranslationsSnapshot({ fr: { shared: 'Sauver' } });
+    finishLoad({ shared: 'Enregistrer', old: 'Après', loaded: 'Ouvrir' });
+    await pending;
+
+    const expected = {
+      fr: { shared: 'Sauver', old: 'Après', loaded: 'Ouvrir' },
+    };
+    await expect(getTranslationsSnapshot('fr')).resolves.toEqual(expected);
+  });
+
+  it('production: waits for a pending load when part of the locale has arrived', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] }, 'SPA');
+    let finishLoad!: (translations: Record<string, string>) => void;
+    setTranslationsSnapshotLoader({
+      loadTranslations: () =>
+        new Promise((resolve) => {
+          finishLoad = resolve;
+        }),
+    });
+
+    const first = getTranslationsSnapshot('fr');
+    updateGlobalTranslationsSnapshot({ fr: { shared: 'Sauver' } });
+    const second = getTranslationsSnapshot('fr');
+    finishLoad({ shared: 'Enregistrer', loaded: 'Ouvrir' });
+
+    const expected = { fr: { shared: 'Sauver', loaded: 'Ouvrir' } };
+    await expect(first).resolves.toEqual(expected);
+    await expect(second).resolves.toEqual(expected);
+  });
+
+  it('production: retries a failed full load even with a partial provider snapshot', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
+    const store = { getLocale: () => 'fr', setLocale: () => {} };
+    setConditionStore(store);
+    markStartedInSource(store);
+    const listener = vi.fn();
+    const stop = onLocaleChange(listener);
+    const loadTranslations = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ shared: 'Enregistrer', loaded: 'Ouvrir' });
+    setTranslationsSnapshotLoader({ loadTranslations });
+    updateGlobalTranslationsSnapshot({
+      fr: { shared: 'Sauver', extra: 'Fermer' },
+    });
+
+    await expect(ensureGlobalTranslationsSnapshot('fr')).rejects.toThrow(
+      'offline'
+    );
+    expect(getLoadedSnapshotTranslations('fr')).toBeUndefined();
+    expect(listener).not.toHaveBeenCalled();
+    await ensureGlobalTranslationsSnapshot('fr');
+    stop();
+    expect(getLoadedSnapshotTranslations('fr')).toEqual({
+      shared: 'Enregistrer',
+      loaded: 'Ouvrir',
+      extra: 'Fermer',
+    });
+    expect(listener.mock.calls).toEqual([['fr']]);
+  });
+
+  it('production: a pending load cannot publish into a later setup', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
+    let finish!: (table: Record<string, string>) => void;
+    setTranslationsSnapshotLoader({
+      loadTranslations: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    const pending = ensureGlobalTranslationsSnapshot('fr');
+    setTranslationsSnapshotLoader({
+      loadTranslations: async () => ({ hash: 'Sauver' }),
+    });
+    await ensureGlobalTranslationsSnapshot('fr');
+    finish({ hash: 'Enregistrer', extra: 'Ouvrir' });
+    await pending;
+    expect(getGlobalTranslationsSnapshot()).toEqual({ fr: { hash: 'Sauver' } });
   });
 
   it('development: omits the locale and warns when the loader fails', async () => {

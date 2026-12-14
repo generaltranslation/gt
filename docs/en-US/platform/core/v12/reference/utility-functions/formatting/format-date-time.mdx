@@ -1,0 +1,144 @@
+---
+title: formatDateTime
+description: Format dates, times, and timestamps with explicit time zones and locale-aware calendar rules. API reference for formatDateTime.
+---
+
+`formatDateTime` formats a `Date` object or Unix millisecond timestamp using a cached `Intl.DateTimeFormat` instance, defaulting `calendar` to `'gregory'` and `numberingSystem` to `'latn'`.
+
+## Overview [#overview]
+
+Use `formatDateTime` as a standalone function from `generaltranslation` (with host locale and host time zone defaults) or `@generaltranslation/format` (with explicit `locales` and `timeZone`), or as a method on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) (using the instance locale and configured `timeZone`).
+
+```ts title="src/format-date-time.ts"
+import { GTIntl, formatDateTime } from 'generaltranslation';
+
+const date = new Date('2026-03-15T14:30:00Z');
+
+console.log(
+  formatDateTime(date, {
+    locales: 'en-US',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  })
+); // "Mar 15, 2026, 2:30 PM"
+
+const intl = new GTIntl({ defaultLocale: 'ja-JP', timeZone: 'Asia/Tokyo' });
+console.log(intl.formatDateTime(date, { dateStyle: 'long' })); // "2026年3月15日"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `generaltranslation` (`locales` and `timeZone` default to host)
+formatDateTime(
+  date: Date | number,
+  options?: Intl.DateTimeFormatOptions & { locales?: string | string[] }
+): string
+
+// Standalone from `@generaltranslation/format` (`locales` and `timeZone` are required)
+formatDateTime(
+  date: Date | number,
+  options: Intl.DateTimeFormatOptions & {
+    locales: string | string[];
+    timeZone: string;
+  }
+): string
+
+// Method on `GTIntl` (`timeZone` defaults to `intl.timeZone`)
+intl.formatDateTime(
+  value: Date | number,
+  options?: Intl.DateTimeFormatOptions & {
+    locale?: string;
+    locales?: string | string[];
+  }
+): string
+```
+
+## How it works [#how-it-works]
+
+- **Gregorian calendar and Latin digit defaults.** Sets `calendar: 'gregory'` and `numberingSystem: 'latn'` before merging your `options`, so dates stay consistent across locales unless you explicitly pass another `calendar` or `numberingSystem`.
+- **Time zone resolution.**
+  - In `generaltranslation`, standalone `formatDateTime` reads the host time zone once per process when `options.timeZone` is omitted.
+  - In `@generaltranslation/format`, `options.timeZone` is required so formatting never depends on the host environment.
+  - On [`GTIntl`](/docs/platform/core/v12/reference/gt-intl), `options.timeZone` defaults to `intl.timeZone` (which itself defaults to the host time zone in `generaltranslation`).
+- **Formatter caching.** `Intl.DateTimeFormat` instances are cached by resolved locale list and options.
+
+<Callout type="info">
+  **SSR and hydration:** Always pass an explicit IANA `timeZone` (either per call or in `new GTIntl({ timeZone })`) when rendering on a server and hydrating in a browser to avoid server/client date mismatches.
+</Callout>
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`date`](#date) | Date instance or Unix timestamp in milliseconds. | `Date \| number` | No | — |
+| [`options`](#options) | Locale selection, time zone, and `Intl.DateTimeFormatOptions`. | `Intl.DateTimeFormatOptions & { locales?: string \| string[]; locale?: string }` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | `{}` |
+
+### `date`
+
+**Type** `Date | number` · **Required**
+
+A `Date` object or Unix millisecond timestamp (such as `Date.UTC(2026, 2, 15, 14, 30)`).
+
+### `options`
+
+**Type** `Intl.DateTimeFormatOptions` with locale selection · **Optional** in `generaltranslation` and `GTIntl`; **Required** in `@generaltranslation/format`
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | BCP 47 locale tag or fallback array. Required in `@generaltranslation/format`; overrides the `GTIntl` target locale when passed. | `string \| string[]` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host locale (`generaltranslation`) or `GTIntl` target locale |
+| `locale` | Overrides the `GTIntl` instance locale for one call (`GTIntl` method only). | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `timeZone` | IANA time zone name (such as `'UTC'`, `'America/New_York'`, `'Asia/Tokyo'`). Required in `@generaltranslation/format`. | `string` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host time zone (`generaltranslation`) or `intl.timeZone` |
+| `dateStyle` | Preset date formatting style. Cannot be combined with individual date/time field options (`year`, `month`, `day`, `hour`, etc.). | `'full' \| 'long' \| 'medium' \| 'short'` | Yes | — |
+| `timeStyle` | Preset time formatting style. Cannot be combined with individual date/time field options. | `'full' \| 'long' \| 'medium' \| 'short'` | Yes | — |
+| `year` | Year format. | `'numeric' \| '2-digit'` | Yes | — |
+| `month` | Month format. | `'numeric' \| '2-digit' \| 'long' \| 'short' \| 'narrow'` | Yes | — |
+| `day` | Day of month format. | `'numeric' \| '2-digit'` | Yes | — |
+| `weekday` | Day of week format. | `'long' \| 'short' \| 'narrow'` | Yes | — |
+| `hour`, `minute`, `second` | Time field formats. | `'numeric' \| '2-digit'` | Yes | — |
+| `hour12` | Whether to use 12-hour (`true`) or 24-hour (`false`) clock. | `boolean` | Yes | Locale default |
+| `hourCycle` | Explicit hour cycle (`'h11'`, `'h12'`, `'h23'`, `'h24'`). | `'h11' \| 'h12' \| 'h23' \| 'h24'` | Yes | Locale default |
+| `timeZoneName` | Time zone display format. | `'short' \| 'long' \| 'shortOffset' \| 'longOffset' \| 'shortGeneric' \| 'longGeneric'` | Yes | — |
+| `calendar` | Calendar system (such as `'gregory'`, `'japanese'`, `'islamic'`). | `string` | Yes | `'gregory'` |
+| `numberingSystem` | Numeral system such as `'latn'` or `'arab'`. | `string` | Yes | `'latn'` |
+
+All additional options from [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat#options) are passed through.
+
+## Returns and errors [#returns]
+
+Returns a formatted date/time `string`. Throws a `RangeError` if `date` is an invalid `Date` (`NaN`), if `timeZone` is not a recognized IANA time zone, or if `dateStyle`/`timeStyle` is combined with individual field options (`year`, `month`, `hour`, etc.).
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.formatDateTime` to [`GTIntl.formatDateTime`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatDateTime` now accepts `Date | number` timestamps and defaults `timeZone` to the host time zone in `generaltranslation` while requiring `timeZone` in `@generaltranslation/format`.
+</Callout>
+
+## Examples [#examples]
+
+```ts title="src/date-time-examples.ts"
+import { formatDateTime } from 'generaltranslation';
+
+const timestamp = Date.UTC(2026, 2, 15, 14, 30);
+
+// Preset styles with explicit time zone
+console.log(
+  formatDateTime(timestamp, {
+    locales: 'en-US',
+    dateStyle: 'full',
+    timeStyle: 'short',
+    timeZone: 'America/New_York',
+  })
+); // "Sunday, March 15, 2026 at 10:30 AM"
+
+// Custom field selection
+console.log(
+  formatDateTime(timestamp, {
+    locales: 'fr-FR',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Europe/Paris',
+  })
+); // "dim. 15 mars 2026"
+```

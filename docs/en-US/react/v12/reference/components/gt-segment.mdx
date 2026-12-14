@@ -1,0 +1,136 @@
+---
+title: "<GTSegment>"
+description: Supplies a scoped subset of translations to client components inside a subtree. API reference for the GTSegment component.
+---
+
+`<GTSegment>` adds a selected subset of translations for client components inside its subtree on top of the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) and any outer `<GTSegment>` boundaries.
+
+`<GTSegment>` is exported from `gt-next` (Server Components and client components), `gt-react` (client and SSR; throws in RSC), and `gt-react-native`. It is not exported from `gt-tanstack-start`.
+
+<Callout type="info">
+**New in v12:** `<GTSegment>` lets you stream only the translations needed by a specific route or subtree instead of sending the entire translation catalog to the browser.
+</Callout>
+
+## Reference [#reference]
+
+### `gt-next`
+
+In `gt-next`, `<GTSegment>` reads the active locale automatically (`getLocale()` in Server Components, [`useLocale`](/docs/react/v12/reference/hooks/use-locale) in Client Components).
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`translations`](#translations) | Subset of translations to expose to descendant client components. | `Record<Hash, Content>` | No | — |
+| [`children`](#children) | Subtree that can read the segment's translations. | `ReactNode` | Yes | `undefined` |
+
+### `gt-react` and `gt-react-native`
+
+In `gt-react` and `gt-react-native`, pass the `locale` that the supplied `translations` map belongs to.
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | BCP 47 locale that `translations` belongs to. | `string` | No | — |
+| [`translations`](#translations) | Subset of translations to expose to descendant components. | `Record<Hash, Content>` | No | — |
+| [`children`](#children) | Subtree that can read the segment's translations. | `ReactNode` | Yes | `undefined` |
+
+### `translations`
+
+**Type** `Record<Hash, Content>` · **Required** · **Default** —
+
+A map of message hashes to translated content for the active locale. Lookups inside `<GTSegment>` check this map first and fall back to outer `<GTSegment>` boundaries and the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider).
+
+### `locale`
+
+**Type** `string` · **Required** in `gt-react` and `gt-react-native` (omitted in `gt-next`) · **Default** —
+
+The BCP 47 locale code of the supplied `translations`. While the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) is rendering a different locale (for example, during a locale transition), the segment's entries are ignored so mismatched translations never render.
+
+### `children`
+
+**Type** `ReactNode` · **Optional** · **Default** `undefined`
+
+Descendant components that read translations from this segment.
+
+## Package differences [#package-differences]
+
+| Package | RSC support | `locale` prop | Typical usage |
+| --- | --- | --- | --- |
+| `gt-next` | Yes (`async` Server Component + Client Component) | Omitted (resolved automatically) | Pair with `<GTProvider disableProviderStreaming>` in layouts to stream per-route translations |
+| `gt-react` | No (throws in RSC) | Required | Supply route- or feature-scoped translation chunks inside a client [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) |
+| `gt-react-native` | N/A | Required | Supply screen-scoped translation chunks inside [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) |
+| `gt-tanstack-start` | Not exported | — | Route translations are managed by `setupRouterGTIntegration` |
+
+## Examples [#examples]
+
+### Per-route translation streaming in Next.js App Router
+
+Disable full-catalog streaming on [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) in the root layout, then wrap each route's client components in `<GTSegment>` with the translations for that route. See [Local translations](/docs/react/v12/nextjs/local-translations) for loading local translation files.
+
+```tsx title="app/layout.tsx"
+import { GTProvider } from 'gt-next';
+import { getLocale } from 'gt-next/server';
+
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const locale = await getLocale();
+
+  return (
+    <html lang={locale}>
+      <body>
+        <GTProvider disableProviderStreaming>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+```tsx title="app/checkout/page.tsx"
+import { GTSegment } from 'gt-next';
+import { getLocale } from 'gt-next/server';
+import { CheckoutForm } from './CheckoutForm';
+import { loadCheckoutTranslations } from './translations';
+
+export default async function CheckoutPage() {
+  const locale = await getLocale();
+  const translations = await loadCheckoutTranslations(locale);
+
+  return (
+    <GTSegment translations={translations}>
+      <CheckoutForm />
+    </GTSegment>
+  );
+}
+// Only translations needed by CheckoutForm are serialized to the client for /checkout
+```
+
+### Scoped segment in `gt-react`
+
+```tsx title="src/SettingsSection.tsx"
+import { GTSegment, T, useLocale } from 'gt-react';
+import type { GTSegmentProps } from 'gt-react';
+
+export function SettingsSection({
+  segmentTranslations,
+}: {
+  segmentTranslations: GTSegmentProps['translations'];
+}) {
+  const locale = useLocale();
+
+  return (
+    <GTSegment locale={locale} translations={segmentTranslations}>
+      <h2>
+        <T>Account settings</T>
+      </h2>
+    </GTSegment>
+  );
+}
+```
+
+## Edge cases and behavior [#behavior]
+
+- **Layered lookup without mutating the shared cache:** `<GTSegment>` merges its entries into React context for its subtree only; it does not write into the global translation cache. Sibling subtrees outside `<GTSegment>` do not see its entries, keeping SSR hydration deterministic.
+- **Nested segments:** Inner `<GTSegment>` entries take precedence over outer `<GTSegment>` entries and the root [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) snapshot when both match the active locale.
+- **Locale mismatch safety:** If `locale` does not match the active locale rendered by [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider), `<GTSegment>` passes through outer translations rather than rendering strings in the wrong language.
+- **[Caching shared layouts in Next.js](/docs/react/v12/nextjs/cache-components#caching-gt-segment) (`'use cache'`):** When a shared layout uses `'use cache'` alongside `<GTSegment>`, configure `cacheLife` with a `stale` window longer than `experimental.staleTimes.static` so client navigation does not serve a layout snapshot that outlives its segment translations.

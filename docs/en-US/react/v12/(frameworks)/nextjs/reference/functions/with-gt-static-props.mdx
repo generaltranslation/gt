@@ -1,0 +1,109 @@
+---
+title: withGTStaticProps
+description: Wrap Next.js Pages Router getStaticProps to pre-render locale and translations props at build time. API reference for withGTStaticProps.
+---
+
+`withGTStaticProps` (exported from `gt-next`) wraps a Next.js Pages Router `getStaticProps` function—or creates one when called with no arguments—so each statically generated locale page receives its resolved `locale` and `translations` snapshot in `pageProps`.
+
+## Reference [#reference]
+
+```ts
+import {
+  withGTStaticProps,
+  type WithGTStaticProps,
+} from 'gt-next';
+
+function withGTStaticProps<
+  Props extends Record<string, unknown> = Record<string, unknown>,
+  Params extends ParsedUrlQuery = ParsedUrlQuery,
+  Preview extends PreviewData = PreviewData,
+>(
+  getStaticProps?: GetStaticProps<Props, Params, Preview>
+): GetStaticProps<WithGTStaticProps<Props>, Params, Preview>;
+
+type WithGTStaticProps<
+  Props extends Record<string, unknown> = Record<string, unknown>,
+> = Props & {
+  locale: string;
+  translations: TranslationsSnapshot;
+};
+```
+
+### Parameters [#parameters]
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `getStaticProps` | `GetStaticProps<Props, Params, Preview>` | No | Your page's `getStaticProps` callback. When omitted, `withGTStaticProps()` returns `{ props: { locale, translations } }`. |
+
+### Returns [#returns]
+
+Returns a `GetStaticProps` function:
+- Preserves `{ redirect: ... }` and `{ notFound: true }` results without loading translations.
+- Preserves extra result fields such as `revalidate` for Incremental Static Regeneration (ISR).
+- Resolves `locale` with [`parseLocale(context)`](/docs/react/v12/nextjs/reference/functions/parse-locale).
+- For `defaultLocale`, sets `translations` to `{}` to avoid unnecessary work and payload size. For other locales, loads `await getTranslationsSnapshot(locale)`.
+
+### Errors [#errors]
+
+Throws an `Error` if neither `context.locale` nor `context.defaultLocale` is present. Configure Next.js internationalized routing (`i18n: { locales, defaultLocale }`) in `next.config.ts` so Next.js executes `getStaticProps` once per locale—see [Pages Router static site generation](/docs/react/v12/nextjs/pages-router-static-site-generation).
+
+## Examples [#examples]
+
+### Static page without custom data [#example-basic]
+
+```tsx title="pages/about.tsx"
+import { T, withGTStaticProps } from 'gt-next';
+
+export const getStaticProps = withGTStaticProps();
+
+export default function AboutPage() {
+  return (
+    <main>
+      <T>
+        <h1>About us</h1>
+        <p>Building localization tools for modern web apps.</p>
+      </T>
+    </main>
+  );
+}
+```
+
+### Static page with ISR (`revalidate`) [#example-isr]
+
+```tsx title="pages/status.tsx"
+import type { InferGetStaticPropsType } from 'next';
+import { T, Var, withGTStaticProps } from 'gt-next';
+
+export const getStaticProps = withGTStaticProps(async () => {
+  return {
+    props: {
+      region: 'us-east-1',
+    },
+    revalidate: 300,
+  };
+});
+
+export default function StatusPage({
+  region,
+}: InferGetStaticPropsType<typeof getStaticProps>) {
+  return (
+    <main>
+      <T>
+        <h1>Service status</h1>
+        <p>Primary region: <Var>{region}</Var></p>
+      </T>
+    </main>
+  );
+}
+```
+
+## Notes [#notes]
+
+- For dynamic Pages Router routes (`pages/posts/[slug].tsx`), also export `getStaticPaths` returning one `{ params, locale }` entry per locale.
+- `withGTStaticProps` is exported from the server runtime of `gt-next` (with type declarations under the `browser` condition). Do not call it in Client Components or App Router routes.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Documented as a first-class Pages Router SSG helper with `WithGTStaticProps` type, default-locale `{}` optimization, and explicit error when Next.js `i18n` routing is missing. |

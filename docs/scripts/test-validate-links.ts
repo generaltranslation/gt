@@ -162,6 +162,7 @@ related:
     - /docs/next/missing-related-page
     - /docs/next/missing-related
     - javascript:alert(1)
+    - //example.com/some-page
 ---
 
 ## Overview
@@ -215,7 +216,9 @@ title: Unclosed
           '[Guides](/docs/next/guides/quickstart)',
           '[Gone](/docs/next/missing-sidebar)',
           '[Relative](docs/next/introduction)',
+          '[Parentheses](docs/next/guide(v2))',
           '[Elsewhere](https://example.com/docs)',
+          '[Own site](https://generaltranslation.com/docs/next/missing-absolute)',
         ],
       },
       null,
@@ -411,8 +414,10 @@ description: A test
           // A fenced heading is not an anchor; the fenced card is not a link.
           'examples.mdx #fenced-heading',
           'examples.mdx /en-US/docs/next/missing-localized',
+          'meta.json /docs/next/missing-absolute',
           'meta.json /docs/next/missing-sidebar',
           // A sidebar link to another site is not checked.
+          'meta.json docs/next/guide(v2)',
           'meta.json docs/next/introduction',
           'quickstart.mdx #nope',
           'quickstart.mdx /docs/next/introduction#nonexistent-heading',
@@ -420,6 +425,7 @@ description: A test
           'quickstart.mdx /docs/next/nonexistent',
           't.mdx /docs/next/missing-card',
           't.mdx /docs/next/missing-related',
+          't.mdx //example.com/some-page',
           't.mdx /docs/next/missing-related-page',
           't.mdx javascript:alert(1)',
           // The page is not valid MDX, so it has no link to report.
@@ -432,6 +438,46 @@ description: A test
       errors.find((error) => error.link === '/docs/next/missing-related')?.line,
       7,
       'Reports a related link at its own frontmatter line'
+    );
+    const root = join(TEST_DIR, 'docs', 'en-US');
+    const react = join(root, '(frameworks)', 'react');
+    for (const version of ['v11', 'v12']) {
+      const dir = join(react, version);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, 'meta.json'),
+        JSON.stringify({ root: 'version', pages: ['./overview'] })
+      );
+      writeFileSync(join(dir, 'overview.mdx'), '# Overview');
+    }
+    writeFileSync(join(root, 'versions.json'), JSON.stringify({ stable: 11 }));
+    writeFileSync(
+      join(react, 'v12', 'links.mdx'),
+      [
+        '[same](/docs/react/v12/overview)',
+        '[other](/es/docs/react/v11/overview)',
+        '[floating](/docs/react/overview)',
+        '[index](/docs/react/v12/llms.txt)',
+      ].join('\n')
+    );
+    writeFileSync(
+      join(root, 'hub.mdx'),
+      [
+        '[stable](/docs/react/overview)',
+        '[pinned](/docs/react/v11/overview)',
+        '[preview](/es/docs/react/v12/overview)',
+      ].join('\n')
+    );
+    assertEqual(
+      validateContent(TEST_DIR)
+        .errors.filter(
+          (e) => e.file.endsWith('links.mdx') || e.file.endsWith('hub.mdx')
+        )
+        .map((e) => e.link)
+        .sort()
+        .join(','),
+      '/docs/react/overview,/docs/react/v11/overview,/es/docs/react/v11/overview,/es/docs/react/v12/overview',
+      'route groups do not change stable aliases or version pins'
     );
   } finally {
     cleanupTestFixtures();

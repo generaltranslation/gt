@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nConfig } from '../I18nConfig';
+import {
+  createGTRuntime,
+  getTranslationRuntimeParams,
+} from '../createGTRuntime';
+import { isDevHotReloadEnabled } from '../isDevHotReloadEnabled';
 
 describe('I18nConfig', () => {
   beforeEach(() => {
@@ -67,6 +72,18 @@ describe('I18nConfig', () => {
         timeZone: 'Asia/Tokyo',
       }).format(date)
     );
+  });
+
+  it('returns the configured version ID, or undefined when omitted', () => {
+    const config = new I18nConfig({
+      defaultLocale: 'en',
+      _versionId: 'version-abc',
+    });
+
+    expect(config.getVersionId()).toBe('version-abc');
+    expect(
+      new I18nConfig({ defaultLocale: 'en' }).getVersionId()
+    ).toBeUndefined();
   });
 
   it('skips locale validation when GT services are disabled', () => {
@@ -159,42 +176,38 @@ describe('I18nConfig', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
+      createGTRuntime(
+        new I18nConfig({ defaultLocale: 'en', projectId: 'project' })
+      )
+    ).rejects.toThrow('Runtime translation needs an API key');
+    const runtime = await createGTRuntime(
       new I18nConfig({
         defaultLocale: 'en',
         projectId: 'project',
-      }).getTranslationRuntime()
-    ).rejects.toThrow('Runtime translation needs an API key');
-    const runtime = await new I18nConfig({
-      defaultLocale: 'en',
-      projectId: 'project',
-      apiKey: 'key',
-    }).getTranslationRuntime();
+        apiKey: 'key',
+      })
+    );
     await runtime.translateMany([], 'es');
     expect(
       new Request(...fetchMock.mock.calls[0]).headers.get('authorization')
     ).toBe('Bearer key');
   });
 
-  it('builds a translation runtime only with a projectId and an API key', async () => {
-    await expect(
-      new I18nConfig({
-        defaultLocale: 'en',
-        projectId: 'project',
-      }).getTranslationRuntime()
-    ).rejects.toThrow('Runtime translation needs an API key');
-    await expect(
-      new I18nConfig({
-        defaultLocale: 'en',
-        apiKey: 'key',
-      }).getTranslationRuntime()
-    ).rejects.toThrow('Runtime translation needs a projectId');
+  it('requires a projectId for runtime translation and forwards the locale config', () => {
+    expect(() =>
+      getTranslationRuntimeParams(
+        new I18nConfig({ defaultLocale: 'en', apiKey: 'key' })
+      )
+    ).toThrow('Runtime translation needs a projectId');
     expect(
-      await new I18nConfig({
-        projectId: 'project',
-        apiKey: 'key',
-        defaultLocale: 'en',
-        locales: ['es'],
-      }).getTranslationRuntime()
+      getTranslationRuntimeParams(
+        new I18nConfig({
+          projectId: 'project',
+          apiKey: 'key',
+          defaultLocale: 'en',
+          locales: ['es'],
+        })
+      )
     ).toMatchObject({
       projectId: 'project',
       localeConfig: { defaultLocale: 'en', locales: ['en', 'es'] },
@@ -210,7 +223,7 @@ describe('I18nConfig', () => {
       projectId: 'project-id',
     });
 
-    expect(config.isDevHotReloadEnabled()).toBe(true);
+    expect(isDevHotReloadEnabled(config)).toBe(true);
   });
 
   it('disables dev hot reload when the config switch is set', () => {
@@ -223,7 +236,7 @@ describe('I18nConfig', () => {
       _disableDevHotReload: true,
     });
 
-    expect(config.isDevHotReloadEnabled()).toBe(false);
+    expect(isDevHotReloadEnabled(config)).toBe(false);
   });
 
   it.each([
@@ -262,7 +275,7 @@ describe('I18nConfig', () => {
     vi.stubEnv('NODE_ENV', environment);
 
     expect(
-      new I18nConfig({ defaultLocale: 'en', ...config }).isDevHotReloadEnabled()
+      isDevHotReloadEnabled(new I18nConfig({ defaultLocale: 'en', ...config }))
     ).toBe(false);
   });
 });

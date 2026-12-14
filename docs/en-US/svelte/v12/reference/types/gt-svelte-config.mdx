@@ -1,0 +1,148 @@
+---
+
+title: GTSvelteConfig
+description: Configuration object accepted by initializeGT for locales, custom mappings, caching, and translation loading. API reference for the GTSvelteConfig type.
+
+---
+
+Pass a `GTSvelteConfig` object to [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) once in a module shared by the server and the browser. It combines locale configuration with translation loading and cache settings.
+
+## Overview [#overview]
+
+```ts
+import type { GTSvelteConfig } from 'gt-svelte';
+```
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`defaultLocale`](#defaultlocale) | Source language code of your application copy. | `string` | No | — |
+| [`locales`](#locales) | Supported target locale codes. | `string[]` | Yes | `[]` |
+| [`loadTranslations`](#loadtranslations) | Async function that loads a catalog for a locale. | `(locale: string) => Promise<unknown>` | Yes | — |
+| [`customMapping`](#custommapping) | Custom locale aliases and display-property overrides. | `Record<string, string \| Partial<LocaleProperties>>` | Yes | `{}` |
+| [`localeMatcher`](#localematcher) | Algorithm used to match candidate locales against supported locales. | `'lookup' \| 'best fit'` | Yes | `'best fit'` |
+| [`timeZone`](#timezone) | Default IANA time zone for date and time formatting. | `string` | Yes | Host time zone |
+| [`projectId`](#projectid) | General Translation project ID for loading from the remote store. | `string` | Yes | — |
+| [`cacheUrl`](#cacheurl) | Remote catalog base URL, or `null` to disable translation loading. | `string \| null` | Yes | General Translation remote store URL |
+| [`cacheExpiryTime`](#cacheexpirytime) | Cache TTL in milliseconds, or `null` to disable expiry. | `number \| null` | Yes | `60000` on server; `null` in browser |
+
+## Locale fields [#locale-fields]
+
+### `defaultLocale`
+
+**Type** `string` · **Required**
+
+BCP 47 locale code of the source content written in your Svelte components and string calls, such as `'en'` or `'en-US'`. Calling [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) without a `defaultLocale` throws an error.
+
+`defaultLocale` is always included in the supported locale list returned by [`useLocales()`](/docs/svelte/v12/reference/functions/use-locales), even if you omit it from `locales`.
+
+### `locales`
+
+**Type** `string[]` · **Optional** · **Default** `[]`
+
+Target locale codes supported by your application, such as `['es', 'fr']`. [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations), and [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) match candidates against `[defaultLocale, ...locales]` with duplicates removed.
+
+### `customMapping`
+
+**Type** `Readonly<Record<string, string | Readonly<Partial<LocaleProperties>>>>` · **Optional** · **Default** `{}`
+
+Maps custom locale aliases or standard BCP 47 codes to override properties from [`LocaleProperties`](/docs/svelte/v12/reference/types/locale-properties).
+
+- Passing a `string` value overrides the locale's display `name`.
+- Passing a partial [`LocaleProperties`](/docs/svelte/v12/reference/types/locale-properties) object with a canonical `code` lets a non-standard alias (such as `'portal_fr'`) resolve to standard formatting, text direction, and plural rules:
+
+```ts title="src/lib/gt.ts"
+import { initializeGT } from 'gt-svelte';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'portal_fr'],
+  customMapping: {
+    portal_fr: {
+      code: 'fr-FR',
+      name: 'French (Portal)',
+      nativeName: 'Français (Portail)',
+    },
+  },
+  loadTranslations: async (locale) =>
+    (await import(`../_gt/${locale}.json`)).default,
+});
+```
+
+### `localeMatcher`
+
+**Type** `'lookup' | 'best fit'` · **Optional** · **Default** `'best fit'`
+
+Controls how [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale) matches requested locales against your configured `locales`:
+
+- `'best fit'` selects the closest supported locale using language and region matching.
+- `'lookup'` follows the BCP 47 prefix-truncation lookup algorithm.
+
+### `timeZone`
+
+**Type** `string` · **Optional** · **Default** Host time zone
+
+Default IANA time zone identifier (such as `'UTC'` or `'America/New_York'`) used when formatting dates with [`<DateTime>`](/docs/svelte/v12/reference/components/datetime) unless overridden in component `options`. Setting an explicit `timeZone` avoids server-to-browser hydration mismatches when formatting timestamps.
+
+## Loading and caching fields [#loading-fields]
+
+### `loadTranslations`
+
+**Type** `(locale: string) => Promise<unknown>` · **Optional**
+
+Asynchronous callback invoked with the resolved locale code whenever a non-default locale needs to be loaded. Return the parsed catalog object (a `Record<string, Content>` map of translation hashes to translated values).
+
+When omitted, `gt-svelte` selects a loader in this order:
+
+1. If `projectId` is set (and `cacheUrl` is omitted or uses the default remote store URL), it fetches catalogs from General Translation's remote store.
+2. If a custom `cacheUrl` string and `projectId` are set, it fetches `${cacheUrl}/${projectId}/[locale]`.
+3. If `cacheUrl` is `null`, loading is explicitly disabled and returns `{}` without warning.
+4. Otherwise, no loader is configured; the first non-default load logs a warning and returns `{}`.
+
+### `projectId`
+
+**Type** `string` · **Optional**
+
+Project identifier used when loading catalogs from General Translation's remote store (or a custom `cacheUrl`). Not required when you supply a custom [`loadTranslations`](#loadtranslations) function that loads local files.
+
+### `cacheUrl`
+
+**Type** `string | null` · **Optional** · **Default** General Translation remote store URL
+
+Base URL for remote catalog loading when [`loadTranslations`](#loadtranslations) is not provided. Requests resolve to `${cacheUrl}/${projectId}/[locale]` with the standardized canonical locale code. Set `cacheUrl: null` to explicitly disable translation loading without logging a missing-loader warning.
+
+### `cacheExpiryTime`
+
+**Type** `number | null` · **Optional** · **Default** `60000` on the server; `null` in the browser
+
+Time in milliseconds before a cached locale catalog expires and reloads on the next [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) or [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) call.
+
+- On the server (`typeof window === 'undefined'`), omitting `cacheExpiryTime` uses the 60-second default (`60_000` ms) so long-running server processes pick up updated remote catalogs.
+- In the browser (`typeof window !== 'undefined'`), omitting `cacheExpiryTime` automatically sets `null` (no expiry), because catalogs hydrated from a SvelteKit `load` function are not automatically refetched on client-side navigations.
+- Pass an explicit number to enable expiry in the browser, or `null` to disable expiry on the server.
+
+## Examples [#examples]
+
+```ts title="src/lib/gt.ts"
+import { initializeGT, type GTSvelteConfig } from 'gt-svelte';
+import gtConfig from '../../gt.config.json';
+
+const config: GTSvelteConfig = {
+  defaultLocale: gtConfig.defaultLocale,
+  locales: [gtConfig.defaultLocale, ...gtConfig.locales],
+  timeZone: 'UTC',
+  loadTranslations: async (locale) => {
+    try {
+      return (await import(`../_gt/${locale}.json`)).default;
+    } catch {
+      return {};
+    }
+  },
+};
+
+initializeGT(config);
+```
+
+## Other notes [#other-notes]
+
+- `gt-svelte` renders synchronously from loaded catalogs and does not perform on-demand runtime translation. Additional fields accepted by the underlying `gt-i18n` cache type (such as `apiKey`, `runtimeUrl`, `modelProvider`, `batchConfig`, `runtimeTranslation`, `localeRouting`, and `files`) are ignored by the `gt-svelte` runtime. Never place `GT_API_KEY` in a module imported by browser code.
+- Calling [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) again replaces the active configuration and clears the in-memory translation cache.

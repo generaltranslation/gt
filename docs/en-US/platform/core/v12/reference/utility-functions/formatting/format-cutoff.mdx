@@ -1,0 +1,134 @@
+---
+title: formatCutoff
+description: Truncate strings to a maximum character count using locale-appropriate ellipsis and separator conventions. API reference for formatCutoff.
+---
+
+`formatCutoff` truncates strings that exceed `maxChars`, appending (or prepending for negative `maxChars`) a locale-appropriate ellipsis and separator while keeping the total output length within `|maxChars|`.
+
+## Overview [#overview]
+
+Use `formatCutoff` as a standalone function from `generaltranslation` (with host locale fallback) or `@generaltranslation/format` (with explicit `locales`), or as a method on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl).
+
+```ts title="src/format-cutoff.ts"
+import { GTIntl, formatCutoff } from 'generaltranslation';
+
+console.log(formatCutoff('Hello, world!', { locales: 'en-US', maxChars: 8 })); // "Hello, …"
+console.log(formatCutoff('Hello, world!', { locales: 'en-US', maxChars: -5 })); // "…rld!"
+console.log(formatCutoff('こんにちは世界', { locales: 'ja', maxChars: 5 })); // "こんに……"
+
+const intl = new GTIntl({ defaultLocale: 'fr-FR' });
+console.log(intl.formatCutoff('Bonjour, monde !', { maxChars: 9 })); // "Bonjour …"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `generaltranslation` (`locales` defaults to host locale)
+formatCutoff(
+  value: string,
+  options?: CutoffFormatOptions & { locales?: string | string[] }
+): string
+
+// Standalone from `@generaltranslation/format` (`locales` is required)
+formatCutoff(
+  value: string,
+  options: CutoffFormatOptions & { locales: string | string[] }
+): string
+
+// Method on `GTIntl`
+intl.formatCutoff(
+  value: string,
+  options?: CutoffFormatOptions & {
+    locale?: string;
+    locales?: string | string[];
+  }
+): string
+```
+
+## How it works [#how-it-works]
+
+### Character limits
+
+- **Positive `maxChars`:** Truncates from the end of `value` and appends `separator` + `terminator`, reserving room for their combined length so the returned string fits within `maxChars` UTF-16 code units.
+- **Negative `maxChars`:** Truncates from the start of `value` (like `String.prototype.slice`) and prepends `terminator` + `separator`, keeping total length within `Math.abs(maxChars)`.
+- **No truncation needed:** When `maxChars` is `undefined` or `value.length <= Math.abs(maxChars)`, returns `value` unchanged with no terminator.
+- **Zero or undersized `maxChars`:** `maxChars: 0` returns `""` with no terminator. If `Math.abs(maxChars)` is smaller than the combined length of the terminator and separator, the terminator and separator are dropped (and the sliced length clamps to `0`).
+
+### Locale-specific terminators
+
+When `style` is `'ellipsis'` (the default) and `terminator`/`separator` are not overridden, `formatCutoff` selects preset conventions by base language:
+
+| Language | Default terminator | Default separator | Example (`maxChars: 8` / `5`) |
+| --- | --- | --- | --- |
+| French (`fr`) | `…` (`U+2026`) | `\u202F` (narrow no-break space) | `"Bonjo …"` |
+| Chinese (`zh`), Japanese (`ja`) | `……` (double ellipsis) | None | `"こんに……"` |
+| All other locales | `…` (`U+2026`) | None | `"Hello, …"` |
+
+When `style` is `'none'`, no terminator or separator is added unless you explicitly pass `terminator`.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | String to truncate. | `string` | No | — |
+| [`options`](#options) | Locale selection and `CutoffFormatOptions`. | `CutoffFormatOptions & { locales?: string \| string[]; locale?: string }` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | `{}` |
+
+### `value`
+
+**Type** `string` · **Required**
+
+The input string to truncate.
+
+### `options`
+
+**Type** `CutoffFormatOptions` with locale selection · **Optional** in `generaltranslation` and `GTIntl`; **Required** in `@generaltranslation/format`
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | BCP 47 locale tag or fallback array. Required in `@generaltranslation/format`; overrides the `GTIntl` target locale when passed. | `string \| string[]` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host locale (`generaltranslation`) or `GTIntl` target locale |
+| `locale` | Overrides the `GTIntl` instance locale for one call (`GTIntl` method only). | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `maxChars` | Maximum output length in UTF-16 code units. Positive truncates from the end; negative truncates from the start; `0` returns `""`; `undefined` disables truncation. | `number` | Yes | `undefined` |
+| `style` | Preset terminator style: `'ellipsis'` or `'none'`. | `'ellipsis' \| 'none'` | Yes | `'ellipsis'` |
+| `terminator` | Custom terminator string overriding the preset for `style`. | `string` | Yes | Locale preset |
+| `separator` | Custom separator between the text and `terminator`. Ignored when no terminator is active. | `string` | Yes | Locale preset (`'\u202F'` for French `'ellipsis'`, otherwise `undefined`) |
+
+## Returns and errors [#returns]
+
+Returns the truncated `string` (or `value` unchanged when no cutoff applies). Throws an `Error` if `style` is neither `'ellipsis'` nor `'none'`.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.formatCutoff` to [`GTIntl.formatCutoff`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatCutoff` remains exported from both `generaltranslation` and `@generaltranslation/format`.
+</Callout>
+
+## Examples [#examples]
+
+```ts title="src/cutoff-examples.ts"
+import { formatCutoff } from 'generaltranslation';
+
+// Hard truncation without ellipsis
+console.log(
+  formatCutoff('Hello, world!', {
+    locales: 'en-US',
+    maxChars: 5,
+    style: 'none',
+  })
+); // "Hello"
+
+// Custom ASCII terminator and space separator
+console.log(
+  formatCutoff('Very long heading text', {
+    locales: 'en-US',
+    maxChars: 14,
+    terminator: '...',
+    separator: ' ',
+  })
+); // "Very long  ..."
+
+// Negative maxChars keeps the end of a file path
+console.log(
+  formatCutoff('/Users/ada/projects/app/index.ts', {
+    locales: 'en-US',
+    maxChars: -16,
+  })
+); // "…ts/app/index.ts"
+```

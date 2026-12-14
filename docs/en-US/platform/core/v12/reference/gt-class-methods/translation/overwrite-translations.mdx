@@ -1,0 +1,139 @@
+---
+
+title: overwriteTranslations
+description: Replace stored translations with edited local text content so future translation runs preserve manual edits. API reference for overwriteTranslations.
+
+---
+
+Replaces existing stored translations with full local text content so subsequent translation generations preserve your manual edits. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `overwriteTranslations()` replaces v11 `submitUserEditDiffs()`. Instead of computing and sending diff patches, send each translation's full local text content—the client handles base64 encoding, batching, and presigned uploads for payloads over 4 MB automatically.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`translations`](#parameters) | Existing translations to replace with full local text content. | `TranslationOverwrite[]` | No | — |
+| [`options`](#parameters) | Per-batch request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `overwriteTranslations()` with an API key that holds **Files > Write** (`project:files:write`).
+
+```text title="Signature"
+overwriteTranslations(
+  translations: TranslationOverwrite[],
+  options?: { timeout?: number }
+): Promise<BatchWriteResponse<OverwriteTranslationsResponse>>
+```
+
+Use `overwriteTranslations()` to push manual edits back to an existing translation version. To seed initial translations alongside a source file for the first time, use [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations).
+
+## How it works [#how-it-works]
+
+- **Full text content.** Pass plain UTF-8 text in `content`; the client base64-encodes it automatically. Do not pre-encode `content` as base64.
+- **Sequential batching and large files.** Entries are sent sequentially in batches of up to 100 translations, respecting the 150 MB per-request upload budget. When a batch's JSON body would exceed 4 MB, the client automatically requests presigned upload URLs, uploads the raw bytes directly, and references the SHA-256 hashes in the overwrite request.
+- **Per-item results.** Each entry succeeds or fails independently; always inspect `summary.failed` and each item's `status`. If a whole batch fails with a transport or request-level error, the failed entries are returned with `status: 'failed'` and the `BatchWriteResponse` includes `failedBatches`.
+- **Safe retries and locale aliasing.** Repeating an overwrite with the same content is safe. Target locales are resolved through `localeConfig.customMapping` on the wire and restored to your requested `locale` in `results`.
+- **Uniqueness within a batch.** Each `(branchId, fileId, versionId, locale)` combination may appear once per batch.
+
+## Parameters [#parameters]
+
+### `translations`
+
+**Type** `TranslationOverwrite[]` · **Required**
+
+Each `TranslationOverwrite` entry specifies one existing translation to replace:
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileId` | Source file ID. | `string` | No | — |
+| `versionId` | Source version ID whose translation is being overwritten. | `string` | No | — |
+| `locale` | Target locale of the translation. | `string` | No | — |
+| `content` | Full replacement translation content as a UTF-8 string. | `string` | No | — |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+
+### `options`
+
+**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `timeout` | Timeout in milliseconds for each batch and presigned upload request. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<BatchWriteResponse<OverwriteTranslationsResponse>>`
+
+```ts
+type OverwriteTranslationsResult = {
+  summary: { total: number; succeeded: number; failed: number };
+  results: Array<
+    | {
+        branchId: string;
+        fileId: string;
+        versionId: string;
+        locale: string;
+        status: 'succeeded';
+      }
+    | {
+        branchId: string;
+        fileId: string;
+        versionId: string;
+        locale: string;
+        status: 'failed';
+        error: string;
+        code:
+          | 'source_file_not_found'
+          | 'not_found'
+          | 'invalid_request'
+          | 'file_too_large'
+          | 'internal_error';
+      }
+  >;
+  failedBatches?: Array<{
+    error: string;
+    code?: string;
+    status?: number;
+  }>;
+};
+```
+
+Item failures can occur when the source file (`source_file_not_found`) or translation (`not_found`) does not exist, the content is empty, does not apply to the file format, or changes too many lines to be applied (`invalid_request`), exceeds size limits (`file_too_large`), or fails to save (`internal_error`).
+
+## Examples [#examples]
+
+```ts title="src/push-manual-edits.ts"
+import fs from 'node:fs';
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const editedSpanish = fs.readFileSync('locales/es/common.json', 'utf8');
+
+const response = await project.overwriteTranslations([
+  {
+    branchId: 'br_main',
+    fileId: 'common.json',
+    versionId: 'ver_456',
+    locale: 'es',
+    content: editedSpanish,
+  },
+]);
+
+console.log('Summary:', response.summary);
+
+for (const item of response.results) {
+  if (item.status === 'failed') {
+    console.error(`${item.fileId} (${item.locale}) failed [${item.code}]: ${item.error}`);
+  }
+}
+```
+
+## Other notes [#other-notes]
+
+- **Preserving edits across re-translations.** Storing edited translations via `overwriteTranslations()` ensures future [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) runs carry forward your edits instead of overwriting them.
+- **No-op on empty input.** Passing `[]` returns `{ summary: { total: 0, succeeded: 0, failed: 0 }, results: [] }` without sending a network request.

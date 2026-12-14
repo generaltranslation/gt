@@ -50,7 +50,7 @@ export async function handleTranslate(
       settings.defaultLocale
     );
     // Check for remaining translations
-    await runDownloadWorkflow({
+    const downloaded = await runDownloadWorkflow({
       fileVersionData: fileVersionData,
       jobData: jobData,
       branchData: branchData,
@@ -63,6 +63,7 @@ export async function handleTranslate(
       forceRetranslation: options.force,
       forceDownload: options.forceDownload || options.force, // if force is true should also force download
     });
+    if (!downloaded) process.exitCode = 1;
 
     // Publish/unpublish files after translations are downloaded
     if (publishMap && branchData?.currentBranch.id) {

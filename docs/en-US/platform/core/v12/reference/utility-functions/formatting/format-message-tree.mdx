@@ -1,0 +1,169 @@
+---
+title: formatMessageTree
+description: Format message trees with plain values, rich values, tag formatters, and formatting context using native Intl APIs. API reference for formatMessageTree.
+---
+
+`formatMessageTree` renders a precompiled **message tree** directly using native `Intl` formatters without running an ICU parser at runtime.
+
+*To format raw ICU MessageFormat strings instead of message trees, use [`formatIcu`](/docs/platform/core/v12/reference/icu#formaticu) from `@generaltranslation/icu/parser`, or convert them ahead of time with [`icuToMessage`](/docs/platform/core/v12/reference/icu#icutomessage).*
+
+<Callout type="info">
+  **Changed in v12:** `formatMessage` was removed from `generaltranslation` and `GT`. Use `formatMessageTree` on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) or from `@generaltranslation/icu` for message trees, and [`formatIcu`](/docs/platform/core/v12/reference/icu#formaticu) from `@generaltranslation/icu/parser` for raw ICU strings.
+</Callout>
+
+## Overview [#overview]
+
+Use `formatMessageTree` directly from `@generaltranslation/icu` (passing `locales`, `values`, `formats`, and `timeZone` explicitly) or via [`GTIntl.formatMessageTree`](/docs/platform/core/v12/reference/gt-intl) (inheriting the instance's locale, custom aliases, and configured `timeZone`).
+
+```ts title="src/format-message-tree.ts"
+import { GTIntl } from 'generaltranslation';
+import { formatMessageTree } from '@generaltranslation/icu';
+import { icuToMessage } from '@generaltranslation/icu/convert';
+
+const { tree, formats } = icuToMessage(
+  'Total: {total, number, ::currency/EUR .00}'
+);
+
+// Standalone from `@generaltranslation/icu`
+console.log(
+  formatMessageTree(tree, 'de-DE', { total: 42.5 }, { formats, timeZone: 'UTC' })
+); // "Total: 42,50 €"
+
+// Method on `GTIntl` (uses instance locale and timeZone)
+const intl = new GTIntl({ defaultLocale: 'fr-FR', timeZone: 'UTC' });
+console.log(intl.formatMessageTree(tree, { values: { total: 42.5 }, formats }));
+// "Total: 42,50 €"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/icu`
+// Plain values return a string:
+formatMessageTree(
+  tree: MessageTree,
+  locales: string | string[],
+  values: Readonly<Record<string, MessagePlainValue>>,
+  options: FormatMessageTreeOptions
+): string
+
+// Rich values or tag formatters return `string | R | Array<string | R>`:
+formatMessageTree<R>(
+  tree: MessageTree,
+  locales: string | string[],
+  values: MessageValues<R>,
+  options: FormatMessageTreeOptions
+): FormattedMessage<R>
+
+// Method on `GTIntl` (`generaltranslation` and `@generaltranslation/format`)
+intl.formatMessageTree(
+  tree: MessageTree,
+  options: {
+    locale?: string;
+    locales?: string | string[];
+    values: Readonly<Record<string, MessagePlainValue>>;
+    formats: MessageFormats;
+    timeZone?: string;
+  }
+): string
+
+intl.formatMessageTree(
+  tree: MessageTree,
+  options: {
+    locale?: string;
+    locales?: string | string[];
+    values: MessageValues<unknown>;
+    formats: MessageFormats;
+    timeZone?: string;
+  }
+): unknown
+```
+
+## How it works [#how-it-works]
+
+- **Zero runtime parsing.** Walks the tuple-based `MessageTree` (`string` for plain text, or an array of text and placeholder tuples for arguments, numbers, dates, times, plurals, selects, `#` counts, and tags) directly, keeping the ICU parser out of client bundles.
+- **Separation of tree and formats.** The `tree` carries translatable sentence structure and message options (such as `currency` or date fields); `formats` supplies non-translatable formatting context per variable (such as `currency: 'EUR'`, fraction digits, or a per-variable `timeZone`), merged over the node's message options.
+- **Plain vs. rich values.**
+  - Plain values (`string`, `number`, `bigint`, `boolean`, `Date`, `null`, `undefined`) format into text, returning a single `string`. `null` and `undefined` format as `""`. A `Date` in an untyped placeholder formats as the locale's short date and time.
+  - Rich values `R` (such as UI elements or objects) and tag formatters `(parts: Array<string | R>) => R | Array<string | R>` are preserved as parts; adjacent text parts are merged so text-only output still collapses into one `string`.
+- **Time zone resolution.** Standalone `formatMessageTree` always requires `options.timeZone` because `@generaltranslation/icu` does not read the host time zone. [`GTIntl.formatMessageTree`](/docs/platform/core/v12/reference/gt-intl) defaults `options.timeZone` to `intl.timeZone`.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/icu`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `tree` | Canonical message tree (plain string or array of message nodes). | `MessageTree` | No | — |
+| `locales` | BCP 47 locale tag or fallback list. | `string \| string[]` | No | — |
+| `values` | Map of placeholder values and tag formatters keyed by variable name. | `MessageValues<R>` | No | — |
+| `options` | Formatting context `{ formats, timeZone }`. | `FormatMessageTreeOptions` | No | — |
+
+### `GTIntl.formatMessageTree`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `tree` | Canonical message tree to format. | `MessageTree` | No | — |
+| `options.values` | Map of placeholder values and tag formatters keyed by variable name. | `MessageValues<unknown>` | No | — |
+| `options.formats` | Per-variable formatting context (`{}` when none). | `MessageFormats` | No | — |
+| `options.timeZone` | IANA time zone overriding `intl.timeZone` for dates and times whose `formats` set none. | `string` | Yes | `intl.timeZone` |
+| `options.locale` | Overrides the `GTIntl` instance locale for one call. | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `options.locales` | Overrides the entire formatting fallback list for one call. | `string \| string[]` | Yes | — |
+
+## Returns and errors [#returns]
+
+- Returns `string` when every placeholder value is a `MessagePlainValue`.
+- Returns `string | R | Array<string | R>` (typed as `unknown` on `GTIntl`) when rich values or tag formatters are supplied.
+- Throws a `RangeError` if a `bigint` outside safe integer range is used in a plural category lookup, or if an `Intl` formatter option (such as an invalid `timeZone` or currency) is rejected by the runtime.
+
+## Examples [#examples]
+
+### Plain plural and number formatting
+
+```ts title="src/message-tree-plain.ts"
+import { formatMessageTree } from '@generaltranslation/icu';
+import type { MessageTree } from '@generaltranslation/icu';
+
+const tree: MessageTree = [
+  'You have ',
+  [
+    'count',
+    'plural',
+    {
+      '=0': 'no unread messages',
+      one: [0, ' unread message'],
+      other: [0, ' unread messages'],
+    },
+  ],
+  '.',
+];
+
+console.log(
+  formatMessageTree(tree, 'en-US', { count: 0 }, { formats: {}, timeZone: 'UTC' })
+); // "You have no unread messages."
+
+console.log(
+  formatMessageTree(tree, 'en-US', { count: 5 }, { formats: {}, timeZone: 'UTC' })
+); // "You have 5 unread messages."
+```
+
+### Rich tag formatters
+
+```ts title="src/message-tree-tags.ts"
+import { formatMessageTree } from '@generaltranslation/icu';
+import { icuToMessage } from '@generaltranslation/icu/convert';
+
+const { tree, formats } = icuToMessage('Read the <link>documentation</link>.');
+
+const parts = formatMessageTree(
+  tree,
+  'en-US',
+  {
+    link: (children) => ({ type: 'a', href: '/docs', children }),
+  },
+  { formats, timeZone: 'UTC' }
+);
+
+console.log(parts);
+// ['Read the ', { type: 'a', href: '/docs', children: ['documentation'] }, '.']
+```

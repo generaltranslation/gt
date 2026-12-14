@@ -1,0 +1,9 @@
+{
+  "title": "v12",
+  "root": "version",
+  "pages": [
+    "./quickstart",
+    "./guides",
+    "./reference"
+  ]
+}

@@ -1,0 +1,87 @@
+---
+
+title: parseLocale
+description: Resolve the visitor's preferred supported locale from an incoming Web Request's cookies and Accept-Language header. API reference for parseLocale.
+related:
+  links:
+    - /docs/react/v12/reference/config
+    - /docs/react/v12/reference/functions/get-translations-snapshot
+    - /docs/react/v12/reference/functions/locale-functions
+    - /docs/react/v12/reference/types/config-types
+
+---
+
+`parseLocale` resolves the best supported locale from an incoming Web `Request` (or any object with a `headers` property matching the Fetch `Headers` interface). Use it in server loaders, middleware, and SSR entry points before loading translations with [`getTranslationsSnapshot`](/docs/react/v12/reference/functions/get-translations-snapshot).
+
+*Available in `gt-react` (across all entry points) and `gt-next` (server / Pages Router).*
+
+## Signature [#signature]
+
+```ts
+import { parseLocale } from 'gt-react';
+
+function parseLocale(request: Pick<Request, 'headers'>): string;
+```
+
+### Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `request` | `Pick<Request, 'headers'>` | Yes | An incoming Web `Request` or any object exposing a standard `Headers` instance with `.get()` |
+
+### Returns
+
+`string` — the resolved supported locale from your initialized GT config, or `defaultLocale` if neither the cookie nor `Accept-Language` matches a configured locale.
+
+## Resolution order [#resolution-order]
+
+`parseLocale` evaluates candidate locales in strict precedence order using your configured `locales`, `customMapping`, and `localeMatcher`:
+
+1. **Configured locale cookie:** Reads the cookie named by [`localeCookieName`](/docs/react/v12/reference/config#runtime-options) (default `'generaltranslation.locale'`) from the `cookie` request header. If present and valid, this takes priority over `Accept-Language`.
+2. **`Accept-Language` header:** Parses quality-weighted language preferences from the `accept-language` header.
+3. **`defaultLocale` fallback:** Returns `defaultLocale` if no candidate matches a configured locale.
+
+## Requirements and edge cases [#edge-cases]
+
+- **Requires `initializeGT()` first:** Throws an `Error` if GT has not been initialized yet.
+- **Intended for server requests:** A `new Request(...)` constructed in the browser does not automatically carry `document.cookie` or `Accept-Language` headers. In browser code, read the active locale with [`getLocale()`](/docs/react/v12/reference/functions/locale-functions#get-locale) or `useLocale()`.
+- **Node `IncomingMessage` adaptation:** For Node HTTP servers (`req.headers` plain objects), wrap `req.headers` in a Fetch `Headers` instance before calling `parseLocale`.
+
+## Examples [#examples]
+
+### Fetch-based SSR loader (React Router, Remix, Cloudflare Workers)
+
+```ts title="app/root.tsx"
+import { initializeGT, parseLocale, getTranslationsSnapshot } from 'gt-react';
+import gtConfig from '../gt.config.json';
+
+initializeGT({
+  ...gtConfig,
+  loadTranslations: (locale) =>
+    import(`../public/_gt/${locale}.json`).then((mod) => mod.default),
+});
+
+export async function loader({ request }: { request: Request }) {
+  const locale = parseLocale(request);
+  const translations = await getTranslationsSnapshot(locale);
+  return { locale, translations };
+}
+```
+
+### Node HTTP server adapter
+
+```ts title="src/server/locale.ts"
+import type { IncomingMessage } from 'node:http';
+import { parseLocale } from 'gt-react';
+
+export function resolveNodeRequestLocale(req: IncomingMessage): string {
+  const headers = new Headers();
+  if (typeof req.headers.cookie === 'string') {
+    headers.set('cookie', req.headers.cookie);
+  }
+  if (typeof req.headers['accept-language'] === 'string') {
+    headers.set('accept-language', req.headers['accept-language']);
+  }
+  return parseLocale({ headers });
+}
+```

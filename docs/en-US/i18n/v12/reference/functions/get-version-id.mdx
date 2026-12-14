@@ -1,0 +1,64 @@
+---
+
+title: getVersionId
+description: Read the configured source version identifier synchronously after initializeGT has run. API reference for getVersionId.
+
+---
+
+Returns the version identifier associated with the current source configuration, if one is set.
+
+## Overview [#overview]
+
+Call `getVersionId()` after [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) to inspect the active source version ID for diagnostics, logging, or cache keying.
+
+```ts title="src/version.ts"
+import { getVersionId, initializeGT } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'es-ES'],
+});
+
+const versionId = getVersionId();
+console.log(versionId); // undefined when no version ID is configured
+```
+
+Signature:
+
+```ts
+declare function getVersionId(): string | undefined;
+```
+
+## How it works [#how-it-works]
+
+- **Synchronous read:** reads the version identifier stored on the active `gt-i18n` configuration.
+- **Returns `undefined` when unset:** in standard standalone configurations where no version identifier is supplied, `getVersionId()` returns `undefined`.
+
+## Parameters [#parameters]
+
+`getVersionId()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `string | undefined`
+
+The configured version ID string if present, or `undefined` when none is set.
+
+## Examples [#examples]
+
+### Including version metadata in diagnostic logs
+
+```ts title="src/diagnostics.ts"
+import { getLocale, getVersionId } from 'gt-i18n';
+
+export function getI18nDiagnostics() {
+  return {
+    locale: getLocale(),
+    versionId: getVersionId() ?? 'unversioned',
+  };
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Called before initialization:** throws an error if called before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).

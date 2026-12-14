@@ -1,0 +1,306 @@
+---
+
+title: Vue Quickstart
+description: Translate a TypeScript Vue 3 app from English to Spanish with gt-vue and local translation files.
+related:
+  links:
+    - /docs/vue/v12/guides/configuring
+    - /docs/vue/v12/guides/translating-content
+    - /docs/vue/v12/guides/translating-strings
+    - /docs/vue/v12/guides/formatting-variables
+
+---
+
+By the end of this quickstart, your app switches between English and Spanish — updating `<T>` template markup and an input `placeholder` — from local JSON catalogs under `src/_gt/`. `gt-vue` loads catalogs from local files and persists the active locale in the `generaltranslation.locale` cookie.
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript Vue 3 app (Vue 3.3 or later, Vite toolchain)
+- Node.js 20 or later
+- A General Translation account for running `gt translate` (or see the account-free `gt generate` note in [step 4](#4-generate-translations))
+
+## Quickstart [#quickstart]
+
+The `gt` CLI extracts `<T>` blocks and `useGT()` calls from your Vue components into `src/_gt/`, and `gt-vue` loads those JSON files through a `loadTranslations` function passed to `createGT()`.
+
+### 1. Install the packages
+
+Install `gt-vue@samsara` and add `gt@samsara` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-vue@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-vue@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-vue@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-vue@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Configure your app
+
+Create `gt.config.json` with `gt init` or by hand, then add the translation loader and register the Vue plugin.
+
+#### a) Automatic configuration with `gt init`
+
+Run `gt init` from your project root to write `gt.config.json` without modifying application source:
+
+```bash
+npx gt init
+```
+
+When prompted:
+
+- Set `en` as the default locale and `es` as the target locale.
+- Accept `./src/_gt` as the local translation directory (`gt-vue` uses local catalogs rather than the CDN).
+- Skip additional file formats unless you have separate resource files to translate.
+- Optionally sign in and save `GT_PROJECT_ID` to `.env.local`, or decline credentials (or pass `--no-dev-credentials`) and sign in during [step 4](#4-generate-translations).
+
+#### b) Manual configuration
+
+Create `gt.config.json` at the project root (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+#### Add the loader and register the plugin
+
+For both setup paths, create `src/loadTranslations.ts` and register `createGT()` in `src/main.ts`:
+
+<Files>
+  <File name="gt.config.json" />
+  <Folder name="src">
+    <File name="loadTranslations.ts" />
+    <File name="main.ts" />
+  </Folder>
+</Files>
+
+Create `src/loadTranslations.ts` to load each locale catalog from `src/_gt/`:
+
+```ts title="src/loadTranslations.ts"
+import type { LoadTranslations } from 'gt-vue';
+
+const loadTranslations: LoadTranslations = async (locale) => {
+  try {
+    return (await import(`./_gt/${locale}.json`)).default;
+  } catch {
+    return {};
+  }
+};
+
+export default loadTranslations;
+```
+
+The loader is never called for `defaultLocale` because your source content is already its catalog. Returning `{}` falls back to source text if a catalog is missing.
+
+Register one `createGT()` plugin instance before mounting your app in `src/main.ts`:
+
+```ts title="src/main.ts"
+import { createApp } from 'vue';
+import { createGT } from 'gt-vue'; // [!code ++]
+import App from './App.vue';
+import loadTranslations from './loadTranslations'; // [!code ++]
+
+const gt = createGT({ // [!code ++:4]
+  defaultLocale: 'en',
+  loadTranslations,
+});
+
+createApp(App).use(gt).mount('#app'); // [!code ++]
+```
+
+### 3. Add translatable content and a language switcher
+
+Update `src/App.vue` (or add a component rendered by it) with `<T>`, `useGT()`, `useLocale()`, and `useSetLocale()`:
+
+```vue title="src/App.vue"
+<script setup lang="ts">
+import { T, useGT, useLocale, useSetLocale } from 'gt-vue';
+
+const t = useGT();
+const locale = useLocale();
+const setLocale = useSetLocale();
+
+async function onLocaleChange(event: Event) {
+  const target = event.target as HTMLSelectElement;
+  await setLocale(target.value);
+}
+</script>
+
+<template>
+  <main>
+    <label for="locale-select"><T>Language</T></label>
+    <select id="locale-select" :value="locale" @change="onLocaleChange">
+      <option value="en">English</option>
+      <option value="es">Español</option>
+    </select>
+
+    <T>
+      <h1>Search docs</h1>
+      <p>Find guides and examples.</p>
+    </T>
+
+    <input type="search" :placeholder="t('Search guides...')" />
+  </main>
+</template>
+```
+
+- `<T>` translates template markup — including nested `<h1>` and `<p>` elements — as one unit.
+- `useGT()` returns Vue's plain-string lookup function `t('...')` for attributes such as `placeholder` or `aria-label` (not a tagged template or ICU string; `$context` is its only option). Call `t()` inside `<template>` or a Vue `computed()` so it updates when the locale changes.
+- `useLocale()` returns a reactive ref for the active locale, and `useSetLocale()` loads the target catalog before updating the `generaltranslation.locale` cookie and rerendering consumers.
+
+### 4. Generate translations
+
+If you signed in during `gt init`, your CLI session and `GT_PROJECT_ID` in `.env.local` are already set. Otherwise, sign in and add your project ID to `.env.local`:
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+Extract your `<T>` and `useGT()` strings and write Spanish translations to `src/_gt/es.json`:
+
+```bash
+npx gt translate
+```
+
+Keep `.env.local` out of version control and never expose `GT_API_KEY` with a `VITE_` prefix.
+
+<Callout type="info">
+  **Without a General Translation account:** Run `npx gt generate` instead of `gt translate`. It writes English source copies to `src/_gt/en.json` and `src/_gt/es.json` with no login or API keys — it does not translate text automatically. Edit the values in `src/_gt/es.json` yourself while keeping the top-level hash keys and `<T>` element tags (`"t"`) and IDs (`"i"`) intact.
+</Callout>
+
+### 5. Verify in development and production
+
+Start the development server:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run dev
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn dev
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun dev
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm dev
+    ```
+  </Tab>
+</Tabs>
+
+Open the local URL shown by Vite and verify both locales with the language selector:
+
+- In English, the `<T>` heading, paragraph, **Language** label, and input `placeholder` show your source copy.
+- Switch to **Español** and confirm both the `<T>` copy and the `placeholder` render in Spanish, then switch back to **English**.
+
+Stop the development server (`Ctrl+C`), then run a production build and preview to confirm Vite bundles `src/_gt/es.json`:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run build && npm run preview
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn build && yarn preview
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun run build && bun run preview
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm build && pnpm preview
+    ```
+  </Tab>
+</Tabs>
+
+Open the preview URL and switch between English and Spanish to confirm the production build serves both locales.
+
+## Deploying to production [#production]
+
+Choose how `src/_gt/` is updated for deployments:
+
+- **Translate during CI or hosting builds:** run `gt translate` before `vite build`, and optionally add `src/_gt/` to `.gitignore`:
+
+  ```json title="package.json"
+  {
+    "scripts": {
+      "build": "gt translate && vite build"
+    }
+  }
+  ```
+
+  Set `GT_PROJECT_ID` and a server-only `GT_API_KEY` in your CI or hosting provider.
+
+- **Translate locally and commit files:** run `npx gt translate` whenever copy changes and commit `src/_gt/`. Production builds then run `vite build` with no build-time API key or translation request.
+
+<Callout type="warn">
+  For non-interactive CI builds without `gt login`, create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions. Keep `GT_API_KEY` strictly server-side — never commit it or prefix it with `VITE_`.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="The app stays in English after switching languages">
+    Confirm that `src/_gt/es.json` exists and contains translated entries from `npx gt translate`, and that `src/loadTranslations.ts` returns the module's `default` export. Because `gt-vue` persists the active locale in the `generaltranslation.locale` cookie, clear any stale cookie value before retesting.
+  </Accordion>
+
+  <Accordion title="A string from useGT() does not update when the locale changes">
+    Call the function returned by `useGT()` inside `<template>` or inside a Vue `computed()`. Evaluating `t('...')` once at the top level of `<script setup>` captures a static snapshot that does not rerun when the locale changes.
+  </Accordion>
+
+  <Accordion title="loadTranslations cannot find src/_gt/es.json">
+    Verify that `files.gt.output` in `gt.config.json` (`src/_gt/[locale].json`) matches the relative import path in `src/loadTranslations.ts` (`./_gt/${locale}.json`) and that `npx gt translate` (or `npx gt generate`) has written `src/_gt/es.json`.
+  </Accordion>
+</Accordions>

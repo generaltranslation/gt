@@ -3,7 +3,12 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import chalk from 'chalk';
-import { scanFiles, type ScanContext, type ScanResult } from './scanFiles.js';
+import {
+  scanFiles,
+  yieldToEventLoop,
+  type ScanContext,
+  type ScanResult,
+} from './scanFiles.js';
 
 export type ScanWorkerData = {
   context: ScanContext;
@@ -35,6 +40,13 @@ const MB = 1024 * 1024;
  * collected yet.
  */
 const THREAD_HEAP_MB = 512;
+
+/**
+ * The young generation a scan thread may grow to, in MB. Without a limit it
+ * follows the host's memory, 192 MB on a 128 GB host, and fills with syntax
+ * trees that are garbage one file later.
+ */
+const THREAD_YOUNG_MB = 16;
 
 /** What a thread is planned to take in all, about: its heap, the parser's buffers, native memory. */
 const THREAD_MEMORY = (THREAD_HEAP_MB + 256) * MB;
@@ -85,13 +97,9 @@ function chunksOf(files: readonly string[]): string[][] {
   return chunks;
 }
 
-/** Lets timers and I/O of the caller run: a scan seldom waits for anything. */
-const yieldToEventLoop = () =>
-  new Promise<void>((resolve) => setImmediate(resolve));
-
 /**
  * Scans `files` in the main thread and gives the results in file order, one
- * per chunk, yielding to the event loop between chunks.
+ * per file, yielding to the event loop between chunks.
  */
 export async function scanFilesInMainThread(
   files: readonly string[],
@@ -99,7 +107,7 @@ export async function scanFilesInMainThread(
 ): Promise<ScanResult[]> {
   const results: ScanResult[] = [];
   for (const chunk of chunksOf(files)) {
-    results.push(await scanFiles(chunk, context));
+    for (const file of chunk) results.push(await scanFiles([file], context));
     await yieldToEventLoop();
   }
 
@@ -108,10 +116,10 @@ export async function scanFilesInMainThread(
 
 /**
  * Scans `files` in `threads` worker threads and gives the results in file
- * order. A chunk whose thread fails, e.g. for want of memory, and a file a
- * thread could not scan are scanned in the main thread, which alone reads
- * types and where an error fails the scan. It scans them in file order while
- * the threads go on with later chunks.
+ * order, one per file. A chunk whose thread fails, e.g. for want of memory,
+ * and a file a thread could not scan are scanned in the main thread, which
+ * alone reads types and where an error fails the scan. It scans them in file
+ * order while the threads go on with later chunks.
  */
 export async function scanFilesInThreads(
   files: readonly string[],
@@ -138,7 +146,10 @@ export async function scanFilesInThreads(
       try {
         worker = new Worker(workerUrl, {
           workerData,
-          resourceLimits: { maxOldGenerationSizeMb: heapMb },
+          resourceLimits: {
+            maxOldGenerationSizeMb: heapMb,
+            maxYoungGenerationSizeMb: THREAD_YOUNG_MB,
+          },
         });
       } catch {
         // Threads cannot start here, e.g. under Node's permission model.
@@ -180,8 +191,7 @@ export async function scanFilesInThreads(
     for (const [index, chunk] of chunks.entries()) {
       const fromThread = await responses[index];
       if (!fromThread) {
-        scanned.push(await scanFiles(chunk, context));
-        await yieldToEventLoop();
+        scanned.push(...(await scanFilesInMainThread(chunk, context)));
         continue;
       }
       for (const [fileIndex, file] of chunk.entries()) {

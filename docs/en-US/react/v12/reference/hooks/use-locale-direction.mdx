@@ -1,0 +1,86 @@
+---
+title: "useLocaleDirection"
+description: Returns the text direction ltr or rtl for the active or specified locale. API reference for useLocaleDirection.
+---
+
+`useLocaleDirection` returns `'ltr'` or `'rtl'` for the active locale—or for an explicit BCP 47 `locale` code you pass in—so you can set `dir` attributes or adjust directional UI icons and layouts.
+
+`useLocaleDirection` is exported from `gt-react` (Client Components and RSC), `gt-next` (Client Components and RSC), and `gt-react-native`. It is not exported from `gt-tanstack-start`.
+
+## Reference [#reference]
+
+```ts
+// Client Components, SSR, and gt-next Server Components:
+const direction = useLocaleDirection();
+
+// gt-react Server Components (locale is required):
+const arabicDirection = useLocaleDirection('ar');
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | BCP 47 locale code to evaluate. Defaults to the active locale except in `gt-react` RSC. | `string` | Yes (Required in `gt-react` RSC) | Active locale from [`useLocale`](/docs/react/v12/reference/hooks/use-locale) |
+
+### `locale`
+
+**Type** `string` · **Optional** in Client Components, SSR, and `gt-next` RSC; **Required** in `gt-react` RSC · **Default** Active locale
+
+The BCP 47 locale code whose writing direction you want to check (for example, `'ar'`, `'he'`, `'fa'`, or `'en-US'`). When omitted in client components or `gt-next` Server Components, `useLocaleDirection` reads the active locale automatically.
+
+### Return value
+
+**Type** `'ltr' | 'rtl'`
+
+Returns `'rtl'` for right-to-left scripts (such as Arabic, Hebrew, Persian, and Urdu) and `'ltr'` otherwise.
+
+## Package differences [#package-differences]
+
+| Package | RSC support | `locale` parameter |
+| --- | --- | --- |
+| `gt-react` (client / SSR) | — | Optional (defaults to [`useLocale`](/docs/react/v12/reference/hooks/use-locale)) |
+| `gt-react` (RSC) | Yes | **Required** (`useLocaleDirection(locale)`) |
+| `gt-next` (client & RSC) | Yes | Optional (defaults to active request or provider locale) |
+| `gt-react-native` | N/A | Optional (defaults to [`useLocale`](/docs/react/v12/reference/hooks/use-locale)) |
+| `gt-tanstack-start` | Not exported | — |
+
+## Examples [#examples]
+
+### Setting `dir` on an isolated UI section
+
+```tsx title="src/DirectionalCard.tsx"
+import { T, useLocaleDirection } from 'gt-react';
+
+export function DirectionalCard() {
+  const dir = useLocaleDirection();
+
+  return (
+    <section dir={dir} className={dir === 'rtl' ? 'text-right' : 'text-left'}>
+      <h2>
+        <T>Shipping details</T>
+      </h2>
+    </section>
+  );
+}
+// en-US: dir="ltr"
+// ar-SA: dir="rtl"
+```
+
+### Checking direction in a `gt-react` Server Component
+
+In `gt-react` Server Components, pass the locale explicitly.
+
+```tsx title="src/ServerDirectionBox.tsx"
+import { useLocale, useLocaleDirection } from 'gt-react';
+
+export function ServerDirectionBox() {
+  const locale = useLocale();
+  const dir = useLocaleDirection(locale);
+
+  return <div dir={dir}>{locale}</div>;
+}
+```
+
+## Behavior [#behavior]
+
+- **Automatic `<html dir>` in SPAs:** In `gt-react` self-loading mode, the outermost [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) automatically synchronizes `document.documentElement.dir` and `document.documentElement.lang` before paint. You do not need a manual `useEffect` to update `<html>` in a `gt-react` SPA.
+- **Explicit `dir` in SSR shells:** For Next.js App Router layouts (`app/layout.tsx`) or custom SSR HTML documents, set `dir={useLocaleDirection()}` (or `await getLocaleDirection()` in `gt-next/server`) directly on `<html>` so the initial HTML response renders with the right direction.

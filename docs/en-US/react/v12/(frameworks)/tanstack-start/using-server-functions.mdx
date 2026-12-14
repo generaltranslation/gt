@@ -1,0 +1,139 @@
+---
+
+title: Using server functions
+description: How to translate strings and read the active locale in TanStack Start loaders, head metadata, and server functions.
+related:
+  links:
+    - /docs/react/v12/tanstack-start/setup
+    - /docs/react/v12/tanstack-start/troubleshooting
+
+---
+
+`gt-tanstack-start` exports three isomorphic runtime functions — [`getLocale`](/docs/react/v12/tanstack-start/reference/functions/get-locale), [`getGT`](/docs/react/v12/tanstack-start/reference/functions/get-gt), and [`getMessages`](/docs/react/v12/tanstack-start/reference/functions/get-messages) — that read the request locale on the server and the browser condition store on the client.
+
+## Before you start [#before-you-start]
+
+Complete [Setting up TanStack Start](/docs/react/v12/tanstack-start/setup) so [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) is registered in `vite.config.ts` and [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration) is called in `src/router.tsx`.
+
+<Callout type="info">
+  **Changed in v12:** You no longer register `gtMiddleware` in `src/start.ts`. `gt-tanstack-start` reads TanStack Start's built-in server request context automatically.
+</Callout>
+
+## Translate in a server function [#server-functions]
+
+Call [`getGT`](/docs/react/v12/tanstack-start/reference/functions/get-gt) inside a `createServerFn` handler to obtain a tagged-template `t` function bound to the active request locale. Call [`getLocale`](/docs/react/v12/tanstack-start/reference/functions/get-locale) synchronously when you also need the resolved BCP 47 locale code:
+
+```tsx title="src/routes/account.tsx"
+import { createFileRoute } from '@tanstack/react-router';
+import { createServerFn } from '@tanstack/react-start';
+import { getGT, getLocale } from 'gt-tanstack-start';
+
+const loadAccount = createServerFn({ method: 'GET' }).handler(async () => {
+  const t = await getGT();
+  const locale = getLocale();
+  const plan = 'Starter';
+
+  return {
+    locale,
+    title: t`Account settings`,
+    summary: t`Current plan: ${{ plan }}`,
+    saveLabel: t({ context: 'form submit button' })`Save`,
+  };
+});
+
+export const Route = createFileRoute('/account')({
+  loader: () => loadAccount(),
+  head: ({ loaderData }) => ({
+    meta: [{ title: loaderData?.title }],
+  }),
+  component: AccountPage,
+});
+
+function AccountPage() {
+  const data = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{data.title}</h1>
+      <p>{data.summary}</p>
+      <button type="button">{data.saveLabel}</button>
+    </main>
+  );
+}
+```
+
+Each concurrent server request gets its own isolated locale resolved from TanStack Start's request context.
+
+## Translate in route loaders and head metadata [#loaders]
+
+Route loaders run on the server for the initial document request and in the browser during client-side navigation. Because [`getGT`](/docs/react/v12/tanstack-start/reference/functions/get-gt) and [`getLocale`](/docs/react/v12/tanstack-start/reference/functions/get-locale) are isomorphic, you can call them directly inside a loader and forward translated metadata to `head`:
+
+```tsx title="src/routes/pricing.tsx"
+import { createFileRoute } from '@tanstack/react-router';
+import { T, getGT } from 'gt-tanstack-start';
+
+export const Route = createFileRoute('/pricing')({
+  loader: async () => {
+    const t = await getGT();
+    return {
+      title: t`Pricing`,
+      description: t`Compare plans and usage options.`,
+    };
+  },
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: loaderData?.title },
+      { name: 'description', content: loaderData?.description },
+    ],
+  }),
+  component: PricingPage,
+});
+
+function PricingPage() {
+  return (
+    <main>
+      <T>
+        <h1>Pricing</h1>
+        <p>Choose the plan that fits your team.</p>
+      </T>
+    </main>
+  );
+}
+```
+
+## Render registered messages with `getMessages` [#messages]
+
+Define reusable messages at module scope with `msg`, then resolve them inside a loader, server function, or server route with [`getMessages`](/docs/react/v12/tanstack-start/reference/functions/get-messages):
+
+```ts title="src/lib/status.ts"
+import { createServerFn } from '@tanstack/react-start';
+import { getMessages, msg } from 'gt-tanstack-start';
+
+export const STATUS = {
+  active: msg('Active'),
+  paused: msg('Paused'),
+  remaining: (name: string) => msg`Signed in as ${{ name }}`,
+};
+
+export const loadStatus = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const m = await getMessages();
+    return {
+      status: m(STATUS.active),
+      banner: m(STATUS.remaining('Ada')),
+    };
+  }
+);
+```
+
+You can also pass a `Msg` object from a server function or loader to a React component and render it with `useMessages()` — `Msg` values are plain serializable objects.
+
+## Understand scope and placement rules [#placement]
+
+Follow these rules to avoid runtime errors and cross-request locale leaks:
+
+- **Call inside a request or handler, never at module scope.** Calling [`getLocale`](/docs/react/v12/tanstack-start/reference/functions/get-locale), [`getGT`](/docs/react/v12/tanstack-start/reference/functions/get-gt), or [`getMessages`](/docs/react/v12/tanstack-start/reference/functions/get-messages) at module scope throws on the server because no request is active. Even if cached, a module-level call would reuse one visitor's locale for later requests.
+- **Use hooks inside React components.** Inside components, use `<T>`, `useGT()`, `useMessages()`, and `useLocale()` instead of `getGT()` or `getMessages()`.
+- **Browser code outside components.** `gt-tanstack-start` intentionally does not export top-level `t` or `m` functions because route modules execute on both the server and the browser. In browser event handlers or client stores outside React components, call `await getGT()` or `await getMessages()` when the handler runs.
+- **Cookie header timing on the server.** The first server call that reads the request locale sets the locale cookie (`generaltranslation.locale` by default) on the response. Call [`getLocale`](/docs/react/v12/tanstack-start/reference/functions/get-locale), [`getGT`](/docs/react/v12/tanstack-start/reference/functions/get-gt), or [`getMessages`](/docs/react/v12/tanstack-start/reference/functions/get-messages) before response headers are sent (for example, in a loader or server function, rather than inside streamed content).
+
+*Note: The `translation-function-placement` rule in `@generaltranslation/react-core-linter` automatically flags `getGT()`, `getMessages()`, and `getLocale()` calls placed inside components or at module scope.*

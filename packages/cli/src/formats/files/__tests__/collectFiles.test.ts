@@ -64,13 +64,16 @@ beforeEach(() => {
 
 describe('collectFiles GTJSON', () => {
   it('keys inline entries by hash while preserving custom id metadata', async () => {
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue([
-      {
-        dataFormat: 'ICU',
-        source: 'Hello',
-        metadata: { id: 'custom-id', hash: 'content-hash' },
-      },
-    ]);
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: [
+        {
+          dataFormat: 'ICU',
+          source: 'Hello',
+          metadata: { id: 'custom-id', hash: 'content-hash' },
+        },
+      ],
+      saveExtractionCache: () => {},
+    });
 
     const gtFile = await getGtFile(makeSettings({ publish: true }));
 
@@ -86,13 +89,16 @@ describe('collectFiles GTJSON', () => {
 
   it('uploads MESSAGE_TREE sources as GTJSON tree values', async () => {
     const tree = 'Save';
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue([
-      {
-        dataFormat: 'MESSAGE_TREE',
-        source: tree,
-        metadata: { hash: 'tree-hash', context: 'button' },
-      },
-    ]);
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: [
+        {
+          dataFormat: 'MESSAGE_TREE',
+          source: tree,
+          metadata: { hash: 'tree-hash', context: 'button' },
+        },
+      ],
+      saveExtractionCache: () => {},
+    });
 
     const gtFile = await getGtFile(makeSettings({ publish: true }));
 
@@ -109,9 +115,10 @@ describe('collectFiles GTJSON', () => {
 
 describe('collectFiles GTJSON requiresReview', () => {
   it('keeps the legacy versionId when nothing requires review', async () => {
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue(
-      makeUpdates([{ hash: 'aaa' }, { hash: 'bbb' }])
-    );
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: makeUpdates([{ hash: 'aaa' }, { hash: 'bbb' }]),
+      saveExtractionCache: () => {},
+    });
     const gtFile = await getGtFile(makeSettings());
 
     expect(gtFile?.versionId).toBe(
@@ -126,9 +133,13 @@ describe('collectFiles GTJSON requiresReview', () => {
   });
 
   it('materializes the top-level default into component metadata', async () => {
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue(
-      makeUpdates([{ hash: 'aaa' }, { hash: 'bbb', requiresReview: false }])
-    );
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: makeUpdates([
+        { hash: 'aaa' },
+        { hash: 'bbb', requiresReview: false },
+      ]),
+      saveExtractionCache: () => {},
+    });
     const gtFile = await getGtFile(makeSettings({ requiresReview: true }));
 
     const metadata = gtFile?.formatMetadata as Record<
@@ -142,9 +153,13 @@ describe('collectFiles GTJSON requiresReview', () => {
   });
 
   it('keeps an explicit true prop without a default', async () => {
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue(
-      makeUpdates([{ hash: 'aaa', requiresReview: true }, { hash: 'bbb' }])
-    );
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: makeUpdates([
+        { hash: 'aaa', requiresReview: true },
+        { hash: 'bbb' },
+      ]),
+      saveExtractionCache: () => {},
+    });
     const gtFile = await getGtFile(makeSettings());
 
     const metadata = gtFile?.formatMetadata as Record<
@@ -156,28 +171,35 @@ describe('collectFiles GTJSON requiresReview', () => {
   });
 
   it('changes the versionId when effective review flags change', async () => {
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue(
-      makeUpdates([{ hash: 'aaa' }, { hash: 'bbb' }])
-    );
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: makeUpdates([{ hash: 'aaa' }, { hash: 'bbb' }]),
+      saveExtractionCache: () => {},
+    });
     const withoutReview = await getGtFile(makeSettings());
 
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue(
-      makeUpdates([{ hash: 'aaa' }, { hash: 'bbb' }])
-    );
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: makeUpdates([{ hash: 'aaa' }, { hash: 'bbb' }]),
+      saveExtractionCache: () => {},
+    });
     const withReview = await getGtFile(makeSettings({ requiresReview: true }));
 
     expect(withoutReview?.versionId).not.toBe(withReview?.versionId);
   });
 
   it('changes the versionId when a single component opts out', async () => {
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue(
-      makeUpdates([{ hash: 'aaa' }, { hash: 'bbb' }])
-    );
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: makeUpdates([{ hash: 'aaa' }, { hash: 'bbb' }]),
+      saveExtractionCache: () => {},
+    });
     const allReview = await getGtFile(makeSettings({ requiresReview: true }));
 
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue(
-      makeUpdates([{ hash: 'aaa' }, { hash: 'bbb', requiresReview: false }])
-    );
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: makeUpdates([
+        { hash: 'aaa' },
+        { hash: 'bbb', requiresReview: false },
+      ]),
+      saveExtractionCache: () => {},
+    });
     const partialReview = await getGtFile(
       makeSettings({ requiresReview: true })
     );

@@ -1,0 +1,63 @@
+---
+
+title: gt git setup
+description: Configure Git merge drivers for generated translation files and lockfiles. API reference for the gt git setup command.
+
+---
+
+Configures structured Git merge drivers so `gt-lock.json` and generated GTJSON translation files merge by their JSON keys instead of as plain text lines.
+
+## Overview [#overview]
+
+```bash
+npx gt git setup [options]
+```
+
+Run `gt git setup` from inside a Git worktree containing a `gt.config.json` file.
+
+## How it works [#how-it-works]
+
+1. Locates the root of the current Git worktree.
+2. Appends missing merge driver attribute entries for `gt-lock.json` and the configured `files.gt.output` pattern to the worktree's `.gitattributes` file, preserving all existing rules.
+3. Registers the structured merge drivers in local Git configuration (`git config --local`).
+4. Optionally writes `omitConfigIds: true` to `gt.config.json` and removes generated `_versionId` and `_branchId` fields so concurrent branches avoid config merge conflicts.
+
+You can re-run `gt git setup` safely after changing `files.gt.output`; only missing `.gitattributes` entries are added.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply (monorepo package-version checks are automatically skipped for `gt git`).
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--default-locale <locale>` | Source locale (e.g., `en`). | `string` | Yes | Configured default locale |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | Auto-resolved `gt.config.json` |
+| `--dry-run` | Print planned `.gitattributes`, config, and Git configuration changes without writing files. | `boolean` | Yes | `false` |
+| `--omit-config-ids` | Persist `omitConfigIds: true` and remove `_versionId` and `_branchId` from `gt.config.json`. | `boolean` | Yes | `false` |
+| `--driver-command <command>` | Command Git uses to invoke the CLI, such as `"pnpm exec gt"`. | `string` | Yes | Local `gt` binary, then `gt` on `PATH` |
+
+## Example [#example]
+
+```bash
+# Preview .gitattributes and git config changes without writing files
+npx gt git setup --dry-run
+
+# Configure merge drivers and keep generated IDs out of gt.config.json
+npx gt git setup --omit-config-ids
+
+# Specify a custom command when gt is invoked through pnpm
+npx gt git setup --driver-command "pnpm exec gt"
+```
+
+## Other notes [#notes]
+
+- **Interactive prompt:** When `omitConfigIds` is not already enabled, an interactive run asks whether to enable it (defaulting to yes). Noninteractive runs and `--dry-run` do not prompt; pass `--omit-config-ids` explicitly in scripts.
+- **GTJSON conflicts:** Concurrent edits to different top-level keys merge automatically. Conflicting edits to the same key still produce a standard Git conflict marker for manual resolution.
+- **Lockfile format:** The lockfile merge driver requires `gt-lock.json` version 2. Run [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage) to upgrade an older lockfile before merging.
+- **Per-clone scope:** Because merge driver definitions are written with `git config --local`, each developer clone must run `gt git setup` once after pulling `.gitattributes`.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Added `--default-locale <locale>`. |

@@ -1,0 +1,81 @@
+---
+
+title: "<Currency>"
+description: Format monetary amounts with Intl.NumberFormat for the active locale. API reference for the <Currency> component.
+
+---
+
+The `<Currency>` component formats a `number` or `bigint` amount in a required ISO 4217 currency using `Intl.NumberFormat` and the active locale. It works inside [`<T>`](/docs/vue/v12/reference/components/t) and standalone.
+
+## Overview [#overview]
+
+```vue title="src/components/PriceTag.vue"
+<script setup lang="ts">
+import { Currency, T } from 'gt-vue';
+
+defineProps<{ price: number }>();
+</script>
+
+<template>
+  <T>
+    Billed at <Currency :value="price" currency="EUR" /> per month.
+  </T>
+</template>
+```
+
+## Props [#props]
+
+`<Currency>` ignores slot children and fallthrough attributes (`inheritAttrs: false`).
+
+| Name | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Monetary amount to format, or `null` to render empty. | `number \| bigint \| null` | No | — |
+| [`currency`](#currency) | ISO 4217 currency code (such as `"USD"`, `"EUR"`, `"JPY"`). | `string` | No | — |
+| [`options`](#options) | Additional `Intl.NumberFormat` options. | `Intl.NumberFormatOptions` | Yes | `{ style: 'currency', numberingSystem: 'latn' }` |
+
+### `value`
+
+**Type** `number | bigint | null` · **Required**
+
+The numeric amount to format. Passing `null` renders empty output without Vue prop warnings. Strings are not accepted.
+
+### `currency`
+
+**Type** `string` · **Required**
+
+An ISO 4217 three-letter currency code such as `"USD"`, `"EUR"`, `"GBP"`, or `"JPY"`. There is no default currency. The `currency` prop always takes precedence over `options.currency`, and `style: 'currency'` is always applied.
+
+### `options`
+
+**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{ style: 'currency', numberingSystem: 'latn' }`
+
+Additional options forwarded to `Intl.NumberFormat`. `<Currency>` defaults to `numberingSystem: 'latn'` unless overridden.
+
+| Option | Common values | Description |
+| --- | --- | --- |
+| `currencyDisplay` | `"symbol"`, `"narrowSymbol"`, `"code"`, `"name"` | How the currency is displayed (`$10`, `US$10`, `USD 10`, `10 US dollars`). |
+| `currencySign` | `"standard"`, `"accounting"` | Formats negative amounts as `-$10.00` or `($10.00)`. |
+| `minimumFractionDigits` | `0`–`20` | Minimum decimal places (overrides the currency's default minor unit). |
+| `maximumFractionDigits` | `0`–`20` | Maximum decimal places (for example `0` to round whole-dollar prices). |
+| `notation` | `"standard"`, `"compact"` | Compact display such as `$1.5M`. |
+| `numberingSystem` | `"latn"`, `"arab"`, etc. | Overrides the default `"latn"` digit system. |
+
+## Locale resolution [#locale-resolution]
+
+- **Standalone:** Uses the active plugin locale from [`useLocale()`](/docs/vue/v12/reference/composables/use-locale).
+- **Inside [`<T>`](/docs/vue/v12/reference/components/t):** Uses `defaultLocale` when rendering source fallback text and uses the active locale when rendering a translated entry.
+- **Custom locale aliases:** Resolves [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) aliases to their mapped canonical `code` for formatting.
+- **Explicit locale override:** `<Currency>` has no `locales` prop. Format with `Intl.NumberFormat` and wrap the string in [`<Var>`](/docs/vue/v12/reference/components/var) when you need a fixed locale.
+
+## Errors and constraints [#errors]
+
+- **Missing plugin:** Rendering `<Currency>` without an installed [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) throws a diagnostic error.
+- **Invalid currency code:** Passing an invalid ISO 4217 code throws a `RangeError` from `Intl.NumberFormat`.
+- **Slot children:** Content placed inside `<Currency>...</Currency>` is ignored. (See [Formatting variables](/docs/vue/v12/guides/formatting-variables)).
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Made `currency` required (removed `"USD"` default). Removed the `locales` prop. Narrowed `value` to `number \| bigint \| null` (strings are no longer accepted) and made `value` required. Defaults to `numberingSystem: 'latn'`. |
+| v11 | Initial `<Currency>` component for `gt-vue`. |

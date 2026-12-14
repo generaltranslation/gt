@@ -1,0 +1,115 @@
+---
+title: dyn
+description: Mark runtime-only dynamic text for server translation inside tx tagged templates. API reference for dyn.
+---
+
+`dyn` (exported from `gt-next/server`) wraps a runtime string—such as text fetched from a database, CMS, or API response—so [`tx`](/docs/react/v12/nextjs/reference/functions/tx) translates that string together with the surrounding template in a single runtime translation request.
+
+<Callout type="info">
+  `dyn()` is only valid inside `tx` tagged templates (including `part()` branches inside `tx`). Passing `dyn()` to `t` (from `getGT()` or `useGT()`) or `msg()` is rejected at the TypeScript type level because pre-generated catalogs cannot contain arbitrary runtime strings.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+import { dyn } from 'gt-next/server';
+
+function dyn(text: string): DynPlaceholder;
+```
+
+### Parameters [#parameters]
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `text` | `string` | Yes | Runtime-only text to translate as part of the enclosing `tx` message. |
+
+### Returns [#returns]
+
+Returns an opaque `DynPlaceholder` marker consumed by `tx`.
+
+## How `dyn()` differs from variables (`${{ value }}`) [#dyn-vs-variables]
+
+Inside a `tx` template literal:
+- **`${{ name }}`** inserts a **variable** that is preserved verbatim and *not* translated (for example, a person's name, order ID, or SKU).
+- **`${dyn(text)}`** inserts **translatable runtime text** that becomes part of the message sent to the runtime translation API. Each distinct value of `text` produces its own cached message hash and is sent for translation.
+
+```ts title="lib/format-notification.ts"
+import { tx, dyn } from 'gt-next/server';
+
+export async function formatNotification(
+  greeting: string,
+  userName: string
+): Promise<string> {
+  // `greeting` is translated at runtime; `userName` is kept as-is.
+  return tx`${dyn(greeting)}, ${{ name: userName }}!`;
+}
+```
+
+## Examples [#examples]
+
+### Translating a standalone database string [#example-standalone]
+
+```tsx title="app/[locale]/products/[id]/page.tsx"
+import { tx, dyn } from 'gt-next/server';
+import { getProduct } from '@/lib/products';
+
+export default async function ProductPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const product = await getProduct(id);
+
+  const description = await tx({
+    context: 'ecommerce product description',
+  })`${dyn(product.description)}`;
+
+  return (
+    <main>
+      <h1>{product.name}</h1>
+      <p>{description}</p>
+    </main>
+  );
+}
+```
+
+### Combining `dyn()` with `select()` and `part()` [#example-part]
+
+You can also use `dyn()` inside `part` branches within `tx`:
+
+```ts title="app/[locale]/api/alert/route.ts"
+import { NextResponse } from 'next/server';
+import { select, part } from 'gt-next';
+import { registerLocale, tx, dyn } from 'gt-next/server';
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ locale: string }> }
+) {
+  const { locale } = await params;
+  registerLocale(locale);
+
+  const { severity, details }: { severity: string; details: string } =
+    await request.json();
+
+  const message = await tx`${select(severity, {
+    high: part`Urgent: ${dyn(details)}`,
+    other: part`Notice: ${dyn(details)}`,
+  })}`;
+
+  return NextResponse.json({ message });
+}
+```
+
+## Performance and cost considerations [#considerations]
+
+Because every distinct string passed to `dyn()` generates a distinct translation entry and triggers a runtime translation request on cache miss:
+- Keep user names, IDs, dates, and numeric amounts in variables (`${{ userName }}`, `num(amount)`) rather than wrapping them in `dyn()`.
+- Avoid passing unbounded or sensitive per-request secrets into `dyn()`, because `dyn()` sends the text to the General Translation runtime API.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Introduced `dyn` in `gt-next/server` for marking runtime-only translatable text inside `tx` templates. |

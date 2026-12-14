@@ -1,0 +1,146 @@
+---
+
+title: Resolving imports
+description: How to configure import aliases, bundler configs, and custom resolvers so Paraglide JS usages are detected.
+related:
+  links:
+    - /docs/integrations/paraglide/v12/guides/adding-source-context
+    - /docs/integrations/paraglide/v12/guides/adding-file-formats
+
+---
+
+An import counts as Paraglide JS only when it resolves to a Paraglide JS output file. An unknown alias such as `~/paraglide/messages.js` hides every message usage behind it. Use this guide when a run warns about unresolved imports or reports fewer usages than expected.
+
+## Check where aliases come from [#alias-sources]
+
+Imports are resolved the way your bundler resolves them without running a build. Aliases are checked in this order:
+
+1. Explicit [`alias`](/docs/integrations/paraglide/v12/reference/collect-context#alias) entries (`--alias` on the CLI).
+2. The first `vite.config.*`, `webpack.config.*`, or `rspack.config.*` found in `root` or the project root.
+3. `paths` in `tsconfig.json` and `imports` in `package.json`.
+
+Each built-in bundler config is read differently:
+
+- **Vite:** Resolved with your project's installed Vite, so plugin-provided aliases (such as SvelteKit's `$lib`) and Vite's `root` (`/src/a.js`) work automatically.
+- **webpack and rspack:** Imported directly from disk. Exact-match (`name$`) and wildcard (`"@/*"`) aliases work. TypeScript configs require a Node.js version that can execute TypeScript.
+
+Next.js, Nuxt, and Astro config files are not read directly; their aliases are picked up from `tsconfig.json`.
+
+## Declare an alias [#declare-alias]
+
+Add an alias that no config declares, or override an existing one. Explicit aliases take precedence over bundler configs.
+
+<Tabs items={['CLI', 'Library']}>
+  <Tab value="CLI">
+    ```bash
+    # A relative replacement resolves from the project root
+    npx paraglide-context --alias ~=./src --alias @ui=./packages/ui/src
+    ```
+  </Tab>
+
+  <Tab value="Library">
+    ```ts title="scripts/collect-context.ts"
+    import path from 'node:path';
+    import { collectContext } from '@generaltranslation/paraglide-js/compiler';
+
+    await collectContext({
+      // Replacements must be absolute paths in the library API
+      alias: { '~': path.resolve('src') },
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## Fix unresolved imports [#unresolved]
+
+When no bundler config could be read, the run ends with a warning listing unresolved imports that may be undeclared aliases. To resolve them:
+
+1. Declare each alias with `--alias` (or add it to `paths` in `tsconfig.json`).
+2. Re-run `npx paraglide-context --verbose` and confirm the summary reports the expected config and usage count.
+
+If a bundler config exists but fails when loaded outside a full build, skip it with `--no-bundler-config` (`bundlerConfigs: []`) and declare the required aliases explicitly.
+
+## Read another bundler's config [#bundler-config]
+
+Pass a custom [`BundlerConfig`](/docs/integrations/paraglide/v12/reference/extension-api#bundler-configs) to read aliases from a file format outside the defaults. Use `webpackLikeConfig` for any config following webpack's `resolve.alias` shape:
+
+```ts title="scripts/collect-context.ts"
+import {
+  collectContext,
+  defaultBundlerConfigs,
+  webpackLikeConfig,
+} from '@generaltranslation/paraglide-js/compiler';
+
+await collectContext({
+  bundlerConfigs: [
+    ...defaultBundlerConfigs,
+    // Reads resolve.alias from webpack.prod.{js,mjs,ts,cjs,mts,cts}
+    webpackLikeConfig('webpack (production)', 'webpack.prod'),
+  ],
+});
+```
+
+For custom file formats, implement `read(file, context)`:
+
+```ts title="scripts/collect-context.ts"
+import { readFile } from 'node:fs/promises';
+import {
+  collectContext,
+  defaultBundlerConfigs,
+  type BundlerConfig,
+} from '@generaltranslation/paraglide-js/compiler';
+
+const aliasFile: BundlerConfig = {
+  name: 'aliases.json',
+  files: ['aliases.json'],
+  async read(file) {
+    const entries = Object.entries(JSON.parse(await readFile(file, 'utf8')));
+    return {
+      aliases: entries.map(([find, replacement]) => ({
+        find,
+        replacement: String(replacement),
+      })),
+    };
+  },
+};
+
+await collectContext({ bundlerConfigs: [...defaultBundlerConfigs, aliasFile] });
+```
+
+Only the first matching config file is read. If `read` throws or returns `{ error }`, the failure is logged as a warning and the config is skipped.
+
+## Use a custom resolver [#custom-resolver]
+
+To handle imports that static aliases cannot express (such as virtual modules), create a collector directly with [`createCollector`](/docs/integrations/paraglide/v12/reference/extension-api#resolvers) and supply a custom `Resolver`:
+
+```ts title="scripts/collect-context.ts"
+import path from 'node:path';
+import {
+  createCollector,
+  nodeResolver,
+} from '@generaltranslation/paraglide-js/compiler';
+
+const fallback = nodeResolver();
+
+const collector = createCollector(
+  { include: ['src'], cache: true },
+  {
+    root: process.cwd(),
+    logger: console,
+    resolver: async (specifier, importer) =>
+      specifier === 'virtual:messages'
+        ? path.resolve('src/paraglide/messages.js')
+        : fallback(specifier, importer),
+  }
+);
+
+await collector.scanAll();
+await collector.write();
+```
+
+## Choosing the right approach [#what-to-use]
+
+- **`--alias` / `alias`:** a small set of aliases absent from config files.
+- **`tsconfig.json` `paths`:** aliases shared across your editor, type checker, and context collector.
+- **`BundlerConfig`:** aliases already defined in a non-default bundler config file.
+- **`Resolver`:** virtual modules or dynamic resolution rules that aliases cannot express.

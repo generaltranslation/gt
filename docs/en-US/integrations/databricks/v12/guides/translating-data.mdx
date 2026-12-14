@@ -1,0 +1,122 @@
+---
+
+title: Translating data
+description: How to translate query results and model answers in a Databricks App with gt-node.
+related:
+  links:
+    - /docs/integrations/databricks/v12/guides/deploying
+
+---
+
+Data in a Databricks App, such as SQL query results, Genie responses, and model answers, only exists at runtime. Translate it on the server with `gt-node` before it reaches the browser.
+
+## Before you start [#before-start]
+
+Complete the [Databricks Quickstart](/docs/integrations/databricks/v12/quickstart). Every example below runs inside a route under `/api`, where the Quickstart middleware binds the request locale with `withGT()` using the `generaltranslation.locale` cookie or `Accept-Language` header.
+
+<Callout type="warn">
+  `tx` sends runtime text to the General Translation API. Translate only non-sensitive display copy such as aggregate summaries or catalog descriptions — never send customer PII, personal records, credentials, or regulated confidential data to `tx`.
+</Callout>
+
+## Translate query results [#query-results]
+
+Use the `tx` tagged template with `dyn()` on each human-readable text column you return from a query. Leave identifiers, SKU codes, numbers, timestamps, and structured keys untouched:
+
+```ts title="server/server.ts"
+import { dyn, tx } from 'gt-node';
+
+interface ProductRow {
+  id: string;
+  sku: string;
+  priceUsd: number;
+  updatedAt: string;
+  description: string;
+}
+
+app.get('/api/products', async (_req, res) => {
+  const rows: ProductRow[] = await getProducts(); // your SQL warehouse query
+  const translated = await Promise.all(
+    rows.map(async (row) => ({
+      ...row,
+      description: await tx({
+        context: 'Product description from the catalog table',
+      })`${dyn(row.description)}`,
+    }))
+  );
+  res.json(translated);
+});
+```
+
+*Changed in v12:* `tx` is now a tagged template (``tx({ context })`${dyn(value)}` `` instead of `tx(value, { $context })`). The `context` option replaces `$context`, and `dyn()` marks strings whose value is only known at request time.
+
+- **`context`** tells the translation model where the text appears and disambiguates identical phrases. Describe the source and purpose rather than the wording, such as `"Column headers in a sales dashboard"` or `"Analyst note in a regional table"`.
+- **`dyn()`** is only valid inside `tx` tagged templates; TypeScript rejects `dyn()` inside static `t` or `msg` templates.
+- **Caching:** `gt-node` caches translations in memory so text repeated across rows or requests is translated once while the cache entry is valid. Entries expire after 60 seconds (`60_000` ms) by default; adjust or disable expiry with `cacheExpiryTime` in `initializeGT()`. (See [Server runtime options](/docs/integrations/databricks/v12/reference/appkit-configuration#server-runtime)).
+- **Default locale pass-through:** when the active request locale matches `defaultLocale`, `tx` returns the source text unchanged without making an API request.
+
+## Translate model answers [#model-answers]
+
+When a Databricks Model Serving endpoint, agent, or Genie space responds in your default language, translate the answer on the server before returning JSON to the client:
+
+```ts title="server/server.ts"
+import { dyn, tx } from 'gt-node';
+
+app.get('/api/summary', async (_req, res) => {
+  const answer: string = await summarizeSales(); // your serving endpoint or agent
+  const translated = await tx({
+    context: 'Answer from a sales data assistant',
+  })`${dyn(answer)}`;
+
+  res.json({ answer: translated });
+});
+```
+
+### Pass the locale to multilingual models
+
+If your model or prompt already generates responses in the visitor's language, read the active locale with `getLocale()` instead of translating after the fact:
+
+```ts title="server/server.ts"
+import { getLocale } from 'gt-node';
+
+app.get('/api/assistant', async (req, res) => {
+  const locale = getLocale();
+  const prompt = String(req.query.q ?? '');
+  const answer = await askMultilingualModel(prompt, { responseLocale: locale });
+
+  res.json({ locale, answer });
+});
+```
+
+`getLocale()` returns the locale resolved by `withGT()` for the current request, already matched against your `gt.config.json` locales (or `defaultLocale` if the requested locale is unsupported).
+
+## Handle failures and latency [#failures-latency]
+
+Runtime translation calls time out after `12_000` ms (12 seconds) by default. You can customize this timeout with `runtimeTranslation.timeout` in `initializeGT()`:
+
+```ts title="server/server.ts"
+import { initializeGT } from 'gt-node';
+import gtConfig from '../gt.config.json' with { type: 'json' };
+
+initializeGT({
+  ...gtConfig,
+  cacheExpiryTime: 300_000, // 5 minutes
+  runtimeTranslation: {
+    timeout: 8_000,
+  },
+});
+```
+
+- **Production resilience:** if `GT_PROJECT_ID` or `GT_API_KEY` is missing, or if the translation request fails or times out, `tx` logs an error and falls back to the original source string so the route still returns data.
+- **Avoid redundant calls:** deduplicate repeated labels (for example, category names or status badges shared across 500 rows) before mapping with `Promise.all()`, or translate static labels in `client/` instead of via `tx`.
+
+## Decide where to translate [#when]
+
+Use the layer that matches when the text is known:
+
+| Text type | Package and API | Where translations live | Who translates |
+| --- | --- | --- | --- |
+| Interface copy (headings, buttons, table headers, placeholders) | `gt-react` (`<T>`, ``t`...` ``) in `client/src/` | Bundled JSON files in `client/src/_gt/[locale].json` | `npx gt translate` (GT platform) or `npx gt generate` plus manual edits |
+| Runtime data (SQL rows, catalog notes, model answers) | `gt-node` (``tx`${dyn(...)}` ``) in `server/` | In-memory server cache (`cacheExpiryTime`) | General Translation API at request time |
+| Native multilingual model output | `gt-node` (`getLocale()`) in `server/` | Not cached by `gt-node` | Your Databricks serving endpoint or agent |
+
+For full AppKit configuration options, cookie resolution, and environment variables, see the [AppKit Configuration Reference](/docs/integrations/databricks/v12/reference/appkit-configuration).

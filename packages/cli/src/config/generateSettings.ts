@@ -28,7 +28,6 @@ import path from 'node:path';
 import fs from 'node:fs';
 import chalk from 'chalk';
 import { resolveConfig } from './resolveConfig.js';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { configureCustomMapping } from '../utils/api.js';
 import { resolveApiBaseUrl } from '../utils/apiBaseUrl.js';
 import { generatePreset } from './optionPresets.js';
@@ -79,6 +78,11 @@ type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
   [key: string]: unknown;
 };
 
+type GenerateSettingsOptions = {
+  requireConfig?: boolean;
+  resolvedConfig?: Record<string, unknown>;
+};
+
 /**
  * Generates settings from any
  * @param flags - The CLI flags to generate settings from
@@ -97,19 +101,12 @@ export async function generateSettings(
 export async function generateSettings(
   flags: GenerateSettingsInput,
   cwd?: string,
-  options?: {
-    requireConfig?: boolean;
-    resolvedConfig?: Record<string, unknown>;
-  }
+  options?: GenerateSettingsOptions
 ): Promise<Settings>;
 export async function generateSettings(
   flags: GenerateSettingsInput,
   cwd: string = process.cwd(),
-  options?: {
-    requireConfig?: boolean;
-    resolvedConfig?: Record<string, unknown>;
-    beforeSetup?: boolean;
-  }
+  options?: GenerateSettingsOptions & { beforeSetup?: boolean }
 ): Promise<Settings | SettingsBeforeSetup> {
   // Load config file
   let gtConfig: GTConfigFile = {};

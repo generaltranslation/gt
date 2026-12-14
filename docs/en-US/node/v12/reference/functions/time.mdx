@@ -1,0 +1,114 @@
+---
+
+title: time
+description: Format the time of day for a Date or timestamp inside a tagged template message using Intl.DateTimeFormat options. API reference for time.
+
+---
+
+Use `time` inside a tagged template (`t`, [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx)) to format a time of day for the active request locale and configured [`timeZone`](/docs/node/v12/reference/config#time-zone).
+
+## Overview [#overview]
+
+```ts title="src/routes/schedule.ts"
+import { getGT, time } from 'gt-node';
+
+export async function formatWindow(startsAt: Date, userTimeZone: string): Promise<string> {
+  const t = await getGT();
+  return t`Maintenance begins at ${time({ startsAt }, { style: 'short', timeZone: userTimeZone })}.`;
+}
+```
+
+Signature:
+
+```ts
+function time<
+  const O extends Record<string, Date | number>,
+  const F extends TimeOptions = {},
+>(
+  value: Date | number | OneKey<O>,
+  options?: F
+): Placeholder
+```
+
+## How it works [#how-it-works]
+
+- **Named or anonymous values:** pass `{ startsAt }` to name the placeholder (`{startsAt}`) for translators, or pass a bare `Date | number` (`time(startsAt)`) for an anonymous placeholder (`_gt_1`).
+- **Message options vs. formatting context:** `style` and time field options (`hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName`) are **message options** stored in the message tree and hashed, so they must be single literal values. Context options such as `timeZone`, `hour12`, and `hourCycle` are **formats (formatting context)** applied at render time and can be dynamic values.
+- **`style` vs. fields:** `style` maps to `Intl.DateTimeFormat` `timeStyle` and cannot be combined with individual time field options (`hour`, `minute`, `second`, and so on). TypeScript rejects combining `style` with field options, and `Intl` throws a `TypeError` at runtime if both are passed.
+- **Default time zone:** when `options.timeZone` is omitted, `time` uses the [`timeZone`](/docs/node/v12/reference/config#time-zone) configured in [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) (or the host process time zone).
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Named single-key object (`{ startsAt }`) or bare `Date` / millisecond timestamp. | `Date \| number \| Record<string, Date \| number>` | No | — |
+| [`options`](#options) | Supported `Intl.DateTimeFormat` time message options and formatting context. | `TimeMessageOptions & DateTimeFormattingContext` | Yes | `{}` |
+
+### `value`
+
+**Type** `Date | number | OneKey<Record<string, Date | number>>` · **Required**
+
+A `Date` object or Unix timestamp in milliseconds, passed directly or inside a single-key object (`{ startsAt }`).
+
+### `options`
+
+**Type** `TimeMessageOptions & DateTimeFormattingContext` · **Optional** · **Default** `{}`
+
+Supports `Intl.DateTimeFormat` time options split into message options (literal values only) and formatting context (static or dynamic). See [MDN `Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat) for full upstream specifications.
+
+#### Message options (literal values only; use `style` OR field options, never both)
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `style` | Preset time formatting style (maps to `timeStyle`). Cannot be combined with field options below. | `'full' \| 'long' \| 'medium' \| 'short'` | Yes | — |
+| `hour` | Hour representation. | `'numeric' \| '2-digit'` | Yes | — |
+| `minute` | Minute representation. | `'numeric' \| '2-digit'` | Yes | — |
+| `second` | Second representation. | `'numeric' \| '2-digit'` | Yes | — |
+| `fractionalSecondDigits` | Fractional second digits. | `1 \| 2 \| 3` | Yes | — |
+| `dayPeriod` | Day period (for example, "at night"). | `'narrow' \| 'short' \| 'long'` | Yes | — |
+| `timeZoneName` | Time zone display style. | `'short' \| 'long' \| 'shortOffset' \| 'longOffset' \| 'shortGeneric' \| 'longGeneric'` | Yes | — |
+
+#### Formatting context options (static or dynamic)
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `timeZone` | IANA time zone identifier (for example, `'UTC'`, `'Asia/Tokyo'`). | `string` | Yes | Configured `timeZone` |
+| `calendar` | Unicode calendar identifier. | `string` | Yes | Locale default |
+| `numberingSystem` | Unicode numbering system identifier. | `string` | Yes | Locale default |
+| `hour12` | Whether to use 12-hour time instead of 24-hour time. | `boolean` | Yes | Locale default |
+| `hourCycle` | Explicit hour cycle overriding `hour12`. | `'h11' \| 'h12' \| 'h23' \| 'h24'` | Yes | Locale default |
+| `formatMatcher` | `Intl` format matching algorithm. | `'basic' \| 'best fit'` | Yes | `'best fit'` |
+| `localeMatcher` | `Intl` locale matching algorithm. | `'lookup' \| 'best fit'` | Yes | `'best fit'` |
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/node/v12/reference/types/placeholder)
+
+A time placeholder consumed by `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)), [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx).
+
+## Examples [#examples]
+
+```ts title="src/routes/schedule.ts"
+import { getGT, time, withGT } from 'gt-node';
+
+const startsAt = new Date('2026-09-15T14:30:00Z');
+
+const result = await withGT('en-US', async () => {
+  const t = await getGT();
+  return {
+    shortUtc: t`Starts at ${time({ startsAt }, { style: 'short', timeZone: 'UTC' })}`,
+    explicit: t`Cutoff: ${time({ startsAt }, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short', timeZone: 'UTC', hour12: false })}`,
+  };
+});
+```
+
+```json title="Output"
+{
+  "shortUtc": "Starts at 2:30 PM",
+  "explicit": "Cutoff: 14:30 UTC"
+}
+```
+
+## Other notes [#other-notes]
+
+- To include calendar fields (`year`, `month`, `day`, `weekday`), use [`date`](/docs/node/v12/reference/functions/date) instead; `time` rejects date-only field keys at the type level.

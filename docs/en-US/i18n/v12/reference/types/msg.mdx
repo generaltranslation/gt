@@ -1,0 +1,59 @@
+---
+
+title: Msg
+description: Plain serializable object returned by msg() when a deferred message carries placeholders or GTOptions metadata. API reference for Msg.
+
+---
+
+A plain, serializable object representing a deferred message with placeholders or [`GTOptions`](/docs/i18n/v12/reference/types/gt-options), returned by [`msg`](/docs/i18n/v12/reference/functions/msg) and rendered later by [`m`](/docs/i18n/v12/reference/functions/m) or [`mSource`](/docs/i18n/v12/reference/functions/m-source).
+
+## Overview [#overview]
+
+Use `Msg` (often as `string | Msg`) when typing message tables, navigation items, validation error payloads, or serializable state shared between modules or workers.
+
+```ts title="src/menu.ts"
+import { m, msg, type Msg } from 'gt-i18n';
+
+export type MenuItem = {
+  id: string;
+  label: string | Msg;
+};
+
+export const MENU_ITEMS: MenuItem[] = [
+  { id: 'save', label: msg({ context: 'toolbar button' })`Save` },
+  { id: 'help', label: msg`Help` },
+];
+
+export function getMenuLabels(): string[] {
+  return MENU_ITEMS.map((item) => m(item.label));
+}
+```
+
+Definition:
+
+```ts
+export type Msg = GTOptions & {
+  tree: MessageTree;
+  values: Record<string, unknown>;
+  formats: Readonly<Record<string, UncheckedContext<MessageFormats[string]>>>;
+  $_hash: string;
+};
+```
+
+## Properties [#properties]
+
+| Property | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `tree` | Message tree used for catalog lookup and rendering. | `MessageTree` | No |
+| `values` | Map of placeholder values captured when `msg()` was called. | `Record<string, unknown>` | No |
+| `formats` | Formatting context options (such as `currency` or `timeZone`) keyed by placeholder name, or `{}` when none are set. | `Readonly<Record<string, Record<string, unknown>>>` | No |
+| `$_hash` | Content hash identifying the message entry in translation catalogs. | `string` | No |
+| `context` | Optional disambiguation context from [`GTOptions`](/docs/i18n/v12/reference/types/gt-options). | `string` | Yes |
+| `maxChars` | Optional character budget from [`GTOptions`](/docs/i18n/v12/reference/types/gt-options). | `number` | Yes |
+| `requiresReview` | Optional review flag from [`GTOptions`](/docs/i18n/v12/reference/types/gt-options). | `boolean` | Yes |
+
+## Notes [#notes]
+
+- **Plain-string return for simple messages:** `msg('Save')` and `` msg`Save` `` (without placeholders or options) return a plain `string`, not a `Msg` object. Type fields that accept any `msg()` result as `string | Msg`, and check unknown inputs with `typeof value === 'string' || isMsg(value)` using [`isMsg`](/docs/i18n/v12/reference/functions/is-msg).
+- **Treat `Msg` as opaque:** construct `Msg` objects with [`msg`](/docs/i18n/v12/reference/functions/msg) rather than assembling `tree` or `$_hash` manually.
+- **Serialization:** a `Msg` object contains plain JSON-compatible structure unless its captured `values` hold non-JSON values (such as `Date` or `bigint`). When serializing a `Msg` with a `Date` across JSON boundaries, pass a numeric timestamp to [`date`](/docs/i18n/v12/reference/functions/date) or [`time`](/docs/i18n/v12/reference/functions/time), or rehydrate the value when calling [`m`](/docs/i18n/v12/reference/functions/m).

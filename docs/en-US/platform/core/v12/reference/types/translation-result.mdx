@@ -1,0 +1,103 @@
+---
+
+title: TranslationResult and TranslationError
+description: Discriminated result and error types returned by runtime translation calls. API reference for TranslationResult and TranslationError.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/translate-many-result
+    - /docs/platform/core/v12/reference/types/content
+    - /docs/platform/core/v12/reference/types/data-format
+    - /docs/platform/core/v12/reference/api/errors-and-types
+
+---
+
+Handle successful translations and structured per-entry failures returned by `translate()` and `translateMany()` on `GeneralTranslation` and `GTRuntime`.
+
+Both `TranslationResult` and `TranslationError` are exported from `generaltranslation`. Always check `result.success` first, then narrow on `result.dataFormat` to get the exact TypeScript type for `result.translation`.
+
+| Type | Summary |
+| --- | --- |
+| [`TranslationResult`](#translation-result) | Discriminated union of a typed success object and `TranslationError`. |
+| [`TranslationError`](#translation-error) | Failure variant (`success: false`) with error message and string API error code. |
+| [Narrowing by format](#narrowing-by-format) | Safely narrowing `result.translation` using `result.success` and `result.dataFormat`. |
+
+## `TranslationResult` [#translation-result]
+
+**Exported from** `generaltranslation`
+
+```ts title="definition.d.ts"
+type TypedResult = {
+  [Format in DataFormat]: {
+    translation: ContentFor<Format>;
+    dataFormat: Format;
+  };
+}[DataFormat];
+
+type RequestSuccess = TypedResult & {
+  success: true;
+  locale: string;
+};
+
+type TranslationResult = RequestSuccess | TranslationError;
+```
+
+When `result.success` is `true`, the result has the following properties:
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `success` | Discriminant indicating the translation succeeded. | `true` | No | — |
+| `locale` | Resolved target locale of the translation (restoring any configured `customMapping` alias). | `string` | No | — |
+| `dataFormat` | Format of the returned `translation` payload. | [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) | No | — |
+| `translation` | Translated content narrowed to [`ContentFor<Format>`](/docs/platform/core/v12/reference/types/content#content-for) by `dataFormat`. | [`ContentFor<Format>`](/docs/platform/core/v12/reference/types/content#content-for) | No | — |
+
+## `TranslationError` [#translation-error]
+
+**Exported from** `generaltranslation`
+
+```ts title="definition.d.ts"
+import type { ErrorCode } from 'generaltranslation/api';
+
+type TranslationError = {
+  success: false;
+  error: string;
+  code: ErrorCode | (string & {});
+};
+```
+
+When `result.success` is `false`, `result` is a `TranslationError`:
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `success` | Discriminant indicating the translation failed. | `false` | No | — |
+| `error` | Human-readable error message explaining why translation failed. | `string` | No | — |
+| `code` | Machine-readable string error code from [`ErrorCode`](/docs/platform/core/v12/reference/api/errors-and-types#enums) (such as `'rate_limited'`, `'unauthorized'`, or `'invalid_request'`), open to future server error codes. | `ErrorCode \| (string & {})` | No | — |
+
+## Narrowing by format [#narrowing-by-format]
+
+Checking `result.success` separates `TranslationError` from the success variants; checking `result.dataFormat` narrows `result.translation` to `string`, [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children), or `MessageTree` without type assertions.
+
+```ts title="handle-result.ts"
+import type { TranslationResult } from 'generaltranslation';
+
+function renderResult(result: TranslationResult): string {
+  if (!result.success) {
+    return `Translation failed (${result.code}): ${result.error}`;
+  }
+
+  switch (result.dataFormat) {
+    case 'STRING':
+    case 'ICU':
+    case 'I18NEXT':
+      // result.translation is narrowed to string
+      return `[${result.locale}] ${result.translation}`;
+    case 'JSX':
+      // result.translation is narrowed to JsxChildren
+      return `[${result.locale}] JSX tree: ${JSON.stringify(result.translation)}`;
+    case 'MESSAGE_TREE':
+      // result.translation is narrowed to MessageTree (string | MessageNode[])
+      return typeof result.translation === 'string'
+        ? `[${result.locale}] ${result.translation}`
+        : `[${result.locale}] MessageTree nodes: ${result.translation.length}`;
+  }
+}
+```

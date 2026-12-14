@@ -1,0 +1,218 @@
+---
+
+title: Project API keys
+description: Create, list, inspect, and delete project-scoped API keys programmatically using an Organization API key. API reference for ProjectHandle API key methods.
+
+---
+
+Methods on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) for automating the lifecycle of project-scoped API keys (`gtx-api-`).
+
+<Callout type="warn">
+  **Organization API key required:** Project API keys (`gtx-api-`) cannot list, read, create, or delete API keys. Initialize [`GeneralTranslation`](/docs/platform/core/v12/reference/gt-class/constructor) with an **Organization API key** (`gtx-org-`) that holds `project:api_keys:read` or `project:api_keys:write`, then scope it to a project via `account.project(projectId)` or by passing `projectId` to the constructor.
+</Callout>
+
+| Method | Required Organization key permission | Purpose |
+| --- | --- | --- |
+| [`createApiKey()`](#create-api-key) | `project:api_keys:write` + every granted permission | Create a new project API key (`key` returned once). |
+| [`listApiKeys()`](#list-api-keys) | `project:api_keys:read` | List one cursor page of project API keys (no secrets). |
+| [`getApiKey()`](#get-api-key) | `project:api_keys:read` | Inspect one project API key by ID (no secret). |
+| [`deleteApiKey()`](#delete-api-key) | `project:api_keys:write` | Revoke and delete a project API key. |
+
+## Permissions reference [#overview]
+
+When creating a project API key, you can grant any subset of the seven delegatable project permissions (or omit `permissions` to grant every delegatable project permission your Organization key holds). Write permissions do **not** automatically include Read.
+
+| Permission | Scope |
+| --- | --- |
+| `project:write` | Update project settings (`defaultLocale`, `cdnEnabled`). |
+| `project:context:read` | Read project context and glossaries. |
+| `project:context:write` | Generate or update project context. |
+| `project:files:read` | Query and download source files, translations, and branches. |
+| `project:files:write` | Upload files, overwrite translations, update metadata, move, tag, publish, and manage branches. |
+| `project:translations:generate` | Run synchronous runtime string translation (`translate`, `translateMany`). |
+| `project:translations:enqueue` | Queue asynchronous file translation jobs (`translateFiles`) and poll job status. |
+
+(See [API keys](/docs/platform/dashboard/reference/api-keys) for a full overview of key prefixes and Dashboard management.)
+
+## `createApiKey` [#create-api-key]
+
+Creates a new project API key (`gtx-api-`) with the specified name and permissions. The secret `key` is returned only in this response and cannot be retrieved again.
+
+```text title="Signature"
+createApiKey(body: {
+  name: string;
+  permissions?: Array<
+    | 'project:write'
+    | 'project:context:read'
+    | 'project:context:write'
+    | 'project:files:read'
+    | 'project:files:write'
+    | 'project:translations:generate'
+    | 'project:translations:enqueue'
+  >;
+}): Promise<CreateProjectApiKeyResponse>
+```
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `body.name` | Key name, 1–255 characters after trimming. | `string` | No | — |
+| `body.permissions` | Project permissions to grant (at least one if provided; duplicates ignored). Your Organization key must hold every requested permission. | `ProjectApiKeyPermission[]` | Yes | All delegatable project permissions you hold |
+
+### Returns
+
+```ts
+type CreateProjectApiKeyResponse = {
+  id: string;
+  name: string;
+  permissions: ProjectApiKeyPermission[];
+  createdAt: string;
+  lastUsedAt: string | null;
+  key: string; // Shown once; store securely
+};
+```
+
+### Example
+
+```ts title="src/create-project-key.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const account = new GeneralTranslation({
+  apiKey: process.env.GT_ORG_API_KEY!,
+});
+
+const project = account.project(process.env.GT_PROJECT_ID!);
+
+const created = await project.createApiKey({
+  name: 'ci-file-pipeline',
+  permissions: [
+    'project:files:read',
+    'project:files:write',
+    'project:translations:enqueue',
+  ],
+});
+
+console.log('Created key ID:', created.id);
+console.log('Permissions:', created.permissions);
+// Persist `created.key` directly to your secret manager—never log secrets in production.
+```
+
+## `listApiKeys` [#list-api-keys]
+
+Returns one cursor-paginated page of API keys belonging to the project, without secrets. Requires `project:api_keys:read`.
+
+```text title="Signature"
+listApiKeys(
+  query?: {
+    cursor?: string;
+    limit?: number;
+  },
+  options?: { timeout?: number }
+): Promise<ListProjectApiKeysResponse>
+```
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `query.cursor` | Opaque `nextCursor` from the previous page. | `string` | Yes | First page |
+| `query.limit` | Maximum items per page (`1`–`100`). | `number` | Yes | `50` |
+| `options.timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+### Returns
+
+```ts
+type ListProjectApiKeysResponse = {
+  items: Array<{
+    id: string;
+    name: string;
+    permissions: ProjectApiKeyPermission[];
+    createdAt: string;
+    lastUsedAt: string | null;
+  }>;
+  nextCursor: string | null;
+};
+```
+
+### Example
+
+```ts title="src/list-project-keys.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_ORG_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const { items, nextCursor } = await project.listApiKeys({ limit: 50 });
+
+for (const key of items) {
+  console.log(key.id, key.name, 'last used:', key.lastUsedAt ?? 'never');
+}
+console.log('More pages:', nextCursor !== null);
+```
+
+## `getApiKey` [#get-api-key]
+
+Reads metadata for a single project API key without its secret. Requires `project:api_keys:read`. Throws an `ApiError` (`404`) if the key does not exist in this project.
+
+```text title="Signature"
+getApiKey(
+  apiKeyId: string,
+  options?: { timeout?: number }
+): Promise<GetProjectApiKeyResponse>
+```
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `apiKeyId` | Unique ID of the project API key. | `string` | No | — |
+| `options.timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+### Example
+
+```ts title="src/get-project-key.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_ORG_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const key = await project.getApiKey('key_123');
+console.log(key.name, key.permissions, key.lastUsedAt);
+```
+
+## `deleteApiKey` [#delete-api-key]
+
+Deletes a project API key. Requires `project:api_keys:write`. The deleted key usually stops authenticating immediately and always within 10 minutes. Repeating the call for an already-deleted key throws an `ApiError` (`404`, `ErrorCode.NOT_FOUND`).
+
+```text title="Signature"
+deleteApiKey(
+  apiKeyId: string,
+  options?: { timeout?: number }
+): Promise<{ deleted: true }>
+```
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `apiKeyId` | Unique ID of the project API key to revoke. | `string` | No | — |
+| `options.timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+### Example
+
+```ts title="src/rotate-project-key.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_ORG_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const result = await project.deleteApiKey('key_old_123');
+console.log('Deleted:', result.deleted);
+```

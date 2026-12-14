@@ -1,0 +1,59 @@
+---
+
+title: getLocale
+description: Read the active TanStack Start request or browser locale synchronously. API reference for getLocale.
+
+---
+
+The `getLocale` function returns the active BCP 47 locale code for the current server request or browser session. Import it from `gt-tanstack-start`.
+
+## Overview [#overview]
+
+```ts
+import { getLocale } from 'gt-tanstack-start';
+
+const locale = getLocale(); // e.g. 'en' or 'es'
+```
+
+```ts
+declare function getLocale(): string;
+```
+
+## How it works [#how-it-works]
+
+`getLocale` is synchronous and isomorphic:
+
+- **On the server:** reads the request-scoped locale resolved from TanStack Start's `getRequest()` context and caches it per `Request` object.
+  - With `localeRouting: true`, resolution checks the first supported URL pathname segment (respecting `TSS_ROUTER_BASEPATH`), then the locale cookie (`generaltranslation.locale` by default), then the `Accept-Language` header, and finally `defaultLocale`.
+  - Without `localeRouting`, resolution starts with the locale cookie, then `Accept-Language`, and finally `defaultLocale`.
+  - The first server resolution writes the locale cookie (`path: '/'`, `sameSite: 'lax'`, `maxAge: 31536000`). If neither cookie nor `Accept-Language` provides a candidate, a warning is logged and `defaultLocale` is used.
+- **In the browser:** reads the locale from the client condition store initialized by [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) and hydrated by [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration). Without hydrated server state (such as a static SPA's initial visit), it checks the URL pathname (when `localeRouting` is `true`), then the locale cookie, then `navigator.languages`, and finally `defaultLocale`.
+
+Inside React components, use `useLocale()` instead of `getLocale()`.
+
+## Returns [#returns]
+
+**Type** `string`
+
+The resolved BCP 47 locale code for the current request or browser session.
+
+## Example [#example]
+
+```ts title="src/server/locale.ts"
+import { createServerFn } from '@tanstack/react-start';
+import { getLocale } from 'gt-tanstack-start';
+
+export const loadLocale = createServerFn({ method: 'GET' }).handler(() => {
+  return { locale: getLocale() };
+});
+```
+
+## Other notes [#other-notes]
+
+- **Errors:** Throws on the server if called outside an active TanStack Start request (such as at module top level) or if [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) is not registered in `vite.config.ts`.
+- **Version history:**
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Reads TanStack Start's built-in server request context directly; `gtMiddleware` is no longer required. |
+| `11.0.0` | Replaced deprecated `parseLocale()` and moved from `gt-tanstack-start/server` to `gt-tanstack-start`. |

@@ -1,0 +1,90 @@
+---
+title: resolveAliasLocale
+description: Map a canonical BCP 47 locale code back to its configured custom alias. API reference for resolveAliasLocale.
+---
+
+`resolveAliasLocale` performs the reverse lookup on a `customMapping`: given a canonical BCP 47 code, it returns the first alias key whose entry maps `code` to that locale, or returns the input unchanged when no alias matches.
+
+*For the inverse direction (alias → canonical BCP 47 code), use [`resolveCanonicalLocale`](/docs/platform/core/v12/reference/utility-functions/locales/resolve-canonical-locale).*
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.resolveAliasLocale` to [`GTIntl.resolveAliasLocale`](/docs/platform/core/v12/reference/gt-intl). Standalone `resolveAliasLocale` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `resolveAliasLocale` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (using `intl.customMapping`) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/resolve-alias.ts"
+import { GTIntl } from 'generaltranslation';
+import { resolveAliasLocale } from '@generaltranslation/format';
+
+const customMapping = {
+  cn: { code: 'zh-CN', name: 'Chinese (Mainland)' },
+  'en-brand': { code: 'en-US', name: 'English (Brand)' },
+};
+
+console.log(resolveAliasLocale('zh-CN', customMapping)); // "cn"
+console.log(resolveAliasLocale('cn', customMapping)); // "cn" (already an alias)
+console.log(resolveAliasLocale('fr-FR', customMapping)); // "fr-FR" (unmapped)
+
+const intl = new GTIntl({ customMapping });
+console.log(intl.resolveAliasLocale('en-US')); // "en-brand"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+resolveAliasLocale(
+  locale: string,
+  customMapping?: CustomMapping
+): string
+
+// Method on `GTIntl` (uses `intl.customMapping`)
+intl.resolveAliasLocale(locale: string): string
+```
+
+## How it works [#how-it-works]
+
+- **Exact `code` match.** Scans `Object.keys(customMapping)` in insertion order and returns the first key whose mapping value is an object with `value.code === locale`.
+- **String shorthand entries.** String entries in `customMapping` (such as `{ 'en-US': 'American English' }`) override display `name` only and do not define an alias `code`, so they are ignored by `resolveAliasLocale`.
+- **Passthrough fallback.** Returns `locale` unchanged when `customMapping` is omitted, when `locale` is already an alias, or when no mapping entry has `code === locale`.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | Canonical BCP 47 locale tag to map back to an alias. | `string` | No | — |
+| `customMapping` | Custom locale mapping containing alias entries with `code`. | `CustomMapping` | Yes | `undefined` |
+
+### `GTIntl.resolveAliasLocale`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | Canonical BCP 47 locale tag to map back to an alias in `intl.customMapping`. | `string` | No | — |
+
+## Returns [#returns]
+
+**Type** `string`
+
+The matching alias key from `customMapping`, or the input `locale` unchanged if no match exists.
+
+## Examples [#examples]
+
+```ts title="src/route-alias.ts"
+import { GTIntl } from 'generaltranslation';
+
+const intl = new GTIntl({
+  defaultLocale: 'en-US',
+  customMapping: {
+    'pt-brazil': { code: 'pt-BR', name: 'Português (Brasil)' },
+  },
+});
+
+// Convert a canonical locale from an external service into your app's URL slug
+const routeSlug = intl.resolveAliasLocale('pt-BR');
+console.log(`/${routeSlug}/pricing`); // "/pt-brazil/pricing"
+```

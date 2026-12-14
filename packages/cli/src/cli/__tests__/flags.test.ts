@@ -1,10 +1,26 @@
 import { Command } from 'commander';
 import { describe, expect, it, vi } from 'vitest';
-import { attachTranslateFlags } from '../flags.js';
+import { attachMigrateFlags, attachTranslateFlags } from '../flags.js';
 
 vi.mock('../../fs/findFilepath.js', () => ({
   findFilepath: vi.fn(() => ''),
 }));
+
+describe('attachMigrateFlags', () => {
+  it('requires --local to select file-only migration', () => {
+    const parse = (args: string[]) =>
+      attachMigrateFlags(new Command())
+        .exitOverride()
+        .parse(args, { from: 'user' })
+        .opts();
+    expect(parse([]).local).toBeUndefined();
+    expect(parse(['--save-local']).local).toBeUndefined();
+    expect(parse(['--local', '--dry-run'])).toMatchObject({
+      local: true,
+      dryRun: true,
+    });
+  });
+});
 
 function parseTranslateFlags(args: string[] = []) {
   const command = attachTranslateFlags(new Command());
