@@ -1,4 +1,4 @@
-import { diffBundles, packageSizes } from './summary.ts';
+import { compareFiles, gtBytes, packageSizes } from './summary.ts';
 import type { BundleKind } from './types.ts';
 
 export interface SnapshotBundle {
@@ -43,7 +43,9 @@ export function compare(base: Snapshot, head: Snapshot) {
       if (!previous) throw new Error(`Missing base for ${example} ${kind}`);
       const before = expand(previous);
       const after = expand(current);
-      const { gtChange, files } = diffBundles(after, before);
+      const files = compareFiles(after, before).sort(
+        (a, b) => b.after - a.after || b.before - a.before
+      );
       const from = new Map(packageSizes(before).map((p) => [p.name, p.bytes]));
       const to = new Map(packageSizes(after).map((p) => [p.name, p.bytes]));
       const packages = Array.from(
@@ -63,7 +65,7 @@ export function compare(base: Snapshot, head: Snapshot) {
         kind,
         base: before,
         head: after,
-        delta: gtChange,
+        delta: gtBytes(after) - gtBytes(before),
         packages,
         files,
       };

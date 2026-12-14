@@ -22,7 +22,7 @@ build. Files that changed are marked in the treemap.
 
 The size-limit comment keeps its original budget results. When a report is published, **Explore bundle breakdown** opens the comparison for that exact PR merge. Forks, disabled publishing and failed captures leave the size-limit check and comment unchanged.
 
-Choose Browser or Server, then an example. Hatched bars show the base; blue bars show the PR merge. The numbers count minified GT JavaScript across all chunks, not the initial download. Select a package to filter changed files and both maps. Search by file or package, or zoom into either map to inspect the same folder on both sides. Each map fills its own area; use the numbers for absolute sizes. Whole-bundle totals include non-GT code.
+Choose Browser or Server, then an example. Hatched bars show the base; blue bars show the PR merge. The numbers count minified GT JavaScript across all chunks, not the initial download. Select a flow band or package to see its files ranked by size, including unchanged files. Choose **Changed** to rank changes by magnitude, or **All packages** to search the entire GT bundle. Select a file to highlight it on both maps. Zoom into a folder on either map to narrow both maps and the file list. Each map fills its own area; use the numbers for absolute sizes. Whole-bundle totals include non-GT code.
 
 <details>
 <summary>Example: comparing the runtime optimization stack</summary>

@@ -55,11 +55,12 @@ describe('PR snapshots', () => {
     bundles: [snapshotBundle('vite-react', bundle)],
   });
 
-  it('keeps removed files and counts only GT towards the GT delta', () => {
+  it('keeps unchanged and removed files in the inspector but counts only GT towards the delta', () => {
     const [row] = compare(snapshot(after), snapshot(before));
     expect(row?.delta).toBe(30);
     expect(row?.files.map(({ path, change }) => [path, change])).toEqual([
       ['dist/index.mjs', 50],
+      ['dist/a.mjs', 0],
       ['dist/new.mjs', -20],
     ]);
     expect(row?.head.totalBytes).toBe(1000);
@@ -96,40 +97,46 @@ describe('PR snapshots', () => {
     expect(validateSnapshot(data)).toEqual(data);
   });
 
-  it('rejects packages absent from the trusted publisher checkout', () => {
-    const data = snapshot(before);
-    expect(() =>
-      validateSnapshot({
-        ...data,
-        bundles: data.bundles.map((bundle) => ({
-          ...bundle,
-          modules: [['gt-added', 'dist/index.mjs', 300]],
-        })),
-      })
-    ).toThrow();
-  });
-
-  it('rejects missing maps, impossible counts and unsafe publication data', () => {
+  it('rejects capture without mapped bytes', () => {
     expect(() =>
       snapshot(report([module('(unmapped)', 'app.js', 200)]))
     ).toThrow();
-    const data = snapshot(before);
-    const [bundle] = data.bundles;
-    expect(() =>
-      validateSnapshot({ ...data, bundles: [{ ...bundle, totalBytes: 1 }] })
-    ).toThrow();
-    expect(() =>
-      validateSnapshot({
+  });
+
+  const data = snapshot(before);
+  const [bundle] = data.bundles;
+  it.each([
+    [
+      'unknown package',
+      {
+        ...data,
+        bundles: [
+          { ...bundle, modules: [['gt-added', 'dist/index.mjs', 300]] },
+        ],
+      },
+    ],
+    [
+      'impossible byte count',
+      { ...data, bundles: [{ ...bundle, totalBytes: 1 }] },
+    ],
+    [
+      'unsafe path',
+      {
         ...data,
         bundles: [
           { ...bundle, modules: [['gt-react', 'dist/../../private.js', 1]] },
         ],
-      })
-    ).toThrow();
-    expect(() =>
-      validateSnapshot({ ...data, sourcesContent: ['secret'] })
-    ).toThrow();
-    expect(() => compare(data, { ...data, bundles: [] })).toThrow();
+      },
+    ],
+    ['unexpected field', { ...data, sourcesContent: ['secret'] }],
+  ])('rejects a snapshot with an %s', (_, invalid) => {
+    expect(() => validateSnapshot(invalid)).toThrow();
+  });
+
+  it('rejects comparisons between different bundle sets', () => {
+    expect(() => compare(data, { ...data, bundles: [] })).toThrow(
+      'Bundle sets differ'
+    );
   });
 });
 

@@ -43,11 +43,10 @@ export interface FileChange {
   change: number;
 }
 
-/** Files whose size changed between two builds, largest change first. */
-export function diffBundles(
-  current: Pick<BundleReport, 'totalBytes' | 'modules'>,
-  previous: Pick<BundleReport, 'totalBytes' | 'modules'>
-): { totalChange: number; gtChange: number; files: FileChange[] } {
+export function compareFiles(
+  current: Pick<BundleReport, 'modules'>,
+  previous: Pick<BundleReport, 'modules'>
+): FileChange[] {
   const before = new Map<string, ModuleSize>(
     previous.modules.map((module) => [module.id, module])
   );
@@ -59,8 +58,7 @@ export function diffBundles(
     const a = before.get(id);
     const b = after.get(id);
     const change = (b?.bytes ?? 0) - (a?.bytes ?? 0);
-    if (change === 0) continue;
-    const module = (b ?? a)!;
+    const module = (b ?? a)!; // The ID comes from the union of both maps.
     files.push({
       package: module.pkg,
       path: module.path,
@@ -70,7 +68,17 @@ export function diffBundles(
       change,
     });
   }
-  files.sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
+  return files;
+}
+
+/** Files whose size changed between two builds, largest change first. */
+export function diffBundles(
+  current: Pick<BundleReport, 'totalBytes' | 'modules'>,
+  previous: Pick<BundleReport, 'totalBytes' | 'modules'>
+) {
+  const files = compareFiles(current, previous)
+    .filter((file) => file.change !== 0)
+    .sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
   return {
     totalChange: current.totalBytes - previous.totalBytes,
     gtChange: gtBytes(current) - gtBytes(previous),

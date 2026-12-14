@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { compare, type Comparison, type Row } from '../shared/comparison.ts';
 import { gtBytes } from '../shared/summary.ts';
 import { BUNDLE_KINDS, type BundleKind } from '../shared/types.ts';
@@ -68,8 +68,104 @@ function Sizes({
   );
 }
 
-function Maps({ row, pkg, query }: { row: Row; pkg: string; query: string }) {
-  const [zoom, setZoom] = useState(pkg);
+const bandColors = [
+  'var(--accent)',
+  '#359d98',
+  '#9562d7',
+  '#da9636',
+  '#cd6685',
+  '#799a45',
+  '#83889a',
+];
+
+function PackageFlow({
+  packages,
+  pkg,
+  select,
+}: {
+  packages: Row['packages'];
+  pkg: string;
+  select: (name: string) => void;
+}) {
+  const height = packages.length * 50;
+  const scale = 39 / Math.max(1, ...packages.map((p) => p.after));
+  let y =
+    (height - packages.reduce((total, p) => total + p.after * scale, 0)) / 2;
+  return (
+    <aside className='packages'>
+      <div className='line'>
+        <h3>Package flow</h3>
+        <button className='reset' onClick={() => select('')}>
+          All packages
+        </button>
+      </div>
+      <div className='stream'>
+        <svg
+          aria-hidden='true'
+          viewBox={`0 0 100 ${height}`}
+          preserveAspectRatio='none'
+        >
+          {packages.map(({ name, after }, i) => {
+            const width = after * scale;
+            const start = y;
+            y += width;
+            const end = i * 50 + 25 - width / 2;
+            return (
+              <path
+                key={name}
+                fill={bandColors[i % bandColors.length]}
+                opacity={!pkg || name === pkg ? 0.95 : 0.45}
+                onClick={() => select(name)}
+                d={`M0 ${start} C46 ${start} 54 ${end} 100 ${end} v${width} C54 ${end + width} 46 ${start + width} 0 ${start + width} Z`}
+              >
+                <title>
+                  {name} · {formatBytes(after)}
+                </title>
+              </path>
+            );
+          })}
+        </svg>
+        <div>
+          {packages.map(({ name, before, after }, i) => (
+            <button
+              key={name}
+              aria-pressed={pkg === name}
+              title={name}
+              aria-label={`${name}, before ${before} bytes, after ${after} bytes`}
+              style={{ borderLeftColor: bandColors[i % bandColors.length] }}
+              onClick={() => select(name)}
+            >
+              <b>{name.replace('@generaltranslation/', '')}</b>
+              <span>
+                {formatBytes(after)} <Delta before={before} after={after} />
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <p>
+        Band width shows size after the change. Select a package to inspect its
+        files.
+      </p>
+    </aside>
+  );
+}
+
+function fileKey(file: Row['files'][number]) {
+  return `${file.package}/${file.path}`;
+}
+
+function Inspector({ row }: { row: Row }) {
+  const packages = useMemo(
+    () => [...row.packages].sort((a, b) => b.after - a.after),
+    [row]
+  );
+  const [zoom, setZoom] = useState(row.packages[0]?.name ?? '');
+  const [query, setQuery] = useState('');
+  const [changed, setChanged] = useState(false);
+  const [byChange, setByChange] = useState(false);
+  const [selected, setSelected] = useState('');
+  const list = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const measure = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
@@ -79,24 +175,175 @@ function Maps({ row, pkg, query }: { row: Row; pkg: string; query: string }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  const pkg = packages.find(
+    (p) => p.name === zoom || zoom.startsWith(p.name + '/')
+  );
+  const before = pkg?.before ?? gtBytes(row.base);
+  const after = pkg?.after ?? gtBytes(row.head);
+  const files = row.files.filter((f) => !pkg || f.package === pkg.name);
+  const count = files.filter((f) => f.change).length;
+  const search = query.trim().toLowerCase();
+  const visible = files.filter((f) => {
+    const id = fileKey(f);
+    return (
+      (!changed || f.change !== 0) &&
+      (!zoom || id.startsWith(zoom + '/')) &&
+      id.toLowerCase().includes(search)
+    );
+  });
+  if (byChange) visible.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+  const changes = new Map(visible.map((f) => [fileKey(f), f.change]));
+  const file = visible.find((f) => fileKey(f) === selected);
+  const select = (key: string) => setSelected(key === selected ? '' : key);
+  function selectTile(key: string) {
+    select(key);
+    const container = list.current;
+    const index = visible.findIndex((f) => fileKey(f) === key);
+    const row = container?.children[index];
+    if (row && container) {
+      container.scrollTop +=
+        row.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    }
+  }
+  function navigate(key: string) {
+    if (!pkg || !key.startsWith(pkg.name + '/')) {
+      setQuery('');
+      setChanged(false);
+      setByChange(false);
+    }
+    setSelected('');
+    setZoom(key);
+  }
+  const folder =
+    pkg && zoom !== pkg.name ? zoom.slice(pkg.name.length + 1) : '';
   return (
-    <section className='gt-row'>
-      <div className='line'>
-        <h2>Bundle maps</h2>
-        {zoom !== pkg && (
-          <button className='reset' onClick={() => setZoom(pkg)}>
-            Reset zoom ×
-          </button>
-        )}
+    <>
+      <div className='inspect'>
+        <PackageFlow
+          packages={packages}
+          pkg={pkg?.name ?? ''}
+          select={navigate}
+        />
+        <section className='inspector'>
+          <h3 aria-live='polite'>{pkg?.name ?? 'All packages'}</h3>
+          <div className='line summary'>
+            <span>
+              {formatBytes(before)} → <b>{formatBytes(after)}</b>{' '}
+              <Delta before={before} after={after} />
+            </span>
+            <small>
+              {files.length} {files.length === 1 ? 'file' : 'files'} · {count}{' '}
+              changed
+            </small>
+          </div>
+          <div className='line tools'>
+            <label className='search'>
+              <SearchIcon />
+              <input
+                type='search'
+                aria-label='Find a file'
+                placeholder='Find a file'
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSelected('');
+                }}
+              />
+            </label>
+            <div className='switch' role='group' aria-label='Files to show'>
+              {[false, true].map((v) => (
+                <button
+                  key={String(v)}
+                  aria-pressed={changed === v}
+                  onClick={() => {
+                    setChanged(v);
+                    setByChange(v);
+                    setSelected('');
+                  }}
+                >
+                  {v ? 'Changed' : 'All files'}
+                </button>
+              ))}
+            </div>
+          </div>
+          {pkg && folder && (
+            <button className='reset' onClick={() => navigate(pkg.name)}>
+              Clear folder: {folder} ×
+            </button>
+          )}
+          <Columns>
+            <button
+              className='reset'
+              onClick={() => setByChange(!byChange)}
+              title='Sort by size or absolute change'
+            >
+              {visible.length} {visible.length === 1 ? 'file' : 'files'} ·{' '}
+              {byChange ? 'Change' : 'Size'} ↓
+            </button>
+          </Columns>
+          <div
+            key={`${zoom}:${search}:${changed}:${byChange}`}
+            className='files'
+            ref={list}
+          >
+            {visible.map((f) => {
+              const id = fileKey(f);
+              const path = f.path.split('/');
+              const name = path.pop();
+              return (
+                <button
+                  className='ledger'
+                  key={id}
+                  aria-pressed={selected === id}
+                  title={id}
+                  onClick={() => select(id)}
+                >
+                  <span className='path'>
+                    {name}
+                    <small>
+                      {!pkg && `${f.package}/`}
+                      {path.join('/')}
+                      {!f.before ? ' · Added' : !f.after ? ' · Removed' : ''}
+                    </small>
+                  </span>
+                  <Sizes before={f.before} after={f.after} />
+                </button>
+              );
+            })}
+            {!visible.length && (
+              <p>
+                {changed && !count
+                  ? 'No changes. Select All files to inspect this build.'
+                  : 'No files match these filters.'}
+              </p>
+            )}
+          </div>
+        </section>
       </div>
-      <p>
-        {zoom ? <code>{zoom}</code> : 'Select a folder to zoom into both maps.'}{' '}
-        Tiles show relative size within each map.
-      </p>
+      <div className='gt-hatch' />
+      <div className='line map-head'>
+        <h3>Bundle maps</h3>
+        <div>
+          <button className='reset' onClick={() => navigate('')}>
+            All packages
+          </button>
+          {pkg && (
+            <>
+              {' '}
+              /{' '}
+              <button className='reset' onClick={() => navigate(pkg.name)}>
+                {pkg.name}
+              </button>
+            </>
+          )}
+          {folder && ` / ${folder}`}
+        </div>
+      </div>
       <div className='maps'>
         {[row.base, row.head].map((bundle, i) => {
+          const modules = bundle.modules.filter((m) => changes.has(m.id));
           const root = findNode(
-            buildTree(bundle.modules, i ? row.base.modules : null, zoom),
+            buildTree(modules, i ? row.base.modules : null, zoom),
             zoom
           );
           return (
@@ -107,50 +354,54 @@ function Maps({ row, pkg, query }: { row: Row; pkg: string; query: string }) {
               </h3>
               {root && root.bytes ? (
                 <Treemap
-                  key={zoom}
+                  key={`${zoom}:${query}:${changed}`}
                   root={root}
                   width={width}
-                  height={320}
+                  height={Math.min(320, Math.max(200, width * 0.75))}
                   totalBytes={bundle.totalBytes}
-                  query={query}
-                  onZoom={setZoom}
+                  query=''
+                  onZoom={navigate}
+                  selection={{ key: selected, onSelect: selectTile, changes }}
                 />
               ) : (
-                <p>Not in this build.</p>
+                <p>
+                  {visible.length ? 'Not in this build.' : 'No files to show.'}
+                </p>
               )}
             </div>
           );
         })}
       </div>
-    </section>
+      <div className='line legend'>
+        {file ? (
+          <button className='reset' onClick={() => setSelected('')}>
+            {selected} · {file.before} B → {file.after} B ×
+          </button>
+        ) : (
+          <p>Click a folder to zoom both maps or a file to highlight it.</p>
+        )}
+        <p>
+          <span className='saving'>■ Smaller</span> ·{' '}
+          <span className='growth'>■ Larger</span> · Each map fills its own
+          area.
+        </p>
+      </div>
+    </>
   );
 }
 
 function Details({ row }: { row: Row }) {
-  const [pkg, setPkg] = useState('');
-  const [query, setQuery] = useState('');
-  const search = query.trim().toLowerCase();
-  const files = row.files.filter(
-    (f) =>
-      (!pkg || f.package === pkg) &&
-      `${f.package}/${f.path}`.toLowerCase().includes(search)
-  );
-  const scale = Math.max(
-    1,
-    ...row.packages.flatMap((p) => [p.before, p.after])
-  );
   const before = gtBytes(row.base);
-  const after = gtBytes(row.head);
   return (
     <>
       <div className='gt-hatch' />
-      <section className='gt-row packages'>
+      <section className='gt-row breakdown'>
         <div className='line'>
           <h2>
             {labels[row.example]} <span>/ {kinds[row.kind]}</span>
           </h2>
           <div className='impact'>
-            <Delta before={before} after={after} />
+            <Delta before={before} after={gtBytes(row.head)} />
             {before > 0 && row.delta !== 0 && (
               <span>
                 {formatPercent(Math.abs(row.delta), before)}{' '}
@@ -159,69 +410,12 @@ function Details({ row }: { row: Row }) {
             )}
           </div>
         </div>
-        <p>Select a package to filter the files and maps below.</p>
-        <Columns>GT package</Columns>
-        {row.packages.map(({ name, before, after }) => (
-          <button
-            className='ledger'
-            key={name}
-            aria-pressed={pkg === name}
-            onClick={() => setPkg(pkg === name ? '' : name)}
-          >
-            <span className='package-name'>{name}</span>
-            <Sizes before={before} after={after} scale={scale} />
-          </button>
-        ))}
-        {!row.packages.length && <p>No GT code in either build.</p>}
-      </section>
-      <section className='gt-row'>
-        <div className='line'>
-          <h2>
-            Changed files <span>{files.length}</span>
-          </h2>
-          <label className='search'>
-            <SearchIcon />
-            <input
-              type='search'
-              aria-label='Search files and maps'
-              placeholder='Search files and maps'
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-        </div>
-        {pkg && (
-          <button className='reset' onClick={() => setPkg('')}>
-            Clear {pkg} filter ×
-          </button>
-        )}
-        {files.length ? (
-          <>
-            <Columns>File</Columns>
-            <div className='files'>
-              {files.map((f) => (
-                <div className='ledger' key={`${f.package}/${f.path}`}>
-                  <span className='path'>
-                    {f.path}
-                    <small>
-                      {f.package}
-                      {!f.before ? ' · Added' : !f.after ? ' · Removed' : ''}
-                    </small>
-                  </span>
-                  <Sizes before={f.before} after={f.after} />
-                </div>
-              ))}
-            </div>
-          </>
+        {row.packages.length ? (
+          <Inspector row={row} />
         ) : (
-          <p>
-            {!row.files.length
-              ? 'No GT files changed in this bundle.'
-              : 'No changed files match these filters.'}
-          </p>
+          <p>No GT code in either build.</p>
         )}
       </section>
-      <Maps key={pkg} row={row} pkg={pkg} query={query} />
       <section className='gt-row totals'>
         <h2>Whole bundle</h2>
         <p>Includes the app, GT and all other dependencies.</p>
@@ -246,7 +440,7 @@ function Details({ row }: { row: Row }) {
 export function Explorer({ base, head, pr }: Comparison & { pr: string }) {
   const [kind, setKind] = useState<BundleKind>('client');
   const [example, setExample] = useState('');
-  const bundles = compare(base, head);
+  const bundles = useMemo(() => compare(base, head), [base, head]);
   const rows = bundles.filter((r) => r.kind === kind);
   const row = rows.find((r) => r.example === example) ?? rows[0];
   const max = Math.max(
