@@ -3,46 +3,17 @@ import { isNode, LineCounter, parseDocument } from 'yaml';
 import { isRecord } from './json.ts';
 
 const name = v.pipe(v.string(), v.trim(), v.nonEmpty());
-const fieldTypes = ['parameterTypes', 'optionTypes', 'propertyTypes'] as const;
-const inference = v.pipe(
-  v.array(v.picklist([...fieldTypes, 'optionality', 'returnType'])),
-  v.nonEmpty(),
-  v.check(
-    (keys) => new Set(keys).size === keys.length,
-    'Duplicate inference option.'
-  ),
-  v.check(
-    (keys) => fieldTypes.filter((key) => keys.includes(key)).length <= 1,
-    'Choose one of parameterTypes, optionTypes or propertyTypes.'
-  ),
-  v.check(
-    (keys) => !keys.includes('propertyTypes') || !keys.includes('returnType'),
-    'An object has no returnType.'
-  )
-);
-
 const sdkSchema = v.variant('from', [
   v.strictObject({
     from: v.optional(v.never()),
     checkExamples: v.literal(true),
   }),
-  v.pipe(
-    v.strictObject({
-      from: name,
-      symbol: name,
-      infer: inference,
-      returnAnchor: v.optional(name),
-      checkExamples: v.optional(v.boolean(), false),
-    }),
-    v.forward(
-      v.check(
-        ({ infer, returnAnchor }) =>
-          !returnAnchor || infer.includes('returnType'),
-        'returnAnchor requires returnType.'
-      ),
-      ['returnAnchor']
-    )
-  ),
+  v.strictObject({
+    from: name,
+    symbol: name,
+    tableAnchor: v.optional(name),
+    returnAnchor: v.optional(name),
+  }),
 ]);
 
 export type SdkReference = Extract<

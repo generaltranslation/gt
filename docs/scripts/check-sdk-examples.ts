@@ -2,21 +2,24 @@ import assert from 'node:assert/strict';
 import { basename, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { visit } from 'unist-util-visit';
-import { coreRoot, sdkPages } from './sdk-pages.ts';
+import { coreRoot, sdkPages, shouldCheckExample } from './sdk-pages.ts';
 
 // Virtual ESM files inside Core resolve package self-imports through its public exports.
 const examples = new Map<string, { source: string; code: string }>();
 for (const { path: source, tree, sdk } of sdkPages()) {
-  if (!sdk.checkExamples) continue;
   const before = examples.size;
   visit(tree, 'code', (block) => {
-    if (block.lang !== 'ts' && block.lang !== 'typescript') return;
+    if (!shouldCheckExample(block)) return;
     assert(block.position);
     const file = resolve(coreRoot, `${examples.size}-${basename(source)}.mts`);
     const code = '\n'.repeat(block.position.start.line) + block.value;
     examples.set(file, { source, code });
   });
-  assert(examples.size > before, `Missing TypeScript example in ${source}`);
+  if (!sdk.from)
+    assert(
+      examples.size > before,
+      `Missing checked TypeScript example in ${source}`
+    );
 }
 const compilerOptions: ts.CompilerOptions = {
   target: ts.ScriptTarget.ES2022,
@@ -42,3 +45,4 @@ if (diagnostics.length) {
   process.stderr.write(message);
   process.exit(1);
 }
+process.stdout.write(`SDK examples: ${examples.size} type-checked.\n`);

@@ -1,13 +1,58 @@
 import assert from 'node:assert/strict';
-import type { Nodes, Root } from 'mdast';
+import type { Heading, Nodes, Root, TableCell } from 'mdast';
 import type { SdkFacts } from './sdk-facts.ts';
+import type { SdkReference } from './sdk-frontmatter.ts';
 import { headingAnchors } from './validate-links.ts';
+
+function selectTable(
+  tree: Root,
+  anchors: Map<string, Heading>,
+  facts: SdkFacts,
+  anchor?: string
+) {
+  const section = anchor ? anchors.get(anchor) : undefined;
+  if (anchor) assert(section, `Missing table section #${anchor}.`);
+  const labels =
+    facts.kind === 'function'
+      ? ['Parameter', 'Option']
+      : ['Property', 'Field', 'Option'];
+  let heading: Heading | undefined;
+  const candidates = [];
+  for (const block of tree.children) {
+    if (block.type === 'heading') heading = block;
+    if (block.type !== 'table' || (section && section !== heading)) continue;
+    const label = block.children[0]?.children[0]?.children[0];
+    if (label?.type !== 'text') continue;
+    if (facts.kind === 'object' && label.value === 'Parameter') {
+      throw new Error(
+        'A Parameter table needs a function or method, not an object.'
+      );
+    }
+    if (labels.includes(label.value)) {
+      candidates.push({ table: block, label: label.value, heading });
+    }
+  }
+  if (candidates.length > 1) {
+    const locations = candidates.map(({ heading, table }) => {
+      const id = [...anchors].find(([, node]) => node === heading)?.[0];
+      return id ? `#${id}` : `line ${table.position?.start.line}`;
+    });
+    throw new Error(
+      `Multiple SDK tables (${locations.join(', ')}). Use sdk.tableAnchor to select a section.`
+    );
+  }
+  if (anchor) assert(candidates.length, `Missing SDK table under #${anchor}.`);
+  return candidates[0];
+}
 
 export function renderReference(
   { content, tree }: { content: string; tree: Root },
-  facts: SdkFacts
+  facts: SdkFacts,
+  sdk: Pick<SdkReference, 'tableAnchor' | 'returnAnchor'>
 ) {
+  const anchors = headingAnchors(tree);
   const edits: { start: number; end: number; text: string }[] = [];
+  const newline = content.includes('\r\n') ? '\r\n' : '\n';
   function replace(node: Nodes, text: string, last = node) {
     const start = node.position?.start.offset;
     const end = last.position?.end.offset;
@@ -15,141 +60,161 @@ export function renderReference(
     edits.push({ start, end, text });
   }
 
-  const blocks = tree.children;
-  const anchors = headingAnchors(tree);
-  function typeLine(name: string) {
-    const heading = anchors.get(name);
-    const index = heading ? blocks.indexOf(heading) : -1;
-    const line = blocks[index + 1];
+  function cellValue(cell: TableCell, text: string) {
+    const child = cell.children[0];
+    if (!child) {
+      // GFM cell spans include the leading pipe, but not the next cell's pipe.
+      replace(cell, `| ${text} `);
+      return;
+    }
+    const value = child.type === 'link' ? child.children[0] : child;
     assert(
-      index >= 0 && line?.type === 'paragraph',
-      `Missing details for ${name}`
+      cell.children.length === 1 &&
+        (value?.type === 'inlineCode' || value?.type === 'text'),
+      'Expected a single SDK table value.'
     );
-    const label = line.children[0];
-    assert(
-      label?.type === 'strong' &&
-        label.children[0]?.type === 'text' &&
-        label.children[0].value === 'Type',
-      `Missing type for ${name}`
-    );
-    return line.children;
+    replace(value, text);
   }
 
-  if (facts.fields) {
-    const { kind, entries } = facts.fields;
-    const fields = new Map(entries);
-    const labels = {
-      parameter: ['Parameter'],
-      option: ['Option'],
-      property: ['Property', 'Field', 'Option'],
-    };
-    const table = blocks.find((block) => {
-      if (block.type !== 'table') return false;
-      const first = block.children[0]?.children[0]?.children[0];
-      return first?.type === 'text' && labels[kind].includes(first.value);
+  const used = new Set<Heading>();
+  function typeLine(anchor: string, initial: string) {
+    const heading = anchors.get(anchor);
+    const index = heading ? tree.children.indexOf(heading) : -1;
+    assert(heading && index >= 0, `Missing details for #${anchor}.`);
+    assert(
+      !used.has(heading),
+      `SDK sections share the same anchor #${anchor}.`
+    );
+    used.add(heading);
+    const line = tree.children[index + 1];
+    const label = line?.type === 'paragraph' && line.children[0];
+    if (
+      line?.type === 'paragraph' &&
+      label &&
+      label.type === 'strong' &&
+      label.children[0]?.type === 'text' &&
+      label.children[0].value === 'Type'
+    ) {
+      return line.children;
+    }
+    const end = heading.position?.end.offset;
+    assert(end !== undefined);
+    edits.push({
+      start: end,
+      end,
+      text: `${newline}${newline}**Type** ${initial}`,
     });
-    assert(table?.type === 'table', 'Missing ' + kind + ' table');
+  }
+
+  const selected = selectTable(tree, anchors, facts, sdk.tableAnchor);
+  if (selected) {
+    const { table, label } = selected;
     const header = table.children[0]?.children.map((cell) => {
       const text = cell.children[0];
       return text?.type === 'text' ? text.value : undefined;
     });
-    assert.deepEqual(header?.slice(1), [
+    assert.deepEqual(header, [
+      label,
       'Description',
       'Type',
       'Optional',
       'Default',
     ]);
+    const fields =
+      facts.kind === 'object'
+        ? facts.properties()
+        : label === 'Parameter'
+          ? facts.parameters()
+          : facts.options();
+    const order = [...fields.keys()];
     const documented: string[] = [];
     for (const row of table.children.slice(1)) {
-      const [key, , type, optional] = row.children;
+      const [key, , type, optional, fallback] = row.children;
       const link = key?.children[0];
-      const fieldName = link?.type === 'link' && link.children[0];
       assert(
-        fieldName &&
-          fieldName.type === 'inlineCode' &&
+        link?.type === 'link' &&
+          link.url.startsWith('#') &&
+          link.children[0]?.type === 'inlineCode' &&
+          type &&
+          optional &&
+          fallback &&
           row.children.length === 5,
-        `Invalid ${kind} row`
+        `Expected a linked ${label} row with five cells.`
       );
-      const name = fieldName.value;
+      const name = link.children[0].value;
       const field = fields.get(name);
       assert(field, `Unknown SDK field: ${name}`);
       fields.delete(name);
       documented.push(name);
       assert(
-        link && link.url.startsWith('#'),
-        'Expected a same-page link for ' + name
+        !/[\r\n`]/.test(field.type),
+        `Cannot safely format the type of ${name} in a table.`
       );
-      const detail = typeLine(link.url.slice(1));
-      if (field.type !== undefined) {
-        const cell = type?.children[0];
-        const code = cell?.type === 'link' ? cell.children[0] : cell;
-        const value = detail[2];
-        assert(
-          code?.type === 'inlineCode' && value?.type === 'inlineCode',
-          `Expected a type for ${name}`
-        );
-        replace(code, '`' + field.type.replaceAll('|', '\\|') + '`');
-        replace(value, '`' + field.type + '`');
-      }
-      if (field.optional !== undefined) {
-        const cell = optional?.children[0];
-        const flag = detail[4];
-        const status = flag?.type === 'strong' && flag.children[0];
-        assert(
-          cell?.type === 'text' &&
-            optional?.children.length === 1 &&
-            status &&
-            status.type === 'text' &&
-            ['Required', 'Optional'].includes(status.value),
-          `Expected optionality for ${name}`
-        );
-        replace(cell, field.optional ? 'Yes' : 'No');
-        replace(status, field.optional ? 'Optional' : 'Required');
-      }
+      cellValue(type, `\`${field.type.replaceAll('|', '\\|')}\``);
+      cellValue(optional, field.optional ? 'Yes' : 'No');
+      const code = `\`${field.type}\``;
+      const status = field.optional ? 'Optional' : 'Required';
+      const start = fallback.children[0]?.position?.start.offset;
+      const end = fallback.children.at(-1)?.position?.end.offset;
+      const value =
+        start !== undefined && end !== undefined
+          ? content.slice(start, end)
+          : '';
+      const suffix = value && value !== '—' ? ` · **Default** ${value}` : '';
+      const detail = typeLine(
+        link.url.slice(1),
+        `${code} · **${status}**${suffix}`
+      );
+      if (!detail) continue;
+      const flag = detail[4];
+      const word = flag?.type === 'strong' && flag.children[0];
+      assert(
+        detail[2]?.type === 'inlineCode' &&
+          word &&
+          word.type === 'text' &&
+          ['Required', 'Optional'].includes(word.value),
+        `Malformed type line for ${name}.`
+      );
+      replace(detail[2], code);
+      replace(word, status);
     }
     assert(
       !fields.size,
-      `Undocumented SDK ${kind === 'property' ? 'properties' : kind + 's'}: ${[...fields.keys()].join(', ')}`
+      `Undocumented SDK ${label === 'Property' ? 'properties' : label.toLowerCase() + 's'}: ${[...fields.keys()].join(', ')}`
     );
-    if (kind === 'parameter')
-      assert.deepEqual(
-        documented,
-        [...entries.keys()],
-        'Parameter order changed'
-      );
+    if (label === 'Parameter')
+      assert.deepEqual(documented, order, 'Parameter order changed');
   }
-  if (facts.returns) {
-    const line = typeLine(facts.returns.anchor);
-    const first = line[2];
-    assert(first?.type === 'inlineCode', 'Missing SDK return type');
-    let last = first;
-    for (let i = 3; i < line.length; i += 2) {
-      const separator = line[i];
-      const next = line[i + 1];
-      if (
-        separator?.type !== 'text' ||
-        separator.value !== ' or ' ||
-        next?.type !== 'inlineCode'
-      )
-        break;
-      last = next;
+
+  if (sdk.returnAnchor || anchors.has('returns')) {
+    assert(facts.kind === 'function', 'An object has no return type.');
+    const types = facts
+      .returns()
+      .map((type) => `\`${type}\``)
+      .join(' or ');
+    const line = typeLine(sdk.returnAnchor ?? 'returns', types);
+    if (line) {
+      const first = line[2];
+      assert(first?.type === 'inlineCode', 'Missing SDK return type');
+      let last = first;
+      for (let i = 3; i < line.length; i += 2) {
+        const separator = line[i];
+        const next = line[i + 1];
+        if (
+          separator?.type !== 'text' ||
+          separator.value !== ' or ' ||
+          next?.type !== 'inlineCode'
+        )
+          break;
+        last = next;
+      }
+      replace(first, types, last);
     }
-    replace(
-      first,
-      facts.returns.types.map((type) => '`' + type + '`').join(' or '),
-      last
-    );
   }
   // Patch from the end so MDX offsets remain valid and authored formatting survives.
   let page = content;
-  let boundary = content.length;
   for (const { start, end, text } of edits.sort((a, b) => b.start - a.start)) {
-    assert(
-      end <= boundary,
-      'SDK edits overlap. Use distinct anchors for each field and the return type.'
-    );
     page = page.slice(0, start) + text + page.slice(end);
-    boundary = start;
   }
   assert(
     !/userTokenProvider/i.test(page),

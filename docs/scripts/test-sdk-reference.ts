@@ -1,41 +1,32 @@
 import assert from 'node:assert/strict';
 import { createSdkExtractor } from './sdk-facts.ts';
-import { parseSdkPage } from './sdk-pages.ts';
+import { parseSdkPage, shouldCheckExample } from './sdk-pages.ts';
 import { renderReference } from './sdk-reference.ts';
 
-const page = `---
+const header = `---
 title: "Batch --- API"
 sdk:
   symbol: GTRuntime.batch
   from: generaltranslation/runtime
-  infer: [parameterTypes, optionality, returnType]
 ---
 
-\`\`\`md
-## Returns [#returns]
-
-**Type** \`not a result\`
-\`\`\`
-
-| Parameter | Description | Type | Optional | Default |
+`;
+const parameters = `| Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| [\`sources\`](#sources) | Entries \\| drafts. | \`old\` | Yes | — |
-| [\`timeout\`](#timeout) | Per request. |  \`old\`  | No | \`100\` |
+| [\`sources\`](#sources) | Entries \\| drafts. | | | — |
+| [\`timeout\`](#timeout) | Per request. | | | \`100\` |
 
 ### \`sources\`
 
-**Type** \`old\` · **Optional**
-
 Authored paragraph with \`old\`.
 
-### \`timeout\`
-
-**Type** \`old\` · **Required** · **Default** \`100\`
-
-## Returns [#returns]
-
-**Type** \`old\`
+### Time limit [#timeout]
 `;
+const returns = `## Result [#returns]
+
+Entries stay in order.
+`;
+const page = header + parameters + '\n' + returns;
 assert.equal(parseSdkPage('---\ntitle: Ordinary\n---\n'), undefined);
 const guide = '---\ntitle: Guide\nsdk:\n  checkExamples: true\n---\n';
 assert.deepEqual(parseSdkPage(guide)?.sdk, { checkExamples: true });
@@ -43,22 +34,31 @@ assert.throws(
   () => parseSdkPage(guide.replace('true', '"true"'), 'guide.mdx'),
   /guide.mdx:4:.*sdk.checkExamples/
 );
-assert.throws(
-  () =>
-    parseSdkPage(page.replace('parameterTypes', 'paramterTypes'), 'batch.mdx'),
-  /batch.mdx:6:.*sdk.infer.*parameterTypes/
+for (const key of ['infer', 'checkExamples', 'unknown']) {
+  assert.throws(
+    () =>
+      parseSdkPage(
+        header.replace('  symbol:', `  ${key}: true\n  symbol:`),
+        'batch.mdx'
+      ),
+    new RegExp(`batch.mdx:4:.*sdk.${key}`)
+  );
+}
+assert(
+  shouldCheckExample({
+    type: 'code',
+    lang: 'ts',
+    value: '',
+    meta: 'title="no-check"',
+  })
 );
-assert.throws(
-  () => parseSdkPage(page.replace('  infer:', '  unknown: true\n  infer:')),
-  /sdk.unknown/
-);
-assert.throws(
-  () => parseSdkPage(page.replace('parameterTypes', 'returnType')),
-  /duplicate/i
-);
-assert.throws(
-  () => parseSdkPage(page.replace('parameterTypes', 'propertyTypes')),
-  /returnType/
+assert(
+  !shouldCheckExample({
+    type: 'code',
+    lang: 'typescript',
+    value: '',
+    meta: 'title="src/demo.ts" no-check',
+  })
 );
 
 export declare class GTRuntime {
@@ -71,13 +71,18 @@ export type Config = {
   /** @internal */
   debug?: string;
 };
+export declare function make(config: Config): GTRuntime;
 const extract = createSdkExtractor(
   new Map([['generaltranslation/runtime', import.meta.filename]])
 );
 function render(text: string) {
   const parsed = parseSdkPage(text, 'batch.mdx');
   assert(parsed?.sdk.from);
-  return renderReference(parsed, extract(parsed.sdk, parsed.problem));
+  return renderReference(
+    parsed,
+    extract(parsed.sdk, parsed.problem),
+    parsed.sdk
+  );
 }
 const result = render(page);
 assert(
@@ -85,26 +90,39 @@ assert(
     'Entries \\| drafts. | `string[] \\| Map<string, string>` | No | —'
   )
 );
-assert(result.includes('Per request. |  `number`  | Yes | `100`'));
+assert(result.includes('Per request. | `number` | Yes | `100`'));
 assert(result.includes('**Type** `number` · **Optional** · **Default** `100`'));
-assert(result.includes('**Type** `string[]` or `Map<string, string>`'));
+assert(
+  result.includes(
+    '**Type** `string[]` or `Map<string, string>`\n\nEntries stay in order.'
+  )
+);
 assert(result.includes('Authored paragraph with `old`.'));
-assert(result.includes('**Type** `not a result`'));
 assert.equal(render(result), result);
-assert.throws(() => render(page.replace('#timeout)', '#sources)')), /overlap/);
-assert.throws(
-  () => render(page.replace('  infer:', '  returnAnchor: sources\n  infer:')),
-  /overlap/
+assert.equal(
+  render(
+    result
+      .replaceAll('`number`', '`wrong`')
+      .replace(' | Yes |', ' | No |')
+      .replace('**Optional**', '**Required**')
+  ),
+  result
 );
-const onlyTypes = page.replace(
-  'parameterTypes, optionality, returnType',
-  'parameterTypes'
-);
-assert(render(onlyTypes).includes('Per request. |  `number`  | No | `100`'));
-assert(render(onlyTypes).endsWith('**Type** `old`\n'));
 assert.equal(
   render(page.replaceAll('\n', '\r\n')),
   result.replaceAll('\n', '\r\n')
+);
+assert(
+  render(header + returns).includes(
+    '**Type** `string[]` or `Map<string, string>`'
+  )
+);
+assert(!render(header + parameters).includes('Result'));
+const plain = header + '```md\n' + page + '```\n';
+assert.equal(render(plain), plain);
+assert.throws(
+  () => render(page.replace('#timeout)', '#sources)')),
+  /overlap|same anchor/
 );
 assert.throws(
   () =>
@@ -120,7 +138,7 @@ assert.throws(
 );
 assert.throws(() => render(page.replace('`sources`', '`oldName`')), /oldName/);
 assert.throws(
-  () => render(page.replace('### `timeout`', '### Missing')),
+  () => render(page.replace('### Time limit [#timeout]', '### Missing')),
   /timeout/
 );
 assert.throws(
@@ -135,37 +153,37 @@ assert.throws(
   /batch.mdx:5:.*sdk.from/
 );
 assert.throws(
-  () => render(page.replace('parameterTypes', 'optionTypes')),
-  /batch.mdx:6:.*sdk.infer/
+  () => render(page.replace('| Parameter |', '| Option |')),
+  /configuration object/
 );
-const onlyReturns =
-  page
-    .slice(0, page.indexOf('---\n\n') + 3)
-    .replace('parameterTypes, optionality, returnType', 'returnType') +
-  '\n\n## Result [#returns]\n\n**Type** `old`\n';
-assert(
-  render(onlyReturns).includes('**Type** `string[]` or `Map<string, string>`')
-);
-const object = page
+const object = (header + parameters)
   .replace('GTRuntime.batch', 'Config')
-  .replace(
-    'parameterTypes, optionality, returnType',
-    'propertyTypes, optionality'
-  )
   .replace('| Parameter |', '| Property |')
-  .replace(/^\| .*Entries.*\n/m, '')
-  .replace('### `timeout`', '### Time limit [#timeout]');
+  .replace(/^\| .*Entries.*\n/m, '');
 assert(render(object).includes('**Type** `number` · **Optional**'));
-assert(
-  render(object.replace('propertyTypes, optionality', 'optionality')).includes(
-    '**Type** `old` · **Optional**'
-  )
+assert.throws(
+  () => render(object.replace('Property', 'Parameter')),
+  /Parameter table/
+);
+assert.throws(() => render(object + '\n' + returns), /return type/);
+const unrelated =
+  '## Request options [#request]\n\n| Option | Description | Type | Optional | Default |\n| --- | --- | --- | --- | --- |\n| `signal` | Abort. | `AbortSignal` | Yes | — |\n';
+const options =
+  object
+    .replace('Config', 'make')
+    .replace('Property', 'Option')
+    .replace('| Option |', '## Client [#config]\n\n| Option |') +
+  '\n' +
+  unrelated;
+assert.throws(() => render(options), /config.*request.*tableAnchor/);
+const scoped = options.replace('  symbol:', '  tableAnchor: config\n  symbol:');
+assert(render(scoped).endsWith(unrelated));
+assert(render(scoped).includes('**Type** `number` · **Optional**'));
+assert.throws(
+  () => render(scoped.replace('tableAnchor: config', 'tableAnchor: missing')),
+  /missing/
 );
 assert.throws(
-  () => render(object.replace('  infer:', '  returnAnchor: timeout\n  infer:')),
-  /returnAnchor/
-);
-assert.throws(
-  () => render(object.replace('propertyTypes', 'parameterTypes')),
-  /propertyTypes/
+  () => render(page.replace('  symbol:', '  returnAnchor: missing\n  symbol:')),
+  /missing/
 );

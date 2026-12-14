@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
+import type { Code } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmTableFromMarkdown } from 'mdast-util-gfm-table';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
@@ -25,6 +26,13 @@ export function parseSdkPage(content: string, path = 'page.mdx') {
     mdastExtensions: [mdxFromMarkdown(), gfmTableFromMarkdown()],
   });
   return { path, content, tree, sdk, problem };
+}
+
+export function shouldCheckExample(block: Code) {
+  return (
+    (block.lang === 'ts' || block.lang === 'typescript') &&
+    !/(?:^|\s)no-check$/.test(block.meta?.trim() ?? '')
+  );
 }
 
 export function* sdkPages() {

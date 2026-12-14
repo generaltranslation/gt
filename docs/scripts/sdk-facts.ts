@@ -1,15 +1,17 @@
 import ts from 'typescript';
 import type { SdkReference } from './sdk-frontmatter.ts';
 
-type Fields = {
-  kind: 'parameter' | 'option' | 'property';
-  entries: Map<string, { type?: string; optional?: boolean }>;
-};
+type Fields = Map<string, { type: string; optional: boolean }>;
 
-export type SdkFacts = {
-  fields?: Fields;
-  returns?: { anchor: string; types: string[] };
-};
+// Resolve only the facts the page uses: a return-only page need not have mergeable parameters.
+export type SdkFacts =
+  | { kind: 'object'; properties(): Fields }
+  | {
+      kind: 'function';
+      parameters(): Fields;
+      options(): Fields;
+      returns(): string[];
+    };
 
 type Problem = (keys: readonly unknown[], message: string) => Error;
 
@@ -25,78 +27,63 @@ function isPublic(symbol: ts.Symbol, checker: ts.TypeChecker) {
   );
 }
 
-function parameterFields(
-  calls: ts.SignatureDeclaration[],
-  infer: SdkReference['infer'],
-  invalid: (message: string) => Error
+function parameters(
+  first: ts.SignatureDeclaration,
+  calls: ts.SignatureDeclaration[]
 ): Fields {
-  const first = calls[0];
-  if (!first) throw invalid('parameterTypes requires a function or method.');
-  const optionality = infer.includes('optionality');
-  const fields: Fields = { kind: 'parameter', entries: new Map() };
+  const fields: Fields = new Map();
+  if (
+    calls.some((call) => call.parameters.length !== first.parameters.length)
+  ) {
+    throw new Error('Overloads have different parameter counts.');
+  }
   for (const [index, param] of first.parameters.entries()) {
-    const key = param.name.getText();
+    const name = param.name.getText();
     const types = calls.map((call) => {
       const p = call.parameters[index];
       if (
         !p?.type ||
-        p.name.getText() !== key ||
-        call.parameters.length !== first.parameters.length ||
-        (optionality && !!p.questionToken !== !!param.questionToken)
+        p.name.getText() !== name ||
+        !!p.questionToken !== !!param.questionToken
       ) {
-        throw invalid(`Incompatible overload for ${key}.`);
+        throw new Error(`Incompatible overload for ${name}.`);
       }
       return p.type.getText();
     });
-    fields.entries.set(key, {
-      type: infer.includes('parameterTypes')
-        ? [...new Set(types)].join(' | ')
-        : undefined,
-      optional: optionality ? !!param.questionToken : undefined,
+    fields.set(name, {
+      type: [...new Set(types)].join(' | '),
+      optional: !!param.questionToken,
     });
   }
   return fields;
 }
 
-function objectFields(
-  checker: ts.TypeChecker,
-  object: ts.Type,
-  infer: SdkReference['infer'],
-  invalid: (message: string) => Error
-): Fields {
-  if (!(object.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)))
-    throw invalid('Expected an object type.');
-  const optionality = infer.includes('optionality');
-  const fields: Fields = {
-    kind: infer.includes('optionTypes') ? 'option' : 'property',
-    entries: new Map(),
-  };
+function properties(checker: ts.TypeChecker, object: ts.Type): Fields {
+  if (!(object.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection))) {
+    throw new Error('Expected an object type.');
+  }
+  const fields: Fields = new Map();
   for (const property of object.getProperties()) {
     if (!isPublic(property, checker)) continue;
     const declaration = property.declarations?.[0];
-    let text: string | undefined;
-    if (infer.includes('propertyTypes') || infer.includes('optionTypes')) {
-      if (
-        !declaration ||
-        !ts.isPropertySignature(declaration) ||
-        !declaration.type
-      )
-        throw invalid(`Missing property type for ${property.name}.`);
-      const value = checker.getTypeFromTypeNode(declaration.type);
-      const alias = value.aliasSymbol?.declarations?.[0];
-      text =
+    if (
+      !declaration ||
+      !ts.isPropertySignature(declaration) ||
+      !declaration.type
+    ) {
+      throw new Error(`Missing property type for ${property.name}.`);
+    }
+    const value = checker.getTypeFromTypeNode(declaration.type);
+    const alias = value.aliasSymbol?.declarations?.[0];
+    fields.set(property.name, {
+      type:
         alias &&
         ts.isTypeAliasDeclaration(alias) &&
         value.isUnion() &&
         value.types.every((t) => t.isStringLiteral())
           ? alias.type.getText()
-          : declaration.type.getText();
-    }
-    fields.entries.set(property.name, {
-      type: text,
-      optional: optionality
-        ? !!(property.flags & ts.SymbolFlags.Optional)
-        : undefined,
+          : declaration.type.getText(),
+      optional: !!(property.flags & ts.SymbolFlags.Optional),
     });
   }
   return fields;
@@ -111,8 +98,7 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
   });
   const checker = program.getTypeChecker();
 
-  return (sdk: SdkReference, problem: Problem): SdkFacts => {
-    const { from, symbol, infer } = sdk;
+  return ({ from, symbol }: SdkReference, problem: Problem): SdkFacts => {
     const path = entries.get(from);
     if (!path)
       throw problem(
@@ -146,53 +132,43 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
     const calls = type
       .getCallSignatures()
       .map((signature) => signature.getDeclaration());
-    const invalid = (message: string) =>
-      problem(['infer'], `${symbol}: ${message}`);
-    const facts: SdkFacts = {};
+    const first = calls[0];
+    if (!first)
+      return { kind: 'object', properties: () => properties(checker, type) };
     if (
       calls.some(
         (call) =>
           call.typeParameters || call.parameters.some((p) => p.dotDotDotToken)
       )
-    )
-      throw invalid('Generic and variadic signatures require manual review.');
-    if (infer.includes('returnType')) {
-      if (!calls.length)
-        throw invalid('returnType requires a function or method.');
-      const types = calls.map((call) => {
-        if (!call.type) throw invalid('Missing declared return type.');
-        return call.type.getText();
-      });
-      facts.returns = {
-        anchor: sdk.returnAnchor ?? 'returns',
-        types: [...new Set(types)],
-      };
+    ) {
+      throw problem(
+        ['symbol'],
+        `${symbol}: Generic and variadic signatures require manual review.`
+      );
     }
-    if (infer.every((key) => key === 'returnType')) return facts;
-    const first = calls[0];
-    if (first && !infer.includes('optionTypes')) {
-      if (infer.includes('propertyTypes'))
-        throw invalid('Use parameterTypes for a function or method.');
-      facts.fields = parameterFields(calls, infer, invalid);
-      return facts;
-    }
-    let object = type;
-    if (infer.includes('optionTypes')) {
-      const config = first?.parameters[0];
-      if (
-        calls.length !== 1 ||
-        first?.parameters.length !== 1 ||
-        !config?.type
-      ) {
-        throw invalid(
-          'optionTypes requires a function with one configuration object.'
-        );
-      }
-      object = checker.getTypeFromTypeNode(config.type);
-    } else if (infer.includes('parameterTypes')) {
-      throw invalid('Use propertyTypes for an object.');
-    }
-    facts.fields = objectFields(checker, object, infer, invalid);
-    return facts;
+    return {
+      kind: 'function',
+      parameters: () => parameters(first, calls),
+      options() {
+        const config = first.parameters[0];
+        if (
+          calls.length !== 1 ||
+          first.parameters.length !== 1 ||
+          !config?.type
+        ) {
+          throw new Error(
+            'An Option table requires a function with one configuration object.'
+          );
+        }
+        return properties(checker, checker.getTypeFromTypeNode(config.type));
+      },
+      returns() {
+        const types = calls.map((call) => {
+          if (!call.type) throw new Error('Missing declared return type.');
+          return call.type.getText();
+        });
+        return [...new Set(types)];
+      },
+    };
   };
 }

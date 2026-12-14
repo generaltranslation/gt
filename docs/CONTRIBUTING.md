@@ -49,22 +49,30 @@ Commit English source content only. The site build generates translations and th
 
 ## SDK references and examples
 
-Edit the MDX page directly. V12 pages opt in through `sdk` frontmatter; no page list or template is needed. The pilot resolves public TypeScript entries of `generaltranslation`. Leave `sdk` out on ordinary pages.
+Add `sdk` to a v12 page's frontmatter to name a public `generaltranslation` export or instance method. No generator registration is needed. Leave it out on ordinary pages.
 
 ```yaml
 sdk:
   from: generaltranslation/runtime
   symbol: GTRuntime.translateMany
-  infer: [parameterTypes, optionality, returnType]
-  checkExamples: true
 ```
 
-- `from` is the import path. `symbol` names an export or an instance member. Review fields for public use before documenting them.
-- To sync a table, choose one of `parameterTypes` (function arguments), `optionTypes` (a function's single configuration object) or `propertyTypes` (an exported object type such as `ApiClientConfig`). Add `optionality` to sync requiredness. Keep a linked row per field and a matching detail section. The generator follows each row's anchor, so headings can be renamed. Descriptions, behavior and runtime defaults stay authored.
-- `returnType` updates the type line under `[#returns]`, or another heading ID named by `returnAnchor`. It works without a table.
-- For a guide that only needs example checks, use `sdk: { checkExamples: true }`. Each TypeScript block is checked independently, not executed. Include its imports and a filename such as `title="src/translate.ts"`.
+1. Write the examples and explanations. To include a table, use the five columns below. Choose `Parameter` for arguments, `Option` for a function's single configuration object, or `Property` for an exported object type. Review every field for public use and link its name to a detail heading. Leave Type and Optional blank. Supply the runtime default yourself.
 
-Run `pnpm generate:sdk-docs` from the repository root and review the diff. CI runs `pnpm --filter gt-docs validate` for the frontmatter schema, `pnpm check:sdk-docs` for SDK symbols and stale facts, and `pnpm check:sdk-examples` for examples. None of these checks rewrites pages.
+   ```md
+   | Parameter             | Description                           | Type | Optional | Default |
+   | --------------------- | ------------------------------------- | ---- | -------- | ------- |
+   | [`sources`](#sources) | Entries to translate.                 |      |          | —       |
+   | [`options`](#options) | Target locale or translation options. |      |          | —       |
+   | [`timeout`](#timeout) | Timeout per request in milliseconds.  |      |          | `60000` |
+   ```
+
+2. Add a heading for each linked row and, if you want the return type, a `## Returns [#returns]` heading. Run `pnpm generate:sdk-docs` from the repository root. It fills in the table and inserts type lines under the headings. It doesn't add missing sections or invent fields. Review and commit the MDX diff.
+3. Run `pnpm check:sdk-docs` for drift, `pnpm check:sdk-examples` for examples, and `pnpm --filter gt-docs validate` for schema, structure and links. These CI checks don't rewrite pages.
+
+**Exceptions:** If multiple tables match, put `tableAnchor` under `sdk` with the ID of the heading directly above the intended table. Use `returnAnchor` if the return section has a different ID. Omit the `#` in both values. See [the API client](en-US/platform/core/v12/reference/api-client.mdx).
+
+**Examples:** Reference pages automatically type-check each `ts` or `typescript` block independently, without executing it. Include imports and a filename. For an intentionally incomplete snippet, end its opening fence with `no-check` after the title. Guides can opt into just the example check with `sdk: { checkExamples: true }`.
 
 ## MDX formatting conventions
 
