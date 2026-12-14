@@ -26,6 +26,7 @@ function failClientComponent(componentName: string) {
 export function GTProvider() {
   return failClientComponent('GTProvider');
 }
+export { GTProvider as GtInternalSnapshotProvider };
 export function LocaleSelector() {
   return failClientComponent('LocaleSelector');
 }

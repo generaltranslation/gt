@@ -11,6 +11,7 @@ export { useLocaleSelector } from './components/useLocaleSelector';
 // ===== Components ===== //
 export { LocaleSelector } from './components/LocaleSelector';
 export { GTProvider } from './provider/GTProvider.client';
+export { BrowserGTProvider as GtInternalSnapshotProvider } from './provider/BrowserGTProvider';
 
 // ===== Components ===== //
 export {

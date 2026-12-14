@@ -27,7 +27,7 @@ vi.mock('gt-i18n/internal', async (importOriginal) => ({
 }));
 
 vi.mock('gt-react', () => ({
-  GTProvider: mockGTProvider,
+  GtInternalSnapshotProvider: mockGTProvider,
   LocaleSelector: () => null,
 }));
 
@@ -68,7 +68,7 @@ function stubI18nConfig(overrides: Record<string, unknown> = {}) {
 
 /**
  * Mounts the provider from a freshly loaded module (pathRegex is compiled
- * at module load) and returns the props it passed to gt-react's GTProvider.
+ * at module load) and returns the props it passed to gt-react's snapshot provider.
  */
 async function mount(conditions: Conditions, supportsLocaleRefresh = true) {
   const { Client_GTProvider } = await import('../client-boundary');

@@ -1,20 +1,16 @@
 'use client';
 
-/**
- * This is a small boundary for RSC consumption of client components
- * Cannot be consumed through gt-react/index.rsc as deciding btwn
- * gt-react/index.server and gt-react/index.client can only happen
- * here. This matters for GTProvider, but not for LocaleSelector.
- * This pattern is just good to follow for carrying over different
- * behaviors between client and server from gt-react.
- */
+// Only a client boundary can resolve gt-react's snapshot provider for SSR or the browser instead of its RSC stub.
 
 export { LocaleSelector as Client_LocaleSelector } from 'gt-react';
 export { GTSegment as Client_GTSegment } from 'gt-react';
 
 import { getCookieValue } from 'gt-i18n/internal/cookies';
 import { getI18nConfig, I18nConfig } from 'gt-i18n/internal';
-import { GTProvider, type SharedGTProviderProps } from 'gt-react';
+import {
+  GtInternalSnapshotProvider,
+  type SharedGTProviderProps,
+} from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect } from 'react';
 import { initializeGTClient } from '../setup/initGT.client';
@@ -53,7 +49,7 @@ export function Client_GTProvider({
   supportsLocaleRefresh: boolean;
 }) {
   const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
-  return <GTProvider {...props} _reload={reload} />;
+  return <GtInternalSnapshotProvider {...props} _reload={reload} />;
 }
 
 /**

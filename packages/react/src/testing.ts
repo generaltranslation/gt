@@ -48,6 +48,8 @@ export function GTProvider({ children }: GTProviderProps): ReactElement {
   return createElement(Fragment, null, children);
 }
 
+export { GTProvider as GtInternalSnapshotProvider };
+
 /** Renders its children, like GTProvider here. */
 export function GTSegment({ children }: GTSegmentProps): ReactElement {
   return createElement(Fragment, null, children);
