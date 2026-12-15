@@ -121,6 +121,9 @@ importers:
       '@generaltranslation/api':
         specifier: workspace:*
         version: link:../packages/api
+      generaltranslation:
+        specifier: workspace:*
+        version: link:../packages/core
       github-slugger:
         specifier: ^2.0.0
         version: 2.0.0
@@ -155,9 +158,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7
-      generaltranslation:
-        specifier: workspace:*
-        version: link:../packages/core
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@generaltranslation/api": "workspace:*",
+    "generaltranslation": "workspace:*",
     "github-slugger": "^2.0.0",
     "mdast-util-from-markdown": "^2.0.0",
     "mdast-util-gfm-table": "^2.0.1",
@@ -25,7 +26,6 @@
   "devDependencies": {
     "@types/mdast": "^4.0.4",
     "@types/node": "catalog:",
-    "generaltranslation": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

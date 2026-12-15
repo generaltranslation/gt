@@ -95,11 +95,16 @@ export type Mapped = { [K in keyof Config]: number };
 type Options = { locale: string };
 export declare function format(options: Options): string;
 
+const cookieNames = resolve(
+  import.meta.dirname,
+  '../../../../packages/i18n/src/utils/cookieNames.ts'
+);
 const extract = createSdkExtractor(
   new Map([
     ['sdk/runtime', import.meta.filename],
     ['sdk/api', import.meta.filename],
-  ])
+  ]),
+  [cookieNames]
 );
 const header = '---\ntitle: Reference\n---\n\n';
 const parameters =
@@ -244,19 +249,10 @@ it('allows a declared callback type without treating a type-only value as callab
 });
 
 it('can resolve defaults from a private entry without publishing that entry', () => {
-  const privateDefaults = createSdkExtractor(
-    new Map([['sdk', import.meta.filename]]),
-    [
-      resolve(
-        import.meta.dirname,
-        '../../../../packages/i18n/src/utils/cookieNames.ts'
-      ),
-    ]
-  );
   expect(
-    privateDefaults('sdk', 'Settings').properties().get('cookie')?.default
+    extract('sdk/api', 'Settings').properties().get('cookie')?.default
   ).toMatch(/^".+"$/);
-  expect(() => privateDefaults('sdk/private', 'Config')).toThrow(
+  expect(() => extract(cookieNames, 'defaultLocaleCookieName')).toThrow(
     /public entry/
   );
 });
