@@ -26,7 +26,7 @@ Check each item. If one is missing, fix it first: without it, the app keeps usin
 
   Rebuild the native app after installing it, and ship this change in that new build rather than as an EAS Update to an older one.
 - `gt.config.json` has [`projectId`](/docs/cli/v12/reference/config#project-id) and `_versionId`. Add `projectId` yourself if the CLI reads it from `GT_PROJECT_ID`, because `gtOverTheAir.ts` reads it from `gt.config.json`. `npx gt translate` writes `_versionId`, unless you use [`omitConfigIds`](/docs/cli/v12/reference/config#omit-config-ids) or `--omit-config-ids`.
-- **CDN** is enabled in your [project settings](/docs/platform/dashboard/reference/project-settings#general-settings), and translations are published: set [`"publish": true`](/docs/cli/v12/reference/config#publish) in `gt.config.json` so every version you ship is published.
+- **CDN** is enabled in your [project settings](/docs/platform/dashboard/reference/project-settings#general-settings), and translations are published: set `"publish": true` under `files.gt` in `gt.config.json`, so every version you ship is published and other translated files are not. (See [CDN publishing](/docs/cli/v12/reference/config#cdn-publishing)). If you use `"stageTranslations": true`, `npx gt stage` writes `_versionId`, and the staged version must be published before it reaches devices.
 - This returns your translations, not `{}`. Add `?branchId=<_branchId>` if `gt.config.json` has `_branchId`.
 
   ```bash
@@ -47,7 +47,7 @@ import { Platform } from 'react-native';
 import gtConfig from '../gt.config.json';
 
 type Translations = Record<string, unknown>;
-type Saved = { versionId: string; translations: Translations };
+type Saved = { versionId: string; url: string; translations: Translations };
 
 const cdnUrl = 'https://cdn.gtx.dev';
 // You add projectId; `npx gt translate` writes _versionId (which changes when your source strings do) and _branchId.
@@ -61,6 +61,8 @@ if (__DEV__ && Platform.OS !== 'web' && (!projectId || !_versionId)) {
 }
 const loaded = new Map<string, Translations>();
 const savedFile = (locale: string) => new File(Paths.cache, `gt-ota-${locale}.json`);
+const urlFor = (locale: string) =>
+  `${cdnUrl}/${projectId}/${resolveCanonicalLocale(locale)}${_branchId ? `?branchId=${_branchId}` : ''}`;
 
 /** Returns the bundled translations with the last download on top, without waiting for the network. */
 export function withOverTheAirTranslations(locale: string, bundled: Translations): Translations {
@@ -70,7 +72,8 @@ export function withOverTheAirTranslations(locale: string, bundled: Translations
   let saved: Saved | null = null;
   try {
     const parsed = JSON.parse(savedFile(locale).textSync()) as Saved;
-    if (parsed.versionId === _versionId) saved = parsed;
+    // A download only applies to the build version and URL (project, branch, locale) it came from.
+    if (parsed.versionId === _versionId && parsed.url === urlFor(locale)) saved = parsed;
   } catch {
     // No download yet, or a partly written file: use the bundle.
   }
@@ -82,9 +85,9 @@ export function withOverTheAirTranslations(locale: string, bundled: Translations
 
 async function download(locale: string): Promise<void> {
   try {
-    const branch = _branchId ? `?branchId=${_branchId}` : '';
+    const url = urlFor(locale);
     // no-cache stops the phone's HTTP cache from answering with an older download.
-    const response = await fetch(`${cdnUrl}/${projectId}/${resolveCanonicalLocale(locale)}${branch}`, {
+    const response = await fetch(url, {
       headers: { 'Cache-Control': 'no-cache' },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -95,7 +98,7 @@ async function download(locale: string): Promise<void> {
       return;
     }
     // Awaited because write() returns a promise from Expo SDK 58.
-    await savedFile(locale).write(JSON.stringify({ versionId: _versionId, translations }));
+    await savedFile(locale).write(JSON.stringify({ versionId: _versionId, url, translations }));
   } catch (error) {
     if (__DEV__) console.warn(`gt over-the-air: download failed for ${locale}`, error);
   }
@@ -125,11 +128,11 @@ export async function loadTranslations(
 
 ### 3. Check that it works
 
-1. Rebuild the app and open it in a locale other than `defaultLocale`. It shows the bundled translations right away. In a development build, no `gt over-the-air` warnings appear in the terminal running Expo or Metro.
+1. Build a release or preview build, which embeds its JavaScript, and open it in a locale other than `defaultLocale`. It shows the bundled translations right away. In a development build, also check that no `gt over-the-air` warnings appear in the terminal running Expo or Metro.
 2. [Edit a translation](/docs/platform/dashboard/guides/reviewing-translations#edit-translations-inline) for that locale in the Dashboard and click **Save**. After two minutes, fully close and reopen the app twice. The change appears after the second reopen.
 3. Turn on airplane mode, then fully close and reopen the app. The change is still there.
 
-Steps 2 and 3 need a device and access to the Dashboard.
+Steps 2 and 3 need a device and access to the Dashboard. Use the release build for step 3: a development build loads its JavaScript from Metro over the network.
 
 ## What you can change [#adapt]
 
@@ -141,7 +144,7 @@ Steps 2 and 3 need a device and access to the Dashboard.
 
 - **Do not wait for the download.** Waiting would hold the app's launch on the network.
 - **Keep downloads on top of the bundled translations.** The CDN serves the newest version with published translations, which may not match this build and leaves out strings awaiting review, so the download alone can miss strings this build uses.
-- **Keep the `_versionId` check.** After an app update that changes your source strings, it stops a download saved by the older build from replacing the update's bundled translations.
+- **Keep the `_versionId` and `url` checks.** They stop a download saved by an older build, or for another project or branch, from replacing this build's bundled translations.
 - **Keep both `try` blocks, and never save an empty response.** A failed, empty, or damaged download must leave the bundled translations in place.
 - **Keep the `loaded` map, and do not add timers or refresh when the app returns to the foreground.** One download per locale per launch keeps CDN traffic and data use low.
 - **Keep the `Cache-Control: no-cache` header, and do not add the `cache` option to `fetch`.** Without the header, the phone's HTTP cache can answer with a download up to four hours old. With React Native's built-in `fetch`, the `cache` option adds a query string that skips the CDN's cache.
