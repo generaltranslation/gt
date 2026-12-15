@@ -110,10 +110,10 @@ npx gt@samsara validate
 npx gt@samsara validate src/components/Checkout.tsx --tsconfig tsconfig.app.json
 ```
 
-For large codebases, pass `--experimental-extraction-cache` to `translate`, `stage`, `generate`, `setup`, or `validate`:
+For large codebases, pass `--extraction-cache` to `translate`, `stage`, `generate`, `setup`, or `validate`:
 
 ```bash
-npx gt@samsara translate --experimental-extraction-cache
+npx gt@samsara translate --extraction-cache
 ```
 
-The extraction cache is stored inside `gt-lock.json` (version 2). On subsequent runs, the CLI skips re-parsing source files whose content and extraction settings have not changed.
+The CLI stores JavaScript and TypeScript extraction results in `gt-lock.json` (version 2). It rescans files when their content, dependencies, or extraction settings change. The cache does not apply to Vue or Python projects, or when `includeSourceCodeContext` or `enableAutoJsxInjection` is enabled.

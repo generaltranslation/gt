@@ -55,6 +55,7 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 | `--force` | Request fresh translations (bypassing cached translations) when staging is off. When staging is on, re-download existing translations. | `boolean` | Yes | `false` |
 | `--force-download` | Re-download and overwrite local files, bypassing `gt-lock.json` checks. | `boolean` | Yes | `false` |
 | `--save-local`, `--no-save-local` | Enable or disable syncing local translation edits before enqueuing. Overrides `options.saveLocal` in `gt.config.json`. | `boolean` | Yes | `false` |
+| `--extraction-cache` | Cache JavaScript and TypeScript extraction results in `gt-lock.json` and rescan changed files and their dependents. | `boolean` | Yes | `false` |
 | `--publish` | Publish translations to the CDN. | `boolean` | Yes | `false` |
 | `--omit-config-ids` | Do not write `_versionId` or `_branchId` to `gt.config.json`. | `boolean` | Yes | — |
 | `--enable-branching` | Enable branch-based translation tracking. | `boolean` | Yes | — |
@@ -86,7 +87,6 @@ Default `--src` globs vary by detected library:
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| `--experimental-extraction-cache` | Save extraction results in `gt-lock.json` and rescan only changed source files and their dependents. | `boolean` | Yes | `false` |
 | `--experimental-localize-static-urls` | Localize [static URLs](/docs/cli/v12/reference/config#localize-static-urls) in Markdown and MDX. This flag does not enable [heading IDs](/docs/cli/v12/reference/formats/mdx-md-files#heading-ids). | `boolean` | Yes | `false` |
 | `--experimental-hide-default-locale` | Omit the default locale prefix from localized paths when localizing static URLs. | `boolean` | Yes | `false` |
 | `--experimental-flatten-json-files` | Flatten multiple JSON translation files into a single file. | `boolean` | Yes | `false` |
@@ -122,4 +122,4 @@ npx gt translate --tag v12.0.0 -m "Release checkout localization"
 
 | Version | Changes |
 | --- | --- |
-| `12.0.0` | Removed legacy flag aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added `--experimental-extraction-cache`. Added inline scanning support for `gt-svelte` and `gt-i18n`. |
+| `12.0.0` | Removed legacy flag aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added `--extraction-cache`. Added inline scanning support for `gt-svelte` and `gt-i18n`. |

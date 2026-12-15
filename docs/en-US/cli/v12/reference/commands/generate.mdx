@@ -53,7 +53,7 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 | `--dictionary <path>` | Path to the dictionary file. | `string` | Yes | Auto-detected `dictionary.[json\|ts\|js]` in `./src` or `./` |
 | `--tsconfig <path>` | Path to a custom `tsconfig.json` or `jsconfig.json` file used to resolve imports. | `string` | Yes | Auto-detected |
 | `--ignore-errors` | Ignore inline scanning errors and proceed with the entries returned by the scan. | `boolean` | Yes | `false` |
-| `--experimental-extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+| `--extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
 
 Default `--src` globs match the framework defaults documented under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags) (`gt-next`/`gt-react`/`gt-react-native`/`gt-tanstack-start`/`gt-node`/`gt-i18n`, `gt-vue`, `gt-svelte`, and Python `gt-flask`/`gt-fastapi`).
 
@@ -93,4 +93,4 @@ npx gt generate --default-locale en-US --ignore-errors
 
 | Version | Changes |
 | --- | --- |
-| `12.0.0` | Added `--check` and `--experimental-extraction-cache`. Made `--dry-run` prevent file writes. Preserved saved key order and protected existing entries when a source file fails to parse. Removed legacy aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added support for `gt-svelte` and `gt-i18n`. |
+| `12.0.0` | Added `--check` and `--extraction-cache`. Made `--dry-run` prevent file writes. Preserved saved key order and protected existing entries when a source file fails to parse. Removed legacy aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added support for `gt-svelte` and `gt-i18n`. |
