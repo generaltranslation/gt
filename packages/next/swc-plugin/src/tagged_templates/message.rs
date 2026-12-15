@@ -129,7 +129,7 @@ pub(super) fn hash(template: &TaggedTpl, bindings: &Bindings) -> Option<String> 
     Expr::Call(call) => (&**call.callee.as_expr()?, Some(plain_args(&call.args)?)),
     tag => (tag, None),
   };
-  if !bindings.is_tag(tag) {
+  if !bindings.is_tag(tag) || bindings.uses_derive(template) {
     return None;
   }
   let (mut context, mut max_chars, mut review) = (String::new(), None, false);

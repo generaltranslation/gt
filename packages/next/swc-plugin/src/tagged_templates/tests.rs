@@ -251,3 +251,68 @@ fn skips_replaced_references_and_shadowed_imports() {
     assert_output(&source, &source);
   }
 }
+
+#[test]
+fn leaves_derived_inputs_to_the_runtime() {
+  let source = r#"
+    import {useGT, derive as dynamic, part, plural, time} from 'gt-next';
+    import * as GT from 'gt-next';
+    const t = useGT();
+    const alias = dynamic;
+    const value = alias(input);
+    t`Hi ${{name: dynamic(input)}}`;
+    t`Hi ${{name: alias(input)}}`;
+    t`Hi ${{value}}`;
+    t`Hi ${typeof dynamic(input)}`;
+    t`Hi ${`user ${dynamic(input)}`}`;
+    t`Hi ${{name: GT.derive(input)}}`;
+    t`Hi ${{name: GT['derive'](input)}}`;
+    t`${plural({count}, { one: part`${dynamic(input)}`, other: 'many' })}`;
+    t`${time({start}, {timeZone: dynamic(input)})}`;
+    t({context:dynamic(input)})`Save`;
+  "#;
+  assert_output(source, source);
+}
+
+#[test]
+fn follows_derive_through_local_inputs() {
+  for body in [
+    "const ns = GT; const {derive: d}=ns; t`Hi ${{name: d(value)}}`;",
+    "const {derive: d} = require('gt-next'); t`Hi ${{name: d(value)}}`;",
+    "const api = {d: derive}; const {d}=api; t`Hi ${{name:d(value)}}`;",
+    "function label(x){return helper(x)} const helper = x=>derive(x); t`Hi ${{name:label(value)}}`;",
+    "let x; x = derive(value); t`Hi ${{x}}`;",
+    "const label = x => derive(x); t`Hi ${{name:label(value)}}`;",
+    "function label(x){return derive(x)} t`Hi ${{name:label(value)}}`;",
+    "function show(x){return t`Hi ${{x}}`} show(derive(value));",
+    "function show(d){return t`Hi ${{name:d(value)}}`} const next=f=>show(f); next(derive);",
+    "function Label({d}){return t`Hi ${{name:d(value)}}`} function App(){return <Label d={derive}/>}",
+  ] {
+    let source = format!("import {{useGT, derive}} from 'gt-next'; import * as GT from 'gt-next'; const t=useGT();{body}");
+    assert_output(&source,&source);
+  }
+  let source = "import {useGT} from 'gt-next'; const t=useGT(); t`Hi ${{name: require('gt-next').derive(value)}}`;";
+  assert_output(source, source);
+}
+
+#[test]
+fn preserves_static_neighbors_and_unrelated_bindings() {
+  check(
+    r#"import {useGT, derive} from 'gt-next';
+    const t=useGT();
+    t`Save`;
+    t`Hi ${{name:derive(x)}}!`;
+    function other(derive){return t`Hi ${{name:derive(x)}}!`}
+    const api={derive: x=>x};
+    t`Hi ${{name:api.derive(x)}}!`;
+    t`Save`;
+ "#,
+    &[
+      SAVE,
+      None,
+      Some("24fafab5be9ed33d"),
+      Some("24fafab5be9ed33d"),
+      SAVE,
+    ],
+  );
+}

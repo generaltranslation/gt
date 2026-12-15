@@ -48,6 +48,9 @@ pub(super) fn inject(program: &mut Program, unresolved_mark: Mark) {
       continue;
     }
     for spec in &import.specifiers {
+      if let ImportSpecifier::Namespace(ns) = spec {
+        scan.bindings.namespaces.insert(ns.local.to_id());
+      }
       let ImportSpecifier::Named(named) = spec else {
         continue;
       };
@@ -59,6 +62,9 @@ pub(super) fn inject(program: &mut Program, unresolved_mark: Mark) {
         Some(ModuleExportName::Str(s)) => s.value.as_str().unwrap_or_default(),
         None => named.local.sym.as_str(),
       };
+      if name == "derive" {
+        scan.bindings.derived.insert(named.local.to_id());
+      }
       if let Some(helper) = HELPERS.iter().find(|h| **h == name) {
         scan.bindings.imports.insert(named.local.to_id(), *helper);
       }
@@ -108,9 +114,110 @@ struct Bindings {
   tags: HashSet<Id>,
   fields: HashSet<(Id, Atom)>,
   primitives: HashSet<Id>,
+  derived: HashSet<Id>,
+  namespaces: HashSet<Id>,
+}
+
+// A named placeholder or formatting option may hide a derive call from the tree builder.
+struct UsesDerive<'a> {
+  bindings: &'a Bindings,
+  found: bool,
+  calls: Option<(&'a mut HashMap<Id, Vec<Id>>, Id)>,
+}
+
+impl Visit for UsesDerive<'_> {
+  fn visit_ident(&mut self, id: &Ident) {
+    self.found |= self.bindings.derived.contains(&id.to_id());
+  }
+
+  fn visit_call_expr(&mut self, call: &CallExpr) {
+    if let (Some((callers, caller)), Some(id)) = (&mut self.calls, callee(call)) {
+      callers.entry(id.to_id()).or_default().push(caller.clone());
+    }
+    call.visit_children_with(self);
+  }
+
+  fn visit_member_expr(&mut self, expr: &MemberExpr) {
+    if self.bindings.is_namespace(&expr.obj) {
+      self.found |= match &expr.prop {
+        MemberProp::Ident(prop) => prop.sym == "derive",
+        MemberProp::Computed(key) => match unwrap_ts(&key.expr) {
+          Expr::Lit(Lit::Str(s)) => s.value == "derive",
+          _ => true,
+        },
+        _ => false,
+      };
+    }
+    expr.visit_children_with(self);
+  }
 }
 
 impl Bindings {
+  fn is_namespace(&self, expr: &Expr) -> bool {
+    match unwrap_ts(expr) {
+      Expr::Ident(id) => self.namespaces.contains(&id.to_id()),
+      Expr::Call(call)
+        if callee(call).is_some_and(|id| id.sym == "require" && id.ctxt == self.unresolved) =>
+      {
+        let [arg] = call.args.as_slice() else {
+          return false;
+        };
+        arg
+          .expr
+          .as_lit()
+          .and_then(Lit::as_str)
+          .and_then(|s| s.value.as_str())
+          .is_some_and(|s| SOURCES.contains(&s))
+      }
+      _ => false,
+    }
+  }
+
+  fn uses_derive<'a>(&'a self, node: &impl VisitWith<UsesDerive<'a>>) -> bool {
+    let mut check = UsesDerive {
+      bindings: self,
+      found: false,
+      calls: None,
+    };
+    node.visit_with(&mut check);
+    check.found
+  }
+
+  fn track_value(&mut self, pat: &Pat, value: &Expr) {
+    let namespace = self.is_namespace(value);
+    match pat {
+      Pat::Ident(id) if namespace => {
+        self.namespaces.insert(id.to_id());
+      }
+      Pat::Ident(id) if self.uses_derive(value) => {
+        self.derived.insert(id.to_id());
+      }
+      Pat::Object(obj) if namespace || self.uses_derive(value) => {
+        for prop in &obj.props {
+          let (key, binding) = match prop {
+            ObjectPatProp::Assign(p) => (p.key.sym.as_str(), &p.key),
+            ObjectPatProp::KeyValue(p) => {
+              let Some(id) = p.value.as_ident() else {
+                continue;
+              };
+              let key = match &p.key {
+                PropName::Ident(key) => key.sym.as_str(),
+                PropName::Str(key) => key.value.as_str().unwrap_or_default(),
+                _ => continue,
+              };
+              (key, id)
+            }
+            _ => continue,
+          };
+          if !namespace || key == "derive" {
+            self.derived.insert(binding.to_id());
+          }
+        }
+      }
+      _ => {}
+    }
+  }
+
   fn helper(&self, id: &Ident) -> Option<&'static str> {
     self.imports.get(&id.to_id()).copied()
   }
@@ -160,6 +267,7 @@ struct Scan {
   bound: HashMap<Id, usize>,
   references: HashMap<Id, usize>,
   aliases: Vec<(Id, Id)>,
+  callers: HashMap<Id, Vec<Id>>,
   primitive_candidates: Vec<Id>,
   functions: HashMap<Id, Vec<(Id, Slot)>>,
   field_tags: HashMap<Id, Vec<Atom>>,
@@ -172,15 +280,31 @@ type Slot = (usize, Option<Atom>);
 type Arguments = HashMap<Slot, Source>;
 enum Source {
   Hook,
+  Derived,
   Local(Id),
 }
 
 impl Scan {
+  fn track_function(&mut self, id: &Ident, body: &impl for<'a> VisitWith<UsesDerive<'a>>) {
+    let mut check = UsesDerive {
+      bindings: &self.bindings,
+      found: false,
+      calls: Some((&mut self.callers, id.to_id())),
+    };
+    body.visit_with(&mut check);
+    if check.found {
+      self.bindings.derived.insert(id.to_id());
+    }
+  }
+
   fn source(&self, expr: &Expr) -> Option<Source> {
     if self.bindings.is_hook(expr) {
       return Some(Source::Hook);
     }
-    Some(Source::Local(ident(expr)?.to_id()))
+    if let Some(id) = ident(expr) {
+      return Some(Source::Local(id.to_id()));
+    }
+    self.bindings.uses_derive(expr).then_some(Source::Derived)
   }
   fn parameter<'a>(&mut self, function: &Ident, params: impl Iterator<Item = &'a Pat>) {
     let mut params = params.peekable();
@@ -312,6 +436,13 @@ impl Scan {
             }
           }
         }
+        if calls
+          .iter()
+          .any(|args| matches!(args.get(&slot), Some(Source::Derived)))
+        {
+          self.bindings.derived.insert(id);
+          continue;
+        }
         if calls.iter().any(|args| !args.contains_key(&slot)) {
           continue;
         }
@@ -326,6 +457,20 @@ impl Scan {
           self.bindings.tags.insert(id);
         } else {
           required.insert(id, count);
+        }
+      }
+    }
+    // One derived input is enough to rule out hashing, even through a chain of local helpers.
+    let mut dynamic: Vec<_> = self.bindings.derived.iter().cloned().collect();
+    while let Some(id) = dynamic.pop() {
+      for reader in readers
+        .get(&id)
+        .into_iter()
+        .chain(self.callers.get(&id))
+        .flatten()
+      {
+        if self.bindings.derived.insert(reader.clone()) {
+          dynamic.push(reader.clone());
         }
       }
     }
@@ -346,7 +491,7 @@ impl Scan {
       if calls.iter().all(|args| match args.get(&slot) {
         Some(Source::Local(source)) => self.bindings.tags.contains(source),
         Some(Source::Hook) => true,
-        None => false,
+        Some(Source::Derived) | None => false,
       }) {
         self.bindings.fields.insert((id, key));
       }
@@ -386,6 +531,7 @@ impl Visit for Scan {
   }
   fn visit_fn_decl(&mut self, decl: &FnDecl) {
     *self.bound.entry(decl.ident.to_id()).or_default() += 1;
+    self.track_function(&decl.ident, &*decl.function);
     self.parameter(&decl.ident, decl.function.params.iter().map(|p| &p.pat));
     decl.visit_children_with(self);
   }
@@ -460,12 +606,24 @@ impl Visit for Scan {
     }
     call.visit_children_with(self);
   }
+  fn visit_assign_expr(&mut self, assign: &AssignExpr) {
+    if let Some(id) = assign.left.as_ident() {
+      if self.bindings.uses_derive(&*assign.right) {
+        self.bindings.derived.insert(id.to_id());
+      }
+    }
+    assign.visit_children_with(self);
+  }
+
   fn visit_var_decl(&mut self, decl: &VarDecl) {
     for d in &decl.decls {
-      let (Pat::Ident(id), Some(init)) = (&d.name, &d.init) else {
-        continue;
-      };
+      let Some(init) = &d.init else { continue };
       let value = unwrap_ts(init);
+      match (&d.name, value) {
+        (Pat::Ident(id), Expr::Arrow(_) | Expr::Fn(_)) => self.track_function(&id.id, value),
+        _ => self.bindings.track_value(&d.name, value),
+      }
+      let Pat::Ident(id) = &d.name else { continue };
       // Only const values are safe inputs to another initializer before all writes are known.
       if self.bindings.primitive(value) {
         if decl.kind == VarDeclKind::Const {
