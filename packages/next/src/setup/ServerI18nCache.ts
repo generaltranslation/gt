@@ -4,11 +4,11 @@ import {
   type ReactI18nCacheParams,
 } from '@generaltranslation/react-core/pure';
 import type { Content } from '@generaltranslation/format';
-import { getI18nConfig, type Hash } from 'gt-i18n/internal';
+import { getI18nConfig, type Hash, type LocaleKey } from 'gt-i18n/internal';
 import { createGtNextDiagnostic } from '../errors/diagnostics';
+import type { SegmentId } from '../utils/types';
 import {
   loadSegmentTranslations as loadGeneratedSegments,
-  type Segment,
   type SegmentTranslations,
 } from './loadSegmentTranslations';
 
@@ -19,8 +19,8 @@ export type ServerI18nCacheParams = ReactI18nCacheParams & {
 };
 
 export class ServerI18nCache extends ReactI18nCache {
-  private readonly segments = new Map<
-    string,
+  private readonly segmentsByLocale = new Map<
+    LocaleKey,
     Promise<SegmentTranslations | undefined>
   >();
   private readonly loadSegmentTranslations: SegmentLoader;
@@ -34,10 +34,10 @@ export class ServerI18nCache extends ReactI18nCache {
   }
 
   async getSegmentTranslations(
-    locale: string,
-    segmentId: Segment
+    locale: LocaleKey,
+    segmentId: SegmentId
   ): Promise<Readonly<Record<Hash, Content>>> {
-    let pending = this.segments.get(locale);
+    let pending = this.segmentsByLocale.get(locale);
     if (!pending) {
       const config = getI18nConfig();
       if (
@@ -46,10 +46,10 @@ export class ServerI18nCache extends ReactI18nCache {
       )
         return {};
       pending = this.loadSegmentTranslations(locale).catch((error) => {
-        this.segments.delete(locale);
+        this.segmentsByLocale.delete(locale);
         throw error;
       });
-      this.segments.set(locale, pending);
+      this.segmentsByLocale.set(locale, pending);
     }
 
     const segments = await pending;

@@ -1,14 +1,14 @@
 import type { Content } from '@generaltranslation/format';
-import type { Hash } from 'gt-i18n/internal';
+import type { Hash, LocaleKey } from 'gt-i18n/internal';
 import { createGtNextDiagnostic } from '../errors/diagnostics';
+import type { SegmentId } from '../utils/types';
 
-export type Segment = string;
 export type SegmentTranslations = Readonly<
-  Record<Segment, Readonly<Record<Hash, Content>>>
+  Record<SegmentId, Readonly<Record<Hash, Content>>>
 >;
 
 export async function loadSegmentTranslations(
-  locale: string
+  locale: LocaleKey
 ): Promise<SegmentTranslations | undefined> {
   // Next replaces NEXT_RUNTIME at compile time, keeping the Node reader out of Edge.
   if (process.env.NEXT_RUNTIME === 'nodejs') {
