@@ -125,8 +125,12 @@ import { T, Var } from 'gt-next';
 
 ## Static readers and runtime fallback
 
-SWC follows same-file `const` aliases and namespace destructuring for `T`, `useGT` and `msg`. It can hash a literal `children` prop or a single string child passed to an imported React `createElement`, `jsx` or `jsxs` factory. A spread, dynamic context or derived child can change the lookup key, so SWC leaves those cases to runtime hashing.
+SWC follows same-file `const` aliases, namespace destructuring and simple zero-argument wrappers of `useGT()`. It recognizes TypeScript's detached calls through a top-level `const` bound to a single unshadowed CommonJS import when the namespace only has static member reads.
 
-With `generateHashManifest` enabled, static `msg` templates receive `$_hash` without `$_t`. A deferred message can be rendered elsewhere, so its key stays hoisted even when a marked `t` template shares it. Plain text still returns a string. Neither `msg('Save')` nor `m('Save')` is rewritten.
+For JSX placeholders such as `<Num>{n}</Num>`, the key includes the type and any static name. The value can vary even inside a plural branch. A dynamic name, spread on a placeholder or derived content leaves the hash to the runtime.
 
-A file alone cannot identify every reader behind a re-export, a helper passed across files, or a deferred value sent by the server. Keep provider streaming enabled where those readers may share keys with a segment.
+An imported React `cloneElement` inherits the source key when only the React key changes. SWC computes a separate hash for a proven text or metadata override. With manifests enabled, a simple dynamic override on a local element clears the inherited hash so the original can still be tracked. The replacement text has no known hash.
+
+With `generateHashManifest` enabled, SWC emits static `msg` declarations, including `msg('Save')`, as tagged templates with `$_hash` and no `$_t`. Plain messages still return strings. A client declaration keeps its key hoisted even if a marked `t` template shares it. A raw `m('Save')` lookup is not a declaration.
+
+The manifest sees client chunks only. A missing marker cannot rule out a reader behind a re-export, a helper passed across files, a deferred server message, `derive()` or a runtime lookup. Keep provider streaming enabled where those readers may share keys with a segment.

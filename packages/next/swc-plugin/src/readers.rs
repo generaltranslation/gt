@@ -1,6 +1,7 @@
 //! Positive identification uses SWC's resolved IDs, including the syntax context of a shadowed name.
 
 use std::collections::HashMap;
+use swc_core::common::SyntaxContext;
 use swc_core::ecma::{
   ast::*,
   visit::{Visit, VisitWith},
@@ -31,6 +32,7 @@ pub(crate) fn unwrap_ts(expr: &Expr) -> &Expr {
   })
 }
 
+pub(crate) const VARIABLES: &[&str] = &["Var", "Num", "N", "Currency", "DateTime", "RelativeTime"];
 const HELPERS: &[&str] = &[
   "num", "date", "time", "plural", "ordinal", "select", "part", "n",
 ];
@@ -44,6 +46,7 @@ pub(crate) enum Reader {
   Derive,
   DeriveComponent,
   Helper(&'static str),
+  Variable(&'static str),
   React,
   CreateElement,
   CloneElement,
@@ -59,16 +62,142 @@ impl Reader {
       (Self::Gt, "msg") => Some(Self::Msg),
       (Self::Gt, "derive") => Some(Self::Derive),
       (Self::Gt, "Derive") => Some(Self::DeriveComponent),
-      (Self::Gt, name) => HELPERS
+      (Self::Gt, name) => VARIABLES
         .iter()
-        .find(|h| **h == name)
+        .find(|v| **v == name)
         .copied()
-        .map(Self::Helper),
+        .map(Self::Variable)
+        .or_else(|| {
+          HELPERS
+            .iter()
+            .find(|h| **h == name)
+            .copied()
+            .map(Self::Helper)
+        }),
       (Self::React, "createElement") => Some(Self::CreateElement),
       (Self::React, "cloneElement") => Some(Self::CloneElement),
       (Self::Runtime, "jsx" | "jsxs") => Some(Self::Jsx),
       _ => None,
     }
+  }
+}
+
+// CommonJS exports can be replaced through any reference to the same module.
+struct CommonJs {
+  bindings: HashMap<Id, Reader>,
+  unresolved: SyntaxContext,
+  seen_gt: bool,
+  seen_runtime: bool,
+}
+
+impl CommonJs {
+  fn namespace(&self, call: &CallExpr) -> Option<Reader> {
+    let require = call.callee.as_expr()?.as_ident()?;
+    if require.sym != "require" || require.ctxt != self.unresolved {
+      return None;
+    }
+    let [arg] = call.args.as_slice() else {
+      return None;
+    };
+    if arg.spread.is_some() {
+      return None;
+    }
+    match arg.expr.as_lit()?.as_str()?.value.as_str()? {
+      "react/jsx-runtime" => Some(Reader::Runtime),
+      src if SOURCES.contains(&src) => Some(Reader::Gt),
+      _ => None,
+    }
+  }
+
+  fn collect(&mut self, stmt: &Stmt) {
+    let Stmt::Decl(Decl::Var(decl)) = stmt else {
+      return;
+    };
+    if decl.kind != VarDeclKind::Const {
+      return;
+    }
+    for d in &decl.decls {
+      let (Pat::Ident(id), Some(Expr::Call(call))) = (&d.name, d.init.as_deref()) else {
+        continue;
+      };
+      if let Some(namespace) = self.namespace(call) {
+        self.bindings.insert(id.to_id(), namespace);
+      }
+    }
+  }
+
+  fn write(&mut self, expr: &Expr) {
+    if let Some(id) = unwrap_ts(expr).leftmost() {
+      self.bindings.remove(&id.to_id());
+    }
+  }
+}
+
+impl Visit for CommonJs {
+  fn visit_call_expr(&mut self, call: &CallExpr) {
+    if let Some(namespace) = self.namespace(call) {
+      let seen = if namespace == Reader::Gt {
+        &mut self.seen_gt
+      } else {
+        &mut self.seen_runtime
+      };
+      if *seen {
+        self.bindings.retain(|_, reader| *reader != namespace);
+      }
+      *seen = true;
+    }
+    call.visit_children_with(self);
+  }
+
+  fn visit_var_declarator(&mut self, decl: &VarDeclarator) {
+    if !decl
+      .name
+      .as_ident()
+      .is_some_and(|id| self.bindings.contains_key(&id.to_id()))
+    {
+      decl.name.visit_with(self);
+    }
+    decl.init.visit_with(self);
+  }
+
+  fn visit_ident(&mut self, id: &Ident) {
+    self.bindings.remove(&id.to_id());
+  }
+
+  fn visit_member_expr(&mut self, member: &MemberExpr) {
+    if !member.obj.is_ident() || !member.prop.is_ident() {
+      member.visit_children_with(self);
+    }
+  }
+
+  fn visit_assign_expr(&mut self, assign: &AssignExpr) {
+    if let Some(id) = assign
+      .left
+      .as_simple()
+      .and_then(SimpleAssignTarget::leftmost)
+    {
+      self.bindings.remove(&id.to_id());
+    }
+    assign.visit_children_with(self);
+  }
+
+  fn visit_pat(&mut self, pat: &Pat) {
+    if let Pat::Expr(e) = pat {
+      self.write(e);
+    }
+    pat.visit_children_with(self);
+  }
+
+  fn visit_unary_expr(&mut self, expr: &UnaryExpr) {
+    if expr.op == UnaryOp::Delete {
+      self.write(&expr.arg);
+    }
+    expr.visit_children_with(self);
+  }
+
+  fn visit_update_expr(&mut self, expr: &UpdateExpr) {
+    self.write(&expr.arg);
+    expr.visit_children_with(self);
   }
 }
 
@@ -79,12 +208,28 @@ pub(crate) struct Readers {
 }
 
 impl Readers {
-  pub fn collect(program: &Program) -> Self {
+  pub fn collect(program: &Program, unresolved: SyntaxContext) -> Self {
     let mut readers = Self::default();
-    let Program::Module(module) = program else {
-      return readers;
+    let mut common = CommonJs {
+      bindings: HashMap::new(),
+      unresolved,
+      seen_gt: false,
+      seen_runtime: false,
     };
-    for item in &module.body {
+    let items = match program {
+      Program::Module(module) => module.body.as_slice(),
+      Program::Script(script) => {
+        for stmt in &script.body {
+          common.collect(stmt);
+        }
+        &[]
+      }
+    };
+    for item in items {
+      if let ModuleItem::Stmt(stmt) = item {
+        common.collect(stmt);
+        continue;
+      }
       let ModuleItem::ModuleDecl(ModuleDecl::Import(import)) = item else {
         continue;
       };
@@ -117,12 +262,16 @@ impl Readers {
         readers.bindings.insert(id.to_id(), value);
       }
     }
+    if !common.bindings.is_empty() {
+      program.visit_with(&mut common);
+      readers.bindings.extend(common.bindings);
+    }
     if readers
       .bindings
       .values()
       .any(|r| matches!(r, Reader::Gt | Reader::T | Reader::Hook | Reader::Msg))
     {
-      module.visit_with(&mut readers);
+      program.visit_with(&mut readers);
     }
     readers
   }
@@ -149,9 +298,26 @@ impl Readers {
   pub fn resolve(&self, expr: &Expr) -> Option<Reader> {
     match unwrap_ts(expr) {
       Expr::Ident(id) => self.get(id),
-      Expr::Member(m) => self
-        .get(unwrap_ts(&m.obj).as_ident()?)?
-        .member(m.prop.as_ident()?.sym.as_str()),
+      Expr::Seq(seq) => {
+        let [zero, target] = seq.exprs.as_slice() else {
+          return None;
+        };
+        if zero.as_lit()?.as_num()?.value != 0.0 || !target.is_member() {
+          return None;
+        }
+        self.resolve(target)
+      }
+      Expr::Member(m) => {
+        let namespace = self.get(unwrap_ts(&m.obj).as_ident()?)?;
+        let name = match &m.prop {
+          MemberProp::Ident(key) => key.sym.as_str(),
+          MemberProp::Computed(key) if namespace == Reader::Gt => {
+            unwrap_ts(&key.expr).as_lit()?.as_str()?.value.as_str()?
+          }
+          _ => return None,
+        };
+        namespace.member(name)
+      }
       _ => None,
     }
   }
@@ -185,6 +351,14 @@ impl Readers {
         })] => matches!(&**e, Expr::Lit(Lit::Str(_)) | Expr::Tpl(_)),
         _ => false,
       }
+  }
+
+  pub fn add_hook(&mut self, id: Id) {
+    self.bindings.insert(id, Reader::Hook);
+  }
+
+  pub fn returns_hook(&self, stmts: &[Stmt]) -> bool {
+    matches!(stmts, [Stmt::Return(ReturnStmt { arg: Some(expr), .. })] if self.is_hook(expr))
   }
 
   pub fn is_hook(&self, expr: &Expr) -> bool {
@@ -247,7 +421,13 @@ impl Visit for Readers {
         Expr::Arrow(a)
           if !a.is_async
             && a.params.is_empty()
-            && a.body.as_expr().is_some_and(|e| self.is_hook(e)) =>
+            && match &*a.body {
+              #[cfg(feature = "swc-current")]
+              ArrowFunctionBody::FunctionBody(body) => self.returns_hook(&body.stmts),
+              #[cfg(feature = "swc-legacy")]
+              BlockStmtOrExpr::BlockStmt(body) => self.returns_hook(&body.stmts),
+              _ => a.body.as_expr().is_some_and(|e| self.is_hook(e)),
+            } =>
         {
           Reader::Hook
         }
@@ -263,6 +443,7 @@ impl Visit for Readers {
           | Reader::Hook
           | Reader::Msg
           | Reader::Helper(_)
+          | Reader::Variable(_)
           | Reader::CloneElement
           | Reader::DeriveComponent
       ) {
@@ -275,16 +456,21 @@ impl Visit for Readers {
         Pat::Object(pat) if value == Reader::Gt => {
           for prop in &pat.props {
             let (key, id) = match prop {
-              ObjectPatProp::Assign(p) if p.value.is_none() => (&p.key.sym, &p.key),
+              ObjectPatProp::Assign(p) if p.value.is_none() => (p.key.sym.as_str(), &p.key),
               ObjectPatProp::KeyValue(p) => {
-                let (Some(key), Some(id)) = (p.key.as_ident(), p.value.as_ident()) else {
+                let Some(id) = p.value.as_ident() else {
                   continue;
                 };
-                (&key.sym, id)
+                let key = match &p.key {
+                  PropName::Ident(key) => key.sym.as_str(),
+                  PropName::Str(key) => key.value.as_str().unwrap_or_default(),
+                  _ => continue,
+                };
+                (key, id)
               }
               _ => continue,
             };
-            if let Some(reader) = value.member(key.as_str()) {
+            if let Some(reader) = value.member(key) {
               self.bindings.insert(id.to_id(), reader);
             }
           }

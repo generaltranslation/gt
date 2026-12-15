@@ -396,7 +396,7 @@ fn leaves_unknown_and_dynamic_receivers_untouched() {
     r#"import * as GT from 'gt-next'; import {msg, derive as d, useMessages} from 'gt-next';
     import {msg as foreign} from './labels';
     const m = useMessages();
-    msg('Save'); m('Save'); foreign`Save`;
+    msg(dynamic); m('Save'); foreign`Save`;
     msg`Hi ${{name:d(value)}}`; GT.msg({context:GT.derive(value)})`Save`;
     msg`Hi ${value}`; msg({...options})`Save`;
     let mutable = GT.useGT; mutable = other; const t = mutable(); t`Save`;
@@ -635,9 +635,7 @@ fn leaves_unproven_clones_and_manual_hashes_to_the_runtime() {
   let imports = "import {T} from 'gt-next'; import {cloneElement,createElement} from 'react';";
   for src in [
     "cloneElement(createElement(T,null,'Save'), props)",
-    "const a=createElement(T,null,'Save'), b=cloneElement(a,{children:value})",
     "cloneElement(cloneElement(createElement(T,null,'Save'),null,'Cancel'),null,label)",
-    "const el=createElement(T,null,'Save'); cloneElement(el,null,label)",
     "cloneElement(createElement(T,{_hash:'manual'},'Save'),null,'Cancel')",
     "cloneElement(createElement(T,null,'Save'),{_hash:'manual'},'Cancel')",
     "cloneElement(createElement(T,null,'Save'),{...props})",
@@ -652,4 +650,177 @@ fn leaves_unproven_clones_and_manual_hashes_to_the_runtime() {
       assert_eq!(to_code(&transform(&input, flag)), to_code(&parse(&input)));
     }
   }
+}
+
+#[test]
+fn hashes_placeholder_types_and_static_names_inside_branches() {
+  let imports =
+    r#"import {T,Plural,Num,Var,Num as Price} from 'gt-next'; import * as GT from 'gt-next';"#;
+  for (content, hash) in [
+    (
+      "<Plural n={n} one={<Num>{n}</Num>}>items</Plural>",
+      "899c4d0d94163947",
+    ),
+    (
+      "<Plural n={n} one={<Price>{1}</Price>}>items</Plural>",
+      "899c4d0d94163947",
+    ),
+    (
+      "<Plural n={n} one={<><GT.Num children={n}/></>}>items</Plural>",
+      "a1200263ac127b81",
+    ),
+    ("<Var children={value}/>", "92a109e51e23881d"),
+    ("<Num name={'amount'}>{value}</Num>", "81ebe3007f2abcce"),
+  ] {
+    let src = format!("{imports} <T>{content}</T>;");
+    let expected = src.replace("<T>", &format!(r#"<T _hash="{hash}">"#));
+    for flag in [false, true] {
+      assert_eq!(
+        to_code(&transform(&src, flag)),
+        to_code(&parse(&expected)),
+        "{content}"
+      );
+    }
+  }
+}
+
+#[test]
+fn rejects_unproven_placeholders_dynamic_names_and_derive() {
+  for content in [
+    "<Num name={key}>{n}</Num>",
+    "<Var><Derive>{name}</Derive></Var>",
+    "<Num name='first' name='last'>{n}</Num>",
+    "<Plural n={n} one={<Num {...props}>{n}</Num>}>items</Plural>",
+    "<Plural n={n} one={<><Num>{n}</Num>{value}</>}>items</Plural>",
+    "<Plural n={n} one={<span>{n}</span>}>items</Plural>",
+    "<Plural n={n} one={<Num>{getValue()}</Num>}>items</Plural>",
+    "<Plural n={n} one={<Var children={derive(n)}/>}>items</Plural>",
+    "<Plural n={n} one={<Derive>{n}</Derive>}>items</Plural>",
+  ] {
+    assert_unchanged(&format!("import {{T,Num,Plural,Var,Derive,derive}} from 'gt-next'; const getValue=()=>derive(n); <T>{content}</T>;"));
+  }
+  assert_unchanged("import {T,Num,Plural} from 'gt-next'; function f(Num){return <T><Plural n={n} one={<Num>{n}</Num>}>items</Plural></T>}");
+}
+
+#[test]
+fn literal_messages_are_deferred_and_only_marked_for_manifests() {
+  let src = r#"import {msg} from 'gt-next'; import * as GT from 'gt-next';
+    const {'msg': label}=GT;
+    msg('Save'); GT['msg']("Save"); label(`Save`);"#;
+  assert_eq!(to_code(&transform(src, false)), to_code(&parse(src)));
+  check(src, &[SAVE, SAVE, SAVE]);
+  let out = to_code(&transform(src, true));
+  assert!(!out.contains("$_t"));
+  assert_eq!(to_code(&transform(&out, true)), out);
+  let escaped = r#"import {msg} from 'gt-next'; msg('${a}`\n\\');"#;
+  let rewritten = to_code(&transform(escaped, true));
+  check(&rewritten, &[Some("5739d0b11f841bbd")]);
+  assert_unchanged(
+    r#"import {msg,derive,useMessages} from 'gt-next';
+    const m=useMessages(); m('Save'); msg(dynamic); msg(...args); msg('Save', other);
+    msg(derive('Save')); function f(msg){return msg('Save')}"#,
+  );
+}
+
+#[test]
+fn follows_static_hook_bindings_only() {
+  check(
+    r#"import * as GT from 'gt-next'; function useLabel(){return GT.useGT()}
+    const t=useLabel(); t`Save`; GT['useGT']()`Save`;"#,
+    &[SAVE, SAVE],
+  );
+  assert_unchanged(
+    r#"import {useGT} from 'gt-next'; function useLabel(){return useGT()}
+    useLabel=foreign; const t=useLabel(); t`Save`;"#,
+  );
+}
+
+#[test]
+fn clones_inherit_text_and_static_options() {
+  let imports =
+    "import {T} from 'gt-next'; import {createElement as make,cloneElement as clone} from 'react';";
+  for element in [
+    "<T>Save</T>",
+    "<T children='Save'/>",
+    "<T>{'Save'}</T>",
+    "make(T,null,'Save')",
+  ] {
+    for flag in [true, false] {
+      let src = format!(
+        "{imports} const el={element}; clone(el,{{key:'row'}});
+         clone(el,{{context:'button'}}); clone(el);"
+      );
+      let out = to_code(&transform(&src, flag));
+      assert!(out.contains("9eb2dbf6073def42"), "{out}");
+      assert_eq!(out.matches("52c0e59b449da5ec").count(), 1, "{out}");
+      assert_eq!(to_code(&transform(&out, flag)), out);
+    }
+  }
+}
+
+#[test]
+fn dynamic_clone_children_leave_the_original_reader_visible() {
+  let imports = "import {T} from 'gt-next'; import {cloneElement,createElement} from 'react';";
+  for (input, output) in [
+    (
+      "cloneElement(el,null,label)",
+      "cloneElement(el,{_hash:void 0},label)",
+    ),
+    (
+      "cloneElement(el,{children:value})",
+      "cloneElement(el,{children:value,_hash:void 0})",
+    ),
+  ] {
+    let src = format!("{imports} const el=createElement(T,null,'Save'); [el,{input}];");
+    let expected = format!(
+      r#"{imports} const el=createElement(T,{{_hash:"9eb2dbf6073def42"}},'Save'); [el,{output}];"#
+    );
+    assert_eq!(to_code(&transform(&src, false)), to_code(&parse(&src)));
+    let out = to_code(&transform(&src, true));
+    assert_eq!(out, to_code(&parse(&expected)));
+    assert_eq!(to_code(&transform(&out, true)), out);
+  }
+  assert_unchanged(&format!(
+    "{imports} const el=createElement(T,null,'Save'); cloneElement(el,{{...props}});"
+  ));
+}
+
+#[test]
+fn follows_compiled_namespace_imports_without_trusting_mutable_objects() {
+  let imports = r#"const ui=require("gt-next"), runtime=require("react/jsx-runtime");"#;
+  let src = format!(
+    "{imports} const t=(0,ui.useGT)(); t`Save`; (0,runtime.jsx)(ui.T,{{children:'Save'}});"
+  );
+  let output = to_code(&transform(&src, true));
+  assert!(output.contains("9eb2dbf6073def42"), "{output}");
+  assert!(output.contains("ab72d114d0d156a9"), "{output}");
+  for setup in [
+    "const ui=require('other');",
+    "const require=other, ui=require('gt-next');",
+    "const ui=require('gt-next');ui.useGT=foreign;",
+    "const ui=require('gt-next');require('gt-next').useGT=foreign;",
+    "const ui=require('gt-next');delete ui.useGT;",
+    "const ui=require('gt-next');Object.assign(ui,other);",
+    "const ui=require('gt-next');const alias=ui;alias.useGT=other;",
+    "let ui=require('gt-next');ui=other;",
+  ] {
+    assert_unchanged(&format!("{setup} const t=(0,ui.useGT)(); t`Save`;"));
+  }
+  assert_unchanged(&format!(
+    "{imports} const t=(0,ui.useGT)(); t`Hi ${{{{name:(0,ui.derive)(x)}}}}`;"
+  ));
+}
+
+#[test]
+fn unproven_cross_file_receivers_and_runtime_lookups_are_not_declarations() {
+  assert_unchanged(
+    r#"import {useMessages, useGT, derive} from 'gt-next';
+    import {T, useGT as useLabels} from './barrel';
+    export function Render({t, deferred, parts, state}) {
+      const label=useLabels(), local=useGT(), m=useMessages();
+      const value=()=>derive(state);
+      return [<T>Save</T>, label`Save`, t`Save`, m(deferred), m(parts.join(' ')),
+        local`Ticket ${value()}`];
+    }"#,
+  );
 }

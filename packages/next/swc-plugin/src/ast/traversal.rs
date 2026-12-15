@@ -8,6 +8,8 @@ use crate::hash::{
   HtmlContentProps, SanitizedChild, SanitizedChildren, SanitizedElement, SanitizedGtProp,
   SanitizedVariable, VariableType,
 };
+use crate::readers::Reader;
+use crate::tagged_templates::message::static_text;
 use crate::TransformVisitor;
 use std::collections::BTreeMap;
 use swc_core::ecma::{ast::*, atoms::Atom};
@@ -155,15 +157,16 @@ impl<'a> JsxTraversal<'a> {
       }
       JSXElementChild::JSXElement(element) => {
         let component = self.visitor.bindings.readers.component(&element.opening.name);
-        if component == Some(crate::readers::Reader::DeriveComponent)
+        let variable = matches!(component, Some(Reader::Variable(_)));
+        if component == Some(Reader::DeriveComponent)
           || element.opening.attrs.iter().any(|attr| match attr {
             JSXAttrOrSpread::SpreadElement(_) => {
               // Explicit children override a spread, but a spread can still change a GT variable or branch.
-              let (translation, variable, branch) = self.visitor.determine_component_type(element);
+              let (translation, _, branch) = self.visitor.determine_component_type(element);
               translation || variable || branch || filter_jsx_children(&element.children).is_empty()
             }
             JSXAttrOrSpread::JSXAttr(a) => {
-              matches!(&a.name, JSXAttrName::Ident(key) if key.sym == "children")
+              !variable && matches!(&a.name, JSXAttrName::Ident(key) if key.sym == "children")
             }
           })
         {
@@ -174,7 +177,7 @@ impl<'a> JsxTraversal<'a> {
         self.id_counter += 1;
 
         // Check if this is a variable component first (Var, Num, Currency, DateTime, Derive)
-        if let Some(variable) = self.build_sanitized_variable(element) {
+        if let Some(variable) = self.build_sanitized_variable(element, component) {
           Some(SanitizedChild::Variable(variable))
         } else {
           // Build as element (includes Select/Plural components with branches)
@@ -321,38 +324,52 @@ impl<'a> JsxTraversal<'a> {
   }
 
   /// Build a sanitized variable directly from JSX element
-  fn build_sanitized_variable(&mut self, element: &JSXElement) -> Option<SanitizedVariable> {
-    let tag_name = get_tag_name(&element.opening.name)?;
-    let component_info = self.analyze_gt_component(&tag_name, &element.opening.attrs);
-
-    if let Some(var_type) = component_info.variable_type {
-      Some(SanitizedVariable {
-        k: Self::extract_variable_name(element),
-        v: Some(var_type),
-        t: None,
-      })
-    } else {
-      None
-    }
+  fn build_sanitized_variable(
+    &mut self,
+    element: &JSXElement,
+    component: Option<Reader>,
+  ) -> Option<SanitizedVariable> {
+    let var_type = match component {
+      Some(Reader::Variable(name)) => get_variable_type(name),
+      _ => {
+        if self.visitor.determine_component_type(element).1 {
+          self.unsupported = true;
+        }
+        return None;
+      }
+    };
+    let Some(name) = Self::extract_variable_name(element) else {
+      self.unsupported = true;
+      return None;
+    };
+    Some(SanitizedVariable {
+      k: name.filter(|name| !name.is_empty()),
+      v: Some(var_type),
+      t: None,
+    })
   }
 
-  /// The name a variable was given: a non-empty `name` string attribute
-  fn extract_variable_name(element: &JSXElement) -> Option<String> {
+  fn extract_variable_name(element: &JSXElement) -> Option<Option<String>> {
+    let mut name = None;
     for attr in &element.opening.attrs {
-      if let JSXAttrOrSpread::JSXAttr(jsx_attr) = attr {
-        if let JSXAttrName::Ident(name_ident) = &jsx_attr.name {
-          if name_ident.sym.as_ref() == "name" {
-            if let Some(JSXAttrValue::Str(str_lit)) = &jsx_attr.value {
-              if !str_lit.value.is_empty() {
-                return Some(str_lit.value.to_string_lossy().to_string());
-              }
-            }
-          }
+      let JSXAttrOrSpread::JSXAttr(attr) = attr else {
+        return None;
+      };
+      if matches!(&attr.name, JSXAttrName::Ident(key) if key.sym == "name") {
+        if name.is_some() {
+          return None;
         }
+        name = Some(match attr.value.as_ref()? {
+          JSXAttrValue::Str(value) => value.value.as_str()?.to_string(),
+          JSXAttrValue::JSXExprContainer(JSXExprContainer {
+            expr: JSXExpr::Expr(value),
+            ..
+          }) => static_text(value)?,
+          _ => return None,
+        });
       }
     }
-
-    None
+    Some(name)
   }
 
   /// Check if this is a Select component
@@ -584,7 +601,10 @@ impl<'a> JsxTraversal<'a> {
     has_siblings: bool,
     is_attribute: bool,
   ) -> Option<SanitizedChild> {
-    if !is_allowed_dynamic_content(jsx_expr) {
+    // Nested JSX is checked by the traversal below, where GT placeholders have binding information.
+    if !matches!(jsx_expr, JSXExpr::Expr(e) if matches!(&**e, Expr::JSXElement(_) | Expr::JSXFragment(_)))
+      && !is_allowed_dynamic_content(jsx_expr)
+    {
       self.unsupported = true;
     }
     match jsx_expr {
@@ -1151,12 +1171,12 @@ mod tests {
     #[test]
     fn reads_only_an_authored_variable_name() {
       let mut element = create_jsx_element("Var");
-      assert_eq!(JsxTraversal::extract_variable_name(&element), None);
+      assert_eq!(JsxTraversal::extract_variable_name(&element), Some(None));
 
       element.opening.attrs = vec![create_string_attr("name", "user")];
       assert_eq!(
         JsxTraversal::extract_variable_name(&element),
-        Some("user".to_string())
+        Some(Some("user".to_string()))
       );
     }
 

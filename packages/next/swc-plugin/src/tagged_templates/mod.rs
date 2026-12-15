@@ -17,10 +17,12 @@ pub(super) fn analyze(
   unresolved_mark: Mark,
   mark_translation_tags: bool,
 ) -> Bindings {
-  let readers = Readers::collect(program);
+  let unresolved = SyntaxContext::empty().apply_mark(unresolved_mark);
+  let readers = Readers::collect(program, unresolved);
   if !readers.has_tags(mark_translation_tags) && !readers.contains(Reader::Derive) {
     return Bindings {
       readers,
+      mark_translation_tags,
       ..Default::default()
     };
   }
@@ -37,7 +39,7 @@ pub(super) fn analyze(
     }
   }
   scan.bindings.readers = readers;
-  scan.bindings.unresolved = SyntaxContext::empty().apply_mark(unresolved_mark);
+  scan.bindings.unresolved = unresolved;
   program.visit_with(&mut scan);
   let mut bindings = scan.finish();
   bindings.mark_translation_tags = mark_translation_tags;
@@ -63,7 +65,7 @@ fn callee(call: &CallExpr) -> Option<&Ident> {
 pub(crate) struct Bindings {
   pub(crate) readers: Readers,
   pub(crate) clones: crate::elements::Clones,
-  mark_translation_tags: bool,
+  pub(crate) mark_translation_tags: bool,
   unresolved: SyntaxContext,
   tags: HashSet<Id>,
   fields: HashSet<(Id, Atom)>,
@@ -91,6 +93,11 @@ impl Visit for UsesDerive<'_> {
       callers.entry(id.to_id()).or_default().push(caller.clone());
     }
     call.visit_children_with(self);
+  }
+
+  fn visit_jsx_opening_element(&mut self, opening: &JSXOpeningElement) {
+    self.found |= self.bindings.readers.component(&opening.name) == Some(Reader::DeriveComponent);
+    opening.visit_children_with(self);
   }
 
   fn visit_member_expr(&mut self, expr: &MemberExpr) {
@@ -224,6 +231,8 @@ struct Scan {
   aliases: Vec<(Id, Id)>,
   callers: HashMap<Id, Vec<Id>>,
   primitive_candidates: Vec<Id>,
+  hook_wrappers: HashSet<Id>,
+  hook_results: Vec<(Id, Id)>,
   functions: HashMap<Id, Vec<(Id, Slot)>>,
   field_tags: HashMap<Id, Vec<Atom>>,
   calls: HashMap<Id, Vec<Arguments>>,
@@ -363,6 +372,17 @@ impl Scan {
 
   fn finish(mut self) -> Bindings {
     let immutable = |id: &Id| self.bound.get(id) == Some(&1);
+    if !self.opaque_calls {
+      self.hook_wrappers.retain(immutable);
+      for (result, callee) in self.hook_results {
+        if self.hook_wrappers.contains(&callee) {
+          self.bindings.tags.insert(result);
+        }
+      }
+      for id in self.hook_wrappers {
+        self.bindings.readers.add_hook(id);
+      }
+    }
     self.bindings.tags.retain(immutable);
     self
       .bindings
@@ -511,6 +531,17 @@ impl Visit for Scan {
   }
   fn visit_fn_decl(&mut self, decl: &FnDecl) {
     *self.bound.entry(decl.ident.to_id()).or_default() += 1;
+    let function = &decl.function;
+    if function.params.is_empty()
+      && !function.is_async
+      && !function.is_generator
+      && function
+        .body
+        .as_ref()
+        .is_some_and(|body| self.bindings.readers.returns_hook(&body.stmts))
+    {
+      self.hook_wrappers.insert(decl.ident.to_id());
+    }
     self.track_calls(&decl.ident, &*decl.function);
     self.parameter(&decl.ident, decl.function.params.iter().map(|p| &p.pat));
     decl.visit_children_with(self);
@@ -623,6 +654,11 @@ impl Visit for Scan {
       }
       let value = value.as_await_expr().map_or(value, |a| unwrap_ts(&a.arg));
       match value {
+        Expr::Call(call) if call.args.is_empty() && !self.bindings.readers.is_hook(value) => {
+          if let Some(receiver) = callee(call) {
+            self.hook_results.push((id.to_id(), receiver.to_id()));
+          }
+        }
         Expr::Arrow(arrow) => self.parameter(&id.id, arrow.params.iter()),
         Expr::Fn(f) if f.ident.is_none() => {
           self.parameter(&id.id, f.function.params.iter().map(|p| &p.pat))
@@ -641,6 +677,17 @@ impl Visit for Scan {
 }
 
 impl VisitMut for Bindings {
+  fn visit_mut_expr(&mut self, expr: &mut Expr) {
+    if self.mark_translation_tags {
+      if let Expr::Call(call) = expr {
+        if let Some(template) = message::literal_message(call, self) {
+          *expr = Expr::TaggedTpl(template);
+        }
+      }
+    }
+    expr.visit_mut_children_with(self);
+  }
+
   fn visit_mut_tagged_tpl(&mut self, template: &mut TaggedTpl) {
     if let Some((hash, is_msg)) = message::hash(template, self) {
       if !template.tag.unwrap_parens().is_call() || self.readers.is_hook(&template.tag) {

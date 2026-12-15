@@ -1,5 +1,6 @@
 //! JSX and React factories share the same static props and persisted JSX hash.
 use crate::{
+  ast::build_sanitized_text_content,
   hash::{JsxHasher, SanitizedChild, SanitizedChildren, SanitizedData},
   readers::{unwrap_ts, Reader},
   tagged_templates::{message::static_text, Bindings},
@@ -140,6 +141,7 @@ fn call_props(bindings: &Bindings, call: &CallExpr, factory: Reader) -> Option<P
 #[derive(Default)]
 pub(crate) struct Clones {
   hashes: HashMap<Span, String>,
+  clear: HashSet<Span>,
   pub(crate) skip: HashSet<Span>,
 }
 
@@ -154,6 +156,7 @@ impl Clones {
       mutable: HashMap::new(),
       sources: HashMap::new(),
       clones: Vec::new(),
+      clearable: HashSet::new(),
     };
     program.visit_with(&mut scan);
     scan.finish()
@@ -171,6 +174,7 @@ struct CloneScan<'a> {
   mutable: HashMap<Id, Vec<Span>>,
   sources: HashMap<Span, Props>,
   clones: Vec<(Span, Target, Option<Props>)>,
+  clearable: HashSet<Span>,
 }
 
 impl CloneScan<'_> {
@@ -204,6 +208,25 @@ impl CloneScan<'_> {
     }
   }
 
+  fn can_clear(&self, call: &CallExpr) -> bool {
+    if call.args.iter().any(|arg| arg.spread.is_some()) || self.bindings.uses_derive(call) {
+      return false;
+    }
+    let Some(options) = call.args.get(1) else {
+      return false;
+    };
+    match options.expr.unwrap_parens() {
+      Expr::Lit(Lit::Null(_)) => true,
+      Expr::Object(obj) => obj.props.iter().all(|prop| {
+        let Some(kv) = prop.as_prop().and_then(|p| p.as_key_value()) else {
+          return false;
+        };
+        matches!(&kv.key, PropName::Ident(id) if id.sym != "_hash" && id.sym != "__proto__")
+      }),
+      _ => false,
+    }
+  }
+
   fn finish(mut self) -> Clones {
     let mut result = Clones::default();
     let mut parents = HashMap::new();
@@ -226,6 +249,15 @@ impl CloneScan<'_> {
         continue;
       };
       if let Some(mut props) = overrides {
+        if props.children.is_none()
+          && props.context.is_none()
+          && props.max_chars.is_none()
+          && props.review.is_none()
+        {
+          self.sources.insert(span, original.clone());
+          parents.insert(span, source);
+          continue;
+        }
         props.children = props.children.or_else(|| original.children.clone());
         props.context = props.context.or_else(|| original.context.clone());
         props.max_chars = props.max_chars.or(original.max_chars);
@@ -237,7 +269,11 @@ impl CloneScan<'_> {
           continue;
         }
       }
-      result.skip.insert(source);
+      if original.children.is_some() && self.clearable.contains(&span) {
+        result.clear.insert(span);
+      } else {
+        result.skip.insert(source);
+      }
     }
     // An unsupported override must not inherit a fixed hash from any earlier clone.
     let mut skipped: Vec<_> = result.skip.iter().copied().collect();
@@ -278,11 +314,19 @@ impl Visit for CloneScan<'_> {
     {
       Some(Reader::CloneElement) => {
         if let Some(target) = call.args.first().and_then(|arg| Self::target(&arg.expr)) {
-          self.clones.push((
-            call.span,
-            target,
-            call_props(self.bindings, call, Reader::CloneElement),
-          ));
+          let overrides = if call.args.len() == 1 && call.args[0].spread.is_none() {
+            Some(Props::default())
+          } else {
+            call_props(self.bindings, call, Reader::CloneElement)
+          };
+          if self.bindings.mark_translation_tags
+            && overrides.is_none()
+            && matches!(target, Target::Local(_))
+            && self.can_clear(call)
+          {
+            self.clearable.insert(call.span);
+          }
+          self.clones.push((call.span, target, overrides));
         }
       }
       Some(factory @ (Reader::CreateElement | Reader::Jsx)) => {
@@ -298,7 +342,21 @@ impl Visit for CloneScan<'_> {
     if self.bindings.readers.component(&el.opening.name) == Some(Reader::T)
       && !self.bindings.uses_derive(el)
     {
-      if let Some(props) = Props::jsx(el) {
+      if let Some(mut props) = Props::jsx(el) {
+        match el.children.as_slice() {
+          [JSXElementChild::JSXText(text)] => {
+            if let Some(SanitizedChild::Text(value)) = build_sanitized_text_content(text) {
+              props.children = Some(value);
+            }
+          }
+          [JSXElementChild::JSXExprContainer(JSXExprContainer {
+            expr: JSXExpr::Expr(value),
+            ..
+          })] => {
+            props.children = static_text(value);
+          }
+          _ => {}
+        }
         self.sources.insert(el.span, props);
       }
     }
@@ -312,8 +370,10 @@ pub(crate) fn inject_call(bindings: &Bindings, call: &mut CallExpr) -> Option<()
   }
   let factory = bindings.readers.resolve(call.callee.as_expr()?)?;
   let hash = match factory {
-    Reader::CloneElement => bindings.clones.hashes.get(&call.span)?.clone(),
-    Reader::CreateElement | Reader::Jsx => call_props(bindings, call, factory)?.hash(None)?.0,
+    // React retains the source hash unless the override explicitly requests runtime hashing.
+    Reader::CloneElement if bindings.clones.clear.contains(&call.span) => None,
+    Reader::CloneElement => Some(bindings.clones.hashes.get(&call.span)?.clone()),
+    Reader::CreateElement | Reader::Jsx => Some(call_props(bindings, call, factory)?.hash(None)?.0),
     _ => return None,
   };
   let options = call.args.get_mut(1)?;
@@ -326,7 +386,10 @@ pub(crate) fn inject_call(bindings: &Bindings, call: &mut CallExpr) -> Option<()
     .props
     .push(PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
       key: PropName::Ident(IdentName::new("_hash".into(), DUMMY_SP)),
-      value: Box::new(Expr::Lit(Lit::Str(hash.into()))),
+      value: hash.map_or_else(
+        || Expr::undefined(DUMMY_SP),
+        |hash| Box::new(Expr::Lit(Lit::Str(hash.into()))),
+      ),
     }))));
   Some(())
 }

@@ -7,10 +7,7 @@ pub fn is_translation_component_name(name: &Atom) -> bool {
 
 /// Check if a component name matches known gt-next variable components
 pub fn is_variable_component_name(name: &Atom) -> bool {
-  matches!(
-    name.as_ref(),
-    "Var" | "Num" | "N" | "Currency" | "DateTime" | "RelativeTime" | "Derive"
-  )
+  name == "Derive" || crate::readers::VARIABLES.contains(&name.as_str())
 }
 
 /// Check if a name is a GT branch

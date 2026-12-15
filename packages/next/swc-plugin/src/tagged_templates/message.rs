@@ -1,6 +1,6 @@
 use super::{unwrap_ts, Bindings, Reader};
 use crate::{ast::js_number_to_string as js_number, hash::JsxHasher};
-use swc_core::ecma::ast::*;
+use swc_core::{common::util::take::Take, ecma::ast::*};
 
 enum Node {
   Text(String),
@@ -122,6 +122,42 @@ fn number(expr: &Expr) -> Option<f64> {
 struct Message<'a> {
   bindings: &'a Bindings,
   count: usize,
+}
+
+// The plain tagged form returns the same string and accepts the manifest's existing hash option.
+pub(super) fn literal_message(call: &mut CallExpr, bindings: &Bindings) -> Option<TaggedTpl> {
+  let [arg] = call.args.as_slice() else {
+    return None;
+  };
+  if arg.spread.is_some()
+    || bindings.readers.resolve(call.callee.as_expr()?) != Some(Reader::Msg)
+    || bindings.uses_derive(call)
+  {
+    return None;
+  }
+  let text = static_text(&arg.expr)?;
+  let quoted = json(&text);
+  let raw = quoted
+    .strip_prefix('"')?
+    .strip_suffix('"')?
+    .replace('`', "\\`")
+    .replace("${", "\\${");
+  Some(TaggedTpl {
+    span: call.span,
+    ctxt: call.ctxt,
+    tag: call.callee.as_mut_expr()?.take(),
+    type_params: None,
+    tpl: Box::new(Tpl {
+      span: call.span,
+      exprs: Vec::new(),
+      quasis: vec![TplElement {
+        span: call.span,
+        tail: true,
+        cooked: Some(text.into()),
+        raw: raw.into(),
+      }],
+    }),
+  })
 }
 
 pub(super) fn hash(template: &TaggedTpl, bindings: &Bindings) -> Option<(String, bool)> {
