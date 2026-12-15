@@ -34,7 +34,15 @@ export function parseSdkPage(content: string, path = 'page.mdx') {
   });
   const blocks: Region[] = [];
   let open: Omit<Region, 'end'> | undefined;
+  let hasTable = false;
   visit(tree, (node, _, parent) => {
+    if (open && parent === tree && node.type === 'table') {
+      assert(
+        !hasTable && open.kind !== 'returns',
+        `${path}:${open.line}: Move authored tables outside the SDK region.`
+      );
+      hasTable = true;
+    }
     if (node.type !== 'mdxFlowExpression' && node.type !== 'mdxTextExpression')
       return;
     if (!/^\/\*\s*\/?sdk\b/.test(node.value)) return;
@@ -80,6 +88,7 @@ export function parseSdkPage(content: string, path = 'page.mdx') {
           kind === 'returns'),
       where + ': Invalid SDK marker.'
     );
+    hasTable = false;
     open = {
       kind,
       from: match[2],
@@ -90,7 +99,12 @@ export function parseSdkPage(content: string, path = 'page.mdx') {
   });
   if (open)
     throw new Error(path + ':' + open.line + ': Missing SDK end marker.');
-  if (sdk || blocks.length) return { path, content, tree, blocks };
+  if (!sdk && !blocks.length) return;
+  assert(
+    !/userTokenProvider/i.test(content),
+    path + ': Do not publish internal authentication.'
+  );
+  return { path, content, tree, blocks };
 }
 
 export function shouldCheckExample(block: Code) {

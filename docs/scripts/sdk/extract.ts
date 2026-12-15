@@ -229,6 +229,8 @@ export function createSdkExtractor(
       const type = checker.getTypeOfSymbol(constant);
       if (type.isNumberLiteral() || type.isStringLiteral())
         field.default = JSON.stringify(type.value);
+      else if (type.flags & ts.TypeFlags.BooleanLiteral)
+        field.default = checker.typeToString(type);
     }
     return fields;
   }

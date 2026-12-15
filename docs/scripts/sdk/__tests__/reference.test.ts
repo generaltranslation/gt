@@ -5,6 +5,7 @@ import { parseSdkPage, shouldCheckExample } from '../pages.ts';
 import { renderSdkPage } from '../reference.ts';
 
 export const DEFAULT_TIMEOUT_MS = 1250;
+export const DEFAULT_COMPRESSION = false;
 export declare class Runtime {
   /** @param config - Client settings. */
   constructor(config: Config);
@@ -33,6 +34,8 @@ export type Config = {
   debug?: string;
 };
 export declare function make(config: Config): Runtime;
+/** @param options - Client settings. */
+export declare function setup(options: Config): Runtime;
 export declare function undocumented(text: string): void;
 /** @param value - The selected value. */
 export declare function identity<T extends number | string>(value: T): T;
@@ -61,6 +64,10 @@ export declare function readOptions(): LocalOptions;
 export type { Callback };
 export type Missing = { text: string };
 export type Settings = {
+  /** Compress requests.
+   * @defaultValue DEFAULT_COMPRESSION
+   */
+  compression?: boolean;
   /** Cookie name.
    * @defaultValue defaultLocaleCookieName
    */
@@ -172,6 +179,37 @@ it('links a field to the explicit heading ID instead of its implicit slug', () =
   expect(output).not.toContain('](#baseurl)');
 });
 
+it('links parameters to their exact type before an unrelated field heading', () => {
+  const output = generate(`${header}## Options [#options]
+
+{/* sdk:parameters sdk/api#setup */}
+{/* /sdk */}
+
+#### Config [#client-settings]
+`);
+  expect(output).toContain('[`options`](#client-settings)');
+});
+
+it('refuses to overwrite a second, handwritten table inside a region', () => {
+  const handwritten =
+    '| Option | Note |\n| --- | --- |\n| other | Handwritten |';
+  const output = generate(page.replace('sdk:call', 'sdk:parameters'));
+  expect(() =>
+    generate(output.replace('{/* /sdk */}', handwritten + '\n\n{/* /sdk */}'))
+  ).toThrow(/authored/i);
+});
+
+it('rejects internal authentication in example-only guides', () => {
+  const guide = '---\ntitle: Guide\nsdk: { checkExamples: true }\n---\n';
+  expect(() =>
+    parseSdkPage(
+      guide +
+        "```ts\nimport type { UserTokenProvider } from 'generaltranslation';\n```\n",
+      'guide.mdx'
+    )
+  ).toThrow(/guide.mdx:.*internal authentication/);
+});
+
 it('keeps fenced examples and source line endings intact', () => {
   const example = '```mdx\n' + parameters + '\n```\n';
   const input = (page + example).replaceAll('\n', '\r\n');
@@ -263,6 +301,12 @@ it('allows a declared callback type without treating a type-only value as callab
   expect(() =>
     generate(header + '{/* sdk:returns sdk/api#justAType */}\n{/* /sdk */}')
   ).toThrow(/type-only/);
+});
+
+it('resolves boolean defaults, including false', () => {
+  expect(
+    extract('sdk/api', 'Settings').properties().get('compression')?.default
+  ).toBe('false');
 });
 
 it('can resolve defaults from a private entry without publishing that entry', () => {

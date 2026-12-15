@@ -21,7 +21,7 @@ related:
 | [`children?`](#children) | `ReactNode` | Subtree rendered inside the provider. |
 | [`locale?`](#locale) | `string \| readonly string[]` | The locale to render, or locales in order of preference. Without it, the provider follows the condition store. With it, only the components below change: the store and the code outside components do not. |
 | [`fallback?`](#fallback) | `ReactNode` | Rendered until the first locale's translations have loaded. It is inside GT, with no translations yet, so `<T>` and the hooks render source text. |
-| [`onLocaleRequest?`](#onlocalerequest) | `(locale: string) => void` | Called when a locale is chosen through `useSetLocale()` or `<LocaleSelector>`, with the supported locale it resolves to, before that locale has loaded. With a `locale` prop, this is how the app learns of the choice, and the locale changes only if the app then changes the prop. |
+| [`onLocaleRequest?`](#onlocalerequest) | `(locale: string) => void` | Called when a locale is chosen through `useSetLocale()` or `useLocaleSelector().setLocale`, with the supported locale it resolves to, before that locale has loaded. With a `locale` prop, this is how the app learns of the choice, and the locale changes only if the app then changes the prop. |
 
 {/* /sdk */}
 

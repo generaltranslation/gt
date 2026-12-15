@@ -132,7 +132,7 @@ export interface ParserOptions {
    */
   requiresOtherClause?: boolean;
   /**
-   * Parses number and date/time skeletons into structured nodes instead of raw strings.
+   * Fills `parsedOptions` from number and date/time skeletons. When false, the parser keeps the tokens or pattern and leaves `parsedOptions` empty.
    * @defaultValue true
    */
   shouldParseSkeletons?: boolean;

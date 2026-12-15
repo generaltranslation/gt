@@ -118,9 +118,9 @@ Props for `<GTSegment>`, which scopes additional route- or feature-level `transl
 | `children?` | `Date \| null \| undefined` | Target Date to format relative to baseDate (or now); renders nothing when omitted without value/unit. |
 | `name?` | `string` | Optional variable name used to identify this placeholder in translations. |
 | `value?` | `number` | Explicit numeric offset paired with unit instead of computing a diff from children. |
-| `unit?` | `Intl.RelativeTimeFormatUnit` | Relative time unit (for example, 'day' or 'hour') used with value or to override automatic unit selection. |
+| `unit?` | `Intl.RelativeTimeFormatUnit` | Unit for the numeric `value`. When formatting a Date, the unit is selected automatically. |
 | `baseDate?` | `Date` | Reference Date used when computing the relative offset from children; defaults to the current time. |
-| `options?` | `Intl.RelativeTimeFormatOptions` | Intl.RelativeTimeFormat options overriding locale defaults. Default: `{ style: 'long', numeric: 'auto' }` |
+| `options?` | `Intl.RelativeTimeFormatOptions` | Intl.RelativeTimeFormat options overriding locale defaults. Default: `{ style: 'long', numeric: 'always' }` |
 
 {/* /sdk */}
 
@@ -130,7 +130,7 @@ Each formatting and plural prop type also has a corresponding `Resolved*Props` e
 
 ### `RelativeTimeFormatOptions`
 
-Extends `Intl.RelativeTimeFormatOptions` with optional `unit` and `baseDate` overrides for relative time formatting.
+Extends `Intl.RelativeTimeFormatOptions` with `unit` for numeric offsets and `baseDate` for dates.
 
 {/* sdk:properties gt-react#RelativeTimeFormatOptions */}
 
@@ -139,7 +139,7 @@ Extends `Intl.RelativeTimeFormatOptions` with optional `unit` and `baseDate` ove
 | `localeMatcher?` | `'best fit' \| 'lookup'` | The locale matching algorithm to use. For information about this option, see [Intl page](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl#Locale_negotiation). |
 | `numeric?` | `'always' \| 'auto'` | The format of output message. |
 | `style?` | `'long' \| 'narrow' \| 'short'` | The length of the internationalized message. |
-| `unit?` | `Intl.RelativeTimeFormatUnit` | Explicit relative time unit overriding automatic unit selection. |
+| `unit?` | `Intl.RelativeTimeFormatUnit` | Unit for a numeric offset. Dates use automatic unit selection. |
 | `baseDate?` | `Date` | Reference Date used to compute the relative offset; defaults to the current time. |
 
 {/* /sdk */}

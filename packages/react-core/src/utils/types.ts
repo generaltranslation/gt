@@ -54,7 +54,7 @@ export type TranslatedChildren =
   | TranslatedChild[];
 
 export type RelativeTimeFormatOptions = Intl.RelativeTimeFormatOptions & {
-  /** Explicit relative time unit overriding automatic unit selection. */
+  /** Unit for a numeric offset. Dates use automatic unit selection. */
   unit?: Intl.RelativeTimeFormatUnit;
   /** Reference Date used to compute the relative offset; defaults to the current time. */
   baseDate?: Date;

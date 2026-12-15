@@ -20,9 +20,9 @@ description: Formats dates or signed numeric offsets as localized relative time 
 | [`children?`](#children) | `Date \| null \| undefined` | Target Date to format relative to baseDate (or now); renders nothing when omitted without value/unit. |
 | [`name?`](#name) | `string` | Optional variable name used to identify this placeholder in translations. |
 | [`value?`](#value) | `number` | Explicit numeric offset paired with unit instead of computing a diff from children. |
-| [`unit?`](#unit) | `Intl.RelativeTimeFormatUnit` | Relative time unit (for example, 'day' or 'hour') used with value or to override automatic unit selection. |
+| [`unit?`](#unit) | `Intl.RelativeTimeFormatUnit` | Unit for the numeric `value`. When formatting a Date, the unit is selected automatically. |
 | [`baseDate?`](#basedate) | `Date` | Reference Date used when computing the relative offset from children; defaults to the current time. |
-| [`options?`](#options) | `Intl.RelativeTimeFormatOptions` | Intl.RelativeTimeFormat options overriding locale defaults. Default: `{ style: 'long', numeric: 'auto' }` |
+| [`options?`](#options) | `Intl.RelativeTimeFormatOptions` | Intl.RelativeTimeFormat options overriding locale defaults. Default: `{ style: 'long', numeric: 'always' }` |
 
 {/* /sdk */}
 
@@ -53,7 +53,7 @@ Standard [`Intl.RelativeTimeFormat`](https://developer.mozilla.org/en-US/docs/We
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
 | `style` | `'long'`, `'short'`, `'narrow'` | `'long'` | Controls verbosity (for example, `"3 days ago"` vs. `"3d ago"`). |
-| `numeric` | `'auto'`, `'always'` | `'auto'` | `'auto'` uses natural words like `"yesterday"`; `'always'` forces numeric phrases like `"1 day ago"`. |
+| `numeric` | `'auto'`, `'always'` | `'always'` | `'auto'` uses natural words like `"yesterday"`; `'always'` forces numeric phrases like `"1 day ago"`. |
 | `localeMatcher` | `'best fit'`, `'lookup'` | `'best fit'` | Standard `Intl` locale matching algorithm. |
 
 ## Examples [#examples]
@@ -73,7 +73,9 @@ export function CommentMeta({
   return (
     <span>
       <T>
-        Updated <RelativeTime name="updatedAt" baseDate={now}>{createdAt}</RelativeTime>
+        Updated <RelativeTime name="updatedAt" baseDate={now} options={{ numeric: 'auto' }}>
+          {createdAt}
+        </RelativeTime>
       </T>
     </span>
   );

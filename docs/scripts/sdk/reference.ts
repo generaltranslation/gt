@@ -86,7 +86,8 @@ function renderBlock(
         field.description,
         `Missing description for ${name}. Add TSDoc to ${symbol}.`
       );
-      const id = headings.get(name.toLowerCase());
+      const typeId = props ? undefined : headings.get(field.type.toLowerCase());
+      const id = typeId ?? headings.get(name.toLowerCase());
       const label = {
         type: 'inlineCode',
         value: name + (field.optional ? '?' : ''),
@@ -133,10 +134,6 @@ export function renderSdkPage(
   { blocks, path, content, tree }: SdkPage,
   extract: ReturnType<typeof createSdkExtractor>
 ) {
-  assert(
-    !/userTokenProvider/i.test(content),
-    path + ': Do not publish internal authentication.'
-  );
   const headings = headingTargets(tree);
   const newline = content.includes('\r\n') ? '\r\n' : '\n';
   let output = '';

@@ -93,7 +93,7 @@ Keep API keys on the server or in CI; never embed them in deployed browser or mo
 | Property | Type | Description |
 | - | - | - |
 | `fetch?` | `typeof fetch` | Fetch implementation. It must honor the AbortSignal on init.signal and request.signal. Default: `globalThis.fetch` |
-| [`retryPolicy?`](#retrypolicy) | `'exponential' \| 'linear' \| 'none'` | Retry delay strategy for eligible requests. Use 'none' to disable automatic retries. Default: `'exponential'` |
+| [`retryPolicy?`](#retrypolicy) | `'exponential' \| 'linear' \| 'none'` | Retry delay strategy for eligible requests. Use 'none' to disable transport retries. Default: `'exponential'` |
 | [`timeoutMs?`](#timeoutms) | `number` | Timeout in milliseconds for each request attempt, including retries. Default: `60000` |
 | `apiKey?` | `string` | Project or organization API key sent as a Bearer token, subject to its granted permissions. |
 | `baseUrl` | `string` | API origin without a trailing slash. Use https://api.gtx.dev for the hosted API. |

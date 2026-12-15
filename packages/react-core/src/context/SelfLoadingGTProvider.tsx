@@ -50,9 +50,9 @@ export type SelfLoadingGTProviderProps = {
   fallback?: ReactNode;
   /**
    * Called when a locale is chosen through `useSetLocale()` or
-   * `<LocaleSelector>`, with the supported locale it resolves to, before that
-   * locale has loaded. With a `locale` prop, this is how the app learns of the
-   * choice, and the locale changes only if the app then changes the prop.
+   * `useLocaleSelector().setLocale`, with the supported locale it resolves to,
+   * before that locale has loaded. With a `locale` prop, this is how the app learns
+   * of the choice, and the locale changes only if the app then changes the prop.
    */
   onLocaleRequest?: (locale: string) => void;
 };

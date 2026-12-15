@@ -12,12 +12,12 @@ type RelativeTimeProps = {
   name?: string;
   /** Explicit numeric offset paired with unit instead of computing a diff from children. */
   value?: number;
-  /** Relative time unit (for example, 'day' or 'hour') used with value or to override automatic unit selection. */
+  /** Unit for the numeric `value`. When formatting a Date, the unit is selected automatically. */
   unit?: Intl.RelativeTimeFormatUnit;
   /** Reference Date used when computing the relative offset from children; defaults to the current time. */
   baseDate?: Date;
   /** Intl.RelativeTimeFormat options overriding locale defaults.
-   * @defaultValue { style: 'long', numeric: 'auto' }
+   * @defaultValue { style: 'long', numeric: 'always' }
    */
   options?: Intl.RelativeTimeFormatOptions;
 };

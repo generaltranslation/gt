@@ -28,7 +28,7 @@ The synchronous plain-string lookup function type returned by [`useGT()`](/docs/
 | Parameter | Type | Description |
 | - | - | - |
 | `message` | `string` | Static source string to translate. Braces remain literal. |
-| `options?` | `GTStringOptions` | Optional static context metadata used to disambiguate identical strings. Default: `{}` |
+| [`options?`](#gt-string-options) | `GTStringOptions` | Optional static context metadata used to disambiguate identical strings. Default: `{}` |
 
 **Returns:** `string`
 
@@ -45,7 +45,7 @@ The generic synchronous resolver function type returned by [`useMessages()`](/do
 | Parameter | Type | Description |
 | - | - | - |
 | `message` | `T extends string \| null \| undefined` | Encoded message, raw source string, null, or undefined. |
-| `options?` | `GTStringOptions` | Context for raw source strings. Encoded metadata takes precedence. Default: `{}` |
+| [`options?`](#gt-string-options) | `GTStringOptions` | Context for raw source strings. Encoded metadata takes precedence. Default: `{}` |
 
 **Returns:** `T extends string ? string : T`
 

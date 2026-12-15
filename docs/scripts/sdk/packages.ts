@@ -89,14 +89,17 @@ if (
   process.argv[1] &&
   fileURLToPath(import.meta.url) === resolve(process.argv[1])
 ) {
-  const pnpm = process.env.npm_execpath;
-  assert(pnpm, 'Run pnpm build:sdk-docs from the repository root.');
+  const pnpm = process.env.npm_execpath ?? 'pnpm';
   // Next's Rust plugin is not needed to emit declarations.
   const filters = packages.map(
     ({ name }) => `--filter=${name === 'gt-next' ? 'gt-next^...' : name}`
   );
-  const run = (args: string[]) =>
-    execFileSync(pnpm, args, { stdio: 'inherit' });
+  const run = (args: string[]) => {
+    // Corepack supplies a JS entry point; standalone pnpm is an executable.
+    if (/\.[cm]?js$/.test(pnpm))
+      execFileSync(process.execPath, [pnpm, ...args], { stdio: 'inherit' });
+    else execFileSync(pnpm, args, { stdio: 'inherit' });
+  };
   run([
     'exec',
     'turbo',
@@ -105,5 +108,6 @@ if (
     ...filters,
     '--output-logs=errors-only',
   ]);
-  run(['--filter', 'gt-next', 'build:no-swc-plugin']);
+  // A JS-only rebuild cannot replace the WASM plugins from a full Next build.
+  run(['--filter', 'gt-next', 'build:no-swc-plugin', '--no-clean']);
 }

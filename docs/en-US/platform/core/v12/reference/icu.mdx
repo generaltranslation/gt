@@ -86,7 +86,7 @@ Type guard wrapper around [`validateMessageTree`](#validatemessagetree) (`isMess
 | Parameter | Type | Description |
 | - | - | - |
 | `value` | `unknown` | Candidate value to validate as a MessageTree. |
-| `options?` | `MessageTreeValidationOptions` | Validation limits for nesting depth and total node count. |
+| [`options?`](#messagetreevalidationoptions) | `MessageTreeValidationOptions` | Validation limits for nesting depth and total node count. |
 
 **Returns:** `value is MessageTree`
 
@@ -148,7 +148,7 @@ Parses an ICU MessageFormat string (`parse(icu, options?)`) into a syntax tree (
 | - | - | - |
 | `ignoreTag?` | `boolean` | Treats tag markup as literal text instead of tag elements. Default: `false` |
 | `requiresOtherClause?` | `boolean` | Requires an other branch in every select, plural, and selectordinal block. Default: `true` |
-| `shouldParseSkeletons?` | `boolean` | Parses number and date/time skeletons into structured nodes instead of raw strings. Default: `true` |
+| `shouldParseSkeletons?` | `boolean` | Fills `parsedOptions` from number and date/time skeletons. When false, the parser keeps the tokens or pattern and leaves `parsedOptions` empty. Default: `true` |
 | `captureLocation?` | `boolean` | Attaches source location offsets to each syntax tree node. Default: `false` |
 
 {/* /sdk */}

@@ -14,7 +14,7 @@ export type TransportOptions = {
    */
   fetch: typeof fetch;
   /**
-   * Retry delay strategy for eligible requests. Use 'none' to disable automatic retries.
+   * Retry delay strategy for eligible requests. Use 'none' to disable transport retries.
    * @defaultValue 'exponential'
    */
   retryPolicy: RetryPolicy;
