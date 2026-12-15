@@ -256,6 +256,33 @@ describe('Client_TranslationsSeed', () => {
     expect(shown()).toEqual(['Enregistrer']);
   });
 
+  it('renders supplied translations without React.use when there are no page seeds', async () => {
+    vi.resetModules();
+    vi.doMock('../use', () => ({ use: undefined }));
+    try {
+      const { GTProvider: Provider } =
+        await import('../../provider/SeededGTProvider');
+      const { GTProvider: Compat } =
+        await import('../../compat/SeededGTProvider');
+      const translations = { fr: french.translations };
+      container.innerHTML = renderOnServer(
+        <>
+          <Provider locale='fr' translations={translations}>
+            <Save />
+          </Provider>
+          <Compat locale='fr' translations={translations} dictionaries={{}}>
+            <Save />
+          </Compat>
+        </>
+      );
+
+      expect(shown()).toEqual(['Enregistrer', 'Enregistrer']);
+    } finally {
+      vi.doUnmock('../use');
+      vi.resetModules();
+    }
+  });
+
   it('lets a provider given no translations, which loads its own, wait for no seed', async () => {
     function Probe() {
       return <output>{String(useSegmentSeeds('fr', undefined))}</output>;

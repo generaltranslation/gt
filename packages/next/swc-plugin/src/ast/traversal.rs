@@ -54,7 +54,8 @@ impl<'a> JsxTraversal<'a> {
       let max_chars = extract_max_chars_from_jsx_attr(element, "maxChars");
 
       // Check if sanitized children contain static components or context contains derive - if so, return empty hash
-      let has_derive_in_context = jsx_attr_contains_derive_call(element, "context");
+      let has_derive_in_context =
+        jsx_attr_contains_derive_call(element, "context", &self.visitor.import_tracker);
       let has_static = JsxHasher::contains_static(&sanitized_children) || has_derive_in_context;
       
       // Create the full SanitizedData structure to match TypeScript compiler inputs
@@ -482,13 +483,10 @@ impl<'a> JsxTraversal<'a> {
         info.transformation = Some(String::from(transformation));
         info.branches = self.extract_plural_props(attrs);
       }
-    } else if self
-      .visitor
-      .should_track_component_as_variable(&Atom::from(tag_name))
-    {
+    } else if let Some(original) = self.visitor.variable_component_name(&Atom::from(tag_name)) {
       info.is_gt_component = true;
       info.transformation = Some("v".to_string());
-      info.variable_type = Some(get_variable_type(tag_name));
+      info.variable_type = Some(get_variable_type(original));
     }
 
     // Handle namespace components (GT.T, GT.Var, etc.)
