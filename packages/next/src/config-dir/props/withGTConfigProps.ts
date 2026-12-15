@@ -53,7 +53,7 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      *   `<GTSegment experimentalScope="route">` returned unconditionally by
      *   a server page or non-root layout. Unmarked files inherit the nearest
      *   eligible layout's translations. The provider sends the remaining
-     *   client keys, or its direct child `<GTSegment experimentalScope="root">`
+     *   client keys, or a nested `<GTSegment experimentalScope="root">`
      *   sends them when the provider sets `disableProviderStreaming`.
      * - `true` lets the compiler add boundaries automatically.
      *

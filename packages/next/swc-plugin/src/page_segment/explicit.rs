@@ -5,12 +5,22 @@ use swc_core::ecma::visit::{Visit, VisitWith};
 
 // Compare resolved bindings, so aliases work and shadowed names do not.
 #[derive(Default)]
-struct Segments {
+pub(super) struct Segments {
   imports: HashSet<Id>,
   candidates: usize,
+  pub(super) has_route: bool,
 }
 
 impl Segments {
+  pub(super) fn collect(module: &Module) -> Self {
+    let mut segments = Self::default();
+    segments.collect_imports(module);
+    if !segments.imports.is_empty() {
+      module.visit_with(&mut segments);
+    }
+    segments
+  }
+
   fn collect_imports(&mut self, module: &Module) {
     for item in &module.body {
       let ModuleItem::ModuleDecl(ModuleDecl::Import(import)) = item else {
@@ -51,9 +61,18 @@ impl Visit for Segments {
         if name.sym == "translations")
     {
       self.candidates += 1;
+      self.has_route |= opening.attrs.iter().any(is_route_scope);
     }
     opening.visit_children_with(self);
   }
+}
+
+fn is_route_scope(attr: &JSXAttrOrSpread) -> bool {
+  matches!(attr, JSXAttrOrSpread::JSXAttr(JSXAttr {
+    name: JSXAttrName::Ident(name),
+    value: Some(JSXAttrValue::Str(value)),
+    ..
+  }) if name.sym == "experimentalScope" && value.value == "route")
 }
 
 #[derive(Default)]
@@ -113,13 +132,10 @@ fn rendered(decl: &mut ModuleDecl) -> Option<&mut Expr> {
 
 /// A route may claim an entry's hashes only if the exported component always
 /// returns that segment around its entire rendered tree.
-pub(super) fn route_segment(module: &mut Module) -> Option<&mut JSXOpeningElement> {
-  let mut segments = Segments::default();
-  segments.collect_imports(module);
-  if segments.imports.is_empty() {
-    return None;
-  }
-  module.visit_with(&mut segments);
+pub(super) fn route_segment<'a>(
+  module: &'a mut Module,
+  segments: &Segments,
+) -> Option<&'a mut JSXOpeningElement> {
   if segments.candidates != 1 {
     return None;
   }
@@ -151,15 +167,7 @@ pub(super) fn route_segment(module: &mut Module) -> Option<&mut JSXOpeningElemen
     return None;
   }
   match opening.attrs.as_slice() {
-    [JSXAttrOrSpread::JSXAttr(JSXAttr {
-      name: JSXAttrName::Ident(name),
-      value: Some(JSXAttrValue::Str(value)),
-      ..
-    })]
-      if name.sym == "experimentalScope" && value.value == "route" =>
-    {
-      Some(opening)
-    }
+    [scope] if is_route_scope(scope) => Some(opening),
     _ => None,
   }
 }

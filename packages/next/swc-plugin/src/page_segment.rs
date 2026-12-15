@@ -424,43 +424,56 @@ fn unexport_page(item: &ModuleItem, module: &Module) -> Option<Vec<ModuleItem>> 
   }
 }
 
+/// Returns a build warning when a handwritten route must inherit its catalog.
 pub fn transform(
   program: &mut Program,
   config: Option<&PageSegmentsConfig>,
   filename: Option<&str>,
   cwd: Option<&str>,
-) {
+) -> Option<String> {
   let (Some(config), Some(filename), Some(cwd), Program::Module(module)) =
     (config, filename, cwd, program)
   else {
-    return;
+    return None;
   };
-  let Some(id) = page_id(filename, cwd, config) else {
-    return;
-  };
-  if has_directive(module) || has_cached_function(module) || may_be_static(module) {
-    return;
-  }
-  let id = format!("{}{}", config.id_prefix, encode_page_id(&id));
-  let file = encode_page_id(&page_file(filename));
-  if config.explicit {
-    if let Some(segment) = explicit::route_segment(module) {
-      segment
-        .attrs
-        .extend([segment_attr("id", &id), segment_attr("file", &file)]);
+  let entry = page_id(filename, cwd, config)
+    .filter(|_| !has_directive(module) && !has_cached_function(module) && !may_be_static(module));
+  let segment = if config.explicit {
+    let segments = explicit::Segments::collect(module);
+    if !segments.has_route {
+      return None;
     }
-    return;
+    let Some(opening) = entry
+      .as_ref()
+      .and_then(|_| explicit::route_segment(module, &segments))
+    else {
+      return Some(format!(
+        r#"gt-next in {filename}: GTSegment with experimentalScope="route" inherits translations from an enclosing layout or the root. Return it directly and unconditionally from the default server page or non-root layout, outside cached or static routes."#
+      ));
+    };
+    Some(opening)
+  } else {
+    None
+  };
+  let id = format!("{}{}", config.id_prefix, encode_page_id(&entry?));
+  let file = encode_page_id(&page_file(filename));
+  if let Some(segment) = segment {
+    segment
+      .attrs
+      .extend([segment_attr("id", &id), segment_attr("file", &file)]);
+    return None;
   }
   let Some((index, replacement)) =
     module.body.iter().enumerate().find_map(|(index, item)| {
       unexport_page(item, module).map(|replacement| (index, replacement))
     })
   else {
-    return;
+    return None;
   };
   module.body.splice(index..=index, replacement);
   module.body.push(segment_page(&id, &file));
   module.body.insert(0, segment_import());
+  None
 }
 
 #[cfg(test)]
@@ -533,7 +546,7 @@ mod tests {
     swc_core::common::GLOBALS.set(&Default::default(), || {
       let mut program = Program::Module(parse(code));
       program.visit_mut_with(&mut resolver(Mark::new(), Mark::new(), true));
-      transform(&mut program, config, Some(filename), Some(CWD));
+      let _ = transform(&mut program, config, Some(filename), Some(CWD));
       match program {
         Program::Module(module) => module,
         Program::Script(_) => panic!("not a module"),
@@ -839,6 +852,27 @@ mod tests {
       "import { GTSegment as s } from 'gt-next'; export default () => <s experimentalScope='route'>Hi</s>;",
       PAGE,
     );
+  }
+
+  #[test]
+  fn warns_only_when_a_handwritten_route_cannot_be_marked() {
+    swc_core::common::GLOBALS.set(&Default::default(), || {
+      let warning = |source: &str, file: &str| {
+        let mut program = Program::Module(parse(source));
+        program.visit_mut_with(&mut resolver(Mark::new(), Mark::new(), true));
+        transform(&mut program, Some(&explicit_app()), Some(file), Some(CWD))
+      };
+      let page = "import { GTSegment as S } from 'gt-next'; export default () => <S experimentalScope='route'>Hi</S>;";
+      assert_eq!(warning(page, PAGE), None);
+      assert_eq!(warning(&page.replace("'route'", "'root'"), PAGE), None);
+      assert_eq!(warning(&page.replace("gt-next", "./ui"), PAGE), None);
+      assert_eq!(warning(&page.replace("() =>", "({S}) =>"), PAGE), None);
+      let warning_text = warning(&page.replace("=>", "=> ok &&"), PAGE).unwrap();
+      assert!(warning_text.contains(PAGE));
+      assert!(warning_text.contains("inherits translations"));
+      assert!(warning(page, "apps/web/app/layout.tsx").is_some());
+      assert!(warning(&format!("'use cache'; {page}"), PAGE).is_some());
+    });
   }
 
   #[test]

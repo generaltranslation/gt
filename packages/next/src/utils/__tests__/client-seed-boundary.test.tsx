@@ -118,12 +118,10 @@ describe('Client_TranslationsSeed', () => {
   afterEach(async () => {
     await act(async () => root?.unmount());
     root = undefined;
-    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
   it('preserves form state when a root and route switch to French and back', async () => {
-    vi.stubEnv('_GENERALTRANSLATION_EXPLICIT_SEGMENTS', 'true');
     const english = { locale: 'en', translations: {} };
     const page = (seed: SegmentSeed) => (
       <GTProvider locale={seed.locale} translations={{ [seed.locale]: {} }}>
@@ -149,32 +147,25 @@ describe('Client_TranslationsSeed', () => {
     expect(input.value).toBe('unfinished');
   });
 
-  it.each([
-    ['true', 'Sauvegarder'],
-    ['false', 'Enregistrer'],
-  ])(
-    'respects catalog precedence with explicit segments %s',
-    (explicit, outer) => {
-      vi.stubEnv('_GENERALTRANSLATION_EXPLICIT_SEGMENTS', explicit);
-      const manual = { [SAVE]: 'Sauvegarder' };
-      container.innerHTML = renderOnServer(
-        <GTProvider locale='fr' translations={{ fr: {} }}>
-          <GTSegment locale='fr' translations={manual}>
-            <Client_TranslationsSeed seed={arrived(french)}>
-              <Save />
-            </Client_TranslationsSeed>
-          </GTSegment>
+  it('gives the nearest segment precedence for both inferred and manual catalogs', () => {
+    const manual = { [SAVE]: 'Sauvegarder' };
+    container.innerHTML = renderOnServer(
+      <GTProvider locale='fr' translations={{ fr: {} }}>
+        <GTSegment locale='fr' translations={manual}>
           <Client_TranslationsSeed seed={arrived(french)}>
-            <GTSegment locale='fr' translations={manual}>
-              <Save />
-            </GTSegment>
             <Save />
           </Client_TranslationsSeed>
-        </GTProvider>
-      );
-      expect(shown()).toEqual([outer, 'Sauvegarder', 'Enregistrer']);
-    }
-  );
+        </GTSegment>
+        <Client_TranslationsSeed seed={arrived(french)}>
+          <GTSegment locale='fr' translations={manual}>
+            <Save />
+          </GTSegment>
+          <Save />
+        </Client_TranslationsSeed>
+      </GTProvider>
+    );
+    expect(shown()).toEqual(['Enregistrer', 'Sauvegarder', 'Enregistrer']);
+  });
 
   it('below a provider, gives its translations to the client components inside it, and none to a sibling outside it', async () => {
     container.innerHTML = renderOnServer(

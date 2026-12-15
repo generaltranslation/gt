@@ -17,7 +17,9 @@ async function DocumentShell({ children }: Props) {
     <html lang={await getLocale()}>
       <body>
         <GTProvider disableProviderStreaming>
-          <GTSegment experimentalScope='root'>{children}</GTSegment>
+          <div>
+            <GTSegment experimentalScope='root'>{children}</GTSegment>
+          </div>
         </GTProvider>
       </body>
     </html>

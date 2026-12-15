@@ -5,7 +5,7 @@ export type GTProviderProps = {
   children?: ReactNode;
   /**
    * Send client components none of the locale's translations, so `<GTSegment>`s send each part of the app its own; server components read every translation either way.
-   * With `experimentalSplitTranslations: 'segments'`, provide a single direct `<GTSegment experimentalScope="root">` child to send the remaining translations.
+   * With `experimentalSplitTranslations: 'segments'`, place `<GTSegment experimentalScope="root">` around the subtree that needs the remaining translations.
    * @default false
    */
   disableProviderStreaming?: boolean;

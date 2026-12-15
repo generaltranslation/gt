@@ -186,21 +186,17 @@ describe('GTProvider', () => {
 
   it('keeps the full catalog on a handwritten root when placement is unavailable', async () => {
     vi.stubEnv('_GENERALTRANSLATION_EXPLICIT_SEGMENTS', 'true');
-    const { GTProvider } = await import('../GTProvider');
     const { GTSegment } = await import('../GTSegment');
-    const element = await GTProvider({
-      disableProviderStreaming: true,
-      children: <GTSegment experimentalScope='root'>content</GTSegment>,
+    const element = await GTSegment({
+      experimentalScope: 'root',
+      children: 'content',
     });
-    expect(element.props).toMatchObject({
-      translations: { fr: {} },
-      children: {
-        type: mockClientGTSegment,
-        props: {
-          children: 'content',
-          locale: 'fr',
-          translations: { hash: 'Salut' },
-        },
+    expect(element).toMatchObject({
+      type: mockClientGTSegment,
+      props: {
+        children: 'content',
+        locale: 'fr',
+        translations: { hash: 'Salut' },
       },
     });
     expect(mockLoadTranslations.mock.calls).toEqual([['fr']]);
@@ -229,14 +225,6 @@ describe('GTProvider', () => {
     };
     mockGetI18nConfig.mockReturnValue(config);
     mockGetLocale.mockResolvedValue('en');
-    const getClientTranslations = vi.fn();
-    vi.doMock('../splitTranslations', () => ({ getClientTranslations }));
-    vi.resetModules();
-    onTestFinished(() => {
-      vi.doUnmock('../splitTranslations');
-      vi.resetModules();
-    });
-
     const { GTProvider } = await import('../GTProvider');
 
     const element = await GTProvider({
@@ -245,7 +233,6 @@ describe('GTProvider', () => {
 
     expect(mockGetLocale).toHaveBeenCalled();
     expect(mockLoadTranslations).not.toHaveBeenCalled();
-    expect(getClientTranslations).not.toHaveBeenCalled();
     expect(React.isValidElement(element)).toBe(true);
     expect(element).toMatchObject({
       type: mockClientGTProvider,
@@ -320,15 +307,19 @@ describe('split by page', () => {
       const { GTSegment } = await import('../GTSegment');
       const marked = <GTSegment {...route} />;
       const ordinary = await GTProvider({ children: marked });
+      const root = <GTSegment experimentalScope='root'>{marked}</GTSegment>;
+      const children = <main>{root}</main>;
       const paired = await GTProvider({
         disableProviderStreaming: true,
-        children: <GTSegment experimentalScope='root'>{marked}</GTSegment>,
+        children,
       });
       const remaining = { '2222222222222222': 'Racine' };
       expect(ordinary.props.translations).toEqual({ fr: remaining });
       expect(ordinary.props.children).toBe(marked);
       expect(paired.props.translations).toEqual({ fr: {} });
-      expect(paired.props.children).toMatchObject({
+      expect(paired.props.children).toBe(children);
+      expect(mockLoadTranslations.mock.calls).toEqual([['fr']]);
+      expect(await GTSegment(root.props)).toMatchObject({
         type: mockClientGTSegment,
         props: { locale: 'fr', children: marked, translations: remaining },
       });
@@ -343,25 +334,6 @@ describe('split by page', () => {
         },
       });
       expect(mockGetLookupTranslation.mock.calls).toEqual([['fr']]);
-    });
-
-    it('warns once for an unsupported route and stays quiet in development and for an empty placement', async () => {
-      const { GTSegment } = await import('../GTSegment');
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      onTestFinished(() => warn.mockRestore());
-      const unmarked = { experimentalScope: 'route' } as const;
-      vi.stubEnv('NODE_ENV', 'development');
-      await GTSegment(unmarked);
-      vi.stubEnv('NODE_ENV', 'production');
-      const emptyRoute = { ...route, id: 'gt-next-page:app/empty/page' };
-      await GTSegment(emptyRoute);
-      expect(warn).not.toHaveBeenCalled();
-      await GTSegment(unmarked);
-      await GTSegment(unmarked);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('no compiler marker')
-      );
     });
 
     it('inherits without reading the request when the route has no verified placement', async () => {
@@ -379,9 +351,7 @@ describe('split by page', () => {
     });
 
     it('keeps both boundaries on locale changes and empty catalogs', async () => {
-      const { GTProvider } = await import('../GTProvider');
       const { GTSegment } = await import('../GTSegment');
-      const root = <GTSegment experimentalScope='root'>content</GTSegment>;
       for (const locale of ['fr', 'en', 'ja']) {
         mockGetLocale.mockResolvedValue(locale);
         mockGetI18nConfig.mockReturnValue({
@@ -393,11 +363,11 @@ describe('split by page', () => {
             (source: unknown) => source
           );
         }
-        const provider = await GTProvider({
-          children: root,
-          disableProviderStreaming: true,
+        const root = await GTSegment({
+          experimentalScope: 'root',
+          children: 'content',
         });
-        expect(provider.props.children).toMatchObject({
+        expect(root).toMatchObject({
           type: mockClientGTSegment,
           props: {
             locale,
@@ -414,35 +384,28 @@ describe('split by page', () => {
       expect(mockGetLookupTranslation.mock.calls).toEqual([['fr'], ['ja']]);
     });
 
-    it('requires exactly one direct root segment under a disabled provider', async () => {
+    it('leaves disabled provider children untouched without loading a catalog', async () => {
       const { GTProvider } = await import('../GTProvider');
       const { GTSegment } = await import('../GTSegment');
       const root = <GTSegment experimentalScope='root'>content</GTSegment>;
-      const Other = (_props: { experimentalScope: string }) => null;
       for (const children of [
         undefined,
-        [root, root],
-        <div>{root}</div>,
-        <Other experimentalScope='root' />,
-        <GTSegment experimentalScope='route' />,
+        root,
+        [root, 'sibling'],
         <GTSegment translations={{}} />,
       ]) {
-        await expect(
-          GTProvider({ children, disableProviderStreaming: true })
-        ).rejects.toThrow('single direct');
+        const provider = await GTProvider({
+          children,
+          disableProviderStreaming: true,
+        });
+        expect(provider.props.children).toBe(children);
+        expect(provider.props.translations).toEqual({ fr: {} });
       }
-      await expect(GTProvider({ children: root })).rejects.toThrow(
-        'single direct'
-      );
-      await expect(GTSegment({ experimentalScope: 'root' })).rejects.toThrow(
-        'single direct'
-      );
       expect(mockLoadTranslations).not.toHaveBeenCalled();
     });
 
-    it('honors an explicit catalog and rejects invalid JavaScript props even on a paired root', async () => {
+    it('honors an explicit catalog and rejects invalid JavaScript props', async () => {
       const { GTSegment } = await import('../GTSegment');
-      const { GTProvider } = await import('../GTProvider');
       const translations = { '4444444444444444': 'Manuel' };
       const manual = await GTSegment({ translations, children: 'content' });
       expect(manual).toMatchObject({
@@ -453,18 +416,13 @@ describe('split by page', () => {
         {},
         { experimentalScope: 'unknown' },
         { ...route, translations },
+        { experimentalScope: 'root', translations },
       ]) {
         // @ts-expect-error JavaScript can bypass the mutually exclusive prop types.
         await expect(GTSegment(props)).rejects.toThrow(
           'exactly one translation source'
         );
       }
-      const both = { experimentalScope: 'root', translations } as const;
-      // @ts-expect-error A root marker and a catalog are mutually exclusive.
-      const mixed = <GTSegment {...both} />;
-      await expect(
-        GTProvider({ children: mixed, disableProviderStreaming: true })
-      ).rejects.toThrow('exactly one translation source');
       expect(mockLoadTranslations).not.toHaveBeenCalled();
       expect(mockGetLookupTranslation).not.toHaveBeenCalled();
     });

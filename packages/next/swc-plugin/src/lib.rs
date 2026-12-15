@@ -329,12 +329,16 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
 
   let mut program = program;
 
-  page_segment::transform(
+  if let Some(warning) = page_segment::transform(
     &mut program,
     config.page_segments.as_ref(),
     filename.as_deref(),
     metadata.get_context(&TransformPluginMetadataContextKind::Cwd).as_deref(),
-  );
+  ) {
+    if !config.disable_build_checks {
+      logging::Logger::new(config.log_level.clone()).log_warning(&warning);
+    }
+  }
 
   if !config.compile_time_hash {
     return program;

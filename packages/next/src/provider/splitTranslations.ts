@@ -1,3 +1,5 @@
+import { getReactI18nCache } from '@generaltranslation/react-core/pure';
+import { getI18nConfig, type LocaleKey } from 'gt-i18n/internal';
 import {
   PAGE_HASHES_PLACEHOLDER,
   PAGE_ID_PREFIX,
@@ -28,9 +30,9 @@ const withheldHashes = new Set([
  * render, and without those a page or layout sends with its own client
  * components.
  */
-export function getClientTranslations<Translation>(
-  translations: Record<string, Translation>
-): Record<string, Translation> {
+export async function loadRootTranslations(locale: LocaleKey) {
+  if (!getI18nConfig().requiresTranslation({ locale })) return {};
+  const translations = await getReactI18nCache().loadTranslations(locale);
   if (!withheldHashes.size) return translations;
   const clientTranslations = { ...translations };
   withheldHashes.forEach((hash) => delete clientTranslations[hash]);

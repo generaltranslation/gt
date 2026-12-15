@@ -40,7 +40,6 @@ describe('compat GTProvider', () => {
       supportsLocaleRefresh: true,
       locale: 'fr',
       translations: { fr: {} },
-      children: 'content',
     };
     const dictionaries = {
       fr: { greeting: 'Bonjour' },
@@ -52,11 +51,7 @@ describe('compat GTProvider', () => {
 
     const element = await GTProvider({ children: 'content' });
 
-    expect(mockGetGTProviderProps).toHaveBeenCalledWith(
-      'fr',
-      undefined,
-      'content'
-    );
+    expect(mockGetGTProviderProps).toHaveBeenCalledWith('fr', undefined);
     expect(mockLoadDictionaries).toHaveBeenCalledWith('fr');
     expect(React.isValidElement(element)).toBe(true);
     expect(element).toMatchObject({
@@ -94,6 +89,6 @@ describe('compat GTProvider', () => {
 
     await GTProvider({ children: 'content', disableProviderStreaming: true });
 
-    expect(mockGetGTProviderProps).toHaveBeenCalledWith('fr', true, 'content');
+    expect(mockGetGTProviderProps).toHaveBeenCalledWith('fr', true);
   });
 });

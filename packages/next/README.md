@@ -81,7 +81,9 @@ By default, `GTProvider` sends the remaining client translations, including mess
 </GTProvider>
 ```
 
-Keep the root segment as the provider's only direct child in every locale. For a manual override use `<GTSegment translations={catalog}>` without a scope. Manual translations take precedence over inferred values.
+Place the root segment around the subtree that needs the remaining translations. Other components can sit between the provider and that segment. Keep the same boundaries in every locale to preserve client state. A nested segment overrides its parent for matching keys. For a manual override, place `<GTSegment translations={catalog}>` inside the inferred segment.
+
+Check the transferred catalog size in a production build. A template hashed at runtime can match a compiled message. If a value at the beginning of the template could supply arbitrary text, the build keeps all potentially matching messages at the root.
 
 In development and builds without route placement the root supplies the client fallback. Keep client `<T>` imports direct so the compiler can hash them. An uncompiled use of the same message as a compiled `<T>` elsewhere can miss its translation. Per-file `'use cache'`, static rendering, early returns and indirect exports can prevent placement. With Cache Components, keep request-specific locale reads under Suspense.
 

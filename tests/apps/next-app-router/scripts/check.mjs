@@ -279,7 +279,7 @@ async function checkSegments(request) {
   const placed = [...layout, ...ordersOwn];
   const retained = [CLIENT_T, USE_GT, SHIPPED, DELIVERED, RETURNED];
   check(
-    'the disabled provider sends no keys and the root segment supplies unplaced messages on each request',
+    'the disabled provider sends no keys and the nested root segment supplies unplaced messages on each request',
     [home, orders, history, about].every(
       ({ provider, rootSet, otherLocale }) =>
         provider?.length === 0 &&
