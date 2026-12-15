@@ -423,12 +423,13 @@ describe('gt-next package exports', () => {
   });
 
   distClientIt(
-    'keeps server diagnostics out of the client module graph',
+    'keeps server diagnostics and segment selection out of the client module graph',
     () => {
       const clientModules = collectStaticModuleGraph(distClientPath);
 
       expect(clientModules).toContain('dist/errors/request.mjs');
       expect(clientModules).not.toContain('dist/errors/createErrors.mjs');
+      expect(clientModules).not.toContain('dist/setup/ServerI18nCache.mjs');
     }
   );
 

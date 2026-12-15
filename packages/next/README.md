@@ -44,6 +44,22 @@ export default function Page() {
 
 In components, use `<T>` and the hooks, and in async Server Components `await getGT()` from `gt-next/server`. In browser code outside components, such as an event handler or a store, take what a hook returned: write the message with `msg()` where it is defined, and render it with `m` from `useMessages()` in the component that shows it. This package has no exported `t` or `m`: the locale belongs to the request on the server and to the provider in the browser.
 
+## Experimental translation segments
+
+When you disable provider streaming, wrap the app in a `HOISTED` segment in a Server Component. It sends shared translations to the client.
+
+```tsx
+import { GTProvider, GTSegment } from 'gt-next';
+
+<GTProvider disableProviderStreaming>
+  <GTSegment _experimentalSegmentId='HOISTED'>{children}</GTSegment>
+</GTProvider>;
+```
+
+Without a segment map, `HOISTED` sends the full catalog for the request locale. Other IDs send nothing. You can still pass `translations` directly to a segment. They take precedence over an ID, even when you pass an empty object.
+
+The server cache accepts an internal `i18nCacheParams.segmentHashes` map at initialization. For example, with `{ HOISTED: ['a'], cart: ['a', 'b'], orders: ['b', 'c'] }`, both routes receive `b`, only `orders` receives `c`, and `HOISTED` sends `a` and any unlisted translations. The map stays on the server. GT does not yet generate it from the chunk manifest or inject segment IDs.
+
 ## Client chunk hash manifest
 
 To see which translations survived tree shaking, enable the manifest in `next.config.mjs` on a Next.js version that supports `compiler.runAfterProductionCompile`.

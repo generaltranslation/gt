@@ -10,6 +10,15 @@ export type GTProviderProps = {
   disableProviderStreaming?: boolean;
 };
 
-export type GTSegmentProps = Omit<ClientGTSegmentProps, 'locale'>;
+export type ManualGTSegmentProps = Omit<ClientGTSegmentProps, 'locale'>;
+
+export type GTSegmentProps =
+  | (ManualGTSegmentProps & { _experimentalSegmentId?: string })
+  | {
+      children?: ReactNode;
+      /** Server-only lookup in the request locale, with HOISTED reserved for shared translations. */
+      _experimentalSegmentId: string;
+      translations?: undefined;
+    };
 
 export type TxProps = Parameters<typeof Tx>[0];

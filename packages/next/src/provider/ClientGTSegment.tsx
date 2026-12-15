@@ -1,6 +1,6 @@
 import { GTSegment as ReactGTSegment, useLocale } from 'gt-react';
-import type { GTSegmentProps } from '../utils/types';
+import type { ManualGTSegmentProps } from '../utils/types';
 
-export function ClientGTSegment(props: GTSegmentProps) {
+export function ClientGTSegment(props: ManualGTSegmentProps) {
   return <ReactGTSegment {...props} locale={useLocale()} />;
 }

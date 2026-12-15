@@ -1,10 +1,22 @@
 import { getLocale } from '../request/getLocale';
+import { getServerI18nCache } from '../setup/ServerI18nCache';
 import type { GTSegmentProps } from '../utils/types';
 import { Client_GTSegment } from '../utils/client-boundary';
 
-export async function GTSegment({ translations, children }: GTSegmentProps) {
+export async function GTSegment({
+  translations,
+  _experimentalSegmentId,
+  children,
+}: GTSegmentProps) {
+  const locale = await getLocale();
+  const selected =
+    translations ??
+    (await getServerI18nCache().getSegmentTranslations(
+      locale,
+      _experimentalSegmentId
+    ));
   return (
-    <Client_GTSegment locale={await getLocale()} translations={translations}>
+    <Client_GTSegment locale={locale} translations={selected}>
       {children}
     </Client_GTSegment>
   );

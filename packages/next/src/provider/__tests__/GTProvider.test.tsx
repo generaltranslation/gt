@@ -23,6 +23,10 @@ vi.mock('../../request/getLocale', () => ({
   getLocale: mockGetLocale,
 }));
 
+vi.mock('../../setup/ServerI18nCache', () => ({
+  getServerI18nCache: vi.fn(),
+}));
+
 vi.mock('@generaltranslation/react-core/pure', () => ({
   getReactI18nCache: () => ({
     loadTranslations: mockLoadTranslations,
@@ -83,23 +87,27 @@ describe('GTProvider', () => {
     });
   });
 
-  it('renders the client GTSegment with the request locale', async () => {
-    const { GTSegment } = await import('../GTSegment');
+  it.each([undefined, 'HOISTED'])(
+    'keeps explicit translations with segment ID %s',
+    async (_experimentalSegmentId) => {
+      const { GTSegment } = await import('../GTSegment');
 
-    const element = await GTSegment({
-      children: 'content',
-      translations: { hash: 'Salut' },
-    });
-
-    expect(element).toMatchObject({
-      type: mockClientGTSegment,
-      props: {
+      const element = await GTSegment({
+        _experimentalSegmentId,
         children: 'content',
-        locale: 'fr',
         translations: { hash: 'Salut' },
-      },
-    });
-  });
+      });
+
+      expect(element).toMatchObject({
+        type: mockClientGTSegment,
+        props: {
+          children: 'content',
+          locale: 'fr',
+          translations: { hash: 'Salut' },
+        },
+      });
+    }
+  );
 
   it.each([
     ['true', true],

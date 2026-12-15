@@ -1,8 +1,11 @@
 import * as getLocaleModule from 'gt-next/internal/_getLocale';
-import { getParams, type SetupParams } from './shared';
+import { getParams } from './shared';
 import type { BaseWithGTConfigProps } from '../config-dir/props/withGTConfigProps';
 import { parseEnvConfig } from '../utils/parseEnvConfig';
-import { initializeGT as coreInitializeGT } from './initGT';
+import {
+  initializeGT as coreInitializeGT,
+  type ServerSetupParams,
+} from './initGT';
 import {
   AsyncConditionStore,
   type AsyncConditionStoreParams,
@@ -25,7 +28,7 @@ import { customGetLocaleUnresolvedWarning } from '../errors/createErrors';
  * GTProvider, so it always reads from the AsyncConditionStore.
  */
 export function initializeGTServer(
-  params: SetupParams | undefined = getParams()
+  params: ServerSetupParams | undefined = getParams()
 ): void {
   if (params) coreInitializeGT(params);
 
