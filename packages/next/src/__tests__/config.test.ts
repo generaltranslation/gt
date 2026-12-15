@@ -1357,10 +1357,25 @@ describe('withGTConfig', () => {
       expect(warnings()).toEqual([]);
     });
 
-    it('is read from withGTConfig() alone, not from gt.config.json', () => {
-      mockConfigFile({ experimentalSplitTranslations: true });
+    it.each([true, 'segments'])(
+      'ignores experimentalSplitTranslations=%s in gt.config.json',
+      (experimentalSplitTranslations) => {
+        mockConfigFile({ experimentalSplitTranslations });
+        const config = withGTConfig({}, withDefaultLocale(swc));
+        expect(hookOf(config)).toBeUndefined();
+        expect(config.env?._GENERALTRANSLATION_EXPLICIT_SEGMENTS).toBe('false');
+      }
+    );
 
-      expect(hookOf(withGTConfig({}, withDefaultLocale(swc)))).toBeUndefined();
+    it('keeps handwritten root delivery available without a hash compiler', () => {
+      const config = withGTConfig(
+        {},
+        withDefaultLocale({ experimentalSplitTranslations: 'segments' })
+      );
+      expect(config.env?._GENERALTRANSLATION_EXPLICIT_SEGMENTS).toBe('true');
+      expect(config.env?._GENERALTRANSLATION_SPLIT_TRANSLATIONS).toBe('false');
+      expect(hookOf(config)).toBeUndefined();
+      expect(warnings()).toHaveLength(1);
     });
 
     it('ignores the value gt.config.json holds when the props set another', () => {
@@ -1437,6 +1452,35 @@ describe('withGTConfig', () => {
         vi.stubEnv('NODE_ENV', 'production');
         vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '');
         unavailableModules.clear();
+      });
+
+      it('requires handwritten segments only for the explicit mode', async () => {
+        mockExistingFiles('app', LOAD_TRANSLATIONS);
+        const config = withGTConfig(
+          { cacheComponents: true },
+          {
+            ...on,
+            loadTranslationsPath: LOAD_TRANSLATIONS,
+            experimentalSplitTranslations: 'segments',
+          }
+        );
+        expect(pageSegmentsOf(config)).toMatchObject({
+          appDir: 'app',
+          idPrefix: PAGE_ID_PREFIX,
+          explicit: true,
+        });
+        expect(config.env?._GENERALTRANSLATION_EXPLICIT_SEGMENTS).toBe('true');
+        expect(config.env?._GENERALTRANSLATION_SPLIT_TRANSLATIONS).toBe('true');
+        await hookOf(config)!(metadata);
+        expect(mockFillSplitTranslations).toHaveBeenCalledWith('/app/.next', {
+          appDir: path.resolve('/app', 'app'),
+          pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
+        });
+        const automatic = withGTConfig({}, on);
+        expect(automatic.env?._GENERALTRANSLATION_EXPLICIT_SEGMENTS).toBe(
+          'false'
+        );
+        expect(pageSegmentsOf(automatic)).not.toHaveProperty('explicit');
       });
 
       it.each(['next/dist/lib/find-root', 'next/dist/server/config-shared'])(

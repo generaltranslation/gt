@@ -5,21 +5,24 @@ use swc_core::common::{SyntaxContext, DUMMY_SP};
 use swc_core::ecma::visit::{Visit, VisitWith};
 use swc_core::ecma::{ast::*, atoms::Atom};
 
-/// The `pageSegments` plugin option: wrap each server page of the App Router,
-/// and each layout below a root layout, in gt-next's `PlacedTranslations`.
+mod explicit;
+
+/// The `pageSegments` plugin option for server pages and non-root layouts.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PageSegmentsConfig {
+  /// Only mark a route segment the developer wrote. Omitted in automatic mode.
+  #[serde(default)]
+  pub explicit: bool,
   /// The Turbopack root gt-next pins, which Turbopack names files from.
   pub root: String,
   /// The App Router directory from the project directory: `app` or `src/app`.
   pub app_dir: String,
-  /// The page and layout files to wrap, from the project directory.
+  /// The eligible page and layout files, from the project directory.
   pub pages: HashSet<String>,
   /// The `pageExtensions` of the Next.js config.
   pub page_extensions: Vec<String>,
-  /// Starts the `id` of every `PlacedTranslations`, so the build step finds
-  /// the pages that were wrapped in their compiled output.
+  /// Starts the segment `id` the build step finds in compiled output.
   pub id_prefix: String,
 }
 
@@ -427,18 +430,25 @@ pub fn transform(
   filename: Option<&str>,
   cwd: Option<&str>,
 ) {
-  if let (Some(config), Some(filename), Some(cwd), Program::Module(module)) =
+  let (Some(config), Some(filename), Some(cwd), Program::Module(module)) =
     (config, filename, cwd, program)
-  {
-    wrap_page(module, filename, cwd, config);
-  }
-}
-
-fn wrap_page(module: &mut Module, filename: &str, cwd: &str, config: &PageSegmentsConfig) {
+  else {
+    return;
+  };
   let Some(id) = page_id(filename, cwd, config) else {
     return;
   };
   if has_directive(module) || has_cached_function(module) || may_be_static(module) {
+    return;
+  }
+  let id = format!("{}{}", config.id_prefix, encode_page_id(&id));
+  let file = encode_page_id(&page_file(filename));
+  if config.explicit {
+    if let Some(segment) = explicit::route_segment(module) {
+      segment
+        .attrs
+        .extend([segment_attr("id", &id), segment_attr("file", &file)]);
+    }
     return;
   }
   let Some((index, replacement)) =
@@ -449,10 +459,7 @@ fn wrap_page(module: &mut Module, filename: &str, cwd: &str, config: &PageSegmen
     return;
   };
   module.body.splice(index..=index, replacement);
-  module.body.push(segment_page(
-    &format!("{}{}", config.id_prefix, encode_page_id(&id)),
-    &encode_page_id(&page_file(filename)),
-  ));
+  module.body.push(segment_page(&id, &file));
   module.body.insert(0, segment_import());
 }
 
@@ -488,6 +495,7 @@ mod tests {
 
   fn config(app_dir: &str, page_extensions: &[&str]) -> PageSegmentsConfig {
     PageSegmentsConfig {
+      explicit: false,
       root: ROOT.to_string(),
       app_dir: app_dir.to_string(),
       pages: PAGES.iter().map(|page| page.to_string()).collect(),
@@ -669,6 +677,190 @@ mod tests {
         code(&**var.decls[0].init.as_ref().expect("an initializer"))
       }
       _ => panic!("not an expression: {source}"),
+    }
+  }
+
+  fn explicit_app() -> PageSegmentsConfig {
+    PageSegmentsConfig {
+      explicit: true,
+      ..app()
+    }
+  }
+
+  fn assert_unchanged(source: &str, file: &str) {
+    let module = transformed(source, file, Some(&explicit_app()));
+    assert_eq!(code(&module), code(&parse(source)), "{source}");
+  }
+
+  #[test]
+  fn marks_only_the_authored_opening_tag_in_explicit_mode() {
+    let segment = r#"<Scope experimentalScope="route">{visible ? children : <Empty />}</Scope>"#;
+    let marked = r#"<Scope experimentalScope="route" id="test-page:app/orders/layout" file="apps/web/app/orders/layout">{visible ? children : <Empty />}</Scope>"#;
+    for page in [
+      "export default async function Layout({children}: Props) { const visible = await check(); return ($); }",
+      "export default function ({children}) { return $; }",
+      "export default ({children}) => ($);",
+      "export default async ({children}) => { return $; };",
+      "export default (function Layout({children}) { return $; });",
+      "export default function Layout({children}) { function helper(){return false} const f = () => {return 1}; return $; }",
+    ] {
+      let source = format!(
+        "export const dynamic = 'force-dynamic';\n{page}\nimport {{GTSegment as Scope}} from 'gt-next';"
+      );
+      let actual = transformed(
+        &source.replace('$', segment),
+        "apps/web/app/orders/layout.tsx",
+        Some(&explicit_app()),
+      );
+      assert_eq!(code(&actual), code(&parse(&source.replace('$', marked))), "{page}");
+    }
+  }
+
+  #[test]
+  fn explicit_pages_use_the_same_encoded_markers_as_wrapped_pages() {
+    let source = r#"import { GTSegment } from "gt-next";
+      export default () => <GTSegment experimentalScope="route"><Page /></GTSegment>;"#;
+    for (file, config) in [
+      ("apps/web/app/(shop)/cart/page.tsx", app()),
+      ("apps/web/app/item/[id]/page.jsx", app()),
+      (
+        "apps/web/src/app/orders/page.tsx",
+        config("src/app", &["tsx"]),
+      ),
+      (
+        "apps/web/app/orders/page.page.tsx",
+        config("app", &["page.tsx"]),
+      ),
+    ] {
+      let wrapped = read_wrapped_page(&transformed(source, file, Some(&config)))
+        .unwrap_or_else(|| panic!("missing automatic wrapper for {file}"));
+      let actual = transformed(
+        source,
+        file,
+        Some(&PageSegmentsConfig {
+          explicit: true,
+          ..config
+        }),
+      );
+      let expected = source.replace(
+        r#"experimentalScope="route""#,
+        &format!(
+          r#"experimentalScope="route" id="{}" file="{}""#,
+          wrapped.id, wrapped.file
+        ),
+      );
+      assert_eq!(code(&actual), code(&parse(&expected)), "{file}");
+    }
+    assert_eq!(code(&transformed(source, PAGE, None)), code(&parse(source)));
+  }
+
+  #[test]
+  fn a_second_import_can_provide_a_manual_catalog_but_no_second_route_marker() {
+    let source = r#"import { GTSegment as S, GTSegment as Inner } from 'gt-next';
+      export default () => <S experimentalScope="route"><Inner translations={catalog}>Hi</Inner></S>;"#;
+    let expected = source.replace(
+      r#"experimentalScope="route""#,
+      r#"experimentalScope="route" id="test-page:app/orders/page" file="/repo/apps/web/app/orders/page""#,
+    );
+    let actual = transformed(source, PAGE, Some(&explicit_app()));
+    assert_eq!(code(&actual), code(&parse(&expected)));
+    assert_unchanged(
+      &source.replace("translations={catalog}", r#"experimentalScope="route""#),
+      PAGE,
+    );
+  }
+
+  #[test]
+  fn explicit_mode_never_wraps_or_promotes_an_unmarked_or_ambiguous_segment() {
+    for body in [
+      "return <Content />;",
+      "return <S>{children}</S>;",
+      "return <S translations={catalog}>{children}</S>;",
+      "return <S experimentalScope='root'>{children}</S>;",
+      "return <S experimentalScope='wrong'>{children}</S>;",
+      "return <S experimentalScope={scope}>{children}</S>;",
+      "return <S experimentalScope={'route'}>{children}</S>;",
+      "return <S experimentalScope='route' translations={catalog}>{children}</S>;",
+      "return <S experimentalScope='route' experimentalScope='route'>{children}</S>;",
+      "return <S experimentalScope='route' id='custom'>{children}</S>;",
+      "return <S experimentalScope='route' {...props}>{children}</S>;",
+      "return <S {...props} experimentalScope='route'>{children}</S>;",
+      "return <S experimentalScope='route' />;",
+      "return <div><S experimentalScope='route'>{children}</S></div>;",
+      "return ok ? <S experimentalScope='route'>{children}</S> : null;",
+      "if(ok) return <S experimentalScope='route'>{children}</S>;",
+      "if(!ok) return null; return <S experimentalScope='route'>{children}</S>;",
+      "try { if(ok) return null; } finally {} return <S experimentalScope='route'>{children}</S>;",
+      "return <S experimentalScope='route'><S experimentalScope='route'>{children}</S></S>;",
+      "const Other = () => <S experimentalScope='route'>alt</S>; return <S experimentalScope='route'>{children}</S>;",
+      "const S = Other; return <S experimentalScope='route'>{children}</S>;",
+      "const Alias = S; return <Alias experimentalScope='route'>{children}</Alias>;",
+    ] {
+      let source = format!(
+        "import {{GTSegment as S}} from 'gt-next'; export default function Layout({{children}}) {{ {body} }}"
+      );
+      assert_unchanged(&source, PAGE);
+    }
+  }
+
+  #[test]
+  fn explicit_mode_requires_a_direct_value_import_and_default_component() {
+    for import in [
+      "import type { GTSegment as S } from 'gt-next';",
+      "import { type GTSegment as S } from 'gt-next';",
+      "import { GTSegment as S } from './ui';",
+      "import { GTSegment as S } from 'gt-next/experimental';",
+      "import { Other as S } from 'gt-next';",
+      "import S from 'gt-next';",
+      "const S = View;",
+    ] {
+      assert_unchanged(
+        &format!("{import} export default () => <S experimentalScope='route'>Hi</S>;"),
+        PAGE,
+      );
+    }
+    let segment = "<S experimentalScope='route'>Hi</S>";
+    for render in [
+      "export default ({S}) => $;",
+      "export default (function S() { return $; });",
+      "export default function Page() { return $; } Page = Other;",
+      "export default function* Page() { return $; }",
+      "export default memo(() => $);",
+      "const Page = () => $; export default Page;",
+      "const Page = () => $; export { default } from './other';",
+    ] {
+      let source = format!(
+        "import {{ GTSegment as S }} from 'gt-next'; {}",
+        render.replace('$', segment)
+      );
+      assert_unchanged(&source, PAGE);
+    }
+    assert_unchanged(
+      "import { GTSegment as s } from 'gt-next'; export default () => <s experimentalScope='route'>Hi</s>;",
+      PAGE,
+    );
+  }
+
+  #[test]
+  fn explicit_segments_respect_the_existing_route_and_cache_guards() {
+    let source = "import {GTSegment} from 'gt-next'; export default function Page(){return <GTSegment experimentalScope='route'>Hi</GTSegment>;}";
+    for prefix in [
+      "'use client';",
+      "'use cache';",
+      "function helper(){ 'use cache: private'; return 1; }",
+      "export const dynamic = 'force-static';",
+      "export const dynamic = mode;",
+    ] {
+      assert_unchanged(&format!("{prefix} {source}"), PAGE);
+    }
+    for file in [
+      "apps/web/app/layout.tsx",
+      "apps/web/app/orders/loading.tsx",
+      "apps/web/app/_private/page.tsx",
+      "apps/web/src/ui/section.tsx",
+      "apps/web/app/unlisted/page.tsx",
+    ] {
+      assert_unchanged(source, file);
     }
   }
 
@@ -1109,6 +1301,10 @@ mod tests {
         .ok()
     };
     assert_eq!(page_segments("{}"), Some(None));
+    let explicit = serde_json::from_str::<crate::config::PluginConfig>(
+      r#"{"pageSegments":{"explicit":true,"root":"/repo","appDir":"app","pages":[],"pageExtensions":["tsx"],"idPrefix":"gt-next-page:"}}"#,
+    ).unwrap_or_else(|error| panic!("{error}"));
+    assert!(explicit.page_segments.is_some_and(|config| config.explicit));
     assert_eq!(
       page_segments(
         r#"{"pageSegments":{"root":"/repo","appDir":"src/app","pages":["src/app/page.tsx"],"pageExtensions":["tsx","mdx"],"idPrefix":"gt-next-page:"}}"#
@@ -1116,6 +1312,7 @@ mod tests {
       Some(Some(format!(
         "{:?}",
         PageSegmentsConfig {
+          explicit: false,
           root: "/repo".to_string(),
           app_dir: "src/app".to_string(),
           pages: HashSet::from(["src/app/page.tsx".to_string()]),

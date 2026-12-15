@@ -15,12 +15,8 @@ export async function GTProvider({
 }: GTProviderProps) {
   const locale = await getLocale();
   const [props, dictionaries] = await Promise.all([
-    getGTProviderProps(locale, disableProviderStreaming),
+    getGTProviderProps(locale, disableProviderStreaming, children),
     loadDictionaries(locale),
   ]);
-  return (
-    <Client_GTProvider {...props} dictionaries={dictionaries}>
-      {children}
-    </Client_GTProvider>
-  );
+  return <Client_GTProvider {...props} dictionaries={dictionaries} />;
 }

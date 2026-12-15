@@ -14,7 +14,19 @@ export type GTSegmentProps = {
 const GTContext = getGTContext();
 
 /** Its translations reach only its children, never the shared cache, where a part of the page that the server rendered without them would find them while it hydrates. */
-export function GTSegment({ locale, translations, children }: GTSegmentProps) {
+export function GTSegment(props: GTSegmentProps) {
+  return useSegment(props, false);
+}
+
+/** Inferred translations fill gaps in a parent catalog. A manual override wins in either nesting order. */
+export function GtInternalFallbackSegment(props: GTSegmentProps) {
+  return useSegment(props, true);
+}
+
+function useSegment(
+  { locale, translations, children }: GTSegmentProps,
+  fallback: boolean
+) {
   const parent = useGTContext();
   const value = useMemo(
     () =>
@@ -23,14 +35,13 @@ export function GTSegment({ locale, translations, children }: GTSegmentProps) {
             ...parent,
             translationsSnapshot: {
               ...parent.translationsSnapshot,
-              [locale]: {
-                ...parent.translationsSnapshot[locale],
-                ...translations,
-              },
+              [locale]: fallback
+                ? { ...translations, ...parent.translationsSnapshot[locale] }
+                : { ...parent.translationsSnapshot[locale], ...translations },
             },
           }
         : parent,
-    [parent, locale, translations]
+    [parent, locale, translations, fallback]
   );
   return value ? (
     <GTContext.Provider value={value}>{children}</GTContext.Provider>

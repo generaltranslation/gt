@@ -1,16 +1,15 @@
 // @vitest-environment jsdom
-import {
-  act,
-  Suspense,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from 'react';
+import { act, Suspense, useState, type ReactNode } from 'react';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { hashSource } from 'generaltranslation/id';
 import { internalInitializeGTSRA } from '@generaltranslation/react-core/pure';
-import { GTProvider, useGT } from 'gt-react';
+import {
+  GTProvider,
+  GTSegment,
+  useGT,
+  type SharedGTProviderProps,
+} from 'gt-react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SegmentSeed } from '../client-seed-boundary';
 
@@ -27,12 +26,7 @@ vi.mock('gt-react', async (importOriginal) => {
   const { InternalGTProvider } =
     await import('@generaltranslation/react-core/components');
   const { I18nStore } = await import('@generaltranslation/react-core/pure');
-  function BrowserGTProvider(
-    props: Omit<
-      ComponentProps<typeof InternalGTProvider>,
-      'i18nStore' | 'setLocale'
-    >
-  ) {
+  function BrowserGTProvider(props: SharedGTProviderProps) {
     const [i18nStore] = useState(() => new I18nStore());
     return (
       <InternalGTProvider
@@ -44,7 +38,7 @@ vi.mock('gt-react', async (importOriginal) => {
   }
   return {
     ...gtReact,
-    GTProvider: (props: ComponentProps<typeof BrowserGTProvider>) =>
+    GTProvider: (props: SharedGTProviderProps) =>
       renderer.browser ? (
         <BrowserGTProvider {...props} />
       ) : (
@@ -124,8 +118,63 @@ describe('Client_TranslationsSeed', () => {
   afterEach(async () => {
     await act(async () => root?.unmount());
     root = undefined;
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
+
+  it('preserves form state when a root and route switch to French and back', async () => {
+    vi.stubEnv('_GENERALTRANSLATION_EXPLICIT_SEGMENTS', 'true');
+    const english = { locale: 'en', translations: {} };
+    const page = (seed: SegmentSeed) => (
+      <GTProvider locale={seed.locale} translations={{ [seed.locale]: {} }}>
+        <GTSegment locale={seed.locale} translations={{}}>
+          <Client_TranslationsSeed seed={arrived(seed)}>
+            <input />
+            <Save />
+          </Client_TranslationsSeed>
+        </GTSegment>
+      </GTProvider>
+    );
+
+    await render(page(english));
+    expect(shown()).toEqual(['Save']);
+    const input = container.querySelector('input')!;
+    input.value = 'unfinished';
+    await render(page(french));
+    expect(shown()).toEqual(['Enregistrer']);
+    expect(container.querySelector('input')).toBe(input);
+    await render(page(english));
+    expect(shown()).toEqual(['Save']);
+    expect(container.querySelector('input')).toBe(input);
+    expect(input.value).toBe('unfinished');
+  });
+
+  it.each([
+    ['true', 'Sauvegarder'],
+    ['false', 'Enregistrer'],
+  ])(
+    'respects catalog precedence with explicit segments %s',
+    (explicit, outer) => {
+      vi.stubEnv('_GENERALTRANSLATION_EXPLICIT_SEGMENTS', explicit);
+      const manual = { [SAVE]: 'Sauvegarder' };
+      container.innerHTML = renderOnServer(
+        <GTProvider locale='fr' translations={{ fr: {} }}>
+          <GTSegment locale='fr' translations={manual}>
+            <Client_TranslationsSeed seed={arrived(french)}>
+              <Save />
+            </Client_TranslationsSeed>
+          </GTSegment>
+          <Client_TranslationsSeed seed={arrived(french)}>
+            <GTSegment locale='fr' translations={manual}>
+              <Save />
+            </GTSegment>
+            <Save />
+          </Client_TranslationsSeed>
+        </GTProvider>
+      );
+      expect(shown()).toEqual([outer, 'Sauvegarder', 'Enregistrer']);
+    }
+  );
 
   it('below a provider, gives its translations to the client components inside it, and none to a sibling outside it', async () => {
     container.innerHTML = renderOnServer(
@@ -274,8 +323,14 @@ describe('Client_TranslationsSeed', () => {
     vi.resetModules();
     const copy = await import('../client-seed-boundary');
     function Probe() {
-      const seeded = copy.useSegmentSeeds('fr', { fr: {} });
-      return <output>{String(seeded.fr[SAVE])}</output>;
+      const seeded = copy.useSegmentSeeds<{ fr: SegmentSeed['translations'] }>(
+        'fr',
+        { fr: {} }
+      );
+      const translated = seeded.fr[SAVE];
+      return (
+        <output>{typeof translated === 'string' ? translated : null}</output>
+      );
     }
 
     await render(

@@ -87,6 +87,14 @@ export function GTProvider(
  * Sends its children `translations`, the request locale's for one part of the app such as a route, on top of those its `<GTProvider>` holds.
  * It reads the current locale itself. Render it from a server component, such as the route's `layout.tsx`, so its translations come with the page.
  *
+ * With `experimentalSplitTranslations: 'segments'` in `withGTConfig`, a server
+ * component can opt into an inferred catalog instead of passing `translations`.
+ * Return `<GTSegment experimentalScope="route">{children}</GTSegment>` as the
+ * outermost element of a server page or non-root layout. The nearest enclosing
+ * marked layout also covers its unmarked pages. Use `experimentalScope="root"`
+ * only as the direct child of a server `GTProvider` with `disableProviderStreaming`
+ * to deliver the remaining client translations. A normal provider sends them itself.
+ *
  * For routes that need the whole catalog, render one segment in a layout they all share. With `cacheComponents` and the locale in the URL (`getLocale()` reading root params), make it a cached component, so the browser downloads the catalog once and reuses it across those routes. A cached component can't read headers or cookies, so a locale resolved from them can't be cached this way:
  *
  * ```tsx

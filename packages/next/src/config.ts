@@ -784,6 +784,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
   // The SWC plugin reads autoderive only from gt.config.json parsingFlags.
 
+  // A handwritten root must still supply the client catalog when the build
+  // cannot split it (for example, when SWC hashing is disabled).
+  const explicitSegments = props.experimentalSplitTranslations === 'segments';
   const splitTranslations = splitsTranslations(
     props.experimentalSplitTranslations,
     mergedExperimentalCompilerOptions
@@ -825,6 +828,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         root: turbopackRoot,
         pages: findSegmentFiles(pageSegments),
         idPrefix: PAGE_ID_PREFIX,
+        ...(explicitSegments && { explicit: true }),
       },
     }),
   };
@@ -901,6 +905,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING:
         mergedConfig.disableInvalidLocaleWarning?.toString() || 'false',
       _GENERALTRANSLATION_SPLIT_TRANSLATIONS: splitTranslations.toString(),
+      _GENERALTRANSLATION_EXPLICIT_SEGMENTS: explicitSegments.toString(),
       // Development only: exposes GT_PROJECT_ID and GT_API_KEY to client code
       // for hot reload. `next build` never sets these, so production bundles
       // get no key.

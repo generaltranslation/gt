@@ -12,6 +12,14 @@ vi.mock('gt-react', () => ({
 }));
 
 describe('ClientGTSegment', () => {
+  it('rejects experimental server scopes in a client component', async () => {
+    const { ClientGTSegment } = await import('../ClientGTSegment');
+    expect(() =>
+      // @ts-expect-error JavaScript callers can bypass the server-only prop type.
+      renderToString(<ClientGTSegment experimentalScope='route' />)
+    ).toThrow('A client GTSegment requires a translations prop');
+  });
+
   it('renders the React GTSegment with the current locale', async () => {
     const { ClientGTSegment } = await import('../ClientGTSegment');
 

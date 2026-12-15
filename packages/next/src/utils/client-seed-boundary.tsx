@@ -2,7 +2,10 @@
 
 import * as React from 'react';
 import type { Content } from '@generaltranslation/format';
-import { useHasProvider } from '@generaltranslation/react-core/components';
+import {
+  GtInternalFallbackSegment,
+  useHasProvider,
+} from '@generaltranslation/react-core/components';
 import {
   getReactI18nCache,
   updateGlobalTranslationsSnapshot,
@@ -83,6 +86,10 @@ function SeedSegment({
   children?: React.ReactNode;
 }) {
   const { locale, translations } = use(seed);
+  const Segment =
+    process.env._GENERALTRANSLATION_EXPLICIT_SEGMENTS === 'true'
+      ? GtInternalFallbackSegment
+      : GTSegment;
   // A host above the segment that renders an element made here, like a toast,
   // falls back to the global snapshot (the cache in development), which a
   // child's effect may read before a passive effect here would run.
@@ -94,9 +101,9 @@ function SeedSegment({
     }
   }, [locale, translations]);
   return (
-    <GTSegment locale={locale} translations={translations}>
+    <Segment locale={locale} translations={translations}>
       {children}
-    </GTSegment>
+    </Segment>
   );
 }
 

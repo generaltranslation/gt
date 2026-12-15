@@ -163,6 +163,34 @@ export const unreadableClientReferenceManifestWarning = (file: string) =>
       'Translations are sent from the root layout instead of with each page',
   });
 
+export const invalidSegmentPropsError = createGtNextDiagnostic({
+  severity: 'Error',
+  whatHappened: 'GTSegment needs exactly one translation source',
+  fix: 'Pass translations={catalog}, experimentalScope="route" or experimentalScope="root"',
+});
+
+export const segmentConfigError = createGtNextDiagnostic({
+  severity: 'Error',
+  whatHappened:
+    'GTSegment received experimentalScope without segment splitting enabled',
+  fix: "Set experimentalSplitTranslations to 'segments' in withGTConfig or supply translations={catalog} instead",
+});
+
+export const rootSegmentError = createGtNextDiagnostic({
+  severity: 'Error',
+  whatHappened: 'The root translations need exactly one sender',
+  fix: 'Render <GTProvider> without a root segment, or give <GTProvider disableProviderStreaming> a single direct <GTSegment experimentalScope="root"> child',
+});
+
+export const unmarkedRouteSegmentWarning = createGtNextDiagnostic({
+  severity: 'Warning',
+  whatHappened:
+    'A GTSegment with experimentalScope="route" has no compiler marker',
+  wayOut:
+    'Its client components inherit translations from an enclosing layout or the root',
+  fix: 'In a production Turbopack build, return the segment directly and unconditionally from the default server page or non-root layout',
+});
+
 export const splitTranslationsProviderStreamingWarning = createGtNextDiagnostic(
   {
     severity: 'Warning',

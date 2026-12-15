@@ -85,6 +85,11 @@ const NAVIGATION_FROM_HOME = {
 };
 
 function build(bundler, split) {
+  const env = {
+    ...process.env,
+    CHECK_COMPILER: 'swc',
+    CHECK_SPLIT: String(split),
+  };
   rmSync(distDir, { recursive: true, force: true });
   execFileSync(
     process.execPath,
@@ -92,13 +97,10 @@ function build(bundler, split) {
     {
       cwd: root,
       stdio: ['ignore', 'ignore', 'inherit'],
-      env: {
-        ...process.env,
-        CHECK_COMPILER: 'swc',
-        CHECK_SPLIT: String(split),
-      },
+      env,
     }
   );
+  return env;
 }
 
 async function getFreePort() {
@@ -109,11 +111,12 @@ async function getFreePort() {
   return port;
 }
 
-async function withServer(requests) {
+async function withServer(requests, env = process.env) {
   const port = await getFreePort();
   const server = spawn(process.execPath, [next, 'start', '-p', String(port)], {
     cwd: root,
     stdio: ['ignore', 'ignore', 'inherit'],
+    env,
   });
   const request = async (
     path,
@@ -164,6 +167,7 @@ function removeScripts(html) {
  */
 function readTranslations(payload) {
   const found = [];
+  let provider;
   for (const match of payload.matchAll(
     /"translations":\{"fr":|"locale":"fr","translations":(?!\{"fr":)/g
   )) {
@@ -178,21 +182,47 @@ function readTranslations(payload) {
       } else if (character === '"') inString = true;
       else if (character === '{') depth++;
       else if (character === '}' && --depth === 0) {
-        found.push(Object.keys(JSON.parse(payload.slice(start, index + 1))));
+        const hashes = Object.keys(JSON.parse(payload.slice(start, index + 1)));
+        if (match[0].startsWith('"translations"')) provider = hashes;
+        found.push(hashes);
         break;
       }
     }
   }
   const rootIndex = found.findIndex((hashes) => hashes.includes(SHIPPED));
   return {
+    provider,
     rootSet: found[rootIndex] ?? [],
-    seeds: found.filter((_, index) => index !== rootIndex),
+    seeds: found.filter(
+      (hashes, index) => hashes !== provider && index !== rootIndex
+    ),
+  };
+}
+
+// With Partial Prefetching, Next embeds a second Flight render in the
+// response. Its Uint8Array rows are the only binary rows in this fixture.
+// Count delivery once per render and check for leaked keys across both.
+function readRenders(payload) {
+  const rows = /[\da-f]+:o([\da-f]+),/g;
+  const bytes = Buffer.from(payload).toString('latin1');
+  let start = 0;
+  let current = '';
+  let prefetch = '';
+  for (let row; (row = rows.exec(bytes));) {
+    current += bytes.slice(start, row.index);
+    start = rows.lastIndex + Number.parseInt(row[1], 16);
+    prefetch += bytes.slice(rows.lastIndex, start);
+    rows.lastIndex = start;
+  }
+  return {
+    ...readTranslations(current + bytes.slice(start)),
+    prefetch: prefetch ? readTranslations(prefetch) : undefined,
   };
 }
 
 function readPayload(payload) {
   return {
-    ...readTranslations(payload),
+    ...readRenders(payload),
     sent: Object.keys(catalog).filter((hash) => payload.includes(`"${hash}":`)),
     otherLocale: chineseTexts.some((text) => payload.includes(text)),
   };
@@ -222,6 +252,100 @@ const text = (hash) =>
   typeof catalog[hash] === 'string' ? catalog[hash] : catalog[hash]?.c;
 const catalogWithout = (...hashes) =>
   Object.keys(catalog).filter((hash) => !hashes.includes(hash));
+const ordersOwn = [ORDERS_CLIENT_T, ORDERS_USE_GT, ORDERS_SAVE, ORDERS_PACKED];
+
+async function checkSegments(request) {
+  const page = (path, locale = 'fr') =>
+    request(path, { 'Accept-Language': locale }).then(readPage);
+  const [
+    home,
+    orders,
+    history,
+    englishOrders,
+    englishHistory,
+    navigation,
+    about,
+  ] = await Promise.all([
+    page('/'),
+    page('/orders'),
+    page('/orders/history'),
+    page('/orders', 'en'),
+    page('/orders/history', 'en'),
+    request('/orders', NAVIGATION_FROM_HOME).then(readPayload),
+    page('/about'),
+  ]);
+  // Both pages use SharedClient, but only /orders marks its page, so the layout supplies it once.
+  const layout = [ORDERS_LAYOUT_T, SHARED_T, SHARED_USE_GT];
+  const placed = [...layout, ...ordersOwn];
+  const retained = [CLIENT_T, USE_GT, SHIPPED, DELIVERED, RETURNED];
+  check(
+    'the disabled provider sends no keys and the root segment supplies unplaced messages on each request',
+    [home, orders, history, about].every(
+      ({ provider, rootSet, otherLocale }) =>
+        provider?.length === 0 &&
+        !otherLocale &&
+        retained.every((hash) => rootSet.includes(hash)) &&
+        placed.every((hash) => !rootSet.includes(hash))
+    ),
+    `root ${home.rootSet.join(', ')}`
+  );
+  check(
+    'a marked server-only page renders without a seed or unrelated client keys',
+    about.markup.includes('About') &&
+      !about.seeds.length &&
+      placed.every((hash) => !about.sent.includes(hash))
+  );
+  check(
+    'the embedded prefetch has the same root and route catalogs as the primary render',
+    [home, orders, history, navigation, about].every(
+      ({ rootSet, seeds, prefetch }) =>
+        prefetch &&
+        same(prefetch.rootSet, rootSet) &&
+        same(prefetch.seeds.flat(), seeds.flat()) &&
+        prefetch.seeds.length === seeds.length
+    )
+  );
+  check(
+    '/ preserves the explicit catalog override and sends no orders messages',
+    home.markup.includes('Traduction manuelle') &&
+      home.markup.includes(text(SHIPPED)) &&
+      placed.every((hash) => !home.sent.includes(hash))
+  );
+  check(
+    '/orders receives separate layout and page translations',
+    orders.seeds.length === 2 &&
+      orders.seeds.some((seed) => same(seed, layout)) &&
+      orders.seeds.some((seed) => same(seed, ordersOwn)) &&
+      placed.every((hash) => orders.markup.includes(text(hash))),
+    `seeds ${orders.seeds.join(' | ')}`
+  );
+  check(
+    'navigating from / to /orders sends both marked segments without resending the root',
+    !navigation.otherLocale &&
+      !navigation.rootSet.length &&
+      navigation.provider === undefined &&
+      navigation.seeds.length === 2 &&
+      navigation.seeds.some((seed) => same(seed, layout)) &&
+      navigation.seeds.some((seed) => same(seed, ordersOwn)),
+    `navigation seeds ${navigation.seeds.join(' | ')}`
+  );
+  check(
+    'the unmarked /orders/history inherits only the layout seed and excludes /orders page keys',
+    history.seeds.length === 1 &&
+      same(history.seeds[0], layout) &&
+      layout.every((hash) => history.markup.includes(text(hash))) &&
+      ordersOwn.every((hash) => !history.sent.includes(hash)),
+    `seeds ${history.seeds.join(' | ')}`
+  );
+  check(
+    'both English pages render source messages without sending translations',
+    englishOrders.markup.includes('Packed today') &&
+      englishHistory.markup.includes(
+        'A string from useGT in a client component both pages use.'
+      ) &&
+      [englishOrders, englishHistory].every(({ sent }) => sent.length === 0)
+  );
+}
 
 if (existsSync(distDir)) {
   console.error(
@@ -235,6 +359,13 @@ if (existsSync(staticRoute)) {
   );
   process.exit(1);
 }
+
+try {
+  await withServer(checkSegments, build('turbopack', 'segments'));
+} finally {
+  rmSync(distDir, { recursive: true, force: true });
+}
+if (process.argv.includes('--segments')) process.exit(failed ? 1 : 0);
 
 check(
   'the catalog holds every <T> and useGT() message of both pages',
@@ -365,12 +496,6 @@ try {
     const serverOnly = split
       ? [SERVER_T, ORDERS_SERVER_T, ORDERS_SERVER_USE_GT, GET_GT]
       : [];
-    const ordersOwn = [
-      ORDERS_CLIENT_T,
-      ORDERS_USE_GT,
-      ORDERS_SAVE,
-      ORDERS_PACKED,
-    ];
     check(
       `${name}: / sends ${
         !split

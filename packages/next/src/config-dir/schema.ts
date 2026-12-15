@@ -5,6 +5,7 @@ import {
   array,
   boolean,
   description,
+  literal,
   looseObject,
   optional,
   pipe,
@@ -92,7 +93,9 @@ export const GTNextConfigSchema = looseObject({
 /** withGTConfig() props: the file's keys and the props the file cannot set. */
 export const WithGTConfigPropsSchema = looseObject({
   ...GTNextConfigSchema.entries,
-  experimentalSplitTranslations: optional(boolean()),
+  experimentalSplitTranslations: optional(
+    union([boolean(), literal('segments')])
+  ),
 });
 
 /** Options only gt-next reads, from gt.config.json or withGTConfig(). */

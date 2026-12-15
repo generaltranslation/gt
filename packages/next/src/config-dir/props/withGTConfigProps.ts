@@ -46,9 +46,18 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * otherwise its translation can be left out when a server component
      * renders the same content.
      *
-     * A Turbopack production build also sends a translation with the page or
-     * layout that uses it instead of from the root layout's `GTProvider`. The
-     * SWC plugin wraps a server `page` file, and a `layout` file below the
+     * In a production Turbopack build, choose which pages and layouts
+     * send translations with their client components.
+     *
+     * - `'segments'` selects only a handwritten
+     *   `<GTSegment experimentalScope="route">` returned unconditionally by
+     *   a server page or non-root layout. Unmarked files inherit the nearest
+     *   eligible layout's translations. The provider sends the remaining
+     *   client keys, or its direct child `<GTSegment experimentalScope="root">`
+     *   sends them when the provider sets `disableProviderStreaming`.
+     * - `true` lets the compiler add boundaries automatically.
+     *
+     * In automatic mode the SWC plugin wraps a server `page` file, and a `layout` file below the
      * root layout with a page below it, in a `PlacedTranslations` when its
      * default export is a function
      * written in that file (a function declaration it never reassigns, an
