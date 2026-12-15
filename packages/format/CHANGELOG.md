@@ -1,5 +1,18 @@
 # @generaltranslation/format
 
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- Updated dependencies [297c199]
+  - @generaltranslation/icu@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- @generaltranslation/icu@12.0.0-samsara.20
+
 ## 12.0.0-samsara.19
 
 ### Patch Changes

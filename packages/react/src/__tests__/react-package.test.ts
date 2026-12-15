@@ -368,10 +368,10 @@ describe('gt-react package exports', () => {
     }
   });
 
-  it('keeps react-core and browser setup out of a msg-only bundle', async () => {
+  async function bundleClientExport(name: string) {
     const result = await build({
       stdin: {
-        contents: "export { msg } from 'gt-react'",
+        contents: `export { ${name} } from 'gt-react'`,
         resolveDir: packageRoot,
       },
       bundle: true,
@@ -384,16 +384,25 @@ describe('gt-react package exports', () => {
     });
     const [bundle] = Object.values(result.metafile.outputs);
     assert.isDefined(bundle);
-    expect(bundle.exports).toEqual(['msg']);
-    const leaks = Object.entries(bundle.inputs).filter(
-      ([path, input]) =>
-        path.includes('/react-core/') && input.bytesInOutput > 0
-    );
-    expect(leaks).toEqual([]);
-
-    // Browser setup is inlined into the entry, so it has no separate metafile input.
+    expect(bundle.exports).toEqual([name]);
+    const inputs = Object.entries(bundle.inputs)
+      .filter(([, input]) => input.bytesInOutput > 0)
+      .map(([path]) => path);
     const [output] = result.outputFiles;
     assert.isDefined(output);
+    return { inputs, output };
+  }
+
+  it('keeps formatting out of a useLocale-only bundle', async () => {
+    const { inputs } = await bundleClientExport('useLocale');
+    expect(inputs.filter((path) => /\/(format|icu)\//.test(path))).toEqual([]);
+  });
+
+  it('keeps react-core and browser setup out of a msg-only bundle', async () => {
+    const { inputs, output } = await bundleClientExport('msg');
+    expect(inputs.filter((path) => path.includes('/react-core/'))).toEqual([]);
+
+    // Browser setup is inlined into the entry, so it has no separate metafile input.
     expect(output.text).not.toContain(
       'An API key reached production browser code'
     );

@@ -1,5 +1,25 @@
 # @generaltranslation/compiler
 
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- Updated dependencies [297c199]
+  - @generaltranslation/icu@12.0.0-samsara.21
+  - generaltranslation@12.0.0-samsara.21
+  - @generaltranslation/format@12.0.0-samsara.21
+  - gt-i18n@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- dd0aed0: Speed up builds by writing JSX hashes to the calls the compiler already found during validation, without walking the file again.
+- generaltranslation@12.0.0-samsara.20
+  - gt-i18n@12.0.0-samsara.20
+  - @generaltranslation/format@12.0.0-samsara.20
+  - @generaltranslation/icu@12.0.0-samsara.20
+
 ## 12.0.0-samsara.19
 
 ### Patch Changes

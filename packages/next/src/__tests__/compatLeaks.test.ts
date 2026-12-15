@@ -62,7 +62,8 @@ const nativeModules = [
   'packages/next/src/server-dir/buildtime/getGT.ts',
   'packages/next/src/server-dir/runtime/tx.ts',
   'packages/tanstack-start/src/internal/_config.ts',
-  'packages/tanstack-start/src/functions/runtime.ts',
+  'packages/tanstack-start/src/functions/runtime.client.ts',
+  'packages/tanstack-start/src/functions/runtime.server.ts',
 ];
 
 // The compat internal subpaths, and bundler aliases that resolve to the app's
@@ -277,6 +278,19 @@ const nativeBundles = [
     format: 'cjs' as const,
   },
 ];
+
+it('only includes the self-loading provider for the public GTProvider in browser ESM bundles', async () => {
+  const browser = { conditions: ['browser'], platform: 'browser' as const };
+  const app = await bundle(
+    `export { Client_GTProvider } from './dist/utils/client-boundary.mjs';
+     export { useGT } from 'gt-next';`,
+    browser
+  );
+  const pages = await bundle(`export { GTProvider } from 'gt-next';`, browser);
+  const selfLoading = expect.stringMatching(/\/SelfLoadingGTProvider\.mjs$/);
+  expect(pages.inputs).toContainEqual(selfLoading);
+  expect(app.inputs).not.toContainEqual(selfLoading);
+});
 
 describe('gt compat leak enforcement', () => {
   it('native runtime modules never reach compat or ICU-string modules', () => {
