@@ -1,4 +1,4 @@
-import { GTProvider } from 'gt-react';
+import { GtInternalSnapshotProvider } from 'gt-react';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
   ensureInitialized,
@@ -35,7 +35,7 @@ export function setupRouterGTIntegration(
   options: SetupRouterGTIntegrationOptions
 ): void {
   integrateRouter(resolveIntegrationOptions(options), {
-    Provider: GTProvider,
+    Provider: GtInternalSnapshotProvider,
     loadState: (conditionStore) =>
       readGTRouterState(conditionStore, getTranslationsSnapshot),
   });

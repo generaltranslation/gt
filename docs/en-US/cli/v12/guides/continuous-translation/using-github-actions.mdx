@@ -42,12 +42,15 @@ jobs:
           config: 'gt.config.json'
           pr_branch: 'gt-translate/${{ github.ref_name }}'
           version: 'samsara'
+          inline: 'false'
 ```
 
 The job-level `if` condition prevents infinite trigger loops when the action pushes or merges a translation pull request. On each run, the action invokes `gt translate`, commits updated locale files and `gt-lock.json`, and opens a pull request when diffs exist.
 
 <Callout type="warn">
-Pin `version: 'samsara'` (or an exact v12 CLI version such as `'12.0.0-samsara.19'`) while v12 is distributed under the `@samsara` tag; the action defaults `version` to `latest`. If you are upgrading an existing v11 inline project, run `npx gt@samsara migrate` once before enabling this workflow. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
+For the v12 release candidate, set `version: 'samsara'` or pin an exact CLI version such as `'12.0.0-samsara.19'`. In both cases, set `inline: 'false'` to prevent the action from passing the unsupported `--inline` flag. The CLI still extracts inline messages according to `files.gt` in `gt.config.json`.
+
+If you are upgrading an existing v11 inline project, run `npx gt@samsara migrate` once before enabling this workflow. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
 </Callout>
 
 ## Configure action inputs [#inputs]
@@ -65,7 +68,8 @@ Customize the action behavior using its inputs:
 | `pr_title` | Custom pull request title. |
 | `pr_body` | Custom pull request description. |
 | `dry_run` | Passes `--dry-run` to the CLI so no new translations are enqueued. When `stageTranslations` is enabled, the action can still download previously staged results. |
-| `version` | CLI version or npm dist-tag to run (defaults to `latest`; set `'samsara'` for v12). |
+| `version` | CLI version or npm tag. Defaults to `latest`. Use `'samsara'` for the v12 release candidate. |
+| `inline` | Defaults to `'true'`. Set to `'false'` for v12 so the action omits `--inline`. |
 
 ## Handle monorepos and merge conflicts [#monorepo-and-conflicts]
 

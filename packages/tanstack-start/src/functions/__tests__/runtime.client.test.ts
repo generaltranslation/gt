@@ -29,10 +29,14 @@ describe('browser translation functions', () => {
 
   it('reads conditions from the browser condition store', async () => {
     expect(getLocale()).toBe('es');
+    expect(mockLoadClientGTParams).not.toHaveBeenCalled();
     await expect(getGT()).resolves.toBe('gt');
+    mockClientConditionStore.getLocale.mockReturnValueOnce('fr');
     await expect(getMessages()).resolves.toBe('messages');
 
-    expect(mockLoadClientGTParams).toHaveBeenCalledTimes(2);
-    expect(mockLoadClientGTParams).toHaveBeenCalledWith({ locale: 'es' });
+    expect(mockLoadClientGTParams.mock.calls).toEqual([
+      [{ locale: 'es' }],
+      [{ locale: 'fr' }],
+    ]);
   });
 });

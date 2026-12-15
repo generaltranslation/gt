@@ -22,9 +22,6 @@ const WEB_REACT_GT_SOURCES = new Set<GT_IMPORT_SOURCES>([
  * await Promise.all([
  *   GtInternalRuntimeTranslateJsx(children, { $context, $id }),
  * ])
- *
- * This pass does NOT use basePass — it doesn't need scope tracking and must not
- * reset ScopeTracker/StringCollector state via processProgram.
  */
 export function runtimeTranslatePass(state: TransformState): TraverseOptions {
   let alreadyImported = false;
