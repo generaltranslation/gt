@@ -85,7 +85,18 @@ export default withGTConfig(nextConfig, {
 ## Options
 
 - `logLevel`: Control warning output level (default: `'warn'`)
-- `compileTimeHash`: Generate hash attributes at compile time (default: `true`)
+- `compileTimeHash`: Compute hashes for static `<T>` content and tagged templates from `useGT()` (enabled by default with the SWC plugin in `withGTConfig`).
+
+## Tagged templates
+
+Write the translation as usual. For a static message, SWC adds the same `$_hash` as `@generaltranslation/compiler` and leaves the template and its expressions in place.
+
+```tsx
+const t = useGT();
+t`Save`; // becomes t({ $_hash: 'ab72d114d0d156a9' })`Save`
+```
+
+The plugin follows aliases and local helpers when it can verify that the tag comes from `useGT()` in the same file. If you pass `t` to a component in another file, that component still hashes its messages at runtime. Dynamic messages and helpers that also receive unrelated tags keep their runtime behavior.
 
 ## Example
 

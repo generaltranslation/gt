@@ -345,12 +345,15 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     config.autoderive_jsx,
     collected_data,
   );
-  program.fold_with(&mut visitor)
+  let mut program = program.fold_with(&mut visitor);
+  tagged_templates::inject(&mut program, metadata.unresolved_mark);
+  program
 }
 
 pub mod ast;
 pub mod config;
 pub mod hash;
 pub mod logging;
+mod tagged_templates;
 pub mod visitor;
 pub mod whitespace;
