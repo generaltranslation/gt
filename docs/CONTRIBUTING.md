@@ -49,31 +49,25 @@ Commit English source content only. The site build generates translations and th
 
 ## SDK references and examples
 
-Put a block where the table or return type belongs on a v12 page. Each block names its own public `generaltranslation` entry and symbol, so a page can cover multiple APIs. Start with a self-closing block:
-
-```mdx
-<SDKParameters from='generaltranslation/id' symbol='hashString' />
-
-<SDKReturns from='generaltranslation/id' symbol='hashString' />
-```
-
-Use `SDKParameters` for a function or instance method and `SDKProperties` for an exported object type. The table follows the SDK's public fields in declaration order. Types and requiredness come from TypeScript, descriptions from parameter or property comments, and defaults from `@defaultValue` when present. Do not infer runtime defaults from optionality.
-
-Add a `Param` only to supply a missing description or override a description, default or link. For example, this table still includes `sources` and `options`:
+Put one self-closing block wherever a v12 reference needs a table or return type. Each block names its own public `generaltranslation` entry and symbol, so a page can cover several APIs.
 
 ```mdx
 <SDKParameters
   from='generaltranslation/runtime'
   symbol='GTRuntime.translateMany'
->
-  <Param name='timeout' default='60000'>
-    Timeout per HTTP request in milliseconds.
-  </Param>
-</SDKParameters>
+/>
+
+<SDKReturns
+  from='generaltranslation/runtime'
+  symbol='GTRuntime.translateMany'
+/>
+
+<SDKProperties from='generaltranslation/api' symbol='ApiClientConfig' />
 ```
 
-- Keep descriptions to one paragraph. Missing descriptions, duplicate overrides and unknown names fail validation. Review new rows and comments for public use before merging.
-- Only add `href="#..."` when the linked section explains behavior beyond the table. See [the API client](en-US/platform/core/v12/reference/api-client.mdx). Use distinct anchors on pages covering several symbols.
+- Document fields **in the SDK**. Use `@param name - Description.` for a function or method, and a documentation comment on each public property. Use `@defaultValue` on the parameter or property for an explicit default, referencing an exported constant when available. Optionality alone does not imply a default.
+- Tables follow declaration order. Missing or conflicting descriptions fail validation. Review new fields and comments for public use before merging. Do not add row descriptions or overrides in MDX.
+- Write examples, permissions, errors and behavioral details in MDX. A row links to a detail heading with the field's lowercase ID, such as `### Retry behavior [#retrypolicy]`. Omit the heading if the table already answers the question. See [the API client](en-US/platform/core/v12/reference/api-client.mdx).
 - Run `pnpm generate:sdk-docs` and commit [sdk-facts.json](en-US/sdk-facts.json) if it changes. The site expands the blocks into ordinary Markdown before translation. `pnpm check:sdk-docs` checks for drift without writing.
 - `pnpm check:sdk-examples` type-checks each `ts` or `typescript` block independently on pages with SDK blocks. Include imports and a filename. For an intentionally incomplete example, end the opening fence with `no-check` after the title. Guides without SDK blocks can opt in with `sdk: { checkExamples: true }` in frontmatter.
 

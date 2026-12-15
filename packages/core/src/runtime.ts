@@ -67,12 +67,12 @@ export class GTRuntime {
   }
 
   /**
-   * Translates a single source string to the target locale.
+   * Translates one entry into the target locale.
    *
-   * @param {string} source - The source string to translate.
-   * @param {object} options - The target locale, or options including targetLocale.
-   * @param {number} [timeout] - Timeout in milliseconds; omitted selects the runtime default.
-   * @returns {Promise<TranslationResult>} The translated content.
+   * @param source - Plain string or an object with source content and optional metadata.
+   * @param options - Target locale string or an object with targetLocale and optional sourceLocale and modelProvider.
+   * @param timeout - Request timeout in milliseconds. A value of 0 is passed literally.
+   * @returns The translation or an entry-level error.
    *
    * @example
    * const result = await runtime.translate('Hello, world!', 'es');
@@ -89,6 +89,7 @@ export class GTRuntime {
   async translate(
     source: TranslateManyEntry,
     options: string | TranslateOptions,
+    /** @defaultValue DEFAULT_TIMEOUT_MS */
     timeout?: number
   ): Promise<TranslationResult> {
     const [result] = await translateEntries(
@@ -99,13 +100,12 @@ export class GTRuntime {
   }
 
   /**
-   * Translates multiple source strings to the target locale.
-   * Each entry can be a plain string or an object with source and metadata fields.
+   * Translates multiple entries into the target locale.
    *
-   * @param {TranslateManyEntry[] | Record<string, TranslateManyEntry>} sources - The source entries to translate. Can be an array or a record keyed by hash.
-   * @param {object} options - The target locale, or options including targetLocale.
-   * @param {number} [timeout] - Timeout in milliseconds; omitted selects the runtime default.
-   * @returns {Promise<TranslateManyResult | Record<string, TranslationResult>>} The translated contents. An array if sources was an array, a record if sources was a record.
+   * @param sources - Non-empty array or hash-keyed record of strings or objects with source content and optional metadata.
+   * @param options - Target locale string or translation options applied to the entire batch.
+   * @param timeout - Timeout in milliseconds for each batched HTTP request. A value of 0 is passed literally.
+   * @returns Results in input order for an array, or under the original keys for a record.
    *
    * @example
    * const result = await runtime.translateMany(['Hello, world!', 'Goodbye, world!'], 'es');
@@ -119,6 +119,7 @@ export class GTRuntime {
   async translateMany(
     sources: TranslateManyEntry[],
     options: string | TranslateOptions,
+    /** @defaultValue DEFAULT_TIMEOUT_MS */
     timeout?: number
   ): Promise<TranslateManyResult>;
   async translateMany(

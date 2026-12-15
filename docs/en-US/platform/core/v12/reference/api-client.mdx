@@ -82,20 +82,13 @@ if (result.error) {
 console.log(result.data.id, result.data.name, result.data.defaultLocale);
 ```
 
-Keep API keys on the server or in CI; never embed them in deployed browser or mobile bundles. (See [API keys](/docs/platform/dashboard/reference/api-keys) for project keys with prefix `gtx-api-` and Organization keys with prefix `gtx-org-`).
+Keep API keys on the server or in CI; never embed them in deployed browser or mobile bundles. See [API keys](/docs/platform/dashboard/reference/api-keys) for project (`gtx-api-`) and organization (`gtx-org-`) keys, and [Authentication](/docs/platform/openapi/overview#authentication) for their permissions.
 
 ## `ApiClientConfig` [#client-config]
 
 **Type** object · **Required** input to [`createApiClient`](#create-client)
 
-<SDKProperties from="generaltranslation/api" symbol="ApiClientConfig">
-  <Param name="baseUrl">API origin without a trailing slash. Use `https://api.gtx.dev` for the hosted API.</Param>
-  <Param name="apiKey">[API key](/docs/platform/openapi/overview#authentication) scoped to a project or organization, subject to its granted permissions.</Param>
-  <Param name="compression" href="#compression" default="true">Gzip request bodies of 32 KiB or more.</Param>
-  <Param name="fetch" default="globalThis.fetch">Custom Fetch implementation. Must honor the `AbortSignal` on `init.signal` and `request.signal`.</Param>
-  <Param name="retryPolicy" href="#retrypolicy" default="'exponential'">Retry delay strategy for eligible requests.</Param>
-  <Param name="timeoutMs" href="#timeoutms" default="DEFAULT_TIMEOUT_MS (60000)">Per-attempt timeout in milliseconds.</Param>
-</SDKProperties>
+<SDKProperties from="generaltranslation/api" symbol="ApiClientConfig" />
 
 ### Retry behavior [#retrypolicy]
 

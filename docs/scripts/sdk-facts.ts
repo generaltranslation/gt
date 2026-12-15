@@ -140,17 +140,36 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
   });
   const checker = program.getTypeChecker();
   const publicTypes = new Set<ts.Symbol>();
+  const constants = new Map<string, ts.Symbol>();
   for (const fileName of entries.values()) {
     const file = program.getSourceFile(fileName);
     const module = file && checker.getSymbolAtLocation(file);
     if (!module) continue;
     for (const exported of checker.getExportsOfModule(module)) {
-      publicTypes.add(
+      const target =
         exported.flags & ts.SymbolFlags.Alias
           ? checker.getAliasedSymbol(exported)
-          : exported
-      );
+          : exported;
+      publicTypes.add(target);
+      if (
+        target.flags & ts.SymbolFlags.BlockScopedVariable &&
+        isPublic(target, checker)
+      ) {
+        constants.set(exported.name, target);
+      }
     }
+  }
+
+  function resolveDefaults(fields: Fields) {
+    for (const field of fields.values()) {
+      if (!field.default) continue;
+      const constant = constants.get(field.default);
+      if (!constant) continue;
+      const type = checker.getTypeOfSymbol(constant);
+      if (type.isNumberLiteral() || type.isStringLiteral())
+        field.default = JSON.stringify(type.value);
+    }
+    return fields;
   }
 
   function typeText(node: ts.TypeNode) {
@@ -215,7 +234,10 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
       .map((signature) => signature.getDeclaration());
     const first = calls[0];
     if (!first)
-      return { kind: 'object', properties: () => properties(checker, type) };
+      return {
+        kind: 'object',
+        properties: () => resolveDefaults(properties(checker, type)),
+      };
     if (
       calls.some(
         (call) =>
@@ -228,7 +250,8 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
     }
     return {
       kind: 'function',
-      parameters: () => parameters(checker, first, calls, typeText),
+      parameters: () =>
+        resolveDefaults(parameters(checker, first, calls, typeText)),
       returns() {
         const types = calls.map((call) => {
           if (!call.type) throw new Error('Missing declared return type.');

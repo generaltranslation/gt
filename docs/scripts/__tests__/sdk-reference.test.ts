@@ -3,33 +3,34 @@ import { createSdkExtractor } from '../sdk-facts.ts';
 import { parseSdkPage, shouldCheckExample } from '../sdk-pages.ts';
 import { collectSdkFacts } from '../sdk-reference.ts';
 
+export const DEFAULT_TIMEOUT_MS = 1250;
 export declare class Runtime {
-  batch(sources: string[], timeout?: number): string[];
+  /**
+   * @param sources - Entries to translate.
+   * @param timeout - Time per attempt in milliseconds.
+   */
+  batch(
+    sources: string[],
+    /** @defaultValue DEFAULT_TIMEOUT_MS */
+    timeout?: number
+  ): string[];
   batch(sources: Map<string, string>, timeout?: number): Map<string, string>;
   private hidden(): void;
 }
 export type Config = {
+  /** API origin. */
   baseUrl: string;
+  /** Retry budget.
+   * @defaultValue 3
+   */
+  retries?: number;
   userTokenProvider?: string;
   /** @internal */
   debug?: string;
 };
 export declare function make(config: Config): Runtime;
-
-/**
- * @param text - Text to hash.
- * @param signal - Cancellation signal.
- */
-export declare function hash(text: string, signal?: AbortSignal): string;
-export type Documented = {
-  /** Retry budget.
-   * @defaultValue 3
-   */
-  retries?: number;
-  /** @internal */
-  secret?: string;
-  userTokenProvider?: string;
-};
+export declare function undocumented(text: string): void;
+export type Missing = { text: string };
 
 export declare class OrgHandle {
   createApiKey(body: string): string;
@@ -50,21 +51,13 @@ const extract = createSdkExtractor(
   ])
 );
 const header = '---\ntitle: Reference\n---\n\n';
-const parameters = `<SDKParameters from="sdk/runtime" symbol="Runtime.batch">
-  <Param name="sources">Entries with \`metadata\`.</Param>
-  <Param name="timeout" href="#wait" default="100">Per request.</Param>
-</SDKParameters>
-
-### Time limit [#wait]
-
-Authored paragraph.
-`;
+const parameters =
+  '<SDKParameters from="sdk/runtime" symbol="Runtime.batch" />';
 const page = `${header}${parameters}
+
 <SDKReturns symbol="Runtime.batch" from="sdk/runtime" />
 
-<SDKProperties from="sdk/api" symbol="Config">
-  <Param name="baseUrl">Service URL.</Param>
-</SDKProperties>
+<SDKProperties from="sdk/api" symbol="Config" />
 
 <SDKReturns from="sdk/api" symbol="make" /> returned by the client factory.
 `;
@@ -74,111 +67,76 @@ function generate(input: string) {
   return collectSdkFacts([parsed], extract);
 }
 
-it('publishes only requested facts and preserves overloads, independent of descriptions and defaults', () => {
-  const result = generate(page);
-  expect(result.symbols).toEqual({
+it('uses only SDK comments, resolved defaults and overloads, excluding non-public fields', () => {
+  expect(generate(page).symbols).toEqual({
     'sdk/api#Config': {
-      properties: { baseUrl: { type: 'string', optional: false } },
+      properties: {
+        baseUrl: {
+          type: 'string',
+          optional: false,
+          description: 'API origin.',
+        },
+        retries: {
+          type: 'number',
+          optional: true,
+          description: 'Retry budget.',
+          default: '3',
+        },
+      },
     },
     'sdk/api#make': { returns: ['Runtime'] },
     'sdk/runtime#Runtime.batch': {
       parameters: {
-        sources: { type: 'string[] | Map<string, string>', optional: false },
-        timeout: { type: 'number', optional: true },
+        sources: {
+          type: 'string[] | Map<string, string>',
+          optional: false,
+          description: 'Entries to translate.',
+        },
+        timeout: {
+          type: 'number',
+          optional: true,
+          description: 'Time per attempt in milliseconds.',
+          default: '1250',
+        },
       },
       returns: ['string[]', 'Map<string, string>'],
     },
   });
+});
+
+it('ignores authored prose and repeated references', () => {
   expect(
     generate(
-      page.replace(
-        '>Per request.</Param>',
-        '>\n    Per\n    request.\n  </Param>'
-      )
+      page + '\nMore prose.\n\n<SDKReturns from="sdk/api" symbol="make" />\n'
     )
-  ).toEqual(result);
-  expect(
-    generate(page.replace('Per request.', 'New summary.').replace('100', '200'))
-  ).toEqual(result);
-  expect(
-    generate(page + '\n<SDKReturns from="sdk/api" symbol="make" />\n')
-  ).toEqual(result);
-  expect(
-    generate(header + '<SDKReturns from="sdk/api" symbol="make" />').symbols
-  ).toEqual({ 'sdk/api#make': { returns: ['Runtime'] } });
+  ).toEqual(generate(page));
 });
 
 it.each([
   ['Runtime.batch', 'Runtime.hidden', /batch.mdx:5:.*Runtime.hidden/],
   ['sdk/runtime', 'bad-entry', /batch.mdx:5:.*public entry/],
-  ['name="timeout"', 'name="wrong"', /wrong/],
-  ['name="timeout"', 'name="sources"', /Duplicate/],
-  ['href="#wait"', 'href="#missing"', /missing/],
-  ['name="timeout"', 'name={value}', /literal/],
+  ['symbol="Runtime.batch"', 'symbol={value}', /literal/],
+  [
+    'symbol="Runtime.batch"',
+    'symbol="undocumented"',
+    /batch.mdx:5:.*text.*TSDoc/,
+  ],
+  ['symbol="Config"', 'symbol="Missing"', /text.*TSDoc/],
   ['symbol="Config"', 'symbol="make"', /object type/],
   ['symbol="make"', 'symbol="Config"', /return type/],
   ['SDKReturns', 'SDKReturn', /SDKReturn/],
-  ['default="100"', 'default=""', /batch.mdx:7:.*timeout.default/],
   [
-    'Per request.',
-    '**<SDKReturns from="unknown" symbol="missing" />**',
-    /nested/i,
+    '/>',
+    '><Param name="sources">Custom text</Param></SDKParameters>',
+    /empty|self-closing/,
   ],
-  ['Per request.', '[*<Param name="hidden">Oops</Param>*](#wait)', /nested/i],
+  [
+    '/>',
+    '><SDKReturns from="sdk/api" symbol="make" /></SDKParameters>',
+    /empty|self-closing/,
+  ],
 ] as const)('rejects %s changed to %s', (from, to, reason) => {
   expect(() => generate(page.replace(from, to))).toThrow(reason);
-});
-
-it('discovers documented rows without overrides, and never emits private fields', () => {
-  const result = generate(
-    header +
-      '<SDKParameters from="sdk/api" symbol="hash" />\n\n<SDKProperties from="sdk/api" symbol="Documented" />'
-  );
-  expect(result.symbols['sdk/api#hash']?.parameters).toEqual({
-    text: { type: 'string', optional: false, description: 'Text to hash.' },
-    signal: {
-      type: 'AbortSignal',
-      optional: true,
-      description: 'Cancellation signal.',
-    },
-  });
-  expect(result.symbols['sdk/api#Documented']?.properties).toEqual({
-    retries: {
-      type: 'number',
-      optional: true,
-      description: 'Retry budget.',
-      default: '3',
-    },
-  });
-});
-
-it('accepts partial overrides in any order but still requires descriptions', () => {
-  const input =
-    header +
-    '<SDKParameters from="sdk/api" symbol="hash">\n  <Param name="signal" default="none" />\n</SDKParameters>';
-  expect(
-    Object.keys(generate(input).symbols['sdk/api#hash']!.parameters!)
-  ).toEqual(['text', 'signal']);
-  expect(
-    generate(
-      page.replace(
-        /(  <Param name="sources".*\n)(  <Param name="timeout".*\n)/,
-        '$2$1'
-      )
-    )
-  ).toEqual(generate(page));
-  expect(() =>
-    generate(header + '<SDKProperties from="sdk/api" symbol="Config" />')
-  ).toThrow(/baseUrl/);
-});
-
-it('rejects undocumented parameters and orphaned rows', () => {
-  expect(() =>
-    generate(page.replace(/^  <Param name="timeout".*\n/m, ''))
-  ).toThrow(/timeout/);
-  expect(() =>
-    generate(header + '<Param name="timeout">Time.</Param>')
-  ).toThrow(/Param/);
 });
 
 it('excludes user-only key operations and their types without hiding project key creation', () => {

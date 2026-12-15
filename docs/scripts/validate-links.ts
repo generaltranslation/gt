@@ -17,7 +17,6 @@
 import { readFileSync, existsSync, readdirSync } from 'fs';
 import { join, relative, extname, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
-import type { Heading, Root } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
@@ -188,23 +187,30 @@ export function stripFrontmatter(content: string): string {
  * Supports custom heading IDs via [#id] syntax (e.g. ## My Heading [#custom-id]).
  */
 export function extractHeadings(content: string): Set<string> {
-  return new Set(headingAnchors(parseBody(content)).keys());
-}
-
-export function headingAnchors(tree: Root) {
   const slugger = new GithubSlugger();
-  const headings = new Map<string, Heading>();
-  visit(tree, 'heading', (node) => {
+  const headings = new Set<string>();
+
+  const addHeading = (headingText: string): void => {
+    // Check for custom ID: ## Heading text [#custom-id]
+    const customIdMatch = headingText.match(/\[#([^\]]+)\]\s*$/);
+    if (customIdMatch?.[1]) {
+      headings.add(customIdMatch[1]);
+      // Also add the github-slugged version of the full text (some links might use it)
+      headings.add(slugger.slug(headingText.replace(/\s*\[#[^\]]+\]\s*$/, '')));
+    } else {
+      headings.add(slugger.slug(headingText));
+    }
+  };
+
+  // Headings inside code examples are code nodes, so they are not anchors.
+  visit(parseBody(content), 'heading', (node) => {
     let text = '';
     visit(node, ['text', 'inlineCode'] as const, (child) => {
       text += child.value;
     });
-    const title = text.trim();
-    const customId = title.match(/\[#([^\]]+)\]\s*$/)?.[1];
-    if (customId) headings.set(customId, node);
-    // Some links use the slug of the title even when it has an explicit ID.
-    headings.set(slugger.slug(title.replace(/\s*\[#[^\]]+\]\s*$/, '')), node);
+    addHeading(text.trim());
   });
+
   return headings;
 }
 

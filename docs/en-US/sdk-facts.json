@@ -5,28 +5,37 @@
       "properties": {
         "fetch": {
           "type": "typeof fetch",
-          "optional": true
+          "optional": true,
+          "description": "Fetch implementation. It must honor the AbortSignal on init.signal and request.signal.",
+          "default": "globalThis.fetch"
         },
         "retryPolicy": {
           "type": "'exponential' | 'linear' | 'none'",
-          "optional": true
+          "optional": true,
+          "description": "Retry delay strategy for eligible requests. Use 'none' to disable automatic retries.",
+          "default": "'exponential'"
         },
         "timeoutMs": {
           "type": "number",
-          "optional": true
+          "optional": true,
+          "description": "Timeout in milliseconds for each request attempt, including retries.",
+          "default": "60000"
         },
         "apiKey": {
           "type": "string",
-          "optional": true
+          "optional": true,
+          "description": "Project or organization API key sent as a Bearer token, subject to its granted permissions."
         },
         "baseUrl": {
           "type": "string",
-          "optional": false
+          "optional": false,
+          "description": "API origin without a trailing slash. Use https://api.gtx.dev for the hosted API."
         },
         "compression": {
           "type": "boolean",
           "optional": true,
-          "description": "Gzips request bodies of 32 KiB or more. Defaults to true; set false when a custom fetch or proxy must read plain request bodies."
+          "description": "Gzip request bodies of 32 KiB or more. Disable if a proxy or custom fetch needs plain JSON.",
+          "default": "true"
         }
       }
     },
@@ -40,17 +49,18 @@
         "source": {
           "type": "TranslateManyEntry",
           "optional": false,
-          "description": "The source string to translate."
+          "description": "Plain string or an object with source content and optional metadata."
         },
         "options": {
           "type": "string | TranslateOptions",
           "optional": false,
-          "description": "The target locale, or options including targetLocale."
+          "description": "Target locale string or an object with targetLocale and optional sourceLocale and modelProvider."
         },
         "timeout": {
           "type": "number",
           "optional": true,
-          "description": "Timeout in milliseconds; omitted selects the runtime default."
+          "description": "Request timeout in milliseconds. A value of 0 is passed literally.",
+          "default": "60000"
         }
       },
       "returns": [
@@ -62,17 +72,18 @@
         "sources": {
           "type": "TranslateManyEntry[] | Record<string, TranslateManyEntry>",
           "optional": false,
-          "description": "The source entries to translate. Can be an array or a record keyed by hash."
+          "description": "Non-empty array or hash-keyed record of strings or objects with source content and optional metadata."
         },
         "options": {
           "type": "string | TranslateOptions",
           "optional": false,
-          "description": "The target locale, or options including targetLocale."
+          "description": "Target locale string or translation options applied to the entire batch."
         },
         "timeout": {
           "type": "number",
           "optional": true,
-          "description": "Timeout in milliseconds; omitted selects the runtime default."
+          "description": "Timeout in milliseconds for each batched HTTP request. A value of 0 is passed literally.",
+          "default": "60000"
         }
       },
       "returns": [

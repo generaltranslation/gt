@@ -10,11 +10,7 @@ Translates one source entry on demand and returns a [`TranslationResult`](#retur
   **Changed in v12:** `translate()` no longer falls back to an instance-level `targetLocale` or an assumed source language. Always pass `targetLocale` on each call and set `localeConfig.defaultLocale` or `options.sourceLocale`.
 </Callout>
 
-<SDKParameters from="generaltranslation/runtime" symbol="GTRuntime.translate">
-  <Param name="source" href="#source">Plain string, or an object with `source` content and optional `metadata`.</Param>
-  <Param name="options" href="#options">Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`.</Param>
-  <Param name="timeout" default="60000">Request timeout in milliseconds (`0` is passed literally).</Param>
-</SDKParameters>
+<SDKParameters from="generaltranslation/runtime" symbol="GTRuntime.translate" />
 
 ## Overview [#overview]
 
