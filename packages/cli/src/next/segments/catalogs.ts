@@ -130,8 +130,18 @@ export async function extractCatalogs(
   const byFile = indexFiles(updates);
   for (const file of byFile.keys()) track(file);
   const templates = indexTemplates(updates);
-  const memo: ResolutionMemo = { configs: new Map() };
-  const resolved = new Map<string, string | null>();
+  const configs: ResolutionMemo['configs'] = new Map();
+  // A workspace package can export different components to the browser, SSR and RSC.
+  const resolvers = [
+    options.conditionNames,
+    ['node', 'import', 'default'],
+    ['react-server', 'node', 'import', 'default'],
+  ].map((conditionNames) => {
+    const memo: ResolutionMemo = { configs };
+    const resolved = new Map<string, string | null>();
+    return (file: string, specifier: string) =>
+      resolveImportTarget(file, specifier, { conditionNames }, resolved, memo);
+  });
   const edges = new Map<string, string[]>();
 
   function imports(file: string) {
@@ -151,14 +161,13 @@ export async function extractCatalogs(
         specifier === 'client-only'
       )
         continue;
-      const target = resolveImportTarget(
-        file,
-        specifier,
-        options,
-        resolved,
-        memo
-      );
-      if (!target)
+      const targets = new Set<string>();
+      for (const resolve of resolvers) {
+        const target = resolve(file, specifier);
+        if (target) targets.add(target);
+        if (specifier.startsWith('.')) break;
+      }
+      if (!targets.size)
         throw new Error(
           createDiagnosticMessage({
             source: 'gt',
@@ -167,9 +176,11 @@ export async function extractCatalogs(
             fix: 'Use a relative import or a tsconfig path mapping',
           })
         );
-      if (!/\.[cm]?[jt]sx?$/.test(target)) continue;
-      const dep = fs.realpathSync(target);
-      if (!dep.includes(path.sep + 'node_modules' + path.sep)) deps.push(dep);
+      for (const target of targets) {
+        if (!/\.[cm]?[jt]sx?$/.test(target)) continue;
+        const dep = fs.realpathSync(target);
+        if (!dep.includes(path.sep + 'node_modules' + path.sep)) deps.push(dep);
+      }
     }
     edges.set(file, deps);
     return deps;
@@ -183,7 +194,7 @@ export async function extractCatalogs(
     }
   }
 
-  for (const tsconfig of new Set(memo.configs.values())) {
+  for (const tsconfig of new Set(configs.values())) {
     if (tsconfig.resultType === 'success')
       track(tsconfig.configFileAbsolutePath);
   }

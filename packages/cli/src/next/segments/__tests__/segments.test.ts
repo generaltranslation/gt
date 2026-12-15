@@ -118,6 +118,35 @@ describe('extractCatalogs', () => {
     expect(track).toHaveBeenCalledWith(path.resolve('components/price.tsx'));
   });
 
+  it('keeps both react-server and browser workspace exports in the layout catalog', async () => {
+    writeApp({
+      'app/shop/layout.tsx': `import { Menu } from 'ui'; ${imports}
+        export default ({ children }) => <GTSegment experimentalScope="route"><Menu />{children}</GTSegment>`,
+      'app/shop/page.tsx': `import { Button } from '../../components/ui/button'; ${page('<Button /><T>Shop</T>')}`,
+      'components/ui/package.json': JSON.stringify({
+        name: 'ui',
+        exports: {
+          'react-server': './server.ts',
+          browser: './browser.tsx',
+          default: './browser.tsx',
+        },
+      }),
+      'components/ui/server.ts': "export { Button as Menu } from './button';",
+      'components/ui/button.tsx': `'use client'; ${imports} export const Button = () => <T>Back</T>`,
+      'components/ui/browser.tsx': `${imports} export const Menu = () => <T>Menu</T>`,
+    });
+    fs.symlinkSync(
+      path.resolve('components/ui'),
+      'node_modules/ui',
+      'junction'
+    );
+
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/shop/layout.tsx': jsx('Back', 'Menu'),
+      'app/shop/page.tsx': jsx('Shop'),
+    });
+  });
+
   it('matches a callback tag to a message extracted in a different module', async () => {
     writeApp({
       'app/cart/page.tsx': `import { Actions } from '../../components/actions'; ${page('<Actions />')}`,
