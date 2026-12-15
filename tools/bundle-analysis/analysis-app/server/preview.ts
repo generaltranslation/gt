@@ -6,9 +6,10 @@ const {
   RUNNER_TEMP: dir,
   PR,
   MERGE_SHA,
-  BUNDLE_DATA_ORIGIN: origin,
+  BUNDLE_DATA_ORIGIN: dataOrigin,
 } = process.env;
-assert(dir && PR && MERGE_SHA && origin);
+assert(dir && PR && MERGE_SHA && dataOrigin);
+const { origin } = new URL(dataOrigin);
 const path = `/pr/${PR}/${MERGE_SHA}`;
 const browser = await chromium.launch({
   channel: process.env.CHROMIUM_PATH ? undefined : 'chrome',
@@ -16,7 +17,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({
-    viewport: { width: 800, height: 600 },
+    viewport: { width: 1000, height: 700 },
     deviceScaleFactor: 2,
     colorScheme: 'light',
     offline: true,
@@ -34,24 +35,45 @@ try {
     return route.abort();
   });
   await page.goto(origin + path);
-  await page
-    .locator('.overview button.ledger')
-    .first()
-    .waitFor({ timeout: 10000 });
+  await page.locator('.breakdown').waitFor({ timeout: 10000 });
   await page.addStyleTag({
     content: `
-    .comparison { --gutter: 24px; min-height: 0; }
-    .overview ~ *, .overview .switch, .overview .revisions, .overview p { display: none; }
-    .comparison .gt-nav { height: 44px; }
-    .comparison .gt-row { padding-block: 12px; }
-    .comparison h1 { font-size: 20px; letter-spacing: -.03em; }
-    .comparison .columns { margin-top: 4px; }
-    .comparison button.ledger { min-height: 40px; padding-block: 6px; }
-  `,
+      .comparison { --gutter: 22px; min-height: 0; }
+      .comparison .gt-nav { height: 44px; }
+      .overview, .gt-hatch, .totals, .packages .reset, .packages p, .comparison .map-head,
+      .comparison .inspector > :not(h3), .legend > :first-child { display: none; }
+      .comparison .breakdown {
+        display: grid;
+        grid-template-columns: 32% minmax(0, 1fr);
+        gap: 12px 20px;
+        padding-block: 14px 20px;
+      }
+      .breakdown > .line:first-child { grid-column: 1 / -1; padding-bottom: 12px; border-bottom: 1px solid var(--hair); }
+      .breakdown .inspect, .breakdown .inspector { display: contents; }
+      .packages { grid-row: 2 / 5; padding: 0 18px 0 0; }
+      .inspector h3::before { content: 'Bundle maps · '; color: var(--body); }
+      .stream button { height: 44px; }
+      .stream button > span { font-size: 13px; }
+      .maps { grid-column: 2; margin-top: 0; gap: 12px; }
+      .legend p { margin: 0; }
+    `,
   });
-  await page.locator('.overview h1').evaluate((title) => {
-    title.textContent = 'Browser bundles · Minified GT JavaScript';
-  });
+  // Applying the preview layout changes the width observed by the maps.
+  await page.waitForFunction(
+    () => {
+      const maps = document.querySelectorAll('.maps .treemap');
+      return (
+        maps.length > 0 &&
+        Array.from(maps).every(
+          (map) =>
+            map.clientWidth === map.parentElement?.clientWidth &&
+            map.querySelector('.tile')
+        )
+      );
+    },
+    undefined,
+    { timeout: 10000 }
+  );
   await page
     .locator('main')
     .screenshot({ path: join(dir, 'preview.png'), animations: 'disabled' });

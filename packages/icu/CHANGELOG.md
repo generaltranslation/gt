@@ -1,5 +1,11 @@
 # @generaltranslation/icu
 
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- 297c199: Reduce browser bundle size for `isMessageTree`, `isMsg` and `m()` by letting bundlers omit diagnostics only `validateMessageTree` returns. All tree checks still run.
+
 ## 12.0.0-samsara.20
 
 No changes in this release.
