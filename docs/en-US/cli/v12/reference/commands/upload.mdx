@@ -34,7 +34,7 @@ npx gt upload [options]
 | `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
 | `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
-| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | [`defaultLocale`](/docs/cli/v12/reference/config#default-locale) from `gt.config.json` |
 | `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
 | `--publish` | Use CDN publishing as the global default; explicit per-file opt-outs still apply. | `boolean` | Yes | `false` |
 | `--enable-branching` | Track uploads on a git branch. | `boolean` | Yes | — |

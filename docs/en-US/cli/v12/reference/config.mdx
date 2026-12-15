@@ -59,7 +59,7 @@ The CLI validates `gt.config.json` once on load against its schema and reports e
 
 **Type** `string` · **Required** · **Default** —
 
-The locale your source content is written in. The CLI translates from this locale, and framework runtimes use it as the fallback locale.
+The locale your source content is written in. The CLI translates from this locale, and framework runtimes use it as the fallback locale. `gt translate --default-locale` overrides the source locale for one run. `gt init` and `gt configure` save the resolved locale in `gt.config.json`. For non-interactive setup, pass `--default-locale` if the project has no source locale. `--defaults` does not choose a language.
 
 `defaultLocale` must be a valid BCP 47 locale code (see [supported locales](/docs/platform/dashboard/reference/supported-locales)) or an alias defined in [`customMapping`](#custom-mapping). It cannot be a broader superset of any entry in [`locales`](#locales) — for example, setting `"defaultLocale": "en"` when `"locales"` includes `"en-GB"` fails validation; use a specific tag such as `"en-US"` instead.
 

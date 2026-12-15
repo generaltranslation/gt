@@ -29,7 +29,7 @@ uploadSourceFiles(
 
 ## How it works [#how-it-works]
 
-- **Text vs. binary encoding.** Pass UTF-8 text as a regular string for text formats (`JSON`, `YAML`, `MD`, `MDX`, `SVG`, `HTML`, `PO`, `POT`, `DOT_STRINGS`, and others); the client base64-encodes it automatically when sent inline. For binary formats, pass `content` already base64-encoded. Check formats programmatically with `isBinaryFileFormat(fileFormat)` exported from `generaltranslation`, which returns `true` for the 13 binary formats: `LOTTIE`, `PNG`, `JPEG`, `MP4`, `WEBP`, `TIFF`, `BMP`, `AVIF`, `HEIC`, `GIF`, `MP3`, `WEBM`, and `PDF`.
+- **Text vs. binary encoding.** Pass UTF-8 text as a regular string for text formats (`JSON`, `YAML`, `MD`, `MDX`, `SVG`, `HTML`, `PO`, `POT`, `DOT_STRINGS`, and others); the client base64-encodes it automatically when sent inline. For binary formats, pass `content` already base64-encoded. Use [`isBinaryFileFormat(fileFormat)`](/docs/platform/core/v12/reference/types/file-format#is-binary-file-format) from `generaltranslation` to decide which encoding to use.
 - **Automatic batching and presigned uploads.** Files are sent sequentially (`parallel: false`) in batches of up to 100 files. Each request holds up to 4 MB inline; any file (together with its `formatMetadata`) that does not fit in the remaining request budget is SHA-256 hashed, staged via presigned `PUT` URLs (up to 4 concurrent `PUT` requests, skipping bytes the project already stores), and sent by reference. Each request names at most 150 MB of staged uploads.
 - **Per-file and default source locales.** Each file carries its own `locale`. `options.sourceLocale` defaults to `localeConfig.defaultLocale`, then to the project's stored default locale; uploading never modifies the project's default locale.
 - **Branch inheritance.** Omitting `branchId` uploads to the project's default branch. Setting `checkedOutBranchId` continues a new file on the target branch from the checked-out branch's version and reuses its translations; setting `incomingBranchId` links merged branch translations. If either referenced branch does not exist, that file fails with `code: 'branch_not_found'`.
@@ -47,7 +47,7 @@ Each entry wraps a `FileUpload` under a `source` key. Within one batch, each `(b
 | --- | --- | --- | --- | --- |
 | `content` | UTF-8 text content, or base64-encoded bytes for binary formats (`isBinaryFileFormat`). | `string` | No | — |
 | `fileName` | File path or name (used to derive `fileId` when `fileId` is omitted). | `string` | No | — |
-| `fileFormat` | One of the 32 supported `FileFormat` values (`JSON`, `YAML`, `MD`, `MDX`, `HTML`, `SVG`, `LOTTIE`, `PNG`, `PDF`, and others). | `FileFormat` | No | — |
+| `fileFormat` | The [format of the source file](/docs/platform/core/v12/reference/types/file-format#file-format), such as `JSON`, `MDX`, or `PDF`. | `FileFormat` | No | — |
 | `locale` | Source locale of this file's content. | `string` | No | — |
 | `dataFormat` | Format of translatable content inside the file: `'STRING'`, `'ICU'`, `'I18NEXT'`, or `'JSX'`. | `FileDataFormat` | Yes | — |
 | `fileId` | Custom file identifier, max 64 characters. Longer IDs fail the item with `invalid_request`. | `string` | Yes | SHA-256 of `fileName` |

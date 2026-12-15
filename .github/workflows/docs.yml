@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'docs/**'
+      - 'packages/api/spec/openapi.public.json'
       - '.github/workflows/docs.yml'
   push:
     # The site builds its docs from samsara until samsara merges to main.
