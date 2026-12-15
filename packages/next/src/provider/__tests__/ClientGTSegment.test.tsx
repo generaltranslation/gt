@@ -12,14 +12,17 @@ vi.mock('gt-react', () => ({
 }));
 
 describe('ClientGTSegment', () => {
-  it('explains ID-only usage in a Client Component during development', async () => {
+  it('keeps the client boundary with an empty table for an ID alone', async () => {
     const { ClientGTSegment } = await import('../ClientGTSegment');
-    expect(() =>
-      renderToString(
-        // @ts-expect-error The shared Next declarations allow server-only props.
-        <ClientGTSegment _experimentalSegmentId='cart' />
-      )
-    ).toThrow(/Server Component or pass translations/);
+
+    renderToString(
+      <ClientGTSegment _experimentalSegmentId='cart'>content</ClientGTSegment>
+    );
+
+    expect(mockGTSegment).toHaveBeenCalledWith(
+      { locale: 'fr', translations: {}, children: 'content' },
+      undefined
+    );
   });
 
   it('renders the React GTSegment with the current locale', async () => {

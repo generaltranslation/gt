@@ -10,7 +10,7 @@ export type GTProviderProps = {
   disableProviderStreaming?: boolean;
 };
 
-export type ManualGTSegmentProps = Omit<ClientGTSegmentProps, 'locale'>;
+type ManualGTSegmentProps = Omit<ClientGTSegmentProps, 'locale'>;
 
 export type GTSegmentProps =
   | (ManualGTSegmentProps & { _experimentalSegmentId?: string })
