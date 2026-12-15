@@ -43,7 +43,12 @@ const config: KnipConfig = {
       ignoreDependencies: ['postcss'],
     },
     // Run from the gt-docs package scripts with node.
-    docs: { entry: ['scripts/*.ts!'] },
+    docs: {
+      entry: [
+        'scripts/*.ts!',
+        'scripts/sdk/{generate,check-examples,packages}.ts!',
+      ],
+    },
     'packages/*': packageWorkspace,
     'packages/api': {
       ...packageProject,

@@ -2,17 +2,23 @@ import assert from 'node:assert/strict';
 import { basename, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { visit } from 'unist-util-visit';
-import { coreRoot, sdkPages, shouldCheckExample } from './sdk-pages.ts';
+import { sdkPages, shouldCheckExample } from './pages.ts';
+import { sdkCompilerOptions, sdkEntries } from './packages.ts';
 
-// Virtual ESM files inside Core resolve package self-imports through its public exports.
+const entries = sdkEntries();
 const examples = new Map<string, { source: string; code: string }>();
 for (const { path: source, tree, blocks } of sdkPages()) {
   const before = examples.size;
   visit(tree, 'code', (block) => {
     if (!shouldCheckExample(block)) return;
     assert(block.position);
+    // Resolve peer imports in the SDK package that owns this example.
+    const owner = ts
+      .preProcessFile(block.value)
+      .importedFiles.map((ref) => entries.get(ref.fileName))
+      .find(Boolean);
     const file = resolve(
-      coreRoot,
+      owner ? resolve(owner, '..') : import.meta.dirname,
       `${examples.size}-${basename(source)}.mts`
     ).replaceAll(sep, '/');
     const code = '\n'.repeat(block.position.start.line) + block.value;
@@ -25,15 +31,12 @@ for (const { path: source, tree, blocks } of sdkPages()) {
     );
 }
 const compilerOptions: ts.CompilerOptions = {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.NodeNext,
+  ...sdkCompilerOptions,
+  paths: Object.fromEntries([...entries].map(([name, path]) => [name, [path]])),
   types: ['node'],
-  typeRoots: [resolve(import.meta.dirname, '../node_modules/@types')],
-  strict: true,
+  typeRoots: [resolve(import.meta.dirname, '../../node_modules/@types')],
   verbatimModuleSyntax: true,
   noUncheckedIndexedAccess: true,
-  noEmit: true,
-  skipLibCheck: true,
 };
 const host = ts.createCompilerHost(compilerOptions);
 const readFile = host.readFile.bind(host);

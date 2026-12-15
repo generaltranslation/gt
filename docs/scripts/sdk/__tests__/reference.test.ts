@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { createSdkExtractor } from '../sdk-facts.ts';
-import { parseSdkPage, shouldCheckExample } from '../sdk-pages.ts';
-import { collectSdkFacts } from '../sdk-reference.ts';
+import { createSdkExtractor } from '../extract.ts';
+import { parseSdkPage, shouldCheckExample } from '../pages.ts';
+import { collectSdkFacts } from '../reference.ts';
 
 export const DEFAULT_TIMEOUT_MS = 1250;
 export declare class Runtime {
@@ -30,7 +30,27 @@ export type Config = {
 };
 export declare function make(config: Config): Runtime;
 export declare function undocumented(text: string): void;
+/** @param value - The selected value. */
+export declare function identity<T>(value: T): T;
+export declare function snapshot(): {
+  readonly current: string;
+};
+export declare function Card(props: Config): string;
+export declare function Label({ baseUrl }: Config): string;
+type GTComponent<Props> = { new (): Props };
+export declare const Notice: GTComponent<Config>;
+export type Unsafe = {
+  /** Private choice. */
+  options: Options;
+};
+export declare function defaultOnly(): string;
+export type { defaultOnly as justAType };
 export type Missing = { text: string };
+type Locale = string;
+export type Nullable = {
+  /** Locale or null to reset. */
+  locale?: Locale | null;
+};
 
 export declare class OrgHandle {
   createApiKey(body: string): string;
@@ -104,6 +124,43 @@ it('uses only SDK comments, resolved defaults and overloads, excluding non-publi
   });
 });
 
+it('keeps declared generics and anonymous return objects readable', () => {
+  const generated = generate(
+    header +
+      '<SDKReturns from="sdk/api" symbol="identity" />\n\n<SDKReturns from="sdk/api" symbol="snapshot" />'
+  );
+  expect(generated.symbols['sdk/api#identity']?.returns).toEqual(['T']);
+  expect(generated.symbols['sdk/api#snapshot']?.returns).toEqual([
+    '{ readonly current: string; }',
+  ]);
+});
+
+it.each(['Card', 'Label', 'Notice'])(
+  'reads declared props of %s without exposing private fields',
+  (name) => {
+    const generated = generate(
+      header + `<SDKProperties from="sdk/api" symbol="${name}" />`
+    );
+    expect(
+      Object.keys(generated.symbols[`sdk/api#${name}`]?.properties ?? {})
+    ).toEqual(['baseUrl', 'retries']);
+  }
+);
+
+it('retains null on optional properties and expands private primitive names', () => {
+  expect(extract('sdk/api', 'Nullable').properties().get('locale')).toEqual({
+    type: 'string | null',
+    optional: true,
+    description: 'Locale or null to reset.',
+  });
+});
+
+it('never publishes functions that are only exported as types', () => {
+  expect(() =>
+    generate(header + '<SDKReturns from="sdk/api" symbol="justAType" />')
+  ).toThrow(/type-only/);
+});
+
 it('ignores authored prose and repeated references', () => {
   expect(
     generate(
@@ -122,6 +179,7 @@ it.each([
     /batch.mdx:5:.*text.*TSDoc/,
   ],
   ['symbol="Config"', 'symbol="Missing"', /text.*TSDoc/],
+  ['symbol="Config"', 'symbol="Unsafe"', /Options/],
   ['symbol="Config"', 'symbol="make"', /object type/],
   ['symbol="make"', 'symbol="Config"', /return type/],
   ['SDKReturns', 'SDKReturn', /SDKReturn/],

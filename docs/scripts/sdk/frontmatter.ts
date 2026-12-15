@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { isNode, LineCounter, parseDocument } from 'yaml';
-import { isRecord } from './json.ts';
+import { isRecord } from '../json.ts';
 
 const sdkSchema = v.strictObject({ checkExamples: v.literal(true) });
 

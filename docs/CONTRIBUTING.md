@@ -49,7 +49,7 @@ Commit English source content only. The site build generates translations and th
 
 ## SDK references and examples
 
-Put one self-closing block wherever a v12 reference needs a table or return type. Each block names its own public `generaltranslation` entry and symbol, so a page can cover several APIs.
+Put one self-closing block wherever a v12 reference needs a table or return type. Each block names its own public SDK import path and symbol, so a page can cover several APIs.
 
 ```mdx
 <SDKParameters
@@ -65,6 +65,8 @@ Put one self-closing block wherever a v12 reference needs a table or return type
 <SDKProperties from='generaltranslation/api' symbol='ApiClientConfig' />
 ```
 
+- Use `SDKParameters` for positional arguments, `SDKReturns` for a declared return type and `SDKProperties` for an object type or a component with declared props. For instance methods, use `Class.method`. For a component, use its public name, for example `<SDKProperties from="gt-vue" symbol="Currency" />`.
+- Keep a manual table for schema-only configuration, CLI flags, or a union or overload that needs separate call forms. Do not expose private types or change a public signature to fit a table.
 - Document fields **in the SDK**. Use `@param name - Description.` for a function or method, and a documentation comment on each public property. Use `@defaultValue` on the parameter or property for an explicit default, referencing an exported constant when available. Optionality alone does not imply a default.
 - Tables follow declaration order. Missing or conflicting descriptions fail validation. Review new fields and comments for public use before merging. Do not add row descriptions or overrides in MDX.
 - Write examples, permissions, errors and behavioral details in MDX. A row links to a detail heading with the field's lowercase ID, such as `### Retry behavior [#retrypolicy]`. Omit the heading if the table already answers the question. See [the API client](en-US/platform/core/v12/reference/api-client.mdx).

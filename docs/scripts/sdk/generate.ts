@@ -4,23 +4,14 @@ import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
-import core from '../../packages/core/package.json' with { type: 'json' };
-import { createSdkExtractor } from './sdk-facts.ts';
-import { coreRoot, sdkPages } from './sdk-pages.ts';
-import { collectSdkFacts } from './sdk-reference.ts';
+import { sdkEntries } from './packages.ts';
+import { createSdkExtractor } from './extract.ts';
+import { sdkPages } from './pages.ts';
+import { collectSdkFacts } from './reference.ts';
 
-const entries = new Map<string, string>();
-for (const [path, target] of Object.entries(core.exports)) {
-  if (typeof target === 'string' || path.split('/').includes('internal'))
-    continue;
-  entries.set(
-    core.name + path.slice(1),
-    resolve(coreRoot, target.import.types)
-  );
-}
-const path = resolve(import.meta.dirname, '../en-US/sdk-facts.json');
+const path = resolve(import.meta.dirname, '../../en-US/sdk-facts.json');
 try {
-  const facts = collectSdkFacts(sdkPages(), createSdkExtractor(entries));
+  const facts = collectSdkFacts(sdkPages(), createSdkExtractor(sdkEntries()));
   const output = JSON.stringify(facts, null, 2) + '\n';
   if (!existsSync(path) || readFileSync(path, 'utf8') !== output) {
     if (process.argv.includes('--check'))

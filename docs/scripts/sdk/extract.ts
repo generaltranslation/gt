@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { sdkCompilerOptions } from './packages.ts';
 
 export type Field = {
   type: string;
@@ -13,6 +14,7 @@ type SdkFacts =
   | { kind: 'object'; properties(): Fields }
   | {
       kind: 'function';
+      properties(): Fields;
       parameters(): Fields;
       returns(): string[];
     };
@@ -58,6 +60,10 @@ function parameters(
     throw new Error('Overloads have different parameter counts.');
   }
   for (const [index, param] of first.parameters.entries()) {
+    if (!ts.isIdentifier(param.name) || param.dotDotDotToken)
+      throw new Error(
+        'Destructured and rest parameters require manual documentation.'
+      );
     const name = param.name.getText();
     const descriptions = new Set<string>();
     const defaults = new Set<string>();
@@ -89,7 +95,11 @@ function parameters(
   return fields;
 }
 
-function properties(checker: ts.TypeChecker, object: ts.Type): Fields {
+function properties(
+  checker: ts.TypeChecker,
+  object: ts.Type,
+  typeText: (node: ts.TypeNode) => string
+): Fields {
   if (!(object.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection))) {
     throw new Error('Expected an object type.');
   }
@@ -107,9 +117,18 @@ function properties(checker: ts.TypeChecker, object: ts.Type): Fields {
     const value = checker.getTypeFromTypeNode(declaration.type);
     // Mapped and intersected properties may point at a different declaration than the consumer sees.
     const effective = checker.getTypeOfSymbol(property);
+    const optional = !!(property.flags & ts.SymbolFlags.Optional);
+    const declared = value.isUnion() ? value.types : [value];
+    const matchesOptional =
+      optional &&
+      effective.isUnion() &&
+      declared.every((t) => effective.types.includes(t)) &&
+      effective.types.every(
+        (t) => declared.includes(t) || t.flags & ts.TypeFlags.Undefined
+      );
     if (
       property.declarations?.length !== 1 ||
-      (effective !== value && checker.getNonNullableType(effective) !== value)
+      (effective !== value && !matchesOptional)
     ) {
       throw new Error(
         `Review the effective property type for ${property.name} before publishing.`
@@ -122,9 +141,9 @@ function properties(checker: ts.TypeChecker, object: ts.Type): Fields {
         ts.isTypeAliasDeclaration(alias) &&
         value.isUnion() &&
         value.types.every((t) => t.isStringLiteral())
-          ? alias.type.getText()
-          : declaration.type.getText(),
-      optional: !!(property.flags & ts.SymbolFlags.Optional),
+          ? typeText(alias.type)
+          : typeText(declaration.type),
+      optional,
       ...documentation(checker, property),
     });
   }
@@ -132,15 +151,10 @@ function properties(checker: ts.TypeChecker, object: ts.Type): Fields {
 }
 
 export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
-  const program = ts.createProgram([...entries.values()], {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.NodeNext,
-    strict: true,
-    noEmit: true,
-  });
+  const program = ts.createProgram([...entries.values()], sdkCompilerOptions);
   const checker = program.getTypeChecker();
-  const publicTypes = new Set<ts.Symbol>();
-  const constants = new Map<string, ts.Symbol>();
+  const publicTypes = new Map<ts.Symbol, string>();
+  const constants = new Map<string, ts.Symbol | null>();
   for (const fileName of entries.values()) {
     const file = program.getSourceFile(fileName);
     const module = file && checker.getSymbolAtLocation(file);
@@ -150,12 +164,14 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
         exported.flags & ts.SymbolFlags.Alias
           ? checker.getAliasedSymbol(exported)
           : exported;
-      publicTypes.add(target);
-      if (
-        target.flags & ts.SymbolFlags.BlockScopedVariable &&
-        isPublic(target, checker)
-      ) {
-        constants.set(exported.name, target);
+      if (!isPublic(target, checker)) continue;
+      publicTypes.set(target, exported.name);
+      if (target.flags & ts.SymbolFlags.BlockScopedVariable) {
+        const previous = constants.get(exported.name);
+        constants.set(
+          exported.name,
+          previous === undefined || previous === target ? target : null
+        );
       }
     }
   }
@@ -164,6 +180,8 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
     for (const field of fields.values()) {
       if (!field.default) continue;
       const constant = constants.get(field.default);
+      if (constant === null)
+        throw new Error(`Ambiguous SDK default: ${field.default}.`);
       if (!constant) continue;
       const type = checker.getTypeOfSymbol(constant);
       if (type.isNumberLiteral() || type.isStringLiteral())
@@ -173,27 +191,59 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
   }
 
   function typeText(node: ts.TypeNode) {
+    const replacements: { start: number; end: number; name: string }[] = [];
     function check(child: ts.Node) {
       if (ts.isTypeReferenceNode(child)) {
-        let type = checker.getSymbolAtLocation(child.typeName);
+        const ref = child.typeName;
+        let type = checker.getSymbolAtLocation(ref);
         if (type && type.flags & ts.SymbolFlags.Alias)
           type = checker.getAliasedSymbol(type);
+        const alias = type?.declarations?.[0];
+        const primitive =
+          alias &&
+          ts.isTypeAliasDeclaration(alias) &&
+          [
+            ts.SyntaxKind.StringKeyword,
+            ts.SyntaxKind.NumberKeyword,
+            ts.SyntaxKind.BooleanKeyword,
+          ].includes(alias.type.kind)
+            ? alias.type.getText()
+            : undefined;
+        const name = type && (publicTypes.get(type) ?? primitive);
+        if (
+          name &&
+          ts.isIdentifier(ref) &&
+          ref.text !== name &&
+          (primitive || /\$\d+$/.test(ref.text))
+        ) {
+          replacements.push({
+            start: ref.getStart() - node.getStart(),
+            end: ref.end - node.getStart(),
+            name,
+          });
+        }
         if (
           !type ||
-          (!publicTypes.has(type) &&
-            !type.declarations?.some((d) =>
-              program.isSourceFileDefaultLibrary(d.getSourceFile())
+          (!name &&
+            !(type.flags & ts.SymbolFlags.TypeParameter) &&
+            !type.declarations?.some(
+              (d) =>
+                program.isSourceFileDefaultLibrary(d.getSourceFile()) ||
+                /\/node_modules\/(?:@types|@rrweb|svelte|vue|react|next|sanity|payload)\//.test(
+                  d.getSourceFile().fileName
+                )
             ))
         ) {
-          throw new Error(
-            `${child.typeName.getText()} is not a public SDK type.`
-          );
+          throw new Error(`${ref.getText()} is not a public SDK type.`);
         }
       }
       ts.forEachChild(child, check);
     }
     check(node);
-    return node.getText();
+    let text = node.getText();
+    for (const { start, end, name } of replacements.reverse())
+      text = text.slice(0, start) + name + text.slice(end);
+    return text.replace(/\s*[\r\n]\s*/g, ' ');
   }
 
   return (from: string, symbol: string): SdkFacts => {
@@ -215,6 +265,9 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
       throw new Error(`Missing declarations for ${from}. Build the SDK first.`);
     const [name, member, extra] = symbol.split('.');
     let item = checker.getExportsOfModule(module).find((s) => s.name === name);
+    const typeOnly = item?.declarations?.some(
+      ts.isTypeOnlyImportOrExportDeclaration
+    );
     if (item && item.flags & ts.SymbolFlags.Alias)
       item = checker.getAliasedSymbol(item);
     if (item && member !== undefined && isPublic(item, checker)) {
@@ -226,9 +279,32 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
       );
     }
     const type =
-      item.flags & ts.SymbolFlags.Type
-        ? checker.getDeclaredTypeOfSymbol(item)
-        : checker.getTypeOfSymbol(item);
+      item.flags & ts.SymbolFlags.Value
+        ? checker.getTypeOfSymbol(item)
+        : checker.getDeclaredTypeOfSymbol(item);
+    const fields = (object: ts.Type) =>
+      resolveDefaults(properties(checker, object, typeText));
+    // Vue and Svelte put the user props in a type argument, not the component's call signature.
+    const declaration = item.valueDeclaration;
+    const wrapper =
+      declaration && ts.isVariableDeclaration(declaration) && declaration.type;
+    if (
+      wrapper &&
+      ((ts.isTypeReferenceNode(wrapper) &&
+        wrapper.typeName.getText() === 'GTComponent') ||
+        (ts.isImportTypeNode(wrapper) &&
+          wrapper.qualifier?.getText() === 'Component' &&
+          ts.isLiteralTypeNode(wrapper.argument) &&
+          ts.isStringLiteral(wrapper.argument.literal) &&
+          wrapper.argument.literal.text === 'svelte'))
+    ) {
+      const props = wrapper.typeArguments?.[0];
+      if (props)
+        return {
+          kind: 'object',
+          properties: () => fields(checker.getTypeFromTypeNode(props)),
+        };
+    }
     const calls = type
       .getCallSignatures()
       .map((signature) => signature.getDeclaration());
@@ -236,20 +312,27 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
     if (!first)
       return {
         kind: 'object',
-        properties: () => resolveDefaults(properties(checker, type)),
+        properties: () => fields(type),
       };
-    if (
-      calls.some(
-        (call) =>
-          call.typeParameters || call.parameters.some((p) => p.dotDotDotToken)
-      )
-    ) {
-      throw new Error(
-        `${symbol}: Generic and variadic signatures require manual review.`
-      );
-    }
+    if (typeOnly && !member)
+      throw new Error(`${symbol} is a type-only export of ${from}.`);
     return {
       kind: 'function',
+      properties() {
+        const props = first.parameters[0];
+        if (
+          !/^[A-Z]/.test(symbol) ||
+          calls.length !== 1 ||
+          !props?.type ||
+          (!ts.isObjectBindingPattern(props.name) &&
+            props.name.getText() !== 'props')
+        ) {
+          throw new Error(
+            `${symbol} is not an object type or a component with declared props.`
+          );
+        }
+        return fields(checker.getTypeFromTypeNode(props.type));
+      },
       parameters: () =>
         resolveDefaults(parameters(checker, first, calls, typeText)),
       returns() {

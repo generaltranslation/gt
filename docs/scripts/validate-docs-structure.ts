@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseFrontmatter } from './sdk-frontmatter.ts';
+import { parseFrontmatter } from './sdk/frontmatter.ts';
 import { FRONTMATTER_PATTERN } from './validate-links.ts';
 import { isRecord, isStringArray } from './json.ts';
 import { docsVersions } from './versions.ts';

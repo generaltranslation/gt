@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as v from 'valibot';
-import type { Field, createSdkExtractor } from './sdk-facts.ts';
-import type { SdkPage } from './sdk-pages.ts';
+import type { Field, createSdkExtractor } from './extract.ts';
+import type { SdkPage } from './pages.ts';
 
 const name = v.pipe(v.string(), v.nonEmpty('Expected a non-empty string.'));
 const reference = v.strictObject({ from: name, symbol: name });
@@ -68,11 +68,18 @@ export function collectSdkFacts(
           assert(facts.kind === 'function', `${key} is not a function.`);
           selected.parameters = Object.fromEntries(facts.parameters());
         } else {
-          assert(facts.kind === 'object', `${key} is not an object type.`);
           selected.properties = Object.fromEntries(facts.properties());
         }
-        const fields = selected.parameters ?? selected.properties ?? {};
-        const missing = Object.entries(fields)
+        const fields =
+          block.name === 'SDKParameters'
+            ? selected.parameters
+            : selected.properties;
+        if (block.name !== 'SDKReturns')
+          assert(
+            fields && Object.keys(fields).length,
+            `No public fields for ${key}.`
+          );
+        const missing = Object.entries(fields ?? {})
           .filter(([, field]) => !field.description)
           .map(([key]) => key);
         assert(
@@ -80,7 +87,7 @@ export function collectSdkFacts(
           `Missing SDK descriptions for ${missing.join(', ')}. Add TSDoc to ${source.symbol}.`
         );
         const codes = [
-          ...Object.values(fields).flatMap((field) =>
+          ...Object.values(fields ?? {}).flatMap((field) =>
             field.default ? [field.type, field.default] : [field.type]
           ),
           ...(selected.returns ?? []),
@@ -104,7 +111,9 @@ export function collectSdkFacts(
     ),
   };
   assert(
-    !/userTokenProvider/i.test(JSON.stringify(result)),
+    !/userTokenProvider|createOrgApiKey|OrgHandle.createApiKey/i.test(
+      JSON.stringify(result)
+    ),
     'Do not publish internal authentication.'
   );
   return result;
