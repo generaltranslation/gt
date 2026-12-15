@@ -11,9 +11,10 @@ import { loadTypeScript } from '../../react/jsx/utils/typeChecker.js';
 import { literalSpecifier } from './imports.js';
 import {
   compiledTemplate,
-  messageCallHash,
+  collectMessageCalls,
   messageHelper,
 } from './messageCalls.js';
+import type { MessageImports } from './messageExports.js';
 
 const traverse = traverseModule.default || traverseModule;
 
@@ -40,7 +41,10 @@ export function messagePattern(source: MessageTree) {
 type TemplatePattern = { pieces: string[][]; source?: string; local: boolean };
 
 /** Parts splice in their own slots and derived values add text within the current piece. */
-function templatePieces(template: NodePath<t.TemplateLiteral>) {
+function templatePieces(
+  template: NodePath<t.TemplateLiteral>,
+  imports?: MessageImports
+) {
   let current = [''];
   const pieces = [current];
   const active = new Set<t.TemplateLiteral>();
@@ -57,12 +61,12 @@ function templatePieces(template: NodePath<t.TemplateLiteral>) {
       if (!hole) break;
       if (
         hole.isTaggedTemplateExpression() &&
-        messageHelper(hole.get('tag')) === 'part'
+        messageHelper(hole.get('tag'), imports) === 'part'
       ) {
         visit(hole.get('quasi'));
       } else if (
         hole.isCallExpression() &&
-        messageHelper(hole.get('callee')) === 'derive'
+        messageHelper(hole.get('callee'), imports) === 'derive'
       ) {
         const value = hole.get('arguments')[0]?.resolve();
         if (value?.isStringLiteral()) append(value.node.value);
@@ -127,14 +131,22 @@ function skipCallback(binding: Binding, compiled: boolean) {
   );
 }
 
-async function supplementalHashes(
+type MessageReferences = {
+  hashes: string[];
+  unresolved: string[];
+  patterns: TemplatePattern[];
+  hasCompiledTemplates: boolean;
+};
+
+export async function supplementalHashes(
   ast: t.File,
   file: string,
-  hashes: string[],
-  unresolved: string[],
-  patterns: TemplatePattern[],
-  hasCompiledTemplates: boolean
+  refs: MessageReferences,
+  conditionNames: string[],
+  imports?: MessageImports
 ) {
+  const { hashes, unresolved, patterns, hasCompiledTemplates } = refs;
+  const readCall = collectMessageCalls(file, hashes, conditionNames, imports);
   const candidates: NodePath<t.TaggedTemplateExpression>[] = [];
   const restored = new WeakMap<
     t.TaggedTemplateExpression,
@@ -144,25 +156,22 @@ async function supplementalHashes(
   traverse(hasCompiledTemplates ? structuredClone(ast) : ast, {
     CallExpression: {
       exit(path) {
-        const template = hasCompiledTemplates && compiledTemplate(path);
+        const template =
+          hasCompiledTemplates && compiledTemplate(path, imports);
         if (template) {
           restored.set(template.node, template);
           path.replaceWith(template.node);
           return;
         }
-        const hash = messageCallHash(path);
-        if (hash) hashes.push(hash);
+        readCall(path);
       },
     },
-    OptionalCallExpression(path) {
-      const hash = messageCallHash(path);
-      if (hash) hashes.push(hash);
-    },
+    OptionalCallExpression: readCall,
     TaggedTemplateExpression(path) {
       const tag = path.get('tag');
       const compiledSite = restored.has(path.node);
       if (!compiledSite && (getHelperName(tag) || fromHook(tag))) return;
-      if (messageHelper(tag) === 'part') return;
+      if (messageHelper(tag, imports) === 'part') return;
       if (tag.isIdentifier()) {
         const binding = tag.scope.getBinding(tag.node.name);
         if (binding?.kind === 'param' && skipCallback(binding, compiledSite))
@@ -205,16 +214,21 @@ async function supplementalHashes(
     if (!output.updates.length) {
       const source = tagSource(tag.get('tag'));
       patterns.push({
-        pieces: templatePieces(tag.get('quasi')),
+        pieces: templatePieces(tag.get('quasi'), imports),
         source,
-        local: !source || isGTMessageImportSource(source),
+        local:
+          !source || isGTMessageImportSource(source) || !!imports?.has(source),
       });
     }
   }
 }
 
 /** Type imports never render. Follow both server and client edges, including lazy components. */
-export async function dependencies(ast: t.File, file: string) {
+export async function dependencies(
+  ast: t.File,
+  file: string,
+  conditionNames: string[]
+) {
   const imports = new Set<string>();
   const requires = new Set<string>();
   let hasTags = false;
@@ -272,36 +286,21 @@ export async function dependencies(ast: t.File, file: string) {
       hasTags = true;
     } else if (t.isIdentifier(node, { name: '__makeTemplateObject' })) {
       hasCompiledTemplates = true;
-    } else if (
-      !hasCalls &&
-      (t.isCallExpression(node) || t.isOptionalCallExpression(node))
-    ) {
-      const [arg] = node.arguments;
-      hasCalls =
-        t.isStringLiteral(arg) ||
-        t.isTemplateLiteral(arg) ||
-        t.isIdentifier(arg) ||
-        t.isObjectExpression(arg);
+    } else if (t.isCallExpression(node) || t.isOptionalCallExpression(node)) {
+      hasCalls = true;
     }
   });
-  const hashes: string[] = [];
-  const unresolved: string[] = [];
-  const patterns: TemplatePattern[] = [];
-  if (
-    hasTags ||
-    hasCompiledTemplates ||
-    (hasCalls && [...imports, ...requires].some(isGTMessageImportSource))
-  )
-    await supplementalHashes(
-      ast,
-      file,
-      hashes,
-      unresolved,
-      patterns,
-      hasCompiledTemplates
-    );
+  const refs: MessageReferences = {
+    hashes: [],
+    unresolved: [],
+    patterns: [],
+    hasCompiledTemplates,
+  };
+  const readsMessages = [...imports, ...requires].some(isGTMessageImportSource);
+  if (hasTags || hasCompiledTemplates || (hasCalls && readsMessages))
+    await supplementalHashes(ast, file, refs, conditionNames);
   const client = ast.program.directives.some(
     (d) => d.value.value === 'use client'
   );
-  return { imports, requires, client, hashes, unresolved, patterns };
+  return { imports, requires, client, ...refs, readsMessages };
 }

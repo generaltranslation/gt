@@ -720,9 +720,11 @@ describe('extractCatalogs', () => {
     "const gt = require('gt-next'); (0, gt.msg)('Orders delivered');",
     "import { useMessages } from 'gt-next'; const m = useMessages(); m('Orders delivered');",
     "import * as GT from 'gt-next'; GT.useMessages()('Orders delivered');",
+    "import * as GT from 'gt-next'; GT.msg('Orders delivered' as const);",
+    "import { useMessages } from 'gt-next'; const text = 'Orders delivered' as const; const m = useMessages(); m(text);",
   ])('retains only the plain message for %s', async (source) => {
     writeApp({
-      'app/page.jsx': `'use client'; ${source} export default () => null;`,
+      'app/page.tsx': `'use client'; ${source} export default () => null;`,
       'app/b/page.jsx': `import { msg } from 'gt-next';
         ${page('{msg`Orders delivered`}{msg({ context: "other" })`Orders delivered`}')}`,
     });
@@ -731,6 +733,121 @@ describe('extractCatalogs', () => {
         hashSource({
           source: 'Orders delivered',
           context: 'other',
+          dataFormat: 'MESSAGE_TREE',
+        }),
+      ],
+    });
+  });
+
+  it('follows named and star re-exports of msg through a cycle while respecting explicit overrides', async () => {
+    writeApp({
+      'app/page.tsx': `import { label } from './public';
+        import { label as other } from './override';
+        export default () => [label('Account'), other('Private')];`,
+      'app/public.ts': "export * from './labels';",
+      'app/labels.ts':
+        "export * from './public'; export { msg as label } from 'gt-next';",
+      'app/override.ts':
+        "export * from './public'; export { label } from './local';",
+      'app/local.ts': 'export const label = (text: string) => text;',
+      'app/b/page.tsx': `import { msg } from 'gt-next';
+        ${page('{msg`Account`}{msg`Private`}')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.tsx': [
+        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+      ],
+    });
+  });
+
+  it.each(['local', 'imported'])(
+    'retains messages when the renderer is passed to a helper (%s)',
+    async (location) => {
+      const helper = "function label(m) { return m('Preferences'); }";
+      writeApp({
+        'app/page.jsx': `'use client'; import { useMessages } from 'gt-next';
+        ${location === 'local' ? helper : "import { label } from './helper';"}
+        function other(m) { return m('Private'); }
+        export default function Home() {
+          const m = useMessages();
+          return [label(m), other(text => text)];
+        }`,
+        'app/helper.js': `export ${helper}`,
+        'app/b/page.jsx': `import { msg } from 'gt-next';
+        ${page('{msg`Preferences`}{msg`Private`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        ],
+      });
+    }
+  );
+
+  it('follows a renderer through an alias and recursive calls, but not through a shadowed argument', async () => {
+    writeApp({
+      'app/page.tsx': `import { useMessages } from 'gt-next';
+        function label(m, done) { return done ? m('Account') : via(m); }
+        const show = label;
+        function via(m) { return show(m, true); }
+        function other(m) { return m('Private'); }
+        export default () => [via(useMessages()), other(text => text)];`,
+      'app/b/page.tsx': `import { msg } from 'gt-next';
+        ${page('{msg`Account`}{msg`Private`}')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.tsx': [
+        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+      ],
+    });
+  });
+
+  it('recovers ES5 tags from re-exported hooks and message helpers', async () => {
+    writeApp({
+      'app/page.jsx':
+        "export { Widget as default } from '../widget/index.cjs';",
+      'widget/index.cjs': compileCommonJS(
+        `import { useGT, label } from './messages';
+        export function Widget() {
+          const t = useGT();
+          return [t\`Account\`, label\`Preferences\`];
+        }`,
+        ts.ScriptTarget.ES5
+      ),
+      'widget/messages.js': "export { useGT, msg as label } from 'gt-next';",
+      'app/b/page.jsx': `import { msg } from 'gt-next';
+        ${page('{msg`Account`}{msg`Preferences`}{msg`Private`}')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+      ],
+    });
+  });
+
+  it('keeps ES5 templates shared through a component prop and a destructured callback', async () => {
+    writeApp({
+      'app/page.jsx':
+        "export { Widget as default } from '../widget/index.cjs';",
+      'widget/index.cjs': compileCommonJS(
+        `'use client';
+        import { useGT } from 'gt-next';
+        function Label({ t }) { return t\`Account\`; }
+        const button = ({ translate: t }) => t({ context: 'button' })\`Open\`;
+        export function Widget() {
+          const t = useGT();
+          return [<Label t={t} />, button({ translate: t })];
+        }`,
+        ts.ScriptTarget.ES5
+      ),
+      'app/b/page.jsx': `import { msg } from 'gt-next';
+        ${page('{msg`Account`}{msg({context:"button"})`Open`}{msg({context:"status"})`Open`}')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({
+          source: 'Open',
+          context: 'status',
           dataFormat: 'MESSAGE_TREE',
         }),
       ],
@@ -748,7 +865,7 @@ describe('extractCatalogs', () => {
           const t = useGT();
           const show = useMessages();
           const button = t({context:'button'});
-          const labels = [tag => tag({context:'heading'})\`Open\`];
+          const labels = [t => t({context:'heading'})\`Open\`];
           return [labels[0](t), t\`Shipped orders\`, show(msg\`Orders delivered\`), t\`Hi \${{name}}\`, button\`Open\`];
         }`,
         ts.ScriptTarget.ES5

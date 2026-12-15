@@ -31,6 +31,34 @@ export function isNamespaceWrapper(callee: t.Node): boolean {
   );
 }
 
+export function stableValue(path: NodePath, seen = new Set<Binding>()) {
+  while (true) {
+    if (
+      path.isTSAsExpression() ||
+      path.isTSSatisfiesExpression() ||
+      path.isTSTypeAssertion() ||
+      path.isTSNonNullExpression() ||
+      path.isParenthesizedExpression()
+    ) {
+      path = path.get('expression') as NodePath;
+      continue;
+    }
+    if (!path.isIdentifier()) return path;
+    const binding = path.scope.getBinding(path.node.name);
+    if (
+      !binding?.constant ||
+      !binding.path.isVariableDeclarator() ||
+      !t.isIdentifier(binding.path.node.id) ||
+      seen.has(binding)
+    )
+      return path;
+    const init = binding.path.get('init');
+    if (!init.isExpression()) return path;
+    seen.add(binding);
+    path = init;
+  }
+}
+
 type ImportedValue = { source: string; name: string };
 
 /** Keep the selected property when following destructuring, which Babel's path.resolve() discards. */
@@ -45,13 +73,11 @@ export function importedValue(path: NodePath) {
     if (t.isStringLiteral(key)) return { source: from.source, name: key.value };
   }
 
-  function read(value: NodePath): ImportedValue | undefined {
+  function read(path: NodePath): ImportedValue | undefined {
+    const value = stableValue(path, seen);
     if (value.isSequenceExpression())
       return read(value.get('expressions').at(-1)!); // The last expression supplies the value.
     if (value.isAwaitExpression()) return read(value.get('argument'));
-    if (value.isTSAsExpression()) return read(value.get('expression'));
-    if (value.isTSNonNullExpression()) return read(value.get('expression'));
-    if (value.isTSSatisfiesExpression()) return read(value.get('expression'));
     if (value.isMemberExpression())
       return select(
         value.get('object'),
@@ -99,7 +125,6 @@ export function importedValue(path: NodePath) {
     const { id } = declaration.node;
     const init = declaration.get('init');
     if (!init.isExpression()) return;
-    if (t.isIdentifier(id)) return read(init);
     if (!t.isObjectPattern(id)) return;
     for (const property of id.properties) {
       if (!t.isObjectProperty(property)) continue;

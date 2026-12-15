@@ -1,29 +1,37 @@
-import type { NodePath } from '@babel/traverse';
+import type { Binding, NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import { hashSource } from 'generaltranslation/id';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
-import { importedValue, literalSpecifier } from './imports.js';
+import {
+  createHelperFollower,
+  followTagArgument,
+  type HelperFollower,
+} from '../../react/jsx/utils/stringParsing/extractMessageTrees/followHelpers.js';
+import type { MessageImports } from './messageExports.js';
+import { importedValue, literalSpecifier, stableValue } from './imports.js';
 
 type Call = t.CallExpression | t.OptionalCallExpression;
 
-export function messageHelper(path: NodePath) {
+export function messageHelper(path: NodePath, imports?: MessageImports) {
   const ref = importedValue(path);
-  if (ref && isGTMessageImportSource(ref.source)) return ref.name;
+  if (ref)
+    return isGTMessageImportSource(ref.source)
+      ? ref.name
+      : imports?.get(ref.source)?.get(ref.name);
 }
 
 function factory(path: NodePath) {
-  const value = path.resolve();
+  const value = stableValue(path);
   const call = value.isAwaitExpression() ? value.get('argument') : value;
   if (call.isCallExpression()) return call;
   if (call.isOptionalCallExpression()) return call;
 }
 
-function renderer(path: NodePath) {
+function fromTranslationHook(path: NodePath, imports?: MessageImports) {
   const init = factory(path);
   if (!init) return;
-  const hook = messageHelper(init.get('callee') as NodePath);
-  if (hook === 'useGT' || hook === 'getGT') return 't';
-  if (hook === 'useMessages' || hook === 'getMessages') return 'm';
+  const hook = messageHelper(init.get('callee') as NodePath, imports);
+  return hook === 'useGT' || hook === 'getGT';
 }
 
 function precomputedHash(options: t.ObjectExpression) {
@@ -43,34 +51,115 @@ function precomputedHash(options: t.ObjectExpression) {
   if (tree) return hash;
 }
 
-export function messageCallHash(path: NodePath<Call>) {
-  const [first] = path.node.arguments;
-  if (t.isObjectExpression(first)) {
-    const hash = precomputedHash(first);
-    if (!hash) return;
-    const callee = path.get('callee') as NodePath;
-    if (renderer(callee) === 't' || messageHelper(callee) === 't') return hash;
-    return;
+export function collectMessageCalls(
+  file: string,
+  hashes: string[],
+  conditionNames: string[],
+  imports?: MessageImports
+) {
+  const seen = new Set<Binding>();
+  let follower: HelperFollower | undefined;
+
+  function literal(call: NodePath<Call>) {
+    const [argument] = call.get('arguments') as NodePath[];
+    if (!argument) return;
+    const text = literalSpecifier(stableValue(argument).node);
+    if (text)
+      hashes.push(hashSource({ source: text, dataFormat: 'MESSAGE_TREE' }));
   }
-  if (
-    !t.isStringLiteral(first) &&
-    !t.isTemplateLiteral(first) &&
-    !t.isIdentifier(first)
-  )
-    return;
-  const text = literalSpecifier(
-    t.isIdentifier(first)
-      ? (path.get('arguments') as NodePath[])[0]?.resolve().node
-      : first
-  );
-  if (!text) return;
-  const callee = path.get('callee') as NodePath;
-  // msg('text') and m('text') both use the literal as the entire message tree.
-  if (
-    (path.node.arguments.length === 1 && messageHelper(callee) === 'msg') ||
-    renderer(callee) === 'm'
-  )
-    return hashSource({ source: text, dataFormat: 'MESSAGE_TREE' });
+
+  function follow(binding: Binding | undefined, owner: string) {
+    if (!binding || binding.constantViolations.length || seen.has(binding))
+      return;
+    seen.add(binding);
+    for (const ref of binding.referencePaths) use(ref, owner);
+  }
+
+  function use(ref: NodePath, owner: string): void {
+    const parent = ref.parentPath;
+    if (!parent) return;
+    if (
+      parent.isAwaitExpression() ||
+      parent.isTSAsExpression() ||
+      parent.isTSSatisfiesExpression() ||
+      parent.isTSNonNullExpression() ||
+      parent.isTSTypeAssertion() ||
+      parent.isParenthesizedExpression()
+    )
+      return use(parent, owner);
+    if (
+      parent.isVariableDeclarator() &&
+      parent.node.init === ref.node &&
+      t.isIdentifier(parent.node.id)
+    ) {
+      return follow(parent.scope.getBinding(parent.node.id.name), owner);
+    }
+    if (
+      parent.isSequenceExpression() &&
+      parent.node.expressions.at(-1) === ref.node
+    )
+      return use(parent, owner);
+    if (!parent.isCallExpression() && !parent.isOptionalCallExpression())
+      return;
+    if (parent.node.callee === ref.node) return literal(parent);
+    const local = (parent.get('callee') as NodePath).resolve();
+    if (local.isFunction()) {
+      const args = parent.node.arguments;
+      const index = args.findIndex((arg) => arg === ref.node);
+      if (
+        index < 0 ||
+        args.slice(0, index).some((arg) => t.isSpreadElement(arg))
+      )
+        return;
+      const param = local.node.params.filter(
+        (p) => !t.isIdentifier(p, { name: 'this' })
+      )[index];
+      const id = t.isAssignmentPattern(param) ? param.left : param;
+      if (t.isIdentifier(id)) follow(local.scope.getOwnBinding(id.name), owner);
+      return;
+    }
+    // Imported helpers use the same parameter and re-export lookup as tagged templates.
+    follower ??= createHelperFollower({ conditionNames }, []);
+    followTagArgument(
+      parent,
+      ref.node,
+      undefined,
+      owner,
+      owner,
+      follower,
+      () => 'm'
+    );
+  }
+
+  return (path: NodePath<Call>) => {
+    const callee = path.get('callee') as NodePath;
+    const helper = messageHelper(callee, imports);
+    if (helper === 'useMessages' || helper === 'getMessages') {
+      use(path, file);
+    } else if (helper === 'msg' && path.node.arguments.length === 1) {
+      literal(path);
+    } else {
+      const [first] = path.node.arguments;
+      if (t.isObjectExpression(first)) {
+        const hash = precomputedHash(first);
+        if (hash && (fromTranslationHook(callee, imports) || helper === 't'))
+          hashes.push(hash);
+      }
+      if (callee.isIdentifier()) {
+        for (const arg of path.get('arguments') as NodePath[]) {
+          if (
+            (arg.isIdentifier() || arg.isMemberExpression()) &&
+            messageHelper(arg, imports) === 'msg'
+          )
+            use(arg, file);
+        }
+      }
+    }
+    if (follower) {
+      for (const param of follower.pending) follow(param.binding, param.file);
+      follower.pending.length = 0;
+    }
+  };
 }
 
 function templateArray(arg: t.Node | undefined) {
@@ -112,20 +201,38 @@ function templateArray(arg: t.Node | undefined) {
   return quasis;
 }
 
-function directTag(path: NodePath) {
-  const helper = messageHelper(path);
-  return helper === 'msg' || helper === 't' || renderer(path) === 't';
-}
-
-function parameterTag(path: NodePath) {
+function directTag(path: NodePath, imports?: MessageImports) {
+  const helper = messageHelper(path, imports);
   return (
-    path.isIdentifier() &&
-    path.scope.getBinding(path.node.name)?.kind === 'param'
+    helper === 'msg' || helper === 't' || fromTranslationHook(path, imports)
   );
 }
 
+function parameterTag(path: NodePath) {
+  const seen = new Set<Binding>();
+  while (true) {
+    const value = stableValue(path, seen);
+    if (value.isIdentifier()) {
+      const binding = value.scope.getBinding(value.node.name);
+      return binding?.kind === 'param' && !binding.constantViolations.length;
+    }
+    if (value.isMemberExpression()) path = value.get('object');
+    else if (value.isOptionalMemberExpression()) path = value.get('object');
+    // TypeScript emits a conditional that returns void 0 for a nullish receiver.
+    else if (
+      value.isConditionalExpression() &&
+      t.isUnaryExpression(value.node.consequent, { operator: 'void' })
+    )
+      path = value.get('alternate');
+    else return false;
+  }
+}
+
 /** Restore the tagged expression only in the scanner's private syntax tree. */
-export function compiledTemplate(path: NodePath<t.CallExpression>) {
+export function compiledTemplate(
+  path: NodePath<t.CallExpression>,
+  imports?: MessageImports
+) {
   const { callee, arguments: args } = path.node;
   if (!t.isExpression(callee)) return;
   const quasis = templateArray(args[0]);
@@ -137,11 +244,12 @@ export function compiledTemplate(path: NodePath<t.CallExpression>) {
   const configured = factory(tag);
   const base = configured?.get('callee') as NodePath | undefined;
   const options =
-    base && (directTag(base) || parameterTag(base))
+    base && (directTag(base, imports) || parameterTag(base))
       ? configured?.node.arguments
       : undefined;
-  const exact = !!options || directTag(tag);
-  if (!exact && messageHelper(tag) !== 'part' && !parameterTag(tag)) return;
+  const exact = !!options || directTag(tag, imports);
+  if (!exact && messageHelper(tag, imports) !== 'part' && !parameterTag(tag))
+    return;
   const node = t.inherits(
     t.taggedTemplateExpression(callee, t.templateLiteral(quasis, holes)),
     path.node

@@ -17,7 +17,8 @@ import {
   isComponentSource,
   type ForwardedComponent,
 } from './components.js';
-import { dependencies } from './dependencies.js';
+import { messageExports, type MessageImports } from './messageExports.js';
+import { dependencies, supplementalHashes } from './dependencies.js';
 import { parseModule, routeId } from './route.js';
 
 type Layer = 'server' | 'client';
@@ -63,6 +64,9 @@ export async function traceModules(
     requires: resolvers('require'),
   };
   const graph = new Map<string, Module>();
+  const messageSources = new Map<string, Map<string, string>>();
+  const messageImports = new Map<string, MessageImports>();
+  const pendingMessages = new Set<string>();
   const consumers = new Map<string, { file: string; source: string }[]>();
   const forwarded = new Map<string, Set<string>>();
   const queue: { file: string; imported: string }[] = [];
@@ -154,7 +158,14 @@ export async function traceModules(
         let info = graph.get(file);
         if (!info) {
           const ast = parseModule(file, fs.readFileSync(file, 'utf8'));
-          const refs = await dependencies(ast, file);
+          const refs = await dependencies(ast, file, conditions);
+          if (refs.readsMessages) {
+            const exposed = messageExports(ast);
+            if (exposed.size) {
+              messageSources.set(file, exposed);
+              pendingMessages.add(file);
+            }
+          }
           const readsComponents = [...refs.imports, ...refs.requires].some(
             isComponentSource
           );
@@ -179,6 +190,39 @@ export async function traceModules(
       const refs = graph.get(file)!; // Every consumer was visited when resolving its dependencies.
       inspect(file, ast, refs, { source, imported });
     }
+  }
+  // A cycle settles when no import gains a new helper name.
+  for (const target of pendingMessages) {
+    pendingMessages.delete(target);
+    const helpers = messageSources.get(target)!; // Only modules exporting helpers enter this set.
+    for (const { file, source } of consumers.get(target) ?? []) {
+      const imports =
+        messageImports.get(file) ?? new Map<string, Map<string, string>>();
+      const aliases = imports.get(source) ?? new Map<string, string>();
+      const count = aliases.size;
+      for (const [key, value] of helpers) aliases.set(key, value);
+      if (aliases.size === count) continue;
+      imports.set(source, aliases);
+      messageImports.set(file, imports);
+      const exposed = messageExports(
+        parseModule(file, fs.readFileSync(file, 'utf8')),
+        imports
+      );
+      if (exposed.size > (messageSources.get(file)?.size ?? 0)) {
+        messageSources.set(file, exposed);
+        pendingMessages.add(file);
+      }
+    }
+  }
+  // Consumers may have no direct SDK import and may combine helpers from multiple modules.
+  for (const [file, imports] of messageImports) {
+    await supplementalHashes(
+      parseModule(file, fs.readFileSync(file, 'utf8')),
+      file,
+      graph.get(file)!, // Only modules already reached in the graph can have forwarded imports.
+      conditions,
+      imports
+    );
   }
   for (const tsconfig of new Set(configs.values())) {
     if (tsconfig.resultType === 'success')
