@@ -157,7 +157,7 @@ On iOS, add `gt-ota.json` to the app target, so it is copied to the root of the 
 
 - The script stops with an error when it cannot find a file in `gt-lock.json`: check the path, and that `npx gt translate` ran first.
 - It skips, with a warning, a file that has no downloaded translations yet, such as a staged file. That file keeps its bundled translations.
-- If you build from more than one [branch](/docs/cli/v12/guides/branching), add `--force-download` to your usual `npx gt translate` command after switching branches, keeping options such as `--enable-branching` or `--branch`, so `gt-lock.json` records the branch you build from. It replaces local edits to translated files, so upload them first with [`npx gt save-local`](/docs/cli/v12/reference/commands/save-local). If an older `gt-lock.json` lists several branches, the script stops until you set `GT_BRANCH_ID` to that branch's ID.
+- If you build from more than one [branch](/docs/cli/v12/guides/branching), add `--force-download` to your usual `npx gt translate` command after switching branches, keeping options such as `--enable-branching` or `--branch`, so `gt-lock.json` records the branch you build from. It replaces local edits to translated files, so before you switch, upload them by running your usual command with [`--save-local`](/docs/cli/v12/reference/commands/translate) added. If an older `gt-lock.json` lists several branches, the script stops until you set `GT_BRANCH_ID` to that branch's ID.
 - To run it as part of the app build instead, call the script by its full path. In Xcode, add a **Run Script** phase before **Copy Bundle Resources**, list `gt.config.json` and `gt-lock.json` as input files and `gt-ota.json` as an output file, and make sure `node` is on the phase's `PATH`. In Gradle, run it from a task that `preBuild` depends on.
 
 ## Set up iOS [#ios]
@@ -472,10 +472,10 @@ object GtOverTheAir {
             val sameLanguage = supported.map { it to Locale.forLanguageTag(it) }.filter { it.second.language == wanted.language }
             // Android tries every language the user lists until one has resources, so do the same.
             if (sameLanguage.isEmpty()) continue
-            // When no locale fits this script and region, Android may pick other resources: use the bundle.
+            // Prefer an exact region, as Android does. When no locale fits, Android may pick other resources: use the bundle.
             return sameLanguage.filter { (_, l) ->
                 script(l) == script(wanted) && (l.country.isEmpty() || l.country == wanted.country)
-            }.maxByOrNull { (_, l) -> l.script.length + l.country.length }?.first
+            }.maxWithOrNull(compareBy({ it.second.country.length }, { it.second.script.length }))?.first
         }
         return null
     }
