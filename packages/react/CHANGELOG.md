@@ -1,5 +1,14 @@
 # gt-react
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.23
+  - gt-i18n@12.0.0-samsara.23
+  - @generaltranslation/react-core@12.0.0-samsara.23
+  - @generaltranslation/format@12.0.0-samsara.23
+
 ## 12.0.0-samsara.22
 
 ### Patch Changes

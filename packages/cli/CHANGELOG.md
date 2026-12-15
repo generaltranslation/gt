@@ -1,5 +1,30 @@
 # gtx-cli
 
+## 12.0.0-samsara.23
+
+### Major Changes
+
+- 6c19119: URL localization no longer generates heading IDs. Remove `options.experimentalAddHeaderAnchorIds`. On Mintlify, set `options.headingIds` to `{ "format": "mintlify", "mode": "generate" }` to keep source links working, or use `"preserve"` to restore only authored IDs. Omit the option to disable processing. There is no generic `"default"` format.
+- 855c426: The CLI accepts native Mintlify heading IDs during MDX validation and rewrites only with `options.headingIds.format` set to `"mintlify"`. Set `mode` to `"preserve"` to support authored markers without generating new ones.
+
+### Minor Changes
+
+- 7e717f6: Set `options.headingIds` to `{ "format": "fumadocs", "mode": "preserve" }` to restore authored `[#id]` markers. Use `"generate"` to also derive missing IDs from source headings using GitHub-style slugs.
+
+### Patch Changes
+
+- Updated dependencies [268d9d4]
+  - @generaltranslation/api@12.0.0-samsara.23
+  - @generaltranslation/auth@12.0.0-samsara.23
+  - generaltranslation@12.0.0-samsara.23
+  - @generaltranslation/python-extractor@12.0.0-samsara.23
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.23
+  - @generaltranslation/vue-extractor@12.0.0-samsara.23
+  - @generaltranslation/format@12.0.0-samsara.23
+  - @generaltranslation/icu@12.0.0-samsara.23
+  - gt-remark@12.0.0-samsara.23
+  - @generaltranslation/supported-locales@12.0.0-samsara.23
+
 ## 12.0.0-samsara.22
 
 ### Patch Changes
