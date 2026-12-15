@@ -1,5 +1,21 @@
 # gtx-cli
 
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- Updated dependencies [297c199]
+  - @generaltranslation/icu@12.0.0-samsara.21
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.21
+  - generaltranslation@12.0.0-samsara.21
+  - @generaltranslation/format@12.0.0-samsara.21
+  - @generaltranslation/auth@12.0.0-samsara.21
+  - @generaltranslation/python-extractor@12.0.0-samsara.21
+  - @generaltranslation/vue-extractor@12.0.0-samsara.21
+  - @generaltranslation/supported-locales@12.0.0-samsara.21
+  - @generaltranslation/api@12.0.0-samsara.21
+  - gt-remark@12.0.0-samsara.21
+
 ## 12.0.0-samsara.20
 
 ### Patch Changes
