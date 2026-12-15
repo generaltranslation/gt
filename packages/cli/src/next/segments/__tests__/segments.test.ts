@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { hashSource } from 'generaltranslation/id';
+import * as ts from 'typescript';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { extractCatalogs } from '../catalogs.js';
 import { bindRoute } from '../route.js';
@@ -120,6 +121,18 @@ function jsx(...labels: string[]) {
   return labels
     .map((source) => hashSource({ source, dataFormat: 'JSX' }))
     .sort();
+}
+
+function compileCommonJS(source: string) {
+  return ts.transpileModule(source, {
+    fileName: 'widget.tsx',
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2020,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  }).outputText;
 }
 
 describe('extractCatalogs', () => {
@@ -426,6 +439,83 @@ describe('extractCatalogs', () => {
       expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
         'app/b/page.tsx': jsx('Private'),
       });
+    }
+  );
+
+  it.each([
+    ["export { T as Text } from 'gt-next';", false],
+    ["export { T as Text } from 'gt-next';", true],
+    ['export const Text = T;', true],
+  ] as const)(
+    'traces a CommonJS card and its importer with %s (render Text = %s)',
+    async (reexport, renderText) => {
+      writeApp({
+        'app/page.jsx':
+          "export { Widget as default } from '../widget/index.cjs';",
+        'widget/index.cjs': compileCommonJS(`'use client';
+        import React from 'react';
+        import { Text } from './card.cjs';
+        const Card = React.lazy(() => import('./card.cjs'));
+        export function Widget() { return <><Card />${renderText ? '<Text>Buy</Text>' : ''}</>; }`),
+        'widget/card.cjs': compileCommonJS(`'use client';
+        import { T } from 'gt-next';
+        export default function Card() { return <T>Cart</T>; }
+        ${reexport}`),
+        'app/b/page.jsx': page('<T>Cart</T><T>Buy</T><T>Private</T>'),
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': renderText ? jsx('Private') : jsx('Buy', 'Private'),
+      });
+    }
+  );
+
+  it.each([
+    "export { T as default } from 'gt-next';",
+    "import { T } from 'gt-next'; export default T;",
+  ])('reports a lazy T at its CommonJS consumer for %s', async (source) => {
+    writeApp({
+      'app/page.jsx':
+        "export { Widget as default } from '../widget/index.cjs';",
+      'widget/index.cjs': compileCommonJS(`import React from 'react';
+          export const Widget = React.lazy(() => import('./card.cjs'));`),
+      'widget/card.cjs': compileCommonJS(source),
+      'app/b/page.jsx': page('<T>Cart</T>'),
+    });
+    await expect(extractCatalogs({}, vi.fn(), vi.fn())).rejects.toThrow(
+      'Cannot trace the translation component in widget/index.cjs'
+    );
+  });
+
+  it('includes an exported component rendered in the same compiled file', async () => {
+    writeApp({
+      'app/page.jsx': "export { default } from '../widget/card.cjs';",
+      'widget/card.cjs': compileCommonJS(`import * as GT from 'gt-next';
+        export const Text = GT.T;
+        export default function Card() { return <Text>Cart</Text>; }`),
+      'app/b/page.jsx': page('<T>Cart</T><T>Private</T>'),
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': jsx('Private'),
+    });
+  });
+
+  it.each([
+    'Object.defineProperty(exports, key, { get: () => GT.T });',
+    "Object.defineProperty(other, 'Text', { get: () => GT.T });",
+    "Object.defineProperty(exports, 'Text', { get: () => GT.T, ...options });",
+    "const Object = other; Object.defineProperty(exports, 'Text', { get: () => GT.T });",
+    "const exports = other; Object.defineProperty(exports, 'Text', { get: () => GT.T });",
+  ])(
+    'rejects a getter without a static CommonJS export in %s',
+    async (source) => {
+      writeApp({
+        'app/page.jsx': "export { default } from '../widget/card.cjs';",
+        'widget/card.cjs': `const GT = require('gt-next'); ${source}`,
+        'app/b/page.jsx': page('<T>Cart</T>'),
+      });
+      await expect(extractCatalogs({}, vi.fn(), vi.fn())).rejects.toThrow(
+        'Cannot trace the translation component in widget/card.cjs'
+      );
     }
   );
 

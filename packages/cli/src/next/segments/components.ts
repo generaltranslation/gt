@@ -38,6 +38,81 @@ function name(node: t.Identifier | t.JSXIdentifier | t.StringLiteral) {
   return t.isStringLiteral(node) ? node.value : node.name;
 }
 
+function isExportsObject(node: t.Node, scope: Scope) {
+  return (
+    (t.isIdentifier(node, { name: 'exports' }) &&
+      !scope.getBinding('exports')) ||
+    (t.matchesPattern(node, 'module.exports') && !scope.getBinding('module'))
+  );
+}
+
+/** TypeScript emits live re-exports as getters and exported constants as assignments. */
+function commonJSExport(ref: NodePath) {
+  const parent = ref.parentPath;
+  if (
+    parent?.isAssignmentExpression({ operator: '=' }) &&
+    parent.node.right === ref.node
+  ) {
+    const { left } = parent.node;
+    if (
+      t.isMemberExpression(left) &&
+      isExportsObject(left.object, parent.scope) &&
+      parent.parentPath.isExpressionStatement()
+    ) {
+      if (!left.computed && t.isIdentifier(left.property))
+        return left.property.name;
+      if (t.isStringLiteral(left.property)) return left.property.value;
+    }
+    return;
+  }
+
+  if (!parent?.isReturnStatement() && !parent?.isArrowFunctionExpression())
+    return;
+  const call = ref.findParent((p) => p.isCallExpression());
+  if (
+    !call?.isCallExpression() ||
+    !call.parentPath.isExpressionStatement() ||
+    !t.matchesPattern(call.node.callee, 'Object.defineProperty') ||
+    call.scope.getBinding('Object')
+  )
+    return;
+  const [target, key, descriptor] = call.node.arguments;
+  if (
+    !target ||
+    !isExportsObject(target, call.scope) ||
+    !t.isStringLiteral(key) ||
+    !t.isObjectExpression(descriptor)
+  )
+    return;
+  let getter: t.Node | undefined;
+  for (const prop of descriptor.properties) {
+    if (t.isSpreadElement(prop) || prop.computed) return;
+    if (
+      !t.isIdentifier(prop.key, { name: 'get' }) &&
+      !t.isStringLiteral(prop.key, { value: 'get' })
+    )
+      continue;
+    if (getter || (t.isObjectMethod(prop) && prop.kind !== 'method')) return;
+    getter = t.isObjectMethod(prop) ? prop : prop.value;
+  }
+  if (
+    !t.isFunction(getter) ||
+    getter.params.length ||
+    getter.async ||
+    getter.generator
+  )
+    return;
+  const body = getter.body;
+  if (body === ref.node) return key.value;
+  if (
+    t.isBlockStatement(body) &&
+    body.body.length === 1 &&
+    t.isReturnStatement(body.body[0]) &&
+    body.body[0].argument === ref.node
+  )
+    return key.value;
+}
+
 function staticChild(ref: NodePath) {
   const parent = ref.parentPath;
   if (parent?.isJSXOpeningElement() && parent.parentPath.isJSXElement()) {
@@ -94,6 +169,7 @@ export function componentReferences(
   const labels: string[] = [];
   const hashes: string[] = [];
   const exports = new Set<string>();
+  const commonJS = new Set<string>();
   const names = forward ? [forward.imported] : components;
   const matches = (source: string) =>
     forward ? source === forward.source : isComponentSource(source);
@@ -201,6 +277,12 @@ export function componentReferences(
       exports.add('default');
       return;
     }
+    const exported = commonJSExport(ref);
+    if (exported !== undefined) {
+      commonJS.add(exported);
+      exports.add(exported);
+      return;
+    }
     if (
       !forward &&
       parent.isJSXOpeningElement() &&
@@ -293,6 +375,20 @@ export function componentReferences(
         follow(path, 'namespace');
     },
   });
+  // TypeScript can read its own exported component as exports.Text in the same file.
+  if (commonJS.size) {
+    traverse(ast, {
+      MemberExpression(path) {
+        const { object, property, computed } = path.node;
+        if (
+          path.isReferenced() &&
+          isExportsObject(object, path.scope) &&
+          commonJS.has(key(property, computed))
+        )
+          follow(path, 'component');
+      },
+    });
+  }
   return { labels, hashes, exports };
 }
 
