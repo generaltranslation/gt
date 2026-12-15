@@ -22,8 +22,7 @@ export async function GTSegment(props: GTSegmentProps) {
       throw new Error(segmentConfigError);
     }
     if (experimentalScope === 'route') {
-      // The compiler reports unsupported placements at build time. Without a
-      // marker the enclosing layout or root already has these translations.
+      // When the compiler cannot mark a route, its layout or the root supplies the translations.
       return 'id' in props &&
         typeof props.id === 'string' &&
         'file' in props &&

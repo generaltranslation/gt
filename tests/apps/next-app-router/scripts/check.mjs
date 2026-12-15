@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
   cpSync,
@@ -91,15 +91,25 @@ function build(bundler, split) {
     CHECK_SPLIT: String(split),
   };
   rmSync(distDir, { recursive: true, force: true });
-  execFileSync(
+  const { error, status, stdout, stderr } = spawnSync(
     process.execPath,
     [next, 'build', ...(bundler === 'webpack' ? ['--webpack'] : [])],
-    {
-      cwd: root,
-      stdio: ['ignore', 'ignore', 'inherit'],
-      env,
-    }
+    { cwd: root, encoding: 'utf8', env }
   );
+  if (error) throw error;
+  if (stderr) process.stderr.write(stderr);
+  if (status !== 0) throw new Error(`Next.js build failed\n${stdout}`);
+  if (split === 'segments') {
+    const warnings = (stdout + '\n' + stderr)
+      .split('\n')
+      .filter((line) => line.includes('inherits translations'));
+    check(
+      'only the wrapped route emits a file-specific build warning',
+      warnings.length === 1 &&
+        warnings[0].includes('app/orders/wrapped/page.segments.tsx'),
+      warnings.join('\n')
+    );
+  }
   return env;
 }
 
@@ -260,6 +270,7 @@ async function checkSegments(request) {
     home,
     orders,
     history,
+    wrapped,
     englishOrders,
     englishHistory,
     navigation,
@@ -268,6 +279,7 @@ async function checkSegments(request) {
     page('/'),
     page('/orders'),
     page('/orders/history'),
+    page('/orders/wrapped'),
     page('/orders', 'en'),
     page('/orders/history', 'en'),
     request('/orders', NAVIGATION_FROM_HOME).then(readPayload),
@@ -335,6 +347,12 @@ async function checkSegments(request) {
       layout.every((hash) => history.markup.includes(text(hash))) &&
       ordersOwn.every((hash) => !history.sent.includes(hash)),
     `seeds ${history.seeds.join(' | ')}`
+  );
+  check(
+    'the wrapped route inherits the translated layout without its own seed',
+    wrapped.seeds.length === 1 &&
+      same(wrapped.seeds[0], layout) &&
+      layout.every((hash) => wrapped.markup.includes(text(hash)))
   );
   check(
     'both English pages render source messages without sending translations',

@@ -1,4 +1,5 @@
 use serde::Deserialize;
+use swc_core::common::errors::HANDLER;
 
 /// Log levels for controlling warning outputs
 #[derive(Debug, Deserialize, Clone)]
@@ -64,9 +65,11 @@ impl Logger {
     }
   }
 
-  /// Log a warning message
+  /// Turbopack displays SWC diagnostics but can discard the plugin's stderr.
   pub fn log_warning(&self, message: &str) {
-    self.log(&LogLevel::Warn, message);
+    if self.is_level_enabled(&LogLevel::Warn) {
+      HANDLER.with(|handler| handler.warn(message));
+    }
   }
 
   /// Log an error message
