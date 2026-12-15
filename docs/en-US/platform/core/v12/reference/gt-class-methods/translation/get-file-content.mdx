@@ -11,7 +11,15 @@ Downloads one source fileâ€”or one translation when `query.locale` is specifiedâ
   **Changed in v12:** `getFileContent()` replaces v11 `downloadFile()`. Instead of returning a raw string (or `''` on missing files), it returns a structured response with `status: 'ready' | 'pending'`, decoded `data: string | null`, and `downloadUrl` for media over 20 MB. Missing files throw an `ApiError` (`404`).
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.getFileContent" />
+{/* sdk:parameters generaltranslation#ProjectHandle.getFileContent */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `fileId` | `string` | The source file. |
+| [`query?`](#query) | `GetFileContentData['query']` | Branch, source version, and translation locale. Default: `{}` |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -43,7 +51,11 @@ Call `getFileContent()` with an API key that holds **Files > Read** (`project:fi
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.getFileContent" />
+{/* sdk:returns generaltranslation#ProjectHandle.getFileContent */}
+
+**Returns:** `Promise<GetFileContentResponse>`
+
+{/* /sdk */}
 
 ```text
 type GetFileContentResponse = {

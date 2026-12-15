@@ -78,7 +78,15 @@ export default dictionary;
 
 A leaf entry is either a plain string, a single-element tuple `[string]`, or a two-element tuple `[string, DictionaryEntryOptions]`.
 
-<SDKProperties from="gt-react/compat" symbol="DictionaryEntryOptions" />
+{/* sdk:properties gt-react/compat#DictionaryEntryOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `$context?` | `string` | Disambiguation context included in extraction and translation lookup hashes. |
+| `$format?` | `'I18NEXT' \| 'ICU' \| 'STRING'` | The data format for the message. Default: `'ICU'` |
+| `$maxChars?` | `number` | Maximum length hint for the translation. |
+
+{/* /sdk */}
 
 Any additional string keys (`[key: string]: unknown`) supply default variable values used during ICU interpolation when not overridden in `t(id, variables)`. Entries with `$format: 'I18NEXT'` or `'STRING'` skip ICU interpolation while still honoring `$maxChars`.
 
@@ -124,7 +132,15 @@ type TFunctionType = ((
 
 Parameter type for [`initializeGTDictionary()`](/docs/react/v12/reference/compat/initialize-gt-dictionary). Exported by `gt-react/compat` and `gt-react-native/compat`.
 
-<SDKProperties from="gt-react/compat" symbol="InitializeGTDictionaryParams" />
+{/* sdk:properties gt-react/compat#InitializeGTDictionaryParams */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`dictionary?`](#dictionary) | `Dictionary` | Source dictionary for the default locale. Required whenever loadDictionary is provided. Default: `{}` |
+| `loadDictionary?` | `DictionaryLoader` | Async loader returning a translated dictionary for non-default locales. Default: `() => Promise.resolve({})` |
+| `cacheExpiryTime?` | `number \| null` | Locale cache TTL in milliseconds. Undefined uses the default TTL, null disables expiry, and a number sets an explicit TTL. |
+
+{/* /sdk */}
 
 ## Provider and Next.js wrapper types [#provider-and-nextjs-wrapper-types]
 

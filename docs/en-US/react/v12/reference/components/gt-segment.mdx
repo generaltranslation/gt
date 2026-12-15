@@ -22,7 +22,15 @@ In `gt-next`, `<GTSegment>` reads the active locale automatically (`getLocale()`
 
 In `gt-react` and `gt-react-native`, pass the `locale` that the supplied `translations` map belongs to.
 
-<SDKProperties from="gt-react" symbol="GTSegmentProps" />
+{/* sdk:properties gt-react#GTSegmentProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children?` | `ReactNode` | React subtree that receives the segment's scoped translations. |
+| [`locale`](#locale) | `string` | The locale the translations are for. They are ignored while the provider renders another. |
+| [`translations`](#translations) | `Record<string, Content>` | Translations for this part of the app, by hash, added for its children to those its provider and any outer segment hold. |
+
+{/* /sdk */}
 
 ### `locale`
 

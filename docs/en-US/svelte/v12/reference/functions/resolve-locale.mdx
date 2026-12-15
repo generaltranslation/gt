@@ -26,7 +26,13 @@ resolveLocale(undefined); // defaultLocale (for example, 'en')
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-svelte" symbol="resolveLocale" />
+{/* sdk:parameters gt-svelte#resolveLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`candidates?`](#candidates) | `string \| string[]` | Preferred locale code or ordered list of candidate locale codes. |
+
+{/* /sdk */}
 
 ### `candidates`
 
@@ -34,7 +40,11 @@ A single BCP 47 tag, custom alias, or ordered preference array (highest priority
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-svelte" symbol="resolveLocale" />
+{/* sdk:returns gt-svelte#resolveLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 A locale code guaranteed to be one of your configured supported locales (including `defaultLocale`).
 

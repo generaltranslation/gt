@@ -52,7 +52,17 @@ const jsx: Content = [
 
 Mapping from each [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) literal to its corresponding TypeScript content type (using [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children) for `'JSX'` and `MessageTree` from `@generaltranslation/icu` for `'MESSAGE_TREE'`).
 
-<SDKProperties from="generaltranslation" symbol="ContentByFormat" />
+{/* sdk:properties generaltranslation#ContentByFormat */}
+
+| Property | Type | Description |
+| - | - | - |
+| `JSX` | `JsxChildren` | Serialized `<T>` component trees with nested elements, branches, and variables. |
+| `ICU` | `string` | Raw ICU MessageFormat strings. |
+| `I18NEXT` | `string` | Raw i18next message strings. |
+| `STRING` | `string` | Plain text strings, or Markdown/MDX documents paired with `fileFormat`. |
+| `MESSAGE_TREE` | `MessageTree` | Parsed ICU message trees used by `t` tagged templates and v12 catalogs. |
+
+{/* /sdk */}
 
 ## `ContentFor<F>` [#content-for]
 

@@ -17,7 +17,13 @@ related:
 
 `gt-react-native` does not read `gt.config.json` automatically at runtime; pass `defaultLocale`, `locales`, and your translation source explicitly.
 
-<SDKParameters from="gt-react-native" symbol="initializeGT" />
+{/* sdk:parameters gt-react-native#initializeGT */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `config` | `InitializeGTParams` | Runtime configuration, locale options, and translation loader for React Native. |
+
+{/* /sdk */}
 
 | Config property | Type | Optional | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -108,7 +114,11 @@ Accepted by `InitializeGTParams` for cross-framework type compatibility, but alw
 
 ## Return value [#returns]
 
-<SDKReturns from="gt-react-native" symbol="initializeGT" />
+{/* sdk:returns gt-react-native#initializeGT */}
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 Initializes the global GT configuration, translation cache, and `NativeConditionStore` singleton.
 

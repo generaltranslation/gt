@@ -39,11 +39,22 @@ const m = useMessages();
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-vue" symbol="useMessages" />
+{/* sdk:returns gt-vue#useMessages */}
+
+**Returns:** `MessagesFunction`
+
+{/* /sdk */}
 
 `useMessages()` takes no parameters and returns a synchronous [`MessagesFunction`](/docs/vue/v12/reference/types/string-types#messages-function) resolver:
 
-<SDKParameters from="gt-vue" symbol="MessagesFunction" />
+{/* sdk:parameters gt-vue#MessagesFunction */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `T extends string \| null \| undefined` | Encoded message, raw source string, null, or undefined. |
+| `options?` | `GTStringOptions` | Context for raw source strings. Encoded metadata takes precedence. Default: `{}` |
+
+{/* /sdk */}
 
 ## Behavior and precedence [#behavior]
 

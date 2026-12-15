@@ -91,9 +91,15 @@ For React Native projects using Jest, map `'^gt-react-native$': 'gt-react-native
 
 Call `initializeGT()` once in your setup file to render source text in `defaultLocale`, or re-call it inside a test (or `beforeEach`) to render a specific `locale` and `translations` catalog.
 
-<SDKParameters from="gt-react/testing" symbol="initializeGT" />
+{/* sdk:call gt-react/testing#initializeGT */}
 
-<SDKReturns from="gt-react/testing" symbol="initializeGT" />
+| Parameter | Type | Description |
+| - | - | - |
+| `config` | `InitializeGTParams` | Source locale, formatting options, and the translations to render in tests. |
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 | Config property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -109,7 +115,11 @@ All other `GTConfig` keys (`loadTranslations`, `apiKey`, `projectId`, `cacheUrl`
 
 `initializeGTSPA(config)` in `gt-react/testing` is an async wrapper that reads `defaultLocale`, `customMapping`, and `timeZone` and delegates to the testing `initializeGT()`.
 
-<SDKReturns from="gt-react/testing" symbol="initializeGTSPA" />
+{/* sdk:returns gt-react/testing#initializeGTSPA */}
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
 
 ### Rendering source text (default)
 

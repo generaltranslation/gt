@@ -25,7 +25,15 @@ Both `Variable` and `VariableType` are owned by `@generaltranslation/format` and
 
 Both `i` and `v` are required. `k` is optional and preserves the variable name provided by the author (when present) as context for translators. See [`VariableType`](#variable-type) for the meaning of each `v` code.
 
-<SDKProperties from="generaltranslation" symbol="Variable" />
+{/* sdk:properties generaltranslation#Variable */}
+
+| Property | Type | Description |
+| - | - | - |
+| `i` | `number` | Numeric identifier matching the placeholder back to its runtime value in the component tree. |
+| `v` | `'#' \| 'c' \| 'd' \| 'n' \| 'rt' \| 'v'` | Placeholder kind code classifying how the variable is formatted or substituted. |
+| `k?` | `string` | Author-assigned variable name preserved as context for translators. |
+
+{/* /sdk */}
 
 ## `VariableType` [#variable-type]
 

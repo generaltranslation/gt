@@ -25,7 +25,14 @@ Returns one cursor-paginated page of branches in the project. Requires **Files >
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.listBranches" />
+{/* sdk:parameters generaltranslation#ProjectHandle.listBranches */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `query?` | `ListBranchesData['query']` | Filters (`name`, `isDefault`) and paging (`cursor`, `limit`). Default: `{}` |
+| `options?` | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 Fields on `query` and `options`:
 
@@ -39,7 +46,11 @@ Fields on `query` and `options`:
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.listBranches" />
+{/* sdk:returns generaltranslation#ProjectHandle.listBranches */}
+
+**Returns:** `Promise<ListBranchesResponse>`
+
+{/* /sdk */}
 
 ```text
 type ListBranchesResponse = {
@@ -80,7 +91,13 @@ Creates a new branch in the project. Requires **Files > Write** (`project:files:
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.createBranch" />
+{/* sdk:parameters generaltranslation#ProjectHandle.createBranch */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `query` | `CreateBranchData['body']` | The branch `name` and whether it `isDefault`. |
+
+{/* /sdk */}
 
 Fields on `query`:
 
@@ -91,7 +108,11 @@ Fields on `query`:
 
 ### Returns and errors
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.createBranch" />
+{/* sdk:returns generaltranslation#ProjectHandle.createBranch */}
+
+**Returns:** `Promise<CreateBranchResponse>`
+
+{/* /sdk */}
 
 Returns the created branch (`{ id, name, isDefault }`).
 
@@ -118,7 +139,13 @@ Idempotently creates a branch or returns the existing branch with that name—us
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.createOrReuseBranch" />
+{/* sdk:parameters generaltranslation#ProjectHandle.createOrReuseBranch */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `query` | `CreateBranchData['body']` | The branch `name` and whether a created branch `isDefault`. |
+
+{/* /sdk */}
 
 Accepts the same `query` fields (`name`, `isDefault`) as [`createBranch`](#create-branch).
 
@@ -131,7 +158,11 @@ Accepts the same `query` fields (`name`, `isDefault`) as [`createBranch`](#creat
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.createOrReuseBranch" />
+{/* sdk:returns generaltranslation#ProjectHandle.createOrReuseBranch */}
+
+**Returns:** `Promise<CreateBranchResponse>`
+
+{/* /sdk */}
 
 Returns the created or existing branch (`{ id, name, isDefault }`).
 
@@ -158,7 +189,15 @@ Renames a branch or promotes it to be the project's default branch. Requires **F
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.updateBranch" />
+{/* sdk:parameters generaltranslation#ProjectHandle.updateBranch */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `branchId` | `string` | The branch to update. |
+| `body` | `UpdateBranchData['body']` | The new `name` and/or `isDefault: true`. |
+| `options?` | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 Fields on `body` and `options`:
 
@@ -170,7 +209,11 @@ Fields on `body` and `options`:
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.updateBranch" />
+{/* sdk:returns generaltranslation#ProjectHandle.updateBranch */}
+
+**Returns:** `Promise<UpdateBranchResponse>`
+
+{/* /sdk */}
 
 Returns the updated branch (`{ id, name, isDefault }`).
 
@@ -198,7 +241,15 @@ Returns one cursor-paginated page of source files currently on a branch, along w
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.listBranchFiles" />
+{/* sdk:parameters generaltranslation#ProjectHandle.listBranchFiles */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `branchId` | `string` | The branch to list. |
+| `query?` | `ListBranchFilesData['query']` | Paging (`cursor`, `limit`). Default: `{}` |
+| `options?` | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 Fields on `query` and `options`:
 
@@ -210,7 +261,11 @@ Fields on `query` and `options`:
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.listBranchFiles" />
+{/* sdk:returns generaltranslation#ProjectHandle.listBranchFiles */}
+
+**Returns:** `Promise<ListBranchFilesResponse>`
+
+{/* /sdk */}
 
 ```text
 type ListBranchFilesResponse = {

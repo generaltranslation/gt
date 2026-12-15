@@ -27,11 +27,22 @@ const t = useGT();
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-vue" symbol="useGT" />
+{/* sdk:returns gt-vue#useGT */}
+
+**Returns:** `GTFunction`
+
+{/* /sdk */}
 
 `useGT()` takes no parameters and returns a synchronous [`GTFunction`](/docs/vue/v12/reference/types/string-types#gt-function) bound to the active plugin:
 
-<SDKParameters from="gt-vue" symbol="GTFunction" />
+{/* sdk:parameters gt-vue#GTFunction */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `string` | Static source string to translate. Braces remain literal. |
+| `options?` | `GTStringOptions` | Optional static context metadata used to disambiguate identical strings. Default: `{}` |
+
+{/* /sdk */}
 
 ## Reactivity and behavior [#reactivity]
 

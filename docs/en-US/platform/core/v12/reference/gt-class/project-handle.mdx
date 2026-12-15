@@ -19,7 +19,13 @@ description: Run runtime translation, file translation pipelines, job polling, b
 
 ## Constructor [#constructor]
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle" />
+{/* sdk:parameters generaltranslation#ProjectHandle */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `params` | `GTProjectConfig` | Credentials, the project, and optionally the locale configuration and base URL. |
+
+{/* /sdk */}
 
 Call `new ProjectHandle(params)` with a `GTProjectConfig` object to construct a frozen `ProjectHandle` for one project. Equivalent to `new GeneralTranslation(params)` when `projectId` is present. (See [`GeneralTranslation` parameters](/docs/platform/core/v12/reference/gt-class/constructor#parameters) for `GTProjectConfig` fields and credential rules).
 

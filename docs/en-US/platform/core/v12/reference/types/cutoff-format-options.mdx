@@ -23,7 +23,16 @@ Configure character limits, truncation direction, and locale-aware ellipsis term
 
 **Exported from** `generaltranslation` and `@generaltranslation/format`
 
-<SDKProperties from="generaltranslation" symbol="CutoffFormatOptions" />
+{/* sdk:properties generaltranslation#CutoffFormatOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `maxChars?` | `number` | Cutoff length. |
+| `style?` | `'ellipsis' \| 'none'` | Type of terminator. Default: `'ellipsis'` |
+| `terminator?` | `string` | The terminator to use. |
+| `separator?` | `string` | An optional separator between the terminator and the value |
+
+{/* /sdk */}
 
 Option behavior:
 

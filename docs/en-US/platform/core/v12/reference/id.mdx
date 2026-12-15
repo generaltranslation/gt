@@ -35,7 +35,11 @@ Produces a stable hash string for a translatable entry. It accepts an input obje
 
 ### Returns
 
-<SDKReturns from="generaltranslation/id" symbol="hashSource" />
+{/* sdk:returns generaltranslation/id#hashSource */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 ### Normalization rules
 
@@ -94,11 +98,21 @@ Computes the SHA-256 digest of the UTF-8 bytes of `string` and returns the first
 
 ### Parameters
 
-<SDKParameters from="generaltranslation/id" symbol="hashString" />
+{/* sdk:parameters generaltranslation/id#hashString */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `string` | `string` | UTF-8 string to hash. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="generaltranslation/id" symbol="hashString" />
+{/* sdk:returns generaltranslation/id#hashString */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 ```ts title="src/hash-string.ts"
 import { hashString } from 'generaltranslation/id';
@@ -113,7 +127,15 @@ console.log(id.length, id); // 16 315f5bdb76d078c4
 
 The metadata fields that affect a message tree's translation hash. Unlike full [`HashMetadata`](/docs/platform/core/v12/reference/types/entry-metadata#hash-metadata), it excludes `dataFormat` (which is always `'MESSAGE_TREE'`) and `fileFormat` (which applies only to `'STRING'` documents).
 
-<SDKProperties from="generaltranslation/id" symbol="MessageTreeHashMetadata" />
+{/* sdk:properties generaltranslation/id#MessageTreeHashMetadata */}
+
+| Property | Type | Description |
+| - | - | - |
+| `context?` | `string` | Disambiguates identical source strings and gives translators extra guidance. |
+| `maxChars?` | `number` | Target and maximum character length for the rendered translation. |
+| `requiresReview?` | `boolean` | Marks the message as requiring human review before publication. |
+
+{/* /sdk */}
 
 ```ts title="src/hash-message-tree.ts"
 import {

@@ -105,7 +105,11 @@ When enabled, static ``t`Hello, ${{ name }}!` `` templates are rewritten into a 
 
 Takes no parameters.
 
-<SDKReturns from="@generaltranslation/compiler/babel" symbol="precomputeMessages" />
+{/* sdk:returns @generaltranslation/compiler/babel#precomputeMessages */}
+
+**Returns:** `{ name: string; visitor: object; }`
+
+{/* /sdk */}
 
 Hashes static `<T>` elements, ``msg`...` `` templates, and ``t`...` `` templates at Babel compile time, matching what the bundler plugin does. Templates or `<T>` elements whose branches or children are dynamic are left untouched for runtime hashing.
 
@@ -117,7 +121,11 @@ Hashes static `<T>` elements, ``msg`...` `` templates, and ``t`...` `` templates
 
 Babel plugin factory receiving Babel's `{ types }` helper object.
 
-<SDKReturns from="@generaltranslation/compiler/babel" symbol="lowerTaggedTemplates" />
+{/* sdk:returns @generaltranslation/compiler/babel#lowerTaggedTemplates */}
+
+**Returns:** `{ name: string; visitor: object; }`
+
+{/* /sdk */}
 
 Rewrites GT tagged templates that contain interpolated expressions (such as ``t`Hello, ${{ name }}!` ``) into standard function calls with hoisted template-object accessors. This allows `babel-plugin-react-compiler` to compile components containing GT tagged templates instead of bailing out.
 

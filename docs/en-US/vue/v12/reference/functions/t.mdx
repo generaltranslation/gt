@@ -22,13 +22,24 @@ export const routeTitles = {
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-vue" symbol="t" />
+{/* sdk:parameters gt-vue#t */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `string` | Static source string to translate. Braces remain literal. |
+| `options?` | `GTStringOptions` | Optional static context metadata used to disambiguate identical strings. Default: `{}` |
+
+{/* /sdk */}
 
 `t` implements [`GTFunction`](/docs/vue/v12/reference/types/string-types#gt-function) and accepts [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options).
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-vue" symbol="t" />
+{/* sdk:returns gt-vue#t */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The translated string from the preloaded SPA catalog, or `message` unchanged when the active locale is `defaultLocale`, when no matching catalog entry exists, or when the hash points to rich-content data instead of a plain string.
 

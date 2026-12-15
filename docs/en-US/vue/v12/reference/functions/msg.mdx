@@ -41,7 +41,11 @@ const m = useMessages();
 
 ## Return value and encoding [#behavior]
 
-<SDKReturns from="gt-vue" symbol="msg" />
+{/* sdk:returns gt-vue#msg */}
+
+**Returns:** `T` or `T extends string ? string : string[]`
+
+{/* /sdk */}
 
 Where `T` extends `string | readonly string[]`:
 

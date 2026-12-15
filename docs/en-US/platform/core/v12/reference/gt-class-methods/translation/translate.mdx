@@ -10,7 +10,15 @@ Translates one source entry on demand and returns a [`TranslationResult`](#retur
   **Changed in v12:** `translate()` no longer falls back to an instance-level `targetLocale` or an assumed source language. Always pass `targetLocale` on each call and set `localeConfig.defaultLocale` or `options.sourceLocale`.
 </Callout>
 
-<SDKParameters from="generaltranslation/runtime" symbol="GTRuntime.translate" />
+{/* sdk:parameters generaltranslation/runtime#GTRuntime.translate */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`source`](#source) | `TranslateManyEntry` | Plain string or an object with source content and optional metadata. |
+| [`options`](#options) | `string \| TranslateOptions` | Target locale string or an object with targetLocale and optional sourceLocale and modelProvider. |
+| `timeout?` | `number` | Request timeout in milliseconds. A value of 0 is passed literally. Default: `60000` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -71,7 +79,11 @@ Fields on a `TranslateOptions` object:
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation/runtime" symbol="GTRuntime.translate" />
+{/* sdk:returns generaltranslation/runtime#GTRuntime.translate */}
+
+**Returns:** `Promise<TranslationResult>`
+
+{/* /sdk */}
 
 Check `result.success` before reading [`TranslationResult`](/docs/platform/core/v12/reference/types/translation-result) fields:
 

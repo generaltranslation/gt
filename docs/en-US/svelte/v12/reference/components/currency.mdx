@@ -19,7 +19,17 @@ description: Format monetary amounts for the active locale inside or outside <T>
 <T>Total due: <Currency value={total} currency="EUR" /></T>
 ```
 
-<SDKProperties from="gt-svelte" symbol="Currency" />
+{/* sdk:properties gt-svelte#Currency */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`value?`](#value) | `number \| bigint \| null \| undefined` | Monetary amount to format. |
+| [`children?`](#children) | `Snippet` | The value as a single `{expression}` child, as in gt-react. The gt-svelte preprocessor passes it as `value`. |
+| [`currency`](#currency) | `string` | ISO 4217 currency code. |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Additional Intl.NumberFormat formatting options. Default: `{}` |
+| [`name?`](#name) | `string` | Name shown to translators. Must be a static string. |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 

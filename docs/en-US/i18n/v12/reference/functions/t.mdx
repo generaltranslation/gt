@@ -45,7 +45,15 @@ console.log(t({ context: 'toolbar button' })`Save`);
 
 ### Options (`GTOptions`)
 
-<SDKProperties from="gt-i18n" symbol="GTOptions" />
+{/* sdk:properties gt-i18n#GTOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `context?` | `string` | Disambiguates identical source strings and gives translators extra guidance. |
+| `maxChars?` | `number` | Target and maximum character length for the rendered translation. |
+| `requiresReview?` | `boolean` | Marks the message as requiring human review before publication. |
+
+{/* /sdk */}
 
 (See [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) for full metadata details).
 

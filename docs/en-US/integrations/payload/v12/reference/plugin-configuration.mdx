@@ -25,7 +25,16 @@ export default buildConfig({
 
 ## Options [#options]
 
-<SDKProperties from="gt-payload" symbol="GtPluginOptions" />
+{/* sdk:properties gt-payload#GtPluginOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`customMapping?`](#custommapping) | `CustomMapping` | Maps custom locale codes to supported codes and optionally overrides locale metadata. |
+| [`projectId?`](#projectid) | `string` | General Translation project ID. Default: `process.env.GT_PROJECT_ID` |
+| [`apiKey?`](#apikey) | `string` | General Translation project API key. Default: `process.env.GT_API_KEY` |
+| [`client?`](#client) | `GtClient` | Preconfigured server-side client used for translation requests instead of constructing one from `apiKey` and `projectId`. |
+
+{/* /sdk */}
 
 `gtPlugin()` reads `GT_PROJECT_ID` and `GT_API_KEY` **once** when `gtPlugin()` is called (not when the first translation starts). Passing an empty string for `projectId` or `apiKey` falls back to the environment variable. The client instance itself is constructed on first use, so missing credentials fail the translation run rather than failing `buildConfig`.
 

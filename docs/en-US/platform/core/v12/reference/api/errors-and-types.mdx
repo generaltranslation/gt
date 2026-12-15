@@ -64,9 +64,15 @@ export function describeApiFailure(error: unknown): string {
 
 Checks whether an `error: unknown` value is an [`ApiError`](#api-error) with one of these HTTP statuses: `408`, `423`, `425`, `429`, `500`, `502`, `503`, or `504`.
 
-<SDKParameters from="generaltranslation/api" symbol="isTransientApiError" />
+{/* sdk:call generaltranslation/api#isTransientApiError */}
 
-<SDKReturns from="generaltranslation/api" symbol="isTransientApiError" />
+| Parameter | Type | Description |
+| - | - | - |
+| `error` | `unknown` | Caught value to inspect. |
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 This predicate indicates that the failure may clear if the same **read** is retried later. It does not mean a mutating request is safe to replay — never retry non-idempotent writes based on `isTransientApiError` alone.
 

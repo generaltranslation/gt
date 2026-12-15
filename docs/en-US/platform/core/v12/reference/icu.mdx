@@ -58,11 +58,22 @@ Validates an untrusted value (such as parsed JSON from a translation catalog) as
 
 #### `MessageTreeValidationOptions`
 
-<SDKProperties from="@generaltranslation/icu" symbol="MessageTreeValidationOptions" />
+{/* sdk:properties @generaltranslation/icu#MessageTreeValidationOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `maxDepth?` | `number` | Deepest allowed nesting of branches and tag children, whatever they hold: one that is only text, or empty, is a level too, as the parser counts it. Default: `64` |
+| `maxNodes?` | `number` | Most nodes plus select/plural branches allowed in the whole tree. Default: `10000` |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="@generaltranslation/icu" symbol="validateMessageTree" />
+{/* sdk:returns @generaltranslation/icu#validateMessageTree */}
+
+**Returns:** `MessageTreeValidationError | undefined`
+
+{/* /sdk */}
 
 Beyond tuple shape, `validateMessageTree` verifies that every `select`, `plural`, and `selectordinal` has an `other` branch, `#` count nodes appear only inside a plural branch, and variable names, branch keys, offsets, and styles can round-trip through ICU syntax.
 
@@ -70,9 +81,16 @@ Beyond tuple shape, `validateMessageTree` verifies that every `select`, `plural`
 
 Type guard wrapper around [`validateMessageTree`](#validatemessagetree) (`isMessageTree(value, options?)`) that accepts the same `value` and optional `MessageTreeValidationOptions`, returning `true` when `validateMessageTree(value, options) === undefined`.
 
-<SDKParameters from="@generaltranslation/icu" symbol="isMessageTree" />
+{/* sdk:call @generaltranslation/icu#isMessageTree */}
 
-<SDKReturns from="@generaltranslation/icu" symbol="isMessageTree" />
+| Parameter | Type | Description |
+| - | - | - |
+| `value` | `unknown` | Candidate value to validate as a MessageTree. |
+| `options?` | `MessageTreeValidationOptions` | Validation limits for nesting depth and total node count. |
+
+**Returns:** `value is MessageTree`
+
+{/* /sdk */}
 
 ## Parser and ICU formatting (`@generaltranslation/icu/parser`) [#parser-apis]
 
@@ -93,11 +111,21 @@ Parses and formats an ICU MessageFormat string directly using native `Intl` APIs
 
 #### `FormatIcuOptions`
 
-<SDKProperties from="@generaltranslation/icu/parser" symbol="FormatIcuOptions" />
+{/* sdk:properties @generaltranslation/icu/parser#FormatIcuOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `timeZone` | `string` | The time zone of a date or time whose formats set none. It is always passed in: this package does not read the host's. |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="@generaltranslation/icu/parser" symbol="formatIcu" />
+{/* sdk:returns @generaltranslation/icu/parser#formatIcu */}
+
+**Returns:** `string` or `FormattedMessage<R>`
+
+{/* /sdk */}
 
 Returns `string` when `values` contains only plain values (`MessagePlainValue`), or `FormattedMessage<R>` (`string | R | Array<string | R>`) when `values` includes rich values or tag formatters. Throws a `SyntaxError` when `icu` is invalid ICU syntax.
 
@@ -105,11 +133,31 @@ Returns `string` when `values` contains only plain values (`MessagePlainValue`),
 
 Parses an ICU MessageFormat string (`parse(icu, options?)`) into a syntax tree (`MessageFormatElement[]`).
 
-<SDKParameters from="@generaltranslation/icu/parser" symbol="parse" />
+{/* sdk:parameters @generaltranslation/icu/parser#parse */}
 
-<SDKProperties from="@generaltranslation/icu/parser" symbol="ParserOptions" />
+| Parameter | Type | Description |
+| - | - | - |
+| `icu` | `string` | ICU MessageFormat string to parse. |
+| `options?` | `ParserOptions` | Parser configuration options. Default: `{}` |
 
-<SDKReturns from="@generaltranslation/icu/parser" symbol="parse" />
+{/* /sdk */}
+
+{/* sdk:properties @generaltranslation/icu/parser#ParserOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `ignoreTag?` | `boolean` | Treats tag markup as literal text instead of tag elements. Default: `false` |
+| `requiresOtherClause?` | `boolean` | Requires an other branch in every select, plural, and selectordinal block. Default: `true` |
+| `shouldParseSkeletons?` | `boolean` | Parses number and date/time skeletons into structured nodes instead of raw strings. Default: `true` |
+| `captureLocation?` | `boolean` | Attaches source location offsets to each syntax tree node. Default: `false` |
+
+{/* /sdk */}
+
+{/* sdk:returns @generaltranslation/icu/parser#parse */}
+
+**Returns:** `MessageFormatElement[]`
+
+{/* /sdk */}
 
 Throws a `SyntaxError` for malformed ICU syntax.
 
@@ -117,9 +165,15 @@ Throws a `SyntaxError` for malformed ICU syntax.
 
 Serializes a `MessageFormatElement[]` syntax tree (`printAST(ast)`) back into an ICU MessageFormat string.
 
-<SDKParameters from="@generaltranslation/icu/parser" symbol="printAST" />
+{/* sdk:call @generaltranslation/icu/parser#printAST */}
 
-<SDKReturns from="@generaltranslation/icu/parser" symbol="printAST" />
+| Parameter | Type | Description |
+| - | - | - |
+| `ast` | `MessageFormatElement[]` | Parsed ICU syntax tree elements to serialize. |
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 ### `TYPE` and `SKELETON_TYPE`
 
@@ -138,11 +192,21 @@ Converts an ICU string (`icuToMessage(icu, options?)`) into a canonical `Message
 
 #### `IcuToMessageOptions`
 
-<SDKProperties from="@generaltranslation/icu/convert" symbol="IcuToMessageOptions" />
+{/* sdk:properties @generaltranslation/icu/convert#IcuToMessageOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `styles?` | `NamedStyles` | The app's own style names, for a string like `{n, number, EUR}`, in the shape react-intl takes as its `formats` prop. A name that is neither here nor ICU's throws. |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="@generaltranslation/icu/convert" symbol="icuToMessage" />
+{/* sdk:returns @generaltranslation/icu/convert#icuToMessage */}
+
+**Returns:** `Message`
+
+{/* /sdk */}
 
 Throws a `SyntaxError` for invalid ICU syntax, or an `Error` if a named style is unknown or if the same variable specifies two conflicting formatting contexts.
 
@@ -150,17 +214,29 @@ Throws a `SyntaxError` for invalid ICU syntax, or an `Error` if a named style is
 
 Prints a valid `MessageTree` (`messageTreeToIcu(tree)`) as an ICU string representing what a translator sees (without external `formats`). Named styles print as-is, unit formats print as `::unit/...`, and date/time field options print as skeletons using the locale hour token `j`. Throws an `Error` if the tree contains an invalid style.
 
-<SDKParameters from="@generaltranslation/icu/convert" symbol="messageTreeToIcu" />
+{/* sdk:call @generaltranslation/icu/convert#messageTreeToIcu */}
 
-<SDKReturns from="@generaltranslation/icu/convert" symbol="messageTreeToIcu" />
+| Parameter | Type | Description |
+| - | - | - |
+| `tree` | `MessageTree` | Canonical message tree to print as an ICU string. |
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 ### `messageToIcu`
 
 Prints a full `Message` (`messageToIcu(message)`) into `{ icu, formats }`. Formatting context expressible in ICU skeletons (currency, fraction digits, notation, hour cycle) is folded into `icu`; context ICU syntax cannot represent (such as `timeZone`) is returned in `formats`.
 
-<SDKParameters from="@generaltranslation/icu/convert" symbol="messageToIcu" />
+{/* sdk:call @generaltranslation/icu/convert#messageToIcu */}
 
-<SDKReturns from="@generaltranslation/icu/convert" symbol="messageToIcu" />
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `Message` | Message with its tree and formats to print as ICU syntax and residual formats. |
+
+**Returns:** `{ icu: string; formats: MessageFormats; }`
+
+{/* /sdk */}
 
 ### `checkTranslation`
 
@@ -168,11 +244,21 @@ Checks a translated `Message` (as returned by [`icuToMessage`](#icutomessage)) a
 
 #### `CheckTranslationOptions`
 
-<SDKProperties from="@generaltranslation/icu/convert" symbol="CheckTranslationOptions" />
+{/* sdk:properties @generaltranslation/icu/convert#CheckTranslationOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `locale?` | `string` | The translation's locale. With it, each plural and selectordinal needs a branch for every category the locale has, like `few` and `many` in Russian. Categories it does not have, like `one` in Japanese, may be left out, together with the variables and styles only they use. A count the source shows in `other` is shown in each category the locale picks for more than one number, like Russian `one`, which is also 21. |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="@generaltranslation/icu/convert" symbol="checkTranslation" />
+{/* sdk:returns @generaltranslation/icu/convert#checkTranslation */}
+
+**Returns:** `string | undefined`
+
+{/* /sdk */}
 
 - Verifies matching variable names, placeholder kinds, plural offsets, exact `=N` branches, `select` keys, tag nesting, and formatted placeholder styles.
 - When `options.locale` is provided, requires every CLDR plural category used by that locale (for example `one`, `few`, `many`, `other` in Russian) and allows omitting categories the locale does not use (for example `one` in Japanese).
@@ -182,7 +268,11 @@ Checks a translated `Message` (as returned by [`icuToMessage`](#icutomessage)) a
 
 Checks a translated ICU string directly against a source ICU string (`checkIcuTranslation(sourceIcu, translationIcu, options?)`) using the same `CheckTranslationOptions` and rules as [`checkTranslation`](#checktranslation), including ICU patterns not representable in a message tree (such as `{d, date, MM/dd/yyyy}`, which translators may localize to another pattern).
 
-<SDKReturns from="@generaltranslation/icu/convert" symbol="checkIcuTranslation" />
+{/* sdk:returns @generaltranslation/icu/convert#checkIcuTranslation */}
+
+**Returns:** `string | undefined`
+
+{/* /sdk */}
 
 Throws a `SyntaxError` if `sourceIcu` is invalid ICU. If `translationIcu` has a syntax error, returns the parser's error message string instead of throwing.
 
@@ -192,17 +282,39 @@ Inspect CLDR plural rules for a locale using `Intl.PluralRules`. Call as `getPlu
 
 #### `getPluralCategories`
 
-<SDKParameters from="@generaltranslation/icu/convert" symbol="getPluralCategories" />
+{/* sdk:call @generaltranslation/icu/convert#getPluralCategories */}
 
-<SDKReturns from="@generaltranslation/icu/convert" symbol="getPluralCategories" />
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | BCP 47 locale tag to inspect. |
+| `type` | `Intl.PluralRuleType` | Cardinal or ordinal plural rules. |
+
+**Returns:** `Intl.LDMLPluralRule[] | undefined`
+
+{/* /sdk */}
 
 #### `getPluralCategoryCounts`
 
-<SDKParameters from="@generaltranslation/icu/convert" symbol="getPluralCategoryCounts" />
+{/* sdk:call @generaltranslation/icu/convert#getPluralCategoryCounts */}
 
-<SDKReturns from="@generaltranslation/icu/convert" symbol="getPluralCategoryCounts" />
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | BCP 47 locale tag to inspect. |
+| `type` | `Intl.PluralRuleType` | Cardinal or ordinal plural rules. |
+| `category` | `string` | CLDR plural category name to inspect. |
 
-<SDKProperties from="@generaltranslation/icu/convert" symbol="PluralCategoryCounts" />
+**Returns:** `PluralCategoryCounts | undefined`
+
+{/* /sdk */}
+
+{/* sdk:properties @generaltranslation/icu/convert#PluralCategoryCounts */}
+
+| Property | Type | Description |
+| - | - | - |
+| `counts` | `number[]` | Up to four sample counts, whole numbers before fractions, matched by the category. |
+| `more` | `boolean` | Whether additional counts also match this category. |
+
+{/* /sdk */}
 
 - `getPluralCategories('ru', 'cardinal')` returns `['one', 'few', 'many', 'other']` in CLDR order (`zero`, `one`, `two`, `few`, `many`, `other`).
 - `getPluralCategoryCounts('ru', 'cardinal', 'one')` returns `{ counts: [1, 21, 31, 41], more: true }` (up to four sample counts, whole numbers before fractions, plus whether more counts match). Returns `{ counts: [], more: false }` when `locale` is supported but does not use `category`.
@@ -211,9 +323,15 @@ Inspect CLDR plural rules for a locale using `Intl.PluralRules`. Call as `getPlu
 
 Checks whether a plural branch key (`isExactKey(key)`) is a canonical exact-match key (`=N` where `N` is a safe integer with no leading zeros or formatting variants — for example, `isExactKey('=1')` returns `true` and `isExactKey('=01')` returns `false`).
 
-<SDKParameters from="@generaltranslation/icu/convert" symbol="isExactKey" />
+{/* sdk:call @generaltranslation/icu/convert#isExactKey */}
 
-<SDKReturns from="@generaltranslation/icu/convert" symbol="isExactKey" />
+| Parameter | Type | Description |
+| - | - | - |
+| `key` | `string` | Plural branch key to check for canonical exact-match syntax. |
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 ## Examples [#examples]
 

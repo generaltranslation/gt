@@ -19,11 +19,23 @@ Use `getGT()` in async App Router Server Components, `generateMetadata`, Route H
 
 ### Returns [#returns]
 
-<SDKReturns from="gt-next/server" symbol="getGT" />
+{/* sdk:returns gt-next/server#getGT */}
+
+**Returns:** `Promise<GT>`
+
+{/* /sdk */}
 
 Resolves to a `GT` tagged-template function (`t`) that also accepts an optional `GTOptions` object before the template literal:
 
-<SDKProperties from="gt-next" symbol="GTOptions" />
+{/* sdk:properties gt-next#GTOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `context?` | `string` | Disambiguates identical source strings and gives translators extra guidance. |
+| `maxChars?` | `number` | Target and maximum character length for the rendered translation. |
+| `requiresReview?` | `boolean` | Marks the message as requiring human review before publication. |
+
+{/* /sdk */}
 
 | Call form | Return type | Description |
 | --- | --- | --- |

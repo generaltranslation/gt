@@ -17,13 +17,23 @@ related:
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-react" symbol="getTranslationsSnapshot" />
+{/* sdk:parameters gt-react#getTranslationsSnapshot */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | The BCP 47 locale code whose translations should be loaded. |
+
+{/* /sdk */}
 
 Typically pass the locale string returned by [`parseLocale`](/docs/react/v12/reference/functions/parse-locale).
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-react" symbol="getTranslationsSnapshot" />
+{/* sdk:returns gt-react#getTranslationsSnapshot */}
+
+**Returns:** `Promise<Record<string, Record<string, Content>>>`
+
+{/* /sdk */}
 
 Resolves to `{ [locale]: { [hash]: content } }` on success, or `{}` if loading fails.
 

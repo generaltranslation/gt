@@ -17,7 +17,13 @@ const direction = useLocaleDirection();
 const arabicDirection = useLocaleDirection('ar');
 ```
 
-<SDKParameters from="gt-react" symbol="useLocaleDirection" />
+{/* sdk:parameters gt-react#useLocaleDirection */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale?`](#locale) | `string` | BCP 47 locale code to evaluate. Defaults to the active locale except in gt-react Server Components. |
+
+{/* /sdk */}
 
 ### `locale`
 
@@ -25,7 +31,11 @@ The BCP 47 locale code whose writing direction you want to check (for example, `
 
 ### Return value
 
-<SDKReturns from="gt-react" symbol="useLocaleDirection" />
+{/* sdk:returns gt-react#useLocaleDirection */}
+
+**Returns:** `'ltr' | 'rtl'`
+
+{/* /sdk */}
 
 Returns `'rtl'` for right-to-left scripts (such as Arabic, Hebrew, Persian, and Urdu) and `'ltr'` otherwise.
 

@@ -88,7 +88,18 @@ Keep API keys on the server or in CI; never embed them in deployed browser or mo
 
 **Type** object · **Required** input to [`createApiClient`](#create-client)
 
-<SDKProperties from="generaltranslation/api" symbol="ApiClientConfig" />
+{/* sdk:properties generaltranslation/api#ApiClientConfig */}
+
+| Property | Type | Description |
+| - | - | - |
+| `fetch?` | `typeof fetch` | Fetch implementation. It must honor the AbortSignal on init.signal and request.signal. Default: `globalThis.fetch` |
+| [`retryPolicy?`](#retrypolicy) | `'exponential' \| 'linear' \| 'none'` | Retry delay strategy for eligible requests. Use 'none' to disable automatic retries. Default: `'exponential'` |
+| [`timeoutMs?`](#timeoutms) | `number` | Timeout in milliseconds for each request attempt, including retries. Default: `60000` |
+| `apiKey?` | `string` | Project or organization API key sent as a Bearer token, subject to its granted permissions. |
+| `baseUrl` | `string` | API origin without a trailing slash. Use https://api.gtx.dev for the hosted API. |
+| [`compression?`](#compression) | `boolean` | Gzip request bodies of 32 KiB or more. Disable if a proxy or custom fetch needs plain JSON. Default: `true` |
+
+{/* /sdk */}
 
 ### Retry behavior [#retrypolicy]
 
@@ -121,7 +132,13 @@ The contract version sent by default in the `gt-api-version` header on every req
 
 ### `Client`
 
-<SDKReturns from="generaltranslation/api" symbol="createApiClient" /> returned by [`createApiClient`](#create-client)
+{/* sdk:returns generaltranslation/api#createApiClient */}
+
+**Returns:** `Client`
+
+{/* /sdk */}
+
+Returned by [`createApiClient`](#create-client).
 
 Pass the `Client` instance as the `client` property of any generated endpoint helper, or call its HTTP methods directly for custom paths:
 

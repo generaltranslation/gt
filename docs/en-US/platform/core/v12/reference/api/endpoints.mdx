@@ -105,7 +105,11 @@ Iterates every item returned by a cursor-paginated list helper (such as `listPro
 | `list` | Cursor-paginated endpoint helper returning `{ data: { items: Item[]; nextCursor: string \| null } }` when called with `throwOnError: true`. | `(options: Options & { throwOnError: true }) => Promise<{ data: { items: Item[]; nextCursor: string \| null } }>` | No | — |
 | `options` | Endpoint options object containing `client`, any required `path` or `headers`, and optional `query` (`{ cursor?: string; limit?: number }`). | `Options` | No | — |
 
-<SDKReturns from="generaltranslation/api" symbol="paginate" />
+{/* sdk:returns generaltranslation/api#paginate */}
+
+**Returns:** `AsyncGenerator<Item>`
+
+{/* /sdk */}
 
 - Requests the next page lazily only after the current page's items have been consumed; breaking out of `for await` stops further requests.
 - Starts at `options.query.cursor` when provided so you can resume from a saved `nextCursor`.

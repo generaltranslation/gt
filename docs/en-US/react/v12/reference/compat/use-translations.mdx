@@ -56,7 +56,13 @@ export function Greeting({ name }: { name: string }) {
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-react/compat" symbol="useTranslations" />
+{/* sdk:parameters gt-react/compat#useTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`rootId?`](#rootid) | `string` | Dot-delimited key prefix prepended to every lookup on the returned translation function. |
+
+{/* /sdk */}
 
 ### `rootId`
 
@@ -78,7 +84,11 @@ Variable values interpolated into the resolved entry's ICU placeholders. Values 
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-react/compat" symbol="useTranslations" />
+{/* sdk:returns gt-react/compat#useTranslations */}
+
+**Returns:** `TFunctionType`
+
+{/* /sdk */}
 
 A memoized [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype) callable function `(id: string, options?: Record<string, unknown>) => string` with an attached `.obj(id: string): DictionaryObjectTranslation` method.
 

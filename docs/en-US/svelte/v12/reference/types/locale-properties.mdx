@@ -9,7 +9,33 @@ description: Structured metadata describing a locale's codes, localized display 
 
 ## Overview [#overview]
 
-<SDKProperties from="gt-svelte" symbol="LocaleProperties" />
+{/* sdk:properties gt-svelte#LocaleProperties */}
+
+| Property | Type | Description |
+| - | - | - |
+| `code` | `string` | Standardized BCP 47 locale tag (for example, 'de-AT' or 'es'). |
+| `name` | `string` | Full locale display name formatted in the configured defaultLocale. |
+| `nativeName` | `string` | Full locale display name formatted in the locale itself. |
+| `languageCode` | `string` | Primary ISO 639 language subtag (for example, 'de'). |
+| `languageName` | `string` | Language display name in defaultLocale without region or script qualifiers. |
+| `nativeLanguageName` | `string` | Language display name in the locale itself without region or script qualifiers. |
+| [`nameWithRegionCode`](#namewithregioncode) | `string` | Language display name in defaultLocale paired with the input region code when present. |
+| [`nativeNameWithRegionCode`](#nativenamewithregioncode) | `string` | Language display name in the locale itself paired with the input region code when present. |
+| [`regionCode`](#regioncode) | `string` | Region subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `regionName` | `string` | Region display name in defaultLocale. |
+| `nativeRegionName` | `string` | Region display name in the locale itself. |
+| [`scriptCode`](#scriptcode) | `string` | ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `scriptName` | `string` | Script display name in defaultLocale. |
+| `nativeScriptName` | `string` | Script display name in the locale itself. |
+| [`maximizedCode`](#maximizedcode) | `string` | Locale tag with likely script and region subtags added (for example, 'de-Latn-AT'). |
+| `maximizedName` | `string` | Display name for maximizedCode in defaultLocale. |
+| `nativeMaximizedName` | `string` | Display name for maximizedCode in the locale itself. |
+| [`minimizedCode`](#minimizedcode) | `string` | Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT'). |
+| `minimizedName` | `string` | Display name for minimizedCode in defaultLocale. |
+| `nativeMinimizedName` | `string` | Display name for minimizedCode in the locale itself. |
+| `emoji` | `string` | Emoji for the locale, with overrides for some regions. |
+
+{/* /sdk */}
 
 ## Identity and primary names [#identity]
 

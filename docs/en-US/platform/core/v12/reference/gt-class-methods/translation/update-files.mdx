@@ -7,7 +7,14 @@ description: Atomically update metadata such as previewUrl on source file versio
 
 Updates mutable metadata (such as `metadata.previewUrl`) on source file versions or their translations in atomic batches of up to 100 entries. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.updateFiles" />
+{/* sdk:parameters generaltranslation#ProjectHandle.updateFiles */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `UpdateFilesData['body']['files']` | The file versions and translations to update; each branch, file, version, and locale may appear once. |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -44,7 +51,11 @@ Each entry identifies one unique file version or translation to update:
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.updateFiles" />
+{/* sdk:returns generaltranslation#ProjectHandle.updateFiles */}
+
+**Returns:** `Promise<UpdateFilesResponse>`
+
+{/* /sdk */}
 
 Returns the updated records in your original request order:
 

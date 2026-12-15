@@ -56,7 +56,15 @@ When `result.success` is `true`, the result has the following properties:
 
 When `result.success` is `false`, `result` is a `TranslationError` carrying an [`ErrorCode`](/docs/platform/core/v12/reference/api/errors-and-types#enums) (open to future server string codes):
 
-<SDKProperties from="generaltranslation" symbol="TranslationError" />
+{/* sdk:properties generaltranslation#TranslationError */}
+
+| Property | Type | Description |
+| - | - | - |
+| `success` | `false` | Discriminant indicating the translation failed. |
+| `error` | `string` | Human-readable error message explaining why translation failed. |
+| `code` | `ErrorCode \| (string & {})` | Machine-readable API error code, open to future server error codes. |
+
+{/* /sdk */}
 
 ## Narrowing by format [#narrowing-by-format]
 

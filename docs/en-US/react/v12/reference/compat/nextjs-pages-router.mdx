@@ -24,7 +24,11 @@ Both wrappers extend the native Pages Router wrappers from `gt-next` by loading 
 | --- | --- | --- | --- |
 | `getServerSideProps` | `GetServerSideProps<Props, Params, Preview>` | `undefined` | Optional page `getServerSideProps` function to wrap. When omitted, only GT props are returned. |
 
-<SDKReturns from="gt-next/compat" symbol="withGTServerSideProps" />
+{/* sdk:returns gt-next/compat#withGTServerSideProps */}
+
+**Returns:** `GetServerSideProps<WithGTServerSideProps<Props>, Params, Preview>`
+
+{/* /sdk */}
 
 Resolves:
 
@@ -37,9 +41,15 @@ If your callback returns `{ redirect }` or `{ notFound: true }`, `withGTServerSi
 
 ### withGTStaticProps()
 
-<SDKParameters from="gt-next/compat" symbol="withGTStaticProps" />
+{/* sdk:call gt-next/compat#withGTStaticProps */}
 
-<SDKReturns from="gt-next/compat" symbol="withGTStaticProps" />
+| Parameter | Type | Description |
+| - | - | - |
+| `getStaticProps?` | `GetStaticProps<Props, Params, Preview>` | Optional Next.js getStaticProps function to wrap. If omitted, returns an empty props object alongside locale, translations, and dictionaries. |
+
+**Returns:** `GetStaticProps<WithGTStaticProps<Props>, Params, Preview>`
+
+{/* /sdk */}
 
 Resolves:
 

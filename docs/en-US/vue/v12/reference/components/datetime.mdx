@@ -27,7 +27,14 @@ const releasedAt = new Date('2026-06-15T14:30:00Z');
 
 `<DateTime>` ignores slot children and fallthrough attributes (`inheritAttrs: false`).
 
-<SDKProperties from="gt-vue" symbol="DateTime" />
+{/* sdk:properties gt-vue#DateTime */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`options?`](#options) | `Intl.DateTimeFormatOptions` | Formatting options forwarded to `Intl.DateTimeFormat`. |
+| [`value`](#value) | `Date \| number \| null` | `Date` instance, Unix timestamp in milliseconds, or `null` to render empty. |
+
+{/* /sdk */}
 
 ### `options`
 

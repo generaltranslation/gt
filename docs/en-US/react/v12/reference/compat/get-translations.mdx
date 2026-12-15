@@ -42,7 +42,13 @@ export default async function AccountPage() {
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-next/compat/server" symbol="getTranslations" />
+{/* sdk:parameters gt-next/compat/server#getTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`rootId?`](#rootid) | `string` | Optional dot-delimited key prefix prepended to every lookup on the returned translation function. |
+
+{/* /sdk */}
 
 ### `rootId`
 
@@ -64,7 +70,11 @@ Interpolation values inserted into ICU placeholders in the resolved string. Over
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-next/compat/server" symbol="getTranslations" />
+{/* sdk:returns gt-next/compat/server#getTranslations */}
+
+**Returns:** `Promise<TFunctionType>`
+
+{/* /sdk */}
 
 Resolves to a [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype) with:
 

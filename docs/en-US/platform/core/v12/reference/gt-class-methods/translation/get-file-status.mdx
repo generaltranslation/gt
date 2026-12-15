@@ -11,7 +11,15 @@ Fetches a single source file's metadata together with the status and review task
   **Changed in v12:** `getFileStatus()` replaces v11 `querySourceFile()`. It takes `fileId` as the first parameter and an optional `{ branchId?, versionId? }` query object, and returns `{ sourceFile, translations }` including per-locale `reviews`.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.getFileStatus" />
+{/* sdk:parameters generaltranslation#ProjectHandle.getFileStatus */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `fileId` | `string` | The source file. |
+| [`query?`](#query) | `GetFileStatusData['query']` | Branch and source version; default to the default branch and its head. Default: `{}` |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -41,7 +49,11 @@ Call `getFileStatus()` with an API key that holds **Files > Read** (`project:fil
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.getFileStatus" />
+{/* sdk:returns generaltranslation#ProjectHandle.getFileStatus */}
+
+**Returns:** `Promise<GetFileStatusResponse>`
+
+{/* /sdk */}
 
 ```text
 type GetFileStatusResponse = {

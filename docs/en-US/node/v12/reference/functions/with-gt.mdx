@@ -27,7 +27,14 @@ const greeting = await withGT('fr', async () => {
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-node" symbol="withGT" />
+{/* sdk:parameters gt-node#withGT */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale`](#locale) | `string` | Requested locale code to bind for the execution scope. |
+| `fn` | `() => T` | Synchronous or asynchronous callback executed within the locale scope. |
+
+{/* /sdk */}
 
 ### `locale` [#locale]
 
@@ -35,7 +42,11 @@ A BCP 47 locale code or configured alias (commonly obtained from [`getRequestLoc
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-node" symbol="withGT" />
+{/* sdk:returns gt-node#withGT */}
+
+**Returns:** `T`
+
+{/* /sdk */}
 
 The return value of `fn`. If `fn` is an `async` function, `withGT` returns its `Promise`.
 

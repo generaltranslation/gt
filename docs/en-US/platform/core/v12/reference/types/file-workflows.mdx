@@ -128,7 +128,19 @@ const toUpload: FileToUpload = {
 
 `FileReference` properties:
 
-<SDKProperties from="generaltranslation" symbol="FileReference" />
+{/* sdk:properties generaltranslation#FileReference */}
+
+| Property | Type | Description |
+| - | - | - |
+| `fileId` | `string` | File identifier. |
+| `versionId` | `string` | Source version identifier. |
+| `branchId` | `string` | Branch identifier. |
+| `fileName` | `string` | File name or relative path. |
+| `fileFormat` | `FileFormat` | Source file format. |
+| `transformFormat?` | `FileFormat` | Requested output file format for generated translations. |
+| `dataFormat?` | `'I18NEXT' \| 'ICU' \| 'JSX' \| 'STRING'` | Embedded string format inside structured files. |
+
+{/* /sdk */}
 
 `FileToUpload` makes `branchId` optional and adds `content: string`, `locale: string`, `formatMetadata?: Record<string, unknown> | Updates[number]['metadata']`, `incomingBranchId?: string`, and `checkedOutBranchId?: string`.
 

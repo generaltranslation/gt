@@ -31,11 +31,21 @@ export async function renderQueuePayload(raw: string): Promise<string> {
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-node" symbol="isMsg" />
+{/* sdk:parameters gt-node#isMsg */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `value` | `unknown` | Unknown value to check against the Msg shape. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-node" symbol="isMsg" />
+{/* sdk:returns gt-node#isMsg */}
+
+**Returns:** `value is Msg`
+
+{/* /sdk */}
 
 Returns `true` if `value` conforms to the [`Msg`](/docs/node/v12/reference/types/msg) structure, and `false` otherwise.
 

@@ -20,7 +20,16 @@ description: Format numbers, percentages, and units for the active locale inside
 <p><Num value={ratio} options={{ style: 'percent', maximumFractionDigits: 1 }} /></p>
 ```
 
-<SDKProperties from="gt-svelte" symbol="Num" />
+{/* sdk:properties gt-svelte#Num */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`value?`](#value) | `number \| bigint \| null \| undefined` | Numeric value to format. |
+| [`children?`](#children) | `Snippet` | The value as a single `{expression}` child, as in gt-react. The gt-svelte preprocessor passes it as `value`. |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Intl.NumberFormat formatting options. Default: `{}` |
+| [`name?`](#name) | `string` | Name shown to translators. Must be a static string. |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 

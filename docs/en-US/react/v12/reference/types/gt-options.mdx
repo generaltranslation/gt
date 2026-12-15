@@ -36,7 +36,15 @@ These TypeScript types describe tagged-template translation functions (`GT`), th
 
 Metadata options that affect message hashing, translator guidance, or output truncation when calling ``t(options)`...` `` or ``msg(options)`...` ``.
 
-<SDKProperties from="gt-react" symbol="GTOptions" />
+{/* sdk:properties gt-react#GTOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `context?` | `string` | Disambiguates identical source strings and gives translators extra guidance. |
+| `maxChars?` | `number` | Target and maximum character length for the rendered translation. |
+| `requiresReview?` | `boolean` | Marks the message as requiring human review before publication. |
+
+{/* /sdk */}
 
 ```ts title="src/labels.ts"
 import { msg, type GTOptions } from 'gt-react';

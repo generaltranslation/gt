@@ -11,7 +11,14 @@ Reads metadata for one or more source files and translations in automatic batche
   **Changed in v12:** `queryFiles()` replaces v11 `queryFileData()`. Instead of separate `sourceFiles` and `translatedFiles` arrays, pass a unified array of selectors (omit `locale` for a source file; include `locale` for a translation). Each result now reports `status: 'found' | 'pending' | 'not_found'` and includes review task details (`reviews`).
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.queryFiles" />
+{/* sdk:parameters generaltranslation#ProjectHandle.queryFiles */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `QueryFilesData['body']['files']` | Selectors sharing a file ID, branch ID, version ID, and resolved locale share one request result. |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -46,7 +53,11 @@ Call `queryFiles()` with an API key that holds **Files > Read** (`project:files:
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.queryFiles" />
+{/* sdk:returns generaltranslation#ProjectHandle.queryFiles */}
+
+**Returns:** `Promise<QueryFilesResponse>`
+
+{/* /sdk */}
 
 Returns `{ results }` with one entry per input selector, in selector order:
 

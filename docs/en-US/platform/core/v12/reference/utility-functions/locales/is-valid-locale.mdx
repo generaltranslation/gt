@@ -41,15 +41,32 @@ console.log(intl.isValidLocale('cn')); // true
 
 ### Standalone (`@generaltranslation/format`)
 
-<SDKParameters from="@generaltranslation/format" symbol="isValidLocale" />
+{/* sdk:parameters @generaltranslation/format#isValidLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Candidate BCP 47 locale tag or alias to validate. |
+| `customMapping?` | `CustomMapping` | Custom locale mapping used to resolve aliases before validation. |
+
+{/* /sdk */}
 
 ### `GTIntl.isValidLocale`
 
-<SDKParameters from="generaltranslation" symbol="GTIntl.isValidLocale" />
+{/* sdk:parameters generaltranslation#GTIntl.isValidLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Candidate BCP 47 locale tag or configured alias to validate against `this.customMapping`. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="@generaltranslation/format" symbol="isValidLocale" />
+{/* sdk:returns @generaltranslation/format#isValidLocale */}
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 `true` if `locale` is a valid BCP 47 tag (or resolves through `customMapping` to one), otherwise `false`.
 

@@ -37,7 +37,16 @@ Use [`<Var>`](/docs/vue/v12/reference/components/var), [`<Num>`](/docs/vue/v12/r
 
 ## Props and slots [#props]
 
-<SDKProperties from="gt-vue" symbol="T" />
+{/* sdk:properties gt-vue#T */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`context?`](#context) | `string` | Static context string included in the content hash to disambiguate identical source content. |
+| [`id?`](#id) | `string` | Deprecated custom message ID retained for React API compatibility; ignored for catalog lookup. |
+| [`maxChars?`](#maxchars) | `number` | Maximum translated character count hint supplied to translation tooling. |
+| [`requiresReview?`](#requiresreview) | `boolean` | Marks the entry as requiring human review approval before publication. |
+
+{/* /sdk */}
 
 ### `context`
 

@@ -37,11 +37,22 @@ description: Get a reactive resolver function for strings registered with msg() 
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-svelte" symbol="useMessages" />
+{/* sdk:returns gt-svelte#useMessages */}
+
+**Returns:** `MFunctionType`
+
+{/* /sdk */}
 
 Returns a synchronous [`MFunctionType`](/docs/svelte/v12/reference/types/m-function-type) callback:
 
-<SDKParameters from="gt-svelte" symbol="MFunctionType" />
+{/* sdk:parameters gt-svelte#MFunctionType */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`encodedMsg`](#encodedmsg) | `T extends string \| null \| undefined` | Encoded string returned by msg(), plain string, or nullish value. |
+| [`options?`](#options) | `GTTranslationOptions` | Fallback interpolation values and metadata when encodedMsg has no encoded options. Default: `{}` |
+
+{/* /sdk */}
 
 ### `encodedMsg`
 

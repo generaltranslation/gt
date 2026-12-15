@@ -31,7 +31,11 @@ Every sentence part except `docsUrl` is trimmed and terminated with `.` unless i
 
 ### Returns
 
-<SDKReturns from="generaltranslation/diagnostics" symbol="createDiagnosticMessage" />
+{/* sdk:returns generaltranslation/diagnostics#createDiagnosticMessage */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 ```ts title="src/diagnostics-example.ts"
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
@@ -61,7 +65,21 @@ The helpers in [`generaltranslation/config-schema`](/docs/platform/core/v12/refe
 
 **Type** object · **Required** input to [`createDiagnosticMessage`](#create-message)
 
-<SDKProperties from="generaltranslation/diagnostics" symbol="DiagnosticMessageInput" />
+{/* sdk:properties generaltranslation/diagnostics#DiagnosticMessageInput */}
+
+| Property | Type | Description |
+| - | - | - |
+| `source?` | `string` | Caller prefix, such as a package or subsystem name. |
+| [`severity?`](#severity) | `'Error' \| 'Warning'` | Severity label appended to the prefix. |
+| `whatHappened` | `string` | Main explanation of the issue. |
+| `reassurance?` | `string` | Statement of what remained safe or unchanged. |
+| `why?` | `string` | Cause joined to `whatHappened` with "because". |
+| `fix?` | `string` | Primary corrective action. |
+| `wayOut?` | `string` | Alternative action or fallback behavior. |
+| `details?` | `string \| string[]` | Additional diagnostic context; string arrays join with ", ". |
+| `docsUrl?` | `string` | Documentation URL appended after "Learn more: ". |
+
+{/* /sdk */}
 
 Only `whatHappened` is required; omitted optional fields contribute no text. Supply `why` and lowercase `wayOut` with their intended mid-sentence casing so proper nouns stay capitalized. Never pass API keys or other secrets in `details` or any other field because `createDiagnosticMessage` performs no redaction.
 
@@ -98,11 +116,21 @@ Converts an unknown thrown value into a string suitable for the `details` field 
 
 ### Parameters
 
-<SDKParameters from="generaltranslation/diagnostics" symbol="formatDiagnosticErrorDetails" />
+{/* sdk:parameters generaltranslation/diagnostics#formatDiagnosticErrorDetails */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `error` | `unknown` | Unknown thrown value to convert into a string. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="generaltranslation/diagnostics" symbol="formatDiagnosticErrorDetails" />
+{/* sdk:returns generaltranslation/diagnostics#formatDiagnosticErrorDetails */}
+
+**Returns:** `string | undefined`
+
+{/* /sdk */}
 
 ```ts title="src/error-details.ts"
 import {

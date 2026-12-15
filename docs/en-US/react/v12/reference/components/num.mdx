@@ -13,7 +13,15 @@ description: Formats numbers and bigints according to the active locale using In
 
 ## Reference [#reference]
 
-<SDKProperties from="gt-react" symbol="NumProps" />
+{/* sdk:properties gt-react#NumProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children` | `number \| bigint \| null \| undefined` | Numeric value to format; renders nothing when null or undefined. |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Intl.NumberFormat options overriding locale defaults. Default: `{}` |
+| [`name?`](#name) | `string` | Optional variable name used to identify this placeholder in translations. |
+
+{/* /sdk */}
 
 ### `options`
 

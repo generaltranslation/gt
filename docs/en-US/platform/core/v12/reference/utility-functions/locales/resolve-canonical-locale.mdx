@@ -43,15 +43,32 @@ console.log(intl.resolveCanonicalLocale('cn')); // "zh-CN"
 
 ### Standalone (`@generaltranslation/format`)
 
-<SDKParameters from="@generaltranslation/format" symbol="resolveCanonicalLocale" />
+{/* sdk:parameters @generaltranslation/format#resolveCanonicalLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Custom alias or BCP 47 locale tag to resolve. |
+| `customMapping?` | `CustomMapping` | Custom locale mapping containing alias entries with `code`. |
+
+{/* /sdk */}
 
 ### `GTIntl.resolveCanonicalLocale`
 
-<SDKParameters from="generaltranslation" symbol="GTIntl.resolveCanonicalLocale" />
+{/* sdk:parameters generaltranslation#GTIntl.resolveCanonicalLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Custom alias or BCP 47 locale tag to resolve against `this.customMapping`. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="@generaltranslation/format" symbol="resolveCanonicalLocale" />
+{/* sdk:returns @generaltranslation/format#resolveCanonicalLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The validated canonical `code` from `customMapping`, or the original `locale` unchanged.
 

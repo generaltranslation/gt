@@ -9,7 +9,13 @@ These types describe the plain-string translation APIs returned by [`useGT()`](/
 
 ## `GTStringOptions` [#gt-string-options]
 
-<SDKProperties from="gt-vue" symbol="GTStringOptions" />
+{/* sdk:properties gt-vue#GTStringOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `$context?` | `string` | Static context string included in the source hash to disambiguate identical strings. |
+
+{/* /sdk */}
 
 `$context` is the only supported option for Vue string APIs. Options such as `$maxChars`, `$format`, or variable maps are intentionally unsupported on plain-string lookups; use [`<T>`](/docs/vue/v12/reference/components/t) when you need rich formatting, variables, `maxChars`, or `requiresReview`.
 
@@ -17,9 +23,16 @@ These types describe the plain-string translation APIs returned by [`useGT()`](/
 
 The synchronous plain-string lookup function type returned by [`useGT()`](/docs/vue/v12/reference/composables/use-gt) and implemented by SPA [`t()`](/docs/vue/v12/reference/functions/t).
 
-<SDKParameters from="gt-vue" symbol="GTFunction" />
+{/* sdk:call gt-vue#GTFunction */}
 
-<SDKReturns from="gt-vue" symbol="GTFunction" />
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `string` | Static source string to translate. Braces remain literal. |
+| `options?` | `GTStringOptions` | Optional static context metadata used to disambiguate identical strings. Default: `{}` |
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 Returns the translated string from the active catalog, or `message` unchanged when no matching plain-string entry exists.
 
@@ -27,8 +40,15 @@ Returns the translated string from the active catalog, or `message` unchanged wh
 
 The generic synchronous resolver function type returned by [`useMessages()`](/docs/vue/v12/reference/composables/use-messages).
 
-<SDKParameters from="gt-vue" symbol="MessagesFunction" />
+{/* sdk:call gt-vue#MessagesFunction */}
 
-<SDKReturns from="gt-vue" symbol="MessagesFunction" />
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `T extends string \| null \| undefined` | Encoded message, raw source string, null, or undefined. |
+| `options?` | `GTStringOptions` | Context for raw source strings. Encoded metadata takes precedence. Default: `{}` |
+
+**Returns:** `T extends string ? string : T`
+
+{/* /sdk */}
 
 Returns a translated `string` for string inputs, `null` for `null`, and `undefined` for `undefined`. (See [Translating strings](/docs/vue/v12/guides/translating-strings)).

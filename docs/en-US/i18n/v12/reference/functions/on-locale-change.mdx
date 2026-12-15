@@ -32,7 +32,13 @@ stop();
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-i18n" symbol="onLocaleChange" />
+{/* sdk:parameters gt-i18n#onLocaleChange */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`listener`](#listener) | `(locale: string) => void` | Callback invoked with the new active locale. |
+
+{/* /sdk */}
 
 ### `listener`
 
@@ -40,7 +46,11 @@ Function called with the resolved locale code after a locale change completes. M
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-i18n" symbol="onLocaleChange" />
+{/* sdk:returns gt-i18n#onLocaleChange */}
+
+**Returns:** `() => void`
+
+{/* /sdk */}
 
 Unsubscribe function that removes `listener` from the registry. Calling it multiple times is safe.
 

@@ -31,11 +31,21 @@ description: Get the reactive text direction ('ltr' or 'rtl') for the active or 
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-svelte" symbol="useLocaleDirection" />
+{/* sdk:parameters gt-svelte#useLocaleDirection */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale?` | `string` | Fixed BCP 47 locale tag or configured alias to inspect instead of the active locale. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-svelte" symbol="useLocaleDirection" />
+{/* sdk:returns gt-svelte#useLocaleDirection */}
+
+**Returns:** `{ readonly current: 'ltr' | 'rtl'; }`
+
+{/* /sdk */}
 
 An object with a read-only reactive `current` getter returning `'ltr'` or `'rtl'`. Do not destructure `current` at initialization if you want reactive updates.
 

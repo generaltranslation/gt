@@ -81,11 +81,21 @@ export function NavBar({ unreadCount }: { unreadCount: number }) {
 
 ### Parameters
 
-<SDKParameters from="gt-react" symbol="isMsg" />
+{/* sdk:parameters gt-react#isMsg */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `value` | `unknown` | Unknown value to check against the Msg shape. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-react" symbol="isMsg" />
+{/* sdk:returns gt-react#isMsg */}
+
+**Returns:** `value is Msg`
+
+{/* /sdk */}
 
 Returns `true` if `value` is a non-null object whose `tree` is a valid message tree, `values` and `formats` are plain records with valid formatting-context option names and primitive types, `$_hash` is a `string`, and optional `context` (`string`), `requiresReview` (`boolean`), and `maxChars` (finite `number`) have valid types.
 

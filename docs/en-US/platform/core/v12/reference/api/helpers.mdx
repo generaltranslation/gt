@@ -24,17 +24,45 @@ Import these opt-in workflow helpers from `generaltranslation/api` (or `@general
 
 Polls [`queryJobs`](/docs/platform/openapi/reference/jobs/query-jobs) in batches of up to 100 pending job IDs until every job reaches a terminal state (`completed`, `failed`, or `not_found`) or the overall timeout expires. Passing an empty `jobIds` array resolves immediately with `{ complete: true, jobs: [] }`.
 
-<SDKParameters from="generaltranslation/api" symbol="awaitJobs" />
+{/* sdk:parameters generaltranslation/api#awaitJobs */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `client` | `Client` | Client returned by `createApiClient`. |
+| `projectId` | `string` | Project identifier that owns the jobs. |
+| `jobIds` | `readonly string[]` | Job IDs to poll until terminal or timeout. |
+| `options?` | `AwaitJobsOptions` | Polling interval, overall deadline, and per-poll callback. |
+
+{/* /sdk */}
 
 ### Options (`AwaitJobsOptions`)
 
-<SDKProperties from="generaltranslation/api" symbol="AwaitJobsOptions" />
+{/* sdk:properties generaltranslation/api#AwaitJobsOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `pollingIntervalSeconds?` | `number` | Base delay in seconds between polls. Default: `5` |
+| `timeoutSeconds?` | `number` | Overall polling deadline in seconds. Default: `600` |
+| `onPoll?` | `(statuses: JobResult[]) => void` | Callback invoked on each poll with the `JobResult[]` returned by that poll's succeeded batches. |
+
+{/* /sdk */}
 
 ### Return value (`AwaitJobsResult`)
 
-<SDKReturns from="generaltranslation/api" symbol="awaitJobs" />
+{/* sdk:returns generaltranslation/api#awaitJobs */}
 
-<SDKProperties from="generaltranslation/api" symbol="AwaitJobsResult" />
+**Returns:** `Promise<AwaitJobsResult>`
+
+{/* /sdk */}
+
+{/* sdk:properties generaltranslation/api#AwaitJobsResult */}
+
+| Property | Type | Description |
+| - | - | - |
+| `complete` | `boolean` | `true` when no pending jobs remain. Does not guarantee every job succeeded; inspect each job's `status`. |
+| `jobs` | `Array<JobResult \| UnpolledJobResult>` | Final known status for each requested job in input order, or `{ id, status: 'unknown' }` if never polled before the deadline. |
+
+{/* /sdk */}
 
 - `JobResult` is `QueryJobsResponse['results'][number]`.
 - `complete` is `true` when no pending jobs remain; it does **not** guarantee every job succeeded — inspect each job's `status` (`completed`, `failed`, or `not_found`).
@@ -93,9 +121,18 @@ for (const job of result.jobs) {
 
 Reads job statuses once through [`queryJobs`](/docs/platform/openapi/reference/jobs/query-jobs), splitting `jobIds` into batches of up to 100 IDs and returning results in the input order. Repeated job IDs in a single batch are rejected by the server.
 
-<SDKParameters from="generaltranslation/api" symbol="queryJobsInBatches" />
+{/* sdk:call generaltranslation/api#queryJobsInBatches */}
 
-<SDKReturns from="generaltranslation/api" symbol="queryJobsInBatches" />
+| Parameter | Type | Description |
+| - | - | - |
+| `client` | `Client` | Client returned by `createApiClient`. |
+| `projectId` | `string` | Project identifier that owns the jobs. |
+| `jobIds` | `readonly string[]` | Job IDs to query in batches of up to 100. |
+| `signal?` | `AbortSignal` | Optional `AbortSignal` to cancel the request. |
+
+**Returns:** `Promise<JobResult[]>`
+
+{/* /sdk */}
 
 ## `putFileUpload` [#put-file-upload]
 
@@ -107,7 +144,11 @@ Uploads raw file bytes (`Uint8Array<ArrayBuffer>`, not base64) to a presigned st
 | `bytes` | Raw file bytes (not base64-encoded) to upload. | `Uint8Array<ArrayBuffer>` | No | — |
 | `options` | Optional transport overrides (`fetch`, `retryPolicy`, and `timeoutMs`). | `Pick<ApiClientConfig, 'fetch' \| 'retryPolicy' \| 'timeoutMs'>` | Yes | `{}` |
 
-<SDKReturns from="generaltranslation/api" symbol="putFileUpload" />
+{/* sdk:returns generaltranslation/api#putFileUpload */}
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
 
 - The presigned URL authorizes the `PUT` request directly, so `putFileUpload` does not attach `Authorization` headers.
 - The entire `PUT` — including retries and backoff — is bounded by `Math.min(expiresAt - Date.now(), options.timeoutMs ?? Infinity)`.
@@ -174,9 +215,15 @@ console.log(uploaded.data.summary, uploaded.data.results[0]?.status);
 
 Opens a signed `downloadUrl` returned by [`queryFilesContent`](/docs/platform/openapi/reference/files/query-files-content) or [`getFileContent`](/docs/platform/openapi/reference/files/get-file-content) (for files too large to inline in JSON) and returns a `ReadableStream<Uint8Array>` so you can stream the file to disk without buffering it in memory.
 
-<SDKParameters from="generaltranslation/api" symbol="fetchFileDownload" />
+{/* sdk:call generaltranslation/api#fetchFileDownload */}
 
-<SDKReturns from="generaltranslation/api" symbol="fetchFileDownload" />
+| Parameter | Type | Description |
+| - | - | - |
+| `downloadUrl` | `string` | Signed download URL returned by `queryFilesContent` or `getFileContent`. |
+
+**Returns:** `Promise<ReadableStream<Uint8Array>>`
+
+{/* /sdk */}
 
 - Carries no API credentials; the signed URL authorizes the request for 15 minutes (re-query the file content to obtain a fresh URL if it expires).
 - Uses default exponential retries and a 60-second request timeout for headers.
@@ -206,27 +253,55 @@ Splits `items` with [`createBatches`](#batch-processing), calls `processBatch` f
 | `processBatch` | Async handler called once per chunk, returning results for that batch. | `(batch: TInput[]) => Promise<TOutput[]>` | No | — |
 | `options` | Batch size, byte budget, custom item size calculator, and concurrency mode. | `BatchOptions<TInput>` | Yes | `{}` |
 
-<SDKReturns from="generaltranslation/api" symbol="processBatches" />
+{/* sdk:returns generaltranslation/api#processBatches */}
+
+**Returns:** `Promise<TOutput[]>`
+
+{/* /sdk */}
 
 `BatchOptions<T>` fields:
 
-<SDKProperties from="generaltranslation/api" symbol="BatchOptions" />
+{/* sdk:properties generaltranslation/api#BatchOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `batchSize?` | `number` | Maximum number of items per batch. Must be greater than zero. Default: `100` |
+| `maxBytes?` | `number` | The most bytes a batch takes as a JSON array: by default the request body limit, less the key the request wraps the batch in. |
+| `byteLength?` | `(item: T) => number` | Custom byte-size calculator for each item when the request wraps or transforms items. Default: `jsonByteLength` |
+| `parallel?` | `boolean` | Run batches concurrently instead of sequentially. Default: `true` |
+
+{/* /sdk */}
 
 ### `createBatches`, `jsonByteLength`, and constants
 
 #### `createBatches`
 
-<SDKParameters from="generaltranslation/api" symbol="createBatches" />
+{/* sdk:call generaltranslation/api#createBatches */}
 
-<SDKReturns from="generaltranslation/api" symbol="createBatches" />
+| Parameter | Type | Description |
+| - | - | - |
+| `items` | `readonly T[]` | Input items to partition into batches. |
+| `batchSize` | `number` | Maximum number of items per batch. |
+| `maxBytes?` | `number` | Serialized byte cap per batch as a JSON array. |
+| `byteLength?` | `(item: T) => number` | Per-item byte-size estimator. Default: `jsonByteLength` |
+
+**Returns:** `T[][]`
+
+{/* /sdk */}
 
 The byte budget includes the JSON array brackets and commas. A single item larger than `maxBytes` gets its own batch, which the API rejects with `413`.
 
 #### `jsonByteLength`
 
-<SDKParameters from="generaltranslation/api" symbol="jsonByteLength" />
+{/* sdk:call generaltranslation/api#jsonByteLength */}
 
-<SDKReturns from="generaltranslation/api" symbol="jsonByteLength" />
+| Parameter | Type | Description |
+| - | - | - |
+| `value` | `unknown` | Value to measure as UTF-8 encoded JSON bytes. |
+
+**Returns:** `number`
+
+{/* /sdk */}
 
 Returns the UTF-8 byte length of `JSON.stringify(value)`.
 

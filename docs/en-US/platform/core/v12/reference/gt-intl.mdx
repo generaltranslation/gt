@@ -106,7 +106,11 @@ Returns a cached `Intl.PluralRules` instance for the target locale (resolving an
 | `options.type` | `'cardinal'` (1 item, 2 items) or `'ordinal'` (1st, 2nd, 3rd). | `'cardinal' \| 'ordinal'` | Yes | `'cardinal'` |
 | `...intlOptions` | Any standard [`Intl.PluralRulesOptions`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules/PluralRules#options) such as `minimumFractionDigits` or `maximumSignificantDigits`. | `Intl.PluralRulesOptions` | Yes | — |
 
-**Returns:** <SDKReturns from="generaltranslation" symbol="GTIntl.getPluralRules" />
+{/* sdk:returns generaltranslation#GTIntl.getPluralRules */}
+
+**Returns:** `Intl.PluralRules`
+
+{/* /sdk */}
 
 #### `getPluralForm`
 
@@ -124,7 +128,11 @@ Selects a plural branch key from `forms` using ICU MessageFormat rules (`intl.ge
 | `forms` | Available branch keys, such as `['=0', 'one', 'other']`. | `readonly string[]` | No | — |
 | `options` | `Intl.PluralRulesOptions` plus `locale` and `locales`. | `Intl.PluralRulesOptions & { locale?: string; locales?: string \| string[] }` | Yes | `{}` |
 
-**Returns:** <SDKReturns from="generaltranslation" symbol="GTIntl.getPluralForm" />
+{/* sdk:returns generaltranslation#GTIntl.getPluralForm */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 *Note: `getPluralForm` only calls `Intl.PluralRules` when `forms` contains a category branch and no exact `=n` branch matches. Branch keys such as `'zero'`, `'one'`, and `'two'` are evaluated as CLDR categories, not as literal numbers (for example, `0` selects `'other'` in English when `forms` is `['zero', 'other']`, and `'one'` in French when `forms` is `['one', 'other']`).*
 

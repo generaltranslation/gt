@@ -33,7 +33,14 @@ console.log(m(null)); // null
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-i18n" symbol="m" />
+{/* sdk:parameters gt-i18n#m */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`message`](#message) | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| [`values?`](#values) | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+{/* /sdk */}
 
 ### `message`
 
@@ -45,7 +52,11 @@ Optional map of variable names to override values captured when [`msg`](/docs/i1
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-i18n" symbol="m" />
+{/* sdk:returns gt-i18n#m */}
+
+**Returns:** `T extends string | Msg ? string : T`
+
+{/* /sdk */}
 
 Returns a translated `string` for `string` and [`Msg`](/docs/i18n/v12/reference/types/msg) inputs, `null` for `null`, and `undefined` for `undefined`.
 

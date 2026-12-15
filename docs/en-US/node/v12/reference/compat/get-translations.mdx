@@ -17,11 +17,21 @@ Import it from `gt-node/compat` after calling `initializeGT()` (from `gt-node`) 
 
 ## Parameters and return value [#parameters-and-return-value]
 
-<SDKParameters from="gt-node/compat" symbol="getTranslations" />
+{/* sdk:parameters gt-node/compat#getTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `rootId?` | `string` | Dot-separated prefix prepended to every key passed to t() and t.obj(). |
+
+{/* /sdk */}
 
 ### Returns [#returns]
 
-<SDKReturns from="gt-node/compat" symbol="getTranslations" />
+{/* sdk:returns gt-node/compat#getTranslations */}
+
+**Returns:** `Promise<TFunctionType>`
+
+{/* /sdk */}
 
 Resolves to a [`TFunctionType`](/docs/node/v12/reference/compat/types#tfunctiontype) lookup function after the target locale's dictionary and hash-keyed translation catalog have loaded:
 

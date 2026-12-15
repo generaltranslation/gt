@@ -11,7 +11,14 @@ Uploads source files to a project and returns per-file references (`branchId`, `
   **Changed in v12:** `uploadSourceFiles()` now returns a `BatchWriteResponse` (`{ summary, results }`) instead of `{ uploadedFiles }`, `options` is optional, and `sourceLocale` no longer mutates the project's default locale (use [`syncDefaultLocale`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#sync-default-locale) or [`update`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#update)). Files over 4 MB are staged automatically through presigned uploads.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.uploadSourceFiles" />
+{/* sdk:parameters generaltranslation#ProjectHandle.uploadSourceFiles */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `{ source: FileUpload; }[]` | The source files to upload. |
+| [`options?`](#options) | `{ sourceLocale?: string; timeout?: number; }` | The source locale, which defaults to `localeConfig.defaultLocale` and then to the project's default locale, and timeout. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -55,7 +62,11 @@ Each entry wraps a `FileUpload` under a `source` key. Within one batch, each `(b
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.uploadSourceFiles" />
+{/* sdk:returns generaltranslation#ProjectHandle.uploadSourceFiles */}
+
+**Returns:** `Promise<BatchWriteResponse<UploadSourceFilesResponse>>`
+
+{/* /sdk */}
 
 Returns `{ summary: { total, succeeded, failed }, results }` in request order:
 

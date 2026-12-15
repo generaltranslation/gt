@@ -49,29 +49,23 @@ Commit English source content only. The site build generates translations and th
 
 ## SDK references and examples
 
-Put one self-closing block wherever a v12 reference needs a table or return type. Each block names its own public SDK import path and symbol, so a page can cover several APIs.
+Place a pair of MDX comments on separate lines where the reference belongs. Run `pnpm generate:sdk-docs` and commit the resulting Markdown in the same file. CI runs `pnpm check:sdk-docs` to report stale pages without writing them.
 
 ```mdx
-<SDKParameters
-  from='generaltranslation/runtime'
-  symbol='GTRuntime.translateMany'
-/>
+{/* sdk:call generaltranslation/runtime#GTRuntime.translateMany */}
+{/* /sdk */}
 
-<SDKReturns
-  from='generaltranslation/runtime'
-  symbol='GTRuntime.translateMany'
-/>
-
-<SDKProperties from='generaltranslation/api' symbol='ApiClientConfig' />
+{/* sdk:properties generaltranslation/api#ApiClientConfig */}
+{/* /sdk */}
 ```
 
-- Use `SDKParameters` for positional arguments, `SDKReturns` for a declared return type and `SDKProperties` for an object type or a component with declared props. For a constructor, use the class name. For instance methods, use `Class.method`. For a component, use its public name, for example `<SDKProperties from="gt-vue" symbol="Currency" />`.
+- Use `sdk:call` for parameters and the return type together, or `sdk:parameters` and `sdk:returns` to place them separately. Use `sdk:properties` for an object or component's props. After the public import path and `#`, name the exported symbol, or `Class.method` for an instance method.
+- Keep authored content outside the comments. Regeneration replaces everything between them. A `?` marks an optional field; explicit defaults follow the description.
 - Keep a manual table for schema-only configuration, CLI flags, or a union or overload that needs separate call forms. Do not expose private types or change a public signature to fit a table.
 - Document fields **in the SDK**. Use `@param name - Description.` for a function or method, and a documentation comment on each public property. For a callback type such as `type Loader = (locale: string) => Promise<Catalog>`, put the comment directly before the parameter inside the parentheses. Use `@defaultValue` on the parameter or property for an explicit default, referencing an exported constant when available. Optionality alone does not imply a default.
 - Tables follow declaration order. Missing or conflicting descriptions fail validation. Review new fields and comments for public use before merging. Do not add row descriptions or overrides in MDX.
 - Write examples, permissions, errors and behavioral details in MDX. A row links to a detail heading with the field's lowercase ID, such as `### Retry behavior [#retrypolicy]`. Omit the heading if the table already answers the question. See [the API client](en-US/platform/core/v12/reference/api-client.mdx).
-- Run `pnpm generate:sdk-docs` and commit [sdk-facts.json](en-US/sdk-facts.json) if it changes. The site expands the blocks into ordinary Markdown before translation. `pnpm check:sdk-docs` checks for drift without writing.
-- `pnpm check:sdk-examples` type-checks each `ts` or `typescript` block independently on pages with SDK blocks. Include imports and a filename. For an intentionally incomplete example, end the opening fence with `no-check` after the title. Guides without SDK blocks can opt in with `sdk: { checkExamples: true }` in frontmatter.
+- `pnpm check:sdk-examples` type-checks each `ts` or `typescript` block independently on pages with generated SDK references. Include imports and a filename. For an intentionally incomplete example, end the opening fence with `no-check` after the title. Guides without SDK blocks can opt in with `sdk: { checkExamples: true }` in frontmatter.
 
 ## MDX formatting conventions
 

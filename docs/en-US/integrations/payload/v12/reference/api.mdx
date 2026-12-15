@@ -42,7 +42,11 @@ Uploads one collection document or global, polls General Translation jobs (up to
 
 #### Returns
 
-<SDKReturns from="gt-payload" symbol="translateDocument" />
+{/* sdk:returns gt-payload#translateDocument */}
+
+**Returns:** `Promise<TranslateResult>`
+
+{/* /sdk */}
 
 ```ts title="scripts/translate-page.ts"
 import { translateDocument } from 'gt-payload';
@@ -87,11 +91,21 @@ Finds every collection document and global with translatable localized fields an
 
 #### Parameters
 
-<SDKParameters from="gt-payload" symbol="translateSite" />
+{/* sdk:parameters gt-payload#translateSite */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `input` | `TranslateSiteInput` | Payload instance, GT client, target locales, and optional access control settings. |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="gt-payload" symbol="translateSite" />
+{/* sdk:returns gt-payload#translateSite */}
+
+**Returns:** `Promise<SiteResult>`
+
+{/* /sdk */}
 
 ```ts title="scripts/translate-site.ts"
 import type { Payload, User } from 'payload';
@@ -117,7 +131,11 @@ Uploads current Payload locale values for one target to General Translation with
 
 #### Returns
 
-<SDKReturns from="gt-payload" symbol="saveTranslations" />
+{/* sdk:returns gt-payload#saveTranslations */}
+
+**Returns:** `Promise<SaveTranslationsResult>`
+
+{/* /sdk */}
 
 ```ts title="scripts/save-global.ts"
 import type { Payload, User } from 'payload';
@@ -144,11 +162,21 @@ Runs the save-local-edits workflow for every editable target across the site.
 
 #### Parameters
 
-<SDKParameters from="gt-payload" symbol="saveSiteTranslations" />
+{/* sdk:parameters gt-payload#saveSiteTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `input` | `TranslateSiteInput` | Payload instance, GT client, target locales, and optional access control settings. |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="gt-payload" symbol="saveSiteTranslations" />
+{/* sdk:returns gt-payload#saveSiteTranslations */}
+
+**Returns:** `Promise<{ documents: DocumentResult<SaveTranslationsResult>[]; }>`
+
+{/* /sdk */}
 
 ```ts title="scripts/save-site.ts"
 import type { Payload, User } from 'payload';
@@ -174,21 +202,51 @@ Returns the Payload plugin. (See [Payload plugin configuration](/docs/integratio
 
 #### Parameters
 
-<SDKParameters from="gt-payload" symbol="gtPlugin" />
+{/* sdk:parameters gt-payload#gtPlugin */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `options?` | `GtPluginOptions` | Optional credentials, locale mapping, and custom client overrides. Default: `{}` |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="gt-payload" symbol="gtPlugin" />
+{/* sdk:returns gt-payload#gtPlugin */}
+
+**Returns:** `Plugin`
+
+{/* /sdk */}
 
 ## Input types [#input-types]
 
 ### `GtPluginOptions`
 
-<SDKProperties from="gt-payload" symbol="GtPluginOptions" />
+{/* sdk:properties gt-payload#GtPluginOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `customMapping?` | `CustomMapping` | Maps custom locale codes to supported codes and optionally overrides locale metadata. |
+| `projectId?` | `string` | General Translation project ID. Default: `process.env.GT_PROJECT_ID` |
+| `apiKey?` | `string` | General Translation project API key. Default: `process.env.GT_API_KEY` |
+| `client?` | `GtClient` | Preconfigured server-side client used for translation requests instead of constructing one from `apiKey` and `projectId`. |
+
+{/* /sdk */}
 
 ### `TranslateDocumentInput` and `TranslateSiteInput`
 
-<SDKProperties from="gt-payload" symbol="TranslateDocumentInput" />
+{/* sdk:properties gt-payload#TranslateDocumentInput */}
+
+| Property | Type | Description |
+| - | - | - |
+| `payload` | `Payload` | Initialized Payload instance. |
+| `gt` | `GtClient` | Client used for uploads, jobs, downloads, and shorter retries. |
+| `target` | `TranslateTarget` | Collection document or global identity. |
+| `locales` | `string[]` | Payload locale codes to process. Duplicates and the source locale are removed. |
+| `saveLocalEdits?` | `boolean` | Save known Payload locale edits before translating and keep edits that cannot be sent. Default: `false` |
+| `user?` | `User \| null` | Payload user whose access rules apply to reads and writes. Omit in trusted server scripts or job workers to bypass access control (`overrideAccess: true`). |
+
+{/* /sdk */}
 
 `TranslateSiteInput` is `Omit<TranslateDocumentInput, 'target'>` and accepts the same fields without `target`.
 
@@ -208,7 +266,15 @@ type TranslateTarget =
 
 ### `TranslateResult` and `LocaleResult`
 
-<SDKProperties from="gt-payload" symbol="TranslateResult" />
+{/* sdk:properties gt-payload#TranslateResult */}
+
+| Property | Type | Description |
+| - | - | - |
+| `error?` | `string` | Target-level error message when the document could not be read or uploaded. |
+| `billingError?` | `{ message: string; code?: string; }` | Billing or quota refusal from General Translation (HTTP 402), with the API message and optional code. |
+| `locales` | `Record<string, LocaleResult>` | Translation outcome keyed by Payload locale code. |
+
+{/* /sdk */}
 
 ```text
 type LocaleResult =
@@ -228,7 +294,14 @@ type LocaleResult =
 
 ### `SkippedString` and `SkippedReason`
 
-<SDKProperties from="gt-payload" symbol="SkippedString" />
+{/* sdk:properties gt-payload#SkippedString */}
+
+| Property | Type | Description |
+| - | - | - |
+| `key` | `string` | Stable field key for the skipped string. |
+| `reason` | `'broken_markup' \| 'missing' \| 'removed' \| 'unsaved_edit'` | Reason the translated string was not written. |
+
+{/* /sdk */}
 
 ```text
 type SkippedReason =
@@ -249,15 +322,36 @@ type SkippedReason =
 
 #### `SiteResult`
 
-<SDKProperties from="gt-payload" symbol="SiteResult" />
+{/* sdk:properties gt-payload#SiteResult */}
+
+| Property | Type | Description |
+| - | - | - |
+| `error?` | `string` | Site-level error message when the batch could not run. |
+| `documents` | `DocumentResult<TranslateResult>[]` | Per-document translation results for targets with translated locales or errors. |
+
+{/* /sdk */}
 
 #### `DocumentResult<T>`
 
-<SDKProperties from="gt-payload" symbol="DocumentResult" />
+{/* sdk:properties gt-payload#DocumentResult */}
+
+| Property | Type | Description |
+| - | - | - |
+| `target` | `TranslateTarget` | Collection document or global identity. |
+| `result` | `T` | Operation result for this target. |
+
+{/* /sdk */}
 
 ### `SaveTranslationsResult`
 
-<SDKProperties from="gt-payload" symbol="SaveTranslationsResult" />
+{/* sdk:properties gt-payload#SaveTranslationsResult */}
+
+| Property | Type | Description |
+| - | - | - |
+| `error?` | `string` | Target-level error message when General Translation could not be reached or the document could not be read. |
+| `locales` | `Record<string, { status: 'saved'; unsaved?: number; } \| { status: 'no_translations'; unsaved?: number; } \| { status: 'failed'; error: string; }>` | Save outcome keyed by Payload locale code. |
+
+{/* /sdk */}
 
 `unsaved` counts strings that could not be uploaded because their link structure no longer matches the source.
 

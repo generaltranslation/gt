@@ -18,7 +18,11 @@ description: Vue plugin interface returned by createGT and initializeGTSPA. API 
 
 ## `getLocale()` [#get-locale]
 
-<SDKReturns from="gt-vue" symbol="GTPlugin.getLocale" />
+{/* sdk:returns gt-vue#GTPlugin.getLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 Returns the plugin's current active locale. Inside components, prefer [`useLocale()`](/docs/vue/v12/reference/composables/use-locale) for a readonly reactive `Ref<string>`.
 
@@ -27,9 +31,15 @@ Returns the plugin's current active locale. Inside components, prefer [`useLocal
 
 ## `install()` [#install]
 
-<SDKParameters from="gt-vue" symbol="GTPlugin.install" />
+{/* sdk:call gt-vue#GTPlugin.install */}
 
-<SDKReturns from="gt-vue" symbol="GTPlugin.install" />
+| Parameter | Type | Description |
+| - | - | - |
+| `app` | `App` | Vue application instance to provide GT state to. |
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 Standard Vue plugin hook invoked by `app.use(plugin)`. It provides the plugin's internal GT state to all descendant components and kicks off a background [`loadTranslations()`](#load-translations) call for the initial locale when it is not `defaultLocale`.
 
@@ -44,9 +54,15 @@ createApp(App).use(gt).mount('#app');
 
 ## `loadTranslations()` [#load-translations]
 
-<SDKParameters from="gt-vue" symbol="GTPlugin.loadTranslations" />
+{/* sdk:call gt-vue#GTPlugin.loadTranslations */}
 
-<SDKReturns from="gt-vue" symbol="GTPlugin.loadTranslations" />
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Locale code or configured custom alias to preload. |
+
+**Returns:** `Promise<TranslationCatalog>`
+
+{/* /sdk */}
 
 Preloads and caches the [`TranslationCatalog`](/docs/vue/v12/reference/types/catalog-types#translation-catalog) for `locale` without changing the active locale.
 
@@ -57,9 +73,15 @@ Preloads and caches the [`TranslationCatalog`](/docs/vue/v12/reference/types/cat
 
 ## `setLocale()` [#set-locale]
 
-<SDKParameters from="gt-vue" symbol="GTPlugin.setLocale" />
+{/* sdk:call gt-vue#GTPlugin.setLocale */}
 
-<SDKReturns from="gt-vue" symbol="GTPlugin.setLocale" />
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Target locale code or configured custom alias to activate. |
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
 
 Changes the active locale for this plugin instance:
 

@@ -27,11 +27,21 @@ description: Get reactive locale metadata such as native name, English name, reg
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-svelte" symbol="useLocaleProperties" />
+{/* sdk:parameters gt-svelte#useLocaleProperties */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale?` | `string` | Fixed BCP 47 locale tag or configured alias to inspect instead of the active locale. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-svelte" symbol="useLocaleProperties" />
+{/* sdk:returns gt-svelte#useLocaleProperties */}
+
+**Returns:** `{ readonly current: LocaleProperties; }`
+
+{/* /sdk */}
 
 A reactive getter yielding a [`LocaleProperties`](/docs/svelte/v12/reference/types/locale-properties) object (`code`, `name`, `nativeName`, `nativeNameWithRegionCode`, `emoji`, `regionCode`, `scriptCode`, and related BCP 47 fields).
 

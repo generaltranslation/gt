@@ -19,7 +19,14 @@ description: Render unformatted dynamic values or markup inside <T>. API referen
 <T>Hello, <Var name="userName">{name}</Var>!</T>
 ```
 
-<SDKProperties from="gt-svelte" symbol="Var" />
+{/* sdk:properties gt-svelte#Var */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`children?`](#children) | `Snippet` | Dynamic expression, markup, or component to render verbatim. |
+| [`name?`](#name) | `string` | Name shown to translators. Must be a static string. |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 

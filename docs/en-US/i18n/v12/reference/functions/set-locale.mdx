@@ -28,7 +28,13 @@ console.log(t`Save`); // "Guardar"
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-i18n" symbol="setLocale" />
+{/* sdk:parameters gt-i18n#setLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale`](#locale) | `NonNullable<(string \| string[] \| undefined)>` | The locale to change to, or locales in order of preference |
+
+{/* /sdk */}
 
 ### `locale`
 
@@ -36,7 +42,11 @@ A locale code (for example, `'es'` or `'fr-CA'`) or an array of preferred locale
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-i18n" symbol="setLocale" />
+{/* sdk:returns gt-i18n#setLocale */}
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
 
 Resolves after the target catalog is loaded, the active locale is updated, and [`onLocaleChange`](/docs/i18n/v12/reference/functions/on-locale-change) listeners have been invoked.
 

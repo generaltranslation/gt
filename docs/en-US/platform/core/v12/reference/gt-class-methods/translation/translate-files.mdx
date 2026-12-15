@@ -11,7 +11,14 @@ Queues asynchronous file translation jobs for uploaded source files in automatic
   **Changed in v12:** `translateFiles()` replaces v11 `enqueueFiles()`. It returns `{ jobs }` (an array of job objects instead of `{ jobData, locales, message }`), makes `options` and `targetLocales` optional, adds `publish`, no longer updates the project's default locale, and returns `{ jobs: [] }` when every file is already translated into every target locale.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.translateFiles" />
+{/* sdk:parameters generaltranslation#ProjectHandle.translateFiles */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `TranslateFilesData['body']['files']` | Source file versions to translate. |
+| [`options?`](#options) | `Omit<TranslateFilesData['body'], 'files'> & { timeout?: number; }` | Target and source locales, `force`, `modelProvider`, `publish`, and timeout. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -50,7 +57,11 @@ Call `translateFiles()` with references from [`uploadSourceFiles`](/docs/platfor
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.translateFiles" />
+{/* sdk:returns generaltranslation#ProjectHandle.translateFiles */}
+
+**Returns:** `Promise<TranslateFilesResponse>`
+
+{/* /sdk */}
 
 ```text
 type TranslateFilesResponse = {

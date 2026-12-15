@@ -25,9 +25,16 @@ export function renderNotification(
 
 ## Definition [#definition]
 
-<SDKParameters from="gt-node" symbol="M" />
+{/* sdk:call gt-node#M */}
 
-<SDKReturns from="gt-node" symbol="M" />
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| `values?` | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+**Returns:** `T extends string | Msg ? string : T`
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 

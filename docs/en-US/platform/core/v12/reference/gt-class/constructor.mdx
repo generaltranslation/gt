@@ -57,7 +57,13 @@ If your code only calls [`translate`](/docs/platform/core/v12/reference/gt-class
 
 `GeneralTranslation` accepts either a `GTProjectConfig` (with `projectId`) or a `GTAccountConfig` (without `projectId`).
 
-<SDKParameters from="generaltranslation" symbol="GeneralTranslation" />
+{/* sdk:parameters generaltranslation#GeneralTranslation */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `params` | `GTProjectConfig \| GTAccountConfig` | API key, optional project scope, locale configuration, and base URL. |
+
+{/* /sdk */}
 
 ### `apiKey`
 
@@ -82,7 +88,11 @@ API base URL used for both management and runtime translation requests. Omit thi
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="GeneralTranslation" />
+{/* sdk:returns generaltranslation#GeneralTranslation */}
+
+**Returns:** `ProjectHandle` or `GTAccount`
+
+{/* /sdk */}
 
 - Returns a frozen [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) when `projectId` is provided.
 - Returns a frozen [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account) when `projectId` is omitted.

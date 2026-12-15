@@ -25,7 +25,13 @@ Import `GTRuntime` from `generaltranslation/runtime` when your service or worker
 
 Creates a frozen runtime translation client bound to one project with `new GTRuntime(params)`, where `params` is a [`GTProjectConfig`](/docs/platform/core/v12/reference/types/client-config#gt-project-config) object. Does not include the management API client or retry transport.
 
-<SDKParameters from="generaltranslation/runtime" symbol="GTRuntime" />
+{/* sdk:parameters generaltranslation/runtime#GTRuntime */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `params` | `GTProjectConfig` | Credentials, the project, and optionally the locale configuration and base URL. |
+
+{/* /sdk */}
 
 | Property | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |

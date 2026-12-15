@@ -17,6 +17,7 @@
 import { readFileSync, existsSync, readdirSync } from 'fs';
 import { join, relative, extname, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
+import type { Root } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
@@ -186,7 +187,7 @@ export function stripFrontmatter(content: string): string {
  * Extract heading slugs from MDX content using GitHub-style slugging.
  * Supports custom heading IDs via [#id] syntax (e.g. ## My Heading [#custom-id]).
  */
-export function extractHeadings(content: string): Set<string> {
+export function extractHeadings(content: string | Root): Set<string> {
   const slugger = new GithubSlugger();
   const headings = new Set<string>();
 
@@ -203,7 +204,8 @@ export function extractHeadings(content: string): Set<string> {
   };
 
   // Headings inside code examples are code nodes, so they are not anchors.
-  visit(parseBody(content), 'heading', (node) => {
+  const tree = typeof content === 'string' ? parseBody(content) : content;
+  visit(tree, 'heading', (node) => {
     let text = '';
     visit(node, ['text', 'inlineCode'] as const, (child) => {
       text += child.value;

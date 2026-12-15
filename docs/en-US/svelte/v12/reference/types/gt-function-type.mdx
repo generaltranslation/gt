@@ -9,7 +9,14 @@ Calling [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) during componen
 
 ## Overview [#overview]
 
-<SDKParameters from="gt-svelte" symbol="GTFunctionType" />
+{/* sdk:parameters gt-svelte#GTFunctionType */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`message`](#message) | `string` | Static source string or ICU message to translate. |
+| [`options?`](#options) | `GTTranslationOptions` | Interpolation values and translation metadata. Default: `{}` |
+
+{/* /sdk */}
 
 ## Parameters [#parameters]
 
@@ -23,7 +30,11 @@ A statically extractable string literal (or `+` concatenation of string and numb
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-svelte" symbol="GTFunctionType" />
+{/* sdk:returns gt-svelte#GTFunctionType */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 Returns the translated and interpolated string for the active locale (or `options.$locale` when specified). If no translation exists in the loaded catalog, it formats and returns `message` in `defaultLocale`.
 

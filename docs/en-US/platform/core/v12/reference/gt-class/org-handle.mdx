@@ -33,7 +33,13 @@ Creates a new project in the Organization. Requires an Organization API key with
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="OrgHandle.createProject" />
+{/* sdk:parameters generaltranslation#OrgHandle.createProject */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `body` | `CreateProjectData['body']` | The project `name`, `defaultLocale`, and settings. |
+
+{/* /sdk */}
 
 Fields on `body`:
 
@@ -45,7 +51,11 @@ Fields on `body`:
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="OrgHandle.createProject" />
+{/* sdk:returns generaltranslation#OrgHandle.createProject */}
+
+**Returns:** `Promise<CreateProjectResponse>`
+
+{/* /sdk */}
 
 | Field | Description | Type |
 | --- | --- | --- |
@@ -74,7 +84,14 @@ Uploads persistent font assets used when translating formats that require the so
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="OrgHandle.upsertAssets" />
+{/* sdk:parameters generaltranslation#OrgHandle.upsertAssets */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `assets` | `AssetUpload[]` | Fonts to upload (`content` base64-encoded). |
+| `options?` | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 `options.timeout` sets the request timeout in milliseconds (default `60000`). Each `AssetUpload` object has these fields:
 
@@ -88,7 +105,11 @@ Uploads persistent font assets used when translating formats that require the so
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="OrgHandle.upsertAssets" />
+{/* sdk:returns generaltranslation#OrgHandle.upsertAssets */}
+
+**Returns:** `Promise<BatchWriteResponse<UpsertAssetsResponse>>`
+
+{/* /sdk */}
 
 Contains `summary` (`{ total, succeeded, failed }`) and `results` in request order:
 

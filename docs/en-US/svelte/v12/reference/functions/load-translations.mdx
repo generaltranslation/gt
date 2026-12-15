@@ -28,7 +28,13 @@ export const load: LayoutServerLoad = async ({ cookies }) => ({
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-svelte" symbol="loadTranslations" />
+{/* sdk:parameters gt-svelte#loadTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale?`](#locale) | `string \| string[]` | Preferred locale code or ordered list of candidate locale codes. |
+
+{/* /sdk */}
 
 ### `locale`
 
@@ -36,7 +42,11 @@ Pass a single locale string (such as a cookie value or route parameter) or an or
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-svelte" symbol="loadTranslations" />
+{/* sdk:returns gt-svelte#loadTranslations */}
+
+**Returns:** `Promise<GTTranslationsData>`
+
+{/* /sdk */}
 
 Resolves to a [`GTTranslationsData`](/docs/svelte/v12/reference/types/gt-translations-data) object (`{ locale, translations }`), ready to forward to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider):
 

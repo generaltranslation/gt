@@ -9,7 +9,17 @@ Use `CreateGTOptions` with [`createGT()`](/docs/vue/v12/reference/functions/crea
 
 ## `CreateGTOptions` [#create-gt-options]
 
-<SDKProperties from="gt-vue" symbol="CreateGTOptions" />
+{/* sdk:properties gt-vue#CreateGTOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`customMapping?`](#custommapping) | `CustomMapping` | Maps custom locale keys to display metadata or a canonical formatting locale code. |
+| [`defaultLocale`](#defaultlocale) | `string` | Locale the source text is written in. |
+| [`loadTranslations?`](#loadtranslations) | `LoadTranslations` | Async catalog loader called once for each uncached locale. |
+| [`locale?`](#locale) | `string` | Explicit initial locale. Wins over the browser cookie during hydration; when omitted, the cookie wins over `defaultLocale`. |
+| [`localeCookieName?`](#localecookiename) | `string` | Browser cookie name used to persist the active locale. Default: `"generaltranslation.locale"` |
+
+{/* /sdk */}
 
 ### `customMapping`
 
@@ -35,7 +45,19 @@ Name of the browser cookie used to read and persist the active locale. Customize
 
 `InitializeGTSPAOptions` extends [`CreateGTOptions`](#create-gt-options) with the locale-matching fields from `gt.config.json`, allowing you to spread `gt.config.json` directly into [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa).
 
-<SDKProperties from="gt-vue" symbol="InitializeGTSPAOptions" />
+{/* sdk:properties gt-vue#InitializeGTSPAOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`customMapping?`](#custommapping) | `CustomMapping` | Maps custom locale keys to display metadata or a canonical formatting locale code. |
+| [`defaultLocale`](#defaultlocale) | `string` | Locale the source text is written in. |
+| [`loadTranslations?`](#loadtranslations) | `LoadTranslations` | Async catalog loader called once for each uncached locale. |
+| [`locale?`](#locale) | `string` | Explicit initial locale. Wins over the browser cookie during hydration; when omitted, the cookie wins over `defaultLocale`. |
+| [`localeCookieName?`](#localecookiename) | `string` | Browser cookie name used to persist the active locale. Default: `"generaltranslation.locale"` |
+| [`locales?`](#locales) | `readonly string[]` | Approved locales the application supports. Omitting this field places no restriction on allowed locales. |
+| [`localeMatcher?`](#localematcher) | `LocaleMatcher` | Algorithm used to match requested locales against configured locales. |
+
+{/* /sdk */}
 
 ### `locales`
 

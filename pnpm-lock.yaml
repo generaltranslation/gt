@@ -136,6 +136,9 @@ importers:
       mdast-util-mdx:
         specifier: ^3.0.0
         version: 3.0.0
+      mdast-util-to-markdown:
+        specifier: ^2.1.2
+        version: 2.1.2
       micromark-extension-gfm-table:
         specifier: ^2.1.2
         version: 2.1.2

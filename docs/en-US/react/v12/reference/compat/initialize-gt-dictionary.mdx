@@ -18,17 +18,35 @@ It is exported by `gt-react/compat` and `gt-react-native/compat`. Next.js (`gt-n
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-react/compat" symbol="initializeGTDictionary" />
+{/* sdk:parameters gt-react/compat#initializeGTDictionary */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `params?` | `InitializeGTDictionaryParams` | Source dictionary, async loader, and cache expiry time. Default: `{}` |
+
+{/* /sdk */}
 
 [`InitializeGTDictionaryParams`](/docs/react/v12/reference/compat/types#initializegtdictionaryparams) fields:
 
-<SDKProperties from="gt-react/compat" symbol="InitializeGTDictionaryParams" />
+{/* sdk:properties gt-react/compat#InitializeGTDictionaryParams */}
+
+| Property | Type | Description |
+| - | - | - |
+| `dictionary?` | `Dictionary` | Source dictionary for the default locale. Required whenever loadDictionary is provided. Default: `{}` |
+| `loadDictionary?` | `DictionaryLoader` | Async loader returning a translated dictionary for non-default locales. Default: `() => Promise.resolve({})` |
+| `cacheExpiryTime?` | `number \| null` | Locale cache TTL in milliseconds. Undefined uses the default TTL, null disables expiry, and a number sets an explicit TTL. |
+
+{/* /sdk */}
 
 `dictionary` is required whenever `loadDictionary` is provided. When omitted, `dictionary` defaults to `{}` and `loadDictionary` defaults to `() => Promise.resolve({})`.
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-react/compat" symbol="initializeGTDictionary" />
+{/* sdk:returns gt-react/compat#initializeGTDictionary */}
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 ## Behavior and caching [#behavior-and-caching]
 

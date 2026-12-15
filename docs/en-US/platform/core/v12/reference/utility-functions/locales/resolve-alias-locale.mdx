@@ -42,15 +42,32 @@ console.log(intl.resolveAliasLocale('en-US')); // "en-brand"
 
 ### Standalone (`@generaltranslation/format`)
 
-<SDKParameters from="@generaltranslation/format" symbol="resolveAliasLocale" />
+{/* sdk:parameters @generaltranslation/format#resolveAliasLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Canonical BCP 47 locale tag to map back to an alias. |
+| `customMapping?` | `CustomMapping` | Custom locale mapping containing alias entries with `code`. |
+
+{/* /sdk */}
 
 ### `GTIntl.resolveAliasLocale`
 
-<SDKParameters from="generaltranslation" symbol="GTIntl.resolveAliasLocale" />
+{/* sdk:parameters generaltranslation#GTIntl.resolveAliasLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Canonical BCP 47 locale tag to map back to an alias in `this.customMapping`. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="@generaltranslation/format" symbol="resolveAliasLocale" />
+{/* sdk:returns @generaltranslation/format#resolveAliasLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The matching alias key from `customMapping`, or the input `locale` unchanged if no match exists.
 

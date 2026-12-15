@@ -9,7 +9,14 @@ Calling [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) dur
 
 ## Overview [#overview]
 
-<SDKParameters from="gt-svelte" symbol="MFunctionType" />
+{/* sdk:parameters gt-svelte#MFunctionType */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`encodedMsg`](#encodedmsg) | `T extends string \| null \| undefined` | Encoded string returned by msg(), plain string, or nullish value. |
+| [`options?`](#options) | `GTTranslationOptions` | Fallback interpolation values and metadata when encodedMsg has no encoded options. Default: `{}` |
+
+{/* /sdk */}
 
 ## Parameters [#parameters]
 
@@ -23,7 +30,11 @@ The [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-opt
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-svelte" symbol="MFunctionType" />
+{/* sdk:returns gt-svelte#MFunctionType */}
+
+**Returns:** `T extends string ? string : T`
+
+{/* /sdk */}
 
 - When `encodedMsg` is a `string`, returns the translated and interpolated `string` in the active locale (falling back to the formatted source string if no translation is cached).
 - When `encodedMsg` is `null` or `undefined`, returns `null` or `undefined` respectively.

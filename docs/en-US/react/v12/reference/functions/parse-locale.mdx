@@ -17,11 +17,21 @@ related:
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-react" symbol="parseLocale" />
+{/* sdk:parameters gt-react#parseLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `request` | `Pick<Request, 'headers'>` | An incoming Web Request or any object exposing a Fetch `Headers` instance. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-react" symbol="parseLocale" />
+{/* sdk:returns gt-react#parseLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The resolved supported locale from your initialized GT config, or `defaultLocale` if neither the cookie nor `Accept-Language` matches a configured locale.
 

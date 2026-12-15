@@ -54,7 +54,15 @@ import type { GTProviderProps, SharedGTProviderProps } from 'gt-react';
 
 Props for `<GTSegment>`, which scopes additional route- or feature-level `translations` (for a specific `locale`) to its `children` without mutating the shared global cache. Ignored while the parent `<GTProvider>` renders a different locale.
 
-<SDKProperties from="gt-react" symbol="GTSegmentProps" />
+{/* sdk:properties gt-react#GTSegmentProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children?` | `ReactNode` | React subtree that receives the segment's scoped translations. |
+| `locale` | `string` | The locale the translations are for. They are ignored while the provider renders another. |
+| `translations` | `Record<string, Content>` | Translations for this part of the app, by hash, added for its children to those its provider and any outer segment hold. |
+
+{/* /sdk */}
 
 ## Formatting & branching component prop types [#component-props]
 
@@ -66,19 +74,55 @@ Props for `<GTSegment>`, which scopes additional route- or feature-level `transl
 
 ### `NumProps`
 
-<SDKProperties from="gt-react" symbol="NumProps" />
+{/* sdk:properties gt-react#NumProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children` | `number \| bigint \| null \| undefined` | Numeric value to format; renders nothing when null or undefined. |
+| `options?` | `Intl.NumberFormatOptions` | Intl.NumberFormat options overriding locale defaults. Default: `{}` |
+| `name?` | `string` | Optional variable name used to identify this placeholder in translations. |
+
+{/* /sdk */}
 
 ### `CurrencyProps`
 
-<SDKProperties from="gt-react" symbol="CurrencyProps" />
+{/* sdk:properties gt-react#CurrencyProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children` | `number \| bigint \| null \| undefined` | Monetary amount to format; renders nothing when null or undefined. |
+| `currency` | `string` | ISO 4217 currency code (for example, 'USD' or 'EUR'). |
+| `options?` | `Intl.NumberFormatOptions` | Additional Intl.NumberFormat options. Default: `{}` |
+| `name?` | `string` | Optional variable name used to identify this placeholder in translations. |
+
+{/* /sdk */}
 
 ### `DateTimeProps`
 
-<SDKProperties from="gt-react" symbol="DateTimeProps" />
+{/* sdk:properties gt-react#DateTimeProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children` | `Date \| number \| null \| undefined` | Date instance or Unix timestamp in milliseconds to format; renders nothing when null or undefined. |
+| `options?` | `Intl.DateTimeFormatOptions` | Intl.DateTimeFormat options overriding locale defaults. |
+| `name?` | `string` | Optional variable name used to identify this placeholder in translations. |
+
+{/* /sdk */}
 
 ### `RelativeTimeProps`
 
-<SDKProperties from="gt-react" symbol="RelativeTimeProps" />
+{/* sdk:properties gt-react#RelativeTimeProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children?` | `Date \| null \| undefined` | Target Date to format relative to baseDate (or now); renders nothing when omitted without value/unit. |
+| `name?` | `string` | Optional variable name used to identify this placeholder in translations. |
+| `value?` | `number` | Explicit numeric offset paired with unit instead of computing a diff from children. |
+| `unit?` | `Intl.RelativeTimeFormatUnit` | Relative time unit (for example, 'day' or 'hour') used with value or to override automatic unit selection. |
+| `baseDate?` | `Date` | Reference Date used when computing the relative offset from children; defaults to the current time. |
+| `options?` | `Intl.RelativeTimeFormatOptions` | Intl.RelativeTimeFormat options overriding locale defaults. Default: `{ style: 'long', numeric: 'auto' }` |
+
+{/* /sdk */}
 
 Each formatting and plural prop type also has a corresponding `Resolved*Props` export (`ResolvedPluralProps`, `ResolvedNProps`, `ResolvedNumProps`, `ResolvedCurrencyProps`, `ResolvedDateTimeProps`, `ResolvedRelativeTimeProps`) that adds the resolved `_locale: string` field for low-level renderers.
 
@@ -88,7 +132,17 @@ Each formatting and plural prop type also has a corresponding `Resolved*Props` e
 
 Extends `Intl.RelativeTimeFormatOptions` with optional `unit` and `baseDate` overrides for relative time formatting.
 
-<SDKProperties from="gt-react" symbol="RelativeTimeFormatOptions" />
+{/* sdk:properties gt-react#RelativeTimeFormatOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `localeMatcher?` | `'best fit' \| 'lookup'` | The locale matching algorithm to use. For information about this option, see [Intl page](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl#Locale_negotiation). |
+| `numeric?` | `'always' \| 'auto'` | The format of output message. |
+| `style?` | `'long' \| 'narrow' \| 'short'` | The length of the internationalized message. |
+| `unit?` | `Intl.RelativeTimeFormatUnit` | Explicit relative time unit overriding automatic unit selection. |
+| `baseDate?` | `Date` | Reference Date used to compute the relative offset; defaults to the current time. |
+
+{/* /sdk */}
 
 ### `RenderVariable`
 

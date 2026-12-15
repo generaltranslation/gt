@@ -26,11 +26,22 @@ console.log(renderHeading(mSource, pageTitle));
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-i18n" symbol="M" />
+{/* sdk:parameters gt-i18n#M */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| `values?` | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-i18n" symbol="M" />
+{/* sdk:returns gt-i18n#M */}
+
+**Returns:** `T extends string | Msg ? string : T`
+
+{/* /sdk */}
 
 ## Type behavior [#type-behavior]
 

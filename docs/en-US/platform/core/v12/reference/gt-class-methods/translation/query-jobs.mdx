@@ -11,7 +11,14 @@ Reads the status of one or more project jobs in a single non-polling operation, 
   **Changed in v12:** `queryJobs()` (for batches) and [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job) (for a single job) replace v11 `checkJobStatus()`. Unrecognized job IDs now appear inline with `status: 'not_found'` rather than failing the request.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.queryJobs" />
+{/* sdk:parameters generaltranslation#ProjectHandle.queryJobs */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`jobIds`](#jobids) | `string[]` | The jobs to read; each ID may appear once. |
+| [`options?`](#options) | `{ signal?: AbortSignal; timeout?: number; }` | Timeout, and a `signal` that aborts in-flight requests. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -39,7 +46,11 @@ Unique job IDs (each max 64 characters) returned by [`translateFiles`](/docs/pla
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.queryJobs" />
+{/* sdk:returns generaltranslation#ProjectHandle.queryJobs */}
+
+**Returns:** `Promise<QueryJobsResponse>`
+
+{/* /sdk */}
 
 ```text
 type QueryJobsResponse = {

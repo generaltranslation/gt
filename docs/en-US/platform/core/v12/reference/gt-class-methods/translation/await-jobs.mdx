@@ -11,7 +11,14 @@ Polls project jobs in batches until every job reaches a terminal status (`'compl
   **Changed in v12:** `awaitJobs()` now accepts `jobIds: string[]` directly—pass `jobs.map((j) => j.id)` from [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or `[job.id]` from [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context). Jobs the project does not recognize terminate as `'not_found'`, and jobs never polled before the deadline return `'unknown'`.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.awaitJobs" />
+{/* sdk:parameters generaltranslation#ProjectHandle.awaitJobs */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`jobIds`](#jobids) | `string[]` | The jobs to poll. |
+| [`options?`](#options) | `AwaitJobsOptions` | Polling interval, timeout, and an `onPoll` callback. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -35,13 +42,32 @@ Array of job IDs returned by [`translateFiles`](/docs/platform/core/v12/referenc
 
 Fields on `AwaitJobsOptions`:
 
-<SDKProperties from="generaltranslation/api" symbol="AwaitJobsOptions" />
+{/* sdk:properties generaltranslation/api#AwaitJobsOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `pollingIntervalSeconds?` | `number` | Base delay in seconds between polls. Default: `5` |
+| `timeoutSeconds?` | `number` | Overall polling deadline in seconds. Default: `600` |
+| `onPoll?` | `(statuses: JobResult[]) => void` | Callback invoked on each poll with the `JobResult[]` returned by that poll's succeeded batches. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.awaitJobs" />
+{/* sdk:returns generaltranslation#ProjectHandle.awaitJobs */}
 
-<SDKProperties from="generaltranslation/api" symbol="AwaitJobsResult" />
+**Returns:** `Promise<AwaitJobsResult>`
+
+{/* /sdk */}
+
+{/* sdk:properties generaltranslation/api#AwaitJobsResult */}
+
+| Property | Type | Description |
+| - | - | - |
+| `complete` | `boolean` | `true` when no pending jobs remain. Does not guarantee every job succeeded; inspect each job's `status`. |
+| `jobs` | `Array<JobResult \| UnpolledJobResult>` | Final known status for each requested job in input order, or `{ id, status: 'unknown' }` if never polled before the deadline. |
+
+{/* /sdk */}
 
 ## Examples [#examples]
 

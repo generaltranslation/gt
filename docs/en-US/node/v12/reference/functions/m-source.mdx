@@ -29,7 +29,14 @@ console.warn(mSource(accountLocked('usr_123')));
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-node" symbol="mSource" />
+{/* sdk:parameters gt-node#mSource */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`message`](#message) | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| [`values?`](#values) | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+{/* /sdk */}
 
 ### `message` [#message]
 
@@ -41,7 +48,11 @@ Key-value pairs overriding named variables captured when [`msg`](/docs/node/v12/
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-node" symbol="mSource" />
+{/* sdk:returns gt-node#mSource */}
+
+**Returns:** `T extends string | Msg ? string : T`
+
+{/* /sdk */}
 
 Returns a formatted `string` when given a `string` or [`Msg`](/docs/node/v12/reference/types/msg), or returns `null` / `undefined` unchanged.
 

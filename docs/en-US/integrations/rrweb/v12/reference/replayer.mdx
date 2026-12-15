@@ -26,11 +26,23 @@ Mounts a self-contained player into `container` and starts playback immediately.
 
 ### Parameters
 
-<SDKParameters from="gt-rrweb/replay" symbol="createGTReplayer" />
+{/* sdk:parameters gt-rrweb/replay#createGTReplayer */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `container` | `HTMLElement` | Host DOM element to mount the player into. |
+| `bundle` | `GTReplayerBundle` | Recording event stream and optional locale overlay metadata. |
+| `options?` | `GTReplayerOptions` | Playback options controlling initial locale, locale switcher visibility, and debug file drop. Default: `{}` |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-rrweb/replay" symbol="createGTReplayer" />
+{/* sdk:returns gt-rrweb/replay#createGTReplayer */}
+
+**Returns:** `GTReplayerHandle`
+
+{/* /sdk */}
 
 ```ts title="src/mountWalkthrough.ts"
 import { createGTReplayer, type GTReplayerBundle } from 'gt-rrweb/replay';
@@ -82,11 +94,30 @@ export function Walkthrough() {
 
 Extends [`GTReplayerOptions`](#replayer-options) with `bundle`, `className`, and `style`:
 
-<SDKProperties from="gt-rrweb/replay" symbol="GTReplayerProps" />
+{/* sdk:properties gt-rrweb/replay#GTReplayerProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `initialLocale?` | `string` | Locale rendered on mount. Ignored when absent from the bundle's locales; defaults to the source locale (`locales[0]`). |
+| `switchLocalesAllowed?` | `boolean` | Shows the in-player locale switcher and permits live switching. Set `false` to pin an embed to one locale. Default: `true` |
+| `debug?` | `boolean` | Enables dropping a recording JSON file onto the player to hot-swap playback. Default: `false` |
+| `bundle` | `GTReplayerBundle` | Recording to play (events plus optional locales and overlay). |
+| `className?` | `string` | CSS class applied to the player's host container `<div>`. |
+| `style?` | `CSSProperties` | Inline CSS styles applied to the player's host container `<div>`. |
+
+{/* /sdk */}
 
 ## `GTReplayerBundle` [#replayer-bundle]
 
-<SDKProperties from="gt-rrweb/replay" symbol="GTReplayerBundle" />
+{/* sdk:properties gt-rrweb/replay#GTReplayerBundle */}
+
+| Property | Type | Description |
+| - | - | - |
+| `events` | `eventWithTime[]` | rrweb event stream captured by `GTRecorder` or rrweb. |
+| `locales?` | `readonly string[]` | Available locales with the recorded source locale first (`locales[0]`). Recovered from the `gt-locales` stream event when omitted. |
+| `overlay?` | `LocaleTextOverlay` | Map of locale code to rrweb node ID and translated text pairs. Recovered from the `gt-i18n` stream event when omitted. |
+
+{/* /sdk */}
 
 A plain `{ events }` bundle recorded without `gt-rrweb` locale metadata replays in the recorded source locale with no locale switcher.
 
@@ -94,7 +125,15 @@ Only pass trusted bundles produced by your recording pipeline. Do not pass unval
 
 ## `GTReplayerOptions` [#replayer-options]
 
-<SDKProperties from="gt-rrweb/replay" symbol="GTReplayerOptions" />
+{/* sdk:properties gt-rrweb/replay#GTReplayerOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `initialLocale?` | `string` | Locale rendered on mount. Ignored when absent from the bundle's locales; defaults to the source locale (`locales[0]`). |
+| `switchLocalesAllowed?` | `boolean` | Shows the in-player locale switcher and permits live switching. Set `false` to pin an embed to one locale. Default: `true` |
+| `debug?` | `boolean` | Enables dropping a recording JSON file onto the player to hot-swap playback. Default: `false` |
+
+{/* /sdk */}
 
 When `debug` is enabled, dropping either a `{ events, locales?, overlay? }` bundle or a raw events array with at least 2 events hot-swaps playback; non-JSON or invalid files display an in-player notice without replacing the active session.
 

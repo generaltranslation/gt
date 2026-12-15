@@ -20,9 +20,15 @@ Return an empty object `{}` when a locale has no catalog file or no translated e
 
 ## `LoadTranslations` [#load-translations]
 
-<SDKParameters from="gt-vue" symbol="LoadTranslations" />
+{/* sdk:call gt-vue#LoadTranslations */}
 
-<SDKReturns from="gt-vue" symbol="LoadTranslations" />
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Locale code requested by the active GT plugin. |
+
+**Returns:** `Promise<TranslationCatalog>`
+
+{/* /sdk */}
 
 ### Vite dynamic import example
 

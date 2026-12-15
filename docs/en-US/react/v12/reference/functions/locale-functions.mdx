@@ -37,7 +37,11 @@ Takes no parameters. Returns the active locale from the initialized condition st
 
 ### Returns
 
-<SDKReturns from="gt-react" symbol="getLocale" />
+{/* sdk:returns gt-react#getLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 In React components and hooks, use `useLocale()` instead (enforced by [`translation-function-placement`](/docs/react/v12/reference/lint-rules#translation-function-placement)).
 
@@ -57,13 +61,23 @@ Changes the active locale to the first configured locale matching `locale` (or f
 
 ### Parameters
 
-<SDKParameters from="gt-react" symbol="setLocale" />
+{/* sdk:parameters gt-react#setLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `NonNullable<(string \| string[] \| undefined)>` | The locale to change to, or locales in order of preference |
+
+{/* /sdk */}
 
 The SDK resolves candidates using the configured `localeMatcher` and `customMapping`.
 
 ### Returns
 
-<SDKReturns from="gt-react" symbol="setLocale" />
+{/* sdk:returns gt-react#setLocale */}
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
 
 Resolves once the locale change completes.
 
@@ -96,13 +110,23 @@ Registers a callback that runs after each in-place locale change made through [`
 
 ### Parameters
 
-<SDKParameters from="gt-react" symbol="onLocaleChange" />
+{/* sdk:parameters gt-react#onLocaleChange */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `listener` | `(locale: string) => void` | Callback invoked with the new active locale. |
+
+{/* /sdk */}
 
 The callback may be synchronous or return a Promise.
 
 ### Returns
 
-<SDKReturns from="gt-react" symbol="onLocaleChange" />
+{/* sdk:returns gt-react#onLocaleChange */}
+
+**Returns:** `() => void`
+
+{/* /sdk */}
 
 Unsubscribe function that removes the listener.
 
@@ -133,35 +157,59 @@ All five functions read from the initialized GT configuration and throw an `Erro
 
 ### `getDefaultLocale`
 
-<SDKReturns from="gt-react" symbol="getDefaultLocale" />
+{/* sdk:returns gt-react#getDefaultLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 Returns the configured `defaultLocale` (for example, `'en-US'`).
 
 ### `getLocales`
 
-<SDKReturns from="gt-react" symbol="getLocales" />
+{/* sdk:returns gt-react#getLocales */}
+
+**Returns:** `string[]`
+
+{/* /sdk */}
 
 Returns a fresh copy of the configured supported locales array (for example, `['en-US', 'es', 'fr']`). Mutating the returned array does not affect GT's internal configuration.
 
 ### `getLocaleProperties`
 
-<SDKParameters from="gt-react" symbol="getLocaleProperties" />
+{/* sdk:call gt-react#getLocaleProperties */}
 
-<SDKReturns from="gt-react" symbol="getLocaleProperties" />
+| Parameter | Type | Description |
+| - | - | - |
+| `locale?` | `string` | The locale to get the properties for. When not provided, uses the current locale. Default: `getLocale()` |
+
+**Returns:** `LocaleProperties`
+
+{/* /sdk */}
 
 [`LocaleProperties`](/docs/react/v12/reference/types/config-types#locale-properties) includes display names, script/region codes, and emoji metadata for `locale`, applying any overrides defined in `customMapping`. When `locale` is omitted, defaults to `getLocale()` (which requires an initialized condition store; pass an explicit `locale` string on servers without a condition store).
 
 ### `resolveCanonicalLocale`
 
-<SDKParameters from="gt-react" symbol="resolveCanonicalLocale" />
+{/* sdk:call gt-react#resolveCanonicalLocale */}
 
-<SDKReturns from="gt-react" symbol="resolveCanonicalLocale" />
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | The locale to resolve. |
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 Resolves a configured custom locale alias in `customMapping` to its canonical BCP 47 locale code (for example, `resolveCanonicalLocale('cn')` returns `'zh'` when `customMapping` sets `{ cn: { code: 'zh' } }`). Returns `locale` unchanged if no alias maps it.
 
 ### `getVersionId`
 
-<SDKReturns from="gt-react" symbol="getVersionId" />
+{/* sdk:returns gt-react#getVersionId */}
+
+**Returns:** `string | undefined`
+
+{/* /sdk */}
 
 Returns the configured `_versionId` if set, or `undefined`.
 

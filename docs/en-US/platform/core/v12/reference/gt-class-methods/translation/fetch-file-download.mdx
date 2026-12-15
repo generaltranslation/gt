@@ -9,7 +9,13 @@ Opens a signed `downloadUrl` returned by [`getFileContent`](/docs/platform/core/
 
 ## Parameters [#parameters]
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.fetchFileDownload" />
+{/* sdk:parameters generaltranslation#ProjectHandle.fetchFileDownload */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `downloadUrl` | `string` | Signed download URL returned by `getFileContent()` or `queryFilesContent()`. |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -24,7 +30,11 @@ No additional API key permissions are sent on the download request: the signed U
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.fetchFileDownload" />
+{/* sdk:returns generaltranslation#ProjectHandle.fetchFileDownload */}
+
+**Returns:** `Promise<ReadableStream<Uint8Array>>`
+
+{/* /sdk */}
 
 A Web `ReadableStream<Uint8Array>` yielding the raw bytes of the file. In Node.js 20+, pass it directly to `pipeline(stream, fs.createWriteStream(...))` from `node:stream/promises`.
 

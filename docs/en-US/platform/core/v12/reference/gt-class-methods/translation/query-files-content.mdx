@@ -11,7 +11,14 @@ Downloads multiple source files and translations in batches of up to 100 distinc
   **Changed in v12:** `queryFilesContent()` replaces v11 `downloadFileBatch()`. Instead of returning a raw string array with empty strings for missing entries, it returns structured per-selector objects with `status: 'ready' | 'pending' | 'not_found'`, decoded `data`, and `downloadUrl` for media over 20 MB.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.queryFilesContent" />
+{/* sdk:parameters generaltranslation#ProjectHandle.queryFilesContent */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `QueryFilesContentData['body']['files']` | Selectors sharing a file ID, branch ID, version ID, and resolved locale share one request result. |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -46,7 +53,11 @@ Each selector identifies one source file or translation:
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.queryFilesContent" />
+{/* sdk:returns generaltranslation#ProjectHandle.queryFilesContent */}
+
+**Returns:** `Promise<QueryFilesContentResponse>`
+
+{/* /sdk */}
 
 ```text
 type QueryFilesContentResponse = {

@@ -65,13 +65,26 @@ The input string to truncate.
 
 #### `CutoffFormatOptions`
 
-<SDKProperties from="@generaltranslation/format" symbol="CutoffFormatOptions" />
+{/* sdk:properties @generaltranslation/format#CutoffFormatOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `maxChars?` | `number` | Cutoff length. |
+| `style?` | `'ellipsis' \| 'none'` | Type of terminator. Default: `'ellipsis'` |
+| `terminator?` | `string` | The terminator to use. |
+| `separator?` | `string` | An optional separator between the terminator and the value |
+
+{/* /sdk */}
 
 `style` defaults to `'ellipsis'`; `terminator` and `separator` default to the locale presets listed above (and `separator` is ignored when no terminator is active).
 
 ## Returns and errors [#returns]
 
-<SDKReturns from="generaltranslation" symbol="formatCutoff" />
+{/* sdk:returns generaltranslation#formatCutoff */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 Returns the truncated string (or `value` unchanged when no cutoff applies). Throws an `Error` if `style` is neither `'ellipsis'` nor `'none'`.
 

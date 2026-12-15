@@ -1,5 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { writeFileSync } from 'node:fs';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
@@ -7,25 +6,28 @@ import {
 import { sdkEntries } from './packages.ts';
 import { createSdkExtractor } from './extract.ts';
 import { sdkPages } from './pages.ts';
-import { collectSdkFacts } from './reference.ts';
+import { renderSdkPage } from './reference.ts';
 
-const path = resolve(import.meta.dirname, '../../en-US/sdk-facts.json');
 try {
-  const facts = collectSdkFacts(
-    sdkPages(),
-    createSdkExtractor(sdkEntries(), [...sdkEntries(true).values()])
-  );
-  const output = JSON.stringify(facts, null, 2) + '\n';
-  if (!existsSync(path) || readFileSync(path, 'utf8') !== output) {
-    if (process.argv.includes('--check'))
-      throw new Error(
-        'Stale docs/en-US/sdk-facts.json. Run pnpm generate:sdk-docs.'
-      );
-    writeFileSync(path, output);
-    process.stdout.write('Updated docs/en-US/sdk-facts.json\n');
+  const extract = createSdkExtractor(sdkEntries(), [
+    ...sdkEntries(true).values(),
+  ]);
+  const changes = new Map<string, string>();
+  let count = 0;
+  for (const page of sdkPages()) {
+    if (!page.blocks.length) continue;
+    const output = renderSdkPage(page, extract);
+    if (output !== page.content) changes.set(page.path, output);
+    count++;
   }
+  if (changes.size && process.argv.includes('--check')) {
+    throw new Error(
+      `Stale SDK references. Run pnpm generate:sdk-docs.\n${[...changes.keys()].join('\n')}`
+    );
+  }
+  for (const [path, content] of changes) writeFileSync(path, content);
   process.stdout.write(
-    `SDK references: ${Object.keys(facts.symbols).length} symbols checked.\n`
+    `SDK references: ${count} pages checked, ${changes.size} updated.\n`
   );
 } catch (error) {
   const diagnostic = createDiagnosticMessage({

@@ -13,7 +13,15 @@ description: Formats dates and timestamps according to the active locale using I
 
 ## Reference [#reference]
 
-<SDKProperties from="gt-react" symbol="DateTimeProps" />
+{/* sdk:properties gt-react#DateTimeProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`children`](#children) | `Date \| number \| null \| undefined` | Date instance or Unix timestamp in milliseconds to format; renders nothing when null or undefined. |
+| [`options?`](#options) | `Intl.DateTimeFormatOptions` | Intl.DateTimeFormat options overriding locale defaults. |
+| [`name?`](#name) | `string` | Optional variable name used to identify this placeholder in translations. |
+
+{/* /sdk */}
 
 ### `children`
 

@@ -37,11 +37,22 @@ description: Get a reactive string translation function for inline strings and I
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-svelte" symbol="useGT" />
+{/* sdk:returns gt-svelte#useGT */}
+
+**Returns:** `GTFunctionType`
+
+{/* /sdk */}
 
 Returns a synchronous [`GTFunctionType`](/docs/svelte/v12/reference/types/gt-function-type) callback:
 
-<SDKParameters from="gt-svelte" symbol="GTFunctionType" />
+{/* sdk:parameters gt-svelte#GTFunctionType */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `string` | Static source string or ICU message to translate. |
+| [`options?`](#options) | `GTTranslationOptions` | Interpolation values and translation metadata. Default: `{}` |
+
+{/* /sdk */}
 
 ### `options`
 

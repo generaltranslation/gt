@@ -21,11 +21,21 @@ Returns the resolved active locale for the app, or resolves the saved locale for
 
 Accepts an optional `GetLocaleParams` object:
 
-<SDKProperties from="gt-react-native" symbol="GetLocaleParams" />
+{/* sdk:properties gt-react-native#GetLocaleParams */}
+
+| Property | Type | Description |
+| - | - | - |
+| `localeStoreKey?` | `string` | Native storage key to read before falling back to device locales. When omitted, reads the active in-memory locale from the condition store. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-react-native" symbol="getLocale" />
+{/* sdk:returns gt-react-native#getLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 ### Behavior
 
@@ -52,7 +62,11 @@ Returns the user's preferred device locales in OS preference order.
 
 ### Returns
 
-<SDKReturns from="gt-react-native" symbol="getNativeLocales" />
+{/* sdk:returns gt-react-native#getNativeLocales */}
+
+**Returns:** `string[]`
+
+{/* /sdk */}
 
 Returns `[]` on any error or if the platform does not expose language preferences.
 
@@ -81,11 +95,21 @@ Reads the raw persisted locale string directly from native storage.
 
 ### Parameters
 
-<SDKParameters from="gt-react-native" symbol="getLocaleFromNativeStore" />
+{/* sdk:parameters gt-react-native#getLocaleFromNativeStore */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `key?` | `string` | Native storage key to read. Defaults to the localeCookieName configured in initializeGT(). |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-react-native" symbol="getLocaleFromNativeStore" />
+{/* sdk:returns gt-react-native#getLocaleFromNativeStore */}
+
+**Returns:** `string | null`
+
+{/* /sdk */}
 
 Returns `null` when no value has been saved for `key`.
 
@@ -119,7 +143,13 @@ Hook for building custom React Native locale pickers. Because React Native has n
 
 ### Parameters
 
-<SDKParameters from="gt-react-native" symbol="useLocaleSelector" />
+{/* sdk:parameters gt-react-native#useLocaleSelector */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locales?` | `string[]` | Optional subset of configured BCP 47 locale codes to expose. Defaults to all configured locales. |
+
+{/* /sdk */}
 
 ### Return value
 

@@ -37,9 +37,15 @@ General Translation splits React configuration into two parts: a shared `gt.conf
 
 Configures the SDK singleton before rendering. Accepts a `config` object containing the [runtime options](#runtime-options) below.
 
-<SDKParameters from="gt-react" symbol="initializeGT" />
+{/* sdk:call gt-react#initializeGT */}
 
-<SDKReturns from="gt-react" symbol="initializeGT" />
+| Parameter | Type | Description |
+| - | - | - |
+| `config` | `InitializeGTParams` | Runtime configuration, locale options, and translation loader for server rendering. |
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 In `gt-react`, the exact runtime behavior depends on the active package condition:
 
@@ -70,9 +76,15 @@ export async function loadPageData(request: Request) {
 
 Imported from `gt-react/spa`. Sets up a single-page application using the `'SPA'` render strategy with no `<GTProvider>`. It resolves the active locale from the configured `locale` option, cookie (`generaltranslation.locale` by default), or `navigator.languages`, waits for that locale's translations to load, and enables synchronous [`t`](/docs/react/v12/reference/functions/t-function) and [`m`](/docs/react/v12/reference/functions/m-function) calls anywhere in the app.
 
-<SDKParameters from="gt-react/spa" symbol="initializeGTSPA" />
+{/* sdk:call gt-react/spa#initializeGTSPA */}
 
-<SDKReturns from="gt-react/spa" symbol="initializeGTSPA" />
+| Parameter | Type | Description |
+| - | - | - |
+| `config` | `InitializeGTSPAParams` | Runtime configuration, locale options, and translation loader for SPA initialization. |
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
 
 Call and `await initializeGTSPA()` **before** dynamically importing your application entry module. A static `import App from './App'` evaluates before top-level `await`, which causes module-scope `t` or `m` calls to run before translations load.
 
@@ -184,7 +196,11 @@ Credentials for General Translation services. Where your translations are **stor
 
 `gtReact()` takes no parameters.
 
-<SDKReturns from="gt-react/vite" symbol="gtReact" />
+{/* sdk:returns gt-react/vite#gtReact */}
+
+**Returns:** `Plugin`
+
+{/* /sdk */}
 
 Vite only injects `VITE_`-prefixed environment variables into client bundles. The `gtReact()` plugin reads `GT_PROJECT_ID` and `GT_API_KEY` from your process environment and Vite's `.env` files, then defines:
 

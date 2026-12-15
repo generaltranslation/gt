@@ -108,11 +108,21 @@ Apple's `DOT_STRINGS` and `DOT_STRINGSDICT` return `false`: they are decoded to 
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="isBinaryFileFormat" />
+{/* sdk:parameters generaltranslation#isBinaryFileFormat */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`fileFormat`](#fileformat) | `FileFormat` | File format to test. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="isBinaryFileFormat" />
+{/* sdk:returns generaltranslation#isBinaryFileFormat */}
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 `true` when `fileFormat` travels as base64 end-to-end; `false` for UTF-8 text formats (including `DOT_STRINGS` and `DOT_STRINGSDICT`).
 

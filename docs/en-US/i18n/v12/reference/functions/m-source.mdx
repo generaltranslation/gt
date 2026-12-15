@@ -31,7 +31,14 @@ console.log(mSource(entry)); // "Deployed release 1.4.0"
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-i18n" symbol="mSource" />
+{/* sdk:parameters gt-i18n#mSource */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`message`](#message) | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| [`values?`](#values) | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+{/* /sdk */}
 
 ### `message`
 
@@ -43,7 +50,11 @@ Optional named variable overrides merged over the captured values on a [`Msg`](/
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-i18n" symbol="mSource" />
+{/* sdk:returns gt-i18n#mSource */}
+
+**Returns:** `T extends string | Msg ? string : T`
+
+{/* /sdk */}
 
 Returns the source-locale `string` for `string` and [`Msg`](/docs/i18n/v12/reference/types/msg) inputs, `null` for `null`, and `undefined` for `undefined`.
 

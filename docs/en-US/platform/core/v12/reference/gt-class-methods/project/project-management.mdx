@@ -25,13 +25,23 @@ Fetches the project's metadata, locales, auto-approve setting, and CDN status. R
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.get" />
+{/* sdk:parameters generaltranslation#ProjectHandle.get */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `options?` | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 `options.timeout` sets the request timeout in milliseconds (default `60000`).
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.get" />
+{/* sdk:returns generaltranslation#ProjectHandle.get */}
+
+**Returns:** `Promise<GetProjectResponse>`
+
+{/* /sdk */}
 
 ```text
 type GetProjectResponse = {
@@ -65,7 +75,14 @@ Updates mutable project settings. Requires **Project > Write** (`project:write`)
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.update" />
+{/* sdk:parameters generaltranslation#ProjectHandle.update */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `body` | `UpdateProjectData['body']` | The settings to change. |
+| `options?` | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 Fields on `body` and `options`:
 
@@ -77,7 +94,11 @@ Fields on `body` and `options`:
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.update" />
+{/* sdk:returns generaltranslation#ProjectHandle.update */}
+
+**Returns:** `Promise<UpdateProjectResponse>`
+
+{/* /sdk */}
 
 Returns the updated project object (identical in shape to `GetProjectResponse`) with locales restored through `localeConfig`.
 
@@ -107,11 +128,21 @@ Unlike [`update`](#update), if your API key lacks `project:write` (`ErrorCode.PE
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.syncDefaultLocale" />
+{/* sdk:parameters generaltranslation#ProjectHandle.syncDefaultLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `defaultLocale` | `string` | Target default locale code for the project. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.syncDefaultLocale" />
+{/* sdk:returns generaltranslation#ProjectHandle.syncDefaultLocale */}
+
+**Returns:** `Promise<{ status: 'unchanged' | 'updated'; previousDefaultLocale: string; } | { status: 'permission_missing'; previousDefaultLocale: string; error: ApiError; }>`
+
+{/* /sdk */}
 
 ### Example
 
@@ -140,7 +171,14 @@ Clones the latest source file and its translations from `oldFileId` to `newFileI
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.moveFiles" />
+{/* sdk:parameters generaltranslation#ProjectHandle.moveFiles */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `moves` | `MoveMapping[]` | Old file ID to new file ID and name. |
+| `options?` | `{ branchId?: string; timeout?: number; }` | Branch and timeout. Default: `{}` |
+
+{/* /sdk */}
 
 Each `MoveMapping` entry in `moves` has `{ oldFileId: string; newFileId: string; newFileName: string }`, where `newFileId` must be at most 64 characters. Fields on `options`:
 
@@ -151,7 +189,11 @@ Each `MoveMapping` entry in `moves` has `{ oldFileId: string; newFileId: string;
 
 ### Returns and constraints
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.moveFiles" />
+{/* sdk:returns generaltranslation#ProjectHandle.moveFiles */}
+
+**Returns:** `Promise<BatchWriteResponse<MoveFilesResponse>>`
+
+{/* /sdk */}
 
 - **Client-side collision check.** Before sending any request, the client verifies that every `oldFileId` is unique, every `newFileId` is unique, and no ID appears in both sets. Violations throw an `Error` immediately; to swap or chain moves (such as `A -> B` and `B -> C`), move through an unused temporary ID in separate `moveFiles()` calls.
 - **Batch size of 25.** Requests are split into batches of up to 25 moves (not 100). Each move succeeds or fails independently; inspect `summary.failed` and each result's `status`.
@@ -193,7 +235,13 @@ Publishes (`publish: true`) or unpublishes (`publish: false`) completed translat
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.publishFiles" />
+{/* sdk:parameters generaltranslation#ProjectHandle.publishFiles */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `files` | `PublishFileEntry[]` | File versions with publish flags; each branch, file, and version may appear once. |
+
+{/* /sdk */}
 
 Fields on each `PublishFileEntry` in `files`:
 
@@ -206,7 +254,11 @@ Fields on each `PublishFileEntry` in `files`:
 
 ### Behavior and returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.publishFiles" />
+{/* sdk:returns generaltranslation#ProjectHandle.publishFiles */}
+
+**Returns:** `Promise<BatchWriteResponse<PublishFilesResponse>>`
+
+{/* /sdk */}
 
 - **Duplicate guard.** Before sending any request, the client throws an `Error` if the same `(branchId, fileId, versionId)` appears more than once so concurrent batches cannot race between publishing and unpublishing the same version.
 - **Batch size of 100.** Versions are sent in batches of up to 100. Each item returns `status: 'succeeded' | 'failed'` plus a `translations` array showing per-locale publish outcomes (with locales restored via `localeConfig`).

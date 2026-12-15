@@ -43,7 +43,15 @@ console.log(intl.getRegionProperties('AT'));
 
 ### Standalone (`@generaltranslation/format`)
 
-<SDKParameters from="@generaltranslation/format" symbol="getRegionProperties" />
+{/* sdk:parameters @generaltranslation/format#getRegionProperties */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `region` | `string` | ISO 3166-1 alpha-2 or UN M.49 region code. |
+| `defaultLocale` | `string` | BCP 47 locale tag used to localize `name`. |
+| `customMapping?` | `CustomRegionMapping` | Optional custom region overrides mapping region codes to custom names, emojis, or locales. |
+
+{/* /sdk */}
 
 ### `GTIntl.getRegionProperties`
 
@@ -54,7 +62,11 @@ console.log(intl.getRegionProperties('AT'));
 
 ## Returns [#returns]
 
-<SDKReturns from="@generaltranslation/format" symbol="getRegionProperties" />
+{/* sdk:returns @generaltranslation/format#getRegionProperties */}
+
+**Returns:** `{ code: string; name: string; emoji: string; locale?: string; }`
+
+{/* /sdk */}
 
 - `code`: the input `region` string.
 - `name`: localized or overridden region name, or `region` if resolution fails.

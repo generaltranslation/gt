@@ -32,15 +32,36 @@ When harvesting a recorder bundle, ensure the explicit or cookie-derived source 
 
 ### Parameters
 
-<SDKParameters from="gt-rrweb/harvest" symbol="harvestLocales" />
+{/* sdk:parameters gt-rrweb/harvest#harvestLocales */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `events` | `eventWithTime[]` | Recorded rrweb event stream. |
+| `locales` | `string[]` | Traced locale codes with the recorded source locale first (`locales[0]`). |
+| `options?` | `HarvestOptions` | Optional loader, source locale, cookie name, and bare-string hasher configuration. Default: `{}` |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-rrweb/harvest" symbol="harvestLocales" />
+{/* sdk:returns gt-rrweb/harvest#harvestLocales */}
+
+**Returns:** `Promise<LocaleTextOverlay>`
+
+{/* /sdk */}
 
 ### `HarvestOptions`
 
-<SDKProperties from="gt-rrweb/harvest" symbol="HarvestOptions" />
+{/* sdk:properties gt-rrweb/harvest#HarvestOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `loadTranslations?` | `TranslationsLoader` | Loads a locale's hash-to-content translation catalog. Without it, the overlay is empty and replay renders the source locale. |
+| `hashSourceText?` | `(text: string) => string \| undefined` | Maps a bare source string (for example, static `` t`Save` `` from `useGT()` or `getGT()`) to the message hash used in the catalog. Omit it to harvest only `<T>` content carrying a DOM hash. |
+| `sourceLocale?` | `string` | Identifies the locale visible on screen during recording. Defaults to the cookie named by `localeCookieName`, then `locales[0]`. |
+| `localeCookieName?` | `string` | Cookie name checked for the active locale when `sourceLocale` is omitted. |
+
+{/* /sdk */}
 
 `<T>` nodes are matched via the `data-_gt-hash` (build-time) or `data-_gt` (runtime) DOM attribute emitted when `_tagIds: true` is enabled. Untranslated entries, `<Plural>` or `<Select>` entries without a single static form, and entries whose flattened leaf count differs from the recorded text-node count stay in the source locale.
 
@@ -54,11 +75,23 @@ Lower-level hash harvesting routine called by [`harvestLocales()`](#harvest-loca
 
 ### Parameters
 
-<SDKParameters from="gt-rrweb/harvest" symbol="harvestHash" />
+{/* sdk:parameters gt-rrweb/harvest#harvestHash */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `events` | `eventWithTime[]` | Recorded rrweb event stream. |
+| `locales` | `string[]` | Requested locale codes; `opts.source` is skipped when iterating. |
+| `opts` | `{ source: string; loadTranslations: TranslationsLoader; hashSourceText?: (text: string) => string \| undefined; }` | Explicit source locale, catalog loader, and optional bare-string hasher. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-rrweb/harvest" symbol="harvestHash" />
+{/* sdk:returns gt-rrweb/harvest#harvestHash */}
+
+**Returns:** `Promise<LocaleTextOverlay>`
+
+{/* /sdk */}
 
 ```ts title="scripts/harvest-offline.ts"
 import type { eventWithTime } from '@rrweb/types';
@@ -88,11 +121,21 @@ Pure function with no side effects.
 
 ### Parameters
 
-<SDKParameters from="gt-rrweb/harvest" symbol="flattenEntry" />
+{/* sdk:parameters gt-rrweb/harvest#flattenEntry */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `entry` | `GtJsxChildren \| null \| undefined` | Translated GTJSON catalog entry to flatten. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-rrweb/harvest" symbol="flattenEntry" />
+{/* sdk:returns gt-rrweb/harvest#flattenEntry */}
+
+**Returns:** `GtLeaf[] | null`
+
+{/* /sdk */}
 
 ## `collectRecordedText` [#recorded-text]
 
@@ -100,11 +143,21 @@ Walks full snapshots and DOM mutations in `events` and returns a `Map` of rrweb 
 
 ### Parameters
 
-<SDKParameters from="gt-rrweb/harvest" symbol="collectRecordedText" />
+{/* sdk:parameters gt-rrweb/harvest#collectRecordedText */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `events` | `eventWithTime[]` | Recorded rrweb event stream. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-rrweb/harvest" symbol="collectRecordedText" />
+{/* sdk:returns gt-rrweb/harvest#collectRecordedText */}
+
+**Returns:** `Map<number, string>`
+
+{/* /sdk */}
 
 ## `recordingHasHashes` [#recording-hashes]
 
@@ -112,11 +165,21 @@ Returns `true` if any recorded element in `events` carries a valid GT message ha
 
 ### Parameters
 
-<SDKParameters from="gt-rrweb/harvest" symbol="recordingHasHashes" />
+{/* sdk:parameters gt-rrweb/harvest#recordingHasHashes */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `events` | `eventWithTime[]` | Recorded rrweb event stream. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-rrweb/harvest" symbol="recordingHasHashes" />
+{/* sdk:returns gt-rrweb/harvest#recordingHasHashes */}
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 ## `collectHashNodes` [#hash-nodes]
 
@@ -124,7 +187,13 @@ Collects every outermost recorded element carrying a valid GT hash (`data-_gt-ha
 
 ### Parameters
 
-<SDKParameters from="gt-rrweb/harvest" symbol="collectHashNodes" />
+{/* sdk:parameters gt-rrweb/harvest#collectHashNodes */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `events` | `eventWithTime[]` | Recorded rrweb event stream. |
+
+{/* /sdk */}
 
 ### Returns
 
@@ -150,7 +219,11 @@ Aligns each entry from [`collectHashNodes()`](#hash-nodes) against one locale's 
 
 ### Returns
 
-<SDKReturns from="gt-rrweb/harvest" symbol="overlayFromDict" />
+{/* sdk:returns gt-rrweb/harvest#overlayFromDict */}
+
+**Returns:** `Record<number, string>`
+
+{/* /sdk */}
 
 ## `stringOverlay` [#string-overlay]
 
@@ -164,11 +237,24 @@ Pure function.
 
 ### Parameters
 
-<SDKParameters from="gt-rrweb/harvest" symbol="stringOverlay" />
+{/* sdk:parameters gt-rrweb/harvest#stringOverlay */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `recorded` | `Map<number, string>` | Recorded text nodes mapped by rrweb node ID. |
+| `covered` | `Set<number>` | Node IDs already translated via `<T>` hashing. |
+| `dict` | `TranslationDict` | Translation catalog mapping message hashes to translated entries. |
+| `hashSourceText` | `(text: string) => string \| undefined` | Maps a bare source string to its catalog message hash. |
+
+{/* /sdk */}
 
 ### Returns
 
-<SDKReturns from="gt-rrweb/harvest" symbol="stringOverlay" />
+{/* sdk:returns gt-rrweb/harvest#stringOverlay */}
+
+**Returns:** `Record<number, string>`
+
+{/* /sdk */}
 
 ## Types [#types]
 

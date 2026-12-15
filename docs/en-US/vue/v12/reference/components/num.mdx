@@ -27,7 +27,14 @@ defineProps<{ downloads: number; growthRate: number }>();
 
 `<Num>` ignores slot children and fallthrough attributes (`inheritAttrs: false`). Always pass the number through the `value` prop.
 
-<SDKProperties from="gt-vue" symbol="Num" />
+{/* sdk:properties gt-vue#Num */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Formatting options forwarded to `Intl.NumberFormat`. |
+| [`value`](#value) | `number \| bigint \| null` | Numeric value to format, or `null` to render empty. |
+
+{/* /sdk */}
 
 ### `options`
 

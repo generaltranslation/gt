@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { sdkCompilerOptions } from './packages.ts';
 
-export type Field = {
+type Field = {
   type: string;
   optional: boolean;
   description?: string;
@@ -173,6 +173,8 @@ function properties(
                   ts.TypeFormatFlags.UseSingleQuotesForStringLiteralType
                 )
               )
+              // TypeScript orders inferred choices by when other pages first used each literal.
+              .sort()
               .join(' | ')
           : typeText(declaration.type),
       optional,

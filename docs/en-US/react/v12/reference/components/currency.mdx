@@ -13,7 +13,16 @@ description: Formats monetary values for a specified ISO 4217 currency in the ac
 
 ## Reference [#reference]
 
-<SDKProperties from="gt-react" symbol="CurrencyProps" />
+{/* sdk:properties gt-react#CurrencyProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children` | `number \| bigint \| null \| undefined` | Monetary amount to format; renders nothing when null or undefined. |
+| [`currency`](#currency) | `string` | ISO 4217 currency code (for example, 'USD' or 'EUR'). |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Additional Intl.NumberFormat options. Default: `{}` |
+| [`name?`](#name) | `string` | Optional variable name used to identify this placeholder in translations. |
+
+{/* /sdk */}
 
 ### `currency`
 

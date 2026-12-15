@@ -167,7 +167,21 @@ Field-level localization stores every locale inside one document using [`sanity-
 
 Configures `sanity-plugin-internationalized-array`. Leave unset if you register `internationalizedArray()` yourself so schema types are registered only once.
 
-<SDKProperties from="gt-sanity" symbol="GTFieldLevelLocalizationConfig" />
+{/* sdk:properties gt-sanity#GTFieldLevelLocalizationConfig */}
+
+| Property | Type | Description |
+| - | - | - |
+| `enabled?` | `boolean` | Register `internationalizedArray*` schema types and Studio UI. Default: `false` |
+| `fieldTypes?` | `FieldLevelFieldType[]` | Sanity field types to wrap with internationalized arrays. Default: `['string', 'text']` |
+| `languageTitles?` | `Record<string, string>` | Per-locale display labels shown in the Studio input. |
+| `getLanguageTitle?` | `(locale: string) => string` | Compute a display label for a locale (overrides `languageTitles`). |
+| `defaultLanguages?` | `string[]` | Locales pre-populated on empty localized fields. Defaults to `[sourceLocale]`. |
+| `apiVersion?` | `InternationalizedArrayPluginConfig['apiVersion']` | API version passed through to `sanity-plugin-internationalized-array`. |
+| `buttonLocations?` | `InternationalizedArrayPluginConfig['buttonLocations']` | Button placement passed through to `sanity-plugin-internationalized-array`. |
+| `buttonAddAll?` | `InternationalizedArrayPluginConfig['buttonAddAll']` | Whether to show the add-all button, passed through to `sanity-plugin-internationalized-array`. |
+| `languageDisplay?` | `InternationalizedArrayPluginConfig['languageDisplay']` | Language display format passed through to `sanity-plugin-internationalized-array`. |
+
+{/* /sdk */}
 
 Passed-through `sanity-plugin-internationalized-array` option types: `apiVersion` (`string`), `buttonLocations` (`('field' | 'unstable__fieldAction' | 'document')[]`), `buttonAddAll` (`boolean`), and `languageDisplay` (`'titleOnly' | 'codeOnly' | 'titleAndCode'`).
 
@@ -394,7 +408,15 @@ By default, both helpers group document-level types from `translateDocuments` (s
 
 #### `GTStructureOptions`
 
-<SDKProperties from="gt-sanity" symbol="GTStructureOptions" />
+{/* sdk:properties gt-sanity#GTStructureOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `types?` | `string[]` | Document types to group by locale. Defaults to the types in `translateDocuments` that are translated into per-locale documents. |
+| `sourceTitle?` | `string` | Title of the pane holding the source-locale documents. |
+| `localeTitle?` | `(typeTitle: string, locale: string, label: string) => string` | Title of a locale's pane. Defaults to `<Type> in <Locale>`. |
+
+{/* /sdk */}
 
 #### `gtStructureItems`
 
@@ -402,11 +424,23 @@ Builds locale-grouped list items to compose into a custom structure.
 
 ##### Parameters
 
-<SDKParameters from="gt-sanity" symbol="gtStructureItems" />
+{/* sdk:parameters gt-sanity#gtStructureItems */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `S` | `StructureBuilder` | Sanity Studio structure builder. |
+| `context?` | `StructureResolverContext` | Optional structure resolver context used to look up schema titles. |
+| [`options?`](#options) | `GTStructureOptions` | Optional document type list and pane title overrides. Default: `{}` |
+
+{/* /sdk */}
 
 ##### Returns
 
-<SDKReturns from="gt-sanity" symbol="gtStructureItems" />
+{/* sdk:returns gt-sanity#gtStructureItems */}
+
+**Returns:** `ListItemBuilder[]`
+
+{/* /sdk */}
 
 #### `gtStructure`
 
@@ -414,11 +448,21 @@ Builds a complete **Content** structure containing locale-grouped items.
 
 ##### Parameters
 
-<SDKParameters from="gt-sanity" symbol="gtStructure" />
+{/* sdk:parameters gt-sanity#gtStructure */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`options?`](#options) | `GTStructureOptions` | Optional document type list and pane title overrides. Default: `{}` |
+
+{/* /sdk */}
 
 ##### Returns
 
-<SDKReturns from="gt-sanity" symbol="gtStructure" />
+{/* sdk:returns gt-sanity#gtStructure */}
+
+**Returns:** `StructureResolver`
+
+{/* /sdk */}
 
 ### Additional exports
 

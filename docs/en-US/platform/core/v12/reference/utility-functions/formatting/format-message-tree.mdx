@@ -57,7 +57,14 @@ console.log(intl.formatMessageTree(tree, { values: { total: 42.5 }, formats }));
 
 #### `FormatMessageTreeOptions`
 
-<SDKProperties from="@generaltranslation/icu" symbol="FormatMessageTreeOptions" />
+{/* sdk:properties @generaltranslation/icu#FormatMessageTreeOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `formats` | `MessageFormats` | Each formatted variable's formatting context, such as a currency or `timeZone`, as `templateToMessage` returns it; `{}` when the message has none. It is merged over the placeholder's style. |
+| `timeZone` | `string` | The time zone of a date or time whose formats set none. It is always passed in: this package does not read the host's. |
+
+{/* /sdk */}
 
 ### `GTIntl.formatMessageTree`
 
@@ -72,8 +79,21 @@ console.log(intl.formatMessageTree(tree, { values: { total: 42.5 }, formats }));
 
 ## Returns and errors [#returns]
 
-- Standalone (`@generaltranslation/icu`): <SDKReturns from="@generaltranslation/icu" symbol="formatMessageTree" />
-- `GTIntl`: <SDKReturns from="generaltranslation" symbol="GTIntl.formatMessageTree" />
+**Standalone (`@generaltranslation/icu`):**
+
+{/* sdk:returns @generaltranslation/icu#formatMessageTree */}
+
+**Returns:** `string` or `FormattedMessage<R>`
+
+{/* /sdk */}
+
+**`GTIntl`:**
+
+{/* sdk:returns generaltranslation#GTIntl.formatMessageTree */}
+
+**Returns:** `string` or `unknown`
+
+{/* /sdk */}
 
 - Returns `string` when every placeholder value is a `MessagePlainValue`.
 - Returns `FormattedMessage<R>` (`string | R | Array<string | R>`, typed as `unknown` on `GTIntl`) when rich values or tag formatters are supplied.

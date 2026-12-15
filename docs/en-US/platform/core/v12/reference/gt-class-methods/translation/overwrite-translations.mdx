@@ -11,7 +11,14 @@ Replaces existing stored translations with full local text content so subsequent
   **Changed in v12:** `overwriteTranslations()` replaces v11 `submitUserEditDiffs()`. Instead of computing and sending diff patches, send each translation's full local text content—the client handles base64 encoding, batching, and presigned uploads for payloads over 4 MB automatically.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.overwriteTranslations" />
+{/* sdk:parameters generaltranslation#ProjectHandle.overwriteTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`translations`](#translations) | `TranslationOverwrite[]` | One entry per translation with its full content, as text. |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -47,7 +54,11 @@ Each `TranslationOverwrite` entry specifies one existing translation to replace:
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.overwriteTranslations" />
+{/* sdk:returns generaltranslation#ProjectHandle.overwriteTranslations */}
+
+**Returns:** `Promise<BatchWriteResponse<OverwriteTranslationsResponse>>`
+
+{/* /sdk */}
 
 ```text
 type OverwriteTranslationsResult = {

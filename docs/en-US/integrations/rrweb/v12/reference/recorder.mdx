@@ -54,7 +54,19 @@ Recorder configuration is snapshotted when `start()` runs. Changing props during
 
 ## `GTRecorderProps` [#gt-recorder-props]
 
-<SDKProperties from="gt-rrweb" symbol="GTRecorderProps" />
+{/* sdk:properties gt-rrweb#GTRecorderProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `enabled?` | `boolean` | Enables recorder configuration and rendering. When `false`, nothing is wired and `GTRecorder` renders `null`. Default: `true` |
+| `contentSelector?` | `string` | CSS selector for the content region to frame during capture. Default: `"main, [data-gt-content]"` |
+| `frame?` | `FrameOption` | Reflows the selected region into a centered capture frame. Default: `'none'` |
+| `expose?` | `string \| false` | Attaches a `window[name]` handle (`{ start, stop }`) for browser automation drivers. Default: `false` |
+| `onComplete?` | `(bundle: RecorderBundle) => void` | Receives the finished `RecorderBundle` after each successful stop and harvest. |
+| `harvest?` | `HarvestOptions` | Configures locale overlay generation forwarded to `harvestLocales()`. Default: `{}` |
+| `labels?` | `{ rec?: string; stop?: string; }` | Overrides the recording badge and stop button text in `RecordingOverlay`. |
+
+{/* /sdk */}
 
 When `labels` is omitted, `rec` defaults to `'REC · 16:9'` when framed or `'REC'` when unframed, and `stop` defaults to `'Stop recording'`.
 
@@ -66,7 +78,11 @@ Unloading the page (`beforeunload`) aborts an active recording without harvestin
 
 ### Returns
 
-<SDKReturns from="gt-rrweb" symbol="useRecorder" />
+{/* sdk:returns gt-rrweb#useRecorder */}
+
+**Returns:** `UseRecorder`
+
+{/* /sdk */}
 
 - Calling `start()` while a session is already `'preparing'` or `'recording'` is a no-op.
 - Calling `stop()` while `'idle'` resolves to `null`.
@@ -74,7 +90,16 @@ Unloading the page (`beforeunload`) aborts an active recording without harvestin
 
 ## `UseRecorder` [#use-recorder-result]
 
-<SDKProperties from="gt-rrweb" symbol="UseRecorder" />
+{/* sdk:properties gt-rrweb#UseRecorder */}
+
+| Property | Type | Description |
+| - | - | - |
+| `status` | `'idle' \| 'preparing' \| 'recording'` | Current recorder lifecycle state. |
+| `isRecording` | `boolean` | Convenience boolean equal to `status === 'recording'`. |
+| `start` | `(config: RecorderConfig) => Promise<void>` | Embeds readable same-origin fonts and starts rrweb capture. |
+| `stop` | `() => Promise<RecorderBundle \| null>` | Stops capture, harvests target locale overlays, calls `onComplete`, and resolves with the bundle (or `null` if no session was recording). |
+
+{/* /sdk */}
 
 ## `RecordingOverlay` [#recording-overlay]
 
@@ -82,19 +107,41 @@ Unloading the page (`beforeunload`) aborts an active recording without harvestin
 
 ## `RecordingOverlayProps` [#overlay-props]
 
-<SDKProperties from="gt-rrweb" symbol="RecordingOverlayProps" />
+{/* sdk:properties gt-rrweb#RecordingOverlayProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `onStop` | `() => void` | Callback invoked when the user clicks the stop button. |
+| `aspect?` | `number \| null` | Capture-frame aspect ratio; `null` preserves natural viewport dimensions. Default: `null` |
+| `labels?` | `{ rec?: string; stop?: string; }` | Overrides the recording badge and stop button text. |
+
+{/* /sdk */}
 
 When `labels` is omitted, `rec` defaults to `'REC · 16:9'` when `aspect` is truthy or `'REC'` otherwise, and `stop` defaults to `'Stop recording'`.
 
 ## `RecorderBundle` [#recorder-bundle]
 
-<SDKProperties from="gt-rrweb" symbol="RecorderBundle" />
+{/* sdk:properties gt-rrweb#RecorderBundle */}
+
+| Property | Type | Description |
+| - | - | - |
+| `events` | `eventWithTime[]` | rrweb event stream, including embedded `gt-nav`, `gt-locales`, and `gt-i18n` custom events. |
+| `locales` | `string[]` | Traced locales with the recorded source locale first (`locales[0]`). |
+| `overlay` | `LocaleTextOverlay` | Map of locale code to rrweb node ID and translated text pairs. |
+
+{/* /sdk */}
 
 The bundle is JSON-serializable. Without a configured `harvest.loadTranslations` loader, `overlay` is `{}` and the recording remains valid for source-locale playback. A loader failure for one locale skips only that locale; a broader harvest failure resolves with an empty `overlay`. Because `gt-locales` and `gt-i18n` are embedded inside `events`, an events-only export wrapped as `{ events }` retains localized playback metadata in [`GTReplayer`](/docs/integrations/rrweb/v12/reference/replayer#gt-replayer) and [`createGTReplayer()`](/docs/integrations/rrweb/v12/reference/replayer#create-gt-replayer).
 
 ## `RecorderConfig` [#recorder-config]
 
-<SDKProperties from="gt-rrweb" symbol="RecorderConfig" />
+{/* sdk:properties gt-rrweb#RecorderConfig */}
+
+| Property | Type | Description |
+| - | - | - |
+| `locales` | `readonly string[]` | Traced locales with the recorded source locale first (`locales[0]`). |
+
+{/* /sdk */}
 
 Passed to `start()`. Place the locale visible on screen during capture first (`locales[0]`), followed by every target locale to harvest after `stop()`. Harvesting runs only when `locales` has at least two entries.
 
@@ -147,7 +194,15 @@ Default CSS selector used by `GTRecorder` when `contentSelector` is omitted.
 
 Custom rrweb event tags embedded in `bundle.events`:
 
-<SDKProperties from="gt-rrweb" symbol="GT_EVENT" />
+{/* sdk:properties gt-rrweb#GT_EVENT */}
+
+| Property | Type | Description |
+| - | - | - |
+| `nav` | `"gt-nav"` | Records SPA navigation transitions during capture. |
+| `locales` | `"gt-locales"` | Embeds the traced `locales` array and source locale in the stream. |
+| `i18n` | `"gt-i18n"` | Embeds the harvested `LocaleTextOverlay` after the full snapshot. |
+
+{/* /sdk */}
 
 ## Re-exported harvest types [#reexported-types]
 

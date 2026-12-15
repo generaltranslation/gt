@@ -76,15 +76,29 @@ export default dictionary;
 
 Each leaf entry is a `string`, `[string]`, or `[string, DictionaryEntryOptions]`.
 
-<SDKProperties from="gt-node/compat" symbol="DictionaryEntryOptions" />
+{/* sdk:properties gt-node/compat#DictionaryEntryOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `$context?` | `string` | Disambiguation context included in extraction and translation lookup hashes. |
+| `$format?` | `'I18NEXT' \| 'ICU' \| 'STRING'` | The data format for the message. Default: `'ICU'` |
+| `$maxChars?` | `number` | Maximum length hint for the translation. |
+
+{/* /sdk */}
 
 Any additional string key (`[key: string]: unknown`) on `DictionaryEntryOptions` supplies default interpolation values used by `t(id, variables)` when not overridden at the call site. For `$format`, `'ICU'` runs ICU MessageFormat, while `'I18NEXT'` and `'STRING'` skip ICU interpolation and still apply `$maxChars`.
 
 ### DictionaryLoader
 
-<SDKParameters from="gt-node/compat" symbol="DictionaryLoader" />
+{/* sdk:call gt-node/compat#DictionaryLoader */}
 
-<SDKReturns from="gt-node/compat" symbol="DictionaryLoader" />
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Target locale code requested by the plugin. |
+
+**Returns:** `Promise<Dictionary>`
+
+{/* /sdk */}
 
 Async loader signature accepted by [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary):
 
@@ -111,15 +125,28 @@ Return type of [`getTranslations()`](/docs/node/v12/reference/compat/get-transla
 
 `t(id, options)`
 
-<SDKParameters from="gt-node/compat" symbol="TFunctionType" />
+{/* sdk:call gt-node/compat#TFunctionType */}
 
-<SDKReturns from="gt-node/compat" symbol="TFunctionType" />
+| Parameter | Type | Description |
+| - | - | - |
+| `id` | `string` | Dot-separated key of the dictionary entry. |
+| `options?` | `Record<string, unknown>` | Interpolation variables that override defaults on the source leaf. |
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 `t.obj(id)`
 
-<SDKParameters from="gt-node/compat" symbol="TFunctionType.obj" />
+{/* sdk:call gt-node/compat#TFunctionType.obj */}
 
-<SDKReturns from="gt-node/compat" symbol="TFunctionType.obj" />
+| Parameter | Type | Description |
+| - | - | - |
+| `id` | `string` | Dot-separated key of the leaf or nested subtree. |
+
+**Returns:** `DictionaryObjectTranslation`
+
+{/* /sdk */}
 
 <Callout type="info">
 `TFunctionType` replaces `UseTranslationsFunction` from v11.
@@ -129,4 +156,12 @@ Return type of [`getTranslations()`](/docs/node/v12/reference/compat/get-transla
 
 Parameter type accepted by [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary).
 
-<SDKProperties from="gt-node/compat" symbol="InitializeGTDictionaryParams" />
+{/* sdk:properties gt-node/compat#InitializeGTDictionaryParams */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`dictionary?`](#dictionary) | `Dictionary` | Source dictionary for the default locale. Required whenever loadDictionary is provided. Default: `{}` |
+| `loadDictionary?` | `DictionaryLoader` | Async loader returning a translated dictionary for non-default locales. Default: `() => Promise.resolve({})` |
+| `cacheExpiryTime?` | `number \| null` | Locale cache TTL in milliseconds. Undefined uses the default TTL, null disables expiry, and a number sets an explicit TTL. |
+
+{/* /sdk */}

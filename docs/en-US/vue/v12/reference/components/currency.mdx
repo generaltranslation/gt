@@ -27,7 +27,15 @@ defineProps<{ price: number }>();
 
 `<Currency>` ignores slot children and fallthrough attributes (`inheritAttrs: false`).
 
-<SDKProperties from="gt-vue" symbol="Currency" />
+{/* sdk:properties gt-vue#Currency */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Formatting options forwarded to `Intl.NumberFormat`. |
+| [`value`](#value) | `number \| bigint \| null` | Numeric value to format, or `null` to render empty. |
+| [`currency`](#currency) | `string` | ISO 4217 three-letter currency code such as `"USD"`, `"EUR"`, or `"JPY"`. |
+
+{/* /sdk */}
 
 ### `options`
 

@@ -11,7 +11,14 @@ Fetches the status of one file translation or context generation job by ID. Avai
   **Changed in v12:** `getJob()` and [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) replace v11 `checkJobStatus()`.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.getJob" />
+{/* sdk:parameters generaltranslation#ProjectHandle.getJob */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `jobId` | `string` | The job to read. |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -34,7 +41,11 @@ Call `getJob()` with an API key that holds **Files > Read** (`project:files:read
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.getJob" />
+{/* sdk:returns generaltranslation#ProjectHandle.getJob */}
+
+**Returns:** `Promise<GetJobResponse>`
+
+{/* /sdk */}
 
 ```text
 type GetJobResponse = {

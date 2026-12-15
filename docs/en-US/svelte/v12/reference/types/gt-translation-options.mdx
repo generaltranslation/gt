@@ -9,7 +9,18 @@ description: Interpolation values and metadata options accepted by useGT, msg, a
 
 ## Overview [#overview]
 
-<SDKProperties from="gt-svelte" symbol="GTTranslationOptions" />
+{/* sdk:properties gt-svelte#GTTranslationOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `$context?` | `string` | Disambiguation context included in extraction and translation lookup hashes. |
+| `$format?` | `'I18NEXT' \| 'ICU' \| 'STRING'` | The data format for the message. Default: `'ICU'` |
+| `$maxChars?` | `number` | Maximum length hint for the translation. |
+| `$id?` | `string` | Identifier stored as entry metadata. |
+| `$locale?` | `string` | The locale to use for formatting the message. |
+| `$requiresReview?` | `boolean` | Whether the translated message requires approval before use. Must be a boolean literal. |
+
+{/* /sdk */}
 
 ## Variable values [#variable-values]
 

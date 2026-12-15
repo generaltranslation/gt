@@ -43,15 +43,33 @@ console.log(lookupIntl.determineLocale('en-AU')); // undefined
 
 ### Standalone (`@generaltranslation/format`)
 
-<SDKParameters from="@generaltranslation/format" symbol="determineLocale" />
+{/* sdk:parameters @generaltranslation/format#determineLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locales` | `string \| string[]` | Single BCP 47 locale tag or preference-ordered array. |
+| `approvedLocales?` | `string[] \| undefined` | Approved locales eligible for matching, in fallback order. Default: `[]` |
+| `customMapping?` | `CustomMapping \| undefined` | Custom locale aliases and metadata applied during validation and canonicalization. |
+
+{/* /sdk */}
 
 ### `GTIntl.determineLocale`
 
-<SDKParameters from="generaltranslation" symbol="GTIntl.determineLocale" />
+{/* sdk:parameters generaltranslation#GTIntl.determineLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locales` | `string \| string[]` | Single BCP 47 locale tag or preference-ordered array. Matches against `this.locales` using `this.localeMatcher` and `this.customMapping`. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="@generaltranslation/format" symbol="determineLocale" />
+{/* sdk:returns @generaltranslation/format#determineLocale */}
+
+**Returns:** `string | undefined`
+
+{/* /sdk */}
 
 The best matching locale from the approved list (in its configured spelling), or `undefined` if no match is found.
 

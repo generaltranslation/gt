@@ -21,7 +21,17 @@ description: Translate static Svelte template markup, nested components, and att
 </T>
 ```
 
-<SDKProperties from="gt-svelte" symbol="T" />
+{/* sdk:properties gt-svelte#T */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`children?`](#children) | `Snippet` | Static Svelte markup, variables, and branches to translate. |
+| [`context?`](#context) | `string` | Disambiguates identical content for translators. |
+| [`id?`](#id) | `string` | A stable identifier for the entry. |
+| [`maxChars?`](#maxchars) | `number` | Maximum length of the translation. |
+| [`requiresReview?`](#requiresreview) | `boolean` | Whether the translation requires approval before use. |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 

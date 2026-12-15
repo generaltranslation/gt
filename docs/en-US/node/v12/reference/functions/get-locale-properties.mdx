@@ -30,7 +30,13 @@ const austrianGerman = getLocaleProperties('de-AT');
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-node" symbol="getLocaleProperties" />
+{/* sdk:parameters gt-node#getLocaleProperties */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale?`](#locale) | `string` | The locale to get the properties for. When not provided, uses the current locale. Default: `getLocale()` |
+
+{/* /sdk */}
 
 ### `locale` [#locale]
 
@@ -38,7 +44,11 @@ A BCP 47 locale tag (such as `'de-AT'` or `'zh-Hans-CN'`) or a custom alias key 
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-node" symbol="getLocaleProperties" />
+{/* sdk:returns gt-node#getLocaleProperties */}
+
+**Returns:** `LocaleProperties`
+
+{/* /sdk */}
 
 An object (`LocaleProperties`) with 21 string properties describing the locale. Example values below assume `locale = 'de-AT'` and `defaultLocale = 'en-US'`:
 

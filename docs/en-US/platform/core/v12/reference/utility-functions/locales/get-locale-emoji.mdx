@@ -45,7 +45,14 @@ console.log(intl.getLocaleEmoji('en-pirate')); // "🏴‍☠️"
 
 ### Standalone (`@generaltranslation/format`)
 
-<SDKParameters from="@generaltranslation/format" symbol="getLocaleEmoji" />
+{/* sdk:parameters @generaltranslation/format#getLocaleEmoji */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | BCP 47 locale tag or custom alias. |
+| `customMapping?` | `CustomMapping` | Custom locale mapping with `emoji` or `code` overrides. |
+
+{/* /sdk */}
 
 ### `GTIntl.getLocaleEmoji`
 
@@ -56,7 +63,11 @@ console.log(intl.getLocaleEmoji('en-pirate')); // "🏴‍☠️"
 
 ## Returns [#returns]
 
-<SDKReturns from="@generaltranslation/format" symbol="getLocaleEmoji" />
+{/* sdk:returns @generaltranslation/format#getLocaleEmoji */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 A Unicode flag or representative emoji string (defaults to `'🌍'`).
 

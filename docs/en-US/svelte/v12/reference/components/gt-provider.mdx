@@ -23,7 +23,15 @@ description: Provide reactive locale state and preloaded translation catalogs to
 </GTProvider>
 ```
 
-<SDKProperties from="gt-svelte" symbol="GTProvider" />
+{/* sdk:properties gt-svelte#GTProvider */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`locale?`](#locale) | `string` | The locale to render. Defaults to the configured default locale. |
+| [`translations?`](#translations) | `Record<string, Content>` | Preloaded translations for `locale`, from `loadTranslations()`. |
+| [`children?`](#children) | `Snippet` | Application subtree to render within the provider context. |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 

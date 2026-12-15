@@ -8,7 +8,15 @@ Translates multiple entries into a target locale at runtime, automatically split
 
 ## Parameters [#parameters]
 
-<SDKParameters from="generaltranslation/runtime" symbol="GTRuntime.translateMany" />
+{/* sdk:parameters generaltranslation/runtime#GTRuntime.translateMany */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `sources` | `TranslateManyEntry[] \| Record<string, TranslateManyEntry>` | Non-empty array or hash-keyed record of strings or objects with source content and optional metadata. |
+| `options` | `string \| TranslateOptions` | Target locale string or translation options applied to the entire batch. |
+| `timeout?` | `number` | Timeout in milliseconds for each batched HTTP request. A value of 0 is passed literally. Default: `60000` |
+
+{/* /sdk */}
 
 For each entry, use a string or an object with `source` and optional [metadata](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#source). The [translation options](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#options) apply to the entire batch.
 
@@ -48,7 +56,11 @@ For a single entry, see [`translate`](/docs/platform/core/v12/reference/gt-class
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation/runtime" symbol="GTRuntime.translateMany" />
+{/* sdk:returns generaltranslation/runtime#GTRuntime.translateMany */}
+
+**Returns:** `Promise<TranslateManyResult>` or `Promise<Record<string, TranslationResult>>`
+
+{/* /sdk */}
 
 `TranslateManyResult` is `TranslationResult[]`, aligned by position with the input array. Record inputs return a `Record<string, TranslationResult>` with the same keys. Each `TranslationResult` is either `{ success: true, translation, dataFormat, locale }` or `{ success: false, error, code }`.
 

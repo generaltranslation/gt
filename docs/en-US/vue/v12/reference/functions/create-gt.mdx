@@ -25,13 +25,23 @@ createApp(App).use(gt).mount('#app');
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-vue" symbol="createGT" />
+{/* sdk:parameters gt-vue#createGT */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `options` | `CreateGTOptions` | Plugin configuration, including the required `defaultLocale` and optional initial locale, cookie name, `customMapping`, and async catalog loader. |
+
+{/* /sdk */}
 
 See [`CreateGTOptions`](/docs/vue/v12/reference/types/plugin-options#create-gt-options) for every configuration field; [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) is required.
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-vue" symbol="createGT" />
+{/* sdk:returns gt-vue#createGT */}
+
+**Returns:** `GTPlugin`
+
+{/* /sdk */}
 
 An isolated [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) instance to install via `app.use(gt)`.
 

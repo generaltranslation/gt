@@ -25,7 +25,15 @@ export async function getActionLabel(): Promise<string> {
 
 ## Properties [#properties]
 
-<SDKProperties from="gt-node" symbol="GTOptions" />
+{/* sdk:properties gt-node#GTOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`context?`](#context) | `string` | Disambiguates identical source strings and gives translators extra guidance. |
+| [`maxChars?`](#maxchars) | `number` | Target and maximum character length for the rendered translation. |
+| [`requiresReview?`](#requiresreview) | `boolean` | Marks the message as requiring human review before publication. |
+
+{/* /sdk */}
 
 ### context
 

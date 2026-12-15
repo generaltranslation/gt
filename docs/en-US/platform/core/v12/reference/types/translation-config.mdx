@@ -27,7 +27,15 @@ Specify the target locale, optional source locale override, and optional AI mode
 
 See [`ModelProvider`](/docs/platform/core/v12/reference/api/errors-and-types#enums) for the available AI model provider values.
 
-<SDKProperties from="generaltranslation" symbol="TranslateOptions" />
+{/* sdk:properties generaltranslation#TranslateOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `sourceLocale?` | `string` | Source locale of the input content. Overrides `localeConfig.defaultLocale` for this call. |
+| `modelProvider?` | `'ANTHROPIC' \| 'GOOGLE' \| 'OPENAI' \| 'XAI'` | AI model provider override for this translation request. Requires an Enterprise plan. |
+| `targetLocale` | `string` | BCP 47 locale tag or `customMapping` alias to translate into. |
+
+{/* /sdk */}
 
 ## Locale resolution [#locale-resolution]
 

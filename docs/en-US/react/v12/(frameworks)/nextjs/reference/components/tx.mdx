@@ -23,7 +23,11 @@ description: Translate dynamic JSX content at runtime in Next.js App Router Serv
 
 ### Returns [#returns]
 
-<SDKReturns from="gt-next/server" symbol="Tx" />
+{/* sdk:returns gt-next/server#Tx */}
+
+**Returns:** `Promise<React.ReactNode>`
+
+{/* /sdk */}
 
 Resolves to the translated JSX tree. If the active locale matches `defaultLocale` (no translation needed) or if runtime translation is unavailable, `<Tx>` falls back to rendering `children`.
 

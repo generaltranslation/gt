@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { createSdkExtractor } from '../extract.ts';
 import { parseSdkPage, shouldCheckExample } from '../pages.ts';
-import { collectSdkFacts } from '../reference.ts';
+import { renderSdkPage } from '../reference.ts';
 
 export const DEFAULT_TIMEOUT_MS = 1250;
 export declare class Runtime {
@@ -66,10 +66,16 @@ export type Settings = {
    */
   cookie?: string;
 };
+export type Commented = {
+  /** Use <Tag /> or {value}. */
+  literal: string;
+  /** See [Intl](https://example.org/Global_Objects/Intl#Locale_negotiation) and `locale`. */
+  reference: string;
+};
 type Locale = string;
 export type Choice = {
   /** Select a mode. */
-  mode?: NonNullable<{ mode?: 'fast' | 'standard' }['mode']>;
+  mode?: NonNullable<{ mode?: 'standard' | 'fast' }['mode']>;
 };
 type Listener = (locale: string) => void;
 type Snapshot = Record<Locale, Config>;
@@ -107,57 +113,65 @@ const extract = createSdkExtractor(
   [cookieNames]
 );
 const header = '---\ntitle: Reference\n---\n\n';
-const parameters =
-  '<SDKParameters from="sdk/runtime" symbol="Runtime.batch" />';
+const parameters = '{/* sdk:call sdk/runtime#Runtime.batch */}';
 const page = `${header}${parameters}
+{/* /sdk */}
 
-<SDKReturns symbol="Runtime.batch" from="sdk/runtime" />
+### Time limit [#timeout]
 
-<SDKProperties from="sdk/api" symbol="Config" />
+Authored prose.
 
-<SDKReturns from="sdk/api" symbol="make" /> returned by the client factory.
+{/* sdk:properties sdk/api#Config */}
+{/* /sdk */}
+
+{/* sdk:returns sdk/api#make */}
+{/* /sdk */}
 `;
 function generate(input: string) {
   const parsed = parseSdkPage(input, 'batch.mdx');
-  if (!parsed) throw new Error('Expected SDK blocks');
-  return collectSdkFacts([parsed], extract);
+  if (!parsed) throw new Error('Expected SDK markers');
+  return renderSdkPage(parsed, extract);
 }
 
-it('uses only SDK comments, resolved defaults and overloads, excluding non-public fields', () => {
-  expect(generate(page).symbols).toEqual({
-    'sdk/api#Config': {
-      properties: {
-        baseUrl: {
-          type: 'string',
-          optional: false,
-          description: 'API origin.',
-        },
-        retries: {
-          type: 'number',
-          optional: true,
-          description: 'Retry budget.',
-          default: '3',
-        },
-      },
-    },
-    'sdk/api#make': { returns: ['Runtime'] },
-    'sdk/runtime#Runtime.batch': {
-      parameters: {
-        sources: {
-          type: 'string[] | Map<string, string>',
-          optional: false,
-          description: 'Entries to translate.',
-        },
-        timeout: {
-          type: 'number',
-          optional: true,
-          description: 'Time per attempt in milliseconds.',
-          default: '1250',
-        },
-      },
-      returns: ['string[]', 'Map<string, string>'],
-    },
-  });
+it('writes compact Markdown with overloads, defaults and links only to existing details', () => {
+  const output = generate(page);
+  expect(output).toContain('| Parameter | Type | Description |');
+  expect(output).toContain(
+    '| `sources` | `string[] \\| Map<string, string>` | Entries to translate. |'
+  );
+  expect(output).toContain(
+    '| [`timeout?`](#timeout) | `number` | Time per attempt in milliseconds. Default: `1250` |'
+  );
+  expect(output).toContain('**Returns:** `string[]` or `Map<string, string>`');
+  expect(output).toContain('| `baseUrl` | `string` | API origin. |');
+  expect(output).toContain(
+    '| `retries?` | `number` | Retry budget. Default: `3` |'
+  );
+  expect(output).not.toMatch(/userTokenProvider|debug|\$_hash/);
+  expect(output).toContain('**Returns:** `Runtime`');
+  expect(output).toContain('### Time limit [#timeout]\n\nAuthored prose.');
+  expect(generate(output)).toBe(output);
+  expect(generate(output.replace('Retry budget.', 'Manual override.'))).toBe(
+    output
+  );
+});
+
+it('quotes MDX in comments and preserves Markdown code and URL destinations', () => {
+  const output = generate(
+    header + '{/* sdk:properties sdk/api#Commented */}\n{/* /sdk */}'
+  );
+  expect(output).toContain('Use \\<Tag /> or \\{value}.');
+  expect(output).toContain(
+    '[Intl](https://example.org/Global_Objects/Intl#Locale_negotiation) and `locale`.'
+  );
+});
+
+it('keeps fenced examples and source line endings intact', () => {
+  const example = '```mdx\n' + parameters + '\n```\n';
+  const input = (page + example).replaceAll('\n', '\r\n');
+  const output = generate(input);
+  expect(output.endsWith(example.replaceAll('\n', '\r\n'))).toBe(true);
+  expect(output).not.toMatch(/(?<!\r)\n/);
 });
 
 it('reads constructor arguments without treating the instance as a callable', () => {
@@ -187,27 +201,25 @@ it('uses the published name of an aliased return type', () => {
 it('keeps declared generics and anonymous return objects readable', () => {
   const generated = generate(
     header +
-      '<SDKReturns from="sdk/api" symbol="identity" />\n\n<SDKReturns from="sdk/api" symbol="snapshot" />'
+      '{/* sdk:returns sdk/api#identity */}\n{/* /sdk */}\n\n{/* sdk:returns sdk/api#snapshot */}\n{/* /sdk */}'
   );
-  expect(generated.symbols['sdk/api#identity']?.returns).toEqual(['T']);
+  expect(generated).toContain('**Returns:** `T`');
   const identity = extract('sdk/api', 'identity');
   expect(
     identity.kind === 'function' && identity.parameters().get('value')?.type
   ).toBe('T extends number | string');
-  expect(generated.symbols['sdk/api#snapshot']?.returns).toEqual([
-    '{ readonly current: string; }',
-  ]);
+  expect(generated).toContain('**Returns:** `{ readonly current: string; }`');
 });
 
 it.each(['Card', 'Label', 'Notice'])(
   'reads declared props of %s without exposing private fields',
   (name) => {
-    const generated = generate(
-      header + `<SDKProperties from="sdk/api" symbol="${name}" />`
+    const output = generate(
+      header + `{/* sdk:properties sdk/api#${name} */}\n{/* /sdk */}`
     );
-    expect(
-      Object.keys(generated.symbols[`sdk/api#${name}`]?.properties ?? {})
-    ).toEqual(['baseUrl', 'retries']);
+    expect(output).toContain('`baseUrl`');
+    expect(output).toContain('`retries?`');
+    expect(output).not.toMatch(/userTokenProvider|debug|\$_hash/);
   }
 );
 
@@ -224,7 +236,7 @@ it('renders simple aliases and public import types without leaking declaration n
   ]);
 });
 
-it('publishes literal choices rather than their indexed access expression', () => {
+it('publishes indexed literal choices in stable order', () => {
   expect(extract('sdk/api', 'Choice').properties().get('mode')?.type).toBe(
     "'fast' | 'standard'"
   );
@@ -240,11 +252,10 @@ it('retains null on optional properties and expands private primitive names', ()
 
 it('allows a declared callback type without treating a type-only value as callable', () => {
   expect(
-    generate(header + '<SDKReturns from="sdk/api" symbol="Callback" />')
-      .symbols['sdk/api#Callback']?.returns
-  ).toEqual(['number']);
+    generate(header + '{/* sdk:returns sdk/api#Callback */}\n{/* /sdk */}')
+  ).toContain('**Returns:** `number`');
   expect(() =>
-    generate(header + '<SDKReturns from="sdk/api" symbol="justAType" />')
+    generate(header + '{/* sdk:returns sdk/api#justAType */}\n{/* /sdk */}')
   ).toThrow(/type-only/);
 });
 
@@ -257,37 +268,23 @@ it('can resolve defaults from a private entry without publishing that entry', ()
   );
 });
 
-it('ignores authored prose and repeated references', () => {
-  expect(
-    generate(
-      page + '\nMore prose.\n\n<SDKReturns from="sdk/api" symbol="make" />\n'
-    )
-  ).toEqual(generate(page));
-});
-
 it.each([
   ['Runtime.batch', 'Runtime.hidden', /batch.mdx:5:.*Runtime.hidden/],
   ['sdk/runtime', 'bad-entry', /batch.mdx:5:.*public entry/],
-  ['symbol="Runtime.batch"', 'symbol={value}', /literal/],
+  ['Runtime.batch', 'undocumented', /batch.mdx:5:.*text.*TSDoc/],
+  ['#Config', '#Missing', /text.*TSDoc/],
+  ['#Config', '#Unsafe', /Options/],
+  ['#Config', '#make', /object type/],
+  ['#make', '#Config', /return type/],
+  ['sdk:returns', 'sdk:return', /marker/],
+  ['sdk/api#Config', 'sdk/api', /marker/],
+  [parameters, '', /unexpected.*end/i],
+  ['{/* /sdk */}', parameters, /nested/i],
+  ['{/* /sdk */}', 'Do not delete.\n{/* /sdk */}', /authored/i],
   [
-    'symbol="Runtime.batch"',
-    'symbol="undocumented"',
-    /batch.mdx:5:.*text.*TSDoc/,
-  ],
-  ['symbol="Config"', 'symbol="Missing"', /text.*TSDoc/],
-  ['symbol="Config"', 'symbol="Unsafe"', /Options/],
-  ['symbol="Config"', 'symbol="make"', /object type/],
-  ['symbol="make"', 'symbol="Config"', /return type/],
-  ['SDKReturns', 'SDKReturn', /SDKReturn/],
-  [
-    '/>',
-    '><Param name="sources">Custom text</Param></SDKParameters>',
-    /empty|self-closing/,
-  ],
-  [
-    '/>',
-    '><SDKReturns from="sdk/api" symbol="make" /></SDKParameters>',
-    /empty|self-closing/,
+    '{/* sdk:returns sdk/api#make */}\n{/* /sdk */}',
+    parameters,
+    /missing.*end/i,
   ],
 ] as const)('rejects %s changed to %s', (from, to, reason) => {
   expect(() => generate(page.replace(from, to))).toThrow(reason);
@@ -303,7 +300,7 @@ it('excludes user-only key operations and their types without hiding project key
 
 it('blocks internal HTTP operations even through a public helper return type', () => {
   expect(() =>
-    generate(header + '<SDKReturns from="sdk/api" symbol="wizard" />')
+    generate(header + '{/* sdk:returns sdk/api#wizard */}\n{/* /sdk */}')
   ).toThrow(/internal/);
 });
 

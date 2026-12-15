@@ -11,7 +11,14 @@ Queues an asynchronous context-generation job that analyzes uploaded source file
   **Changed in v12:** `generateProjectContext()` replaces v11 `setupProject()`. Instead of returning `{ status: 'queued', setupJobId } | { status: 'completed' }`, it returns `{ job }` (or `{ job: null }` when project context is already current), accepts `options.timeout` (replacing `timeoutMs`), and makes `branchId` optional on file entries.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.generateProjectContext" />
+{/* sdk:parameters generaltranslation#ProjectHandle.generateProjectContext */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `GenerateProjectContextData['body']['files']` | Source file versions to generate the context from. |
+| [`options?`](#options) | `Omit<GenerateProjectContextData['body'], 'files'> & { timeout?: number; }` | Target `locales`, `force`, and timeout. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -46,7 +53,11 @@ At least one uploaded source file version from [`uploadSourceFiles`](/docs/platf
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.generateProjectContext" />
+{/* sdk:returns generaltranslation#ProjectHandle.generateProjectContext */}
+
+**Returns:** `Promise<GenerateProjectContextResponse>`
+
+{/* /sdk */}
 
 ```text
 type GenerateProjectContextResponse = {

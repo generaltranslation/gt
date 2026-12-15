@@ -41,13 +41,23 @@ export function mount(gt: GTPlugin) {
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-vue" symbol="initializeGTSPA" />
+{/* sdk:parameters gt-vue#initializeGTSPA */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `options` | `InitializeGTSPAOptions` | SPA plugin configuration, including the required `defaultLocale` and optional `locales`, `localeMatcher`, `customMapping`, cookie name, and async catalog loader. |
+
+{/* /sdk */}
 
 See [`InitializeGTSPAOptions`](/docs/vue/v12/reference/types/plugin-options#initialize-gt-spa-options) for every option; [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) is required.
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-vue" symbol="initializeGTSPA" />
+{/* sdk:returns gt-vue#initializeGTSPA */}
+
+**Returns:** `Promise<GTPlugin>`
+
+{/* /sdk */}
 
 Resolves to the preloaded singleton [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) to install via `app.use(gt)`.
 

@@ -21,7 +21,11 @@ const t = useGT();
 
 ### Return value
 
-<SDKReturns from="gt-react" symbol="useGT" />
+{/* sdk:returns gt-react#useGT */}
+
+**Returns:** `GT`
+
+{/* /sdk */}
 
 A function that can be used directly as a tagged template literal or called with a `GTOptions` object before the template literal:
 
@@ -37,7 +41,15 @@ type GT =
     ) => string);
 ```
 
-<SDKProperties from="gt-react" symbol="GTOptions" />
+{/* sdk:properties gt-react#GTOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`context?`](#context) | `string` | Disambiguates identical source strings and gives translators extra guidance. |
+| [`maxChars?`](#maxchars) | `number` | Target and maximum character length for the rendered translation. |
+| [`requiresReview?`](#requiresreview) | `boolean` | Marks the message as requiring human review before publication. |
+
+{/* /sdk */}
 
 ### `context`
 

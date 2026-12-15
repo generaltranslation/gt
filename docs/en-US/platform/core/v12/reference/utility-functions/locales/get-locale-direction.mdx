@@ -37,7 +37,13 @@ console.log(intl.getLocaleDirection('ja-JP')); // "ltr"
 
 ### Standalone (`@generaltranslation/format`)
 
-<SDKParameters from="@generaltranslation/format" symbol="getLocaleDirection" />
+{/* sdk:parameters @generaltranslation/format#getLocaleDirection */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | BCP 47 locale tag to inspect. |
+
+{/* /sdk */}
 
 ### `GTIntl.getLocaleDirection`
 
@@ -48,7 +54,11 @@ console.log(intl.getLocaleDirection('ja-JP')); // "ltr"
 
 ## Returns [#returns]
 
-<SDKReturns from="@generaltranslation/format" symbol="getLocaleDirection" />
+{/* sdk:returns @generaltranslation/format#getLocaleDirection */}
+
+**Returns:** `'ltr' | 'rtl'`
+
+{/* /sdk */}
 
 `'rtl'` for right-to-left scripts and languages, otherwise `'ltr'`.
 

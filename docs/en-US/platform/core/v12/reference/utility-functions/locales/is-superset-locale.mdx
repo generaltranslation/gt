@@ -42,11 +42,22 @@ console.log(intl.isSupersetLocale('zh-Hant', 'zh-tw-alias')); // true
 
 ## Parameters [#parameters]
 
-<SDKParameters from="@generaltranslation/format" symbol="isSupersetLocale" />
+{/* sdk:parameters @generaltranslation/format#isSupersetLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `superLocale` | `string` | Candidate broader (or identical) BCP 47 locale tag. |
+| `subLocale` | `string` | Candidate more specific (or identical) BCP 47 locale tag. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-<SDKReturns from="@generaltranslation/format" symbol="isSupersetLocale" />
+{/* sdk:returns @generaltranslation/format#isSupersetLocale */}
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 `true` if `superLocale` is equal to or broader than `subLocale`, otherwise `false`.
 

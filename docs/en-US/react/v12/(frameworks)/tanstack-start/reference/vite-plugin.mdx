@@ -24,11 +24,21 @@ export default defineConfig({
 
 ## Parameters [#parameters]
 
-<SDKParameters from="gt-tanstack-start/plugin/vite" symbol="gtTanstackStart" />
+{/* sdk:parameters gt-tanstack-start/plugin/vite#gtTanstackStart */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`options?`](#options) | `GTTanstackStartPluginOptions` | Optional plugin configuration overriding gt.config.json and compiler settings. Default: `{}` |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 
-<SDKReturns from="gt-tanstack-start/plugin/vite" symbol="gtTanstackStart" />
+{/* sdk:returns gt-tanstack-start/plugin/vite#gtTanstackStart */}
+
+**Returns:** `Plugin[]`
+
+{/* /sdk */}
 
 `gtTanstackStart()` returns an array of Vite plugins:
 
@@ -162,7 +172,17 @@ gtTanstackStart({
 
 Configures the optional `@generaltranslation/compiler` Vite plugin. The compiler is not loaded unless `type` is `'babel'`.
 
-<SDKProperties from="gt-tanstack-start/plugin/vite" symbol="GTTanstackStartCompilerOptions" />
+{/* sdk:properties gt-tanstack-start/plugin/vite#GTTanstackStartCompilerOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `logLevel?` | `'silent' \| 'error' \| 'warn' \| 'info' \| 'debug'` | Diagnostic verbosity for the compiler plugin. Default: `'warn'` |
+| `compileTimeHash?` | `boolean` | Compute message hashes at build time instead of runtime. Default: `true` |
+| `disableBuildChecks?` | `boolean` | Disable build-time checks for dynamic content. Default: `false` |
+| `enableAutoJsxInjection?` | `boolean` | Automatically wrap translatable JSX nodes in `<T>`. Integrations that forward `gt.config.json` fall back to `files.gt.parsingFlags.enableAutoJsxInjection`. Default: `false` |
+| `type?` | `'babel' \| 'none'` | Which compiler plugin to use: babel or none. Default: `'none'` |
+
+{/* /sdk */}
 
 If `enableAutoJsxInjection` is enabled in options or `gt.config.json` while `type` is `'none'`, the plugin logs a warning and skips automatic JSX injection. If another copy of the GT compiler plugin is already registered in Vite, the plugin logs a duplicate-compiler warning.
 

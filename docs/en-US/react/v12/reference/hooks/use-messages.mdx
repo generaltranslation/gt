@@ -21,7 +21,11 @@ const m = useMessages();
 
 ### Return value
 
-<SDKReturns from="gt-react" symbol="useMessages" />
+{/* sdk:returns gt-react#useMessages */}
+
+**Returns:** `M`
+
+{/* /sdk */}
 
 ```text
 type M = <T extends string | Msg | null | undefined>(
@@ -30,7 +34,14 @@ type M = <T extends string | Msg | null | undefined>(
 ) => T extends string | Msg ? string : T;
 ```
 
-<SDKParameters from="gt-react" symbol="M" />
+{/* sdk:parameters gt-react#M */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`message`](#message) | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| [`values?`](#values) | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+{/* /sdk */}
 
 ### `message`
 

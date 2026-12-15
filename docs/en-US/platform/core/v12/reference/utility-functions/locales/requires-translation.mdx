@@ -46,7 +46,16 @@ console.log(intl.requiresTranslation({ locale: 'de-DE' })); // false
 
 ### Standalone (`@generaltranslation/format`)
 
-<SDKParameters from="@generaltranslation/format" symbol="requiresTranslation" />
+{/* sdk:parameters @generaltranslation/format#requiresTranslation */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `sourceLocale` | `string` | BCP 47 locale tag of the source content. |
+| `targetLocale` | `string` | BCP 47 locale tag of the requested output. |
+| `approvedLocales?` | `string[]` | Optional list of approved target locales. Omitted means unrestricted; `[]` approves none. |
+| `customMapping?` | `CustomMapping` | Custom locale aliases applied during validation. |
+
+{/* /sdk */}
 
 ### `GTIntl.requiresTranslation`
 
@@ -57,7 +66,11 @@ console.log(intl.requiresTranslation({ locale: 'de-DE' })); // false
 
 ## Returns [#returns]
 
-<SDKReturns from="@generaltranslation/format" symbol="requiresTranslation" />
+{/* sdk:returns @generaltranslation/format#requiresTranslation */}
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 `true` if translation is needed and permitted by the approved-locales scope, otherwise `false`.
 

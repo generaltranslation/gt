@@ -11,7 +11,14 @@ Uploads translated files that correspond to source files already stored in the p
   **Changed in v12:** `uploadTranslations()` returns a `BatchWriteResponse` (`{ summary, results }`) with one result per translation, validates duplicate `(branchId, fileId, locale)` targets before sending any request, and automatically stages large files over 4 MB via presigned uploads.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.uploadTranslations" />
+{/* sdk:parameters generaltranslation#ProjectHandle.uploadTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `{ source: TranslationSourceUpload; translations: TranslationUpload[]; }[]` | Each source file, with its content, and its translations. |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -59,7 +66,11 @@ Call `uploadTranslations()` with an API key that holds **Files > Write** (`proje
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.uploadTranslations" />
+{/* sdk:returns generaltranslation#ProjectHandle.uploadTranslations */}
+
+**Returns:** `Promise<BatchWriteResponse<UploadTranslationsResponse>>`
+
+{/* /sdk */}
 
 Returns `{ summary: { total, succeeded, failed }, results }` with one item per uploaded translation in request order:
 

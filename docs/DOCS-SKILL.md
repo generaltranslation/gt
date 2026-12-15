@@ -149,7 +149,7 @@ Use a bolded breadcrumb with `>`: **Project > Automations**, **Project > Context
   - Reference lookups with parallel columns (locale code / language / script / region / description; API key resource / Read / Write).
   - A Reference overview table listing every option/method covered on the page (see Reference page).
 - Do not use a table for a simple enumeration, a single description column, or a conceptual explanation.
-- For **parameter/flag tables**, use this column order: Parameter, Description, Type, Optional, Default.
+- For **handwritten parameter/flag tables**, use this column order: Parameter, Description, Type, Optional, Default. For generated tables, follow [SDK references and examples](CONTRIBUTING.md#sdk-references-and-examples).
 
 
 
@@ -609,7 +609,7 @@ Reference pages are **comprehensive, exact lookups** for a **technical audience*
 - **Write for developers.** Assume familiarity with the terminal, code, and the relevant language or framework; do not simplify away technical detail or restate basics covered in the Quickstart.
 - **Place scope notes where they apply.** Keep API availability and framework scope near the intro. Put package, language, or framework context that only explains sample code immediately after the **Examples** heading, or directly before the first example code block it qualifies when the page has no Examples section.
 - **Document external-standard options locally.** When a public API accepts options from an external standard such as `Intl`, document the commonly used and currently supported fields, accepted values, defaults, and important constraints on the Reference page. Retain a link to the upstream standard as the source for future additions and runtime updates; do not make readers leave the page to discover basic options.
-- **Lead with a complete overview table.** Give each public parameter, property or flag a row in the order Name, Description, Type, Optional, Default (see Lists vs. tables). Keep the description short but useful. For supported SDK references, use self-closing [SDK blocks](CONTRIBUTING.md#sdk-references-and-examples). Fix descriptions and defaults in the SDK declarations, not in MDX.
+- **Lead with a complete overview table.** Give each public parameter, property or flag a row (see Lists vs. tables). Keep the description short but useful. For supported SDK references, use [generated Markdown regions](CONTRIBUTING.md#sdk-references-and-examples). Fix descriptions and defaults in the SDK declarations, not in MDX.
 - **Add a section only when it helps someone use the API.** Link a row to a detail heading for behavior, constraints, interactions, examples or failure modes that do not fit in the table. Leave simple rows unlinked. Keep detail sections in table order and explain the behavior directly; do not repeat the row's type, requiredness, default or description as a second list.
 - **Group large reference sets into labeled tables** under H2/H3 headings. Always label every table column — never leave header cells blank.
 - **Keep the comments when you show code.** Preserve the `// ...` comments from real examples — especially those in the existing docs — because they carry intent that a bare snippet loses. Prefer pulling a complete, commented example over paraphrasing one.

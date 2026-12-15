@@ -40,7 +40,13 @@ Creates a new project API key (`gtx-api-`) with the specified name and permissio
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.createApiKey" />
+{/* sdk:parameters generaltranslation#ProjectHandle.createApiKey */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `body` | `CreateProjectApiKeyData['body']` | The key `name` and `permissions`. |
+
+{/* /sdk */}
 
 Fields on `body`:
 
@@ -51,7 +57,11 @@ Fields on `body`:
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.createApiKey" />
+{/* sdk:returns generaltranslation#ProjectHandle.createApiKey */}
+
+**Returns:** `Promise<CreateProjectApiKeyResponse>`
+
+{/* /sdk */}
 
 ```text
 type CreateProjectApiKeyResponse = {
@@ -95,7 +105,14 @@ Returns one cursor-paginated page of API keys belonging to the project, without 
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.listApiKeys" />
+{/* sdk:parameters generaltranslation#ProjectHandle.listApiKeys */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `query?` | `ListProjectApiKeysData['query']` | Paging (`cursor`, `limit`). Default: `{}` |
+| `options?` | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 Fields on `query` and `options`:
 
@@ -107,7 +124,11 @@ Fields on `query` and `options`:
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.listApiKeys" />
+{/* sdk:returns generaltranslation#ProjectHandle.listApiKeys */}
+
+**Returns:** `Promise<ListProjectApiKeysResponse>`
+
+{/* /sdk */}
 
 ```text
 type ListProjectApiKeysResponse = {
@@ -146,13 +167,24 @@ Reads metadata for a single project API key without its secret. Requires `projec
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.getApiKey" />
+{/* sdk:parameters generaltranslation#ProjectHandle.getApiKey */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `apiKeyId` | `string` | The key to read. |
+| `options?` | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 `options.timeout` sets the request timeout in milliseconds (default `60000`).
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.getApiKey" />
+{/* sdk:returns generaltranslation#ProjectHandle.getApiKey */}
+
+**Returns:** `Promise<GetProjectApiKeyResponse>`
+
+{/* /sdk */}
 
 ### Example
 
@@ -174,13 +206,24 @@ Deletes a project API key. Requires `project:api_keys:write`. The deleted key us
 
 ### Parameters
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.deleteApiKey" />
+{/* sdk:parameters generaltranslation#ProjectHandle.deleteApiKey */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `apiKeyId` | `string` | The key to delete. |
+| `options?` | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 `options.timeout` sets the request timeout in milliseconds (default `60000`).
 
 ### Returns
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.deleteApiKey" />
+{/* sdk:returns generaltranslation#ProjectHandle.deleteApiKey */}
+
+**Returns:** `Promise<DeleteProjectApiKeyResponse>`
+
+{/* /sdk */}
 
 ### Example
 

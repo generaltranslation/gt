@@ -11,7 +11,14 @@ Creates a named tag or replaces an existing tag so it points to an exact set of 
   **Changed in v12:** `setTag(tagId, body)` replaces v11 `createTag()`. The tag name is now the first positional argument, and the operation uses idempotent replace semantics (`PUT`) rather than failing on an existing tag.
 </Callout>
 
-<SDKParameters from="generaltranslation" symbol="ProjectHandle.setTag" />
+{/* sdk:parameters generaltranslation#ProjectHandle.setTag */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`tagId`](#tagid) | `string` | The tag name, unique within the project. |
+| [`body`](#body) | `SetTagData['body']` | The tagged file versions and optional message. |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
@@ -42,7 +49,11 @@ Unique tag identifier within the project (for example, `'release-2026-04'` or `'
 
 ## Returns [#returns]
 
-<SDKReturns from="generaltranslation" symbol="ProjectHandle.setTag" />
+{/* sdk:returns generaltranslation#ProjectHandle.setTag */}
+
+**Returns:** `Promise<SetTagResponse>`
+
+{/* /sdk */}
 
 ```text
 type SetTagResponse = {

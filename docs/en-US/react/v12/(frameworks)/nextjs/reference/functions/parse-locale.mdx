@@ -25,7 +25,11 @@ export function readLocale(context: GetServerSidePropsContext): string {
 
 ### Returns [#returns]
 
-<SDKReturns from="gt-next" symbol="parseLocale" />
+{/* sdk:returns gt-next#parseLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 - Reads `context.locale ?? context.defaultLocale`.
 - If the candidate is supported by your `gt-next` configuration (`isLocaleSupported`), returns the configured locale spelling unchanged.

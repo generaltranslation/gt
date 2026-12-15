@@ -38,7 +38,15 @@ type SymbolSpec =
 
 ### `TargetFile`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="TargetFile" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#TargetFile */}
+
+| Property | Type | Description |
+| - | - | - |
+| `file` | `string` | Absolute, with forward slashes. |
+| `outdir` | `string \| undefined` | The Paraglide outdir containing the file, absolute, with forward slashes. |
+| `outdirPath` | `string \| undefined` | Relative to `outdir`, e.g. "messages.js". |
+
+{/* /sdk */}
 
 ### `defineTarget`
 
@@ -46,11 +54,21 @@ Identity helper that types an object as `ParaglideTarget`.
 
 #### Parameters
 
-<SDKParameters from="@generaltranslation/paraglide-js/compiler" symbol="defineTarget" />
+{/* sdk:parameters @generaltranslation/paraglide-js/compiler#defineTarget */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `target` | `ParaglideTarget` | Target definition to type-check and return. |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="@generaltranslation/paraglide-js/compiler" symbol="defineTarget" />
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#defineTarget */}
+
+**Returns:** `ParaglideTarget`
+
+{/* /sdk */}
 
 ### Built-in targets
 
@@ -110,13 +128,29 @@ type ParseLang = 'js' | 'jsx' | 'ts' | 'tsx';
 
 #### `SkippedPart`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="SkippedPart" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#SkippedPart */}
+
+| Property | Type | Description |
+| - | - | - |
+| `name` | `string` | Plural description of the skipped section, for example `'pug templates'`. |
+| `requires` | `readonly string[]` | Optional package names required to analyze the skipped section. |
+
+{/* /sdk */}
 
 ### Mappings
 
 #### `Mapping`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="Mapping" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#Mapping */}
+
+| Property | Type | Description |
+| - | - | - |
+| `generated` | `number` | Character offset in the generated module code. |
+| `source` | `number` | Character offset in the original source file. |
+| `length` | `number` | Length of the mapped span in the generated module code. |
+| `sourceLength?` | `number` | Length of the mapped span in the original source file. Defaults to `length`. |
+
+{/* /sdk */}
 
 #### `mappingsFromSourceMap`
 
@@ -130,7 +164,11 @@ Converts a v3 source map into offset mappings for `GeneratedSource.mappings`.
 
 ##### Returns
 
-<SDKReturns from="@generaltranslation/paraglide-js/compiler" symbol="mappingsFromSourceMap" />
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#mappingsFromSourceMap */}
+
+**Returns:** `Mapping[]`
+
+{/* /sdk */}
 
 #### `mappingsFromVolar`
 
@@ -147,7 +185,11 @@ readonly {
 
 ##### Returns
 
-<SDKReturns from="@generaltranslation/paraglide-js/compiler" symbol="mappingsFromVolar" />
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#mappingsFromVolar */}
+
+**Returns:** `Mapping[]`
+
+{/* /sdk */}
 
 ### Built-in languages
 
@@ -176,15 +218,36 @@ type AliasOption = Readonly<Record<string, string>> | readonly ImportAlias[];
 
 ### `ImportResolution`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="ImportResolution" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ImportResolution */}
+
+| Property | Type | Description |
+| - | - | - |
+| `aliases` | `readonly ImportAlias[]` | Import alias entries extracted from the bundler config. |
+| `rootDirectory?` | `string` | Base directory for root-relative paths such as `/src/a.js` (Vite's root). |
+
+{/* /sdk */}
 
 ### `ConfigFailure`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="ConfigFailure" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ConfigFailure */}
+
+| Property | Type | Description |
+| - | - | - |
+| `error` | `string` | Human-readable reason the bundler config could not be read. |
+
+{/* /sdk */}
 
 ### `ImportAlias`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="ImportAlias" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ImportAlias */}
+
+| Property | Type | Description |
+| - | - | - |
+| `find` | `string \| RegExp` | Pattern or prefix to match. A string matches `find` and `find/…`. |
+| `replacement` | `string` | Absolute replacement path for matched specifiers. |
+| `exact?` | `boolean` | When `true`, a string `find` matches only `find` itself (webpack's `name$`). |
+
+{/* /sdk */}
 
 ### `webpackLikeConfig`
 
@@ -192,11 +255,22 @@ Creates a webpack-format loader for `${baseName}.{js,mjs,ts,cjs,mts,cts}`.
 
 #### Parameters
 
-<SDKParameters from="@generaltranslation/paraglide-js/compiler" symbol="webpackLikeConfig" />
+{/* sdk:parameters @generaltranslation/paraglide-js/compiler#webpackLikeConfig */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `name` | `string` | Display name of the bundler for logs and warnings. |
+| `baseName` | `string` | Config filename prefix (for example, `'webpack.config'`). |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="@generaltranslation/paraglide-js/compiler" symbol="webpackLikeConfig" />
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#webpackLikeConfig */}
+
+**Returns:** `BundlerConfig`
+
+{/* /sdk */}
 
 ### Built-in bundler configs
 
@@ -221,7 +295,15 @@ type Resolver = (
 
 ### `CollectorEnvironment`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="CollectorEnvironment" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#CollectorEnvironment */}
+
+| Property | Type | Description |
+| - | - | - |
+| `root` | `string` | The project, or a directory in it, for example its bundler's root. |
+| `logger` | `CollectorLogger` | Logger that receives warnings and analysis summaries. |
+| `resolver` | `Resolver` | Resolves the imports of the analyzed files, for example a `ProjectResolver`'s `resolve`. |
+
+{/* /sdk */}
 
 ### `createCollector`
 
@@ -229,7 +311,11 @@ Creates a `ContextCollector` with options resolved against the project. Accepts 
 
 #### Returns
 
-<SDKReturns from="@generaltranslation/paraglide-js/compiler" symbol="createCollector" />
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#createCollector */}
+
+**Returns:** `ContextCollector`
+
+{/* /sdk */}
 
 ### `nodeResolver`
 
@@ -237,15 +323,33 @@ Resolves aliases, package `exports`/`imports`, nearest `tsconfig.json` `paths`, 
 
 #### Parameters
 
-<SDKParameters from="@generaltranslation/paraglide-js/compiler" symbol="nodeResolver" />
+{/* sdk:parameters @generaltranslation/paraglide-js/compiler#nodeResolver */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `options?` | `NodeResolverOptions` | Optional alias, root directory, and export condition settings. Default: `{}` |
+
+{/* /sdk */}
 
 #### Returns
 
-<SDKReturns from="@generaltranslation/paraglide-js/compiler" symbol="nodeResolver" />
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#nodeResolver */}
+
+**Returns:** `Resolver`
+
+{/* /sdk */}
 
 #### `NodeResolverOptions`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="NodeResolverOptions" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#NodeResolverOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `alias?` | `AliasOption` | Import aliases matched ahead of bundler configs (`{ '~': '/abs/src' }` or an `ImportAlias[]` list). |
+| `rootDirectory?` | `string` | Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root. |
+| `conditions?` | `string[]` | Package `exports` and `imports` resolution conditions. Default: `['import', 'module', 'browser', 'default']` |
+
+{/* /sdk */}
 
 ### `ProjectResolver`
 
@@ -253,11 +357,27 @@ Default resolver used by `collectContext`: loads `bundlerConfigs`, then delegate
 
 #### `ProjectResolverOptions`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="ProjectResolverOptions" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ProjectResolverOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `alias?` | `AliasOption` | Import aliases matched ahead of bundler configs (`{ '~': '/abs/src' }` or an `ImportAlias[]` list). |
+| `rootDirectory?` | `string` | Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root. |
+| `conditions?` | `string[]` | Package `exports` and `imports` resolution conditions. Default: `['import', 'module', 'browser', 'default']` |
+| `bundlerConfigs?` | `readonly BundlerConfig[]` | Bundler config loaders read for import aliases. Pass `[]` to skip bundler config loading. Default: `defaultBundlerConfigs` |
+
+{/* /sdk */}
 
 #### `ProjectResolverEnvironment`
 
-<SDKProperties from="@generaltranslation/paraglide-js/compiler" symbol="ProjectResolverEnvironment" />
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ProjectResolverEnvironment */}
+
+| Property | Type | Description |
+| - | - | - |
+| `root` | `string` | Directory searched alongside the project root for bundler config files. |
+| `logger` | `CollectorLogger` | Logger that receives config loading and unresolved import warnings. |
+
+{/* /sdk */}
 
 ```ts title="scripts/custom-collector.ts"
 import {

@@ -45,7 +45,11 @@ Optional interpolation variables and metadata (`$context`, `$id`, `$format`, `$l
 
 ## Returns [#returns]
 
-<SDKReturns from="gt-svelte" symbol="msg" />
+{/* sdk:returns gt-svelte#msg */}
+
+**Returns:** `T` or `T extends string ? string : string[]`
+
+{/* /sdk */}
 
 Returns the original string or array (`T`) when `options` is omitted, or an encoded `string` (or `string[]` for array inputs) carrying the source message and `options` for [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages).
 
