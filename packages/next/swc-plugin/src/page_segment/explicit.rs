@@ -56,15 +56,26 @@ impl Visit for Segments {
   fn visit_jsx_opening_element(&mut self, opening: &JSXOpeningElement) {
     // A nested manual catalog can override the translations of an outer route.
     if self.is_segment(opening)
-      && !matches!(opening.attrs.as_slice(),
-      [JSXAttrOrSpread::JSXAttr(JSXAttr { name: JSXAttrName::Ident(name), .. })]
-        if name.sym == "translations")
+      && !segment_prop(opening).is_some_and(|prop| named(prop, "translations"))
     {
       self.candidates += 1;
       self.has_route |= opening.attrs.iter().any(is_route_scope);
     }
     opening.visit_children_with(self);
   }
+}
+
+fn named(attr: &JSXAttrOrSpread, name: &str) -> bool {
+  matches!(attr, JSXAttrOrSpread::JSXAttr(JSXAttr {
+    name: JSXAttrName::Ident(id), ..
+  }) if id.sym == name)
+}
+
+// React consumes key, so only the remaining props can select a catalog.
+fn segment_prop(opening: &JSXOpeningElement) -> Option<&JSXAttrOrSpread> {
+  let mut props = opening.attrs.iter().filter(|attr| !named(attr, "key"));
+  let prop = props.next()?;
+  props.next().is_none().then_some(prop)
 }
 
 fn is_route_scope(attr: &JSXAttrOrSpread) -> bool {
@@ -166,8 +177,7 @@ pub(super) fn route_segment<'a>(
   if element.children.is_empty() || !segments.is_segment(opening) {
     return None;
   }
-  match opening.attrs.as_slice() {
-    [scope] if is_route_scope(scope) => Some(opening),
-    _ => None,
-  }
+  segment_prop(opening)
+    .is_some_and(is_route_scope)
+    .then_some(opening)
 }

@@ -163,13 +163,13 @@ export const unreadableClientReferenceManifestWarning = (file: string) =>
       'Translations are sent from the root layout instead of with each page',
   });
 
-export const invalidSegmentPropsError = createGtNextDiagnostic({
+export const invalidSegmentPropsError = /* @__PURE__ */ createGtNextDiagnostic({
   severity: 'Error',
   whatHappened: 'GTSegment needs exactly one translation source',
   fix: 'Pass translations={catalog}, experimentalScope="route" or experimentalScope="root"',
 });
 
-export const segmentConfigError = createGtNextDiagnostic({
+export const segmentConfigError = /* @__PURE__ */ createGtNextDiagnostic({
   severity: 'Error',
   whatHappened:
     'GTSegment received experimentalScope without segment splitting enabled',

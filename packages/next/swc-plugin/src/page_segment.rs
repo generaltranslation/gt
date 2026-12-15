@@ -784,6 +784,24 @@ mod tests {
   }
 
   #[test]
+  fn react_keys_do_not_change_the_route_or_manual_catalog() {
+    for tags in [
+      r#"<S key="page" experimentalScope="route"><S translations={catalog} key={id}>Hi</S></S>"#,
+      r#"<S experimentalScope="route" key={id}><S key="inner" translations={catalog}>Hi</S></S>"#,
+    ] {
+      let source =
+        format!("import {{ GTSegment as S }} from 'gt-next'; export default () => {tags};");
+      let expected = source.replacen(
+        "><S ",
+        r#" id="test-page:app/orders/page" file="/repo/apps/web/app/orders/page"><S "#,
+        1,
+      );
+      let actual = transformed(&source, PAGE, Some(&explicit_app()));
+      assert_eq!(code(&actual), code(&parse(&expected)));
+    }
+  }
+
+  #[test]
   fn explicit_mode_never_wraps_or_promotes_an_unmarked_or_ambiguous_segment() {
     for body in [
       "return <Content />;",
@@ -795,6 +813,9 @@ mod tests {
       "return <S experimentalScope={'route'}>{children}</S>;",
       "return <S experimentalScope='route' translations={catalog}>{children}</S>;",
       "return <S experimentalScope='route' experimentalScope='route'>{children}</S>;",
+      "return <S key='a' experimentalScope='route' experimentalScope='route'>{children}</S>;",
+      "return <S key='a' experimentalScope='route' {...props}>{children}</S>;",
+      "return <S experimentalScope='route'><S key='b' translations={catalog} {...props}>Hi</S></S>;",
       "return <S experimentalScope='route' id='custom'>{children}</S>;",
       "return <S experimentalScope='route' {...props}>{children}</S>;",
       "return <S {...props} experimentalScope='route'>{children}</S>;",

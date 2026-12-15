@@ -62,16 +62,11 @@ export function getParams(): SetupParams | undefined {
       metadata: { sourceLocale: clientConfig.defaultLocale },
     },
     // loader
-    loadTranslations: createLoadTranslations(),
+    loadTranslations: resolveTranslationLoader(),
   };
 
   return {
     i18nConfigParams,
     i18nCacheParams,
   };
-}
-
-function createLoadTranslations() {
-  if (typeof window !== 'undefined') return;
-  return resolveTranslationLoader();
 }

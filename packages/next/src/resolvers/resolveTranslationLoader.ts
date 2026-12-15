@@ -5,6 +5,9 @@ type CustomLoader = (locale: string) => Promise<unknown>;
 let customLoadTranslations: CustomLoader | undefined = undefined;
 
 export function resolveTranslationLoader(): CustomLoader | undefined {
+  // Keep this guard with the require so CommonJS client chunks omit the app's catalog imports.
+  if (typeof window !== 'undefined') return;
+
   // Singleton pattern
   if (customLoadTranslations !== undefined) return customLoadTranslations;
 

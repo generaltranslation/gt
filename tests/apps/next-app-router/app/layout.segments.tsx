@@ -1,6 +1,9 @@
-import { GTProvider, GTSegment } from 'gt-next';
+import { GTSegment } from 'gt-next';
 import { getLocale } from 'gt-next/server';
 import { Suspense } from 'react';
+
+// Mixed module formats must share the root catalog without bundling locale files in the browser.
+const { GTProvider } = require('gt-next') as typeof import('gt-next');
 
 type Props = Readonly<{ children: React.ReactNode }>;
 

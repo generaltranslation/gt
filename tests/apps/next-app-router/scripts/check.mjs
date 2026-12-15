@@ -199,9 +199,8 @@ function readTranslations(payload) {
   };
 }
 
-// With Partial Prefetching, Next embeds a second Flight render in the
-// response. Its Uint8Array rows are the only binary rows in this fixture.
-// Count delivery once per render and check for leaked keys across both.
+// Partial Prefetching embeds a second Flight render in this fixture's only
+// binary rows, so check translation delivery separately for each render.
 function readRenders(payload) {
   const rows = /[\da-f]+:o([\da-f]+),/g;
   const bytes = Buffer.from(payload).toString('latin1');

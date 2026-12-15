@@ -3,7 +3,7 @@ import Orders from './page';
 
 export default function OrdersPage() {
   return (
-    <GTSegment experimentalScope='route'>
+    <GTSegment key='orders' experimentalScope='route'>
       <Orders />
     </GTSegment>
   );
