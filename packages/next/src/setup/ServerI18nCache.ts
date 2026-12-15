@@ -4,47 +4,80 @@ import {
   type ReactI18nCacheParams,
 } from '@generaltranslation/react-core/pure';
 import type { Content } from '@generaltranslation/format';
-import type { Hash } from 'gt-i18n/internal';
+import { getI18nConfig, type Hash } from 'gt-i18n/internal';
+import { createGtNextDiagnostic } from '../errors/diagnostics';
+import {
+  loadSegmentTranslations as loadGeneratedSegments,
+  type Segment,
+  type SegmentTranslations,
+} from './loadSegmentTranslations';
+
+type SegmentLoader = typeof loadGeneratedSegments;
 
 export type ServerI18nCacheParams = ReactI18nCacheParams & {
-  segmentHashes?: Readonly<Record<string, readonly Hash[]>>;
+  loadSegmentTranslations?: SegmentLoader;
 };
 
 export class ServerI18nCache extends ReactI18nCache {
-  private readonly segments = new Map<string, Set<Hash>>();
-  private readonly delegated = new Set<Hash>();
+  private readonly segments = new Map<
+    string,
+    Promise<SegmentTranslations | undefined>
+  >();
+  private readonly loadSegmentTranslations: SegmentLoader;
 
-  constructor({ segmentHashes, ...params }: ServerI18nCacheParams) {
+  constructor({
+    loadSegmentTranslations = loadGeneratedSegments,
+    ...params
+  }: ServerI18nCacheParams) {
     super(params);
-    if (!segmentHashes) return;
-
-    const hoisted = new Set(segmentHashes.HOISTED);
-    for (const [id, hashes] of Object.entries(segmentHashes)) {
-      if (id === 'HOISTED') continue;
-      const selected = new Set(hashes.filter((hash) => !hoisted.has(hash)));
-      this.segments.set(id, selected);
-      for (const hash of selected) this.delegated.add(hash);
-    }
+    this.loadSegmentTranslations = loadSegmentTranslations;
   }
 
   async getSegmentTranslations(
     locale: string,
-    segmentId: string
-  ): Promise<Record<Hash, Content>> {
-    const hashes = this.segments.get(segmentId);
-    if (segmentId !== 'HOISTED' && !hashes?.size) return {};
-
-    const catalog = await this.loadTranslations(locale);
-    if (segmentId === 'HOISTED' && !this.delegated.size) return catalog;
-    return Object.fromEntries(
-      Object.entries(catalog).filter(([hash]) =>
-        hashes ? hashes.has(hash) : !this.delegated.has(hash)
+    segmentId: Segment
+  ): Promise<Readonly<Record<Hash, Content>>> {
+    let pending = this.segments.get(locale);
+    if (!pending) {
+      const config = getI18nConfig();
+      if (
+        !config.locales.includes(locale) ||
+        !config.requiresTranslation({ locale })
       )
-    );
+        return {};
+      pending = this.loadSegmentTranslations(locale).catch((error) => {
+        this.segments.delete(locale);
+        throw error;
+      });
+      this.segments.set(locale, pending);
+    }
+
+    const segments = await pending;
+    if (segments === undefined) {
+      return segmentId === 'HOISTED' ? this.loadTranslations(locale) : {};
+    }
+    // Only own keys name segments, including IDs such as "constructor".
+    return Object.hasOwn(segments, segmentId) ? segments[segmentId]! : {};
   }
 }
 
+// The SSR and RSC bundles can each have their own copy of the constructor.
+function isServerI18nCache(cache: ReactI18nCache): cache is ServerI18nCache {
+  return (
+    'getSegmentTranslations' in cache &&
+    typeof cache.getSegmentTranslations === 'function'
+  );
+}
+
 export function getServerI18nCache(): ServerI18nCache {
-  // Both Next.js server entry points install this subclass on the React singleton.
-  return getReactI18nCache() as ServerI18nCache;
+  const cache = getReactI18nCache();
+  if (isServerI18nCache(cache)) return cache;
+  throw new Error(
+    createGtNextDiagnostic({
+      severity: 'Error',
+      whatHappened:
+        'The active translation cache does not support GTSegment lookups',
+      fix: 'Initialize GT through gt-next before using segment IDs',
+    })
+  );
 }

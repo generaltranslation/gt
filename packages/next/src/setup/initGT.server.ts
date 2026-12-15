@@ -1,5 +1,4 @@
 import * as getLocaleModule from 'gt-next/internal/_getLocale';
-import { getParams } from './shared';
 import type { BaseWithGTConfigProps } from '../config-dir/props/withGTConfigProps';
 import { parseEnvConfig } from '../utils/parseEnvConfig';
 import {
@@ -27,10 +26,8 @@ import { customGetLocaleUnresolvedWarning } from '../errors/createErrors';
  * that locale comes from the getLocale() function in the RSC
  * GTProvider, so it always reads from the AsyncConditionStore.
  */
-export function initializeGTServer(
-  params: ServerSetupParams | undefined = getParams()
-): void {
-  if (params) coreInitializeGT(params);
+export function initializeGTServer(params?: ServerSetupParams): void {
+  coreInitializeGT(params);
 
   // Every gt-next server entry module calls this on import, so only the first call may set the store.
   if (isAsyncConditionStoreInitialized()) return;

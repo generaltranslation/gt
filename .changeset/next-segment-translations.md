@@ -2,4 +2,4 @@
 'gt-next': minor
 ---
 
-Server Components can pass `_experimentalSegmentId` to `<GTSegment>` to select translations from the server cache. With no segment map, the reserved `HOISTED` segment sends the full locale catalog and other IDs send nothing. Explicit `translations` take precedence.
+Server Components can pass `_experimentalSegmentId` to `<GTSegment>` to select a precomputed table from `<distDir>/server/segments.<locale>.json` in the Next.js Node runtime. Without a file, only `HOISTED` sends the full locale catalog. Explicit `translations` take precedence. Generating these files remains separate work.

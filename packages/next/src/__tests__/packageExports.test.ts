@@ -430,6 +430,9 @@ describe('gt-next package exports', () => {
       expect(clientModules).toContain('dist/errors/request.mjs');
       expect(clientModules).not.toContain('dist/errors/createErrors.mjs');
       expect(clientModules).not.toContain('dist/setup/ServerI18nCache.mjs');
+      expect(clientModules).not.toContain(
+        'dist/setup/loadSegmentTranslations.mjs'
+      );
     }
   );
 

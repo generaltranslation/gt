@@ -12,12 +12,18 @@ import {
 import { initializeGT } from '../initGT';
 import { initializeGTClient } from '../initGT.client';
 import { initializeGTServer } from '../initGT.server';
-import { getAsyncConditionStore } from '../../condition-store/AsyncConditionStore';
+import {
+  getAsyncConditionStore,
+  isAsyncConditionStoreInitialized,
+} from '../../condition-store/AsyncConditionStore';
 import { getParams } from '../shared';
-import { getServerI18nCache } from '../ServerI18nCache';
+import { getServerI18nCache, ServerI18nCache } from '../ServerI18nCache';
+import { withGTConfig } from '../../config';
 import { GTSegment } from '../../provider/GTSegment';
 import { registerLocale } from '../../request/registerLocale';
 import { Client_GTSegment } from '../../utils/client-boundary';
+
+vi.mock('server-only', () => ({}));
 
 type TestGlobal = typeof globalThis & {
   __generaltranslation?: {
@@ -84,10 +90,7 @@ describe('initializeGT', () => {
           defaultLocale: 'en',
           locales: ['en', 'fr'],
         },
-        i18nCacheParams: {
-          defaultLocale: 'en',
-          locales: ['en', 'fr'],
-        },
+        i18nCacheParams: {},
       };
 
       initialize(params);
@@ -102,59 +105,122 @@ describe('initializeGT', () => {
     }
   );
 
-  it('selects segment translations from one cached catalog per locale', async () => {
-    const loadTranslations = vi.fn(async (locale: string) => ({
-      cart: locale === 'fr' ? 'Panier' : 'Warenkorb',
-      home: 'Home',
-      overlap: 'Both',
-      shared: 'Shared',
-      extra: 'Unassigned',
-    }));
+  it.each(['index.server', 'index.rsc', 'server'] as const)(
+    'shares the cache and reads generated segments when %s loads first',
+    async (first) => {
+      vi.resetModules();
+      const config = withGTConfig(
+        { distDir: 'src/setup/__tests__/fixtures' },
+        { defaultLocale: 'en', locales: ['en', 'fr', 'de'] }
+      );
+      vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+      for (const [key, value] of Object.entries(config.env!))
+        vi.stubEnv(key, value);
+
+      const entries = {
+        'index.server': () => import('../../index.server'),
+        'index.rsc': () => import('../../index.rsc'),
+        server: () => import('../../server'),
+      };
+      await entries[first]();
+      const cache = getServerI18nCache();
+      expect(isAsyncConditionStoreInitialized()).toBe(first !== 'index.server');
+      const { registerLocale } = await entries.server();
+      const { GTSegment } = await entries['index.rsc']();
+      await entries['index.server']();
+      expect(getReactI18nCache()).toBe(cache);
+      registerLocale('fr');
+      const cart = await GTSegment({ _experimentalSegmentId: 'cart' });
+      expect(cart.props.translations).toEqual({ cart: 'Panier' });
+    }
+  );
+
+  it('shares one segment file load per locale across concurrent and later lookups', async () => {
+    const fr = {
+      cart: { cart: 'Panier', shared: 'Aide' },
+      home: { shared: 'Aide' },
+      HOISTED: { heading: 'Bienvenue' },
+    };
+    const loadSegmentTranslations = vi.fn(async (locale: string) =>
+      locale === 'fr' ? fr : { cart: { cart: 'Warenkorb' } }
+    );
+    const loadTranslations = vi.fn();
     initializeGTServer({
       i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr', 'de'] },
-      i18nCacheParams: {
-        loadTranslations,
-        segmentHashes: {
-          HOISTED: ['shared'],
-          cart: ['cart', 'overlap', 'shared', 'missing'],
-          home: ['home', 'overlap'],
-        },
-      },
+      i18nCacheParams: { loadTranslations, loadSegmentTranslations },
     });
-
     const cache = getServerI18nCache();
     registerLocale('fr');
-    const cart = await GTSegment({
+    const explicit = await GTSegment({
       _experimentalSegmentId: 'cart',
-      children: 'content',
+      translations: {},
     });
-    expect(cart.type).toBe(Client_GTSegment);
-    expect(cart.props).toEqual({
-      children: 'content',
-      locale: 'fr',
-      translations: { cart: 'Panier', overlap: 'Both' },
-    });
-    expect(await cache.getSegmentTranslations('fr', 'home')).toEqual({
-      home: 'Home',
-      overlap: 'Both',
-    });
-    expect(await cache.getSegmentTranslations('fr', 'HOISTED')).toEqual({
-      shared: 'Shared',
-      extra: 'Unassigned',
-    });
-    expect(await cache.getSegmentTranslations('fr', 'unknown')).toEqual({});
-    expect(await cache.getSegmentTranslations('de', 'cart')).toEqual({
-      cart: 'Warenkorb',
-      overlap: 'Both',
-    });
-    expect(loadTranslations.mock.calls).toEqual([['fr'], ['de']]);
+    expect(explicit.props.translations).toEqual({});
+    expect(loadSegmentTranslations).not.toHaveBeenCalled();
+    const [cart, home, german] = await Promise.all([
+      cache.getSegmentTranslations('fr', 'cart'),
+      cache.getSegmentTranslations('fr', 'home'),
+      cache.getSegmentTranslations('de', 'cart'),
+    ]);
+    expect(cart).toBe(fr.cart);
+    expect(home).toBe(fr.home);
+    expect(german).toEqual({ cart: 'Warenkorb' });
+    expect(await cache.getSegmentTranslations('fr', 'HOISTED')).toBe(
+      fr.HOISTED
+    );
+    expect(await cache.getSegmentTranslations('fr', 'constructor')).toEqual({});
+    expect(await cache.getSegmentTranslations('de', 'HOISTED')).toEqual({});
+    expect(loadSegmentTranslations.mock.calls).toEqual([['fr'], ['de']]);
+    expect(loadTranslations).not.toHaveBeenCalled();
   });
 
-  it('sends the full catalog only through HOISTED without a map and keeps the default locale boundary', async () => {
-    const loadTranslations = vi.fn(async () => ({ hash: 'Salut' }));
+  it('retries a failed load and treats an empty map as authoritative', async () => {
+    const loadSegmentTranslations = vi
+      .fn(async () => ({}))
+      .mockRejectedValueOnce(new Error('failed'));
+    const loadTranslations = vi.fn();
     initializeGTServer({
       i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
-      i18nCacheParams: { loadTranslations },
+      i18nCacheParams: { loadTranslations, loadSegmentTranslations },
+    });
+    const cache = getServerI18nCache();
+    await expect(cache.getSegmentTranslations('fr', 'HOISTED')).rejects.toThrow(
+      'failed'
+    );
+    expect(await cache.getSegmentTranslations('fr', 'HOISTED')).toEqual({});
+    expect(loadTranslations).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nodejs', 'de'],
+    ['edge', 'fr'],
+  ] as const)(
+    'uses the normal catalog for HOISTED on %s without a %s reader or file',
+    async (runtime, locale) => {
+      vi.stubEnv('NEXT_RUNTIME', runtime);
+      vi.stubEnv(
+        '_GENERALTRANSLATION_DIST_DIR',
+        'src/setup/__tests__/fixtures'
+      );
+      const loadTranslations = vi.fn(async () => ({ hash: 'Full' }));
+      initializeGTServer({
+        i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr', 'de'] },
+        i18nCacheParams: { loadTranslations },
+      });
+      const cache = getServerI18nCache();
+      expect(await cache.getSegmentTranslations(locale, 'HOISTED')).toEqual({
+        hash: 'Full',
+      });
+      expect(loadTranslations.mock.calls).toEqual([[locale]]);
+    }
+  );
+
+  it('sends the full catalog only through HOISTED without a map', async () => {
+    const loadTranslations = vi.fn(async () => ({ hash: 'Salut' }));
+    const loadSegmentTranslations = vi.fn(async () => undefined);
+    initializeGTServer({
+      i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
+      i18nCacheParams: { loadTranslations, loadSegmentTranslations },
     });
 
     registerLocale('fr');
@@ -163,20 +229,34 @@ describe('initializeGT', () => {
     expect(loadTranslations).not.toHaveBeenCalled();
     const shared = await GTSegment({ _experimentalSegmentId: 'HOISTED' });
     expect(shared.props.translations).toEqual({ hash: 'Salut' });
-
-    registerLocale('en');
-    const source = await GTSegment({
-      _experimentalSegmentId: 'HOISTED',
-      children: 'content',
-    });
-    expect(source.type).toBe(Client_GTSegment);
-    expect(source.props).toEqual({
-      locale: 'en',
-      translations: {},
-      children: 'content',
-    });
+    expect(loadSegmentTranslations.mock.calls).toEqual([['fr']]);
     expect(loadTranslations.mock.calls).toEqual([['fr']]);
   });
+
+  it.each(['en', 'en-US'])(
+    'keeps the %s boundary without loading translations',
+    async (locale) => {
+      const loadTranslations = vi.fn();
+      const loadSegmentTranslations = vi.fn();
+      initializeGTServer({
+        i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'en-US'] },
+        i18nCacheParams: { loadTranslations, loadSegmentTranslations },
+      });
+      registerLocale(locale);
+      const source = await GTSegment({
+        _experimentalSegmentId: 'HOISTED',
+        children: 'content',
+      });
+      expect(source.type).toBe(Client_GTSegment);
+      expect(source.props).toEqual({
+        locale,
+        translations: {},
+        children: 'content',
+      });
+      expect(loadTranslations).not.toHaveBeenCalled();
+      expect(loadSegmentTranslations).not.toHaveBeenCalled();
+    }
+  );
 
   it('sets up nothing outside a withGTConfig() build', () => {
     expect(getParams()).toBeUndefined();
@@ -205,10 +285,7 @@ describe('initializeGT', () => {
         locales: ['en', 'fr'],
         localeCookieName: 'custom-locale',
       },
-      i18nCacheParams: {
-        defaultLocale: 'en',
-        locales: ['en', 'fr'],
-      },
+      i18nCacheParams: {},
     });
 
     expect(getI18nConfig().getLocaleCookieName()).toBe('custom-locale');
@@ -234,6 +311,8 @@ describe('initializeGTClient', () => {
 
     const cache = getReactI18nCache();
     expect(cache).toBeInstanceOf(ReactI18nCache);
+    expect(cache).not.toBeInstanceOf(ServerI18nCache);
+    expect(() => getServerI18nCache()).toThrow(/does not support GTSegment/);
   });
 
   it('loads translations snapshots without a cache in production', async () => {
@@ -287,16 +366,17 @@ function updateClientConfig(config: Record<string, unknown>) {
 describe('getParams', () => {
   beforeEach(() => {
     savedEnv = { ...process.env };
-    process.env = {};
+    process.env = { NODE_ENV: 'test' };
     setConfigEnv();
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     process.env = savedEnv;
   });
 
   it('reads runtime credentials directly from process.env', () => {
-    process.env.NODE_ENV = 'development';
+    vi.stubEnv('NODE_ENV', 'development');
     process.env.GT_PROJECT_ID = 'project-id';
     process.env.GT_API_KEY = 'api-key';
 
@@ -318,7 +398,7 @@ describe('getParams', () => {
   });
 
   it('uses the project ID withGTConfig() serialized, then GT_PROJECT_ID', () => {
-    process.env.NODE_ENV = 'production';
+    vi.stubEnv('NODE_ENV', 'production');
 
     updateClientConfig({ projectId: 'config-project-id' });
     expect(getParams()!.i18nConfigParams.projectId).toBe('config-project-id');
@@ -329,10 +409,10 @@ describe('getParams', () => {
     expect(getParams()!.i18nConfigParams.projectId).toBe('env-project-id');
   });
 
-  it.each(['production', 'test'])(
+  it.each(['production', 'test'] as const)(
     'passes GT_API_KEY to the server runtime when NODE_ENV is %s',
     (nodeEnv) => {
-      process.env.NODE_ENV = nodeEnv;
+      vi.stubEnv('NODE_ENV', nodeEnv);
       process.env.GT_PROJECT_ID = 'project-id';
       process.env.GT_API_KEY = 'api-key';
 

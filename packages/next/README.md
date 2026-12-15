@@ -56,9 +56,21 @@ import { GTProvider, GTSegment } from 'gt-next';
 </GTProvider>;
 ```
 
-Without a segment map, `HOISTED` sends the full catalog for the request locale. Other IDs send nothing. You can still pass `translations` directly to a segment. They take precedence over an ID, even when you pass an empty object.
+Pass `translations` directly in Client Components. Explicit translations take precedence over an ID, including an empty object. ID lookups skip loading when the locale doesn't require translation.
 
-The server cache accepts an internal `i18nCacheParams.segmentHashes` map at initialization. For example, with `{ HOISTED: ['a'], cart: ['a', 'b'], orders: ['b', 'c'] }`, both routes receive `b`, only `orders` receives `c`, and `HOISTED` sends `a` and any unlisted translations. The map stays on the server. GT does not yet generate it from the chunk manifest or inject segment IDs.
+In the Next.js Node runtime, the first ID lookup for a locale reads `<distDir>/server/segments.<locale>.json` from the app directory. For example, `.next/server/segments.fr.json` could contain the following tables keyed by translation hash.
+
+```json
+{
+  "HOISTED": { "a": "Bienvenue" },
+  "cart": { "b": "Aide", "c": "Panier" },
+  "orders": { "b": "Aide" }
+}
+```
+
+The server caches the file per locale and sends only the requested table. A missing ID, including `HOISTED`, sends nothing when the file exists. With no file or on Edge, only `HOISTED` sends the full locale catalog.
+
+GT does not yet generate or package these files or inject segment IDs. Deploy the files alongside the matching build and restart the server to pick up changes.
 
 ## Client chunk hash manifest
 

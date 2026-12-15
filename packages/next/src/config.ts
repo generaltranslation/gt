@@ -717,6 +717,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ),
     env: {
       ...internalNextConfig.env,
+      _GENERALTRANSLATION_DIST_DIR: internalNextConfig.distDir ?? '.next',
       _GENERALTRANSLATION_LOCALE_REFRESH_SUPPORTED:
         localeRefreshSupported.toString(),
       _GENERALTRANSLATION_I18N_CONFIG_PARAMS: I18NConfigParams,
