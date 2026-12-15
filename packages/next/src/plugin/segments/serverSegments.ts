@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { SourceMap } from 'node:module';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, normalize, relative, resolve, sep } from 'node:path';
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
 import type { segmentPaths } from '../segmentPaths';
@@ -47,8 +47,12 @@ function injectedSegments(file: string, paths: SegmentPaths) {
       entry.name !== prop.key.name
     )
       return;
-    const source = resolve(dirname(file), entry.originalSource);
-    const path = relative(paths.projectDir, source).replaceAll('\\', '/');
+    // Turbopack escapes [], () and @ in source maps but leaves them literal in segment IDs.
+    const mapped = entry.originalSource.replaceAll('/', sep);
+    if (normalize(mapped) !== mapped || /%(?!5[bd]|28|29|40)/i.test(mapped))
+      return;
+    const source = resolve(dirname(file), decodeURIComponent(mapped));
+    const path = relative(paths.projectDir, source).replaceAll(sep, '/');
     if (
       path
         .split('/')

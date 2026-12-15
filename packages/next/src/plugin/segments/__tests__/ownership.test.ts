@@ -17,13 +17,13 @@ const other = '2222222222222222';
 const component = (hash: string) =>
   `(0,b.jsx)(c.T,{_hash:"${hash}",children:"Hello"})`;
 
-function fixture() {
+function fixture(appDir = 'src/app') {
   const root = mkdtempSync(join(tmpdir(), 'gt-segments-'));
   const projectDir = join(root, 'shop');
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const distDir = join(projectDir, 'build');
   const paths = {
-    appDir: 'src/app',
+    appDir,
     projectPrefix: 'shop',
     projectDir,
     pageExtensions: ['tsx'],
@@ -41,8 +41,8 @@ function fixture() {
       `(globalThis.TURBOPACK||(globalThis.TURBOPACK=[])).push(["object"==typeof document?document.currentScript:void 0,${id},a=>{${body}}]);`
     );
   }
-  function segment(name: string, manual = false) {
-    const id = 'src/app/' + name;
+  function segment(name: string, { manual = false, mapped = '' } = {}) {
+    const id = appDir + '/' + name;
     const source = put(
       join(projectDir, id + '.tsx'),
       `import {GTSegment} from "gt-next";export default ()=>(
@@ -61,7 +61,7 @@ function fixture() {
             offset: { line: 0, column: code.indexOf('_experimentalSegmentId') },
             map: {
               version: 3,
-              sources: [source],
+              sources: [mapped ? '../../../../' + mapped + '.tsx' : source],
               names: ['_experimentalSegmentId'],
               mappings: 'AACAA',
             },
@@ -88,7 +88,7 @@ function fixture() {
     write(base + '.js', server);
     write(base + '/react-loadable-manifest.json', '{}');
     const layoutEntry = layout
-      ? `"[project]/shop/src/app/${layout}":l[0],`
+      ? `"[project]/shop/${appDir}/${layout}":l[0],`
       : '';
     return write(
       base + '_client-reference-manifest.js',
@@ -98,7 +98,7 @@ function fixture() {
       const r=(start,n)=>s.slice(start,start+n);
       const l=[[s[0]]];
       const e=(id,chunks)=>({id,chunks});
-      const m={"clientModules":{${ids.map((id) => '"client' + id + '":e(' + id + ',l[0])').join(',')}},"entryJSFiles":{${layoutEntry}"[project]/shop/src/app/${entry}":r(0,${ids.length})}};
+      const m={"clientModules":{${ids.map((id) => '"client' + id + '":e(' + id + ',l[0])').join(',')}},"entryJSFiles":{${layoutEntry}"[project]/shop/${appDir}/${entry}":r(0,${ids.length})}};
       (globalThis.__RSC_MANIFEST ??= {})["/${entry}"]=m;
     })();`
     );
@@ -130,6 +130,48 @@ it('maps a marked layout and two static owners, vetoing a repeated file on an un
     'src/app/nest/a/page': [other],
     'src/app/second/page': [other],
   });
+});
+
+it.each([
+  ['app', '[id]', '[id]'],
+  ['app', '[id]', '%5Bid%5D'],
+  [
+    'src/app',
+    '[locale]/(shop)/(sale)/[...slug]',
+    '%5Blocale%5D/%28shop%29/%28sale%29/%5B...slug%5D',
+  ],
+  [
+    'src/app',
+    '(shop)/@modal/(.)item/[id]',
+    '%28shop%29/%40modal/%28.%29item/%5bid%5d',
+  ],
+])('matches %s/%s to the source map spelling %s', (appDir, route, encoded) => {
+  const { chunk, page, segment, collect } = fixture(appDir);
+  chunk(12345, component(shared));
+  page(
+    route,
+    [12345],
+    segment(route + '/page', { mapped: `${appDir}/${encoded}/page` })
+  );
+  expect(collect()).toEqual({ [`${appDir}/${route}/page`]: [shared] });
+});
+
+it.each([
+  'app/%5Bid%5D',
+  'src/app/%5Bslug%5D',
+  'src/app/%255Bid%255D',
+  'src/app%2F%5Bid%5D',
+  'src/app%5C%5Bid%5D',
+  'src/app/other/%2e%2e/%5Bid%5D',
+  'src/app/other/../%5Bid%5D',
+  'src/app/%5Bid%5',
+])('rejects a nonmatching or ambiguous source map path %s', (source) => {
+  const { chunk, page, segment, collect } = fixture();
+  chunk(12345, component(shared));
+  page('[id]', [12345], segment('[id]/page', { mapped: source + '/page' }));
+  chunk(23456, component(other));
+  page('plain', [23456], segment('plain/page'));
+  expect(collect()).toEqual({ 'src/app/plain/page': [other] });
 });
 
 it('delegates a marked useGT tag unless another chunk contains the same unmarked hash', () => {
@@ -228,7 +270,7 @@ it('vetoes next/dynamic loadable files and ambiguous tags in a covered chunk', (
 it('rejects manual IDs, strings, unmarked entries and a different project prefix', () => {
   const { chunk, page, segment, collect, paths } = fixture();
   chunk(12345, component(shared));
-  page('a', [12345], segment('a/page', true));
+  page('a', [12345], segment('a/page', { manual: true }));
   expect(collect()).toEqual({});
   page(
     'a',
