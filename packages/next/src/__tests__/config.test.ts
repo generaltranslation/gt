@@ -558,6 +558,16 @@ describe('withGTConfig', () => {
         'renderSettings.timeout: Invalid type',
       ],
       ['string locales', { locales: 'fr' }, 'locales: Invalid type'],
+      [
+        'a string manifest flag',
+        {
+          experimentalCompilerOptions: {
+            type: 'swc',
+            generateHashManifest: 'false',
+          },
+        },
+        'experimentalCompilerOptions.generateHashManifest: Invalid type',
+      ],
       ['a null pathRegex', { pathRegex: null }, 'pathRegex: Invalid type'],
     ])('rejects %s in withGTConfig() props', (_case, props, issue) => {
       expect(() => withGTConfig({}, props as never)).toThrow(

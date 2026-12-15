@@ -8,7 +8,7 @@ import {
   describeConfigParseError,
   gtConfigFilePaths,
 } from 'generaltranslation/config-schema';
-import { GTNextConfigSchema } from './config-dir/schema';
+import { GTNextConfigSchema, WithGTConfigSchema } from './config-dir/schema';
 import { credentialEnvNames } from 'generaltranslation/internal';
 import { defaultWithGTConfigProps } from './config-dir/props/defaultWithGTConfigProps';
 import {
@@ -104,8 +104,12 @@ function isThenable(value: unknown): value is PromiseLike<NextConfig> {
 }
 
 /** Validates the keys gt.config.json shares with withGTConfig() props. */
-function parseGTConfig(config: unknown, configName: string) {
-  const result = safeParse(GTNextConfigSchema, config);
+function parseGTConfig(
+  schema: typeof GTNextConfigSchema,
+  config: unknown,
+  configName: string
+) {
+  const result = safeParse(schema, config);
   if (result.success) return result.output;
   throw new Error(
     createGtNextPluginDiagnostic({
@@ -232,10 +236,10 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         })
       );
     }
-    loadedConfig = parseGTConfig(fileContent, configPath);
+    loadedConfig = parseGTConfig(GTNextConfigSchema, fileContent, configPath);
   }
   // next.config.js is often plain JavaScript, so props are not type-checked.
-  parseGTConfig(props, 'The withGTConfig() configuration');
+  parseGTConfig(WithGTConfigSchema, props, 'The withGTConfig() configuration');
 
   // This warning intentionally compares Next.js i18n against explicit values
   // from the GT config file. Inline props use the conflict and merge paths below.
@@ -336,7 +340,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   };
 
   // Merge compiler options
-  const mergedExperimentalCompilerOptions = {
+  const { generateHashManifest, ...mergedExperimentalCompilerOptions } = {
     ...defaultWithGTConfigProps.experimentalCompilerOptions,
     ...props.experimentalCompilerOptions,
   };
@@ -650,13 +654,14 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     _tagIds: mergedConfig._tagIds,
   };
 
-  const { type: _type, ...compilerOptions } =
-    mergedConfig.experimentalCompilerOptions || {};
+  const { type: _type, ...compilerOptions } = mergedExperimentalCompilerOptions;
 
   // The SWC plugin reads autoderive only from gt.config.json parsingFlags.
 
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
+    markTranslationTags:
+      generateHashManifest === true && compilerOptions.compileTimeHash === true,
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
   };
 
@@ -692,6 +697,21 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
   const config: NextConfig = {
     ...internalNextConfig,
+    ...(generateHashManifest && {
+      compiler: {
+        ...internalNextConfig.compiler,
+        async runAfterProductionCompile(metadata) {
+          const { writeHashManifest } =
+            await import('./plugin/hash-extraction/manifest');
+          writeHashManifest(
+            path.resolve(metadata.projectDir, metadata.distDir)
+          );
+          await internalNextConfig.compiler?.runAfterProductionCompile?.(
+            metadata
+          );
+        },
+      },
+    }),
     transpilePackages: Array.from(
       new Set([...(internalNextConfig.transpilePackages || []), 'gt-next'])
     ),

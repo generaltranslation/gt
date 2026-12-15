@@ -1,6 +1,6 @@
 import type { GTCompilerOptions, GTConfig } from 'generaltranslation';
 import type { MiddlewareConfig } from '../../middleware-dir/types';
-import type { GTNextOptions } from '../schema';
+import type { GTNextOptions, ManifestOptions } from '../schema';
 
 type HeadersAndCookies = {
   localeHeaderName?: string;
@@ -10,13 +10,14 @@ type HeadersAndCookies = {
   resetLocaleCookieName?: string;
 };
 
-export type CompilerOptions = GTCompilerOptions & {
-  /**
-   * Which compiler plugin to use: babel, swc, or none
-   * @default 'none'
-   */
-  type: 'babel' | 'swc' | 'none';
-};
+export type CompilerOptions = GTCompilerOptions &
+  ManifestOptions & {
+    /**
+     * Which compiler plugin to use: babel, swc, or none
+     * @default 'none'
+     */
+    type: 'babel' | 'swc' | 'none';
+  };
 
 export const REQUEST_FUNCTION_TO_CONFIG_KEY = {
   getLocale: 'getLocalePath',

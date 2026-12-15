@@ -89,6 +89,26 @@ export const GTNextConfigSchema = looseObject({
   ...gtNextConfigEntries,
 });
 
+const manifestOptions = looseObject({
+  generateHashManifest: optional(
+    pipe(
+      boolean(),
+      description(
+        'Write client chunk translation hashes to server/gt-chunk-hashes.json after compilation'
+      )
+    )
+  ),
+});
+
+export type ManifestOptions = InferInput<
+  ObjectSchema<typeof manifestOptions.entries, undefined>
+>;
+
+export const WithGTConfigSchema = looseObject({
+  ...GTNextConfigSchema.entries,
+  experimentalCompilerOptions: optional(manifestOptions),
+});
+
 /** Options only gt-next reads, from gt.config.json or withGTConfig(). */
 export type GTNextOptions = InferInput<
   ObjectSchema<typeof gtNextConfigEntries, undefined>

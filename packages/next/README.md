@@ -44,4 +44,38 @@ export default function Page() {
 
 In components, use `<T>` and the hooks, and in async Server Components `await getGT()` from `gt-next/server`. In browser code outside components, such as an event handler or a store, take what a hook returned: write the message with `msg()` where it is defined, and render it with `m` from `useMessages()` in the component that shows it. This package has no exported `t` or `m`: the locale belongs to the request on the server and to the provider in the browser.
 
+## Client chunk hash manifest
+
+To see which translations survived tree shaking, enable the manifest in `next.config.mjs` on a Next.js version that supports `compiler.runAfterProductionCompile`.
+
+```js
+import { withGTConfig } from 'gt-next/config';
+
+export default withGTConfig(
+  {},
+  {
+    experimentalCompilerOptions: { type: 'swc', generateHashManifest: true },
+  }
+);
+```
+
+During `next build`, GT reads the hashes already injected into client JavaScript and writes `.next/server/gt-chunk-hashes.json` before calling your existing hook. The option defaults to off. If you set `distDir`, that directory replaces `.next`.
+
+With `generateHashManifest: true` and SWC compile-time hashing enabled, SWC appends `$_t: 1` after each `$_hash` it injects into a static `useGT()` template. This lets the manifest recognize the tag after minification. Without the opt-in, those templates receive only the hash. Setting `compileTimeHash: false` disables both injections.
+
+Each key is a path relative to the build directory. Each array contains the unique hash and type pairs in that chunk, sorted by hash and then type. Chunks with no injected hashes have an empty array.
+
+```json
+{
+  "static/chunks/page.js": [
+    { "hash": "1234567890abcdef", "type": "T_COMPONENT" },
+    { "hash": "234567890abcdef0", "type": "T_FUNCTION" },
+    { "hash": "34567890abcdef01", "type": "MSG_FUNCTION" }
+  ],
+  "static/chunks/vendor.js": []
+}
+```
+
+GT identifies `<T>`, `t`, and `msg` from the emitted code. If minification turns `msg` into a local call indistinguishable from `t`, as can happen in a lazy CommonJS chunk, GT keeps the hash and reports `T_FUNCTION`.
+
 See the [full documentation](https://generaltranslation.com/docs/next) for guides and API reference.
