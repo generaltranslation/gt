@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   neutralizeAnchorIds,
-  restoreAnchorIds,
   parseMdxTolerantly,
   parseMdxForRoundTrip,
 } from '../mdxAnchorSyntax.js';
@@ -49,18 +48,6 @@ describe('mdxAnchorSyntax', () => {
     });
   });
 
-  describe('restoreAnchorIds', () => {
-    it('round-trips with neutralizeAnchorIds', () => {
-      const input = '## Foo {#bar}\n\n### Baz {#qux}\n';
-      expect(restoreAnchorIds(neutralizeAnchorIds(input).content)).toBe(input);
-    });
-
-    it('leaves escaped braces that are not anchors alone', () => {
-      const input = '### allowPasswordAutocomplete \\{Boolean}\n';
-      expect(restoreAnchorIds(input)).toBe(input);
-    });
-  });
-
   describe('parseMdxTolerantly', () => {
     it('parses a document that uses custom heading IDs', () => {
       const ast = parseMdxTolerantly('## Foo {#bar}\n');
@@ -85,10 +72,12 @@ describe('mdxAnchorSyntax', () => {
     });
   });
 
-  describe('parseMdxForRoundTrip', () => {
-    it('flags when anchors were neutralized', () => {
-      expect(parseMdxForRoundTrip('## Foo {#bar}\n').neutralized).toBe(true);
-      expect(parseMdxForRoundTrip('## Foo\n').neutralized).toBe(false);
+  it('distinguishes authored escapes from braces escaped only for parsing', () => {
+    const ast = parseMdxForRoundTrip('## A {#a}\n\n## B \\{#b\\}\n');
+    const texts: string[] = [];
+    visit(ast, 'text', (node) => {
+      texts.push(node.value);
     });
+    expect(texts).toEqual(['A {#a}', 'B \\{#b\\}']);
   });
 });

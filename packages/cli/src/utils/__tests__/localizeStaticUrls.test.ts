@@ -174,6 +174,28 @@ describe('localizeStaticUrls', () => {
   });
 
   describe('link syntaxes', () => {
+    it('encodes HTML punctuation once without dropping Markdown escapes', async () => {
+      const input =
+        '## The \\<T\\> \\*component\\*    {#intro}\n\n[Link](/docs/en/page)';
+      expect(await localize(input, DOCS)).toBe(
+        '## The &lt;T&gt; \\*component\\*    {#intro}\n\n[Link](/docs/ja/page)'
+      );
+    });
+
+    it('preserves escaped braces in multiline Setext headings', async () => {
+      const input =
+        'A long\nheading \\{#intro\\}\n---\n\n[Link](/docs/en/page)';
+      const output = await localize(input, DOCS);
+      expect(output).toContain('A long\nheading \\{#intro\\}\n');
+      expect(output).toContain('/docs/ja/page');
+    });
+
+    it('leaves mixed heading marker styles intact while rewriting links', async () => {
+      const input =
+        '## A {#a}\n\n## B \\{#b\\}\n\n## C [#c]\n\n[Link](/docs/en/page#c)';
+      expect(await localize(input, DOCS)).toBe(input.replace('/en/', '/ja/'));
+    });
+
     it.each([
       [
         'markdown links',

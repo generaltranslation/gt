@@ -50,6 +50,7 @@ The CLI validates `gt.config.json` once on load against its schema and reports e
 | [`customMapping`](#custom-mapping) | Locale aliases and display-property overrides. | `object` | Yes | — |
 | [`options.docsUrlPattern`](#docs-url-pattern) | URL pattern(s) for localizing static documentation links. | `string \| string[]` | Yes | `/[locale]` |
 | [`options.experimentalLocalizeStaticUrls`](#localize-static-urls) | Localize static URLs and image paths in Markdown and MDX. | `boolean \| object` | Yes | `false` |
+| [`options.headingIds`](#heading-ids) | Preserve or generate Markdown and MDX heading IDs. | `object` | Yes | — |
 | [`options.saveLocal`](#save-local) | Detect and upload local translation edits before enqueueing. | `boolean` | Yes | `false` |
 | [`options`](#options) | JSON/YAML schemas, validation overrides, Mintlify, and docs post-processing. | `object` | Yes | — |
 | [`skipVersionCheck`](#skip-version-check) | Skip the monorepo package-version consistency check. | `boolean` | Yes | `false` |
@@ -530,7 +531,11 @@ While static URL localization defaults to `/[locale]`, `options.mintlify.localiz
 
 **Type** `boolean | { skipUntranslatedPages?: boolean; attributes?: string[] }` · **Optional** · **Default** `false`
 
-Localizes static URLs and adds heading anchor IDs in translated Markdown and MDX files. Can also be enabled for a single run with `--experimental-localize-static-urls` on `gt translate` or `gt download`. Use [`options.docsUrlPattern`](#docs-url-pattern) to set the URL prefix pattern.
+Localizes static URLs in translated Markdown and MDX files. Can also be enabled for a single run with `--experimental-localize-static-urls` on `gt translate` or `gt download`. Use [`options.docsUrlPattern`](#docs-url-pattern) to set the URL prefix pattern.
+
+<Callout type="info">
+  **Changed in v12:** Localizing URLs no longer adds heading IDs. Configure [`options.headingIds`](#heading-ids) separately.
+</Callout>
 
 - `true` localizes every matching static URL.
 - `{ "skipUntranslatedPages": true }` keeps links on the default locale when a source page exists on disk with no translated counterpart (use this on platforms like Mintlify where missing localized pages return 404; leave off on platforms like Docusaurus that fall back automatically). Links to generated pages without a source Markdown/MDX file (such as OpenAPI pages) are still localized.
@@ -548,6 +553,20 @@ Configured [image files](/docs/cli/v12/reference/formats/image-files) are handle
   }
 }
 ```
+
+## `options.headingIds` [#heading-ids]
+
+**Type** `object` · **Optional** · **Default** off
+
+Choose how to keep [links to headings](/docs/cli/v12/reference/formats/mdx-md-files#heading-ids) working in translated Markdown and MDX. Both fields are required. This option does not rewrite URLs.
+
+| Field | Values | Behavior |
+| --- | --- | --- |
+| `format` | `"mintlify"` | Selects the renderer's rules for reading and writing IDs. |
+| `mode` | `"preserve"` | Restore explicit source IDs on matching translated headings. Leave other headings alone. |
+| `mode` | `"generate"` | Also derive missing IDs from source headings using the selected renderer's rules. |
+
+Only newly downloaded files are processed. See [how to refresh existing translations](/docs/cli/v12/migration-v12#heading-ids) before overwriting local files.
 
 ## `options.saveLocal` [#save-local]
 
@@ -653,7 +672,6 @@ Mintlify documentation localization settings (see the [Mintlify configuration re
 | `options.baseDomain` | Base `http://` or `https://` URL where the site is hosted. | `string` (URL) | — |
 | `options.experimentalLocalizeStaticImports` | Localize static import paths in translated Markdown/MDX files. | `boolean` | `false` |
 | `options.experimentalLocalizeRelativeAssets` | Rewrite relative image asset URLs in translated Markdown/MDX files to valid paths. | `boolean` | `false` |
-| `options.experimentalAddHeaderAnchorIds` | Heading anchor ID syntax added to translated Markdown/MDX headings: `'mintlify'` writes native `{#id}`; `'default'` writes escaped `\{#id\}`. Runs independently of static URL localization. | `'mintlify' \| 'default'` | — |
 | `options.experimentalHideDefaultLocale` | Omit the default locale prefix from localized paths. | `boolean` | `false` |
 | `options.experimentalFlattenJsonFiles` | Flatten nested keys in downloaded JSON translation files. | `boolean` | `false` |
 | `options.experimentalCanonicalLocaleKeys` | In composite JSON schemas, write canonical BCP 47 locale keys even when a [`customMapping`](#custom-mapping) alias is configured. | `boolean` | `false` |

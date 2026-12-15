@@ -1,4 +1,5 @@
 import { unified } from 'unified';
+import { visit } from 'unist-util-visit';
 import remarkParse from 'remark-parse';
 import remarkMdx from 'remark-mdx';
 import remarkFrontmatter from 'remark-frontmatter';
@@ -12,12 +13,8 @@ import type { Root } from 'mdast';
  */
 
 /** A heading line ending in an unescaped `{#id}`. */
-const UNESCAPED_ANCHOR =
-  /^([ \t]*#{1,6}[ \t]+.*?)[ \t]*\{#([A-Za-z0-9_-]+)\}[ \t]*$/;
-
-/** A heading line ending in an escaped `\{#id\}`. */
-const ESCAPED_ANCHOR =
-  /^([ \t]*#{1,6}[ \t]+.*?)[ \t]*\\\{#([A-Za-z0-9_-]+)\\\}[ \t]*$/;
+export const MINTLIFY_HEADING =
+  /^([ \t]*#{1,6}[ \t]+.*)\{#([A-Za-z0-9_-]+)\}((?:[ \t]+#+)?[ \t]*\r?)$/;
 
 /** Matches an opening or closing fenced-code-block marker. */
 const CODE_FENCE = /^\s*(`{3,}|~{3,})/;
@@ -48,7 +45,7 @@ function createFenceTracker(): (line: string) => boolean {
 }
 
 /** Maps over a document's lines, leaving fenced code blocks untouched. */
-export function mapLinesOutsideCodeFences(
+function mapLinesOutsideCodeFences(
   content: string,
   mapLine: (line: string) => string
 ): string {
@@ -57,17 +54,6 @@ export function mapLinesOutsideCodeFences(
     .split('\n')
     .map((line) => (isContent(line) ? mapLine(line) : line))
     .join('\n');
-}
-
-/** Visits a document's lines with their 0-based index, skipping code fences. */
-export function forEachLineOutsideCodeFences(
-  content: string,
-  visitLine: (line: string, index: number) => void
-): void {
-  const isContent = createFenceTracker();
-  content.split('\n').forEach((line, index) => {
-    if (isContent(line)) visitLine(line, index);
-  });
 }
 
 /**
@@ -80,39 +66,28 @@ export function neutralizeAnchorIds(content: string): {
   let changed = false;
 
   const next = mapLinesOutsideCodeFences(content, (line) => {
-    const match = line.match(UNESCAPED_ANCHOR);
+    const match = line.match(MINTLIFY_HEADING);
     if (!match) return line;
     changed = true;
-    return `${match[1]} \\{#${match[2]}\\}`;
+    return `${match[1]}\\{#${match[2]}\\}${match[3]}`;
   });
 
   return { content: next, changed };
 }
 
-/**
- * Unescapes anchors back to `{#id}`; Mintlify renders `\{` as a literal brace.
- */
-export function restoreAnchorIds(content: string): string {
-  return mapLinesOutsideCodeFences(content, (line) => {
-    const match = line.match(ESCAPED_ANCHOR);
-    if (!match) return line;
-    return `${match[1]} {#${match[2]}}`;
-  });
+function markdownProcessor() {
+  return unified().use(remarkParse).use(remarkFrontmatter, ['yaml', 'toml']);
 }
 
-/** Builds the parse-only MDX processor shared by every parse site. */
-function createMdxParseProcessor() {
-  return unified()
-    .use(remarkParse)
-    .use(remarkFrontmatter, ['yaml', 'toml'])
-    .use(remarkMdx);
+export function parseMarkdown(content: string): Root {
+  return markdownProcessor().parse(content);
 }
 
 /**
  * Parses MDX, retrying with anchors escaped; rethrows any other parse error.
  */
 export function parseMdxTolerantly(content: string): Root {
-  const processor = createMdxParseProcessor();
+  const processor = markdownProcessor().use(remarkMdx);
   try {
     return processor.runSync(processor.parse(content)) as Root;
   } catch (error) {
@@ -122,26 +97,44 @@ export function parseMdxTolerantly(content: string): Root {
   }
 }
 
-/**
- * Parses MDX for a pass that stringifies the tree back out. `neutralized` tells
- * the caller whether to run {@link restoreAnchorIds} on its output.
- */
-export function parseMdxForRoundTrip(content: string): {
-  ast: Root;
-  neutralized: boolean;
-} {
-  const processor = createMdxParseProcessor();
-  try {
-    return {
-      ast: processor.runSync(processor.parse(content)) as Root,
-      neutralized: false,
-    };
-  } catch (error) {
-    const { content: neutralized, changed } = neutralizeAnchorIds(content);
-    if (!changed) throw error;
-    return {
-      ast: processor.runSync(processor.parse(neutralized)) as Root,
-      neutralized: true,
-    };
-  }
+/** JSX serialization can indent headings past Mintlify's three-space limit for native IDs. */
+export function alignMintlifyHeading(line: string): string {
+  return /^[ \t]{4}/.test(line) ? line.trimStart() : line;
+}
+
+export function alignNativeHeadings(content: string): string {
+  if (!content.includes('{#')) return content;
+  return mapLinesOutsideCodeFences(content, (line) =>
+    MINTLIFY_HEADING.test(line) ? alignMintlifyHeading(line) : line
+  );
+}
+
+/** Keep authored escapes for the stringifiers that write text nodes verbatim. */
+export function parseMdxForRoundTrip(content: string): Root {
+  const ast = parseMdxTolerantly(content);
+  if (!content.includes('\\')) return ast;
+
+  const lines = content.split('\n');
+  visit(ast, 'heading', (heading) => {
+    visit(heading, 'text', (node) => {
+      if (!node.position) return;
+      const { start, end } = node.position;
+      const raw = lines
+        .slice(start.line - 1, end.line)
+        .map((line, index, parts) =>
+          line.slice(
+            index === 0 ? start.column - 1 : 0,
+            index === parts.length - 1 ? end.column - 1 : undefined
+          )
+        )
+        .join('\n')
+        .replace(/\n[ \t>]*/g, '\n');
+      if (!raw.includes('\\')) return;
+      // Keep Markdown escapes, but let escapeHtmlInTextNodes encode HTML punctuation once.
+      node.value = raw.replace(/\\(\\|[<>&"'`])/g, (escape, char) =>
+        char === '\\' ? escape : char
+      );
+    });
+  });
+  return ast;
 }

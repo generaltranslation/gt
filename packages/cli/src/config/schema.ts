@@ -467,7 +467,7 @@ export const AdditionalOptionsSchema = v.pipe(
         ]),
         v.metadata({
           description:
-            'Inserts locale in static url paths in md/mdx files and adds anchor IDs to preserve navigation. Use the object form to enable it with extra behavior.',
+            'Inserts the locale in static URL paths in Markdown and MDX files. Use the object form to enable it with extra behavior.',
           default: false,
         })
       )
@@ -475,9 +475,12 @@ export const AdditionalOptionsSchema = v.pipe(
     experimentalLocalizeRelativeAssets: optionalFlag(
       'Rewrites relative image asset URLs in translated md/mdx files to valid paths'
     ),
-    experimentalAddHeaderAnchorIds: optionalDescribed(
-      v.picklist(['mintlify', 'default']),
-      "Format for heading anchor IDs: 'mintlify' for Mintlify's native {#id} on every heading, 'default' for escaped inline \\{#id\\}. Can run without static URL localization."
+    headingIds: optionalDescribed(
+      v.strictObject({
+        format: v.picklist(['mintlify']),
+        mode: v.picklist(['preserve', 'generate']),
+      }),
+      'Read and write heading IDs using the selected renderer. Preserve restores explicit source IDs. Generate also assigns IDs from source headings. Omit to disable.'
     ),
     experimentalHideDefaultLocale: optionalFlag(
       'Hides the default locale in the import path'

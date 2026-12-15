@@ -744,7 +744,7 @@
               "additionalProperties": false
             }
           ],
-          "description": "Inserts locale in static url paths in md/mdx files and adds anchor IDs to preserve navigation. Use the object form to enable it with extra behavior.",
+          "description": "Inserts the locale in static URL paths in Markdown and MDX files. Use the object form to enable it with extra behavior.",
           "default": false
         },
         "experimentalLocalizeRelativeAssets": {
@@ -752,10 +752,21 @@
           "description": "Rewrites relative image asset URLs in translated md/mdx files to valid paths",
           "default": false
         },
-        "experimentalAddHeaderAnchorIds": {
-          "enum": ["mintlify", "default"],
-          "type": "string",
-          "description": "Format for heading anchor IDs: 'mintlify' for Mintlify's native {#id} on every heading, 'default' for escaped inline \\{#id\\}. Can run without static URL localization."
+        "headingIds": {
+          "type": "object",
+          "properties": {
+            "format": {
+              "enum": ["mintlify"],
+              "type": "string"
+            },
+            "mode": {
+              "enum": ["preserve", "generate"],
+              "type": "string"
+            }
+          },
+          "required": ["format", "mode"],
+          "additionalProperties": false,
+          "description": "Read and write heading IDs using the selected renderer. Preserve restores explicit source IDs. Generate also assigns IDs from source headings. Omit to disable."
         },
         "experimentalHideDefaultLocale": {
           "type": "boolean",

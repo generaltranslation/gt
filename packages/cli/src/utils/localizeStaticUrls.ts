@@ -18,7 +18,10 @@ import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
 import { parse as parseBabel, type ParseResult } from '@babel/parser';
 import traverseModule from '@babel/traverse';
 import type * as t from '@babel/types';
-import { parseMdxForRoundTrip, restoreAnchorIds } from './mdxAnchorSyntax.js';
+import {
+  alignNativeHeadings,
+  parseMdxForRoundTrip,
+} from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 import { STATIC_ASSET_FILE_TYPES } from '../formats/files/supportedFiles.js';
 
@@ -666,11 +669,8 @@ function transformMdxUrls(
 
   // Parse the MDX content into an AST
   let processedAst: Root;
-  let neutralizedAnchors: boolean;
   try {
-    const parsed = parseMdxForRoundTrip(mdxContent);
-    processedAst = parsed.ast;
-    neutralizedAnchors = parsed.neutralized;
+    processedAst = parseMdxForRoundTrip(mdxContent);
   } catch {
     return {
       content: mdxContent,
@@ -957,10 +957,7 @@ function transformMdxUrls(
       });
 
     const outTree = stringifyProcessor.runSync(processedAst) as Root;
-    content = stringifyProcessor.stringify(outTree);
-    if (neutralizedAnchors) {
-      content = restoreAnchorIds(content);
-    }
+    content = alignNativeHeadings(stringifyProcessor.stringify(outTree));
   } catch (error) {
     console.warn(
       `Failed to stringify MDX content: ${error instanceof Error ? error.message : String(error)}`

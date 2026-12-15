@@ -2,6 +2,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { handleTranslate, postProcessTranslations } from '../translate.js';
 import type { Settings, TranslateFlags } from '../../../types/index.js';
+import { localizeStaticUrls } from '../../../utils/localizeStaticUrls.js';
+import { processAnchorIds } from '../../../utils/processAnchorIds.js';
 import { flattenJsonFiles } from '../../../utils/flattenJsonFiles.js';
 import { postprocessMintlify } from '../../../formats/files/postprocess/mintlify.js';
 import { persistPostProcessHashes } from '../../../utils/persistPostprocessHashes.js';
@@ -74,6 +76,26 @@ describe('postProcessTranslations', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+
+  it.each([
+    [true, undefined, 1, 0],
+    [{ skipUntranslatedPages: true }, undefined, 1, 0],
+    [false, { format: 'mintlify', mode: 'preserve' }, 0, 1],
+    [true, { format: 'mintlify', mode: 'generate' }, 1, 1],
+  ] as const)(
+    'localizes URLs (%j) independently of heading IDs (%s)',
+    async (urls, ids, urlCalls, idCalls) => {
+      await postProcessTranslations({
+        ...makeSettings(),
+        options: {
+          experimentalLocalizeStaticUrls: urls,
+          headingIds: ids,
+        },
+      });
+      expect(localizeStaticUrls).toHaveBeenCalledTimes(urlCalls);
+      expect(processAnchorIds).toHaveBeenCalledTimes(idCalls);
+    }
+  );
 
   it('skips postprocessing only for files transformed to another format', async () => {
     await postProcessTranslations(
