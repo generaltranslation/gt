@@ -7,8 +7,11 @@ import { getFormatLocales } from '../../hooks/utils/getFormatLocales';
 // components-rsc entrypoint.
 
 type DateTimeProps = {
+  /** Date instance or Unix timestamp in milliseconds to format; renders nothing when null or undefined. */
   children: Date | number | null | undefined;
+  /** Intl.DateTimeFormat options overriding locale defaults. */
   options?: Intl.DateTimeFormatOptions;
+  /** Optional variable name used to identify this placeholder in translations. */
   name?: string;
 };
 

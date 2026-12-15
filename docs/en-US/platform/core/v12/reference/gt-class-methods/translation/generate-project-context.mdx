@@ -11,25 +11,18 @@ Queues an asynchronous context-generation job that analyzes uploaded source file
   **Changed in v12:** `generateProjectContext()` replaces v11 `setupProject()`. Instead of returning `{ status: 'queued', setupJobId } | { status: 'completed' }`, it returns `{ job }` (or `{ job: null }` when project context is already current), accepts `options.timeout` (replacing `timeoutMs`), and makes `branchId` optional on file entries.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`files`](#parameters) | One or more uploaded source file versions to analyze. | `Array<{ fileId: string; versionId: string; branchId?: string }>` | No | — |
-| [`options`](#parameters) | Target `locales`, `force` flag, and `timeout` in milliseconds. | `{ locales?: string[]; force?: boolean; timeout?: number }` | Yes | `{}` |
+{/* sdk:parameters generaltranslation#ProjectHandle.generateProjectContext */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `GenerateProjectContextData['body']['files']` | Source file versions to generate the context from. |
+| [`options?`](#options) | `Omit<GenerateProjectContextData['body'], 'files'> & { timeout?: number; }` | Target `locales`, `force`, and timeout. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
 Call `generateProjectContext()` after [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files) and before [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files). Requires an API key with **Context > Write** (`project:context:write`).
-
-```text title="Signature"
-generateProjectContext(
-  files: Array<{ branchId?: string; fileId: string; versionId: string }>,
-  options?: {
-    locales?: string[];
-    force?: boolean;
-    timeout?: number;
-  }
-): Promise<GenerateProjectContextResponse>
-```
 
 ## How it works [#how-it-works]
 
@@ -40,11 +33,9 @@ generateProjectContext(
 
 ## Parameters [#parameters]
 
-### `files`
+### `files` [#files]
 
-**Type** `Array<{ branchId?: string; fileId: string; versionId: string }>` · **Required** (at least 1 item)
-
-Uploaded source file versions from [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files):
+At least one uploaded source file version from [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files):
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -52,9 +43,7 @@ Uploaded source file versions from [`uploadSourceFiles`](/docs/platform/core/v12
 | `versionId` | Source file version ID. | `string` | No | — |
 | `branchId` | Branch ID. | `string` | Yes | Project default branch |
 
-### `options`
-
-**Type** `{ locales?: string[]; force?: boolean; timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -64,9 +53,13 @@ Uploaded source file versions from [`uploadSourceFiles`](/docs/platform/core/v12
 
 ## Returns [#returns]
 
-**Type** `Promise<GenerateProjectContextResponse>`
+{/* sdk:returns generaltranslation#ProjectHandle.generateProjectContext */}
 
-```ts
+**Returns:** `Promise<GenerateProjectContextResponse>`
+
+{/* /sdk */}
+
+```text
 type GenerateProjectContextResponse = {
   job: {
     id: string;

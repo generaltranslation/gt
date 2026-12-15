@@ -9,12 +9,6 @@ Use `isLocaleSupported()` whenever untrusted inputs—such as `[locale]` route p
 
 ## Reference [#reference]
 
-```ts
-import { isLocaleSupported } from 'gt-next';
-
-function isLocaleSupported(locale: unknown): boolean;
-```
-
 ### Parameters [#parameters]
 
 | Parameter | Type | Required | Description |
@@ -23,7 +17,13 @@ function isLocaleSupported(locale: unknown): boolean;
 
 ### Returns [#returns]
 
-Returns `boolean`: `true` if `locale` resolves to one of your configured `locales` (including `defaultLocale` and any alias configured in `customMapping`), and `false` otherwise.
+{/* sdk:returns gt-next#isLocaleSupported */}
+
+**Returns:** `boolean`
+
+{/* /sdk */}
+
+Returns `true` if `locale` resolves to one of your configured `locales` (including `defaultLocale` and any alias configured in `customMapping`), and `false` otherwise.
 
 <Callout type="info">
   In `gt-next` v12, `isLocaleSupported` returns a plain `boolean` (not a TypeScript `locale is string` type guard). Narrow `unknown` inputs explicitly with `typeof locale === 'string'` if needed.

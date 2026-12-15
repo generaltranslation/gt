@@ -35,23 +35,30 @@ For ordinal sequences such as `1st`, `2nd`, and `3rd`, use [`<Ordinal>`](/docs/v
 
 `<Plural>` sets `inheritAttrs: false` and renders a Vue Fragment boundary.
 
-| Name | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`n`](#n) | Count used to pick a branch. | `number \| bigint` | No | — |
-| [`_0`, `_1`, `_2`, ...](#exact-branches) | Exact numeric match branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
-| [`zero`, `one`, `two`, `few`, `many`](#cldr-categories) | CLDR cardinal plural category branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
-| [`default`](#default-slot) | Fallback branch (equivalent to ICU `other`). | `VNodeChild` | Yes | Empty |
+{/* sdk:properties gt-vue#Plural */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`n`](#n) | `number \| bigint` | Numeric value used to select an exact or CLDR plural branch. |
+
+{/* /sdk */}
 
 ### `n`
-
-**Type** `number | bigint` · **Required**
 
 The cardinal number used to evaluate exact branches and `Intl.PluralRules` (`type: 'cardinal'`).
 
 - A `bigint` matching an exact branch (such as `_0`) selects that branch directly. Otherwise `Intl.PluralRules` evaluates it; values outside `Intl.PluralRules`'s representable range throw a `RangeError`.
 - Inside [`<T>`](/docs/vue/v12/reference/components/t), a non-numeric runtime value falls back to the default slot (`other`).
 
-### Exact branches
+### Branch slots and attributes
+
+| Name | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`_0`, `_1`, `_2`, ...](#exact-branches) | Exact numeric match branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
+| [`zero`, `one`, `two`, `few`, `many`](#cldr-categories) | CLDR cardinal plural category branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
+| [`default`](#default-slot) | Fallback branch (equivalent to ICU `other`). | `VNodeChild` | Yes | Empty |
+
+#### Exact branches
 
 **Names** `_0`, `_1`, `_2`, ... (non-negative integers prefixed with `_`)
 
@@ -59,7 +66,7 @@ Exact branches always win over CLDR category branches for the matching number. F
 
 In catalogs and wire serialization, `_0`, `_1`, and `_2` correspond to ICU `=0`, `=1`, and `=2`.
 
-### CLDR categories
+#### CLDR categories
 
 **Names** `zero`, `one`, `two`, `few`, `many`
 
@@ -70,7 +77,7 @@ Evaluated strictly by `Intl.PluralRules(locale, { type: 'cardinal' }).select(n)`
 - If a branch is supplied as both a named slot and an attribute with the same name, the named slot takes precedence.
 - Attribute branches accept `string`, `number`, `bigint`, `boolean`, and `null` (`boolean` and `null` represent present empty branches; `undefined`, objects, and functions are ignored). Standard Vue attributes (`class`, `style`, `key`, `ref*`, `aria-*`, `data-*`, `on*` listeners) are ignored as branches.
 
-### Default slot
+#### Default slot
 
 **Type** `VNodeChild` · **Optional** · **Default** empty
 

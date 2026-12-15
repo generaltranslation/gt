@@ -9,17 +9,11 @@ description: Svelte markup preprocessor that prepares <T> blocks and variable ch
 
 ## Overview [#overview]
 
-```ts
-import { gtPreprocess } from 'gt-svelte/preprocess';
-
-function gtPreprocess(): PreprocessorGroup;
-```
-
-Add it to `vite.config.ts` on SvelteKit 3 or `svelte.config.js` on SvelteKit 2 and standalone Svelte + Vite apps:
+Add `gtPreprocess()` to `vite.config.ts` on SvelteKit 3 or `svelte.config.js` on SvelteKit 2 and standalone Svelte + Vite apps:
 
 <Tabs items={['SvelteKit 3', 'SvelteKit 2']}>
   <Tab value="SvelteKit 3">
-    ```ts title="vite.config.ts"
+    ```ts title="vite.config.ts" no-check
     import adapter from '@sveltejs/adapter-auto';
     import { sveltekit } from '@sveltejs/kit/vite';
     import { gtPreprocess } from 'gt-svelte/preprocess';
@@ -70,9 +64,13 @@ When a [`<T>`](/docs/svelte/v12/reference/components/t), variable component, or 
 
 ## Returns [#returns]
 
-**Type** `PreprocessorGroup` (from `svelte/compiler`)
+{/* sdk:returns gt-svelte/preprocess#gtPreprocess */}
 
-A Svelte preprocessor group named `'gt-svelte'` implementing the `markup` hook and returning transformed `{ code, map }` with high-resolution source maps.
+**Returns:** `PreprocessorGroup`
+
+{/* /sdk */}
+
+A Svelte `PreprocessorGroup` (from `svelte/compiler`) named `'gt-svelte'` implementing the `markup` hook and returning transformed `{ code, map }` with high-resolution source maps.
 
 ## Other notes [#other-notes]
 

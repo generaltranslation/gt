@@ -9,17 +9,21 @@ description: Returns the list of all BCP 47 locale codes configured for your app
 
 ## Reference [#reference]
 
-```ts
-const locales: readonly string[] = useLocales();
+```ts no-check
+const locales = useLocales();
 ```
 
 `useLocales` takes no parameters.
 
 ### Return value
 
-**Type** `readonly string[]` (`string[]` in `gt-react` Server Components)
+{/* sdk:returns gt-react#useLocales */}
 
-All configured BCP 47 locale codes from your GT configuration (including `defaultLocale`).
+**Returns:** `readonly string[]`
+
+{/* /sdk */}
+
+All configured BCP 47 locale codes from your GT configuration (including `defaultLocale`). In `gt-react` Server Components, the returned type is `string[]`.
 
 ## Examples [#examples]
 

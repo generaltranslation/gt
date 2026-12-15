@@ -25,16 +25,7 @@ Every formatting helper divides its `options` object into two categories with di
 
 ## `num` [#num]
 
-```ts
-import { num } from 'gt-react';
-
-function num(
-  value: number | bigint | { [name: string]: number | bigint },
-  options?: NumberMessageOptions & NumberFormattingContext
-): Placeholder;
-```
-
-Formats a `number` or `bigint` using `Intl.NumberFormat` in the active locale and returns a [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder).
+Formats a `number` or `bigint` using `Intl.NumberFormat` in the active locale for interpolation in `t`, `msg`, or `part` templates.
 
 ### Parameters
 
@@ -45,6 +36,16 @@ Formats a `number` or `bigint` using `Intl.NumberFormat` in the active locale an
 | --- | --- | --- |
 | **Message options** (must be single literals) | `style` (`'decimal' \| 'currency' \| 'percent' \| 'unit'`), `unit` | `style: 'currency'` requires `currency` in options; `style: 'unit'` requires a literal `unit` (and `unit` requires `style: 'unit'`) |
 | **Formatting context** (may be dynamic) | `currency`, `currencyDisplay`, `currencySign`, `unitDisplay`, `notation`, `compactDisplay`, `minimumIntegerDigits`, `minimumFractionDigits`, `maximumFractionDigits`, `minimumSignificantDigits`, `maximumSignificantDigits`, `roundingMode`, `roundingPriority`, `roundingIncrement`, `trailingZeroDisplay`, `signDisplay`, `useGrouping`, `numberingSystem`, `localeMatcher` | Passed to `Intl.NumberFormat` at render time; invalid `Intl` values throw a `RangeError` at render time |
+
+### Returns
+
+{/* sdk:returns gt-react#num */}
+
+**Returns:** `Placeholder`
+
+{/* /sdk */}
+
+An opaque [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder) for use inside tagged templates.
 
 ```tsx title="src/components/PriceLine.tsx"
 import { useGT, num } from 'gt-react';
@@ -74,16 +75,7 @@ export function PriceLine({
 
 ## `date` [#date]
 
-```ts
-import { date } from 'gt-react';
-
-function date(
-  value: Date | number | { [name: string]: Date | number },
-  options?: DateMessageOptions & DateTimeFormattingContext
-): Placeholder;
-```
-
-Formats a `Date` instance or epoch timestamp (`number`) using `Intl.DateTimeFormat` in the active locale and returns a [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder).
+Formats a `Date` instance or epoch timestamp (`number`) using `Intl.DateTimeFormat` in the active locale.
 
 Bare `Date` objects interpolated directly into `t` or `msg` templates (such as ``t`Due ${dueDate}` ``) are rejected by TypeScript — always wrap them in `date()` or `time()`.
 
@@ -97,6 +89,16 @@ Bare `Date` objects interpolated directly into `t` or `msg` templates (such as `
 | **Message options — named style** (literal) | `style` (`'full' \| 'long' \| 'medium' \| 'short'`) | Maps to `Intl` `dateStyle`. **Cannot be combined with individual field options** (rejected by TypeScript; `Intl` throws `TypeError`) |
 | **Message options — individual fields** (literals) | `era`, `year`, `month`, `day`, `weekday`, `hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName` | Use instead of `style` for custom skeletons |
 | **Formatting context** (may be dynamic) | `timeZone`, `calendar`, `numberingSystem`, `hour12`, `hourCycle`, `formatMatcher`, `localeMatcher` | `timeZone` defaults to the configured [`timeZone`](/docs/react/v12/reference/config#runtime-options) or host time zone |
+
+### Returns
+
+{/* sdk:returns gt-react#date */}
+
+**Returns:** `Placeholder`
+
+{/* /sdk */}
+
+An opaque [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder) for use inside tagged templates.
 
 ```tsx title="src/components/ReleaseMeta.tsx"
 import { useGT, date } from 'gt-react';
@@ -121,16 +123,7 @@ export function ReleaseMeta({
 
 ## `time` [#time]
 
-```ts
-import { time } from 'gt-react';
-
-function time(
-  value: Date | number | { [name: string]: Date | number },
-  options?: TimeMessageOptions & DateTimeFormattingContext
-): Placeholder;
-```
-
-Formats the time portion of a `Date` or epoch timestamp (`number`) using `Intl.DateTimeFormat` in the active locale and returns a [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder).
+Formats the time portion of a `Date` or epoch timestamp (`number`) using `Intl.DateTimeFormat` in the active locale.
 
 ### Parameters
 
@@ -142,6 +135,16 @@ Formats the time portion of a `Date` or epoch timestamp (`number`) using `Intl.D
 | **Message options — named style** (literal) | `style` (`'full' \| 'long' \| 'medium' \| 'short'`) | Maps to `Intl` `timeStyle`. **Cannot be combined with field options** |
 | **Message options — time fields** (literals) | `hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName` | Date fields (`year`, `month`, `day`, `weekday`, `era`) are not options of `time()` — use `date()` instead |
 | **Formatting context** (may be dynamic) | `timeZone`, `calendar`, `numberingSystem`, `hour12`, `hourCycle`, `formatMatcher`, `localeMatcher` | `timeZone` defaults to the configured [`timeZone`](/docs/react/v12/reference/config#runtime-options) or host time zone |
+
+### Returns
+
+{/* sdk:returns gt-react#time */}
+
+**Returns:** `Placeholder`
+
+{/* /sdk */}
+
+An opaque [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder) for use inside tagged templates.
 
 ```tsx title="src/components/MeetingTime.tsx"
 import { useGT, time } from 'gt-react';

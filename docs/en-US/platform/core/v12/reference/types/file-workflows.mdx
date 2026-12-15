@@ -126,15 +126,21 @@ const toUpload: FileToUpload = {
 };
 ```
 
-| Property (`FileReference`) | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `fileId` | File identifier. | `string` | No | — |
-| `versionId` | Source version identifier. | `string` | No | — |
-| `branchId` | Branch identifier. | `string` | No | — |
-| `fileName` | File name or relative path. | `string` | No | — |
-| `fileFormat` | Source file format. | [`FileFormat`](/docs/platform/core/v12/reference/types/file-format) | No | — |
-| `transformFormat` | Requested output file format for generated translations. | [`FileFormat`](/docs/platform/core/v12/reference/types/file-format) | Yes | — |
-| `dataFormat` | Embedded string format. | [`FileDataFormat`](/docs/platform/core/v12/reference/types/data-format#file-data-format) | Yes | — |
+`FileReference` properties:
+
+{/* sdk:properties generaltranslation#FileReference */}
+
+| Property | Type | Description |
+| - | - | - |
+| `fileId` | `string` | File identifier. |
+| `versionId` | `string` | Source version identifier. |
+| `branchId` | `string` | Branch identifier. |
+| `fileName` | `string` | File name or relative path. |
+| `fileFormat` | `FileFormat` | Source file format. |
+| `transformFormat?` | `FileFormat` | Requested output file format for generated translations. |
+| `dataFormat?` | `'I18NEXT' \| 'ICU' \| 'JSX' \| 'STRING'` | Embedded string format inside structured files. |
+
+{/* /sdk */}
 
 `FileToUpload` makes `branchId` optional and adds `content: string`, `locale: string`, `formatMetadata?: Record<string, unknown> | Updates[number]['metadata']`, `incomingBranchId?: string`, and `checkedOutBranchId?: string`.
 
@@ -189,7 +195,7 @@ Passed as `MoveMapping[]` to `project.moveFiles()` to clone source files and the
 
 **Exported from** `generaltranslation`
 
-```ts title="definition.d.ts"
+```text
 type BatchWriteResult<Result> =
   | Extract<Result, { status: 'succeeded' }>
   | (Omit<Extract<Result, { status: 'failed' }>, 'error' | 'code'> & {

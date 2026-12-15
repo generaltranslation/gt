@@ -55,9 +55,9 @@ The package default export is the `unplugin` instance, and named exports expose 
 | `esbuild` | esbuild |
 | `default` | Raw `unplugin` instance (`gtUnplugin`) |
 
-All bundler adapters accept the same `PluginConfig` options object (all properties optional).
+All bundler adapters accept the same [`GTUnpluginOptions`](/docs/react/v12/reference/types/config-types#compiler-types) options object (all properties optional).
 
-```ts title="vite.config.ts"
+```ts title="vite.config.ts" no-check
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { gtReact } from 'gt-react/vite';
@@ -103,9 +103,13 @@ When enabled, static ``t`Hello, ${{ name }}!` `` templates are rewritten into a 
 
 ### `precomputeMessages`
 
-```ts
-import { precomputeMessages } from '@generaltranslation/compiler/babel';
-```
+Takes no parameters.
+
+{/* sdk:returns @generaltranslation/compiler/babel#precomputeMessages */}
+
+**Returns:** `{ name: string; visitor: object; }`
+
+{/* /sdk */}
 
 Hashes static `<T>` elements, ``msg`...` `` templates, and ``t`...` `` templates at Babel compile time, matching what the bundler plugin does. Templates or `<T>` elements whose branches or children are dynamic are left untouched for runtime hashing.
 
@@ -115,9 +119,13 @@ Hashes static `<T>` elements, ``msg`...` `` templates, and ``t`...` `` templates
 
 ### `lowerTaggedTemplates`
 
-```ts
-import { lowerTaggedTemplates } from '@generaltranslation/compiler/babel';
-```
+Babel plugin factory receiving Babel's `{ types }` helper object.
+
+{/* sdk:returns @generaltranslation/compiler/babel#lowerTaggedTemplates */}
+
+**Returns:** `{ name: string; visitor: object; }`
+
+{/* /sdk */}
 
 Rewrites GT tagged templates that contain interpolated expressions (such as ``t`Hello, ${{ name }}!` ``) into standard function calls with hoisted template-object accessors. This allows `babel-plugin-react-compiler` to compile components containing GT tagged templates instead of bailing out.
 
@@ -150,7 +158,7 @@ When enabled, the compiler extracts the `<T>` and `t` translations used by each 
 
 Messages that cannot be statically tied to a chunk (such as `msg()` catalogs loaded at startup) stay in one unsplit file per locale loaded when the app starts; the build logs how many messages remained unsplit. When splitting is active, the runtime loads split files automatically through `gt-react/chunk-translations` and does **not** call your `loadTranslations` callback for split messages.
 
-```ts title="vite.config.ts"
+```ts title="vite.config.ts" no-check
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { gtReact } from 'gt-react/vite';

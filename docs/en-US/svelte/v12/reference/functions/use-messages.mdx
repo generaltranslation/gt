@@ -9,12 +9,6 @@ description: Get a reactive resolver function for strings registered with msg() 
 
 ## Overview [#overview]
 
-```ts
-import { useMessages, type MFunctionType } from 'gt-svelte';
-
-function useMessages(): MFunctionType;
-```
-
 ```svelte title="src/lib/NavLinks.svelte"
 <script lang="ts">
   import { msg, useMessages } from 'gt-svelte';
@@ -43,24 +37,30 @@ function useMessages(): MFunctionType;
 
 ## Returns [#returns]
 
-**Type** [`MFunctionType`](/docs/svelte/v12/reference/types/m-function-type) — `<T extends string | null | undefined>(encodedMsg: T, options?: GTTranslationOptions) => T extends string ? string : T`
+{/* sdk:returns gt-svelte#useMessages */}
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`encodedMsg`](#encodedmsg) | String from [`msg()`](/docs/svelte/v12/reference/functions/msg), plain string, or nullish value. | `T extends string \| null \| undefined` | No | — |
-| [`options`](#options) | Fallback options used only when `encodedMsg` has no encoded options. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | `{}` |
+**Returns:** `MFunctionType`
+
+{/* /sdk */}
+
+Returns a synchronous [`MFunctionType`](/docs/svelte/v12/reference/types/m-function-type) callback:
+
+{/* sdk:parameters gt-svelte#MFunctionType */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`encodedMsg`](#encodedmsg) | `T extends string \| null \| undefined` | Encoded string returned by msg(), plain string, or nullish value. |
+| [`options?`](#options) | `GTTranslationOptions` | Fallback interpolation values and metadata when encodedMsg has no encoded options. Default: `{}` |
+
+{/* /sdk */}
 
 ### `encodedMsg`
-
-**Type** `T extends string | null | undefined` · **Required**
 
 A message produced by [`msg()`](/docs/svelte/v12/reference/functions/msg), a plain string, or `null` / `undefined`.
 
 ### `options`
 
-**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional** · **Default** `{}`
-
-Applied only when `encodedMsg` does not already carry encoded options from [`msg()`](/docs/svelte/v12/reference/functions/msg). When `msg('Hello, {name}!', { name: 'Ada' })` already encoded options, those decoded options take precedence.
+The [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) argument applies only when `encodedMsg` does not already carry encoded options from [`msg()`](/docs/svelte/v12/reference/functions/msg). When `msg('Hello, {name}!', { name: 'Ada' })` already encoded options, those decoded options take precedence.
 
 ## Examples [#examples]
 

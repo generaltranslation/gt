@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import { getGTContext, useGTContext } from './context';
 
 export type GTSegmentProps = {
+  /** React subtree that receives the segment's scoped translations. */
   children?: ReactNode;
   /** The locale the translations are for. They are ignored while the provider renders another. */
   locale: string;

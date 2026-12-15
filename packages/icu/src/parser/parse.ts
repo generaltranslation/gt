@@ -638,8 +638,13 @@ function characterAt(value: string, index: number): string {
     : value.charAt(index);
 }
 
+/**
+ * @param icu - ICU MessageFormat string to parse.
+ * @param options - Parser configuration options.
+ */
 export function parse(
   icu: string,
+  /** @defaultValue {} */
   options: ParserOptions = {}
 ): MessageFormatElement[] {
   return new IcuParser(icu, {

@@ -22,7 +22,9 @@ export type ReloadType = (state: SerializedBrowserConditionStoreState) => void;
  * @param {GetLocale} getLocale - The function to get the locale
  */
 export type BrowserConditionStoreParams = ConditionStoreParams & {
+  /** @internal Custom locale reader used by framework integrations. */
   _getLocale?: GetLocale;
+  /** @internal Custom reload handler invoked after writing the locale cookie. */
   _reload?: ReloadType;
 };
 

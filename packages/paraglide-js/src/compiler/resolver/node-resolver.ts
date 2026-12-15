@@ -8,11 +8,14 @@ import {
 import type { Resolver } from '../collector/collector.js';
 
 export type NodeResolverOptions = {
-  /** Like a bundler's `resolve.alias`: `{ "~": "/abs/src" }` or a list. */
+  /** Import aliases matched ahead of bundler configs (`{ '~': '/abs/src' }` or an `ImportAlias[]` list). */
   alias?: AliasOption;
-  /** Where `/src/a.js` resolves from, like Vite's root. */
+  /** Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root. */
   rootDirectory?: string;
-  /** Default: `["import", "module", "browser", "default"]`. */
+  /**
+   * Package `exports` and `imports` resolution conditions.
+   * @defaultValue ['import', 'module', 'browser', 'default']
+   */
   conditions?: string[];
 };
 
@@ -39,8 +42,13 @@ const EXTENSIONS = [
  * Resolves like a bundler without one: aliases, package `exports` and
  * `imports`, tsconfig `paths` (from the nearest tsconfig.json of each
  * importer), and TypeScript's `./a.js` → `./a.ts`.
+ *
+ * @param options - Optional alias, root directory, and export condition settings.
  */
-export function nodeResolver(options: NodeResolverOptions = {}): Resolver {
+export function nodeResolver(
+  /** @defaultValue {} */
+  options: NodeResolverOptions = {}
+): Resolver {
   const factory = new ResolverFactory({
     tsconfig: 'auto',
     conditionNames: options.conditions ?? [

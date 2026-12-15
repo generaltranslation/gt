@@ -31,33 +31,6 @@ console.log(intl.getRegionProperties('AT'));
 // { code: 'AT', name: 'Österreich', emoji: '🇦🇹' }
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-getRegionProperties(
-  region: string,
-  defaultLocale: string,
-  customMapping?: CustomRegionMapping
-): {
-  code: string;
-  name: string;
-  emoji: string;
-  locale?: string;
-}
-
-// Method on `GTIntl`
-intl.getRegionProperties(
-  region: string,
-  options?: { locale?: string }
-): {
-  code: string;
-  name: string;
-  emoji: string;
-  locale?: string;
-}
-```
-
 ## How it works [#how-it-works]
 
 - **Region lookup.** Accepts ISO 3166-1 alpha-2 country codes (`'US'`, `'JP'`, `'DE'`) and UN M.49 numeric codes (`'419'`), as well as `'EU'`.
@@ -70,11 +43,15 @@ intl.getRegionProperties(
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `region` | ISO 3166-1 alpha-2 or UN M.49 region code. | `string` | No | — |
-| `defaultLocale` | BCP 47 locale tag used to localize `name`. | `string` | No | — |
-| `customMapping` | Optional custom region overrides (`{ [region]: { name?, emoji?, locale? } }`). | `CustomRegionMapping` | Yes | `undefined` |
+{/* sdk:parameters @generaltranslation/format#getRegionProperties */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `region` | `string` | ISO 3166-1 alpha-2 or UN M.49 region code. |
+| `defaultLocale` | `string` | BCP 47 locale tag used to localize `name`. |
+| `customMapping?` | `CustomRegionMapping` | Optional custom region overrides mapping region codes to custom names, emojis, or locales. |
+
+{/* /sdk */}
 
 ### `GTIntl.getRegionProperties`
 
@@ -85,7 +62,11 @@ intl.getRegionProperties(
 
 ## Returns [#returns]
 
-**Type** `{ code: string; name: string; emoji: string; locale?: string }`
+{/* sdk:returns @generaltranslation/format#getRegionProperties */}
+
+**Returns:** `{ code: string; name: string; emoji: string; locale?: string; }`
+
+{/* /sdk */}
 
 - `code`: the input `region` string.
 - `name`: localized or overridden region name, or `region` if resolution fails.

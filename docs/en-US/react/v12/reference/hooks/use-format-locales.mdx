@@ -3,25 +3,25 @@ title: "useFormatLocales"
 description: Returns the BCP 47 locale list that matches the language GT renders in for custom Intl formatters. API reference for useFormatLocales.
 ---
 
-`useFormatLocales` returns a single-element BCP 47 locale array—either `[defaultLocale]` or `[locale]`—matching the language General Translation actually renders in, so custom `Intl.*` formatters stay consistent with [`<Num>`](/docs/react/v12/reference/components/num), [`<Currency>`](/docs/react/v12/reference/components/currency), [`<DateTime>`](/docs/react/v12/reference/components/datetime), and [`<RelativeTime>`](/docs/react/v12/reference/components/relative-time).
+`useFormatLocales` returns a single-element BCP 47 locale array—either `[defaultLocale]` or `[locale]`—matching the language General Translation actually renders in, so custom `Intl.ListFormat`, `Intl.DisplayNames`, `Intl.Collator`, and third-party chart or date libraries stay consistent with [`<Num>`](/docs/react/v12/reference/components/num), [`<Currency>`](/docs/react/v12/reference/components/currency), [`<DateTime>`](/docs/react/v12/reference/components/datetime), and [`<RelativeTime>`](/docs/react/v12/reference/components/relative-time).
 
 `useFormatLocales` is exported from `gt-react` (Client Components and SSR; not exported in `gt-react` RSC), `gt-tanstack-start`, and `gt-react-native`. It is **not** exported from `gt-next`.
 
-<Callout type="info">
-**New in v12:** `useFormatLocales` exposes the exact locale resolution used by GT's built-in formatting components so custom `Intl.ListFormat`, `Intl.DisplayNames`, `Intl.Collator`, and third-party chart or date libraries match GT's rendered language.
-</Callout>
-
 ## Reference [#reference]
 
-```ts
-const formatLocales: string[] = useFormatLocales();
+```ts no-check
+const formatLocales = useFormatLocales();
 ```
 
 `useFormatLocales` takes no parameters.
 
 ### Return value
 
-**Type** `string[]`
+{/* sdk:returns gt-react#useFormatLocales */}
+
+**Returns:** `string[]`
+
+{/* /sdk */}
 
 - Returns `[defaultLocale]` when the active locale does not require translation (for example, when the active locale is your configured `defaultLocale` or resolves to it).
 - Returns `[locale]` when the active locale requires translation.

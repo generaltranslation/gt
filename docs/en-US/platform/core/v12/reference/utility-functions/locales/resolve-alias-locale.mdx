@@ -32,19 +32,6 @@ const intl = new GTIntl({ customMapping });
 console.log(intl.resolveAliasLocale('en-US')); // "en-brand"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-resolveAliasLocale(
-  locale: string,
-  customMapping?: CustomMapping
-): string
-
-// Method on `GTIntl` (uses `intl.customMapping`)
-intl.resolveAliasLocale(locale: string): string
-```
-
 ## How it works [#how-it-works]
 
 - **Exact `code` match.** Scans `Object.keys(customMapping)` in insertion order and returns the first key whose mapping value is an object with `value.code === locale`.
@@ -55,20 +42,32 @@ intl.resolveAliasLocale(locale: string): string
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | Canonical BCP 47 locale tag to map back to an alias. | `string` | No | — |
-| `customMapping` | Custom locale mapping containing alias entries with `code`. | `CustomMapping` | Yes | `undefined` |
+{/* sdk:parameters @generaltranslation/format#resolveAliasLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Canonical BCP 47 locale tag to map back to an alias. |
+| `customMapping?` | `CustomMapping` | Custom locale mapping containing alias entries with `code`. |
+
+{/* /sdk */}
 
 ### `GTIntl.resolveAliasLocale`
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | Canonical BCP 47 locale tag to map back to an alias in `intl.customMapping`. | `string` | No | — |
+{/* sdk:parameters generaltranslation#GTIntl.resolveAliasLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Canonical BCP 47 locale tag to map back to an alias in `this.customMapping`. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-**Type** `string`
+{/* sdk:returns @generaltranslation/format#resolveAliasLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The matching alias key from `customMapping`, or the input `locale` unchanged if no match exists.
 

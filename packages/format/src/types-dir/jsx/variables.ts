@@ -12,7 +12,10 @@ export type VariableType =
  * translation can use one in a branch whose source has none.
  */
 export type Variable = {
+  /** Numeric identifier matching the placeholder back to its runtime value in the component tree. */
   i: number;
+  /** Placeholder kind code classifying how the variable is formatted or substituted. */
   v: VariableType;
+  /** Author-assigned variable name preserved as context for translators. */
   k?: string;
 };

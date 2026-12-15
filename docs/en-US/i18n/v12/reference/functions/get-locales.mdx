@@ -22,12 +22,6 @@ await initializeGT({
 console.log(getLocales()); // ['en-US', 'es-ES', 'fr-FR']
 ```
 
-Signature:
-
-```ts
-declare function getLocales(): string[];
-```
-
 ## How it works [#how-it-works]
 
 - **Always includes `defaultLocale`:** if you omit [`locales`](/docs/i18n/v12/reference/config#locales) or omit `defaultLocale` from the array passed to `initializeGT()`, `getLocales()` automatically includes `defaultLocale` and removes duplicate entries.
@@ -40,7 +34,11 @@ declare function getLocales(): string[];
 
 ## Returns [#returns]
 
-**Type** `string[]`
+{/* sdk:returns gt-i18n#getLocales */}
+
+**Returns:** `string[]`
+
+{/* /sdk */}
 
 A new array containing all configured locale codes, including `defaultLocale`.
 

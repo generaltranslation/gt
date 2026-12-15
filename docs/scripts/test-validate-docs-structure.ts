@@ -193,6 +193,18 @@ assertEqual(
   'accepts the generated OpenAPI reference entry'
 );
 
+const invalidSdk = new Map(repositoryFiles);
+const sdkPage = 'platform/core/v12/reference/api-client.mdx';
+invalidSdk.set(
+  sdkPage,
+  '---\ntitle: Client\nsdk:\n  checkExamples: yes\n---\n'
+);
+assertEqual(
+  hasFinding(validateDocsStructure(invalidSdk), sdkPage, 'sdk.checkExamples'),
+  true,
+  'rejects invalid SDK metadata without building the SDK'
+);
+
 const frontmatterPath = 'node/v11/guides/frontmatter.mdx';
 for (const [frontmatter, message] of [
   ['title: "Unclosed', 'Frontmatter must be valid YAML'],

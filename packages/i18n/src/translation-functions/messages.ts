@@ -15,7 +15,9 @@ import type { MessageTreeMetadata } from './renderMessage';
  * function that takes it, as in `m(files(count))`.
  */
 export type M = <T extends string | Msg | null | undefined>(
+  /** Plain string, Msg object from msg(), null, or undefined. */
   message: T,
+  /** Variable overrides applied when rendering a Msg. */
   values?: Record<string, unknown>
 ) => T extends string | Msg ? string : T;
 

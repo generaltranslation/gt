@@ -7,29 +7,18 @@ description: Atomically update metadata such as previewUrl on source file versio
 
 Updates mutable metadata (such as `metadata.previewUrl`) on source file versions or their translations in atomic batches of up to 100 entries. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`files`](#parameters) | Source file versions or translations to update. | `UpdateFilesData['body']['files']` | No | — |
-| [`options`](#parameters) | Per-batch request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+{/* sdk:parameters generaltranslation#ProjectHandle.updateFiles */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `UpdateFilesData['body']['files']` | The file versions and translations to update; each branch, file, version, and locale may appear once. |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
 Call `updateFiles()` with an API key that holds **Files > Write** (`project:files:write`).
-
-```text title="Signature"
-updateFiles(
-  files: Array<{
-    fileId: string;
-    versionId: string;
-    branchId?: string;
-    locale?: string;
-    metadata: {
-      previewUrl?: string | null;
-    };
-  }>,
-  options?: { timeout?: number }
-): Promise<UpdateFilesResponse>
-```
 
 ## How it works [#how-it-works]
 
@@ -41,9 +30,7 @@ updateFiles(
 
 ## Parameters [#parameters]
 
-### `files`
-
-**Type** `Array<{ fileId: string; versionId: string; branchId?: string; locale?: string; metadata: { previewUrl?: string | null } }>` · **Required**
+### `files` [#files]
 
 Each entry identifies one unique file version or translation to update:
 
@@ -56,9 +43,7 @@ Each entry identifies one unique file version or translation to update:
 | `metadata` | Metadata patch to apply. | `{ previewUrl?: string \| null }` | No | — |
 | `metadata.previewUrl` | URL of the page rendering this version of the file. Pass `null` to clear. | `string \| null` | Yes | Keeps stored value |
 
-### `options`
-
-**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -66,11 +51,15 @@ Each entry identifies one unique file version or translation to update:
 
 ## Returns [#returns]
 
-**Type** `Promise<UpdateFilesResponse>`
+{/* sdk:returns generaltranslation#ProjectHandle.updateFiles */}
+
+**Returns:** `Promise<UpdateFilesResponse>`
+
+{/* /sdk */}
 
 Returns the updated records in your original request order:
 
-```ts
+```text
 type UpdateFilesResponse = {
   files: Array<{
     branchId: string;

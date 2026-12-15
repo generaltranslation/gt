@@ -50,6 +50,8 @@ function withIdleTimeout(
  * authorizes the request, so it carries no API credentials. It works for 15
  * minutes; read the file content again for a new one. Reading the stream fails
  * when the download sends nothing for the request timeout.
+ *
+ * @param downloadUrl - Signed download URL returned by `queryFilesContent` or `getFileContent`.
  */
 export async function fetchFileDownload(
   downloadUrl: string

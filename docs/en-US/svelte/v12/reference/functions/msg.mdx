@@ -9,18 +9,6 @@ description: Register translatable strings outside component initialization for 
 
 ## Overview [#overview]
 
-```ts
-import { msg, type GTTranslationOptions } from 'gt-svelte';
-
-function msg<T extends string | string[] | readonly string[] = string>(
-  message: T
-): T;
-function msg<T extends string | string[] | readonly string[] = string>(
-  message: T,
-  options?: GTTranslationOptions
-): T extends string ? string : string[];
-```
-
 ```ts title="src/lib/statuses.ts"
 import { msg } from 'gt-svelte';
 
@@ -30,11 +18,6 @@ export const STATUS_LABELS = {
   archived: msg('Archived'),
 } as const;
 ```
-
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`message`](#message) | Static string or array of strings to register for translation. | `string \| string[] \| readonly string[]` | No | — |
-| [`options`](#options) | Interpolation variables and translation metadata. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | — |
 
 ## How it works [#how-it-works]
 
@@ -47,23 +30,28 @@ export const STATUS_LABELS = {
 
 ## Parameters [#parameters]
 
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`message`](#message) | Static string or array of strings to register for translation. | `string \| string[] \| readonly string[]` | No | — |
+| [`options`](#options) | Interpolation variables and translation metadata. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | — |
+
 ### `message`
 
-**Type** `string | string[] | readonly string[]` · **Required**
-
-The source string or array of source strings to register. Uses ICU MessageFormat by default (`'{name}'`, plural/select syntax), or i18next / plain string syntax when configured via `$format` in [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options).
+The source string or array of source strings to register (`T extends string | string[] | readonly string[]`). Uses ICU MessageFormat by default (`'{name}'`, plural/select syntax), or i18next / plain string syntax when configured via `$format` in [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options).
 
 ### `options`
-
-**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional**
 
 Optional interpolation variables and metadata (`$context`, `$id`, `$format`, `$locale`, `$maxChars`, `$requiresReview`). If ICU interpolation fails in `defaultLocale` while encoding `options`, `msg()` logs a warning and returns `message` unchanged.
 
 ## Returns [#returns]
 
-**Type** `T` (when called without `options`) or `T extends string ? string : string[]` (when called with `options`)
+{/* sdk:returns gt-svelte#msg */}
 
-Returns the original string/array when `options` is omitted, or an encoded string (or array of encoded strings) carrying the source message and `options` for [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages).
+**Returns:** `T` or `T extends string ? string : string[]`
+
+{/* /sdk */}
+
+Returns the original string or array (`T`) when `options` is omitted, or an encoded `string` (or `string[]` for array inputs) carrying the source message and `options` for [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages).
 
 ## Examples [#examples]
 

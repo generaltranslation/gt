@@ -28,16 +28,6 @@ const intl = new GTIntl({
 console.log(intl.isSameDialect('en-brand', 'en')); // true
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-isSameDialect(...locales: (string | string[])[]): boolean
-
-// Method on `GTIntl` (resolves `customMapping` aliases first)
-intl.isSameDialect(...locales: (string | string[])[]): boolean
-```
-
 ## How it works [#how-it-works]
 
 - **Subtag compatibility.** Flattens arguments by one level, standardizes each tag via [`standardizeLocale`](/docs/platform/core/v12/reference/utility-functions/locales/standardize-locale), parses with `Intl.Locale`, and verifies:
@@ -58,7 +48,11 @@ intl.isSameDialect(...locales: (string | string[])[]): boolean
 
 ## Returns [#returns]
 
-**Type** `boolean`
+{/* sdk:returns @generaltranslation/format#isSameDialect */}
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 `true` if the locales have no conflicting language, region, or script subtags, otherwise `false`.
 

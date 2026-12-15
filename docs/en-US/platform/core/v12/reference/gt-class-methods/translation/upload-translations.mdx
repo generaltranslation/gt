@@ -11,26 +11,18 @@ Uploads translated files that correspond to source files already stored in the p
   **Changed in v12:** `uploadTranslations()` returns a `BatchWriteResponse` (`{ summary, results }`) with one result per translation, validates duplicate `(branchId, fileId, locale)` targets before sending any request, and automatically stages large files over 4 MB via presigned uploads.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`files`](#parameters) | Array of `{ source, translations }` pairs to upload. | `{ source: TranslationSourceUpload; translations: TranslationUpload[] }[]` | No | — |
-| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+{/* sdk:parameters generaltranslation#ProjectHandle.uploadTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`files`](#files) | `{ source: TranslationSourceUpload; translations: TranslationUpload[]; }[]` | Each source file, with its content, and its translations. |
+| [`options?`](#options) | `{ timeout?: number; }` | Request options, including `timeout` in milliseconds. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
-Call `uploadTranslations()` with an API key that holds **Files > Write** (`project:files:write`). Every referenced source file must already have been uploaded with [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files).
-
-```text title="Signature"
-uploadTranslations(
-  files: {
-    source: TranslationSourceUpload;
-    translations: TranslationUpload[];
-  }[],
-  options?: { timeout?: number }
-): Promise<BatchWriteResponse<UploadTranslationsResponse>>
-```
-
-To replace existing translations with edited local text so future generations preserve your edits, use [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations).
+Call `uploadTranslations()` with an API key that holds **Files > Write** (`project:files:write`). Every referenced source file must already have been uploaded with [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files). To replace existing translations with edited local text so future generations preserve your edits, use [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations).
 
 ## How it works [#how-it-works]
 
@@ -42,9 +34,7 @@ To replace existing translations with edited local text so future generations pr
 
 ## Parameters [#parameters]
 
-### `files`
-
-**Type** `{ source: TranslationSourceUpload; translations: TranslationUpload[] }[]` · **Required**
+### `files` [#files]
 
 `TranslationSourceUpload` fields:
 
@@ -68,9 +58,7 @@ To replace existing translations with edited local text so future generations pr
 | `locale` | Target locale of this translation. | `string` | No | — |
 | `dataFormat` | `FileDataFormat` (`'STRING'`, `'ICU'`, `'I18NEXT'`, or `'JSX'`). | `FileDataFormat` | Yes | — |
 
-### `options`
-
-**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -78,7 +66,11 @@ To replace existing translations with edited local text so future generations pr
 
 ## Returns [#returns]
 
-**Type** `Promise<BatchWriteResponse<UploadTranslationsResponse>>`
+{/* sdk:returns generaltranslation#ProjectHandle.uploadTranslations */}
+
+**Returns:** `Promise<BatchWriteResponse<UploadTranslationsResponse>>`
+
+{/* /sdk */}
 
 Returns `{ summary: { total, succeeded, failed }, results }` with one item per uploaded translation in request order:
 

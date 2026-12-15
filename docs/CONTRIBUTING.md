@@ -47,6 +47,26 @@ Commit English source content only. The site build generates translations and th
 - Pin install commands to the documented package line. Before v12 the packages had different majors, so each v11 folder's `description` lists the applicable package versions.
 - To promote a release, provide the new version for every previously published section, check shared links, examples and agent instructions, then change `stable` without moving files. Limit archived changes to important corrections.
 
+## SDK references and examples
+
+Place a pair of MDX comments on separate lines where the reference belongs. Run `pnpm generate:sdk-docs` and commit the resulting Markdown in the same file. CI runs `pnpm check:sdk-docs` to report stale pages without writing them.
+
+```mdx
+{/* sdk:call generaltranslation/runtime#GTRuntime.translateMany */}
+{/* /sdk */}
+
+{/* sdk:properties generaltranslation/api#ApiClientConfig */}
+{/* /sdk */}
+```
+
+- Use `sdk:call` for parameters and the return type together, or `sdk:parameters` and `sdk:returns` to place them separately. Use `sdk:properties` for an object or component's props. After the public import path and `#`, name the exported symbol, or `Class.method` for an instance method.
+- Keep authored content outside the comments. Regeneration replaces everything between them. A `?` marks an optional field; explicit defaults follow the description.
+- Keep a manual table for schema-only configuration, CLI flags, or a union or overload that needs separate call forms. Do not expose private types or change a public signature to fit a table.
+- Document fields **in the SDK**. Use `@param name - Description.` for a function or method, and a documentation comment on each public property. For a callback type such as `type Loader = (locale: string) => Promise<Catalog>`, put the comment directly before the parameter inside the parentheses. Use `@defaultValue` on the parameter or property for an explicit default, referencing an exported constant when available. Optionality alone does not imply a default.
+- Tables follow declaration order. Missing or conflicting descriptions fail validation. Review new fields and comments for public use before merging. Do not add row descriptions or overrides in MDX.
+- Write examples, permissions, errors and behavioral details in MDX. A row links to a heading matching the field name or its lowercase ID, such as `### Retry behavior [#retrypolicy]`. For parameters, a heading matching the exact type takes precedence, so two helpers with different `options` types can link to different sections. Omit the heading if the table already answers the question. See [the API client](en-US/platform/core/v12/reference/api-client.mdx).
+- `pnpm check:sdk-examples` type-checks each `ts` or `typescript` block independently on pages with generated SDK references. Include imports and a filename. For an intentionally incomplete example, end the opening fence with `no-check` after the title. Guides without SDK blocks can opt in with `sdk: { checkExamples: true }` in frontmatter.
+
 ## MDX formatting conventions
 
 - All content files use `.mdx` (Markdown with JSX support).

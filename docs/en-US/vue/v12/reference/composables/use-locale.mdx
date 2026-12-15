@@ -21,13 +21,15 @@ const locale = useLocale();
 </template>
 ```
 
-## Signature [#signature]
+## Returns [#returns]
 
-```ts
-function useLocale(): Readonly<Ref<string>>;
-```
+{/* sdk:returns gt-vue#useLocale */}
 
-`useLocale()` takes no parameters and returns a `Readonly<Ref<string>>` backed by a `computed()` getter over the active plugin state.
+**Returns:** `Readonly<Ref<string>>`
+
+{/* /sdk */}
+
+`useLocale()` takes no parameters and returns a readonly reactive ref backed by a getter over the active plugin state.
 
 ## Reactivity and runtime differences [#reactivity]
 

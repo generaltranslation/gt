@@ -12,23 +12,23 @@ Initializes the global configuration, translation cache, and active locale for a
 Await `initializeGT` once at program startup before calling [`t`](/docs/i18n/v12/reference/functions/t), [`m`](/docs/i18n/v12/reference/functions/m), [`mSource`](/docs/i18n/v12/reference/functions/m-source), [`setLocale`](/docs/i18n/v12/reference/functions/set-locale), or any locale helper.
 
 ```ts title="src/index.ts"
+import { readFile } from 'node:fs/promises';
 import { initializeGT, t } from 'gt-i18n';
-import loadTranslations from './loadTranslations';
 
 await initializeGT({
   defaultLocale: 'en',
   locales: ['es', 'fr'],
   locale: 'es',
-  loadTranslations,
+  loadTranslations: async (locale) =>
+    JSON.parse(
+      await readFile(
+        new URL(`../public/_gt/${locale}.json`, import.meta.url),
+        'utf8'
+      )
+    ),
 });
 
 console.log(t`Save`); // "Guardar"
-```
-
-Signature:
-
-```ts
-declare function initializeGT(params: InitializeGTParams): Promise<void>;
 ```
 
 ## How it works [#how-it-works]
@@ -53,7 +53,11 @@ Configuration object requiring [`defaultLocale`](/docs/i18n/v12/reference/config
 
 ## Returns [#returns]
 
-**Type** `Promise<void>`
+{/* sdk:returns gt-i18n#initializeGT */}
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
 
 Resolves once configuration is stored and the starting locale's catalog load settles (either successfully or with a logged startup warning).
 

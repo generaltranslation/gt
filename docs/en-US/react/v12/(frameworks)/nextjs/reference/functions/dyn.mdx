@@ -11,17 +11,15 @@ description: Mark runtime-only dynamic text for server translation inside tx tag
 
 ## Reference [#reference]
 
-```ts
-import { dyn } from 'gt-next/server';
-
-function dyn(text: string): DynPlaceholder;
-```
-
 ### Parameters [#parameters]
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `text` | `string` | Yes | Runtime-only text to translate as part of the enclosing `tx` message. |
+{/* sdk:parameters gt-next/server#dyn */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `text` | `string` | Runtime string to translate as part of the enclosing tx message. |
+
+{/* /sdk */}
 
 ### Returns [#returns]
 

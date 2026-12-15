@@ -19,12 +19,16 @@ description: Format dates and timestamps for the active locale inside or outside
 <T>Last updated on <DateTime value={updatedAt} /></T>
 ```
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`value`](#value) | `Date` instance or epoch timestamp in milliseconds. | `Date \| number \| null \| undefined` | Yes | — |
-| [`children`](#children) | Single `{expression}` child shorthand rewritten to `value` by [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess). | `Snippet` | Yes | — |
-| [`options`](#options) | `Intl.DateTimeFormat` formatting options. | `Intl.DateTimeFormatOptions` | Yes | `{ dateStyle: 'medium' }` when no style or field is set |
-| [`name`](#name) | Static placeholder name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). | `string` | Yes | — |
+{/* sdk:properties gt-svelte#DateTime */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`value?`](#value) | `Date \| number \| null \| undefined` | Date instance or epoch timestamp in milliseconds. |
+| [`children?`](#children) | `Snippet` | The value as a single `{expression}` child, as in gt-react. The gt-svelte preprocessor passes it as `value`. |
+| [`options?`](#options) | `Intl.DateTimeFormatOptions` | Intl.DateTimeFormat formatting options. |
+| [`name?`](#name) | `string` | Name shown to translators. Must be a static string. |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 
@@ -38,19 +42,13 @@ description: Format dates and timestamps for the active locale inside or outside
 
 ### `value`
 
-**Type** `Date | number | null | undefined` · **Optional**
-
 A `Date` instance or millisecond timestamp (such as `Date.now()`). Renders nothing when `null` or `undefined`.
 
 ### `children`
 
-**Type** `Snippet` · **Optional**
-
 Alternative shorthand for `value` accepting a single `{expression}` child (`<DateTime>{date}</DateTime>`). Requires [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess).
 
 ### `options`
-
-**Type** `Intl.DateTimeFormatOptions` · **Optional** · **Default** `{ dateStyle: 'medium' }` when no style or field is set
 
 Standard [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat) options. Do not combine `dateStyle` / `timeStyle` with individual field options (`year`, `month`, `day`, `hour`, etc.), as `Intl.DateTimeFormat` throws a `RangeError`. Commonly used fields include:
 
@@ -68,8 +66,6 @@ Standard [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/Ja
 | `timeZoneName` | `'short'`, `'long'`, `'shortOffset'`, `'longOffset'` | Time zone label display. |
 
 ### `name`
-
-**Type** `string` · **Optional**
 
 Static string name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). Must be a static string literal inside [`<T>`](/docs/svelte/v12/reference/components/t).
 

@@ -17,7 +17,9 @@ export type GTSvelteConfig = I18nConfigParams & I18nCacheConstructorParams;
 
 /** Serializable translations for one locale, as returned by {@link loadTranslations}. */
 export type GTTranslationsData = {
+  /** Resolved supported locale code. */
   locale: string;
+  /** Map of content hashes to translated catalog entries. */
   translations: Record<string, Content>;
 };
 
@@ -25,6 +27,8 @@ export type GTTranslationsData = {
  * Initializes General Translation. Call it once, from a module shared by the
  * server and the browser, before rendering or loading translations.
  * Calling it again replaces the configuration and clears cached translations.
+ *
+ * @param config - Locale, formatting, caching, and catalog loader settings.
  *
  * @example
  * ```ts
@@ -59,6 +63,8 @@ export function initializeGT(config: GTSvelteConfig): void {
 /**
  * Resolves a requested locale (or list of preferred locales) to a supported
  * locale, falling back to the default locale.
+ *
+ * @param candidates - Preferred locale code or ordered list of candidate locale codes.
  */
 export function resolveLocale(candidates?: string | string[]): string {
   return getI18nConfig().resolveSupportedLocale(candidates);
@@ -68,6 +74,8 @@ export function resolveLocale(candidates?: string | string[]): string {
  * Returns the text direction of a locale, for the `dir` attribute. It does
  * not need a component, so it also works on the server, for example in
  * `hooks.server.ts`.
+ *
+ * @param locale - BCP 47 locale code or configured custom alias.
  *
  * @example
  * ```ts
@@ -83,6 +91,8 @@ export function getLocaleDirection(locale: string): 'ltr' | 'rtl' {
  * Loads the translations for a locale so they can be passed to
  * `<GTProvider>`. Run it in a `load` function so server rendering and
  * hydration both have the translations synchronously.
+ *
+ * @param locale - Preferred locale code or ordered list of candidate locale codes.
  *
  * @example
  * ```ts

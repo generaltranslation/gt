@@ -31,25 +31,6 @@ export default async function AccountPage() {
 }
 ```
 
-Signature:
-
-```ts
-function getTranslations(rootId?: string): Promise<TFunctionType>;
-
-type TFunctionType = ((
-  id: string,
-  options?: Record<string, unknown>
-) => string) & {
-  obj: (id: string) => DictionaryObjectTranslation;
-};
-```
-
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`rootId`](#rootid) | Dot-delimited prefix prepended to every key passed to `t()` and `t.obj()`. | `string` | Yes | — |
-| [`id`](#id) | Dictionary key path passed to `t(id, options?)` or `t.obj(id)`. | `string` | No | — |
-| [`options`](#options) | Interpolation values passed to `t(id, options?)`. | `Record<string, unknown>` | Yes | `{}` |
-
 ## How it works [#how-it-works]
 
 1. **Initializes the dictionary manager:** Both `gt-next/compat/server` and `gt-tanstack-start/compat` lazily initialize the dictionary manager on first call from their build plugin's resolved `dictionary` and `loadDictionary` files (`withGTConfig` in Next.js; `gtTanstackStart()` in TanStack Start).
@@ -61,11 +42,19 @@ type TFunctionType = ((
 
 ## Parameters [#parameters]
 
+{/* sdk:parameters gt-next/compat/server#getTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`rootId?`](#rootid) | `string` | Optional dot-delimited key prefix prepended to every lookup on the returned translation function. |
+
+{/* /sdk */}
+
 ### `rootId`
 
-**Type** `string` · **Optional**
-
 Optional dot-delimited prefix applied to every `id` passed to `t()` and `t.obj()`. Calling `await getTranslations('account')` then `t('heading')` resolves `'account.heading'`.
+
+The returned `t(id, options?)` function accepts:
 
 ### `id`
 
@@ -81,7 +70,11 @@ Interpolation values inserted into ICU placeholders in the resolved string. Over
 
 ## Returns [#returns]
 
-**Type** `Promise<TFunctionType>`
+{/* sdk:returns gt-next/compat/server#getTranslations */}
+
+**Returns:** `Promise<TFunctionType>`
+
+{/* /sdk */}
 
 Resolves to a [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype) with:
 
@@ -142,7 +135,7 @@ Resolves to a [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunction
   </Tab>
 
   <Tab value="TanStack Start (route loader)">
-    ```ts title="src/routes/account.tsx"
+    ```ts title="src/routes/account.tsx" no-check
     import { createFileRoute } from '@tanstack/react-router';
     import { getTranslations } from 'gt-tanstack-start/compat';
 

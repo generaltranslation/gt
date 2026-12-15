@@ -19,10 +19,11 @@ import {
 const DEFAULT_CONTEXT_RADIUS = 10;
 
 export type CollectorEnvironment = {
-  /** The project, or a directory in it, e.g. its bundler's root. */
+  /** The project, or a directory in it, for example its bundler's root. */
   root: string;
+  /** Logger that receives warnings and analysis summaries. */
   logger: CollectorLogger;
-  /** Resolves the imports of the analyzed files, e.g. a `ProjectResolver`'s `resolve`. */
+  /** Resolves the imports of the analyzed files, for example a `ProjectResolver`'s `resolve`. */
   resolver: Resolver;
 };
 

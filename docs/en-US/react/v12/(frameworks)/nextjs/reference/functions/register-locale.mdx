@@ -11,21 +11,23 @@ description: Set the active locale for the current Next.js App Router server req
 
 ## Reference [#reference]
 
-```ts
-import { registerLocale } from 'gt-next/server';
-
-function registerLocale(locale: string): void;
-```
-
 ### Parameters [#parameters]
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `locale` | `string` | Yes | A locale candidate (BCP 47 tag or configured alias) to bind to the current request context. |
+{/* sdk:parameters gt-next/server#registerLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | BCP 47 locale tag to bind to the current request context. Falls back to the configured default locale if invalid or unsupported. |
+
+{/* /sdk */}
 
 ### Returns [#returns]
 
-Returns `void`.
+{/* sdk:returns gt-next/server#registerLocale */}
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 ## Behavior and precedence [#behavior]
 

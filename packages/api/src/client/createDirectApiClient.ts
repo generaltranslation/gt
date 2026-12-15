@@ -10,11 +10,13 @@ import {
 import { createSdkClient, type Client } from './sdkClient';
 
 export type ApiClientCredentials = {
+  /** Project or organization API key sent as a Bearer token, subject to its granted permissions. */
   apiKey?: string;
+  /** API origin without a trailing slash. Use https://api.gtx.dev for the hosted API. */
   baseUrl: string;
   /**
-   * Gzips request bodies of 32 KiB or more. Defaults to true; set false
-   * when a custom fetch or proxy must read plain request bodies.
+   * Gzip request bodies of 32 KiB or more. Disable if a proxy or custom fetch needs plain JSON.
+   * @defaultValue true
    */
   compression?: boolean;
   userTokenProvider?: UserTokenProvider;

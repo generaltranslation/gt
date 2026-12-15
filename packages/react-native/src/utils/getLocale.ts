@@ -4,6 +4,7 @@ import { getNativeLocales } from './getNativeLocales';
 import { nativeStoreGet } from './nativeStore';
 
 export type GetLocaleParams = {
+  /** Native storage key to read before falling back to device locales. When omitted, reads the active in-memory locale from the condition store. */
   localeStoreKey?: string;
 };
 

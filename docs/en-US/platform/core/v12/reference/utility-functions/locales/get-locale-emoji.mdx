@@ -31,22 +31,6 @@ const intl = new GTIntl({
 console.log(intl.getLocaleEmoji('en-pirate')); // "🏴‍☠️"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-getLocaleEmoji(
-  locale: string,
-  customMapping?: CustomMapping
-): string
-
-// Method on `GTIntl`
-intl.getLocaleEmoji(
-  locale?: string,
-  options?: { locale?: string }
-): string
-```
-
 ## How it works [#how-it-works]
 
 `getLocaleEmoji` checks sources in this order:
@@ -61,10 +45,14 @@ intl.getLocaleEmoji(
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | BCP 47 locale tag or custom alias. | `string` | No | — |
-| `customMapping` | Optional custom locale mapping with `emoji` or `code` overrides. | `CustomMapping` | Yes | `undefined` |
+{/* sdk:parameters @generaltranslation/format#getLocaleEmoji */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | BCP 47 locale tag or custom alias. |
+| `customMapping?` | `CustomMapping` | Custom locale mapping with `emoji` or `code` overrides. |
+
+{/* /sdk */}
 
 ### `GTIntl.getLocaleEmoji`
 
@@ -75,7 +63,11 @@ intl.getLocaleEmoji(
 
 ## Returns [#returns]
 
-**Type** `string`
+{/* sdk:returns @generaltranslation/format#getLocaleEmoji */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 A Unicode flag or representative emoji string (defaults to `'🌍'`).
 

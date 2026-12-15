@@ -9,12 +9,6 @@ description: Switch the active locale on the client after loading its translatio
 
 ## Overview [#overview]
 
-```ts
-import { useSetLocale } from 'gt-svelte';
-
-function useSetLocale(): (locale: string) => Promise<void>;
-```
-
 ```svelte title="src/lib/LocaleSwitcher.svelte"
 <script lang="ts">
   import { useLocale, useLocales, useSetLocale } from 'gt-svelte';
@@ -49,7 +43,11 @@ function useSetLocale(): (locale: string) => Promise<void>;
 
 ## Returns [#returns]
 
-**Type** `(locale: string) => Promise<void>`
+{/* sdk:returns gt-svelte#useSetLocale */}
+
+**Returns:** `(locale: string) => Promise<void>`
+
+{/* /sdk */}
 
 An async function accepting a BCP 47 locale tag (or configured alias). The returned promise resolves after the target locale's translations have loaded and the provider state has updated (or immediately if the request was superseded by a newer call).
 

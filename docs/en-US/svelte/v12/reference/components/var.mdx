@@ -19,10 +19,14 @@ description: Render unformatted dynamic values or markup inside <T>. API referen
 <T>Hello, <Var name="userName">{name}</Var>!</T>
 ```
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | Dynamic expression, markup, or component to render verbatim. | `Snippet` | Yes | — |
-| [`name`](#name) | Static placeholder name shown to translators. | `string` | Yes | — |
+{/* sdk:properties gt-svelte#Var */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`children?`](#children) | `Snippet` | Dynamic expression, markup, or component to render verbatim. |
+| [`name?`](#name) | `string` | Name shown to translators. Must be a static string. |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 
@@ -35,13 +39,9 @@ description: Render unformatted dynamic values or markup inside <T>. API referen
 
 ### `children`
 
-**Type** `Snippet` · **Optional**
-
 The runtime content to render unchanged. `<Var>` does **not** accept a `value` prop — always pass content as children.
 
 ### `name`
-
-**Type** `string` · **Optional**
 
 Optional label displayed to translators for context (for example, `name="email"`). Must be a static string literal when used inside [`<T>`](/docs/svelte/v12/reference/components/t); passing a dynamic `name` expression is a preprocessor error.
 

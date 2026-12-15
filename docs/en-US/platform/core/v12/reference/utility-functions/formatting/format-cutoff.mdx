@@ -20,31 +20,6 @@ const intl = new GTIntl({ defaultLocale: 'fr-FR' });
 console.log(intl.formatCutoff('Bonjour, monde !', { maxChars: 9 })); // "Bonjour …"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `generaltranslation` (`locales` defaults to host locale)
-formatCutoff(
-  value: string,
-  options?: CutoffFormatOptions & { locales?: string | string[] }
-): string
-
-// Standalone from `@generaltranslation/format` (`locales` is required)
-formatCutoff(
-  value: string,
-  options: CutoffFormatOptions & { locales: string | string[] }
-): string
-
-// Method on `GTIntl`
-intl.formatCutoff(
-  value: string,
-  options?: CutoffFormatOptions & {
-    locale?: string;
-    locales?: string | string[];
-  }
-): string
-```
-
 ## How it works [#how-it-works]
 
 ### Character limits
@@ -87,14 +62,31 @@ The input string to truncate.
 | --- | --- | --- | --- | --- |
 | `locales` | BCP 47 locale tag or fallback array. Required in `@generaltranslation/format`; overrides the `GTIntl` target locale when passed. | `string \| string[]` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host locale (`generaltranslation`) or `GTIntl` target locale |
 | `locale` | Overrides the `GTIntl` instance locale for one call (`GTIntl` method only). | `string` | Yes | Instance `locale` or `defaultLocale` |
-| `maxChars` | Maximum output length in UTF-16 code units. Positive truncates from the end; negative truncates from the start; `0` returns `""`; `undefined` disables truncation. | `number` | Yes | `undefined` |
-| `style` | Preset terminator style: `'ellipsis'` or `'none'`. | `'ellipsis' \| 'none'` | Yes | `'ellipsis'` |
-| `terminator` | Custom terminator string overriding the preset for `style`. | `string` | Yes | Locale preset |
-| `separator` | Custom separator between the text and `terminator`. Ignored when no terminator is active. | `string` | Yes | Locale preset (`'\u202F'` for French `'ellipsis'`, otherwise `undefined`) |
+
+#### `CutoffFormatOptions`
+
+{/* sdk:properties @generaltranslation/format#CutoffFormatOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `maxChars?` | `number` | Cutoff length. |
+| `style?` | `'ellipsis' \| 'none'` | Type of terminator. Default: `'ellipsis'` |
+| `terminator?` | `string` | The terminator to use. |
+| `separator?` | `string` | An optional separator between the terminator and the value |
+
+{/* /sdk */}
+
+`style` defaults to `'ellipsis'`; `terminator` and `separator` default to the locale presets listed above (and `separator` is ignored when no terminator is active).
 
 ## Returns and errors [#returns]
 
-Returns the truncated `string` (or `value` unchanged when no cutoff applies). Throws an `Error` if `style` is neither `'ellipsis'` nor `'none'`.
+{/* sdk:returns generaltranslation#formatCutoff */}
+
+**Returns:** `string`
+
+{/* /sdk */}
+
+Returns the truncated string (or `value` unchanged when no cutoff applies). Throws an `Error` if `style` is neither `'ellipsis'` nor `'none'`.
 
 <Callout type="info">
   **Changed in v12:** The instance method moved from `GT.formatCutoff` to [`GTIntl.formatCutoff`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatCutoff` remains exported from both `generaltranslation` and `@generaltranslation/format`.

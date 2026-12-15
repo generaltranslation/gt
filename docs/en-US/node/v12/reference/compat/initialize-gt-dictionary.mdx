@@ -15,30 +15,35 @@ related:
 
 Import it from `gt-node/compat` (available under both ESM `import` and CommonJS `require` export conditions). Native `gt-node` APIs (`initializeGT()`, `withGT()`, `getGT()`, `tx()`) remain on the main `gt-node` entrypoint; use `gt-node/compat` when migrating or maintaining key-based dictionaries.
 
-## Signature [#signature]
-
-```ts
-function initializeGTDictionary(
-  params?: InitializeGTDictionaryParams
-): void;
-```
-
-```ts
-type InitializeGTDictionaryParams = {
-  dictionary?: Dictionary;
-  loadDictionary?: DictionaryLoader;
-  cacheExpiryTime?: number | null;
-};
-```
-
 ## Parameters [#parameters]
 
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `params` | [`InitializeGTDictionaryParams`](/docs/node/v12/reference/compat/types#initializegtdictionaryparams) | `{}` | Optional dictionary configuration object. |
-| `params.dictionary` | [`Dictionary`](/docs/node/v12/reference/compat/types#dictionary) | `{}` | Source dictionary keyed by your `defaultLocale`. Required whenever `loadDictionary` is provided. |
-| `params.loadDictionary` | [`DictionaryLoader`](/docs/node/v12/reference/compat/types#dictionaryloader) | `() => Promise.resolve({})` | Async loader `(locale: string) => Promise<Dictionary>` that returns a translated dictionary for non-default locales. |
-| `params.cacheExpiryTime` | `number \| null` | `60_000` | Cache TTL in milliseconds for loaded target dictionaries. Pass `null` to disable expiry. |
+{/* sdk:parameters gt-node/compat#initializeGTDictionary */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `params?` | `InitializeGTDictionaryParams` | Source dictionary, async loader, and cache expiry time. Default: `{}` |
+
+{/* /sdk */}
+
+`params` accepts an [`InitializeGTDictionaryParams`](/docs/node/v12/reference/compat/types#initializegtdictionaryparams) object (default `{}`):
+
+{/* sdk:properties gt-node/compat#InitializeGTDictionaryParams */}
+
+| Property | Type | Description |
+| - | - | - |
+| `dictionary?` | `Dictionary` | Source dictionary for the default locale. Required whenever loadDictionary is provided. Default: `{}` |
+| `loadDictionary?` | `DictionaryLoader` | Async loader returning a translated dictionary for non-default locales. Default: `() => Promise.resolve({})` |
+| `cacheExpiryTime?` | `number \| null` | Locale cache TTL in milliseconds. Undefined uses the default TTL, null disables expiry, and a number sets an explicit TTL. |
+
+{/* /sdk */}
+
+## Returns [#returns]
+
+{/* sdk:returns gt-node/compat#initializeGTDictionary */}
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 ## Behavior and caching [#behavior-and-caching]
 
@@ -52,7 +57,7 @@ type InitializeGTDictionaryParams = {
 
 ### Server startup with local JSON dictionaries
 
-```ts title="src/i18n.ts"
+```ts title="src/i18n.ts" no-check
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { initializeGT } from 'gt-node';
@@ -82,7 +87,7 @@ initializeGTDictionary({
 
 If you translate dictionary entries through the General Translation CLI into hash-keyed translation files (without separate per-locale dictionary files), omit `loadDictionary`:
 
-```ts title="src/i18n.ts"
+```ts title="src/i18n.ts" no-check
 import { initializeGT } from 'gt-node';
 import { initializeGTDictionary } from 'gt-node/compat';
 import dictionary from './dictionary';

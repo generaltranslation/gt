@@ -15,7 +15,10 @@ interface TerminatorOptions {
 export interface CutoffFormatOptions extends TerminatorOptions {
   /** Cutoff length. */
   maxChars?: number;
-  /** Type of terminator */
+  /**
+   * Type of terminator.
+   * @defaultValue 'ellipsis'
+   */
   style?: CutoffFormatStyle;
 }
 

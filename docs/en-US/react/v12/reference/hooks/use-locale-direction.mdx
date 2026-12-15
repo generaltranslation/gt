@@ -9,7 +9,7 @@ description: Returns the text direction ltr or rtl for the active or specified l
 
 ## Reference [#reference]
 
-```ts
+```ts no-check
 // Client Components, SSR, and gt-next Server Components:
 const direction = useLocaleDirection();
 
@@ -17,19 +17,25 @@ const direction = useLocaleDirection();
 const arabicDirection = useLocaleDirection('ar');
 ```
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | BCP 47 locale code to evaluate. Defaults to the active locale except in `gt-react` RSC. | `string` | Yes (Required in `gt-react` RSC) | Active locale from [`useLocale`](/docs/react/v12/reference/hooks/use-locale) |
+{/* sdk:parameters gt-react#useLocaleDirection */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale?`](#locale) | `string` | BCP 47 locale code to evaluate. Defaults to the active locale except in gt-react Server Components. |
+
+{/* /sdk */}
 
 ### `locale`
 
-**Type** `string` · **Optional** in Client Components, SSR, and `gt-next` RSC; **Required** in `gt-react` RSC · **Default** Active locale
-
-The BCP 47 locale code whose writing direction you want to check (for example, `'ar'`, `'he'`, `'fa'`, or `'en-US'`). When omitted in client components or `gt-next` Server Components, `useLocaleDirection` reads the active locale automatically.
+The BCP 47 locale code whose writing direction you want to check (for example, `'ar'`, `'he'`, `'fa'`, or `'en-US'`). Optional in Client Components, SSR, and `gt-next` Server Components—when omitted, `useLocaleDirection` reads the active locale from [`useLocale`](/docs/react/v12/reference/hooks/use-locale) automatically. Required in `gt-react` Server Components.
 
 ### Return value
 
-**Type** `'ltr' | 'rtl'`
+{/* sdk:returns gt-react#useLocaleDirection */}
+
+**Returns:** `'ltr' | 'rtl'`
+
+{/* /sdk */}
 
 Returns `'rtl'` for right-to-left scripts (such as Arabic, Hebrew, Persian, and Urdu) and `'ltr'` otherwise.
 

@@ -3,13 +3,9 @@ title: "<GTSegment>"
 description: Supplies a scoped subset of translations to client components inside a subtree. API reference for the GTSegment component.
 ---
 
-`<GTSegment>` adds a selected subset of translations for client components inside its subtree on top of the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) and any outer `<GTSegment>` boundaries.
+`<GTSegment>` adds a selected subset of translations for client components inside its subtree on top of the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) and any outer `<GTSegment>` boundaries, letting you stream only the translations needed by a specific route or subtree instead of sending the entire translation catalog to the browser.
 
 `<GTSegment>` is exported from `gt-next` (Server Components and client components), `gt-react` (client and SSR; throws in RSC), and `gt-react-native`. It is not exported from `gt-tanstack-start`.
-
-<Callout type="info">
-**New in v12:** `<GTSegment>` lets you stream only the translations needed by a specific route or subtree instead of sending the entire translation catalog to the browser.
-</Callout>
 
 ## Reference [#reference]
 
@@ -20,35 +16,29 @@ In `gt-next`, `<GTSegment>` reads the active locale automatically (`getLocale()`
 | Prop | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | [`translations`](#translations) | Subset of translations to expose to descendant client components. | `Record<Hash, Content>` | No | — |
-| [`children`](#children) | Subtree that can read the segment's translations. | `ReactNode` | Yes | `undefined` |
+| `children` | Subtree that can read the segment's translations. | `ReactNode` | Yes | `undefined` |
 
 ### `gt-react` and `gt-react-native`
 
 In `gt-react` and `gt-react-native`, pass the `locale` that the supplied `translations` map belongs to.
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | BCP 47 locale that `translations` belongs to. | `string` | No | — |
-| [`translations`](#translations) | Subset of translations to expose to descendant components. | `Record<Hash, Content>` | No | — |
-| [`children`](#children) | Subtree that can read the segment's translations. | `ReactNode` | Yes | `undefined` |
+{/* sdk:properties gt-react#GTSegmentProps */}
 
-### `translations`
+| Property | Type | Description |
+| - | - | - |
+| `children?` | `ReactNode` | React subtree that receives the segment's scoped translations. |
+| [`locale`](#locale) | `string` | The locale the translations are for. They are ignored while the provider renders another. |
+| [`translations`](#translations) | `Record<string, Content>` | Translations for this part of the app, by hash, added for its children to those its provider and any outer segment hold. |
 
-**Type** `Record<Hash, Content>` · **Required** · **Default** —
-
-A map of message hashes to translated content for the active locale. Lookups inside `<GTSegment>` check this map first and fall back to outer `<GTSegment>` boundaries and the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider).
+{/* /sdk */}
 
 ### `locale`
 
-**Type** `string` · **Required** in `gt-react` and `gt-react-native` (omitted in `gt-next`) · **Default** —
+Required in `gt-react` and `gt-react-native` (omitted in `gt-next`). The BCP 47 locale code of the supplied `translations`. While the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) is rendering a different locale (for example, during a locale transition), the segment's entries are ignored so mismatched translations never render.
 
-The BCP 47 locale code of the supplied `translations`. While the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) is rendering a different locale (for example, during a locale transition), the segment's entries are ignored so mismatched translations never render.
+### `translations`
 
-### `children`
-
-**Type** `ReactNode` · **Optional** · **Default** `undefined`
-
-Descendant components that read translations from this segment.
+A map of message hashes to translated content for the active locale. Lookups inside `<GTSegment>` check this map first and fall back to outer `<GTSegment>` boundaries and the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider).
 
 ## Package differences [#package-differences]
 

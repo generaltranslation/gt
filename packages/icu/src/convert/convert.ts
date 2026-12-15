@@ -56,6 +56,7 @@ export function icuToMessage(
  *   // '{due, date, ::MMMdj}'
  *
  * Throws for a style a tree cannot hold, as `validateMessageTree` reports.
+ * @param tree - Canonical message tree to print as an ICU string.
  */
 export function messageTreeToIcu(tree: MessageTree): string {
   return printAST(fromMessageTree(tree));
@@ -82,6 +83,7 @@ export function messageTreeToIcu(tree: MessageTree): string {
  * `icuToMessage(icu)` reads the same tree back, and its `formats` with the
  * ones returned here are the message's. To print what a translator sees,
  * which is the tree alone, use `messageTreeToIcu`.
+ * @param message - Message with its tree and formats to print as ICU syntax and residual formats.
  */
 export function messageToIcu(message: Message): {
   icu: string;

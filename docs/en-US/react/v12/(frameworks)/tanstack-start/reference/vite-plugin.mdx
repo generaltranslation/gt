@@ -11,7 +11,7 @@ The `gtTanstackStart` Vite plugin supplies `gt-tanstack-start` with your `gt.con
 
 Register `gtTanstackStart()` alongside `tanstackStart()` and `react()` in `vite.config.ts`:
 
-```ts title="vite.config.ts"
+```ts title="vite.config.ts" no-check
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import react from '@vitejs/plugin-react';
 import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
@@ -22,11 +22,23 @@ export default defineConfig({
 });
 ```
 
-```ts
-declare function gtTanstackStart(options?: GTTanstackStartPluginOptions): Plugin[];
-```
+## Parameters [#parameters]
+
+{/* sdk:parameters gt-tanstack-start/plugin/vite#gtTanstackStart */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`options?`](#options) | `GTTanstackStartPluginOptions` | Optional plugin configuration overriding gt.config.json and compiler settings. Default: `{}` |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
+
+{/* sdk:returns gt-tanstack-start/plugin/vite#gtTanstackStart */}
+
+**Returns:** `Plugin[]`
+
+{/* /sdk */}
 
 `gtTanstackStart()` returns an array of Vite plugins:
 
@@ -61,7 +73,9 @@ All options are optional. Runtime options override values from `gt.config.json`.
 
 Path to your `gt.config.json` file, resolved relative to the current working directory (`process.cwd()`). If the file is missing or contains invalid JSON, the plugin throws a diagnostic error.
 
-```ts
+```ts title="vite.config.ts"
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
 gtTanstackStart({
   config: 'config/gt.config.json',
 });
@@ -75,7 +89,9 @@ Path to a module that exports a default or named `loadTranslations` function, re
 
 When omitted, the plugin checks `src/loadTranslations.ts`, `.tsx`, `.js`, and `.jsx` relative to Vite's `root`, then falls back to generating an `import.meta.glob` loader from `files.gt.output` in `gt.config.json`, and finally to CDN loading when no local output pattern is configured.
 
-```ts
+```ts title="vite.config.ts"
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
 gtTanstackStart({
   loadTranslationsPath: 'src/i18n/loadTranslations.ts',
 });
@@ -87,7 +103,9 @@ gtTanstackStart({
 
 Name of the cookie that `gt-tanstack-start` reads and writes to persist the user's locale. Overrides `gt.config.json`.
 
-```ts
+```ts title="vite.config.ts"
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
 gtTanstackStart({
   localeCookieName: 'app.locale',
 });
@@ -101,7 +119,9 @@ Server-side translation cache time-to-live (TTL) in milliseconds. Pass `null` to
 
 *Note: `cacheExpiryTime` applies only on the server. Translations loaded in the browser never expire.*
 
-```ts
+```ts title="vite.config.ts"
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
 gtTanstackStart({
   cacheExpiryTime: null,
 });
@@ -116,7 +136,9 @@ Controls how runtime translation cache misses are batched into API requests:
 - `maxConcurrentRequests`: maximum number of simultaneous in-flight translation requests (default `100`).
 - `maxBatchSize`: maximum number of untranslated entries sent in a single request (default `25`).
 
-```ts
+```ts title="vite.config.ts"
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
 gtTanstackStart({
   batchConfig: {
     maxBatchSize: 10,
@@ -134,7 +156,9 @@ Configures on-demand runtime translation calls:
 - `timeout`: request timeout in milliseconds (default `12000`).
 - `metadata`: optional `sourceLocale` and `modelProvider` overrides forwarded to the General Translation runtime API.
 
-```ts
+```ts title="vite.config.ts"
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
 gtTanstackStart({
   runtimeTranslation: {
     timeout: 5000,
@@ -148,17 +172,23 @@ gtTanstackStart({
 
 Configures the optional `@generaltranslation/compiler` Vite plugin. The compiler is not loaded unless `type` is `'babel'`.
 
-| Field | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `type` | Compiler backend to run (`'babel'` or `'none'`). | `'babel' \| 'none'` | Yes | `'none'` |
-| `logLevel` | Compiler log verbosity. | `'silent' \| 'error' \| 'warn' \| 'info' \| 'debug'` | Yes | `'warn'` |
-| `compileTimeHash` | Compute translation hashes at build time. | `boolean` | Yes | `true` |
-| `disableBuildChecks` | Disable static build checks for dynamic content. | `boolean` | Yes | `false` |
-| `enableAutoJsxInjection` | Automatically wrap translatable JSX text in `<T>`. | `boolean` | Yes | `false` (or `files.gt.parsingFlags.enableAutoJsxInjection` in `gt.config.json`) |
+{/* sdk:properties gt-tanstack-start/plugin/vite#GTTanstackStartCompilerOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `logLevel?` | `'silent' \| 'error' \| 'warn' \| 'info' \| 'debug'` | Diagnostic verbosity for the compiler plugin. Default: `'warn'` |
+| `compileTimeHash?` | `boolean` | Compute message hashes at build time instead of runtime. Default: `true` |
+| `disableBuildChecks?` | `boolean` | Disable build-time checks for dynamic content. Default: `false` |
+| `enableAutoJsxInjection?` | `boolean` | Automatically wrap translatable JSX nodes in `<T>`. Integrations that forward `gt.config.json` fall back to `files.gt.parsingFlags.enableAutoJsxInjection`. Default: `false` |
+| `type?` | `'babel' \| 'none'` | Which compiler plugin to use: babel or none. Default: `'none'` |
+
+{/* /sdk */}
 
 If `enableAutoJsxInjection` is enabled in options or `gt.config.json` while `type` is `'none'`, the plugin logs a warning and skips automatic JSX injection. If another copy of the GT compiler plugin is already registered in Vite, the plugin logs a duplicate-compiler warning.
 
-```ts
+```ts title="vite.config.ts"
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
 gtTanstackStart({
   experimentalCompilerOptions: {
     type: 'babel',
@@ -172,7 +202,7 @@ gtTanstackStart({
 
 Complete `vite.config.ts` combining a custom config path, server caching overrides, and the opt-in Babel compiler:
 
-```ts title="vite.config.ts"
+```ts title="vite.config.ts" no-check
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import react from '@vitejs/plugin-react';
 import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';

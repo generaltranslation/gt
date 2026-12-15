@@ -7,19 +7,19 @@ description: Resolve the active BCP 47 locale or custom locale alias for the cur
 
 ## Reference [#reference]
 
-```ts
-import { getLocale } from 'gt-next/server';
-
-function getLocale(): Promise<string>;
-```
-
 ### Parameters [#parameters]
 
 `getLocale()` takes no parameters.
 
 ### Returns [#returns]
 
-Returns `Promise<string>` resolving to a configured locale from your `locales` / `defaultLocale` configuration (preserving custom alias spelling when `customMapping` is configured).
+{/* sdk:returns gt-next/server#getLocale */}
+
+**Returns:** `Promise<string>`
+
+{/* /sdk */}
+
+Resolves to a configured locale from your `locales` / `defaultLocale` configuration (preserving custom alias spelling when `customMapping` is configured).
 
 ## Resolution order and caching [#resolution-order]
 

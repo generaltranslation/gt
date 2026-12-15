@@ -9,49 +9,85 @@ description: Returns display names, codes, script, region, and emoji metadata fo
 
 ## Reference [#reference]
 
-```ts
-const properties: LocaleProperties = useLocaleProperties(locale);
+```ts no-check
+const properties = useLocaleProperties(locale);
 ```
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | BCP 47 locale code to inspect (for example, `'de-AT'` or `'zh-Hans'`). | `string` | No | — |
+{/* sdk:parameters gt-react#useLocaleProperties */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale`](#locale) | `string` | BCP 47 locale code to inspect (for example, 'de-AT' or 'zh-Hans'). |
+
+{/* /sdk */}
 
 ### `locale`
-
-**Type** `string` · **Required** · **Default** —
 
 Any valid BCP 47 locale code. Pass the active locale from [`useLocale`](/docs/react/v12/reference/hooks/use-locale) or any locale code from [`useLocales`](/docs/react/v12/reference/hooks/use-locales). See [Supported locales](/docs/platform/dashboard/reference/supported-locales).
 
 ### Return value
 
-**Type** `LocaleProperties`
+{/* sdk:returns gt-react#useLocaleProperties */}
 
-All fields on `LocaleProperties` are strings. Example values below are for `'de-AT'`:
+**Returns:** `LocaleProperties`
 
-| Field | Type | Example (`'de-AT'`) | Notes |
-| --- | --- | --- | --- |
-| `code` | `string` | `'de-AT'` | Normalized input locale code. |
-| `name` | `string` | `'Austrian German'` | Display name in English (or display locale). |
-| `nativeName` | `string` | `'Österreichisches Deutsch'` | Display name in the locale itself. |
-| `languageCode` | `string` | `'de'` | ISO 639 language subtag. |
-| `languageName` | `string` | `'German'` | Language name in English. |
-| `nativeLanguageName` | `string` | `'Deutsch'` | Language name in the locale itself. |
-| `nameWithRegionCode` | `string` | `'German (AT)'` | Language name plus explicit region subtag (does not maximize implicit regions). |
-| `nativeNameWithRegionCode` | `string` | `'Deutsch (AT)'` | Native language name plus explicit region subtag; used by [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector). |
-| `regionCode` | `string` | `'AT'` | Region subtag (resolved via `maximize()` when omitted in input). |
-| `regionName` | `string` | `'Austria'` | Region name in English. |
-| `nativeRegionName` | `string` | `'Österreich'` | Region name in the locale itself. |
-| `scriptCode` | `string` | `'Latn'` | ISO 15924 script subtag (resolved via `maximize()`). |
-| `scriptName` | `string` | `'Latin'` | Script name in English. |
-| `nativeScriptName` | `string` | `'Lateinisch'` | Script name in the locale itself. |
-| `maximizedCode` | `string` | `'de-Latn-AT'` | Maximized BCP 47 tag with likely script and region. |
-| `maximizedName` | `string` | `'Austrian German (Latin)'` | Maximized display name. |
-| `nativeMaximizedName` | `string` | `'Österreichisches Deutsch (Lateinisch)'` | Maximized native display name. |
-| `minimizedCode` | `string` | `'de-AT'` | Minimized BCP 47 tag (for `'de-DE'`, returns `'de'`). |
-| `minimizedName` | `string` | `'Austrian German'` | Minimized display name. |
-| `nativeMinimizedName` | `string` | `'Österreichisches Deutsch'` | Minimized native display name. |
-| `emoji` | `string` | `'🇦🇹'` | Flag or representative emoji derived from the locale. |
+{/* /sdk */}
+
+All fields on `LocaleProperties` are strings. `nativeNameWithRegionCode` is the label used by [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector), and `minimizedCode` omits likely subtags (for example, `'de-DE'` minimizes to `'de'`).
+
+{/* sdk:properties generaltranslation#LocaleProperties */}
+
+| Property | Type | Description |
+| - | - | - |
+| `code` | `string` | Standardized BCP 47 locale tag (for example, 'de-AT' or 'es'). |
+| `name` | `string` | Full locale display name formatted in the configured defaultLocale. |
+| `nativeName` | `string` | Full locale display name formatted in the locale itself. |
+| `languageCode` | `string` | Primary ISO 639 language subtag (for example, 'de'). |
+| `languageName` | `string` | Language display name in defaultLocale without region or script qualifiers. |
+| `nativeLanguageName` | `string` | Language display name in the locale itself without region or script qualifiers. |
+| `nameWithRegionCode` | `string` | Language display name in defaultLocale paired with the input region code when present. |
+| `nativeNameWithRegionCode` | `string` | Language display name in the locale itself paired with the input region code when present. |
+| `regionCode` | `string` | Region subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `regionName` | `string` | Region display name in defaultLocale. |
+| `nativeRegionName` | `string` | Region display name in the locale itself. |
+| `scriptCode` | `string` | ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `scriptName` | `string` | Script display name in defaultLocale. |
+| `nativeScriptName` | `string` | Script display name in the locale itself. |
+| `maximizedCode` | `string` | Locale tag with likely script and region subtags added (for example, 'de-Latn-AT'). |
+| `maximizedName` | `string` | Display name for maximizedCode in defaultLocale. |
+| `nativeMaximizedName` | `string` | Display name for maximizedCode in the locale itself. |
+| `minimizedCode` | `string` | Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT'). |
+| `minimizedName` | `string` | Display name for minimizedCode in defaultLocale. |
+| `nativeMinimizedName` | `string` | Display name for minimizedCode in the locale itself. |
+| `emoji` | `string` | Emoji for the locale, with overrides for some regions. |
+
+{/* /sdk */}
+
+```json title="Example output for 'de-AT'"
+{
+  "code": "de-AT",
+  "name": "Austrian German",
+  "nativeName": "Österreichisches Deutsch",
+  "languageCode": "de",
+  "languageName": "German",
+  "nativeLanguageName": "Deutsch",
+  "nameWithRegionCode": "German (AT)",
+  "nativeNameWithRegionCode": "Deutsch (AT)",
+  "regionCode": "AT",
+  "regionName": "Austria",
+  "nativeRegionName": "Österreich",
+  "scriptCode": "Latn",
+  "scriptName": "Latin",
+  "nativeScriptName": "Lateinisch",
+  "maximizedCode": "de-Latn-AT",
+  "maximizedName": "Austrian German (Latin)",
+  "nativeMaximizedName": "Österreichisches Deutsch (Lateinisch)",
+  "minimizedCode": "de-AT",
+  "minimizedName": "Austrian German",
+  "nativeMinimizedName": "Österreichisches Deutsch",
+  "emoji": "🇦🇹"
+}
+```
 
 ## Examples [#examples]
 

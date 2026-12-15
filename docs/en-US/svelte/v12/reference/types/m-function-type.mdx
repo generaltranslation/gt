@@ -9,37 +9,32 @@ Calling [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) dur
 
 ## Overview [#overview]
 
-```ts
-import type { MFunctionType, GTTranslationOptions } from 'gt-svelte';
+{/* sdk:parameters gt-svelte#MFunctionType */}
 
-type MFunctionType = <T extends string | null | undefined>(
-  encodedMsg: T,
-  options?: GTTranslationOptions
-) => T extends string ? string : T;
-```
+| Parameter | Type | Description |
+| - | - | - |
+| [`encodedMsg`](#encodedmsg) | `T extends string \| null \| undefined` | Encoded string returned by msg(), plain string, or nullish value. |
+| [`options?`](#options) | `GTTranslationOptions` | Fallback interpolation values and metadata when encodedMsg has no encoded options. Default: `{}` |
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`encodedMsg`](#encodedmsg) | Encoded string returned by [`msg()`](/docs/svelte/v12/reference/functions/msg), plain string, or nullish value. | `T extends string \| null \| undefined` | No | — |
-| [`options`](#options) | Fallback interpolation values and metadata when `encodedMsg` has no encoded options. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | `{}` |
+{/* /sdk */}
 
 ## Parameters [#parameters]
 
 ### `encodedMsg`
 
-**Type** `T extends string | null | undefined` · **Required**
-
 A message returned by [`msg()`](/docs/svelte/v12/reference/functions/msg) or a plain string. When `null` or `undefined` is passed, `m()` returns that value unchanged without looking up a translation.
 
 ### `options`
 
-**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional** · **Default** `{}`
-
-Used only when `encodedMsg` was not encoded with options by [`msg()`](/docs/svelte/v12/reference/functions/msg). When `encodedMsg` already carries encoded options from `msg('...', { ... })`, the decoded options from [`msg()`](/docs/svelte/v12/reference/functions/msg) are used for lookup and interpolation.
+The [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) argument applies only when `encodedMsg` was not encoded with options by [`msg()`](/docs/svelte/v12/reference/functions/msg). When `encodedMsg` already carries encoded options from `msg('...', { ... })`, the decoded options from [`msg()`](/docs/svelte/v12/reference/functions/msg) are used for lookup and interpolation.
 
 ## Returns [#returns]
 
-**Type** `T extends string ? string : T`
+{/* sdk:returns gt-svelte#MFunctionType */}
+
+**Returns:** `T extends string ? string : T`
+
+{/* /sdk */}
 
 - When `encodedMsg` is a `string`, returns the translated and interpolated `string` in the active locale (falling back to the formatted source string if no translation is cached).
 - When `encodedMsg` is `null` or `undefined`, returns `null` or `undefined` respectively.

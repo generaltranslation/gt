@@ -25,7 +25,7 @@ Both `TranslationResult` and `TranslationError` are exported from `generaltransl
 
 **Exported from** `generaltranslation`
 
-```ts title="definition.d.ts"
+```text
 type TypedResult = {
   [Format in DataFormat]: {
     translation: ContentFor<Format>;
@@ -54,23 +54,17 @@ When `result.success` is `true`, the result has the following properties:
 
 **Exported from** `generaltranslation`
 
-```ts title="definition.d.ts"
-import type { ErrorCode } from 'generaltranslation/api';
+When `result.success` is `false`, `result` is a `TranslationError` carrying an [`ErrorCode`](/docs/platform/core/v12/reference/api/errors-and-types#enums) (open to future server string codes):
 
-type TranslationError = {
-  success: false;
-  error: string;
-  code: ErrorCode | (string & {});
-};
-```
+{/* sdk:properties generaltranslation#TranslationError */}
 
-When `result.success` is `false`, `result` is a `TranslationError`:
+| Property | Type | Description |
+| - | - | - |
+| `success` | `false` | Discriminant indicating the translation failed. |
+| `error` | `string` | Human-readable error message explaining why translation failed. |
+| `code` | `ErrorCode \| (string & {})` | Machine-readable API error code, open to future server error codes. |
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `success` | Discriminant indicating the translation failed. | `false` | No | — |
-| `error` | Human-readable error message explaining why translation failed. | `string` | No | — |
-| `code` | Machine-readable string error code from [`ErrorCode`](/docs/platform/core/v12/reference/api/errors-and-types#enums) (such as `'rate_limited'`, `'unauthorized'`, or `'invalid_request'`), open to future server error codes. | `ErrorCode \| (string & {})` | No | — |
+{/* /sdk */}
 
 ## Narrowing by format [#narrowing-by-format]
 

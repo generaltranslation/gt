@@ -18,12 +18,6 @@ const greeting = await withGT('fr', async () => {
 });
 ```
 
-Signature:
-
-```ts
-function withGT<T>(locale: string, fn: () => T): T
-```
-
 ## How it works [#how-it-works]
 
 - **Per-request isolation:** `withGT` uses Node.js `AsyncLocalStorage` so concurrent requests running in different locales never interfere with one another across `await` boundaries, timers, or promises.
@@ -33,26 +27,26 @@ function withGT<T>(locale: string, fn: () => T): T
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | Requested locale code to bind for the scope. | `string` | No | — |
-| [`fn`](#fn) | Synchronous or asynchronous callback executed within the locale scope. | `() => T` | No | — |
+{/* sdk:parameters gt-node#withGT */}
 
-### `locale`
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale`](#locale) | `string` | Requested locale code to bind for the execution scope. |
+| `fn` | `() => T` | Synchronous or asynchronous callback executed within the locale scope. |
 
-**Type** `string` · **Required**
+{/* /sdk */}
+
+### `locale` [#locale]
 
 A BCP 47 locale code or configured alias (commonly obtained from [`getRequestLocale`](/docs/node/v12/reference/functions/get-request-locale) or user preferences). Normalized and matched against configured `locales` once when entering the scope; unsupported values fall back to `defaultLocale`.
 
-### `fn`
-
-**Type** `() => T` · **Required**
-
-The callback whose synchronous and asynchronous execution inherits the bound locale.
-
 ## Returns [#returns]
 
-**Type** `T`
+{/* sdk:returns gt-node#withGT */}
+
+**Returns:** `T`
+
+{/* /sdk */}
 
 The return value of `fn`. If `fn` is an `async` function, `withGT` returns its `Promise`.
 
@@ -60,7 +54,7 @@ The return value of `fn`. If `fn` is an `async` function, `withGT` returns its `
 
 ### Express middleware
 
-```ts title="src/app.ts"
+```ts title="src/app.ts" no-check
 import express from 'express';
 import { getGT, getRequestLocale, withGT } from 'gt-node';
 

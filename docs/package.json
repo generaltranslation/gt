@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node scripts/test-validate-links.ts && node scripts/test-validate-unsafe-html.ts && node scripts/test-validate-docs-structure.ts",
+    "test": "node scripts/test-validate-links.ts && node scripts/test-validate-unsafe-html.ts && node scripts/test-validate-docs-structure.ts && vitest run scripts/sdk/__tests__/reference.test.ts",
     "validate": "pnpm validate:links && pnpm validate:unsafe-html && pnpm validate:structure",
     "validate:links": "node scripts/validate-links.ts",
     "validate:unsafe-html": "node scripts/validate-unsafe-html.ts",
@@ -12,15 +12,22 @@
   },
   "dependencies": {
     "@generaltranslation/api": "workspace:*",
+    "generaltranslation": "workspace:*",
     "github-slugger": "^2.0.0",
     "mdast-util-from-markdown": "^2.0.0",
+    "mdast-util-gfm-table": "^2.0.1",
     "mdast-util-mdx": "^3.0.0",
+    "mdast-util-to-markdown": "^2.1.2",
+    "micromark-extension-gfm-table": "^2.1.2",
     "micromark-extension-mdxjs": "^3.0.0",
     "unist-util-visit": "^5.0.0",
+    "valibot": "catalog:",
     "yaml": "^2.9.0"
   },
   "devDependencies": {
+    "@types/mdast": "^4.0.4",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

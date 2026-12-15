@@ -31,20 +31,6 @@ const lookupIntl = new GTIntl({
 console.log(lookupIntl.determineLocale('en-AU')); // undefined
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format` (uses 'best fit')
-determineLocale(
-  locales: string | string[],
-  approvedLocales?: string[],
-  customMapping?: CustomMapping
-): string | undefined
-
-// Method on `GTIntl` (uses `intl.locales`, `intl.customMapping`, and `intl.localeMatcher`)
-intl.determineLocale(locales: string | string[]): string | undefined
-```
-
 ## How it works [#how-it-works]
 
 - **Preference order.** Evaluates `locales` in caller preference order (most preferred first). Invalid tags are filtered out before matching; variant, extension, and private-use subtags are allowed when the language, script, and region subtags are valid.
@@ -57,21 +43,33 @@ intl.determineLocale(locales: string | string[]): string | undefined
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locales` | Single BCP 47 locale tag or preference-ordered array. | `string \| string[]` | No | — |
-| `approvedLocales` | Approved locales eligible for matching, in fallback order. | `string[]` | Yes | `[]` |
-| `customMapping` | Custom locale aliases and metadata applied during validation and canonicalization. | `CustomMapping` | Yes | `undefined` |
+{/* sdk:parameters @generaltranslation/format#determineLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locales` | `string \| string[]` | Single BCP 47 locale tag or preference-ordered array. |
+| `approvedLocales?` | `string[] \| undefined` | Approved locales eligible for matching, in fallback order. Default: `[]` |
+| `customMapping?` | `CustomMapping \| undefined` | Custom locale aliases and metadata applied during validation and canonicalization. |
+
+{/* /sdk */}
 
 ### `GTIntl.determineLocale`
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locales` | Single BCP 47 locale tag or preference-ordered array. Matches against `intl.locales` using `intl.localeMatcher` and `intl.customMapping`. | `string \| string[]` | No | — |
+{/* sdk:parameters generaltranslation#GTIntl.determineLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locales` | `string \| string[]` | Single BCP 47 locale tag or preference-ordered array. Matches against `this.locales` using `this.localeMatcher` and `this.customMapping`. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-**Type** `string | undefined`
+{/* sdk:returns @generaltranslation/format#determineLocale */}
+
+**Returns:** `string | undefined`
+
+{/* /sdk */}
 
 The best matching locale from the approved list (in its configured spelling), or `undefined` if no match is found.
 

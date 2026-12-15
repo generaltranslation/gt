@@ -13,10 +13,12 @@ export type TranslationCatalog = Record<string, JsxChildren>;
  * Return an empty object when a locale has no catalog. {@link createGT}
  * caches successful results and deduplicates concurrent requests.
  *
- * @param locale - Locale code requested by the active GT plugin.
  * @returns The locale's translation catalog.
  */
-export type LoadTranslations = (locale: string) => Promise<TranslationCatalog>;
+export type LoadTranslations = (
+  /** Locale code requested by the active GT plugin. */
+  locale: string
+) => Promise<TranslationCatalog>;
 
 /**
  * Options supported by gt-vue plain-string lookups.
@@ -26,30 +28,38 @@ export type LoadTranslations = (locale: string) => Promise<TranslationCatalog>;
  * their own metadata props.
  */
 export type GTStringOptions = {
-  /** Disambiguates identical source strings when calculating their hash. */
+  /** Static context string included in the source hash to disambiguate identical strings. */
   $context?: string;
 };
 
 /**
  * Performs a synchronous STRING catalog lookup.
  *
- * @param message - Source string to translate. Braces remain literal.
- * @param options - Optional context used when hashing the source.
  * @returns The translated string, or `message` when no entry exists.
  */
-export type GTFunction = (message: string, options?: GTStringOptions) => string;
+export type GTFunction = (
+  /** Static source string to translate. Braces remain literal. */
+  message: string,
+  /**
+   * Optional static context metadata used to disambiguate identical strings.
+   * @defaultValue {}
+   */
+  options?: GTStringOptions
+) => string;
 
 /**
  * Resolves strings registered by {@link msg}, raw source strings, and nullish
  * values.
  *
- * @param message - Encoded message, raw source string, `null`, or `undefined`.
- * @param options - Optional context for raw source strings. Encoded metadata
- * takes precedence.
  * @returns A translation for string input; nullish input is returned as-is.
  */
 export type MessagesFunction = <T extends string | null | undefined>(
+  /** Encoded message, raw source string, null, or undefined. */
   message: T,
+  /**
+   * Context for raw source strings. Encoded metadata takes precedence.
+   * @defaultValue {}
+   */
   options?: GTStringOptions
 ) => T extends string ? string : T;
 
@@ -62,19 +72,18 @@ export type MessagesFunction = <T extends string | null | undefined>(
  * alias.
  */
 export type CreateGTOptions = Pick<LocaleConfig, 'customMapping'> & {
-  /** The locale the source text is written in. */
+  /** Locale the source text is written in. */
   defaultLocale: string;
-  /** Async loader called once for each uncached locale. */
+  /** Async catalog loader called once for each uncached locale. */
   loadTranslations?: LoadTranslations;
   /**
-   * Server-provided or explicit initial locale. It wins over the browser
-   * cookie during hydration. When omitted, the cookie wins over
-   * `defaultLocale`.
+   * Explicit initial locale. Wins over the browser cookie during hydration;
+   * when omitted, the cookie wins over `defaultLocale`.
    */
   locale?: string;
   /**
-   * Browser cookie used to persist the active locale. Defaults to gt-i18n's
-   * `defaultLocaleCookieName`.
+   * Browser cookie name used to persist the active locale.
+   * @defaultValue defaultLocaleCookieName
    */
   localeCookieName?: string;
 };
@@ -99,11 +108,17 @@ export type InitializeGTSPAOptions = CreateGTOptions &
 export type GTPlugin = {
   /** Returns the active locale for this plugin instance. */
   getLocale(): string;
-  /** Provides the GT state to a Vue application. Usually called by `app.use`. */
+  /**
+   * Provides the GT state to a Vue application. Usually called by `app.use`.
+   *
+   * @param app - Vue application instance to provide GT state to.
+   */
   install(app: App): void;
   /**
    * Preloads and caches a locale without changing the active locale. The
    * default locale is already represented by source text and is not loaded.
+   *
+   * @param locale - Locale code or configured custom alias to preload.
    */
   loadTranslations(locale: string): Promise<TranslationCatalog>;
   /**
@@ -113,6 +128,8 @@ export type GTPlugin = {
    * consumers. Plugins from `initializeGTSPA()` persist it and reload the
    * document so module-level translations execute again; until that reload,
    * the current page retains the locale it initialized with.
+   *
+   * @param locale - Target locale code or configured custom alias to activate.
    */
   setLocale(locale: string): Promise<void>;
 };

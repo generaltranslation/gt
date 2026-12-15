@@ -9,20 +9,20 @@ description: Marks dynamic runtime content inside a T message so it is interpola
 
 ## Reference [#reference]
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | Dynamic value or JSX element to render without translating. | `T` (`T extends ReactNode`) | No | — |
-| [`name`](#name) | Explicit placeholder name exposed in the extracted message. | `string` | Yes | Inferred by compiler or positional |
+{/* sdk:properties gt-react#Var */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`children`](#children) | `T extends ReactNode` | Dynamic value or JSX element to render without translating. |
+| [`name?`](#name) | `string` | Explicit placeholder name exposed in the extracted message. |
+
+{/* /sdk */}
 
 ### `children`
-
-**Type** `T` (`T extends ReactNode`) · **Required** · **Default** —
 
 Any renderable React value—such as a user's name, an email address, a badge component, or an interactive control—that should pass through verbatim inside a [`<T>`](/docs/react/v12/reference/components/t) message.
 
 ### `name`
-
-**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
 
 Gives the placeholder a stable, descriptive name in the extracted message tree (for example, `{recipient}` instead of a generic placeholder). Naming placeholders helps translators understand what value appears at runtime and keeps the message hash stable if you refactor the underlying expression.
 

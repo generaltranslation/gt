@@ -21,12 +21,6 @@ export function buildProfileResponse(user: { name: string }) {
 }
 ```
 
-Signature:
-
-```ts
-function getLocale(): string
-```
-
 ## How it works [#how-it-works]
 
 - **Request-scoped isolation:** reads the locale stored in Node.js `AsyncLocalStorage` by the enclosing [`withGT`](/docs/node/v12/reference/functions/with-gt) call, remaining safe across concurrent async requests and nested `await` chains.
@@ -39,7 +33,11 @@ function getLocale(): string
 
 ## Returns [#returns]
 
-**Type:** `string`
+{/* sdk:returns gt-node#getLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The resolved locale code for the active [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.
 

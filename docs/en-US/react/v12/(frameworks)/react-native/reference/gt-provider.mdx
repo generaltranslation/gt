@@ -12,45 +12,35 @@ related:
 
 `<GTProvider>` supplies the active locale and loaded translation catalog to all GT components and hooks in its subtree. It loads each locale's translations on demand and switches locales in place without restarting the app.
 
-## Signature [#signature]
-
-```tsx
-function GTProvider(props: GTProviderProps): ReactElement
-```
-
 ## Props [#props]
 
-| Prop | Type | Optional | Default | Description |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | `ReactNode` | Yes | — | Application or subtree to provide translations to. |
-| [`locale`](#locale) | `string \| readonly string[]` | Yes | Active store locale | Controlled locale (or preference list) rendered for this subtree only. |
-| [`fallback`](#fallback) | `ReactNode` | Yes | Centered `<ActivityIndicator />` | Rendered while the initial locale's translations are loading. |
-| [`onLocaleRequest`](#onlocalerequest) | `(locale: string) => void` | Yes | — | Callback fired when a descendant chooses a new locale via `useSetLocale()` or `useLocaleSelector()`. |
+{/* sdk:properties gt-react-native#GTProvider */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`children?`](#children) | `ReactNode` | Subtree rendered inside the provider. |
+| [`locale?`](#locale) | `string \| readonly string[]` | The locale to render, or locales in order of preference. Without it, the provider follows the condition store. With it, only the components below change: the store and the code outside components do not. |
+| [`fallback?`](#fallback) | `ReactNode` | Rendered until the first locale's translations have loaded. It is inside GT, with no translations yet, so `<T>` and the hooks render source text. |
+| [`onLocaleRequest?`](#onlocalerequest) | `(locale: string) => void` | Called when a locale is chosen through `useSetLocale()` or `useLocaleSelector().setLocale`, with the supported locale it resolves to, before that locale has loaded. With a `locale` prop, this is how the app learns of the choice, and the locale changes only if the app then changes the prop. |
+
+{/* /sdk */}
 
 ### `children`
-
-**Type** `ReactNode` · **Optional**
 
 Components rendered once the initial locale's translations are ready.
 
 ### `locale`
-
-**Type** `string | readonly string[]` · **Optional**
 
 - **Uncontrolled (default when omitted):** `<GTProvider>` subscribes to the native condition store initialized by [`initializeGT()`](/docs/react/v12/react-native/reference/initialize-gt). Calling `useSetLocale()`, `useLocaleSelector().setLocale`, or top-level `setLocale()` updates the provider, persists to native storage, and updates code outside components (`getGT()`, `getMessages()`).
 - **Controlled (when provided):** `<GTProvider>` resolves `locale` (a single BCP 47 code or preference array) against configured locales and renders only its subtree in that locale. The native condition store, native storage, and outside-component calls are not modified. Pair with [`onLocaleRequest`](#onlocalerequest) if descendants can request locale changes.
 
 ### `fallback`
 
-**Type** `ReactNode` · **Optional** · **Default** Centered `<ActivityIndicator />`
-
-Element rendered until the first locale's translations finish loading. By default, `gt-react-native` renders a centered `<ActivityIndicator />` inside a full-flex `<View>`.
+By default, `gt-react-native` renders a centered `<ActivityIndicator />` inside a full-flex `<View>` until the first locale's translations finish loading.
 
 `fallback` renders inside GT before any catalog is loaded, so any `<T>` or hook used inside `fallback` renders its source text.
 
 ### `onLocaleRequest`
-
-**Type** `(locale: string) => void` · **Optional**
 
 Invoked with the resolved supported locale whenever a user chooses a locale through `useSetLocale()` or `useLocaleSelector().setLocale`, before the target locale's translations finish loading.
 

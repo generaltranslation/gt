@@ -37,25 +37,24 @@ const m = useMessages();
 </template>
 ```
 
-## Signature [#signature]
+## Returns [#returns]
 
-```ts
-function useMessages(): MessagesFunction;
-```
+{/* sdk:returns gt-vue#useMessages */}
 
-`useMessages()` takes no parameters and returns a [`MessagesFunction`](/docs/vue/v12/reference/types/string-types#messages-function):
+**Returns:** `MessagesFunction`
 
-```ts
-type MessagesFunction = <T extends string | null | undefined>(
-  message: T,
-  options?: GTStringOptions
-) => T extends string ? string : T;
-```
+{/* /sdk */}
 
-| Parameter (returned function) | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `message` | Encoded string from [`msg()`](/docs/vue/v12/reference/functions/msg), raw source string, `null`, or `undefined`. | `T extends string \| null \| undefined` | No | — |
-| `options` | Context metadata applied only to raw source strings. | [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options) | Yes | `{}` |
+`useMessages()` takes no parameters and returns a synchronous [`MessagesFunction`](/docs/vue/v12/reference/types/string-types#messages-function) resolver:
+
+{/* sdk:parameters gt-vue#MessagesFunction */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `T extends string \| null \| undefined` | Encoded message, raw source string, null, or undefined. |
+| `options?` | `GTStringOptions` | Context for raw source strings. Encoded metadata takes precedence. Default: `{}` |
+
+{/* /sdk */}
 
 ## Behavior and precedence [#behavior]
 

@@ -23,27 +23,23 @@ Both `Variable` and `VariableType` are owned by `@generaltranslation/format` and
 
 **Exported from** `generaltranslation` and `@generaltranslation/format`
 
-```ts title="definition.d.ts"
-type Variable = {
-  i: number;
-  v: VariableType;
-  k?: string;
-};
-```
+Both `i` and `v` are required. `k` is optional and preserves the variable name provided by the author (when present) as context for translators. See [`VariableType`](#variable-type) for the meaning of each `v` code.
 
-Both `i` and `v` are required. `k` is optional and preserves the variable name provided by the author (when present) as context for translators.
+{/* sdk:properties generaltranslation#Variable */}
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `i` | Required numeric identifier matching the placeholder back to its runtime value in the component tree. | `number` | No | — |
-| `v` | Required placeholder kind code. | [`VariableType`](#variable-type) | No | — |
-| `k` | Optional author-assigned variable name (for example, `'userName'` or `'total'`). | `string` | Yes | — |
+| Property | Type | Description |
+| - | - | - |
+| `i` | `number` | Numeric identifier matching the placeholder back to its runtime value in the component tree. |
+| `v` | `'#' \| 'c' \| 'd' \| 'n' \| 'rt' \| 'v'` | Placeholder kind code classifying how the variable is formatted or substituted. |
+| `k?` | `string` | Author-assigned variable name preserved as context for translators. |
+
+{/* /sdk */}
 
 ## `VariableType` [#variable-type]
 
 **Exported from** `generaltranslation` and `@generaltranslation/format`
 
-```ts title="definition.d.ts"
+```text
 type VariableType = 'v' | 'n' | 'd' | 'c' | 'rt' | '#';
 ```
 

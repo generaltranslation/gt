@@ -121,8 +121,24 @@ export type MessageFormatElement =
   | TimeElement;
 
 export interface ParserOptions {
+  /**
+   * Treats tag markup as literal text instead of tag elements.
+   * @defaultValue false
+   */
   ignoreTag?: boolean;
+  /**
+   * Requires an other branch in every select, plural, and selectordinal block.
+   * @defaultValue true
+   */
   requiresOtherClause?: boolean;
+  /**
+   * Fills `parsedOptions` from number and date/time skeletons. When false, the parser keeps the tokens or pattern and leaves `parsedOptions` empty.
+   * @defaultValue true
+   */
   shouldParseSkeletons?: boolean;
+  /**
+   * Attaches source location offsets to each syntax tree node.
+   * @defaultValue false
+   */
   captureLocation?: boolean;
 }

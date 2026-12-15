@@ -11,6 +11,7 @@ export type SharedGTProviderProps = Pick<
   'children' | 'locale' | 'onMissingTranslation'
 > &
   Omit<BrowserConditionStoreParams, 'locale'> & {
+    /** Preloaded translation snapshot keyed by locale. */
     translations: TranslationsSnapshot;
     /**
      * @internal Whether to save the locale to its cookie. Integrations turn it off while rendering state the visitor did

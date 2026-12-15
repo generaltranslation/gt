@@ -4,7 +4,10 @@ import { Hash } from '../TranslationsCache';
 /**
  * Translations loader function type
  */
-export type TranslationsLoader = (locale: string) => Promise<unknown>;
+export type TranslationsLoader = (
+  /** The resolved locale code whose catalog is being loaded. */
+  locale: string
+) => Promise<unknown>;
 
 /**
  * Safe translations loader function type

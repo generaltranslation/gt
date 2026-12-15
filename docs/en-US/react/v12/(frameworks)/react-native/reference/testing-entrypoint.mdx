@@ -30,17 +30,6 @@ In most test suites, map `gt-react-native` to `gt-react-native/testing` in your 
 
 Configures GT for a single fixed test locale with no provider or async loader required.
 
-### Signature
-
-```ts
-type InitializeGTParams = ReactInitializeGTParams & {
-  locale?: string;
-  translations?: Record<string, Record<string, unknown>>;
-};
-
-function initializeGT(config: InitializeGTParams): void
-```
-
 ### Parameters
 
 | Parameter | Type | Optional | Default | Description |
@@ -52,6 +41,14 @@ function initializeGT(config: InitializeGTParams): void
 | `timeZone` | `string` | Yes | — | Default IANA time zone preserved from your app config for date/time formatting. |
 
 All other `ReactInitializeGTParams` properties (including `loadTranslations`, `locales`, `projectId`, and `apiKey`) are accepted for type compatibility with application startup code and ignored.
+
+### Returns
+
+{/* sdk:returns gt-react-native/testing#initializeGT */}
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 ### Behavior
 

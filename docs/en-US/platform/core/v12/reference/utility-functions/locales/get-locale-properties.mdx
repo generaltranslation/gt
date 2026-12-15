@@ -28,23 +28,6 @@ const intl = new GTIntl({ defaultLocale: 'en-US' }, { locale: 'fr-FR' });
 console.log(intl.getLocaleProperties('de-AT').name); // "allemand autrichien"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-getLocaleProperties(
-  locale: string,
-  defaultLocale?: string,
-  customMapping?: CustomMapping
-): LocaleProperties
-
-// Method on `GTIntl`
-intl.getLocaleProperties(
-  locale?: string,
-  options?: { locale?: string }
-): LocaleProperties
-```
-
 ## How it works [#how-it-works]
 
 - **Alias resolution and custom overrides.** Resolves `locale` through `customMapping` first, then merges any matching custom property overrides from `[aliasedLocale, canonicalLocale, standardizedLocale, languageCode]` (more specific entries take precedence).
@@ -56,11 +39,15 @@ intl.getLocaleProperties(
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | BCP 47 locale tag or custom alias to inspect. | `string` | No | — |
-| `defaultLocale` | Display locale used to localize non-native names. When omitted, names fall back to `locale` itself. | `string` | Yes | `undefined` |
-| `customMapping` | Custom locale aliases and `LocaleProperties` overrides. | `CustomMapping` | Yes | `undefined` |
+{/* sdk:parameters @generaltranslation/format#getLocaleProperties */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | BCP 47 locale tag or custom alias to inspect. |
+| `defaultLocale?` | `string` | Display locale used to localize non-native names. When omitted, names fall back to `locale` itself. |
+| `customMapping?` | `CustomMapping` | Custom locale aliases and `LocaleProperties` overrides. |
+
+{/* /sdk */}
 
 ### `GTIntl.getLocaleProperties`
 
@@ -71,31 +58,39 @@ intl.getLocaleProperties(
 
 ## Returns [#returns]
 
-**Type** `LocaleProperties`
+{/* sdk:returns @generaltranslation/format#getLocaleProperties */}
 
-| Field | Description | Example (`getLocaleProperties('de-AT', 'en-US')`) |
-| --- | --- | --- |
-| `code` | Standardized BCP 47 code. | `"de-AT"` |
-| `name` | Display name in `defaultLocale`. | `"Austrian German"` |
-| `nativeName` | Display name in `locale` itself. | `"Österreichisches Deutsch"` |
-| `languageCode` | Base ISO 639 language subtag. | `"de"` |
-| `languageName` | Language name in `defaultLocale`. | `"German"` |
-| `nativeLanguageName` | Language name in `locale` itself. | `"Deutsch"` |
-| `nameWithRegionCode` | Language name plus explicit region code, or `name` if no explicit region. | `"German (AT)"` |
-| `nativeNameWithRegionCode` | Native language name plus explicit region code, or `nativeName`. | `"Deutsch (AT)"` |
-| `regionCode` | Explicit or maximized region subtag (or `""`). | `"AT"` |
-| `regionName` | Region name in `defaultLocale` (or `""`). | `"Austria"` |
-| `nativeRegionName` | Region name in `locale` itself (or `""`). | `"Österreich"` |
-| `scriptCode` | Explicit or maximized ISO 15924 script subtag (or `""`). | `"Latn"` |
-| `scriptName` | Script name in `defaultLocale` (or `""`). | `"Latin"` |
-| `nativeScriptName` | Script name in `locale` itself (or `""`). | `"Lateinisch"` |
-| `maximizedCode` | Maximized BCP 47 tag. | `"de-Latn-AT"` |
-| `maximizedName` | Maximized locale name in `defaultLocale`. | `"German (Latin, Austria)"` |
-| `nativeMaximizedName` | Maximized locale name in `locale` itself. | `"Deutsch (Lateinisch, Österreich)"` |
-| `minimizedCode` | Minimized BCP 47 tag (`"de"` for `"de-DE"`, `"de-AT"` for `"de-AT"`). | `"de-AT"` |
-| `minimizedName` | Minimized locale name in `defaultLocale`. | `"Austrian German"` |
-| `nativeMinimizedName` | Minimized locale name in `locale` itself. | `"Österreichisches Deutsch"` |
-| `emoji` | Flag or representative emoji (falls back to `'🌍'`). | `"🇦🇹"` |
+**Returns:** `LocaleProperties`
+
+{/* /sdk */}
+
+{/* sdk:properties @generaltranslation/format#LocaleProperties */}
+
+| Property | Type | Description |
+| - | - | - |
+| `code` | `string` | Standardized BCP 47 locale tag (for example, 'de-AT' or 'es'). |
+| `name` | `string` | Full locale display name formatted in the configured defaultLocale. |
+| `nativeName` | `string` | Full locale display name formatted in the locale itself. |
+| `languageCode` | `string` | Primary ISO 639 language subtag (for example, 'de'). |
+| `languageName` | `string` | Language display name in defaultLocale without region or script qualifiers. |
+| `nativeLanguageName` | `string` | Language display name in the locale itself without region or script qualifiers. |
+| `nameWithRegionCode` | `string` | Language display name in defaultLocale paired with the input region code when present. |
+| `nativeNameWithRegionCode` | `string` | Language display name in the locale itself paired with the input region code when present. |
+| `regionCode` | `string` | Region subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `regionName` | `string` | Region display name in defaultLocale. |
+| `nativeRegionName` | `string` | Region display name in the locale itself. |
+| `scriptCode` | `string` | ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `scriptName` | `string` | Script display name in defaultLocale. |
+| `nativeScriptName` | `string` | Script display name in the locale itself. |
+| `maximizedCode` | `string` | Locale tag with likely script and region subtags added (for example, 'de-Latn-AT'). |
+| `maximizedName` | `string` | Display name for maximizedCode in defaultLocale. |
+| `nativeMaximizedName` | `string` | Display name for maximizedCode in the locale itself. |
+| `minimizedCode` | `string` | Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT'). |
+| `minimizedName` | `string` | Display name for minimizedCode in defaultLocale. |
+| `nativeMinimizedName` | `string` | Display name for minimizedCode in the locale itself. |
+| `emoji` | `string` | Emoji for the locale, with overrides for some regions. |
+
+{/* /sdk */}
 
 ## Examples [#examples]
 
@@ -112,4 +107,32 @@ const menuItems = ['en-US', 'es-MX', 'ja-JP', 'ar-EG'].map((code) => {
 
 console.log(menuItems[1]);
 // { code: 'es-MX', label: '🇲🇽 español de México (Mexican Spanish)', regionName: 'Mexico' }
+```
+
+Sample `LocaleProperties` result for `getLocaleProperties('de-AT', 'en-US')`:
+
+```json title="Output"
+{
+  "code": "de-AT",
+  "name": "Austrian German",
+  "nativeName": "Österreichisches Deutsch",
+  "languageCode": "de",
+  "languageName": "German",
+  "nativeLanguageName": "Deutsch",
+  "nameWithRegionCode": "German (AT)",
+  "nativeNameWithRegionCode": "Deutsch (AT)",
+  "regionCode": "AT",
+  "regionName": "Austria",
+  "nativeRegionName": "Österreich",
+  "scriptCode": "Latn",
+  "scriptName": "Latin",
+  "nativeScriptName": "Lateinisch",
+  "maximizedCode": "de-Latn-AT",
+  "maximizedName": "German (Latin, Austria)",
+  "nativeMaximizedName": "Deutsch (Lateinisch, Österreich)",
+  "minimizedCode": "de-AT",
+  "minimizedName": "Austrian German",
+  "nativeMinimizedName": "Österreichisches Deutsch",
+  "emoji": "🇦🇹"
+}
 ```

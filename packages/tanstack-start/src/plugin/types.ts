@@ -5,7 +5,7 @@ import type { InitializeGTParams } from '../types/InitializeGTParams';
 export type GTTanstackStartCompilerOptions = GTCompilerOptions & {
   /**
    * Which compiler plugin to use: babel or none.
-   * @default 'none'
+   * @defaultValue 'none'
    */
   type?: 'babel' | 'none';
 };
@@ -20,7 +20,10 @@ export type GTTanstackStartRuntimeOptions = Pick<
 >;
 
 export type GTTanstackStartPluginOptions = GTTanstackStartRuntimeOptions & {
-  /** Path to gt.config.json, relative to the current working directory. */
+  /**
+   * Path to gt.config.json, relative to the current working directory.
+   * @defaultValue 'gt.config.json'
+   */
   config?: string;
   /**
    * Path to a dictionary file with a default or named `dictionary` export,
@@ -41,6 +44,7 @@ export type GTTanstackStartPluginOptions = GTTanstackStartRuntimeOptions & {
    * gt.config.json.
    */
   loadTranslationsPath?: string;
+  /** Experimental build-time compiler plugin options. */
   experimentalCompilerOptions?: GTTanstackStartCompilerOptions;
 };
 

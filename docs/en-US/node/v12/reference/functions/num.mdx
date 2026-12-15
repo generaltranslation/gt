@@ -18,18 +18,6 @@ export async function formatPrice(amount: number, currency: string): Promise<str
 }
 ```
 
-Signature:
-
-```ts
-function num<
-  const O extends Record<string, number | bigint>,
-  const F extends NumberOptions = {},
->(
-  value: number | bigint | OneKey<O>,
-  options?: F
-): Placeholder
-```
-
 ## How it works [#how-it-works]
 
 - **Named or anonymous values:** pass `{ amount }` to name the placeholder (`{amount}`) for translators, or pass a bare `number | bigint` (`num(amount)`) for an anonymous placeholder (`_gt_1`).
@@ -89,9 +77,13 @@ Supports `Intl.NumberFormat` options split into message options (literal only) a
 
 ## Returns [#returns]
 
-**Type** [`Placeholder`](/docs/node/v12/reference/types/placeholder)
+{/* sdk:returns gt-node#num */}
 
-A number placeholder consumed by `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)), [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx).
+**Returns:** `Placeholder`
+
+{/* /sdk */}
+
+A number [`Placeholder`](/docs/node/v12/reference/types/placeholder) consumed by `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)), [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx).
 
 ## Examples [#examples]
 
@@ -125,9 +117,3 @@ const report = await withGT('de', async () => {
 ## Other notes [#other-notes]
 
 - Invalid `Intl` option values (such as an unknown ISO currency code) throw a `RangeError` from `Intl.NumberFormat` when rendered.
-
-### Version history
-
-| Version | Changes |
-| --- | --- |
-| v12 | Introduced `num` as the native tagged template number helper (renamed from prerelease `number`). |

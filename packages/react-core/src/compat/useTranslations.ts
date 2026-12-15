@@ -17,6 +17,7 @@ import { useTrackedDictionaryObjResolver } from './useTrackedDictionaryObjResolv
 
 // ===== Hook ===== //
 
+/** @param rootId - Dot-delimited key prefix prepended to every lookup on the returned translation function. */
 export function useTranslations(rootId?: string): TFunctionType {
   const locale = useLocale();
   const defaultLocale = useDefaultLocale();

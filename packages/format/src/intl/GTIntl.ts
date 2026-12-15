@@ -475,6 +475,8 @@ export class GTIntl {
    * The best match for `locales` (in preference order) among the configured
    * locales, under its configured spelling, using the configured
    * `localeMatcher`.
+   *
+   * @param locales - Single BCP 47 locale tag or preference-ordered array. Matches against `this.locales` using `this.localeMatcher` and `this.customMapping`.
    */
   determineLocale(locales: string | string[]) {
     const { configuredLocales } = this.getResolutionScope();
@@ -530,23 +532,47 @@ export class GTIntl {
     );
   }
 
+  /**
+   * Validates a BCP 47 locale tag or configured alias against `this.customMapping`.
+   *
+   * @param locale - Candidate BCP 47 locale tag or configured alias to validate against `this.customMapping`.
+   */
   isValidLocale(locale: string) {
     return _isValidLocale(locale, this.customMapping);
   }
 
+  /**
+   * Resolves a custom locale alias to its canonical BCP 47 tag using `this.customMapping`.
+   *
+   * @param locale - Custom alias or BCP 47 locale tag to resolve against `this.customMapping`.
+   */
   resolveCanonicalLocale(locale: string) {
     return _resolveCanonicalLocale(locale, this.customMapping);
   }
 
+  /**
+   * Maps a canonical BCP 47 locale tag back to its configured alias in `this.customMapping`.
+   *
+   * @param locale - Canonical BCP 47 locale tag to map back to an alias in `this.customMapping`.
+   */
   resolveAliasLocale(locale: string) {
     return _resolveAliasLocale(locale, this.customMapping);
   }
 
-  /** Normalizes the spelling of `locale`; it does not resolve `customMapping` aliases. */
+  /**
+   * Normalizes the spelling of `locale`; it does not resolve `customMapping` aliases.
+   *
+   * @param locale - BCP 47 locale tag to normalize.
+   */
   standardizeLocale(locale: string) {
     return _standardizeLocale(locale);
   }
 
+  /**
+   * Checks whether all provided locales represent compatible dialects after alias resolution.
+   *
+   * @param locales - Locale codes or configured aliases (individual strings or string arrays) to compare.
+   */
   isSameDialect(...locales: (string | string[])[]) {
     return _isSameDialect(
       ...locales.map((locale) =>
@@ -557,6 +583,11 @@ export class GTIntl {
     );
   }
 
+  /**
+   * Checks whether all provided locales share the same base language after alias resolution.
+   *
+   * @param locales - Locale codes or configured aliases (individual strings or string arrays) to compare.
+   */
   isSameLanguage(...locales: (string | string[])[]) {
     return _isSameLanguage(
       ...locales.map((locale) =>
@@ -567,6 +598,12 @@ export class GTIntl {
     );
   }
 
+  /**
+   * Checks whether `superLocale` is equal to or broader than `subLocale` after alias resolution.
+   *
+   * @param superLocale - Candidate broader (or identical) BCP 47 locale tag or configured alias.
+   * @param subLocale - Candidate more specific (or identical) BCP 47 locale tag or configured alias.
+   */
   isSupersetLocale(superLocale: string, subLocale: string) {
     return _isSupersetLocale(
       this.resolveCanonicalLocale(superLocale),

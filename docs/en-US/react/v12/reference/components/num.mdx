@@ -13,21 +13,17 @@ description: Formats numbers and bigints according to the active locale using In
 
 ## Reference [#reference]
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | Numeric value to format. Renders `null` when `null` or `undefined`. | `number \| bigint \| null \| undefined` | No | — |
-| [`options`](#options) | Formatting options forwarded to `Intl.NumberFormat`. | `Intl.NumberFormatOptions` | Yes | `{}` |
-| [`name`](#name) | Explicit placeholder name when used inside [`<T>`](/docs/react/v12/reference/components/t). | `string` | Yes | Inferred or positional |
+{/* sdk:properties gt-react#NumProps */}
 
-### `children`
+| Property | Type | Description |
+| - | - | - |
+| `children` | `number \| bigint \| null \| undefined` | Numeric value to format; renders nothing when null or undefined. |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Intl.NumberFormat options overriding locale defaults. Default: `{}` |
+| [`name?`](#name) | `string` | Optional variable name used to identify this placeholder in translations. |
 
-**Type** `number | bigint | null | undefined` · **Required** · **Default** —
-
-The numeric value to format. When `children` is `null` or `undefined`, `<Num>` renders `null`.
+{/* /sdk */}
 
 ### `options`
-
-**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{}`
 
 Standard [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) options controlling style, precision, grouping, and notation. Common options include:
 
@@ -44,9 +40,7 @@ Standard [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/Java
 
 ### `name`
 
-**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
-
-Sets the placeholder name when `<Num>` appears inside [`<T>`](/docs/react/v12/reference/components/t), giving translators clearer context and keeping the message hash stable across refactors. Ignored when `<Num>` is rendered standalone.
+Sets the placeholder name when `<Num>` appears inside [`<T>`](/docs/react/v12/reference/components/t) (otherwise inferred from the expression or assigned by position), giving translators clearer context and keeping the message hash stable across refactors. Ignored when `<Num>` is rendered standalone.
 
 ## Examples [#examples]
 

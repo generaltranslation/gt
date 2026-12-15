@@ -22,6 +22,7 @@ type SimpleFormatStyle = NonNullable<
   (DateElement | TimeElement | NumberElement)['style']
 >;
 
+/** @param ast - Parsed ICU syntax tree elements to serialize. */
 export function printAST(ast: MessageFormatElement[]): string {
   return printElements(ast, false, false);
 }

@@ -13,28 +13,27 @@ import { GT_REPLAYER_CLASS, REPLAYER_CSS, REPLAYER_HTML } from './styles';
  * renders the recorded source with no flag switcher.
  */
 export type GTReplayerBundle = {
+  /** rrweb event stream captured by `GTRecorder` or rrweb. */
   events: eventWithTime[];
+  /** Available locales with the recorded source locale first (`locales[0]`). Recovered from the `gt-locales` stream event when omitted. */
   locales?: readonly string[];
+  /** Map of locale code to rrweb node ID and translated text pairs. Recovered from the `gt-i18n` stream event when omitted. */
   overlay?: LocaleTextOverlay;
 };
 
 export type GTReplayerOptions = {
   /**
-   * Locale to render on mount. Defaults to the source locale (locales[0]) — i.e.
-   * the recording as captured. Must be one of `bundle.locales` to take effect.
+   * Locale rendered on mount. Ignored when absent from the bundle's locales; defaults to the source locale (`locales[0]`).
    */
   initialLocale?: string;
   /**
-   * Show the in-player locale switcher (the flag buttons) and allow switching
-   * locales mid-replay. Default true. Set false for locale-specific embeds (e.g.
-   * a docs page that should only ever show one locale).
+   * Shows the in-player locale switcher and permits live switching. Set `false` to pin an embed to one locale.
+   * @defaultValue true
    */
   switchLocalesAllowed?: boolean;
   /**
-   * Debug: drag-and-drop a recording JSON file onto the player to hot-swap the
-   * replay with it (a bundle `{events, locales?, overlay?}` or a raw rrweb events
-   * array). A non-JSON / non-recording file fails gracefully with a notice.
-   * Default false.
+   * Enables dropping a recording JSON file onto the player to hot-swap playback.
+   * @defaultValue false
    */
   debug?: boolean;
 };
@@ -1614,10 +1613,15 @@ function showNotice(container: HTMLElement, msg: string): void {
  *
  * `container` should be sized by its parent (the player fills the width and sets
  * its own aspect). Returns a handle; call `destroy()` to tear everything down.
+ *
+ * @param container - Host DOM element to mount the player into.
+ * @param bundle - Recording event stream and optional locale overlay metadata.
+ * @param options - Playback options controlling initial locale, locale switcher visibility, and debug file drop.
  */
 export function createGTReplayer(
   container: HTMLElement,
   bundle: GTReplayerBundle,
+  /** @defaultValue {} */
   options: GTReplayerOptions = {}
 ): GTReplayerHandle {
   let inner = createPlayerInstance(container, bundle, options);

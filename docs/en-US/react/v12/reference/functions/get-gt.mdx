@@ -30,19 +30,17 @@ related:
 
 ## `getGT` [#get-gt]
 
-```ts
-import { getGT } from 'gt-react';
-
-function getGT(): Promise<GT>;
-```
-
-### Parameters
-
-None.
+Takes no parameters.
 
 ### Returns
 
-`Promise<GT>` — resolves to a [`GT`](/docs/react/v12/reference/types/gt-options#gt) tagged-template function (`t`) bound to the locale read from the active condition store.
+{/* sdk:returns gt-react#getGT */}
+
+**Returns:** `Promise<GT>`
+
+{/* /sdk */}
+
+Resolves to a [`GT`](/docs/react/v12/reference/types/gt-options#gt) tagged-template function (`t`) bound to the locale read from the active condition store.
 
 ### Example
 
@@ -64,19 +62,17 @@ export async function showUploadToast(fileCount: number): Promise<void> {
 
 ## `getMessages` [#get-messages]
 
-```ts
-import { getMessages } from 'gt-react';
-
-function getMessages(): Promise<M>;
-```
-
-### Parameters
-
-None.
+Takes no parameters.
 
 ### Returns
 
-`Promise<M>` — resolves to an [`M`](/docs/react/v12/reference/types/gt-options#m) renderer (`m`) that formats [`msg()`](/docs/react/v12/reference/functions/msg) messages in the current locale.
+{/* sdk:returns gt-react#getMessages */}
+
+**Returns:** `Promise<M>`
+
+{/* /sdk */}
+
+Resolves to an [`M`](/docs/react/v12/reference/types/gt-options#m) renderer (`m`) that formats [`msg()`](/docs/react/v12/reference/functions/msg) messages in the current locale.
 
 ### Example
 

@@ -13,17 +13,19 @@ related:
 
 `initializeGT` configures `gt-react-native` at app startup and registers the native condition store backed by device preferences (`NSUserDefaults` on iOS, `SharedPreferences` on Android, `localStorage` on web). Call it once at module scope in your entry file before rendering `<GTProvider>` or calling any GT hook or function.
 
-## Signature [#signature]
-
-```ts
-function initializeGT(config: InitializeGTParams): void
-```
-
 ## Parameters [#parameters]
 
 `gt-react-native` does not read `gt.config.json` automatically at runtime; pass `defaultLocale`, `locales`, and your translation source explicitly.
 
-| Parameter | Type | Optional | Default | Description |
+{/* sdk:parameters gt-react-native#initializeGT */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `config` | `InitializeGTParams` | Runtime configuration, locale options, and translation loader for React Native. |
+
+{/* /sdk */}
+
+| Config property | Type | Optional | Default | Description |
 | --- | --- | --- | --- | --- |
 | [`defaultLocale`](#defaultlocale) | `string` | No | — | Source locale your app copy is written in. Required at runtime. |
 | [`locales`](#locales) | `string[]` | Yes | `[]` | Additional supported target locales (combined with `defaultLocale`). |
@@ -112,7 +114,13 @@ Accepted by `InitializeGTParams` for cross-framework type compatibility, but alw
 
 ## Return value [#returns]
 
-`void`. Initializes the global GT configuration, translation cache, and `NativeConditionStore` singleton.
+{/* sdk:returns gt-react-native#initializeGT */}
+
+**Returns:** `void`
+
+{/* /sdk */}
+
+Initializes the global GT configuration, translation cache, and `NativeConditionStore` singleton.
 
 ## Behavior [#behavior]
 
@@ -122,7 +130,7 @@ Accepted by `InitializeGTParams` for cross-framework type compatibility, but alw
 
 ## Example [#example]
 
-```ts title="index.ts"
+```ts title="index.ts" no-check
 import { registerRootComponent } from 'expo';
 import { initializeGT } from 'gt-react-native';
 import App from './App';

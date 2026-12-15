@@ -26,20 +26,6 @@ console.log(m(greeting));
 console.log(m(files(3)));
 ```
 
-Signature:
-
-```ts
-declare function msg<const T extends string>(message: T): T;
-declare function msg<const H extends readonly unknown[]>(
-  strings: TemplateStringsArray,
-  ...holes: CheckHoles<H>
-): string | Msg;
-declare function msg(options: GTOptions): <const H extends readonly unknown[]>(
-  strings: TemplateStringsArray,
-  ...holes: CheckHoles<H>
-) => string | Msg;
-```
-
 ## How it works [#how-it-works]
 
 - **Safe before initialization:** `msg` does not read the active locale or translation cache, so it can run at module load time before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).

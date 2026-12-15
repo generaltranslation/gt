@@ -13,15 +13,19 @@ description: Returns the configured default source locale for your application. 
 
 ## Reference [#reference]
 
-```ts
-const defaultLocale: string = useDefaultLocale();
+```ts no-check
+const defaultLocale = useDefaultLocale();
 ```
 
 `useDefaultLocale` takes no parameters.
 
 ### Return value
 
-**Type** `string`
+{/* sdk:returns gt-react#useDefaultLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The BCP 47 `defaultLocale` code from your GT configuration (for example, `'en-US'`).
 
