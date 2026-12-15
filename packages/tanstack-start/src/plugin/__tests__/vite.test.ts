@@ -390,6 +390,37 @@ describe('gtTanstackStart config module', () => {
     }
   });
 
+  it('loads the app config through the SDK with SSR dependency optimization enabled', async () => {
+    const { configPlugin, root } = createProject({
+      'gt.config.json': gtConfig(),
+      'entry.js': "export { config } from 'gt-tanstack-start';",
+      'node_modules/gt-tanstack-start/package.json': JSON.stringify({
+        name: 'gt-tanstack-start',
+        type: 'module',
+        main: 'index.js',
+      }),
+      'node_modules/gt-tanstack-start/index.js': `export { config } from '${CONFIG_MODULE_ID}';`,
+      'node_modules/gt-tanstack-start/internal/_config.js':
+        'export const config = undefined;',
+    });
+    const server = await createServer({
+      root,
+      configFile: false,
+      plugins: [configPlugin],
+      server: { middlewareMode: true, hmr: false, watch: null },
+      ssr: {
+        noExternal: ['gt-tanstack-start'],
+        optimizeDeps: { noDiscovery: false, entries: ['entry.js'] },
+      },
+    });
+    try {
+      const { config } = await server.ssrLoadModule('/entry.js');
+      expect(config).toEqual(JSON.parse(gtConfig()));
+    } finally {
+      await server.close();
+    }
+  });
+
   it('exports gt.config.json without reloading it on change', async () => {
     const { configPlugin, root } = createProject({
       'gt.config.json': gtConfig(),
