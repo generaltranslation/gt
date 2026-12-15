@@ -257,6 +257,81 @@ describe('extractCatalogs', () => {
     expect(track).toHaveBeenCalledWith(path.resolve('ui/label.tsx'));
   });
 
+  it('retains translations used by compiled workspace JSX and a re-exported T', async () => {
+    writeApp({
+      'app/page.tsx': `import { Buy } from 'ui'; import { Cart } from './cart';
+        export default () => <><Buy /><Cart /></>;`,
+      'app/cart.tsx': `'use client'; import { Text } from 'ui/translations';
+        export const Cart = () => <><Text>Cart</Text><span>Private</span></>;`,
+      'ui/package.json': JSON.stringify({
+        exports: {
+          '.': './dist/buy.js',
+          './translations': './dist/translations.js',
+        },
+      }),
+      'ui/dist/buy.js': `'use client'; import { T } from 'gt-next';
+        import { jsx as _jsx } from 'react/jsx-runtime';
+        export const Buy = () => _jsx(T, { children: 'Buy now' });`,
+      'ui/dist/translations.js': "export { T as Text } from 'gt-next';",
+      'app/b/page.tsx': page('<T>Buy now</T><T>Cart</T><T>Private</T>'),
+    });
+    fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
+
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.tsx': jsx('Private'),
+    });
+  });
+
+  it('follows component aliases through a cycle without charging a shadowed label to the root', async () => {
+    writeApp({
+      'app/page.tsx': `import * as UI from './ui';
+        function Preview(UI) { return <UI.Caption>Private</UI.Caption>; }
+        export default () => <UI.Caption>{'Cart'}</UI.Caption>;`,
+      'app/ui.ts': "export * from './alias';",
+      'app/alias.ts':
+        "export * from './ui'; import { T as Label } from 'gt-next'; export { Label as Caption };",
+      'app/b/page.tsx': page('<T>Cart</T><T>Private</T>'),
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.tsx': jsx('Private'),
+    });
+  });
+
+  it('uses the compiler hash for compiled JSX and keeps other contexts separate', async () => {
+    const open = (context: string) =>
+      hashSource({ source: 'Open', dataFormat: 'JSX', context });
+    writeApp({
+      'app/page.jsx': `const GT = require('gt-next');
+        import { jsx } from 'react/jsx-runtime';
+        export default () => jsx(GT.T, { _hash: '${open('door')}', children: 'Open' });`,
+      'app/b/page.tsx': page(
+        '<T context="door">Open</T><T context="file">Open</T>'
+      ),
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.tsx': [open('file')],
+    });
+  });
+
+  it.each([
+    "jsx(T, { children: 'First', ...props })",
+    "jsx(T, { children: props.label }, 'react-key')",
+  ])(
+    'names the compiled module when the child cannot be proven for %s',
+    async (call) => {
+      writeApp({
+        'app/page.jsx': "export { Label as default } from '../ui/dist/label';",
+        'ui/dist/label.js': `import { T } from 'gt-next';
+        import { jsx } from 'react/jsx-runtime';
+        export const Label = props => ${call};`,
+        'app/b/page.tsx': page('<T>First</T><T>Second</T>'),
+      });
+      await expect(extractCatalogs({}, vi.fn(), vi.fn())).rejects.toThrow(
+        'Cannot trace the translation component in ui/dist/label.js at line 3'
+      );
+    }
+  );
+
   it('recognizes a callback with only a plural and preserves its branch text', async () => {
     const books = '`${plural({ count }, { one: "One book", other: "Books" })}`';
     const cars = '`${plural({ count }, { one: "One car", other: "Cars" })}`';
@@ -338,6 +413,90 @@ describe('extractCatalogs', () => {
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/details/page.tsx': jsx('Details'),
+    });
+  });
+
+  it('keeps indirect greetings and plurals available when a callback cannot be read statically', async () => {
+    const direct = [
+      '{msg`Hi ${name}`}',
+      '{msg`Your ${plural({ count }, { one: "book", other: "books" })}`}',
+      '{msg`Bye ${name}`}',
+      '{msg`Hi ${name}${name}`}',
+    ].join('');
+    writeApp({
+      'app/page.jsx': `'use client';
+        import { useGT, plural } from 'gt-next';
+        const branches = { one: 'book', other: 'books' };
+        const labels = [
+          (t, name) => t\`Hi \${name}\`,
+          (t, count) => t\`Your \${plural({ count }, branches)}\`,
+        ];
+        export default function Home() {
+          const t = useGT();
+          return [labels[0](t, 'Alex'), labels[1](t, 2)];
+        }`,
+      'app/b/page.jsx': `import { msg, plural } from 'gt-next';
+        const name = 'Alex', count = 2;
+        ${page(direct)}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({ source: ['Bye ', ['_gt_1']], dataFormat: 'MESSAGE_TREE' }),
+        hashSource({
+          source: ['Hi ', ['_gt_1'], ['_gt_2']],
+          dataFormat: 'MESSAGE_TREE',
+        }),
+      ].sort(),
+    });
+  });
+
+  it('uses the exact context of a configured tag through a local alias', async () => {
+    writeApp({
+      'app/a/page.jsx': `import { Button } from './button'; ${page('<Button />')}`,
+      'app/a/button.jsx': `'use client';
+        import { useGT } from 'gt-next';
+        export function Button() {
+          const t = useGT();
+          const a = t({ context: 'A' });
+          const alias = a;
+          return alias\`Open\`;
+        }`,
+      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg({ context: "B" })`Open`}')}`,
+    });
+    const hash = (context: string) =>
+      hashSource({ source: 'Open', dataFormat: 'MESSAGE_TREE', context });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/a/page.jsx': [hash('A')],
+      'app/b/page.jsx': [hash('B')],
+    });
+  });
+
+  it('preserves variable names and ignores unrelated package tag patterns', async () => {
+    writeApp({
+      'node_modules/tools/index.js': '',
+      'app/page.jsx': `'use client';
+        import styled, { css, sql } from 'tools';
+        import { useGT } from 'gt-next';
+        import * as labels from 'ui/labels';
+        const label = (t, name) => t\`Hello \${{ name }}\`;
+        const unrelated = x => [styled.div\`Bye \${x}\`, css\`Bye \${x}\`, sql\`Bye \${x}\`];
+        export default function Home({ name }) {
+          return [label(useGT(), 'Alex'), labels.t\`Local \${name}\`];
+        }`,
+      'ui/labels.js': "export { msg as t } from 'gt-next';",
+      'app/b/page.jsx': `import { msg } from 'gt-next';
+        const name = 'Alex', other = 'Chris';
+        ${page('{msg`Hello ${{ name }}`}{msg`Hello ${{ other }}`}{msg`Local ${name}`}{msg`Bye ${name}`}')}`,
+    });
+    fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({
+          source: ['Hello ', ['other']],
+          dataFormat: 'MESSAGE_TREE',
+        }),
+        hashSource({ source: ['Bye ', ['_gt_1']], dataFormat: 'MESSAGE_TREE' }),
+      ].sort(),
     });
   });
 

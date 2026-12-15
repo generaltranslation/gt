@@ -68,6 +68,8 @@ export default function OrdersLayout({
 
 In production Turbopack builds, the compiler follows imports from pages, layouts and related UI, including literal dynamic imports. Each route sends keys its ancestors have not already supplied. Unmarked pages inherit the nearest marked layout. The root sends the remaining keys, including entries absent from the current extraction. Development and webpack serve the full catalog at the root.
 
+For the smallest catalogs, use named variables in tagged templates and expose JSX source from workspace packages. When the compiler cannot determine a callback's exact translation, it keeps known variants that match the message tree or, as a fallback, the same text and placeholder positions. For compiled or re-exported `<T>` components, the loader can reuse a known hash or match literal text. If it cannot identify the content, the build reports the module and line so you can expose the original JSX.
+
 Use a direct named import from `gt-next` and a single outer return in the default-exported server page or nested layout. Keep request-dependent locale reads under Suspense when using Cache Components. A segment only provides translations to its React descendants. Put shared messages in a module imported by an enclosing layout when they also render elsewhere, such as a global toast. For custom ownership, keep using `<GTSegment translations={...}>`.
 
 ## Translating outside components

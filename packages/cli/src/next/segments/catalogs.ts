@@ -9,6 +9,7 @@ import { matchFiles } from '../../fs/matchFiles.js';
 import type { GTConfigFile } from '../../fs/config/loadConfig.js';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { Libraries } from '../../types/libraries.js';
+import { messagePattern } from './dependencies.js';
 import { traceModules } from './trace.js';
 import { parseModule, routeId, routeScope } from './route.js';
 
@@ -59,42 +60,54 @@ function findScopes(app: string, files: string[]) {
   return { root, scopes, parents };
 }
 
-type CallbackTags = { hashes: string[]; unresolved: string[] };
+function add(index: Map<string, string[]>, key: string, value: string) {
+  const values = index.get(key);
+  if (values) values.push(value);
+  else index.set(key, [value]);
+}
 
 function indexFiles(
   updates: Updates,
-  callbacks: ReadonlyMap<string, CallbackTags>
+  graph: Awaited<ReturnType<typeof traceModules>>
 ) {
   const byFile = new Map<string, string[]>();
-  const known = new Set<string>();
-  const variants = new Map<string, string[]>();
+  const exact = new Map<string, string[]>();
+  const trees = new Map<string, string[]>();
+  const patterns = new Map<string, string[]>();
+  const labels = new Map<string, string[]>();
+  for (const [file, refs] of graph) {
+    for (const hash of refs.hashes) add(exact, hash, file);
+    for (const tree of refs.unresolved) add(trees, tree, file);
+    // An external tag such as styled.div can have the same empty pieces as a translation.
+    for (const pattern of refs.patterns)
+      if (pattern.local) add(patterns, pattern.key, file);
+    for (const label of refs.labels) add(labels, label, file);
+  }
+
+  // Indirect uses can retain an existing key, but must never invent one.
   for (const {
     dataFormat,
     source,
     metadata: { hash, filePaths },
   } of updates) {
     if (!hash) continue;
+    for (const file of filePaths ?? [])
+      add(byFile, fs.realpathSync(file), hash);
+    for (const file of exact.get(hash) ?? []) add(byFile, file, hash);
     if (dataFormat === 'MESSAGE_TREE') {
-      known.add(hash);
-      const tree = hashSource({ source, dataFormat });
-      const matches = variants.get(tree) ?? [];
-      matches.push(hash);
-      variants.set(tree, matches);
+      if (trees.size) {
+        const tree = hashSource({ source, dataFormat });
+        for (const file of trees.get(tree) ?? []) add(byFile, file, hash);
+      }
+      if (patterns.size) {
+        const pattern = messagePattern(source);
+        if (pattern !== undefined)
+          for (const file of patterns.get(pattern) ?? [])
+            add(byFile, file, hash);
+      }
+    } else if (dataFormat === 'JSX' && typeof source === 'string') {
+      for (const file of labels.get(source) ?? []) add(byFile, file, hash);
     }
-    for (const name of filePaths ?? []) {
-      const file = fs.realpathSync(name);
-      const keys = byFile.get(file) ?? [];
-      keys.push(hash);
-      byFile.set(file, keys);
-    }
-  }
-  // A callback may receive a configured translator from a caller the CLI cannot follow.
-  for (const [file, { hashes, unresolved }] of callbacks) {
-    if (!hashes.length && !unresolved.length) continue;
-    const keys = byFile.get(file) ?? [];
-    for (const hash of hashes) if (known.has(hash)) keys.push(hash);
-    for (const tree of unresolved) keys.push(...(variants.get(tree) ?? []));
-    byFile.set(file, keys);
   }
   return byFile;
 }

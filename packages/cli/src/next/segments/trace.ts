@@ -7,11 +7,17 @@ import {
   type ResolutionMemo,
 } from '../../react/jsx/utils/resolveImportPath.js';
 import { resetTypeCheckers } from '../../react/jsx/utils/typeChecker.js';
+import {
+  GT_LIBRARIES_UPSTREAM,
+  isGTImportSource,
+  Libraries,
+} from '../../types/libraries.js';
+import { componentReferences, type ForwardedComponent } from './components.js';
 import { dependencies } from './dependencies.js';
 import { parseModule, routeId } from './route.js';
 
 type Layer = 'server' | 'client';
-type Module = Awaited<ReturnType<typeof dependencies>>;
+type Module = Awaited<ReturnType<typeof dependencies>> & { labels: string[] };
 
 export async function traceModules(
   scopes: Set<string>[],
@@ -53,6 +59,28 @@ export async function traceModules(
     requires: resolvers('require'),
   };
   const graph = new Map<string, Module>();
+  const consumers = new Map<string, { file: string; source: string }[]>();
+  const forwarded = new Map<string, Set<string>>();
+  const queue: { file: string; imported: string }[] = [];
+  function inspect(
+    file: string,
+    ast: ReturnType<typeof parseModule>,
+    refs: Module,
+    forward?: ForwardedComponent
+  ) {
+    const { labels, hashes, exports } = componentReferences(ast, file, forward);
+    refs.hashes.push(...hashes);
+    refs.labels.push(...labels);
+    if (exports.size) {
+      const seen = forwarded.get(file) ?? new Set<string>();
+      for (const imported of exports) {
+        if (seen.has(imported)) continue;
+        seen.add(imported);
+        queue.push({ file, imported });
+      }
+      forwarded.set(file, seen);
+    }
+  }
   const edges = {
     server: new Map<string, string[]>(),
     client: new Map<string, string[]>(),
@@ -74,19 +102,27 @@ export async function traceModules(
           specifier === 'client-only'
         )
           continue;
-        let found = false;
+        const resolved = new Set<string>();
         for (const getTarget of targets[kind][layer]) {
           const target = getTarget(file, specifier);
-          if (!target) continue;
-          found = true;
+          if (!target || resolved.has(target)) continue;
+          resolved.add(target);
           if (/\.[cm]?[jt]sx?$/.test(target)) {
             const dep = fs.realpathSync(target);
-            if (!dep.includes(path.sep + 'node_modules' + path.sep))
+            if (!dep.includes(path.sep + 'node_modules' + path.sep)) {
               deps.add(dep);
+              // A bare import can resolve to a local workspace, including a forwarded tag.
+              for (const pattern of info.patterns) {
+                if (pattern.source === specifier) pattern.local = true;
+              }
+              const readers = consumers.get(dep) ?? [];
+              readers.push({ file, source: specifier });
+              consumers.set(dep, readers);
+            }
           }
           if (specifier.startsWith('.')) break;
         }
-        if (!found)
+        if (!resolved.size)
           throw new Error(
             createDiagnosticMessage({
               source: 'gt',
@@ -111,10 +147,13 @@ export async function traceModules(
       for (const file of pending) {
         let info = graph.get(file);
         if (!info) {
-          info = await dependencies(
-            parseModule(file, fs.readFileSync(file, 'utf8')),
-            file
+          const ast = parseModule(file, fs.readFileSync(file, 'utf8'));
+          const refs = await dependencies(ast, file);
+          const readsGT = [...refs.imports, ...refs.requires].some((source) =>
+            isGTImportSource(source, GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT])
           );
+          info = { ...refs, labels: [] };
+          if (readsGT) inspect(file, ast, info);
           graph.set(file, info);
           track(file);
         }
@@ -125,6 +164,14 @@ export async function traceModules(
         modules.add(file);
         for (const dep of resolve(file, info, layer)) pending.add(dep);
       }
+    }
+  }
+  // Only re-exports need a second pass because a consumer can precede the module it imports.
+  for (const { file: target, imported } of queue) {
+    for (const { file, source } of consumers.get(target) ?? []) {
+      const ast = parseModule(file, fs.readFileSync(file, 'utf8'));
+      const refs = graph.get(file)!; // Every consumer was visited when resolving its dependencies.
+      inspect(file, ast, refs, { source, imported });
     }
   }
   for (const tsconfig of new Set(configs.values())) {
