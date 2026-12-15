@@ -1,0 +1,113 @@
+name: Publish bundle comparison
+
+on:
+  workflow_run:
+    workflows: ['CI - Run Tests']
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: bundle-report-${{ github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      vars.BUNDLE_REPORTS_ENABLED == 'true' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0].number &&
+      github.event.workflow_run.pull_requests[0].base.ref == 'samsara' &&
+      github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    environment: bundle-reports
+    timeout-minutes: 10
+    env:
+      PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+      TARGET_BRANCH: ${{ github.event.workflow_run.pull_requests[0].base.ref }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      VIEWER_URL: ${{ vars.BUNDLE_VIEWER_ORIGIN }}
+    steps:
+      # Until samsara lands on main, pin the verifier and package allowlist independently of the triggering PR.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 8a2e4510a80b47725c55df5e9d2c0919317fadee
+          persist-credentials: false
+
+      - name: Find the matching size comment on the current PR head
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ ]] || exit 1
+          [[ "$VIEWER_URL" =~ ^https://[a-zA-Z0-9.-]+$ ]] || { echo '::error::Set BUNDLE_VIEWER_ORIGIN to an HTTPS origin without a trailing slash'; exit 1; }
+          repo="repos/$GITHUB_REPOSITORY"
+          pr=$(gh api "$repo/pulls/$PR")
+          merge=$(jq -r --arg head "$HEAD_SHA" --arg target "$TARGET_BRANCH" 'select(.state == "open" and .base.ref == $target and .head.sha == $head) | .merge_commit_sha' <<< "$pr")
+          [[ "$merge" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          # The PR's recorded base can lag the first parent that CI measured.
+          commit=$(gh api "$repo/git/commits/$merge")
+          base=$(jq -r --arg head "$HEAD_SHA" 'select((.parents | length) == 2 and .parents[1].sha == $head) | .parents[0].sha' <<< "$commit")
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          marker="<!-- bundle-report:$RUN_ID:$ATTEMPT:$merge -->"
+          id=$(gh api "$repo/issues/$PR/comments" --paginate | jq -r --arg marker "$marker" '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report") and (rtrimstr("\n") | endswith($marker)))) | .id' | tail -1)
+          [[ -n "$id" ]] || exit 0
+          gh api "$repo/issues/comments/$id" --jq .body > "$RUNNER_TEMP/comment.md"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "MARKER=$marker" "MERGE_SHA=$merge" "BASE_SHA=$base" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: steps.target.outputs.id
+        with:
+          name: bundle-data-${{ github.event.workflow_run.run_attempt }}
+          path: ${{ runner.temp }}/bundle-data
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+        if: steps.target.outputs.id
+
+      - name: Validate the snapshots against the trusted checkout and merge
+        if: steps.target.outputs.id
+        run: |
+          set -euo pipefail
+          node tools/bundle-analysis/analysis-app/server/verify.ts "$RUNNER_TEMP/bundle-data" > "$RUNNER_TEMP/report.json"
+          jq -e --arg merge "$MERGE_SHA" --arg base "$BASE_SHA" '.head.sha == $merge and .base.sha == $base' "$RUNNER_TEMP/report.json" >/dev/null
+
+      - name: Pin the comparison and update the current size comment
+        if: steps.target.outputs.id
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT: ${{ steps.target.outputs.id }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BUNDLE_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_ENDPOINT_URL_S3: https://${{ vars.BUNDLE_R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          BUCKET: ${{ vars.BUNDLE_R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ $(gh api "$repo/pulls/$PR" --jq '.merge_commit_sha') == "$MERGE_SHA" ]] || exit 0
+          key="pr/$PR/$MERGE_SHA.json"
+          if ! aws s3api put-object --bucket "$BUCKET" --key "$key" --body report.json --if-none-match '*' \
+            --content-type application/json --cache-control 'public,max-age=31536000,immutable' 2>put.err; then
+            # A retry must not replace a different report at a pinned link.
+            grep -Eq '\(PreconditionFailed\)|\(412\)' put.err || { cat put.err >&2; exit 1; }
+            aws s3api get-object --bucket "$BUCKET" --key "$key" existing >/dev/null
+            cmp report.json existing
+          fi
+          url="$repo/issues/comments/$COMMENT"
+          gh api "$url" --jq .body > current.md
+          cmp -s comment.md current.md || exit 0
+          body=$(<current.md)
+          [[ "$body" == *"$MARKER" ]] || exit 0
+          printf '%s[Explore bundle breakdown](%s/pr/%s/%s)\n' "${body%"$MARKER"}" "$VIEWER_URL" "$PR" "$MERGE_SHA" > published.md
+          gh api --method PATCH "$url" -F 'body=@published.md' --silent
