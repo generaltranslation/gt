@@ -409,14 +409,12 @@ export async function localizeStaticUrls(
           // Get file content
           const fileContent = await fs.promises.readFile(filePath, 'utf8');
           // Localize the file using default locale
-          const result = localizeStaticUrlsForFile(
+          const result = transformMdxUrls(
             fileContent,
+            filePath,
             settings.defaultLocale,
-            settings.defaultLocale, // Process as default locale
-            settings.options?.experimentalHideDefaultLocale || false,
-            settings.options?.docsUrlPattern,
-            settings.options?.excludeStaticUrls,
-            settings.options?.baseDomain,
+            settings.defaultLocale,
+            settings.options,
             undefined,
             urlAttributes
           );
@@ -456,14 +454,12 @@ export async function localizeStaticUrls(
         // Get file content
         const fileContent = await fs.promises.readFile(filePath, 'utf8');
         // Localize the file (handles both URLs and hrefs in single AST pass)
-        const result = localizeStaticUrlsForFile(
+        const result = transformMdxUrls(
           fileContent,
+          filePath,
           settings.defaultLocale,
           locale,
-          settings.options?.experimentalHideDefaultLocale || false,
-          settings.options?.docsUrlPattern,
-          settings.options?.excludeStaticUrls,
-          settings.options?.baseDomain,
+          settings.options,
           skipUntranslatedPages ? filesMap : undefined,
           urlAttributes,
           localizeAsset
@@ -639,18 +635,23 @@ export function transformUrlPath(
  */
 function transformMdxUrls(
   mdxContent: string,
+  filePath: string,
   defaultLocale: string,
   targetLocale: string,
-  hideDefaultLocale: boolean,
-  pattern: string | string[] = '/[locale]',
-  exclude: string[] = [],
-  baseDomain: string | undefined,
+  options: StaticUrlSettings['options'],
   localizedFiles: Record<string, string> | undefined,
   urlAttributes: string[],
   localizeAsset?: AssetLocalizer
 ): UrlTransformResult {
   const transformedUrls: UrlTransformResult['transformedUrls'] = [];
 
+  const {
+    docsUrlPattern: pattern = '/[locale]',
+    excludeStaticUrls: exclude = [],
+    baseDomain = '',
+    experimentalHideDefaultLocale: hideDefaultLocale = false,
+    headingIds,
+  } = options ?? {};
   const patternHeads = getPatternHeads(pattern);
 
   // Quick check: if the file doesn't contain any pattern, skip expensive AST parsing
@@ -670,7 +671,11 @@ function transformMdxUrls(
   // Parse the MDX content into an AST
   let processedAst: Root;
   try {
-    processedAst = parseMdxForRoundTrip(mdxContent);
+    processedAst = parseMdxForRoundTrip(
+      mdxContent,
+      headingIds?.format,
+      filePath
+    );
   } catch {
     return {
       content: mdxContent,
@@ -957,7 +962,10 @@ function transformMdxUrls(
       });
 
     const outTree = stringifyProcessor.runSync(processedAst) as Root;
-    content = alignNativeHeadings(stringifyProcessor.stringify(outTree));
+    content = alignNativeHeadings(
+      stringifyProcessor.stringify(outTree),
+      headingIds?.format
+    );
   } catch (error) {
     console.warn(
       `Failed to stringify MDX content: ${error instanceof Error ? error.message : String(error)}`
@@ -987,34 +995,6 @@ function transformMdxUrls(
     hasChanges: transformedUrls.length > 0,
     transformedUrls,
   };
-}
-
-// AST-based transformation for MDX files using remark
-function localizeStaticUrlsForFile(
-  file: string,
-  defaultLocale: string,
-  targetLocale: string,
-  hideDefaultLocale: boolean,
-  pattern: string | string[] = '/[locale]', // eg /docs/[locale] or /[locale]
-  exclude: string[] = [],
-  baseDomain: string | undefined,
-  localizedFiles: Record<string, string> | undefined,
-  urlAttributes: string[],
-  localizeAsset?: AssetLocalizer
-): UrlTransformResult {
-  // Use AST-based transformation for MDX files
-  return transformMdxUrls(
-    file,
-    defaultLocale,
-    targetLocale,
-    hideDefaultLocale,
-    pattern,
-    exclude,
-    baseDomain || '',
-    localizedFiles,
-    urlAttributes,
-    localizeAsset
-  );
 }
 
 /**

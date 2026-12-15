@@ -4,6 +4,9 @@ import remarkParse from 'remark-parse';
 import remarkMdx from 'remark-mdx';
 import remarkFrontmatter from 'remark-frontmatter';
 import type { Root } from 'mdast';
+import type { HeadingIds } from '../types/index.js';
+
+type HeadingFormat = HeadingIds['format'] | undefined;
 
 /**
  * Custom heading IDs (`## Heading {#id}`) break MDX parsing: remark-mdx passes
@@ -84,13 +87,14 @@ export function parseMarkdown(content: string): Root {
 }
 
 /**
- * Parses MDX, retrying with anchors escaped; rethrows any other parse error.
+ * Only Mintlify treats native brace markers as metadata instead of MDX expressions.
  */
-export function parseMdxTolerantly(content: string): Root {
+export function parseMdx(content: string, format: HeadingFormat): Root {
   const processor = markdownProcessor().use(remarkMdx);
   try {
     return processor.runSync(processor.parse(content)) as Root;
   } catch (error) {
+    if (format !== 'mintlify') throw error;
     const { content: neutralized, changed } = neutralizeAnchorIds(content);
     if (!changed) throw error;
     return processor.runSync(processor.parse(neutralized)) as Root;
@@ -102,16 +106,30 @@ export function alignMintlifyHeading(line: string): string {
   return /^[ \t]{4}/.test(line) ? line.trimStart() : line;
 }
 
-export function alignNativeHeadings(content: string): string {
-  if (!content.includes('{#')) return content;
+export function alignNativeHeadings(
+  content: string,
+  format: HeadingFormat
+): string {
+  if (format !== 'mintlify' || !content.includes('{#')) return content;
   return mapLinesOutsideCodeFences(content, (line) =>
     MINTLIFY_HEADING.test(line) ? alignMintlifyHeading(line) : line
   );
 }
 
 /** Keep authored escapes for the stringifiers that write text nodes verbatim. */
-export function parseMdxForRoundTrip(content: string): Root {
-  const ast = parseMdxTolerantly(content);
+export function parseMdxForRoundTrip(
+  content: string,
+  format: HeadingFormat,
+  filePath: string
+): Root {
+  let ast: Root;
+  try {
+    // The URL and asset passes also handle JSX-style attributes in Markdown.
+    ast = parseMdx(content, format);
+  } catch (error) {
+    if (!filePath.endsWith('.md')) throw error;
+    ast = parseMarkdown(content);
+  }
   if (!content.includes('\\')) return ast;
 
   const lines = content.split('\n');

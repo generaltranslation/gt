@@ -174,10 +174,15 @@ describe('localizeStaticUrls', () => {
   });
 
   describe('link syntaxes', () => {
+    const mintlify: Options = {
+      ...DOCS,
+      headingIds: { format: 'mintlify', mode: 'preserve' },
+    };
+
     it('encodes HTML punctuation once without dropping Markdown escapes', async () => {
       const input =
         '## The \\<T\\> \\*component\\*    {#intro}\n\n[Link](/docs/en/page)';
-      expect(await localize(input, DOCS)).toBe(
+      expect(await localize(input, mintlify)).toBe(
         '## The &lt;T&gt; \\*component\\*    {#intro}\n\n[Link](/docs/ja/page)'
       );
     });
@@ -190,10 +195,37 @@ describe('localizeStaticUrls', () => {
       expect(output).toContain('/docs/ja/page');
     });
 
+    it('rewrites links without interpreting braces in plain Markdown', async () => {
+      const page = '## Example {#text}\n\n[Link](/docs/en/page)';
+      vi.mocked(createFileMapping).mockReturnValue({
+        ja: { 'page.md': 'ja/page.md' },
+      });
+      vi.mocked(fs.promises.readFile).mockResolvedValue(page);
+      await localizeStaticUrls(
+        {
+          files: {
+            placeholderPaths: { md: ['[locale]/page.md'] },
+            resolvedPaths: { md: ['page.md'] },
+          },
+          defaultLocale: 'en',
+          locales: ['ja'],
+          options: DOCS,
+        },
+        ['ja']
+      );
+      expect(fs.promises.writeFile).toHaveBeenCalledWith(
+        'ja/page.md',
+        page.replace('/en/', '/ja/')
+      );
+    });
+
     it('leaves mixed heading marker styles intact while rewriting links', async () => {
       const input =
         '## A {#a}\n\n## B \\{#b\\}\n\n## C [#c]\n\n[Link](/docs/en/page#c)';
-      expect(await localize(input, DOCS)).toBe(input.replace('/en/', '/ja/'));
+      expect(await localize(input, DOCS)).toBeNull();
+      expect(await localize(input, mintlify)).toBe(
+        input.replace('/en/', '/ja/')
+      );
     });
 
     it.each([

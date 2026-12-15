@@ -6,7 +6,7 @@ import {
   alignMintlifyHeading,
   MINTLIFY_HEADING,
   parseMarkdown,
-  parseMdxTolerantly,
+  parseMdx,
 } from './mdxAnchorSyntax.js';
 
 interface HeadingInfo {
@@ -36,9 +36,13 @@ function readMintlifyHeading(heading: Heading, line: string, column: number) {
   };
 }
 
-function readHeadings(content: string, fileType: 'md' | 'mdx'): HeadingInfo[] {
+function readHeadings(
+  content: string,
+  fileType: 'md' | 'mdx',
+  format: HeadingIds['format']
+): HeadingInfo[] {
   const ast =
-    fileType === 'md' ? parseMarkdown(content) : parseMdxTolerantly(content);
+    fileType === 'md' ? parseMarkdown(content) : parseMdx(content, format);
   const lines = content.split('\n');
   const headings: HeadingInfo[] = [];
   visit(ast, 'heading', (heading) => {
@@ -82,8 +86,8 @@ export function addExplicitAnchorIds(
   fileType: 'md' | 'mdx',
   translatedPath: string
 ): string {
-  const originals = readHeadings(source, fileType);
-  const targets = readHeadings(translated, fileType);
+  const originals = readHeadings(source, fileType, options.format);
+  const targets = readHeadings(translated, fileType, options.format);
   if (
     originals.length !== targets.length ||
     originals.some((h, i) => h.depth !== targets[i]?.depth)

@@ -9,7 +9,7 @@ import micromatch from 'micromatch';
 import { visit } from 'unist-util-visit';
 import type { Root } from 'mdast';
 import type { MdxjsEsm } from 'mdast-util-mdxjs-esm';
-import { parseMdxTolerantly } from './mdxAnchorSyntax.js';
+import { parseMdx } from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 
 const { isMatch } = micromatch;
@@ -438,7 +438,7 @@ function transformMdxImports(
   try {
     // Parsed only to locate import nodes; edits below are applied to the
     // original string, so a neutralized parse cannot leak into the output.
-    processedAst = parseMdxTolerantly(mdxContent);
+    processedAst = parseMdx(mdxContent, options?.headingIds?.format);
   } catch {
     return transformImportsStringFallback(
       mdxContent,
