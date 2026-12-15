@@ -29,12 +29,6 @@ export function renderAny(value: unknown): string | undefined {
 }
 ```
 
-Signature:
-
-```ts
-declare function isMsg(value: unknown): value is Msg;
-```
-
 ## How it works [#how-it-works]
 
 `isMsg` validates all structural fields of a [`Msg`](/docs/i18n/v12/reference/types/msg):
@@ -48,19 +42,11 @@ declare function isMsg(value: unknown): value is Msg;
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`value`](#value) | Value to check. | `unknown` | No | — |
-
-### `value`
-
-**Type** `unknown` · **Required** · **Default** —
-
-Any value to test against the [`Msg`](/docs/i18n/v12/reference/types/msg) structure.
+<SDKParameters from="gt-i18n" symbol="isMsg" />
 
 ## Returns [#returns]
 
-**Type** `value is Msg`
+<SDKReturns from="gt-i18n" symbol="isMsg" />
 
 `true` if `value` has the structural shape of a [`Msg`](/docs/i18n/v12/reference/types/msg), `false` otherwise.
 

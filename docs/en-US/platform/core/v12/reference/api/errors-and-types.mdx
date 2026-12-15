@@ -36,16 +36,8 @@ Thrown by generated endpoint helpers when `throwOnError: true` receives a non-2x
 
 ### Constructor and static factory
 
-```ts
-class ApiError extends Error {
-  public status: number;
-  public code?: ErrorCode | (string & {});
-  public retryAfterMs?: number;
-
-  constructor(message: string, status: number, code?: string);
-  static fromResponse(body: unknown, response: Response): ApiError;
-}
-```
+- `new ApiError(message: string, status: number, code?: string)` constructs an `ApiError` directly.
+- `ApiError.fromResponse(body: unknown, response: Response)` builds an `ApiError` from a failed Fetch `Response` and its decoded body, populating `retryAfterMs` on `429` responses.
 
 HTML error pages (when `Content-Type` starts with `text/html`) are never used as `message`, falling back to `response.statusText` or `HTTP <status>`. Network failures, aborts, and client timeouts throw their own `Error` rather than `ApiError`.
 
@@ -70,9 +62,11 @@ export function describeApiFailure(error: unknown): string {
 
 ## `isTransientApiError` [#is-transient-api-error]
 
-**Signature** `(error: unknown) => boolean`
+Checks whether an `error: unknown` value is an [`ApiError`](#api-error) with one of these HTTP statuses: `408`, `423`, `425`, `429`, `500`, `502`, `503`, or `504`.
 
-Returns `true` when `error` is an [`ApiError`](#api-error) with one of these HTTP statuses: `408`, `423`, `425`, `429`, `500`, `502`, `503`, or `504`.
+<SDKParameters from="generaltranslation/api" symbol="isTransientApiError" />
+
+<SDKReturns from="generaltranslation/api" symbol="isTransientApiError" />
 
 This predicate indicates that the failure may clear if the same **read** is retried later. It does not mean a mutating request is safe to replay — never retry non-idempotent writes based on `isTransientApiError` alone.
 

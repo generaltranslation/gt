@@ -8,7 +8,7 @@ description: Read and update project settings, sync the default locale, move fil
 Methods on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) for reading and updating project configuration, reconciling the default locale, cloning moved files to new IDs, and publishing or unpublishing file versions on the General Translation CDN.
 
 <Callout type="info">
-  **Changed in v12:** `get()` replaces v11 `getProjectData()` and `getProjectInfo()`. `moveFiles()` replaces `processFileMoves()`. `update()` and `syncDefaultLocale()` are new in v12, and `publishFiles()` now accepts an array of `PublishFileEntry` objects with per-version `publish` flags.
+  **Changed in v12:** `get()` replaces v11 `getProjectData()` and `getProjectInfo()`. `moveFiles()` replaces `processFileMoves()`. `publishFiles()` now accepts an array of `PublishFileEntry` objects with per-version `publish` flags.
 </Callout>
 
 | Method | Required permission | Purpose |
@@ -23,19 +23,17 @@ Methods on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-
 
 Fetches the project's metadata, locales, auto-approve setting, and CDN status. Returned locales are restored through your configured `localeConfig`.
 
-```text title="Signature"
-get(options?: { timeout?: number }): Promise<GetProjectResponse>
-```
-
 ### Parameters
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `options.timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.get" />
+
+`options.timeout` sets the request timeout in milliseconds (default `60000`).
 
 ### Returns
 
-```ts
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.get" />
+
+```text
 type GetProjectResponse = {
   id: string;
   name: string;
@@ -65,19 +63,13 @@ console.log(info.name, info.defaultLocale, info.currentLocales, info.cdnEnabled)
 
 Updates mutable project settings. Requires **Project > Write** (`project:write`). Omitted fields remain unchanged. Changing `cdnEnabled` affects subsequent publishing operations only—it does not publish or unpublish existing files.
 
-```text title="Signature"
-update(
-  body: {
-    defaultLocale?: string;
-    cdnEnabled?: boolean;
-  },
-  options?: { timeout?: number }
-): Promise<UpdateProjectResponse>
-```
-
 ### Parameters
 
-| Parameter | Description | Type | Optional | Default |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.update" />
+
+Fields on `body` and `options`:
+
+| Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `body.defaultLocale` | New default source locale (resolved via `localeConfig.customMapping`). | `string` | Yes | Unchanged |
 | `body.cdnEnabled` | Enable or disable CDN delivery for subsequent operations. | `boolean` | Yes | Unchanged |
@@ -85,7 +77,9 @@ update(
 
 ### Returns
 
-Returns the updated project object (`UpdateProjectResponse`, identical in shape to `GetProjectResponse`) with locales restored through `localeConfig`.
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.update" />
+
+Returns the updated project object (identical in shape to `GetProjectResponse`) with locales restored through `localeConfig`.
 
 ### Example
 
@@ -111,16 +105,13 @@ Compares the project's stored `defaultLocale` with `defaultLocale` (accounting f
 
 Unlike [`update`](#update), if your API key lacks `project:write` (`ErrorCode.PERMISSION_MISSING`), `syncDefaultLocale()` returns `{ status: 'permission_missing', previousDefaultLocale, error }` instead of throwing so upload and translation workflows can continue. All other errors are rethrown.
 
-```text title="Signature"
-syncDefaultLocale(defaultLocale: string): Promise<
-  | { status: 'unchanged' | 'updated'; previousDefaultLocale: string }
-  | {
-      status: 'permission_missing';
-      previousDefaultLocale: string;
-      error: ApiError;
-    }
->
-```
+### Parameters
+
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.syncDefaultLocale" />
+
+### Returns
+
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.syncDefaultLocale" />
 
 ### Example
 
@@ -147,22 +138,20 @@ if (result.status === 'updated') {
 
 Clones the latest source file and its translations from `oldFileId` to `newFileId` (making `newFileId` current in place of `oldFileId`) so renamed or relocated files keep their translation history. Requires **Files > Write** (`project:files:write`).
 
-```text title="Signature"
-moveFiles(
-  moves: MoveMapping[],
-  options?: { branchId?: string; timeout?: number }
-): Promise<BatchWriteResponse<MoveFilesResponse>>
-```
-
 ### Parameters
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `moves` | Array of `{ oldFileId: string; newFileId: string; newFileName: string }`. `newFileId` must be at most 64 characters. | `MoveMapping[]` | No | — |
-| `options.branchId` | Branch ID where the files live. | `string` | Yes | Project default branch |
-| `options.timeout` | Per-batch request timeout in milliseconds. | `number` | Yes | `60000` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.moveFiles" />
 
-### Behavior and constraints
+Each `MoveMapping` entry in `moves` has `{ oldFileId: string; newFileId: string; newFileName: string }`, where `newFileId` must be at most 64 characters. Fields on `options`:
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `branchId` | Branch ID where the files live. | `string` | Yes | Project default branch |
+| `timeout` | Per-batch request timeout in milliseconds. | `number` | Yes | `60000` |
+
+### Returns and constraints
+
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.moveFiles" />
 
 - **Client-side collision check.** Before sending any request, the client verifies that every `oldFileId` is unique, every `newFileId` is unique, and no ID appears in both sets. Violations throw an `Error` immediately; to swap or chain moves (such as `A -> B` and `B -> C`), move through an unused temporary ID in separate `moveFiles()` calls.
 - **Batch size of 25.** Requests are split into batches of up to 25 moves (not 100). Each move succeeds or fails independently; inspect `summary.failed` and each result's `status`.
@@ -202,22 +191,22 @@ for (const item of response.results) {
 
 Publishes (`publish: true`) or unpublishes (`publish: false`) completed translations for specific source file versions on the General Translation CDN. Requires **Files > Write** (`project:files:write`) and CDN delivery enabled on the project (otherwise the API rejects with `cdn_not_enabled`).
 
-```text title="Signature"
-publishFiles(
-  files: PublishFileEntry[]
-): Promise<BatchWriteResponse<PublishFilesResponse>>
-```
-
 ### Parameters
 
-| Parameter | Description | Type | Optional | Default |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.publishFiles" />
+
+Fields on each `PublishFileEntry` in `files`:
+
+| Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| `files[].fileId` | Source file ID. | `string` | No | — |
-| `files[].versionId` | Source version ID. | `string` | No | — |
-| `files[].branchId` | Branch ID. | `string` | Yes | Project default branch |
-| `files[].publish` | `true` to publish to the CDN; `false` to unpublish. | `boolean` | No | — |
+| `fileId` | Source file ID. | `string` | No | — |
+| `versionId` | Source version ID. | `string` | No | — |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+| `publish` | `true` to publish to the CDN; `false` to unpublish. | `boolean` | No | — |
 
 ### Behavior and returns
+
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.publishFiles" />
 
 - **Duplicate guard.** Before sending any request, the client throws an `Error` if the same `(branchId, fileId, versionId)` appears more than once so concurrent batches cannot race between publishing and unpublishing the same version.
 - **Batch size of 100.** Versions are sent in batches of up to 100. Each item returns `status: 'succeeded' | 'failed'` plus a `translations` array showing per-locale publish outcomes (with locales restored via `localeConfig`).

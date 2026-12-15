@@ -9,19 +9,7 @@ description: Interpolation values and metadata options accepted by useGT, msg, a
 
 ## Overview [#overview]
 
-```ts
-import type { GTTranslationOptions } from 'gt-svelte';
-```
-
-| Field | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`[variable: string]`](#variable-values) | Named values interpolated into the message. | `unknown` | Yes | — |
-| [`$context`](#context) | Context string that disambiguates identical source strings. | `string` | Yes | — |
-| [`$id`](#id) | Optional identifier stored as entry metadata. | `string` | Yes | — |
-| [`$format`](#format) | Data format used to parse and hash the string. | `'ICU' \| 'I18NEXT' \| 'STRING'` | Yes | `'ICU'` |
-| [`$locale`](#locale) | Explicit locale override for a single lookup. | `string` | Yes | Active locale |
-| [`$maxChars`](#maxchars) | Maximum target character length hint for translators. | `number` | Yes | — |
-| [`$requiresReview`](#requiresreview) | Marks the entry as requiring review approval before use. | `boolean` | Yes | `false` |
+<SDKProperties from="gt-svelte" symbol="GTTranslationOptions" />
 
 ## Variable values [#variable-values]
 
@@ -29,8 +17,10 @@ import type { GTTranslationOptions } from 'gt-svelte';
 
 Any key without a leading `$` is passed as an interpolation value to the message formatter. Unprefixed keys such as `context` or `id` are treated strictly as variable values, never as translation metadata:
 
-```ts
-t('Showing {count} results for {context}', {
+```ts title="src/lib/search.ts"
+import { msg } from 'gt-svelte';
+
+export const resultCount = msg('Showing {count} results for {context}', {
   count: 4,
   context: 'SvelteKit',
   $context: 'Search results heading',
@@ -41,19 +31,13 @@ t('Showing {count} results for {context}', {
 
 ### `$context`
 
-**Type** `string` · **Optional**
-
 Static string that disambiguates identical source strings with different meanings (for example, `"Open"` as a button action versus a status label). Included in the content hash. Must be a static string literal for CLI extraction.
 
 ### `$id`
 
-**Type** `string` · **Optional**
-
 Static string identifier recorded in extraction metadata. When passed with an array to [`msg()`](/docs/svelte/v12/reference/functions/msg), each element receives an indexed identifier (`${id}.0`, `${id}.1`, and so on). Must be a static string literal for CLI extraction. Does not replace the content hash used for catalog lookup.
 
 ### `$format`
-
-**Type** `'ICU' | 'I18NEXT' | 'STRING'` · **Optional** · **Default** `'ICU'`
 
 Selects how the CLI extracts and hashes the string and how the runtime formats it:
 
@@ -65,19 +49,13 @@ Must be a static literal matching one of the three supported values for CLI extr
 
 ### `$locale`
 
-**Type** `string` · **Optional** · **Default** Active locale from [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider)
-
-Overrides the locale used for a single [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) or [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) call. The target locale's catalog must already be loaded in the cache for a translated value to be returned.
+Overrides the active locale from [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) used for a single [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) or [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) call. The target locale's catalog must already be loaded in the cache for a translated value to be returned.
 
 ### `$maxChars`
-
-**Type** `number` · **Optional**
 
 Static integer advising translators and translation tooling of the maximum character length for the entry. Included in the content hash. Negative integers have their sign ignored (`Math.abs()`). The runtime does not truncate rendered output.
 
 ### `$requiresReview`
-
-**Type** `boolean` · **Optional** · **Default** `false`
 
 Static boolean literal marking the entry as requiring review approval before use. When `true`, included in the content hash.
 

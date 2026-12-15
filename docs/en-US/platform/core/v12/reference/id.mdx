@@ -19,9 +19,7 @@ Import deterministic hashing helpers from `generaltranslation/id`. General Trans
 
 ## `hashSource` [#hash-source]
 
-**Signature** `(input: { source: Content } & HashMetadata, hashFunction?: (string: string) => string) => string`
-
-Produces a stable hash string for a translatable entry. It normalizes the source and metadata into a deterministic JSON string (with sorted object keys) and passes that string to `hashFunction`, which defaults to [`hashString`](#hash-string).
+Produces a stable hash string for a translatable entry. It accepts an input object combining `{ source: Content }` with [`HashMetadata`](/docs/platform/core/v12/reference/types/entry-metadata#hash-metadata), normalizes the source and metadata into a deterministic JSON string (with sorted object keys), and passes that string to `hashFunction`, which defaults to [`hashString`](#hash-string).
 
 ### Parameters
 
@@ -34,6 +32,10 @@ Produces a stable hash string for a translatable entry. It normalizes the source
 | `input.requiresReview` | Review requirement flag. Included in the hash payload only when strictly `true`. | `boolean` | Yes | — |
 | `input.fileFormat` | Document format (`'MD'` or `'MDX'`) for whole-document string entries. | [`RuntimeFileFormat`](/docs/platform/core/v12/reference/types/file-format#runtime-file-format) | Yes | — |
 | `hashFunction` | Custom hash function receiving the canonicalized JSON string. | `(value: string) => string` | Yes | [`hashString`](#hash-string) |
+
+### Returns
+
+<SDKReturns from="generaltranslation/id" symbol="hashSource" />
 
 ### Normalization rules
 
@@ -88,9 +90,15 @@ console.log(canonical);
 
 ## `hashString` [#hash-string]
 
-**Signature** `(string: string) => string`
-
 Computes the SHA-256 digest of the UTF-8 bytes of `string` and returns the first 16 lowercase hexadecimal characters (64 bits). It uses a pure-JavaScript SHA-256 implementation (`@noble/hashes`) so it produces identical results in Node.js, browsers, and edge runtimes without Web Crypto or `node:crypto`.
+
+### Parameters
+
+<SDKParameters from="generaltranslation/id" symbol="hashString" />
+
+### Returns
+
+<SDKReturns from="generaltranslation/id" symbol="hashString" />
 
 ```ts title="src/hash-string.ts"
 import { hashString } from 'generaltranslation/id';
@@ -105,11 +113,7 @@ console.log(id.length, id); // 16 315f5bdb76d078c4
 
 The metadata fields that affect a message tree's translation hash. Unlike full [`HashMetadata`](/docs/platform/core/v12/reference/types/entry-metadata#hash-metadata), it excludes `dataFormat` (which is always `'MESSAGE_TREE'`) and `fileFormat` (which applies only to `'STRING'` documents).
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `context` | Translator context string. Ignored when empty. | `string` | Yes | — |
-| `maxChars` | Character limit hint, normalized with `Math.abs`. | `number` | Yes | — |
-| `requiresReview` | Marks the entry as requiring human review when `true`. | `boolean` | Yes | — |
+<SDKProperties from="generaltranslation/id" symbol="MessageTreeHashMetadata" />
 
 ```ts title="src/hash-message-tree.ts"
 import {

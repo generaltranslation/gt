@@ -13,39 +13,32 @@ description: Returns a function that translates and formats messages previously 
 
 ## Reference [#reference]
 
-```ts
-const m: M = useMessages();
+```ts no-check
+const m = useMessages();
 ```
 
 `useMessages` takes no parameters.
 
 ### Return value
 
-**Type** `M`
+<SDKReturns from="gt-react" symbol="useMessages" />
 
-```ts
+```text
 type M = <T extends string | Msg | null | undefined>(
   message: T,
   values?: Record<string, unknown>
 ) => T extends string | Msg ? string : T;
 ```
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`message`](#message) | A `Msg` returned by `msg()`, a literal `string`, or `null`/`undefined`. | `T extends string \| Msg \| null \| undefined` | No | — |
-| [`values`](#values) | Runtime placeholder values that override values captured when `msg()` was created. | `Record<string, unknown>` | Yes | `undefined` |
+<SDKParameters from="gt-react" symbol="M" />
 
 ### `message`
-
-**Type** `T extends string | Msg | null | undefined` · **Required** · **Default** —
 
 - **`Msg` object:** Looked up in the active locale's catalog and formatted with its captured values (merged with `values`). Because `Msg` is a plain JSON-serializable object, you can pass it directly from a Next.js Server Component to a Client Component.
 - **`string`:** Treated as literal text (without ICU parsing, so `{` and `#` characters render literally) and looked up as a plain-string message.
 - **`null` or `undefined`:** Returned unchanged without throwing, preserving the input type in TypeScript.
 
 ### `values`
-
-**Type** `Record<string, unknown>` · **Optional** · **Default** `undefined`
 
 Optional map of placeholder overrides applied on top of values captured inside `msg()`. If a message contains `plural()` or `select()`, the branch is chosen using the overridden value.
 

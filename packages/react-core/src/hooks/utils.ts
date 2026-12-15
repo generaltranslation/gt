@@ -31,10 +31,20 @@ export function useTranslationConditions(snapshot: ProviderTranslations): {
   return { locale, shouldTranslate: config.requiresTranslation({ locale }) };
 }
 
+/**
+ * Returns display names, codes, script, region, and emoji metadata for a BCP 47 locale.
+ *
+ * @param locale - BCP 47 locale code to inspect (for example, 'de-AT' or 'zh-Hans').
+ */
 export function useLocaleProperties(locale: string): LocaleProperties {
   return useMemo(() => getI18nConfig().getLocaleProperties(locale), [locale]);
 }
 
+/**
+ * Returns the text direction ('ltr' or 'rtl') for the active or specified locale.
+ *
+ * @param locale - BCP 47 locale code to evaluate. Defaults to the active locale except in gt-react Server Components.
+ */
 export function useLocaleDirection(locale?: string): 'ltr' | 'rtl' {
   const currentLocale = useLocale();
   const resolvedLocale = locale ?? currentLocale;

@@ -35,6 +35,7 @@ import { getGTContext } from './context';
 import { InternalGTProvider } from './InternalGTProvider';
 
 export type SelfLoadingGTProviderProps = {
+  /** Subtree rendered inside the provider. */
   children?: ReactNode;
   /**
    * The locale to render, or locales in order of preference. Without it, the

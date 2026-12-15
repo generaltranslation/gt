@@ -38,12 +38,20 @@ import type { GtClient, TranslateTarget } from '../types/types';
 
 // customMapping maps Payload locale codes GT does not know to ones it does.
 export type GtPluginOptions = Pick<GTConfig, 'customMapping'> & {
-  // Defaults to the GT_PROJECT_ID environment variable.
+  /**
+   * General Translation project ID.
+   * @defaultValue process.env.GT_PROJECT_ID
+   */
   projectId?: string;
-  // Defaults to the GT_API_KEY environment variable.
+  /**
+   * General Translation project API key.
+   * @defaultValue process.env.GT_API_KEY
+   */
   apiKey?: string;
-  // A project to use instead of one built from the options above, such as
-  // new GeneralTranslation({ apiKey, projectId, localeConfig: { customMapping } }).
+  /**
+   * Preconfigured server-side client used for translation requests instead of
+   * constructing one from `apiKey` and `projectId`.
+   */
   client?: GtClient;
 };
 
@@ -363,11 +371,18 @@ function withGlobalControls(
   };
 }
 
-// Adds translation to a Payload config with localization: a Translate button
-// on every document with localized fields, a Translations page, the
-// endpoints they call, and Payload job runs that finish translations without
-// the browser.
-export const gtPlugin = (options: GtPluginOptions = {}): Plugin => {
+/**
+ * Adds translation to a Payload config with localization: a Translate button
+ * on every document with localized fields, a Translations page, the
+ * endpoints they call, and Payload job runs that finish translations without
+ * the browser.
+ *
+ * @param options - Optional credentials, locale mapping, and custom client overrides.
+ */
+export const gtPlugin = (
+  /** @defaultValue {} */
+  options: GtPluginOptions = {}
+): Plugin => {
   // The only read of the environment. The client is still built on first use,
   // so a missing key fails the run that needs it, not the Payload config.
   const { projectId, apiKey } = resolveCredentials(options, process.env);

@@ -15,28 +15,15 @@ related:
 
 Import it from `gt-node/compat` after calling `initializeGT()` (from `gt-node`) and [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary) (from `gt-node/compat`).
 
-## Signature [#signature]
-
-```ts
-function getTranslations(rootId?: string): Promise<TFunctionType>;
-```
-
-```ts
-type TFunctionType = ((
-  id: string,
-  options?: Record<string, unknown>
-) => string) & {
-  obj: (id: string) => DictionaryObjectTranslation;
-};
-```
-
 ## Parameters and return value [#parameters-and-return-value]
 
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `rootId` | `string` | `undefined` | Optional dot-separated prefix prepended to every key passed to `t(id)` and `t.obj(id)` as `${rootId}.${id}`. |
+<SDKParameters from="gt-node/compat" symbol="getTranslations" />
 
-Returns a `Promise<`[`TFunctionType`](/docs/node/v12/reference/compat/types#tfunctiontype)`>` that resolves after the target locale's dictionary and hash-keyed translation catalog have loaded:
+### Returns [#returns]
+
+<SDKReturns from="gt-node/compat" symbol="getTranslations" />
+
+Resolves to a [`TFunctionType`](/docs/node/v12/reference/compat/types#tfunctiontype) lookup function after the target locale's dictionary and hash-keyed translation catalog have loaded:
 
 - **`t(id, variables?)`**: Looks up a leaf entry by dot-separated key, interpolates ICU variables (merging call-site `variables` over any default variables defined on the source leaf), applies `$maxChars` when set, and returns a `string`.
 - **`t.obj(id)`**: Looks up a leaf or nested subtree and returns a [`DictionaryObjectTranslation`](/docs/node/v12/reference/compat/types#dictionaryobjecttranslation). Tuple leaves are normalized to strings; `t.obj()` does not perform variable interpolation.

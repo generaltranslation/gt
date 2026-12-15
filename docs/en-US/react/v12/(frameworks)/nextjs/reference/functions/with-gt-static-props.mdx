@@ -7,41 +7,19 @@ description: Wrap Next.js Pages Router getStaticProps to pre-render locale and t
 
 ## Reference [#reference]
 
-```ts
-import {
-  withGTStaticProps,
-  type WithGTStaticProps,
-} from 'gt-next';
-
-function withGTStaticProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-  Params extends ParsedUrlQuery = ParsedUrlQuery,
-  Preview extends PreviewData = PreviewData,
->(
-  getStaticProps?: GetStaticProps<Props, Params, Preview>
-): GetStaticProps<WithGTStaticProps<Props>, Params, Preview>;
-
-type WithGTStaticProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-> = Props & {
-  locale: string;
-  translations: TranslationsSnapshot;
-};
-```
-
 ### Parameters [#parameters]
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `getStaticProps` | `GetStaticProps<Props, Params, Preview>` | No | Your page's `getStaticProps` callback. When omitted, `withGTStaticProps()` returns `{ props: { locale, translations } }`. |
+<SDKParameters from="gt-next" symbol="withGTStaticProps" />
 
 ### Returns [#returns]
 
-Returns a `GetStaticProps` function:
+<SDKReturns from="gt-next" symbol="withGTStaticProps" />
+
 - Preserves `{ redirect: ... }` and `{ notFound: true }` results without loading translations.
 - Preserves extra result fields such as `revalidate` for Incremental Static Regeneration (ISR).
 - Resolves `locale` with [`parseLocale(context)`](/docs/react/v12/nextjs/reference/functions/parse-locale).
 - For `defaultLocale`, sets `translations` to `{}` to avoid unnecessary work and payload size. For other locales, loads `await getTranslationsSnapshot(locale)`.
+- `WithGTStaticProps<Props>` intersects your page `Props` with `{ locale: string; translations: TranslationsSnapshot }`.
 
 ### Errors [#errors]
 

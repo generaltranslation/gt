@@ -23,16 +23,6 @@ console.log(m(entry));
 console.log(mSource(entry)); // "Deployed release 1.4.0"
 ```
 
-Signature:
-
-```ts
-const mSource: M;
-// mSource<T extends string | Msg | null | undefined>(
-//   message: T,
-//   values?: Record<string, unknown>
-// ): T extends string | Msg ? string : T
-```
-
 ## How it works [#how-it-works]
 
 - **Skips catalog lookup:** always formats the source `tree` directly using [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale), never reading translations from the cache.
@@ -41,34 +31,27 @@ const mSource: M;
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`message`](#message) | A `string`, a [`Msg`](/docs/i18n/v12/reference/types/msg) object from [`msg`](/docs/i18n/v12/reference/functions/msg), `null`, or `undefined`. | `T extends string \| Msg \| null \| undefined` | No | — |
-| [`values`](#values) | Runtime values overriding named variables captured in `message`. | `Record<string, unknown>` | Yes | — |
+<SDKParameters from="gt-i18n" symbol="mSource" />
 
 ### `message`
-
-**Type** `string | Msg | null | undefined` · **Required** · **Default** —
 
 The message to format in [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale). Passing an object that fails [`isMsg`](/docs/i18n/v12/reference/functions/is-msg) throws an error.
 
 ### `values`
 
-**Type** `Record<string, unknown>` · **Optional** · **Default** —
-
 Optional named variable overrides merged over the captured values on a [`Msg`](/docs/i18n/v12/reference/types/msg) before formatting.
 
 ## Returns [#returns]
 
-**Type** `T extends string | Msg ? string : T`
+<SDKReturns from="gt-i18n" symbol="mSource" />
 
 Returns the source-locale `string` for `string` and [`Msg`](/docs/i18n/v12/reference/types/msg) inputs, `null` for `null`, and `undefined` for `undefined`.
 
 ## Examples [#examples]
 
 ```ts title="src/search-index.ts"
+import { readFile } from 'node:fs/promises';
 import { initializeGT, m, msg, mSource, setLocale } from 'gt-i18n';
-import loadTranslations from './loadTranslations';
 
 const items = [
   { id: 'save', label: msg('Save document') },
@@ -78,7 +61,13 @@ const items = [
 await initializeGT({
   defaultLocale: 'en',
   locales: ['es'],
-  loadTranslations,
+  loadTranslations: async (locale) =>
+    JSON.parse(
+      await readFile(
+        new URL(`../public/_gt/${locale}.json`, import.meta.url),
+        'utf8'
+      )
+    ),
 });
 
 await setLocale('es');

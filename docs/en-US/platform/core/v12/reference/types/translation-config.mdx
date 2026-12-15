@@ -25,21 +25,9 @@ Specify the target locale, optional source locale override, and optional AI mode
 
 **Exported from** `generaltranslation`
 
-```ts title="definition.d.ts"
-import type { ModelProvider } from 'generaltranslation/api';
+See [`ModelProvider`](/docs/platform/core/v12/reference/api/errors-and-types#enums) for the available AI model provider values.
 
-type TranslateOptions = {
-  targetLocale: string;
-  sourceLocale?: string;
-  modelProvider?: ModelProvider;
-};
-```
-
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `targetLocale` | BCP 47 locale tag or `customMapping` alias to translate into (for example, `'es'`, `'fr-CA'`, or `'cn'`). | `string` | No | — |
-| `sourceLocale` | Source locale of the input content. Overrides `localeConfig.defaultLocale` for this call. | `string` | Yes | `localeConfig.defaultLocale` |
-| `modelProvider` | AI model provider override for this translation request (such as `'OPENAI'`, `'ANTHROPIC'`, or `'GOOGLE'`). | [`ModelProvider`](/docs/platform/core/v12/reference/api/errors-and-types#enums) | Yes | Project default |
+<SDKProperties from="generaltranslation" symbol="TranslateOptions" />
 
 ## Locale resolution [#locale-resolution]
 

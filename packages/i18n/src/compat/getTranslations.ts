@@ -10,6 +10,7 @@ import { getDictionaryManager } from './singleton-operations';
 
 /**
  * Returns the t function that translates a dictionary entry based on its id and options.
+ * @param rootId - Dot-separated prefix prepended to every key passed to t() and t.obj().
  * @returns A promise of the t function
  * @important Must be used inside of a request context
  *

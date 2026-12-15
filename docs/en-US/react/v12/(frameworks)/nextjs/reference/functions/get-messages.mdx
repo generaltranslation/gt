@@ -13,18 +13,6 @@ Use `getMessages()` in async App Router Server Components, `generateMetadata`, R
 
 ## Reference [#reference]
 
-```ts
-import { getMessages } from 'gt-next/server';
-import type { M, Msg } from 'gt-next';
-
-function getMessages(): Promise<M>;
-
-type M = <T extends string | Msg | null | undefined>(
-  message: T,
-  values?: Record<string, unknown>
-) => T extends string | Msg ? string : T;
-```
-
 ### Parameters [#parameters]
 
 `getMessages()` takes no parameters. The returned function `m(message, values?)` accepts:
@@ -36,7 +24,9 @@ type M = <T extends string | Msg | null | undefined>(
 
 ### Returns [#returns]
 
-`getMessages()` returns `Promise<M>`. Calling `m(message, values?)` returns:
+<SDKReturns from="gt-next/server" symbol="getMessages" />
+
+Calling `m(message, values?)` returns:
 - `string` when `message` is a `Msg` (rendered in the request locale using catalog translations and formatted placeholders).
 - `string` when `message` is a plain `string` (rendered literally with no ICU parsing, so characters like `{` and `#` remain literal text).
 - `null` when `message` is `null`, and `undefined` when `message` is `undefined`.

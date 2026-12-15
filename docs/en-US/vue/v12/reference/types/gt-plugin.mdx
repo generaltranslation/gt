@@ -9,15 +9,6 @@ description: Vue plugin interface returned by createGT and initializeGTSPA. API 
 
 ## Overview [#overview]
 
-```ts
-type GTPlugin = {
-  getLocale(): string;
-  install(app: App): void;
-  loadTranslations(locale: string): Promise<TranslationCatalog>;
-  setLocale(locale: string): Promise<void>;
-};
-```
-
 | Method | Description | Return type |
 | --- | --- | --- |
 | [`getLocale()`](#get-locale) | Returns the active locale for this plugin instance. | `string` |
@@ -27,7 +18,7 @@ type GTPlugin = {
 
 ## `getLocale()` [#get-locale]
 
-**Signature** `getLocale(): string`
+<SDKReturns from="gt-vue" symbol="GTPlugin.getLocale" />
 
 Returns the plugin's current active locale. Inside components, prefer [`useLocale()`](/docs/vue/v12/reference/composables/use-locale) for a readonly reactive `Ref<string>`.
 
@@ -36,11 +27,13 @@ Returns the plugin's current active locale. Inside components, prefer [`useLocal
 
 ## `install()` [#install]
 
-**Signature** `install(app: App): void`
+<SDKParameters from="gt-vue" symbol="GTPlugin.install" />
+
+<SDKReturns from="gt-vue" symbol="GTPlugin.install" />
 
 Standard Vue plugin hook invoked by `app.use(plugin)`. It provides the plugin's internal GT state to all descendant components and kicks off a background [`loadTranslations()`](#load-translations) call for the initial locale when it is not `defaultLocale`.
 
-```ts title="src/main.ts"
+```ts title="src/main.ts" no-check
 import { createApp } from 'vue';
 import { createGT } from 'gt-vue';
 import App from './App.vue';
@@ -51,7 +44,9 @@ createApp(App).use(gt).mount('#app');
 
 ## `loadTranslations()` [#load-translations]
 
-**Signature** `loadTranslations(locale: string): Promise<TranslationCatalog>`
+<SDKParameters from="gt-vue" symbol="GTPlugin.loadTranslations" />
+
+<SDKReturns from="gt-vue" symbol="GTPlugin.loadTranslations" />
 
 Preloads and caches the [`TranslationCatalog`](/docs/vue/v12/reference/types/catalog-types#translation-catalog) for `locale` without changing the active locale.
 
@@ -62,7 +57,9 @@ Preloads and caches the [`TranslationCatalog`](/docs/vue/v12/reference/types/cat
 
 ## `setLocale()` [#set-locale]
 
-**Signature** `setLocale(locale: string): Promise<void>`
+<SDKParameters from="gt-vue" symbol="GTPlugin.setLocale" />
+
+<SDKReturns from="gt-vue" symbol="GTPlugin.setLocale" />
 
 Changes the active locale for this plugin instance:
 

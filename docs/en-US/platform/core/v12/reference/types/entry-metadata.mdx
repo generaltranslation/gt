@@ -43,15 +43,7 @@ const entry: TranslateManyEntry = {
 };
 ```
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `id` | Custom application-defined identifier for the message. | `string` | Yes | — |
-| `hash` | Precomputed content hash identifying the message in translation storage. | `string` | Yes | Computed automatically |
-| `context` | Disambiguation guidance for the translator (for example, UI placement or tone). | `string` | Yes | — |
-| `maxChars` | Soft character budget target for the translated output. | `number` | Yes | — |
-| `dataFormat` | Format of `source` content. Required when translating non-plain content such as `'ICU'`, `'I18NEXT'`, `'JSX'`, or `'MESSAGE_TREE'`. | [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) | Yes | `'STRING'` |
-| `fileFormat` | Set to `'MD'` or `'MDX'` when `source` is a Markdown or MDX document. Requires `dataFormat: 'STRING'` (or omitted `dataFormat`). | [`RuntimeFileFormat`](/docs/platform/core/v12/reference/types/file-format#runtime-file-format) | Yes | — |
-| `actionType` | Translation latency vs. quality mode: `'standard'` (full quality) or `'fast'` (lower latency). | `'standard' \| 'fast'` | Yes | `'standard'` |
+<SDKProperties from="generaltranslation" symbol="EntryMetadata" />
 
 ## `HashMetadata` [#hash-metadata]
 
@@ -70,12 +62,6 @@ const hashMetadata: HashMetadata = {
 };
 ```
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `context` | Translator context string folded into the hash when non-empty. | `string` | Yes | — |
-| `maxChars` | Character limit folded into the hash when set. | `number` | Yes | — |
-| `requiresReview` | Marks the message as requiring human review before publishing. | `boolean` | Yes | — |
-| `dataFormat` | Content format folded into the hash. | [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) | Yes | — |
-| `fileFormat` | Runtime Markdown or MDX file format (`'MD' \| 'MDX'`). | [`RuntimeFileFormat`](/docs/platform/core/v12/reference/types/file-format#runtime-file-format) | Yes | — |
+<SDKProperties from="generaltranslation" symbol="HashMetadata" />
 
 When hashing a parsed `MessageTree` with [`hashSource()`](/docs/platform/core/v12/reference/id#hash-source), `generaltranslation/id` uses [`MessageTreeHashMetadata`](/docs/platform/core/v12/reference/id#message-tree-hash-metadata), which is `Pick<HashMetadata, 'context' | 'maxChars' | 'requiresReview'>` because `dataFormat` is fixed to `'MESSAGE_TREE'`.

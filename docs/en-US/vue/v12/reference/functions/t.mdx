@@ -20,24 +20,17 @@ export const routeTitles = {
 };
 ```
 
-## Signature [#signature]
+## Parameters [#parameters]
 
-```ts
-const t: GTFunction;
-```
+<SDKParameters from="gt-vue" symbol="t" />
 
-`t` implements [`GTFunction`](/docs/vue/v12/reference/types/string-types#gt-function):
+`t` implements [`GTFunction`](/docs/vue/v12/reference/types/string-types#gt-function) and accepts [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options).
 
-```ts
-type GTFunction = (message: string, options?: GTStringOptions) => string;
-```
+## Returns [#returns]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `message` | Static source string to translate. Braces remain literal. | `string` | No | — |
-| `options` | Static context metadata used to disambiguate identical strings. | [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options) | Yes | `{}` |
+<SDKReturns from="gt-vue" symbol="t" />
 
-Returns the translated string from the preloaded SPA catalog, or `message` unchanged when the active locale is `defaultLocale`, when no matching catalog entry exists, or when the hash points to rich-content data instead of a plain string.
+The translated string from the preloaded SPA catalog, or `message` unchanged when the active locale is `defaultLocale`, when no matching catalog entry exists, or when the hash points to rich-content data instead of a plain string.
 
 ## Behavior and constraints [#behavior]
 

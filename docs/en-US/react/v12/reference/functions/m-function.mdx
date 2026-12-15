@@ -16,31 +16,18 @@ related:
 
 *Exported from `gt-react/spa` (and `gt-react/testing` for test runners). Not exported from `gt-react`, `gt-next`, `gt-tanstack-start`, or `gt-react-native`.*
 
-## Signature [#signature]
+## Parameters [#parameters]
 
-```ts
-import { m } from 'gt-react/spa';
+`m` has type [`M`](/docs/react/v12/reference/types/gt-options#m), where `T extends string | Msg | null | undefined`.
 
-declare const m: M;
-// <T extends string | Msg | null | undefined>(
-//   message: T,
-//   values?: Record<string, unknown>
-// ) => T extends string | Msg ? string : T
-```
+<SDKParameters from="gt-react/spa" symbol="m" />
 
-`m` has type [`M`](/docs/react/v12/reference/types/gt-options#m).
+## Returns [#returns]
 
-### Parameters
+<SDKReturns from="gt-react/spa" symbol="m" />
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `message` | `string \| Msg \| null \| undefined` | Yes | A plain string or [`Msg`](/docs/react/v12/reference/types/gt-options#msg) returned by [`msg()`](/docs/react/v12/reference/functions/msg), or `null` / `undefined` |
-| `values` | `Record<string, unknown>` | No | Optional named variable overrides merged on top of the values captured when `msg()` was called |
-
-### Returns
-
-- `string` when `message` is a `string` or [`Msg`](/docs/react/v12/reference/types/gt-options#msg).
-- `null` when `message` is `null`; `undefined` when `message` is `undefined`.
+- Returns a translated `string` when `message` is a `string` or [`Msg`](/docs/react/v12/reference/types/gt-options#msg).
+- Passes `null` and `undefined` through unchanged.
 
 ## Behavior and SPA-only restriction [#behavior]
 

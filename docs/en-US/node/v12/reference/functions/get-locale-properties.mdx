@@ -20,12 +20,6 @@ const austrianGerman = getLocaleProperties('de-AT');
 // { code: 'de-AT', name: 'Austrian German', nativeName: 'Österreichisches Deutsch', ... }
 ```
 
-Signature:
-
-```ts
-function getLocaleProperties(locale?: string): LocaleProperties
-```
-
 ## How it works [#how-it-works]
 
 - **Default argument:** when `locale` is omitted, `getLocaleProperties` calls [`getLocale`](/docs/node/v12/reference/functions/get-locale) to read the active [`withGT`](/docs/node/v12/reference/functions/with-gt) locale.
@@ -36,23 +30,17 @@ function getLocaleProperties(locale?: string): LocaleProperties
 
 ## Parameters [#parameters]
 
-| Name | Type | Description |
-| --- | --- | --- |
-| [`locale`](#locale) | `string` | Optional locale code to inspect. Defaults to [`getLocale()`](/docs/node/v12/reference/functions/get-locale). |
+<SDKParameters from="gt-node" symbol="getLocaleProperties" />
 
-### locale
+### `locale` [#locale]
 
-- **Type:** `string`
-- **Required:** No
-- **Default:** `getLocale()`
-
-A BCP 47 locale tag (such as `'de-AT'` or `'zh-Hans-CN'`) or a custom alias key from [`customMapping`](/docs/node/v12/reference/config#custom-mapping). Omit to inspect the active request's locale inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.
+A BCP 47 locale tag (such as `'de-AT'` or `'zh-Hans-CN'`) or a custom alias key from [`customMapping`](/docs/node/v12/reference/config#custom-mapping). Omit to inspect the active request's locale via [`getLocale`](/docs/node/v12/reference/functions/get-locale) inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.
 
 ## Returns [#returns]
 
-**Type:** `LocaleProperties`
+<SDKReturns from="gt-node" symbol="getLocaleProperties" />
 
-An object with 21 string properties describing the locale. Example values below assume `locale = 'de-AT'` and `defaultLocale = 'en-US'`:
+An object (`LocaleProperties`) with 21 string properties describing the locale. Example values below assume `locale = 'de-AT'` and `defaultLocale = 'en-US'`:
 
 | Property | Type | Description | Example (`'de-AT'`) |
 | --- | --- | --- | --- |

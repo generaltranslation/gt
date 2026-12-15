@@ -89,13 +89,13 @@ For React Native projects using Jest, map `'^gt-react-native$': 'gt-react-native
 
 ## Initializing GT in tests [#initializing]
 
-```ts
-function initializeGT(config: InitializeGTForTestingParams): void
-```
-
 Call `initializeGT()` once in your setup file to render source text in `defaultLocale`, or re-call it inside a test (or `beforeEach`) to render a specific `locale` and `translations` catalog.
 
-| Parameter | Type | Required | Default | Description |
+<SDKParameters from="gt-react/testing" symbol="initializeGT" />
+
+<SDKReturns from="gt-react/testing" symbol="initializeGT" />
+
+| Config property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `defaultLocale` | `string` | Yes | None | Source locale used when `locale` is omitted or a translation is missing |
 | `locale` | `string` | No | `defaultLocale` | Active locale returned by `getLocale()` and `useLocale()` |
@@ -105,7 +105,11 @@ Call `initializeGT()` once in your setup file to render source text in `defaultL
 
 All other `GTConfig` keys (`loadTranslations`, `apiKey`, `projectId`, `cacheUrl`, etc.) are accepted so you can pass `{ ...gtConfig }` directly, and are ignored by `/testing` — no network requests or file loaders run.
 
+### `initializeGTSPA`
+
 `initializeGTSPA(config)` in `gt-react/testing` is an async wrapper that reads `defaultLocale`, `customMapping`, and `timeZone` and delegates to the testing `initializeGT()`.
+
+<SDKReturns from="gt-react/testing" symbol="initializeGTSPA" />
 
 ### Rendering source text (default)
 

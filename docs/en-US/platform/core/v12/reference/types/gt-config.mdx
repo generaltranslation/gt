@@ -165,9 +165,4 @@ const compilerOptions: GTCompilerOptions = {
 };
 ```
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `logLevel` | Diagnostic verbosity for the compiler plugin. | `'silent' \| 'error' \| 'warn' \| 'info' \| 'debug'` | Yes | `'warn'` |
-| `compileTimeHash` | Compute message hashes at build time instead of runtime. | `boolean` | Yes | `true` |
-| `disableBuildChecks` | Disable build-time checks for dynamic content. | `boolean` | Yes | `false` |
-| `enableAutoJsxInjection` | Automatically wrap translatable JSX (for example, `<div>Hello</div>` becomes `<div><T>Hello</T></div>`). Integrations that forward `gt.config.json` fall back to `files.gt.parsingFlags.enableAutoJsxInjection`. | `boolean` | Yes | `false` |
+<SDKProperties from="generaltranslation" symbol="GTCompilerOptions" />

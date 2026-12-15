@@ -9,15 +9,15 @@ description: Returns a function that switches the active locale in client compon
 
 ## Reference [#reference]
 
-```ts
-const setLocale: (locale: string) => void = useSetLocale();
+```ts no-check
+const setLocale = useSetLocale();
 ```
 
 `useSetLocale` takes no parameters.
 
 ### Return value
 
-**Type** `(locale: string) => void`
+<SDKReturns from="gt-react" symbol="useSetLocale" />
 
 A function accepting a BCP 47 locale string. GT resolves the input against your configured `locales` (for example, `'fr-FR'` matches `'fr'` when `'fr'` is configured) before persisting and applying the locale change.
 

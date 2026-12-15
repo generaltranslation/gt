@@ -24,14 +24,13 @@ console.log(renderHeading(m, pageTitle));
 console.log(renderHeading(mSource, pageTitle));
 ```
 
-Definition:
+## Parameters [#parameters]
 
-```ts
-export type M = <T extends string | Msg | null | undefined>(
-  message: T,
-  values?: Record<string, unknown>
-) => T extends string | Msg ? string : T;
-```
+<SDKParameters from="gt-i18n" symbol="M" />
+
+## Returns [#returns]
+
+<SDKReturns from="gt-i18n" symbol="M" />
 
 ## Type behavior [#type-behavior]
 

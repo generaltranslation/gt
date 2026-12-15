@@ -46,7 +46,7 @@ export type GTRuntime = {
  * loading. For SSR, create one plugin per request and await
  * `loadTranslations(locale)` or `setLocale(locale)` before rendering.
  *
- * @param options - Initial locale, fallback locale, and async catalog loader.
+ * @param options - Plugin configuration, including the required `defaultLocale` and optional initial locale, cookie name, `customMapping`, and async catalog loader.
  * @returns A Vue plugin for `app.use()` plus imperative preload and locale
  * controls.
  *

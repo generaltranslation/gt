@@ -1,6 +1,2086 @@
 {
   "schemaVersion": 1,
   "symbols": {
+    "@generaltranslation/compiler/babel#lowerTaggedTemplates": {
+      "returns": [
+        "{ name: string; visitor: object; }"
+      ]
+    },
+    "@generaltranslation/compiler/babel#precomputeMessages": {
+      "returns": [
+        "{ name: string; visitor: object; }"
+      ]
+    },
+    "@generaltranslation/format#CutoffFormatOptions": {
+      "properties": {
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Cutoff length."
+        },
+        "style": {
+          "type": "'none' | 'ellipsis'",
+          "optional": true,
+          "description": "Type of terminator.",
+          "default": "'ellipsis'"
+        },
+        "terminator": {
+          "type": "string",
+          "optional": true,
+          "description": "The terminator to use."
+        },
+        "separator": {
+          "type": "string",
+          "optional": true,
+          "description": "An optional separator between the terminator and the value"
+        }
+      }
+    },
+    "@generaltranslation/format#LocaleProperties": {
+      "properties": {
+        "code": {
+          "type": "string",
+          "optional": false,
+          "description": "Standardized BCP 47 locale tag (for example, 'de-AT' or 'es')."
+        },
+        "name": {
+          "type": "string",
+          "optional": false,
+          "description": "Full locale display name formatted in the configured defaultLocale."
+        },
+        "nativeName": {
+          "type": "string",
+          "optional": false,
+          "description": "Full locale display name formatted in the locale itself."
+        },
+        "languageCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Primary ISO 639 language subtag (for example, 'de')."
+        },
+        "languageName": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in defaultLocale without region or script qualifiers."
+        },
+        "nativeLanguageName": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in the locale itself without region or script qualifiers."
+        },
+        "nameWithRegionCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in defaultLocale paired with the input region code when present."
+        },
+        "nativeNameWithRegionCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in the locale itself paired with the input region code when present."
+        },
+        "regionCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Region subtag, maximized via Intl.Locale when omitted from the input tag."
+        },
+        "regionName": {
+          "type": "string",
+          "optional": false,
+          "description": "Region display name in defaultLocale."
+        },
+        "nativeRegionName": {
+          "type": "string",
+          "optional": false,
+          "description": "Region display name in the locale itself."
+        },
+        "scriptCode": {
+          "type": "string",
+          "optional": false,
+          "description": "ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag."
+        },
+        "scriptName": {
+          "type": "string",
+          "optional": false,
+          "description": "Script display name in defaultLocale."
+        },
+        "nativeScriptName": {
+          "type": "string",
+          "optional": false,
+          "description": "Script display name in the locale itself."
+        },
+        "maximizedCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale tag with likely script and region subtags added (for example, 'de-Latn-AT')."
+        },
+        "maximizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for maximizedCode in defaultLocale."
+        },
+        "nativeMaximizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for maximizedCode in the locale itself."
+        },
+        "minimizedCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT')."
+        },
+        "minimizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for minimizedCode in defaultLocale."
+        },
+        "nativeMinimizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for minimizedCode in the locale itself."
+        },
+        "emoji": {
+          "type": "string",
+          "optional": false,
+          "description": "Emoji for the locale, with overrides for some regions."
+        }
+      }
+    },
+    "@generaltranslation/format#determineLocale": {
+      "parameters": {
+        "locales": {
+          "type": "string | string[]",
+          "optional": false,
+          "description": "Single BCP 47 locale tag or preference-ordered array."
+        },
+        "approvedLocales": {
+          "type": "string[] | undefined",
+          "optional": true,
+          "description": "Approved locales eligible for matching, in fallback order.",
+          "default": "[]"
+        },
+        "customMapping": {
+          "type": "CustomMapping | undefined",
+          "optional": true,
+          "description": "Custom locale aliases and metadata applied during validation and canonicalization."
+        }
+      },
+      "returns": [
+        "string | undefined"
+      ]
+    },
+    "@generaltranslation/format#getLocaleDirection": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag to inspect."
+        }
+      },
+      "returns": [
+        "'ltr' | 'rtl'"
+      ]
+    },
+    "@generaltranslation/format#getLocaleEmoji": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag or custom alias."
+        },
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Custom locale mapping with `emoji` or `code` overrides."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "@generaltranslation/format#getLocaleName": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag or custom alias to name."
+        },
+        "defaultLocale": {
+          "type": "string",
+          "optional": true,
+          "description": "Display locale used to localize the returned name. When omitted, `locale` is named in itself."
+        },
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Custom locale aliases and display name overrides."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "@generaltranslation/format#getLocaleProperties": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag or custom alias to inspect."
+        },
+        "defaultLocale": {
+          "type": "string",
+          "optional": true,
+          "description": "Display locale used to localize non-native names. When omitted, names fall back to `locale` itself."
+        },
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Custom locale aliases and `LocaleProperties` overrides."
+        }
+      },
+      "returns": [
+        "LocaleProperties"
+      ]
+    },
+    "@generaltranslation/format#getRegionProperties": {
+      "parameters": {
+        "region": {
+          "type": "string",
+          "optional": false,
+          "description": "ISO 3166-1 alpha-2 or UN M.49 region code."
+        },
+        "defaultLocale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag used to localize `name`."
+        },
+        "customMapping": {
+          "type": "CustomRegionMapping",
+          "optional": true,
+          "description": "Optional custom region overrides mapping region codes to custom names, emojis, or locales."
+        }
+      },
+      "returns": [
+        "{ code: string; name: string; emoji: string; locale?: string; }"
+      ]
+    },
+    "@generaltranslation/format#isSameDialect": {
+      "returns": [
+        "boolean"
+      ]
+    },
+    "@generaltranslation/format#isSameLanguage": {
+      "returns": [
+        "boolean"
+      ]
+    },
+    "@generaltranslation/format#isSupersetLocale": {
+      "parameters": {
+        "superLocale": {
+          "type": "string",
+          "optional": false,
+          "description": "Candidate broader (or identical) BCP 47 locale tag."
+        },
+        "subLocale": {
+          "type": "string",
+          "optional": false,
+          "description": "Candidate more specific (or identical) BCP 47 locale tag."
+        }
+      },
+      "returns": [
+        "boolean"
+      ]
+    },
+    "@generaltranslation/format#isValidLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Candidate BCP 47 locale tag or alias to validate."
+        },
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Custom locale mapping used to resolve aliases before validation."
+        }
+      },
+      "returns": [
+        "boolean"
+      ]
+    },
+    "@generaltranslation/format#requiresTranslation": {
+      "parameters": {
+        "sourceLocale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag of the source content."
+        },
+        "targetLocale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag of the requested output."
+        },
+        "approvedLocales": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Optional list of approved target locales. Omitted means unrestricted; `[]` approves none."
+        },
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Custom locale aliases applied during validation."
+        }
+      },
+      "returns": [
+        "boolean"
+      ]
+    },
+    "@generaltranslation/format#resolveAliasLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Canonical BCP 47 locale tag to map back to an alias."
+        },
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Custom locale mapping containing alias entries with `code`."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "@generaltranslation/format#resolveCanonicalLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Custom alias or BCP 47 locale tag to resolve."
+        },
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Custom locale mapping containing alias entries with `code`."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "@generaltranslation/format#standardizeLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag to normalize."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "@generaltranslation/icu#FormatMessageTreeOptions": {
+      "properties": {
+        "formats": {
+          "type": "MessageFormats",
+          "optional": false,
+          "description": "Each formatted variable's formatting context, such as a currency or `timeZone`, as `templateToMessage` returns it; `{}` when the message has none. It is merged over the placeholder's style."
+        },
+        "timeZone": {
+          "type": "string",
+          "optional": false,
+          "description": "The time zone of a date or time whose formats set none. It is always passed in: this package does not read the host's."
+        }
+      }
+    },
+    "@generaltranslation/icu#MessageTreeValidationOptions": {
+      "properties": {
+        "maxDepth": {
+          "type": "number",
+          "optional": true,
+          "description": "Deepest allowed nesting of branches and tag children, whatever they hold: one that is only text, or empty, is a level too, as the parser counts it.",
+          "default": "64"
+        },
+        "maxNodes": {
+          "type": "number",
+          "optional": true,
+          "description": "Most nodes plus select/plural branches allowed in the whole tree.",
+          "default": "10000"
+        }
+      }
+    },
+    "@generaltranslation/icu#formatMessageTree": {
+      "returns": [
+        "string",
+        "FormattedMessage<R>"
+      ]
+    },
+    "@generaltranslation/icu#isMessageTree": {
+      "parameters": {
+        "value": {
+          "type": "unknown",
+          "optional": false,
+          "description": "Candidate value to validate as a MessageTree."
+        },
+        "options": {
+          "type": "MessageTreeValidationOptions",
+          "optional": true,
+          "description": "Validation limits for nesting depth and total node count."
+        }
+      },
+      "returns": [
+        "value is MessageTree"
+      ]
+    },
+    "@generaltranslation/icu#validateMessageTree": {
+      "returns": [
+        "MessageTreeValidationError | undefined"
+      ]
+    },
+    "@generaltranslation/icu/convert#CheckTranslationOptions": {
+      "properties": {
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "The translation's locale. With it, each plural and selectordinal needs a branch for every category the locale has, like `few` and `many` in Russian. Categories it does not have, like `one` in Japanese, may be left out, together with the variables and styles only they use. A count the source shows in `other` is shown in each category the locale picks for more than one number, like Russian `one`, which is also 21."
+        }
+      }
+    },
+    "@generaltranslation/icu/convert#IcuToMessageOptions": {
+      "properties": {
+        "styles": {
+          "type": "NamedStyles",
+          "optional": true,
+          "description": "The app's own style names, for a string like `{n, number, EUR}`, in the shape react-intl takes as its `formats` prop. A name that is neither here nor ICU's throws."
+        }
+      }
+    },
+    "@generaltranslation/icu/convert#PluralCategoryCounts": {
+      "properties": {
+        "counts": {
+          "type": "number[]",
+          "optional": false,
+          "description": "Up to four sample counts, whole numbers before fractions, matched by the category."
+        },
+        "more": {
+          "type": "boolean",
+          "optional": false,
+          "description": "Whether additional counts also match this category."
+        }
+      }
+    },
+    "@generaltranslation/icu/convert#checkIcuTranslation": {
+      "returns": [
+        "string | undefined"
+      ]
+    },
+    "@generaltranslation/icu/convert#checkTranslation": {
+      "returns": [
+        "string | undefined"
+      ]
+    },
+    "@generaltranslation/icu/convert#getPluralCategories": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag to inspect."
+        },
+        "type": {
+          "type": "Intl.PluralRuleType",
+          "optional": false,
+          "description": "Cardinal or ordinal plural rules."
+        }
+      },
+      "returns": [
+        "Intl.LDMLPluralRule[] | undefined"
+      ]
+    },
+    "@generaltranslation/icu/convert#getPluralCategoryCounts": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag to inspect."
+        },
+        "type": {
+          "type": "Intl.PluralRuleType",
+          "optional": false,
+          "description": "Cardinal or ordinal plural rules."
+        },
+        "category": {
+          "type": "string",
+          "optional": false,
+          "description": "CLDR plural category name to inspect."
+        }
+      },
+      "returns": [
+        "PluralCategoryCounts | undefined"
+      ]
+    },
+    "@generaltranslation/icu/convert#icuToMessage": {
+      "returns": [
+        "Message"
+      ]
+    },
+    "@generaltranslation/icu/convert#isExactKey": {
+      "parameters": {
+        "key": {
+          "type": "string",
+          "optional": false,
+          "description": "Plural branch key to check for canonical exact-match syntax."
+        }
+      },
+      "returns": [
+        "boolean"
+      ]
+    },
+    "@generaltranslation/icu/convert#messageToIcu": {
+      "parameters": {
+        "message": {
+          "type": "Message",
+          "optional": false,
+          "description": "Message with its tree and formats to print as ICU syntax and residual formats."
+        }
+      },
+      "returns": [
+        "{ icu: string; formats: MessageFormats; }"
+      ]
+    },
+    "@generaltranslation/icu/convert#messageTreeToIcu": {
+      "parameters": {
+        "tree": {
+          "type": "MessageTree",
+          "optional": false,
+          "description": "Canonical message tree to print as an ICU string."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "@generaltranslation/icu/parser#FormatIcuOptions": {
+      "properties": {
+        "timeZone": {
+          "type": "string",
+          "optional": false,
+          "description": "The time zone of a date or time whose formats set none. It is always passed in: this package does not read the host's."
+        }
+      }
+    },
+    "@generaltranslation/icu/parser#ParserOptions": {
+      "properties": {
+        "ignoreTag": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Treats tag markup as literal text instead of tag elements.",
+          "default": "false"
+        },
+        "requiresOtherClause": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Requires an other branch in every select, plural, and selectordinal block.",
+          "default": "true"
+        },
+        "shouldParseSkeletons": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Parses number and date/time skeletons into structured nodes instead of raw strings.",
+          "default": "true"
+        },
+        "captureLocation": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Attaches source location offsets to each syntax tree node.",
+          "default": "false"
+        }
+      }
+    },
+    "@generaltranslation/icu/parser#formatIcu": {
+      "returns": [
+        "string",
+        "FormattedMessage<R>"
+      ]
+    },
+    "@generaltranslation/icu/parser#parse": {
+      "parameters": {
+        "icu": {
+          "type": "string",
+          "optional": false,
+          "description": "ICU MessageFormat string to parse."
+        },
+        "options": {
+          "type": "ParserOptions",
+          "optional": true,
+          "description": "Parser configuration options.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "MessageFormatElement[]"
+      ]
+    },
+    "@generaltranslation/icu/parser#printAST": {
+      "parameters": {
+        "ast": {
+          "type": "MessageFormatElement[]",
+          "optional": false,
+          "description": "Parsed ICU syntax tree elements to serialize."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "@generaltranslation/paraglide-js/compiler#CollectContextOptions": {
+      "properties": {
+        "include": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Paths or globs analyzed for usages, relative to the project root (the nearest `package.json` at or above `root`). Defaults to the whole project."
+        },
+        "exclude": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Paths or globs to skip. Passing `exclude` replaces the default list.",
+          "default": "DEFAULT_EXCLUDE"
+        },
+        "targets": {
+          "type": "readonly ParaglideTarget[]",
+          "optional": true,
+          "description": "Controls which resolved files count as Paraglide JS message modules.",
+          "default": "defaultTargets"
+        },
+        "languages": {
+          "type": "readonly SourceLanguage[]",
+          "optional": true,
+          "description": "Component file format adapters analyzed alongside JavaScript, TypeScript, and JSX.",
+          "default": "defaultLanguages"
+        },
+        "inlangProjects": {
+          "type": "string[]",
+          "optional": true,
+          "description": "inlang project directories, relative to the project root, whose base-locale message files receive metadata files. Detected automatically when omitted."
+        },
+        "radius": {
+          "type": "number",
+          "optional": true,
+          "description": "Number of source lines captured above and below each usage.",
+          "default": "10"
+        },
+        "outdirs": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Paraglide JS output directories to trust without verification, relative to the project root. Detected automatically when omitted."
+        },
+        "autoImports": {
+          "type": "false | AutoImportOptions",
+          "optional": true,
+          "description": "Identifiers used without an explicit import (for example, `{ m: './src/paraglide/messages.js' }`). Generated auto-imports are detected automatically; pass `false` to disable detection."
+        },
+        "cache": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Persist per-file analysis results across runs in `gt-lock.json` or `node_modules/.cache/paraglide-usage-context.json`.",
+          "default": "false"
+        },
+        "alias": {
+          "type": "AliasOption",
+          "optional": true,
+          "description": "Import aliases matched ahead of bundler configs (`{ '~': '/abs/src' }` or an `ImportAlias[]` list)."
+        },
+        "rootDirectory": {
+          "type": "string",
+          "optional": true,
+          "description": "Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root."
+        },
+        "conditions": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Package `exports` and `imports` resolution conditions.",
+          "default": "['import', 'module', 'browser', 'default']"
+        },
+        "bundlerConfigs": {
+          "type": "readonly BundlerConfig[]",
+          "optional": true,
+          "description": "Bundler config loaders read for import aliases. Pass `[]` to skip bundler config loading.",
+          "default": "defaultBundlerConfigs"
+        },
+        "root": {
+          "type": "string",
+          "optional": true,
+          "description": "Project directory (or a subdirectory inside it). Defaults to the working directory."
+        },
+        "logger": {
+          "type": "CollectorLogger",
+          "optional": true,
+          "description": "Receives warnings and analysis summaries. Defaults to warnings on `console.warn` with info dropped."
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#CollectorEnvironment": {
+      "properties": {
+        "root": {
+          "type": "string",
+          "optional": false,
+          "description": "The project, or a directory in it, for example its bundler's root."
+        },
+        "logger": {
+          "type": "CollectorLogger",
+          "optional": false,
+          "description": "Logger that receives warnings and analysis summaries."
+        },
+        "resolver": {
+          "type": "Resolver",
+          "optional": false,
+          "description": "Resolves the imports of the analyzed files, for example a `ProjectResolver`'s `resolve`."
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#ConfigFailure": {
+      "properties": {
+        "error": {
+          "type": "string",
+          "optional": false,
+          "description": "Human-readable reason the bundler config could not be read."
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#ImportAlias": {
+      "properties": {
+        "find": {
+          "type": "string | RegExp",
+          "optional": false,
+          "description": "Pattern or prefix to match. A string matches `find` and `find/…`."
+        },
+        "replacement": {
+          "type": "string",
+          "optional": false,
+          "description": "Absolute replacement path for matched specifiers."
+        },
+        "exact": {
+          "type": "boolean",
+          "optional": true,
+          "description": "When `true`, a string `find` matches only `find` itself (webpack's `name$`)."
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#ImportResolution": {
+      "properties": {
+        "aliases": {
+          "type": "readonly ImportAlias[]",
+          "optional": false,
+          "description": "Import alias entries extracted from the bundler config."
+        },
+        "rootDirectory": {
+          "type": "string",
+          "optional": true,
+          "description": "Base directory for root-relative paths such as `/src/a.js` (Vite's root)."
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#Mapping": {
+      "properties": {
+        "generated": {
+          "type": "number",
+          "optional": false,
+          "description": "Character offset in the generated module code."
+        },
+        "source": {
+          "type": "number",
+          "optional": false,
+          "description": "Character offset in the original source file."
+        },
+        "length": {
+          "type": "number",
+          "optional": false,
+          "description": "Length of the mapped span in the generated module code."
+        },
+        "sourceLength": {
+          "type": "number",
+          "optional": true,
+          "description": "Length of the mapped span in the original source file. Defaults to `length`."
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#NodeResolverOptions": {
+      "properties": {
+        "alias": {
+          "type": "AliasOption",
+          "optional": true,
+          "description": "Import aliases matched ahead of bundler configs (`{ '~': '/abs/src' }` or an `ImportAlias[]` list)."
+        },
+        "rootDirectory": {
+          "type": "string",
+          "optional": true,
+          "description": "Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root."
+        },
+        "conditions": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Package `exports` and `imports` resolution conditions.",
+          "default": "['import', 'module', 'browser', 'default']"
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#ProjectResolverEnvironment": {
+      "properties": {
+        "root": {
+          "type": "string",
+          "optional": false,
+          "description": "Directory searched alongside the project root for bundler config files."
+        },
+        "logger": {
+          "type": "CollectorLogger",
+          "optional": false,
+          "description": "Logger that receives config loading and unresolved import warnings."
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#ProjectResolverOptions": {
+      "properties": {
+        "alias": {
+          "type": "AliasOption",
+          "optional": true,
+          "description": "Import aliases matched ahead of bundler configs (`{ '~': '/abs/src' }` or an `ImportAlias[]` list)."
+        },
+        "rootDirectory": {
+          "type": "string",
+          "optional": true,
+          "description": "Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root."
+        },
+        "conditions": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Package `exports` and `imports` resolution conditions.",
+          "default": "['import', 'module', 'browser', 'default']"
+        },
+        "bundlerConfigs": {
+          "type": "readonly BundlerConfig[]",
+          "optional": true,
+          "description": "Bundler config loaders read for import aliases. Pass `[]` to skip bundler config loading.",
+          "default": "defaultBundlerConfigs"
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#SkippedPart": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "optional": false,
+          "description": "Plural description of the skipped section, for example `'pug templates'`."
+        },
+        "requires": {
+          "type": "readonly string[]",
+          "optional": false,
+          "description": "Optional package names required to analyze the skipped section."
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#TargetFile": {
+      "properties": {
+        "file": {
+          "type": "string",
+          "optional": false,
+          "description": "Absolute, with forward slashes."
+        },
+        "outdir": {
+          "type": "string | undefined",
+          "optional": false,
+          "description": "The Paraglide outdir containing the file, absolute, with forward slashes."
+        },
+        "outdirPath": {
+          "type": "string | undefined",
+          "optional": false,
+          "description": "Relative to `outdir`, e.g. \"messages.js\"."
+        }
+      }
+    },
+    "@generaltranslation/paraglide-js/compiler#collectContext": {
+      "parameters": {
+        "options": {
+          "type": "CollectContextOptions",
+          "optional": true,
+          "description": "File selection, Paraglide discovery, caching, resolution, and extension options.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<void>"
+      ]
+    },
+    "@generaltranslation/paraglide-js/compiler#createCollector": {
+      "returns": [
+        "ContextCollector"
+      ]
+    },
+    "@generaltranslation/paraglide-js/compiler#defineTarget": {
+      "parameters": {
+        "target": {
+          "type": "ParaglideTarget",
+          "optional": false,
+          "description": "Target definition to type-check and return."
+        }
+      },
+      "returns": [
+        "ParaglideTarget"
+      ]
+    },
+    "@generaltranslation/paraglide-js/compiler#mappingsFromSourceMap": {
+      "returns": [
+        "Mapping[]"
+      ]
+    },
+    "@generaltranslation/paraglide-js/compiler#mappingsFromVolar": {
+      "returns": [
+        "Mapping[]"
+      ]
+    },
+    "@generaltranslation/paraglide-js/compiler#nodeResolver": {
+      "parameters": {
+        "options": {
+          "type": "NodeResolverOptions",
+          "optional": true,
+          "description": "Optional alias, root directory, and export condition settings.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Resolver"
+      ]
+    },
+    "@generaltranslation/paraglide-js/compiler#webpackLikeConfig": {
+      "parameters": {
+        "name": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name of the bundler for logs and warnings."
+        },
+        "baseName": {
+          "type": "string",
+          "optional": false,
+          "description": "Config filename prefix (for example, `'webpack.config'`)."
+        }
+      },
+      "returns": [
+        "BundlerConfig"
+      ]
+    },
+    "generaltranslation#ContentByFormat": {
+      "properties": {
+        "JSX": {
+          "type": "JsxChildren",
+          "optional": false,
+          "description": "Serialized `<T>` component trees with nested elements, branches, and variables."
+        },
+        "ICU": {
+          "type": "string",
+          "optional": false,
+          "description": "Raw ICU MessageFormat strings."
+        },
+        "I18NEXT": {
+          "type": "string",
+          "optional": false,
+          "description": "Raw i18next message strings."
+        },
+        "STRING": {
+          "type": "string",
+          "optional": false,
+          "description": "Plain text strings, or Markdown/MDX documents paired with `fileFormat`."
+        },
+        "MESSAGE_TREE": {
+          "type": "MessageTree",
+          "optional": false,
+          "description": "Parsed ICU message trees used by `t` tagged templates and v12 catalogs."
+        }
+      }
+    },
+    "generaltranslation#CutoffFormatOptions": {
+      "properties": {
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Cutoff length."
+        },
+        "style": {
+          "type": "'none' | 'ellipsis'",
+          "optional": true,
+          "description": "Type of terminator.",
+          "default": "'ellipsis'"
+        },
+        "terminator": {
+          "type": "string",
+          "optional": true,
+          "description": "The terminator to use."
+        },
+        "separator": {
+          "type": "string",
+          "optional": true,
+          "description": "An optional separator between the terminator and the value"
+        }
+      }
+    },
+    "generaltranslation#EntryMetadata": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "optional": true,
+          "description": "Custom application-defined identifier for the message."
+        },
+        "hash": {
+          "type": "string",
+          "optional": true,
+          "description": "Precomputed content hash identifying the message in translation storage. Computed automatically when omitted."
+        },
+        "context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguation guidance for the translator, such as UI placement or tone."
+        },
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Soft character budget target for the translated output. Not allowed with `fileFormat`."
+        },
+        "dataFormat": {
+          "type": "DataFormat",
+          "optional": true,
+          "description": "Format of `source` content. Required for non-plain content such as `'ICU'`, `'I18NEXT'`, `'JSX'`, or `'MESSAGE_TREE'`.",
+          "default": "'STRING'"
+        },
+        "fileFormat": {
+          "type": "'MD' | 'MDX'",
+          "optional": true,
+          "description": "Set to `'MD'` or `'MDX'` when `source` is a Markdown or MDX document. Requires `dataFormat: 'STRING'` or omitted `dataFormat`."
+        },
+        "actionType": {
+          "type": "'fast' | 'standard'",
+          "optional": true,
+          "description": "Translation latency versus quality mode: `'fast'` (lower latency) or `'standard'` (full quality).",
+          "default": "'fast'"
+        }
+      }
+    },
+    "generaltranslation#FileReference": {
+      "properties": {
+        "fileId": {
+          "type": "string",
+          "optional": false,
+          "description": "File identifier."
+        },
+        "versionId": {
+          "type": "string",
+          "optional": false,
+          "description": "Source version identifier."
+        },
+        "branchId": {
+          "type": "string",
+          "optional": false,
+          "description": "Branch identifier."
+        },
+        "fileName": {
+          "type": "string",
+          "optional": false,
+          "description": "File name or relative path."
+        },
+        "fileFormat": {
+          "type": "FileFormat",
+          "optional": false,
+          "description": "Source file format."
+        },
+        "transformFormat": {
+          "type": "FileFormat",
+          "optional": true,
+          "description": "Requested output file format for generated translations."
+        },
+        "dataFormat": {
+          "type": "'ICU' | 'I18NEXT' | 'STRING' | 'JSX'",
+          "optional": true,
+          "description": "Embedded string format inside structured files."
+        }
+      }
+    },
+    "generaltranslation#GTAccount": {
+      "parameters": {
+        "params": {
+          "type": "GTAccountConfig",
+          "optional": false,
+          "description": "Organization API key and optional locale configuration and base URL."
+        }
+      }
+    },
+    "generaltranslation#GTAccount.listOrgs": {
+      "returns": [
+        "Promise<ListOrgsResponse['items']>"
+      ]
+    },
+    "generaltranslation#GTAccount.listProjects": {
+      "returns": [
+        "Promise<ListProjectsResponse['items']>"
+      ]
+    },
+    "generaltranslation#GTAccount.org": {
+      "parameters": {
+        "orgId": {
+          "type": "string",
+          "optional": false,
+          "description": "The organization to work on."
+        }
+      },
+      "returns": [
+        "OrgHandle"
+      ]
+    },
+    "generaltranslation#GTAccount.project": {
+      "parameters": {
+        "projectId": {
+          "type": "string",
+          "optional": false,
+          "description": "The project to work on."
+        }
+      },
+      "returns": [
+        "ProjectHandle"
+      ]
+    },
+    "generaltranslation#GTCompilerOptions": {
+      "properties": {
+        "logLevel": {
+          "type": "'silent' | 'error' | 'warn' | 'info' | 'debug'",
+          "optional": true,
+          "description": "Diagnostic verbosity for the compiler plugin.",
+          "default": "'warn'"
+        },
+        "compileTimeHash": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Compute message hashes at build time instead of runtime.",
+          "default": "true"
+        },
+        "disableBuildChecks": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Disable build-time checks for dynamic content.",
+          "default": "false"
+        },
+        "enableAutoJsxInjection": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Automatically wrap translatable JSX nodes in `<T>`. Integrations that forward `gt.config.json` fall back to `files.gt.parsingFlags.enableAutoJsxInjection`.",
+          "default": "false"
+        }
+      }
+    },
+    "generaltranslation#GTIntl.determineLocale": {
+      "parameters": {
+        "locales": {
+          "type": "string | string[]",
+          "optional": false,
+          "description": "Single BCP 47 locale tag or preference-ordered array. Matches against `this.locales` using `this.localeMatcher` and `this.customMapping`."
+        }
+      }
+    },
+    "generaltranslation#GTIntl.formatMessageTree": {
+      "returns": [
+        "string",
+        "unknown"
+      ]
+    },
+    "generaltranslation#GTIntl.getPluralForm": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation#GTIntl.getPluralRules": {
+      "returns": [
+        "Intl.PluralRules"
+      ]
+    },
+    "generaltranslation#GTIntl.isValidLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Candidate BCP 47 locale tag or configured alias to validate against `this.customMapping`."
+        }
+      }
+    },
+    "generaltranslation#GTIntl.resolveAliasLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Canonical BCP 47 locale tag to map back to an alias in `this.customMapping`."
+        }
+      }
+    },
+    "generaltranslation#GTIntl.resolveCanonicalLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Custom alias or BCP 47 locale tag to resolve against `this.customMapping`."
+        }
+      }
+    },
+    "generaltranslation#GeneralTranslation": {
+      "parameters": {
+        "params": {
+          "type": "GTProjectConfig | GTAccountConfig",
+          "optional": false,
+          "description": "API key, optional project scope, locale configuration, and base URL."
+        }
+      },
+      "returns": [
+        "ProjectHandle",
+        "GTAccount"
+      ]
+    },
+    "generaltranslation#HashMetadata": {
+      "properties": {
+        "context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguates identical source strings and gives translators extra guidance."
+        },
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Target and maximum character length for the rendered translation."
+        },
+        "requiresReview": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Marks the message as requiring human review before publication."
+        },
+        "dataFormat": {
+          "type": "DataFormat",
+          "optional": true,
+          "description": "Content format folded into the hash."
+        },
+        "fileFormat": {
+          "type": "'MD' | 'MDX'",
+          "optional": true,
+          "description": "Runtime Markdown or MDX file format."
+        }
+      }
+    },
+    "generaltranslation#JsxElement": {
+      "properties": {
+        "t": {
+          "type": "string",
+          "optional": true,
+          "description": "Element or component tag name (for example, `'strong'`, `'a'`, `'input'`, or `'Plural'`)."
+        },
+        "i": {
+          "type": "number",
+          "optional": true,
+          "description": "Numeric position index matching translated elements back to original React elements."
+        },
+        "d": {
+          "type": "GTProp",
+          "optional": true,
+          "description": "Additional translatable data on the element, including branch maps and compact HTML attributes."
+        },
+        "c": {
+          "type": "JsxChildren",
+          "optional": true,
+          "description": "Nested child content inside the element."
+        }
+      }
+    },
+    "generaltranslation#LocaleConfig": {
+      "properties": {
+        "defaultLocale": {
+          "type": "string",
+          "optional": true,
+          "description": "Default and fallback BCP 47 locale tag or custom alias."
+        },
+        "locales": {
+          "type": "readonly string[]",
+          "optional": true,
+          "description": "Approved locales the application supports. Omitting this field places no restriction on allowed locales."
+        },
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Maps custom locale keys to display metadata or a canonical formatting locale code."
+        },
+        "timeZone": {
+          "type": "string",
+          "optional": true,
+          "description": "The IANA time zone of the dates and times formatted without one."
+        },
+        "localeMatcher": {
+          "type": "LocaleMatcher",
+          "optional": true,
+          "description": "Algorithm used to match requested locales against configured locales."
+        }
+      }
+    },
+    "generaltranslation#LocaleProperties": {
+      "properties": {
+        "code": {
+          "type": "string",
+          "optional": false,
+          "description": "Standardized BCP 47 locale tag (for example, 'de-AT' or 'es')."
+        },
+        "name": {
+          "type": "string",
+          "optional": false,
+          "description": "Full locale display name formatted in the configured defaultLocale."
+        },
+        "nativeName": {
+          "type": "string",
+          "optional": false,
+          "description": "Full locale display name formatted in the locale itself."
+        },
+        "languageCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Primary ISO 639 language subtag (for example, 'de')."
+        },
+        "languageName": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in defaultLocale without region or script qualifiers."
+        },
+        "nativeLanguageName": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in the locale itself without region or script qualifiers."
+        },
+        "nameWithRegionCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in defaultLocale paired with the input region code when present."
+        },
+        "nativeNameWithRegionCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in the locale itself paired with the input region code when present."
+        },
+        "regionCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Region subtag, maximized via Intl.Locale when omitted from the input tag."
+        },
+        "regionName": {
+          "type": "string",
+          "optional": false,
+          "description": "Region display name in defaultLocale."
+        },
+        "nativeRegionName": {
+          "type": "string",
+          "optional": false,
+          "description": "Region display name in the locale itself."
+        },
+        "scriptCode": {
+          "type": "string",
+          "optional": false,
+          "description": "ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag."
+        },
+        "scriptName": {
+          "type": "string",
+          "optional": false,
+          "description": "Script display name in defaultLocale."
+        },
+        "nativeScriptName": {
+          "type": "string",
+          "optional": false,
+          "description": "Script display name in the locale itself."
+        },
+        "maximizedCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale tag with likely script and region subtags added (for example, 'de-Latn-AT')."
+        },
+        "maximizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for maximizedCode in defaultLocale."
+        },
+        "nativeMaximizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for maximizedCode in the locale itself."
+        },
+        "minimizedCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT')."
+        },
+        "minimizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for minimizedCode in defaultLocale."
+        },
+        "nativeMinimizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for minimizedCode in the locale itself."
+        },
+        "emoji": {
+          "type": "string",
+          "optional": false,
+          "description": "Emoji for the locale, with overrides for some regions."
+        }
+      }
+    },
+    "generaltranslation#OrgHandle.createProject": {
+      "parameters": {
+        "body": {
+          "type": "CreateProjectData['body']",
+          "optional": false,
+          "description": "The project `name`, `defaultLocale`, and settings."
+        }
+      },
+      "returns": [
+        "Promise<CreateProjectResponse>"
+      ]
+    },
+    "generaltranslation#OrgHandle.upsertAssets": {
+      "parameters": {
+        "assets": {
+          "type": "AssetUpload[]",
+          "optional": false,
+          "description": "Fonts to upload (`content` base64-encoded)."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<BatchWriteResponse<UpsertAssetsResponse>>"
+      ]
+    },
+    "generaltranslation#ProjectHandle": {
+      "parameters": {
+        "params": {
+          "type": "GTProjectConfig",
+          "optional": false,
+          "description": "Credentials, the project, and optionally the locale configuration and base URL."
+        }
+      }
+    },
+    "generaltranslation#ProjectHandle.awaitJobs": {
+      "parameters": {
+        "jobIds": {
+          "type": "string[]",
+          "optional": false,
+          "description": "The jobs to poll."
+        },
+        "options": {
+          "type": "AwaitJobsOptions",
+          "optional": true,
+          "description": "Polling interval, timeout, and an `onPoll` callback.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<AwaitJobsResult>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.createApiKey": {
+      "parameters": {
+        "body": {
+          "type": "CreateProjectApiKeyData['body']",
+          "optional": false,
+          "description": "The key `name` and `permissions`."
+        }
+      },
+      "returns": [
+        "Promise<CreateProjectApiKeyResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.createBranch": {
+      "parameters": {
+        "query": {
+          "type": "CreateBranchData['body']",
+          "optional": false,
+          "description": "The branch `name` and whether it `isDefault`."
+        }
+      },
+      "returns": [
+        "Promise<CreateBranchResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.createOrReuseBranch": {
+      "parameters": {
+        "query": {
+          "type": "CreateBranchData['body']",
+          "optional": false,
+          "description": "The branch `name` and whether a created branch `isDefault`."
+        }
+      },
+      "returns": [
+        "Promise<CreateBranchResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.deleteApiKey": {
+      "parameters": {
+        "apiKeyId": {
+          "type": "string",
+          "optional": false,
+          "description": "The key to delete."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<DeleteProjectApiKeyResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.fetchFileDownload": {
+      "parameters": {
+        "downloadUrl": {
+          "type": "string",
+          "optional": false,
+          "description": "Signed download URL returned by `getFileContent()` or `queryFilesContent()`."
+        }
+      },
+      "returns": [
+        "Promise<ReadableStream<Uint8Array>>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.generateProjectContext": {
+      "parameters": {
+        "files": {
+          "type": "GenerateProjectContextData['body']['files']",
+          "optional": false,
+          "description": "Source file versions to generate the context from."
+        },
+        "options": {
+          "type": "Omit<GenerateProjectContextData['body'], 'files'> & { timeout?: number; }",
+          "optional": true,
+          "description": "Target `locales`, `force`, and timeout.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<GenerateProjectContextResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.get": {
+      "parameters": {
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<GetProjectResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.getApiKey": {
+      "parameters": {
+        "apiKeyId": {
+          "type": "string",
+          "optional": false,
+          "description": "The key to read."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<GetProjectApiKeyResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.getFileContent": {
+      "parameters": {
+        "fileId": {
+          "type": "string",
+          "optional": false,
+          "description": "The source file."
+        },
+        "query": {
+          "type": "GetFileContentData['query']",
+          "optional": true,
+          "description": "Branch, source version, and translation locale.",
+          "default": "{}"
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<GetFileContentResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.getFileStatus": {
+      "parameters": {
+        "fileId": {
+          "type": "string",
+          "optional": false,
+          "description": "The source file."
+        },
+        "query": {
+          "type": "GetFileStatusData['query']",
+          "optional": true,
+          "description": "Branch and source version; default to the default branch and its head.",
+          "default": "{}"
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<GetFileStatusResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.getJob": {
+      "parameters": {
+        "jobId": {
+          "type": "string",
+          "optional": false,
+          "description": "The job to read."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<GetJobResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.listApiKeys": {
+      "parameters": {
+        "query": {
+          "type": "ListProjectApiKeysData['query']",
+          "optional": true,
+          "description": "Paging (`cursor`, `limit`).",
+          "default": "{}"
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<ListProjectApiKeysResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.listBranchFiles": {
+      "parameters": {
+        "branchId": {
+          "type": "string",
+          "optional": false,
+          "description": "The branch to list."
+        },
+        "query": {
+          "type": "ListBranchFilesData['query']",
+          "optional": true,
+          "description": "Paging (`cursor`, `limit`).",
+          "default": "{}"
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<ListBranchFilesResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.listBranches": {
+      "parameters": {
+        "query": {
+          "type": "ListBranchesData['query']",
+          "optional": true,
+          "description": "Filters (`name`, `isDefault`) and paging (`cursor`, `limit`).",
+          "default": "{}"
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<ListBranchesResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.moveFiles": {
+      "parameters": {
+        "moves": {
+          "type": "MoveMapping[]",
+          "optional": false,
+          "description": "Old file ID to new file ID and name."
+        },
+        "options": {
+          "type": "{ branchId?: string; timeout?: number; }",
+          "optional": true,
+          "description": "Branch and timeout.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<BatchWriteResponse<MoveFilesResponse>>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.overwriteTranslations": {
+      "parameters": {
+        "translations": {
+          "type": "TranslationOverwrite[]",
+          "optional": false,
+          "description": "One entry per translation with its full content, as text."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<BatchWriteResponse<OverwriteTranslationsResponse>>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.publishFiles": {
+      "parameters": {
+        "files": {
+          "type": "PublishFileEntry[]",
+          "optional": false,
+          "description": "File versions with publish flags; each branch, file, and version may appear once."
+        }
+      },
+      "returns": [
+        "Promise<BatchWriteResponse<PublishFilesResponse>>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.queryFiles": {
+      "parameters": {
+        "files": {
+          "type": "QueryFilesData['body']['files']",
+          "optional": false,
+          "description": "Selectors sharing a file ID, branch ID, version ID, and resolved locale share one request result."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<QueryFilesResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.queryFilesContent": {
+      "parameters": {
+        "files": {
+          "type": "QueryFilesContentData['body']['files']",
+          "optional": false,
+          "description": "Selectors sharing a file ID, branch ID, version ID, and resolved locale share one request result."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<QueryFilesContentResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.queryJobs": {
+      "parameters": {
+        "jobIds": {
+          "type": "string[]",
+          "optional": false,
+          "description": "The jobs to read; each ID may appear once."
+        },
+        "options": {
+          "type": "{ signal?: AbortSignal; timeout?: number; }",
+          "optional": true,
+          "description": "Timeout, and a `signal` that aborts in-flight requests.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<QueryJobsResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.setTag": {
+      "parameters": {
+        "tagId": {
+          "type": "string",
+          "optional": false,
+          "description": "The tag name, unique within the project."
+        },
+        "body": {
+          "type": "SetTagData['body']",
+          "optional": false,
+          "description": "The tagged file versions and optional message."
+        }
+      },
+      "returns": [
+        "Promise<SetTagResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.syncDefaultLocale": {
+      "parameters": {
+        "defaultLocale": {
+          "type": "string",
+          "optional": false,
+          "description": "Target default locale code for the project."
+        }
+      },
+      "returns": [
+        "Promise<{ status: 'unchanged' | 'updated'; previousDefaultLocale: string; } | { status: 'permission_missing'; previousDefaultLocale: string; error: ApiError; }>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.translateFiles": {
+      "parameters": {
+        "files": {
+          "type": "TranslateFilesData['body']['files']",
+          "optional": false,
+          "description": "Source file versions to translate."
+        },
+        "options": {
+          "type": "Omit<TranslateFilesData['body'], 'files'> & { timeout?: number; }",
+          "optional": true,
+          "description": "Target and source locales, `force`, `modelProvider`, `publish`, and timeout.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<TranslateFilesResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.update": {
+      "parameters": {
+        "body": {
+          "type": "UpdateProjectData['body']",
+          "optional": false,
+          "description": "The settings to change."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<UpdateProjectResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.updateBranch": {
+      "parameters": {
+        "branchId": {
+          "type": "string",
+          "optional": false,
+          "description": "The branch to update."
+        },
+        "body": {
+          "type": "UpdateBranchData['body']",
+          "optional": false,
+          "description": "The new `name` and/or `isDefault: true`."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<UpdateBranchResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.updateFiles": {
+      "parameters": {
+        "files": {
+          "type": "UpdateFilesData['body']['files']",
+          "optional": false,
+          "description": "The file versions and translations to update; each branch, file, version, and locale may appear once."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<UpdateFilesResponse>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.uploadSourceFiles": {
+      "parameters": {
+        "files": {
+          "type": "{ source: FileUpload; }[]",
+          "optional": false,
+          "description": "The source files to upload."
+        },
+        "options": {
+          "type": "{ sourceLocale?: string; timeout?: number; }",
+          "optional": true,
+          "description": "The source locale, which defaults to `localeConfig.defaultLocale` and then to the project's default locale, and timeout.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<BatchWriteResponse<UploadSourceFilesResponse>>"
+      ]
+    },
+    "generaltranslation#ProjectHandle.uploadTranslations": {
+      "parameters": {
+        "files": {
+          "type": "{ source: TranslationSourceUpload; translations: TranslationUpload[]; }[]",
+          "optional": false,
+          "description": "Each source file, with its content, and its translations."
+        },
+        "options": {
+          "type": "{ timeout?: number; }",
+          "optional": true,
+          "description": "Request options, including `timeout` in milliseconds.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<BatchWriteResponse<UploadTranslationsResponse>>"
+      ]
+    },
+    "generaltranslation#TranslateOptions": {
+      "properties": {
+        "sourceLocale": {
+          "type": "string",
+          "optional": true,
+          "description": "Source locale of the input content. Overrides `localeConfig.defaultLocale` for this call."
+        },
+        "modelProvider": {
+          "type": "'ANTHROPIC' | 'OPENAI' | 'XAI' | 'GOOGLE'",
+          "optional": true,
+          "description": "AI model provider override for this translation request. Requires an Enterprise plan."
+        },
+        "targetLocale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag or `customMapping` alias to translate into."
+        }
+      }
+    },
+    "generaltranslation#TranslationError": {
+      "properties": {
+        "success": {
+          "type": "false",
+          "optional": false,
+          "description": "Discriminant indicating the translation failed."
+        },
+        "error": {
+          "type": "string",
+          "optional": false,
+          "description": "Human-readable error message explaining why translation failed."
+        },
+        "code": {
+          "type": "ErrorCode | (string & {})",
+          "optional": false,
+          "description": "Machine-readable API error code, open to future server error codes."
+        }
+      }
+    },
+    "generaltranslation#Variable": {
+      "properties": {
+        "i": {
+          "type": "number",
+          "optional": false,
+          "description": "Numeric identifier matching the placeholder back to its runtime value in the component tree."
+        },
+        "v": {
+          "type": "'v' | 'n' | 'd' | 'c' | 'rt' | '#'",
+          "optional": false,
+          "description": "Placeholder kind code classifying how the variable is formatted or substituted."
+        },
+        "k": {
+          "type": "string",
+          "optional": true,
+          "description": "Author-assigned variable name preserved as context for translators."
+        }
+      }
+    },
+    "generaltranslation#formatCurrency": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation#formatCutoff": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation#formatDateTime": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation#formatList": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation#formatListToParts": {
+      "returns": [
+        "Array<T | string>"
+      ]
+    },
+    "generaltranslation#formatNum": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation#formatRelativeTime": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation#formatRelativeTimeFromDate": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation#isBinaryFileFormat": {
+      "parameters": {
+        "fileFormat": {
+          "type": "FileFormat",
+          "optional": false,
+          "description": "File format to test."
+        }
+      },
+      "returns": [
+        "boolean"
+      ]
+    },
     "generaltranslation/api#ApiClientConfig": {
       "properties": {
         "fetch": {
@@ -10,7 +2090,7 @@
           "default": "globalThis.fetch"
         },
         "retryPolicy": {
-          "type": "'exponential' | 'linear' | 'none'",
+          "type": "'none' | 'exponential' | 'linear'",
           "optional": true,
           "description": "Retry delay strategy for eligible requests. Use 'none' to disable automatic retries.",
           "default": "'exponential'"
@@ -39,10 +2119,316 @@
         }
       }
     },
+    "generaltranslation/api#AwaitJobsOptions": {
+      "properties": {
+        "pollingIntervalSeconds": {
+          "type": "number",
+          "optional": true,
+          "description": "Base delay in seconds between polls.",
+          "default": "5"
+        },
+        "timeoutSeconds": {
+          "type": "number",
+          "optional": true,
+          "description": "Overall polling deadline in seconds.",
+          "default": "600"
+        },
+        "onPoll": {
+          "type": "(statuses: JobResult[]) => void",
+          "optional": true,
+          "description": "Callback invoked on each poll with the `JobResult[]` returned by that poll's succeeded batches."
+        }
+      }
+    },
+    "generaltranslation/api#AwaitJobsResult": {
+      "properties": {
+        "complete": {
+          "type": "boolean",
+          "optional": false,
+          "description": "`true` when no pending jobs remain. Does not guarantee every job succeeded; inspect each job's `status`."
+        },
+        "jobs": {
+          "type": "Array<JobResult | UnpolledJobResult>",
+          "optional": false,
+          "description": "Final known status for each requested job in input order, or `{ id, status: 'unknown' }` if never polled before the deadline."
+        }
+      }
+    },
+    "generaltranslation/api#BatchOptions": {
+      "properties": {
+        "batchSize": {
+          "type": "number",
+          "optional": true,
+          "description": "Maximum number of items per batch. Must be greater than zero.",
+          "default": "100"
+        },
+        "maxBytes": {
+          "type": "number",
+          "optional": true,
+          "description": "The most bytes a batch takes as a JSON array: by default the request body limit, less the key the request wraps the batch in."
+        },
+        "byteLength": {
+          "type": "(item: T) => number",
+          "optional": true,
+          "description": "Custom byte-size calculator for each item when the request wraps or transforms items.",
+          "default": "jsonByteLength"
+        },
+        "parallel": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Run batches concurrently instead of sequentially.",
+          "default": "true"
+        }
+      }
+    },
+    "generaltranslation/api#awaitJobs": {
+      "parameters": {
+        "client": {
+          "type": "Client",
+          "optional": false,
+          "description": "Client returned by `createApiClient`."
+        },
+        "projectId": {
+          "type": "string",
+          "optional": false,
+          "description": "Project identifier that owns the jobs."
+        },
+        "jobIds": {
+          "type": "readonly string[]",
+          "optional": false,
+          "description": "Job IDs to poll until terminal or timeout."
+        },
+        "options": {
+          "type": "AwaitJobsOptions",
+          "optional": true,
+          "description": "Polling interval, overall deadline, and per-poll callback."
+        }
+      },
+      "returns": [
+        "Promise<AwaitJobsResult>"
+      ]
+    },
     "generaltranslation/api#createApiClient": {
       "returns": [
         "Client"
       ]
+    },
+    "generaltranslation/api#createBatches": {
+      "parameters": {
+        "items": {
+          "type": "readonly T[]",
+          "optional": false,
+          "description": "Input items to partition into batches."
+        },
+        "batchSize": {
+          "type": "number",
+          "optional": false,
+          "description": "Maximum number of items per batch."
+        },
+        "maxBytes": {
+          "type": "number",
+          "optional": true,
+          "description": "Serialized byte cap per batch as a JSON array."
+        },
+        "byteLength": {
+          "type": "(item: T) => number",
+          "optional": true,
+          "description": "Per-item byte-size estimator.",
+          "default": "jsonByteLength"
+        }
+      },
+      "returns": [
+        "T[][]"
+      ]
+    },
+    "generaltranslation/api#fetchFileDownload": {
+      "parameters": {
+        "downloadUrl": {
+          "type": "string",
+          "optional": false,
+          "description": "Signed download URL returned by `queryFilesContent` or `getFileContent`."
+        }
+      },
+      "returns": [
+        "Promise<ReadableStream<Uint8Array>>"
+      ]
+    },
+    "generaltranslation/api#isTransientApiError": {
+      "parameters": {
+        "error": {
+          "type": "unknown",
+          "optional": false,
+          "description": "Caught value to inspect."
+        }
+      },
+      "returns": [
+        "boolean"
+      ]
+    },
+    "generaltranslation/api#jsonByteLength": {
+      "parameters": {
+        "value": {
+          "type": "unknown",
+          "optional": false,
+          "description": "Value to measure as UTF-8 encoded JSON bytes."
+        }
+      },
+      "returns": [
+        "number"
+      ]
+    },
+    "generaltranslation/api#paginate": {
+      "returns": [
+        "AsyncGenerator<Item>"
+      ]
+    },
+    "generaltranslation/api#processBatches": {
+      "returns": [
+        "Promise<TOutput[]>"
+      ]
+    },
+    "generaltranslation/api#putFileUpload": {
+      "returns": [
+        "Promise<void>"
+      ]
+    },
+    "generaltranslation/api#queryJobsInBatches": {
+      "parameters": {
+        "client": {
+          "type": "Client",
+          "optional": false,
+          "description": "Client returned by `createApiClient`."
+        },
+        "projectId": {
+          "type": "string",
+          "optional": false,
+          "description": "Project identifier that owns the jobs."
+        },
+        "jobIds": {
+          "type": "readonly string[]",
+          "optional": false,
+          "description": "Job IDs to query in batches of up to 100."
+        },
+        "signal": {
+          "type": "AbortSignal",
+          "optional": true,
+          "description": "Optional `AbortSignal` to cancel the request."
+        }
+      },
+      "returns": [
+        "Promise<JobResult[]>"
+      ]
+    },
+    "generaltranslation/diagnostics#DiagnosticMessageInput": {
+      "properties": {
+        "source": {
+          "type": "string",
+          "optional": true,
+          "description": "Caller prefix, such as a package or subsystem name."
+        },
+        "severity": {
+          "type": "'Error' | 'Warning'",
+          "optional": true,
+          "description": "Severity label appended to the prefix."
+        },
+        "whatHappened": {
+          "type": "string",
+          "optional": false,
+          "description": "Main explanation of the issue."
+        },
+        "reassurance": {
+          "type": "string",
+          "optional": true,
+          "description": "Statement of what remained safe or unchanged."
+        },
+        "why": {
+          "type": "string",
+          "optional": true,
+          "description": "Cause joined to `whatHappened` with \"because\"."
+        },
+        "fix": {
+          "type": "string",
+          "optional": true,
+          "description": "Primary corrective action."
+        },
+        "wayOut": {
+          "type": "string",
+          "optional": true,
+          "description": "Alternative action or fallback behavior."
+        },
+        "details": {
+          "type": "string | string[]",
+          "optional": true,
+          "description": "Additional diagnostic context; string arrays join with \", \"."
+        },
+        "docsUrl": {
+          "type": "string",
+          "optional": true,
+          "description": "Documentation URL appended after \"Learn more: \"."
+        }
+      }
+    },
+    "generaltranslation/diagnostics#createDiagnosticMessage": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation/diagnostics#formatDiagnosticErrorDetails": {
+      "parameters": {
+        "error": {
+          "type": "unknown",
+          "optional": false,
+          "description": "Unknown thrown value to convert into a string."
+        }
+      },
+      "returns": [
+        "string | undefined"
+      ]
+    },
+    "generaltranslation/id#MessageTreeHashMetadata": {
+      "properties": {
+        "context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguates identical source strings and gives translators extra guidance."
+        },
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Target and maximum character length for the rendered translation."
+        },
+        "requiresReview": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Marks the message as requiring human review before publication."
+        }
+      }
+    },
+    "generaltranslation/id#hashSource": {
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation/id#hashString": {
+      "parameters": {
+        "string": {
+          "type": "string",
+          "optional": false,
+          "description": "UTF-8 string to hash."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "generaltranslation/runtime#GTRuntime": {
+      "parameters": {
+        "params": {
+          "type": "GTProjectConfig",
+          "optional": false,
+          "description": "Credentials, the project, and optionally the locale configuration and base URL."
+        }
+      }
     },
     "generaltranslation/runtime#GTRuntime.translate": {
       "parameters": {
@@ -89,6 +2475,2796 @@
       "returns": [
         "Promise<TranslateManyResult>",
         "Promise<Record<string, TranslationResult>>"
+      ]
+    },
+    "gt-i18n#GTOptions": {
+      "properties": {
+        "context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguates identical source strings and gives translators extra guidance."
+        },
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Target and maximum character length for the rendered translation."
+        },
+        "requiresReview": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Marks the message as requiring human review before publication."
+        }
+      }
+    },
+    "gt-i18n#M": {
+      "parameters": {
+        "message": {
+          "type": "T extends string | Msg | null | undefined",
+          "optional": false,
+          "description": "Plain string, Msg object from msg(), null, or undefined."
+        },
+        "values": {
+          "type": "Record<string, unknown>",
+          "optional": true,
+          "description": "Variable overrides applied when rendering a Msg."
+        }
+      },
+      "returns": [
+        "T extends string | Msg ? string : T"
+      ]
+    },
+    "gt-i18n#date": {
+      "returns": [
+        "Placeholder"
+      ]
+    },
+    "gt-i18n#getDefaultLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-i18n#getLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-i18n#getLocaleProperties": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "The locale to get the properties for. When not provided, uses the current locale.",
+          "default": "getLocale()"
+        }
+      },
+      "returns": [
+        "LocaleProperties"
+      ]
+    },
+    "gt-i18n#getLocales": {
+      "returns": [
+        "string[]"
+      ]
+    },
+    "gt-i18n#getVersionId": {
+      "returns": [
+        "string | undefined"
+      ]
+    },
+    "gt-i18n#initializeGT": {
+      "returns": [
+        "Promise<void>"
+      ]
+    },
+    "gt-i18n#isMsg": {
+      "parameters": {
+        "value": {
+          "type": "unknown",
+          "optional": false,
+          "description": "Unknown value to check against the Msg shape."
+        }
+      },
+      "returns": [
+        "value is Msg"
+      ]
+    },
+    "gt-i18n#m": {
+      "parameters": {
+        "message": {
+          "type": "T extends string | Msg | null | undefined",
+          "optional": false,
+          "description": "Plain string, Msg object from msg(), null, or undefined."
+        },
+        "values": {
+          "type": "Record<string, unknown>",
+          "optional": true,
+          "description": "Variable overrides applied when rendering a Msg."
+        }
+      },
+      "returns": [
+        "T extends string | Msg ? string : T"
+      ]
+    },
+    "gt-i18n#mSource": {
+      "parameters": {
+        "message": {
+          "type": "T extends string | Msg | null | undefined",
+          "optional": false,
+          "description": "Plain string, Msg object from msg(), null, or undefined."
+        },
+        "values": {
+          "type": "Record<string, unknown>",
+          "optional": true,
+          "description": "Variable overrides applied when rendering a Msg."
+        }
+      },
+      "returns": [
+        "T extends string | Msg ? string : T"
+      ]
+    },
+    "gt-i18n#num": {
+      "returns": [
+        "Placeholder"
+      ]
+    },
+    "gt-i18n#onLocaleChange": {
+      "parameters": {
+        "listener": {
+          "type": "(locale: string) => void",
+          "optional": false,
+          "description": "Callback invoked with the new active locale."
+        }
+      },
+      "returns": [
+        "() => void"
+      ]
+    },
+    "gt-i18n#resolveCanonicalLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "The locale to resolve."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-i18n#setLocale": {
+      "parameters": {
+        "locale": {
+          "type": "NonNullable<(string | string[] | undefined)>",
+          "optional": false,
+          "description": "The locale to change to, or locales in order of preference"
+        }
+      },
+      "returns": [
+        "Promise<void>"
+      ]
+    },
+    "gt-i18n#time": {
+      "returns": [
+        "Placeholder"
+      ]
+    },
+    "gt-next#GTOptions": {
+      "properties": {
+        "context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguates identical source strings and gives translators extra guidance."
+        },
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Target and maximum character length for the rendered translation."
+        },
+        "requiresReview": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Marks the message as requiring human review before publication."
+        }
+      }
+    },
+    "gt-next#isLocaleSupported": {
+      "returns": [
+        "boolean"
+      ]
+    },
+    "gt-next#parseLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-next#resolveCanonicalLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "The locale to resolve."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-next#useLocalizeHref": {
+      "returns": [
+        "(href: string, locale?: LinkLocale) => string"
+      ]
+    },
+    "gt-next#withGTServerSideProps": {
+      "returns": [
+        "GetServerSideProps<WithGTServerSideProps<Props>, Params, Preview>"
+      ]
+    },
+    "gt-next#withGTStaticProps": {
+      "parameters": {
+        "getStaticProps": {
+          "type": "GetStaticProps<Props, Params, Preview>",
+          "optional": true,
+          "description": "Optional Next.js getStaticProps function to wrap. If omitted, returns an empty props object alongside locale and translations."
+        }
+      },
+      "returns": [
+        "GetStaticProps<WithGTStaticProps<Props>, Params, Preview>"
+      ]
+    },
+    "gt-next/compat#withGTServerSideProps": {
+      "returns": [
+        "GetServerSideProps<WithGTServerSideProps<Props>, Params, Preview>"
+      ]
+    },
+    "gt-next/compat#withGTStaticProps": {
+      "parameters": {
+        "getStaticProps": {
+          "type": "GetStaticProps<Props, Params, Preview>",
+          "optional": true,
+          "description": "Optional Next.js getStaticProps function to wrap. If omitted, returns an empty props object alongside locale, translations, and dictionaries."
+        }
+      },
+      "returns": [
+        "GetStaticProps<WithGTStaticProps<Props>, Params, Preview>"
+      ]
+    },
+    "gt-next/compat/server#getTranslations": {
+      "parameters": {
+        "rootId": {
+          "type": "string",
+          "optional": true,
+          "description": "Optional dot-delimited key prefix prepended to every lookup on the returned translation function."
+        }
+      },
+      "returns": [
+        "Promise<TFunctionType>"
+      ]
+    },
+    "gt-next/middleware#createNextMiddleware": {
+      "returns": [
+        "(req: NextRequest) => NextResponse<unknown>"
+      ]
+    },
+    "gt-next/server#Tx": {
+      "returns": [
+        "Promise<React.ReactNode>"
+      ]
+    },
+    "gt-next/server#dyn": {
+      "parameters": {
+        "text": {
+          "type": "string",
+          "optional": false,
+          "description": "Runtime string to translate as part of the enclosing tx message."
+        }
+      }
+    },
+    "gt-next/server#getGT": {
+      "returns": [
+        "Promise<GT>"
+      ]
+    },
+    "gt-next/server#getLocale": {
+      "returns": [
+        "Promise<string>"
+      ]
+    },
+    "gt-next/server#getLocaleDirection": {
+      "returns": [
+        "'ltr' | 'rtl'",
+        "Promise<'ltr' | 'rtl'>"
+      ]
+    },
+    "gt-next/server#getLocalizeHref": {
+      "returns": [
+        "Promise<(href: string, locale?: LinkLocale) => string>"
+      ]
+    },
+    "gt-next/server#getMessages": {
+      "returns": [
+        "Promise<M>"
+      ]
+    },
+    "gt-next/server#registerLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale tag to bind to the current request context. Falls back to the configured default locale if invalid or unsupported."
+        }
+      },
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-node#GTOptions": {
+      "properties": {
+        "context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguates identical source strings and gives translators extra guidance."
+        },
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Target and maximum character length for the rendered translation."
+        },
+        "requiresReview": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Marks the message as requiring human review before publication."
+        }
+      }
+    },
+    "gt-node#M": {
+      "parameters": {
+        "message": {
+          "type": "T extends string | Msg | null | undefined",
+          "optional": false,
+          "description": "Plain string, Msg object from msg(), null, or undefined."
+        },
+        "values": {
+          "type": "Record<string, unknown>",
+          "optional": true,
+          "description": "Variable overrides applied when rendering a Msg."
+        }
+      },
+      "returns": [
+        "T extends string | Msg ? string : T"
+      ]
+    },
+    "gt-node#TranslationsLoader": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "The resolved locale code whose catalog is being loaded."
+        }
+      },
+      "returns": [
+        "Promise<unknown>"
+      ]
+    },
+    "gt-node#date": {
+      "returns": [
+        "Placeholder"
+      ]
+    },
+    "gt-node#dyn": {
+      "parameters": {
+        "text": {
+          "type": "string",
+          "optional": false,
+          "description": "Runtime string to translate as part of the enclosing tx message."
+        }
+      }
+    },
+    "gt-node#getDefaultLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-node#getGT": {
+      "returns": [
+        "Promise<GT>"
+      ]
+    },
+    "gt-node#getLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-node#getLocaleProperties": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "The locale to get the properties for. When not provided, uses the current locale.",
+          "default": "getLocale()"
+        }
+      },
+      "returns": [
+        "LocaleProperties"
+      ]
+    },
+    "gt-node#getLocales": {
+      "returns": [
+        "string[]"
+      ]
+    },
+    "gt-node#getMessages": {
+      "returns": [
+        "Promise<M>"
+      ]
+    },
+    "gt-node#getRequestLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-node#getVersionId": {
+      "returns": [
+        "string | undefined"
+      ]
+    },
+    "gt-node#initializeGT": {
+      "parameters": {
+        "params": {
+          "type": "InitializeGTParams",
+          "optional": false,
+          "description": "Runtime configuration for locales, translation loading, caching, and credentials."
+        }
+      },
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-node#isMsg": {
+      "parameters": {
+        "value": {
+          "type": "unknown",
+          "optional": false,
+          "description": "Unknown value to check against the Msg shape."
+        }
+      },
+      "returns": [
+        "value is Msg"
+      ]
+    },
+    "gt-node#mSource": {
+      "parameters": {
+        "message": {
+          "type": "T extends string | Msg | null | undefined",
+          "optional": false,
+          "description": "Plain string, Msg object from msg(), null, or undefined."
+        },
+        "values": {
+          "type": "Record<string, unknown>",
+          "optional": true,
+          "description": "Variable overrides applied when rendering a Msg."
+        }
+      },
+      "returns": [
+        "T extends string | Msg ? string : T"
+      ]
+    },
+    "gt-node#num": {
+      "returns": [
+        "Placeholder"
+      ]
+    },
+    "gt-node#time": {
+      "returns": [
+        "Placeholder"
+      ]
+    },
+    "gt-node#withGT": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Requested locale code to bind for the execution scope."
+        },
+        "fn": {
+          "type": "() => T",
+          "optional": false,
+          "description": "Synchronous or asynchronous callback executed within the locale scope."
+        }
+      },
+      "returns": [
+        "T"
+      ]
+    },
+    "gt-node/compat#DictionaryEntryOptions": {
+      "properties": {
+        "$context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguation context included in extraction and translation lookup hashes."
+        },
+        "$format": {
+          "type": "'ICU' | 'I18NEXT' | 'STRING'",
+          "optional": true,
+          "description": "The data format for the message.",
+          "default": "'ICU'"
+        },
+        "$maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Maximum length hint for the translation."
+        }
+      }
+    },
+    "gt-node/compat#DictionaryLoader": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Target locale code requested by the plugin."
+        }
+      },
+      "returns": [
+        "Promise<Dictionary>"
+      ]
+    },
+    "gt-node/compat#InitializeGTDictionaryParams": {
+      "properties": {
+        "dictionary": {
+          "type": "Dictionary",
+          "optional": true,
+          "description": "Source dictionary for the default locale. Required whenever loadDictionary is provided.",
+          "default": "{}"
+        },
+        "loadDictionary": {
+          "type": "DictionaryLoader",
+          "optional": true,
+          "description": "Async loader returning a translated dictionary for non-default locales.",
+          "default": "() => Promise.resolve({})"
+        },
+        "cacheExpiryTime": {
+          "type": "number | null",
+          "optional": true,
+          "description": "Locale cache TTL in milliseconds. Undefined uses the default TTL, null disables expiry, and a number sets an explicit TTL."
+        }
+      }
+    },
+    "gt-node/compat#TFunctionType": {
+      "parameters": {
+        "id": {
+          "type": "string",
+          "optional": false,
+          "description": "Dot-separated key of the dictionary entry."
+        },
+        "options": {
+          "type": "Record<string, unknown>",
+          "optional": true,
+          "description": "Interpolation variables that override defaults on the source leaf."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-node/compat#TFunctionType.obj": {
+      "parameters": {
+        "id": {
+          "type": "string",
+          "optional": false,
+          "description": "Dot-separated key of the leaf or nested subtree."
+        }
+      },
+      "returns": [
+        "DictionaryObjectTranslation"
+      ]
+    },
+    "gt-node/compat#getTranslations": {
+      "parameters": {
+        "rootId": {
+          "type": "string",
+          "optional": true,
+          "description": "Dot-separated prefix prepended to every key passed to t() and t.obj()."
+        }
+      },
+      "returns": [
+        "Promise<TFunctionType>"
+      ]
+    },
+    "gt-node/compat#initializeGTDictionary": {
+      "parameters": {
+        "params": {
+          "type": "InitializeGTDictionaryParams",
+          "optional": true,
+          "description": "Source dictionary, async loader, and cache expiry time.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-payload#DocumentResult": {
+      "properties": {
+        "target": {
+          "type": "TranslateTarget",
+          "optional": false,
+          "description": "Collection document or global identity."
+        },
+        "result": {
+          "type": "T",
+          "optional": false,
+          "description": "Operation result for this target."
+        }
+      }
+    },
+    "gt-payload#GtPluginOptions": {
+      "properties": {
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Maps custom locale codes to supported codes and optionally overrides locale metadata."
+        },
+        "projectId": {
+          "type": "string",
+          "optional": true,
+          "description": "General Translation project ID.",
+          "default": "process.env.GT_PROJECT_ID"
+        },
+        "apiKey": {
+          "type": "string",
+          "optional": true,
+          "description": "General Translation project API key.",
+          "default": "process.env.GT_API_KEY"
+        },
+        "client": {
+          "type": "GtClient",
+          "optional": true,
+          "description": "Preconfigured server-side client used for translation requests instead of constructing one from `apiKey` and `projectId`."
+        }
+      }
+    },
+    "gt-payload#SaveTranslationsResult": {
+      "properties": {
+        "error": {
+          "type": "string",
+          "optional": true,
+          "description": "Target-level error message when General Translation could not be reached or the document could not be read."
+        },
+        "locales": {
+          "type": "Record<string, { status: 'saved'; unsaved?: number; } | { status: 'no_translations'; unsaved?: number; } | { status: 'failed'; error: string; }>",
+          "optional": false,
+          "description": "Save outcome keyed by Payload locale code."
+        }
+      }
+    },
+    "gt-payload#SiteResult": {
+      "properties": {
+        "error": {
+          "type": "string",
+          "optional": true,
+          "description": "Site-level error message when the batch could not run."
+        },
+        "documents": {
+          "type": "DocumentResult<TranslateResult>[]",
+          "optional": false,
+          "description": "Per-document translation results for targets with translated locales or errors."
+        }
+      }
+    },
+    "gt-payload#SkippedString": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "optional": false,
+          "description": "Stable field key for the skipped string."
+        },
+        "reason": {
+          "type": "'removed' | 'broken_markup' | 'missing' | 'unsaved_edit'",
+          "optional": false,
+          "description": "Reason the translated string was not written."
+        }
+      }
+    },
+    "gt-payload#TranslateDocumentInput": {
+      "properties": {
+        "payload": {
+          "type": "Payload",
+          "optional": false,
+          "description": "Initialized Payload instance."
+        },
+        "gt": {
+          "type": "GtClient",
+          "optional": false,
+          "description": "Client used for uploads, jobs, downloads, and shorter retries."
+        },
+        "target": {
+          "type": "TranslateTarget",
+          "optional": false,
+          "description": "Collection document or global identity."
+        },
+        "locales": {
+          "type": "string[]",
+          "optional": false,
+          "description": "Payload locale codes to process. Duplicates and the source locale are removed."
+        },
+        "saveLocalEdits": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Save known Payload locale edits before translating and keep edits that cannot be sent.",
+          "default": "false"
+        },
+        "user": {
+          "type": "User | null",
+          "optional": true,
+          "description": "Payload user whose access rules apply to reads and writes. Omit in trusted server scripts or job workers to bypass access control (`overrideAccess: true`)."
+        }
+      }
+    },
+    "gt-payload#TranslateResult": {
+      "properties": {
+        "error": {
+          "type": "string",
+          "optional": true,
+          "description": "Target-level error message when the document could not be read or uploaded."
+        },
+        "billingError": {
+          "type": "{ message: string; code?: string; }",
+          "optional": true,
+          "description": "Billing or quota refusal from General Translation (HTTP 402), with the API message and optional code."
+        },
+        "locales": {
+          "type": "Record<string, LocaleResult>",
+          "optional": false,
+          "description": "Translation outcome keyed by Payload locale code."
+        }
+      }
+    },
+    "gt-payload#gtPlugin": {
+      "parameters": {
+        "options": {
+          "type": "GtPluginOptions",
+          "optional": true,
+          "description": "Optional credentials, locale mapping, and custom client overrides.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Plugin"
+      ]
+    },
+    "gt-payload#saveSiteTranslations": {
+      "parameters": {
+        "input": {
+          "type": "TranslateSiteInput",
+          "optional": false,
+          "description": "Payload instance, GT client, target locales, and optional access control settings."
+        }
+      },
+      "returns": [
+        "Promise<{ documents: DocumentResult<SaveTranslationsResult>[]; }>"
+      ]
+    },
+    "gt-payload#saveTranslations": {
+      "returns": [
+        "Promise<SaveTranslationsResult>"
+      ]
+    },
+    "gt-payload#translateDocument": {
+      "returns": [
+        "Promise<TranslateResult>"
+      ]
+    },
+    "gt-payload#translateSite": {
+      "parameters": {
+        "input": {
+          "type": "TranslateSiteInput",
+          "optional": false,
+          "description": "Payload instance, GT client, target locales, and optional access control settings."
+        }
+      },
+      "returns": [
+        "Promise<SiteResult>"
+      ]
+    },
+    "gt-react#CurrencyProps": {
+      "properties": {
+        "children": {
+          "type": "number | bigint | null | undefined",
+          "optional": false,
+          "description": "Monetary amount to format; renders nothing when null or undefined."
+        },
+        "currency": {
+          "type": "string",
+          "optional": false,
+          "description": "ISO 4217 currency code (for example, 'USD' or 'EUR')."
+        },
+        "options": {
+          "type": "Intl.NumberFormatOptions",
+          "optional": true,
+          "description": "Additional Intl.NumberFormat options.",
+          "default": "{}"
+        },
+        "name": {
+          "type": "string",
+          "optional": true,
+          "description": "Optional variable name used to identify this placeholder in translations."
+        }
+      }
+    },
+    "gt-react#DateTimeProps": {
+      "properties": {
+        "children": {
+          "type": "Date | number | null | undefined",
+          "optional": false,
+          "description": "Date instance or Unix timestamp in milliseconds to format; renders nothing when null or undefined."
+        },
+        "options": {
+          "type": "Intl.DateTimeFormatOptions",
+          "optional": true,
+          "description": "Intl.DateTimeFormat options overriding locale defaults."
+        },
+        "name": {
+          "type": "string",
+          "optional": true,
+          "description": "Optional variable name used to identify this placeholder in translations."
+        }
+      }
+    },
+    "gt-react#Derive": {
+      "properties": {
+        "children": {
+          "type": "T extends ReactNode",
+          "optional": false,
+          "description": "Statically analyzable expression whose finite string variants should be extracted."
+        }
+      }
+    },
+    "gt-react#GTOptions": {
+      "properties": {
+        "context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguates identical source strings and gives translators extra guidance."
+        },
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Target and maximum character length for the rendered translation."
+        },
+        "requiresReview": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Marks the message as requiring human review before publication."
+        }
+      }
+    },
+    "gt-react#GTSegmentProps": {
+      "properties": {
+        "children": {
+          "type": "ReactNode",
+          "optional": true,
+          "description": "React subtree that receives the segment's scoped translations."
+        },
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "The locale the translations are for. They are ignored while the provider renders another."
+        },
+        "translations": {
+          "type": "Record<string, Content>",
+          "optional": false,
+          "description": "Translations for this part of the app, by hash, added for its children to those its provider and any outer segment hold."
+        }
+      }
+    },
+    "gt-react#M": {
+      "parameters": {
+        "message": {
+          "type": "T extends string | Msg | null | undefined",
+          "optional": false,
+          "description": "Plain string, Msg object from msg(), null, or undefined."
+        },
+        "values": {
+          "type": "Record<string, unknown>",
+          "optional": true,
+          "description": "Variable overrides applied when rendering a Msg."
+        }
+      }
+    },
+    "gt-react#NumProps": {
+      "properties": {
+        "children": {
+          "type": "number | bigint | null | undefined",
+          "optional": false,
+          "description": "Numeric value to format; renders nothing when null or undefined."
+        },
+        "options": {
+          "type": "Intl.NumberFormatOptions",
+          "optional": true,
+          "description": "Intl.NumberFormat options overriding locale defaults.",
+          "default": "{}"
+        },
+        "name": {
+          "type": "string",
+          "optional": true,
+          "description": "Optional variable name used to identify this placeholder in translations."
+        }
+      }
+    },
+    "gt-react#RelativeTimeFormatOptions": {
+      "properties": {
+        "localeMatcher": {
+          "type": "'lookup' | 'best fit'",
+          "optional": true,
+          "description": "The locale matching algorithm to use. For information about this option, see [Intl page](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl#Locale_negotiation)."
+        },
+        "numeric": {
+          "type": "'always' | 'auto'",
+          "optional": true,
+          "description": "The format of output message."
+        },
+        "style": {
+          "type": "'long' | 'short' | 'narrow'",
+          "optional": true,
+          "description": "The length of the internationalized message."
+        },
+        "unit": {
+          "type": "Intl.RelativeTimeFormatUnit",
+          "optional": true,
+          "description": "Explicit relative time unit overriding automatic unit selection."
+        },
+        "baseDate": {
+          "type": "Date",
+          "optional": true,
+          "description": "Reference Date used to compute the relative offset; defaults to the current time."
+        }
+      }
+    },
+    "gt-react#RelativeTimeProps": {
+      "properties": {
+        "children": {
+          "type": "Date | null | undefined",
+          "optional": true,
+          "description": "Target Date to format relative to baseDate (or now); renders nothing when omitted without value/unit."
+        },
+        "name": {
+          "type": "string",
+          "optional": true,
+          "description": "Optional variable name used to identify this placeholder in translations."
+        },
+        "value": {
+          "type": "number",
+          "optional": true,
+          "description": "Explicit numeric offset paired with unit instead of computing a diff from children."
+        },
+        "unit": {
+          "type": "Intl.RelativeTimeFormatUnit",
+          "optional": true,
+          "description": "Relative time unit (for example, 'day' or 'hour') used with value or to override automatic unit selection."
+        },
+        "baseDate": {
+          "type": "Date",
+          "optional": true,
+          "description": "Reference Date used when computing the relative offset from children; defaults to the current time."
+        },
+        "options": {
+          "type": "Intl.RelativeTimeFormatOptions",
+          "optional": true,
+          "description": "Intl.RelativeTimeFormat options overriding locale defaults.",
+          "default": "{ style: 'long', numeric: 'auto' }"
+        }
+      }
+    },
+    "gt-react#Var": {
+      "properties": {
+        "children": {
+          "type": "T extends ReactNode",
+          "optional": false,
+          "description": "Dynamic value or JSX element to render without translating."
+        },
+        "name": {
+          "type": "string",
+          "optional": true,
+          "description": "Explicit placeholder name exposed in the extracted message."
+        }
+      }
+    },
+    "gt-react#date": {
+      "returns": [
+        "Placeholder"
+      ]
+    },
+    "gt-react#getDefaultLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-react#getGT": {
+      "returns": [
+        "Promise<GT>"
+      ]
+    },
+    "gt-react#getLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-react#getLocaleProperties": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "The locale to get the properties for. When not provided, uses the current locale.",
+          "default": "getLocale()"
+        }
+      },
+      "returns": [
+        "LocaleProperties"
+      ]
+    },
+    "gt-react#getLocales": {
+      "returns": [
+        "string[]"
+      ]
+    },
+    "gt-react#getMessages": {
+      "returns": [
+        "Promise<M>"
+      ]
+    },
+    "gt-react#getTranslationsSnapshot": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "The BCP 47 locale code whose translations should be loaded."
+        }
+      },
+      "returns": [
+        "Promise<Record<string, Record<string, Content>>>"
+      ]
+    },
+    "gt-react#getVersionId": {
+      "returns": [
+        "string | undefined"
+      ]
+    },
+    "gt-react#initializeGT": {
+      "parameters": {
+        "config": {
+          "type": "InitializeGTParams",
+          "optional": false,
+          "description": "Runtime configuration, locale options, and translation loader for server rendering."
+        }
+      },
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-react#isMsg": {
+      "parameters": {
+        "value": {
+          "type": "unknown",
+          "optional": false,
+          "description": "Unknown value to check against the Msg shape."
+        }
+      },
+      "returns": [
+        "value is Msg"
+      ]
+    },
+    "gt-react#mSource": {
+      "parameters": {
+        "message": {
+          "type": "T extends string | Msg | null | undefined",
+          "optional": false,
+          "description": "Plain string, Msg object from msg(), null, or undefined."
+        },
+        "values": {
+          "type": "Record<string, unknown>",
+          "optional": true,
+          "description": "Variable overrides applied when rendering a Msg."
+        }
+      },
+      "returns": [
+        "T extends string | Msg ? string : T"
+      ]
+    },
+    "gt-react#num": {
+      "returns": [
+        "Placeholder"
+      ]
+    },
+    "gt-react#onLocaleChange": {
+      "parameters": {
+        "listener": {
+          "type": "(locale: string) => void",
+          "optional": false,
+          "description": "Callback invoked with the new active locale."
+        }
+      },
+      "returns": [
+        "() => void"
+      ]
+    },
+    "gt-react#parseLocale": {
+      "parameters": {
+        "request": {
+          "type": "Pick<Request, 'headers'>",
+          "optional": false,
+          "description": "An incoming Web Request or any object exposing a Fetch `Headers` instance."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-react#resolveCanonicalLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "The locale to resolve."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-react#setLocale": {
+      "parameters": {
+        "locale": {
+          "type": "NonNullable<(string | string[] | undefined)>",
+          "optional": false,
+          "description": "The locale to change to, or locales in order of preference"
+        }
+      },
+      "returns": [
+        "Promise<void>"
+      ]
+    },
+    "gt-react#time": {
+      "returns": [
+        "Placeholder"
+      ]
+    },
+    "gt-react#useCustomMapping": {
+      "returns": [
+        "CustomMapping"
+      ]
+    },
+    "gt-react#useDefaultLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-react#useFormatLocales": {
+      "returns": [
+        "string[]"
+      ]
+    },
+    "gt-react#useGT": {
+      "returns": [
+        "GT"
+      ]
+    },
+    "gt-react#useLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-react#useLocaleDirection": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "BCP 47 locale code to evaluate. Defaults to the active locale except in gt-react Server Components."
+        }
+      },
+      "returns": [
+        "'ltr' | 'rtl'"
+      ]
+    },
+    "gt-react#useLocaleProperties": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale code to inspect (for example, 'de-AT' or 'zh-Hans')."
+        }
+      },
+      "returns": [
+        "LocaleProperties"
+      ]
+    },
+    "gt-react#useLocaleSelector": {
+      "parameters": {
+        "locales": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Explicit list of BCP 47 locale codes to expose, preserving order. Defaults to the configured locales sorted alphabetically by nativeNameWithRegionCode."
+        }
+      }
+    },
+    "gt-react#useLocales": {
+      "returns": [
+        "readonly string[]"
+      ]
+    },
+    "gt-react#useMessages": {
+      "returns": [
+        "M"
+      ]
+    },
+    "gt-react#useSetLocale": {
+      "returns": [
+        "(locale: string) => void"
+      ]
+    },
+    "gt-react-native#GTProvider": {
+      "properties": {
+        "children": {
+          "type": "ReactNode",
+          "optional": true,
+          "description": "Subtree rendered inside the provider."
+        },
+        "locale": {
+          "type": "string | readonly string[]",
+          "optional": true,
+          "description": "The locale to render, or locales in order of preference. Without it, the provider follows the condition store. With it, only the components below change: the store and the code outside components do not."
+        },
+        "fallback": {
+          "type": "ReactNode",
+          "optional": true,
+          "description": "Rendered until the first locale's translations have loaded. It is inside GT, with no translations yet, so `<T>` and the hooks render source text."
+        },
+        "onLocaleRequest": {
+          "type": "(locale: string) => void",
+          "optional": true,
+          "description": "Called when a locale is chosen through `useSetLocale()` or `<LocaleSelector>`, with the supported locale it resolves to, before that locale has loaded. With a `locale` prop, this is how the app learns of the choice, and the locale changes only if the app then changes the prop."
+        }
+      }
+    },
+    "gt-react-native#GTProviderProps": {
+      "properties": {
+        "children": {
+          "type": "ReactNode",
+          "optional": true,
+          "description": "Subtree rendered inside the provider."
+        },
+        "locale": {
+          "type": "string | readonly string[]",
+          "optional": true,
+          "description": "The locale to render, or locales in order of preference. Without it, the provider follows the condition store. With it, only the components below change: the store and the code outside components do not."
+        },
+        "fallback": {
+          "type": "ReactNode",
+          "optional": true,
+          "description": "Rendered until the first locale's translations have loaded. It is inside GT, with no translations yet, so `<T>` and the hooks render source text."
+        },
+        "onLocaleRequest": {
+          "type": "(locale: string) => void",
+          "optional": true,
+          "description": "Called when a locale is chosen through `useSetLocale()` or `<LocaleSelector>`, with the supported locale it resolves to, before that locale has loaded. With a `locale` prop, this is how the app learns of the choice, and the locale changes only if the app then changes the prop."
+        }
+      }
+    },
+    "gt-react-native#GetLocaleParams": {
+      "properties": {
+        "localeStoreKey": {
+          "type": "string",
+          "optional": true,
+          "description": "Native storage key to read before falling back to device locales. When omitted, reads the active in-memory locale from the condition store."
+        }
+      }
+    },
+    "gt-react-native#getLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-react-native#getLocaleFromNativeStore": {
+      "parameters": {
+        "key": {
+          "type": "string",
+          "optional": true,
+          "description": "Native storage key to read. Defaults to the localeCookieName configured in initializeGT()."
+        }
+      },
+      "returns": [
+        "string | null"
+      ]
+    },
+    "gt-react-native#getNativeLocales": {
+      "returns": [
+        "string[]"
+      ]
+    },
+    "gt-react-native#initializeGT": {
+      "parameters": {
+        "config": {
+          "type": "InitializeGTParams",
+          "optional": false,
+          "description": "Runtime configuration, locale options, and translation loader for React Native."
+        }
+      },
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-react-native#useLocaleSelector": {
+      "parameters": {
+        "locales": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Optional subset of configured BCP 47 locale codes to expose. Defaults to all configured locales."
+        }
+      }
+    },
+    "gt-react-native/testing#initializeGT": {
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-react/compat#DictionaryEntryOptions": {
+      "properties": {
+        "$context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguation context included in extraction and translation lookup hashes."
+        },
+        "$format": {
+          "type": "'ICU' | 'I18NEXT' | 'STRING'",
+          "optional": true,
+          "description": "The data format for the message.",
+          "default": "'ICU'"
+        },
+        "$maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Maximum length hint for the translation."
+        }
+      }
+    },
+    "gt-react/compat#InitializeGTDictionaryParams": {
+      "properties": {
+        "dictionary": {
+          "type": "Dictionary",
+          "optional": true,
+          "description": "Source dictionary for the default locale. Required whenever loadDictionary is provided.",
+          "default": "{}"
+        },
+        "loadDictionary": {
+          "type": "DictionaryLoader",
+          "optional": true,
+          "description": "Async loader returning a translated dictionary for non-default locales.",
+          "default": "() => Promise.resolve({})"
+        },
+        "cacheExpiryTime": {
+          "type": "number | null",
+          "optional": true,
+          "description": "Locale cache TTL in milliseconds. Undefined uses the default TTL, null disables expiry, and a number sets an explicit TTL."
+        }
+      }
+    },
+    "gt-react/compat#initializeGTDictionary": {
+      "parameters": {
+        "params": {
+          "type": "InitializeGTDictionaryParams",
+          "optional": true,
+          "description": "Source dictionary, async loader, and cache expiry time.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-react/compat#useTranslations": {
+      "parameters": {
+        "rootId": {
+          "type": "string",
+          "optional": true,
+          "description": "Dot-delimited key prefix prepended to every lookup on the returned translation function."
+        }
+      },
+      "returns": [
+        "TFunctionType"
+      ]
+    },
+    "gt-react/spa#initializeGTSPA": {
+      "parameters": {
+        "config": {
+          "type": "InitializeGTSPAParams",
+          "optional": false,
+          "description": "Runtime configuration, locale options, and translation loader for SPA initialization."
+        }
+      },
+      "returns": [
+        "Promise<void>"
+      ]
+    },
+    "gt-react/spa#m": {
+      "parameters": {
+        "message": {
+          "type": "T extends string | Msg | null | undefined",
+          "optional": false,
+          "description": "Plain string, Msg object from msg(), null, or undefined."
+        },
+        "values": {
+          "type": "Record<string, unknown>",
+          "optional": true,
+          "description": "Variable overrides applied when rendering a Msg."
+        }
+      },
+      "returns": [
+        "T extends string | Msg ? string : T"
+      ]
+    },
+    "gt-react/testing#initializeGT": {
+      "parameters": {
+        "config": {
+          "type": "InitializeGTParams",
+          "optional": false,
+          "description": "Source locale, formatting options, and the translations to render in tests."
+        }
+      },
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-react/testing#initializeGTSPA": {
+      "returns": [
+        "Promise<void>"
+      ]
+    },
+    "gt-react/vite#gtReact": {
+      "returns": [
+        "Plugin"
+      ]
+    },
+    "gt-rrweb#GTRecorderProps": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Enables recorder configuration and rendering. When `false`, nothing is wired and `GTRecorder` renders `null`.",
+          "default": "true"
+        },
+        "contentSelector": {
+          "type": "string",
+          "optional": true,
+          "description": "CSS selector for the content region to frame during capture.",
+          "default": "\"main, [data-gt-content]\""
+        },
+        "frame": {
+          "type": "FrameOption",
+          "optional": true,
+          "description": "Reflows the selected region into a centered capture frame.",
+          "default": "'none'"
+        },
+        "expose": {
+          "type": "string | false",
+          "optional": true,
+          "description": "Attaches a `window[name]` handle (`{ start, stop }`) for browser automation drivers.",
+          "default": "false"
+        },
+        "onComplete": {
+          "type": "(bundle: RecorderBundle) => void",
+          "optional": true,
+          "description": "Receives the finished `RecorderBundle` after each successful stop and harvest."
+        },
+        "harvest": {
+          "type": "HarvestOptions",
+          "optional": true,
+          "description": "Configures locale overlay generation forwarded to `harvestLocales()`.",
+          "default": "{}"
+        },
+        "labels": {
+          "type": "{ rec?: string; stop?: string; }",
+          "optional": true,
+          "description": "Overrides the recording badge and stop button text in `RecordingOverlay`."
+        }
+      }
+    },
+    "gt-rrweb#GT_EVENT": {
+      "properties": {
+        "nav": {
+          "type": "\"gt-nav\"",
+          "optional": false,
+          "description": "Records SPA navigation transitions during capture."
+        },
+        "locales": {
+          "type": "\"gt-locales\"",
+          "optional": false,
+          "description": "Embeds the traced `locales` array and source locale in the stream."
+        },
+        "i18n": {
+          "type": "\"gt-i18n\"",
+          "optional": false,
+          "description": "Embeds the harvested `LocaleTextOverlay` after the full snapshot."
+        }
+      }
+    },
+    "gt-rrweb#RecorderBundle": {
+      "properties": {
+        "events": {
+          "type": "eventWithTime[]",
+          "optional": false,
+          "description": "rrweb event stream, including embedded `gt-nav`, `gt-locales`, and `gt-i18n` custom events."
+        },
+        "locales": {
+          "type": "string[]",
+          "optional": false,
+          "description": "Traced locales with the recorded source locale first (`locales[0]`)."
+        },
+        "overlay": {
+          "type": "LocaleTextOverlay",
+          "optional": false,
+          "description": "Map of locale code to rrweb node ID and translated text pairs."
+        }
+      }
+    },
+    "gt-rrweb#RecorderConfig": {
+      "properties": {
+        "locales": {
+          "type": "readonly string[]",
+          "optional": false,
+          "description": "Traced locales with the recorded source locale first (`locales[0]`)."
+        }
+      }
+    },
+    "gt-rrweb#RecordingOverlayProps": {
+      "properties": {
+        "onStop": {
+          "type": "() => void",
+          "optional": false,
+          "description": "Callback invoked when the user clicks the stop button."
+        },
+        "aspect": {
+          "type": "number | null",
+          "optional": true,
+          "description": "Capture-frame aspect ratio; `null` preserves natural viewport dimensions.",
+          "default": "null"
+        },
+        "labels": {
+          "type": "{ rec?: string; stop?: string; }",
+          "optional": true,
+          "description": "Overrides the recording badge and stop button text."
+        }
+      }
+    },
+    "gt-rrweb#UseRecorder": {
+      "properties": {
+        "status": {
+          "type": "'idle' | 'recording' | 'preparing'",
+          "optional": false,
+          "description": "Current recorder lifecycle state."
+        },
+        "isRecording": {
+          "type": "boolean",
+          "optional": false,
+          "description": "Convenience boolean equal to `status === 'recording'`."
+        },
+        "start": {
+          "type": "(config: RecorderConfig) => Promise<void>",
+          "optional": false,
+          "description": "Embeds readable same-origin fonts and starts rrweb capture."
+        },
+        "stop": {
+          "type": "() => Promise<RecorderBundle | null>",
+          "optional": false,
+          "description": "Stops capture, harvests target locale overlays, calls `onComplete`, and resolves with the bundle (or `null` if no session was recording)."
+        }
+      }
+    },
+    "gt-rrweb#useRecorder": {
+      "returns": [
+        "UseRecorder"
+      ]
+    },
+    "gt-rrweb/harvest#HarvestOptions": {
+      "properties": {
+        "loadTranslations": {
+          "type": "TranslationsLoader",
+          "optional": true,
+          "description": "Loads a locale's hash-to-content translation catalog. Without it, the overlay is empty and replay renders the source locale."
+        },
+        "hashSourceText": {
+          "type": "(text: string) => string | undefined",
+          "optional": true,
+          "description": "Maps a bare source string (for example, static `` t`Save` `` from `useGT()` or `getGT()`) to the message hash used in the catalog. Omit it to harvest only `<T>` content carrying a DOM hash."
+        },
+        "sourceLocale": {
+          "type": "string",
+          "optional": true,
+          "description": "Identifies the locale visible on screen during recording. Defaults to the cookie named by `localeCookieName`, then `locales[0]`."
+        },
+        "localeCookieName": {
+          "type": "string",
+          "optional": true,
+          "description": "Cookie name checked for the active locale when `sourceLocale` is omitted."
+        }
+      }
+    },
+    "gt-rrweb/harvest#collectHashNodes": {
+      "parameters": {
+        "events": {
+          "type": "eventWithTime[]",
+          "optional": false,
+          "description": "Recorded rrweb event stream."
+        }
+      }
+    },
+    "gt-rrweb/harvest#collectRecordedText": {
+      "parameters": {
+        "events": {
+          "type": "eventWithTime[]",
+          "optional": false,
+          "description": "Recorded rrweb event stream."
+        }
+      },
+      "returns": [
+        "Map<number, string>"
+      ]
+    },
+    "gt-rrweb/harvest#flattenEntry": {
+      "parameters": {
+        "entry": {
+          "type": "GtJsxChildren | null | undefined",
+          "optional": false,
+          "description": "Translated GTJSON catalog entry to flatten."
+        }
+      },
+      "returns": [
+        "GtLeaf[] | null"
+      ]
+    },
+    "gt-rrweb/harvest#harvestHash": {
+      "parameters": {
+        "events": {
+          "type": "eventWithTime[]",
+          "optional": false,
+          "description": "Recorded rrweb event stream."
+        },
+        "locales": {
+          "type": "string[]",
+          "optional": false,
+          "description": "Requested locale codes; `opts.source` is skipped when iterating."
+        },
+        "opts": {
+          "type": "{ source: string; loadTranslations: TranslationsLoader; hashSourceText?: (text: string) => string | undefined; }",
+          "optional": false,
+          "description": "Explicit source locale, catalog loader, and optional bare-string hasher."
+        }
+      },
+      "returns": [
+        "Promise<LocaleTextOverlay>"
+      ]
+    },
+    "gt-rrweb/harvest#harvestLocales": {
+      "parameters": {
+        "events": {
+          "type": "eventWithTime[]",
+          "optional": false,
+          "description": "Recorded rrweb event stream."
+        },
+        "locales": {
+          "type": "string[]",
+          "optional": false,
+          "description": "Traced locale codes with the recorded source locale first (`locales[0]`)."
+        },
+        "options": {
+          "type": "HarvestOptions",
+          "optional": true,
+          "description": "Optional loader, source locale, cookie name, and bare-string hasher configuration.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Promise<LocaleTextOverlay>"
+      ]
+    },
+    "gt-rrweb/harvest#overlayFromDict": {
+      "returns": [
+        "Record<number, string>"
+      ]
+    },
+    "gt-rrweb/harvest#recordingHasHashes": {
+      "parameters": {
+        "events": {
+          "type": "eventWithTime[]",
+          "optional": false,
+          "description": "Recorded rrweb event stream."
+        }
+      },
+      "returns": [
+        "boolean"
+      ]
+    },
+    "gt-rrweb/harvest#stringOverlay": {
+      "parameters": {
+        "recorded": {
+          "type": "Map<number, string>",
+          "optional": false,
+          "description": "Recorded text nodes mapped by rrweb node ID."
+        },
+        "covered": {
+          "type": "Set<number>",
+          "optional": false,
+          "description": "Node IDs already translated via `<T>` hashing."
+        },
+        "dict": {
+          "type": "TranslationDict",
+          "optional": false,
+          "description": "Translation catalog mapping message hashes to translated entries."
+        },
+        "hashSourceText": {
+          "type": "(text: string) => string | undefined",
+          "optional": false,
+          "description": "Maps a bare source string to its catalog message hash."
+        }
+      },
+      "returns": [
+        "Record<number, string>"
+      ]
+    },
+    "gt-rrweb/replay#GTReplayerBundle": {
+      "properties": {
+        "events": {
+          "type": "eventWithTime[]",
+          "optional": false,
+          "description": "rrweb event stream captured by `GTRecorder` or rrweb."
+        },
+        "locales": {
+          "type": "readonly string[]",
+          "optional": true,
+          "description": "Available locales with the recorded source locale first (`locales[0]`). Recovered from the `gt-locales` stream event when omitted."
+        },
+        "overlay": {
+          "type": "LocaleTextOverlay",
+          "optional": true,
+          "description": "Map of locale code to rrweb node ID and translated text pairs. Recovered from the `gt-i18n` stream event when omitted."
+        }
+      }
+    },
+    "gt-rrweb/replay#GTReplayerOptions": {
+      "properties": {
+        "initialLocale": {
+          "type": "string",
+          "optional": true,
+          "description": "Locale rendered on mount. Ignored when absent from the bundle's locales; defaults to the source locale (`locales[0]`)."
+        },
+        "switchLocalesAllowed": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Shows the in-player locale switcher and permits live switching. Set `false` to pin an embed to one locale.",
+          "default": "true"
+        },
+        "debug": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Enables dropping a recording JSON file onto the player to hot-swap playback.",
+          "default": "false"
+        }
+      }
+    },
+    "gt-rrweb/replay#GTReplayerProps": {
+      "properties": {
+        "initialLocale": {
+          "type": "string",
+          "optional": true,
+          "description": "Locale rendered on mount. Ignored when absent from the bundle's locales; defaults to the source locale (`locales[0]`)."
+        },
+        "switchLocalesAllowed": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Shows the in-player locale switcher and permits live switching. Set `false` to pin an embed to one locale.",
+          "default": "true"
+        },
+        "debug": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Enables dropping a recording JSON file onto the player to hot-swap playback.",
+          "default": "false"
+        },
+        "bundle": {
+          "type": "GTReplayerBundle",
+          "optional": false,
+          "description": "Recording to play (events plus optional locales and overlay)."
+        },
+        "className": {
+          "type": "string",
+          "optional": true,
+          "description": "CSS class applied to the player's host container `<div>`."
+        },
+        "style": {
+          "type": "CSSProperties",
+          "optional": true,
+          "description": "Inline CSS styles applied to the player's host container `<div>`."
+        }
+      }
+    },
+    "gt-rrweb/replay#createGTReplayer": {
+      "parameters": {
+        "container": {
+          "type": "HTMLElement",
+          "optional": false,
+          "description": "Host DOM element to mount the player into."
+        },
+        "bundle": {
+          "type": "GTReplayerBundle",
+          "optional": false,
+          "description": "Recording event stream and optional locale overlay metadata."
+        },
+        "options": {
+          "type": "GTReplayerOptions",
+          "optional": true,
+          "description": "Playback options controlling initial locale, locale switcher visibility, and debug file drop.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "GTReplayerHandle"
+      ]
+    },
+    "gt-sanity#GTFieldLevelLocalizationConfig": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Register `internationalizedArray*` schema types and Studio UI.",
+          "default": "false"
+        },
+        "fieldTypes": {
+          "type": "FieldLevelFieldType[]",
+          "optional": true,
+          "description": "Sanity field types to wrap with internationalized arrays.",
+          "default": "['string', 'text']"
+        },
+        "languageTitles": {
+          "type": "Record<string, string>",
+          "optional": true,
+          "description": "Per-locale display labels shown in the Studio input."
+        },
+        "getLanguageTitle": {
+          "type": "(locale: string) => string",
+          "optional": true,
+          "description": "Compute a display label for a locale (overrides `languageTitles`)."
+        },
+        "defaultLanguages": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Locales pre-populated on empty localized fields. Defaults to `[sourceLocale]`."
+        },
+        "apiVersion": {
+          "type": "InternationalizedArrayPluginConfig['apiVersion']",
+          "optional": true,
+          "description": "API version passed through to `sanity-plugin-internationalized-array`."
+        },
+        "buttonLocations": {
+          "type": "InternationalizedArrayPluginConfig['buttonLocations']",
+          "optional": true,
+          "description": "Button placement passed through to `sanity-plugin-internationalized-array`."
+        },
+        "buttonAddAll": {
+          "type": "InternationalizedArrayPluginConfig['buttonAddAll']",
+          "optional": true,
+          "description": "Whether to show the add-all button, passed through to `sanity-plugin-internationalized-array`."
+        },
+        "languageDisplay": {
+          "type": "InternationalizedArrayPluginConfig['languageDisplay']",
+          "optional": true,
+          "description": "Language display format passed through to `sanity-plugin-internationalized-array`."
+        }
+      }
+    },
+    "gt-sanity#GTStructureOptions": {
+      "properties": {
+        "types": {
+          "type": "string[]",
+          "optional": true,
+          "description": "Document types to group by locale. Defaults to the types in `translateDocuments` that are translated into per-locale documents."
+        },
+        "sourceTitle": {
+          "type": "string",
+          "optional": true,
+          "description": "Title of the pane holding the source-locale documents."
+        },
+        "localeTitle": {
+          "type": "(typeTitle: string, locale: string, label: string) => string",
+          "optional": true,
+          "description": "Title of a locale's pane. Defaults to `<Type> in <Locale>`."
+        }
+      }
+    },
+    "gt-sanity#gtStructure": {
+      "parameters": {
+        "options": {
+          "type": "GTStructureOptions",
+          "optional": true,
+          "description": "Optional document type list and pane title overrides.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "StructureResolver"
+      ]
+    },
+    "gt-sanity#gtStructureItems": {
+      "parameters": {
+        "S": {
+          "type": "StructureBuilder",
+          "optional": false,
+          "description": "Sanity Studio structure builder."
+        },
+        "context": {
+          "type": "StructureResolverContext",
+          "optional": true,
+          "description": "Optional structure resolver context used to look up schema titles."
+        },
+        "options": {
+          "type": "GTStructureOptions",
+          "optional": true,
+          "description": "Optional document type list and pane title overrides.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "ListItemBuilder[]"
+      ]
+    },
+    "gt-svelte#Currency": {
+      "properties": {
+        "value": {
+          "type": "number | bigint | null | undefined",
+          "optional": true,
+          "description": "Monetary amount to format."
+        },
+        "children": {
+          "type": "Snippet",
+          "optional": true,
+          "description": "The value as a single `{expression}` child, as in gt-react. The gt-svelte preprocessor passes it as `value`."
+        },
+        "currency": {
+          "type": "string",
+          "optional": false,
+          "description": "ISO 4217 currency code."
+        },
+        "options": {
+          "type": "Intl.NumberFormatOptions",
+          "optional": true,
+          "description": "Additional Intl.NumberFormat formatting options.",
+          "default": "{}"
+        },
+        "name": {
+          "type": "string",
+          "optional": true,
+          "description": "Name shown to translators. Must be a static string."
+        }
+      }
+    },
+    "gt-svelte#DateTime": {
+      "properties": {
+        "value": {
+          "type": "Date | number | null | undefined",
+          "optional": true,
+          "description": "Date instance or epoch timestamp in milliseconds."
+        },
+        "children": {
+          "type": "Snippet",
+          "optional": true,
+          "description": "The value as a single `{expression}` child, as in gt-react. The gt-svelte preprocessor passes it as `value`."
+        },
+        "options": {
+          "type": "Intl.DateTimeFormatOptions",
+          "optional": true,
+          "description": "Intl.DateTimeFormat formatting options."
+        },
+        "name": {
+          "type": "string",
+          "optional": true,
+          "description": "Name shown to translators. Must be a static string."
+        }
+      }
+    },
+    "gt-svelte#GTFunctionType": {
+      "parameters": {
+        "message": {
+          "type": "string",
+          "optional": false,
+          "description": "Static source string or ICU message to translate."
+        },
+        "options": {
+          "type": "GTTranslationOptions",
+          "optional": true,
+          "description": "Interpolation values and translation metadata.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-svelte#GTProvider": {
+      "properties": {
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "The locale to render. Defaults to the configured default locale."
+        },
+        "translations": {
+          "type": "Record<string, Content>",
+          "optional": true,
+          "description": "Preloaded translations for `locale`, from `loadTranslations()`."
+        },
+        "children": {
+          "type": "Snippet",
+          "optional": true,
+          "description": "Application subtree to render within the provider context."
+        }
+      }
+    },
+    "gt-svelte#GTTranslationOptions": {
+      "properties": {
+        "$context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguation context included in extraction and translation lookup hashes."
+        },
+        "$format": {
+          "type": "'ICU' | 'I18NEXT' | 'STRING'",
+          "optional": true,
+          "description": "The data format for the message.",
+          "default": "'ICU'"
+        },
+        "$maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Maximum length hint for the translation."
+        },
+        "$id": {
+          "type": "string",
+          "optional": true,
+          "description": "Identifier stored as entry metadata."
+        },
+        "$locale": {
+          "type": "string",
+          "optional": true,
+          "description": "The locale to use for formatting the message."
+        },
+        "$requiresReview": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Whether the translated message requires approval before use. Must be a boolean literal."
+        }
+      }
+    },
+    "gt-svelte#GTTranslationsData": {
+      "properties": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Resolved supported locale code."
+        },
+        "translations": {
+          "type": "Record<string, Content>",
+          "optional": false,
+          "description": "Map of content hashes to translated catalog entries."
+        }
+      }
+    },
+    "gt-svelte#LocaleProperties": {
+      "properties": {
+        "code": {
+          "type": "string",
+          "optional": false,
+          "description": "Standardized BCP 47 locale tag (for example, 'de-AT' or 'es')."
+        },
+        "name": {
+          "type": "string",
+          "optional": false,
+          "description": "Full locale display name formatted in the configured defaultLocale."
+        },
+        "nativeName": {
+          "type": "string",
+          "optional": false,
+          "description": "Full locale display name formatted in the locale itself."
+        },
+        "languageCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Primary ISO 639 language subtag (for example, 'de')."
+        },
+        "languageName": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in defaultLocale without region or script qualifiers."
+        },
+        "nativeLanguageName": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in the locale itself without region or script qualifiers."
+        },
+        "nameWithRegionCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in defaultLocale paired with the input region code when present."
+        },
+        "nativeNameWithRegionCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Language display name in the locale itself paired with the input region code when present."
+        },
+        "regionCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Region subtag, maximized via Intl.Locale when omitted from the input tag."
+        },
+        "regionName": {
+          "type": "string",
+          "optional": false,
+          "description": "Region display name in defaultLocale."
+        },
+        "nativeRegionName": {
+          "type": "string",
+          "optional": false,
+          "description": "Region display name in the locale itself."
+        },
+        "scriptCode": {
+          "type": "string",
+          "optional": false,
+          "description": "ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag."
+        },
+        "scriptName": {
+          "type": "string",
+          "optional": false,
+          "description": "Script display name in defaultLocale."
+        },
+        "nativeScriptName": {
+          "type": "string",
+          "optional": false,
+          "description": "Script display name in the locale itself."
+        },
+        "maximizedCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale tag with likely script and region subtags added (for example, 'de-Latn-AT')."
+        },
+        "maximizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for maximizedCode in defaultLocale."
+        },
+        "nativeMaximizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for maximizedCode in the locale itself."
+        },
+        "minimizedCode": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT')."
+        },
+        "minimizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for minimizedCode in defaultLocale."
+        },
+        "nativeMinimizedName": {
+          "type": "string",
+          "optional": false,
+          "description": "Display name for minimizedCode in the locale itself."
+        },
+        "emoji": {
+          "type": "string",
+          "optional": false,
+          "description": "Emoji for the locale, with overrides for some regions."
+        }
+      }
+    },
+    "gt-svelte#MFunctionType": {
+      "parameters": {
+        "encodedMsg": {
+          "type": "T extends string | null | undefined",
+          "optional": false,
+          "description": "Encoded string returned by msg(), plain string, or nullish value."
+        },
+        "options": {
+          "type": "GTTranslationOptions",
+          "optional": true,
+          "description": "Fallback interpolation values and metadata when encodedMsg has no encoded options.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "T extends string ? string : T"
+      ]
+    },
+    "gt-svelte#Num": {
+      "properties": {
+        "value": {
+          "type": "number | bigint | null | undefined",
+          "optional": true,
+          "description": "Numeric value to format."
+        },
+        "children": {
+          "type": "Snippet",
+          "optional": true,
+          "description": "The value as a single `{expression}` child, as in gt-react. The gt-svelte preprocessor passes it as `value`."
+        },
+        "options": {
+          "type": "Intl.NumberFormatOptions",
+          "optional": true,
+          "description": "Intl.NumberFormat formatting options.",
+          "default": "{}"
+        },
+        "name": {
+          "type": "string",
+          "optional": true,
+          "description": "Name shown to translators. Must be a static string."
+        }
+      }
+    },
+    "gt-svelte#T": {
+      "properties": {
+        "children": {
+          "type": "Snippet",
+          "optional": true,
+          "description": "Static Svelte markup, variables, and branches to translate."
+        },
+        "context": {
+          "type": "string",
+          "optional": true,
+          "description": "Disambiguates identical content for translators."
+        },
+        "id": {
+          "type": "string",
+          "optional": true,
+          "description": "A stable identifier for the entry."
+        },
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Maximum length of the translation."
+        },
+        "requiresReview": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Whether the translation requires approval before use."
+        }
+      }
+    },
+    "gt-svelte#Var": {
+      "properties": {
+        "children": {
+          "type": "Snippet",
+          "optional": true,
+          "description": "Dynamic expression, markup, or component to render verbatim."
+        },
+        "name": {
+          "type": "string",
+          "optional": true,
+          "description": "Name shown to translators. Must be a static string."
+        }
+      }
+    },
+    "gt-svelte#getLocaleDirection": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "BCP 47 locale code or configured custom alias."
+        }
+      },
+      "returns": [
+        "'ltr' | 'rtl'"
+      ]
+    },
+    "gt-svelte#initializeGT": {
+      "parameters": {
+        "config": {
+          "type": "GTSvelteConfig",
+          "optional": false,
+          "description": "Locale, formatting, caching, and catalog loader settings."
+        }
+      },
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-svelte#loadTranslations": {
+      "parameters": {
+        "locale": {
+          "type": "string | string[]",
+          "optional": true,
+          "description": "Preferred locale code or ordered list of candidate locale codes."
+        }
+      },
+      "returns": [
+        "Promise<GTTranslationsData>"
+      ]
+    },
+    "gt-svelte#msg": {
+      "returns": [
+        "T",
+        "T extends string ? string : string[]"
+      ]
+    },
+    "gt-svelte#resolveLocale": {
+      "parameters": {
+        "candidates": {
+          "type": "string | string[]",
+          "optional": true,
+          "description": "Preferred locale code or ordered list of candidate locale codes."
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-svelte#useDefaultLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-svelte#useGT": {
+      "returns": [
+        "GTFunctionType"
+      ]
+    },
+    "gt-svelte#useLocale": {
+      "returns": [
+        "{ readonly current: string; }"
+      ]
+    },
+    "gt-svelte#useLocaleDirection": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "Fixed BCP 47 locale tag or configured alias to inspect instead of the active locale."
+        }
+      },
+      "returns": [
+        "{ readonly current: 'ltr' | 'rtl'; }"
+      ]
+    },
+    "gt-svelte#useLocaleProperties": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "Fixed BCP 47 locale tag or configured alias to inspect instead of the active locale."
+        }
+      },
+      "returns": [
+        "{ readonly current: LocaleProperties; }"
+      ]
+    },
+    "gt-svelte#useLocales": {
+      "returns": [
+        "readonly string[]"
+      ]
+    },
+    "gt-svelte#useMessages": {
+      "returns": [
+        "MFunctionType"
+      ]
+    },
+    "gt-svelte#useSetLocale": {
+      "returns": [
+        "(locale: string) => Promise<void>"
+      ]
+    },
+    "gt-svelte/preprocess#gtPreprocess": {
+      "returns": [
+        "PreprocessorGroup"
+      ]
+    },
+    "gt-tanstack-start#getGT": {
+      "returns": [
+        "Promise<GT>"
+      ]
+    },
+    "gt-tanstack-start#getLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-tanstack-start#getMessages": {
+      "returns": [
+        "Promise<M>"
+      ]
+    },
+    "gt-tanstack-start#setupRouterGTIntegration": {
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-tanstack-start/compat#setupRouterGTIntegration": {
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-tanstack-start/plugin/vite#GTTanstackStartCompilerOptions": {
+      "properties": {
+        "logLevel": {
+          "type": "'silent' | 'error' | 'warn' | 'info' | 'debug'",
+          "optional": true,
+          "description": "Diagnostic verbosity for the compiler plugin.",
+          "default": "'warn'"
+        },
+        "compileTimeHash": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Compute message hashes at build time instead of runtime.",
+          "default": "true"
+        },
+        "disableBuildChecks": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Disable build-time checks for dynamic content.",
+          "default": "false"
+        },
+        "enableAutoJsxInjection": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Automatically wrap translatable JSX nodes in `<T>`. Integrations that forward `gt.config.json` fall back to `files.gt.parsingFlags.enableAutoJsxInjection`.",
+          "default": "false"
+        },
+        "type": {
+          "type": "'babel' | 'none'",
+          "optional": true,
+          "description": "Which compiler plugin to use: babel or none.",
+          "default": "'none'"
+        }
+      }
+    },
+    "gt-tanstack-start/plugin/vite#gtTanstackStart": {
+      "parameters": {
+        "options": {
+          "type": "GTTanstackStartPluginOptions",
+          "optional": true,
+          "description": "Optional plugin configuration overriding gt.config.json and compiler settings.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "Plugin[]"
+      ]
+    },
+    "gt-vue#CreateGTOptions": {
+      "properties": {
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Maps custom locale keys to display metadata or a canonical formatting locale code."
+        },
+        "defaultLocale": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale the source text is written in."
+        },
+        "loadTranslations": {
+          "type": "LoadTranslations",
+          "optional": true,
+          "description": "Async catalog loader called once for each uncached locale."
+        },
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "Explicit initial locale. Wins over the browser cookie during hydration; when omitted, the cookie wins over `defaultLocale`."
+        },
+        "localeCookieName": {
+          "type": "string",
+          "optional": true,
+          "description": "Browser cookie name used to persist the active locale.",
+          "default": "\"generaltranslation.locale\""
+        }
+      }
+    },
+    "gt-vue#Currency": {
+      "properties": {
+        "options": {
+          "type": "Intl.NumberFormatOptions",
+          "optional": true,
+          "description": "Formatting options forwarded to `Intl.NumberFormat`."
+        },
+        "value": {
+          "type": "number | bigint | null",
+          "optional": false,
+          "description": "Numeric value to format, or `null` to render empty."
+        },
+        "currency": {
+          "type": "string",
+          "optional": false,
+          "description": "ISO 4217 three-letter currency code such as `\"USD\"`, `\"EUR\"`, or `\"JPY\"`."
+        }
+      }
+    },
+    "gt-vue#DateTime": {
+      "properties": {
+        "options": {
+          "type": "Intl.DateTimeFormatOptions",
+          "optional": true,
+          "description": "Formatting options forwarded to `Intl.DateTimeFormat`."
+        },
+        "value": {
+          "type": "Date | number | null",
+          "optional": false,
+          "description": "`Date` instance, Unix timestamp in milliseconds, or `null` to render empty."
+        }
+      }
+    },
+    "gt-vue#GTFunction": {
+      "parameters": {
+        "message": {
+          "type": "string",
+          "optional": false,
+          "description": "Static source string to translate. Braces remain literal."
+        },
+        "options": {
+          "type": "GTStringOptions",
+          "optional": true,
+          "description": "Optional static context metadata used to disambiguate identical strings.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-vue#GTPlugin.getLocale": {
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-vue#GTPlugin.install": {
+      "parameters": {
+        "app": {
+          "type": "App",
+          "optional": false,
+          "description": "Vue application instance to provide GT state to."
+        }
+      },
+      "returns": [
+        "void"
+      ]
+    },
+    "gt-vue#GTPlugin.loadTranslations": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale code or configured custom alias to preload."
+        }
+      },
+      "returns": [
+        "Promise<TranslationCatalog>"
+      ]
+    },
+    "gt-vue#GTPlugin.setLocale": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Target locale code or configured custom alias to activate."
+        }
+      },
+      "returns": [
+        "Promise<void>"
+      ]
+    },
+    "gt-vue#GTStringOptions": {
+      "properties": {
+        "$context": {
+          "type": "string",
+          "optional": true,
+          "description": "Static context string included in the source hash to disambiguate identical strings."
+        }
+      }
+    },
+    "gt-vue#InitializeGTSPAOptions": {
+      "properties": {
+        "customMapping": {
+          "type": "CustomMapping",
+          "optional": true,
+          "description": "Maps custom locale keys to display metadata or a canonical formatting locale code."
+        },
+        "defaultLocale": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale the source text is written in."
+        },
+        "loadTranslations": {
+          "type": "LoadTranslations",
+          "optional": true,
+          "description": "Async catalog loader called once for each uncached locale."
+        },
+        "locale": {
+          "type": "string",
+          "optional": true,
+          "description": "Explicit initial locale. Wins over the browser cookie during hydration; when omitted, the cookie wins over `defaultLocale`."
+        },
+        "localeCookieName": {
+          "type": "string",
+          "optional": true,
+          "description": "Browser cookie name used to persist the active locale.",
+          "default": "\"generaltranslation.locale\""
+        },
+        "locales": {
+          "type": "readonly string[]",
+          "optional": true,
+          "description": "Approved locales the application supports. Omitting this field places no restriction on allowed locales."
+        },
+        "localeMatcher": {
+          "type": "LocaleMatcher",
+          "optional": true,
+          "description": "Algorithm used to match requested locales against configured locales."
+        }
+      }
+    },
+    "gt-vue#LoadTranslations": {
+      "parameters": {
+        "locale": {
+          "type": "string",
+          "optional": false,
+          "description": "Locale code requested by the active GT plugin."
+        }
+      },
+      "returns": [
+        "Promise<TranslationCatalog>"
+      ]
+    },
+    "gt-vue#MessagesFunction": {
+      "parameters": {
+        "message": {
+          "type": "T extends string | null | undefined",
+          "optional": false,
+          "description": "Encoded message, raw source string, null, or undefined."
+        },
+        "options": {
+          "type": "GTStringOptions",
+          "optional": true,
+          "description": "Context for raw source strings. Encoded metadata takes precedence.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "T extends string ? string : T"
+      ]
+    },
+    "gt-vue#Num": {
+      "properties": {
+        "options": {
+          "type": "Intl.NumberFormatOptions",
+          "optional": true,
+          "description": "Formatting options forwarded to `Intl.NumberFormat`."
+        },
+        "value": {
+          "type": "number | bigint | null",
+          "optional": false,
+          "description": "Numeric value to format, or `null` to render empty."
+        }
+      }
+    },
+    "gt-vue#Ordinal": {
+      "properties": {
+        "n": {
+          "type": "number | bigint",
+          "optional": false,
+          "description": "Numeric value used to select an exact or CLDR plural branch."
+        }
+      }
+    },
+    "gt-vue#Plural": {
+      "properties": {
+        "n": {
+          "type": "number | bigint",
+          "optional": false,
+          "description": "Numeric value used to select an exact or CLDR plural branch."
+        }
+      }
+    },
+    "gt-vue#Select": {
+      "properties": {
+        "value": {
+          "type": "string | number | boolean",
+          "optional": true,
+          "description": "Runtime key matched against branch names after conversion to a string."
+        }
+      }
+    },
+    "gt-vue#T": {
+      "properties": {
+        "context": {
+          "type": "string",
+          "optional": true,
+          "description": "Static context string included in the content hash to disambiguate identical source content."
+        },
+        "id": {
+          "type": "string",
+          "optional": true,
+          "description": "Deprecated custom message ID retained for React API compatibility; ignored for catalog lookup."
+        },
+        "maxChars": {
+          "type": "number",
+          "optional": true,
+          "description": "Maximum translated character count hint supplied to translation tooling."
+        },
+        "requiresReview": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Marks the entry as requiring human review approval before publication."
+        }
+      }
+    },
+    "gt-vue#createGT": {
+      "parameters": {
+        "options": {
+          "type": "CreateGTOptions",
+          "optional": false,
+          "description": "Plugin configuration, including the required `defaultLocale` and optional initial locale, cookie name, `customMapping`, and async catalog loader."
+        }
+      },
+      "returns": [
+        "GTPlugin"
+      ]
+    },
+    "gt-vue#initializeGTSPA": {
+      "parameters": {
+        "options": {
+          "type": "InitializeGTSPAOptions",
+          "optional": false,
+          "description": "SPA plugin configuration, including the required `defaultLocale` and optional `locales`, `localeMatcher`, `customMapping`, cookie name, and async catalog loader."
+        }
+      },
+      "returns": [
+        "Promise<GTPlugin>"
+      ]
+    },
+    "gt-vue#msg": {
+      "returns": [
+        "T",
+        "T extends string ? string : string[]"
+      ]
+    },
+    "gt-vue#t": {
+      "parameters": {
+        "message": {
+          "type": "string",
+          "optional": false,
+          "description": "Static source string to translate. Braces remain literal."
+        },
+        "options": {
+          "type": "GTStringOptions",
+          "optional": true,
+          "description": "Optional static context metadata used to disambiguate identical strings.",
+          "default": "{}"
+        }
+      },
+      "returns": [
+        "string"
+      ]
+    },
+    "gt-vue#useGT": {
+      "returns": [
+        "GTFunction"
+      ]
+    },
+    "gt-vue#useLocale": {
+      "returns": [
+        "Readonly<Ref<string>>"
+      ]
+    },
+    "gt-vue#useMessages": {
+      "returns": [
+        "MessagesFunction"
+      ]
+    },
+    "gt-vue#useSetLocale": {
+      "returns": [
+        "(locale: string) => Promise<void>"
       ]
     }
   }

@@ -16,16 +16,32 @@ const DEFAULT_TIMEOUT_SECONDS = 600;
 
 export type JobResult = QueryJobsResponse['results'][number];
 /** Client-side status for a job not polled before the deadline; the API never returns it. */
-export type UnpolledJobResult = { id: string; status: 'unknown' };
+export type UnpolledJobResult = {
+  /** Job identifier. */
+  id: string;
+  /** Client-side status indicating the job was never polled before the deadline. */
+  status: 'unknown';
+};
 
 export type AwaitJobsOptions = {
+  /**
+   * Base delay in seconds between polls.
+   * @defaultValue 5
+   */
   pollingIntervalSeconds?: number;
+  /**
+   * Overall polling deadline in seconds.
+   * @defaultValue 600
+   */
   timeoutSeconds?: number;
+  /** Callback invoked on each poll with the `JobResult[]` returned by that poll's succeeded batches. */
   onPoll?: (statuses: JobResult[]) => void;
 };
 
 export type AwaitJobsResult = {
+  /** `true` when no pending jobs remain. Does not guarantee every job succeeded; inspect each job's `status`. */
   complete: boolean;
+  /** Final known status for each requested job in input order, or `{ id, status: 'unknown' }` if never polled before the deadline. */
   jobs: Array<JobResult | UnpolledJobResult>;
 };
 
@@ -60,6 +76,11 @@ async function queryJobsBatch(
 /**
  * Reads job statuses through `queryJobs` in batches the server accepts.
  * Results follow `jobIds` order. Repeated IDs are rejected by the server.
+ *
+ * @param client - Client returned by `createApiClient`.
+ * @param projectId - Project identifier that owns the jobs.
+ * @param jobIds - Job IDs to query in batches of up to 100.
+ * @param signal - Optional `AbortSignal` to cancel the request.
  */
 export async function queryJobsInBatches(
   client: Client,
@@ -72,6 +93,15 @@ export async function queryJobsInBatches(
   );
 }
 
+/**
+ * Polls `queryJobs` in batches of up to 100 pending job IDs until every job
+ * reaches a terminal state or the overall timeout expires.
+ *
+ * @param client - Client returned by `createApiClient`.
+ * @param projectId - Project identifier that owns the jobs.
+ * @param jobIds - Job IDs to poll until terminal or timeout.
+ * @param options - Polling interval, overall deadline, and per-poll callback.
+ */
 export async function awaitJobs(
   client: Client,
   projectId: string,

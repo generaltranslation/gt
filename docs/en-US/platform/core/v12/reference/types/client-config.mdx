@@ -119,13 +119,7 @@ const localeConfig: LocaleConfig = {
 };
 ```
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `defaultLocale` | Default and fallback BCP 47 locale tag or custom alias. | `string` | Yes | — |
-| `locales` | Approved locales the application supports. Omitting this field places no restriction on allowed locales. | `readonly string[]` | Yes | — |
-| `customMapping` | Custom locale aliases and display property overrides. (See [`CustomMapping`](/docs/platform/core/v12/reference/types/custom-mapping)). | [`CustomMapping`](/docs/platform/core/v12/reference/types/custom-mapping) | Yes | — |
-| `timeZone` | IANA time zone (such as `'America/New_York'` or `'UTC'`) used when formatting dates and times without an explicit time zone. | `string` | Yes | Host time zone |
-| `localeMatcher` | Locale negotiation algorithm used when matching requested locales against `locales`. | [`LocaleMatcher`](#locale-matcher) | Yes | `'best fit'` |
+<SDKProperties from="generaltranslation" symbol="LocaleConfig" />
 
 ## `LocaleMatcher` [#locale-matcher]
 
@@ -159,9 +153,4 @@ const resolved: ResolvedLocaleConfig = {
   timeZone: 'UTC',
   localeMatcher: 'best fit',
 };
-```
-
-```ts title="definition.d.ts"
-type ResolvedLocaleConfig = LocaleConfig &
-  Required<Pick<LocaleConfig, 'defaultLocale' | 'timeZone' | 'localeMatcher'>>;
 ```

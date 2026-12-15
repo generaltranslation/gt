@@ -54,6 +54,10 @@ export function isDictionaryManagerInitialized(): boolean {
  * @throws {Error} If `loadDictionary` is set without `dictionary`.
  */
 export function initializeDictionaryManager(
+  /**
+   * Source dictionary, async loader, and cache expiry time.
+   * @defaultValue {}
+   */
   params: DictionaryManagerParams = {}
 ): void {
   // loadDictionary requires dictionary so the default locale always has a

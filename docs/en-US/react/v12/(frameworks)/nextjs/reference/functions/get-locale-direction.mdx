@@ -7,13 +7,6 @@ description: Get the text direction (ltr or rtl) for the active request locale o
 
 ## Reference [#reference]
 
-```ts
-import { getLocaleDirection } from 'gt-next/server';
-
-function getLocaleDirection(locale: string): 'ltr' | 'rtl';
-function getLocaleDirection(): Promise<'ltr' | 'rtl'>;
-```
-
 ### Parameters [#parameters]
 
 | Parameter | Type | Required | Description |
@@ -22,8 +15,9 @@ function getLocaleDirection(): Promise<'ltr' | 'rtl'>;
 
 ### Returns [#returns]
 
-- When `locale` is provided: `'ltr' | 'rtl'` synchronously.
-- When `locale` is omitted: `Promise<'ltr' | 'rtl'>`.
+<SDKReturns from="gt-next/server" symbol="getLocaleDirection" />
+
+Resolves synchronously when `locale` is provided, and returns a `Promise` when `locale` is omitted.
 
 Returns `'rtl'` for right-to-left scripts (such as Arabic, Hebrew, Persian, and Urdu) and `'ltr'` otherwise. Custom locale aliases configured in `customMapping` resolve direction using their canonical locale code.
 

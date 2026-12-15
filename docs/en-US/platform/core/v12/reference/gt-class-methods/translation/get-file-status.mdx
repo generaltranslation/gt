@@ -11,25 +11,11 @@ Fetches a single source file's metadata together with the status and review task
   **Changed in v12:** `getFileStatus()` replaces v11 `querySourceFile()`. It takes `fileId` as the first parameter and an optional `{ branchId?, versionId? }` query object, and returns `{ sourceFile, translations }` including per-locale `reviews`.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`fileId`](#parameters) | Source file ID to inspect. | `string` | No | — |
-| [`query`](#parameters) | Optional `branchId` and `versionId` selectors. | `{ branchId?: string; versionId?: string }` | Yes | `{}` |
-| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.getFileStatus" />
 
 ## Overview [#overview]
 
-Call `getFileStatus()` with an API key that holds **Files > Read** (`project:files:read`).
-
-```text title="Signature"
-getFileStatus(
-  fileId: string,
-  query?: { branchId?: string; versionId?: string },
-  options?: { timeout?: number }
-): Promise<GetFileStatusResponse>
-```
-
-To check specific `(fileId, locale)` pairs across many files at once, use [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files).
+Call `getFileStatus()` with an API key that holds **Files > Read** (`project:files:read`). To check specific `(fileId, locale)` pairs across many files at once, use [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files).
 
 ## How it works [#how-it-works]
 
@@ -40,24 +26,14 @@ To check specific `(fileId, locale)` pairs across many files at once, use [`quer
 
 ## Parameters [#parameters]
 
-### `fileId`
-
-**Type** `string` · **Required**
-
-Unique identifier of the source file.
-
-### `query`
-
-**Type** `{ branchId?: string; versionId?: string }` · **Optional** · **Default** `{}`
+### `query` [#query]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `branchId` | Branch ID. | `string` | Yes | Project default branch |
 | `versionId` | Source file version ID. | `string` | Yes | Branch head version |
 
-### `options`
-
-**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -65,9 +41,9 @@ Unique identifier of the source file.
 
 ## Returns [#returns]
 
-**Type** `Promise<GetFileStatusResponse>`
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.getFileStatus" />
 
-```ts
+```text
 type GetFileStatusResponse = {
   sourceFile: {
     id: string;

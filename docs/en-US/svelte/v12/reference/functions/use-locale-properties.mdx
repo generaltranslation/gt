@@ -9,14 +9,6 @@ description: Get reactive locale metadata such as native name, English name, reg
 
 ## Overview [#overview]
 
-```ts
-import { useLocaleProperties, type LocaleProperties } from 'gt-svelte';
-
-function useLocaleProperties(locale?: string): {
-  readonly current: LocaleProperties;
-};
-```
-
 ```svelte title="src/lib/LanguageBadge.svelte"
 <script lang="ts">
   import { useLocaleProperties } from 'gt-svelte';
@@ -27,10 +19,6 @@ function useLocaleProperties(locale?: string): {
 <span>{props.current.emoji} {props.current.nativeName}</span>
 ```
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | Fixed locale tag to inspect instead of the active locale. | `string` | Yes | Active locale |
-
 ## How it works [#how-it-works]
 
 - **Stable object identity.** `useLocaleProperties()` caches the resolved [`LocaleProperties`](/docs/svelte/v12/reference/types/locale-properties) object and returns the same reference until the resolved locale changes.
@@ -39,17 +27,13 @@ function useLocaleProperties(locale?: string): {
 
 ## Parameters [#parameters]
 
-### `locale`
-
-**Type** `string` · **Optional** · **Default** Active locale
-
-An optional BCP 47 locale tag or configured alias. When omitted, tracks the active locale.
+<SDKParameters from="gt-svelte" symbol="useLocaleProperties" />
 
 ## Returns [#returns]
 
-**Type** `{ readonly current: LocaleProperties }`
+<SDKReturns from="gt-svelte" symbol="useLocaleProperties" />
 
-A reactive getter yielding a [`LocaleProperties`](/docs/svelte/v12/reference/types/locale-properties) object (`code`, `name`, `nativeName`, `nativeNameWithRegionCode`, `emoji`, `region`, `script`, and related BCP 47 fields).
+A reactive getter yielding a [`LocaleProperties`](/docs/svelte/v12/reference/types/locale-properties) object (`code`, `name`, `nativeName`, `nativeNameWithRegionCode`, `emoji`, `regionCode`, `scriptCode`, and related BCP 47 fields).
 
 ## Examples [#examples]
 

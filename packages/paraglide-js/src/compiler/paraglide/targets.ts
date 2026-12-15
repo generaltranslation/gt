@@ -24,6 +24,11 @@ export type ParaglideTarget = {
   exportSymbol(exportName: string, file: TargetFile): SymbolSpec | undefined;
 };
 
+/**
+ * Identity helper that types an object as a `ParaglideTarget`.
+ *
+ * @param target - Target definition to type-check and return.
+ */
 export function defineTarget(target: ParaglideTarget): ParaglideTarget {
   return target;
 }

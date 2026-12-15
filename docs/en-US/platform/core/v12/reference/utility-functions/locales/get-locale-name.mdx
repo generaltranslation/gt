@@ -28,23 +28,6 @@ console.log(intl.getLocaleName('es-MX')); // "espagnol du Mexique"
 console.log(intl.getLocaleName()); // "français (France)"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-getLocaleName(
-  locale: string,
-  defaultLocale?: string,
-  customMapping?: CustomMapping
-): string
-
-// Method on `GTIntl`
-intl.getLocaleName(
-  locale?: string,
-  options?: { locale?: string }
-): string
-```
-
 ## How it works [#how-it-works]
 
 - **Custom mapping precedence.** Resolves any canonical alias via `customMapping`, then checks for a custom `name` entry (either a string shorthand or `{ name }`) matching the original input, canonical code, standardized tag, or base language.
@@ -57,11 +40,7 @@ intl.getLocaleName(
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | BCP 47 locale tag or custom alias to name. | `string` | No | — |
-| `defaultLocale` | Locale used to localize the returned name. When omitted, `locale` is named in itself. | `string` | Yes | `undefined` (names `locale` in itself) |
-| `customMapping` | Custom locale aliases and display name overrides. | `CustomMapping` | Yes | `undefined` |
+<SDKParameters from="@generaltranslation/format" symbol="getLocaleName" />
 
 ### `GTIntl.getLocaleName`
 
@@ -72,7 +51,7 @@ intl.getLocaleName(
 
 ## Returns [#returns]
 
-**Type** `string`
+<SDKReturns from="@generaltranslation/format" symbol="getLocaleName" />
 
 The localized display name, custom override, standardized tag, or `""` if invalid.
 

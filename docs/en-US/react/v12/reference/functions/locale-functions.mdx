@@ -33,13 +33,11 @@ These utility functions read and update the active locale outside React componen
 
 ## `getLocale` [#get-locale]
 
-```ts
-import { getLocale } from 'gt-react';
+Takes no parameters. Returns the active locale from the initialized condition store. Throws an `Error` if no condition store is set up.
 
-function getLocale(): string;
-```
+### Returns
 
-Returns the active locale from the initialized condition store. Throws an `Error` if no condition store is set up.
+<SDKReturns from="gt-react" symbol="getLocale" />
 
 In React components and hooks, use `useLocale()` instead (enforced by [`translation-function-placement`](/docs/react/v12/reference/lint-rules#translation-function-placement)).
 
@@ -55,21 +53,19 @@ export function fetchLocalizedFeed(endpoint: string): Promise<Response> {
 
 ## `setLocale` [#set-locale]
 
-```ts
-import { setLocale } from 'gt-react';
-
-function setLocale(locale: string | string[]): Promise<void>;
-```
-
 Changes the active locale to the first configured locale matching `locale` (or falls back to `defaultLocale` if none matches).
 
 ### Parameters
 
-- `locale` (`string | string[]`, **Required**): A target locale code or an ordered list of candidate locales (resolved using the configured `localeMatcher` and `customMapping`).
+<SDKParameters from="gt-react" symbol="setLocale" />
+
+The SDK resolves candidates using the configured `localeMatcher` and `customMapping`.
 
 ### Returns
 
-`Promise<void>` — resolves once the locale change completes.
+<SDKReturns from="gt-react" symbol="setLocale" />
+
+Resolves once the locale change completes.
 
 ### Behavior and error handling
 
@@ -96,21 +92,19 @@ export async function switchLanguage(nextLocale: string): Promise<boolean> {
 
 ## `onLocaleChange` [#on-locale-change]
 
-```ts
-import { onLocaleChange } from 'gt-react';
-
-function onLocaleChange(listener: (locale: string) => void): () => void;
-```
-
 Registers a callback that runs after each in-place locale change made through [`setLocale()`](#set-locale), and once if the app's starting locale initially rendered source text and its translations finish loading afterward. Use it to refresh text held outside React's render tree (such as `document.title`, chart labels, or native menus).
 
 ### Parameters
 
-- `listener` (`(locale: string) => void`, **Required**): Callback invoked with the new active locale string. May be synchronous or return a Promise.
+<SDKParameters from="gt-react" symbol="onLocaleChange" />
+
+The callback may be synchronous or return a Promise.
 
 ### Returns
 
-`() => void` — unsubscribe function that removes the listener.
+<SDKReturns from="gt-react" symbol="onLocaleChange" />
+
+Unsubscribe function that removes the listener.
 
 ### Behavior
 
@@ -139,41 +133,35 @@ All five functions read from the initialized GT configuration and throw an `Erro
 
 ### `getDefaultLocale`
 
-```ts
-function getDefaultLocale(): string;
-```
+<SDKReturns from="gt-react" symbol="getDefaultLocale" />
 
 Returns the configured `defaultLocale` (for example, `'en-US'`).
 
 ### `getLocales`
 
-```ts
-function getLocales(): string[];
-```
+<SDKReturns from="gt-react" symbol="getLocales" />
 
 Returns a fresh copy of the configured supported locales array (for example, `['en-US', 'es', 'fr']`). Mutating the returned array does not affect GT's internal configuration.
 
 ### `getLocaleProperties`
 
-```ts
-function getLocaleProperties(locale?: string): LocaleProperties;
-```
+<SDKParameters from="gt-react" symbol="getLocaleProperties" />
 
-Returns display names, script/region codes, and emoji metadata ([`LocaleProperties`](/docs/react/v12/reference/types/config-types#locale-properties)) for `locale`, applying any overrides defined in `customMapping`. When `locale` is omitted, defaults to `getLocale()` (which requires an initialized condition store; pass an explicit `locale` string on servers without a condition store).
+<SDKReturns from="gt-react" symbol="getLocaleProperties" />
+
+[`LocaleProperties`](/docs/react/v12/reference/types/config-types#locale-properties) includes display names, script/region codes, and emoji metadata for `locale`, applying any overrides defined in `customMapping`. When `locale` is omitted, defaults to `getLocale()` (which requires an initialized condition store; pass an explicit `locale` string on servers without a condition store).
 
 ### `resolveCanonicalLocale`
 
-```ts
-function resolveCanonicalLocale(locale: string): string;
-```
+<SDKParameters from="gt-react" symbol="resolveCanonicalLocale" />
+
+<SDKReturns from="gt-react" symbol="resolveCanonicalLocale" />
 
 Resolves a configured custom locale alias in `customMapping` to its canonical BCP 47 locale code (for example, `resolveCanonicalLocale('cn')` returns `'zh'` when `customMapping` sets `{ cn: { code: 'zh' } }`). Returns `locale` unchanged if no alias maps it.
 
 ### `getVersionId`
 
-```ts
-function getVersionId(): string | undefined;
-```
+<SDKReturns from="gt-react" symbol="getVersionId" />
 
 Returns the configured `_versionId` if set, or `undefined`.
 

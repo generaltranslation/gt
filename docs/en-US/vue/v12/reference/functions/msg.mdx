@@ -32,15 +32,7 @@ const m = useMessages();
 </template>
 ```
 
-## Signature [#signature]
-
-```ts
-function msg<T extends string | readonly string[]>(message: T): T;
-function msg<T extends string | readonly string[]>(
-  message: T,
-  options?: GTStringOptions
-): T extends string ? string : string[];
-```
+## Parameters [#parameters]
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -48,6 +40,10 @@ function msg<T extends string | readonly string[]>(
 | `options` | Context metadata used to disambiguate identical strings. | [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options) | Yes | None |
 
 ## Return value and encoding [#behavior]
+
+<SDKReturns from="gt-vue" symbol="msg" />
+
+Where `T` extends `string | readonly string[]`:
 
 - **Without `options`:** Returns `message` unchanged (preserving the exact input string or array reference).
 - **With `options`:** Appends opaque lookup metadata carrying `$context` to the returned string (or to each string in a newly returned `string[]`) while preserving the source text literally. Do not display an encoded `msg()` value directly without resolving it through [`useMessages()`](/docs/vue/v12/reference/composables/use-messages), and do not compare encoded strings for equality against raw literals.

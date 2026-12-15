@@ -9,13 +9,9 @@ description: Match a requested locale or preference list against configured supp
 
 ## Overview [#overview]
 
-```ts
+```ts title="src/lib/locale.ts"
 import { resolveLocale } from 'gt-svelte';
 
-function resolveLocale(candidates?: string | string[]): string;
-```
-
-```ts
 resolveLocale('es-MX'); // 'es' (when locales includes 'es')
 resolveLocale(['ja', 'fr-CA', 'en']); // 'fr' (when locales includes 'fr')
 resolveLocale(undefined); // defaultLocale (for example, 'en')
@@ -30,19 +26,15 @@ resolveLocale(undefined); // defaultLocale (for example, 'en')
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`candidates`](#candidates) | Preferred locale code or ordered list of candidate codes. | `string \| string[]` | Yes | `undefined` |
+<SDKParameters from="gt-svelte" symbol="resolveLocale" />
 
 ### `candidates`
 
-**Type** `string | string[] | undefined` · **Optional**
-
-A single BCP 47 tag, custom alias, or ordered preference array (highest priority first, such as `[cookieLocale, ...acceptLanguageLocales]`).
+A single BCP 47 tag, custom alias, or ordered preference array (highest priority first, such as `[cookieLocale, ...acceptLanguageLocales]`). When omitted or `undefined`, returns `defaultLocale`.
 
 ## Returns [#returns]
 
-**Type** `string`
+<SDKReturns from="gt-svelte" symbol="resolveLocale" />
 
 A locale code guaranteed to be one of your configured supported locales (including `defaultLocale`).
 
@@ -52,7 +44,7 @@ Set `<html lang>` and `dir` in `src/hooks.server.ts` so the initial HTML documen
 
 <Tabs items={['SvelteKit 3', 'SvelteKit 2']}>
   <Tab value="SvelteKit 3">
-    ```ts title="src/hooks.server.ts"
+    ```ts title="src/hooks.server.ts" no-check
     import type { Handle } from '@sveltejs/kit/hooks';
     import '#lib/gt.ts';
     import { getLocaleDirection, resolveLocale } from 'gt-svelte';
@@ -72,7 +64,7 @@ Set `<html lang>` and `dir` in `src/hooks.server.ts` so the initial HTML documen
   </Tab>
 
   <Tab value="SvelteKit 2">
-    ```ts title="src/hooks.server.ts"
+    ```ts title="src/hooks.server.ts" no-check
     import type { Handle } from '@sveltejs/kit';
     import '$lib/gt';
     import { getLocaleDirection, resolveLocale } from 'gt-svelte';

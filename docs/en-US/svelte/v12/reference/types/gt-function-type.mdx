@@ -9,37 +9,21 @@ Calling [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) during componen
 
 ## Overview [#overview]
 
-```ts
-import type { GTFunctionType, GTTranslationOptions } from 'gt-svelte';
-
-type GTFunctionType = (
-  message: string,
-  options?: GTTranslationOptions
-) => string;
-```
-
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`message`](#message) | Static source string or ICU message to translate. | `string` | No | — |
-| [`options`](#options) | Interpolation values and `$`-prefixed translation metadata. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | `{}` |
+<SDKParameters from="gt-svelte" symbol="GTFunctionType" />
 
 ## Parameters [#parameters]
 
 ### `message`
 
-**Type** `string` · **Required**
-
 A statically extractable string literal (or `+` concatenation of string and number literals). By default it is parsed as an ICU MessageFormat string; pass `$format: 'STRING'` in `options` to keep curly braces literal.
 
 ### `options`
 
-**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional** · **Default** `{}`
-
-An object combining ICU interpolation values (any unprefixed key such as `count` or `name`) with `$`-prefixed metadata options (`$context`, `$id`, `$format`, `$locale`, `$maxChars`, `$requiresReview`).
+[`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) combines ICU interpolation values (any unprefixed key such as `count` or `name`) with `$`-prefixed metadata options (`$context`, `$id`, `$format`, `$locale`, `$maxChars`, `$requiresReview`).
 
 ## Returns [#returns]
 
-**Type** `string`
+<SDKReturns from="gt-svelte" symbol="GTFunctionType" />
 
 Returns the translated and interpolated string for the active locale (or `options.$locale` when specified). If no translation exists in the loaded catalog, it formats and returns `message` in `defaultLocale`.
 

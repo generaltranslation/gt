@@ -25,12 +25,6 @@ console.log(getLocale()); // "ja-JP"
 console.log(getDefaultLocale()); // "en-US"
 ```
 
-Signature:
-
-```ts
-declare function getDefaultLocale(): string;
-```
-
 ## How it works [#how-it-works]
 
 - **Independent of active locale:** `getDefaultLocale()` always returns the `defaultLocale` passed to [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt), even after [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) switches the active locale.
@@ -42,7 +36,7 @@ declare function getDefaultLocale(): string;
 
 ## Returns [#returns]
 
-**Type** `string`
+<SDKReturns from="gt-i18n" symbol="getDefaultLocale" />
 
 The configured `defaultLocale` string (for example, `'en-US'`).
 

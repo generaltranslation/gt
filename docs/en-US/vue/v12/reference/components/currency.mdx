@@ -27,29 +27,11 @@ defineProps<{ price: number }>();
 
 `<Currency>` ignores slot children and fallthrough attributes (`inheritAttrs: false`).
 
-| Name | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`value`](#value) | Monetary amount to format, or `null` to render empty. | `number \| bigint \| null` | No | — |
-| [`currency`](#currency) | ISO 4217 currency code (such as `"USD"`, `"EUR"`, `"JPY"`). | `string` | No | — |
-| [`options`](#options) | Additional `Intl.NumberFormat` options. | `Intl.NumberFormatOptions` | Yes | `{ style: 'currency', numberingSystem: 'latn' }` |
-
-### `value`
-
-**Type** `number | bigint | null` · **Required**
-
-The numeric amount to format. Passing `null` renders empty output without Vue prop warnings. Strings are not accepted.
-
-### `currency`
-
-**Type** `string` · **Required**
-
-An ISO 4217 three-letter currency code such as `"USD"`, `"EUR"`, `"GBP"`, or `"JPY"`. There is no default currency. The `currency` prop always takes precedence over `options.currency`, and `style: 'currency'` is always applied.
+<SDKProperties from="gt-vue" symbol="Currency" />
 
 ### `options`
 
-**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{ style: 'currency', numberingSystem: 'latn' }`
-
-Additional options forwarded to `Intl.NumberFormat`. `<Currency>` defaults to `numberingSystem: 'latn'` unless overridden.
+Additional options forwarded to `Intl.NumberFormat`. `<Currency>` always applies `style: 'currency'` and defaults to `numberingSystem: 'latn'` unless overridden.
 
 | Option | Common values | Description |
 | --- | --- | --- |
@@ -59,6 +41,14 @@ Additional options forwarded to `Intl.NumberFormat`. `<Currency>` defaults to `n
 | `maximumFractionDigits` | `0`–`20` | Maximum decimal places (for example `0` to round whole-dollar prices). |
 | `notation` | `"standard"`, `"compact"` | Compact display such as `$1.5M`. |
 | `numberingSystem` | `"latn"`, `"arab"`, etc. | Overrides the default `"latn"` digit system. |
+
+### `value`
+
+The numeric amount to format. Passing `null` renders empty output without Vue prop warnings. Strings are not accepted.
+
+### `currency`
+
+An ISO 4217 three-letter currency code such as `"USD"`, `"EUR"`, `"GBP"`, or `"JPY"`. There is no default currency. The `currency` prop always takes precedence over `options.currency`, and `style: 'currency'` is always applied.
 
 ## Locale resolution [#locale-resolution]
 

@@ -22,12 +22,6 @@ await setLocale('es');
 stop();
 ```
 
-Signature:
-
-```ts
-declare function onLocaleChange(listener: (locale: string) => void): () => void;
-```
-
 ## How it works [#how-it-works]
 
 - **Runs after catalogs load:** listeners run after [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) finishes loading the new catalog and updates the active locale, so [`t`](/docs/i18n/v12/reference/functions/t), [`m`](/docs/i18n/v12/reference/functions/m), and [`getLocale`](/docs/i18n/v12/reference/functions/get-locale) inside the listener already reflect the new locale.
@@ -38,19 +32,15 @@ declare function onLocaleChange(listener: (locale: string) => void): () => void;
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`listener`](#listener) | Callback invoked with the newly active locale code. | `(locale: string) => void` | No | — |
+<SDKParameters from="gt-i18n" symbol="onLocaleChange" />
 
 ### `listener`
-
-**Type** `(locale: string) => void` · **Required** · **Default** —
 
 Function called with the resolved locale code after a locale change completes. May be synchronous or `async` (returned promises are not awaited by [`setLocale`](/docs/i18n/v12/reference/functions/set-locale), though rejections are caught and logged).
 
 ## Returns [#returns]
 
-**Type** `() => void`
+<SDKReturns from="gt-i18n" symbol="onLocaleChange" />
 
 Unsubscribe function that removes `listener` from the registry. Calling it multiple times is safe.
 

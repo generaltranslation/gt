@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { createSdkExtractor } from '../extract.ts';
 import { parseSdkPage, shouldCheckExample } from '../pages.ts';
@@ -5,6 +6,8 @@ import { collectSdkFacts } from '../reference.ts';
 
 export const DEFAULT_TIMEOUT_MS = 1250;
 export declare class Runtime {
+  /** @param config - Client settings. */
+  constructor(config: Config);
   /**
    * @param sources - Entries to translate.
    * @param timeout - Time per attempt in milliseconds.
@@ -25,17 +28,23 @@ export type Config = {
    */
   retries?: number;
   userTokenProvider?: string;
+  $_hash?: string;
   /** @internal */
   debug?: string;
 };
 export declare function make(config: Config): Runtime;
 export declare function undocumented(text: string): void;
 /** @param value - The selected value. */
-export declare function identity<T>(value: T): T;
+export declare function identity<T extends number | string>(value: T): T;
 export declare function snapshot(): {
   readonly current: string;
 };
 export declare function Card(props: Config): string;
+type ItemProps<Item> = {
+  /** Selected item. */
+  value: Item;
+};
+export declare function Single<T extends string>(props: ItemProps<T>): T;
 export declare function Label({ baseUrl }: Config): string;
 type GTComponent<Props> = { new (): Props };
 export declare const Notice: GTComponent<Config>;
@@ -45,8 +54,28 @@ export type Unsafe = {
 };
 export declare function defaultOnly(): string;
 export type { defaultOnly as justAType };
+type Callback = (value: string) => number;
+type LocalOptions = { message: string };
+export type { LocalOptions as OptionsForCall };
+export declare function readOptions(): LocalOptions;
+export type { Callback };
 export type Missing = { text: string };
+export type Settings = {
+  /** Cookie name.
+   * @defaultValue defaultLocaleCookieName
+   */
+  cookie?: string;
+};
 type Locale = string;
+export type Choice = {
+  /** Select a mode. */
+  mode?: NonNullable<{ mode?: 'fast' | 'standard' }['mode']>;
+};
+type Listener = (locale: string) => void;
+type Snapshot = Record<Locale, Config>;
+/** @param listener - Called when the locale changes. */
+export declare function listen(listener: Listener): Snapshot;
+export declare function fromImport(): import('./reference.test.ts').Config;
 export type Nullable = {
   /** Locale or null to reset. */
   locale?: Locale | null;
@@ -59,6 +88,8 @@ export declare class ProjectHandle {
   createApiKey(body: string): string;
 }
 export type CreateOrgApiKeyResponse = { id: string };
+export type CreateCliWizardSessionResponse = { id: string };
+export declare function wizard(): CreateCliWizardSessionResponse;
 export type Narrowed = { policy?: 'a' | 'b' } & { policy?: 'a' };
 export type Mapped = { [K in keyof Config]: number };
 type Options = { locale: string };
@@ -124,12 +155,40 @@ it('uses only SDK comments, resolved defaults and overloads, excluding non-publi
   });
 });
 
+it('reads constructor arguments without treating the instance as a callable', () => {
+  const constructor = extract('sdk/api', 'Runtime');
+  expect(
+    constructor.kind === 'function' && constructor.parameters().get('config')
+  ).toEqual({
+    type: 'Config',
+    optional: false,
+    description: 'Client settings.',
+  });
+});
+
+it('uses the component constraint for a forwarded generic prop', () => {
+  expect(extract('sdk/api', 'Single').properties().get('value')?.type).toBe(
+    'T extends string'
+  );
+});
+
+it('uses the published name of an aliased return type', () => {
+  const facts = extract('sdk/api', 'readOptions');
+  expect(facts.kind === 'function' && facts.returns()).toEqual([
+    'OptionsForCall',
+  ]);
+});
+
 it('keeps declared generics and anonymous return objects readable', () => {
   const generated = generate(
     header +
       '<SDKReturns from="sdk/api" symbol="identity" />\n\n<SDKReturns from="sdk/api" symbol="snapshot" />'
   );
   expect(generated.symbols['sdk/api#identity']?.returns).toEqual(['T']);
+  const identity = extract('sdk/api', 'identity');
+  expect(
+    identity.kind === 'function' && identity.parameters().get('value')?.type
+  ).toBe('T extends number | string');
   expect(generated.symbols['sdk/api#snapshot']?.returns).toEqual([
     '{ readonly current: string; }',
   ]);
@@ -147,6 +206,25 @@ it.each(['Card', 'Label', 'Notice'])(
   }
 );
 
+it('renders simple aliases and public import types without leaking declaration names', () => {
+  const listener = extract('sdk/api', 'listen');
+  if (listener.kind !== 'function') throw new Error('Expected a function');
+  expect(listener.parameters().get('listener')?.type).toBe(
+    '(locale: string) => void'
+  );
+  expect(listener.returns()).toEqual(['Record<string, Config>']);
+  const imported = extract('sdk/api', 'fromImport');
+  expect(imported.kind === 'function' && imported.returns()).toEqual([
+    'Config',
+  ]);
+});
+
+it('publishes literal choices rather than their indexed access expression', () => {
+  expect(extract('sdk/api', 'Choice').properties().get('mode')?.type).toBe(
+    "'fast' | 'standard'"
+  );
+});
+
 it('retains null on optional properties and expands private primitive names', () => {
   expect(extract('sdk/api', 'Nullable').properties().get('locale')).toEqual({
     type: 'string | null',
@@ -155,10 +233,32 @@ it('retains null on optional properties and expands private primitive names', ()
   });
 });
 
-it('never publishes functions that are only exported as types', () => {
+it('allows a declared callback type without treating a type-only value as callable', () => {
+  expect(
+    generate(header + '<SDKReturns from="sdk/api" symbol="Callback" />')
+      .symbols['sdk/api#Callback']?.returns
+  ).toEqual(['number']);
   expect(() =>
     generate(header + '<SDKReturns from="sdk/api" symbol="justAType" />')
   ).toThrow(/type-only/);
+});
+
+it('can resolve defaults from a private entry without publishing that entry', () => {
+  const privateDefaults = createSdkExtractor(
+    new Map([['sdk', import.meta.filename]]),
+    [
+      resolve(
+        import.meta.dirname,
+        '../../../../packages/i18n/src/utils/cookieNames.ts'
+      ),
+    ]
+  );
+  expect(
+    privateDefaults('sdk', 'Settings').properties().get('cookie')?.default
+  ).toMatch(/^".+"$/);
+  expect(() => privateDefaults('sdk/private', 'Config')).toThrow(
+    /public entry/
+  );
 });
 
 it('ignores authored prose and repeated references', () => {
@@ -203,6 +303,12 @@ it('excludes user-only key operations and their types without hiding project key
   expect(extract('sdk/api', 'ProjectHandle.createApiKey').kind).toBe(
     'function'
   );
+});
+
+it('blocks internal HTTP operations even through a public helper return type', () => {
+  expect(() =>
+    generate(header + '<SDKReturns from="sdk/api" symbol="wizard" />')
+  ).toThrow(/internal/);
 });
 
 it.each(['Narrowed', 'Mapped'])(

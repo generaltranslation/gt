@@ -18,7 +18,7 @@ Every React ecosystem `/compat` entrypoint exports the shared dictionary data ty
 
 These 10 types are exported by `gt-react/compat`, `gt-next/compat`, `gt-react-native/compat`, and `gt-tanstack-start/compat`:
 
-```ts
+```text
 type Dictionary = {
   [key: string]: DictionaryValue;
 };
@@ -78,12 +78,9 @@ export default dictionary;
 
 A leaf entry is either a plain string, a single-element tuple `[string]`, or a two-element tuple `[string, DictionaryEntryOptions]`.
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `$context` | `string` | `undefined` | Additional context for translators and translation hashes. |
-| `$format` | `'ICU' \| 'I18NEXT' \| 'STRING'` | `'ICU'` | Runtime formatting mode. `'ICU'` formats with ICU MessageFormat. `'I18NEXT'` and `'STRING'` skip ICU interpolation and still honor `$maxChars`. |
-| `$maxChars` | `number` | `undefined` | Character limit hint for CLI extraction (must be a positive integer) and runtime truncation limit. |
-| `[key: string]` | `unknown` | `undefined` | Default variable values used during ICU interpolation when not overridden in `t(id, variables)`. |
+<SDKProperties from="gt-react/compat" symbol="DictionaryEntryOptions" />
+
+Any additional string keys (`[key: string]: unknown`) supply default variable values used during ICU interpolation when not overridden in `t(id, variables)`. Entries with `$format: 'I18NEXT'` or `'STRING'` skip ICU interpolation while still honoring `$maxChars`.
 
 ### DictionaryLoader
 
@@ -110,7 +107,7 @@ Return type of `t.obj(id)` from [`useTranslations()`](/docs/react/v12/reference/
 
 Return type of [`useTranslations()`](/docs/react/v12/reference/compat/use-translations) and [`getTranslations()`](/docs/react/v12/reference/compat/get-translations). Exported by `gt-react/compat`, `gt-next/compat/server`, `gt-react-native/compat`, and `gt-tanstack-start/compat` (not exported by `gt-next/compat`).
 
-```ts
+```text
 type TFunctionType = ((
   id: string,
   options?: Record<string, unknown>
@@ -127,13 +124,7 @@ type TFunctionType = ((
 
 Parameter type for [`initializeGTDictionary()`](/docs/react/v12/reference/compat/initialize-gt-dictionary). Exported by `gt-react/compat` and `gt-react-native/compat`.
 
-```ts
-type InitializeGTDictionaryParams = {
-  dictionary?: Dictionary;
-  loadDictionary?: DictionaryLoader;
-  cacheExpiryTime?: number | null;
-};
-```
+<SDKProperties from="gt-react/compat" symbol="InitializeGTDictionaryParams" />
 
 ## Provider and Next.js wrapper types [#provider-and-nextjs-wrapper-types]
 

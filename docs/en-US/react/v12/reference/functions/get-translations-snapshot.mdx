@@ -15,25 +15,17 @@ related:
 
 *Available in `gt-react` (across browser, server, and RSC entries), `gt-next` (client and server Pages Router; not RSC), and `gt-react-native`.*
 
-## Signature [#signature]
+## Parameters [#parameters]
 
-```ts
-import { getTranslationsSnapshot } from 'gt-react';
+<SDKParameters from="gt-react" symbol="getTranslationsSnapshot" />
 
-function getTranslationsSnapshot(
-  locale: string
-): Promise<Record<string, Record<string, unknown>>>;
-```
+Typically pass the locale string returned by [`parseLocale`](/docs/react/v12/reference/functions/parse-locale).
 
-### Parameters
+## Returns [#returns]
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `locale` | `string` | Yes | The locale code to load translations for (typically returned by [`parseLocale`](/docs/react/v12/reference/functions/parse-locale)) |
+<SDKReturns from="gt-react" symbol="getTranslationsSnapshot" />
 
-### Returns
-
-`Promise<TranslationsSnapshot>` — resolves to `{ [locale]: { [hash]: content } }` on success, or `{}` if loading fails.
+Resolves to `{ [locale]: { [hash]: content } }` on success, or `{}` if loading fails.
 
 ## Behavior and error handling [#behavior]
 

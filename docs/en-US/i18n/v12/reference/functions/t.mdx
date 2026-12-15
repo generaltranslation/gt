@@ -22,14 +22,6 @@ console.log(t`You have ${num({ count })} unread messages.`);
 console.log(t({ context: 'toolbar button' })`Save`);
 ```
 
-Signature:
-
-```ts
-const t: GT;
-// t`...` => string
-// t(options: GTOptions)`...` => string
-```
-
 ## How it works [#how-it-works]
 
 - **Synchronous lookup:** reads the active locale from the global store and looks up the message tree's hash in the in-memory catalog.
@@ -53,11 +45,7 @@ const t: GT;
 
 ### Options (`GTOptions`)
 
-| Option | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `context` | Disambiguates identical source text into distinct catalog entries. | `string` | Yes | — |
-| `maxChars` | Character limit; positive keeps the start, negative keeps the end. | `number` | Yes | — |
-| `requiresReview` | Flags the entry as requiring review before publishing. | `boolean` | Yes | — |
+<SDKProperties from="gt-i18n" symbol="GTOptions" />
 
 (See [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) for full metadata details).
 
@@ -70,13 +58,19 @@ The translated and formatted string in the active locale, or the formatted sourc
 ## Examples [#examples]
 
 ```ts title="src/report.ts"
+import { readFile } from 'node:fs/promises';
 import { date, initializeGT, num, setLocale, t } from 'gt-i18n';
-import loadTranslations from './loadTranslations';
 
 await initializeGT({
   defaultLocale: 'en',
   locales: ['es'],
-  loadTranslations,
+  loadTranslations: async (locale) =>
+    JSON.parse(
+      await readFile(
+        new URL(`../public/_gt/${locale}.json`, import.meta.url),
+        'utf8'
+      )
+    ),
 });
 
 function summarize(total: number, updatedAt: Date): string {

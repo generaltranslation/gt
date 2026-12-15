@@ -19,12 +19,6 @@ export function getAppLocaleInfo() {
 }
 ```
 
-Signature:
-
-```ts
-function getDefaultLocale(): string
-```
-
 ## How it works [#how-it-works]
 
 - Reads the [`defaultLocale`](/docs/node/v12/reference/config#default-locale) stored when [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) ran.
@@ -36,7 +30,7 @@ function getDefaultLocale(): string
 
 ## Returns [#returns]
 
-**Type:** `string`
+<SDKReturns from="gt-node" symbol="getDefaultLocale" />
 
 The configured [`defaultLocale`](/docs/node/v12/reference/config#default-locale) code (for example, `'en'` or `'en-US'`).
 

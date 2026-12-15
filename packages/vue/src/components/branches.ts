@@ -15,12 +15,12 @@ import {
 } from './utils';
 
 type PluralProps = {
-  /** Number used to select a plural branch. */
+  /** Numeric value used to select an exact or CLDR plural branch. */
   n: number | bigint;
 };
 
 type SelectProps = {
-  /** Names the branch to render, after conversion to a string. */
+  /** Runtime key matched against branch names after conversion to a string. */
   value?: string | number | boolean;
 };
 

@@ -102,13 +102,19 @@ const metadata: EntryMetadata = {
 
 **Exported from** `generaltranslation`
 
-```ts title="signature.d.ts"
-function isBinaryFileFormat(fileFormat: FileFormat): boolean;
-```
-
 Returns `true` when `fileFormat` is carried as base64 end-to-end instead of a UTF-8 text string.
 
 Apple's `DOT_STRINGS` and `DOT_STRINGSDICT` return `false`: they are decoded to UTF-8 text before upload and restored to their original encoding on write rather than carried as opaque binary payloads.
+
+### Parameters
+
+<SDKParameters from="generaltranslation" symbol="isBinaryFileFormat" />
+
+### Returns
+
+<SDKReturns from="generaltranslation" symbol="isBinaryFileFormat" />
+
+`true` when `fileFormat` travels as base64 end-to-end; `false` for UTF-8 text formats (including `DOT_STRINGS` and `DOT_STRINGSDICT`).
 
 ```ts title="encode-file.ts"
 import { readFile } from 'node:fs/promises';
@@ -122,7 +128,3 @@ async function readForUpload(path: string, format: FileFormat): Promise<string> 
     : bytes.toString('utf8');
 }
 ```
-
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `fileFormat` | File format to test. | [`FileFormat`](#file-format) | No | — |

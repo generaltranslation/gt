@@ -7,28 +7,6 @@ description: Wrap Next.js Pages Router getServerSideProps to inject locale and t
 
 ## Reference [#reference]
 
-```ts
-import {
-  withGTServerSideProps,
-  type WithGTServerSideProps,
-} from 'gt-next';
-
-function withGTServerSideProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-  Params extends ParsedUrlQuery = ParsedUrlQuery,
-  Preview extends PreviewData = PreviewData,
->(
-  getServerSideProps?: GetServerSideProps<Props, Params, Preview>
-): GetServerSideProps<WithGTServerSideProps<Props>, Params, Preview>;
-
-type WithGTServerSideProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-> = Props & {
-  locale: string;
-  translations: TranslationsSnapshot;
-};
-```
-
 ### Parameters [#parameters]
 
 | Parameter | Type | Required | Description |
@@ -37,9 +15,11 @@ type WithGTServerSideProps<
 
 ### Returns [#returns]
 
-Returns a `GetServerSideProps` function:
+<SDKReturns from="gt-next" symbol="withGTServerSideProps" />
+
 - If your callback returns `{ redirect: ... }` or `{ notFound: true }`, `withGTServerSideProps` returns that result unchanged without loading translations.
 - If your callback returns `{ props }`, `withGTServerSideProps` awaits `props`, resolves the locale via [`parseLocale(context)`](/docs/react/v12/nextjs/reference/functions/parse-locale), loads that locale's snapshot with `getTranslationsSnapshot(locale)`, and returns `{ props: { ...props, locale, translations } }`.
+- `WithGTServerSideProps<Props>` intersects your page `Props` with `{ locale: string; translations: TranslationsSnapshot }`.
 
 ## Examples [#examples]
 

@@ -15,7 +15,7 @@ related:
 
 ## Core dictionary types [#core-dictionary-types]
 
-```ts
+```text
 type Dictionary = {
   [key: string]: DictionaryValue;
 };
@@ -76,14 +76,15 @@ export default dictionary;
 
 Each leaf entry is a `string`, `[string]`, or `[string, DictionaryEntryOptions]`.
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `$context` | `string` | `undefined` | Disambiguation context included in CLI extraction and translation lookup hashes. |
-| `$format` | `'ICU' \| 'I18NEXT' \| 'STRING'` | `'ICU'` | Runtime string formatting mode. `'ICU'` runs ICU MessageFormat; `'I18NEXT'` and `'STRING'` skip ICU interpolation and still apply `$maxChars`. |
-| `$maxChars` | `number` | `undefined` | Character limit hint for CLI extraction (positive integer) and runtime truncation. |
-| `[key: string]` | `unknown` | `undefined` | Default interpolation values used by `t(id, variables)` when not overridden at the call site. |
+<SDKProperties from="gt-node/compat" symbol="DictionaryEntryOptions" />
+
+Any additional string key (`[key: string]: unknown`) on `DictionaryEntryOptions` supplies default interpolation values used by `t(id, variables)` when not overridden at the call site. For `$format`, `'ICU'` runs ICU MessageFormat, while `'I18NEXT'` and `'STRING'` skip ICU interpolation and still apply `$maxChars`.
 
 ### DictionaryLoader
+
+<SDKParameters from="gt-node/compat" symbol="DictionaryLoader" />
+
+<SDKReturns from="gt-node/compat" symbol="DictionaryLoader" />
 
 Async loader signature accepted by [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary):
 
@@ -108,14 +109,17 @@ Return type of `t.obj(id)` from [`getTranslations()`](/docs/node/v12/reference/c
 
 Return type of [`getTranslations()`](/docs/node/v12/reference/compat/get-translations).
 
-```ts
-type TFunctionType = ((
-  id: string,
-  options?: Record<string, unknown>
-) => string) & {
-  obj: (id: string) => DictionaryObjectTranslation;
-};
-```
+`t(id, options)`
+
+<SDKParameters from="gt-node/compat" symbol="TFunctionType" />
+
+<SDKReturns from="gt-node/compat" symbol="TFunctionType" />
+
+`t.obj(id)`
+
+<SDKParameters from="gt-node/compat" symbol="TFunctionType.obj" />
+
+<SDKReturns from="gt-node/compat" symbol="TFunctionType.obj" />
 
 <Callout type="info">
 `TFunctionType` replaces `UseTranslationsFunction` from v11.
@@ -125,10 +129,4 @@ type TFunctionType = ((
 
 Parameter type accepted by [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary).
 
-```ts
-type InitializeGTDictionaryParams = {
-  dictionary?: Dictionary;
-  loadDictionary?: DictionaryLoader;
-  cacheExpiryTime?: number | null;
-};
-```
+<SDKProperties from="gt-node/compat" symbol="InitializeGTDictionaryParams" />

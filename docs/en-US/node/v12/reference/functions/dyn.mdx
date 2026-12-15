@@ -17,12 +17,6 @@ export function formatTicketNotice(summary: string, ticketId: string): Promise<s
 }
 ```
 
-Signature:
-
-```ts
-function dyn(text: string): DynPlaceholder
-```
-
 ## How it works [#how-it-works]
 
 - **Inline tree text:** `dyn` splices `text` directly into the message tree sent to the runtime translation API, so the dynamic text and its surrounding sentence are translated together in one request.
@@ -31,15 +25,7 @@ function dyn(text: string): DynPlaceholder
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`text`](#text) | Runtime string to translate as part of the enclosing [`tx`](/docs/node/v12/reference/functions/tx) message. | `string` | No | — |
-
-### `text`
-
-**Type** `string` · **Required**
-
-The dynamic string to include as translatable message text.
+<SDKParameters from="gt-node" symbol="dyn" />
 
 ## Returns [#returns]
 

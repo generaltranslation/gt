@@ -11,21 +11,11 @@ Uploads source files to a project and returns per-file references (`branchId`, `
   **Changed in v12:** `uploadSourceFiles()` now returns a `BatchWriteResponse` (`{ summary, results }`) instead of `{ uploadedFiles }`, `options` is optional, and `sourceLocale` no longer mutates the project's default locale (use [`syncDefaultLocale`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#sync-default-locale) or [`update`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#update)). Files over 4 MB are staged automatically through presigned uploads.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`files`](#parameters) | Source files to upload, each wrapped under `{ source }`. | `{ source: FileUpload }[]` | No | — |
-| [`options`](#parameters) | Default `sourceLocale` for the request and optional `timeout` in milliseconds. | `{ sourceLocale?: string; timeout?: number }` | Yes | `{}` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.uploadSourceFiles" />
 
 ## Overview [#overview]
 
 Call `uploadSourceFiles()` with an API key that holds **Files > Write** (`project:files:write`).
-
-```text title="Signature"
-uploadSourceFiles(
-  files: { source: FileUpload }[],
-  options?: { sourceLocale?: string; timeout?: number }
-): Promise<BatchWriteResponse<UploadSourceFilesResponse>>
-```
 
 ## How it works [#how-it-works]
 
@@ -37,9 +27,7 @@ uploadSourceFiles(
 
 ## Parameters [#parameters]
 
-### `files`
-
-**Type** `{ source: FileUpload }[]` · **Required**
+### `files` [#files]
 
 Each entry wraps a `FileUpload` under a `source` key. Within one batch, each `(branchId, fileId)` pair may appear once.
 
@@ -58,9 +46,7 @@ Each entry wraps a `FileUpload` under a `source` key. Within one batch, each `(b
 | `metadata` | File version metadata (`{ previewUrl?: string \| null }`). | `{ previewUrl?: string \| null }` | Yes | — |
 | `formatMetadata` | Format-specific JSON metadata stored alongside the source file. | `Record<string, unknown>` | Yes | — |
 
-### `options`
-
-**Type** `{ sourceLocale?: string; timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -69,7 +55,7 @@ Each entry wraps a `FileUpload` under a `source` key. Within one batch, each `(b
 
 ## Returns [#returns]
 
-**Type** `Promise<BatchWriteResponse<UploadSourceFilesResponse>>`
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.uploadSourceFiles" />
 
 Returns `{ summary: { total, succeeded, failed }, results }` in request order:
 

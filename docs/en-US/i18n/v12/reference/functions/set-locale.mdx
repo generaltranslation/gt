@@ -18,12 +18,6 @@ await setLocale('es');
 console.log(t`Save`); // "Guardar"
 ```
 
-Signature:
-
-```ts
-declare function setLocale(locale: string | string[]): Promise<void>;
-```
-
 ## How it works [#how-it-works]
 
 - **Locale resolution:** resolves `locale` against your configured locales using [`localeMatcher`](/docs/i18n/v12/reference/config#locale-matcher), falling back to [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) when none match.
@@ -34,19 +28,15 @@ declare function setLocale(locale: string | string[]): Promise<void>;
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | Target locale code or candidate list in priority order. | `string \| string[]` | No | — |
+<SDKParameters from="gt-i18n" symbol="setLocale" />
 
 ### `locale`
-
-**Type** `string | string[]` · **Required** · **Default** —
 
 A locale code (for example, `'es'` or `'fr-CA'`) or an array of preferred locale codes (for example, `['de-AT', 'de', 'en']`). Matched against the locales configured in [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
 
 ## Returns [#returns]
 
-**Type** `Promise<void>`
+<SDKReturns from="gt-i18n" symbol="setLocale" />
 
 Resolves after the target catalog is loaded, the active locale is updated, and [`onLocaleChange`](/docs/i18n/v12/reference/functions/on-locale-change) listeners have been invoked.
 

@@ -9,20 +9,16 @@ description: Provides state, sorted locale options, locale metadata, and a sette
 
 ## Reference [#reference]
 
-```ts
+```ts no-check
 const { locale, locales, setLocale, getLocaleProperties } =
   useLocaleSelector();
 ```
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locales`](#locales) | Explicit list of BCP 47 locale codes to expose, preserving order. | `string[]` | Yes | Configured locales sorted alphabetically by `nativeNameWithRegionCode` |
+<SDKParameters from="gt-react" symbol="useLocaleSelector" />
 
 ### `locales`
 
-**Type** `string[]` · **Optional** · **Default** Configured locales from [`useLocales`](/docs/react/v12/reference/hooks/use-locales), sorted by `nativeNameWithRegionCode`
-
-When provided, `useLocaleSelector` returns your exact list in the exact order given. When omitted, it reads your configured locales and sorts them alphabetically by `nativeNameWithRegionCode` using `Intl.Collator`.
+When provided, `useLocaleSelector` returns your exact list in the exact order given. When omitted, it reads your configured locales from [`useLocales`](/docs/react/v12/reference/hooks/use-locales) and sorts them alphabetically by `nativeNameWithRegionCode` using `Intl.Collator`.
 
 ### Return value
 

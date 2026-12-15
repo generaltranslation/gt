@@ -25,16 +25,6 @@ const intl = new GTIntl();
 console.log(intl.standardizeLocale('pt-br')); // "pt-BR"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-standardizeLocale(locale: string): string
-
-// Method on `GTIntl` (normalizes spelling without resolving `customMapping` aliases)
-intl.standardizeLocale(locale: string): string
-```
-
 ## How it works [#how-it-works]
 
 - **BCP 47 canonicalization.** Calls `Intl.getCanonicalLocales(locale)[0]`, normalizing language subtags to lowercase (`en`), script subtags to title case (`Hant`), and region subtags to uppercase (`US`), and canonicalizing deprecated BCP 47 tags where defined by CLDR (for example, `iw` → `he`).
@@ -44,13 +34,11 @@ intl.standardizeLocale(locale: string): string
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | BCP 47 locale tag to normalize. | `string` | No | — |
+<SDKParameters from="@generaltranslation/format" symbol="standardizeLocale" />
 
 ## Returns [#returns]
 
-**Type** `string`
+<SDKReturns from="@generaltranslation/format" symbol="standardizeLocale" />
 
 The canonicalized BCP 47 tag, or the original `locale` string if it cannot be canonicalized.
 

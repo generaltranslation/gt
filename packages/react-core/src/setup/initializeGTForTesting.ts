@@ -24,6 +24,8 @@ export type InitializeGTForTestingParams = ReactInitializeGTParams & {
  * locale is given. For the `/testing` entries of the framework packages, as
  * their `initializeGT()`: it keeps what the app's config says about
  * formatting, and ignores the rest, its loader included.
+ *
+ * @param config - Source locale, formatting options, and the translations to render in tests.
  */
 export function initializeGTForTesting(
   config: InitializeGTForTestingParams

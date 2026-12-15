@@ -11,28 +11,11 @@ Reads metadata for one or more source files and translations in automatic batche
   **Changed in v12:** `queryFiles()` replaces v11 `queryFileData()`. Instead of separate `sourceFiles` and `translatedFiles` arrays, pass a unified array of selectors (omit `locale` for a source file; include `locale` for a translation). Each result now reports `status: 'found' | 'pending' | 'not_found'` and includes review task details (`reviews`).
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`files`](#parameters) | Selectors for source files and/or translations. | `Array<{ fileId: string; branchId?: string; versionId?: string; locale?: string }>` | No | — |
-| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.queryFiles" />
 
 ## Overview [#overview]
 
-Call `queryFiles()` with an API key that holds **Files > Read** (`project:files:read`).
-
-```text title="Signature"
-queryFiles(
-  files: Array<{
-    fileId: string;
-    branchId?: string;
-    versionId?: string;
-    locale?: string;
-  }>,
-  options?: { timeout?: number }
-): Promise<QueryFilesResponse>
-```
-
-To inspect one source file and every translation locale it has at once, use [`getFileStatus`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-status).
+Call `queryFiles()` with an API key that holds **Files > Read** (`project:files:read`). To inspect one source file and every translation locale it has at once, use [`getFileStatus`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-status).
 
 ## How it works [#how-it-works]
 
@@ -46,9 +29,7 @@ To inspect one source file and every translation locale it has at once, use [`ge
 
 ## Parameters [#parameters]
 
-### `files`
-
-**Type** `Array<{ fileId: string; branchId?: string; versionId?: string; locale?: string }>` · **Required**
+### `files` [#files]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -57,9 +38,7 @@ To inspect one source file and every translation locale it has at once, use [`ge
 | `versionId` | Source file version ID. | `string` | Yes | Branch head version |
 | `locale` | Translation locale. Omit to read the source file. | `string` | Yes | — |
 
-### `options`
-
-**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -67,7 +46,7 @@ To inspect one source file and every translation locale it has at once, use [`ge
 
 ## Returns [#returns]
 
-**Type** `Promise<QueryFilesResponse>`
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.queryFiles" />
 
 Returns `{ results }` with one entry per input selector, in selector order:
 

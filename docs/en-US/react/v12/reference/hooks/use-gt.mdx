@@ -13,25 +13,19 @@ description: Returns a tagged template function for translating plain strings in
 
 ## Reference [#reference]
 
-```ts
-const t: GT = useGT();
+```ts no-check
+const t = useGT();
 ```
 
 `useGT` takes no parameters.
 
 ### Return value
 
-**Type** `GT`
+<SDKReturns from="gt-react" symbol="useGT" />
 
 A function that can be used directly as a tagged template literal or called with a `GTOptions` object before the template literal:
 
-```ts
-type GTOptions = {
-  context?: string;
-  maxChars?: number;
-  requiresReview?: boolean;
-};
-
+```text
 type GT =
   & (<const H extends readonly unknown[]>(
       strings: TemplateStringsArray,
@@ -43,27 +37,17 @@ type GT =
     ) => string);
 ```
 
-| Option | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`context`](#context) | Disambiguates identical source strings and guides translators. | `string` | Yes | `undefined` |
-| [`maxChars`](#maxchars) | Maximum length constraint for the translated string. Negative values preserve the end of the string on truncation. | `number` | Yes | `undefined` |
-| [`requiresReview`](#requiresreview) | Marks the message as requiring human review before publication. | `boolean` | Yes | `false` |
+<SDKProperties from="gt-react" symbol="GTOptions" />
 
 ### `context`
-
-**Type** `string` · **Optional** · **Default** `undefined`
 
 Clarifies meaning for translators and separates identical source strings into distinct translation entries (for example, `"Archive"` as a button verb vs. a folder noun). See [Defining context for translations](/docs/platform/dashboard/guides/defining-context-for-translations).
 
 ### `maxChars`
 
-**Type** `number` · **Optional** · **Default** `undefined`
-
 Constrains the rendered string length. A positive `maxChars` trims from the end; a negative `maxChars` keeps the end of the text. Participates in the message hash.
 
 ### `requiresReview`
-
-**Type** `boolean` · **Optional** · **Default** `false`
 
 Flags the message in General Translation as requiring human review before release. See [Reviewing translations](/docs/platform/dashboard/guides/reviewing-translations).
 

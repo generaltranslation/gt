@@ -9,13 +9,7 @@ description: Initialize runtime locale settings, custom mappings, caching, and t
 
 ## Overview [#overview]
 
-```ts
-import { initializeGT, type GTSvelteConfig } from 'gt-svelte';
-
-function initializeGT(config: GTSvelteConfig): void;
-```
-
-```ts title="src/lib/gt.ts"
+```ts title="src/lib/gt.ts" no-check
 import { initializeGT } from 'gt-svelte';
 import gtConfig from '../../gt.config.json';
 
@@ -41,19 +35,15 @@ initializeGT({
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`config`](#config) | Locale, formatting, caching, and catalog loader settings. | [`GTSvelteConfig`](/docs/svelte/v12/reference/types/gt-svelte-config) | No | — |
+<SDKParameters from="gt-svelte" symbol="initializeGT" />
 
 ### `config`
-
-**Type** [`GTSvelteConfig`](/docs/svelte/v12/reference/types/gt-svelte-config) · **Required**
 
 See [`GTSvelteConfig`](/docs/svelte/v12/reference/types/gt-svelte-config) for all fields, defaults, and loader precedence rules.
 
 ## Returns [#returns]
 
-**Type** `void`
+<SDKReturns from="gt-svelte" symbol="initializeGT" />
 
 ## Examples [#examples]
 
@@ -61,7 +51,7 @@ Import the initialization module using `#lib/gt.ts` on SvelteKit 3 or `$lib/gt` 
 
 <Tabs items={['SvelteKit 3', 'SvelteKit 2']}>
   <Tab value="SvelteKit 3">
-    ```ts title="src/routes/+layout.server.ts"
+    ```ts title="src/routes/+layout.server.ts" no-check
     import '#lib/gt.ts';
     import { loadTranslations } from 'gt-svelte';
     import type { LayoutServerLoad } from './$types';
@@ -73,7 +63,7 @@ Import the initialization module using `#lib/gt.ts` on SvelteKit 3 or `$lib/gt` 
   </Tab>
 
   <Tab value="SvelteKit 2">
-    ```ts title="src/routes/+layout.server.ts"
+    ```ts title="src/routes/+layout.server.ts" no-check
     import '$lib/gt';
     import { loadTranslations } from 'gt-svelte';
     import type { LayoutServerLoad } from './$types';

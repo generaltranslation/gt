@@ -33,23 +33,9 @@ console.log(intl.formatNum(1234.5, { locale: 'fr-FR' })); // "1 234,5"
 console.log(intl.getLocaleName()); // "español de México"
 ```
 
-Signatures:
-
-```text title="Signature"
-// From `generaltranslation`
-new GTIntl(
-  localeConfig?: LocaleConfig,
-  options?: { locale?: string }
-): GTIntl
-
-// From `@generaltranslation/format`
-new GTIntl(
-  localeConfig: ResolvedLocaleConfig,
-  options?: { locale?: string }
-): GTIntl
-```
-
 ## Constructor and properties [#constructor]
+
+Construct a `GTIntl` instance with `new GTIntl(localeConfig?, options?)` from `generaltranslation`, or `new GTIntl(localeConfig, options?)` from `@generaltranslation/format`.
 
 ### `localeConfig`
 
@@ -111,16 +97,7 @@ Every `GTIntl` instance exposes the resolved, frozen configuration fields as rea
 
 #### `getPluralRules`
 
-Returns a cached `Intl.PluralRules` instance for the target locale (resolving any `customMapping` alias). Available on `GTIntl` in both `generaltranslation` and `@generaltranslation/format`.
-
-```text title="Signature"
-intl.getPluralRules(
-  options?: Intl.PluralRulesOptions & {
-    locale?: string;
-    locales?: string | string[];
-  }
-): Intl.PluralRules
-```
+Returns a cached `Intl.PluralRules` instance for the target locale (resolving any `customMapping` alias). Available on `GTIntl` in both `generaltranslation` and `@generaltranslation/format`. Call as `intl.getPluralRules(options?)`.
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -129,32 +106,25 @@ intl.getPluralRules(
 | `options.type` | `'cardinal'` (1 item, 2 items) or `'ordinal'` (1st, 2nd, 3rd). | `'cardinal' \| 'ordinal'` | Yes | `'cardinal'` |
 | `...intlOptions` | Any standard [`Intl.PluralRulesOptions`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules/PluralRules#options) such as `minimumFractionDigits` or `maximumSignificantDigits`. | `Intl.PluralRulesOptions` | Yes | — |
 
+**Returns:** <SDKReturns from="generaltranslation" symbol="GTIntl.getPluralRules" />
+
 #### `getPluralForm`
 
 *Available only on `GTIntl` imported from `generaltranslation`.*
 
-Selects a plural branch key from `forms` using ICU MessageFormat rules:
+Selects a plural branch key from `forms` using ICU MessageFormat rules (`intl.getPluralForm(n, forms, options?)`):
 
 1. Exact match `=${n}` (without taking the absolute value: `-1` matches `=-1`, not `=1`).
 2. CLDR plural category from `this.getPluralRules(options)` when `forms` contains at least one category branch (a key other than `'other'` and not starting with `'='`).
 3. `'other'` if present in `forms`, otherwise `''`.
-
-```text title="Signature"
-intl.getPluralForm(
-  n: number | bigint,
-  forms: readonly string[],
-  options?: Intl.PluralRulesOptions & {
-    locale?: string;
-    locales?: string | string[];
-  }
-): string
-```
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `n` | Count to select a branch for. A `bigint` outside safe integer range throws a `RangeError` if category rules must be evaluated. | `number \| bigint` | No | — |
 | `forms` | Available branch keys, such as `['=0', 'one', 'other']`. | `readonly string[]` | No | — |
 | `options` | `Intl.PluralRulesOptions` plus `locale` and `locales`. | `Intl.PluralRulesOptions & { locale?: string; locales?: string \| string[] }` | Yes | `{}` |
+
+**Returns:** <SDKReturns from="generaltranslation" symbol="GTIntl.getPluralForm" />
 
 *Note: `getPluralForm` only calls `Intl.PluralRules` when `forms` contains a category branch and no exact `=n` branch matches. Branch keys such as `'zero'`, `'one'`, and `'two'` are evaluated as CLDR categories, not as literal numbers (for example, `0` selects `'other'` in English when `forms` is `['zero', 'other']`, and `'one'` in French when `forms` is `['one', 'other']`).*
 

@@ -13,17 +13,17 @@ description: Returns the read-only custom locale display mapping configured for 
 
 ## Reference [#reference]
 
-```ts
-const customMapping: CustomMapping = useCustomMapping();
+```ts no-check
+const customMapping = useCustomMapping();
 ```
 
 `useCustomMapping` takes no parameters.
 
 ### Return value
 
-**Type** `CustomMapping`
+<SDKReturns from="gt-react" symbol="useCustomMapping" />
 
-```ts
+```text
 type CustomMapping = Readonly<
   Record<string, string | Readonly<Partial<LocaleProperties>>>
 >;

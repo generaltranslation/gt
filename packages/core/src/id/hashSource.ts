@@ -18,8 +18,8 @@ import { HashMetadata } from './types';
  *
  * First 16 characters of hash, hex encoded.
  *
- * @param {string} string - The string to be hashed.
- * @returns {string} The resulting hash as a hexadecimal string.
+ * @param string - UTF-8 string to hash.
+ * @returns The resulting 16-character lowercase hexadecimal hash.
  */
 export function hashString(string: string): string {
   return bytesToHex(sha256(utf8ToBytes(string))).slice(0, 16);

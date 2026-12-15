@@ -6,11 +6,19 @@ import { getFormatLocales } from '../../hooks/utils/getFormatLocales';
 // components-rsc entrypoint.
 
 type RelativeTimeProps = {
+  /** Target Date to format relative to baseDate (or now); renders nothing when omitted without value/unit. */
   children?: Date | null | undefined;
+  /** Optional variable name used to identify this placeholder in translations. */
   name?: string;
+  /** Explicit numeric offset paired with unit instead of computing a diff from children. */
   value?: number;
+  /** Relative time unit (for example, 'day' or 'hour') used with value or to override automatic unit selection. */
   unit?: Intl.RelativeTimeFormatUnit;
+  /** Reference Date used when computing the relative offset from children; defaults to the current time. */
   baseDate?: Date;
+  /** Intl.RelativeTimeFormat options overriding locale defaults.
+   * @defaultValue { style: 'long', numeric: 'auto' }
+   */
   options?: Intl.RelativeTimeFormatOptions;
 };
 

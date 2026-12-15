@@ -19,16 +19,6 @@ const accountLocked = (userId: string) =>
 console.warn(mSource(accountLocked('usr_123')));
 ```
 
-Signature:
-
-```ts
-const mSource: M
-// <T extends string | Msg | null | undefined>(
-//   message: T,
-//   values?: Record<string, unknown>
-// ) => T extends string | Msg ? string : T
-```
-
 ## How it works [#how-it-works]
 
 - **Always uses `defaultLocale`:** `mSource` ignores the active [`withGT`](/docs/node/v12/reference/functions/with-gt) scope and never reads the translation cache. It can be called inside or outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope as long as [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) has run.
@@ -39,26 +29,19 @@ const mSource: M
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`message`](#message) | A plain string, [`Msg`](/docs/node/v12/reference/types/msg) object, `null`, or `undefined`. | `string \| Msg \| null \| undefined` | No | — |
-| [`values`](#values) | Variable overrides applied when rendering a [`Msg`](/docs/node/v12/reference/types/msg). | `Record<string, unknown>` | Yes | — |
+<SDKParameters from="gt-node" symbol="mSource" />
 
-### `message`
+### `message` [#message]
 
-**Type** `string | Msg | null | undefined` · **Required**
+Accepts `T extends string | Msg | null | undefined` (`string`, [`Msg`](/docs/node/v12/reference/types/msg), `null`, or `undefined`) to render in [`defaultLocale`](/docs/node/v12/reference/config#default-locale). Plain strings are returned as literal text.
 
-The message to render in [`defaultLocale`](/docs/node/v12/reference/config#default-locale). Plain strings are returned as literal text.
-
-### `values`
-
-**Type** `Record<string, unknown>` · **Optional**
+### `values` [#values]
 
 Key-value pairs overriding named variables captured when [`msg`](/docs/node/v12/reference/functions/msg) created the message.
 
 ## Returns [#returns]
 
-**Type** `T extends string | Msg ? string : T`
+<SDKReturns from="gt-node" symbol="mSource" />
 
 Returns a formatted `string` when given a `string` or [`Msg`](/docs/node/v12/reference/types/msg), or returns `null` / `undefined` unchanged.
 

@@ -28,16 +28,6 @@ const intl = new GTIntl({
 console.log(intl.isSupersetLocale('zh-Hant', 'zh-tw-alias')); // true
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-isSupersetLocale(superLocale: string, subLocale: string): boolean
-
-// Method on `GTIntl` (resolves `customMapping` aliases first)
-intl.isSupersetLocale(superLocale: string, subLocale: string): boolean
-```
-
 ## How it works [#how-it-works]
 
 - **Directional hierarchy check.** Standardizes both tags via [`standardizeLocale`](/docs/platform/core/v12/reference/utility-functions/locales/standardize-locale), parses them with `Intl.Locale`, and checks:
@@ -52,14 +42,11 @@ intl.isSupersetLocale(superLocale: string, subLocale: string): boolean
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `superLocale` | Candidate broader (or identical) BCP 47 locale tag. | `string` | No | — |
-| `subLocale` | Candidate more specific (or identical) BCP 47 locale tag. | `string` | No | — |
+<SDKParameters from="@generaltranslation/format" symbol="isSupersetLocale" />
 
 ## Returns [#returns]
 
-**Type** `boolean`
+<SDKReturns from="@generaltranslation/format" symbol="isSupersetLocale" />
 
 `true` if `superLocale` is equal to or broader than `subLocale`, otherwise `false`.
 

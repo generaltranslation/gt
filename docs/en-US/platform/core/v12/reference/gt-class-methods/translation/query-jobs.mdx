@@ -11,23 +11,11 @@ Reads the status of one or more project jobs in a single non-polling operation, 
   **Changed in v12:** `queryJobs()` (for batches) and [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job) (for a single job) replace v11 `checkJobStatus()`. Unrecognized job IDs now appear inline with `status: 'not_found'` rather than failing the request.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`jobIds`](#parameters) | Unique job IDs to inspect (each max 64 characters). | `string[]` | No | — |
-| [`options`](#parameters) | Optional `AbortSignal` and request `timeout` in milliseconds. | `{ signal?: AbortSignal; timeout?: number }` | Yes | `{}` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.queryJobs" />
 
 ## Overview [#overview]
 
-Call `queryJobs()` with an API key that holds **Files > Read** (`project:files:read`).
-
-```text title="Signature"
-queryJobs(
-  jobIds: string[],
-  options?: { signal?: AbortSignal; timeout?: number }
-): Promise<QueryJobsResponse>
-```
-
-To wait until all jobs finish automatically, use [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs). To look up one job ID with a `404` error when absent, use [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job).
+Call `queryJobs()` with an API key that holds **Files > Read** (`project:files:read`). To wait until all jobs finish automatically, use [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs). To look up one job ID with a `404` error when absent, use [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job).
 
 ## How it works [#how-it-works]
 
@@ -38,15 +26,11 @@ To wait until all jobs finish automatically, use [`awaitJobs`](/docs/platform/co
 
 ## Parameters [#parameters]
 
-### `jobIds`
+### `jobIds` [#jobids]
 
-**Type** `string[]` · **Required**
+Unique job IDs (each max 64 characters) returned by [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context).
 
-Job IDs returned by [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context).
-
-### `options`
-
-**Type** `{ signal?: AbortSignal; timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -55,9 +39,9 @@ Job IDs returned by [`translateFiles`](/docs/platform/core/v12/reference/gt-clas
 
 ## Returns [#returns]
 
-**Type** `Promise<QueryJobsResponse>`
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.queryJobs" />
 
-```ts
+```text
 type QueryJobsResponse = {
   results: Array<{
     id: string;

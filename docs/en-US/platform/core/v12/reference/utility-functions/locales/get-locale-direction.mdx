@@ -26,19 +26,6 @@ console.log(intl.getLocaleDirection()); // "rtl"
 console.log(intl.getLocaleDirection('ja-JP')); // "ltr"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-getLocaleDirection(locale: string): 'ltr' | 'rtl'
-
-// Method on `GTIntl` (defaults to target locale and resolves `customMapping` aliases)
-intl.getLocaleDirection(
-  locale?: string,
-  options?: { locale?: string }
-): 'ltr' | 'rtl'
-```
-
 ## How it works [#how-it-works]
 
 - **Native `Intl.Locale` inspection.** Checks `locale.textInfo.direction` when supported by the JavaScript runtime.
@@ -50,9 +37,7 @@ intl.getLocaleDirection(
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | BCP 47 locale tag to inspect. | `string` | No | — |
+<SDKParameters from="@generaltranslation/format" symbol="getLocaleDirection" />
 
 ### `GTIntl.getLocaleDirection`
 
@@ -63,7 +48,7 @@ intl.getLocaleDirection(
 
 ## Returns [#returns]
 
-**Type** `'ltr' | 'rtl'`
+<SDKReturns from="@generaltranslation/format" symbol="getLocaleDirection" />
 
 `'rtl'` for right-to-left scripts and languages, otherwise `'ltr'`.
 

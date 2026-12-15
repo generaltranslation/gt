@@ -13,23 +13,15 @@ description: Formats dates and timestamps according to the active locale using I
 
 ## Reference [#reference]
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | Date or epoch millisecond timestamp to format. Renders `null` when `null` or `undefined`. | `Date \| number \| null \| undefined` | No | — |
-| [`options`](#options) | Formatting options forwarded to `Intl.DateTimeFormat`. | `Intl.DateTimeFormatOptions` | Yes | `{ dateStyle: 'medium' }` when no style or field options are set |
-| [`name`](#name) | Explicit placeholder name when used inside [`<T>`](/docs/react/v12/reference/components/t). | `string` | Yes | Inferred or positional |
+<SDKProperties from="gt-react" symbol="DateTimeProps" />
 
 ### `children`
 
-**Type** `Date | number | null | undefined` · **Required** · **Default** —
-
-A `Date` object or Unix timestamp in milliseconds (as returned by `Date.now()` or `date.getTime()`). When `children` is `null` or `undefined`, `<DateTime>` renders `null`.
+Pass a `Date` object or Unix timestamp in milliseconds (as returned by `Date.now()` or `date.getTime()`). When `children` is `null` or `undefined`, `<DateTime>` renders `null`.
 
 ### `options`
 
-**Type** `Intl.DateTimeFormatOptions` · **Optional** · **Default** `{ dateStyle: 'medium' }` (when no `dateStyle`, `timeStyle`, or individual date/time fields are provided)
-
-Standard [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat) options. If you specify `timeZone` alone (with no style or date/time fields), GT still applies `dateStyle: 'medium'`. Note that `Intl.DateTimeFormat` does not allow combining `dateStyle`/`timeStyle` with individual field options such as `year`, `month`, or `hour`.
+Standard [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat) options. When no `dateStyle`, `timeStyle`, or individual date/time fields are provided—including when you specify `timeZone` alone—GT applies `{ dateStyle: 'medium' }`. `Intl.DateTimeFormat` does not allow combining `dateStyle`/`timeStyle` with individual field options such as `year`, `month`, or `hour`.
 
 | Option | Values | Purpose |
 | --- | --- | --- |
@@ -43,9 +35,7 @@ Standard [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/Ja
 
 ### `name`
 
-**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
-
-Sets the placeholder name when `<DateTime>` appears inside [`<T>`](/docs/react/v12/reference/components/t). Ignored when rendered standalone.
+Sets the placeholder name when `<DateTime>` appears inside [`<T>`](/docs/react/v12/reference/components/t) (otherwise inferred from the expression or assigned by position). Ignored when rendered standalone.
 
 ## Examples [#examples]
 

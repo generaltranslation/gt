@@ -9,12 +9,6 @@ description: Get a reactive string translation function for inline strings and I
 
 ## Overview [#overview]
 
-```ts
-import { useGT, type GTFunctionType } from 'gt-svelte';
-
-function useGT(): GTFunctionType;
-```
-
 ```svelte title="src/lib/SearchBar.svelte"
 <script lang="ts">
   import { useGT } from 'gt-svelte';
@@ -43,24 +37,15 @@ function useGT(): GTFunctionType;
 
 ## Returns [#returns]
 
-**Type** [`GTFunctionType`](/docs/svelte/v12/reference/types/gt-function-type) — `(message: string, options?: GTTranslationOptions) => string`
+<SDKReturns from="gt-svelte" symbol="useGT" />
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`message`](#message) | Static source string or ICU message. | `string` | No | — |
-| [`options`](#options) | Interpolation values and `$`-prefixed metadata. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | `{}` |
+Returns a synchronous [`GTFunctionType`](/docs/svelte/v12/reference/types/gt-function-type) callback:
 
-### `message`
-
-**Type** `string` · **Required**
-
-Static source string to look up and format.
+<SDKParameters from="gt-svelte" symbol="GTFunctionType" />
 
 ### `options`
 
-**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional** · **Default** `{}`
-
-Unprefixed keys supply variable values for interpolation; `$`-prefixed keys (`$context`, `$id`, `$format`, `$locale`, `$maxChars`, `$requiresReview`) configure translation metadata or override the lookup locale.
+In [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options), unprefixed keys supply variable values for interpolation; `$`-prefixed keys (`$context`, `$id`, `$format`, `$locale`, `$maxChars`, `$requiresReview`) configure translation metadata or override the lookup locale.
 
 ## Examples [#examples]
 

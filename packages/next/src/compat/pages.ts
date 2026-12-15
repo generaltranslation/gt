@@ -25,6 +25,8 @@ export type WithGTStaticProps<
 /**
  * Wraps a Pages Router `getServerSideProps` function and adds the resolved GT
  * locale, its translations, and its dictionaries to page props.
+ *
+ * @param getServerSideProps - Optional Next.js getServerSideProps function to wrap. If omitted, returns an empty props object alongside locale, translations, and dictionaries.
  */
 export function withGTServerSideProps<
   Props extends Record<string, unknown> = Record<string, unknown>,
@@ -48,6 +50,8 @@ export function withGTServerSideProps<
 /**
  * Wraps a Pages Router `getStaticProps` function and adds the generated
  * locale, its translations, and its dictionaries to page props.
+ *
+ * @param getStaticProps - Optional Next.js getStaticProps function to wrap. If omitted, returns an empty props object alongside locale, translations, and dictionaries.
  */
 export function withGTStaticProps<
   Props extends Record<string, unknown> = Record<string, unknown>,

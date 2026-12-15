@@ -58,10 +58,12 @@ export class OrgHandle {
    * check `summary.failed` and each result's `status`.
    *
    * @param assets - Fonts to upload (`content` base64-encoded).
+   * @param options - Request options, including `timeout` in milliseconds.
    * @returns The summary and one result per font, in request order.
    */
   async upsertAssets(
     assets: AssetUpload[],
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<BatchWriteResponse<UpsertAssetsResponse>> {
     const request = {

@@ -16,8 +16,11 @@ type TypedResult = {
  * A translation that failed. `code` is the API's error code; new codes may appear.
  */
 export type TranslationError = {
+  /** Discriminant indicating the translation failed. */
   success: false;
+  /** Human-readable error message explaining why translation failed. */
   error: string;
+  /** Machine-readable API error code, open to future server error codes. */
   code: ErrorCode | (string & {});
 };
 

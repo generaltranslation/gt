@@ -6,9 +6,15 @@ import { getFormatLocales } from '../../hooks/utils/getFormatLocales';
 // components-rsc entrypoint.
 
 type CurrencyProps = {
+  /** Monetary amount to format; renders nothing when null or undefined. */
   children: number | bigint | null | undefined;
+  /** ISO 4217 currency code (for example, 'USD' or 'EUR'). */
   currency: string;
+  /** Additional Intl.NumberFormat options.
+   * @defaultValue {}
+   */
   options?: Intl.NumberFormatOptions;
+  /** Optional variable name used to identify this placeholder in translations. */
   name?: string;
 };
 

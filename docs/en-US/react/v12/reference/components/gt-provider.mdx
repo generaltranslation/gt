@@ -17,12 +17,7 @@ description: Provides locale state and translation lookup to React subtrees. API
 
 When you omit `translations`, `<GTProvider>` follows the condition store created by `initializeGT()`, loads each locale's translations through your configured loader, and switches locales in place without reloading the page.
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | Subtree rendered inside the provider. | `ReactNode` | Yes | `undefined` |
-| [`locale`](#locale) | Overrides the active locale for this subtree. | `string \| readonly string[]` | Yes | Active condition store locale |
-| [`fallback`](#fallback) | UI displayed while the initial locale's translations are loading. | `ReactNode` | Yes | `null` (`gt-react`), centered `<ActivityIndicator />` (`gt-react-native`) |
-| [`onLocaleRequest`](#onlocalerequest) | Callback invoked when a descendant calls [`useSetLocale`](/docs/react/v12/reference/hooks/use-set-locale) while `locale` is controlled. | `(locale: string) => void` | Yes | `undefined` |
+<SDKProperties from="gt-react-native" symbol="GTProviderProps" />
 
 ### `gt-react` and `gt-next` Pages Router (supplied-translations mode)
 
@@ -32,8 +27,8 @@ When your server loads translations ahead of time (such as SSR frameworks or Nex
 | --- | --- | --- | --- | --- |
 | [`locale`](#locale) | Active BCP 47 locale for this render. | `string` | No | — |
 | [`translations`](#translations) | Preloaded translation snapshot keyed by locale. | `TranslationsSnapshot` | No | — |
-| [`children`](#children) | Subtree rendered inside the provider. | `ReactNode` | Yes | `undefined` |
-| [`onMissingTranslation`](#onmissingtranslation) | Callback invoked when a message lookup misses in the snapshot. | `OnMissingTranslation` | Yes | `undefined` |
+| `children` | Subtree rendered inside the provider. | `ReactNode` | Yes | `undefined` |
+| [`onMissingTranslation`](#onmissingtranslation) | Browser development callback for messages missing from the snapshot. | `OnMissingTranslation` | Yes | `undefined` |
 
 ### `gt-next` (App Router)
 
@@ -41,52 +36,34 @@ In Next.js App Router, `<GTProvider>` is an `async` Server Component that reads 
 
 | Prop | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| [`children`](#children) | Subtree rendered inside the provider. | `ReactNode` | Yes | `undefined` |
+| `children` | Subtree rendered inside the provider. | `ReactNode` | Yes | — |
 | [`disableProviderStreaming`](#disableproviderstreaming) | Skips streaming the full translation catalog to client components. | `boolean` | Yes | `false` |
 
-### `children`
-
-**Type** `ReactNode` · **Optional** · **Default** `undefined`
-
-The React tree that receives locale context and translation lookups from this provider.
-
 ### `locale`
-
-**Type** `string | readonly string[]` (self-loading mode) or `string` (supplied-translations mode) · **Optional** in self-loading mode, **Required** in supplied-translations mode · **Default** Active locale from the condition store
 
 In self-loading mode, passing `locale` makes the provider controlled for its subtree. Pass a single BCP 47 locale code (such as `'fr-CA'`) or a preference list (such as `['fr-CA', 'fr']`) that GT resolves against your configured `locales`. Omitting `locale` lets the provider follow the condition store initialized by `initializeGT()`.
 
 In supplied-translations mode, `locale` is required and must match the locale of the `translations` snapshot rendered on the server.
 
-### `translations`
-
-**Type** `TranslationsSnapshot` (`Record<string, Record<Hash, Content>>`) · **Required** in supplied-translations mode · **Default** —
-
-Preloaded translations keyed by locale code, typically produced on the server during SSR (for example, by `withGTServerSideProps` or `withGTStaticProps` in Next.js Pages Router). Passing `translations` switches `gt-react`'s `<GTProvider>` from self-loading mode to supplied-translations mode; `fallback` and `onLocaleRequest` cannot be combined with `translations`.
-
 ### `fallback`
 
-**Type** `ReactNode` · **Optional** · **Default** `null` in `gt-react`, centered `<ActivityIndicator />` in `gt-react-native`
-
-Element rendered while the initial non-default locale's translations are loading in self-loading mode. Once a locale has rendered, switching to another locale keeps the currently rendered locale on screen until the next locale finishes loading rather than flashing `fallback`.
+Defaults to `null` in `gt-react` and a centered `<ActivityIndicator />` in `gt-react-native`. Rendered while the initial non-default locale's translations are loading in self-loading mode. Once a locale has rendered, switching to another locale keeps the currently rendered locale on screen until the next locale finishes loading rather than flashing `fallback`.
 
 ### `onLocaleRequest`
 
-**Type** `(locale: string) => void` · **Optional** · **Default** `undefined`
+The callback runs in both controlled and uncontrolled mode. With a controlled `locale` prop, use it to sync the choice from [`useSetLocale`](/docs/react/v12/reference/hooks/use-set-locale) with your own state or router.
 
-Invoked when a descendant calls the setter returned by [`useSetLocale`](/docs/react/v12/reference/hooks/use-set-locale) inside a provider with a controlled `locale` prop. Use this to sync the requested locale with your own state or router instead of mutating the global condition store.
+### `translations`
+
+A `Record<string, Record<Hash, Content>>` of preloaded translations keyed by locale code, typically produced on the server during SSR (for example, by `withGTServerSideProps` or `withGTStaticProps` in Next.js Pages Router). Passing `translations` switches `gt-react`'s `<GTProvider>` from self-loading mode to supplied-translations mode; `fallback` and `onLocaleRequest` cannot be combined with `translations`.
 
 ### `onMissingTranslation`
 
-**Type** `OnMissingTranslation` · **Optional** · **Default** `undefined`
-
-Available in supplied-translations mode. Called when a translation lookup cannot find a message in the provided `translations` snapshot.
+In supplied-translations mode, the browser calls this callback during development when a lookup misses in the provided `translations` snapshot. Server rendering uses its own handler. Production builds omit the callback.
 
 ### `disableProviderStreaming`
 
-**Type** `boolean` · **Optional** · **Default** `false`
-
-Available only in `gt-next` App Router. When `true`, `<GTProvider>` does not load or stream the full translation catalog into the client boundary; client components receive an empty snapshot `{}` and rely on per-route [`<GTSegment>`](/docs/react/v12/reference/components/gt-segment) boundaries to supply only the translations each route needs. Server Components still read all translations normally.
+Available only in `gt-next` App Router. When `true`, `<GTProvider>` does not load or stream the full translation catalog into the client boundary; client components receive `{ [locale]: {} }` and rely on per-route [`<GTSegment>`](/docs/react/v12/reference/components/gt-segment) boundaries to supply only the translations each route needs. Server Components still read all translations normally.
 
 ## Package differences [#package-differences]
 
@@ -204,4 +181,4 @@ export function LocalePreview() {
 - **No loading flash after first render:** While a newly selected uncached locale is fetching, `<GTProvider>` keeps the previous locale rendered until the new translations resolve. If the request fails, calling [`useSetLocale`](/docs/react/v12/reference/hooks/use-set-locale) again for that locale retries the fetch.
 - **Initial mount and SSR hydration:** On a client-only mount when no async load is needed (default locale or pre-cached locale), children render immediately on the first commit. When hydrating server-rendered HTML while translations still need to load, `<GTProvider>` renders `fallback` during hydration to avoid a mismatch.
 - **Document direction and language:** In `gt-react` self-loading mode, only the outermost `<GTProvider>` updates `document.documentElement.lang` and `document.documentElement.dir` in `useLayoutEffect` before paint. Nested providers do not mutate `<html>`.
-- **Using `<GTProvider>` in `gt-react` Server Components:** Importing `<GTProvider>` from `gt-react` in a React Server Component throws an error because `gt-react`'s provider requires client state. Use `gt-next`'s `<GTProvider>` for Next.js App Router, or place `gt-react`'s `<GTProvider>` inside a `'use client'` boundary.
+- **Using `<GTProvider>` in `gt-react` Server Components:** Rendering `<GTProvider>` from `gt-react` in a React Server Component throws an error because `gt-react`'s provider requires client state. Use `gt-next`'s `<GTProvider>` for Next.js App Router, or place `gt-react`'s `<GTProvider>` inside a `'use client'` boundary.

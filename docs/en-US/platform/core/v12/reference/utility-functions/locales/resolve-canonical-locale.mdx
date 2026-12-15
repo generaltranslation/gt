@@ -32,19 +32,6 @@ const intl = new GTIntl({ customMapping });
 console.log(intl.resolveCanonicalLocale('cn')); // "zh-CN"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-resolveCanonicalLocale(
-  locale: string,
-  customMapping?: CustomMapping
-): string
-
-// Method on `GTIntl` (uses `intl.customMapping`)
-intl.resolveCanonicalLocale(locale: string): string
-```
-
 ## How it works [#how-it-works]
 
 - **Object mapping lookup.** Checks whether `customMapping[locale]` is an object with a `code` string property.
@@ -56,20 +43,15 @@ intl.resolveCanonicalLocale(locale: string): string
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | Custom alias or BCP 47 locale tag to resolve. | `string` | No | — |
-| `customMapping` | Custom locale mapping containing alias entries with `code`. | `CustomMapping` | Yes | `undefined` |
+<SDKParameters from="@generaltranslation/format" symbol="resolveCanonicalLocale" />
 
 ### `GTIntl.resolveCanonicalLocale`
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | Custom alias or BCP 47 locale tag to resolve against `intl.customMapping`. | `string` | No | — |
+<SDKParameters from="generaltranslation" symbol="GTIntl.resolveCanonicalLocale" />
 
 ## Returns [#returns]
 
-**Type** `string`
+<SDKReturns from="@generaltranslation/format" symbol="resolveCanonicalLocale" />
 
 The validated canonical `code` from `customMapping`, or the original `locale` unchanged.
 

@@ -22,6 +22,7 @@ type SdkFacts =
 function isPublic(symbol: ts.Symbol, checker: ts.TypeChecker) {
   return (
     !/userTokenProvider/i.test(symbol.name) &&
+    symbol.name !== '$_hash' &&
     !symbol.getJsDocTags(checker).some((tag) => tag.name === 'internal') &&
     !symbol.declarations?.some(
       (d) =>
@@ -82,7 +83,11 @@ function parameters(
       const doc = documentation(checker, symbol);
       if (doc.description) descriptions.add(doc.description);
       if (doc.default) defaults.add(doc.default);
-      return typeText(p.type);
+      const text = typeText(p.type);
+      const generic = call.typeParameters?.find((t) => t.name.text === text);
+      return generic?.constraint
+        ? `${text} extends ${typeText(generic.constraint)}`
+        : text;
     });
     fields.set(name, {
       type: [...new Set(types)].join(' | '),
@@ -117,6 +122,21 @@ function properties(
     const value = checker.getTypeFromTypeNode(declaration.type);
     // Mapped and intersected properties may point at a different declaration than the consumer sees.
     const effective = checker.getTypeOfSymbol(property);
+    if (
+      property.declarations?.length === 1 &&
+      value.isTypeParameter() &&
+      effective.isTypeParameter()
+    ) {
+      const param = effective.symbol.declarations?.[0];
+      if (param && ts.isTypeParameterDeclaration(param) && param.constraint) {
+        fields.set(property.name, {
+          type: `${param.name.text} extends ${typeText(param.constraint)}`,
+          optional: !!(property.flags & ts.SymbolFlags.Optional),
+          ...documentation(checker, property),
+        });
+        continue;
+      }
+    }
     const optional = !!(property.flags & ts.SymbolFlags.Optional);
     const declared = value.isUnion() ? value.types : [value];
     const matchesOptional =
@@ -134,14 +154,26 @@ function properties(
         `Review the effective property type for ${property.name} before publishing.`
       );
     }
-    const alias = value.aliasSymbol?.declarations?.[0];
     fields.set(property.name, {
       type:
-        alias &&
-        ts.isTypeAliasDeclaration(alias) &&
+        value.aliasSymbol &&
+        !(
+          ts.isTypeReferenceNode(declaration.type) &&
+          ts.isQualifiedName(declaration.type.typeName)
+        ) &&
         value.isUnion() &&
+        // Keep long inventories such as FileFormat out of individual table cells.
+        value.types.length <= 8 &&
         value.types.every((t) => t.isStringLiteral())
-          ? typeText(alias.type)
+          ? value.types
+              .map((t) =>
+                checker.typeToString(
+                  t,
+                  undefined,
+                  ts.TypeFormatFlags.UseSingleQuotesForStringLiteralType
+                )
+              )
+              .join(' | ')
           : typeText(declaration.type),
       optional,
       ...documentation(checker, property),
@@ -150,12 +182,17 @@ function properties(
   return fields;
 }
 
-export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
-  const program = ts.createProgram([...entries.values()], sdkCompilerOptions);
+export function createSdkExtractor(
+  entries: ReadonlyMap<string, string>,
+  defaults: readonly string[] = []
+) {
+  const publicFiles = new Set(entries.values());
+  const files = [...publicFiles, ...defaults];
+  const program = ts.createProgram(files, sdkCompilerOptions);
   const checker = program.getTypeChecker();
-  const publicTypes = new Map<ts.Symbol, string>();
+  const publicTypes = new Map<ts.Symbol, Map<string, string>>();
   const constants = new Map<string, ts.Symbol | null>();
-  for (const fileName of entries.values()) {
+  for (const fileName of files) {
     const file = program.getSourceFile(fileName);
     const module = file && checker.getSymbolAtLocation(file);
     if (!module) continue;
@@ -165,7 +202,11 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
           ? checker.getAliasedSymbol(exported)
           : exported;
       if (!isPublic(target, checker)) continue;
-      publicTypes.set(target, exported.name);
+      if (publicFiles.has(fileName)) {
+        const aliases = publicTypes.get(target) ?? new Map<string, string>();
+        aliases.set(fileName, exported.name);
+        publicTypes.set(target, aliases);
+      }
       if (target.flags & ts.SymbolFlags.BlockScopedVariable) {
         const previous = constants.get(exported.name);
         constants.set(
@@ -190,51 +231,72 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
     return fields;
   }
 
-  function typeText(node: ts.TypeNode) {
+  function renderType(
+    node: ts.TypeNode,
+    entry: string,
+    seen = new Set<ts.Symbol>()
+  ) {
     const replacements: { start: number; end: number; name: string }[] = [];
     function check(child: ts.Node) {
-      if (ts.isTypeReferenceNode(child)) {
-        const ref = child.typeName;
+      if (ts.isTypeReferenceNode(child) || ts.isImportTypeNode(child)) {
+        const ref = ts.isImportTypeNode(child)
+          ? child.qualifier
+          : child.typeName;
+        if (!ref) throw new Error('Expected a named type.');
         let type = checker.getSymbolAtLocation(ref);
         if (type && type.flags & ts.SymbolFlags.Alias)
           type = checker.getAliasedSymbol(type);
-        const alias = type?.declarations?.[0];
-        const primitive =
-          alias &&
-          ts.isTypeAliasDeclaration(alias) &&
-          [
-            ts.SyntaxKind.StringKeyword,
-            ts.SyntaxKind.NumberKeyword,
-            ts.SyntaxKind.BooleanKeyword,
-          ].includes(alias.type.kind)
-            ? alias.type.getText()
-            : undefined;
-        const name = type && (publicTypes.get(type) ?? primitive);
+        if (!type || !isPublic(type, checker))
+          throw new Error(`Review non-public type ${ref.getText()}.`);
+        const names = publicTypes.get(type);
+        let name = names?.get(entry) ?? names?.values().next().value;
         if (
-          name &&
-          ts.isIdentifier(ref) &&
-          ref.text !== name &&
-          (primitive || /\$\d+$/.test(ref.text))
+          !name &&
+          !(type.flags & ts.SymbolFlags.TypeParameter) &&
+          !type.declarations?.some(
+            (d) =>
+              program.isSourceFileDefaultLibrary(d.getSourceFile()) ||
+              /\/node_modules\/(?:@types|@rrweb|@vue|svelte|vue|react|next|sanity|payload|vite)\//.test(
+                d.getSourceFile().fileName
+              )
+          )
         ) {
+          const alias = type.declarations?.[0];
+          if (
+            !alias ||
+            !ts.isTypeAliasDeclaration(alias) ||
+            alias.typeParameters ||
+            seen.has(type)
+          )
+            throw new Error(`${ref.getText()} is not a public SDK type.`);
+          const value = alias.type;
+          if (
+            ![
+              ts.SyntaxKind.StringKeyword,
+              ts.SyntaxKind.NumberKeyword,
+              ts.SyntaxKind.BooleanKeyword,
+            ].includes(value.kind) &&
+            !ts.isFunctionTypeNode(value) &&
+            !ts.isUnionTypeNode(value) &&
+            !(
+              ts.isTypeReferenceNode(value) &&
+              ['Record', 'Pick'].includes(value.typeName.getText())
+            )
+          )
+            throw new Error(`${ref.getText()} is not a public SDK type.`);
+          name = renderType(value, entry, new Set(seen).add(type));
+          if (
+            child !== node &&
+            (ts.isUnionTypeNode(value) || ts.isFunctionTypeNode(value))
+          )
+            name = '(' + name + ')';
+        }
+        if (name && (ts.isImportTypeNode(child) || ref.getText() !== name)) {
           replacements.push({
-            start: ref.getStart() - node.getStart(),
+            start: child.getStart() - node.getStart(),
             end: ref.end - node.getStart(),
             name,
           });
-        }
-        if (
-          !type ||
-          (!name &&
-            !(type.flags & ts.SymbolFlags.TypeParameter) &&
-            !type.declarations?.some(
-              (d) =>
-                program.isSourceFileDefaultLibrary(d.getSourceFile()) ||
-                /\/node_modules\/(?:@types|@rrweb|svelte|vue|react|next|sanity|payload)\//.test(
-                  d.getSourceFile().fileName
-                )
-            ))
-        ) {
-          throw new Error(`${ref.getText()} is not a public SDK type.`);
         }
       }
       ts.forEachChild(child, check);
@@ -282,6 +344,7 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
       item.flags & ts.SymbolFlags.Value
         ? checker.getTypeOfSymbol(item)
         : checker.getDeclaredTypeOfSymbol(item);
+    const typeText = (node: ts.TypeNode) => renderType(node, path);
     const fields = (object: ts.Type) =>
       resolveDefaults(properties(checker, object, typeText));
     // Vue and Svelte put the user props in a type argument, not the component's call signature.
@@ -305,16 +368,28 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
           properties: () => fields(checker.getTypeFromTypeNode(props)),
         };
     }
-    const calls = type
-      .getCallSignatures()
-      .map((signature) => signature.getDeclaration());
+    const callable = type.getCallSignatures();
+    const signatures = callable.length
+      ? callable
+      : type.getConstructSignatures();
+    const calls = signatures.map((signature) => signature.getDeclaration());
+    if (
+      calls.some(
+        (call) =>
+          !call ||
+          ts.getCombinedModifierFlags(call) &
+            (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)
+      )
+    ) {
+      throw new Error(`${symbol} needs a public declaration.`);
+    }
     const first = calls[0];
     if (!first)
       return {
         kind: 'object',
         properties: () => fields(type),
       };
-    if (typeOnly && !member)
+    if (typeOnly && !member && item.flags & ts.SymbolFlags.Value)
       throw new Error(`${symbol} is a type-only export of ${from}.`);
     return {
       kind: 'function',

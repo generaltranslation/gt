@@ -19,24 +19,6 @@ related:
 
 ## `msg` [#msg]
 
-### Signatures
-
-```ts
-import { msg } from 'gt-react';
-
-function msg<const T extends string>(message: T): T;
-function msg<const H extends readonly unknown[]>(
-  strings: TemplateStringsArray,
-  ...holes: CheckHoles<H>
-): string | Msg;
-function msg(
-  options: GTOptions
-): <const H extends readonly unknown[]>(
-  strings: TemplateStringsArray,
-  ...holes: CheckHoles<H>
-) => string | Msg;
-```
-
 ### Parameters
 
 | Form | Input | Return type | Behavior |
@@ -97,23 +79,15 @@ export function NavBar({ unreadCount }: { unreadCount: number }) {
 
 ## `isMsg` [#is-msg]
 
-### Signature
-
-```ts
-import { isMsg } from 'gt-react';
-
-function isMsg(value: unknown): value is Msg;
-```
-
 ### Parameters
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `value` | `unknown` | Yes | Any runtime value to test against the [`Msg`](/docs/react/v12/reference/types/gt-options#msg) structure |
+<SDKParameters from="gt-react" symbol="isMsg" />
 
 ### Returns
 
-`boolean` — `true` if `value` is a non-null object whose `tree` is a valid message tree, `values` and `formats` are plain records with valid formatting-context option names and primitive types, `$_hash` is a `string`, and optional `context` (`string`), `requiresReview` (`boolean`), and `maxChars` (finite `number`) have valid types.
+<SDKReturns from="gt-react" symbol="isMsg" />
+
+Returns `true` if `value` is a non-null object whose `tree` is a valid message tree, `values` and `formats` are plain records with valid formatting-context option names and primitive types, `$_hash` is a `string`, and optional `context` (`string`), `requiresReview` (`boolean`), and `maxChars` (finite `number`) have valid types.
 
 ### Limitations and usage
 

@@ -27,34 +27,6 @@ const intl = new GTIntl({ defaultLocale: 'ja-JP', timeZone: 'Asia/Tokyo' });
 console.log(intl.formatDateTime(date, { dateStyle: 'long' })); // "2026年3月15日"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `generaltranslation` (`locales` and `timeZone` default to host)
-formatDateTime(
-  date: Date | number,
-  options?: Intl.DateTimeFormatOptions & { locales?: string | string[] }
-): string
-
-// Standalone from `@generaltranslation/format` (`locales` and `timeZone` are required)
-formatDateTime(
-  date: Date | number,
-  options: Intl.DateTimeFormatOptions & {
-    locales: string | string[];
-    timeZone: string;
-  }
-): string
-
-// Method on `GTIntl` (`timeZone` defaults to `intl.timeZone`)
-intl.formatDateTime(
-  value: Date | number,
-  options?: Intl.DateTimeFormatOptions & {
-    locale?: string;
-    locales?: string | string[];
-  }
-): string
-```
-
 ## How it works [#how-it-works]
 
 - **Gregorian calendar and Latin digit defaults.** Sets `calendar: 'gregory'` and `numberingSystem: 'latn'` before merging your `options`, so dates stay consistent across locales unless you explicitly pass another `calendar` or `numberingSystem`.
@@ -107,7 +79,9 @@ All additional options from [`Intl.DateTimeFormat`](https://developer.mozilla.or
 
 ## Returns and errors [#returns]
 
-Returns a formatted date/time `string`. Throws a `RangeError` if `date` is an invalid `Date` (`NaN`), if `timeZone` is not a recognized IANA time zone, or if `dateStyle`/`timeStyle` is combined with individual field options (`year`, `month`, `hour`, etc.).
+<SDKReturns from="generaltranslation" symbol="formatDateTime" />
+
+Returns the formatted date/time string. Throws a `RangeError` if `date` is an invalid `Date` (`NaN`), if `timeZone` is not a recognized IANA time zone, or if `dateStyle`/`timeStyle` is combined with individual field options (`year`, `month`, `hour`, etc.).
 
 <Callout type="info">
   **Changed in v12:** The instance method moved from `GT.formatDateTime` to [`GTIntl.formatDateTime`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatDateTime` now accepts `Date | number` timestamps and defaults `timeZone` to the host time zone in `generaltranslation` while requiring `timeZone` in `@generaltranslation/format`.

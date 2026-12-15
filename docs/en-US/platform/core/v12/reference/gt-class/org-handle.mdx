@@ -1,7 +1,7 @@
 ---
 
 title: OrgHandle
-description: Create projects and upload persistent Organization font assets from an account-scoped GeneralTranslation client. API reference for OrgHandle.
+description: Create projects and upload persistent font assets for an Organization using an Organization API key. API reference for OrgHandle.
 
 ---
 
@@ -20,7 +20,7 @@ description: Create projects and upload persistent Organization font assets from
 
 Create an account-scoped [`GeneralTranslation`](/docs/platform/core/v12/reference/gt-class/constructor) client with an [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`), then call [`org`](/docs/platform/core/v12/reference/gt-class/gt-account#org):
 
-```ts
+```ts title="src/org-handle.ts"
 import { GeneralTranslation, type OrgHandle } from 'generaltranslation';
 
 const account = new GeneralTranslation({ apiKey: process.env.GT_ORG_API_KEY! });
@@ -29,11 +29,13 @@ const org: OrgHandle = account.org('org_123');
 
 ## `createProject` [#create-project]
 
-**Signature** `createProject(body: CreateProjectData['body']): Promise<CreateProjectResponse>`
-
 Creates a new project in the Organization. Requires an Organization API key with **Project creation** (`org:projects:create`), which also allows enabling CDN delivery at creation time without needing `project:write`.
 
 ### Parameters
+
+<SDKParameters from="generaltranslation" symbol="OrgHandle.createProject" />
+
+Fields on `body`:
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -43,7 +45,7 @@ Creates a new project in the Organization. Requires an Organization API key with
 
 ### Returns
 
-Resolves to a `CreateProjectResponse`:
+<SDKReturns from="generaltranslation" symbol="OrgHandle.createProject" />
 
 | Field | Description | Type |
 | --- | --- | --- |
@@ -61,8 +63,6 @@ Throws `ApiError` on invalid input (`400`), missing `org:projects:create` permis
 
 ## `upsertAssets` [#upsert-assets]
 
-**Signature** `upsertAssets(assets: AssetUpload[], options?: { timeout?: number }): Promise<BatchWriteResponse<UpsertAssetsResponse>>`
-
 Uploads persistent font assets used when translating formats that require the source font, such as Lottie files. Uploaded fonts persist at Organization scope and are reused across translation jobs for all projects in the Organization. Requires an Organization API key with **Organization assets > Write** (`org:assets:write`).
 
 ### How it works
@@ -74,12 +74,9 @@ Uploads persistent font assets used when translating formats that require the so
 
 ### Parameters
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `assets` | Fonts to upload. | `AssetUpload[]` | No | — |
-| `options` | Request options (`timeout` in milliseconds; default `60000`). | `{ timeout?: number }` | Yes | `{}` |
+<SDKParameters from="generaltranslation" symbol="OrgHandle.upsertAssets" />
 
-Each `AssetUpload` object has these fields:
+`options.timeout` sets the request timeout in milliseconds (default `60000`). Each `AssetUpload` object has these fields:
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -91,7 +88,9 @@ Each `AssetUpload` object has these fields:
 
 ### Returns
 
-Resolves to `BatchWriteResponse<UpsertAssetsResponse>` with `summary` (`{ total, succeeded, failed }`) and `results` in request order:
+<SDKReturns from="generaltranslation" symbol="OrgHandle.upsertAssets" />
+
+Contains `summary` (`{ total, succeeded, failed }`) and `results` in request order:
 
 - **Succeeded item:** `{ fileName: string; status: 'succeeded'; id: string; assetKey: string }`
 - **Failed item:** `{ fileName: string; status: 'failed'; error: string; code: ErrorCode | (string & {}) }`
@@ -107,6 +106,9 @@ const account = new GeneralTranslation({
 });
 
 const [firstOrg] = await account.listOrgs();
+if (!firstOrg) {
+  throw new Error('No accessible organizations.');
+}
 const org = account.org(firstOrg.id);
 
 // 1. Create a project with CDN delivery enabled

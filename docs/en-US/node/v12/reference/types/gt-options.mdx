@@ -23,35 +23,15 @@ export async function getActionLabel(): Promise<string> {
 }
 ```
 
-## Definition [#definition]
-
-```ts
-export type GTOptions = {
-  context?: string;
-  maxChars?: number;
-  requiresReview?: boolean;
-};
-```
-
 ## Properties [#properties]
 
-| Property | Type | Default | Description |
-| --- | --- | --- | --- |
-| [`context`](#context) | `string` | `undefined` | Disambiguates identical source strings and gives translators extra guidance. |
-| [`maxChars`](#maxchars) | `number` | `undefined` | Target and maximum character length for the rendered translation. |
-| [`requiresReview`](#requiresreview) | `boolean` | `undefined` | Marks the message as requiring human review before publication. |
+<SDKProperties from="gt-node" symbol="GTOptions" />
 
 ### context
-
-- **Type:** `string`
-- **Required:** No
 
 Explains where or how the message is used (for example, `'noun: navigation tab'` vs `'verb: save draft'`). Because `context` is included in the message hash, two identical source strings with different `context` values produce distinct translation entries.
 
 ### maxChars
-
-- **Type:** `number`
-- **Required:** No
 
 Constrains the length of the translated output and is included in the message hash:
 
@@ -59,9 +39,6 @@ Constrains the length of the translated output and is included in the message ha
 - **Negative number:** keeps the last `Math.abs(maxChars)` characters of the rendered output instead of the beginning.
 
 ### requiresReview
-
-- **Type:** `boolean`
-- **Required:** No
 
 When `true`, flags the message in General Translation as requiring human review before it is treated as approved, and separates its message hash from an unflagged copy of the same string.
 

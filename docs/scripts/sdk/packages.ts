@@ -46,13 +46,24 @@ export const sdkCompilerOptions: ts.CompilerOptions = {
   noEmit: true,
 };
 
-export function sdkEntries() {
+// Resolve literal defaults without exposing the internal entry points to MDX or examples.
+const defaultSources = new Set([
+  'gt-i18n/internal/cookies',
+  '@generaltranslation/format/internal',
+  'generaltranslation/internal',
+]);
+
+export function sdkEntries(defaultsOnly = false) {
   const entries = new Map<string, string>();
   for (const pkg of packages) {
     for (const key of pkg.exports) {
-      if (key.split('/').includes('internal') || key.endsWith('.json'))
-        continue;
       const specifier = pkg.name + key.slice(1);
+      if (
+        defaultsOnly
+          ? !defaultSources.has(specifier)
+          : key.split('/').includes('internal') || key.endsWith('.json')
+      )
+        continue;
       // Self-resolution honors the package's public conditions without guessing declaration filenames.
       const { resolvedModule } = ts.resolveModuleName(
         specifier,

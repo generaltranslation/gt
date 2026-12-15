@@ -27,22 +27,9 @@ const releasedAt = new Date('2026-06-15T14:30:00Z');
 
 `<DateTime>` ignores slot children and fallthrough attributes (`inheritAttrs: false`).
 
-| Name | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`value`](#value) | `Date` object, Unix timestamp in milliseconds, or `null` to render empty. | `Date \| number \| null` | No | — |
-| [`options`](#options) | Formatting options forwarded to `Intl.DateTimeFormat`. | `Intl.DateTimeFormatOptions` | Yes | `{ dateStyle: 'medium', calendar: 'gregory', numberingSystem: 'latn' }` |
-
-### `value`
-
-**Type** `Date | number | null` · **Required**
-
-A `Date` instance or numeric millisecond timestamp (such as `Date.now()`). Passing `null` renders empty output without Vue prop warnings. Strings are not accepted; parse ISO strings with `new Date(isoString)` first.
-
-If `value` represents an invalid date (where `Number.isNaN(new Date(value).getTime())` is `true`), `<DateTime>` returns `String(value)` unchanged (for example `"Invalid Date"`).
+<SDKProperties from="gt-vue" symbol="DateTime" />
 
 ### `options`
-
-**Type** `Intl.DateTimeFormatOptions` · **Optional** · **Default** `{ dateStyle: 'medium', calendar: 'gregory', numberingSystem: 'latn' }`
 
 Standard `Intl.DateTimeFormat` options. When `options` sets neither a style (`dateStyle`, `timeStyle`) nor any individual date/time component field (`year`, `month`, `day`, `weekday`, `era`, `hour`, `minute`, `second`, `dayPeriod`, `fractionalSecondDigits`, `timeZoneName`), `<DateTime>` automatically applies `dateStyle: 'medium'`.
 
@@ -60,6 +47,12 @@ By default, `<DateTime>` uses `calendar: 'gregory'` and `numberingSystem: 'latn'
 | `hour12` | `true`, `false` | Forces 12-hour or 24-hour clock. |
 | `calendar` | `"gregory"`, `"japanese"`, `"islamic"`, etc. | Overrides the default `"gregory"` calendar. |
 | `numberingSystem` | `"latn"`, `"arab"`, etc. | Overrides the default `"latn"` digit system. |
+
+### `value`
+
+A `Date` instance or numeric millisecond timestamp (such as `Date.now()`). Passing `null` renders empty output without Vue prop warnings. Strings are not accepted; parse ISO strings with `new Date(isoString)` first.
+
+If `value` represents an invalid date (where `Number.isNaN(new Date(value).getTime())` is `true`), `<DateTime>` returns `String(value)` unchanged (for example `"Invalid Date"`).
 
 ## Locale resolution [#locale-resolution]
 

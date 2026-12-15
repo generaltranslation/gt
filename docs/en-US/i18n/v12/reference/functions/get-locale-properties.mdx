@@ -26,12 +26,6 @@ console.log(props.regionCode); // "AT"
 console.log(props.emoji); // "🇦🇹"
 ```
 
-Signature:
-
-```ts
-declare function getLocaleProperties(locale?: string): LocaleProperties;
-```
-
 ## How it works [#how-it-works]
 
 - **Defaults to active locale:** when `locale` is omitted, `getLocaleProperties()` inspects [`getLocale`](/docs/i18n/v12/reference/functions/get-locale).
@@ -41,45 +35,15 @@ declare function getLocaleProperties(locale?: string): LocaleProperties;
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | Locale code or custom alias to inspect. | `string` | Yes | `getLocale()` |
+<SDKParameters from="gt-i18n" symbol="getLocaleProperties" />
 
-### `locale`
-
-**Type** `string` · **Optional** · **Default** `getLocale()`
-
-A BCP 47 locale tag (such as `'de-AT'` or `'zh-Hans-CN'`) or a custom locale alias defined in [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping). Omit it to inspect the active locale.
+Pass a BCP 47 locale tag (such as `'de-AT'` or `'zh-Hans-CN'`) or a custom locale alias defined in [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping), or omit `locale` to inspect the active locale.
 
 ## Returns [#returns]
 
-**Type** `LocaleProperties`
+<SDKReturns from="gt-i18n" symbol="getLocaleProperties" />
 
-An object with the following `string` properties:
-
-| Property | Description | Example (`'de-AT'`, default `'en-US'`) |
-| --- | --- | --- |
-| `code` | Full locale code. | `'de-AT'` |
-| `name` | Locale name in `defaultLocale`. | `'Austrian German'` |
-| `nativeName` | Locale name in the locale's own language. | `'Österreichisches Deutsch'` |
-| `languageCode` | Base language subtag. | `'de'` |
-| `languageName` | Base language name in `defaultLocale`. | `'German'` |
-| `nativeLanguageName` | Base language name in the native language. | `'Deutsch'` |
-| `nameWithRegionCode` | Language name with region code in `defaultLocale`. | `'German (AT)'` |
-| `nativeNameWithRegionCode` | Language name with region code in the native language. | `'Deutsch (AT)'` |
-| `regionCode` | Region subtag (inferred via maximization if absent). | `'AT'` |
-| `regionName` | Region name in `defaultLocale`. | `'Austria'` |
-| `nativeRegionName` | Region name in the native language. | `'Österreich'` |
-| `scriptCode` | Script subtag (inferred via maximization if absent). | `'Latn'` |
-| `scriptName` | Script name in `defaultLocale`. | `'Latin'` |
-| `nativeScriptName` | Script name in the native language. | `'Lateinisch'` |
-| `maximizedCode` | Maximized BCP 47 tag including likely script and region. | `'de-Latn-AT'` |
-| `maximizedName` | Maximized locale name in `defaultLocale`. | `'Austrian German (Latin)'` |
-| `nativeMaximizedName` | Maximized locale name in the native language. | `'Österreichisches Deutsch (Lateinisch)'` |
-| `minimizedCode` | Minimized BCP 47 tag omitting default script/region. | `'de-AT'` |
-| `minimizedName` | Minimized locale name in `defaultLocale`. | `'Austrian German'` |
-| `nativeMinimizedName` | Minimized locale name in the native language. | `'Österreichisches Deutsch'` |
-| `emoji` | Flag emoji for the locale's region, or `''` when none applies. | `'🇦🇹'` |
+<SDKProperties from="generaltranslation" symbol="LocaleProperties" />
 
 ## Examples [#examples]
 

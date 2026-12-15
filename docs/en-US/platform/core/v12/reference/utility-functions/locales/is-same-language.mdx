@@ -28,16 +28,6 @@ const intl = new GTIntl({
 console.log(intl.isSameLanguage('cn', 'zh-TW')); // true
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-isSameLanguage(...locales: (string | string[])[]): boolean
-
-// Method on `GTIntl` (resolves `customMapping` aliases first)
-intl.isSameLanguage(...locales: (string | string[])[]): boolean
-```
-
 ## How it works [#how-it-works]
 
 - **Language-only comparison.** Flattens the arguments by one level, parses each tag with `Intl.Locale`, and compares `locale.language`. Region and script subtags are ignored.
@@ -55,7 +45,7 @@ intl.isSameLanguage(...locales: (string | string[])[]): boolean
 
 ## Returns [#returns]
 
-**Type** `boolean`
+<SDKReturns from="@generaltranslation/format" symbol="isSameLanguage" />
 
 `true` if all provided locale tags share the same base language subtag, otherwise `false`.
 

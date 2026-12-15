@@ -23,11 +23,7 @@ description: Provide reactive locale state and preloaded translation catalogs to
 </GTProvider>
 ```
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | Active locale code to render. | `string` | Yes | Configured `defaultLocale` |
-| [`translations`](#translations) | Preloaded catalog for `locale` from [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations). | `Record<string, Content>` | Yes | — |
-| [`children`](#children) | Application subtree to render within the provider context. | `Snippet` | Yes | — |
+<SDKProperties from="gt-svelte" symbol="GTProvider" />
 
 ## How it works [#how-it-works]
 
@@ -42,19 +38,13 @@ description: Provide reactive locale state and preloaded translation catalogs to
 
 ### `locale`
 
-**Type** `string` · **Optional** · **Default** Configured `defaultLocale`
-
 The requested locale code. Resolved through [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), so unsupported values fall back to `defaultLocale`.
 
 ### `translations`
 
-**Type** `Record<string, Content>` · **Optional**
-
 Preloaded translation catalog matching `locale`, typically `data.gt.translations` from [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) (see [`GTTranslationsData`](/docs/svelte/v12/reference/types/gt-translations-data)). Not needed when `locale` is `defaultLocale`.
 
 ### `children`
-
-**Type** `Snippet` · **Optional**
 
 The default child content rendered inside the provider context.
 
@@ -62,7 +52,7 @@ The default child content rendered inside the provider context.
 
 ### Server-loaded SvelteKit root layout
 
-```ts title="src/routes/+layout.server.ts"
+```ts title="src/routes/+layout.server.ts" no-check
 import '#lib/gt.ts';
 import { loadTranslations } from 'gt-svelte';
 import type { LayoutServerLoad } from './$types';

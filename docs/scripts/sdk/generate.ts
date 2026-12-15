@@ -11,7 +11,10 @@ import { collectSdkFacts } from './reference.ts';
 
 const path = resolve(import.meta.dirname, '../../en-US/sdk-facts.json');
 try {
-  const facts = collectSdkFacts(sdkPages(), createSdkExtractor(sdkEntries()));
+  const facts = collectSdkFacts(
+    sdkPages(),
+    createSdkExtractor(sdkEntries(), [...sdkEntries(true).values()])
+  );
   const output = JSON.stringify(facts, null, 2) + '\n';
   if (!existsSync(path) || readFileSync(path, 'utf8') !== output) {
     if (process.argv.includes('--check'))

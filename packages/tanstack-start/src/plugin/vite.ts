@@ -53,8 +53,11 @@ const configModules = ((
  * TanStack Start already processes gt-tanstack-start through Vite (it is
  * ssr.noExternal and excluded from dep optimization because it peer-depends on
  * @tanstack/react-start), so its internal config import resolves here.
+ *
+ * @param options - Optional plugin configuration overriding gt.config.json and compiler settings.
  */
 export function gtTanstackStart(
+  /** @defaultValue {} */
   options: GTTanstackStartPluginOptions = {}
 ): Plugin[] {
   // Resolved at factory time because the compiler needs the parsed config

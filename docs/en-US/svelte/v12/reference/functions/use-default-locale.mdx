@@ -9,12 +9,6 @@ description: Read the configured default source locale anywhere after initialize
 
 ## Overview [#overview]
 
-```ts
-import { useDefaultLocale } from 'gt-svelte';
-
-function useDefaultLocale(): string;
-```
-
 ```svelte title="src/lib/SourceNote.svelte"
 <script lang="ts">
   import { useDefaultLocale, useLocale } from 'gt-svelte';
@@ -40,7 +34,7 @@ function useDefaultLocale(): string;
 
 ## Returns [#returns]
 
-**Type** `string`
+<SDKReturns from="gt-svelte" symbol="useDefaultLocale" />
 
 The configured default locale tag (for example, `'en-US'`).
 
@@ -48,7 +42,7 @@ The configured default locale tag (for example, `'en-US'`).
 
 Omit the locale prefix from URLs for the default locale in a SvelteKit helper:
 
-```ts title="src/lib/urls.ts"
+```ts title="src/lib/urls.ts" no-check
 import { useDefaultLocale } from 'gt-svelte';
 import './gt.ts';
 

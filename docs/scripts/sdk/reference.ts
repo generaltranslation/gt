@@ -1,7 +1,26 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as v from 'valibot';
 import type { Field, createSdkExtractor } from './extract.ts';
 import type { SdkPage } from './pages.ts';
+
+// The generated SDK includes operations that are deliberately absent from the public spec.
+const contract: {
+  paths: Record<
+    string,
+    Record<string, { operationId: string; 'x-internal'?: boolean }>
+  >;
+} = JSON.parse(
+  readFileSync(
+    new URL('../../../packages/api/spec/openapi.json', import.meta.url),
+    'utf8'
+  )
+);
+const internalOperations = Object.values(contract.paths).flatMap((path) =>
+  Object.values(path)
+    .filter((op) => op['x-internal'])
+    .map((op) => op.operationId.toLowerCase())
+);
 
 const name = v.pipe(v.string(), v.nonEmpty('Expected a non-empty string.'));
 const reference = v.strictObject({ from: name, symbol: name });
@@ -110,11 +129,11 @@ export function collectSdkFacts(
       [...symbols].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     ),
   };
+  const serialized = JSON.stringify(result).toLowerCase();
   assert(
-    !/userTokenProvider|createOrgApiKey|OrgHandle.createApiKey/i.test(
-      JSON.stringify(result)
-    ),
-    'Do not publish internal authentication.'
+    !serialized.includes('usertokenprovider') &&
+      !internalOperations.some((operation) => serialized.includes(operation)),
+    'Do not publish internal authentication or operations.'
   );
   return result;
 }

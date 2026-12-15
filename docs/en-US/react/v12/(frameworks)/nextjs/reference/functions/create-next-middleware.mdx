@@ -7,18 +7,6 @@ description: Create Next.js App Router proxy or middleware for locale detection 
 
 ## Reference [#reference]
 
-```ts
-import {
-  createNextMiddleware,
-  type RouteOverrides,
-  type LocaleRoutes,
-} from 'gt-next/middleware';
-
-function createNextMiddleware(
-  options?: MiddlewareConfig
-): (req: NextRequest) => NextResponse<unknown>;
-```
-
 ### Parameters [#parameters]
 
 All properties on `options` are optional. Any omitted option falls back to the corresponding value configured in [`withGTConfig()`](/docs/react/v12/nextjs/config) or `gt.config.json`. Options passed directly to `createNextMiddleware()` take precedence over `withGTConfig()`.
@@ -35,7 +23,9 @@ All properties on `options` are optional. Any omitted option falls back to the c
 
 ### Returns [#returns]
 
-Returns `(req: NextRequest) => NextResponse<unknown>`, ready to export as `proxy` in `proxy.ts` (Next.js 16+) or `default` in `middleware.ts` (Next.js 13–15).
+<SDKReturns from="gt-next/middleware" symbol="createNextMiddleware" />
+
+Ready to export as `proxy` in `proxy.ts` (Next.js 16+) or `default` in `middleware.ts` (Next.js 13–15).
 
 <Callout type="warn">
   In development, `createNextMiddleware()` warns if `prefixDefaultLocale` or `enableSmartRouting` differs from `withGTConfig()`. Define those options in `withGTConfig()` (or `gt.config.json`) so [`<Link>`](/docs/react/v12/nextjs/link) and [`useLocalizeHref()`](/docs/react/v12/nextjs/reference/hooks/use-localize-href) stay synchronized with middleware.

@@ -13,42 +13,29 @@ description: Formats dates or signed numeric offsets as localized relative time 
 
 ## Reference [#reference]
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | Target `Date` to compare against `baseDate`. Ignored when both `value` and `unit` are provided. | `Date \| null \| undefined` | Yes | `undefined` |
-| [`value`](#value) | Explicit signed numeric offset (negative for past, positive for future). Requires `unit`. | `number` | Yes | `undefined` |
-| [`unit`](#unit) | Time unit for `value` (for example, `'day'`, `'hour'`, `'minute'`). | `Intl.RelativeTimeFormatUnit` | Yes | `undefined` |
-| [`baseDate`](#basedate) | Reference `Date` used when calculating the offset from `children`. | `Date` | Yes | `new Date()` at render time |
-| [`options`](#options) | Formatting options forwarded to `Intl.RelativeTimeFormat`. | `Intl.RelativeTimeFormatOptions` | Yes | `{ style: 'long', numeric: 'auto' }` |
-| [`name`](#name) | Explicit placeholder name when used inside [`<T>`](/docs/react/v12/reference/components/t). | `string` | Yes | Inferred or positional |
+<SDKProperties from="gt-react" symbol="RelativeTimeProps" />
 
 ### `children`
 
-**Type** `Date | null | undefined` · **Optional** · **Default** `undefined`
-
 The target `Date` to format relative to `baseDate`. GT calculates the difference (`children.getTime() - baseDate.getTime()`) and selects the largest appropriate unit automatically. Ignored when both `value` and `unit` are provided. If neither `value` + `unit` nor a non-null `Date` is passed, `<RelativeTime>` renders `null`.
 
-### `value`
+### `name`
 
-**Type** `number` · **Optional** · **Default** `undefined`
+Sets the placeholder name when `<RelativeTime>` appears inside [`<T>`](/docs/react/v12/reference/components/t) (otherwise inferred from the expression or assigned by position). Ignored when rendered standalone.
+
+### `value`
 
 An explicit signed offset to format with `unit`—negative numbers represent the past (for example, `-2` with `'hour'` renders `"2 hours ago"`) and positive numbers represent the future (`3` with `'day'` renders `"in 3 days"`). Must be paired with `unit`; passing `value` without `unit` logs a warning in development and ignores `value`.
 
 ### `unit`
 
-**Type** `Intl.RelativeTimeFormatUnit` (`'year' | 'quarter' | 'month' | 'week' | 'day' | 'hour' | 'minute' | 'second'` and plural forms) · **Optional** · **Default** `undefined`
-
-The time unit applied to `value`.
+Accepts `'year'`, `'quarter'`, `'month'`, `'week'`, `'day'`, `'hour'`, `'minute'`, `'second'`, and their plural forms.
 
 ### `baseDate`
 
-**Type** `Date` · **Optional** · **Default** `new Date()` at render time
-
-The reference timestamp subtracted from `children` when computing automatic relative offsets. In server-rendered apps, pass a stable `baseDate` computed once on the server so the server and client hydrate identically.
+Defaults to `new Date()` at render time. The reference timestamp subtracted from `children` when computing automatic relative offsets. In server-rendered apps, pass a stable `baseDate` computed once on the server so the server and client hydrate identically.
 
 ### `options`
-
-**Type** `Intl.RelativeTimeFormatOptions` · **Optional** · **Default** `{ style: 'long', numeric: 'auto' }`
 
 Standard [`Intl.RelativeTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat/RelativeTimeFormat) options (`style`, `numeric`, and `localeMatcher`):
 
@@ -57,12 +44,6 @@ Standard [`Intl.RelativeTimeFormat`](https://developer.mozilla.org/en-US/docs/We
 | `style` | `'long'`, `'short'`, `'narrow'` | `'long'` | Controls verbosity (for example, `"3 days ago"` vs. `"3d ago"`). |
 | `numeric` | `'auto'`, `'always'` | `'auto'` | `'auto'` uses natural words like `"yesterday"`; `'always'` forces numeric phrases like `"1 day ago"`. |
 | `localeMatcher` | `'best fit'`, `'lookup'` | `'best fit'` | Standard `Intl` locale matching algorithm. |
-
-### `name`
-
-**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
-
-Sets the placeholder name when `<RelativeTime>` appears inside [`<T>`](/docs/react/v12/reference/components/t). Ignored when rendered standalone.
 
 ## Examples [#examples]
 

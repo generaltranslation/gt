@@ -27,38 +27,6 @@ const intl = new GTIntl({ defaultLocale: 'fr-FR' });
 console.log(intl.formatRelativeTimeFromDate(twoHoursAgo, { baseDate })); // "il y a 2 heures"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `generaltranslation` (`locales` and `baseDate` are optional)
-formatRelativeTimeFromDate(
-  date: Date,
-  options?: Intl.RelativeTimeFormatOptions & {
-    locales?: string | string[];
-    baseDate?: Date;
-  }
-): string
-
-// Standalone from `@generaltranslation/format` (`locales` and `baseDate` are required)
-formatRelativeTimeFromDate(
-  date: Date,
-  options: Intl.RelativeTimeFormatOptions & {
-    locales: string | string[];
-    baseDate: Date;
-  }
-): string
-
-// Method on `GTIntl` (`baseDate` is optional in `generaltranslation`, required in `@generaltranslation/format`)
-intl.formatRelativeTimeFromDate(
-  date: Date,
-  options?: Intl.RelativeTimeFormatOptions & {
-    locale?: string;
-    locales?: string | string[];
-    baseDate?: Date;
-  }
-): string
-```
-
 ## How it works [#how-it-works]
 
 - **Unit selection.** Computes `diffMs = date.getTime() - baseDate.getTime()` and floors the absolute difference (`Math.floor`) to avoid rounding jumps near boundaries (for example, 3.5 days formats as `"3 days ago"`, not `"1 week ago"`):
@@ -106,7 +74,9 @@ All additional options from [`Intl.RelativeTimeFormat`](https://developer.mozill
 
 ## Returns and errors [#returns]
 
-Returns a localized relative time `string`. Throws a `RangeError` if `date` or `baseDate` is an invalid `Date` (producing `NaN`).
+<SDKReturns from="generaltranslation" symbol="formatRelativeTimeFromDate" />
+
+Returns the localized relative time string. Throws a `RangeError` if `date` or `baseDate` is an invalid `Date` (producing `NaN`).
 
 <Callout type="info">
   **Changed in v12:** The instance method moved from `GT.formatRelativeTimeFromDate` to [`GTIntl.formatRelativeTimeFromDate`](/docs/platform/core/v12/reference/gt-intl). In `@generaltranslation/format`, `baseDate` is now required for deterministic hydration-safe formatting.

@@ -7,11 +7,15 @@ export type LocaleMatcher = (typeof localeMatchers)[number];
 
 /** The locales an app supports; plain data shared by GTIntl, GTRuntime and GT. */
 export type LocaleConfig = {
+  /** Default and fallback BCP 47 locale tag or custom alias. */
   defaultLocale?: string;
+  /** Approved locales the application supports. Omitting this field places no restriction on allowed locales. */
   locales?: readonly string[];
+  /** Maps custom locale keys to display metadata or a canonical formatting locale code. */
   customMapping?: CustomMapping;
   /** The IANA time zone of the dates and times formatted without one. */
   timeZone?: string;
+  /** Algorithm used to match requested locales against configured locales. */
   localeMatcher?: LocaleMatcher;
 };
 

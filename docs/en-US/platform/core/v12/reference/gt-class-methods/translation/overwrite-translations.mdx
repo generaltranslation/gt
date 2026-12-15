@@ -11,37 +11,23 @@ Replaces existing stored translations with full local text content so subsequent
   **Changed in v12:** `overwriteTranslations()` replaces v11 `submitUserEditDiffs()`. Instead of computing and sending diff patches, send each translation's full local text content—the client handles base64 encoding, batching, and presigned uploads for payloads over 4 MB automatically.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`translations`](#parameters) | Existing translations to replace with full local text content. | `TranslationOverwrite[]` | No | — |
-| [`options`](#parameters) | Per-batch request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.overwriteTranslations" />
 
 ## Overview [#overview]
 
-Call `overwriteTranslations()` with an API key that holds **Files > Write** (`project:files:write`).
-
-```text title="Signature"
-overwriteTranslations(
-  translations: TranslationOverwrite[],
-  options?: { timeout?: number }
-): Promise<BatchWriteResponse<OverwriteTranslationsResponse>>
-```
-
-Use `overwriteTranslations()` to push manual edits back to an existing translation version. To seed initial translations alongside a source file for the first time, use [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations).
+Call `overwriteTranslations()` with an API key that holds **Files > Write** (`project:files:write`). Use `overwriteTranslations()` to push manual edits back to an existing translation version. To seed initial translations alongside a source file for the first time, use [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations).
 
 ## How it works [#how-it-works]
 
 - **Full text content.** Pass plain UTF-8 text in `content`; the client base64-encodes it automatically. Do not pre-encode `content` as base64.
 - **Sequential batching and large files.** Entries are sent sequentially in batches of up to 100 translations, respecting the 150 MB per-request upload budget. When a batch's JSON body would exceed 4 MB, the client automatically requests presigned upload URLs, uploads the raw bytes directly, and references the SHA-256 hashes in the overwrite request.
-- **Per-item results.** Each entry succeeds or fails independently; always inspect `summary.failed` and each item's `status`. If a whole batch fails with a transport or request-level error, the failed entries are returned with `status: 'failed'` and the `BatchWriteResponse` includes `failedBatches`.
+- **Per-item results.** Each entry succeeds or fails independently; always inspect `summary.failed` and each item's `status`. If some batches succeed and another batch fails with a transport or request-level error, entries from the failed batch are reported in `results` with `status: 'failed'`, `error`, and optional `code`. An error is thrown only when every batch fails.
 - **Safe retries and locale aliasing.** Repeating an overwrite with the same content is safe. Target locales are resolved through `localeConfig.customMapping` on the wire and restored to your requested `locale` in `results`.
 - **Uniqueness within a batch.** Each `(branchId, fileId, versionId, locale)` combination may appear once per batch.
 
 ## Parameters [#parameters]
 
-### `translations`
-
-**Type** `TranslationOverwrite[]` · **Required**
+### `translations` [#translations]
 
 Each `TranslationOverwrite` entry specifies one existing translation to replace:
 
@@ -53,9 +39,7 @@ Each `TranslationOverwrite` entry specifies one existing translation to replace:
 | `content` | Full replacement translation content as a UTF-8 string. | `string` | No | — |
 | `branchId` | Branch ID. | `string` | Yes | Project default branch |
 
-### `options`
-
-**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -63,9 +47,9 @@ Each `TranslationOverwrite` entry specifies one existing translation to replace:
 
 ## Returns [#returns]
 
-**Type** `Promise<BatchWriteResponse<OverwriteTranslationsResponse>>`
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.overwriteTranslations" />
 
-```ts
+```text
 type OverwriteTranslationsResult = {
   summary: { total: number; succeeded: number; failed: number };
   results: Array<
@@ -83,19 +67,15 @@ type OverwriteTranslationsResult = {
         locale: string;
         status: 'failed';
         error: string;
-        code:
+        code?:
           | 'source_file_not_found'
           | 'not_found'
           | 'invalid_request'
           | 'file_too_large'
-          | 'internal_error';
+          | 'internal_error'
+          | (string & {});
       }
   >;
-  failedBatches?: Array<{
-    error: string;
-    code?: string;
-    status?: number;
-  }>;
 };
 ```
 

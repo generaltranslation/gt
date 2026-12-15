@@ -9,7 +9,7 @@ description: Create an isolated Vue plugin with reactive locale state and per-lo
 
 ## Overview [#overview]
 
-```ts title="src/main.ts"
+```ts title="src/main.ts" no-check
 import { createApp } from 'vue';
 import { createGT } from 'gt-vue';
 import App from './App.vue';
@@ -23,17 +23,17 @@ const gt = createGT({
 createApp(App).use(gt).mount('#app');
 ```
 
-## Signature [#signature]
+## Parameters [#parameters]
 
-```ts
-function createGT(options: CreateGTOptions): GTPlugin;
-```
+<SDKParameters from="gt-vue" symbol="createGT" />
 
-| Parameter | Description | Type | Optional |
-| --- | --- | --- | --- |
-| `options` | Plugin configuration; [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) is required. | [`CreateGTOptions`](/docs/vue/v12/reference/types/plugin-options#create-gt-options) | No |
+See [`CreateGTOptions`](/docs/vue/v12/reference/types/plugin-options#create-gt-options) for every configuration field; [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) is required.
 
-Returns a [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) to install via `app.use(gt)`.
+## Returns [#returns]
+
+<SDKReturns from="gt-vue" symbol="createGT" />
+
+An isolated [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) instance to install via `app.use(gt)`.
 
 ## Lifecycle and caching [#lifecycle]
 
@@ -47,7 +47,7 @@ Returns a [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) to install via `
 
 Create a fresh `createGT()` instance per incoming server request so catalogs and active locales are never shared across users, and `await` catalog loading before rendering:
 
-```ts title="src/entry-server.ts"
+```ts title="src/entry-server.ts" no-check
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createGT } from 'gt-vue';

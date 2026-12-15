@@ -47,6 +47,7 @@ export const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 /**
  * Whether a plural branch key is an exact number as the parser writes it: a
  * safe integer spelled one way, so `=1` and not `=01`.
+ * @param key - Plural branch key to check for canonical exact-match syntax.
  */
 export function isExactKey(key: string): boolean {
   const number = Number(key.slice(1));

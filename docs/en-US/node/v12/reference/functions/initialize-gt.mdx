@@ -18,12 +18,6 @@ initializeGT({
 });
 ```
 
-Signature:
-
-```ts
-function initializeGT(params: InitializeGTParams): void
-```
-
 ## How it works [#how-it-works]
 
 - **Synchronous setup:** `initializeGT` completes synchronously and does not eagerly fetch locale catalogs. Catalogs load lazily on the first request for each non-default locale.
@@ -33,19 +27,15 @@ function initializeGT(params: InitializeGTParams): void
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`params`](#params) | Runtime configuration object for locales, storage, and credentials. | [`InitializeGTParams`](/docs/node/v12/reference/types/initialize-gt-params) | No | — |
+<SDKParameters from="gt-node" symbol="initializeGT" />
 
-### `params`
+### `params` [#params]
 
-**Type** [`InitializeGTParams`](/docs/node/v12/reference/types/initialize-gt-params) · **Required**
-
-Configuration object specifying at minimum [`defaultLocale`](/docs/node/v12/reference/config#default-locale), along with optional locales, time zone, locale matching, custom translation loader, cache TTL, and runtime translation settings. See the [Configuration reference](/docs/node/v12/reference/config) for every supported key and default.
+Configuration object matching [`InitializeGTParams`](/docs/node/v12/reference/types/initialize-gt-params) specifying at minimum [`defaultLocale`](/docs/node/v12/reference/config#default-locale), along with optional locales, time zone, locale matching, custom translation loader, cache TTL, and runtime translation settings. See the [Configuration reference](/docs/node/v12/reference/config) for every supported key and default.
 
 ## Returns [#returns]
 
-**Type** `void`
+<SDKReturns from="gt-node" symbol="initializeGT" />
 
 Returns `undefined`.
 

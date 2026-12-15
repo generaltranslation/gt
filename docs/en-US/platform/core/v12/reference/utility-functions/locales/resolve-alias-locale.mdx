@@ -32,19 +32,6 @@ const intl = new GTIntl({ customMapping });
 console.log(intl.resolveAliasLocale('en-US')); // "en-brand"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-resolveAliasLocale(
-  locale: string,
-  customMapping?: CustomMapping
-): string
-
-// Method on `GTIntl` (uses `intl.customMapping`)
-intl.resolveAliasLocale(locale: string): string
-```
-
 ## How it works [#how-it-works]
 
 - **Exact `code` match.** Scans `Object.keys(customMapping)` in insertion order and returns the first key whose mapping value is an object with `value.code === locale`.
@@ -55,20 +42,15 @@ intl.resolveAliasLocale(locale: string): string
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | Canonical BCP 47 locale tag to map back to an alias. | `string` | No | — |
-| `customMapping` | Custom locale mapping containing alias entries with `code`. | `CustomMapping` | Yes | `undefined` |
+<SDKParameters from="@generaltranslation/format" symbol="resolveAliasLocale" />
 
 ### `GTIntl.resolveAliasLocale`
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | Canonical BCP 47 locale tag to map back to an alias in `intl.customMapping`. | `string` | No | — |
+<SDKParameters from="generaltranslation" symbol="GTIntl.resolveAliasLocale" />
 
 ## Returns [#returns]
 
-**Type** `string`
+<SDKReturns from="@generaltranslation/format" symbol="resolveAliasLocale" />
 
 The matching alias key from `customMapping`, or the input `locale` unchanged if no match exists.
 

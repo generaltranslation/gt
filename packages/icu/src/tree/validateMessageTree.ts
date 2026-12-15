@@ -21,12 +21,13 @@ export interface MessageTreeValidationOptions {
   /**
    * Deepest allowed nesting of branches and tag children, whatever they
    * hold: one that is only text, or empty, is a level too, as the parser
-   * counts it. Defaults to 64.
+   * counts it.
+   * @defaultValue 64
    */
   maxDepth?: number;
   /**
    * Most nodes plus select/plural branches allowed in the whole tree.
-   * Defaults to 10,000.
+   * @defaultValue 10000
    */
   maxNodes?: number;
 }
@@ -74,6 +75,10 @@ export function validateMessageTree(
   }
 }
 
+/**
+ * @param value - Candidate value to validate as a MessageTree.
+ * @param options - Validation limits for nesting depth and total node count.
+ */
 export function isMessageTree(
   value: unknown,
   options?: MessageTreeValidationOptions

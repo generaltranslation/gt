@@ -18,9 +18,7 @@ Import these functions and types from `generaltranslation/diagnostics`. They are
 
 ## `createDiagnosticMessage` [#create-message]
 
-**Signature** `(input: DiagnosticMessageInput) => string`
-
-Combines the provided fields into a single string in this order:
+Accepts a [`DiagnosticMessageInput`](#message-input) object and combines the provided fields into a single string in this order:
 
 1. Optional prefix built from `source` and `severity` (`"<source> <severity>:"`, `"<source>:"`, or `"<severity>:"`).
 2. `whatHappened` joined with `why` using `"because"` when `why` is set (trailing `.`, `!`, and `?` are stripped before joining).
@@ -30,6 +28,10 @@ Combines the provided fields into a single string in this order:
 6. `docsUrl`, appended as `"Learn more: <docsUrl>"` with no trailing period added.
 
 Every sentence part except `docsUrl` is trimmed and terminated with `.` unless it already ends in `.`, `!`, `?`, or `)`.
+
+### Returns
+
+<SDKReturns from="generaltranslation/diagnostics" symbol="createDiagnosticMessage" />
 
 ```ts title="src/diagnostics-example.ts"
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
@@ -59,17 +61,7 @@ The helpers in [`generaltranslation/config-schema`](/docs/platform/core/v12/refe
 
 **Type** object · **Required** input to [`createDiagnosticMessage`](#create-message)
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `whatHappened` | Main explanation of the issue. | `string` | No | — |
-| `source` | Caller prefix, such as a package or subsystem name. | `string` | Yes | — |
-| `severity` | Severity label appended to the prefix. | [`DiagnosticSeverity`](#severity) | Yes | — |
-| `why` | Cause joined to `whatHappened` with `"because"`. | `string` | Yes | — |
-| `reassurance` | Statement of what remained safe or unchanged. | `string` | Yes | — |
-| `fix` | Primary corrective action. | `string` | Yes | — |
-| `wayOut` | Alternative action or fallback behavior. | `string` | Yes | — |
-| `details` | Additional diagnostic context; string arrays join with `", "`. | `string \| string[]` | Yes | — |
-| `docsUrl` | Documentation URL appended after `"Learn more: "`. | `string` | Yes | — |
+<SDKProperties from="generaltranslation/diagnostics" symbol="DiagnosticMessageInput" />
 
 Only `whatHappened` is required; omitted optional fields contribute no text. Supply `why` and lowercase `wayOut` with their intended mid-sentence casing so proper nouns stay capitalized. Never pass API keys or other secrets in `details` or any other field because `createDiagnosticMessage` performs no redaction.
 
@@ -102,9 +94,15 @@ const severity: DiagnosticSeverity = 'Warning';
 
 ## `formatDiagnosticErrorDetails` [#error-details]
 
-**Signature** `(error: unknown) => string | undefined`
-
 Converts an unknown thrown value into a string suitable for the `details` field of [`DiagnosticMessageInput`](#message-input). Returns `undefined` when `error` is `null` or `undefined`; otherwise returns `String(error)`. It does not inspect structured error properties or redact secrets.
+
+### Parameters
+
+<SDKParameters from="generaltranslation/diagnostics" symbol="formatDiagnosticErrorDetails" />
+
+### Returns
+
+<SDKReturns from="generaltranslation/diagnostics" symbol="formatDiagnosticErrorDetails" />
 
 ```ts title="src/error-details.ts"
 import {

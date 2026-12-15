@@ -17,9 +17,7 @@ These TypeScript types describe the option props of `<T>`, the props of `<GTProv
 
 ## `JsxTranslationOptions` [#jsx-translation-options]
 
-```ts
-import type { JsxTranslationOptions } from 'gt-react';
-
+```text
 type JsxTranslationOptions = {
   context?: string | DerivePlaceholder;
   id?: string;
@@ -54,17 +52,9 @@ import type { GTProviderProps, SharedGTProviderProps } from 'gt-react';
 
 ### `GTSegmentProps`
 
-```ts
-import type { GTSegmentProps } from 'gt-react';
-
-type GTSegmentProps = {
-  children?: ReactNode;
-  locale: string;
-  translations: Record<string, Content>;
-};
-```
-
 Props for `<GTSegment>`, which scopes additional route- or feature-level `translations` (for a specific `locale`) to its `children` without mutating the shared global cache. Ignored while the parent `<GTProvider>` renders a different locale.
+
+<SDKProperties from="gt-react" symbol="GTSegmentProps" />
 
 ## Formatting & branching component prop types [#component-props]
 
@@ -73,10 +63,22 @@ Props for `<GTSegment>`, which scopes additional route- or feature-level `transl
 | `SelectProps<V>` | `value: V` (`string \| number \| boolean`), named branch props matching members of `V`, and `children` (`ReactNode`) as the fallback branch (`other`). Required `children` when `V` is an open type or includes `'other'`/`'value'` |
 | `PluralProps` | `n: number \| bigint`, `children: ReactNode` (fallback `other` branch), plus optional plural category props (`zero`, `one`, `two`, `few`, `many`) and exact count props |
 | `NProps` | Optional props for `<N>` rendering the enclosing `<Plural>` or `<Ordinal>` count |
-| `NumProps` | `children: number \| bigint \| null \| undefined`, `options?: Intl.NumberFormatOptions`, `name?: string` |
-| `CurrencyProps` | `children: number \| bigint \| null \| undefined`, `currency: string`, `options?: Intl.NumberFormatOptions`, `name?: string` |
-| `DateTimeProps` | `children: Date \| number \| null \| undefined`, `options?: Intl.DateTimeFormatOptions`, `name?: string` |
-| `RelativeTimeProps` | `children?: Date \| null \| undefined`, `value?: number`, `unit?: Intl.RelativeTimeFormatUnit`, `baseDate?: Date`, `options?: Intl.RelativeTimeFormatOptions`, `name?: string` |
+
+### `NumProps`
+
+<SDKProperties from="gt-react" symbol="NumProps" />
+
+### `CurrencyProps`
+
+<SDKProperties from="gt-react" symbol="CurrencyProps" />
+
+### `DateTimeProps`
+
+<SDKProperties from="gt-react" symbol="DateTimeProps" />
+
+### `RelativeTimeProps`
+
+<SDKProperties from="gt-react" symbol="RelativeTimeProps" />
 
 Each formatting and plural prop type also has a corresponding `Resolved*Props` export (`ResolvedPluralProps`, `ResolvedNProps`, `ResolvedNumProps`, `ResolvedCurrencyProps`, `ResolvedDateTimeProps`, `ResolvedRelativeTimeProps`) that adds the resolved `_locale: string` field for low-level renderers.
 
@@ -84,22 +86,13 @@ Each formatting and plural prop type also has a corresponding `Resolved*Props` e
 
 ### `RelativeTimeFormatOptions`
 
-```ts
-import type { RelativeTimeFormatOptions } from 'gt-react';
-
-type RelativeTimeFormatOptions = Intl.RelativeTimeFormatOptions & {
-  unit?: Intl.RelativeTimeFormatUnit;
-  baseDate?: Date;
-};
-```
-
 Extends `Intl.RelativeTimeFormatOptions` with optional `unit` and `baseDate` overrides for relative time formatting.
+
+<SDKProperties from="gt-react" symbol="RelativeTimeFormatOptions" />
 
 ### `RenderVariable`
 
-```ts
-import type { RenderVariable } from 'gt-react';
-
+```text
 type RenderVariable = (params: {
   variableType: VariableType;
   variableValue: unknown;

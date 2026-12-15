@@ -37,25 +37,9 @@ Use [`<Var>`](/docs/vue/v12/reference/components/var), [`<Num>`](/docs/vue/v12/r
 
 ## Props and slots [#props]
 
-| Name | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`default`](#default-slot) | Static template content to translate. | `VNodeChild` | Yes | Empty |
-| [`context`](#context) | Context string that disambiguates identical source content. | `string` | Yes | — |
-| [`id`](#id) | Deprecated compatibility metadata. | `string` | Yes | — |
-| [`maxChars`](#maxchars) | Maximum translated character count hint for translation tooling. | `number` | Yes | — |
-| [`requiresReview`](#requiresreview) | Marks the entry as requiring human review before publication. | `boolean` | Yes | `false` |
-
-### Default slot
-
-**Type** `VNodeChild` · **Optional** · **Default** empty
-
-The text, HTML elements, Vue components, variable wrappers, and branch components that form one translation entry. All content except expressions wrapped in variable components must be static so the CLI can extract it.
-
-Static HTML attributes `placeholder`, `title`, `alt`, `aria-label`, `aria-labelledby`, and `aria-describedby` on elements inside `<T>` are extracted and translated only when both the source element and the translated element have truthy child content. Childless elements such as `<input>` and `<img>` retain their source attributes; translate attributes on childless elements with [`useGT()`](/docs/vue/v12/reference/composables/use-gt).
+<SDKProperties from="gt-vue" symbol="T" />
 
 ### `context`
-
-**Type** `string` · **Optional**
 
 Static context string included in the content hash. Use it when identical source text needs different translations in different places, such as `"Close"` on a modal button versus `"Close"` describing distance.
 
@@ -67,13 +51,9 @@ Because `context` changes the hash, passing a dynamic value breaks catalog match
 
 ### `id`
 
-**Type** `string` · **Optional** · **Deprecated**
-
-Retained for compatibility with React-originated content. It is not included in the content hash and is ignored for catalog lookup. Use [`context`](#context) to disambiguate identical strings.
+Deprecated. Retained for compatibility with React-originated content. It is not included in the content hash and is ignored for catalog lookup. Use [`context`](#context) to disambiguate identical strings.
 
 ### `maxChars`
-
-**Type** `number` · **Optional**
 
 Advises translation tooling to keep the translated output within the specified character limit. Useful for compact UI labels, navigation tabs, and buttons.
 
@@ -83,15 +63,23 @@ Advises translation tooling to keep the translated output within the specified c
 
 ### `requiresReview`
 
-**Type** `boolean` · **Optional** · **Default** `false`
-
-Flags this entry for human review approval before the CLI writes its translation to local catalogs, overriding the project-level [`requiresReview`](/docs/vue/v12/reference/config#requiresreview) setting in `gt.config.json`.
+Flags this entry for human review approval before the CLI writes its translation to local catalogs, overriding the project-level [`requiresReview`](/docs/vue/v12/reference/config#requiresreview) setting in `gt.config.json` (defaults to `false` when neither is set).
 
 ```vue title="src/components/LegalNotice.vue"
 <T requires-review>
   By continuing, you agree to our Terms of Service.
 </T>
 ```
+
+### Default slot
+
+| Slot | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `default` | Static template content to translate. | `VNodeChild` | Yes | Empty |
+
+The text, HTML elements, Vue components, variable wrappers, and branch components that form one translation entry. All content except expressions wrapped in variable components must be static so the CLI can extract it.
+
+Static HTML attributes `placeholder`, `title`, `alt`, `aria-label`, `aria-labelledby`, and `aria-describedby` on elements inside `<T>` are extracted and translated only when both the source element and the translated element have truthy child content. Childless elements such as `<input>` and `<img>` retain their source attributes; translate attributes on childless elements with [`useGT()`](/docs/vue/v12/reference/composables/use-gt).
 
 ## Errors and constraints [#errors]
 

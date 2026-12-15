@@ -34,31 +34,6 @@ console.log(intl.formatListToParts(['Ana', 'Isabel']));
 // ['Ana', ' e ', 'Isabel']
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `generaltranslation` (`locales` defaults to host locale)
-formatListToParts<T>(
-  array: Array<T>,
-  options?: Intl.ListFormatOptions & { locales?: string | string[] }
-): Array<T | string>
-
-// Standalone from `@generaltranslation/format` (`locales` is required)
-formatListToParts<T>(
-  array: Array<T>,
-  options: Intl.ListFormatOptions & { locales: string | string[] }
-): Array<T | string>
-
-// Method on `GTIntl`
-intl.formatListToParts<T>(
-  array: Array<T>,
-  options?: Intl.ListFormatOptions & {
-    locale?: string;
-    locales?: string | string[];
-  }
-): Array<T | string>
-```
-
 ## How it works [#how-it-works]
 
 - **Preserves original elements.** Replaces each `'element'` token from `Intl.ListFormat.prototype.formatToParts` with the corresponding input item `array[i]` by reference, while returning `'literal'` separator tokens as plain strings.
@@ -94,7 +69,9 @@ All options supported by [`Intl.ListFormat`](https://developer.mozilla.org/en-US
 
 ## Returns and errors [#returns]
 
-Returns `Array<T | string>` containing the original elements interleaved with localized connector strings. Throws a `RangeError` if an `Intl.ListFormat` option value is invalid.
+<SDKReturns from="generaltranslation" symbol="formatListToParts" />
+
+Returns the original elements interleaved with localized connector strings. Throws a `RangeError` if an `Intl.ListFormat` option value is invalid.
 
 <Callout type="info">
   **Changed in v12:** The instance method moved from `GT.formatListToParts` to [`GTIntl.formatListToParts`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatListToParts` remains exported from both `generaltranslation` and `@generaltranslation/format`.

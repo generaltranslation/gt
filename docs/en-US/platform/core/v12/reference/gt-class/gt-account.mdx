@@ -17,11 +17,11 @@ description: List accessible Organizations and projects and open scoped project 
 
 ## Constructor [#constructor]
 
-**Signature** `new GTAccount(params: GTAccountConfig)`
-
 Creates a frozen account-scoped client. Calling `new GeneralTranslation(params)` without `projectId` constructs the same `GTAccount` instance.
 
-| Parameter | Description | Type | Optional | Default |
+<SDKParameters from="generaltranslation" symbol="GTAccount" />
+
+| Property | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `apiKey` | [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`). Project keys (`gtx-api-`) are rejected. | `string` | No | — |
 | `localeConfig` | Locale configuration inherited by every [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) and [`OrgHandle`](/docs/platform/core/v12/reference/gt-class/org-handle) created from this client. | `LocaleConfig` | Yes | `{}` |
@@ -32,25 +32,21 @@ Creates a frozen account-scoped client. Calling `new GeneralTranslation(params)`
 
 ## `project` [#project]
 
-**Signature** `project(projectId: string): ProjectHandle`
-
 Creates a [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) that inherits this client's `apiKey`, `localeConfig`, and `baseUrl`. Sends no HTTP request.
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `projectId` | Non-empty project identifier to scope operations to. | `string` | No | — |
+<SDKParameters from="generaltranslation" symbol="GTAccount.project" />
+
+<SDKReturns from="generaltranslation" symbol="GTAccount.project" />
 
 Throws an `Error` if `projectId` is empty or contains only whitespace.
 
 ## `org` [#org]
 
-**Signature** `org(orgId: string): OrgHandle`
-
 Creates an [`OrgHandle`](/docs/platform/core/v12/reference/gt-class/org-handle) that inherits this client's transport settings and `localeConfig.customMapping`. Sends no HTTP request.
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `orgId` | Non-empty Organization identifier to scope operations to. | `string` | No | — |
+<SDKParameters from="generaltranslation" symbol="GTAccount.org" />
+
+<SDKReturns from="generaltranslation" symbol="GTAccount.org" />
 
 Throws an `Error` if `orgId` is empty or contains only whitespace. If you only have a project ID, read its Organization ID first with [`get`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#get):
 
@@ -67,9 +63,9 @@ const org = account.org(orgId);
 
 ## `listOrgs` [#list-orgs]
 
-**Signature** `listOrgs(): Promise<Array<{ id: string; name: string }>>`
-
 Lists every Organization the API key can access, ordered by ID, automatically following every cursor page until `nextCursor` is `null`.
+
+<SDKReturns from="generaltranslation" symbol="GTAccount.listOrgs" />
 
 - **Permissions.** Requires no specific Organization permission beyond a valid API key. With an Organization API key, returns the key's own Organization. Listing an Organization does not guarantee permission to create projects in it.
 - **Returns.** An array of `{ id: string; name: string }` objects.
@@ -77,9 +73,9 @@ Lists every Organization the API key can access, ordered by ID, automatically fo
 
 ## `listProjects` [#list-projects]
 
-**Signature** `listProjects(): Promise<Array<{ id: string; name: string; orgId: string; orgName: string }>>`
-
 Lists every project the API key is bound to, ordered by ID, automatically following every cursor page until `nextCursor` is `null`.
+
+<SDKReturns from="generaltranslation" symbol="GTAccount.listProjects" />
 
 - **Permissions.** Requires no specific permission beyond a valid API key.
 - **Returns.** An array of project summaries:

@@ -4,12 +4,16 @@ import { getGTContext, type ProviderTranslations } from './context';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 export type InternalGTProviderProps = {
+  /** Subtree rendered inside the provider. */
   children?: ReactNode;
+  /** Preloaded translation snapshot keyed by locale, or null while source-only. */
   translations: ProviderTranslations;
+  /** Active BCP 47 locale for this render. */
   locale: string;
+  /** Callback that updates the active locale. */
   setLocale: (locale: string) => void;
   i18nStore?: I18nStore;
-  // Custom override missing translation behavior for dev hot reload
+  /** Callback invoked when a message lookup misses in the provided translations snapshot. */
   onMissingTranslation?: OnMissingTranslation;
 };
 

@@ -11,23 +11,11 @@ Fetches the status of one file translation or context generation job by ID. Avai
   **Changed in v12:** `getJob()` and [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) replace v11 `checkJobStatus()`.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`jobId`](#parameters) | Job ID returned when the job was queued. | `string` | No | — |
-| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.getJob" />
 
 ## Overview [#overview]
 
-Call `getJob()` with an API key that holds **Files > Read** (`project:files:read`).
-
-```text title="Signature"
-getJob(
-  jobId: string,
-  options?: { timeout?: number }
-): Promise<GetJobResponse>
-```
-
-To inspect multiple jobs in one call (or handle missing IDs without throwing `404`), use [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs). To poll until completion, use [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs).
+Call `getJob()` with an API key that holds **Files > Read** (`project:files:read`). To inspect multiple jobs in one call (or handle missing IDs without throwing `404`), use [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs). To poll until completion, use [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs).
 
 ## How it works [#how-it-works]
 
@@ -38,15 +26,7 @@ To inspect multiple jobs in one call (or handle missing IDs without throwing `40
 
 ## Parameters [#parameters]
 
-### `jobId`
-
-**Type** `string` · **Required**
-
-Identifier of the job returned by [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context).
-
-### `options`
-
-**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -54,9 +34,9 @@ Identifier of the job returned by [`translateFiles`](/docs/platform/core/v12/ref
 
 ## Returns [#returns]
 
-**Type** `Promise<GetJobResponse>`
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.getJob" />
 
-```ts
+```text
 type GetJobResponse = {
   id: string;
   status: 'queued' | 'processing' | 'completed' | 'failed';

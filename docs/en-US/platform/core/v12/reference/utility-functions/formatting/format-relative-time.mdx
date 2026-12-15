@@ -24,34 +24,6 @@ const intl = new GTIntl({ defaultLocale: 'de-DE' });
 console.log(intl.formatRelativeTime(2, 'week')); // "in 2 Wochen"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `generaltranslation` (`locales` defaults to host locale)
-formatRelativeTime(
-  value: number,
-  unit: Intl.RelativeTimeFormatUnit,
-  options?: Intl.RelativeTimeFormatOptions & { locales?: string | string[] }
-): string
-
-// Standalone from `@generaltranslation/format` (`locales` is required)
-formatRelativeTime(
-  value: number,
-  unit: Intl.RelativeTimeFormatUnit,
-  options: Intl.RelativeTimeFormatOptions & { locales: string | string[] }
-): string
-
-// Method on `GTIntl`
-intl.formatRelativeTime(
-  value: number,
-  unit: Intl.RelativeTimeFormatUnit,
-  options?: Intl.RelativeTimeFormatOptions & {
-    locale?: string;
-    locales?: string | string[];
-  }
-): string
-```
-
 ## How it works [#how-it-works]
 
 - **Signed offset.** Negative values represent the past (`-2, 'hour'` → `"2 hours ago"`), positive values represent the future (`2, 'hour'` → `"in 2 hours"`), and `0` represents the current unit (`0, 'day'` → `"today"` when `numeric` is `'auto'`).
@@ -94,7 +66,9 @@ All additional options from [`Intl.RelativeTimeFormat`](https://developer.mozill
 
 ## Returns and errors [#returns]
 
-Returns a localized relative time `string`. Throws a `RangeError` if `value` is not finite (`NaN`, `Infinity`) or if `unit` is not a valid `Intl.RelativeTimeFormatUnit`.
+<SDKReturns from="generaltranslation" symbol="formatRelativeTime" />
+
+Returns the localized relative time string. Throws a `RangeError` if `value` is not finite (`NaN`, `Infinity`) or if `unit` is not a valid `Intl.RelativeTimeFormatUnit`.
 
 <Callout type="info">
   **Changed in v12:** The instance method moved from `GT.formatRelativeTime` to [`GTIntl.formatRelativeTime`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatRelativeTime` remains exported from both `generaltranslation` and `@generaltranslation/format`.

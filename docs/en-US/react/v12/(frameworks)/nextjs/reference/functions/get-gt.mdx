@@ -13,28 +13,17 @@ Use `getGT()` in async App Router Server Components, `generateMetadata`, Route H
 
 ## Reference [#reference]
 
-```ts
-import { getGT } from 'gt-next/server';
-import type { GT, GTOptions } from 'gt-next';
-
-function getGT(): Promise<GT>;
-```
-
 ### Parameters [#parameters]
 
 `getGT()` takes no parameters.
 
 ### Returns [#returns]
 
-Returns `Promise<GT>`, where `GT` is a tagged-template function (`t`) that also accepts an optional options object before the template literal:
+<SDKReturns from="gt-next/server" symbol="getGT" />
 
-```ts
-type GTOptions = {
-  context?: string;
-  maxChars?: number;
-  requiresReview?: boolean;
-};
-```
+Resolves to a `GT` tagged-template function (`t`) that also accepts an optional `GTOptions` object before the template literal:
+
+<SDKProperties from="gt-next" symbol="GTOptions" />
 
 | Call form | Return type | Description |
 | --- | --- | --- |

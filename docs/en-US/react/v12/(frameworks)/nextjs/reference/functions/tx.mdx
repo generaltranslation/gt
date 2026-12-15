@@ -29,11 +29,7 @@ await tx(options)`Save`;
 
 ### Options (`GTOptions`) [#options]
 
-| Option | Type | Required | Description |
-| --- | --- | --- | --- |
-| `context` | `string` | No | Disambiguation context sent with the translation request and included in the translation cache key. |
-| `maxChars` | `number` | No | Character length limit for the translated string. A negative value truncates from the start, keeping the end of the text. |
-| `requiresReview` | `boolean` | No | Marks the generated translation entry as requiring human review in General Translation. |
+<SDKProperties from="gt-next" symbol="GTOptions" />
 
 ### Template placeholders [#placeholders]
 
@@ -76,7 +72,7 @@ export default async function TicketPage({
 
 ### Using `tx` in a Route Handler with `registerLocale` [#example-route-handler]
 
-```ts title="app/[locale]/api/summary/route.ts"
+```ts title="app/[locale]/api/summary/route.ts" no-check
 import { NextResponse } from 'next/server';
 import { registerLocale, tx, dyn } from 'gt-next/server';
 import { getLatestAnnouncement } from '@/lib/announcements';

@@ -16,47 +16,6 @@ related:
 
 Both wrappers extend the native Pages Router wrappers from `gt-next` by loading the active locale's dictionary and the source dictionary on the server and attaching them as `props.dictionaries`. Import them from `gt-next/compat` instead of `gt-next` on every Pages Router route that uses [`useTranslations()`](/docs/react/v12/reference/compat/use-translations).
 
-## Signatures [#signatures]
-
-```ts
-import type { GetServerSideProps, GetStaticProps, PreviewData } from 'next';
-import type { ParsedUrlQuery } from 'querystring';
-
-function withGTServerSideProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-  Params extends ParsedUrlQuery = ParsedUrlQuery,
-  Preview extends PreviewData = PreviewData,
->(
-  getServerSideProps?: GetServerSideProps<Props, Params, Preview>
-): GetServerSideProps<WithGTServerSideProps<Props>, Params, Preview>;
-
-function withGTStaticProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-  Params extends ParsedUrlQuery = ParsedUrlQuery,
-  Preview extends PreviewData = PreviewData,
->(
-  getStaticProps?: GetStaticProps<Props, Params, Preview>
-): GetStaticProps<WithGTStaticProps<Props>, Params, Preview>;
-```
-
-```ts
-type WithGTServerSideProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-> = Props & {
-  locale: string;
-  translations: Record<string, Record<string, unknown>>;
-  dictionaries: Record<string, Dictionary>;
-};
-
-type WithGTStaticProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-> = Props & {
-  locale: string;
-  translations: Record<string, Record<string, unknown>>;
-  dictionaries: Record<string, Dictionary>;
-};
-```
-
 ## Parameters and return values [#parameters-and-return-values]
 
 ### withGTServerSideProps()
@@ -65,7 +24,9 @@ type WithGTStaticProps<
 | --- | --- | --- | --- |
 | `getServerSideProps` | `GetServerSideProps<Props, Params, Preview>` | `undefined` | Optional page `getServerSideProps` function to wrap. When omitted, only GT props are returned. |
 
-Returns a `GetServerSideProps` handler that resolves:
+<SDKReturns from="gt-next/compat" symbol="withGTServerSideProps" />
+
+Resolves:
 
 - `props.locale`: The active request locale resolved from Next.js routing context.
 - `props.translations`: Hash-keyed translations snapshot for `locale`.
@@ -76,11 +37,11 @@ If your callback returns `{ redirect }` or `{ notFound: true }`, `withGTServerSi
 
 ### withGTStaticProps()
 
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `getStaticProps` | `GetStaticProps<Props, Params, Preview>` | `undefined` | Optional page `getStaticProps` function to wrap. When omitted, only GT props are returned. |
+<SDKParameters from="gt-next/compat" symbol="withGTStaticProps" />
 
-Returns a `GetStaticProps` handler that resolves:
+<SDKReturns from="gt-next/compat" symbol="withGTStaticProps" />
+
+Resolves:
 
 - `props.locale`: The statically generated locale from Next.js `i18n` routing.
 - `props.translations`: Hash-keyed translations snapshot for `locale`, or `{}` when `locale === defaultLocale`.

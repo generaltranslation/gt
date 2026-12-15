@@ -34,6 +34,8 @@ const BINARY_FILE_FORMATS: ReadonlySet<FileFormat> = new Set<FileFormat>([
 /**
  * Whether a file format's content is carried as base64 end-to-end rather than
  * as a UTF-8 text string.
+ *
+ * @param fileFormat - File format to test.
  */
 export function isBinaryFileFormat(fileFormat: FileFormat): boolean {
   return BINARY_FILE_FORMATS.has(fileFormat);
@@ -46,41 +48,40 @@ type FormatMetadata = JsonObject | Updates[number]['metadata'];
 
 /**
  * File object structure for uploading files.
- * @see {@link FileReferenceOptionalBranchId}
- * @property {string} content - Content of the file.
- * @property {string} locale - The locale of the file (e.g. 'en', 'de', 'es', etc.)
- * @property {FormatMetadata} [formatMetadata] - Optional metadata for the file, specific to the format of the file
- * @property {string} [incomingBranchId] - The ID of the incoming branch of the file.
- * @property {string} [checkedOutBranchId] - The ID of the checked-out branch of the file.
  */
 export type FileToUpload = Omit<FileReference, 'branchId'> & {
+  /** File content as UTF-8 text, or base64 for binary formats. */
   content: string;
+  /** Source locale of the file, as a BCP 47 tag or custom mapping alias. */
   locale: string;
-  // Optional output format requested for generated translations.
+  /** Requested output file format for generated translations. */
   transformFormat?: FileFormat;
+  /** Format-specific JSON metadata for the file. */
   formatMetadata?: FormatMetadata;
+  /** Target branch identifier. */
   branchId?: string;
+  /** Branch merged into this branch to reuse its head version and translations. */
   incomingBranchId?: string;
+  /** Branch this branch was created from to reuse existing translations when absent on this branch. */
   checkedOutBranchId?: string;
 };
 
 /**
- * File object structure for referencing files.
- * @property {string} fileId - The ID of the file.
- * @property {string} versionId - The ID of the version of the file
- * @property {string} branchId - The ID of the branch of the file
- * @property {string} locale - The locale of the file (e.g. 'en', 'de', 'es', etc.)
- * @property {string} fileName - The name of the file.
- * @property {FileFormat} fileFormat - The format of the file (JSON, MDX, MD, etc.).
- * @property {FileDataFormat} [dataFormat] - Optional format of the data within the file.
+ * Identifies a versioned file on a branch.
  */
 export type FileReference = {
+  /** File identifier. */
   fileId: string;
+  /** Source version identifier. */
   versionId: string;
+  /** Branch identifier. */
   branchId: string;
+  /** File name or relative path. */
   fileName: string;
+  /** Source file format. */
   fileFormat: FileFormat;
-  // Optional output format requested for generated translations.
+  /** Requested output file format for generated translations. */
   transformFormat?: FileFormat;
+  /** Embedded string format inside structured files. */
   dataFormat?: FileDataFormat;
 };

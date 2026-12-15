@@ -98,24 +98,14 @@ Use [`listContextGroups`](/docs/platform/openapi/reference/context-groups/list-c
 
 ## `paginate` [#pagination]
 
-**Signature**
-
-```ts
-function paginate<
-  Options extends {
-    client?: Client;
-    query?: { cursor?: string; limit?: number };
-  },
-  Item,
->(
-  list: (
-    options: Options & { throwOnError: true }
-  ) => Promise<{ data: { items: Item[]; nextCursor: string | null } }>,
-  options: Options
-): AsyncGenerator<Item>;
-```
-
 Iterates every item returned by a cursor-paginated list helper (such as `listProjects`, `listOrgs`, `listProjectApiKeys`, `listContextGroups`, `listContextGlossary`, or `listContextCustomPrompts`).
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `list` | Cursor-paginated endpoint helper returning `{ data: { items: Item[]; nextCursor: string \| null } }` when called with `throwOnError: true`. | `(options: Options & { throwOnError: true }) => Promise<{ data: { items: Item[]; nextCursor: string \| null } }>` | No | — |
+| `options` | Endpoint options object containing `client`, any required `path` or `headers`, and optional `query` (`{ cursor?: string; limit?: number }`). | `Options` | No | — |
+
+<SDKReturns from="generaltranslation/api" symbol="paginate" />
 
 - Requests the next page lazily only after the current page's items have been consumed; breaking out of `for await` stops further requests.
 - Starts at `options.query.cursor` when provided so you can resume from a saved `nextCursor`.

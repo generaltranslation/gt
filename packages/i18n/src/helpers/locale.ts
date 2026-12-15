@@ -39,7 +39,7 @@ export function getDefaultLocale(): string {
 
 /**
  * Get the locale properties
- * @param {string} [locale] - The locale to get the properties for. When not provided, uses the current locale.
+ * @param locale - The locale to get the properties for. When not provided, uses the current locale.
  * @returns The locale properties
  *
  * @example
@@ -48,13 +48,16 @@ export function getDefaultLocale(): string {
  * @example
  * const localeProperties = getLocaleProperties('en-US');
  */
-export function getLocaleProperties(locale = getLocale()) {
+export function getLocaleProperties(
+  /** @defaultValue getLocale() */
+  locale = getLocale()
+) {
   return getI18nConfig().getLocaleProperties(locale);
 }
 
 /**
  * Resolve a locale to its canonical locale code using the configured custom mapping.
- * @param {string} locale - The locale to resolve.
+ * @param locale - The locale to resolve.
  * @returns The canonical locale code.
  *
  * @example

@@ -24,39 +24,19 @@ export function renderNavLabel(): string {
 }
 ```
 
-Definition:
-
-```ts
-export type GTOptions = {
-  context?: string;
-  maxChars?: number;
-  requiresReview?: boolean;
-};
-```
-
 ## Properties [#properties]
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`context`](#context) | Disambiguates identical source strings and gives translators usage context. | `string` | Yes | `undefined` |
-| [`maxChars`](#maxchars) | Character length limit for the translated string. Negative values preserve the end of the text when truncated. | `number` | Yes | `undefined` |
-| [`requiresReview`](#requiresreview) | Flags the extracted entry for human review before publishing. | `boolean` | Yes | `undefined` |
+<SDKProperties from="gt-i18n" symbol="GTOptions" />
 
 ### `context`
-
-**Type** `string` · **Optional** · **Default** `undefined`
 
 Describes where or how the string is used (for example, `'navigation button'` vs `'back of card'`). Changing `context` produces a distinct message hash, so two identical source strings with different `context` values are stored and translated independently.
 
 ### `maxChars`
 
-**Type** `number` · **Optional** · **Default** `undefined`
-
 Guides translators and translation pipelines to keep the translated string within a maximum character budget. A negative `maxChars` indicates keeping the end of the text rather than the beginning if truncation is required. Changing `maxChars` also affects the message hash.
 
 ### `requiresReview`
-
-**Type** `boolean` · **Optional** · **Default** `undefined`
 
 Marks the extracted translation entry as requiring human review in the General Translation workflow. Changing `requiresReview` affects the message hash.
 

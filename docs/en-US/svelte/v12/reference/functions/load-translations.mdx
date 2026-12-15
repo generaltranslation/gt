@@ -9,15 +9,7 @@ description: Resolve a requested locale and preload its translation catalog for 
 
 ## Overview [#overview]
 
-```ts
-import { loadTranslations, type GTTranslationsData } from 'gt-svelte';
-
-function loadTranslations(
-  locale?: string | string[]
-): Promise<GTTranslationsData>;
-```
-
-```ts title="src/routes/+layout.server.ts"
+```ts title="src/routes/+layout.server.ts" no-check
 import '#lib/gt.ts';
 import { loadTranslations } from 'gt-svelte';
 import type { LayoutServerLoad } from './$types';
@@ -36,21 +28,17 @@ export const load: LayoutServerLoad = async ({ cookies }) => ({
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | Preferred locale code or ordered list of candidate locale codes. | `string \| string[]` | Yes | Configured `defaultLocale` |
+<SDKParameters from="gt-svelte" symbol="loadTranslations" />
 
 ### `locale`
 
-**Type** `string | string[] | undefined` · **Optional** · **Default** Configured `defaultLocale`
-
-Pass a single locale string (such as a cookie value or route parameter) or an ordered preference array (such as `[cookieLocale, ...acceptLanguageLocales]`).
+Pass a single locale string (such as a cookie value or route parameter) or an ordered preference array (such as `[cookieLocale, ...acceptLanguageLocales]`). When omitted, resolves to the configured `defaultLocale`.
 
 ## Returns [#returns]
 
-**Type** `Promise<`[`GTTranslationsData`](/docs/svelte/v12/reference/types/gt-translations-data)`>`
+<SDKReturns from="gt-svelte" symbol="loadTranslations" />
 
-Resolves to `{ locale, translations }`, ready to forward to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider):
+Resolves to a [`GTTranslationsData`](/docs/svelte/v12/reference/types/gt-translations-data) object (`{ locale, translations }`), ready to forward to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider):
 
 ```svelte
 <GTProvider locale={data.gt.locale} translations={data.gt.translations}>
@@ -62,7 +50,7 @@ Resolves to `{ locale, translations }`, ready to forward to [`<GTProvider>`](/do
 
 Combine a saved cookie with the `Accept-Language` header in `+layout.server.ts`:
 
-```ts title="src/routes/+layout.server.ts"
+```ts title="src/routes/+layout.server.ts" no-check
 import '#lib/gt.ts';
 import { loadTranslations } from 'gt-svelte';
 import type { LayoutServerLoad } from './$types';

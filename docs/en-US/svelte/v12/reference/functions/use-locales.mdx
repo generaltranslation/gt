@@ -9,12 +9,6 @@ description: Read the list of configured supported locales anywhere after initia
 
 ## Overview [#overview]
 
-```ts
-import { useLocales } from 'gt-svelte';
-
-function useLocales(): readonly string[];
-```
-
 ```svelte title="src/lib/LocaleList.svelte"
 <script lang="ts">
   import { useLocales } from 'gt-svelte';
@@ -41,7 +35,7 @@ function useLocales(): readonly string[];
 
 ## Returns [#returns]
 
-**Type** `readonly string[]`
+<SDKReturns from="gt-svelte" symbol="useLocales" />
 
 Read-only array of configured locale tags, including `defaultLocale`.
 
@@ -49,7 +43,7 @@ Read-only array of configured locale tags, including `defaultLocale`.
 
 Generate prerendered route entries for every supported locale in SvelteKit:
 
-```ts title="src/routes/[locale]/+page.server.ts"
+```ts title="src/routes/[locale]/+page.server.ts" no-check
 import { useLocales } from 'gt-svelte';
 import '#lib/gt.ts';
 

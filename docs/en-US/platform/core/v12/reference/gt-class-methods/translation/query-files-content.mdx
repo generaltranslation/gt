@@ -11,28 +11,11 @@ Downloads multiple source files and translations in batches of up to 100 distinc
   **Changed in v12:** `queryFilesContent()` replaces v11 `downloadFileBatch()`. Instead of returning a raw string array with empty strings for missing entries, it returns structured per-selector objects with `status: 'ready' | 'pending' | 'not_found'`, decoded `data`, and `downloadUrl` for media over 20 MB.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`files`](#parameters) | Source file and translation selectors to download. | `Array<{ fileId: string; branchId?: string; versionId?: string; locale?: string }>` | No | — |
-| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.queryFilesContent" />
 
 ## Overview [#overview]
 
-Call `queryFilesContent()` with an API key that holds **Files > Read** (`project:files:read`).
-
-```text title="Signature"
-queryFilesContent(
-  files: Array<{
-    fileId: string;
-    branchId?: string;
-    versionId?: string;
-    locale?: string;
-  }>,
-  options?: { timeout?: number }
-): Promise<QueryFilesContentResponse>
-```
-
-To download a single source file or translation by ID, use [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content). To inspect status metadata without transferring file payloads, use [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files).
+Call `queryFilesContent()` with an API key that holds **Files > Read** (`project:files:read`). To download a single source file or translation by ID, use [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content). To inspect status metadata without transferring file payloads, use [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files).
 
 ## How it works [#how-it-works]
 
@@ -44,9 +27,7 @@ To download a single source file or translation by ID, use [`getFileContent`](/d
 
 ## Parameters [#parameters]
 
-### `files`
-
-**Type** `Array<{ fileId: string; branchId?: string; versionId?: string; locale?: string }>` · **Required**
+### `files` [#files]
 
 Each selector identifies one source file or translation:
 
@@ -57,9 +38,7 @@ Each selector identifies one source file or translation:
 | `versionId` | Source version ID. | `string` | Yes | Branch head (or newest completed translation) |
 | `locale` | Target locale to download. Omit to download the source file. | `string` | Yes | — |
 
-### `options`
-
-**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -67,9 +46,9 @@ Each selector identifies one source file or translation:
 
 ## Returns [#returns]
 
-**Type** `Promise<QueryFilesContentResponse>`
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.queryFilesContent" />
 
-```ts
+```text
 type QueryFilesContentResponse = {
   results: Array<{
     status: 'ready' | 'pending' | 'not_found';

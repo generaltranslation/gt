@@ -35,50 +35,6 @@ console.log(intl.formatMessageTree(tree, { values: { total: 42.5 }, formats }));
 // "Total: 42,50 €"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/icu`
-// Plain values return a string:
-formatMessageTree(
-  tree: MessageTree,
-  locales: string | string[],
-  values: Readonly<Record<string, MessagePlainValue>>,
-  options: FormatMessageTreeOptions
-): string
-
-// Rich values or tag formatters return `string | R | Array<string | R>`:
-formatMessageTree<R>(
-  tree: MessageTree,
-  locales: string | string[],
-  values: MessageValues<R>,
-  options: FormatMessageTreeOptions
-): FormattedMessage<R>
-
-// Method on `GTIntl` (`generaltranslation` and `@generaltranslation/format`)
-intl.formatMessageTree(
-  tree: MessageTree,
-  options: {
-    locale?: string;
-    locales?: string | string[];
-    values: Readonly<Record<string, MessagePlainValue>>;
-    formats: MessageFormats;
-    timeZone?: string;
-  }
-): string
-
-intl.formatMessageTree(
-  tree: MessageTree,
-  options: {
-    locale?: string;
-    locales?: string | string[];
-    values: MessageValues<unknown>;
-    formats: MessageFormats;
-    timeZone?: string;
-  }
-): unknown
-```
-
 ## How it works [#how-it-works]
 
 - **Zero runtime parsing.** Walks the tuple-based `MessageTree` (`string` for plain text, or an array of text and placeholder tuples for arguments, numbers, dates, times, plurals, selects, `#` counts, and tags) directly, keeping the ICU parser out of client bundles.
@@ -97,7 +53,11 @@ intl.formatMessageTree(
 | `tree` | Canonical message tree (plain string or array of message nodes). | `MessageTree` | No | — |
 | `locales` | BCP 47 locale tag or fallback list. | `string \| string[]` | No | — |
 | `values` | Map of placeholder values and tag formatters keyed by variable name. | `MessageValues<R>` | No | — |
-| `options` | Formatting context `{ formats, timeZone }`. | `FormatMessageTreeOptions` | No | — |
+| `options` | Formatting context (`FormatMessageTreeOptions`). | `FormatMessageTreeOptions` | No | — |
+
+#### `FormatMessageTreeOptions`
+
+<SDKProperties from="@generaltranslation/icu" symbol="FormatMessageTreeOptions" />
 
 ### `GTIntl.formatMessageTree`
 
@@ -112,8 +72,11 @@ intl.formatMessageTree(
 
 ## Returns and errors [#returns]
 
+- Standalone (`@generaltranslation/icu`): <SDKReturns from="@generaltranslation/icu" symbol="formatMessageTree" />
+- `GTIntl`: <SDKReturns from="generaltranslation" symbol="GTIntl.formatMessageTree" />
+
 - Returns `string` when every placeholder value is a `MessagePlainValue`.
-- Returns `string | R | Array<string | R>` (typed as `unknown` on `GTIntl`) when rich values or tag formatters are supplied.
+- Returns `FormattedMessage<R>` (`string | R | Array<string | R>`, typed as `unknown` on `GTIntl`) when rich values or tag formatters are supplied.
 - Throws a `RangeError` if a `bigint` outside safe integer range is used in a plural category lookup, or if an `Intl` formatter option (such as an invalid `timeZone` or currency) is rejected by the runtime.
 
 ## Examples [#examples]

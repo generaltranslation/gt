@@ -7,7 +7,7 @@ description: Configure the General Translation gt-payload plugin for Payload CMS
 
 Add `gtPlugin` to Payload's `plugins` array in `payload.config.ts`. The plugin reads Payload's `localization` configuration to determine the source locale (`defaultLocale`), target locales, and localized fields.
 
-```ts title="src/payload.config.ts"
+```ts title="src/payload.config.ts" no-check
 import { buildConfig } from 'payload';
 import { gtPlugin } from 'gt-payload';
 
@@ -25,18 +25,11 @@ export default buildConfig({
 
 ## Options [#options]
 
-| Option | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`projectId`](#project-id) | General Translation project ID. | `string` | Yes | `process.env.GT_PROJECT_ID` |
-| [`apiKey`](#api-key) | General Translation project API key. | `string` | Yes | `process.env.GT_API_KEY` |
-| [`customMapping`](#custom-mapping) | Payload locale aliases and property overrides. | `CustomMapping` | Yes | — |
-| [`client`](#client) | Preconfigured client used for translation requests. | [`GtClient`](/docs/integrations/payload/v12/reference/api#gtclient) | Yes | Constructed lazily on first run |
+<SDKProperties from="gt-payload" symbol="GtPluginOptions" />
 
 `gtPlugin()` reads `GT_PROJECT_ID` and `GT_API_KEY` **once** when `gtPlugin()` is called (not when the first translation starts). Passing an empty string for `projectId` or `apiKey` falls back to the environment variable. The client instance itself is constructed on first use, so missing credentials fail the translation run rather than failing `buildConfig`.
 
 ## `projectId` [#project-id]
-
-**Type** `string` · **Optional** · **Default** `process.env.GT_PROJECT_ID`
 
 The General Translation project ID used for source uploads, translation jobs, and downloads. Pass directly only when the server cannot read `GT_PROJECT_ID` from the environment.
 
@@ -50,8 +43,6 @@ gtPlugin({
 
 ## `apiKey` [#api-key]
 
-**Type** `string` · **Optional** · **Default** `process.env.GT_API_KEY`
-
 Server-side General Translation API key. Keep it in a server-only environment variable; never expose it in client bundles or commit it to source control.
 
 ```ts title="src/payload.config.ts"
@@ -64,9 +55,7 @@ gtPlugin({
 
 ## `customMapping` [#custom-mapping]
 
-**Type** `CustomMapping` (`Record<string, string | LocaleProperties>` from `generaltranslation`) · **Optional**
-
-Maps Payload locale codes that General Translation does not recognize natively to supported codes, and optionally overrides locale metadata.
+Maps Payload locale codes that General Translation does not recognize natively to supported codes, and optionally overrides locale metadata (`Record<string, string | LocaleProperties>` from `generaltranslation`).
 
 ```ts title="src/payload.config.ts"
 import { gtPlugin } from 'gt-payload';
@@ -85,11 +74,9 @@ Unmapped unsupported locales remain visible in the admin UI as disabled targets.
 
 ## `client` [#client]
 
-**Type** [`GtClient`](/docs/integrations/payload/v12/reference/api#gtclient) · **Optional** · **Default** `new GeneralTranslation({ apiKey, projectId, localeConfig: { defaultLocale, customMapping } })`
-
 A preconfigured server-side client implementing the [`GtClient`](/docs/integrations/payload/v12/reference/api#gtclient) interface (a subset of `ProjectHandle` from `generaltranslation`). Pass `client` to supply a test double or customize transport settings.
 
-When `client` is provided, `gtPlugin` uses it directly instead of constructing a `GeneralTranslation` instance from `apiKey` and `projectId`.
+When `client` is omitted, `gtPlugin` lazily constructs `new GeneralTranslation({ apiKey, projectId, localeConfig: { defaultLocale, customMapping } })` on first use. When `client` is provided, `gtPlugin` uses it directly instead of constructing a `GeneralTranslation` instance from `apiKey` and `projectId`.
 
 ## How it works [#how-it-works]
 

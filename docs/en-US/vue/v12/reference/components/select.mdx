@@ -45,19 +45,20 @@ Use named slots when a branch needs markup or nested components:
 
 `<Select>` sets `inheritAttrs: false` and renders a Vue Fragment boundary.
 
-| Name | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`value`](#value) | Runtime key matched against branch names after string conversion. | `string \| number \| boolean` | Yes | — |
-| [`<branch>`](#named-branches) | Named slot or primitive attribute for each possible key. | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
-| [`default`](#default-slot) | Fallback branch rendered when `value` matches no named branch. | `VNodeChild` | Yes | Empty |
+<SDKProperties from="gt-vue" symbol="Select" />
 
 ### `value`
 
-**Type** `string | number | boolean` · **Optional**
-
 The selector value converted to a branch name with `String(value)`. Pass `:value="status"` explicitly; because `value` accepts `Boolean` in Vue's prop definition, omitting `value` altogether causes Vue to cast it to `false`, which would match a `false` branch if one is defined.
 
-### Named branches
+### Branch slots and attributes
+
+| Name | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`<branch>`](#named-branches) | Named slot or primitive attribute for each possible key. | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
+| [`default`](#default-slot) | Fallback branch rendered when `value` matches no named branch. | `VNodeChild` | Yes | Empty |
+
+#### Named branches
 
 Any named slot or primitive attribute (except reserved names) defines a branch. When both a named slot and an attribute share the same name, the named slot wins.
 
@@ -65,7 +66,7 @@ Any named slot or primitive attribute (except reserved names) defines a branch. 
 - **Ignored attribute names:** `value`, `other`, `n`, `class`, `style`, `key`, `ref`, `ref-for`, `ref-key`, `ref_for`, `ref_key`, `aria-*`, `data-*`, and event listeners (`on*`).
 - Unlike v11's `<Branch>`, `branch` is now a regular branch name, while `value` is the selector prop.
 
-### Default slot
+#### Default slot
 
 **Type** `VNodeChild` · **Optional** · **Default** empty
 

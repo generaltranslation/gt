@@ -23,16 +23,6 @@ console.log(m(welcome, { name: 'Ada' })); // "¡Hola, Ada!"
 console.log(m(null)); // null
 ```
 
-Signature:
-
-```ts
-const m: M;
-// m<T extends string | Msg | null | undefined>(
-//   message: T,
-//   values?: Record<string, unknown>
-// ): T extends string | Msg ? string : T
-```
-
 ## How it works [#how-it-works]
 
 - **Plain strings are literal text:** when `message` is a `string`, `m` treats it as literal text with no ICU parsing (characters such as `{`, `}`, and `#` stay literal) and looks up its message-tree hash in the active catalog. Short plain-string hashes are cached in a bounded cache of up to 5,000 entries to avoid rehashing labels on repeated renders.
@@ -43,26 +33,19 @@ const m: M;
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`message`](#message) | A `string`, a [`Msg`](/docs/i18n/v12/reference/types/msg) object from [`msg`](/docs/i18n/v12/reference/functions/msg), `null`, or `undefined`. | `T extends string \| Msg \| null \| undefined` | No | — |
-| [`values`](#values) | Runtime values overriding named variables captured in `message`. | `Record<string, unknown>` | Yes | — |
+<SDKParameters from="gt-i18n" symbol="m" />
 
 ### `message`
 
-**Type** `string | Msg | null | undefined` · **Required** · **Default** —
-
-The message to render. Passing any non-null object that fails [`isMsg`](/docs/i18n/v12/reference/functions/is-msg) throws an error.
+Passing any non-null object that fails [`isMsg`](/docs/i18n/v12/reference/functions/is-msg) throws an error.
 
 ### `values`
-
-**Type** `Record<string, unknown>` · **Optional** · **Default** —
 
 Optional map of variable names to override values captured when [`msg`](/docs/i18n/v12/reference/functions/msg) was created. Ignored when `message` is a plain `string`, `null`, or `undefined`.
 
 ## Returns [#returns]
 
-**Type** `T extends string | Msg ? string : T`
+<SDKReturns from="gt-i18n" symbol="m" />
 
 Returns a translated `string` for `string` and [`Msg`](/docs/i18n/v12/reference/types/msg) inputs, `null` for `null`, and `undefined` for `undefined`.
 

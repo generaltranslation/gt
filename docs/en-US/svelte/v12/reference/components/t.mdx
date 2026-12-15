@@ -21,13 +21,7 @@ description: Translate static Svelte template markup, nested components, and att
 </T>
 ```
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | Static Svelte markup, variables, and branches to translate. | `Snippet` | Yes | — |
-| [`context`](#context) | Disambiguates identical source content for translators. | `string` | Yes | — |
-| [`id`](#id) | Optional identifier stored in extraction metadata. | `string` | Yes | — |
-| [`maxChars`](#maxchars) | Maximum target character count hint for translators. | `number` | Yes | — |
-| [`requiresReview`](#requiresreview) | Marks the entry as requiring approval before use. | `boolean` | Yes | `false` |
+<SDKProperties from="gt-svelte" symbol="T" />
 
 ## How it works [#how-it-works]
 
@@ -44,13 +38,9 @@ All metadata props on `<T>` must be statically analyzable at build time. Spread 
 
 ### `children`
 
-**Type** `Snippet` · **Optional**
-
 The Svelte markup to translate. Text, HTML elements, Svelte components, variable components ([`<Var>`](/docs/svelte/v12/reference/components/var), [`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time)), and branch components ([`<Plural>`](/docs/svelte/v12/reference/components/plural), [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal), [`<Select>`](/docs/svelte/v12/reference/components/select)) are supported.
 
 ### `context`
-
-**Type** `string` · **Optional**
 
 Must be a static string literal (or static template literal without expressions). Disambiguates identical source copy that translates differently depending on context, and is included in the content hash.
 
@@ -60,13 +50,9 @@ Must be a static string literal (or static template literal without expressions)
 
 ### `id`
 
-**Type** `string` · **Optional**
-
 Must be a static string literal. Recorded in extraction metadata for tooling and dashboards; catalog lookup uses the content hash.
 
 ### `maxChars`
-
-**Type** `number` · **Optional**
 
 Must be a static integer literal. Advises translators and translation tooling of the maximum character length. Included in the content hash. Negative integers have their sign ignored (`Math.abs()`). The runtime does not truncate rendered output.
 
@@ -75,8 +61,6 @@ Must be a static integer literal. Advises translators and translation tooling of
 ```
 
 ### `requiresReview`
-
-**Type** `boolean` · **Optional** · **Default** `false`
 
 Must be a static boolean attribute (`requiresReview` or `requiresReview={true}` / `requiresReview={false}`). When `true`, marks the entry as requiring review approval and is included in the content hash.
 

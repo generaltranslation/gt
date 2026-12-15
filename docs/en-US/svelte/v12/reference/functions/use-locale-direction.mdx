@@ -9,14 +9,6 @@ description: Get the reactive text direction ('ltr' or 'rtl') for the active or 
 
 ## Overview [#overview]
 
-```ts
-import { useLocaleDirection } from 'gt-svelte';
-
-function useLocaleDirection(locale?: string): {
-  readonly current: 'ltr' | 'rtl';
-};
-```
-
 ```svelte title="src/lib/ArticleShell.svelte"
 <script lang="ts">
   import type { Snippet } from 'svelte';
@@ -31,10 +23,6 @@ function useLocaleDirection(locale?: string): {
 </article>
 ```
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | Fixed locale tag to inspect instead of the active locale. | `string` | Yes | Active locale |
-
 ## How it works [#how-it-works]
 
 - **Delegates to [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction).** Resolves `'rtl'` for right-to-left scripts (such as Arabic, Hebrew, Persian, and Urdu) and `'ltr'` otherwise, honoring any canonical `code` in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping).
@@ -43,15 +31,11 @@ function useLocaleDirection(locale?: string): {
 
 ## Parameters [#parameters]
 
-### `locale`
-
-**Type** `string` · **Optional** · **Default** Active locale
-
-An optional BCP 47 locale tag (or configured alias). When omitted, `useLocaleDirection()` tracks the active locale.
+<SDKParameters from="gt-svelte" symbol="useLocaleDirection" />
 
 ## Returns [#returns]
 
-**Type** `{ readonly current: 'ltr' | 'rtl' }`
+<SDKReturns from="gt-svelte" symbol="useLocaleDirection" />
 
 An object with a read-only reactive `current` getter returning `'ltr'` or `'rtl'`. Do not destructure `current` at initialization if you want reactive updates.
 

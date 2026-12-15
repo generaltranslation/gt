@@ -11,7 +11,7 @@ description: Initialize the browser-only SPA singleton runtime and preload the a
 
 Use a thin bootstrap entry point that awaits `initializeGTSPA()` and then dynamically imports your main application module:
 
-```ts title="src/index.ts"
+```ts title="src/index.ts" no-check
 import { initializeGTSPA } from 'gt-vue';
 import gtConfig from '../gt.config.json';
 
@@ -25,7 +25,7 @@ const { mount } = await import('./main');
 mount(gt);
 ```
 
-```ts title="src/main.ts"
+```ts title="src/main.ts" no-check
 import { createApp } from 'vue';
 import type { GTPlugin } from 'gt-vue';
 import App from './App.vue';
@@ -39,17 +39,17 @@ export function mount(gt: GTPlugin) {
   Always install the exact [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) returned by `initializeGTSPA()` with `app.use(gt)`. Creating a separate plugin with [`createGT()`](/docs/vue/v12/reference/functions/create-gt) disconnects component lookups from module-level [`t()`](/docs/vue/v12/reference/functions/t) lookups.
 </Callout>
 
-## Signature [#signature]
+## Parameters [#parameters]
 
-```ts
-function initializeGTSPA(options: InitializeGTSPAOptions): Promise<GTPlugin>;
-```
+<SDKParameters from="gt-vue" symbol="initializeGTSPA" />
 
-| Parameter | Description | Type | Optional |
-| --- | --- | --- | --- |
-| `options` | SPA locale, cookie, matching, and loader options; [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) is required. | [`InitializeGTSPAOptions`](/docs/vue/v12/reference/types/plugin-options#initialize-gt-spa-options) | No |
+See [`InitializeGTSPAOptions`](/docs/vue/v12/reference/types/plugin-options#initialize-gt-spa-options) for every option; [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) is required.
 
-Returns a `Promise<GTPlugin>` resolving to the preloaded singleton [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin).
+## Returns [#returns]
+
+<SDKReturns from="gt-vue" symbol="initializeGTSPA" />
+
+Resolves to the preloaded singleton [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) to install via `app.use(gt)`.
 
 ## Singleton and locale resolution [#behavior]
 

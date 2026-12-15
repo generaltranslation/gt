@@ -11,36 +11,11 @@ Queues asynchronous file translation jobs for uploaded source files in automatic
   **Changed in v12:** `translateFiles()` replaces v11 `enqueueFiles()`. It returns `{ jobs }` (an array of job objects instead of `{ jobData, locales, message }`), makes `options` and `targetLocales` optional, adds `publish`, no longer updates the project's default locale, and returns `{ jobs: [] }` when every file is already translated into every target locale.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`files`](#parameters) | Uploaded source file versions to translate. | `TranslateFilesData['body']['files']` | No | — |
-| [`options`](#parameters) | Target and source locales, `force`, `modelProvider`, `publish`, and `timeout`. | `Omit<TranslateFilesData['body'], 'files'> & { timeout?: number }` | Yes | `{}` |
+<SDKParameters from="generaltranslation" symbol="ProjectHandle.translateFiles" />
 
 ## Overview [#overview]
 
-Call `translateFiles()` with references from [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files). Requires an API key with **Translation queue > Enabled** (`project:translations:enqueue`).
-
-```text title="Signature"
-translateFiles(
-  files: Array<{
-    branchId?: string;
-    fileId: string;
-    versionId: string;
-    fileName?: string;
-    transformFormat?: FileFormat;
-  }>,
-  options?: {
-    targetLocales?: string[];
-    sourceLocale?: string;
-    force?: boolean;
-    modelProvider?: 'ANTHROPIC' | 'OPENAI' | 'XAI' | 'GOOGLE';
-    publish?: boolean;
-    timeout?: number;
-  }
-): Promise<TranslateFilesResponse>
-```
-
-Poll the returned job IDs with [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs) or [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs).
+Call `translateFiles()` with references from [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files). Requires an API key with **Translation queue > Enabled** (`project:translations:enqueue`). Poll the returned job IDs with [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs) or [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs).
 
 ## How it works [#how-it-works]
 
@@ -52,9 +27,7 @@ Poll the returned job IDs with [`awaitJobs`](/docs/platform/core/v12/reference/g
 
 ## Parameters [#parameters]
 
-### `files`
-
-**Type** `Array<{ branchId?: string; fileId: string; versionId: string; fileName?: string; transformFormat?: FileFormat }>` · **Required**
+### `files` [#files]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -64,9 +37,7 @@ Poll the returned job IDs with [`awaitJobs`](/docs/platform/core/v12/reference/g
 | `fileName` | Optional file name hint. | `string` | Yes | — |
 | `transformFormat` | Output `FileFormat` for generated translations (such as `'PO'` for a `'POT'` source). | `FileFormat` | Yes | Source file format |
 
-### `options`
-
-**Type** `{ targetLocales?: string[]; sourceLocale?: string; force?: boolean; modelProvider?: ModelProvider; publish?: boolean; timeout?: number }` · **Optional** · **Default** `{}`
+### `options` [#options]
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -79,9 +50,9 @@ Poll the returned job IDs with [`awaitJobs`](/docs/platform/core/v12/reference/g
 
 ## Returns [#returns]
 
-**Type** `Promise<TranslateFilesResponse>`
+<SDKReturns from="generaltranslation" symbol="ProjectHandle.translateFiles" />
 
-```ts
+```text
 type TranslateFilesResponse = {
   jobs: Array<{
     id: string;
