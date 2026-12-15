@@ -62,7 +62,7 @@ describe('JSX insertion -> collection E2E', () => {
   ])('%s is collected without errors', (_jsx, code) => {
     const { errors, state } = fullPipeline(code);
     expect(errors).toEqual([]);
-    expect(state.stringCollector.hasContent()).toBe(true);
+    expect(state.jsxTranslations.length).toBeGreaterThan(0);
   });
 
   it('represents Derive as an element in jsxChildren, not a variable', () => {

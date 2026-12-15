@@ -1,15 +1,12 @@
+import { getRequest } from '@tanstack/react-start/server';
+import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
+import { hashSource } from 'generaltranslation/id';
+import { msg } from 'gt-i18n';
+import { I18nCache, setI18nCache } from 'gt-i18n/internal';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const { mockLoadCreateGTParams } = vi.hoisted(() => ({
-  mockLoadCreateGTParams: vi.fn(async () => ({})),
-}));
-
-vi.mock('gt-i18n/internal', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('gt-i18n/internal')>()),
-  createGT: () => 'gt',
-  createMessages: () => 'messages',
-  loadCreateGTParams: mockLoadCreateGTParams,
-}));
+import { AsyncLocalConditionStore } from '../../condition-store/AsyncLocalConditionStore';
+import { setConditionStore } from '../../condition-store/singleton';
+import { getGT, getLocale, getMessages } from '../runtime.server';
 
 vi.mock('@tanstack/react-start/server', () => ({
   getRequest: vi.fn(() => {
@@ -18,43 +15,27 @@ vi.mock('@tanstack/react-start/server', () => ({
   setCookie: vi.fn(),
 }));
 
-import { getRequest } from '@tanstack/react-start/server';
-import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
-import { AsyncLocalConditionStore } from '../../condition-store/AsyncLocalConditionStore';
-import { setConditionStore } from '../../condition-store/singleton';
-import { getGT, getLocale, getMessages } from '../runtime.server';
-
-type GlobalWithRegistry = {
-  __generaltranslation?: {
-    i18n?: Record<string, unknown>;
-    tanstackStart?: Record<string, unknown>;
-  };
-};
-
 const config = {
   defaultLocale: 'en',
   locales: ['en', 'fr'],
 };
 
-function resetSingletons() {
-  const globalObj = globalThis as GlobalWithRegistry;
-  if (globalObj.__generaltranslation?.i18n) {
-    Reflect.deleteProperty(globalObj.__generaltranslation.i18n, 'i18nConfig');
-  }
-  if (globalObj.__generaltranslation?.tanstackStart) {
-    Reflect.deleteProperty(
-      globalObj.__generaltranslation.tanstackStart,
-      'conditionStore'
-    );
-  }
-}
+const frenchTranslations = {
+  [hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' })]: 'Enregistrer',
+};
 
 describe('server translation functions', () => {
   beforeEach(() => {
-    resetSingletons();
+    vi.mocked(getRequest).mockReset();
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
     initializeI18nConfig(config);
     setConditionStore(new AsyncLocalConditionStore(config));
-    mockLoadCreateGTParams.mockClear();
+    setI18nCache(
+      new I18nCache({
+        loadTranslations: async (locale) =>
+          locale === 'fr' ? frenchTranslations : {},
+      })
+    );
   });
 
   it('requires a TanStack Start request', () => {
@@ -63,21 +44,20 @@ describe('server translation functions', () => {
     );
   });
 
-  it('passes request conditions to the internal translation functions', async () => {
+  it('binds the translation functions to the request locale at call time', async () => {
     vi.mocked(getRequest).mockReturnValue(
       new Request('https://example.com', {
-        headers: {
-          cookie: 'generaltranslation.locale=fr',
-        },
+        headers: { cookie: 'generaltranslation.locale=fr' },
       })
     );
-
     expect(getLocale()).toBe('fr');
-    await expect(getGT()).resolves.toBe('gt');
-    await expect(getMessages()).resolves.toBe('messages');
-    vi.mocked(getRequest).mockRestore();
+    const t = await getGT();
+    const m = await getMessages();
 
-    expect(mockLoadCreateGTParams).toHaveBeenCalledTimes(2);
-    expect(mockLoadCreateGTParams).toHaveBeenCalledWith({ locale: 'fr' });
+    vi.mocked(getRequest).mockReturnValue(new Request('https://example.com'));
+    expect((await getGT())`Save`).toBe('Save');
+    expect((await getMessages())(msg`Save`)).toBe('Save');
+    expect(t`Save`).toBe('Enregistrer');
+    expect(m(msg`Save`)).toBe('Enregistrer');
   });
 });

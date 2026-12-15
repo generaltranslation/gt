@@ -8,8 +8,7 @@ import traverse, {
 import * as BabelTypes from '@babel/types';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
 import { collectionPass } from './passes/collectionPass';
-import { injectionPass } from './passes/injectionPass';
-import { ScopeTracker } from './state/ScopeTracker';
+import { injectJsxHashes } from './transform/injection/injectTComponentParameters';
 import { initializeState } from './state/utils/initializeState';
 import { injectTaggedTemplateHash } from './transform/injection/injectTaggedTemplateHash';
 import { createPrecomputedMessageSupport } from './transform/injection/precomputedMessageSupport';
@@ -50,22 +49,13 @@ function precomputeJsxComponents(
       filename ?? ''
     );
 
-    if (holdsSourceJsx(ast)) {
-      const lowered = lowerJsx(ast);
-      traverse(lowered.ast, collectionPass(transformState));
-      if (!transformState.stringCollector.hasContent()) return;
-      traverse(lowered.ast, injectionPass(transformState));
-      writeBack(ast, lowered, []);
-      return;
-    }
-
-    transformState.scopeTracker = new ScopeTracker();
-    transformState.stringCollector.resetCounter();
-    program.traverse(collectionPass(transformState));
-    if (!transformState.stringCollector.hasContent()) return;
-    transformState.scopeTracker = new ScopeTracker();
-    transformState.stringCollector.resetCounter();
-    program.traverse(injectionPass(transformState));
+    const lowered = holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
+    const collect = collectionPass(transformState);
+    if (lowered) traverse(lowered.ast, collect);
+    else program.traverse(collect);
+    if (!transformState.jsxTranslations.length) return;
+    injectJsxHashes(transformState);
+    if (lowered) writeBack(ast, lowered, []);
   } catch {
     // Pre-hashing is an optimization; leave the file unhashed rather than breaking a build.
   }
