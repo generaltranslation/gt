@@ -18,7 +18,7 @@ Use this when your iOS or Android app ships native string files (`.xcstrings`, `
 Check each item. If one is missing, fix it first: without it, the app keeps using only its bundled translations.
 
 - **CDN** is enabled in your [project settings](/docs/platform/dashboard/reference/project-settings#general-settings). Files the CLI uploads after that, and their translations, are served from the CDN.
-- `gt.config.json` has [`projectId`](/docs/cli/v12/reference/config#project-id).
+- `gt.config.json` has [`projectId`](/docs/cli/v12/reference/config#project-id) and [`defaultLocale`](/docs/cli/v12/reference/config#default-locale).
 - The native files are listed under [`files`](/docs/cli/v12/reference/config#files) with their format key: [`xcstrings`](/docs/cli/v12/reference/formats/xcstrings-files), [`dotStrings`](/docs/cli/v12/reference/formats/dot-strings-files), [`dotStringsdict`](/docs/cli/v12/reference/formats/dot-stringsdict-files), or [`androidStrings`](/docs/cli/v12/reference/formats/android-strings-files). Write each pattern as `{ "pattern": "…", "publish": true }`, so `npx gt translate` also publishes files uploaded before you enabled the CDN. (See [CDN publishing](/docs/cli/v12/reference/config#cdn-publishing)).
 
   ```json title="gt.config.json (iOS)"
@@ -48,10 +48,10 @@ Check each item. If one is missing, fix it first: without it, the app keeps usin
   }
   ```
 
-- Node.js 18 or newer where you run `npx gt`.
+- Node.js 20.12 or newer where you run `npx gt`, which the CLI also needs.
 - iOS: Xcode 16.3 or newer, and a deployment target of iOS 15 or newer. Android: a `minSdk` of 24 (Android 7.0) or newer.
 
-_Note:_ The CDN serves every completed translation of a published file, including translations still awaiting review: [`requiresReview`](/docs/cli/v12/reference/config#requires-review) only controls what the CLI downloads. The code below therefore downloads a file for a locale only when the CLI has downloaded that file's translations for that locale.
+_Note:_ The CDN serves every completed translation and edit of a published file, including ones still awaiting review: [`requiresReview`](/docs/cli/v12/reference/config#requires-review) only controls what the CLI downloads. Leave files that require review out of `gt-ota.json`.
 
 ## Generate `gt-ota.json` [#config]
 
@@ -83,6 +83,7 @@ const lock = JSON.parse(readFileSync('gt-lock.json', 'utf8'));
 // Node does not read .env files: GT_PROJECT_ID must be set in the environment itself.
 const projectId = gtConfig.projectId || process.env.GT_PROJECT_ID;
 if (!projectId) throw new Error('Set projectId in gt.config.json');
+if (!gtConfig.defaultLocale) throw new Error('Set defaultLocale in gt.config.json');
 
 // gt-lock.json records, per file, the branch, source version, and locales the CLI last downloaded.
 function downloaded(fileId) {
@@ -90,14 +91,16 @@ function downloaded(fileId) {
     const entry = lock.entries.find((e) => e.fileId === fileId);
     return entry && { branchId: lock.branchId, versionId: entry.versionId, locales: Object.keys(entry.translations ?? {}) };
   }
-  // Older lockfiles group entries by branch; the newest download is the one in your translated files.
+  // Older lockfiles group entries by branch: read only the branch this build uses.
+  const branches = Object.keys(lock.entries ?? {});
+  if (branches.length === 0) return undefined;
+  const branchId = process.env.GT_BRANCH_ID || (branches.length === 1 ? branches[0] : undefined);
+  if (!branchId) throw new Error('gt-lock.json lists several branches: set GT_BRANCH_ID to the branch this build uses');
   let latest;
-  for (const [branchId, files] of Object.entries(lock.entries ?? {})) {
-    for (const [versionId, locales] of Object.entries(files[fileId] ?? {})) {
-      const updatedAt = Object.values(locales).map((l) => l.updatedAt ?? '').sort().at(-1) ?? '';
-      if (!latest || updatedAt > latest.updatedAt) {
-        latest = { branchId, versionId, locales: Object.keys(locales), updatedAt };
-      }
+  for (const [versionId, locales] of Object.entries(lock.entries?.[branchId]?.[fileId] ?? {})) {
+    const updatedAt = Object.values(locales).map((l) => l.updatedAt ?? '').sort().at(-1) ?? '';
+    if (!latest || updatedAt > latest.updatedAt) {
+      latest = { branchId, versionId, locales: Object.keys(locales), updatedAt };
     }
   }
   return latest;
@@ -122,8 +125,7 @@ for (const spec of specs) {
 }
 
 mkdirSync(dirname(output), { recursive: true });
-const defaultLocale = gtConfig.defaultLocale ?? 'en';
-writeFileSync(output, `${JSON.stringify({ projectId, defaultLocale, files }, null, 2)}\n`);
+writeFileSync(output, `${JSON.stringify({ projectId, defaultLocale: gtConfig.defaultLocale, files }, null, 2)}\n`);
 ```
 
 Pass the output path, then one `<table>:<format>:<source path>` argument for each source file:
@@ -155,6 +157,7 @@ On iOS, add `gt-ota.json` to the app target, so it is copied to the root of the 
 
 - The script stops with an error when it cannot find a file in `gt-lock.json`: check the path, and that `npx gt translate` ran first.
 - It skips, with a warning, a file that has no downloaded translations yet, such as a staged file. That file keeps its bundled translations.
+- If you build from more than one [branch](/docs/cli/v12/guides/branching), run `npx gt translate --force-download` after switching branches, so `gt-lock.json` records the branch you build from. If an older `gt-lock.json` lists several branches, the script stops until you set `GT_BRANCH_ID` to that branch's ID.
 - To run it as part of the app build instead, call the script by its full path. In Xcode, add a **Run Script** phase before **Copy Bundle Resources**, list `gt.config.json` and `gt-lock.json` as input files and `gt-ota.json` as an output file, and make sure `node` is on the phase's `PATH`. In Gradle, run it from a task that `preBuild` depends on.
 
 ## Set up iOS [#ios]
@@ -369,9 +372,7 @@ Text(String(format: NSLocalizedString("Hello %@", comment: ""), name)) // [!code
 
 ## Set up Android [#android]
 
-`strings.xml` is compiled into the app's resources, which cannot change at runtime. Instead, the code below keeps downloaded strings in memory and looks them up by resource name, falling back to `getString`. It reads plain `<string>` resources, including ones with `<xliff:g>` placeholders. Plurals, string arrays, strings with other markup, references such as `@string/name`, and `product` variants other than the default keep their bundled translations.
-
-_Note:_ The Android code has not yet been run on a device or emulator.
+`strings.xml` is compiled into the app's resources, which cannot change at runtime. Instead, the code below keeps downloaded strings in memory and looks them up by resource name, falling back to `getString`. It picks the locale the way Android picks resources, so list every language your app ships in `locales`. It reads plain `<string>` resources, including ones with `<xliff:g>` placeholders. Plurals, string arrays, strings with other markup, references such as `@string/name`, and `product` variants other than the default keep their bundled translations.
 
 ### 1. Add `GtOverTheAir.kt`
 
@@ -461,18 +462,19 @@ object GtOverTheAir {
 
     private fun list(array: JSONArray) = (0 until array.length()).map { array.getString(it) }
 
-    /** The most specific supported locale for the first device language the app supports, as Android picks resources. */
+    /** The supported locale Android also resolves resources to, or null when that is unclear. */
     private fun localeFor(context: Context, supported: List<String>): String? {
         val device = context.resources.configuration.locales
         for (i in 0 until device.size()) {
             val wanted = device[i]
             // Comparing Locale fields ignores extensions and treats old and new codes (iw and he, in and id) alike.
-            val match = supported.filter { tag ->
-                val l = Locale.forLanguageTag(tag)
-                l.language == wanted.language && (l.script.isEmpty() || l.script == wanted.script) &&
-                    (l.country.isEmpty() || l.country == wanted.country)
-            }.maxByOrNull { tag -> Locale.forLanguageTag(tag).let { it.script.length + it.country.length } }
-            if (match != null) return match
+            val sameLanguage = supported.map { it to Locale.forLanguageTag(it) }.filter { it.second.language == wanted.language }
+            // Android tries every language the user lists until one has resources, so do the same.
+            if (sameLanguage.isEmpty()) continue
+            // When no locale fits this region and script, Android may pick another region's resources: use the bundle.
+            return sameLanguage.filter { (_, l) ->
+                (l.script.isEmpty() || l.script == wanted.script) && (l.country.isEmpty() || l.country == wanted.country)
+            }.maxByOrNull { (_, l) -> l.script.length + l.country.length }?.first
         }
         return null
     }
@@ -652,6 +654,7 @@ These keep showing bundled translations:
 - Strings set in XML, such as `android:text`, `android:hint`, menus, preferences, navigation labels, and manifest labels. Set them in code instead.
 - Calls that pass a resource ID, such as `setText(R.string.title)` and `Toast.makeText(context, R.string.saved, …)`.
 - A per-app language set with `AppCompatDelegate.setApplicationLocales` below Android 13.
+- A device language whose region your app does not ship, when it ships another region of that language: for example `fr-CH` when you ship `fr-FR`.
 - Release builds that shorten resource names, such as with bundletool's `collapse_resource_names` or AndResGuard.
 
 ## Check that it works [#check]
@@ -663,14 +666,14 @@ These keep showing bundled translations:
    ```
 
 2. Run a debug build in a locale from that file's `locales`. In Xcode, set **Product > Scheme > Edit Scheme > Run > Options > App Language**. On Android, change the device language. The app shows the bundled translations.
-3. [Edit a translation](/docs/platform/dashboard/guides/reviewing-translations#edit-translations-inline) for that locale in the Dashboard and click **Save**. Wait four minutes. Open the app, leave it open for a few seconds, fully close it, and open it again. The change appears.
+3. [Edit a translation](/docs/platform/dashboard/guides/reviewing-translations#edit-translations-inline) for that locale in the Dashboard and click **Save**. Wait four minutes, and fully close the app. Open it, leave it open for a few seconds while it downloads, fully close it again, and reopen it. The change appears.
 4. Turn on airplane mode, then fully close and reopen the app. The change is still there.
 
 ### When users see changes
 
 - After you save or publish a change, the CDN can take up to four minutes to serve it. A user's next launch downloads it, and the launch after that shows it. Returning to an app that is still in memory does not count as a launch. On Android, a start in the background, such as for a notification, does count.
 - After an app update, the first launch shows the bundled translations, and later launches use downloads again.
-- A language the user switches to works like a first install: its first launch downloads, and the launch after that shows the download.
+- A language the user switches to shows the last download this build saved for it. Without one, its first launch downloads, and the launch after that shows the download.
 - To undo a bad translation, publish a correction. Unpublishing is not an undo: devices keep their last download.
 - Each launch downloads each file in `gt-ota.json` once, only for a locale the file lists, and never for `defaultLocale`. Each download counts as a CDN request in your usage.
 - iOS saves downloads in Application Support and Android in its no-backup files folder. Neither is backed up, and both are deleted with the app.
@@ -696,7 +699,7 @@ These keep showing bundled translations:
 - **Do not wait for the download.** Waiting would hold the app's launch on the network.
 - **Keep `versionId` and `branchId` in the request.** Without them, the CDN serves the newest published version on the default branch, which can belong to source strings this build does not have.
 - **Keep the build and URL checks.** They stop a download saved by an older build, or for another project, branch, file, version, or locale, from replacing this build's bundled translations.
-- **Keep the `locales` check.** It stops the app from downloading translations the CLI did not download, such as ones still awaiting review.
+- **Keep the `locales` check.** It stops the app from downloading a locale the CLI did not download for that file.
 - **Keep the bundled strings as the fallback, and never save an empty or unreadable response.** A failed, empty, or damaged download must leave the bundled translations in place.
 - **Keep the atomic writes.** A download interrupted while saving must not leave a half-written file.
 - **Apply downloads only at launch.** On iOS, keep writing to `pending` and keep the cleanup of `active`. On Android, keep loading saved strings only in `start()`. Applying a download mid-launch can show old and new translations together.
