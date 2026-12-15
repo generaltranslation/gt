@@ -40,6 +40,17 @@ When Next.js bumps its `swc_plugin_runner` again, check the compatible range at
 https://plugins.swc.rs, add or move a build, and update
 `SWC_PLUGIN_CURRENT_ABI_SUPPORT` in `src/plugin/constants.ts`.
 
+### Segment IDs and Turbopack
+
+In Next.js 16.5.1 a project at `apps/shop` under the Turbopack root gives
+SWC the filename `apps/shop/src/app/cart/page.tsx`. The client-reference
+manifest uses `[project]/apps/shop/src/app/cart/page` in `entryJSFiles`.
+The injected ID is `src/app/cart/page`. To compare them, remove exactly
+`[project]/` and the slash-normalized directory from the Turbopack root to
+the Next project, including its trailing slash when nonempty. Never search
+for an arbitrary `app` directory. Matching a source path alone does not
+establish which translations belong to a segment.
+
 ### Testing
 
 ```bash

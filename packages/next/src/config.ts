@@ -39,6 +39,7 @@ import {
   turboConfigStable,
 } from './plugin/getStableNextVersionInfo';
 import { distDir, nodeRequire } from './plugin/nodeCompat';
+import { segmentPaths } from './plugin/segmentPaths';
 import { validateCompiler } from './config-dir/utils/validateCompiler';
 import {
   REQUEST_FUNCTION_ALIASES,
@@ -654,7 +655,8 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     _tagIds: mergedConfig._tagIds,
   };
 
-  const { type: _type, ...compilerOptions } = mergedExperimentalCompilerOptions;
+  const { type: compilerType, ...compilerOptions } =
+    mergedExperimentalCompilerOptions;
 
   // The SWC plugin reads autoderive only from gt.config.json parsingFlags.
 
@@ -662,13 +664,15 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ...compilerOptions,
     markTranslationTags:
       generateHashManifest === true && compilerOptions.compileTimeHash === true,
+    ...(compilerType === 'swc' &&
+      compilerOptions.compileTimeHash && {
+        segmentPaths: segmentPaths(internalNextConfig),
+      }),
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
   };
 
   const swcPluginEntry: [string, Record<string, unknown>] | null =
-    mergedConfig.experimentalCompilerOptions?.type === 'swc'
-      ? [resolvedWasmFilePath, swcPluginOptions]
-      : null;
+    compilerType === 'swc' ? [resolvedWasmFilePath, swcPluginOptions] : null;
 
   const turboAliases = {
     'gt-next/internal/_dictionary': resolvedDictionaryFilePath || '',

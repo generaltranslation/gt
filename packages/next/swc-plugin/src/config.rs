@@ -17,7 +17,13 @@ pub struct PluginSettings {
 }
 
 impl PluginSettings {
-  pub fn new(log_level: LogLevel, compile_time_hash: bool, filename: Option<String>, disable_build_checks: bool, autoderive_jsx: bool) -> Self {
+  pub fn new(
+    log_level: LogLevel,
+    compile_time_hash: bool,
+    filename: Option<String>,
+    disable_build_checks: bool,
+    autoderive_jsx: bool,
+  ) -> Self {
     Self {
       log_level,
       compile_time_hash,
@@ -29,9 +35,10 @@ impl PluginSettings {
 }
 
 /// Plugin configuration options
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginConfig {
+  pub(crate) segment_paths: Option<crate::segment::SegmentPaths>,
   #[serde(default)]
   pub log_level: LogLevel,
   #[serde(default)]
@@ -44,17 +51,4 @@ pub struct PluginConfig {
   pub disable_build_checks: bool,
   #[serde(default)]
   pub autoderive_jsx: bool,
-}
-
-impl Default for PluginConfig {
-  fn default() -> Self {
-    Self {
-      log_level: LogLevel::Warn,
-      compile_time_hash: false,
-      mark_translation_tags: false,
-      filename: None,
-      disable_build_checks: false,
-      autoderive_jsx: false,
-    }
-  }
 }

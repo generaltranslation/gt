@@ -70,7 +70,21 @@ Start the Next.js Node server from the app directory. The first ID lookup for a 
 
 The server caches the file per locale and sends only the requested table. Every ID, including `HOISTED`, returns an empty table if the file or key is missing or the app runs on Edge. Keep provider streaming enabled if clients need the full catalog.
 
-GT does not yet generate or package these files or inject segment IDs. Deploy the files alongside the matching build and restart the server to pick up changes.
+With `experimentalCompilerOptions: { type: 'swc' }` in `withGTConfig`, the compiler adds an ID to a single handwritten `GTSegment` imported from `gt-next` when it wraps the entire return value of a server App Router page or layout. Here is a layout in `app/dashboard/layout.tsx`.
+
+```tsx
+import { GTSegment } from 'gt-next';
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return <GTSegment>{children}</GTSegment>;
+}
+```
+
+The compiler adds `_experimentalSegmentId="app/dashboard/layout"`. The ID is the project-relative source path without its extension, with forward slashes. It keeps `src/app`, route groups, slots and dynamic parameters. The compiler never inserts a wrapper or assigns `HOISTED`. Keep that ID explicit inside the root provider.
+
+Use a direct return or a concise arrow. Client files, multiple segments, conditional or partial returns, spreads, explicit IDs and manual translations are left alone. Setting `compileTimeHash: false` disables injection.
+
+GT does not yet generate or package these files. Deploy the files alongside the matching build and restart the server to pick up changes.
 
 ## Client chunk hash manifest
 

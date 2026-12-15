@@ -124,7 +124,10 @@ impl VisitMut for TransformVisitor {
     // Only check for violations if we're in a translation component and NOT in a JSX attribute
     if self.traversal_state.in_translation_component && !self.traversal_state.in_jsx_attribute {
       // Check if the expression is allowed dynamic content
-      if !self.settings.disable_build_checks && !self.settings.autoderive_jsx && !is_allowed_dynamic_content(&expr_container.expr) {
+      if !self.settings.disable_build_checks
+        && !self.settings.autoderive_jsx
+        && !is_allowed_dynamic_content(&expr_container.expr)
+      {
         self.statistics.dynamic_content_violations += 1;
         let warning = create_dynamic_content_warning(self.settings.filename.as_deref(), "T");
         self.logger.log_error(&warning);
@@ -319,6 +322,10 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     return program;
   }
 
+  if let (Some(paths), Some(file)) = (&config.segment_paths, &filename) {
+    segment::inject(&mut program, paths, file, &config);
+  }
+
   let mut visitor = TransformVisitor::new(
     config.log_level.clone(),
     config.compile_time_hash,
@@ -358,6 +365,7 @@ pub mod ast;
 pub mod config;
 pub mod hash;
 pub mod logging;
+mod segment;
 mod tagged_templates;
 pub mod visitor;
 pub mod whitespace;

@@ -1166,6 +1166,41 @@ describe('withGTConfig', () => {
   });
 
   describe('compiler configuration', () => {
+    it('keeps the active app directory and Turbopack project prefix in SWC alone', () => {
+      vi.stubEnv('TURBOPACK', '1');
+      mockExistingPaths('src/app');
+      const result = withGTConfig(
+        { turbopack: { root: path.resolve('../..') }, pageExtensions: ['tsx'] },
+        { defaultLocale: 'en', experimentalCompilerOptions: { type: 'swc' } }
+      );
+
+      expect(result.experimental!.swcPlugins![0]![1]).toMatchObject({
+        segmentPaths: {
+          appDir: 'src/app',
+          projectDir: process.cwd().replaceAll('\\', '/'),
+          projectPrefix: path
+            .relative(path.resolve('../..'), process.cwd())
+            .replaceAll('\\', '/'),
+          pageExtensions: ['tsx'],
+        },
+      });
+      expect(JSON.stringify(result.env)).not.toContain('segmentPaths');
+    });
+
+    it('does not pass segment paths to a disabled transform', () => {
+      mockExistingPaths('app');
+      const result = withGTConfig(
+        {},
+        {
+          defaultLocale: 'en',
+          experimentalCompilerOptions: { type: 'swc', compileTimeHash: false },
+        }
+      );
+      expect(result.experimental!.swcPlugins![0]![1]).not.toHaveProperty(
+        'segmentPaths'
+      );
+    });
+
     it.each(['gt_swc_plugin.wasm', 'gt_swc_plugin_legacy.wasm'])(
       'registers the %s SWC plugin build',
       (wasmFileName) => {
