@@ -477,7 +477,7 @@ export const AdditionalOptionsSchema = v.pipe(
     ),
     headingIds: optionalDescribed(
       v.strictObject({
-        format: v.picklist(['mintlify']),
+        format: v.picklist(['mintlify', 'fumadocs']),
         mode: v.picklist(['preserve', 'generate']),
       }),
       'Read and write heading IDs using the selected renderer. Preserve restores explicit source IDs. Generate also assigns IDs from source headings. Omit to disable.'

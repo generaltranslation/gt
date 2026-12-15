@@ -562,7 +562,7 @@ Choose how to keep [links to headings](/docs/cli/v12/reference/formats/mdx-md-fi
 
 | Field | Values | Behavior |
 | --- | --- | --- |
-| `format` | `"mintlify"` | Selects the renderer's rules for reading and writing IDs. |
+| `format` | `"mintlify"` or `"fumadocs"` | Recognize and write only the selected renderer’s markers: `{#id}` for Mintlify or `[#id]` for Fumadocs. |
 | `mode` | `"preserve"` | Restore explicit source IDs on matching translated headings. Leave other headings alone. |
 | `mode` | `"generate"` | Also derive missing IDs from source headings using the selected renderer's rules. |
 

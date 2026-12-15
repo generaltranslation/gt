@@ -68,6 +68,43 @@ For example, both modes restore `#setup`. Only `"generate"` adds `#install` to t
 ## Instalar {#install}
 ```
 
+### Fumadocs [#fumadocs-ids]
+
+Set `format` to `"fumadocs"` to read and write `[#id]` markers. In `"preserve"` mode, `## Installation [#setup]` keeps `[#setup]`, and `## Installation` gets no marker. Escaped braces such as `\{#setup\}` are literal heading text, not an ID.
+
+In `"generate"` mode, the CLI also uses `github-slugger` to assign IDs in source order. This preserves non-Latin letters and hyphens. For example, two headings named `--paginate` get the IDs `--paginate` and `--paginate-1`.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": { "mdx": { "include": ["content/docs/[locale]/**/*.mdx"] } },
+  "options": {
+    "headingIds": { "format": "fumadocs", "mode": "generate" }
+  }
+}
+```
+
+The Spanish translation keeps the original link targets, including the leading hyphens in flag names:
+
+```markdown title="content/docs/en/commands.mdx"
+## Installation
+
+### `--paginate`
+
+### `--paginate`
+```
+
+```markdown title="content/docs/es/commands.mdx"
+## Instalación [#installation]
+
+### `--paginate` [#--paginate]
+
+### `--paginate` [#--paginate-1]
+```
+
+If a translated heading ends with text containing a literal issue reference such as `See [#123] for details`, the CLI skips adding a Fumadocs marker to avoid hiding part of the title. Use a Markdown link for the issue instead.
+
 ## Static data exports [#data-exports]
 
 When an updated MDX file contains `export const` static data blocks, General Translation reuses matching strings from earlier translations and translates only new or changed strings. Reuse applies when every exported variable in the chunk contains only static `string`, `number`, `bigint`, `boolean`, or `null` literals, arrays, and plain objects (including TypeScript type assertion wrappers).
@@ -97,7 +134,7 @@ For `content/docs/intro.mdx`, this writes `content/docs/intro.ja.mdx`. (See [Fil
 
 Configure URL, import, and asset localization in `gt.config.json` (or pass the matching CLI flags to `gt translate` and `gt download`):
 
-- **Static URL localization:** Configure [`options.experimentalLocalizeStaticUrls`](/docs/cli/v12/reference/config#localize-static-urls) (boolean or `{ fallbackToSource: boolean }`) together with [`options.docsUrlPattern`](/docs/cli/v12/reference/config#docs-url-pattern) and [`options.excludeStaticUrls`](/docs/cli/v12/reference/config#options) to rewrite internal Markdown/MDX links to target-locale routes.
+- **Static URL localization:** Configure [`options.experimentalLocalizeStaticUrls`](/docs/cli/v12/reference/config#localize-static-urls) together with [`options.docsUrlPattern`](/docs/cli/v12/reference/config#docs-url-pattern) and [`options.excludeStaticUrls`](/docs/cli/v12/reference/config#options) to rewrite internal Markdown/MDX links to target-locale routes.
 - **Static import localization:** Set [`options.experimentalLocalizeStaticImports`](/docs/cli/v12/reference/config#options) to `true` and optionally configure `options.docsImportPattern`, `options.docsImportRewrites`, and `options.excludeStaticImports` to rewrite MDX `import` statements to translated snippet or component paths.
 - **Relative asset localization:** Set [`options.experimentalLocalizeRelativeAssets`](/docs/cli/v12/reference/config#options) to `true` to rewrite relative image and asset paths in translated files, including links to translated images configured under [`files.<image>`](/docs/cli/v12/reference/formats/image-files).
 - **Default locale hiding:** Set [`options.experimentalHideDefaultLocale`](/docs/cli/v12/reference/config#options) to `true` when your site serves the default locale without a locale URL prefix.

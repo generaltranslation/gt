@@ -5,6 +5,7 @@ describe('isValidMdx', () => {
   it('only tolerates native heading markers for Mintlify', () => {
     const page = '## Setup {#intro}';
     expect(isValidMdx(page, undefined).isValid).toBe(false);
+    expect(isValidMdx(page, 'fumadocs').isValid).toBe(false);
     expect(isValidMdx(page, 'mintlify').isValid).toBe(true);
   });
   it.each([

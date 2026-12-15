@@ -161,18 +161,22 @@ Review unmatched messages and rejected translations before migrating. Then resum
 
 In v12, [URL localization](/docs/cli/v12/reference/config#localize-static-urls) rewrites paths but no longer adds heading IDs. You can enable either feature on its own or use both together.
 
-Remove `options.experimentalAddHeaderAnchorIds` from `gt.config.json`. For Mintlify projects that used `"mintlify"`, set [`options.headingIds`](/docs/cli/v12/reference/config#heading-ids) as shown below. Keep your existing URL settings.
+Remove `options.experimentalAddHeaderAnchorIds` from `gt.config.json`. Choose the [heading format](/docs/cli/v12/reference/config#heading-ids) your site uses. Keep your existing URL settings. For example, to rewrite URLs and keep source heading links working in Fumadocs:
 
 ```json title="gt.config.json"
 {
   "options": {
     "experimentalLocalizeStaticUrls": true,
-    "headingIds": { "format": "mintlify", "mode": "generate" }
+    "headingIds": { "format": "fumadocs", "mode": "generate" }
   }
 }
 ```
 
-Use `"preserve"` instead of `"generate"` to restore only IDs you wrote in the source. If your MDX contains native Mintlify markers such as `{#setup}`, choose `"mintlify"` even if you only want to preserve IDs. Otherwise the MDX parser treats the braces as JavaScript and skips the invalid file. Both `format` and `mode` are required. Omit `headingIds` to disable the feature. There is no heading ID flag.
+With these settings, the CLI rewrites `/en/guide#installation` to `/es/guide#installation` and adds `[#installation]` to `## Instalación` when translating `## Installation` into Spanish.
+
+- **Mintlify:** Replace `"experimentalAddHeaderAnchorIds": "mintlify"` with `"headingIds": { "format": "mintlify", "mode": "generate" }`. Only the Mintlify format allows native `{#setup}` in MDX headings.
+- **Authored IDs only:** Set `mode` to `"preserve"`. The CLI restores explicit IDs in the selected format and leaves unmarked headings alone.
+- **No heading processing:** Omit `headingIds`. If you enable it, both `format` and `mode` are required. There is no heading ID flag.
 
 If you used `"default"` or relied on URL localization alone, check your renderer before enabling IDs. There is no universal replacement for `"default"`. Plain MDX displays escaped braces such as `\{#setup\}` as text.
 
