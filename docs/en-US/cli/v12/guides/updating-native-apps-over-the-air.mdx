@@ -54,7 +54,8 @@ Save this script at the root of your project, next to `gt.config.json`, and run 
 // Writes gt-ota.json for over-the-air translation updates. Run it where you run `npx gt`, after `npx gt translate`.
 // Usage: node gt-ota-config.mjs <output path> <table>:<format>:<source path> ...
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const [output, ...specs] = process.argv.slice(2);
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
@@ -63,27 +64,37 @@ const lock = JSON.parse(readFileSync('gt-lock.json', 'utf8'));
 const projectId = gtConfig.projectId ?? process.env.GT_PROJECT_ID;
 if (!projectId) throw new Error('Set projectId in gt.config.json or GT_PROJECT_ID');
 
+// gt-lock.json records, per file, the source version whose translations were last downloaded.
+function versionIdFor(fileId) {
+  if (Array.isArray(lock.entries)) {
+    const entry = lock.entries.find((e) => e.fileId === fileId);
+    return Object.keys(entry?.translations ?? {}).length > 0 ? entry.versionId : undefined;
+  }
+  // Older lockfiles group entries by branch; read the same branch the CLI does.
+  const branchId = gtConfig._branchId ?? Object.keys(lock.entries ?? {})[0];
+  let latest = { versionId: undefined, updatedAt: '' };
+  for (const [versionId, locales] of Object.entries(lock.entries?.[branchId]?.[fileId] ?? {})) {
+    for (const { updatedAt = '' } of Object.values(locales)) {
+      if (!latest.versionId || updatedAt > latest.updatedAt) latest = { versionId, updatedAt };
+    }
+  }
+  return latest.versionId;
+}
+
 const files = specs.map((spec) => {
   const [table, format, sourcePath] = spec.split(':');
   // The CLI identifies a file by the SHA-256 of its path relative to where it runs.
   const fileId = sha256(sourcePath);
-  // gt-lock.json records, per file, the source version whose translations were last downloaded.
-  let latest = { versionId: undefined, updatedAt: '' };
-  for (const branch of Object.values(lock.entries ?? {})) {
-    for (const [versionId, locales] of Object.entries(branch[fileId] ?? {})) {
-      for (const { updatedAt = '' } of Object.values(locales)) {
-        if (updatedAt > latest.updatedAt) latest = { versionId, updatedAt };
-      }
-    }
-  }
-  if (!latest.versionId) throw new Error(`gt-lock.json has no downloaded translations for ${sourcePath}`);
-  return { table, format, fileId, versionId: latest.versionId };
+  const versionId = versionIdFor(fileId);
+  if (!versionId) throw new Error(`gt-lock.json has no downloaded translations for ${sourcePath}`);
+  return { table, format, fileId, versionId };
 });
 
+mkdirSync(dirname(output), { recursive: true });
 writeFileSync(output, `${JSON.stringify({ projectId, locales: gtConfig.locales, files }, null, 2)}\n`);
 ```
 
-Pass the output path, then one `<table>:<format>:<source path>` argument for each file. Write each source path exactly as it appears in `gt.config.json`, relative to the folder where you run `npx gt`, with `/` separators.
+Pass the output path, then one `<table>:<format>:<source path>` argument for each source file. Write the path relative to the folder where you run `npx gt`, with `/` separators. If the `include` pattern in `gt.config.json` has `[locale]` or a glob, pass each path it matches for `defaultLocale`, such as `Resources/en.lproj/Localizable.strings` for `Resources/[locale].lproj/Localizable.strings`.
 
 - `table` is the table name the app looks strings up in: the file name without its extension, such as `Localizable`. On Android, any name.
 - `format` is `xcstrings`, `strings`, `stringsdict`, or `android`.
@@ -91,6 +102,14 @@ Pass the output path, then one `<table>:<format>:<source path>` argument for eac
 ```bash title="iOS"
 npx gt translate
 node gt-ota-config.mjs MyApp/gt-ota.json Localizable:xcstrings:MyApp/Localizable.xcstrings
+```
+
+For `.strings` and `.stringsdict`, pass each table file:
+
+```bash title="iOS (.strings)"
+node gt-ota-config.mjs MyApp/gt-ota.json \
+  Localizable:strings:Resources/en.lproj/Localizable.strings \
+  Localizable:stringsdict:Resources/en.lproj/Localizable.stringsdict
 ```
 
 ```bash title="Android"
