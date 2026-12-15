@@ -117,6 +117,15 @@ function page(children: string) {
   return `${imports} export default () => <GTSegment experimentalScope="route">${children}</GTSegment>`;
 }
 
+function translatedPage(children: string) {
+  return `${imports}
+    import {getGT} from 'gt-next/server';
+    export default async function Page() {
+      const t = await getGT();
+      return <GTSegment experimentalScope="route">${children}</GTSegment>;
+    }`;
+}
+
 function jsx(...labels: string[]) {
   return labels
     .map((source) => hashSource({ source, dataFormat: 'JSX' }))
@@ -692,7 +701,7 @@ describe('extractCatalogs', () => {
     const books = '`${plural({ count }, { one: "One book", other: "Books" })}`';
     const cars = '`${plural({ count }, { one: "One car", other: "Cars" })}`';
     const direct = (template: string) =>
-      `import { msg, plural } from 'gt-next'; ${page(`{msg${template}}`)}`;
+      `import { plural } from 'gt-next'; ${translatedPage(`{t${template}}`)}`;
     writeApp({
       'app/cart/page.tsx': `import { Cart } from '../../components/cart'; ${page('<Cart />')}`,
       'components/cart.tsx': `'use client';
@@ -721,7 +730,7 @@ describe('extractCatalogs', () => {
 
   it('keeps identical text with distinct contexts separate unless the caller is unknown', async () => {
     const open = (context: string) =>
-      `import { msg } from 'gt-next'; ${page(`{msg({ context: '${context}' })\`Open\`}`)}`;
+      translatedPage(`{t({ context: '${context}' })\`Open\`}`);
     writeApp({
       'app/account/page.tsx': open('account state'),
       'app/package/page.tsx': open('open a package'),
@@ -757,491 +766,86 @@ describe('extractCatalogs', () => {
   });
 
   it.each([
-    "import * as GT from 'gt-next'; GT.msg('Orders delivered');",
-    "import * as GT from 'gt-next'; GT?.msg?.('Orders delivered');",
-    "const { msg: label } = require('gt-next'); label(`Orders delivered`);",
-    "const gt = require('gt-next'); (0, gt.msg)('Orders delivered');",
-    "import { useMessages } from 'gt-next'; const m = useMessages(); m('Orders delivered');",
-    "import * as GT from 'gt-next'; GT.useMessages()('Orders delivered');",
-    "import * as GT from 'gt-next'; GT.msg('Orders delivered' as const);",
-    "import { useMessages } from 'gt-next'; const text = 'Orders delivered' as const; const m = useMessages(); m(text);",
-  ])('retains only the plain message for %s', async (source) => {
-    writeApp({
-      'app/page.tsx': `'use client'; ${source} export default () => null;`,
-      'app/b/page.jsx': `import { msg } from 'gt-next';
-        ${page('{msg`Orders delivered`}{msg({ context: "other" })`Orders delivered`}')}`,
-    });
-    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.jsx': [
-        hashSource({
-          source: 'Orders delivered',
-          context: 'other',
-          dataFormat: 'MESSAGE_TREE',
-        }),
-      ],
-    });
-  });
-
-  it('follows named and star re-exports of msg through a cycle while respecting explicit overrides', async () => {
-    writeApp({
-      'app/page.tsx': `import { label } from './public';
-        import { label as other } from './override';
-        export default () => [label('Account'), other('Private')];`,
-      'app/public.ts': "export * from './labels';",
-      'app/labels.ts':
-        "export * from './public'; export { msg as label } from 'gt-next';",
-      'app/override.ts':
-        "export * from './public'; export { label } from './local';",
-      'app/local.ts': 'export const label = (text: string) => text;',
-      'app/b/page.tsx': `import { msg } from 'gt-next';
-        ${page('{msg`Account`}{msg`Private`}')}`,
-    });
-    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.tsx': [
-        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
-      ],
-    });
-  });
-
-  it.each(['local', 'imported'])(
-    'retains messages when the renderer is passed to a helper (%s)',
-    async (location) => {
-      const helper = "function label(m) { return m('Preferences'); }";
-      writeApp({
-        'app/page.jsx': `'use client'; import { useMessages } from 'gt-next';
-        ${location === 'local' ? helper : "import { label } from './helper';"}
-        function other(m) { return m('Private'); }
-        export default function Home() {
-          const m = useMessages();
-          return [label(m), other(text => text)];
-        }`,
-        'app/helper.js': `export ${helper}`,
-        'app/b/page.jsx': `import { msg } from 'gt-next';
-        ${page('{msg`Preferences`}{msg`Private`}')}`,
-      });
-      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-        'app/b/page.jsx': [
-          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
-        ],
-      });
-    }
-  );
-
-  it.each([
-    "import * as helpers from './labels'; helpers.label(0, m);",
-    "import { label } from './labels'; const show = label; show(0, m);",
-    "import { label } from './labels'; label?.(0, m);",
-    "import * as helpers from './labels'; helpers.label(...[0, m]);",
-    "const helpers = require('./labels'); (0, helpers.label)(0, m);",
+    "import {msg} from 'gt-next'; const label = msg('Save');",
+    "import {msg} from 'gt-next'; const label = msg`Save`;",
+    "import {msg as mark} from 'gt-next'; const label = mark('Save');",
+    "import * as GT from 'gt-next'; const label = GT.msg('Save');",
+    "const {msg: mark} = require('gt-next'); const label = mark('Save');",
+    "import { mark } from './barrel'; const label = mark`Save`;",
+    compileCommonJS(
+      "import {msg} from 'gt-next'; export const label = msg`Save`;",
+      ts.ScriptTarget.ES5
+    ),
   ])(
-    'follows the imported renderer argument at its actual position in %s',
+    'keeps msg declarations at the root across a collision with a sibling tag (case %#)',
     async (source) => {
       writeApp({
-        'app/page.jsx': `'use client'; import { useMessages } from 'gt-next';
-        const m = useMessages(); ${source} export default () => null;`,
-        'app/labels.js': "export { item as label } from './item';",
-        'app/item.js':
-          "export function item(other, m) { return m('Account'); }",
-        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Account`}{msg`Private`}')}`,
-      });
-      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-        'app/b/page.jsx': [
-          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
-        ],
-      });
-    }
-  );
-
-  it('distinguishes import and require targets when only one forwards a GT helper', async () => {
-    writeApp({
-      'app/page.jsx': `import { label } from 'ui';
-        const other = require('ui');
-        export default () => [label('Cart'), other.label('Other')];`,
-      'ui/package.json': JSON.stringify({
-        exports: { import: './esm.js', require: './common.cjs' },
-      }),
-      'ui/esm.js': "export { msg as label } from 'gt-next';",
-      'ui/common.cjs': 'exports.label = x => x;',
-      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Other`}')}`,
-    });
-    fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
-    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.jsx': [
-        hashSource({ source: 'Other', dataFormat: 'MESSAGE_TREE' }),
-      ],
-    });
-  });
-
-  it.each([
-    [
-      "import { label } from './labels';",
-      "export const label = ({ m }) => m('Cart');",
-    ],
-    [
-      "import * as labels from './labels'; const label = labels.label;",
-      "module.exports = { label: ({ m }) => m('Cart') };",
-    ],
-    [
-      "import labels from './labels'; const label = labels.label;",
-      "export default { label: ({ m }) => m('Cart') };",
-    ],
-  ])(
-    'tracks a destructured renderer argument through a static export (case %#)',
-    async (source, labels) => {
-      writeApp({
-        'app/page.jsx': `import { useMessages } from 'gt-next'; ${source}
-        export default () => label({ m: useMessages() });`,
-        'app/labels.js': labels,
-        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
-      });
-      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-        'app/b/page.jsx': [
-          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
-        ],
-      });
-    }
-  );
-
-  it.each([
-    ['label({ m })', "export function label({ m }) { return m('Cart'); }"],
-    ['label(m)', "export function label(m = x => x) { return m('Cart'); }"],
-  ])(
-    'follows the renderer through ES5 parameter initialization in %s',
-    async (call, helper) => {
-      writeApp({
-        'app/page.jsx':
-          "export {Widget as default} from '../widget/index.cjs';",
-        'widget/index.cjs': compileCommonJS(
-          `import { label } from './labels.cjs'; import { useMessages } from 'gt-next';
-        export function Widget() { const m = useMessages(); return ${call}; }`,
-          ts.ScriptTarget.ES5
+        'app/a/page.tsx': `import './labels'; ${translatedPage('{t`Save`}{t`Local`}')}`,
+        'app/a/labels.js': source,
+        'app/a/barrel.js': "export {msg as mark} from 'gt-next';",
+        'app/b/page.tsx': translatedPage(
+          '{t`Save`}{t({context:"action"})`Save`}<T>Private</T>'
         ),
-        'widget/labels.cjs': compileCommonJS(helper, ts.ScriptTarget.ES5),
-        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
       });
       expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-        'app/b/page.jsx': [
-          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        'app/a/page.tsx': [
+          hashSource({ source: 'Local', dataFormat: 'MESSAGE_TREE' }),
         ],
+        'app/b/page.tsx': [
+          hashSource({
+            source: 'Save',
+            context: 'action',
+            dataFormat: 'MESSAGE_TREE',
+          }),
+          ...jsx('Private'),
+        ].sort(),
       });
     }
   );
 
-  it.each([
-    [
-      "import { labels } from './labels'; labels.label(m);",
-      "export const labels = { label(m) { return m('Cart'); } };",
-    ],
-    [
-      "import labels from './labels'; const {label: show} = labels; show(m);",
-      "export default { label: m => m('Cart') };",
-    ],
-    [
-      "import { labels } from './labels'; labels.label(m);",
-      "export { default as labels } from './inner';",
-    ],
-    [
-      "import labels from './labels'; labels.label(m);",
-      "export { default } from './inner';",
-    ],
-    [
-      "const show = require('./labels'); show(m);",
-      "module.exports = m => m('Cart');",
-    ],
-    [
-      "const show = require('./labels'); show(m);",
-      "module.exports = require('./inner.cjs');",
-    ],
-    [
-      "const labels = require('./labels'); labels.label(m);",
-      "exports.item = m => m('Cart'); exports.label = exports.item;",
-    ],
-    [
-      "const labels = require('./labels'); labels.label(m);",
-      "module.exports = require('./methods.cjs');",
-    ],
-  ])(
-    'traces a renderer through the selected module value (case %#)',
-    async (source, labels) => {
-      writeApp({
-        'app/page.jsx': `import { useMessages } from 'gt-next'; const m = useMessages(); ${source} export default () => null;`,
-        'app/labels.js': labels,
-        'app/inner.js':
-          "export default { label: m => m('Cart'), other: m => m('Private') };",
-        'app/inner.cjs': "module.exports = m => m('Cart');",
-        'app/methods.cjs':
-          "exports.label = m => m('Cart'); exports.other = m => m('Private');",
-        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
-      });
-      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-        'app/b/page.jsx': [
-          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
-        ],
-      });
-    }
-  );
-
-  it.each([
-    "import { useIntl } from './intl';",
-    "import { useIntl } from './forward';",
-    "const useIntl = require('./intl.cjs');",
-    "import { useMessages } from 'gt-next'; const useIntl = () => useMessages();",
-    "import { useMessages } from 'gt-next'; function useIntl() { const render = useMessages(); return render; }",
-  ])(
-    'follows a wrapper that returns a message renderer (case %#)',
-    async (source) => {
-      writeApp({
-        'app/page.jsx': `${source}
-        import { useIntl as other } from './other';
-        export default function Home() {
-          const render = useIntl();
-          return [render('Cart'), other()('Private')];
-        }`,
-        'app/intl.js':
-          "import { useMessages as make } from 'gt-next'; export function useIntl(){ return make(); }",
-        'app/forward.js': "export { useIntl } from './intl';",
-        'app/intl.cjs':
-          "const { useMessages } = require('gt-next'); module.exports = () => useMessages();",
-        'app/other.js': 'export const useIntl = () => text => text;',
-        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
-      });
-      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-        'app/b/page.jsx': [
-          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
-        ],
-      });
-    }
-  );
-
-  it('keeps each renderer property through object aliases, forwarding and local destructuring', async () => {
+  it('hoists configured messages and messages with values without moving unrelated tags', async () => {
     writeApp({
-      'app/page.jsx': `import { useMessages } from 'gt-next';
-        import { show } from './helper';
-        function forward(opts) { const copy = opts; return show(copy); }
-        export default function Home() {
-          const m = useMessages();
-          const props = { first: m, second: m, other: text => text };
-          return forward(props);
-        }`,
-      'app/helper.js': `export function show(props) {
-        const { first, second: render, other } = props;
-        return [first('Cart'), render('Orders'), other('Private')];
-      }`,
-      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Orders`}{msg`Private`}')}`,
+      'app/a/page.tsx': `import {msg} from 'gt-next';
+        const name = 'Alex';
+        const labels = [msg({context:'action'})\`Open\`, msg\`Hi \${{name}}\`];
+        ${translatedPage('{t({context:"action"})`Open`}{t`Hi ${{name}}`}{t`Open`}')}`,
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.jsx': [
-        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+      'app/a/page.tsx': [
+        hashSource({ source: 'Open', dataFormat: 'MESSAGE_TREE' }),
       ],
     });
   });
 
-  it.each(['source', 'compiled'])(
-    'tracks a renderer prop through local and imported JSX components (%s)',
-    async (format) => {
-      const widget = `'use client'; import { useMessages } from 'gt-next';
-        import { Label } from './label';
-        function Wrapper(props) { return <Label {...props} other={text => text} />; }
-        export default function Home() {
-          const m = useMessages();
-          return <Wrapper render={m} other={m} />;
-        }`;
-      writeApp({
-        'app/page.jsx':
-          format === 'compiled' ? compileCommonJS(widget) : widget,
-        'app/label.jsx': `export function Label({ render: m, other }) {
-          return [m('Account'), other('Private')];
-        }`,
-        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Account`}{msg`Private`}')}`,
-      });
-      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-        'app/b/page.jsx': [
-          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
-        ],
-      });
-    }
-  );
-
-  it.each(['parameter', 'body', 'ES5', 'ES2017', 'ES2020'] as const)(
-    'forwards only the remaining renderer props through a JSX spread (%s)',
-    async (format) => {
-      const wrapper = `import { Label } from './label';
-        export function Wrapper(${format === 'body' ? 'all' : '{ removed, ...props }'}) {
-          ${format === 'body' ? 'const { removed, ...props } = all;' : ''}
-          return <Label {...props} replaced={x => x} />;
-        }`;
-      writeApp({
-        'app/page.jsx': `import { useMessages } from 'gt-next';
-          import { Wrapper } from './wrapper';
-          export default function Home() {
-            const m = useMessages();
-            return <Wrapper render={m} removed={m} replaced={m} />;
-          }`,
-        'app/wrapper.jsx':
-          format === 'body' || format === 'parameter'
-            ? wrapper
-            : compileCommonJS(wrapper, ts.ScriptTarget[format]),
-        'app/label.js': `export function Label({render, removed, replaced}) {
-          return [render('Cart'), removed?.('Private'), replaced('Other')];
-        }`,
-        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}{msg`Other`}')}`,
-      });
-      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-        'app/b/page.jsx': ['Private', 'Other']
-          .map((source) => hashSource({ source, dataFormat: 'MESSAGE_TREE' }))
-          .sort(),
-      });
-    }
-  );
-
   it.each([
-    [
-      "import React from 'react'; const Label = React.memo(({m}) => m('Cart'));",
-      '<Label m={m} />',
-    ],
-    [
-      "const local = { Label: ({m}) => m('Cart'), Other: ({m}) => m('Private') };",
-      '<local.Label m={m} />',
-    ],
-    [
-      "function Child({children}) {return children('Cart');}",
-      '<Child>{m}</Child>',
-    ],
-    [
-      "import {createElement} from 'react'; function Child({children}) {return children('Cart');}",
-      'createElement(Child, null, m)',
-    ],
-    ["import { Label } from './label';", '<Label m={m} />'],
-    ["import api from './helpers.cjs';", 'api.item(m)'],
-    ["import { show } from './forward';", 'show(m)'],
-    ["import { useIntl } from './forward';", "useIntl()('Cart')"],
-    ["import { wrapper } from './compiled.cjs';", 'wrapper(m)'],
-    ["import api from './object.cjs';", 'api.item(m)'],
-    ["import api from './callable.cjs';", 'api.item(m)'],
-    ["import api from './callable.cjs';", 'api(m)'],
-    ["import { Home as Compiled } from './hook.cjs';", '<Compiled />'],
-    [
-      "import React from 'react'; const Tile = React.memo(React.forwardRef(({m}, ref) => m('Cart')));",
-      '<Tile m={m} />',
-    ],
-    [
-      "const lib = {Tile: ({m}) => m('Cart'), Other: ({m}) => m('Private')}; const { Tile: Label } = lib;",
-      '<Label m={m} />',
-    ],
-  ])('keeps the shared message through %s %s', async (source, expression) => {
+    "import {msg} from 'gt-next';",
+    "const {msg} = require('gt-next');",
+  ])('preserves the context of a precompiled msg from %s', async (source) => {
+    const hash = hashSource({
+      source: 'Open',
+      dataFormat: 'MESSAGE_TREE',
+      context: 'action',
+    });
     writeApp({
-      'app/page.jsx': `import { useMessages } from 'gt-next'; ${source}
-        export default function Home() {
-          const m = useMessages();
-          return ${expression};
-        }`,
-      'app/label.jsx':
-        "import {memo} from 'react'; export const Label = memo(({m}) => m('Cart'));",
-      'app/helpers.cjs': `const {useMessages} = require('gt-next');
-        exports.item = m => m('Cart');
-        exports.show = exports.item;
-        exports.useIntl = () => useMessages();`,
-      'app/forward.js': `import api from './helpers.cjs';
-        export const show = api.show;
-        export const useIntl = api.useIntl;`,
-      'app/object.cjs':
-        "module.exports = {}; module.exports.item = m => m('Cart');",
-      'app/callable.cjs':
-        "module.exports = m => m('Cart'); module.exports.item = m => m('Cart');",
-      'app/hook.cjs': compileCommonJS(
-        "import {useMessages} from 'gt-next'; export const useLabels = () => useMessages(); export const Home = () => useLabels()('Cart');"
-      ),
-      'app/compiled.cjs': compileCommonJS(
-        "export const item = m => m('Cart'); export const wrapper = m => item(m);"
-      ),
-      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
+      'app/a/label.js': `${source} export const label = msg({context: 'action', $_hash:'${hash}'})\`Open\`;`,
+      'app/a/page.tsx': `import './label'; ${translatedPage('{t({context:"action"})`Open`}{t`Open`}')}`,
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.jsx': [
-        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+      'app/a/page.tsx': [
+        hashSource({ source: 'Open', dataFormat: 'MESSAGE_TREE' }),
       ],
     });
   });
 
-  it('tracks a local props object between assignment and replacement', async () => {
-    writeApp({
-      'app/page.jsx': `import { useMessages } from 'gt-next';
-        function Before({m}) { return m('Before'); }
-        function Label({m}) { return m('Cart'); }
-        function After({m}) { return m('After'); }
-        function Wrapper(rest) {
-          const props = {m: x => x};
-          const before = <Before {...props} />;
-          Object.assign(props, rest);
-          rest.disable && (props.m = x => x);
-          const label = <Label {...props} />;
-          Object.assign(props, { m: x => x });
-          return <>{before}{label}<After {...props}/></>;
-        }
-        export default () => <Wrapper m={useMessages()} />;`,
-      'app/b/page.jsx': `import {msg} from 'gt-next'; ${page('{msg`Cart`}{msg`Before`}{msg`After`}')}`,
-    });
-    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.jsx': ['Before', 'After']
-        .map((source) => hashSource({ source, dataFormat: 'MESSAGE_TREE' }))
-        .sort(),
-    });
-  });
-
-  it('ignores overridden children and local functions shadowing React and Object helpers', async () => {
-    writeApp({
-      'app/page.jsx': `import {useMessages} from 'gt-next';
-        const React = {memo: () => () => null};
-        const Object = {assign: () => ({children: x => x})};
-        const Local = React.memo(({m}) => m('Private'));
-        function Child({children}) { return children('Private'); }
-        export default function Home() {
-          const m = useMessages();
-          return <><Local m={m}/><Child {...Object.assign({}, {children:m})}/>
-            <Child children={m}>{x => x}</Child>{m('Cart')}</>;
-        }`,
-      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
-    });
-    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.jsx': [
-        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
-      ],
-    });
-  });
-
-  it('uses the production target selected by the route graph for renderer arguments', async () => {
+  it('does not use raw renderer calls to claim a translation declared by another route', async () => {
     writeApp({
       'app/page.jsx': `'use client'; import { useMessages } from 'gt-next';
-        import { label } from 'ui'; export default () => label(useMessages());`,
-      'ui/package.json': JSON.stringify({
-        exports: { production: './production.js', default: './other.js' },
-      }),
-      'ui/production.js': "export const label = m => m('Cart');",
-      'ui/other.js': "export const label = m => m('Other');",
-      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Other`}')}`,
+        export default function Home() { const m = useMessages(); return m('Cart'); }`,
+      'app/b/page.jsx': translatedPage('{t`Cart`}'),
     });
-    fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [
-        hashSource({ source: 'Other', dataFormat: 'MESSAGE_TREE' }),
-      ],
-    });
-  });
-
-  it('follows a renderer through an alias and recursive calls, but not through a shadowed argument', async () => {
-    writeApp({
-      'app/page.tsx': `import { useMessages } from 'gt-next';
-        function label(m, done) { return done ? m('Account') : via(m); }
-        const show = label;
-        function via(m) { return show(m, true); }
-        function other(m) { return m('Private'); }
-        export default () => [via(useMessages()), other(text => text)];`,
-      'app/b/page.tsx': `import { msg } from 'gt-next';
-        ${page('{msg`Account`}{msg`Private`}')}`,
-    });
-    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.tsx': [
-        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        hashSource({ source: 'Cart', dataFormat: 'MESSAGE_TREE' }),
       ],
     });
   });
@@ -1268,8 +872,9 @@ describe('extractCatalogs', () => {
           ts.ScriptTarget.ES5
         ),
         'widget/messages.js': barrel,
-        'app/b/page.jsx': `import { msg } from 'gt-next';
-        ${page('{msg`Account`}{msg`Preferences`}{msg`Private`}')}`,
+        'app/b/page.jsx': translatedPage(
+          '{t`Account`}{t`Preferences`}{t`Private`}'
+        ),
       });
       expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
         'app/b/page.jsx': [
@@ -1294,8 +899,9 @@ describe('extractCatalogs', () => {
         }`,
         ts.ScriptTarget.ES5
       ),
-      'app/b/page.jsx': `import { msg } from 'gt-next';
-        ${page('{msg`Account`}{msg({context:"button"})`Open`}{msg({context:"status"})`Open`}')}`,
+      'app/b/page.jsx': translatedPage(
+        '{t`Account`}{t({context:"button"})`Open`}{t({context:"status"})`Open`}'
+      ),
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [
@@ -1324,8 +930,7 @@ describe('extractCatalogs', () => {
         }`,
         ts.ScriptTarget.ES5
       ),
-      'app/b/page.jsx': `import { msg } from 'gt-next'; const name='Alex', user='Sam';
-        ${page('{msg`Shipped orders`}{msg`Orders delivered`}{msg`Hi ${{name}}`}{msg`Hi ${{user}}`}{msg({context:"button"})`Open`}{msg({context:"heading"})`Open`}{msg({context:"status"})`Open`}')}`,
+      'app/b/page.jsx': `const name='Alex', user='Sam'; ${translatedPage('{t`Shipped orders`}{t`Orders delivered`}{t`Hi ${{name}}`}{t`Hi ${{user}}`}{t({context:"button"})`Open`}{t({context:"heading"})`Open`}{t({context:"status"})`Open`}')}`,
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [
@@ -1348,8 +953,9 @@ describe('extractCatalogs', () => {
           const t = useGT();
           return t({ $_hash: '${open('button')}', $_tree: 'Open', context: 'button' });
         }`,
-      'app/b/page.jsx': `import { msg } from 'gt-next';
-        ${page('{msg({context:"button"})`Open`}{msg({context:"status"})`Open`}')}`,
+      'app/b/page.jsx': translatedPage(
+        '{t({context:"button"})`Open`}{t({context:"status"})`Open`}'
+      ),
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [open('status')],
@@ -1372,8 +978,9 @@ describe('extractCatalogs', () => {
         }`,
         ts.ScriptTarget.ES5
       ),
-      'app/b/page.jsx': `import { msg } from 'gt-next';
-        ${page('{msg`Shared`}{msg`Private`}{msg`Hook`}{msg`Unknown`}')}`,
+      'app/b/page.jsx': translatedPage(
+        '{t`Shared`}{t`Private`}{t`Hook`}{t`Unknown`}'
+      ),
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [
@@ -1398,7 +1005,7 @@ describe('extractCatalogs', () => {
         }`,
         ts.ScriptTarget.ES5
       ),
-      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Shared`}{msg`Private`}{msg`Other`}')}`,
+      'app/b/page.jsx': translatedPage('{t`Shared`}{t`Private`}{t`Other`}'),
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [
@@ -1421,7 +1028,7 @@ describe('extractCatalogs', () => {
         export function Widget() { return [labels[0](useGT()), helper(x => x[0])]; }`,
           ts.ScriptTarget.ES5
         ),
-        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Shared`}{msg`Private`}')}`,
+        'app/b/page.jsx': translatedPage('{t`Shared`}{t`Private`}'),
       });
       expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
         'app/b/page.jsx': [
@@ -1442,7 +1049,7 @@ describe('extractCatalogs', () => {
         'const t = strings => strings[0]; export const label = t`Private`;',
         ts.ScriptTarget.ES5
       ),
-      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Private`}')}`,
+      'app/b/page.jsx': translatedPage('{t`Private`}'),
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [
@@ -1459,8 +1066,9 @@ describe('extractCatalogs', () => {
         const t = translate ?? sourceGT;
         return [t\`Phone\`, deps.translate\`Review\`, helper(deps.translate), title({ t })];
       }`,
-      'app/details/page.tsx': `import { msg } from 'gt-next';
-        ${page('{msg`Phone`}{msg`Review`}{msg`Helper`}{msg`Title`}<T>Details</T>')}`,
+      'app/details/page.tsx': translatedPage(
+        '{t`Phone`}{t`Review`}{t`Helper`}{t`Title`}<T>Details</T>'
+      ),
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/details/page.tsx': jsx('Details'),
@@ -1469,10 +1077,10 @@ describe('extractCatalogs', () => {
 
   it('keeps indirect greetings and plurals available when a callback cannot be read statically', async () => {
     const direct = [
-      '{msg`Hi ${name}`}',
-      '{msg`Your ${plural({ count }, { one: "book", other: "books" })}`}',
-      '{msg`Bye ${name}`}',
-      '{msg`Hi ${name}${name}`}',
+      '{t`Hi ${name}`}',
+      '{t`Your ${plural({ count }, { one: "book", other: "books" })}`}',
+      '{t`Bye ${name}`}',
+      '{t`Hi ${name}${name}`}',
     ].join('');
     writeApp({
       'app/page.jsx': `'use client';
@@ -1486,9 +1094,8 @@ describe('extractCatalogs', () => {
           const t = useGT();
           return [labels[0](t, 'Alex'), labels[1](t, 2)];
         }`,
-      'app/b/page.jsx': `import { msg, plural } from 'gt-next';
-        const name = 'Alex', count = 2;
-        ${page(direct)}`,
+      'app/b/page.jsx': `import { plural } from 'gt-next';
+        const name = 'Alex', count = 2; ${translatedPage(direct)}`,
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [
@@ -1512,7 +1119,7 @@ describe('extractCatalogs', () => {
           const alias = a;
           return alias\`Open\`;
         }`,
-      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg({ context: "B" })`Open`}')}`,
+      'app/b/page.jsx': translatedPage('{t({ context: "B" })`Open`}'),
     });
     const hash = (context: string) =>
       hashSource({ source: 'Open', dataFormat: 'MESSAGE_TREE', context });
@@ -1535,9 +1142,7 @@ describe('extractCatalogs', () => {
           return [label(useGT(), 'Alex'), labels.t\`Local \${name}\`];
         }`,
       'ui/labels.js': "export { msg as t } from 'gt-next';",
-      'app/b/page.jsx': `import { msg } from 'gt-next';
-        const name = 'Alex', other = 'Chris';
-        ${page('{msg`Hello ${{ name }}`}{msg`Hello ${{ other }}`}{msg`Local ${name}`}{msg`Bye ${name}`}')}`,
+      'app/b/page.jsx': `const name = 'Alex', other = 'Chris'; ${translatedPage('{t`Hello ${{ name }}`}{t`Hello ${{ other }}`}{t`Local ${name}`}{t`Bye ${name}`}')}`,
     });
     fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
@@ -1551,7 +1156,7 @@ describe('extractCatalogs', () => {
     });
   });
 
-  it('matches a callback tag to a message extracted in a different module', async () => {
+  it('keeps msg declarations outside the route graph at the root even when a route matches their text', async () => {
     writeApp({
       'app/cart/page.tsx': `import { Actions } from '../../components/actions'; ${page('<Actions />')}`,
       'components/actions.tsx': `'use client';
@@ -1568,9 +1173,7 @@ describe('extractCatalogs', () => {
 
     const config = { src: ['components/messages.ts'] };
     expect(await extractCatalogs(config, vi.fn(), vi.fn())).toEqual({
-      'app/cart/page.tsx': [
-        hashSource({ source: 'Checkout', dataFormat: 'MESSAGE_TREE' }),
-      ],
+      'app/cart/page.tsx': [],
     });
   });
 
@@ -1600,12 +1203,12 @@ describe('extractCatalogs', () => {
 
   it('keeps derived text and inline parts in skipped callbacks without treating values as text', async () => {
     const direct = [
-      '{msg`Signed in as Admin`}',
-      '{msg`Signed in as Guest`}',
-      '{msg`Hello there, ${name}`}',
-      '{msg`Signed in as ${name}`}',
-      '{msg`Hello ${name}`}',
-      '{msg`Your account`}',
+      '{t`Signed in as Admin`}',
+      '{t`Signed in as Guest`}',
+      '{t`Hello there, ${name}`}',
+      '{t`Signed in as ${name}`}',
+      '{t`Hello ${name}`}',
+      '{t`Your account`}',
     ].join('');
     writeApp({
       'app/page.jsx': `'use client';
@@ -1618,9 +1221,7 @@ describe('extractCatalogs', () => {
           const t = useGT();
           return [labels[0](t, 'Admin'), labels[1](t, 'Alex')];
         }`,
-      'app/b/page.jsx': `import { msg } from 'gt-next';
-        const name = 'Alex';
-        ${page(direct)}`,
+      'app/b/page.jsx': `const name = 'Alex'; ${translatedPage(direct)}`,
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [
@@ -1658,9 +1259,7 @@ describe('extractCatalogs', () => {
         export default function Home() {
           return labels[0](useGT(), 'Admin', 'Alex');
         }`,
-        'app/b/page.jsx': `import { msg } from 'gt-next';
-        const name = 'Alex';
-        ${page('{msg`Hello ${name} (Admin)!`}{msg`Hello ${name} ()!`}{msg`Hello ${name} (Admin)`}')}`,
+        'app/b/page.jsx': `const name = 'Alex'; ${translatedPage('{t`Hello ${name} (Admin)!`}{t`Hello ${name} ()!`}{t`Hello ${name} (Admin)`}')}`,
       });
       expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
         'app/b/page.jsx': [

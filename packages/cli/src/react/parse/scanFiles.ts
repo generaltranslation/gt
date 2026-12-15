@@ -62,10 +62,13 @@ export type ScanContext = {
   isolated?: boolean;
   /** Records what each file's scan read, which the extraction cache keys its result by. */
   traceReads?: boolean;
+  trackMsg?: boolean;
 };
 
 export type ScanResult = {
   updates: Updates;
+  /** Positions of msg declarations before updates from different tags are merged by hash. */
+  msgIndices?: number[];
   errors: string[];
   warnings: string[];
   /** Files that could not be parsed, or that a function could not be read from: their messages are missing from the updates. */
@@ -108,9 +111,11 @@ export async function scanFiles(
     parsingOptions,
     isolated,
     traceReads: tracing,
+    trackMsg,
   }: ScanContext
 ): Promise<ScanResult> {
   const updates: Updates = [];
+  const msgIndices: number[] | undefined = trackMsg ? [] : undefined;
   const errors: string[] = [];
   const warnings: Set<string> = new Set();
   const skippedFiles: string[] = [];
@@ -174,7 +179,8 @@ export async function scanFiles(
       pkgs,
       stringParsingConfig,
       { updates, errors, warnings },
-      helperFollower
+      helperFollower,
+      msgIndices
     );
 
     // gt-svelte's string API. Its extractor reads ESTree, as in a .svelte file's scripts
@@ -292,6 +298,7 @@ export async function scanFiles(
 
   return {
     updates,
+    ...(msgIndices?.length && { msgIndices }),
     errors,
     warnings: [...warnings],
     skippedFiles,

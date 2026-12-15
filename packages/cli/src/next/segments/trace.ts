@@ -17,8 +17,7 @@ import {
   isComponentSource,
   type ForwardedComponent,
 } from './components.js';
-import { exportName, selectMember, type ImportedValue } from './imports.js';
-import { collectMessageCalls } from './messageCalls.js';
+import type { ImportedValue } from './imports.js';
 import {
   moduleExports,
   messageExports,
@@ -262,6 +261,9 @@ async function finishMessages(
   for (const [file, refs] of graph) {
     const imports = messageImports.get(file);
     if (refs.hasCompiledTemplates || imports) {
+      // A resolved re-export supersedes the speculative matches from the initial scan.
+      refs.unresolved.length = 0;
+      refs.patterns.length = 0;
       await supplementalHashes(
         parseModule(file, fs.readFileSync(file, 'utf8')),
         file,
@@ -284,61 +286,6 @@ async function finishMessages(
         (refs.imports.get(source)?.length || refs.requires.get(source)?.length)
       )
         pattern.local = true;
-    }
-    if (!refs.renderers.length) continue;
-    const seen = new Set<string>();
-    const { parameter } = collectMessageCalls(
-      file,
-      refs.hashes,
-      refs.renderers
-    );
-    // Each parameter can pass the renderer to another imported helper.
-    for (const request of refs.renderers) {
-      const { owner, callee, index, property } = request;
-      const local = typeof callee === 'string';
-      const member = local ? undefined : callee.member;
-      const name = local ? callee : exportName(callee);
-      const files = local
-        ? [owner]
-        : graph.get(owner)?.[callee.kind].get(callee.source);
-      for (const target of files ?? []) {
-        const key = JSON.stringify([target, name, member, index, property]);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const table = exportsOf(target);
-        const entry = table.named.get(name);
-        if (!entry && name !== 'default') {
-          for (const star of table.stars)
-            refs.renderers.push({
-              ...request,
-              owner: target,
-              callee: { ...star, name, member },
-            });
-          continue;
-        }
-        // Re-exports carry the selected method up to the object that defines it.
-        if (
-          member !== undefined &&
-          entry?.imported &&
-          !entry.members?.has(member)
-        ) {
-          refs.renderers.push({
-            ...request,
-            owner: target,
-            callee: selectMember(entry.imported, member),
-          });
-          continue;
-        }
-        const value =
-          member === undefined ? entry : entry?.members?.get(member);
-        if (value?.fn) parameter(value.fn, index, target, property);
-        if (value?.imported)
-          refs.renderers.push({
-            ...request,
-            owner: target,
-            callee: value.imported,
-          });
-      }
     }
   }
 }

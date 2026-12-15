@@ -68,18 +68,9 @@ export type ImportedValue = {
   source: string;
   name: string;
   kind: 'imports' | 'requires';
-  member?: string;
 };
 
-export function exportName(ref: ImportedValue) {
-  return ref.name === '*' && ref.kind === 'requires' ? 'default' : ref.name;
-}
-
-export function selectMember(from: ImportedValue, member: string) {
-  return from.name === '*' ? { ...from, name: member } : { ...from, member };
-}
-
-export function destructuredMember(binding: Binding) {
+function destructuredMember(binding: Binding) {
   const declaration = binding.path;
   if (!binding.constant || !declaration.isVariableDeclarator()) return;
   const { id } = declaration.node;
@@ -98,13 +89,12 @@ export function destructuredMember(binding: Binding) {
 }
 
 /** Keep the selected property when following destructuring, which Babel's path.resolve() discards. */
-export function importedValue(path: NodePath, keepMember = false) {
+export function importedValue(path: NodePath) {
   const seen = new Set<Binding>();
 
   function select(object: NodePath, name: string | undefined) {
     const from = read(object);
-    if (!from || name === undefined || from.member !== undefined) return;
-    if (keepMember) return selectMember(from, name);
+    if (!from || name === undefined) return;
     if (from.name === '*' || from.name === 'default') return { ...from, name };
   }
 

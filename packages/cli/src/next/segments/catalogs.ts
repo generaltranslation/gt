@@ -171,7 +171,7 @@ export async function extractCatalogs(
   const { updates, errors } = await createInlineUpdates(
     Libraries.GT_NEXT,
     true,
-    { files: [...sources] },
+    { files: [...sources], msgHashes: root.hashes },
     flags,
     options,
     skipped
@@ -185,6 +185,10 @@ export async function extractCatalogs(
         details: [...errors, ...skipped],
       })
     );
+  }
+  // A msg declaration can be rendered under any segment, including a sibling.
+  for (const { msgHashes } of graph.values()) {
+    for (const hash of msgHashes) root.hashes.add(hash);
   }
   const byFile = indexFiles(updates, graph);
   for (const file of byFile.keys()) if (!graph.has(file)) track(file);

@@ -70,7 +70,8 @@ export async function extractMessageTrees(
   pkgs: readonly GTLibrary[],
   config: ParsingConfig,
   output: ParsingOutput,
-  follower: HelperFollower
+  follower: HelperFollower,
+  msgIndices?: number[]
 ): Promise<void> {
   const isExtractedSource = (source: string) =>
     isGTMessageImportSource(source) && isGTImportSource(source, pkgs);
@@ -182,11 +183,18 @@ export async function extractMessageTrees(
           importedName === T_REGISTRATION_FUNCTION ||
           importedName === MSG_REGISTRATION_FUNCTION
         ) {
+          const isMsg = importedName === MSG_REGISTRATION_FUNCTION;
+          const start = output.updates.length;
           processTagBinding(binding, undefined, {
             config,
             output,
-            isMsg: importedName === MSG_REGISTRATION_FUNCTION,
+            isMsg,
+            segmentMsg: isMsg && !!msgIndices,
           });
+          if (isMsg && msgIndices) {
+            for (let i = start; i < output.updates.length; i++)
+              msgIndices.push(i);
+          }
         } else if (
           importedName === INLINE_TRANSLATION_HOOK ||
           importedName === INLINE_TRANSLATION_HOOK_ASYNC

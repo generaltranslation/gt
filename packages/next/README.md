@@ -68,6 +68,8 @@ export default function OrdersLayout({
 
 In production Turbopack builds, the compiler follows imports from pages, layouts and related UI, including literal dynamic imports. Each route sends keys its ancestors have not already supplied. Unmarked pages inherit the nearest marked layout. The root sends the remaining keys, including entries absent from the current extraction. Development and webpack serve the full catalog at the root.
 
+Messages declared with `msg()` or a `msg` tagged template stay in the root catalog because `m` can render them anywhere. For example, declare `const label = msg('Order details')` and render `m(label)` with `m` from `useMessages()`. Passing a bare string to `m` does not declare a message for extraction. For text that belongs to one route, use `<T>` or the tag returned by `useGT()` or `getGT()`.
+
 For the smallest catalogs, use named variables in tagged templates and expose JSX source from workspace packages. If the compiler cannot determine a callback's exact translation, it keeps known variants that match the message tree. As a fallback, it expands static `part` fragments and matches the surrounding text and placeholder positions. A dynamic `derive()` value can match several translations.
 
 For compiled or re-exported `<T>` components, the loader follows namespace imports and destructuring to find a known hash or literal text. If it cannot identify the content, the build reports the module and line so you can expose the original JSX.

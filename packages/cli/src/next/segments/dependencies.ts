@@ -15,8 +15,8 @@ import {
 } from './imports.js';
 import {
   compiledTemplate,
-  collectMessageCalls,
-  type RendererArgument,
+  messageCallHash,
+  msgTemplate,
 } from './messageCalls.js';
 import { messageHelper, type MessageImports } from './messageExports.js';
 
@@ -156,7 +156,7 @@ function skipCallback(
 }
 
 type MessageReferences = {
-  renderers: RendererArgument[];
+  msgHashes: string[];
   hashes: string[];
   unresolved: string[];
   patterns: TemplatePattern[];
@@ -171,12 +171,12 @@ export async function supplementalHashes(
   isLocalFunction?: FunctionLookup
 ) {
   const { hashes, unresolved, patterns, hasCompiledTemplates } = refs;
-  const { readCall } = collectMessageCalls(
-    file,
-    hashes,
-    refs.renderers,
-    imports
-  );
+  function readCall(
+    path: NodePath<t.CallExpression | t.OptionalCallExpression>
+  ) {
+    const result = messageCallHash(path, imports);
+    if (result) (result.msg ? refs.msgHashes : hashes).push(result.hash);
+  }
   const candidates: NodePath<t.TaggedTemplateExpression>[] = [];
   const restored = new WeakMap<
     t.TaggedTemplateExpression,
@@ -229,13 +229,20 @@ export async function supplementalHashes(
       warnings: new Set(),
     };
     const site = restored.get(tag.node);
-    const options = site
-      ? site.options
-      : t.isCallExpression(tag.node.tag)
-        ? tag.node.tag.arguments
-        : undefined;
+    const msg = msgTemplate(tag.get('tag'), imports);
+    const options = msg
+      ? msg.options
+      : site
+        ? site.options
+        : t.isCallExpression(tag.node.tag)
+          ? tag.node.tag.arguments
+          : undefined;
     processMessage(tag, options, file, { file }, output);
-    const target = options || site?.exact ? hashes : unresolved;
+    const target = msg
+      ? refs.msgHashes
+      : options || site?.exact
+        ? hashes
+        : unresolved;
     for (const update of output.updates) target.push(hashUpdate(update));
     if (!output.updates.length && options) {
       processMessage(tag, undefined, file, { file }, output);
@@ -316,7 +323,7 @@ export async function dependencies(ast: t.File, file: string) {
     }
   });
   const refs: MessageReferences = {
-    renderers: [],
+    msgHashes: [],
     hashes: [],
     unresolved: [],
     patterns: [],

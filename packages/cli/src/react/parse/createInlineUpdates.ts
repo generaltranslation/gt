@@ -24,7 +24,9 @@ import {
 export async function createInlineUpdates(
   pkg: GTLibrary,
   validate: boolean,
-  sources: string[] | { files: string[] } = DEFAULT_SRC_PATTERNS,
+  sources:
+    | string[]
+    | { files: string[]; msgHashes: Set<string> } = DEFAULT_SRC_PATTERNS,
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
   /** Receives each file that could not be parsed: its messages are missing from the updates. */
@@ -33,6 +35,7 @@ export async function createInlineUpdates(
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   resetScan();
 
+  const msgHashes = Array.isArray(sources) ? undefined : sources.msgHashes;
   const files = Array.isArray(sources)
     ? matchFiles(process.cwd(), sources)
     : sources.files;
@@ -49,6 +52,7 @@ export async function createInlineUpdates(
     parsingOptions,
     isolated: !needsOneThread,
     traceReads: !!cache,
+    trackMsg: !!msgHashes,
   };
   const scan = async (targets: readonly string[]) => {
     const threads = needsOneThread ? 0 : scanThreads(targets.length);
@@ -62,7 +66,8 @@ export async function createInlineUpdates(
 
   const { skippedFiles: skipped, ...scanned } = await collectScanResults(
     results,
-    !!cache
+    !!cache,
+    msgHashes
   );
   skippedFiles.push(...skipped);
 
@@ -81,7 +86,8 @@ export async function createInlineUpdates(
 export async function collectScanResults(
   results: readonly ScanResult[],
   /** The updates already carry their hashes, as the extraction cache gives them. */
-  hashed = false
+  hashed = false,
+  msgHashes?: Set<string>
 ): Promise<{
   updates: Updates;
   errors: string[];
@@ -103,6 +109,14 @@ export async function collectScanResults(
 
   // Post processing steps:
   if (!hashed) await calculateHashes(updates);
+  if (msgHashes) {
+    for (const result of results) {
+      for (const index of result.msgIndices ?? []) {
+        const hash = result.updates[index]?.metadata.hash;
+        if (hash) msgHashes.add(hash);
+      }
+    }
+  }
   dedupeUpdates(updates);
   linkDeriveUpdates(updates);
 

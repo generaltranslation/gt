@@ -13,7 +13,7 @@ import {
   unconfiguredTagKey,
   type HelperFollower,
 } from './followHelpers.js';
-import { parseHashMetadata } from './parseHashMetadata.js';
+import { parseHashMetadata, sourceMsgOptions } from './parseHashMetadata.js';
 import { processMessage, reportSkippedMessage } from './processMessage.js';
 import { processMsgCall } from './processMsgCall.js';
 import { getImportedName } from './imports.js';
@@ -28,6 +28,7 @@ export type TagContext = {
   config: ParsingConfig;
   output: ParsingOutput;
   isMsg: boolean;
+  segmentMsg?: boolean;
   follower?: HelperFollower;
   /** The file a configured tag's options are written in, when not `config.file`. */
   optionsFile?: string;
@@ -162,7 +163,10 @@ function processTagReference(
     const outer = parent.parentPath;
     if (outer?.isTaggedTemplateExpression() && outer.node.tag === parent.node) {
       // t({ ...options })`...`
-      processMessage(outer, parent.node.arguments, config.file, config, output);
+      const options = context.segmentMsg
+        ? sourceMsgOptions(parent.node.arguments)
+        : parent.node.arguments;
+      processMessage(outer, options, config.file, config, output);
       return;
     }
     // msg('Save')

@@ -5,6 +5,24 @@ import { getNumber, getPropertyKey, getStaticText } from './staticValues.js';
 
 type OptionKey = keyof MessageTreeHashMetadata;
 
+// The compiler appends its hash after the authored options, but the segment scan hashes the source.
+export function sourceMsgOptions(
+  args: t.CallExpression['arguments']
+): t.CallExpression['arguments'] {
+  const [options] = args;
+  if (args.length !== 1 || !t.isObjectExpression(options)) return args;
+  const last = options.properties.at(-1);
+  if (
+    !t.isObjectProperty(last) ||
+    last.computed ||
+    !t.isIdentifier(last.key, { name: '$_hash' }) ||
+    !t.isStringLiteral(last.value) ||
+    !/^[0-9a-f]{16}$/.test(last.value.value)
+  )
+    return args;
+  return [{ ...options, properties: options.properties.slice(0, -1) }];
+}
+
 export function parseHashMetadata(
   args: t.CallExpression['arguments'] | undefined,
   tagged: t.Node
