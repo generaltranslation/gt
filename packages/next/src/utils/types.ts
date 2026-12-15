@@ -19,7 +19,7 @@ export type GTSegmentProps =
   | {
       children?: ReactNode;
       /** Server-only lookup in the request locale, with HOISTED reserved for shared translations. */
-      _experimentalSegmentId: SegmentId;
+      _experimentalSegmentId?: SegmentId;
       translations?: undefined;
     };
 

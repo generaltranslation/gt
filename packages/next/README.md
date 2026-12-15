@@ -56,7 +56,7 @@ import { GTProvider, GTSegment } from 'gt-next';
 </GTProvider>;
 ```
 
-Only Server Components look up translations by ID. In a Client Component, an ID alone adds an empty table, so children keep their inherited translations. Explicit `translations` always take precedence, including an empty object. Server lookups skip loading when the locale doesn't require translation.
+A bare `<GTSegment>{children}</GTSegment>` keeps the current locale and renders its children with an empty table, without looking up translations. Only Server Components look up translations by ID. In a Client Component, an ID alone adds an empty table, so children keep their inherited translations. Explicit `translations` always take precedence, including an empty object. Server lookups skip loading when the locale doesn't require translation.
 
 Start the Next.js Node server from the app directory. The first ID lookup for a locale reads `<distDir>/server/segments.<locale>.json` relative to that working directory. The file reader accepts locale names containing only ASCII letters, digits, hyphens and underscores. For example, `.next/server/segments.fr.json` could contain the following tables keyed by translation hash.
 

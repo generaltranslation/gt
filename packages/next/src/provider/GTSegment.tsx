@@ -11,10 +11,12 @@ export async function GTSegment({
   const locale = await getLocale();
   const selected =
     translations ??
-    (await getServerI18nCache().getSegmentTranslations(
-      locale,
-      _experimentalSegmentId
-    ));
+    (_experimentalSegmentId === undefined
+      ? {}
+      : await getServerI18nCache().getSegmentTranslations(
+          locale,
+          _experimentalSegmentId
+        ));
   return (
     <Client_GTSegment locale={locale} translations={selected}>
       {children}

@@ -87,6 +87,20 @@ describe('GTProvider', () => {
     });
   });
 
+  it('keeps the locale and children without a cache lookup for a bare segment', async () => {
+    const { GTSegment } = await import('../GTSegment');
+    const { getServerI18nCache } = await import('../../setup/ServerI18nCache');
+
+    const element = await GTSegment({ children: 'content' });
+
+    expect(getServerI18nCache).not.toHaveBeenCalled();
+    expect(element.props).toEqual({
+      children: 'content',
+      locale: 'fr',
+      translations: {},
+    });
+  });
+
   it.each([undefined, 'HOISTED'])(
     'keeps explicit translations with segment ID %s',
     async (_experimentalSegmentId) => {
