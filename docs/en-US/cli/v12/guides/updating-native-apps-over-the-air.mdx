@@ -1,0 +1,487 @@
+---
+
+title: Updating native apps over the air
+description: How to ship published translation fixes to installed iOS and Android apps from the CDN without releasing a new build.
+related:
+  links:
+    - /docs/cli/v12/guides/configuring
+    - /docs/cli/v12/guides/generating-translations
+    - /docs/cli/v12/guides/managing-translations
+    - /docs/cli/v12/guides/continuous-translation
+
+---
+
+Use this when your iOS or Android app ships translations in native string files (`.xcstrings`, `.strings`, `.stringsdict`, or Android `strings.xml`) that the CLI translates. The app shows its bundled translations right away, downloads the published translations for its own source strings in the background, and uses them from the next launch, offline too.
+
+This page gives you files to copy into your app, not an SDK. Copy them as they are, and change only what [What you can change](#adapt) lists.
+
+## How it works [#how-it-works]
+
+- The CDN serves each published translated file in its native format at `https://cdn.gtx.dev/<projectId>/<locale>?fileId=<fileId>&versionId=<versionId>`.
+- `fileId` is the SHA-256 of the source file's path, relative to the folder where you run `npx gt`. `versionId` identifies the source strings the CLI uploaded for that file; it changes when they do.
+- At build time, a script reads both from `gt-lock.json` and writes them into a `gt-ota.json` file that ships in the app. Each build therefore downloads only translations of its own source strings.
+- When nothing is published for that file, version, and locale, the CDN answers `200` with `{}`. The app treats that as "no update."
+- Downloaded strings sit on top of the bundled ones. A string that is missing from the download, or that the code cannot read (such as plurals in `.xcstrings` or `strings.xml`), keeps its bundled translation.
+
+## Before you start [#before-start]
+
+Check each item. If one is missing, fix it first: without it, the app keeps using only its bundled translations.
+
+- **CDN** is enabled in your [project settings](/docs/platform/dashboard/reference/project-settings#general-settings).
+- `gt.config.json` has [`projectId`](/docs/cli/v12/reference/config#project-id), or your build sets `GT_PROJECT_ID`.
+- The native files are published. Replace each pattern in `files.<type>.include` with a `{ "pattern", "publish": true }` object, so these files are published and other translated files are not. (See [CDN publishing](/docs/cli/v12/reference/config#cdn-publishing)).
+
+  ```json title="gt.config.json"
+  {
+    "defaultLocale": "en",
+    "locales": ["es", "fr"],
+    "files": {
+      "xcstrings": {
+        "include": [{ "pattern": "MyApp/Localizable.xcstrings", "publish": true }]
+      }
+    }
+  }
+  ```
+
+- Your build runs `npx gt translate` before it compiles the app, so `gt-lock.json` records the version of the translations you bundle. If you run `npx gt translate` elsewhere, commit `gt-lock.json`.
+- The app's minimum version is iOS 15 or Android 7.0 (API level 24).
+
+## Generate `gt-ota.json` [#config]
+
+Save this script at the root of your project, next to `gt.config.json`, and run it after `npx gt translate` in every build. Requires Node.js 18 or newer.
+
+```js title="gt-ota-config.mjs"
+// Writes gt-ota.json for over-the-air translation updates. Run it where you run `npx gt`, after `npx gt translate`.
+// Usage: node gt-ota-config.mjs <output path> <table>:<format>:<source path> ...
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const [output, ...specs] = process.argv.slice(2);
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const gtConfig = JSON.parse(readFileSync('gt.config.json', 'utf8'));
+const lock = JSON.parse(readFileSync('gt-lock.json', 'utf8'));
+const projectId = gtConfig.projectId ?? process.env.GT_PROJECT_ID;
+if (!projectId) throw new Error('Set projectId in gt.config.json or GT_PROJECT_ID');
+
+const files = specs.map((spec) => {
+  const [table, format, sourcePath] = spec.split(':');
+  // The CLI identifies a file by the SHA-256 of its path relative to where it runs.
+  const fileId = sha256(sourcePath);
+  // gt-lock.json records, per file, the source version whose translations were last downloaded.
+  let latest = { versionId: undefined, updatedAt: '' };
+  for (const branch of Object.values(lock.entries ?? {})) {
+    for (const [versionId, locales] of Object.entries(branch[fileId] ?? {})) {
+      for (const { updatedAt = '' } of Object.values(locales)) {
+        if (updatedAt > latest.updatedAt) latest = { versionId, updatedAt };
+      }
+    }
+  }
+  if (!latest.versionId) throw new Error(`gt-lock.json has no downloaded translations for ${sourcePath}`);
+  return { table, format, fileId, versionId: latest.versionId };
+});
+
+writeFileSync(output, `${JSON.stringify({ projectId, locales: gtConfig.locales, files }, null, 2)}\n`);
+```
+
+Pass the output path, then one `<table>:<format>:<source path>` argument for each file. Write each source path exactly as it appears in `gt.config.json`, relative to the folder where you run `npx gt`, with `/` separators.
+
+- `table` is the table name the app looks strings up in: the file name without its extension, such as `Localizable`. On Android, any name.
+- `format` is `xcstrings`, `strings`, `stringsdict`, or `android`.
+
+```bash title="iOS"
+npx gt translate
+node gt-ota-config.mjs MyApp/gt-ota.json Localizable:xcstrings:MyApp/Localizable.xcstrings
+```
+
+```bash title="Android"
+npx gt translate
+node gt-ota-config.mjs app/src/main/assets/gt-ota.json strings:android:app/src/main/res/values/strings.xml
+```
+
+On iOS, add `gt-ota.json` to the app target so it is copied into the bundle. On Android, files in `src/main/assets` are bundled automatically.
+
+## Set up iOS [#ios]
+
+### 1. Add `GTOverTheAir.swift`
+
+Add this file to your app target.
+
+```swift title="GTOverTheAir.swift"
+// Over-the-air translation updates for native string files. Change only what the docs page allows.
+import Foundation
+import ObjectiveC
+
+enum GTOverTheAir {
+  struct Config: Decodable {
+    struct TableFile: Decodable {
+      let table: String
+      let format: String  // "strings", "stringsdict", or "xcstrings"
+      let fileId: String
+      let versionId: String
+    }
+    let projectId: String
+    let files: [TableFile]
+  }
+  private struct Saved: Codable { let build: String; let url: String }
+
+  static let cdnURL = "https://cdn.gtx.dev"
+  // Set once in start(), before any string is read.
+  nonisolated(unsafe) private(set) static var bundle: Bundle?
+  nonisolated(unsafe) private(set) static var tables: Set<String> = []
+
+  /// Call once at launch, before any UI reads a string.
+  static func start() {
+    guard let url = Bundle.main.url(forResource: "gt-ota", withExtension: "json"),
+      let data = try? Data(contentsOf: url),
+      let config = try? JSONDecoder().decode(Config.self, from: data),
+      let locale = Bundle.main.preferredLocalizations.first,
+      locale != Bundle.main.developmentLocalization
+    else { return }
+    let dir = folder(locale)
+    for file in config.files {
+      let saved = try? JSONDecoder().decode(
+        Saved.self, from: Data(contentsOf: dir.appendingPathComponent("\(file.table).saved.json")))
+      // A download only applies to the build and the URL (project, file, version, locale) it came from.
+      if saved?.build == build, saved?.url == requestURL(config, file, locale).absoluteString {
+        tables.insert(file.table)
+      }
+    }
+    if !tables.isEmpty {
+      bundle = Bundle(path: dir.path)
+      object_setClass(Bundle.main, OverTheAirBundle.self)
+    }
+    Task.detached(priority: .background) {
+      for file in config.files { await download(config, file, locale, into: dir) }
+    }
+  }
+
+  private static var build: String {
+    let info = Bundle.main.infoDictionary
+    return "\(info?["CFBundleShortVersionString"] ?? "")-\(info?["CFBundleVersion"] ?? "")"
+  }
+
+  private static func folder(_ locale: String) -> URL {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("gt-ota/\(locale)", isDirectory: true)
+  }
+
+  private static func requestURL(_ config: Config, _ file: Config.TableFile, _ locale: String) -> URL {
+    var components = URLComponents(string: "\(cdnURL)/\(config.projectId)/\(locale)")!
+    components.queryItems = [
+      URLQueryItem(name: "fileId", value: file.fileId),
+      URLQueryItem(name: "versionId", value: file.versionId),
+    ]
+    return components.url!
+  }
+
+  private static func download(_ config: Config, _ file: Config.TableFile, _ locale: String, into dir: URL) async {
+    do {
+      let url = requestURL(config, file, locale)
+      var request = URLRequest(url: url)
+      // no-cache stops URLCache from answering with an older download.
+      request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+      let (data, response) = try await URLSession.shared.data(for: request)
+      guard (response as? HTTPURLResponse)?.statusCode == 200 else { return }
+      // The CDN answers {} when nothing is published for this file, version, and locale.
+      guard let table = try tableData(data, format: file.format, locale: locale) else { return }
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let ext = file.format == "stringsdict" ? "stringsdict" : "strings"
+      try table.write(to: dir.appendingPathComponent("\(file.table).\(ext)"), options: .atomic)
+      let saved = try JSONEncoder().encode(Saved(build: build, url: url.absoluteString))
+      try saved.write(to: dir.appendingPathComponent("\(file.table).saved.json"), options: .atomic)
+    } catch {
+      #if DEBUG
+        print("gt over-the-air: download failed for \(file.table) \(locale): \(error)")
+      #endif
+    }
+  }
+
+  /// Returns a property list Bundle can load, or nil for an empty response. Throws if the file is damaged.
+  private static func tableData(_ data: Data, format: String, locale: String) throws -> Data? {
+    if format != "xcstrings" {
+      let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
+      guard let dict = plist as? [String: Any], !dict.isEmpty else { return nil }
+      return try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+    }
+    struct Catalog: Decodable {
+      struct Entry: Decodable { let localizations: [String: Localization]? }
+      struct Localization: Decodable { let stringUnit: StringUnit? }
+      struct StringUnit: Decodable { let value: String }
+      let strings: [String: Entry]?
+    }
+    // Only plain strings are taken; plural and device variations keep using the bundle.
+    var dict: [String: String] = [:]
+    for (key, entry) in try JSONDecoder().decode(Catalog.self, from: data).strings ?? [:] {
+      if let value = entry.localizations?[locale]?.stringUnit?.value { dict[key] = value }
+    }
+    guard !dict.isEmpty else { return nil }
+    return try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+  }
+}
+
+private final class OverTheAirBundle: Bundle, @unchecked Sendable {
+  override func localizedString(forKey key: String, value: String?, table tableName: String?) -> String {
+    let bundled = super.localizedString(forKey: key, value: value, table: tableName)
+    let table = tableName ?? "Localizable"
+    guard let downloaded = GTOverTheAir.bundle, GTOverTheAir.tables.contains(table) else {
+      return bundled
+    }
+    return downloaded.localizedString(forKey: key, value: bundled, table: table)
+  }
+}
+```
+
+Bundles cannot load `.xcstrings` at runtime, so the code converts a downloaded catalog to a `.strings` table, keeping only plain strings for the app's locale. `.strings` and `.stringsdict` downloads are saved as they are, so `.stringsdict` plurals update too.
+
+### 2. Call `start()` at launch
+
+Call it before any view reads a string.
+
+```swift title="MyApp.swift"
+import SwiftUI
+
+@main
+struct MyApp: App {
+  init() {
+    GTOverTheAir.start() // [!code ++]
+  }
+
+  var body: some Scene {
+    WindowGroup { ContentView() }
+  }
+}
+```
+
+In a UIKit app, call it first in `application(_:didFinishLaunchingWithOptions:)`.
+
+### 3. Read strings through `Bundle.main`
+
+`start()` changes how `Bundle.main` looks up strings, so `NSLocalizedString` and `Bundle.main.localizedString(forKey:value:table:)` return downloaded translations. `String(localized:)`, `LocalizedStringResource`, and SwiftUI's `Text("key")` do not use that lookup, and keep showing bundled translations. For strings you want to update over the air, pass the result of `NSLocalizedString` instead:
+
+```swift
+Text(NSLocalizedString("welcome_title", comment: "")) // [!code ++]
+```
+
+## Set up Android [#android]
+
+`strings.xml` is compiled into the app's resources, which cannot change at runtime. Instead, the code below keeps downloaded strings in memory and looks them up by resource name, falling back to `getString`.
+
+_Note:_ This Kotlin code has not been run in an Android app yet. The iOS code was tested on macOS against a local server that mimics the CDN.
+
+### 1. Add `GtOverTheAir.kt`
+
+```kotlin title="GtOverTheAir.kt"
+// Over-the-air translation updates for strings.xml. Change only what the docs page allows.
+import android.content.Context
+import android.os.Build
+import android.util.AtomicFile
+import android.util.Log
+import android.util.Xml
+import androidx.annotation.StringRes
+import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+object GtOverTheAir {
+    private const val CDN_URL = "https://cdn.gtx.dev"
+    @Volatile private var strings: Map<String, String> = emptyMap()
+
+    /** Call once in Application.onCreate(), before any screen reads a string. */
+    fun start(context: Context) {
+        val app = context.applicationContext
+        val config = try {
+            JSONObject(app.assets.open("gt-ota.json").bufferedReader().use { it.readText() })
+        } catch (e: Exception) {
+            return
+        }
+        val locale = localeFor(app, config) ?: return
+        val build = buildVersion(app)
+        val files = config.getJSONArray("files")
+        val loaded = mutableMapOf<String, String>()
+        for (i in 0 until files.length()) {
+            val file = files.getJSONObject(i)
+            val url = requestUrl(config, file, locale)
+            try {
+                val saved = JSONObject(String(savedFile(app, file, locale).readFully()))
+                // A download only applies to the build and the URL (project, file, version, locale) it came from.
+                if (saved.getString("build") == build && saved.getString("url") == url) {
+                    val values = saved.getJSONObject("strings")
+                    for (name in values.keys()) loaded[name] = values.getString(name)
+                }
+            } catch (e: Exception) {
+                // No download yet, or a damaged file: use the bundled strings.
+            }
+        }
+        strings = loaded
+        Thread {
+            for (i in 0 until files.length()) download(app, config, files.getJSONObject(i), locale, build)
+        }.start()
+    }
+
+    /** Use in place of getString(id) for strings that can update over the air. */
+    fun string(context: Context, @StringRes id: Int, vararg args: Any): String {
+        val value = strings[context.resources.getResourceEntryName(id)]
+            ?: return context.getString(id, *args)
+        return if (args.isEmpty()) value else String.format(context.resources.configuration.locales[0], value, *args)
+    }
+
+    private fun localeFor(context: Context, config: JSONObject): String? {
+        val current = context.resources.configuration.locales[0]
+        val locales = config.getJSONArray("locales").let { a -> (0 until a.length()).map { a.getString(it) } }
+        return locales.firstOrNull { it.equals(current.toLanguageTag(), ignoreCase = true) }
+            ?: locales.firstOrNull { it.equals(current.language, ignoreCase = true) }
+    }
+
+    private fun buildVersion(context: Context): String {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        return "${info.versionName}-$code"
+    }
+
+    private fun requestUrl(config: JSONObject, file: JSONObject, locale: String): String =
+        "$CDN_URL/${config.getString("projectId")}/${URLEncoder.encode(locale, "UTF-8")}" +
+            "?fileId=${file.getString("fileId")}&versionId=${file.getString("versionId")}"
+
+    private fun savedFile(context: Context, file: JSONObject, locale: String) =
+        AtomicFile(File(context.filesDir, "gt-ota/${file.getString("fileId")}-$locale.json"))
+
+    private fun download(context: Context, config: JSONObject, file: JSONObject, locale: String, build: String) {
+        val url = requestUrl(config, file, locale)
+        try {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            // no-cache stops an HTTP cache from answering with an older download.
+            connection.setRequestProperty("Cache-Control", "no-cache")
+            val body = try {
+                if (connection.responseCode != 200) return
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                connection.disconnect()
+            }
+            // The CDN answers {} when nothing is published for this file, version, and locale.
+            val values = parseStringsXml(body)
+            if (values.isEmpty()) return
+            val saved = JSONObject().put("build", build).put("url", url).put("strings", JSONObject(values.toMap()))
+            val target = savedFile(context, file, locale)
+            target.baseFile.parentFile?.mkdirs()
+            val stream = target.startWrite()
+            try {
+                stream.write(saved.toString().toByteArray())
+                target.finishWrite(stream)
+            } catch (e: Exception) {
+                target.failWrite(stream)
+                throw e
+            }
+        } catch (e: Exception) {
+            Log.w("GtOverTheAir", "download failed for $locale", e)
+        }
+    }
+
+    /** Reads plain <string> resources; plurals, arrays, and strings with markup keep using the bundled resources. */
+    private fun parseStringsXml(xml: String): Map<String, String> {
+        if (!xml.trimStart().startsWith("<")) return emptyMap()
+        val parser = Xml.newPullParser()
+        parser.setInput(xml.reader())
+        val values = mutableMapOf<String, String>()
+        var name: String? = null
+        var text = StringBuilder()
+        var plain = true
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            when (parser.eventType) {
+                XmlPullParser.START_TAG -> if (parser.name == "string" && parser.depth == 2) {
+                    name = parser.getAttributeValue(null, "name")
+                    text = StringBuilder()
+                    plain = parser.getAttributeValue(null, "translatable") != "false"
+                } else if (name != null) {
+                    plain = false
+                }
+                XmlPullParser.TEXT -> if (name != null) text.append(parser.text)
+                XmlPullParser.END_TAG -> if (parser.name == "string" && parser.depth == 2) {
+                    if (plain && name != null) values[name] = unescape(text.toString())
+                    name = null
+                }
+            }
+        }
+        return values
+    }
+
+    private fun unescape(raw: String): String {
+        val value = raw.trim().let { if (it.length >= 2 && it.startsWith('"') && it.endsWith('"')) it.substring(1, it.length - 1) else it }
+        val out = StringBuilder()
+        var i = 0
+        while (i < value.length) {
+            val c = value[i]
+            if (c == '\\' && i + 1 < value.length) {
+                out.append(when (val next = value[i + 1]) { 'n' -> '\n'; 't' -> '\t'; else -> next })
+                i += 2
+            } else {
+                out.append(c)
+                i++
+            }
+        }
+        return out.toString()
+    }
+}
+```
+
+### 2. Call `start()` in your `Application`
+
+```kotlin title="MyApplication.kt"
+class MyApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        GtOverTheAir.start(this) // [!code ++]
+    }
+}
+```
+
+Register the class with `android:name` on the `<application>` element in `AndroidManifest.xml` if you do not have one yet. The app also needs the `android.permission.INTERNET` permission.
+
+### 3. Read strings through `GtOverTheAir.string`
+
+Replace `getString` and `stringResource` calls for strings you want to update over the air. Text set in layout XML with `android:text` keeps showing bundled translations; set it in code instead.
+
+```kotlin
+title.text = GtOverTheAir.string(this, R.string.welcome_title) // [!code ++]
+val greeting = GtOverTheAir.string(context, R.string.greeting, userName) // [!code ++]
+```
+
+In Jetpack Compose, call it with `LocalContext.current`.
+
+## Check that it works [#check]
+
+1. Build a release build and open it in a locale other than `defaultLocale`. It shows the bundled translations right away.
+2. Check that this returns your translated file, not `{}`, using the values from the app's `gt-ota.json`:
+
+   ```bash
+   curl "https://cdn.gtx.dev/<projectId>/<locale>?fileId=<fileId>&versionId=<versionId>"
+   ```
+
+3. [Edit a translation](/docs/platform/dashboard/guides/reviewing-translations#edit-translations-inline) for that locale in the Dashboard and click **Save**. After two minutes, fully close and reopen the app twice. The change appears after the second reopen.
+4. Turn on airplane mode, then fully close and reopen the app. The change is still there.
+
+## What you can change [#adapt]
+
+- `cdnURL` or `CDN_URL`, if you serve published translations from your own host at the same paths.
+- Where `gt-ota.json` lives, as long as the app bundles it under that name.
+- How the iOS and Android code reports failed downloads.
+
+## What not to change [#rules]
+
+- **Do not wait for the download.** Waiting would hold the app's launch on the network.
+- **Keep the build and URL checks.** They stop a download saved by an older build, or for another project, file, version, or locale, from replacing this build's bundled translations.
+- **Keep `versionId` in the request.** Without it, the CDN serves the newest published version, which can belong to source strings this build does not have.
+- **Keep the bundled strings as the fallback, and never save an empty or unreadable response.** A failed, empty, or damaged download must leave the bundled translations in place.
+- **Keep the atomic writes.** A download interrupted while saving must not leave a half-written file.
+- **Keep one download per file per launch, and do not refresh when the app returns to the foreground.** This keeps CDN traffic and data use low.
+- **Keep the `Cache-Control: no-cache` header.** Without it, the phone's HTTP cache, such as `URLCache` or an OkHttp cache, can answer with an older download for hours.
+
+## When users see changes [#timing]
+
+- After you publish, the CDN can take up to two minutes to serve the change. A user's next launch downloads it, and the launch after that shows it. Returning to an app that is still in memory does not count as a launch.
+- After an app update, the first launch shows the bundled translations, and later launches use downloads again.
+- To undo a bad translation, publish a correction. Unpublishing is not an undo: devices keep their last download.
+- Each launch downloads one file for each configured file, only for a locale other than `defaultLocale`.
+- iOS saves downloads in Application Support and Android in the app's files folder. Both are removed with the app.

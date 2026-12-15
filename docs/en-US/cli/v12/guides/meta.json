@@ -5,6 +5,7 @@
     "./generating-translations",
     "./continuous-translation",
     "./managing-translations",
+    "./updating-native-apps-over-the-air",
     "./branching",
     "./using-autoderive",
     "./using-auto-jsx",
