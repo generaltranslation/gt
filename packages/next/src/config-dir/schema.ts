@@ -5,6 +5,7 @@ import {
   array,
   boolean,
   description,
+  literal,
   looseObject,
   optional,
   pipe,
@@ -87,6 +88,7 @@ export const GTNextConfigSchema = looseObject({
   // withGTConfig() can name it in place of the file.
   defaultLocale: optional(GTConfigSchema.entries.defaultLocale),
   ...gtNextConfigEntries,
+  experimentalSplitTranslations: optional(literal('segments')),
 });
 
 /** Options only gt-next reads, from gt.config.json or withGTConfig(). */

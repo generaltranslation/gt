@@ -63,6 +63,7 @@
       "types": "./dist/fs/matchFiles.d.ts",
       "import": "./dist/fs/matchFiles.js"
     },
+    "./next/segment-loader": "./dist/next/segments/loader.js",
     "./next/parse/handleInitGT": {
       "types": "./dist/next/parse/handleInitGT.d.ts",
       "import": "./dist/next/parse/handleInitGT.js"

@@ -39,6 +39,7 @@ import {
   turboConfigStable,
 } from './plugin/getStableNextVersionInfo';
 import { distDir, nodeRequire } from './plugin/nodeCompat';
+import { segmentRules } from './config-dir/utils/segmentRules';
 import { validateCompiler } from './config-dir/utils/validateCompiler';
 import {
   REQUEST_FUNCTION_ALIASES,
@@ -618,6 +619,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     projectId: _projectId,
     apiKey: _apiKey,
     devApiKey: _devApiKey,
+    experimentalSplitTranslations,
     ...privateConfigParams
   } = mergedConfig;
   // Middleware options get their own env var instead of the i18n config params.
@@ -746,6 +748,13 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       !experimentalTurbopack && {
         turbopack: {
           ...internalNextConfig.turbopack,
+          ...(experimentalSplitTranslations === 'segments' &&
+            process.env.NODE_ENV === 'production' && {
+              rules: segmentRules(
+                internalNextConfig,
+                configFileExists ? configPath : undefined
+              ),
+            }),
           resolveAlias: {
             ...internalNextConfig.turbopack?.resolveAlias,
             ...turboAliases,

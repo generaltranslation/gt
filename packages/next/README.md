@@ -40,6 +40,36 @@ export default function Page() {
 }
 ```
 
+## Experimental route catalogs
+
+In a Next.js 16 App Router project, install matching versions of `gt-next` and the `gt` CLI. Enable splitting in `next.config.ts` with `withGTConfig(nextConfig, { experimentalSplitTranslations: 'segments' })`.
+
+In a server component shared by all routes, put the root segment inside the existing provider.
+
+```tsx
+<GTProvider disableProviderStreaming>
+  <GTSegment experimentalScope='root'>{children}</GTSegment>
+</GTProvider>
+```
+
+To split the orders section, wrap the return value of `app/orders/layout.tsx`.
+
+```tsx
+import { GTSegment } from 'gt-next';
+
+export default function OrdersLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <GTSegment experimentalScope='route'>{children}</GTSegment>;
+}
+```
+
+In production Turbopack builds, the compiler follows imports from pages, layouts and related UI, including literal dynamic imports. Each route sends keys its ancestors have not already supplied. Unmarked pages inherit the nearest marked layout. The root sends the remaining keys, including entries absent from the current extraction. Development and webpack serve the full catalog at the root.
+
+Use a direct named import from `gt-next` and a single outer return in the default-exported server page or nested layout. Keep request-dependent locale reads under Suspense when using Cache Components. A segment only provides translations to its React descendants. Put shared messages in a module imported by an enclosing layout when they also render elsewhere, such as a global toast. For custom ownership, keep using `<GTSegment translations={...}>`.
+
 ## Translating outside components
 
 In components, use `<T>` and the hooks, and in async Server Components `await getGT()` from `gt-next/server`. In browser code outside components, such as an event handler or a store, take what a hook returned: write the message with `msg()` where it is defined, and render it with `m` from `useMessages()` in the component that shows it. This package has no exported `t` or `m`: the locale belongs to the request on the server and to the provider in the browser.

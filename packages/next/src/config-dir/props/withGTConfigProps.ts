@@ -35,6 +35,8 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
     dictionary?: string;
     // Other
     experimentalCompilerOptions?: CompilerOptions;
+    /** Build catalogs for handwritten server GTSegments with Turbopack and the gt CLI. */
+    experimentalSplitTranslations?: 'segments';
     headersAndCookies?: HeadersAndCookies;
     _usingPlugin?: boolean;
   };

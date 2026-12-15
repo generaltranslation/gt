@@ -12,6 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { NextConfig } from 'next';
+import { nodeRequire } from '../plugin/nodeCompat';
 import { BABEL_PLUGIN_SUPPORT } from '../plugin/constants';
 import {
   defaultLocaleRoutingEnabledCookieName,
@@ -197,6 +198,49 @@ afterEach(() => {
 // ---- Tests ---- //
 
 describe('withGTConfig', () => {
+  it('enables segment extraction only for opted-in production Turbopack builds', () => {
+    const existing = { '*.svg': { loaders: ['svg-loader'] } };
+    const nextConfig: NextConfig = { turbopack: { rules: existing } };
+    const props = withDefaultLocale({
+      experimentalSplitTranslations: 'segments',
+    });
+    vi.stubEnv('TURBOPACK', '1');
+    expect(withGTConfig(nextConfig, props).turbopack?.rules).toEqual(existing);
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(
+      withGTConfig(nextConfig, withDefaultLocale()).turbopack?.rules
+    ).toEqual(existing);
+    expect(() =>
+      withGTConfig({ pageExtensions: ['tsx', 'mdx'] }, props)
+    ).toThrow('pageExtensions');
+    const resolve = vi
+      .spyOn(nodeRequire, 'resolve')
+      .mockReturnValue('/gt/loader.js');
+    const result = withGTConfig(nextConfig, props);
+    expect(resolve).toHaveBeenCalledWith('gt/next/segment-loader', {
+      paths: [process.cwd()],
+    });
+    expect(result.turbopack?.rules).toMatchObject(existing);
+    expect(Object.keys(result.turbopack!.rules!)).toHaveLength(3);
+    expect(buildParams(props)).not.toHaveProperty(
+      'experimentalSplitTranslations'
+    );
+    vi.stubEnv('TURBOPACK', undefined);
+    expect(withGTConfig(nextConfig, props).turbopack?.rules).toEqual(existing);
+  });
+
+  it('rejects a boolean split option in a JavaScript config', () => {
+    expect(() =>
+      withGTConfig(
+        {},
+        withDefaultLocale({
+          // @ts-expect-error A JavaScript config can pass an invalid option.
+          experimentalSplitTranslations: true,
+        })
+      )
+    ).toThrow('experimentalSplitTranslations');
+  });
+
   describe('the default locale', () => {
     const MISSING = 'The config has no defaultLocale';
 

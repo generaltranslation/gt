@@ -1,10 +1,12 @@
 import { T, Var } from 'gt-next';
 import { getGT, getLocale } from 'gt-next/server';
+import { connection } from 'next/server';
 import { ClientDemo } from './client-demo';
 
 export default async function Home() {
   const t = await getGT();
   const locale = await getLocale();
+  if (process.env.CHECK_SEGMENTS === '1') await connection();
   const renderedAt = new Date().toISOString();
 
   return (

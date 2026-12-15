@@ -12,4 +12,13 @@ export type GTProviderProps = {
 
 export type GTSegmentProps = Omit<ClientGTSegmentProps, 'locale'>;
 
+export type ServerGTSegmentProps =
+  | (GTSegmentProps & { experimentalScope?: never })
+  | {
+      children?: ReactNode;
+      translations?: never;
+      /** Opt in to build-time catalogs in a server component under GTProvider with disableProviderStreaming. */
+      experimentalScope: 'root' | 'route';
+    };
+
 export type TxProps = Parameters<typeof Tx>[0];

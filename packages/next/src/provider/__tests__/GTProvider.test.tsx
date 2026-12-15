@@ -5,14 +5,20 @@ const {
   mockGetI18nConfig,
   mockGetLocale,
   mockLoadTranslations,
+  mockGetLookupTranslation,
   mockClientGTProvider,
   mockClientGTSegment,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
   mockGetLocale: vi.fn(),
   mockLoadTranslations: vi.fn(),
+  mockGetLookupTranslation: vi.fn(),
   mockClientGTProvider: vi.fn(),
   mockClientGTSegment: vi.fn(),
+}));
+
+vi.mock('../gt-segment-catalogs', () => ({
+  segmentCatalogs: { route: ['orders', 'missing'], sibling: ['invoices'] },
 }));
 
 vi.mock('gt-i18n/internal', () => ({
@@ -26,6 +32,7 @@ vi.mock('../../request/getLocale', () => ({
 vi.mock('@generaltranslation/react-core/pure', () => ({
   getReactI18nCache: () => ({
     loadTranslations: mockLoadTranslations,
+    getLookupTranslation: mockGetLookupTranslation,
   }),
 }));
 
@@ -39,6 +46,7 @@ describe('GTProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetLocale.mockResolvedValue('fr');
+    mockGetLookupTranslation.mockResolvedValue(() => undefined);
     mockLoadTranslations.mockResolvedValue({
       hash: 'Salut',
     });
@@ -91,6 +99,7 @@ describe('GTProvider', () => {
       translations: { hash: 'Salut' },
     });
 
+    expect(mockLoadTranslations).not.toHaveBeenCalled();
     expect(element).toMatchObject({
       type: mockClientGTSegment,
       props: {
@@ -100,6 +109,49 @@ describe('GTProvider', () => {
       },
     });
   });
+
+  it('keeps unassigned keys at the root and sends only available route keys to children', async () => {
+    const { GTSegment } = await import('../GTSegment');
+    const catalog = Object.freeze({
+      orders: 'Commandes',
+      invoices: 'Factures',
+      extra: 'Nouveau',
+    });
+    mockLoadTranslations.mockResolvedValue(catalog);
+    mockGetLookupTranslation.mockResolvedValue(
+      (_: unknown, { $_hash }: { $_hash: keyof typeof catalog }) =>
+        catalog[$_hash]
+    );
+    const root = await GTSegment({ experimentalScope: 'root' });
+    const route = await GTSegment({ experimentalScope: 'route' });
+    expect(root.props.translations).toEqual({ extra: 'Nouveau' });
+    expect(route.props.translations).toStrictEqual({ orders: 'Commandes' });
+    expect(mockLoadTranslations).toHaveBeenCalledTimes(1);
+    expect(mockGetLookupTranslation).toHaveBeenCalledWith('fr');
+  });
+
+  it.each(['root', 'route'] as const)(
+    'preserves the %s boundary when the locale or catalog is empty',
+    async (experimentalScope) => {
+      const { GTSegment } = await import('../GTSegment');
+      mockGetLocale.mockResolvedValue('en');
+      mockGetI18nConfig.mockReturnValue({ requiresTranslation: () => false });
+      const props = { experimentalScope, children: 'form' };
+      expect(await GTSegment(props)).toMatchObject({
+        type: mockClientGTSegment,
+        props: { locale: 'en', translations: {}, children: 'form' },
+      });
+      expect(mockLoadTranslations).not.toHaveBeenCalled();
+      expect(mockGetLookupTranslation).not.toHaveBeenCalled();
+      mockGetLocale.mockResolvedValue('fr');
+      mockGetI18nConfig.mockReturnValue({ requiresTranslation: () => true });
+      mockLoadTranslations.mockResolvedValue({});
+      expect(await GTSegment(props)).toMatchObject({
+        type: mockClientGTSegment,
+        props: { locale: 'fr', translations: {}, children: 'form' },
+      });
+    }
+  );
 
   it.each([
     ['true', true],
