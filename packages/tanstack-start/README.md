@@ -15,12 +15,6 @@
 
 Automatic i18n for TanStack Start.
 
-**EXPERIMENTAL**
-
-This package is experimental and may be subject to breaking changes.
-
-It is not yet recommended for production use.
-
 ## Installation
 
 ```bash
