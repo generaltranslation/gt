@@ -8,7 +8,12 @@ import { getHelperName } from '../../react/jsx/utils/stringParsing/extractMessag
 import { processMessage } from '../../react/jsx/utils/stringParsing/extractMessageTrees/processMessage.js';
 import type { ParsingOutput } from '../../react/jsx/utils/stringParsing/types.js';
 import { loadTypeScript } from '../../react/jsx/utils/typeChecker.js';
-import { importedValue, literalSpecifier } from './imports.js';
+import { literalSpecifier } from './imports.js';
+import {
+  compiledTemplate,
+  messageCallHash,
+  messageHelper,
+} from './messageCalls.js';
 
 const traverse = traverseModule.default || traverseModule;
 
@@ -34,11 +39,6 @@ export function messagePattern(source: MessageTree) {
 
 type TemplatePattern = { pieces: string[][]; source?: string; local: boolean };
 
-function interpolationHelper(path: NodePath) {
-  const helper = importedValue(path);
-  if (helper && isGTMessageImportSource(helper.source)) return helper.name;
-}
-
 /** Parts splice in their own slots and derived values add text within the current piece. */
 function templatePieces(template: NodePath<t.TemplateLiteral>) {
   let current = [''];
@@ -57,12 +57,12 @@ function templatePieces(template: NodePath<t.TemplateLiteral>) {
       if (!hole) break;
       if (
         hole.isTaggedTemplateExpression() &&
-        interpolationHelper(hole.get('tag')) === 'part'
+        messageHelper(hole.get('tag')) === 'part'
       ) {
         visit(hole.get('quasi'));
       } else if (
         hole.isCallExpression() &&
-        interpolationHelper(hole.get('callee')) === 'derive'
+        messageHelper(hole.get('callee')) === 'derive'
       ) {
         const value = hole.get('arguments')[0]?.resolve();
         if (value?.isStringLiteral()) append(value.node.value);
@@ -103,7 +103,7 @@ function tagSource(path: NodePath) {
   if (source?.isImportDeclaration()) return source.node.source.value;
 }
 
-function receivesHookTag(binding: Binding) {
+function skipCallback(binding: Binding, compiled: boolean) {
   const fn = binding.scope.path;
   if (!fn.isFunction()) return false;
   const index = fn.node.params.indexOf(binding.identifier);
@@ -120,39 +120,63 @@ function receivesHookTag(binding: Binding) {
       if (!call?.isCallExpression() || call.node.callee !== ref.node)
         return false;
       const arg = call.get('arguments')[index];
+      // The regular extractor already follows named hook arguments, but cannot read ES5 templates.
+      if (compiled) return arg?.resolve().isFunction();
       return fromHook(arg?.isCallExpression() ? arg.get('callee') : arg);
     })
   );
 }
 
-/** Only supplement the CLI when a tag may have reached the template indirectly. */
-async function callbackHashes(
+async function supplementalHashes(
   ast: t.File,
   file: string,
   hashes: string[],
   unresolved: string[],
-  patterns: TemplatePattern[]
+  patterns: TemplatePattern[],
+  hasCompiledTemplates: boolean
 ) {
   const candidates: NodePath<t.TaggedTemplateExpression>[] = [];
-  traverse(ast, {
+  const restored = new WeakMap<
+    t.TaggedTemplateExpression,
+    NonNullable<ReturnType<typeof compiledTemplate>>
+  >();
+  // Component tracing must still see the original calls after the template scan.
+  traverse(hasCompiledTemplates ? structuredClone(ast) : ast, {
+    CallExpression: {
+      exit(path) {
+        const template = hasCompiledTemplates && compiledTemplate(path);
+        if (template) {
+          restored.set(template.node, template);
+          path.replaceWith(template.node);
+          return;
+        }
+        const hash = messageCallHash(path);
+        if (hash) hashes.push(hash);
+      },
+    },
+    OptionalCallExpression(path) {
+      const hash = messageCallHash(path);
+      if (hash) hashes.push(hash);
+    },
     TaggedTemplateExpression(path) {
       const tag = path.get('tag');
-      if (
-        getHelperName(tag) ||
-        fromHook(tag) ||
-        interpolationHelper(tag) === 'part'
-      )
-        return;
+      const compiledSite = restored.has(path.node);
+      if (!compiledSite && (getHelperName(tag) || fromHook(tag))) return;
+      if (messageHelper(tag) === 'part') return;
       if (tag.isIdentifier()) {
         const binding = tag.scope.getBinding(tag.node.name);
-        if (binding?.kind === 'param' && receivesHookTag(binding)) return;
-        const init = tag.resolve();
-        if (
-          getHelperName(init) ||
-          (init.isCallExpression() &&
-            (getHelperName(init.get('callee')) || fromHook(init.get('callee'))))
-        )
+        if (binding?.kind === 'param' && skipCallback(binding, compiledSite))
           return;
+        if (!compiledSite) {
+          const init = tag.resolve();
+          if (
+            getHelperName(init) ||
+            (init.isCallExpression() &&
+              (getHelperName(init.get('callee')) ||
+                fromHook(init.get('callee'))))
+          )
+            return;
+        }
       }
       candidates.push(path);
     },
@@ -165,18 +189,19 @@ async function callbackHashes(
       errors: [],
       warnings: new Set(),
     };
-    const options = t.isCallExpression(tag.node.tag)
-      ? tag.node.tag.arguments
-      : undefined;
-    if (options) {
-      processMessage(tag, options, file, { file }, output);
-      if (output.updates.length) {
-        for (const update of output.updates) hashes.push(hashUpdate(update));
-        continue;
-      }
+    const site = restored.get(tag.node);
+    const options = site
+      ? site.options
+      : t.isCallExpression(tag.node.tag)
+        ? tag.node.tag.arguments
+        : undefined;
+    processMessage(tag, options, file, { file }, output);
+    const target = options || site?.exact ? hashes : unresolved;
+    for (const update of output.updates) target.push(hashUpdate(update));
+    if (!output.updates.length && options) {
+      processMessage(tag, undefined, file, { file }, output);
+      for (const update of output.updates) unresolved.push(hashUpdate(update));
     }
-    processMessage(tag, undefined, file, { file }, output);
-    for (const update of output.updates) unresolved.push(hashUpdate(update));
     if (!output.updates.length) {
       const source = tagSource(tag.get('tag'));
       patterns.push({
@@ -193,6 +218,8 @@ export async function dependencies(ast: t.File, file: string) {
   const imports = new Set<string>();
   const requires = new Set<string>();
   let hasTags = false;
+  let hasCompiledTemplates = false;
+  let hasCalls = false;
   t.traverseFast(ast.program, (node) => {
     if (t.isImportDeclaration(node)) {
       if (
@@ -243,12 +270,36 @@ export async function dependencies(ast: t.File, file: string) {
         );
     } else if (t.isTaggedTemplateExpression(node)) {
       hasTags = true;
+    } else if (t.isIdentifier(node, { name: '__makeTemplateObject' })) {
+      hasCompiledTemplates = true;
+    } else if (
+      !hasCalls &&
+      (t.isCallExpression(node) || t.isOptionalCallExpression(node))
+    ) {
+      const [arg] = node.arguments;
+      hasCalls =
+        t.isStringLiteral(arg) ||
+        t.isTemplateLiteral(arg) ||
+        t.isIdentifier(arg) ||
+        t.isObjectExpression(arg);
     }
   });
   const hashes: string[] = [];
   const unresolved: string[] = [];
   const patterns: TemplatePattern[] = [];
-  if (hasTags) await callbackHashes(ast, file, hashes, unresolved, patterns);
+  if (
+    hasTags ||
+    hasCompiledTemplates ||
+    (hasCalls && [...imports, ...requires].some(isGTMessageImportSource))
+  )
+    await supplementalHashes(
+      ast,
+      file,
+      hashes,
+      unresolved,
+      patterns,
+      hasCompiledTemplates
+    );
   const client = ast.program.directives.some(
     (d) => d.value.value === 'use client'
   );
