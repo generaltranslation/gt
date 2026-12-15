@@ -1,5 +1,18 @@
 # gt-next
 
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- 20222d5: Clarify parameter, option and component prop descriptions and defaults in IntelliSense and the v12 SDK reference. Runtime behavior is unchanged.
+- Updated dependencies [20222d5]
+  - @generaltranslation/format@12.0.0-samsara.22
+  - @generaltranslation/react-core@12.0.0-samsara.22
+  - generaltranslation@12.0.0-samsara.22
+  - gt-i18n@12.0.0-samsara.22
+  - gt-react@12.0.0-samsara.22
+  - @generaltranslation/compiler@12.0.0-samsara.22
+
 ## 12.0.0-samsara.21
 
 ### Patch Changes

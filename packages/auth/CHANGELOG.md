@@ -1,5 +1,13 @@
 # @generaltranslation/auth
 
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- Updated dependencies [20222d5]
+  - @generaltranslation/api@12.0.0-samsara.22
+  - generaltranslation@12.0.0-samsara.22
+
 ## 12.0.0-samsara.21
 
 ### Patch Changes
