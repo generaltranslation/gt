@@ -174,6 +174,7 @@ Where your app loads translations from is separate from how translations are cre
 - **Who translates:** Use `npx gt translate` (after `npx gt login`, or with CI project credentials) to translate via General Translation, or run `npx gt generate` to write source-text catalogs that you or an external localization team translate manually.
 - **Where translations live at runtime:**
   - **Bundled local files (recommended for mobile):** Store generated JSON catalogs in `src/_gt/` and load them with a static `loadTranslations` function. Translations work offline with zero network latency and no runtime API key.
+  - **Bundled files with over-the-air updates:** Keep the bundled catalogs and let installed apps pick up published fixes from the CDN in the background. (See [Updating translations over the air](/docs/react/v12/react-native/updating-over-the-air)).
   - **GT CDN:** Omit `loadTranslations` and pass `projectId` to `initializeGT()` so the app fetches published translations from the General Translation CDN over the network.
 
 ### Static local loader for Metro
