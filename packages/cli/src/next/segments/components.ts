@@ -11,16 +11,28 @@ import {
 } from '../../react/jsx/utils/constants.js';
 import { handleChildrenWhitespace } from '../../react/jsx/utils/jsxParsing/handleChildrenWhitespace.js';
 import { resolveJsxTag } from '../../react/jsx/utils/jsxParsing/resolveJsxTag.js';
+import { Libraries } from '../../types/libraries.js';
 import {
-  GT_LIBRARIES_UPSTREAM,
-  isGTImportSource,
-  Libraries,
-} from '../../types/libraries.js';
+  importedValue,
+  isNamespaceWrapper,
+  literalSpecifier,
+} from './imports.js';
 import { routeId } from './route.js';
 
 const traverse = traverseModule.default || traverseModule;
-const packages = GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT];
 const components = [TRANSLATION_COMPONENT, INTERNAL_TRANSLATION_COMPONENT];
+// Subpaths such as gt-next/link support default imports and cannot supply T.
+const componentSources = new Set<string>([
+  Libraries.GT_NEXT,
+  Libraries.GT_REACT,
+  `${Libraries.GT_REACT}/testing`,
+  `${Libraries.GT_REACT_CORE}/components`,
+  `${Libraries.GT_REACT_CORE}/components-rsc`,
+]);
+
+export function isComponentSource(source: string) {
+  return componentSources.has(source);
+}
 
 function name(node: t.Identifier | t.JSXIdentifier | t.StringLiteral) {
   return t.isStringLiteral(node) ? node.value : node.name;
@@ -84,7 +96,7 @@ export function componentReferences(
   const exports = new Set<string>();
   const names = forward ? [forward.imported] : components;
   const matches = (source: string) =>
-    forward ? source === forward.source : isGTImportSource(source, packages);
+    forward ? source === forward.source : isComponentSource(source);
   function unsupported(node: t.Node): never {
     throw new Error(
       createDiagnosticMessage({
@@ -121,7 +133,12 @@ export function componentReferences(
     if (!binding || binding.constantViolations.length) unsupported(id);
     if (seen.has(binding)) return;
     seen.add(binding);
-    for (const ref of binding.referencePaths) follow(ref, kind);
+    for (const ref of binding.referencePaths) {
+      // Babel counts the enclosing export declaration as a use of each declared binding.
+      if (kind === 'component' && ref.isExportNamedDeclaration())
+        exports.add(id.name);
+      else follow(ref, kind);
+    }
   }
 
   function follow(ref: NodePath, kind: Kind): void {
@@ -199,12 +216,7 @@ export function componentReferences(
     if (member?.isArrowFunctionExpression() && !names.includes('default')) {
       const call = member.parentPath;
       if (call.isCallExpression() && call.node.arguments[0] === member.node) {
-        const loader = call.get('callee');
-        if (
-          loader.referencesImport('next/dynamic', 'default') ||
-          loader.referencesImport('react', 'lazy')
-        )
-          return;
+        if (loadsDefaultExport(call.get('callee'))) return;
       }
     }
     // Only the selected export matters in dynamic(() => import('./ui').then(m => m.Card)).
@@ -262,16 +274,16 @@ export function componentReferences(
       }
     },
     ImportExpression(path) {
-      if (matches(literal(path.node.source))) dynamicImport(path);
+      if (matches(literalSpecifier(path.node.source))) dynamicImport(path);
     },
     CallExpression(path) {
       const { callee, arguments: args } = path.node;
       if (t.isImport(callee)) {
-        if (matches(literal(args[0]))) dynamicImport(path);
+        if (matches(literalSpecifier(args[0]))) dynamicImport(path);
       } else if (
         t.isIdentifier(callee, { name: 'require' }) &&
         !path.scope.getBinding('require') &&
-        matches(literal(args[0]))
+        matches(literalSpecifier(args[0]))
       )
         follow(path, 'namespace');
     },
@@ -279,28 +291,10 @@ export function componentReferences(
   return { labels, hashes, exports };
 }
 
-function literal(node: t.Node | undefined) {
-  if (t.isStringLiteral(node)) return node.value;
-  if (t.isTemplateLiteral(node) && !node.expressions.length)
-    return node.quasis[0]?.value.cooked ?? '';
-  return '';
-}
-
-function isNamespaceWrapper(callee: t.Node): boolean {
-  if (t.isSequenceExpression(callee))
-    return isNamespaceWrapper(callee.expressions.at(-1)!); // The last expression supplies the callee.
-  if (t.isMemberExpression(callee)) {
-    if (t.isIdentifier(callee.property, { name: '_' }))
-      return isNamespaceWrapper(callee.object);
-    return isNamespaceWrapper(callee.property);
-  }
+function loadsDefaultExport(callee: NodePath) {
+  const loader = importedValue(callee);
   return (
-    t.isIdentifier(callee) &&
-    [
-      '__importStar',
-      '__toESM',
-      '_interopRequireWildcard',
-      '_interop_require_wildcard',
-    ].includes(callee.name)
+    (loader?.source === 'next/dynamic' && loader.name === 'default') ||
+    (loader?.source === 'react' && loader.name === 'lazy')
   );
 }

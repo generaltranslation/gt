@@ -4,11 +4,11 @@ import type { MessageTree } from '@generaltranslation/icu';
 import traverseModule, { type Binding, type NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import { hashUpdate } from '../../extraction/postProcess.js';
-import { isGtNamespace } from '../../react/jsx/utils/jsxParsing/resolveJsxTag.js';
 import { getHelperName } from '../../react/jsx/utils/stringParsing/extractMessageTrees/imports.js';
 import { processMessage } from '../../react/jsx/utils/stringParsing/extractMessageTrees/processMessage.js';
 import type { ParsingOutput } from '../../react/jsx/utils/stringParsing/types.js';
 import { loadTypeScript } from '../../react/jsx/utils/typeChecker.js';
+import { importedValue, literalSpecifier } from './imports.js';
 
 const traverse = traverseModule.default || traverseModule;
 
@@ -35,16 +35,8 @@ export function messagePattern(source: MessageTree) {
 type TemplatePattern = { pieces: string[][]; source?: string; local: boolean };
 
 function interpolationHelper(path: NodePath) {
-  const target = path.resolve();
-  if (!target.isMemberExpression()) return getHelperName(target);
-  const { object, property, computed } = target.node;
-  if (
-    !t.isIdentifier(object) ||
-    !isGtNamespace(target.scope.getBinding(object.name))
-  )
-    return;
-  if (!computed && t.isIdentifier(property)) return property.name;
-  if (t.isStringLiteral(property)) return property.value;
+  const helper = importedValue(path);
+  if (helper && isGTMessageImportSource(helper.source)) return helper.name;
 }
 
 /** Parts splice in their own slots and derived values add text within the current piece. */
@@ -238,9 +230,8 @@ export async function dependencies(ast: t.File, file: string) {
         t.isCallExpression(node) && t.isIdentifier(node.callee)
           ? requires
           : imports;
-      if (t.isStringLiteral(specifier)) targets.add(specifier.value);
-      else if (t.isTemplateLiteral(specifier) && !specifier.expressions.length)
-        targets.add(specifier.quasis[0]!.value.cooked!);
+      const source = literalSpecifier(specifier);
+      if (source) targets.add(source);
       else
         throw new Error(
           createDiagnosticMessage({

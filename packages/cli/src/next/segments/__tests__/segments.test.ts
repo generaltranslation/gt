@@ -282,6 +282,51 @@ describe('extractCatalogs', () => {
     });
   });
 
+  it.each([false, true])(
+    'allows a compiled localized Link with shared JSX present = %s',
+    async (shared) => {
+      writeApp({
+        'app/page.jsx': "export { Widget as default } from '../widget';",
+        'widget/index.js': `'use client';
+        const jsx_runtime_1 = require('react/jsx-runtime');
+        const link_1 = __importDefault(require('gt-next/link'));
+        ${shared ? "const GT = __importStar(require('gt-next'));" : ''}
+        exports.Widget = () => (0, jsx_runtime_1.jsx)(link_1.default, {
+          href: '/b',
+          children: ${shared ? "(0, jsx_runtime_1.jsx)(GT.T, { children: 'Buy now' })" : "'View'"}
+        });`,
+        'app/b/page.tsx': page('<T>Buy now</T><T>Private</T>'),
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.tsx': shared ? jsx('Private') : jsx('Buy now', 'Private'),
+      });
+    }
+  );
+
+  it.each([
+    'gt-next',
+    'gt-react',
+    'gt-react/testing',
+    '@generaltranslation/react-core/components',
+    '@generaltranslation/react-core/components-rsc',
+  ])(
+    'traces T from %s alongside entry points without translation components',
+    async (source) => {
+      writeApp({
+        'app/page.js': `'use client';
+        const ui = require('${source}');
+        wrap(require('gt-next/link'));
+        wrap(require('gt-next/server'));
+        wrap(require('gt-react/spa'));
+        export default () => jsx(ui.T, { children: 'Cart' });`,
+        'app/b/page.tsx': page('<T>Cart</T><T>Private</T>'),
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.tsx': jsx('Private'),
+      });
+    }
+  );
+
   it.each([
     '__importStar',
     'tslib_1.__importStar',
@@ -326,6 +371,22 @@ describe('extractCatalogs', () => {
   });
 
   it.each([
+    'export const { T: Text } = GT;',
+    'export const Text = GT.T;',
+    'const { T: Text } = GT; export { Text };',
+  ])('traces the exported binding in %s', async (source) => {
+    writeApp({
+      'app/page.jsx': `import { Text } from './ui';
+        export default () => <Text>Cart</Text>;`,
+      'app/ui.js': `import * as GT from 'gt-next'; ${source}`,
+      'app/b/page.tsx': page('<T>Cart</T><T>Private</T>'),
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.tsx': jsx('Private'),
+    });
+  });
+
+  it.each([
     "import('./ui').then(m => m.Card)",
     "import('./ui').then(({ Card }) => Card)",
     "import('./ui')",
@@ -347,9 +408,30 @@ describe('extractCatalogs', () => {
   );
 
   it.each([
+    "import React from 'react';",
+    "import * as React from 'react';",
+    "const React = __importDefault(require('react')).default;",
+  ])(
+    'allows a lazy default card with an unrelated named re-export using %s',
+    async (source) => {
+      writeApp({
+        'app/page.jsx': `'use client'; ${source}
+        export default React.lazy(() => import('./card'));`,
+        'app/card.jsx': `export { T as Text } from 'gt-next'; ${imports}
+        export default () => <T>Card</T>;`,
+        'app/b/page.tsx': page('<T>Card</T><T>Private</T>'),
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.tsx': jsx('Private'),
+      });
+    }
+  );
+
+  it.each([
     "import * as UI from './ui'; const { [key]: Label } = UI;",
     "import dynamic from 'next/dynamic'; const Label = dynamic(() => import('./ui').then(m => m.Text));",
     "import dynamic from 'next/dynamic'; const Label = dynamic(() => import('./ui'));",
+    "import React from 'react'; const Label = React.lazy(() => import('./ui'));",
   ])(
     'reports a translation component that escapes static analysis in %s',
     async (source) => {
@@ -672,6 +754,11 @@ describe('extractCatalogs', () => {
   it.each([
     "import { part as fragment, derive as choose } from 'gt-next';",
     "import * as GT from 'gt-next'; const fragment = GT.part, choose = GT.derive;",
+    "import * as GT from 'gt-next'; const { part: fragment, derive: choose } = GT;",
+    "import * as GT from 'gt-next'; const { part, derive } = GT; const fragment = part, choose = derive;",
+    "const { part: fragment, derive: choose } = __importStar(require('gt-next'));",
+    "const { part: fragment, derive: choose } = await import('gt-next');",
+    "const GT = require('gt-next'); const fragment = (0, GT.part), choose = (0, GT.derive);",
   ])(
     'preserves surrounding text in a nested part using %s',
     async (helpers) => {

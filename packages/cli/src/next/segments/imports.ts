@@ -1,0 +1,114 @@
+import type { Binding, NodePath } from '@babel/traverse';
+import * as t from '@babel/types';
+import { getImportedName } from '../../react/jsx/utils/stringParsing/extractMessageTrees/imports.js';
+
+export function literalSpecifier(node: t.Node | undefined) {
+  if (t.isStringLiteral(node)) return node.value;
+  if (t.isTemplateLiteral(node) && !node.expressions.length)
+    return node.quasis[0]?.value.cooked ?? '';
+  return '';
+}
+
+export function isNamespaceWrapper(callee: t.Node): boolean {
+  if (t.isSequenceExpression(callee))
+    return isNamespaceWrapper(callee.expressions.at(-1)!); // The last expression supplies the callee.
+  if (t.isMemberExpression(callee)) {
+    if (t.isIdentifier(callee.property, { name: '_' }))
+      return isNamespaceWrapper(callee.object);
+    return isNamespaceWrapper(callee.property);
+  }
+  return (
+    t.isIdentifier(callee) &&
+    [
+      '__importStar',
+      '__importDefault',
+      '_interopRequireDefault',
+      '_interop_require_default',
+      '__toESM',
+      '_interopRequireWildcard',
+      '_interop_require_wildcard',
+    ].includes(callee.name)
+  );
+}
+
+type ImportedValue = { source: string; name: string };
+
+/** Keep the selected property when following destructuring, which Babel's path.resolve() discards. */
+export function importedValue(path: NodePath) {
+  const seen = new Set<Binding>();
+
+  function select(object: NodePath, key: t.Node, computed: boolean) {
+    const from = read(object);
+    if (!from || (from.name !== '*' && from.name !== 'default')) return;
+    if (!computed && t.isIdentifier(key))
+      return { source: from.source, name: key.name };
+    if (t.isStringLiteral(key)) return { source: from.source, name: key.value };
+  }
+
+  function read(value: NodePath): ImportedValue | undefined {
+    if (value.isSequenceExpression())
+      return read(value.get('expressions').at(-1)!); // The last expression supplies the value.
+    if (value.isAwaitExpression()) return read(value.get('argument'));
+    if (value.isTSAsExpression()) return read(value.get('expression'));
+    if (value.isTSNonNullExpression()) return read(value.get('expression'));
+    if (value.isTSSatisfiesExpression()) return read(value.get('expression'));
+    if (value.isMemberExpression())
+      return select(
+        value.get('object'),
+        value.node.property,
+        value.node.computed
+      );
+    if (value.isOptionalMemberExpression())
+      return select(
+        value.get('object'),
+        value.node.property,
+        value.node.computed
+      );
+    if (value.isImportExpression())
+      return { source: literalSpecifier(value.node.source), name: '*' };
+    if (value.isCallExpression()) {
+      const { callee, arguments: args } = value.node;
+      if (
+        t.isImport(callee) ||
+        (t.isIdentifier(callee, { name: 'require' }) &&
+          !value.scope.getBinding('require'))
+      )
+        return { source: literalSpecifier(args[0]), name: '*' };
+      const first = value.get('arguments')[0];
+      if (first && isNamespaceWrapper(callee)) return read(first);
+      return;
+    }
+
+    if (!value.isIdentifier()) return;
+    const binding = value.scope.getBinding(value.node.name);
+    if (!binding || binding.constantViolations.length || seen.has(binding))
+      return;
+    seen.add(binding);
+    const declaration = binding.path;
+    if (declaration.parentPath?.isImportDeclaration()) {
+      const source = declaration.parentPath.node.source.value;
+      if (declaration.isImportSpecifier())
+        return { source, name: getImportedName(declaration.node) };
+      if (declaration.isImportDefaultSpecifier())
+        return { source, name: 'default' };
+      if (declaration.isImportNamespaceSpecifier())
+        return { source, name: '*' };
+    }
+
+    if (!declaration.isVariableDeclarator()) return;
+    const { id } = declaration.node;
+    const init = declaration.get('init');
+    if (!init.isExpression()) return;
+    if (t.isIdentifier(id)) return read(init);
+    if (!t.isObjectPattern(id)) return;
+    for (const property of id.properties) {
+      if (!t.isObjectProperty(property)) continue;
+      const local = t.isAssignmentPattern(property.value)
+        ? property.value.left
+        : property.value;
+      if (local === binding.identifier)
+        return select(init, property.key, property.computed);
+    }
+  }
+  return read(path);
+}

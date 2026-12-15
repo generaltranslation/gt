@@ -12,7 +12,11 @@ import {
   isGTImportSource,
   Libraries,
 } from '../../types/libraries.js';
-import { componentReferences, type ForwardedComponent } from './components.js';
+import {
+  componentReferences,
+  isComponentSource,
+  type ForwardedComponent,
+} from './components.js';
 import { dependencies } from './dependencies.js';
 import { parseModule, routeId } from './route.js';
 
@@ -95,9 +99,11 @@ export async function traceModules(
         // A workspace install can resolve the SDK to source outside node_modules.
         if (
           isBuiltin(specifier) ||
-          /^(?:gt-next|gt-react|next|react|react-dom)(?:\/|$)/.test(
-            specifier
+          isGTImportSource(
+            specifier,
+            GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT]
           ) ||
+          /^(?:next|react|react-dom)(?:\/|$)/.test(specifier) ||
           specifier === 'server-only' ||
           specifier === 'client-only'
         )
@@ -149,11 +155,11 @@ export async function traceModules(
         if (!info) {
           const ast = parseModule(file, fs.readFileSync(file, 'utf8'));
           const refs = await dependencies(ast, file);
-          const readsGT = [...refs.imports, ...refs.requires].some((source) =>
-            isGTImportSource(source, GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT])
+          const readsComponents = [...refs.imports, ...refs.requires].some(
+            isComponentSource
           );
           info = { ...refs, labels: [] };
-          if (readsGT) inspect(file, ast, info);
+          if (readsComponents) inspect(file, ast, info);
           graph.set(file, info);
           track(file);
         }
