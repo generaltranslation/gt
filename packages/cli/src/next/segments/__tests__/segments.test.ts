@@ -201,6 +201,49 @@ describe('extractCatalogs', () => {
     });
   });
 
+  it('traces each component from the matching import or require target', async () => {
+    writeApp({
+      'app/page.jsx': `import { Text, Badge } from 'ui';
+        const legacy = require('ui');
+        export default () => <><Text>Cart</Text><Badge title="Other" />
+          <legacy.Text title="Inbox" /><legacy.Badge>Orders</legacy.Badge></>;`,
+      'ui/package.json': JSON.stringify({
+        exports: { import: './esm.js', require: './common.cjs' },
+      }),
+      'ui/esm.js':
+        "export { T as Text } from 'gt-next'; export const Badge = () => null;",
+      'ui/common.cjs':
+        "exports.Text = () => null; exports.Badge = require('gt-next').T;",
+      'app/b/page.jsx': page('<T>Cart</T><T>Orders</T><T>Private</T>'),
+    });
+    fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': jsx('Private'),
+    });
+  });
+
+  it.each(['ESM', 'CommonJS'])(
+    'keeps explicit %s components ahead of star exports',
+    async (format) => {
+      const source = `export * from './forward';
+        export const Text = () => null;
+        export { Local as Badge } from './local';`;
+      writeApp({
+        'app/page.jsx': `import { Text, Badge, Caption } from './ui';
+          export default () => <><Text title="Inbox" /><Badge>Private</Badge>
+            <Caption>Cart</Caption></>;`,
+        'app/ui.js': format === 'ESM' ? source : compileCommonJS(source),
+        'app/forward.js':
+          "export { T as Text, T as Badge, T as Caption } from 'gt-next';",
+        'app/local.js': 'export const Local = () => null;',
+        'app/b/page.jsx': page('<T>Cart</T><T>Private</T>'),
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': jsx('Private'),
+      });
+    }
+  );
+
   it('keeps keys used by conditional workspace imports and requires at the root', async () => {
     writeApp({
       'app/page.tsx': `import { Buy } from 'ui';
@@ -875,6 +918,141 @@ describe('extractCatalogs', () => {
         ),
         'widget/labels.cjs': compileCommonJS(helper, ts.ScriptTarget.ES5),
         'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        ],
+      });
+    }
+  );
+
+  it.each([
+    [
+      "import { labels } from './labels'; labels.label(m);",
+      "export const labels = { label(m) { return m('Cart'); } };",
+    ],
+    [
+      "import labels from './labels'; const {label: show} = labels; show(m);",
+      "export default { label: m => m('Cart') };",
+    ],
+    [
+      "import { labels } from './labels'; labels.label(m);",
+      "export { default as labels } from './inner';",
+    ],
+    [
+      "import labels from './labels'; labels.label(m);",
+      "export { default } from './inner';",
+    ],
+    [
+      "const show = require('./labels'); show(m);",
+      "module.exports = m => m('Cart');",
+    ],
+    [
+      "const show = require('./labels'); show(m);",
+      "module.exports = require('./inner.cjs');",
+    ],
+    [
+      "const labels = require('./labels'); labels.label(m);",
+      "exports.item = m => m('Cart'); exports.label = exports.item;",
+    ],
+    [
+      "const labels = require('./labels'); labels.label(m);",
+      "module.exports = require('./methods.cjs');",
+    ],
+  ])(
+    'traces a renderer through the selected module value (case %#)',
+    async (source, labels) => {
+      writeApp({
+        'app/page.jsx': `import { useMessages } from 'gt-next'; const m = useMessages(); ${source} export default () => null;`,
+        'app/labels.js': labels,
+        'app/inner.js':
+          "export default { label: m => m('Cart'), other: m => m('Private') };",
+        'app/inner.cjs': "module.exports = m => m('Cart');",
+        'app/methods.cjs':
+          "exports.label = m => m('Cart'); exports.other = m => m('Private');",
+        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        ],
+      });
+    }
+  );
+
+  it.each([
+    "import { useIntl } from './intl';",
+    "import { useIntl } from './forward';",
+    "const useIntl = require('./intl.cjs');",
+    "import { useMessages } from 'gt-next'; const useIntl = () => useMessages();",
+    "import { useMessages } from 'gt-next'; function useIntl() { const render = useMessages(); return render; }",
+  ])(
+    'follows a wrapper that returns a message renderer (case %#)',
+    async (source) => {
+      writeApp({
+        'app/page.jsx': `${source}
+        import { useIntl as other } from './other';
+        export default function Home() {
+          const render = useIntl();
+          return [render('Cart'), other()('Private')];
+        }`,
+        'app/intl.js':
+          "import { useMessages as make } from 'gt-next'; export function useIntl(){ return make(); }",
+        'app/forward.js': "export { useIntl } from './intl';",
+        'app/intl.cjs':
+          "const { useMessages } = require('gt-next'); module.exports = () => useMessages();",
+        'app/other.js': 'export const useIntl = () => text => text;',
+        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        ],
+      });
+    }
+  );
+
+  it('keeps each renderer property through object aliases, forwarding and local destructuring', async () => {
+    writeApp({
+      'app/page.jsx': `import { useMessages } from 'gt-next';
+        import { show } from './helper';
+        function forward(opts) { const copy = opts; return show(copy); }
+        export default function Home() {
+          const m = useMessages();
+          const props = { first: m, second: m, other: text => text };
+          return forward(props);
+        }`,
+      'app/helper.js': `export function show(props) {
+        const { first, second: render, other } = props;
+        return [first('Cart'), render('Orders'), other('Private')];
+      }`,
+      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Orders`}{msg`Private`}')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+      ],
+    });
+  });
+
+  it.each(['source', 'compiled'])(
+    'tracks a renderer prop through local and imported JSX components (%s)',
+    async (format) => {
+      const widget = `'use client'; import { useMessages } from 'gt-next';
+        import { Label } from './label';
+        function Wrapper(props) { return <Label {...props} other={text => text} />; }
+        export default function Home() {
+          const m = useMessages();
+          return <Wrapper render={m} other={m} />;
+        }`;
+      writeApp({
+        'app/page.jsx':
+          format === 'compiled' ? compileCommonJS(widget) : widget,
+        'app/label.jsx': `export function Label({ render: m, other }) {
+          return [m('Account'), other('Private')];
+        }`,
+        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Account`}{msg`Private`}')}`,
       });
       expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
         'app/b/page.jsx': [

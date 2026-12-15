@@ -68,17 +68,27 @@ export type ImportedValue = {
   source: string;
   name: string;
   kind: 'imports' | 'requires';
+  member?: string;
 };
 
+export function exportName(ref: ImportedValue) {
+  return ref.name === '*' && ref.kind === 'requires' ? 'default' : ref.name;
+}
+
+export function selectMember(from: ImportedValue, member: string) {
+  return from.name === '*' ? { ...from, name: member } : { ...from, member };
+}
+
 /** Keep the selected property when following destructuring, which Babel's path.resolve() discards. */
-export function importedValue(path: NodePath) {
+export function importedValue(path: NodePath, keepMember = false) {
   const seen = new Set<Binding>();
 
   function select(object: NodePath, key: t.Node, computed: boolean) {
     const from = read(object);
-    if (!from || (from.name !== '*' && from.name !== 'default')) return;
-    if (!computed && t.isIdentifier(key)) return { ...from, name: key.name };
-    if (t.isStringLiteral(key)) return { ...from, name: key.value };
+    const name = staticKey(key, computed);
+    if (!from || name === undefined || from.member !== undefined) return;
+    if (keepMember) return selectMember(from, name);
+    if (from.name === '*' || from.name === 'default') return { ...from, name };
   }
 
   function read(path: NodePath): ImportedValue | undefined {

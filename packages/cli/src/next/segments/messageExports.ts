@@ -6,6 +6,7 @@ import {
 } from 'generaltranslation/internal';
 import { commonJSExport, commonJSStar, isExportsObject } from './commonJS.js';
 import {
+  exportName,
   importedValue,
   stableValue,
   staticKey,
@@ -24,39 +25,96 @@ export type MessageImports = Record<
   Map<string, Map<string, string>>
 >;
 
-type ExportedValue = { imported?: ImportedValue; fn?: NodePath<t.Function> };
+function localFunction(path: NodePath) {
+  const value = stableValue(path);
+  if (value.isFunction()) return value;
+  if (!value.isIdentifier()) return;
+  const binding = value.scope.getBinding(value.node.name);
+  if (binding?.constant && binding.path.isFunction()) return binding.path;
+}
+
+function importedHelper(ref: ImportedValue, imports?: MessageImports) {
+  if (isGTMessageImportSource(ref.source))
+    return helpers.get(
+      ref.name === 'default' && ref.member ? ref.member : ref.name
+    );
+  if (ref.member === undefined)
+    return imports?.[ref.kind].get(ref.source)?.get(exportName(ref));
+}
+
+function returnedRenderer(
+  fn: NodePath<t.Function>,
+  imports?: MessageImports,
+  seen = new Set<t.Node>()
+): string | undefined {
+  if (seen.has(fn.node)) return;
+  seen.add(fn.node);
+  let result: NodePath = fn.get('body');
+  if (result.isBlockStatement()) {
+    const last = result.get('body').at(-1);
+    if (!last?.isReturnStatement()) return;
+    const argument = last.get('argument');
+    if (!argument.isExpression()) return;
+    result = argument;
+  }
+  let value = stableValue(result);
+  if (value.isAwaitExpression()) value = stableValue(value.get('argument'));
+  if (!value.isCallExpression() && !value.isOptionalCallExpression()) return;
+  const helper = messageHelper(value.get('callee') as NodePath, imports, seen);
+  if (helper === 'useMessages' || helper === 'getMessages') return helper;
+}
+
+export function messageHelper(
+  path: NodePath,
+  imports?: MessageImports,
+  seen?: Set<t.Node>
+): string | undefined {
+  const ref = importedValue(path);
+  if (ref) return importedHelper(ref, imports);
+  const fn = localFunction(path);
+  if (fn) return returnedRenderer(fn, imports, seen);
+}
+
+type ExportedValue = {
+  imported?: ImportedValue;
+  fn?: NodePath<t.Function>;
+  members?: Map<string, ExportedValue>;
+};
 
 export function moduleExports(ast: t.File) {
   const named = new Map<string, ExportedValue>();
   const stars: ImportedValue[] = [];
-  const defaults = new Map<string, ExportedValue>();
   const name = (node: t.Identifier | t.StringLiteral) =>
     t.isIdentifier(node) ? node.name : node.value;
 
-  function record(exported: string, value: NodePath, entries = named) {
-    const imported = importedValue(value);
-    if (imported) {
-      entries.set(exported, { imported });
-      return;
-    }
+  function valueOf(value: NodePath): ExportedValue {
+    const imported = importedValue(value, true);
+    if (imported) return { imported };
     const local = stableValue(value);
-    const binding = local.isIdentifier()
-      ? local.scope.getBinding(local.node.name)
-      : undefined;
-    const fn = binding?.constant ? binding.path : local;
-    entries.set(exported, { fn: fn.isFunction() ? fn : undefined });
+    if (
+      local.isMemberExpression() &&
+      isExportsObject(local.node.object, local.scope)
+    ) {
+      const key = staticKey(local.node.property, local.node.computed);
+      if (key !== undefined) return named.get(key) ?? {};
+    }
+    return { fn: localFunction(local) };
   }
-  function objectMembers(value: NodePath, common: boolean) {
+
+  function record(exported: string, value: NodePath) {
+    const entry = valueOf(value);
+    named.set(exported, entry);
     const object = stableValue(value);
-    if (!object.isObjectExpression()) return;
+    if (!object.isObjectExpression()) return entry;
+    entry.members = new Map();
     for (const prop of object.get('properties')) {
       if (t.isSpreadElement(prop.node)) continue;
       const key = staticKey(prop.node.key, prop.node.computed);
       if (key === undefined) continue;
       const member = prop.isObjectProperty() ? prop.get('value') : prop;
-      record(key, member, defaults);
-      if (common) record(key, member);
+      entry.members.set(key, valueOf(member));
     }
+    return entry;
   }
   function commonJS(value: NodePath) {
     const key = commonJSExport(value);
@@ -69,7 +127,6 @@ export function moduleExports(ast: t.File) {
     },
     ExportDefaultDeclaration(path) {
       record('default', path.get('declaration'));
-      objectMembers(path.get('declaration'), false);
     },
     ExportNamedDeclaration(path) {
       if (path.node.exportKind === 'type') return;
@@ -106,10 +163,13 @@ export function moduleExports(ast: t.File) {
     AssignmentExpression(path) {
       if (
         t.isMemberExpression(path.node.left) &&
-        isExportsObject(path.node.left, path.scope)
-      )
-        objectMembers(path.get('right'), true);
-      else commonJS(path.get('right'));
+        isExportsObject(path.node.left, path.scope) &&
+        path.node.operator === '='
+      ) {
+        const value = record('default', path.get('right'));
+        for (const [key, member] of value.members ?? []) named.set(key, member);
+        if (value.imported?.name === '*') stars.push(value.imported);
+      } else commonJS(path.get('right'));
     },
     CallExpression(path) {
       const star = commonJSStar(path);
@@ -123,7 +183,7 @@ export function moduleExports(ast: t.File) {
       if (path.parentPath.isObjectProperty()) commonJS(path.get('body'));
     },
   });
-  return { named, stars, defaults };
+  return { named, stars };
 }
 
 export function messageExports(ast: t.File, imports?: MessageImports) {
@@ -131,8 +191,10 @@ export function messageExports(ast: t.File, imports?: MessageImports) {
   const { named, stars } = moduleExports(ast);
   const from = ({ kind, source }: ImportedValue) =>
     isGTMessageImportSource(source) ? helpers : imports?.[kind].get(source);
-  for (const [key, { imported }] of named) {
-    const helper = imported && from(imported)?.get(imported.name);
+  for (const [key, { imported, fn }] of named) {
+    const helper = imported
+      ? importedHelper(imported, imports)
+      : fn && returnedRenderer(fn, imports);
     if (helper) result.set(key, helper);
   }
   // Explicit value exports shadow star exports in either declaration order.

@@ -17,9 +17,8 @@ import {
   compiledTemplate,
   collectMessageCalls,
   type RendererArgument,
-  messageHelper,
 } from './messageCalls.js';
-import type { MessageImports } from './messageExports.js';
+import { messageHelper, type MessageImports } from './messageExports.js';
 
 const traverse = traverseModule.default || traverseModule;
 

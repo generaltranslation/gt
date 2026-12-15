@@ -17,7 +17,7 @@ import {
   isComponentSource,
   type ForwardedComponent,
 } from './components.js';
-import type { ImportedValue } from './imports.js';
+import { exportName, selectMember, type ImportedValue } from './imports.js';
 import { collectMessageCalls } from './messageCalls.js';
 import {
   moduleExports,
@@ -192,10 +192,10 @@ export async function traceModules(
   }
   // Only re-exports need a second pass because a consumer can precede the module it imports.
   for (const { file: target, imported } of queue) {
-    for (const { file, source } of consumers.get(target) ?? []) {
+    for (const { file, source, kind } of consumers.get(target) ?? []) {
       const ast = parseModule(file, fs.readFileSync(file, 'utf8'));
       const refs = graph.get(file)!; // Every consumer was visited when resolving its dependencies.
-      inspect(file, ast, refs, { source, imported });
+      inspect(file, ast, refs, { source, imported, kind });
     }
   }
   // A cycle settles when no import gains a new helper name.
@@ -287,41 +287,43 @@ async function finishMessages(
     );
     // Each parameter can pass the renderer to another imported helper.
     for (const request of refs.renderers) {
-      const { owner, callee, index, member, property } = request;
+      const { owner, callee, index, property } = request;
+      const { member } = callee;
+      const name = exportName(callee);
       const files = graph.get(owner)?.[callee.kind].get(callee.source);
       for (const target of files ?? []) {
-        const key = JSON.stringify([
-          target,
-          callee.name,
-          member,
-          index,
-          property,
-        ]);
+        const key = JSON.stringify([target, name, member, index, property]);
         if (seen.has(key)) continue;
         seen.add(key);
         const table = exportsOf(target);
-        const defaults = callee.name === 'default' && member !== undefined;
-        const entry = defaults
-          ? table.defaults.get(member)
-          : table.named.get(callee.name);
-        if (entry?.fn && (!member || defaults))
-          parameter(entry.fn, index, target, property);
-        else if (entry?.imported) {
-          const sub = entry.imported.name === '*' && member !== undefined;
-          refs.renderers.push({
-            ...request,
-            owner: target,
-            callee: sub ? { ...entry.imported, name: member } : entry.imported,
-            member: sub || defaults ? undefined : member,
-          });
-        } else if (!entry && callee.name !== 'default') {
+        const entry = table.named.get(name);
+        if (!entry && name !== 'default') {
           for (const star of table.stars)
             refs.renderers.push({
               ...request,
               owner: target,
-              callee: { ...star, name: callee.name },
+              callee: { ...star, name, member },
             });
+          continue;
         }
+        // Re-exports carry the selected method up to the object that defines it.
+        if (member !== undefined && entry?.imported) {
+          refs.renderers.push({
+            ...request,
+            owner: target,
+            callee: selectMember(entry.imported, member),
+          });
+          continue;
+        }
+        const value =
+          member === undefined ? entry : entry?.members?.get(member);
+        if (value?.fn) parameter(value.fn, index, target, property);
+        if (value?.imported)
+          refs.renderers.push({
+            ...request,
+            owner: target,
+            callee: value.imported,
+          });
       }
     }
   }

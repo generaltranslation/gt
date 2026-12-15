@@ -6,24 +6,17 @@ import {
   getArgumentIndex,
   getParameter,
 } from '../../react/jsx/utils/stringParsing/extractMessageTrees/followHelpers.js';
-import type { MessageImports } from './messageExports.js';
+import { messageHelper, type MessageImports } from './messageExports.js';
 import {
   type ImportedValue,
   importedValue,
+  selectMember,
   literalSpecifier,
   staticKey,
   stableValue,
 } from './imports.js';
 
 type Call = t.CallExpression | t.OptionalCallExpression;
-
-export function messageHelper(path: NodePath, imports?: MessageImports) {
-  const ref = importedValue(path);
-  if (ref)
-    return isGTMessageImportSource(ref.source)
-      ? ref.name
-      : imports?.[ref.kind].get(ref.source)?.get(ref.name);
-}
 
 function factory(path: NodePath) {
   const value = stableValue(path);
@@ -59,7 +52,6 @@ function precomputedHash(options: t.ObjectExpression) {
 export type RendererArgument = {
   owner: string;
   callee: ImportedValue;
-  member?: string;
   index: number;
   property?: string;
 };
@@ -70,7 +62,7 @@ export function collectMessageCalls(
   pending: RendererArgument[],
   imports?: MessageImports
 ) {
-  const seen = new Set<t.Node>();
+  const seen = new Map<Binding, Set<string | undefined>>();
 
   function literal(call: NodePath<Call>) {
     const [argument] = call.get('arguments') as NodePath[];
@@ -91,21 +83,32 @@ export function collectMessageCalls(
         (binding.kind !== 'param' || !isStableParameter(binding)))
     )
       return;
-    for (let ref of binding.referencePaths) {
-      if (property !== undefined) {
-        const member = ref.parentPath;
-        if (
-          (!member?.isMemberExpression() &&
-            !member?.isOptionalMemberExpression()) ||
-          member.node.object !== ref.node ||
-          staticKey(member.node.property, member.node.computed) !== property
-        )
-          continue;
-        ref = member;
-      }
-      if (seen.has(ref.node)) continue;
-      seen.add(ref.node);
-      use(ref, owner);
+    const keys = seen.get(binding) ?? new Set<string | undefined>();
+    if (keys.has(property)) return;
+    keys.add(property);
+    seen.set(binding, keys);
+    for (const ref of binding.referencePaths) use(ref, owner, property);
+  }
+
+  function destructure(
+    path: NodePath,
+    id: t.Node,
+    owner: string,
+    property: string
+  ) {
+    if (t.isAssignmentPattern(id)) id = id.left;
+    if (!t.isObjectPattern(id)) return;
+    for (const prop of id.properties) {
+      if (
+        !t.isObjectProperty(prop) ||
+        staticKey(prop.key, prop.computed) !== property
+      )
+        continue;
+      const local = t.isAssignmentPattern(prop.value)
+        ? prop.value.left
+        : prop.value;
+      if (t.isIdentifier(local))
+        follow(path.scope.getBinding(local.name), owner);
     }
   }
 
@@ -121,21 +124,50 @@ export function collectMessageCalls(
     const param = fn.node.params.filter(
       (p) => !t.isIdentifier(p, { name: 'this' })
     )[index];
-    if (!t.isObjectPattern(param)) return;
-    for (const prop of param.properties) {
-      if (
-        !t.isObjectProperty(prop) ||
-        staticKey(prop.key, prop.computed) !== property
-      )
-        continue;
-      const id = t.isAssignmentPattern(prop.value)
-        ? prop.value.left
-        : prop.value;
-      if (t.isIdentifier(id)) follow(fn.scope.getOwnBinding(id.name), owner);
-    }
+    if (param) destructure(fn, param, owner, property);
   }
 
-  function use(ref: NodePath, owner: string): void {
+  function jsx(
+    attribute: NodePath<t.JSXAttribute | t.JSXSpreadAttribute>,
+    owner: string,
+    property: string
+  ) {
+    const opening = attribute.parentPath;
+    if (!opening.isJSXOpeningElement()) return;
+    const name = opening.node.name;
+    const id = t.isJSXMemberExpression(name) ? name.object : name;
+    if (!t.isJSXIdentifier(id) || (id === name && t.react.isCompatTag(id.name)))
+      return;
+    const binding = opening.scope.getBinding(id.name);
+    if (!binding || binding.constantViolations.length) return;
+    const callee = binding.path.isFunction()
+      ? binding.path
+      : binding.path.getBindingIdentifierPaths()[id.name];
+    if (!callee) return;
+    if (t.isJSXMemberExpression(name)) {
+      const from = importedValue(callee);
+      if (!from) return;
+      pending.push({
+        owner,
+        callee: selectMember(from, name.property.name),
+        index: 0,
+        property,
+      });
+    } else invoke(callee, 0, owner, property);
+  }
+
+  function overridden(ref: NodePath, property: string) {
+    return ref
+      .getAllNextSiblings()
+      .some(({ node }) =>
+        t.isJSXAttribute(node)
+          ? t.isJSXIdentifier(node.name, { name: property })
+          : (t.isObjectMethod(node) || t.isObjectProperty(node)) &&
+            staticKey(node.key, node.computed) === property
+      );
+  }
+
+  function use(ref: NodePath, owner: string, property?: string): void {
     const parent = ref.parentPath;
     if (!parent) return;
     if (
@@ -144,28 +176,46 @@ export function collectMessageCalls(
       parent.isTSSatisfiesExpression() ||
       parent.isTSNonNullExpression() ||
       parent.isTSTypeAssertion() ||
-      parent.isParenthesizedExpression()
+      parent.isParenthesizedExpression() ||
+      (parent.isSequenceExpression() &&
+        parent.node.expressions.at(-1) === ref.node)
     )
-      return use(parent, owner);
-    if (
-      parent.isVariableDeclarator() &&
-      parent.node.init === ref.node &&
-      t.isIdentifier(parent.node.id)
-    ) {
-      return follow(parent.scope.getBinding(parent.node.id.name), owner);
+      return use(parent, owner, property);
+    if (parent.isVariableDeclarator() && parent.node.init === ref.node) {
+      const id = parent.node.id;
+      if (t.isIdentifier(id))
+        follow(parent.scope.getBinding(id.name), owner, property);
+      else if (property !== undefined) destructure(parent, id, owner, property);
+      return;
     }
-    if (
-      parent.isSequenceExpression() &&
-      parent.node.expressions.at(-1) === ref.node
-    )
-      return use(parent, owner);
-    if (
+    if (property !== undefined) {
+      if (
+        (parent.isMemberExpression() || parent.isOptionalMemberExpression()) &&
+        parent.node.object === ref.node &&
+        staticKey(parent.node.property, parent.node.computed) === property
+      )
+        return use(parent, owner);
+      if (parent.isJSXSpreadAttribute() && !overridden(parent, property))
+        return jsx(parent, owner, property);
+      if (
+        parent.isSpreadElement() &&
+        parent.parentPath.isObjectExpression() &&
+        !overridden(parent, property)
+      )
+        return use(parent.parentPath, owner, property);
+    } else if (parent.isJSXExpressionContainer()) {
+      const attr = parent.parentPath;
+      if (attr.isJSXAttribute() && t.isJSXIdentifier(attr.node.name))
+        jsx(attr, owner, attr.node.name.name);
+      return;
+    } else if (
       parent.isObjectProperty() &&
       parent.node.value === ref.node &&
       parent.parentPath.isObjectExpression()
     ) {
-      const property = staticKey(parent.node.key, parent.node.computed);
-      if (property !== undefined) pass(parent.parentPath, owner, property);
+      const key = staticKey(parent.node.key, parent.node.computed);
+      if (key !== undefined && !overridden(parent, key))
+        use(parent.parentPath, owner, key);
       return;
     }
     if (
@@ -178,15 +228,16 @@ export function collectMessageCalls(
           .slice(0, ref.key)
           .some((item) => t.isSpreadElement(item))
       )
-        pass(parent.parentPath, owner, undefined, ref.key);
+        pass(parent.parentPath, owner, property, ref.key);
       return;
     }
     if (
+      property === undefined &&
       (parent.isCallExpression() || parent.isOptionalCallExpression()) &&
       parent.node.callee === ref.node
     )
       return literal(parent);
-    pass(ref, owner);
+    pass(ref, owner, property);
   }
 
   function pass(ref: NodePath, owner: string, property?: string, offset = 0) {
@@ -194,19 +245,34 @@ export function collectMessageCalls(
     if (!call?.isCallExpression() && !call?.isOptionalCallExpression()) return;
     const position = getArgumentIndex(call.node.arguments, ref.node);
     if (position === undefined) return;
-    const index = position + offset;
-    const callee = stableValue(call.get('callee') as NodePath);
+    const callee = call.get('callee') as NodePath;
+    if (property !== undefined && position + offset === 1) {
+      const factory = importedValue(callee);
+      const component = (call.get('arguments') as NodePath[])[0];
+      if (
+        component &&
+        factory &&
+        ((factory.source === 'react' && factory.name === 'createElement') ||
+          (factory.source === 'react/jsx-runtime' &&
+            ['jsx', 'jsxs'].includes(factory.name)) ||
+          (factory.source === 'react/jsx-dev-runtime' &&
+            factory.name === 'jsxDEV'))
+      )
+        return invoke(component, 0, owner, property);
+    }
+    invoke(callee, position + offset, owner, property);
+  }
+
+  function invoke(
+    callee: NodePath,
+    index: number,
+    owner: string,
+    property?: string
+  ) {
+    callee = stableValue(callee);
     const local = callee.resolve();
     if (local.isFunction()) return parameter(local, index, owner, property);
-    if (callee.isMemberExpression()) {
-      const object = importedValue(callee.get('object'));
-      const member = staticKey(callee.node.property, callee.node.computed);
-      if (object && object.name !== '*' && member !== undefined) {
-        pending.push({ owner, callee: object, member, index, property });
-        return;
-      }
-    }
-    const imported = importedValue(callee);
+    const imported = importedValue(callee, true);
     if (imported && !isGTMessageImportSource(imported.source))
       pending.push({ owner, callee: imported, index, property });
   }

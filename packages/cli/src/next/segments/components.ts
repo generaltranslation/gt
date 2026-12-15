@@ -13,11 +13,13 @@ import { handleChildrenWhitespace } from '../../react/jsx/utils/jsxParsing/handl
 import { resolveJsxTag } from '../../react/jsx/utils/jsxParsing/resolveJsxTag.js';
 import { Libraries } from '../../types/libraries.js';
 import {
+  type ImportedValue,
   importedValue,
   isNamespaceWrapper,
   literalSpecifier,
 } from './imports.js';
 import { commonJSExport, isExportsObject, commonJSStar } from './commonJS.js';
+import { moduleExports } from './messageExports.js';
 import { routeId } from './route.js';
 
 const traverse = traverseModule.default || traverseModule;
@@ -84,7 +86,11 @@ function staticChild(ref: NodePath) {
   if (t.isStringLiteral(content)) return { label: content.value };
 }
 
-export type ForwardedComponent = { source: string; imported: string };
+export type ForwardedComponent = {
+  source: string;
+  imported: string;
+  kind: ImportedValue['kind'];
+};
 
 /** The CLI follows JSX syntax at a direct GT import, but a workspace can export compiled JSX or forward T. */
 export function componentReferences(
@@ -97,8 +103,11 @@ export function componentReferences(
   const exports = new Set<string>();
   const commonJSExports = new Set<string>();
   const names = forward ? [forward.imported] : components;
-  const matches = (source: string) =>
-    forward ? source === forward.source : isComponentSource(source);
+  let forwardsAll = false;
+  const matches = (source: string, kind: ImportedValue['kind']) =>
+    forward
+      ? source === forward.source && kind === forward.kind
+      : isComponentSource(source);
   function unsupported(node: t.Node): never {
     throw new Error(
       createDiagnosticMessage({
@@ -187,7 +196,7 @@ export function componentReferences(
         parent.node.arguments[0] === ref.node &&
         commonJSStar(parent)
       ) {
-        for (const name of names) if (name !== 'default') exports.add(name);
+        forwardsAll = true;
         return;
       }
       // TypeScript lowers import() to Promise.resolve().then(() => __importStar(require(...))).
@@ -260,7 +269,10 @@ export function componentReferences(
 
   traverse(ast, {
     ImportDeclaration(path) {
-      if (!matches(path.node.source.value) || path.node.importKind === 'type')
+      if (
+        !matches(path.node.source.value, 'imports') ||
+        path.node.importKind === 'type'
+      )
         return;
       for (const spec of path.node.specifiers) {
         if (t.isImportNamespaceSpecifier(spec))
@@ -274,14 +286,14 @@ export function componentReferences(
       }
     },
     ExportAllDeclaration({ node }) {
-      if (node.exportKind !== 'type' && matches(node.source.value))
-        for (const key of names) if (key !== 'default') exports.add(key);
+      if (node.exportKind !== 'type' && matches(node.source.value, 'imports'))
+        forwardsAll = true;
     },
     ExportNamedDeclaration({ node }) {
       if (
         !node.source ||
         node.exportKind === 'type' ||
-        !matches(node.source.value)
+        !matches(node.source.value, 'imports')
       )
         return;
       for (const spec of node.specifiers) {
@@ -295,20 +307,27 @@ export function componentReferences(
       }
     },
     ImportExpression(path) {
-      if (matches(literalSpecifier(path.node.source))) dynamicImport(path);
+      if (matches(literalSpecifier(path.node.source), 'imports'))
+        dynamicImport(path);
     },
     CallExpression(path) {
       const { callee, arguments: args } = path.node;
       if (t.isImport(callee)) {
-        if (matches(literalSpecifier(args[0]))) dynamicImport(path);
+        if (matches(literalSpecifier(args[0]), 'imports')) dynamicImport(path);
       } else if (
         t.isIdentifier(callee, { name: 'require' }) &&
         !path.scope.getBinding('require') &&
-        matches(literalSpecifier(args[0]))
+        matches(literalSpecifier(args[0]), 'requires')
       )
         follow(path, 'namespace');
     },
   });
+  if (forwardsAll) {
+    const { named } = moduleExports(ast);
+    for (const key of names) {
+      if (key !== 'default' && !named.has(key)) exports.add(key);
+    }
+  }
   if (commonJSExports.size) {
     const reads = new Map<string, NodePath[]>();
     function indexRead(
