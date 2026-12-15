@@ -25,9 +25,9 @@ const SOURCE = 'test.mdx';
 const TARGET = 'ja/test.mdx';
 
 const DOCS: Options = { docsUrlPattern: '/docs/[locale]' };
-const DOCS_HIDDEN: Options = { ...DOCS, experimentalHideDefaultLocale: true };
+const DOCS_HIDDEN: Options = { ...DOCS, hideDefaultLocale: true };
 const ROOT: Options = { docsUrlPattern: '/[locale]' };
-const ROOT_HIDDEN: Options = { ...ROOT, experimentalHideDefaultLocale: true };
+const ROOT_HIDDEN: Options = { ...ROOT, hideDefaultLocale: true };
 
 /**
  * Localizes one page and returns what was written, or null when the page was
@@ -579,7 +579,7 @@ title: "Introducción"
       expect(
         await localize(content, {
           docsUrlPattern,
-          experimentalHideDefaultLocale: true,
+          hideDefaultLocale: true,
         })
       ).toBe(expected);
     });
@@ -657,7 +657,7 @@ title: "Introducción"
   describe('skipUntranslatedPages', () => {
     const skip: Options = {
       ...ROOT_HIDDEN,
-      experimentalLocalizeStaticUrls: { skipUntranslatedPages: true },
+      localizeStaticUrls: { skipUntranslatedPages: true },
     };
 
     it.each<
@@ -673,7 +673,7 @@ title: "Introducción"
       ],
       [
         'keeps links to untranslated pages on the default locale when it is shown',
-        { ...skip, experimentalHideDefaultLocale: false },
+        { ...skip, hideDefaultLocale: false },
         '[Sandbox](/en/products/sandbox) and [Guide](/en/guide)',
         ['en/products/sandbox.mdx', 'en/guide.mdx', 'ja/guide.md'],
         { 'en/guide.mdx': 'ja/guide.md' },
@@ -681,7 +681,7 @@ title: "Introducción"
       ],
       [
         'still prefixes links to untranslated pages when the option is off',
-        { ...skip, experimentalLocalizeStaticUrls: true },
+        { ...skip, localizeStaticUrls: true },
         '[Sandbox](/products/sandbox)',
         ['products/sandbox.mdx'],
         {},
@@ -770,7 +770,7 @@ title: "Introducción"
     ];
     const options: Options = {
       ...ROOT_HIDDEN,
-      experimentalLocalizeStaticUrls: true,
+      localizeStaticUrls: true,
     };
     const localizeImages = (content: string, opts: Options = options) =>
       localize(content, opts, { images, mapping, existingFiles: onDisk });
@@ -866,7 +866,7 @@ title: "Introducción"
       expect(
         await localizeImages('![A](/images/a.png)', {
           ...DOCS,
-          experimentalLocalizeStaticUrls: true,
+          localizeStaticUrls: true,
         })
       ).toBe('![A](/images/ja/a.png)');
     });
@@ -894,7 +894,7 @@ title: "Introducción"
       expect(
         await localize(content, {
           ...ROOT_HIDDEN,
-          experimentalLocalizeStaticUrls: true,
+          localizeStaticUrls: true,
         })
       ).toBe(content.replace('href="/guide"', 'href="/ja/guide"'));
     });
@@ -903,7 +903,7 @@ title: "Introducción"
       expect(
         await localize(content, {
           ...ROOT_HIDDEN,
-          experimentalLocalizeStaticUrls: { attributes: ['href*'] },
+          localizeStaticUrls: { attributes: ['href*'] },
         })
       ).toBe(content.replaceAll('"/guide"', '"/ja/guide"'));
     });

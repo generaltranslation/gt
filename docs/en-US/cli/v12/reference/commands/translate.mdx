@@ -83,15 +83,20 @@ Default `--src` globs vary by detected library:
 - **`gt-svelte`:** `.svelte` files (`src/**/*.svelte`, `app/**/*.svelte`, `components/**/*.svelte`) and JavaScript/TypeScript modules in `src`.
 - **Python (`gt-flask`, `gt-fastapi`):** `**/*.py` excluding `venv/**`, `.venv/**`, `__pycache__/**`, `**/migrations/**`, `**/tests/**`, `**/test_*.py`, and `**/*_test.py`.
 
+### Markdown and MDX flags
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--localize-static-urls` | Localize [static URLs](/docs/cli/v12/reference/config#localize-static-urls) in Markdown and MDX. This flag does not enable [heading IDs](/docs/cli/v12/reference/formats/mdx-md-files#heading-ids). | `boolean` | Yes | `false` |
+| `--hide-default-locale` | Omit the default locale prefix from localized paths when localizing static URLs. | `boolean` | Yes | `false` |
+| `--localize-static-imports` | Localize static imports in translated `md` and `mdx` files. | `boolean` | Yes | `false` |
+| `--localize-relative-assets` | Rewrite relative image asset URLs in translated `md` and `mdx` files to valid paths. | `boolean` | Yes | `false` |
+
 ### Experimental flags
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| `--experimental-localize-static-urls` | Localize [static URLs](/docs/cli/v12/reference/config#localize-static-urls) in Markdown and MDX. This flag does not enable [heading IDs](/docs/cli/v12/reference/formats/mdx-md-files#heading-ids). | `boolean` | Yes | `false` |
-| `--experimental-hide-default-locale` | Omit the default locale prefix from localized paths when localizing static URLs. | `boolean` | Yes | `false` |
 | `--experimental-flatten-json-files` | Flatten multiple JSON translation files into a single file. | `boolean` | Yes | `false` |
-| `--experimental-localize-static-imports` | Localize static imports in translated `md` and `mdx` files. | `boolean` | Yes | `false` |
-| `--experimental-localize-relative-assets` | Rewrite relative image asset URLs in translated `md` and `mdx` files to valid paths. | `boolean` | Yes | `false` |
 | `--experimental-clear-locale-dirs` | Clear target locale directories before downloading new translations. | `boolean` | Yes | `false` |
 
 ## Example [#example]

@@ -96,7 +96,7 @@ npx gt translate --timeout 1800
 
 ## Image references in Markdown and MDX [#references]
 
-When [`options.experimentalLocalizeStaticUrls`](/docs/cli/v12/reference/config#localize-static-urls) is enabled, the CLI rewrites root-relative URLs in translated [Markdown and MDX](/docs/cli/v12/reference/formats/mdx-md-files) files that point to configured image files:
+When [`options.localizeStaticUrls`](/docs/cli/v12/reference/config#localize-static-urls) is enabled, the CLI rewrites root-relative URLs in translated [Markdown and MDX](/docs/cli/v12/reference/formats/mdx-md-files) files that point to configured image files:
 
 - If the target locale's translated image exists on disk, the URL is rewritten to the localized image path.
 - If the translated image does not yet exist, the URL stays pointed at the source image.

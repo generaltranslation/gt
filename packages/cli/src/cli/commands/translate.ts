@@ -94,7 +94,7 @@ export async function postProcessTranslations(
 
   await postprocessMintlify(settings, postProcessIncludes);
 
-  if (settings.options?.experimentalLocalizeStaticUrls) {
+  if (settings.options?.localizeStaticUrls) {
     const nonDefaultLocales = settings.locales.filter(
       (locale) => locale !== settings.defaultLocale
     );
@@ -112,7 +112,7 @@ export async function postProcessTranslations(
   keepUntranslatedPagePaths(settings, postProcessIncludes);
 
   // Rewrite relative asset URLs in translated md/mdx files
-  if (settings.options?.experimentalLocalizeRelativeAssets) {
+  if (settings.options?.localizeRelativeAssets) {
     const nonDefaultLocales = settings.locales.filter(
       (locale) => locale !== settings.defaultLocale
     );
@@ -126,7 +126,7 @@ export async function postProcessTranslations(
   }
 
   // Localize static imports (import Snippet from /snippets/file.mdx -> import Snippet from /snippets/[locale]/file.mdx)
-  if (settings.options?.experimentalLocalizeStaticImports) {
+  if (settings.options?.localizeStaticImports) {
     await localizeStaticImports(settings, postProcessIncludes);
   }
 

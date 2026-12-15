@@ -16,19 +16,6 @@ const { isMatch } = micromatch;
 
 export type StaticImportSettings = StaticLocalizationSettings;
 
-/**
- * Localizes static imports in content files.
- * Currently only supported for md and mdx files. (/docs/ -> /[locale]/docs/)
- * @param settings - The settings object containing the project configuration.
- * @returns void
- *
- * @TODO This is an experimental feature, and only works in very specific cases. This needs to be improved before
- * it can be enabled by default.
- *
- * Before this becomes a non-experimental feature, we need to:
- * - Support more file types
- * - Support more complex paths
- */
 export async function localizeStaticImports(
   settings: StaticImportSettings,
   includeFiles?: Set<string>

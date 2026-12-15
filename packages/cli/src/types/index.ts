@@ -44,11 +44,11 @@ export type Options = Pick<TranslateFlags, 'extractionCache'> & {
   timeout: number;
   force?: boolean;
   stageTranslations?: boolean;
-  experimentalLocalizeStaticUrls?: boolean;
-  experimentalHideDefaultLocale?: boolean;
+  localizeStaticUrls?: boolean;
+  hideDefaultLocale?: boolean;
   experimentalFlattenJsonFiles?: boolean;
-  experimentalLocalizeStaticImports?: boolean;
-  experimentalLocalizeRelativeAssets?: boolean;
+  localizeStaticImports?: boolean;
+  localizeRelativeAssets?: boolean;
   docsImportRewrites?: AdditionalOptions['docsImportRewrites'];
 };
 
@@ -80,11 +80,11 @@ export type TranslateFlags = SharedFlags & {
   forceDownload?: boolean;
   tag?: string;
   message?: string;
-  experimentalLocalizeStaticUrls?: boolean;
-  experimentalHideDefaultLocale?: boolean;
+  localizeStaticUrls?: boolean;
+  hideDefaultLocale?: boolean;
   experimentalFlattenJsonFiles?: boolean;
-  experimentalLocalizeStaticImports?: boolean;
-  experimentalLocalizeRelativeAssets?: boolean;
+  localizeStaticImports?: boolean;
+  localizeRelativeAssets?: boolean;
   omitConfigIds?: boolean;
   excludeStaticUrls?: string[];
   excludeStaticImports?: string[];
