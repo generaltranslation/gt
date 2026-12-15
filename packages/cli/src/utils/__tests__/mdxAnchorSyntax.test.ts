@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   neutralizeAnchorIds,
-  parseMdxTolerantly,
+  parseMdx,
   parseMdxForRoundTrip,
 } from '../mdxAnchorSyntax.js';
 import { visit } from 'unist-util-visit';
@@ -48,9 +48,9 @@ describe('mdxAnchorSyntax', () => {
     });
   });
 
-  describe('parseMdxTolerantly', () => {
+  describe('parseMdx', () => {
     it('parses a document that uses custom heading IDs', () => {
-      const ast = parseMdxTolerantly('## Foo {#bar}\n');
+      const ast = parseMdx('## Foo {#bar}\n', 'mintlify');
       const texts: string[] = [];
       visit(ast, 'heading', (node) => {
         visit(node, 'text', (t: { value: string }) => texts.push(t.value));
@@ -59,8 +59,9 @@ describe('mdxAnchorSyntax', () => {
     });
 
     it('reports correct line positions for anchored headings in JSX', () => {
-      const ast = parseMdxTolerantly(
-        '<Tabs>\n  <Tab title="x">\n\n## Foo {#bar}\n\n  </Tab>\n</Tabs>\n'
+      const ast = parseMdx(
+        '<Tabs>\n  <Tab title="x">\n\n## Foo {#bar}\n\n  </Tab>\n</Tabs>\n',
+        'mintlify'
       );
       const lines: number[] = [];
       visit(ast, 'heading', (node) => lines.push(node.position!.start.line));
@@ -68,12 +69,16 @@ describe('mdxAnchorSyntax', () => {
     });
 
     it('still throws for genuinely invalid MDX', () => {
-      expect(() => parseMdxTolerantly('<Foo {...bad syntax} />\n')).toThrow();
+      expect(() => parseMdx('<Foo {...bad syntax} />\n', 'mintlify')).toThrow();
     });
   });
 
   it('distinguishes authored escapes from braces escaped only for parsing', () => {
-    const ast = parseMdxForRoundTrip('## A {#a}\n\n## B \\{#b\\}\n');
+    const ast = parseMdxForRoundTrip(
+      '## A {#a}\n\n## B \\{#b\\}\n',
+      'mintlify',
+      'test.mdx'
+    );
     const texts: string[] = [];
     visit(ast, 'text', (node) => {
       texts.push(node.value);

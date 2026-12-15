@@ -82,7 +82,8 @@ describe('localizeRelativeAssets', () => {
       title + '\n\n![image](picture.png)',
       '/proj/demo.mdx',
       '/proj/es/demo.mdx',
-      '/proj'
+      '/proj',
+      undefined
     );
     expect(result.content).toBe(title + '\n\n![image](/picture.png)');
   });
@@ -97,7 +98,8 @@ describe('localizeRelativeAssets', () => {
       "<img src='whatsapp-clawd.jpg' />",
       '/proj/demoIndex.mdx',
       '/proj/es/demoIndex.mdx',
-      '/proj'
+      '/proj',
+      undefined
     );
 
     expect(result.hasChanges).toBe(false);
@@ -110,7 +112,8 @@ describe('localizeRelativeAssets', () => {
       "<img src='https://example.com/a.jpg' />\\n<img src='/a.jpg' />",
       '/proj/demoIndex.mdx',
       '/proj/es/demoIndex.mdx',
-      '/proj'
+      '/proj',
+      undefined
     );
 
     expect(result.hasChanges).toBe(false);
@@ -128,7 +131,8 @@ describe('localizeRelativeAssets', () => {
       '![img](whatsapp-clawd.jpg) and [doc](whatsapp-clawd.jpg)',
       '/proj/demoIndex.mdx',
       '/proj/es/demoIndex.mdx',
-      '/proj'
+      '/proj',
+      undefined
     );
 
     expect(result.hasChanges).toBe(true);

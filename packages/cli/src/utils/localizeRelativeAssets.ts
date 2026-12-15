@@ -12,7 +12,7 @@ import {
   parseMdxForRoundTrip,
 } from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
-import type { StaticLocalizationSettings } from '../types/index.js';
+import type { HeadingIds, StaticLocalizationSettings } from '../types/index.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
 
 type RewriteResult = { content: string; hasChanges: boolean };
@@ -62,13 +62,14 @@ export function localizeRelativeAssetsForContent(
   content: string,
   sourcePath: string,
   targetPath: string,
-  cwd: string
+  cwd: string,
+  format: HeadingIds['format'] | undefined
 ): RewriteResult {
   let changed = false;
 
   let ast: Root;
   try {
-    ast = parseMdxForRoundTrip(content);
+    ast = parseMdxForRoundTrip(content, format, sourcePath);
   } catch {
     return { content, hasChanges: false };
   }
@@ -145,7 +146,7 @@ export function localizeRelativeAssetsForContent(
         },
       });
     const outTree = s.runSync(ast) as Root;
-    let out = alignNativeHeadings(s.stringify(outTree));
+    let out = alignNativeHeadings(s.stringify(outTree), format);
     if (out.endsWith('\n') && !content.endsWith('\n')) out = out.slice(0, -1);
     if (content.startsWith('\n') && !out.startsWith('\n')) out = '\n' + out;
     return { content: out, hasChanges: changed };
@@ -208,7 +209,8 @@ export async function localizeRelativeAssets(
           content,
           sourcePath,
           targetPath,
-          cwd
+          cwd,
+          settings.options?.headingIds?.format
         );
         if (result.hasChanges) {
           await fs.promises.writeFile(targetPath, result.content);

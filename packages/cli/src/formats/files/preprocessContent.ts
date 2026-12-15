@@ -17,7 +17,7 @@ export function preprocessContent(
 
   // File-type-specific
   if (fileType === 'mdx') {
-    const skipReason = preprocessMdx(result, filePath, settings);
+    const skipReason = preprocessMdx(result, settings);
     if (skipReason) return { skip: skipReason };
   }
 

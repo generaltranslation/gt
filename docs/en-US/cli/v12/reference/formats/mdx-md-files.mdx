@@ -52,7 +52,9 @@ To keep source links working after translation, configure [`options.headingIds`]
 
 ### Mintlify [#mintlify-ids]
 
-Set `format` to `"mintlify"` for native `{#id}` markers on headings written with `#` through `######`. Escaped braces and bracketed issue numbers are heading text, not Mintlify IDs. The CLI moves deeply indented headings inside JSX to the left margin so Mintlify can read their IDs.
+Only `format: "mintlify"` allows raw `{#id}` in MDX headings during validation and link or asset rewrites. Setting `framework` alone does not enable it.
+
+Mintlify uses native `{#id}` markers on headings written with `#` through `######`. Escaped braces and bracketed issue numbers are heading text, not Mintlify IDs. The CLI moves deeply indented headings inside JSX to the left margin so Mintlify can read their IDs.
 
 For example, both modes restore `#setup`. Only `"generate"` adds `#install` to the second heading:
 

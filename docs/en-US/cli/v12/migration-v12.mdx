@@ -172,7 +172,7 @@ Remove `options.experimentalAddHeaderAnchorIds` from `gt.config.json`. For Mintl
 }
 ```
 
-Use `"preserve"` instead of `"generate"` to restore only IDs you wrote in the source. Both `format` and `mode` are required. Omit `headingIds` to disable the feature. There is no heading ID flag.
+Use `"preserve"` instead of `"generate"` to restore only IDs you wrote in the source. If your MDX contains native Mintlify markers such as `{#setup}`, choose `"mintlify"` even if you only want to preserve IDs. Otherwise the MDX parser treats the braces as JavaScript and skips the invalid file. Both `format` and `mode` are required. Omit `headingIds` to disable the feature. There is no heading ID flag.
 
 If you used `"default"` or relied on URL localization alone, check your renderer before enabling IDs. There is no universal replacement for `"default"`. Plain MDX displays escaped braces such as `\{#setup\}` as text.
 

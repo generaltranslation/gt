@@ -312,9 +312,10 @@ describe('processSharedStaticAssets', () => {
       vi.mocked(fs.promises.readFile).mockResolvedValue(
         '<Tabs>\n  <Tab>\n\n## Variables {#css}\n\n  </Tab>\n</Tabs>\n\n![Image](img/picture1.png)'
       );
-      await processSharedStaticAssets(
-        settingsWith(sharedConfig(), { mdx: [mdxFile], md: [] })
-      );
+      await processSharedStaticAssets({
+        ...settingsWith(sharedConfig(), { mdx: [mdxFile], md: [] }),
+        options: { headingIds: { format: 'mintlify', mode: 'preserve' } },
+      });
       const output = vi.mocked(fs.promises.writeFile).mock.calls[0][1];
       expect(output).toContain('\n## Variables {#css}\n');
       expect(output).toContain('/shared/docs/api/img/picture1.png');
