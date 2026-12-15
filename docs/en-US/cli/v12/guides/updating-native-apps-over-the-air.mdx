@@ -157,7 +157,7 @@ On iOS, add `gt-ota.json` to the app target, so it is copied to the root of the 
 
 - The script stops with an error when it cannot find a file in `gt-lock.json`: check the path, and that `npx gt translate` ran first.
 - It skips, with a warning, a file that has no downloaded translations yet, such as a staged file. That file keeps its bundled translations.
-- If you build from more than one [branch](/docs/cli/v12/guides/branching), add `--force-download` to your usual `npx gt translate` command after switching branches, keeping options such as `--enable-branching` or `--branch`, so `gt-lock.json` records the branch you build from. It replaces local edits to translated files, so before you switch, upload them by running your usual command with [`--save-local`](/docs/cli/v12/reference/commands/translate) added. If an older `gt-lock.json` lists several branches, the script stops until you set `GT_BRANCH_ID` to that branch's ID.
+- If you build from more than one [branch](/docs/cli/v12/guides/branching), add `--force-download` to your usual `npx gt translate` command after switching branches, keeping options such as `--enable-branching` or `--branch`, so `gt-lock.json` records the branch you build from. It replaces local edits to translated files, so before you switch, upload them by running your usual command with [`--save-local`](/docs/cli/v12/reference/commands/translate) added, or `npx gt stage --save-local` if you use [`stageTranslations`](/docs/cli/v12/reference/config#stage). If an older `gt-lock.json` lists several branches, the script stops until you set `GT_BRANCH_ID` to that branch's ID.
 - To run it as part of the app build instead, call the script by its full path. In Xcode, add a **Run Script** phase before **Copy Bundle Resources**, list `gt.config.json` and `gt-lock.json` as input files and `gt-ota.json` as an output file, and make sure `node` is on the phase's `PATH`. In Gradle, run it from a task that `preBuild` depends on.
 
 ## Set up iOS [#ios]
@@ -372,7 +372,7 @@ Text(String(format: NSLocalizedString("Hello %@", comment: ""), name)) // [!code
 
 ## Set up Android [#android]
 
-`strings.xml` is compiled into the app's resources, which cannot change at runtime. Instead, the code below keeps downloaded strings in memory and looks them up by resource name, falling back to `getString`. It picks the locale the way Android picks resources, so list every language your app ships in `locales`. It reads plain `<string>` resources, including ones with `<xliff:g>` placeholders. Plurals, string arrays, strings with other markup, references such as `@string/name`, and `product` variants other than the default keep their bundled translations.
+`strings.xml` is compiled into the app's resources, which cannot change at runtime. Instead, the code below keeps downloaded strings in memory and looks them up by resource name, falling back to `getString`. It downloads for the locale Android most likely shows, and shows a downloaded string only where that locale's bundled string matches the one Android shows. List every language your app ships in `locales`. It reads plain `<string>` resources, including ones with `<xliff:g>` placeholders. Plurals, string arrays, strings with other markup, references such as `@string/name`, and `product` variants other than the default keep their bundled translations.
 
 ### 1. Add `GtOverTheAir.kt`
 
@@ -382,8 +382,10 @@ Add your app's `package` line at the top.
 // Over-the-air translation updates for strings.xml. Change only what the docs page allows.
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.icu.util.ULocale
 import android.os.Build
+import android.os.LocaleList
 import android.util.AtomicFile
 import android.util.Log
 import android.util.Xml
@@ -402,7 +404,7 @@ object GtOverTheAir {
     private const val CDN_URL = "https://cdn.gtx.dev"
     private const val TAG = "GtOverTheAir"
     private const val XLIFF = "urn:oasis:names:tc:xliff:document:1.2"
-    private class Loaded(val supported: List<String>, val locale: String, val strings: Map<String, String>)
+    private class Loaded(val supported: List<String>, val locale: String, val bundled: Context, val strings: Map<String, String>)
     @Volatile private var loaded: Loaded? = null
 
     /** Call once in Application.onCreate(), before any screen reads a string. */
@@ -437,15 +439,20 @@ object GtOverTheAir {
                 // No download yet, or a damaged file: use the bundled strings.
             }
         }
-        loaded = Loaded(supported, locale, strings)
+        // The app's own resources for this locale, to compare with the ones Android shows.
+        val bundled = app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocales(LocaleList.forLanguageTags(locale)) })
+        loaded = Loaded(supported, locale, bundled, strings)
         Thread { for (file in localeFiles) download(app, config, file, locale, build) }.start()
     }
 
     /** Use in place of getString(id) for strings that can update over the air. */
     fun string(context: Context, @StringRes id: Int, vararg args: Any?): String {
         val current = loaded
-        // 0x7f marks the app's own resources. After a language change, strings loaded for the old language no longer apply.
-        val value = if (current != null && id ushr 24 == 0x7f && localeFor(context, current.supported) == current.locale) {
+        // 0x7f marks the app's own resources. A download applies only while Android shows the resources it was made for:
+        // not after a language change, and not where Android picked another variant whose string differs, such as es-419.
+        val value = if (current != null && id ushr 24 == 0x7f && localeFor(context, current.supported) == current.locale &&
+            current.bundled.getString(id) == context.getString(id)
+        ) {
             current.strings[context.resources.getResourceEntryName(id)]
         } else {
             null
@@ -659,6 +666,7 @@ These keep showing bundled translations:
 - Calls that pass a resource ID, such as `setText(R.string.title)` and `Toast.makeText(context, R.string.saved, …)`.
 - A per-app language set with `AppCompatDelegate.setApplicationLocales` below Android 13.
 - A device language whose script or region your app does not ship, when it ships another one for that language: for example `fr-CH` when you ship `fr-FR`, or `zh-Hant-HK` when you ship `zh`.
+- Strings that differ between two variants of a language, when Android shows a different variant from the one the app downloaded: for example `es-419` for an `es-MX` phone when the app downloads `es`.
 - Release builds that shorten resource names, such as with bundletool's `collapse_resource_names` or AndResGuard.
 
 ## Check that it works [#check]
