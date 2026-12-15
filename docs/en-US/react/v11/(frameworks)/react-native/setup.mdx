@@ -65,10 +65,12 @@ const translations: Record<string, unknown> = {
   ja: require('./src/_gt/ja.json'),
 };
 
-export function loadTranslations(locale: string) {
+export async function loadTranslations(locale: string) {
   return translations[locale] ?? {};
 }
 ```
+
+To let installed apps pick up published translation fixes without a new build, see [Updating translations over the air](/docs/react/v11/react-native/updating-over-the-air).
 
 ## Entry points [#entry-points]
 
