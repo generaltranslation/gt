@@ -346,7 +346,11 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     collected_data,
   );
   let mut program = program.fold_with(&mut visitor);
-  tagged_templates::inject(&mut program, metadata.unresolved_mark);
+  tagged_templates::inject(
+    &mut program,
+    metadata.unresolved_mark,
+    config.mark_translation_tags,
+  );
   program
 }
 

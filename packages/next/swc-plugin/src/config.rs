@@ -37,6 +37,8 @@ pub struct PluginConfig {
   #[serde(default)]
   pub compile_time_hash: bool,
   #[serde(default)]
+  pub(crate) mark_translation_tags: bool,
+  #[serde(default)]
   pub filename: Option<String>,
   #[serde(default)]
   pub disable_build_checks: bool,
@@ -49,6 +51,7 @@ impl Default for PluginConfig {
     Self {
       log_level: LogLevel::Warn,
       compile_time_hash: false,
+      mark_translation_tags: false,
       filename: None,
       disable_build_checks: false,
       autoderive_jsx: false,

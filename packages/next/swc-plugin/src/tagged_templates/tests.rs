@@ -23,12 +23,12 @@ fn parse(source: &str) -> Program {
   Program::Module(module)
 }
 
-fn transform(source: &str) -> Program {
+fn transform(source: &str, mark_translation_tags: bool) -> Program {
   GLOBALS.set(&Globals::new(), || {
     let mut program = parse(source);
     let unresolved = Mark::new();
     program.visit_mut_with(&mut resolver(unresolved, Mark::new(), true));
-    inject(&mut program, unresolved);
+    inject(&mut program, unresolved, mark_translation_tags);
     program
   })
 }
@@ -56,33 +56,54 @@ impl Visit for Hashes {
 
 fn check(source: &str, expected: &[Option<&str>]) {
   let mut hashes = Hashes::default();
-  transform(source).visit_with(&mut hashes);
+  transform(source, true).visit_with(&mut hashes);
   let values: Vec<_> = hashes.0.iter().map(Option::as_deref).collect();
   assert_eq!(values, expected, "{source}");
 }
 
-fn assert_output(source: &str, expected: &str) {
+fn assert_unchanged(source: &str) {
   assert_eq!(
-    to_code(&transform(source)),
-    to_code(&parse(expected)),
+    to_code(&transform(source, true)),
+    to_code(&parse(source)),
     "{source}"
   );
 }
 
 #[test]
-fn wraps_a_bare_tag_in_an_options_call() {
-  assert_output(
-    "import { useGT } from 'gt-next';\nconst t = useGT();\nt`Hello, world!`;",
-    "import { useGT } from 'gt-next';\nconst t = useGT();\nt({ $_hash: \"ff19a862f1879cc3\" })`Hello, world!`;",
+fn wraps_a_bare_tag_with_only_the_hash_by_default() {
+  let source = "import {useGT} from 'gt-next'; const t = useGT(); t`Hello, world!`;";
+  let expected = r#"import {useGT} from 'gt-next'; const t = useGT();
+    t({$_hash: "ff19a862f1879cc3"})`Hello, world!`;"#;
+  let config: crate::config::PluginConfig =
+    serde_json::from_str(r#"{"compileTimeHash":true}"#).unwrap_or_default();
+  assert!(config.compile_time_hash);
+  assert_eq!(
+    to_code(&transform(source, config.mark_translation_tags)),
+    to_code(&parse(expected))
   );
 }
 
 #[test]
 fn appends_the_hash_as_the_last_option() {
-  assert_output(
-    "import { useGT } from 'gt-next';\nconst t = useGT();\nt({ context: 'button' })`Save`;",
-    "import { useGT } from 'gt-next';\nconst t = useGT();\nt({ context: 'button', $_hash: \"3638c6269a914b05\" })`Save`;",
+  let source = "import {useGT} from 'gt-next'; const t = useGT(); t({context:'button'})`Save`;";
+  let expected = r#"import {useGT} from 'gt-next'; const t = useGT();
+    t({context:'button', $_hash: "3638c6269a914b05"})`Save`;"#;
+  assert_eq!(
+    to_code(&transform(source, false)),
+    to_code(&parse(expected))
   );
+}
+
+#[test]
+fn marks_new_use_gt_hashes_once_when_enabled() {
+  let source =
+    "import {useGT} from 'gt-next'; const t = useGT(); t`Save`; t({context:'button'})`Save`;";
+  let expected = r#"import {useGT} from 'gt-next'; const t = useGT();
+    t({$_hash: "ab72d114d0d156a9", $_t: 1})`Save`;
+    t({context:'button', $_hash: "3638c6269a914b05", $_t: 1})`Save`;"#;
+  let output = to_code(&transform(source, true));
+  assert_eq!(output, to_code(&parse(expected)));
+  assert_eq!(to_code(&transform(&output, true)), output);
 }
 
 /// The shared wire-format fixtures, as the compiler's fixture parity test runs them.
@@ -102,7 +123,7 @@ fn wire_format_fixtures() {
        export function C() {{\n  const t = useGT();\n  return {template};\n}}\n"
     );
     let mut hashes = Hashes::default();
-    transform(&source).visit_with(&mut hashes);
+    transform(&source, true).visit_with(&mut hashes);
     let expected = if template.contains("derive(") {
       None
     } else {
@@ -156,20 +177,21 @@ fn does_not_infer_an_escaping_or_mixed_receiver() {
   ];
   for body in cases {
     let source = format!("import {{useGT}} from 'gt-next'; const t = useGT(); {body}");
-    assert_output(&source, &source);
+    assert_unchanged(&source);
   }
 }
 
 #[test]
 fn preserves_unrelated_apis_and_non_static_templates() {
   let source = r#"
-    import { useGT, msg, derive } from 'gt-next';
+    import { useGT, msg, derive, T } from 'gt-next';
     import { getGT } from 'gt-next/server';
     import {useGT as useOther} from './library';
     const t = useGT();
     const foreign = useOther();
     const server = await getGT();
     const configured = t({context:'other'});
+    <T>Save</T>;
     msg`Save`;
     foreign`Save`;
     server`Save`;
@@ -183,7 +205,7 @@ fn preserves_unrelated_apis_and_non_static_templates() {
     t`Hi ${{_gt_name}}`;
     { let t = useGT(); t=raw; t`Save` }
     "#;
-  assert_output(source, source);
+  assert_unchanged(source);
 }
 
 #[test]
@@ -208,7 +230,7 @@ fn skips_mutated_or_unknown_variables() {
     let source = format!(
       "import {{useGT,derive,part,n}} from 'gt-next';const t=useGT();{vars}t`Hi ${{value}}!`;"
     );
-    assert_output(&source, &source);
+    assert_unchanged(&source);
   }
 }
 
@@ -248,7 +270,7 @@ fn skips_replaced_references_and_shadowed_imports() {
     "function Tile({t}){return t`Save`} function App(){return <Container><Tile t={t}/></Container>}",
   ] {
     let source = format!("import {{useGT}} from 'gt-next';const t=useGT();{body}");
-    assert_output(&source, &source);
+    assert_unchanged(&source);
   }
 }
 
@@ -271,7 +293,7 @@ fn leaves_derived_inputs_to_the_runtime() {
     t`${time({start}, {timeZone: dynamic(input)})}`;
     t({context:dynamic(input)})`Save`;
   "#;
-  assert_output(source, source);
+  assert_unchanged(source);
 }
 
 #[test]
@@ -289,10 +311,10 @@ fn follows_derive_through_local_inputs() {
     "function Label({d}){return t`Hi ${{name:d(value)}}`} function App(){return <Label d={derive}/>}",
   ] {
     let source = format!("import {{useGT, derive}} from 'gt-next'; import * as GT from 'gt-next'; const t=useGT();{body}");
-    assert_output(&source,&source);
+    assert_unchanged(&source);
   }
   let source = "import {useGT} from 'gt-next'; const t=useGT(); t`Hi ${{name: require('gt-next').derive(value)}}`;";
-  assert_output(source, source);
+  assert_unchanged(source);
 }
 
 #[test]

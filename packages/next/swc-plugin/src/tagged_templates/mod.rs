@@ -29,7 +29,7 @@ const HELPERS: &[&str] = &[
   "useGT", "num", "date", "time", "plural", "ordinal", "select", "part", "n",
 ];
 
-pub(super) fn inject(program: &mut Program, unresolved_mark: Mark) {
+pub(super) fn inject(program: &mut Program, unresolved_mark: Mark, mark_translation_tags: bool) {
   let Program::Module(module) = &*program else {
     return;
   };
@@ -77,6 +77,7 @@ pub(super) fn inject(program: &mut Program, unresolved_mark: Mark) {
   program.visit_with(&mut scan);
   let mut bindings = scan.finish();
   if !bindings.tags.is_empty() {
+    bindings.mark_translation_tags = mark_translation_tags;
     program.visit_mut_with(&mut bindings)
   }
 }
@@ -109,6 +110,7 @@ fn callee(call: &CallExpr) -> Option<&Ident> {
 
 #[derive(Default)]
 struct Bindings {
+  mark_translation_tags: bool,
   unresolved: SyntaxContext,
   imports: HashMap<Id, &'static str>,
   tags: HashSet<Id>,
@@ -676,6 +678,15 @@ impl VisitMut for Bindings {
             key: PropName::Ident(IdentName::new("$_hash".into(), DUMMY_SP)),
             value: Box::new(Expr::Lit(Lit::Str(hash.into()))),
           }))));
+        if self.mark_translation_tags {
+          // Keep the tag kind beside its hash when minification erases the binding.
+          options
+            .props
+            .push(PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
+              key: PropName::Ident(IdentName::new("$_t".into(), DUMMY_SP)),
+              value: Box::new(Expr::Lit(Lit::Num(1.0.into()))),
+            }))));
+        }
       }
     }
     template.visit_mut_children_with(self)

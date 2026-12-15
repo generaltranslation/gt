@@ -98,6 +98,8 @@ t`Save`; // becomes t({ $_hash: 'ab72d114d0d156a9' })`Save`
 
 The plugin follows aliases and local helpers when it can verify that the tag comes from `useGT()` in the same file. If you pass `t` to a component in another file, that component still hashes its messages at runtime. Dynamic messages and helpers that also receive unrelated tags keep their runtime behavior.
 
+For build tools that need to recognize a minified tag, the SWC plugin can append `$_t: 1` beside a newly injected `$_hash`. This internal marker is off by default. It identifies a single `useGT()` call site. Other code can still use the same translation without emitting a hash, so the marker alone cannot establish which routes need that translation.
+
 ## Example
 
 ```tsx
