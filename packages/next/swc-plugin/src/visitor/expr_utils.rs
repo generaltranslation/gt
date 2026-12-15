@@ -1,29 +1,27 @@
+use crate::visitor::state::ImportTracker;
 use swc_core::ecma::ast::*;
 
-/// Checks if an expression is a derive() call by name
-fn is_derive_call_expr(expr: &Expr) -> bool {
-  if let Expr::Call(call_expr) = expr {
-    if let Callee::Expr(callee_expr) = &call_expr.callee {
-      if let Expr::Ident(ident) = callee_expr.as_ref() {
-        return ident.sym.as_str() == "derive";
-      }
+/// Keep recognizing bare derive calls, and resolve aliases and namespace members by binding.
+fn is_derive_callee(callee: &Expr, imports: &ImportTracker) -> bool {
+  match callee.unwrap_parens() {
+    Expr::Ident(id) => id.sym == "derive" || imports.derive_ids.contains(&id.to_id()),
+    Expr::Member(MemberExpr { obj, prop: MemberProp::Ident(prop), .. }) if prop.sym == "derive" => {
+      matches!(obj.unwrap_parens(), Expr::Ident(id) if imports.namespace_ids.contains(&id.to_id()))
     }
+    _ => false,
   }
-  false
 }
 
 /// Recursively checks if an expression contains a derive() call.
-/// Handles: bare call, binary concat ("a" + derive(fn())), template literal (`a${derive(fn())}`)
-pub fn contains_derive_call(expr: &Expr) -> bool {
-  match expr {
-    Expr::Call(_) => is_derive_call_expr(expr),
-    Expr::Bin(bin_expr) => {
-      contains_derive_call(&bin_expr.left) || contains_derive_call(&bin_expr.right)
+pub fn contains_derive_call(expr: &Expr, imports: &ImportTracker) -> bool {
+  match expr.unwrap_parens() {
+    Expr::Call(CallExpr { callee: Callee::Expr(callee), .. }) => is_derive_callee(callee, imports),
+    Expr::Bin(bin) => {
+      contains_derive_call(&bin.left, imports) || contains_derive_call(&bin.right, imports)
     }
-    Expr::Tpl(tpl) => tpl.exprs.iter().any(|e| contains_derive_call(e)),
-    Expr::Paren(paren) => contains_derive_call(&paren.expr),
+    Expr::Tpl(tpl) => tpl.exprs.iter().any(|e| contains_derive_call(e, imports)),
     Expr::Cond(cond) => {
-      contains_derive_call(&cond.cons) || contains_derive_call(&cond.alt)
+      contains_derive_call(&cond.cons, imports) || contains_derive_call(&cond.alt, imports)
     }
     _ => false,
   }
