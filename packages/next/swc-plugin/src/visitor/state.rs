@@ -26,13 +26,12 @@ pub struct ImportTracker {
   pub scope_tracker: ScopeTracker,
   /// The bindings of gt-next namespace imports, as the resolver names them
   pub namespace_ids: std::collections::HashSet<Id>,
+  /// Named derive imports, including aliases that another binding can shadow.
+  pub derive_ids: std::collections::HashSet<Id>,
 }
 
 impl ImportTracker {
   pub fn new() -> Self {
-    Self {
-      scope_tracker: ScopeTracker::default(),
-      namespace_ids: std::collections::HashSet::new(),
-    }
+    Self::default()
   }
 }
