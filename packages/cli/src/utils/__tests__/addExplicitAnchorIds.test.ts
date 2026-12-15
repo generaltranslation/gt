@@ -16,6 +16,95 @@ function apply(
   return output;
 }
 
+describe('Fumadocs heading IDs', () => {
+  const generate = { format: 'fumadocs', mode: 'generate' } as const;
+  const preserve = { format: 'fumadocs', mode: 'preserve' } as const;
+  const translate = (source: string, target: string) =>
+    apply(source, target, generate);
+
+  it('preserves only bracket IDs and leaves literal braces alone', () => {
+    const source = '## Install [#setup]\n\n## Install \\{#setup\\}';
+    const target = '## Instalar [#otro]\n\n## Instalar \\{#setup\\}';
+    const preserved = '## Instalar [#setup]\n\n## Instalar \\{#setup\\}';
+    expect(apply(source, target, preserve)).toBe(preserved);
+    expect(translate(source, target)).toBe(preserved + ' [#install-setup]');
+    expect(apply('## API {#text}', '## API {#texto}', preserve, 'md')).toBe(
+      '## API {#texto}'
+    );
+  });
+
+  it('restores missing IDs without generating new ones', () => {
+    expect(
+      apply('## API [#public]\n\n## Other', '## API\n\n## Otro', preserve)
+    ).toBe('## API [#public]\n\n## Otro');
+  });
+
+  it('uses the final line of multiline Setext headings and respects Markdown references', () => {
+    const doc =
+      'A long heading\nTitle\n---\n\n## [Guide][#setup]\n\n[#setup]: /setup\n\n<!-- footer -->';
+    expect(apply(doc, doc, generate, 'md')).toBe(
+      doc
+        .replace('Title', 'Title [#a-long-headingtitle]')
+        .replace('][#setup]', '][#setup] [#guide]')
+    );
+  });
+
+  it('uses GitHub slugs and stable bracket IDs for translated headings', () => {
+    const source =
+      '## `--paginate`\n\n### `--paginate`\n\n## Words after `--`\n\n## 日本語';
+    const translated =
+      '## Paginar\n\n### Paginar\n\n## Palabras después de `--`\n\n## Japonés';
+    const result = translate(source, translated);
+    expect(result).toBe(
+      '## Paginar [#--paginate]\n\n### Paginar [#--paginate-1]\n\n## Palabras después de `--` [#words-after---]\n\n## Japonés [#日本語]'
+    );
+  });
+
+  it.each([
+    ['## <Icon /> Install\n\n## Install', ['-install', 'install']],
+    ['## Install {"SDK"}', ['install-sdk']],
+    [
+      '## Internal [!toc]\n\n## Internal\n\n## Only [toc]',
+      ['internal', 'internal-1', 'only'],
+    ],
+    ['## API\n\n## Start [#API]', ['api', 'API']],
+    ['## Internal [#custom] [!toc]', ['custom']],
+    ['## Hidden \\[#intro] \\[!toc]\n\n## Intro', ['intro', 'intro-1']],
+  ] as const)('matches Fumadocs source IDs for %s', (source, ids) => {
+    const target = ids.map(() => '## Título').join('\n\n');
+    const expected = ids.map((id) => '## Título [#' + id + ']').join('\n\n');
+    expect(translate(source, target)).toBe(expected);
+  });
+
+  it('keeps a trailing TOC marker outside the ID on repeat processing', () => {
+    const source = '## Hidden [#intro] [!toc]';
+    const result = translate(source, '## Oculto [!toc]');
+    expect(result).toBe('## Oculto [#intro] [!toc]');
+  });
+
+  it('escapes emphasis in a generated marker and reuses it on the next pass', () => {
+    const source = '## `__init__`';
+    const result = translate(source, '## Inicio');
+    expect(result).toBe('## Inicio [#\\_\\_init\\_\\_]');
+  });
+
+  it('does not let an earlier issue reference consume the end of a heading', () => {
+    const title = '## Ver [#123] para más información';
+    expect(translate('## See issue', title)).toBe(title);
+    const legacy = title + ' \\{#old\\}';
+    expect(translate('## See issue', legacy)).toBe(legacy);
+  });
+
+  it('reserves explicit IDs and leaves JSX indentation and closing hashes intact', () => {
+    const source = '## Setup [#install]\n\n<Tab>\n    ### Install ##\n</Tab>';
+    const translated =
+      '## Configurer [#install]\n\n<Tab>\n    ### Installer ##\n</Tab>';
+    expect(translate(source, translated)).toBe(
+      translated.replace('Installer ##', 'Installer [#install-1] ##')
+    );
+  });
+});
+
 describe('Mintlify heading IDs', () => {
   const generate = { format: 'mintlify', mode: 'generate' } as const;
   const preserve = { format: 'mintlify', mode: 'preserve' } as const;

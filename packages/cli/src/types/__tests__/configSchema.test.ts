@@ -45,6 +45,14 @@ describe('GT config JSON Schema', () => {
       'generate Mintlify IDs',
       { options: { headingIds: { format: 'mintlify', mode: 'generate' } } },
     ],
+    [
+      'Fumadocs heading IDs',
+      { options: { headingIds: { format: 'fumadocs', mode: 'generate' } } },
+    ],
+    [
+      'Fumadocs preserve-only',
+      { options: { headingIds: { format: 'fumadocs', mode: 'preserve' } } },
+    ],
     ['options.excludeStaticUrls', { options: { excludeStaticUrls: ['a'] } }],
     ['runtimeUrl null', { runtimeUrl: null }],
     ['framework mintlify', { framework: 'mintlify' }],

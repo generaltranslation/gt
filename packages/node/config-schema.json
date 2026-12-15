@@ -755,7 +755,7 @@
           "type": "object",
           "properties": {
             "format": {
-              "enum": ["mintlify"],
+              "enum": ["mintlify", "fumadocs"],
               "type": "string"
             },
             "mode": {
