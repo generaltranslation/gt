@@ -7,6 +7,7 @@ import {
 import { commonJSExport, commonJSStar, isExportsObject } from './commonJS.js';
 import {
   exportName,
+  selectMember,
   importedValue,
   stableValue,
   staticKey,
@@ -34,12 +35,11 @@ function localFunction(path: NodePath) {
 }
 
 function importedHelper(ref: ImportedValue, imports?: MessageImports) {
-  if (isGTMessageImportSource(ref.source))
-    return helpers.get(
-      ref.name === 'default' && ref.member ? ref.member : ref.name
-    );
-  if (ref.member === undefined)
-    return imports?.[ref.kind].get(ref.source)?.get(exportName(ref));
+  if (ref.member !== undefined && ref.name !== 'default') return;
+  const name = ref.member ?? exportName(ref);
+  return isGTMessageImportSource(ref.source)
+    ? helpers.get(name)
+    : imports?.[ref.kind].get(ref.source)?.get(name);
 }
 
 function returnedRenderer(
@@ -75,9 +75,65 @@ export function messageHelper(
   if (fn) return returnedRenderer(fn, imports, seen);
 }
 
-type ExportedValue = {
-  imported?: ImportedValue;
+type Callable = {
   fn?: NodePath<t.Function>;
+  imported?: ImportedValue;
+  localExport?: string;
+};
+
+/** JSX, compiled factory calls and exports must resolve the same component binding. */
+export function rendererTarget(path: NodePath, member?: string): Callable {
+  const seen = new Set<t.Node>();
+  for (;;) {
+    path = stableValue(path);
+    if (seen.has(path.node)) return {};
+    seen.add(path.node);
+    if (path.isSequenceExpression()) {
+      path = path.get('expressions').at(-1)!; // The last expression supplies the callee.
+      continue;
+    }
+    const imported = importedValue(path, true);
+    if (imported)
+      return {
+        imported:
+          member === undefined ? imported : selectMember(imported, member),
+      };
+    if (member !== undefined) {
+      if (isExportsObject(path.node, path.scope))
+        return { localExport: member };
+      if (!path.isObjectExpression()) return {};
+      const prop = path
+        .get('properties')
+        .reverse()
+        .find(
+          ({ node }) =>
+            !t.isSpreadElement(node) &&
+            staticKey(node.key, node.computed) === member
+        );
+      if (!prop) return {};
+      path = prop.isObjectProperty() ? prop.get('value') : prop;
+      member = undefined;
+      continue;
+    }
+    if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
+      member = staticKey(path.node.property, path.node.computed);
+      if (member === undefined) return {};
+      path = path.get('object') as NodePath;
+      continue;
+    }
+    if (path.isCallExpression()) {
+      const wrapper = importedValue(path.get('callee'));
+      const component = path.get('arguments')[0];
+      if (wrapper?.source === 'react' && wrapper.name === 'memo' && component) {
+        path = component;
+        continue;
+      }
+    }
+    return { fn: localFunction(path) };
+  }
+}
+
+type ExportedValue = Callable & {
   members?: Map<string, ExportedValue>;
 };
 
@@ -88,17 +144,10 @@ export function moduleExports(ast: t.File) {
     t.isIdentifier(node) ? node.name : node.value;
 
   function valueOf(value: NodePath): ExportedValue {
-    const imported = importedValue(value, true);
-    if (imported) return { imported };
-    const local = stableValue(value);
-    if (
-      local.isMemberExpression() &&
-      isExportsObject(local.node.object, local.scope)
-    ) {
-      const key = staticKey(local.node.property, local.node.computed);
-      if (key !== undefined) return named.get(key) ?? {};
-    }
-    return { fn: localFunction(local) };
+    const target = rendererTarget(value);
+    return target.localExport === undefined
+      ? target
+      : (named.get(target.localExport) ?? {});
   }
 
   function record(exported: string, value: NodePath) {
@@ -116,9 +165,10 @@ export function moduleExports(ast: t.File) {
     }
     return entry;
   }
+  const commonMembers = new Map<string, ExportedValue>();
   function commonJS(value: NodePath) {
     const key = commonJSExport(value);
-    if (key !== undefined) record(key, value);
+    if (key !== undefined) commonMembers.set(key, record(key, value));
   }
   traverse(ast, {
     ExportAllDeclaration({ node }) {
@@ -183,6 +233,9 @@ export function moduleExports(ast: t.File) {
       if (path.parentPath.isObjectProperty()) commonJS(path.get('body'));
     },
   });
+  // A default import from a CommonJS module can read its named exports as properties.
+  if (commonMembers.size && !named.has('default'))
+    named.set('default', { members: commonMembers });
   return { named, stars };
 }
 

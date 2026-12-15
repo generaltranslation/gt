@@ -288,9 +288,12 @@ async function finishMessages(
     // Each parameter can pass the renderer to another imported helper.
     for (const request of refs.renderers) {
       const { owner, callee, index, property } = request;
-      const { member } = callee;
-      const name = exportName(callee);
-      const files = graph.get(owner)?.[callee.kind].get(callee.source);
+      const local = typeof callee === 'string';
+      const member = local ? undefined : callee.member;
+      const name = local ? callee : exportName(callee);
+      const files = local
+        ? [owner]
+        : graph.get(owner)?.[callee.kind].get(callee.source);
       for (const target of files ?? []) {
         const key = JSON.stringify([target, name, member, index, property]);
         if (seen.has(key)) continue;

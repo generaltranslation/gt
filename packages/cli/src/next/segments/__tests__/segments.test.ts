@@ -1062,6 +1062,109 @@ describe('extractCatalogs', () => {
     }
   );
 
+  it.each(['parameter', 'body', 'ES5', 'ES2017', 'ES2020'] as const)(
+    'forwards only the remaining renderer props through a JSX spread (%s)',
+    async (format) => {
+      const wrapper = `import { Label } from './label';
+        export function Wrapper(${format === 'body' ? 'all' : '{ removed, ...props }'}) {
+          ${format === 'body' ? 'const { removed, ...props } = all;' : ''}
+          return <Label {...props} replaced={x => x} />;
+        }`;
+      writeApp({
+        'app/page.jsx': `import { useMessages } from 'gt-next';
+          import { Wrapper } from './wrapper';
+          export default function Home() {
+            const m = useMessages();
+            return <Wrapper render={m} removed={m} replaced={m} />;
+          }`,
+        'app/wrapper.jsx':
+          format === 'body' || format === 'parameter'
+            ? wrapper
+            : compileCommonJS(wrapper, ts.ScriptTarget[format]),
+        'app/label.js': `export function Label({render, removed, replaced}) {
+          return [render('Cart'), removed?.('Private'), replaced('Other')];
+        }`,
+        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}{msg`Other`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': ['Private', 'Other']
+          .map((source) => hashSource({ source, dataFormat: 'MESSAGE_TREE' }))
+          .sort(),
+      });
+    }
+  );
+
+  it.each([
+    [
+      "import React from 'react'; const Label = React.memo(({m}) => m('Cart'));",
+      '<Label m={m} />',
+    ],
+    [
+      "const local = { Label: ({m}) => m('Cart'), Other: ({m}) => m('Private') };",
+      '<local.Label m={m} />',
+    ],
+    [
+      "function Child({children}) {return children('Cart');}",
+      '<Child>{m}</Child>',
+    ],
+    [
+      "import {createElement} from 'react'; function Child({children}) {return children('Cart');}",
+      'createElement(Child, null, m)',
+    ],
+    ["import { Label } from './label';", '<Label m={m} />'],
+    ["import api from './helpers.cjs';", 'api.item(m)'],
+    ["import { show } from './forward';", 'show(m)'],
+    ["import { useIntl } from './forward';", "useIntl()('Cart')"],
+    ["import { wrapper } from './compiled.cjs';", 'wrapper(m)'],
+  ])('keeps the shared message through %s', async (source, expression) => {
+    writeApp({
+      'app/page.jsx': `import { useMessages } from 'gt-next'; ${source}
+        export default function Home() {
+          const m = useMessages();
+          return ${expression};
+        }`,
+      'app/label.jsx':
+        "import {memo} from 'react'; export const Label = memo(({m}) => m('Cart'));",
+      'app/helpers.cjs': `const {useMessages} = require('gt-next');
+        exports.item = m => m('Cart');
+        exports.show = exports.item;
+        exports.useIntl = () => useMessages();`,
+      'app/forward.js': `import api from './helpers.cjs';
+        export const show = api.show;
+        export const useIntl = api.useIntl;`,
+      'app/compiled.cjs': compileCommonJS(
+        "export const item = m => m('Cart'); export const wrapper = m => item(m);"
+      ),
+      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+      ],
+    });
+  });
+
+  it('ignores overridden children and local functions shadowing React and Object helpers', async () => {
+    writeApp({
+      'app/page.jsx': `import {useMessages} from 'gt-next';
+        const React = {memo: () => () => null};
+        const Object = {assign: () => ({children: x => x})};
+        const Local = React.memo(({m}) => m('Private'));
+        function Child({children}) { return children('Private'); }
+        export default function Home() {
+          const m = useMessages();
+          return <><Local m={m}/><Child {...Object.assign({}, {children:m})}/>
+            <Child children={m}>{x => x}</Child>{m('Cart')}</>;
+        }`,
+      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+      ],
+    });
+  });
+
   it('uses the production target selected by the route graph for renderer arguments', async () => {
     writeApp({
       'app/page.jsx': `'use client'; import { useMessages } from 'gt-next';

@@ -6,11 +6,14 @@ import {
   getArgumentIndex,
   getParameter,
 } from '../../react/jsx/utils/stringParsing/extractMessageTrees/followHelpers.js';
-import { messageHelper, type MessageImports } from './messageExports.js';
+import {
+  messageHelper,
+  rendererTarget,
+  type MessageImports,
+} from './messageExports.js';
 import {
   type ImportedValue,
   importedValue,
-  selectMember,
   literalSpecifier,
   staticKey,
   stableValue,
@@ -49,9 +52,42 @@ function precomputedHash(options: t.ObjectExpression) {
   if (tree) return hash;
 }
 
+// TypeScript emits inline helpers, imports them from tslib, or uses Object.assign directly.
+function propsHelper(callee: NodePath, factory?: ImportedValue) {
+  if (factory?.source === 'tslib') return factory.name;
+  if (
+    t.matchesPattern(callee.node, 'Object.assign') &&
+    !callee.scope.getBinding('Object')
+  )
+    return '__assign';
+  if (!callee.isIdentifier()) return;
+  const name = callee.node.name;
+  if (name !== '__rest' && name !== '__assign') return;
+  const binding = callee.scope.getBinding(name);
+  if (!binding) return name;
+  if (!binding.path.isVariableDeclarator()) return;
+  const { init } = binding.path.node;
+  if (
+    t.isLogicalExpression(init, { operator: '||' }) &&
+    t.isLogicalExpression(init.left, { operator: '&&' }) &&
+    t.isThisExpression(init.left.left) &&
+    t.isMemberExpression(init.left.right) &&
+    t.isIdentifier(init.left.right.property, { name })
+  )
+    return name;
+}
+
+function declaresProperty(node: t.Node, property: string) {
+  return t.isJSXAttribute(node)
+    ? t.isJSXIdentifier(node.name, { name: property })
+    : (t.isObjectMethod(node) || t.isObjectProperty(node)) &&
+        staticKey(node.key, node.computed) === property;
+}
+
 export type RendererArgument = {
   owner: string;
-  callee: ImportedValue;
+  // A CommonJS self-reference names an export in the current file.
+  callee: ImportedValue | string;
   index: number;
   property?: string;
 };
@@ -98,12 +134,16 @@ export function collectMessageCalls(
   ) {
     if (t.isAssignmentPattern(id)) id = id.left;
     if (!t.isObjectPattern(id)) return;
+    let taken = false;
     for (const prop of id.properties) {
+      if (!taken && t.isRestElement(prop) && t.isIdentifier(prop.argument))
+        follow(path.scope.getBinding(prop.argument.name), owner, property);
       if (
         !t.isObjectProperty(prop) ||
         staticKey(prop.key, prop.computed) !== property
       )
         continue;
+      taken = true;
       const local = t.isAssignmentPattern(prop.value)
         ? prop.value.left
         : prop.value;
@@ -127,12 +167,7 @@ export function collectMessageCalls(
     if (param) destructure(fn, param, owner, property);
   }
 
-  function jsx(
-    attribute: NodePath<t.JSXAttribute | t.JSXSpreadAttribute>,
-    owner: string,
-    property: string
-  ) {
-    const opening = attribute.parentPath;
+  function jsx(opening: NodePath, owner: string, property: string) {
     if (!opening.isJSXOpeningElement()) return;
     const name = opening.node.name;
     const id = t.isJSXMemberExpression(name) ? name.object : name;
@@ -143,28 +178,27 @@ export function collectMessageCalls(
     const callee = binding.path.isFunction()
       ? binding.path
       : binding.path.getBindingIdentifierPaths()[id.name];
-    if (!callee) return;
-    if (t.isJSXMemberExpression(name)) {
-      const from = importedValue(callee);
-      if (!from) return;
-      pending.push({
+    if (callee)
+      invoke(
+        callee,
+        0,
         owner,
-        callee: selectMember(from, name.property.name),
-        index: 0,
         property,
-      });
-    } else invoke(callee, 0, owner, property);
+        t.isJSXMemberExpression(name) ? name.property.name : undefined
+      );
   }
 
   function overridden(ref: NodePath, property: string) {
+    const element = ref.parentPath?.parentPath;
+    if (
+      property === 'children' &&
+      element?.isJSXElement() &&
+      t.react.buildChildren(element.node).length
+    )
+      return true;
     return ref
       .getAllNextSiblings()
-      .some(({ node }) =>
-        t.isJSXAttribute(node)
-          ? t.isJSXIdentifier(node.name, { name: property })
-          : (t.isObjectMethod(node) || t.isObjectProperty(node)) &&
-            staticKey(node.key, node.computed) === property
-      );
+      .some(({ node }) => declaresProperty(node, property));
   }
 
   function use(ref: NodePath, owner: string, property?: string): void {
@@ -196,7 +230,7 @@ export function collectMessageCalls(
       )
         return use(parent, owner);
       if (parent.isJSXSpreadAttribute() && !overridden(parent, property))
-        return jsx(parent, owner, property);
+        return jsx(parent.parentPath, owner, property);
       if (
         parent.isSpreadElement() &&
         parent.parentPath.isObjectExpression() &&
@@ -205,8 +239,17 @@ export function collectMessageCalls(
         return use(parent.parentPath, owner, property);
     } else if (parent.isJSXExpressionContainer()) {
       const attr = parent.parentPath;
-      if (attr.isJSXAttribute() && t.isJSXIdentifier(attr.node.name))
-        jsx(attr, owner, attr.node.name.name);
+      if (
+        attr.isJSXAttribute() &&
+        t.isJSXIdentifier(attr.node.name) &&
+        !overridden(attr, attr.node.name.name)
+      )
+        jsx(attr.parentPath, owner, attr.node.name.name);
+      if (attr.isJSXElement()) {
+        const children = t.react.buildChildren(attr.node);
+        if (children.length === 1 && children[0] === ref.node)
+          jsx(attr.get('openingElement'), owner, 'children');
+      }
       return;
     } else if (
       parent.isObjectProperty() &&
@@ -246,13 +289,49 @@ export function collectMessageCalls(
     const position = getArgumentIndex(call.node.arguments, ref.node);
     if (position === undefined) return;
     const callee = call.get('callee') as NodePath;
-    if (property !== undefined && position + offset === 1) {
-      const factory = importedValue(callee);
-      const component = (call.get('arguments') as NodePath[])[0];
+    const index = position + offset;
+    const factory = importedValue(callee);
+    const args = call.get('arguments') as NodePath[];
+    if (property !== undefined) {
+      const helper = propsHelper(callee, factory);
+      if (helper === '__rest' && index === 0) {
+        const excluded = call.node.arguments[1];
+        if (
+          t.isArrayExpression(excluded) &&
+          !excluded.elements.some((key) =>
+            t.isStringLiteral(key, { value: property })
+          )
+        )
+          use(call, owner, property);
+        return;
+      }
+      if (helper === '__assign') {
+        const replaced = args.slice(index + 1).some((arg) => {
+          const source = stableValue(arg);
+          return (
+            source.isObjectExpression() &&
+            source.node.properties.some((prop) =>
+              declaresProperty(prop, property)
+            )
+          );
+        });
+        if (!replaced) use(call, owner, property);
+        return;
+      }
+    }
+    const component = args[0];
+    if (component && factory) {
+      const classic =
+        factory.source === 'react' && factory.name === 'createElement';
+      if (classic && args.length >= 3) {
+        if (index === 2 && args.length === 3 && property === undefined)
+          return invoke(component, 0, owner, 'children');
+        if (property === 'children') return;
+      }
       if (
-        component &&
-        factory &&
-        ((factory.source === 'react' && factory.name === 'createElement') ||
+        index === 1 &&
+        property !== undefined &&
+        (classic ||
           (factory.source === 'react/jsx-runtime' &&
             ['jsx', 'jsxs'].includes(factory.name)) ||
           (factory.source === 'react/jsx-dev-runtime' &&
@@ -260,21 +339,22 @@ export function collectMessageCalls(
       )
         return invoke(component, 0, owner, property);
     }
-    invoke(callee, position + offset, owner, property);
+    invoke(callee, index, owner, property);
   }
 
   function invoke(
     callee: NodePath,
     index: number,
     owner: string,
-    property?: string
+    property?: string,
+    member?: string
   ) {
-    callee = stableValue(callee);
-    const local = callee.resolve();
-    if (local.isFunction()) return parameter(local, index, owner, property);
-    const imported = importedValue(callee, true);
-    if (imported && !isGTMessageImportSource(imported.source))
-      pending.push({ owner, callee: imported, index, property });
+    const { fn, imported, localExport } = rendererTarget(callee, member);
+    if (fn) return parameter(fn, index, owner, property);
+    if (imported && isGTMessageImportSource(imported.source)) return;
+    const target = localExport ?? imported;
+    if (target !== undefined)
+      pending.push({ owner, callee: target, index, property });
   }
 
   function readCall(path: NodePath<Call>) {
