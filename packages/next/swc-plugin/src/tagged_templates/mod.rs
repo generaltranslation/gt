@@ -62,11 +62,14 @@ fn callee(call: &CallExpr) -> Option<&Ident> {
 #[derive(Default)]
 pub(crate) struct Bindings {
   pub(crate) readers: Readers,
+  pub(crate) clones: crate::elements::Clones,
   mark_translation_tags: bool,
   unresolved: SyntaxContext,
   tags: HashSet<Id>,
   fields: HashSet<(Id, Atom)>,
   primitives: HashSet<Id>,
+  written_helpers: HashSet<Id>,
+  namespace_write: bool,
   derived: HashSet<Id>,
   namespaces: HashSet<Id>,
 }
@@ -168,8 +171,13 @@ impl Bindings {
     }
   }
 
-  fn helper(&self, id: &Ident) -> Option<&'static str> {
-    match self.readers.get(id) {
+  fn helper(&self, expr: &Expr) -> Option<&'static str> {
+    if self.namespace_write
+      || ident(expr).is_some_and(|id| self.written_helpers.contains(&id.to_id()))
+    {
+      return None;
+    }
+    match self.readers.resolve(expr) {
       Some(Reader::Helper(name)) => Some(name),
       _ => None,
     }
@@ -232,6 +240,18 @@ enum Source {
 }
 
 impl Scan {
+  fn record_write(&mut self, target: Option<&Ident>) {
+    let Some(id) = target else { return };
+    match self.bindings.readers.get(id) {
+      // A write through a namespace may also affect helpers captured through its aliases.
+      Some(Reader::Gt) => self.bindings.namespace_write = true,
+      Some(Reader::Helper(_)) => {
+        self.bindings.written_helpers.insert(id.to_id());
+      }
+      _ => {}
+    }
+  }
+
   fn track_calls(&mut self, id: &Ident, body: &impl for<'a> VisitWith<UsesDerive<'a>>) {
     let mut check = UsesDerive {
       bindings: &self.bindings,
@@ -470,7 +490,20 @@ impl Visit for Scan {
     *self.bound.entry(id.to_id()).or_default() += 1;
     id.visit_children_with(self);
   }
+  fn visit_pat(&mut self, pat: &Pat) {
+    if let Pat::Expr(expr) = pat {
+      self.record_write(unwrap_ts(expr).leftmost());
+    }
+    pat.visit_children_with(self);
+  }
+  fn visit_unary_expr(&mut self, expr: &UnaryExpr) {
+    if expr.op == UnaryOp::Delete {
+      self.record_write(unwrap_ts(&expr.arg).leftmost());
+    }
+    expr.visit_children_with(self);
+  }
   fn visit_update_expr(&mut self, update: &UpdateExpr) {
+    self.record_write(unwrap_ts(&update.arg).leftmost());
     if let Some(id) = ident(&update.arg) {
       *self.bound.entry(id.to_id()).or_default() += 1;
     }
@@ -554,6 +587,12 @@ impl Visit for Scan {
     call.visit_children_with(self);
   }
   fn visit_assign_expr(&mut self, assign: &AssignExpr) {
+    self.record_write(
+      assign
+        .left
+        .as_simple()
+        .and_then(SimpleAssignTarget::leftmost),
+    );
     if let Some(id) = assign.left.as_ident() {
       self.track_calls(id, &*assign.right);
     }

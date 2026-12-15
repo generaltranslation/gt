@@ -1,4 +1,4 @@
-use super::{callee, ident, unwrap_ts, Bindings, Reader};
+use super::{unwrap_ts, Bindings, Reader};
 use crate::{ast::js_number_to_string as js_number, hash::JsxHasher};
 use swc_core::ecma::ast::*;
 
@@ -144,11 +144,12 @@ pub(super) fn hash(template: &TaggedTpl, bindings: &Bindings) -> Option<(String,
     _ => return None,
   };
   for prop in props {
-    let kv = prop.as_prop()?.as_key_value()?;
-    match kv.key.as_ident()?.sym.as_str() {
-      "context" => context = static_text(&kv.value)?,
-      "maxChars" => max_chars = Some(number(&kv.value).filter(|n| n.fract() == 0.0)?),
-      "requiresReview" => review = kv.value.unwrap_parens().as_lit()?.as_bool()?.value,
+    let (key, value) = property_key(prop)?;
+    let value = value?;
+    match key.as_str() {
+      "context" => context = static_text(value)?,
+      "maxChars" => max_chars = Some(number(value).filter(|n| n.fract() == 0.0)?),
+      "requiresReview" => review = value.unwrap_parens().as_lit()?.as_bool()?.value,
       _ => return None,
     }
   }
@@ -183,8 +184,8 @@ impl Message<'_> {
   }
 
   fn part<'a>(&self, expr: &'a Expr) -> Option<&'a Tpl> {
-    let template = expr.as_tagged_tpl()?;
-    (self.bindings.helper(ident(&template.tag)?) == Some("part")).then_some(&template.tpl)
+    let template = unwrap_ts(expr).as_tagged_tpl()?;
+    (self.bindings.helper(&template.tag) == Some("part")).then_some(&template.tpl)
   }
 
   fn anonymous(&mut self) -> String {
@@ -215,7 +216,7 @@ impl Message<'_> {
         out.push(Node::Json(format!("[{name}]")));
         return Some(());
       }
-      Expr::Ident(id) if self.bindings.helper(id) == Some("n") => {
+      Expr::Ident(_) | Expr::Member(_) if self.bindings.helper(expr) == Some("n") => {
         return in_plural.then(|| out.push(Node::Json("0".into())))
       }
       Expr::Call(call) => call,
@@ -225,7 +226,7 @@ impl Message<'_> {
       }
     };
     let args = plain_args(&call.args)?;
-    let helper = self.bindings.helper(callee(call)?)?;
+    let helper = self.bindings.helper(call.callee.as_expr()?)?;
     let mut name = || Some(json(&self.variable(args.first()?)?));
     match helper {
       "plural" | "ordinal" | "select" => {

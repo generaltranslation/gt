@@ -46,6 +46,7 @@ pub(crate) enum Reader {
   Helper(&'static str),
   React,
   CreateElement,
+  CloneElement,
   Runtime,
   Jsx,
 }
@@ -64,6 +65,7 @@ impl Reader {
         .copied()
         .map(Self::Helper),
       (Self::React, "createElement") => Some(Self::CreateElement),
+      (Self::React, "cloneElement") => Some(Self::CloneElement),
       (Self::Runtime, "jsx" | "jsxs") => Some(Self::Jsx),
       _ => None,
     }
@@ -71,7 +73,10 @@ impl Reader {
 }
 
 #[derive(Default)]
-pub(crate) struct Readers(HashMap<Id, Reader>);
+pub(crate) struct Readers {
+  bindings: HashMap<Id, Reader>,
+  pub has_clones: bool,
+}
 
 impl Readers {
   pub fn collect(program: &Program) -> Self {
@@ -109,11 +114,11 @@ impl Readers {
           }
           _ => continue,
         };
-        readers.0.insert(id.to_id(), value);
+        readers.bindings.insert(id.to_id(), value);
       }
     }
     if readers
-      .0
+      .bindings
       .values()
       .any(|r| matches!(r, Reader::Gt | Reader::T | Reader::Hook | Reader::Msg))
     {
@@ -123,22 +128,22 @@ impl Readers {
   }
 
   pub fn iter(&self) -> impl Iterator<Item = (&Id, &Reader)> {
-    self.0.iter()
+    self.bindings.iter()
   }
 
   pub fn contains(&self, reader: Reader) -> bool {
-    self.0.values().any(|r| *r == reader)
+    self.bindings.values().any(|r| *r == reader)
   }
 
   pub fn has_tags(&self, manifest: bool) -> bool {
     self
-      .0
+      .bindings
       .values()
       .any(|r| matches!(r, Reader::Hook | Reader::Gt) || manifest && *r == Reader::Msg)
   }
 
   pub fn get(&self, id: &Ident) -> Option<Reader> {
-    self.0.get(&id.to_id()).copied()
+    self.bindings.get(&id.to_id()).copied()
   }
 
   pub fn resolve(&self, expr: &Expr) -> Option<Reader> {
@@ -194,19 +199,38 @@ impl Readers {
 impl Visit for Readers {
   fn visit_import_decl(&mut self, _: &ImportDecl) {}
 
-  // React's default export is mutable, so require every reference to be a direct method call.
+  // A reference to React itself can escape, but reading a different property cannot replace the factory.
+  fn visit_member_expr(&mut self, member: &MemberExpr) {
+    if unwrap_ts(&member.obj)
+      .as_ident()
+      .and_then(|id| self.get(id))
+      == Some(Reader::React)
+    {
+      let name = match &member.prop {
+        MemberProp::Ident(key) => Some(key.sym.as_str()),
+        MemberProp::Computed(key) => unwrap_ts(&key.expr)
+          .as_lit()
+          .and_then(Lit::as_str)
+          .and_then(|s| s.value.as_str()),
+        _ => None,
+      };
+      if name.is_some_and(|key| Reader::React.member(key).is_none()) {
+        return;
+      }
+    }
+    member.visit_children_with(self);
+  }
+
   fn visit_ident(&mut self, id: &Ident) {
     if self.get(id) == Some(Reader::React) {
-      self.0.remove(&id.to_id());
+      self.bindings.remove(&id.to_id());
     }
   }
 
   fn visit_call_expr(&mut self, call: &CallExpr) {
-    if call
-      .callee
-      .as_expr()
-      .is_some_and(|e| self.resolve(e) == Some(Reader::CreateElement))
-    {
+    let factory = call.callee.as_expr().and_then(|e| self.resolve(e));
+    self.has_clones |= factory == Some(Reader::CloneElement);
+    if matches!(factory, Some(Reader::CreateElement | Reader::CloneElement)) {
       call.args.visit_with(self);
     } else {
       call.visit_children_with(self);
@@ -234,13 +258,19 @@ impl Visit for Readers {
       };
       if !matches!(
         value,
-        Reader::Gt | Reader::T | Reader::Hook | Reader::Msg | Reader::DeriveComponent
+        Reader::Gt
+          | Reader::T
+          | Reader::Hook
+          | Reader::Msg
+          | Reader::Helper(_)
+          | Reader::CloneElement
+          | Reader::DeriveComponent
       ) {
         continue;
       }
       match &d.name {
         Pat::Ident(id) => {
-          self.0.insert(id.to_id(), value);
+          self.bindings.insert(id.to_id(), value);
         }
         Pat::Object(pat) if value == Reader::Gt => {
           for prop in &pat.props {
@@ -255,7 +285,7 @@ impl Visit for Readers {
               _ => continue,
             };
             if let Some(reader) = value.member(key.as_str()) {
-              self.0.insert(id.to_id(), reader);
+              self.bindings.insert(id.to_id(), reader);
             }
           }
         }

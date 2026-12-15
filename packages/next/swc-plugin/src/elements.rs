@@ -4,9 +4,16 @@ use crate::{
   readers::{unwrap_ts, Reader},
   tagged_templates::{message::static_text, Bindings},
 };
-use swc_core::{common::DUMMY_SP, ecma::ast::*};
+use std::collections::{HashMap, HashSet};
+use swc_core::{
+  common::{Span, DUMMY_SP},
+  ecma::{
+    ast::*,
+    visit::{Visit, VisitWith},
+  },
+};
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Props {
   children: Option<String>,
   context: Option<String>,
@@ -87,15 +94,14 @@ impl Props {
   }
 }
 
-pub(crate) fn inject_call(bindings: &Bindings, call: &mut CallExpr) -> Option<()> {
+fn call_props(bindings: &Bindings, call: &CallExpr, factory: Reader) -> Option<Props> {
   let readers = &bindings.readers;
-  let factory = readers.resolve(call.callee.as_expr()?)?;
-  let [component, options, rest @ ..] = call.args.as_mut_slice() else {
+  let [component, options, rest @ ..] = call.args.as_slice() else {
     return None;
   };
   if component.spread.is_some()
     || options.spread.is_some()
-    || readers.resolve(&component.expr) != Some(Reader::T)
+    || (factory != Reader::CloneElement && readers.resolve(&component.expr) != Some(Reader::T))
   {
     return None;
   }
@@ -103,15 +109,17 @@ pub(crate) fn inject_call(bindings: &Bindings, call: &mut CallExpr) -> Option<()
     return None;
   }
   let mut props = Props::default();
+
   match (factory, rest) {
-    (Reader::CreateElement, [child]) if child.spread.is_none() => {
+    (Reader::CreateElement | Reader::CloneElement, [child]) if child.spread.is_none() => {
       props.set("children", &child.expr)?
     }
-    (Reader::CreateElement, []) | (Reader::Jsx, [] | [ExprOrSpread { spread: None, .. }]) => {}
+    (Reader::CreateElement | Reader::CloneElement, [])
+    | (Reader::Jsx, [] | [ExprOrSpread { spread: None, .. }]) => {}
     _ => return None,
   }
   match options.expr.unwrap_parens() {
-    Expr::Lit(Lit::Null(_)) if factory == Reader::CreateElement => {}
+    Expr::Lit(Lit::Null(_)) if factory != Reader::Jsx => {}
     Expr::Object(obj) => {
       for p in &obj.props {
         let kv = p.as_prop()?.as_key_value()?;
@@ -125,7 +133,190 @@ pub(crate) fn inject_call(bindings: &Bindings, call: &mut CallExpr) -> Option<()
     }
     _ => return None,
   };
-  let (hash, _) = props.hash(None)?;
+  Some(props)
+}
+
+// React copies every original prop, including _hash, before applying the overrides.
+#[derive(Default)]
+pub(crate) struct Clones {
+  hashes: HashMap<Span, String>,
+  pub(crate) skip: HashSet<Span>,
+}
+
+impl Clones {
+  pub fn collect(program: &Program, bindings: &Bindings) -> Self {
+    if !bindings.readers.has_clones {
+      return Self::default();
+    }
+    let mut scan = CloneScan {
+      bindings,
+      aliases: HashMap::new(),
+      mutable: HashMap::new(),
+      sources: HashMap::new(),
+      clones: Vec::new(),
+    };
+    program.visit_with(&mut scan);
+    scan.finish()
+  }
+}
+
+enum Target {
+  Local(Id),
+  Element(Span),
+}
+
+struct CloneScan<'a> {
+  bindings: &'a Bindings,
+  aliases: HashMap<Id, Span>,
+  mutable: HashMap<Id, Vec<Span>>,
+  sources: HashMap<Span, Props>,
+  clones: Vec<(Span, Target, Option<Props>)>,
+}
+
+impl CloneScan<'_> {
+  fn target(expr: &Expr) -> Option<Target> {
+    match unwrap_ts(expr) {
+      Expr::Ident(id) => Some(Target::Local(id.to_id())),
+      Expr::Call(call) => Some(Target::Element(call.span)),
+      Expr::JSXElement(el) => Some(Target::Element(el.span)),
+      _ => None,
+    }
+  }
+
+  fn bind(&mut self, id: Id, expr: &Expr, immutable: bool) {
+    let source = match Self::target(expr) {
+      Some(Target::Element(span)) => span,
+      Some(Target::Local(local)) => {
+        let Some(span) = self.aliases.get(&local) else {
+          if let Some(candidates) = self.mutable.get(&local) {
+            self.mutable.insert(id, candidates.clone());
+          }
+          return;
+        };
+        *span
+      }
+      None => return,
+    };
+    if immutable {
+      self.aliases.insert(id, source);
+    } else {
+      self.mutable.entry(id).or_default().push(source);
+    }
+  }
+
+  fn finish(mut self) -> Clones {
+    let mut result = Clones::default();
+    let mut parents = HashMap::new();
+    // Resolve after collection because a function can refer to a later declaration.
+    for (span, target, overrides) in self.clones {
+      let source = match target {
+        Target::Element(span) => span,
+        Target::Local(id) => {
+          let Some(source) = self.aliases.get(&id) else {
+            if let Some(candidates) = self.mutable.get(&id) {
+              result.skip.extend(candidates);
+            }
+            continue;
+          };
+          *source
+        }
+      };
+      let Some(original) = self.sources.get(&source) else {
+        result.skip.insert(source);
+        continue;
+      };
+      if let Some(mut props) = overrides {
+        props.children = props.children.or_else(|| original.children.clone());
+        props.context = props.context.or_else(|| original.context.clone());
+        props.max_chars = props.max_chars.or(original.max_chars);
+        props.review = props.review.or(original.review);
+        if let Some((hash, _)) = props.clone().hash(None) {
+          result.hashes.insert(span, hash);
+          self.sources.insert(span, props);
+          parents.insert(span, source);
+          continue;
+        }
+      }
+      result.skip.insert(source);
+    }
+    // An unsupported override must not inherit a fixed hash from any earlier clone.
+    let mut skipped: Vec<_> = result.skip.iter().copied().collect();
+    while let Some(span) = skipped.pop() {
+      if let Some(parent) = parents.get(&span) {
+        if result.skip.insert(*parent) {
+          skipped.push(*parent);
+        }
+      }
+    }
+    result
+  }
+}
+
+impl Visit for CloneScan<'_> {
+  fn visit_var_decl(&mut self, decl: &VarDecl) {
+    for d in &decl.decls {
+      d.visit_children_with(self);
+      if let (Pat::Ident(id), Some(init)) = (&d.name, &d.init) {
+        self.bind(id.to_id(), init, decl.kind == VarDeclKind::Const);
+      }
+    }
+  }
+
+  fn visit_assign_expr(&mut self, assign: &AssignExpr) {
+    if let Some(id) = assign.left.as_ident() {
+      self.bind(id.to_id(), &assign.right, false);
+    }
+    assign.visit_children_with(self);
+  }
+
+  fn visit_call_expr(&mut self, call: &CallExpr) {
+    call.visit_children_with(self);
+    match call
+      .callee
+      .as_expr()
+      .and_then(|e| self.bindings.readers.resolve(e))
+    {
+      Some(Reader::CloneElement) => {
+        if let Some(target) = call.args.first().and_then(|arg| Self::target(&arg.expr)) {
+          self.clones.push((
+            call.span,
+            target,
+            call_props(self.bindings, call, Reader::CloneElement),
+          ));
+        }
+      }
+      Some(factory @ (Reader::CreateElement | Reader::Jsx)) => {
+        if let Some(props) = call_props(self.bindings, call, factory) {
+          self.sources.insert(call.span, props);
+        }
+      }
+      _ => {}
+    }
+  }
+
+  fn visit_jsx_element(&mut self, el: &JSXElement) {
+    if self.bindings.readers.component(&el.opening.name) == Some(Reader::T)
+      && !self.bindings.uses_derive(el)
+    {
+      if let Some(props) = Props::jsx(el) {
+        self.sources.insert(el.span, props);
+      }
+    }
+    el.visit_children_with(self);
+  }
+}
+
+pub(crate) fn inject_call(bindings: &Bindings, call: &mut CallExpr) -> Option<()> {
+  if bindings.clones.skip.contains(&call.span) {
+    return None;
+  }
+  let factory = bindings.readers.resolve(call.callee.as_expr()?)?;
+  let hash = match factory {
+    Reader::CloneElement => bindings.clones.hashes.get(&call.span)?.clone(),
+    Reader::CreateElement | Reader::Jsx => call_props(bindings, call, factory)?.hash(None)?.0,
+    _ => return None,
+  };
+  let options = call.args.get_mut(1)?;
   let expr = options.expr.unwrap_parens_mut();
   if !expr.is_object() {
     *expr = Expr::Object(ObjectLit::default());

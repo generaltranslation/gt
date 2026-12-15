@@ -163,7 +163,11 @@ impl VisitMut for TransformVisitor {
     self.traversal_state.in_variable_component = is_variable_component;
 
     // Calculate and record hash for translation components
-    if self.settings.compile_time_hash && is_t && !was_in_translation {
+    if self.settings.compile_time_hash
+      && is_t
+      && !was_in_translation
+      && !self.bindings.clones.skip.contains(&element.span)
+    {
       self.track_hash_attributes(element);
     }
 
@@ -288,7 +292,11 @@ impl Fold for TransformVisitor {
     self.traversal_state.in_variable_component = is_variable;
 
     // Inject hash attributes on translation components
-    let element = if self.settings.compile_time_hash && is_t && !was_in_translation {
+    let element = if self.settings.compile_time_hash
+      && is_t
+      && !was_in_translation
+      && !self.bindings.clones.skip.contains(&element.span)
+    {
       self.inject_hash_attributes(element)
     } else {
       element
@@ -352,6 +360,7 @@ fn transform(
   );
   visitor.bindings =
     tagged_templates::analyze(&program, unresolved_mark, config.mark_translation_tags);
+  visitor.bindings.clones = elements::Clones::collect(&program, &visitor.bindings);
   program.visit_mut_with(&mut visitor);
 
   if !config.disable_build_checks && visitor.statistics.dynamic_content_violations > 0 {

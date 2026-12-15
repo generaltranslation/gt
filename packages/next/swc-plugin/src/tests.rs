@@ -490,3 +490,166 @@ fn keeps_explicit_children_after_a_descendant_spread() {
     output.replace("<Button>", "<Button {...props}>")
   );
 }
+
+#[test]
+fn quoted_message_options_match_the_runtime_without_overwriting_hashes() {
+  let src = r#"import {useGT,msg} from 'gt-next'; const t=useGT();
+    t({context:'button'})`Save`; msg({'context':'button'})`Save`;
+    t({"context":"button",'maxChars':5,requiresReview:true})`Save`;
+    msg({context:'button',"maxChars":5,'requiresReview':true})`Save`;"#;
+  let button = Some("3638c6269a914b05");
+  let reviewed = Some("67d502711af7155e");
+  check(src, &[button, button, reviewed, reviewed]);
+  let output = to_code(&transform(src, true));
+  assert_eq!(output.matches("$_t:").count(), 2);
+  assert_eq!(to_code(&transform(&output, true)), output);
+  assert_unchanged(
+    r#"import {msg} from 'gt-next';
+    msg({'context':label})`Save`; msg({['context']:'button'})`Save`;
+    msg({'context':'button',...props})`Save`; msg({'$_hash':'manual'})`Save`;
+    msg({'locale':'fr'})`Save`; msg({'maxChars':size})`Save`;"#,
+  );
+}
+
+#[test]
+fn resolves_message_helpers_and_parts_by_binding() {
+  let src = r#"import * as GT from 'gt-next'; import {num as number} from 'gt-next';
+    const ns=GT, fmt=ns.num, {num:format}=ns;
+    GT.msg`Total: ${GT.num({amount})}`;
+    GT.msg`Total: ${number({amount})}`;
+    GT.msg`Total: ${fmt({amount})}`;
+    GT.msg`Total: ${format({amount})}`;
+    GT.msg`${ns.plural({count},{other:GT.part`${ns.n} ${GT.select({role},{other:'others'})}`})}`;
+    GT.msg`${GT.ordinal({count},{other:ns.part`${GT.n} ${GT.date({when})} ${GT.time({when})}`})}`;"#;
+  let total = Some("92bdbbbcf4706d17");
+  check(
+    src,
+    &[
+      total,
+      total,
+      total,
+      total,
+      Some("73b67eecd8d2765c"),
+      None,
+      Some("2d99859ef4f09120"),
+      None,
+    ],
+  );
+  assert!(!to_code(&transform(src, true)).contains("$_t"));
+  assert_eq!(to_code(&transform(src, false)), to_code(&parse(src)));
+}
+
+#[test]
+fn skips_unproven_helpers_and_derived_values() {
+  let imports =
+    "import * as GT from 'gt-next'; import {msg} from 'gt-next'; import * as other from './other';";
+  for body in [
+    "function f(GT){return msg`Total: ${GT.num({amount})}`}",
+    "msg`Total: ${other.num({amount})}`;",
+    "let fmt=GT.num; fmt=other.num; msg`Total: ${fmt({amount})}`;",
+    "let ns=GT; ns=other; msg`Total: ${ns.num({amount})}`;",
+    "GT.num=other.num; msg`Total: ${GT.num({amount})}`;",
+    "const ns=GT; delete ns.num; msg`Total: ${GT.num({amount})}`;",
+    "const ns=GT; GT.num=other.num; const fmt=ns.num; msg`Total: ${fmt({amount})}`;",
+    "msg`Total: ${GT.num({amount:GT.derive(value)})}`;",
+    "const ns=GT; const d=ns.derive; msg`${ns.date({when},{timeZone:d(value)})}`;",
+    "msg`${GT.plural({count},{other:GT.part`${GT.num({amount:GT.derive(x)})}`})}`;",
+    "msg`${GT.n}`;",
+  ] {
+    assert_unchanged(&format!("{imports} {body}"));
+  }
+}
+
+#[test]
+fn unrelated_react_reads_do_not_hide_create_element() {
+  for import in [
+    "import React from 'react';",
+    "import * as React from 'react';",
+  ] {
+    let src = format!("{import} import {{T}} from 'gt-next'; React.useState(1); const v=React.version; React['useMemo'](fn,[]); React.createElement(T,null,'Save');");
+    let expected = src.replace("null", r#"{_hash:"9eb2dbf6073def42"}"#);
+    for flag in [false, true] {
+      assert_eq!(to_code(&transform(&src, flag)), to_code(&parse(&expected)));
+    }
+  }
+}
+
+#[test]
+fn skips_mutated_and_unrelated_factories() {
+  for change in [
+    "React=other;",
+    "React.createElement=other;",
+    "delete React.createElement;",
+    "React[key]=other;",
+    "Object.assign(React, replacements);",
+    "const alias=React; alias.createElement=other;",
+  ] {
+    assert_unchanged(&format!("import React from 'react'; import {{T}} from 'gt-next'; {change} React.createElement(T,null,'Save');"));
+  }
+  assert_unchanged("import React from 'react'; import {T} from 'gt-next'; function f(React){return React.createElement(T,null,'Save')} other.createElement(T,null,'Save');");
+}
+
+#[test]
+fn clones_use_their_own_children_and_preserve_the_original() {
+  let imports = r#"import {T} from 'gt-next';
+    import React, {cloneElement as clone, createElement as make} from 'react';"#;
+  let cases = [
+    (
+      "clone(make(T,null,'Save'),null,'Cancel')",
+      r#"clone(make(T,{_hash:"9eb2dbf6073def42"},'Save'),
+          {_hash:"d15d4ce9981708e9"},'Cancel')"#,
+    ),
+    (
+      "const el=React.createElement(T,null,'Save'); const copy=el;
+       React.cloneElement(copy,{children:'Cancel'})",
+      r#"const el=React.createElement(T,{_hash:"9eb2dbf6073def42"},'Save'); const copy=el;
+         React.cloneElement(copy,{children:'Cancel',_hash:"d15d4ce9981708e9"})"#,
+    ),
+    (
+      "clone(make(T,{context:'button'},'Cancel'),null,'Save')",
+      r#"clone(make(T,{context:'button',_hash:"09adc067dc2bfd01"},'Cancel'),
+          {_hash:"52c0e59b449da5ec"},'Save')"#,
+    ),
+    (
+      "function show(){return clone(el,null,'Cancel')} const el=make(T,null,'Save')",
+      r#"function show(){return clone(el,{_hash:"d15d4ce9981708e9"},'Cancel')}
+         const el=make(T,{_hash:"9eb2dbf6073def42"},'Save')"#,
+    ),
+    (
+      "make(T,null,'Save')",
+      r#"make(T,{_hash:"9eb2dbf6073def42"},'Save')"#,
+    ),
+  ];
+  for (src, expected) in cases {
+    let input = format!("{imports} {src};");
+    for flag in [true, false] {
+      let output = to_code(&transform(&input, flag));
+      assert_eq!(output, to_code(&parse(&format!("{imports} {expected};"))));
+      assert_eq!(to_code(&transform(&output, flag)), output);
+    }
+  }
+}
+
+#[test]
+fn leaves_unproven_clones_and_manual_hashes_to_the_runtime() {
+  let imports = "import {T} from 'gt-next'; import {cloneElement,createElement} from 'react';";
+  for src in [
+    "cloneElement(createElement(T,null,'Save'), props)",
+    "const a=createElement(T,null,'Save'), b=cloneElement(a,{children:value})",
+    "cloneElement(cloneElement(createElement(T,null,'Save'),null,'Cancel'),null,label)",
+    "const el=createElement(T,null,'Save'); cloneElement(el,null,label)",
+    "cloneElement(createElement(T,{_hash:'manual'},'Save'),null,'Cancel')",
+    "cloneElement(createElement(T,null,'Save'),{_hash:'manual'},'Cancel')",
+    "cloneElement(createElement(T,null,'Save'),{...props})",
+    "cloneElement(createElement(T,null,'Save'),{context:ctx})",
+    "cloneElement(<T>Save</T>,{children:value})",
+    "let el=createElement(T,null,'Save'); cloneElement(el,null,'Cancel')",
+    "let el; el=createElement(T,null,'Save'); cloneElement(el,null,'Cancel')",
+    "let el=createElement(T,null,'Save'); const alias=el; cloneElement(alias,null,'Cancel')",
+  ] {
+    let input = format!("{imports} {src};");
+    for flag in [true, false] {
+      assert_eq!(to_code(&transform(&input, flag)), to_code(&parse(&input)));
+    }
+  }
+}
