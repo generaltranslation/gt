@@ -33,6 +33,7 @@ jobs:
       RUN_ID: ${{ github.event.workflow_run.id }}
       ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
       VIEWER_URL: ${{ vars.BUNDLE_VIEWER_ORIGIN }}
+      BUNDLE_DATA_ORIGIN: ${{ vars.BUNDLE_DATA_ORIGIN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -80,11 +81,24 @@ jobs:
           node tools/bundle-analysis/analysis-app/server/verify.ts "$RUNNER_TEMP/bundle-data" > "$RUNNER_TEMP/report.json"
           jq -e --arg merge "$MERGE_SHA" --arg base "$BASE_SHA" '.head.sha == $merge and .base.sha == $base' "$RUNNER_TEMP/report.json" >/dev/null
 
+      - name: Build the trusted viewer and capture its browser summary offline
+        id: preview
+        if: steps.target.outputs.id && vars.BUNDLE_DATA_ORIGIN != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [[ "$BUNDLE_DATA_ORIGIN" =~ ^https://[a-zA-Z0-9.-]+$ ]] || exit 1
+          pnpm install --filter gt-bundle-analysis --frozen-lockfile --ignore-scripts
+          pnpm --filter gt-bundle-analysis run report "$RUNNER_TEMP/viewer"
+          node tools/bundle-analysis/analysis-app/server/preview.ts
+
       - name: Pin the comparison and update the current size comment
         if: steps.target.outputs.id
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT: ${{ steps.target.outputs.id }}
+          HAS_PREVIEW: ${{ steps.preview.outcome == 'success' }}
           AWS_ACCESS_KEY_ID: ${{ secrets.BUNDLE_R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
@@ -94,19 +108,36 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           repo="repos/$GITHUB_REPOSITORY"
-          [[ $(gh api "$repo/pulls/$PR" --jq '.merge_commit_sha') == "$MERGE_SHA" ]] || exit 0
-          key="pr/$PR/$MERGE_SHA.json"
-          if ! aws s3api put-object --bucket "$BUCKET" --key "$key" --body report.json --if-none-match '*' \
-            --content-type application/json --cache-control 'public,max-age=31536000,immutable' 2>put.err; then
-            # A retry must not replace a different report at a pinned link.
-            grep -Eq '\(PreconditionFailed\)|\(412\)' put.err || { cat put.err >&2; exit 1; }
-            aws s3api get-object --bucket "$BUCKET" --key "$key" existing >/dev/null
-            cmp report.json existing
+          # The PR may have closed or changed while the preview was rendering.
+          pr=$(gh api "$repo/pulls/$PR")
+          jq -e --arg target "$TARGET_BRANCH" --arg head "$HEAD_SHA" --arg merge "$MERGE_SHA" \
+            '.state == "open" and .base.ref == $target and .head.sha == $head and .merge_commit_sha == $merge' <<< "$pr" >/dev/null || exit 0
+          pin() {
+            local file=$1 key="pr/$PR/$MERGE_SHA.$2" type=$3
+            if ! aws s3api put-object --bucket "$BUCKET" --key "$key" --body "$file" --if-none-match '*' \
+              --content-type "$type" --cache-control 'public,max-age=31536000,immutable' 2>put.err; then
+              # A retry must not replace a different report at a pinned link.
+              grep -Eq '\(PreconditionFailed\)|\(412\)' put.err || { cat put.err >&2; return 1; }
+              aws s3api get-object --bucket "$BUCKET" --key "$key" existing >/dev/null || return 1
+              cmp "$file" existing
+            fi
+          }
+          pin report.json json application/json
+          if [[ "$HAS_PREVIEW" == true ]] && ! pin preview.png png image/png; then
+            echo '::warning::Could not pin the preview. Publishing the report link only.'
+            HAS_PREVIEW=false
           fi
           url="$repo/issues/comments/$COMMENT"
           gh api "$url" --jq .body > current.md
           cmp -s comment.md current.md || exit 0
           body=$(<current.md)
           [[ "$body" == *"$MARKER" ]] || exit 0
-          printf '%s[Explore bundle breakdown](%s/pr/%s/%s)\n' "${body%"$MARKER"}" "$VIEWER_URL" "$PR" "$MERGE_SHA" > published.md
+          link="$VIEWER_URL/pr/$PR/$MERGE_SHA"
+          {
+            printf '%s' "${body%"$MARKER"}"
+            if [[ "$HAS_PREVIEW" == true ]]; then
+              printf '[![Browser bundle comparison](%s/pr/%s/%s.png)](%s)\n\n' "$BUNDLE_DATA_ORIGIN" "$PR" "$MERGE_SHA" "$link"
+            fi
+            printf '[Explore bundle breakdown](%s)\n' "$link"
+          } > published.md
           gh api --method PATCH "$url" -F 'body=@published.md' --silent
