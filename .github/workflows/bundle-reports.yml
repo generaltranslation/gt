@@ -38,7 +38,7 @@ jobs:
       # Until samsara lands on main, pin the verifier, renderer and package allowlist independently of the triggering PR.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: 2d3dff0eadf4ae77428ce5614b14cda3644a8160
+          ref: ea3992946d89d93b692690b591718ccaba1a4c1a
           persist-credentials: false
 
       - name: Find the matching size comment on the current PR head
@@ -82,7 +82,7 @@ jobs:
           node tools/bundle-analysis/analysis-app/server/verify.ts "$RUNNER_TEMP/bundle-data" > "$RUNNER_TEMP/report.json"
           jq -e --arg merge "$MERGE_SHA" --arg base "$BASE_SHA" '.head.sha == $merge and .base.sha == $base' "$RUNNER_TEMP/report.json" >/dev/null
 
-      - name: Build the trusted viewer and capture its browser summary offline
+      - name: Capture the package flow and bundle maps in the trusted viewer
         id: preview
         if: steps.target.outputs.id && vars.BUNDLE_DATA_ORIGIN != ''
         continue-on-error: true
@@ -92,7 +92,7 @@ jobs:
           [[ "$BUNDLE_DATA_ORIGIN" =~ ^https://[a-zA-Z0-9.-]+$ ]] || exit 1
           pnpm install --filter gt-bundle-analysis --frozen-lockfile --ignore-scripts
           pnpm --filter gt-bundle-analysis run report "$RUNNER_TEMP/viewer"
-          node tools/bundle-analysis/analysis-app/server/preview.ts
+          pnpm --filter gt-bundle-analysis run report:preview
 
       - name: Pin the comparison and update the current size comment
         if: steps.target.outputs.id
@@ -137,7 +137,7 @@ jobs:
           {
             printf '%s' "${body%"$MARKER"}"
             if [[ "$HAS_PREVIEW" == true ]]; then
-              printf '[![Browser bundle comparison](%s/pr/%s/%s.png)](%s)\n\n' "$BUNDLE_DATA_ORIGIN" "$PR" "$MERGE_SHA" "$link"
+              printf '[![Package flow and before/after browser bundle maps](%s/pr/%s/%s.png)](%s)\n\n' "$BUNDLE_DATA_ORIGIN" "$PR" "$MERGE_SHA" "$link"
             fi
             printf '[Explore bundle breakdown](%s)\n' "$link"
           } > published.md
