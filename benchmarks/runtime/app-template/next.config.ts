@@ -6,5 +6,5 @@ const nextConfig: NextConfig = {
 };
 
 export default withGTConfig(nextConfig, {
-  experimentalCompilerOptions: { type: 'babel' },
+  compilerOptions: { type: 'babel' },
 });

@@ -30,8 +30,8 @@ In development (`vite dev`), [`gtTanstackStart`](/docs/react/v12/tanstack-start/
 
 ### Compiler warnings
 
-- **Automatic JSX injection requires the GT compiler:** `enableAutoJsxInjection` is enabled in `gt.config.json` (`files.gt.parsingFlags.enableAutoJsxInjection`) or plugin options, but [`experimentalCompilerOptions.type`](/docs/react/v12/tanstack-start/reference/vite-plugin#experimentalcompileroptions) is `'none'`. Set `experimentalCompilerOptions: { type: 'babel' }` in `gtTanstackStart()`.
-- **The GT compiler plugin is registered more than once:** Remove any standalone `@generaltranslation/compiler` Vite plugin from `vite.config.ts`, or set `experimentalCompilerOptions: { type: 'none' }` in `gtTanstackStart()`.
+- **Automatic JSX injection requires the GT compiler:** `enableAutoJsxInjection` is enabled in `gt.config.json` (`files.gt.parsingFlags.enableAutoJsxInjection`) or plugin options, but [`compilerOptions.type`](/docs/react/v12/tanstack-start/reference/vite-plugin#compileroptions) is `'none'`. Set `compilerOptions: { type: 'babel' }` in `gtTanstackStart()`.
+- **The GT compiler plugin is registered more than once:** Remove any standalone `@generaltranslation/compiler` Vite plugin from `vite.config.ts`, or set `compilerOptions: { type: 'none' }` in `gtTanstackStart()`.
 
 ## Fix request-scope and credential errors [#runtime]
 

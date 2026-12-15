@@ -128,7 +128,7 @@ export const autoJsxInjectionCompilerWarning = createGtNextPluginDiagnostic({
   severity: 'Warning',
   whatHappened: 'Automatic JSX injection requires the GT webpack compiler',
   wayOut: 'Automatic JSX injection will be skipped',
-  fix: "Set experimentalCompilerOptions.type to 'babel' in withGTConfig() and build with webpack",
+  fix: "Set compilerOptions.type to 'babel' in withGTConfig() and build with webpack",
 });
 
 export const customGetLocaleUnresolvedWarning = createGtNextDiagnostic({
@@ -143,10 +143,10 @@ export const createGTCompilerUnavailableWarning = (type: 'babel' | 'swc') =>
         severity: 'Warning',
         whatHappened: `The GT SWC compiler requires next@${SWC_PLUGIN_SUPPORT} or newer`,
         wayOut: 'Compiler optimizations are skipped for this build',
-        fix: `Update Next.js to ${SWC_PLUGIN_SUPPORT} or newer, or set experimentalCompilerOptions: { type: 'babel' }`,
+        fix: `Update Next.js to ${SWC_PLUGIN_SUPPORT} or newer, or set compilerOptions: { type: 'babel' }`,
       })
     : `gt-next (plugin): The GT babel compiler requires react@${BABEL_PLUGIN_SUPPORT} or newer. Skipping compiler optimizations.`;
 
 export const babelCompilerTurbopackUnavailableWarning =
   `gt-next (plugin): The GT babel compiler is not compatible with Turbopack. ` +
-  `To use compiler optimizations with Turbopack, set experimentalCompilerOptions: { type: 'swc' }.`;
+  `To use compiler optimizations with Turbopack, set compilerOptions: { type: 'swc' }.`;

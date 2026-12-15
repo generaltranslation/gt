@@ -129,9 +129,11 @@ Customize the header and cookie names used by `createNextMiddleware()` and `gt-n
 | `localeRoutingEnabledCookieName` | `'generaltranslation.locale-routing-enabled'` | Cookie signaling to client components that locale routing middleware is active. |
 | `resetLocaleCookieName` | `'generaltranslation.locale-reset'` | Cookie used when resetting a visitor's locale preference. |
 
-### Experimental compiler options [#experimental-compiler-options]
+### Compiler options [#compiler-options]
 
-`experimentalCompilerOptions` configures optional compile-time hashing for `<T>` components:
+*Changed in v12:* Rename `experimentalCompilerOptions` to `compilerOptions` in `withGTConfig()`. The compiler stays off by default.
+
+`compilerOptions` configures optional compile-time hashing for `<T>` components:
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
