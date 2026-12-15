@@ -46,7 +46,7 @@ In components, use `<T>` and the hooks, and in async Server Components `await ge
 
 ## Experimental translation segments
 
-Reserve `HOISTED` for translations shared across the app. If your generated files include this table, you can send it from a Server Component that wraps the app.
+Reserve `HOISTED` for translations shared across the app. When you disable provider streaming, include this explicit Server Component around the app so it can also send fallback translations.
 
 ```tsx
 import { GTProvider, GTSegment } from 'gt-next';
@@ -68,7 +68,9 @@ Start the Next.js Node server from the app directory. The first ID lookup for a 
 }
 ```
 
-The server caches the file per locale and sends only the requested table. Every ID, including `HOISTED`, returns an empty table if the file or key is missing or the app runs on Edge. Keep provider streaming enabled if clients need the full catalog.
+The server caches the file per locale and sends only the requested table. A valid file is authoritative, even `{}` or `{ "HOISTED": {} }`. A missing ID returns an empty table, including when the missing ID is `HOISTED`.
+
+If the file is missing, unreadable, malformed or unavailable on the runtime (such as Edge), the explicit `HOISTED` segment sends the full locale from the normal translation loader. Other IDs return empty tables and inherit those translations. This requires a working translation loader and can increase the response size. It cannot recover translations assigned to the wrong segment in a valid file.
 
 With `experimentalCompilerOptions: { type: 'swc' }` in `withGTConfig`, the compiler adds an ID to a single handwritten `GTSegment` imported from `gt-next` when it wraps the entire return value of a server App Router page or layout. Here is a layout in `app/dashboard/layout.tsx`.
 

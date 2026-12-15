@@ -1,4 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import {
   getI18nConfig,
   getReactI18nCache,
@@ -17,6 +28,7 @@ import {
   isAsyncConditionStoreInitialized,
 } from '../../condition-store/AsyncConditionStore';
 import { getParams } from '../shared';
+import type { SegmentTranslations } from '../loadSegmentTranslations';
 import { getServerI18nCache, ServerI18nCache } from '../ServerI18nCache';
 import { withGTConfig } from '../../config';
 import { GTSegment } from '../../provider/GTSegment';
@@ -176,28 +188,31 @@ describe('initializeGT', () => {
     expect(loadTranslations).not.toHaveBeenCalled();
   });
 
-  it('retries a failed load and treats an empty map as authoritative', async () => {
-    const loadSegmentTranslations = vi
-      .fn(async () => ({}))
-      .mockRejectedValueOnce(new Error('failed'));
-    const loadTranslations = vi.fn();
-    initializeGTServer({
-      i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
-      i18nCacheParams: { loadTranslations, loadSegmentTranslations },
-    });
-    const cache = getServerI18nCache();
-    await expect(cache.getSegmentTranslations('fr', 'HOISTED')).rejects.toThrow(
-      'failed'
-    );
-    expect(await cache.getSegmentTranslations('fr', 'HOISTED')).toEqual({});
-    expect(loadTranslations).not.toHaveBeenCalled();
-  });
+  it.each<SegmentTranslations>([{}, { HOISTED: {}, cart: {} }])(
+    'retries a failed load and treats %j as authoritative',
+    async (segments) => {
+      const loadSegmentTranslations = vi
+        .fn(async () => segments)
+        .mockRejectedValueOnce(new Error('failed'));
+      const loadTranslations = vi.fn();
+      initializeGTServer({
+        i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
+        i18nCacheParams: { loadTranslations, loadSegmentTranslations },
+      });
+      const cache = getServerI18nCache();
+      await expect(
+        cache.getSegmentTranslations('fr', 'HOISTED')
+      ).rejects.toThrow('failed');
+      expect(await cache.getSegmentTranslations('fr', 'HOISTED')).toEqual({});
+      expect(loadTranslations).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ['nodejs', 'de'],
     ['edge', 'fr'],
   ] as const)(
-    'returns an empty HOISTED table on %s when no file is available for %s',
+    'falls back to the full locale on %s when no file is available for %s',
     async (runtime, locale) => {
       vi.stubEnv('NEXT_RUNTIME', runtime);
       vi.stubEnv(
@@ -210,26 +225,98 @@ describe('initializeGT', () => {
         i18nCacheParams: { loadTranslations },
       });
       const cache = getServerI18nCache();
-      expect(await cache.getSegmentTranslations(locale, 'HOISTED')).toEqual({});
-      expect(loadTranslations).not.toHaveBeenCalled();
+      expect(await cache.getSegmentTranslations(locale, 'HOISTED')).toEqual({
+        hash: 'Full',
+      });
+      expect(loadTranslations.mock.calls).toEqual([[locale]]);
     }
   );
 
-  it('returns empty tables for every ID when the segment loader returns no map', async () => {
-    const loadTranslations = vi.fn(async () => ({ hash: 'Salut' }));
+  it.each(['{', 'null', '[]', '{"HOISTED":[]}', '{"cart":null}', 'directory'])(
+    'falls back once for an invalid or unreadable segment file (%s)',
+    async (input) => {
+      const distDir = mkdtempSync(join(tmpdir(), 'gt-segments-'));
+      onTestFinished(() => rmSync(distDir, { recursive: true, force: true }));
+      mkdirSync(join(distDir, 'server'));
+      const file = join(distDir, 'server', 'segments.fr.json');
+      if (input === 'directory') mkdirSync(file);
+      else writeFileSync(file, input);
+      vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+      vi.stubEnv('_GENERALTRANSLATION_DIST_DIR', distDir);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      initializeGTServer({
+        i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
+        i18nCacheParams: { loadTranslations: async () => ({ hash: 'Salut' }) },
+      });
+      const cache = getServerI18nCache();
+      expect(await cache.getSegmentTranslations('fr', 'cart')).toEqual({});
+      expect(await cache.getSegmentTranslations('fr', 'HOISTED')).toEqual({
+        hash: 'Salut',
+      });
+      expect(warn.mock.calls).toEqual([[expect.stringContaining(file)]]);
+    }
+  );
+
+  it('shares a fallback snapshot only across HOISTED lookups for the same locale', async () => {
+    const loadTranslations = vi.fn(async (locale: string) => ({
+      hash: locale,
+    }));
     const loadSegmentTranslations = vi.fn(async () => undefined);
     initializeGTServer({
-      i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
+      i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr', 'de'] },
       i18nCacheParams: { loadTranslations, loadSegmentTranslations },
     });
 
     registerLocale('fr');
     const route = await GTSegment({ _experimentalSegmentId: 'cart' });
     expect(route.props.translations).toEqual({});
-    const shared = await GTSegment({ _experimentalSegmentId: 'HOISTED' });
-    expect(shared.props.translations).toEqual({});
-    expect(loadSegmentTranslations.mock.calls).toEqual([['fr']]);
+    const explicit = await GTSegment({
+      _experimentalSegmentId: 'HOISTED',
+      translations: {},
+    });
+    expect(explicit.props.translations).toEqual({});
     expect(loadTranslations).not.toHaveBeenCalled();
+
+    const cache = getServerI18nCache();
+    const [shared, concurrent, german] = await Promise.all([
+      GTSegment({ _experimentalSegmentId: 'HOISTED' }),
+      cache.getSegmentTranslations('fr', 'HOISTED'),
+      cache.getSegmentTranslations('de', 'HOISTED'),
+    ]);
+    expect(shared.props.translations).toEqual({ hash: 'fr' });
+    expect(concurrent).toBe(shared.props.translations);
+    expect(german).toEqual({ hash: 'de' });
+    expect(await cache.getSegmentTranslations('fr', 'HOISTED')).toBe(
+      concurrent
+    );
+    expect(loadSegmentTranslations.mock.calls).toEqual([['fr'], ['de']]);
+    expect(loadTranslations).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries failed and expired fallback loads', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const loadTranslations = vi
+      .fn(async () => ({ hash: 'Bonsoir' }))
+      .mockRejectedValueOnce(new Error('failed'))
+      .mockResolvedValueOnce({ hash: 'Salut' });
+    initializeGTServer({
+      i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
+      i18nCacheParams: {
+        loadTranslations,
+        cacheExpiryTime: 100,
+        loadSegmentTranslations: async () => undefined,
+      },
+    });
+    const cache = getServerI18nCache();
+    const shared = () => cache.getSegmentTranslations('fr', 'HOISTED');
+    await expect(shared()).rejects.toThrow('failed');
+    expect(await shared()).toEqual({ hash: 'Salut' });
+    vi.advanceTimersByTime(101);
+    expect(await shared()).toEqual({ hash: 'Bonsoir' });
   });
 
   it.each(['en', 'en-US'])(

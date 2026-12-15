@@ -8,6 +8,10 @@ export type SegmentTranslations = Readonly<
   Record<SegmentId, Readonly<Record<Hash, Content>>>
 >;
 
+function isTable(value: unknown) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 export async function loadSegmentTranslations(
   locale: LocaleKey
 ): Promise<SegmentTranslations | undefined> {
@@ -19,19 +23,22 @@ export async function loadSegmentTranslations(
     );
     if (!file) return undefined;
 
-    const { readFile } = await import('node:fs/promises');
     try {
-      return JSON.parse(await readFile(file, 'utf8'));
+      const { readFile } = await import('node:fs/promises');
+      const segments = JSON.parse(await readFile(file, 'utf8'));
+      if (isTable(segments) && Object.values(segments).every(isTable))
+        return segments;
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
         return undefined;
-      throw new Error(
-        createGtNextDiagnostic({
-          severity: 'Error',
-          whatHappened: `Could not load segment translations from ${file}`,
-          fix: 'Check that the file is readable and contains valid JSON',
-        })
-      );
     }
+
+    console.warn(
+      createGtNextDiagnostic({
+        severity: 'Warning',
+        whatHappened: `Could not read segment tables from ${file}. HOISTED will use the locale's translations`,
+        fix: 'Check that the file is readable and contains a JSON object of translation tables',
+      })
+    );
   }
 }

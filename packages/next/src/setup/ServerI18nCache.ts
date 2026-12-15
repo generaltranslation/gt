@@ -3,8 +3,7 @@ import {
   ReactI18nCache,
   type ReactI18nCacheParams,
 } from '@generaltranslation/react-core/pure';
-import type { Content } from '@generaltranslation/format';
-import { getI18nConfig, type Hash, type LocaleKey } from 'gt-i18n/internal';
+import { getI18nConfig, type LocaleKey } from 'gt-i18n/internal';
 import { createGtNextDiagnostic } from '../errors/diagnostics';
 import type { SegmentId } from '../utils/types';
 import {
@@ -13,6 +12,29 @@ import {
 } from './loadSegmentTranslations';
 
 type SegmentLoader = typeof loadGeneratedSegments;
+type SegmentTable = SegmentTranslations[SegmentId];
+type FallbackSegments = Readonly<Record<SegmentId, Promise<SegmentTable>>>;
+
+// Loading the full locale copies it, so only the explicit root segment should request it.
+function fallbackSegments(
+  cache: ReactI18nCache,
+  locale: LocaleKey
+): FallbackSegments {
+  let snapshot: Promise<SegmentTable> | undefined;
+  let version: object | undefined;
+  return {
+    get HOISTED() {
+      if (version && version !== cache.getCachedTranslationsVersion(locale)) {
+        snapshot = undefined;
+        version = undefined;
+      }
+      return (snapshot ??= cache.loadTranslations(locale).finally(() => {
+        version = cache.getCachedTranslationsVersion(locale);
+        if (!version) snapshot = undefined;
+      }));
+    },
+  };
+}
 
 export type ServerI18nCacheParams = ReactI18nCacheParams & {
   loadSegmentTranslations?: SegmentLoader;
@@ -21,7 +43,7 @@ export type ServerI18nCacheParams = ReactI18nCacheParams & {
 export class ServerI18nCache extends ReactI18nCache {
   private readonly segmentsByLocale = new Map<
     LocaleKey,
-    Promise<SegmentTranslations | undefined>
+    Promise<SegmentTranslations | FallbackSegments>
   >();
   private readonly loadSegmentTranslations: SegmentLoader;
 
@@ -36,22 +58,22 @@ export class ServerI18nCache extends ReactI18nCache {
   async getSegmentTranslations(
     locale: LocaleKey,
     segmentId: SegmentId
-  ): Promise<Readonly<Record<Hash, Content>>> {
+  ): Promise<SegmentTable> {
     let pending = this.segmentsByLocale.get(locale);
     if (!pending) {
       if (!getI18nConfig().requiresTranslation({ locale })) return {};
-      pending = this.loadSegmentTranslations(locale).catch((error) => {
-        this.segmentsByLocale.delete(locale);
-        throw error;
-      });
+      pending = this.loadSegmentTranslations(locale)
+        .then((segments) => segments ?? fallbackSegments(this, locale))
+        .catch((error) => {
+          this.segmentsByLocale.delete(locale);
+          throw error;
+        });
       this.segmentsByLocale.set(locale, pending);
     }
 
     const segments = await pending;
     // Only own keys name segments, including IDs such as "constructor".
-    return segments && Object.hasOwn(segments, segmentId)
-      ? segments[segmentId]!
-      : {};
+    return Object.hasOwn(segments, segmentId) ? segments[segmentId]! : {};
   }
 }
 
