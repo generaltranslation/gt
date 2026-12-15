@@ -28,6 +28,10 @@ describe('layoutMayMakeStatic', () => {
       `import dynamic from 'next/dynamic';\nconst Chart = dynamic(() => import('./Chart'));\nconst Map = dynamic<Props>(() => import('./Map'));\n${LAYOUT}`,
     ],
     [
+      'dynamic in a module path',
+      `import Chart from '@/charts/dynamic-chart';\nimport "./dynamic/styles";\n${LAYOUT}`,
+    ],
+    [
       'an escape of no letter of dynamic',
       `const space = '\\u00a0';\n${LAYOUT}`,
     ],
@@ -88,6 +92,10 @@ describe('layoutMayMakeStatic', () => {
     [
       'an export of next/dynamic',
       "import dynamic from 'next/dynamic';\nexport { dynamic };",
+    ],
+    [
+      'a dynamic export beside a module path containing dynamic',
+      "export { mode as 'dynamic' } from './dynamic-config';",
     ],
     ['an escaped identifier', "export const dyn\\u0061mic = 'force-static';"],
     ['a code point escape', 'export const \\u{64}ynamic = mode;'],

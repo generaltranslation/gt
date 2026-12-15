@@ -20,6 +20,7 @@ const HARMLESS_DYNAMIC = [
   /\bexport\s+const\s+dynamic\s*=\s*(["'])(?:auto|force-dynamic)\1(?=[ \t]*(?:\/\/[^\n]*(?:\n|$))?\s*(?:;|$|(?:export|import|const|let|var|function|async|class|type|interface|enum|declare)\b))/g,
   /\bimport\s+dynamic\s+from\s*(["'])next\/dynamic\1/g,
   /(["'])next\/dynamic\1/g,
+  /\b(?:from|import)\s*(["'])[\w@./~-]+\1/g,
   /(?<!\bfunction\s*\*?\s*)(?<![\w$])dynamic\s*(?:<[^<>()]*>)?\s*\(/g,
 ];
 
