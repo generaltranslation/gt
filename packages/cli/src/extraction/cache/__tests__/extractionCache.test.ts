@@ -287,16 +287,17 @@ function normalize(result: Awaited<ReturnType<typeof run>>['result']) {
 describe('extraction cache', () => {
   let previous: Updates = [];
 
-  /** Runs warm and cold over the project as it is now and compares them. */
-  async function expectWarmEqualsCold(
-    expectedScans: string[],
-    flags = parsingFlags
-  ) {
-    const cold = await run({ flags });
-    const warm = await run({
+  function runCached(updates: Updates, flags = parsingFlags) {
+    return run({
       flags,
-      cache: { write: true, loadSourceContent: servedContent(previous) },
+      cache: { write: true, loadSourceContent: servedContent(updates) },
     });
+  }
+
+  /** Runs warm and cold over the project as it is now and compares them. */
+  async function expectWarmEqualsCold(expectedScans: string[]) {
+    const cold = await run({});
+    const warm = await runCached(previous);
     previous = warm.result.updates;
     expect(normalize(warm.result)).toEqual(normalize(cold.result));
     expect(warm.scanned).toEqual([...expectedScans].sort());
@@ -432,22 +433,40 @@ describe('extraction cache', () => {
     await expectWarmEqualsCold([...alwaysScanned(), ...crossFileRoots()]);
   });
 
+  const twoPages = {
+    'gt.d.ts': fixture['gt.d.ts']!,
+    'tsconfig.json': tsconfig(),
+    'src/a.tsx': fixture['src/pages/p03.tsx']!,
+    'src/b.tsx': fixture['src/pages/p04.tsx']!,
+  };
+
   it('rescans everything when the parsing flags change', async () => {
-    const flags = { ...parsingFlags, autoderive: true };
-    const all = parsedFiles((await run({ flags })).scanned);
-    await expectWarmEqualsCold(all, flags);
-    await expectWarmEqualsCold(alwaysScanned(), flags);
-    await expectWarmEqualsCold(all);
+    await inProject(twoPages, async () => {
+      const first = await run({ cache: { write: true } });
+      const flags = { ...parsingFlags, autoderive: true };
+      const cold = await run({ flags });
+      const changed = await runCached(first.result.updates, flags);
+      expect(changed.scanned).toEqual(['src/a.tsx', 'src/b.tsx']);
+      expect(normalize(changed.result)).toEqual(normalize(cold.result));
+      const unchanged = await runCached(changed.result.updates, flags);
+      expect(unchanged.scanned).toEqual([]);
+      expect(normalize(unchanged.result)).toEqual(normalize(cold.result));
+      const restored = await runCached(unchanged.result.updates);
+      expect(restored.scanned).toEqual(changed.scanned);
+      expect(normalize(restored.result)).toEqual(normalize(first.result));
+    });
   });
 
   it('scans the roots whose entries the served content lacks', async () => {
-    const page3 = previous.filter((update) =>
-      update.metadata.filePaths?.includes('src/pages/p03.tsx')
-    );
-    expect(page3.length).toBeGreaterThan(0);
-    const hashes = new Set(page3.map((update) => update.metadata.hash));
-    previous = previous.filter((update) => !hashes.has(update.metadata.hash));
-    await expectWarmEqualsCold([...alwaysScanned(), 'src/pages/p03.tsx']);
+    await inProject(twoPages, async () => {
+      const first = await run({ cache: { write: true } });
+      const served = first.result.updates.filter((update) =>
+        update.metadata.filePaths?.includes('src/b.tsx')
+      );
+      const warm = await runCached(served);
+      expect(warm.scanned).toEqual(['src/a.tsx']);
+      expect(normalize(warm.result)).toEqual(normalize(first.result));
+    });
   });
 
   it('asks for the branch head when the recorded version lacks entries', async () => {

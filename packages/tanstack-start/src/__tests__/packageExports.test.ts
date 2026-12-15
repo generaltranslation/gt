@@ -4,8 +4,8 @@ import { builtinModules } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseAst } from 'vite';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { build, parseAst } from 'vite';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
@@ -182,6 +182,41 @@ describe('gt-tanstack-start package exports', () => {
       );
     }
   });
+
+  it.each([
+    ['msg', []],
+    ['getLocale', []],
+    ['getGT', ['createGT']],
+    ['getMessages', ['createMessages']],
+    ['setupRouterGTIntegration, getGT', ['createGT']],
+  ] as const)(
+    'only bundles the renderers needed by %s',
+    async (names, expected) => {
+      const result = await build({
+        configFile: false,
+        root: packageRoot,
+        logLevel: 'silent',
+        build: {
+          write: false,
+          rollupOptions: {
+            input: `data:text/javascript,export { ${names} } from "/dist/index.client.mjs"`,
+            preserveEntrySignatures: 'strict',
+            // Keep dependencies external to inspect the bindings the consumer retains.
+            external: /^(?:@|gt-|react)/,
+          },
+        },
+      });
+      assert('output' in result);
+      const [chunk] = result.output;
+      assert.isDefined(chunk);
+      const imports = chunk.importedBindings['gt-i18n/internal'] ?? [];
+      expect(
+        imports.filter(
+          (name) => name === 'createGT' || name === 'createMessages'
+        )
+      ).toEqual(expected);
+    }
+  );
 
   it('leaves locale routing to the plugin in the browser entrypoint', () => {
     // The plugin resolves this import to localeRouting.enabled only when

@@ -140,6 +140,7 @@ describe('gt-react-native package exports', () => {
       'parseLocale',
       // Server-rendered and compiler-injected.
       'Tx',
+      'GtInternalSnapshotProvider',
       'GtInternalTranslateJsx',
       'GtInternalVar',
       'GtInternalRuntimeTranslateJsx',

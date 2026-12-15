@@ -34,6 +34,7 @@ vi.mock('gt-i18n/internal', async (importOriginal) => ({
 vi.mock('gt-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('gt-react')>()),
   GTProvider: mockGTProvider,
+  GtInternalSnapshotProvider: mockGTProvider,
   LocaleSelector: () => null,
 }));
 
@@ -80,11 +81,8 @@ function stubI18nConfig(overrides: Record<string, unknown> = {}) {
   });
 }
 
-/**
- * Mounts the provider from a freshly loaded module (pathRegex is compiled
- * at module load) and returns the props it passed to gt-react's GTProvider.
- */
 async function mount(conditions: Conditions, supportsLocaleRefresh = true) {
+  // Import after stubbing the environment because pathRegex is compiled at module load.
   const { Client_GTProvider } = await import('../client-boundary');
   const root = createRoot(document.createElement('div'));
   roots.push(root);
@@ -285,7 +283,6 @@ describe('Client_GTProvider', () => {
     expectSync({});
   });
 
-  // Each case selects the default locale through the provider's _reload().
   const firstCandidate = ([locale]: string[]) => locale;
   it.each([
     {
@@ -331,7 +328,6 @@ describe('Client_GTProvider', () => {
     },
     {
       name: 'refreshes server content without locale routing',
-      // The default excluded /uk path, but without the routing cookie.
       routingCookie: false,
       locale: 'fr',
       expected: { refresh: 1 },

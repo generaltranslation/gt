@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { snapshotBundle, validateSnapshot } from '../server/snapshot.ts';
+import { compare } from '../shared/comparison.ts';
+import { diffBundles } from '../shared/summary.ts';
 import {
   bundleDetail,
-  diffBundles,
   summarizeBundle,
   summarizeExample,
 } from '../server/report.ts';
@@ -46,6 +48,97 @@ const after = report([
   module('gt-i18n', 'dist/new.mjs', 20, true),
   module('react-dom', 'cjs/x.js', 600),
 ]);
+
+describe('PR snapshots', () => {
+  const snapshot = (bundle: BundleReport) => ({
+    sha: 'a'.repeat(40),
+    bundles: [snapshotBundle('vite-react', bundle)],
+  });
+
+  it('keeps unchanged and removed files in the inspector but counts only GT towards the delta', () => {
+    const [row] = compare(snapshot(after), snapshot(before));
+    expect(row?.delta).toBe(30);
+    expect(row?.files.map(({ path, change }) => [path, change])).toEqual([
+      ['dist/index.mjs', 50],
+      ['dist/a.mjs', 0],
+      ['dist/new.mjs', -20],
+    ]);
+    expect(row?.head.totalBytes).toBe(1000);
+  });
+
+  it('pairs packages across revisions, including additions and removals', () => {
+    const next = report([
+      module('gt-next', 'dist/new.mjs', 200, true),
+      module('gt-i18n', 'dist/a.mjs', 100, true),
+    ]);
+    const [row] = compare(snapshot(before), snapshot(next));
+    expect(row?.packages).toEqual([
+      { name: 'gt-react', before: 300, after: 0 },
+      { name: 'gt-next', before: 0, after: 200 },
+      { name: 'gt-i18n', before: 100, after: 100 },
+    ]);
+  });
+
+  it('omits source paths and folds Next virtual proxies into their built module', () => {
+    const data = snapshot(
+      report([
+        module('gt-next', 'dist/a.mjs', 10, true),
+        module(
+          'gt-next',
+          'dist/a.mjs/__nextjs-internal-proxy.mjs { server => "/Users/dev" }',
+          20,
+          true
+        ),
+        module('other', '/Users/dev', 15),
+      ])
+    );
+    expect(data.bundles[0]?.modules).toEqual([['gt-next', 'dist/a.mjs', 30]]);
+    expect(JSON.stringify(data)).not.toContain('Users');
+    expect(validateSnapshot(data)).toEqual(data);
+  });
+
+  it('rejects capture without mapped bytes', () => {
+    expect(() =>
+      snapshot(report([module('(unmapped)', 'app.js', 200)]))
+    ).toThrow();
+  });
+
+  const data = snapshot(before);
+  const [bundle] = data.bundles;
+  it.each([
+    [
+      'unknown package',
+      {
+        ...data,
+        bundles: [
+          { ...bundle, modules: [['gt-added', 'dist/index.mjs', 300]] },
+        ],
+      },
+    ],
+    [
+      'impossible byte count',
+      { ...data, bundles: [{ ...bundle, totalBytes: 1 }] },
+    ],
+    [
+      'unsafe path',
+      {
+        ...data,
+        bundles: [
+          { ...bundle, modules: [['gt-react', 'dist/../../private.js', 1]] },
+        ],
+      },
+    ],
+    ['unexpected field', { ...data, sourcesContent: ['secret'] }],
+  ])('rejects a snapshot with an %s', (_, invalid) => {
+    expect(() => validateSnapshot(invalid)).toThrow();
+  });
+
+  it('rejects comparisons between different bundle sets', () => {
+    expect(() => compare(data, { ...data, bundles: [] })).toThrow(
+      'Bundle sets differ'
+    );
+  });
+});
 
 describe('summarizeBundle', () => {
   it('reports GT bytes, share, packages, and change', () => {
