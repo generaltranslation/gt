@@ -460,7 +460,7 @@ jobs:
         id: head_snapshot
         if: >-
           github.event_name == 'pull_request' &&
-          github.base_ref == 'samsara' &&
+          github.base_ref == 'main' &&
           vars.BUNDLE_REPORTS_ENABLED == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true

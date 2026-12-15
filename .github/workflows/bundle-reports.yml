@@ -21,7 +21,7 @@ jobs:
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.pull_requests[0].number &&
-      github.event.workflow_run.pull_requests[0].base.ref == 'samsara' &&
+      github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
       github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     environment: bundle-reports
@@ -34,10 +34,9 @@ jobs:
       ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
       VIEWER_URL: ${{ vars.BUNDLE_VIEWER_ORIGIN }}
     steps:
-      # Until samsara lands on main, pin the verifier and package allowlist independently of the triggering PR.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: 8a2e4510a80b47725c55df5e9d2c0919317fadee
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Find the matching size comment on the current PR head
