@@ -1116,7 +1116,19 @@ describe('extractCatalogs', () => {
     ["import { show } from './forward';", 'show(m)'],
     ["import { useIntl } from './forward';", "useIntl()('Cart')"],
     ["import { wrapper } from './compiled.cjs';", 'wrapper(m)'],
-  ])('keeps the shared message through %s', async (source, expression) => {
+    ["import api from './object.cjs';", 'api.item(m)'],
+    ["import api from './callable.cjs';", 'api.item(m)'],
+    ["import api from './callable.cjs';", 'api(m)'],
+    ["import { Home as Compiled } from './hook.cjs';", '<Compiled />'],
+    [
+      "import React from 'react'; const Tile = React.memo(React.forwardRef(({m}, ref) => m('Cart')));",
+      '<Tile m={m} />',
+    ],
+    [
+      "const lib = {Tile: ({m}) => m('Cart'), Other: ({m}) => m('Private')}; const { Tile: Label } = lib;",
+      '<Label m={m} />',
+    ],
+  ])('keeps the shared message through %s %s', async (source, expression) => {
     writeApp({
       'app/page.jsx': `import { useMessages } from 'gt-next'; ${source}
         export default function Home() {
@@ -1132,6 +1144,13 @@ describe('extractCatalogs', () => {
       'app/forward.js': `import api from './helpers.cjs';
         export const show = api.show;
         export const useIntl = api.useIntl;`,
+      'app/object.cjs':
+        "module.exports = {}; module.exports.item = m => m('Cart');",
+      'app/callable.cjs':
+        "module.exports = m => m('Cart'); module.exports.item = m => m('Cart');",
+      'app/hook.cjs': compileCommonJS(
+        "import {useMessages} from 'gt-next'; export const useLabels = () => useMessages(); export const Home = () => useLabels()('Cart');"
+      ),
       'app/compiled.cjs': compileCommonJS(
         "export const item = m => m('Cart'); export const wrapper = m => item(m);"
       ),
@@ -1141,6 +1160,31 @@ describe('extractCatalogs', () => {
       'app/b/page.jsx': [
         hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
       ],
+    });
+  });
+
+  it('tracks a local props object between assignment and replacement', async () => {
+    writeApp({
+      'app/page.jsx': `import { useMessages } from 'gt-next';
+        function Before({m}) { return m('Before'); }
+        function Label({m}) { return m('Cart'); }
+        function After({m}) { return m('After'); }
+        function Wrapper(rest) {
+          const props = {m: x => x};
+          const before = <Before {...props} />;
+          Object.assign(props, rest);
+          rest.disable && (props.m = x => x);
+          const label = <Label {...props} />;
+          Object.assign(props, { m: x => x });
+          return <>{before}{label}<After {...props}/></>;
+        }
+        export default () => <Wrapper m={useMessages()} />;`,
+      'app/b/page.jsx': `import {msg} from 'gt-next'; ${page('{msg`Cart`}{msg`Before`}{msg`After`}')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': ['Before', 'After']
+        .map((source) => hashSource({ source, dataFormat: 'MESSAGE_TREE' }))
+        .sort(),
     });
   });
 

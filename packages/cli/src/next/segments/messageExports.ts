@@ -6,6 +6,7 @@ import {
 } from 'generaltranslation/internal';
 import { commonJSExport, commonJSStar, isExportsObject } from './commonJS.js';
 import {
+  destructuredMember,
   exportName,
   selectMember,
   importedValue,
@@ -24,7 +25,7 @@ const helpers = new Map<string, string>(
 export type MessageImports = Record<
   ImportedValue['kind'],
   Map<string, Map<string, string>>
->;
+> & { local?: Map<string, string> };
 
 function localFunction(path: NodePath) {
   const value = stableValue(path);
@@ -69,9 +70,9 @@ export function messageHelper(
   imports?: MessageImports,
   seen?: Set<t.Node>
 ): string | undefined {
-  const ref = importedValue(path);
-  if (ref) return importedHelper(ref, imports);
-  const fn = localFunction(path);
+  const { imported, localExport, fn } = rendererTarget(path);
+  if (imported) return importedHelper(imported, imports);
+  if (localExport !== undefined) return imports?.local?.get(localExport);
   if (fn) return returnedRenderer(fn, imports, seen);
 }
 
@@ -121,10 +122,23 @@ export function rendererTarget(path: NodePath, member?: string): Callable {
       path = path.get('object') as NodePath;
       continue;
     }
+    if (path.isIdentifier()) {
+      const binding = path.scope.getBinding(path.node.name);
+      const selected = binding && destructuredMember(binding);
+      if (selected) {
+        path = selected.object;
+        member = selected.name;
+        continue;
+      }
+    }
     if (path.isCallExpression()) {
       const wrapper = importedValue(path.get('callee'));
       const component = path.get('arguments')[0];
-      if (wrapper?.source === 'react' && wrapper.name === 'memo' && component) {
+      if (
+        wrapper?.source === 'react' &&
+        (wrapper.name === 'memo' || wrapper.name === 'forwardRef') &&
+        component
+      ) {
         path = component;
         continue;
       }
@@ -165,7 +179,7 @@ export function moduleExports(ast: t.File) {
     }
     return entry;
   }
-  const commonMembers = new Map<string, ExportedValue>();
+  let commonMembers = new Map<string, ExportedValue>();
   function commonJS(value: NodePath) {
     const key = commonJSExport(value);
     if (key !== undefined) commonMembers.set(key, record(key, value));
@@ -216,8 +230,13 @@ export function moduleExports(ast: t.File) {
         isExportsObject(path.node.left, path.scope) &&
         path.node.operator === '='
       ) {
+        // Replacing module.exports resets the properties, but later writes use the same object.
         const value = record('default', path.get('right'));
-        for (const [key, member] of value.members ?? []) named.set(key, member);
+        for (const key of commonMembers.keys())
+          if (key !== 'default') named.delete(key);
+        value.members ??= new Map();
+        commonMembers = value.members;
+        for (const [key, member] of commonMembers) named.set(key, member);
         if (value.imported?.name === '*') stars.push(value.imported);
       } else commonJS(path.get('right'));
     },

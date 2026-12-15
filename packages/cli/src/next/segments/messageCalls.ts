@@ -84,6 +84,43 @@ function declaresProperty(node: t.Node, property: string) {
         staticKey(node.key, node.computed) === property;
 }
 
+function writesProperty(args: NodePath[], property: string) {
+  return args.some((arg) => {
+    const source = stableValue(arg);
+    return (
+      source.isObjectExpression() &&
+      source.node.properties.some((prop) => declaresProperty(prop, property))
+    );
+  });
+}
+
+function overwrites(ref: NodePath, property: string) {
+  const parent = ref.parentPath;
+  if (
+    parent?.isMemberExpression() &&
+    parent.node.object === ref.node &&
+    staticKey(parent.node.property, parent.node.computed) === property
+  ) {
+    const write = parent.parentPath;
+    return (
+      write.isAssignmentExpression({ operator: '=' }) &&
+      write.node.left === parent.node &&
+      write.parentPath.isExpressionStatement()
+    );
+  }
+  if (
+    !parent?.isCallExpression() ||
+    parent.node.arguments[0] !== ref.node ||
+    !parent.parentPath.isExpressionStatement()
+  )
+    return false;
+  const callee = parent.get('callee');
+  return (
+    propsHelper(callee, importedValue(callee)) === '__assign' &&
+    writesProperty(parent.get('arguments').slice(1), property)
+  );
+}
+
 export type RendererArgument = {
   owner: string;
   // A CommonJS self-reference names an export in the current file.
@@ -98,7 +135,7 @@ export function collectMessageCalls(
   pending: RendererArgument[],
   imports?: MessageImports
 ) {
-  const seen = new Map<Binding, Set<string | undefined>>();
+  const seen = new Map<t.Node, Set<string | undefined>>();
 
   function literal(call: NodePath<Call>) {
     const [argument] = call.get('arguments') as NodePath[];
@@ -111,7 +148,8 @@ export function collectMessageCalls(
   function follow(
     binding: Binding | undefined,
     owner: string,
-    property?: string
+    property?: string,
+    after?: NodePath<Call>
   ) {
     if (
       !binding ||
@@ -119,11 +157,30 @@ export function collectMessageCalls(
         (binding.kind !== 'param' || !isStableParameter(binding)))
     )
       return;
-    const keys = seen.get(binding) ?? new Set<string | undefined>();
+    const origin = after?.node ?? binding.identifier;
+    const keys = seen.get(origin) ?? new Set<string | undefined>();
     if (keys.has(property)) return;
     keys.add(property);
-    seen.set(binding, keys);
-    for (const ref of binding.referencePaths) use(ref, owner, property);
+    seen.set(origin, keys);
+    // A merge changes the target only for subsequent reads, up to the next definite write.
+    const start = after ?? binding.path;
+    const block =
+      property === undefined ? undefined : start.getStatementParent()?.parent;
+    for (const ref of binding.referencePaths) {
+      if (
+        after &&
+        (ref.node.start ?? 0) < (after.node.end ?? 0) &&
+        ref.getFunctionParent() === after.getFunctionParent()
+      )
+        continue;
+      if (
+        property !== undefined &&
+        overwrites(ref, property) &&
+        ref.getStatementParent()?.parent === block
+      )
+        break;
+      use(ref, owner, property);
+    }
   }
 
   function destructure(
@@ -306,16 +363,20 @@ export function collectMessageCalls(
         return;
       }
       if (helper === '__assign') {
-        const replaced = args.slice(index + 1).some((arg) => {
-          const source = stableValue(arg);
-          return (
-            source.isObjectExpression() &&
-            source.node.properties.some((prop) =>
-              declaresProperty(prop, property)
-            )
+        if (writesProperty(args.slice(index + 1), property)) return;
+        use(call, owner, property);
+        const target = args[0];
+        if (
+          index > 0 &&
+          target?.isIdentifier() &&
+          stableValue(target).isObjectExpression()
+        )
+          follow(
+            target.scope.getBinding(target.node.name),
+            owner,
+            property,
+            call
           );
-        });
-        if (!replaced) use(call, owner, property);
         return;
       }
     }

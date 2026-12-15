@@ -79,13 +79,30 @@ export function selectMember(from: ImportedValue, member: string) {
   return from.name === '*' ? { ...from, name: member } : { ...from, member };
 }
 
+export function destructuredMember(binding: Binding) {
+  const declaration = binding.path;
+  if (!binding.constant || !declaration.isVariableDeclarator()) return;
+  const { id } = declaration.node;
+  const object = declaration.get('init');
+  if (!object.isExpression() || !t.isObjectPattern(id)) return;
+  for (const property of id.properties) {
+    if (!t.isObjectProperty(property)) continue;
+    const local = t.isAssignmentPattern(property.value)
+      ? property.value.left
+      : property.value;
+    if (local === binding.identifier) {
+      const name = staticKey(property.key, property.computed);
+      if (name !== undefined) return { object, name };
+    }
+  }
+}
+
 /** Keep the selected property when following destructuring, which Babel's path.resolve() discards. */
 export function importedValue(path: NodePath, keepMember = false) {
   const seen = new Set<Binding>();
 
-  function select(object: NodePath, key: t.Node, computed: boolean) {
+  function select(object: NodePath, name: string | undefined) {
     const from = read(object);
-    const name = staticKey(key, computed);
     if (!from || name === undefined || from.member !== undefined) return;
     if (keepMember) return selectMember(from, name);
     if (from.name === '*' || from.name === 'default') return { ...from, name };
@@ -99,14 +116,12 @@ export function importedValue(path: NodePath, keepMember = false) {
     if (value.isMemberExpression())
       return select(
         value.get('object'),
-        value.node.property,
-        value.node.computed
+        staticKey(value.node.property, value.node.computed)
       );
     if (value.isOptionalMemberExpression())
       return select(
         value.get('object'),
-        value.node.property,
-        value.node.computed
+        staticKey(value.node.property, value.node.computed)
       );
     if (value.isImportExpression())
       return {
@@ -151,19 +166,8 @@ export function importedValue(path: NodePath, keepMember = false) {
         return { source, kind: 'imports', name: '*' };
     }
 
-    if (!declaration.isVariableDeclarator()) return;
-    const { id } = declaration.node;
-    const init = declaration.get('init');
-    if (!init.isExpression()) return;
-    if (!t.isObjectPattern(id)) return;
-    for (const property of id.properties) {
-      if (!t.isObjectProperty(property)) continue;
-      const local = t.isAssignmentPattern(property.value)
-        ? property.value.left
-        : property.value;
-      if (local === binding.identifier)
-        return select(init, property.key, property.computed);
-    }
+    const member = destructuredMember(binding);
+    if (member) return select(member.object, member.name);
   }
   return read(path);
 }

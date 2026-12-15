@@ -198,21 +198,28 @@ export async function traceModules(
       inspect(file, ast, refs, { source, imported, kind });
     }
   }
+  function importsFor(file: string): MessageImports {
+    const imports = messageImports.get(file) ?? {
+      imports: new Map(),
+      requires: new Map(),
+    };
+    messageImports.set(file, imports);
+    return imports;
+  }
+
   // A cycle settles when no import gains a new helper name.
   for (const target of pendingMessages) {
     pendingMessages.delete(target);
     const helpers = messageSources.get(target)!; // Only modules exporting helpers enter this set.
+    // TypeScript reads exported const bindings back through exports inside the defining file.
+    importsFor(target).local = helpers;
     for (const { file, source, kind } of consumers.get(target) ?? []) {
-      const imports: MessageImports = messageImports.get(file) ?? {
-        imports: new Map(),
-        requires: new Map(),
-      };
+      const imports = importsFor(file);
       const aliases = imports[kind].get(source) ?? new Map<string, string>();
       const count = aliases.size;
       for (const [key, value] of helpers) aliases.set(key, value);
       if (aliases.size === count) continue;
       imports[kind].set(source, aliases);
-      messageImports.set(file, imports);
       const exposed = messageExports(
         parseModule(file, fs.readFileSync(file, 'utf8')),
         imports
@@ -310,7 +317,11 @@ async function finishMessages(
           continue;
         }
         // Re-exports carry the selected method up to the object that defines it.
-        if (member !== undefined && entry?.imported) {
+        if (
+          member !== undefined &&
+          entry?.imported &&
+          !entry.members?.has(member)
+        ) {
           refs.renderers.push({
             ...request,
             owner: target,
