@@ -486,22 +486,59 @@ describe('extractCatalogs', () => {
     );
   });
 
-  it('includes an exported component rendered in the same compiled file', async () => {
-    writeApp({
-      'app/page.jsx': "export { default } from '../widget/card.cjs';",
-      'widget/card.cjs': compileCommonJS(`import * as GT from 'gt-next';
-        export const Text = GT.T;
-        export default function Card() { return <Text>Cart</Text>; }`),
-      'app/b/page.jsx': page('<T>Cart</T><T>Private</T>'),
-    });
-    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.jsx': jsx('Private'),
-    });
-  });
+  it.each(['before', 'after'])(
+    'follows a CommonJS card declared %s its exported aliases',
+    async (order) => {
+      const card =
+        'export default function Card() { return <Text>Cart</Text>; }';
+      const aliases = 'export const Label = GT.T; export const Text = Label;';
+      writeApp({
+        'app/page.jsx':
+          "export { Widget as default } from '../widget/index.cjs';",
+        'widget/index.cjs': compileCommonJS(`import React from 'react';
+        export const Widget = React.lazy(() => import('./card.cjs'));`),
+        'widget/card.cjs': compileCommonJS(`import * as GT from 'gt-next';
+        ${order === 'before' ? card : aliases}
+        ${order === 'before' ? aliases : card}`),
+        'app/b/page.jsx': page('<T>Cart</T><T>Private</T>'),
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': jsx('Private'),
+      });
+    }
+  );
+
+  it.each([
+    'exports.Text',
+    "exports?.['Text']",
+    'module?.exports?.Text',
+    "module?.['exports']?.['Text']",
+  ])(
+    'follows chained CommonJS getters and assignments from %s through a cycle',
+    async (read) => {
+      writeApp({
+        'app/page.jsx': "export { default } from '../widget/card.cjs';",
+        'widget/card.cjs': `const GT = require('gt-next');
+        const { jsx } = require('react/jsx-runtime');
+        exports.Other = 'span';
+        exports.default = () => [jsx(${read}, { children: 'Cart' }),
+          jsx(exports.Other, { children: 'Private' })];
+        Object.defineProperty(exports, 'Text', { get: () => exports.Caption });
+        exports.Label = GT.T;
+        exports.Caption = module.exports.Label;
+        exports.Label = exports.Caption;`,
+        'app/b/page.jsx': page('<T>Cart</T><T>Private</T>'),
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': jsx('Private'),
+      });
+    }
+  );
 
   it.each([
     'Object.defineProperty(exports, key, { get: () => GT.T });',
     "Object.defineProperty(other, 'Text', { get: () => GT.T });",
+    "Object.defineProperty(module[exports], 'Text', { get: () => GT.T });",
     "Object.defineProperty(exports, 'Text', { get: () => GT.T, ...options });",
     "const Object = other; Object.defineProperty(exports, 'Text', { get: () => GT.T });",
     "const exports = other; Object.defineProperty(exports, 'Text', { get: () => GT.T });",

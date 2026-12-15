@@ -39,10 +39,15 @@ function name(node: t.Identifier | t.JSXIdentifier | t.StringLiteral) {
 }
 
 function isExportsObject(node: t.Node, scope: Scope) {
+  if (t.isIdentifier(node, { name: 'exports' }))
+    return !scope.getBinding('exports');
   return (
-    (t.isIdentifier(node, { name: 'exports' }) &&
-      !scope.getBinding('exports')) ||
-    (t.matchesPattern(node, 'module.exports') && !scope.getBinding('module'))
+    (t.isMemberExpression(node) || t.isOptionalMemberExpression(node)) &&
+    t.isIdentifier(node.object, { name: 'module' }) &&
+    !scope.getBinding('module') &&
+    (node.computed
+      ? t.isStringLiteral(node.property, { value: 'exports' })
+      : t.isIdentifier(node.property, { name: 'exports' }))
   );
 }
 
@@ -169,7 +174,7 @@ export function componentReferences(
   const labels: string[] = [];
   const hashes: string[] = [];
   const exports = new Set<string>();
-  const commonJS = new Set<string>();
+  const commonJSExports = new Set<string>();
   const names = forward ? [forward.imported] : components;
   const matches = (source: string) =>
     forward ? source === forward.source : isComponentSource(source);
@@ -279,7 +284,7 @@ export function componentReferences(
     }
     const exported = commonJSExport(ref);
     if (exported !== undefined) {
-      commonJS.add(exported);
+      commonJSExports.add(exported);
       exports.add(exported);
       return;
     }
@@ -375,19 +380,26 @@ export function componentReferences(
         follow(path, 'namespace');
     },
   });
-  // TypeScript can read its own exported component as exports.Text in the same file.
-  if (commonJS.size) {
+  if (commonJSExports.size) {
+    const reads = new Map<string, NodePath[]>();
+    function indexRead(
+      path: NodePath<t.MemberExpression | t.OptionalMemberExpression>
+    ) {
+      const { object, property, computed } = path.node;
+      if (!path.isReferenced() || !isExportsObject(object, path.scope)) return;
+      const exported = key(property, computed);
+      const refs = reads.get(exported);
+      if (refs) refs.push(path);
+      else reads.set(exported, [path]);
+    }
     traverse(ast, {
-      MemberExpression(path) {
-        const { object, property, computed } = path.node;
-        if (
-          path.isReferenced() &&
-          isExportsObject(object, path.scope) &&
-          commonJS.has(key(property, computed))
-        )
-          follow(path, 'component');
-      },
+      MemberExpression: indexRead,
+      OptionalMemberExpression: indexRead,
     });
+    // Iterating the Set also visits newly discovered aliases, each exactly once.
+    for (const exported of commonJSExports) {
+      for (const ref of reads.get(exported) ?? []) follow(ref, 'component');
+    }
   }
   return { labels, hashes, exports };
 }
