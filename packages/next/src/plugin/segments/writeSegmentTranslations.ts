@@ -1,14 +1,14 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import type { Content } from '@generaltranslation/format';
 import type { Hash, LocaleKey } from 'gt-i18n/internal';
 import { createGtNextPluginDiagnostic } from '../../errors/diagnostics';
 import type { SegmentTranslations } from '../../setup/loadSegmentTranslations';
 import { segmentTranslationsPath } from '../../utils/segmentTranslationsPath';
 import type { SegmentId } from '../../utils/types';
+import type { HashesBySegment } from './ownership';
 
 type Translations = SegmentTranslations[SegmentId];
-type HashesBySegment = Readonly<Record<SegmentId, readonly Hash[]>>;
 
 function sortedEntries<T>(record: Readonly<Record<string, T>>) {
   return Object.entries(record).sort(([a], [b]) =>
@@ -67,4 +67,56 @@ export function writeSegmentTranslations({
   const segments = groupTranslations(translations, hashesBySegment);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(segments));
+}
+
+function readCatalog(file: string, target: string): Translations | undefined {
+  try {
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    if (
+      file !== resolve(target) &&
+      data &&
+      typeof data === 'object' &&
+      !Array.isArray(data) &&
+      data.type !== 'GTJSON'
+    )
+      return data;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return undefined;
+  }
+  throw new Error(
+    createGtNextPluginDiagnostic({
+      severity: 'Error',
+      whatHappened: `Cannot read the local translation catalog at ${file}`,
+      fix: 'Point files.gt.output to a separate JSON file keyed by translation hash',
+    })
+  );
+}
+
+export function writeLocalSegmentTranslations({
+  projectDir,
+  distDir,
+  catalog,
+  locales,
+  hashesBySegment,
+}: {
+  projectDir: string;
+  distDir: string;
+  catalog: string;
+  locales: readonly LocaleKey[];
+  hashesBySegment: HashesBySegment;
+}) {
+  for (const locale of locales) {
+    const target = segmentTranslationsPath(distDir, locale);
+    if (!target) continue;
+    const file = resolve(projectDir, catalog.replaceAll('[locale]', locale));
+    const translations = readCatalog(file, target);
+    if (!translations) continue;
+    writeSegmentTranslations({
+      distDir,
+      locale,
+      translations,
+      hashesBySegment,
+    });
+  }
 }

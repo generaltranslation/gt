@@ -84,7 +84,9 @@ The compiler adds `_experimentalSegmentId="app/dashboard/layout"`. The ID is the
 
 Use a direct return or a concise arrow. Client files, multiple segments, conditional or partial returns, spreads, explicit IDs and manual translations are left alone. Setting `compileTimeHash: false` disables injection.
 
-GT does not yet generate or package these files. Deploy the files alongside the matching build and restart the server to pick up changes.
+To generate these files from the CLI's local catalogs, set `files.gt.output` in `gt.config.json` to a path such as `translations/[locale].json`. Enable SWC hash injection and `generateHashManifest` as shown below. Before the app's production compile hook, GT reads each configured non-default locale's existing JSON file relative to the Next.js project directory. Use a top-level object keyed by translation hash. Each resulting `<distDir>/server/segments.<locale>.json` contains `HOISTED` plus any delegated tables. If ownership is unavailable the whole catalog stays in `HOISTED`.
+
+Without a `[locale]` path or a local file for a locale, GT skips generation for it. GT does not run custom translation loaders or download catalogs during this step. Deploy the generated files alongside the matching build and restart the server to pick up changes.
 
 ## Client chunk hash manifest
 

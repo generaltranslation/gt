@@ -8,7 +8,7 @@ import { clientChunks, type ChunkHashes } from './clientChunks';
 import { clientReferences } from './clientReferences';
 import { serverSegments, type SegmentPaths } from './serverSegments';
 
-type HashesBySegment = Readonly<Record<SegmentId, readonly Hash[]>>;
+export type HashesBySegment = Readonly<Record<SegmentId, readonly Hash[]>>;
 
 function collect(
   distDir: string,

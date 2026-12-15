@@ -658,6 +658,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const { type: compilerType, ...compilerOptions } =
     mergedExperimentalCompilerOptions;
 
+  const { locales, defaultLocale } = mergedConfig;
   const injectSegments =
     compilerType === 'swc' && compilerOptions.compileTimeHash;
   const paths = injectSegments ? segmentPaths(internalNextConfig) : undefined;
@@ -711,11 +712,23 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
           if (injectSegments) {
             const { writeSegmentHashes } =
               await import('./plugin/segments/ownership');
-            writeSegmentHashes(
+            const hashesBySegment = writeSegmentHashes(
               output,
               turboPackEnabled ? paths : undefined,
               chunks
             );
+            const catalog = mergedConfig.files?.gt?.output;
+            if (catalog?.includes('[locale]')) {
+              const { writeLocalSegmentTranslations } =
+                await import('./plugin/segments/writeSegmentTranslations');
+              writeLocalSegmentTranslations({
+                projectDir: metadata.projectDir,
+                distDir: output,
+                catalog,
+                locales: locales.filter((locale) => locale !== defaultLocale),
+                hashesBySegment,
+              });
+            }
           }
           await internalNextConfig.compiler?.runAfterProductionCompile?.(
             metadata

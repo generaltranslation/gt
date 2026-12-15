@@ -148,7 +148,46 @@ it('runs before the existing hook in a custom distDir and leaves bundles untouch
   const client = chunk(12345, component(shared));
   const before = readFileSync(client, 'utf8');
   page('sale', [12345], segment('sale/page'));
+  const gtConfig = join(paths.projectDir, 'gt.config.json');
+  writeFileSync(
+    gtConfig,
+    JSON.stringify({
+      defaultLocale: 'en',
+      locales: ['fr', 'de', 'es'],
+      files: { gt: { output: 'messages/[locale].json' } },
+    })
+  );
+  const catalog = join(paths.projectDir, 'messages');
+  mkdirSync(catalog);
+  const fr = JSON.stringify({ [shared]: 'Bonjour', unassigned: 'Autre' });
+  writeFileSync(join(catalog, 'fr.json'), fr);
+  writeFileSync(
+    join(catalog, 'de.json'),
+    JSON.stringify({ [shared]: 'Hallo' })
+  );
+  writeFileSync(join(catalog, 'en.json'), '{}');
   const previous = vi.fn(async () => {
+    const read = (locale: string) =>
+      JSON.parse(
+        readFileSync(
+          join(distDir, 'server', 'segments.' + locale + '.json'),
+          'utf8'
+        )
+      );
+    expect(read('fr')).toEqual({
+      HOISTED: { unassigned: 'Autre' },
+      'src/app/sale/page': { [shared]: 'Bonjour' },
+    });
+    expect(read('de')).toEqual({
+      HOISTED: {},
+      'src/app/sale/page': { [shared]: 'Hallo' },
+    });
+    expect(
+      fs
+        .readdirSync(join(distDir, 'server'))
+        .filter((name) => name.startsWith('segments.'))
+        .sort()
+    ).toEqual(['segments.de.json', 'segments.fr.json']);
     expect(
       JSON.parse(
         readFileSync(join(distDir, 'server/gt-segment-hashes.json'), 'utf8')
@@ -168,7 +207,7 @@ it('runs before the existing hook in a custom distDir and leaves bundles untouch
         compiler: { runAfterProductionCompile: previous },
       },
       {
-        defaultLocale: 'en',
+        config: gtConfig,
         experimentalCompilerOptions: {
           type: 'swc',
           generateHashManifest: true,
@@ -179,6 +218,7 @@ it('runs before the existing hook in a custom distDir and leaves bundles untouch
     await config.compiler!.runAfterProductionCompile!(metadata);
     expect(previous).toHaveBeenCalledExactlyOnceWith(metadata);
     expect(readFileSync(client, 'utf8')).toBe(before);
+    expect(readFileSync(join(catalog, 'fr.json'), 'utf8')).toBe(fr);
   } finally {
     cwd.mockRestore();
     exists.mockRestore();

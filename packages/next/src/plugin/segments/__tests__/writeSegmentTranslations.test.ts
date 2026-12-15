@@ -1,10 +1,19 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initializeI18nConfig } from 'gt-i18n/internal';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { ServerI18nCache } from '../../../setup/ServerI18nCache';
-import { writeSegmentTranslations } from '../writeSegmentTranslations';
+import {
+  writeLocalSegmentTranslations,
+  writeSegmentTranslations,
+} from '../writeSegmentTranslations';
 
 function fixture() {
   const distDir = mkdtempSync(join(tmpdir(), 'gt-segments-'));
@@ -145,5 +154,23 @@ it.each(['', '../fr', 'a/b', 'a\\b', 'fr.json'])(
       })
     ).toThrow('locale');
     expect(readdirSync(distDir)).toEqual([]);
+  }
+);
+
+it.each(['[', 'null', '[]', '{"type":"GTJSON","data":{}}'])(
+  'rejects a malformed local catalog %s without writing a partial table',
+  (data) => {
+    const { distDir } = fixture();
+    writeFileSync(join(distDir, 'fr.json'), data);
+    expect(() =>
+      writeLocalSegmentTranslations({
+        projectDir: distDir,
+        distDir,
+        catalog: '[locale].json',
+        locales: ['fr'],
+        hashesBySegment: {},
+      })
+    ).toThrow('fr.json');
+    expect(readdirSync(distDir)).toEqual(['fr.json']);
   }
 );
