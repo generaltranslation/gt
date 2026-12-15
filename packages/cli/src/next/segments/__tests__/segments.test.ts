@@ -188,6 +188,159 @@ describe('extractCatalogs', () => {
     });
   });
 
+  it('keeps keys used by conditional workspace imports and requires at the root', async () => {
+    writeApp({
+      'app/page.tsx': `import { Buy } from 'ui';
+        const { Save } = require('ui');
+        export default () => <><Buy /><Save /></>;`,
+      'app/b/page.tsx': page('<T>Buy</T><T>Save</T><T>Private</T>'),
+      'ui/package.json': JSON.stringify({
+        exports: {
+          'react-server': {
+            import: { module: './esm.tsx' },
+            require: { production: './cjs.tsx' },
+          },
+          default: './fallback.ts',
+        },
+      }),
+      'ui/esm.tsx': `'use client'; ${imports} export const Buy = () => <T>Buy</T>`,
+      'ui/cjs.tsx': `'use client'; ${imports} export const Save = () => <T>Save</T>`,
+      'ui/fallback.ts': 'export {};',
+    });
+    fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
+
+    const track = vi.fn();
+    expect(await extractCatalogs({}, track, vi.fn())).toEqual({
+      'app/b/page.tsx': jsx('Private'),
+    });
+    expect(track).toHaveBeenCalledWith(path.resolve('ui/package.json'));
+  });
+
+  it('skips unused react-server exports below a client boundary', async () => {
+    writeApp({
+      'app/page.tsx': `import { Menu } from './client'; ${page('<Menu />')}`,
+      'app/client.ts': "'use client'; export { Menu } from './menu';",
+      'app/menu.ts': "export { Menu } from 'ui';",
+      'ui/package.json': JSON.stringify({
+        exports: { 'react-server': './server.ts', default: './client.tsx' },
+      }),
+      'ui/server.ts':
+        'export const load = locale => import(`./${locale}.json`);',
+      'ui/client.tsx': `${imports} export const Menu = () => <T>Menu</T>`,
+    });
+    fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
+
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/page.tsx': jsx('Menu'),
+    });
+  });
+
+  it.each([
+    ['a client outside the default globs', '../ui/label', {}],
+    ['an excluded client', '../ui/label', { src: ['**/*.tsx', '!ui/**'] }],
+    ['a workspace client', 'ui/label', {}],
+  ])('keeps JSX shared with %s at the root', async (_, specifier, config) => {
+    writeApp({
+      'app/page.tsx': `import { Label } from '${specifier}';
+        export default () => <Label />;`,
+      'ui/label.tsx': `'use client'; import { T } from 'gt-next';
+        export const Label = () => <T>Buy now</T>;`,
+      'app/shop/page.tsx': page('<T>Buy now</T><T>Shop only</T>'),
+    });
+    if (specifier === 'ui/label')
+      fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
+
+    const track = vi.fn();
+    expect(await extractCatalogs(config, track, vi.fn())).toEqual({
+      'app/shop/page.tsx': jsx('Shop only'),
+    });
+    expect(track).toHaveBeenCalledWith(path.resolve('ui/label.tsx'));
+  });
+
+  it('recognizes a callback with only a plural and preserves its branch text', async () => {
+    const books = '`${plural({ count }, { one: "One book", other: "Books" })}`';
+    const cars = '`${plural({ count }, { one: "One car", other: "Cars" })}`';
+    const direct = (template: string) =>
+      `import { msg, plural } from 'gt-next'; ${page(`{msg${template}}`)}`;
+    writeApp({
+      'app/cart/page.tsx': `import { Cart } from '../../components/cart'; ${page('<Cart />')}`,
+      'components/cart.tsx': `'use client';
+        import { useGT, plural } from 'gt-next';
+        const labels = [t => t${books}];
+        export function Cart() {
+          const t = useGT();
+          return labels.map(label => label(t));
+        }`,
+      'app/books/page.tsx': direct(books),
+      'app/cars/page.tsx': direct(cars),
+    });
+
+    const pluralHash = (one: string, other: string) =>
+      hashSource({
+        source: [['count', 'plural', { one, other }]],
+        dataFormat: 'MESSAGE_TREE',
+      });
+    const bookHash = pluralHash('One book', 'Books');
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/cart/page.tsx': [bookHash],
+      'app/books/page.tsx': [bookHash],
+      'app/cars/page.tsx': [pluralHash('One car', 'Cars')],
+    });
+  });
+
+  it('keeps identical text with distinct contexts separate unless the caller is unknown', async () => {
+    const open = (context: string) =>
+      `import { msg } from 'gt-next'; ${page(`{msg({ context: '${context}' })\`Open\`}`)}`;
+    writeApp({
+      'app/account/page.tsx': open('account state'),
+      'app/package/page.tsx': open('open a package'),
+      'app/named/page.tsx': `import { Named } from '../../components/named'; ${page('<Named />')}`,
+      'components/named.tsx': `'use client';
+        import { useGT } from 'gt-next';
+        function label(t) { return t\`Open\`; }
+        export function Named() {
+          const t = useGT();
+          return label(t({ context: 'account state' }));
+        }`,
+      'app/array/page.tsx': `import { List } from '../../components/list'; ${page('<List />')}`,
+      'components/list.tsx': `'use client';
+        import { useGT } from 'gt-next';
+        const labels = [t => t\`Open\`];
+        export function List() {
+          const t = useGT();
+          return [t({ context: 'open a package' })\`Open\`,
+            ...labels.map(label => label(t({ context: 'account state' })))];
+        }`,
+    });
+    const hash = (context: string) =>
+      hashSource({ source: 'Open', dataFormat: 'MESSAGE_TREE', context });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/account/page.tsx': [hash('account state')],
+      'app/package/page.tsx': [hash('open a package')],
+      'app/named/page.tsx': [hash('account state')],
+      'app/array/page.tsx': [
+        hash('account state'),
+        hash('open a package'),
+      ].sort(),
+    });
+  });
+
+  it('retains matching messages at the root for indirect translation tags', async () => {
+    writeApp({
+      'app/page.tsx': `function helper(t) { return t\`Helper\`; }
+      const title = ({ t }) => t\`Title\`;
+      export default function Home({ translate, deps }) {
+        const t = translate ?? sourceGT;
+        return [t\`Phone\`, deps.translate\`Review\`, helper(deps.translate), title({ t })];
+      }`,
+      'app/details/page.tsx': `import { msg } from 'gt-next';
+        ${page('{msg`Phone`}{msg`Review`}{msg`Helper`}{msg`Title`}<T>Details</T>')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/details/page.tsx': jsx('Details'),
+    });
+  });
+
   it('matches a callback tag to a message extracted in a different module', async () => {
     writeApp({
       'app/cart/page.tsx': `import { Actions } from '../../components/actions'; ${page('<Actions />')}`,
@@ -209,6 +362,30 @@ describe('extractCatalogs', () => {
         hashSource({ source: 'Checkout', dataFormat: 'MESSAGE_TREE' }),
       ],
     });
+  });
+
+  it('names a reachable file that could not be parsed', async () => {
+    writeApp({
+      'app/page.tsx': `import '../ui/broken'; ${page('<T>Home</T>')}`,
+      'ui/broken.tsx': 'const name = ;',
+    });
+    await expect(extractCatalogs({}, vi.fn(), vi.fn())).rejects.toThrow(
+      /Cannot parse ui\/broken\.tsx/
+    );
+  });
+
+  it('fails the build if extraction skips a message with dynamic context', async () => {
+    writeApp({
+      'app/page.tsx': `import { useGT, plural } from 'gt-next';
+        ${page('<Label />')}
+        function Label({ context, count }) {
+          const t = useGT();
+          return t({ context })\`\${plural({ count }, { one: 'One book', other: 'Books' })}\`;
+        }`,
+    });
+    await expect(extractCatalogs({}, vi.fn(), vi.fn())).rejects.toThrow(
+      /GTSegment extraction was incomplete.*page\.tsx/s
+    );
   });
 
   it('rejects imports it cannot trace instead of emitting an incomplete catalog', async () => {

@@ -19,6 +19,7 @@ const MAIN_FIELDS = ['module', 'main'];
 export type ResolutionMemo = {
   configs: Map<string, ConfigLoaderResult>;
   resolver?: Resolver;
+  fileDependencies?: Set<string>;
 };
 
 function createResolver(
@@ -176,7 +177,9 @@ export function resolveImportTarget(
         ))
       : createResolver(parsingOptions, fs as unknown as FileSystem);
 
-    const resolved = resolver.resolveSync({}, basedir, importPath);
+    const resolved = resolver.resolveSync({}, basedir, importPath, {
+      fileDependencies: memo?.fileDependencies,
+    });
     if (resolved) {
       result = resolved;
       resolveImportPathCache.set(cacheKey, result);

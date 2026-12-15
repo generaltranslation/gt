@@ -1,18 +1,15 @@
 import fs from 'node:fs';
-import { isBuiltin } from 'node:module';
 import path from 'node:path';
 import type { Updates } from 'generaltranslation';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { hashSource } from 'generaltranslation/id';
 import { GT_PARSING_FLAGS_DEFAULT } from '../../config/defaults.js';
+import { DEFAULT_SRC_PATTERNS } from '../../config/generateSettings.js';
 import { matchFiles } from '../../fs/matchFiles.js';
 import type { GTConfigFile } from '../../fs/config/loadConfig.js';
-import {
-  resolveImportTarget,
-  type ResolutionMemo,
-} from '../../react/jsx/utils/resolveImportPath.js';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { Libraries } from '../../types/libraries.js';
-import { dependencies, indexTemplates } from './dependencies.js';
+import { traceModules } from './trace.js';
 import { parseModule, routeId, routeScope } from './route.js';
 
 const entries =
@@ -62,18 +59,42 @@ function findScopes(app: string, files: string[]) {
   return { root, scopes, parents };
 }
 
-function indexFiles(updates: Updates) {
+type CallbackTags = { hashes: string[]; unresolved: string[] };
+
+function indexFiles(
+  updates: Updates,
+  callbacks: ReadonlyMap<string, CallbackTags>
+) {
   const byFile = new Map<string, string[]>();
+  const known = new Set<string>();
+  const variants = new Map<string, string[]>();
   for (const {
+    dataFormat,
+    source,
     metadata: { hash, filePaths },
   } of updates) {
     if (!hash) continue;
+    if (dataFormat === 'MESSAGE_TREE') {
+      known.add(hash);
+      const tree = hashSource({ source, dataFormat });
+      const matches = variants.get(tree) ?? [];
+      matches.push(hash);
+      variants.set(tree, matches);
+    }
     for (const name of filePaths ?? []) {
       const file = fs.realpathSync(name);
       const keys = byFile.get(file) ?? [];
       keys.push(hash);
       byFile.set(file, keys);
     }
+  }
+  // A callback may receive a configured translator from a caller the CLI cannot follow.
+  for (const [file, { hashes, unresolved }] of callbacks) {
+    if (!hashes.length && !unresolved.length) continue;
+    const keys = byFile.get(file) ?? [];
+    for (const hash of hashes) if (known.has(hash)) keys.push(hash);
+    for (const tree of unresolved) keys.push(...(variants.get(tree) ?? []));
+    byFile.set(file, keys);
   }
   return byFile;
 }
@@ -86,7 +107,9 @@ export async function extractCatalogs(
   const app = path.resolve(fs.existsSync('app') ? 'app' : 'src/app');
   // A new page can start using a key that previously belonged to a sibling.
   trackDir(app);
-  const files = matchFiles(app, [`**/${entries}.{tsx,ts,jsx,js}`]).sort();
+  const files = matchFiles(app, [`**/${entries}.{tsx,ts,jsx,js}`])
+    .map((file) => path.normalize(file))
+    .sort();
   const { root, scopes, parents } = findScopes(app, files);
   if (!scopes.size) return {};
 
@@ -107,11 +130,24 @@ export async function extractCatalogs(
   const options = {
     conditionNames: config.parsingOptions?.conditionNames ?? defaultConditions,
   };
+  const allScopes = [root, ...scopes.values()];
+  const graph = await traceModules(
+    allScopes.map((scope) => scope.modules),
+    options.conditionNames,
+    track
+  );
+  // A client import outside the CLI globs can still use a key that another page would claim.
+  const sources = new Set(
+    matchFiles(process.cwd(), config.src ?? DEFAULT_SRC_PATTERNS).map((file) =>
+      path.normalize(file)
+    )
+  );
+  for (const file of graph.keys()) sources.add(file);
   const skipped: string[] = [];
   const { updates, errors } = await createInlineUpdates(
     Libraries.GT_NEXT,
-    false,
-    config.src,
+    true,
+    { files: [...sources] },
     flags,
     options,
     skipped
@@ -126,77 +162,12 @@ export async function extractCatalogs(
       })
     );
   }
-
-  const byFile = indexFiles(updates);
-  for (const file of byFile.keys()) track(file);
-  const templates = indexTemplates(updates);
-  const configs: ResolutionMemo['configs'] = new Map();
-  // A workspace package can export different components to the browser, SSR and RSC.
-  const resolvers = [
-    options.conditionNames,
-    ['node', 'import', 'default'],
-    ['react-server', 'node', 'import', 'default'],
-  ].map((conditionNames) => {
-    const memo: ResolutionMemo = { configs };
-    const resolved = new Map<string, string | null>();
-    return (file: string, specifier: string) =>
-      resolveImportTarget(file, specifier, { conditionNames }, resolved, memo);
-  });
-  const edges = new Map<string, string[]>();
-
-  function imports(file: string) {
-    const known = edges.get(file);
-    if (known) return known;
-    if (!byFile.has(file)) track(file);
-    const ast = parseModule(file, fs.readFileSync(file, 'utf8'));
-    const deps: string[] = [];
-    const keys = byFile.get(file) ?? [];
-    byFile.set(file, keys);
-    for (const specifier of dependencies(ast, templates, keys, file)) {
-      // A workspace install can resolve the SDK to source outside node_modules.
-      if (
-        isBuiltin(specifier) ||
-        /^(?:gt-next|gt-react|next|react|react-dom)(?:\/|$)/.test(specifier) ||
-        specifier === 'server-only' ||
-        specifier === 'client-only'
-      )
-        continue;
-      const targets = new Set<string>();
-      for (const resolve of resolvers) {
-        const target = resolve(file, specifier);
-        if (target) targets.add(target);
-        if (specifier.startsWith('.')) break;
-      }
-      if (!targets.size)
-        throw new Error(
-          createDiagnosticMessage({
-            source: 'gt',
-            severity: 'Error',
-            whatHappened: `Cannot trace import "${specifier}" in ${routeId(file)}`,
-            fix: 'Use a relative import or a tsconfig path mapping',
-          })
-        );
-      for (const target of targets) {
-        if (!/\.[cm]?[jt]sx?$/.test(target)) continue;
-        const dep = fs.realpathSync(target);
-        if (!dep.includes(path.sep + 'node_modules' + path.sep)) deps.push(dep);
-      }
-    }
-    edges.set(file, deps);
-    return deps;
-  }
-
-  // Set iteration visits newly discovered imports once per scope, even through cycles.
-  for (const { hashes, modules } of [root, ...scopes.values()]) {
+  const byFile = indexFiles(updates, graph);
+  for (const file of byFile.keys()) if (!graph.has(file)) track(file);
+  for (const { hashes, modules } of allScopes) {
     for (const file of modules) {
-      for (const dep of imports(file)) modules.add(dep);
       for (const hash of byFile.get(file) ?? []) hashes.add(hash);
     }
-  }
-
-  for (const tsconfig of new Set(configs.values())) {
-    if (tsconfig.resultType === 'success')
-      track(tsconfig.configFileAbsolutePath);
   }
 
   const catalogs: Record<string, string[]> = {};

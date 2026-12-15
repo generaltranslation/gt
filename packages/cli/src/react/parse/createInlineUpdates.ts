@@ -24,7 +24,7 @@ import {
 export async function createInlineUpdates(
   pkg: GTLibrary,
   validate: boolean,
-  filePatterns: string[] | undefined,
+  sources: string[] | { files: string[] } = DEFAULT_SRC_PATTERNS,
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
   /** Receives each file that could not be parsed: its messages are missing from the updates. */
@@ -33,8 +33,9 @@ export async function createInlineUpdates(
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   resetScan();
 
-  // Use the provided app directory or default to the current directory
-  const files = matchFiles(process.cwd(), filePatterns || DEFAULT_SRC_PATTERNS);
+  const files = Array.isArray(sources)
+    ? matchFiles(process.cwd(), sources)
+    : sources.files;
 
   // In these modes what a file reached through an import yields depends on which caller reaches it first.
   const needsOneThread =

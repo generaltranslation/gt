@@ -1,0 +1,141 @@
+import fs from 'node:fs';
+import { isBuiltin } from 'node:module';
+import path from 'node:path';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import {
+  resolveImportTarget,
+  type ResolutionMemo,
+} from '../../react/jsx/utils/resolveImportPath.js';
+import { resetTypeCheckers } from '../../react/jsx/utils/typeChecker.js';
+import { dependencies } from './dependencies.js';
+import { parseModule, routeId } from './route.js';
+
+type Layer = 'server' | 'client';
+type Module = Awaited<ReturnType<typeof dependencies>>;
+
+export async function traceModules(
+  scopes: Set<string>[],
+  conditions: string[],
+  track: (file: string) => void
+) {
+  const configs: ResolutionMemo['configs'] = new Map();
+  const fileDependencies = new Set<string>();
+  const custom = conditions.filter(
+    (condition) =>
+      ![
+        'browser',
+        'node',
+        'react-server',
+        'import',
+        'require',
+        'development',
+      ].includes(condition)
+  );
+  function resolver(conditionNames: string[]) {
+    const memo: ResolutionMemo = { configs, fileDependencies };
+    const cache = new Map<string, string | null>();
+    return (file: string, specifier: string) =>
+      resolveImportTarget(file, specifier, { conditionNames }, cache, memo);
+  }
+  function resolvers(kind: 'import' | 'require') {
+    const common = [kind, 'module', 'production', 'default', ...custom];
+    const client = [
+      resolver(['browser', ...common]),
+      resolver(['node', ...common]),
+    ];
+    return {
+      client,
+      server: [...client, resolver(['react-server', 'node', ...common])],
+    };
+  }
+  const targets = {
+    imports: resolvers('import'),
+    requires: resolvers('require'),
+  };
+  const graph = new Map<string, Module>();
+  const edges = {
+    server: new Map<string, string[]>(),
+    client: new Map<string, string[]>(),
+  };
+
+  function resolve(file: string, info: Module, layer: Layer) {
+    const cached = edges[layer].get(file);
+    if (cached) return cached;
+    const deps = new Set<string>();
+    for (const kind of ['imports', 'requires'] as const) {
+      for (const specifier of info[kind]) {
+        // A workspace install can resolve the SDK to source outside node_modules.
+        if (
+          isBuiltin(specifier) ||
+          /^(?:gt-next|gt-react|next|react|react-dom)(?:\/|$)/.test(
+            specifier
+          ) ||
+          specifier === 'server-only' ||
+          specifier === 'client-only'
+        )
+          continue;
+        let found = false;
+        for (const getTarget of targets[kind][layer]) {
+          const target = getTarget(file, specifier);
+          if (!target) continue;
+          found = true;
+          if (/\.[cm]?[jt]sx?$/.test(target)) {
+            const dep = fs.realpathSync(target);
+            if (!dep.includes(path.sep + 'node_modules' + path.sep))
+              deps.add(dep);
+          }
+          if (specifier.startsWith('.')) break;
+        }
+        if (!found)
+          throw new Error(
+            createDiagnosticMessage({
+              source: 'gt',
+              severity: 'Error',
+              whatHappened: `Cannot trace import "${specifier}" in ${routeId(file)}`,
+              fix: 'Use a relative import or a tsconfig path mapping',
+            })
+          );
+      }
+    }
+    const list = [...deps];
+    edges[layer].set(file, list);
+    return list;
+  }
+
+  resetTypeCheckers();
+  for (const modules of scopes) {
+    const clients = new Set<string>();
+    // A shared file can be imported in both layers, with different package exports.
+    for (const layer of ['server', 'client'] as const) {
+      const pending = layer === 'server' ? modules : clients;
+      for (const file of pending) {
+        let info = graph.get(file);
+        if (!info) {
+          info = await dependencies(
+            parseModule(file, fs.readFileSync(file, 'utf8')),
+            file
+          );
+          graph.set(file, info);
+          track(file);
+        }
+        if (layer === 'server' && info.client) {
+          clients.add(file);
+          continue;
+        }
+        modules.add(file);
+        for (const dep of resolve(file, info, layer)) pending.add(dep);
+      }
+    }
+  }
+  for (const tsconfig of new Set(configs.values())) {
+    if (tsconfig.resultType === 'success')
+      track(tsconfig.configFileAbsolutePath);
+  }
+  for (const file of fileDependencies) {
+    if (path.basename(file) !== 'package.json') continue;
+    const manifest = fs.realpathSync(file);
+    if (!manifest.includes(path.sep + 'node_modules' + path.sep))
+      track(manifest);
+  }
+  return graph;
+}
