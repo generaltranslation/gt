@@ -157,7 +157,7 @@ On iOS, add `gt-ota.json` to the app target, so it is copied to the root of the 
 
 - The script stops with an error when it cannot find a file in `gt-lock.json`: check the path, and that `npx gt translate` ran first.
 - It skips, with a warning, a file that has no downloaded translations yet, such as a staged file. That file keeps its bundled translations.
-- If you build from more than one [branch](/docs/cli/v12/guides/branching), run `npx gt translate --force-download` after switching branches, so `gt-lock.json` records the branch you build from. If an older `gt-lock.json` lists several branches, the script stops until you set `GT_BRANCH_ID` to that branch's ID.
+- If you build from more than one [branch](/docs/cli/v12/guides/branching), add `--force-download` to your usual `npx gt translate` command after switching branches, keeping options such as `--enable-branching` or `--branch`, so `gt-lock.json` records the branch you build from. It replaces local edits to translated files, so upload them first with [`npx gt save-local`](/docs/cli/v12/reference/commands/save-local). If an older `gt-lock.json` lists several branches, the script stops until you set `GT_BRANCH_ID` to that branch's ID.
 - To run it as part of the app build instead, call the script by its full path. In Xcode, add a **Run Script** phase before **Copy Bundle Resources**, list `gt.config.json` and `gt-lock.json` as input files and `gt-ota.json` as an output file, and make sure `node` is on the phase's `PATH`. In Gradle, run it from a task that `preBuild` depends on.
 
 ## Set up iOS [#ios]
@@ -382,6 +382,7 @@ Add your app's `package` line at the top.
 // Over-the-air translation updates for strings.xml. Change only what the docs page allows.
 import android.content.Context
 import android.content.pm.PackageManager
+import android.icu.util.ULocale
 import android.os.Build
 import android.util.AtomicFile
 import android.util.Log
@@ -471,13 +472,16 @@ object GtOverTheAir {
             val sameLanguage = supported.map { it to Locale.forLanguageTag(it) }.filter { it.second.language == wanted.language }
             // Android tries every language the user lists until one has resources, so do the same.
             if (sameLanguage.isEmpty()) continue
-            // When no locale fits this region and script, Android may pick another region's resources: use the bundle.
+            // When no locale fits this script and region, Android may pick other resources: use the bundle.
             return sameLanguage.filter { (_, l) ->
-                (l.script.isEmpty() || l.script == wanted.script) && (l.country.isEmpty() || l.country == wanted.country)
+                script(l) == script(wanted) && (l.country.isEmpty() || l.country == wanted.country)
             }.maxByOrNull { (_, l) -> l.script.length + l.country.length }?.first
         }
         return null
     }
+
+    /** The script a locale implies, such as Hans for zh and Hant for zh-TW, as Android compares them. */
+    private fun script(locale: Locale): String = ULocale.addLikelySubtags(ULocale.forLocale(locale)).script
 
     private fun buildVersion(context: Context): String {
         val info = if (Build.VERSION.SDK_INT >= 33) {
@@ -654,7 +658,7 @@ These keep showing bundled translations:
 - Strings set in XML, such as `android:text`, `android:hint`, menus, preferences, navigation labels, and manifest labels. Set them in code instead.
 - Calls that pass a resource ID, such as `setText(R.string.title)` and `Toast.makeText(context, R.string.saved, …)`.
 - A per-app language set with `AppCompatDelegate.setApplicationLocales` below Android 13.
-- A device language whose region your app does not ship, when it ships another region of that language: for example `fr-CH` when you ship `fr-FR`.
+- A device language whose script or region your app does not ship, when it ships another one for that language: for example `fr-CH` when you ship `fr-FR`, or `zh-Hant-HK` when you ship `zh`.
 - Release builds that shorten resource names, such as with bundletool's `collapse_resource_names` or AndResGuard.
 
 ## Check that it works [#check]
@@ -673,7 +677,7 @@ These keep showing bundled translations:
 
 - After you save or publish a change, the CDN can take up to four minutes to serve it. A user's next launch downloads it, and the launch after that shows it. Returning to an app that is still in memory does not count as a launch. On Android, a start in the background, such as for a notification, does count.
 - After an app update, the first launch shows the bundled translations, and later launches use downloads again.
-- A language the user switches to shows the last download this build saved for it. Without one, its first launch downloads, and the launch after that shows the download.
+- After the user switches languages, iOS restarts the app, which then shows the last download this build saved for that language. Android shows bundled translations for the new language until the app's process restarts, then does the same. A language with no saved download works like a first install: its first launch downloads, and the launch after that shows the download.
 - To undo a bad translation, publish a correction. Unpublishing is not an undo: devices keep their last download.
 - Each launch downloads each file in `gt-ota.json` once, only for a locale the file lists, and never for `defaultLocale`. Each download counts as a CDN request in your usage.
 - iOS saves downloads in Application Support and Android in its no-backup files folder. Neither is backed up, and both are deleted with the app.
