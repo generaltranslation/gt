@@ -46,7 +46,7 @@ In components, use `<T>` and the hooks, and in async Server Components `await ge
 
 ## Experimental translation segments
 
-When you disable provider streaming, wrap the app in a `HOISTED` segment in a Server Component. It sends shared translations to the client.
+Reserve `HOISTED` for translations shared across the app. If your generated files include this table, you can send it from a Server Component that wraps the app.
 
 ```tsx
 import { GTProvider, GTSegment } from 'gt-next';
@@ -58,7 +58,7 @@ import { GTProvider, GTSegment } from 'gt-next';
 
 Only Server Components look up translations by ID. In a Client Component, an ID alone adds an empty table, so children keep their inherited translations. Explicit `translations` always take precedence, including an empty object. Server lookups skip loading when the locale doesn't require translation.
 
-In the Next.js Node runtime, the first ID lookup for a locale reads `<distDir>/server/segments.<locale>.json` from the app directory. For example, `.next/server/segments.fr.json` could contain the following tables keyed by translation hash.
+Start the Next.js Node server from the app directory. The first ID lookup for a locale reads `<distDir>/server/segments.<locale>.json` relative to that working directory. The file reader accepts locale names containing only ASCII letters, digits, hyphens and underscores. For example, `.next/server/segments.fr.json` could contain the following tables keyed by translation hash.
 
 ```json
 {
@@ -68,7 +68,7 @@ In the Next.js Node runtime, the first ID lookup for a locale reads `<distDir>/s
 }
 ```
 
-The server caches the file per locale and sends only the requested table. A missing ID, including `HOISTED`, sends nothing when the file exists. With no file or on Edge, only `HOISTED` sends the full locale catalog.
+The server caches the file per locale and sends only the requested table. Every ID, including `HOISTED`, returns an empty table if the file or key is missing or the app runs on Edge. Keep provider streaming enabled if clients need the full catalog.
 
 GT does not yet generate or package these files or inject segment IDs. Deploy the files alongside the matching build and restart the server to pick up changes.
 

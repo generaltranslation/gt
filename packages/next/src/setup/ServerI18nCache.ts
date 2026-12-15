@@ -39,12 +39,7 @@ export class ServerI18nCache extends ReactI18nCache {
   ): Promise<Readonly<Record<Hash, Content>>> {
     let pending = this.segmentsByLocale.get(locale);
     if (!pending) {
-      const config = getI18nConfig();
-      if (
-        !config.locales.includes(locale) ||
-        !config.requiresTranslation({ locale })
-      )
-        return {};
+      if (!getI18nConfig().requiresTranslation({ locale })) return {};
       pending = this.loadSegmentTranslations(locale).catch((error) => {
         this.segmentsByLocale.delete(locale);
         throw error;
@@ -53,11 +48,10 @@ export class ServerI18nCache extends ReactI18nCache {
     }
 
     const segments = await pending;
-    if (segments === undefined) {
-      return segmentId === 'HOISTED' ? this.loadTranslations(locale) : {};
-    }
     // Only own keys name segments, including IDs such as "constructor".
-    return Object.hasOwn(segments, segmentId) ? segments[segmentId]! : {};
+    return segments && Object.hasOwn(segments, segmentId)
+      ? segments[segmentId]!
+      : {};
   }
 }
 

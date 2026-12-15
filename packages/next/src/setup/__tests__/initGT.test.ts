@@ -132,6 +132,8 @@ describe('initializeGT', () => {
       registerLocale('fr');
       const cart = await GTSegment({ _experimentalSegmentId: 'cart' });
       expect(cart.props.translations).toEqual({ cart: 'Panier' });
+      const shared = await GTSegment({ _experimentalSegmentId: 'HOISTED' });
+      expect(shared.props.translations).toEqual({ heading: 'Bienvenue' });
     }
   );
 
@@ -195,7 +197,7 @@ describe('initializeGT', () => {
     ['nodejs', 'de'],
     ['edge', 'fr'],
   ] as const)(
-    'uses the normal catalog for HOISTED on %s without a %s reader or file',
+    'returns an empty HOISTED table on %s when no file is available for %s',
     async (runtime, locale) => {
       vi.stubEnv('NEXT_RUNTIME', runtime);
       vi.stubEnv(
@@ -208,14 +210,12 @@ describe('initializeGT', () => {
         i18nCacheParams: { loadTranslations },
       });
       const cache = getServerI18nCache();
-      expect(await cache.getSegmentTranslations(locale, 'HOISTED')).toEqual({
-        hash: 'Full',
-      });
-      expect(loadTranslations.mock.calls).toEqual([[locale]]);
+      expect(await cache.getSegmentTranslations(locale, 'HOISTED')).toEqual({});
+      expect(loadTranslations).not.toHaveBeenCalled();
     }
   );
 
-  it('sends the full catalog only through HOISTED without a map', async () => {
+  it('returns empty tables for every ID when the segment loader returns no map', async () => {
     const loadTranslations = vi.fn(async () => ({ hash: 'Salut' }));
     const loadSegmentTranslations = vi.fn(async () => undefined);
     initializeGTServer({
@@ -226,11 +226,10 @@ describe('initializeGT', () => {
     registerLocale('fr');
     const route = await GTSegment({ _experimentalSegmentId: 'cart' });
     expect(route.props.translations).toEqual({});
-    expect(loadTranslations).not.toHaveBeenCalled();
     const shared = await GTSegment({ _experimentalSegmentId: 'HOISTED' });
-    expect(shared.props.translations).toEqual({ hash: 'Salut' });
+    expect(shared.props.translations).toEqual({});
     expect(loadSegmentTranslations.mock.calls).toEqual([['fr']]);
-    expect(loadTranslations.mock.calls).toEqual([['fr']]);
+    expect(loadTranslations).not.toHaveBeenCalled();
   });
 
   it.each(['en', 'en-US'])(
