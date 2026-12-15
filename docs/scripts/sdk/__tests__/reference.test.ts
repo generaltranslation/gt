@@ -166,6 +166,12 @@ it('quotes MDX in comments and preserves Markdown code and URL destinations', ()
   );
 });
 
+it('links a field to the explicit heading ID instead of its implicit slug', () => {
+  const output = generate(page + '\n### `baseUrl` [#base-url]\n');
+  expect(output).toContain('[`baseUrl`](#base-url)');
+  expect(output).not.toContain('](#baseurl)');
+});
+
 it('keeps fenced examples and source line endings intact', () => {
   const example = '```mdx\n' + parameters + '\n```\n';
   const input = (page + example).replaceAll('\n', '\r\n');

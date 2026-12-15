@@ -183,36 +183,24 @@ export function stripFrontmatter(content: string): string {
   );
 }
 
-/**
- * Extract heading slugs from MDX content using GitHub-style slugging.
- * Supports custom heading IDs via [#id] syntax (e.g. ## My Heading [#custom-id]).
- */
-export function extractHeadings(content: string | Root): Set<string> {
+export function headingTargets(tree: Root) {
   const slugger = new GithubSlugger();
-  const headings = new Set<string>();
-
-  const addHeading = (headingText: string): void => {
-    // Check for custom ID: ## Heading text [#custom-id]
-    const customIdMatch = headingText.match(/\[#([^\]]+)\]\s*$/);
-    if (customIdMatch?.[1]) {
-      headings.add(customIdMatch[1]);
-      // Also add the github-slugged version of the full text (some links might use it)
-      headings.add(slugger.slug(headingText.replace(/\s*\[#[^\]]+\]\s*$/, '')));
-    } else {
-      headings.add(slugger.slug(headingText));
-    }
-  };
-
-  // Headings inside code examples are code nodes, so they are not anchors.
-  const tree = typeof content === 'string' ? parseBody(content) : content;
+  const headings = new Map<string, string>();
   visit(tree, 'heading', (node) => {
     let text = '';
     visit(node, ['text', 'inlineCode'] as const, (child) => {
       text += child.value;
     });
-    addHeading(text.trim());
+    const explicit = text.match(/\[#([^\]]+)\]\s*$/);
+    // Fumadocs reserves an explicit ID instead of emitting a second anchor for the title.
+    const slug = slugger.slug(explicit?.[1] ?? text.trim());
+    const id = explicit?.[1] ?? slug;
+    headings.set(id, id);
+    if (explicit) {
+      const title = text.slice(0, explicit.index).trim().toLowerCase();
+      if (!headings.has(title)) headings.set(title, id);
+    }
   });
-
   return headings;
 }
 
@@ -241,7 +229,7 @@ function buildFileIndex(root: string): FileIndex {
       let headings = new Set<string>();
       let parseError: string | undefined;
       try {
-        headings = extractHeadings(content);
+        headings = new Set(headingTargets(parseBody(content)).values());
       } catch (error) {
         parseError = error instanceof Error ? error.message : String(error);
       }

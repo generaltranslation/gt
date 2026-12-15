@@ -51,15 +51,15 @@ Relative paths resolve from the project root — the nearest `package.json` at o
 | [`exclude?`](#exclude) | `string[]` | Paths or globs to skip. Passing `exclude` replaces the default list. Default: `DEFAULT_EXCLUDE` |
 | [`targets?`](#targets) | `readonly ParaglideTarget[]` | Controls which resolved files count as Paraglide JS message modules. Default: `defaultTargets` |
 | [`languages?`](#languages) | `readonly SourceLanguage[]` | Component file format adapters analyzed alongside JavaScript, TypeScript, and JSX. Default: `defaultLanguages` |
-| [`inlangProjects?`](#inlangprojects) | `string[]` | inlang project directories, relative to the project root, whose base-locale message files receive metadata files. Detected automatically when omitted. |
+| [`inlangProjects?`](#inlang-projects) | `string[]` | inlang project directories, relative to the project root, whose base-locale message files receive metadata files. Detected automatically when omitted. |
 | [`radius?`](#radius) | `number` | Number of source lines captured above and below each usage. Default: `10` |
 | [`outdirs?`](#outdirs) | `string[]` | Paraglide JS output directories to trust without verification, relative to the project root. Detected automatically when omitted. |
-| [`autoImports?`](#autoimports) | `false \| AutoImportOptions` | Identifiers used without an explicit import (for example, `{ m: './src/paraglide/messages.js' }`). Generated auto-imports are detected automatically; pass `false` to disable detection. |
+| [`autoImports?`](#auto-imports) | `false \| AutoImportOptions` | Identifiers used without an explicit import (for example, `{ m: './src/paraglide/messages.js' }`). Generated auto-imports are detected automatically; pass `false` to disable detection. |
 | [`cache?`](#cache) | `boolean` | Persist per-file analysis results across runs in `gt-lock.json` or `node_modules/.cache/paraglide-usage-context.json`. Default: `false` |
 | [`alias?`](#alias) | `AliasOption` | Import aliases matched ahead of bundler configs (`{ '~': '/abs/src' }` or an `ImportAlias[]` list). |
-| [`rootDirectory?`](#rootdirectory) | `string` | Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root. |
+| [`rootDirectory?`](#root-directory) | `string` | Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root. |
 | [`conditions?`](#conditions) | `string[]` | Package `exports` and `imports` resolution conditions. Default: `['import', 'module', 'browser', 'default']` |
-| [`bundlerConfigs?`](#bundlerconfigs) | `readonly BundlerConfig[]` | Bundler config loaders read for import aliases. Pass `[]` to skip bundler config loading. Default: `defaultBundlerConfigs` |
+| [`bundlerConfigs?`](#bundler-configs) | `readonly BundlerConfig[]` | Bundler config loaders read for import aliases. Pass `[]` to skip bundler config loading. Default: `defaultBundlerConfigs` |
 | [`root?`](#root) | `string` | Project directory (or a subdirectory inside it). Defaults to the working directory. |
 | [`logger?`](#logger) | `CollectorLogger` | Receives warnings and analysis summaries. Defaults to warnings on `console.warn` with info dropped. |
 

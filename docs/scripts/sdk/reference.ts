@@ -5,7 +5,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmTableToMarkdown } from 'mdast-util-gfm-table';
 import { mdxToMarkdown } from 'mdast-util-mdx';
 import { toMarkdown } from 'mdast-util-to-markdown';
-import { extractHeadings } from '../validate-links.ts';
+import { headingTargets } from '../validate-links.ts';
 import type { createSdkExtractor } from './extract.ts';
 import type { SdkPage } from './pages.ts';
 
@@ -59,7 +59,7 @@ function description(text: string): PhrasingContent[] {
 function renderBlock(
   { kind, from, symbol }: SdkPage['blocks'][number],
   extract: ReturnType<typeof createSdkExtractor>,
-  headings: Set<string>
+  headings: Map<string, string>
 ) {
   const key = `${from}#${symbol}`;
   const facts = extract(from, symbol);
@@ -86,7 +86,7 @@ function renderBlock(
         field.description,
         `Missing description for ${name}. Add TSDoc to ${symbol}.`
       );
-      const id = name.toLowerCase();
+      const id = headings.get(name.toLowerCase());
       const label = {
         type: 'inlineCode',
         value: name + (field.optional ? '?' : ''),
@@ -99,11 +99,7 @@ function renderBlock(
         );
       rows.push(
         row(
-          [
-            headings.has(id)
-              ? { type: 'link', url: '#' + id, children: [label] }
-              : label,
-          ],
+          [id ? { type: 'link', url: '#' + id, children: [label] } : label],
           [{ type: 'inlineCode', value: field.type }],
           details
         )
@@ -141,7 +137,7 @@ export function renderSdkPage(
     !/userTokenProvider/i.test(content),
     path + ': Do not publish internal authentication.'
   );
-  const headings = extractHeadings(tree);
+  const headings = headingTargets(tree);
   const newline = content.includes('\r\n') ? '\r\n' : '\n';
   let output = '';
   let cursor = 0;
