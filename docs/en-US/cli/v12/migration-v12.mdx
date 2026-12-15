@@ -1,14 +1,14 @@
 ---
 
 title: Migrating translations from v11 to v12
-description: How to keep existing translations when you switch from v11 string calls to v12 tagged templates.
+description: How to keep existing translations and links to Markdown and MDX headings when upgrading to v12.
 
 ---
 
 If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI.
 Tagged templates can change message hashes. Once you upload the new version, you can't migrate existing translations into it.
 
-File-only, `gt-vue`, and `gt-svelte` projects can skip migration and continue their usual workflow.
+File-only, `gt-vue`, and `gt-svelte` projects can skip `gt migrate`. If you translate Markdown or MDX, [check your heading IDs](#heading-ids) before the next download.
 
 <Callout type="warn">
   **Use [`gt migrate --local`](#local) ONLY if you do not use the General Translation platform.**
@@ -156,6 +156,32 @@ Review unmatched messages and rejected translations before migrating. Then resum
 1. Back up the translation files that `files.gt.output` points to in `gt.config.json`.
 2. Run **`npx gt migrate --local`** to add translations under their new hashes.
 3. Review the changes, then run `npx gt generate` to remove old hashes and add missing messages.
+
+## Keep links to Markdown and MDX headings [#heading-ids]
+
+In v12, [URL localization](/docs/cli/v12/reference/config#localize-static-urls) rewrites paths but no longer adds heading IDs. You can enable either feature on its own or use both together.
+
+Remove `options.experimentalAddHeaderAnchorIds` from `gt.config.json`. For Mintlify projects that used `"mintlify"`, set [`options.headingIds`](/docs/cli/v12/reference/config#heading-ids) as shown below. Keep your existing URL settings.
+
+```json title="gt.config.json"
+{
+  "options": {
+    "experimentalLocalizeStaticUrls": true,
+    "headingIds": { "format": "mintlify", "mode": "generate" }
+  }
+}
+```
+
+Use `"preserve"` instead of `"generate"` to restore only IDs you wrote in the source. Both `format` and `mode` are required. Omit `headingIds` to disable the feature. There is no heading ID flag.
+
+If you used `"default"` or relied on URL localization alone, check your renderer before enabling IDs. There is no universal replacement for `"default"`. Plain MDX displays escaped braces such as `\{#setup\}` as text.
+
+**Back up local edits before downloading.** To apply the new settings:
+
+- **Standard workflow:** Run [`npx gt download --force-download`](/docs/cli/v12/reference/commands/download#flags) to overwrite existing files without requesting new translations. If you localize URLs by flag, run `npx gt download --force-download --experimental-localize-static-urls` instead.
+- **Staged workflow (`stageTranslations: true`):** Set the options before your next staged download. Repeat `--experimental-localize-static-urls` if you use it. Even with `--force-download`, the CLI only downloads files still marked as staged in `gt-lock.json`.
+
+Build your site and check that existing fragment links open the same section in each language.
 
 ## Deprecations [#deprecations]
 

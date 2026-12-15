@@ -73,6 +73,20 @@ describe('localizeRelativeAssets', () => {
     cwdSpy.mockRestore();
   });
 
+  it('keeps escaped examples inside headings when rewriting an asset', () => {
+    vi.mocked(fs.existsSync).mockImplementation(
+      (p) => p === '/proj/picture.png'
+    );
+    const title = '## Using \\{#id\\} in **headings** [#custom]';
+    const result = localizeRelativeAssetsForContent(
+      title + '\n\n![image](picture.png)',
+      '/proj/demo.mdx',
+      '/proj/es/demo.mdx',
+      '/proj'
+    );
+    expect(result.content).toBe(title + '\n\n![image](/picture.png)');
+  });
+
   it('does not rewrite if target-relative asset exists', () => {
     vi.mocked(fs.existsSync).mockImplementation((p) => {
       if (p === '/proj/es/whatsapp-clawd.jpg') return true;

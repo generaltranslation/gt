@@ -7,7 +7,10 @@ import remarkStringify from 'remark-stringify';
 import { visit } from 'unist-util-visit';
 import type { Literal, Root } from 'mdast';
 import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
-import { parseMdxForRoundTrip, restoreAnchorIds } from './mdxAnchorSyntax.js';
+import {
+  alignNativeHeadings,
+  parseMdxForRoundTrip,
+} from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 import type { StaticLocalizationSettings } from '../types/index.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
@@ -64,11 +67,8 @@ export function localizeRelativeAssetsForContent(
   let changed = false;
 
   let ast: Root;
-  let neutralizedAnchors: boolean;
   try {
-    const parsed = parseMdxForRoundTrip(content);
-    ast = parsed.ast;
-    neutralizedAnchors = parsed.neutralized;
+    ast = parseMdxForRoundTrip(content);
   } catch {
     return { content, hasChanges: false };
   }
@@ -145,8 +145,7 @@ export function localizeRelativeAssetsForContent(
         },
       });
     const outTree = s.runSync(ast) as Root;
-    let out = s.stringify(outTree);
-    if (neutralizedAnchors) out = restoreAnchorIds(out);
+    let out = alignNativeHeadings(s.stringify(outTree));
     if (out.endsWith('\n') && !content.endsWith('\n')) out = out.slice(0, -1);
     if (content.startsWith('\n') && !out.startsWith('\n')) out = '\n' + out;
     return { content: out, hasChanges: changed };

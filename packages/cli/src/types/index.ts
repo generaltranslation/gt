@@ -49,7 +49,6 @@ export type Options = {
   experimentalFlattenJsonFiles?: boolean;
   experimentalLocalizeStaticImports?: boolean;
   experimentalLocalizeRelativeAssets?: boolean;
-  experimentalAddHeaderAnchorIds?: AdditionalOptions['experimentalAddHeaderAnchorIds'];
   docsImportRewrites?: AdditionalOptions['docsImportRewrites'];
   /** True with --experimental-extraction-cache. */
   experimentalExtractionCache?: boolean;
@@ -88,7 +87,6 @@ export type TranslateFlags = SharedFlags & {
   experimentalFlattenJsonFiles?: boolean;
   experimentalLocalizeStaticImports?: boolean;
   experimentalLocalizeRelativeAssets?: boolean;
-  experimentalAddHeaderAnchorIds?: AdditionalOptions['experimentalAddHeaderAnchorIds'];
   omitConfigIds?: boolean;
   excludeStaticUrls?: string[];
   excludeStaticImports?: string[];
@@ -298,6 +296,8 @@ export type BranchOptions = BranchOptionsFile &
   Required<Pick<BranchOptionsFile, 'enabled' | 'remoteName'>>;
 
 export type AdditionalOptions = InferInput<typeof AdditionalOptionsSchema>;
+
+export type HeadingIds = NonNullable<AdditionalOptions['headingIds']>;
 
 export type SharedStaticAssetsConfig = InferInput<
   typeof SharedStaticAssetsConfigSchema

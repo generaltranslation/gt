@@ -87,7 +87,7 @@ Default `--src` globs vary by detected library:
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `--experimental-extraction-cache` | Save extraction results in `gt-lock.json` and rescan only changed source files and their dependents. | `boolean` | Yes | `false` |
-| `--experimental-localize-static-urls` | Localize static URLs in translated `md` and `mdx` files. | `boolean` | Yes | `false` |
+| `--experimental-localize-static-urls` | Localize [static URLs](/docs/cli/v12/reference/config#localize-static-urls) in Markdown and MDX. This flag does not enable [heading IDs](/docs/cli/v12/reference/formats/mdx-md-files#heading-ids). | `boolean` | Yes | `false` |
 | `--experimental-hide-default-locale` | Omit the default locale prefix from localized paths when localizing static URLs. | `boolean` | Yes | `false` |
 | `--experimental-flatten-json-files` | Flatten multiple JSON translation files into a single file. | `boolean` | Yes | `false` |
 | `--experimental-localize-static-imports` | Localize static imports in translated `md` and `mdx` files. | `boolean` | Yes | `false` |

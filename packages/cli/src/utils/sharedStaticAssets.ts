@@ -2,7 +2,10 @@ import path from 'node:path';
 import fs from 'node:fs';
 import fg from 'fast-glob';
 import { unified } from 'unified';
-import remarkParse from 'remark-parse';
+import {
+  alignNativeHeadings,
+  parseMdxForRoundTrip,
+} from './mdxAnchorSyntax.js';
 import remarkMdx from 'remark-mdx';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkStringify from 'remark-stringify';
@@ -126,11 +129,7 @@ function rewriteMdxContent(
 
   let ast: Root;
   try {
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkFrontmatter, ['yaml', 'toml'])
-      .use(remarkMdx);
-    ast = processor.runSync(processor.parse(content)) as Root;
+    ast = parseMdxForRoundTrip(content);
   } catch {
     return { content, changed: false };
   }
@@ -210,7 +209,7 @@ function rewriteMdxContent(
         },
       });
     const outTree = s.runSync(ast) as Root;
-    let out = s.stringify(outTree);
+    let out = alignNativeHeadings(s.stringify(outTree));
     // Preserve trailing/leading newlines similar to localizeStaticUrls
     if (out.endsWith('\n') && !content.endsWith('\n')) out = out.slice(0, -1);
     if (content.startsWith('\n') && !out.startsWith('\n')) out = '\n' + out;

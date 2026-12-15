@@ -48,16 +48,23 @@ With this configuration, the CLI translates every `.mdx` file under `content/doc
 
 ## Custom heading IDs [#heading-ids]
 
-Explicit heading ID suffixes such as Mintlify-style `{#id}` stay attached to their headings across translation:
+To keep source links working after translation, configure [`options.headingIds`](/docs/cli/v12/reference/config#heading-ids) in `gt.config.json`. The CLI skips ID changes for the whole file if heading counts or levels differ. Keep the same heading order across languages.
 
-```markdown title="content/docs/en/setup.mdx"
-## Configure the client {#configure-client}
+### Mintlify [#mintlify-ids]
+
+Set `format` to `"mintlify"` for native `{#id}` markers on headings written with `#` through `######`. Escaped braces and bracketed issue numbers are heading text, not Mintlify IDs. The CLI moves deeply indented headings inside JSX to the left margin so Mintlify can read their IDs.
+
+For example, both modes restore `#setup`. Only `"generate"` adds `#install` to the second heading:
+
+```markdown title="Source"
+## Configure the client {#setup}
+## Install
 ```
 
-To generate stable anchors automatically on translated headings, configure [`options.experimentalAddHeaderAnchorIds`](/docs/cli/v12/reference/config#options):
-
-- `"default"` — adds `[#id]` anchor syntax derived from the source heading.
-- `"mintlify"` — writes Mintlify-native `{#id}` syntax on every translated heading, reusing the source heading's ID. Headings indented inside JSX blocks are adjusted to the left margin when needed because Mintlify recognizes `{#id}` only on headings with up to three leading spaces.
+```markdown title="Spanish with generate"
+## Configurar el cliente {#setup}
+## Instalar {#install}
+```
 
 ## Static data exports [#data-exports]
 

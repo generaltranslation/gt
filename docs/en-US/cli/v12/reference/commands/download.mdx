@@ -23,7 +23,7 @@ npx gt download [options]
 2. Reads staged version metadata when `stageTranslations: true` is configured; otherwise collects and hashes configured files to determine which translations to fetch.
 3. Queries the General Translation API once for completed translations.
 4. Saves ready translation files to their configured output paths and updates `gt-lock.json`.
-5. Runs postprocessing on downloaded files—including Mintlify docs updates when applicable and any configured Markdown, MDX, or JSON rewrites (such as static URL localization or JSON flattening).
+5. Applies configured rewrites such as JSON flattening and [static URL localization](/docs/cli/v12/reference/config#localize-static-urls). The CLI [restores or generates heading IDs](/docs/cli/v12/reference/formats/mdx-md-files#heading-ids) only in translations downloaded in this run. Mintlify OpenAPI processing can also update source frontmatter.
 6. Publishes translations to the CDN when `--publish` or `publish: true` is configured.
 
 ## Flags [#flags]

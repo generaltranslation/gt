@@ -101,8 +101,7 @@ export declare class ProjectHandle {
   createApiKey(body: string): string;
 }
 export type CreateOrgApiKeyResponse = { id: string };
-export type CreateCliWizardSessionResponse = { id: string };
-export declare function wizard(): CreateCliWizardSessionResponse;
+export declare function issueKey(): CreateOrgApiKeyResponse;
 export type Narrowed = { policy?: 'a' | 'b' } & { policy?: 'a' };
 export type Mapped = { [K in keyof Config]: number };
 type Options = { locale: string };
@@ -350,7 +349,7 @@ it('excludes user-only key operations and their types without hiding project key
 
 it('blocks internal HTTP operations even through a public helper return type', () => {
   expect(() =>
-    generate(header + '{/* sdk:returns sdk/api#wizard */}\n{/* /sdk */}')
+    generate(header + '{/* sdk:returns sdk/api#issueKey */}\n{/* /sdk */}')
   ).toThrow(/internal/);
 });
 
