@@ -191,6 +191,7 @@ describe('validateMessageTree', () => {
       'expected = and a safe integer as JavaScript writes it, like =1',
     ]),
   ])('rejects the other form %j of a message', (tree, path, message) => {
+    expect(isMessageTree(tree)).toBe(false);
     expect(validateMessageTree(tree)).toEqual({ path, message });
   });
 
@@ -290,6 +291,7 @@ describe('validateMessageTree', () => {
       [1, 2, 0, 2, 0],
     ],
   ])('rejects %s', (_name, tree, path) => {
+    expect(isMessageTree(tree)).toBe(false);
     expect(validateMessageTree(tree)?.path).toEqual(path);
   });
 

@@ -3,7 +3,6 @@ import type {
   BundleKind,
   BundleReport,
   ExampleState,
-  ModuleSize,
 } from '../shared/types.ts';
 
 /**
@@ -108,49 +107,5 @@ export function bundleDetail(
       gt,
       bytes,
     })),
-  };
-}
-
-export interface FileChange {
-  package: string;
-  path: string;
-  gt: boolean;
-  before: number;
-  after: number;
-  change: number;
-}
-
-/** Files whose size changed between two builds, largest change first. */
-export function diffBundles(
-  current: BundleReport,
-  previous: BundleReport
-): { totalChange: number; gtChange: number; files: FileChange[] } {
-  const before = new Map<string, ModuleSize>(
-    previous.modules.map((module) => [module.id, module])
-  );
-  const after = new Map<string, ModuleSize>(
-    current.modules.map((module) => [module.id, module])
-  );
-  const files: FileChange[] = [];
-  for (const id of new Set([...before.keys(), ...after.keys()])) {
-    const a = before.get(id);
-    const b = after.get(id);
-    const change = (b?.bytes ?? 0) - (a?.bytes ?? 0);
-    if (change === 0) continue;
-    const module = (b ?? a)!;
-    files.push({
-      package: module.pkg,
-      path: module.path,
-      gt: module.gt,
-      before: a?.bytes ?? 0,
-      after: b?.bytes ?? 0,
-      change,
-    });
-  }
-  files.sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
-  return {
-    totalChange: current.totalBytes - previous.totalBytes,
-    gtChange: gtBytes(current) - gtBytes(previous),
-    files,
   };
 }

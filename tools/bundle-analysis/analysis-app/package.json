@@ -6,6 +6,9 @@
   "scripts": {
     "start": "vite build --logLevel warn && node server/main.ts",
     "dev:ui": "vite",
+    "snapshot": "node server/capture.ts",
+    "report": "node server/render.ts",
+    "report:preview": "node server/preview.ts",
     "build": "vite build",
     "test": "vitest run",
     "test:e2e": "vite build --logLevel warn && node e2e/run.ts",
@@ -25,6 +28,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "generaltranslation": "workspace:*",
     "gt-i18n": "workspace:*",
     "gt-next": "workspace:*",
     "gt-node": "workspace:*",
