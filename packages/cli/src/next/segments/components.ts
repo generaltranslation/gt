@@ -17,6 +17,7 @@ import {
   isNamespaceWrapper,
   literalSpecifier,
 } from './imports.js';
+import { commonJSExport, isExportsObject, commonJSStar } from './commonJS.js';
 import { routeId } from './route.js';
 
 const traverse = traverseModule.default || traverseModule;
@@ -36,86 +37,6 @@ export function isComponentSource(source: string) {
 
 function name(node: t.Identifier | t.JSXIdentifier | t.StringLiteral) {
   return t.isStringLiteral(node) ? node.value : node.name;
-}
-
-function isExportsObject(node: t.Node, scope: Scope) {
-  if (t.isIdentifier(node, { name: 'exports' }))
-    return !scope.getBinding('exports');
-  return (
-    (t.isMemberExpression(node) || t.isOptionalMemberExpression(node)) &&
-    t.isIdentifier(node.object, { name: 'module' }) &&
-    !scope.getBinding('module') &&
-    (node.computed
-      ? t.isStringLiteral(node.property, { value: 'exports' })
-      : t.isIdentifier(node.property, { name: 'exports' }))
-  );
-}
-
-/** TypeScript emits live re-exports as getters and exported constants as assignments. */
-function commonJSExport(ref: NodePath) {
-  const parent = ref.parentPath;
-  if (
-    parent?.isAssignmentExpression({ operator: '=' }) &&
-    parent.node.right === ref.node
-  ) {
-    const { left } = parent.node;
-    if (
-      t.isMemberExpression(left) &&
-      isExportsObject(left.object, parent.scope) &&
-      parent.parentPath.isExpressionStatement()
-    ) {
-      if (!left.computed && t.isIdentifier(left.property))
-        return left.property.name;
-      if (t.isStringLiteral(left.property)) return left.property.value;
-    }
-    return;
-  }
-
-  if (!parent?.isReturnStatement() && !parent?.isArrowFunctionExpression())
-    return;
-  const call = ref.findParent((p) => p.isCallExpression());
-  if (
-    !call?.isCallExpression() ||
-    !call.parentPath.isExpressionStatement() ||
-    !t.matchesPattern(call.node.callee, 'Object.defineProperty') ||
-    call.scope.getBinding('Object')
-  )
-    return;
-  const [target, key, descriptor] = call.node.arguments;
-  if (
-    !target ||
-    !isExportsObject(target, call.scope) ||
-    !t.isStringLiteral(key) ||
-    !t.isObjectExpression(descriptor)
-  )
-    return;
-  let getter: t.Node | undefined;
-  for (const prop of descriptor.properties) {
-    if (t.isSpreadElement(prop) || prop.computed) return;
-    if (
-      !t.isIdentifier(prop.key, { name: 'get' }) &&
-      !t.isStringLiteral(prop.key, { value: 'get' })
-    )
-      continue;
-    if (getter || (t.isObjectMethod(prop) && prop.kind !== 'method')) return;
-    getter = t.isObjectMethod(prop) ? prop : prop.value;
-  }
-  if (
-    !t.isFunction(getter) ||
-    getter.params.length ||
-    getter.async ||
-    getter.generator
-  )
-    return;
-  const body = getter.body;
-  if (body === ref.node) return key.value;
-  if (
-    t.isBlockStatement(body) &&
-    body.body.length === 1 &&
-    t.isReturnStatement(body.body[0]) &&
-    body.body[0].argument === ref.node
-  )
-    return key.value;
 }
 
 function staticChild(ref: NodePath) {
@@ -261,6 +182,14 @@ export function componentReferences(
         isNamespaceWrapper(parent.node.callee)
       )
         return follow(parent, 'namespace');
+      if (
+        parent.isCallExpression() &&
+        parent.node.arguments[0] === ref.node &&
+        commonJSStar(parent)
+      ) {
+        for (const name of names) if (name !== 'default') exports.add(name);
+        return;
+      }
       // TypeScript lowers import() to Promise.resolve().then(() => __importStar(require(...))).
       const deferred = callbackConsumer(ref);
       if (deferred && isDeferredImport(deferred))

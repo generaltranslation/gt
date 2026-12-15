@@ -17,7 +17,13 @@ import {
   isComponentSource,
   type ForwardedComponent,
 } from './components.js';
-import { messageExports, type MessageImports } from './messageExports.js';
+import type { ImportedValue } from './imports.js';
+import { collectMessageCalls } from './messageCalls.js';
+import {
+  moduleExports,
+  messageExports,
+  type MessageImports,
+} from './messageExports.js';
 import { dependencies, supplementalHashes } from './dependencies.js';
 import { parseModule, routeId } from './route.js';
 
@@ -67,7 +73,10 @@ export async function traceModules(
   const messageSources = new Map<string, Map<string, string>>();
   const messageImports = new Map<string, MessageImports>();
   const pendingMessages = new Set<string>();
-  const consumers = new Map<string, { file: string; source: string }[]>();
+  const consumers = new Map<
+    string,
+    { file: string; source: string; kind: ImportedValue['kind'] }[]
+  >();
   const forwarded = new Map<string, Set<string>>();
   const queue: { file: string; imported: string }[] = [];
   function inspect(
@@ -99,7 +108,7 @@ export async function traceModules(
     if (cached) return cached;
     const deps = new Set<string>();
     for (const kind of ['imports', 'requires'] as const) {
-      for (const specifier of info[kind]) {
+      for (const [specifier, resolvedFiles] of info[kind]) {
         // A workspace install can resolve the SDK to source outside node_modules.
         if (
           isBuiltin(specifier) ||
@@ -121,12 +130,9 @@ export async function traceModules(
             const dep = fs.realpathSync(target);
             if (!dep.includes(path.sep + 'node_modules' + path.sep)) {
               deps.add(dep);
-              // A bare import can resolve to a local workspace, including a forwarded tag.
-              for (const pattern of info.patterns) {
-                if (pattern.source === specifier) pattern.local = true;
-              }
+              if (!resolvedFiles.includes(dep)) resolvedFiles.push(dep);
               const readers = consumers.get(dep) ?? [];
-              readers.push({ file, source: specifier });
+              readers.push({ file, source: specifier, kind });
               consumers.set(dep, readers);
             }
           }
@@ -158,7 +164,7 @@ export async function traceModules(
         let info = graph.get(file);
         if (!info) {
           const ast = parseModule(file, fs.readFileSync(file, 'utf8'));
-          const refs = await dependencies(ast, file, conditions);
+          const refs = await dependencies(ast, file);
           if (refs.readsMessages) {
             const exposed = messageExports(ast);
             if (exposed.size) {
@@ -166,9 +172,10 @@ export async function traceModules(
               pendingMessages.add(file);
             }
           }
-          const readsComponents = [...refs.imports, ...refs.requires].some(
-            isComponentSource
-          );
+          const readsComponents = [
+            ...refs.imports.keys(),
+            ...refs.requires.keys(),
+          ].some(isComponentSource);
           info = { ...refs, labels: [] };
           if (readsComponents) inspect(file, ast, info);
           graph.set(file, info);
@@ -195,14 +202,16 @@ export async function traceModules(
   for (const target of pendingMessages) {
     pendingMessages.delete(target);
     const helpers = messageSources.get(target)!; // Only modules exporting helpers enter this set.
-    for (const { file, source } of consumers.get(target) ?? []) {
-      const imports =
-        messageImports.get(file) ?? new Map<string, Map<string, string>>();
-      const aliases = imports.get(source) ?? new Map<string, string>();
+    for (const { file, source, kind } of consumers.get(target) ?? []) {
+      const imports: MessageImports = messageImports.get(file) ?? {
+        imports: new Map(),
+        requires: new Map(),
+      };
+      const aliases = imports[kind].get(source) ?? new Map<string, string>();
       const count = aliases.size;
       for (const [key, value] of helpers) aliases.set(key, value);
       if (aliases.size === count) continue;
-      imports.set(source, aliases);
+      imports[kind].set(source, aliases);
       messageImports.set(file, imports);
       const exposed = messageExports(
         parseModule(file, fs.readFileSync(file, 'utf8')),
@@ -214,16 +223,7 @@ export async function traceModules(
       }
     }
   }
-  // Consumers may have no direct SDK import and may combine helpers from multiple modules.
-  for (const [file, imports] of messageImports) {
-    await supplementalHashes(
-      parseModule(file, fs.readFileSync(file, 'utf8')),
-      file,
-      graph.get(file)!, // Only modules already reached in the graph can have forwarded imports.
-      conditions,
-      imports
-    );
-  }
+  await finishMessages(graph, messageImports);
   for (const tsconfig of new Set(configs.values())) {
     if (tsconfig.resultType === 'success')
       track(tsconfig.configFileAbsolutePath);
@@ -235,4 +235,94 @@ export async function traceModules(
       track(manifest);
   }
   return graph;
+}
+
+/** Use the targets already selected for each import and require in the route graph. */
+async function finishMessages(
+  graph: Map<string, Module>,
+  messageImports: Map<string, MessageImports>
+) {
+  const cache = new Map<string, ReturnType<typeof moduleExports>>();
+  function exportsOf(file: string) {
+    let table = cache.get(file);
+    if (!table) {
+      table = moduleExports(parseModule(file, fs.readFileSync(file, 'utf8')));
+      cache.set(file, table);
+    }
+    return table;
+  }
+
+  for (const [file, refs] of graph) {
+    const imports = messageImports.get(file);
+    if (refs.hasCompiledTemplates || imports) {
+      await supplementalHashes(
+        parseModule(file, fs.readFileSync(file, 'utf8')),
+        file,
+        refs,
+        imports,
+        (ref) => {
+          const targets = refs[ref.kind].get(ref.source);
+          return (
+            !!targets?.length &&
+            targets.every((target) => exportsOf(target).named.get(ref.name)?.fn)
+          );
+        }
+      );
+    }
+    // A bare import can resolve to a local workspace, including a forwarded tag.
+    for (const pattern of refs.patterns) {
+      const source = pattern.source;
+      if (
+        source &&
+        (refs.imports.get(source)?.length || refs.requires.get(source)?.length)
+      )
+        pattern.local = true;
+    }
+    if (!refs.renderers.length) continue;
+    const seen = new Set<string>();
+    const { parameter } = collectMessageCalls(
+      file,
+      refs.hashes,
+      refs.renderers
+    );
+    // Each parameter can pass the renderer to another imported helper.
+    for (const request of refs.renderers) {
+      const { owner, callee, index, member, property } = request;
+      const files = graph.get(owner)?.[callee.kind].get(callee.source);
+      for (const target of files ?? []) {
+        const key = JSON.stringify([
+          target,
+          callee.name,
+          member,
+          index,
+          property,
+        ]);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const table = exportsOf(target);
+        const defaults = callee.name === 'default' && member !== undefined;
+        const entry = defaults
+          ? table.defaults.get(member)
+          : table.named.get(callee.name);
+        if (entry?.fn && (!member || defaults))
+          parameter(entry.fn, index, target, property);
+        else if (entry?.imported) {
+          const sub = entry.imported.name === '*' && member !== undefined;
+          refs.renderers.push({
+            ...request,
+            owner: target,
+            callee: sub ? { ...entry.imported, name: member } : entry.imported,
+            member: sub || defaults ? undefined : member,
+          });
+        } else if (!entry && callee.name !== 'default') {
+          for (const star of table.stars)
+            refs.renderers.push({
+              ...request,
+              owner: target,
+              callee: { ...star, name: callee.name },
+            });
+        }
+      }
+    }
+  }
 }

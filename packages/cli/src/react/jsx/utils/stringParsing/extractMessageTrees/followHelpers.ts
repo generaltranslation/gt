@@ -182,7 +182,7 @@ function queueParameter(
  * The position of `arg` among the parameters, counting the elements of array
  * literals spread before it, or undefined when another spread hides it.
  */
-function getArgumentIndex(
+export function getArgumentIndex(
   args: t.CallExpression['arguments'],
   arg: t.Node
 ): number | undefined {
@@ -208,7 +208,7 @@ function getArgumentIndex(
  * Binding of the parameter that receives the argument at `index`, null when
  * the function declares none there, or undefined when it cannot be followed.
  */
-function getParameter(
+export function getParameter(
   fn: NodePath<t.Function>,
   index: number
 ): Binding | null | undefined {

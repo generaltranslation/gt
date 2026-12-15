@@ -2,6 +2,11 @@ import type { Binding, NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import { getImportedName } from '../../react/jsx/utils/stringParsing/extractMessageTrees/imports.js';
 
+export function staticKey(key: t.Node, computed: boolean) {
+  if (!computed && t.isIdentifier(key)) return key.name;
+  if (t.isStringLiteral(key)) return key.value;
+}
+
 export function literalSpecifier(node: t.Node | undefined) {
   if (t.isStringLiteral(node)) return node.value;
   if (t.isTemplateLiteral(node) && !node.expressions.length)
@@ -59,7 +64,11 @@ export function stableValue(path: NodePath, seen = new Set<Binding>()) {
   }
 }
 
-type ImportedValue = { source: string; name: string };
+export type ImportedValue = {
+  source: string;
+  name: string;
+  kind: 'imports' | 'requires';
+};
 
 /** Keep the selected property when following destructuring, which Babel's path.resolve() discards. */
 export function importedValue(path: NodePath) {
@@ -68,9 +77,8 @@ export function importedValue(path: NodePath) {
   function select(object: NodePath, key: t.Node, computed: boolean) {
     const from = read(object);
     if (!from || (from.name !== '*' && from.name !== 'default')) return;
-    if (!computed && t.isIdentifier(key))
-      return { source: from.source, name: key.name };
-    if (t.isStringLiteral(key)) return { source: from.source, name: key.value };
+    if (!computed && t.isIdentifier(key)) return { ...from, name: key.name };
+    if (t.isStringLiteral(key)) return { ...from, name: key.value };
   }
 
   function read(path: NodePath): ImportedValue | undefined {
@@ -91,7 +99,11 @@ export function importedValue(path: NodePath) {
         value.node.computed
       );
     if (value.isImportExpression())
-      return { source: literalSpecifier(value.node.source), name: '*' };
+      return {
+        source: literalSpecifier(value.node.source),
+        name: '*',
+        kind: 'imports',
+      };
     if (value.isCallExpression()) {
       const { callee, arguments: args } = value.node;
       if (
@@ -99,7 +111,11 @@ export function importedValue(path: NodePath) {
         (t.isIdentifier(callee, { name: 'require' }) &&
           !value.scope.getBinding('require'))
       )
-        return { source: literalSpecifier(args[0]), name: '*' };
+        return {
+          source: literalSpecifier(args[0]),
+          name: '*',
+          kind: t.isImport(callee) ? 'imports' : 'requires',
+        };
       const first = value.get('arguments')[0];
       if (first && isNamespaceWrapper(callee)) return read(first);
       return;
@@ -114,11 +130,15 @@ export function importedValue(path: NodePath) {
     if (declaration.parentPath?.isImportDeclaration()) {
       const source = declaration.parentPath.node.source.value;
       if (declaration.isImportSpecifier())
-        return { source, name: getImportedName(declaration.node) };
+        return {
+          source,
+          kind: 'imports',
+          name: getImportedName(declaration.node),
+        };
       if (declaration.isImportDefaultSpecifier())
-        return { source, name: 'default' };
+        return { source, kind: 'imports', name: 'default' };
       if (declaration.isImportNamespaceSpecifier())
-        return { source, name: '*' };
+        return { source, kind: 'imports', name: '*' };
     }
 
     if (!declaration.isVariableDeclarator()) return;

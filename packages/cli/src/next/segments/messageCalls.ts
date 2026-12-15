@@ -3,12 +3,17 @@ import * as t from '@babel/types';
 import { hashSource } from 'generaltranslation/id';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
 import {
-  createHelperFollower,
-  followTagArgument,
-  type HelperFollower,
+  getArgumentIndex,
+  getParameter,
 } from '../../react/jsx/utils/stringParsing/extractMessageTrees/followHelpers.js';
 import type { MessageImports } from './messageExports.js';
-import { importedValue, literalSpecifier, stableValue } from './imports.js';
+import {
+  type ImportedValue,
+  importedValue,
+  literalSpecifier,
+  staticKey,
+  stableValue,
+} from './imports.js';
 
 type Call = t.CallExpression | t.OptionalCallExpression;
 
@@ -17,7 +22,7 @@ export function messageHelper(path: NodePath, imports?: MessageImports) {
   if (ref)
     return isGTMessageImportSource(ref.source)
       ? ref.name
-      : imports?.get(ref.source)?.get(ref.name);
+      : imports?.[ref.kind].get(ref.source)?.get(ref.name);
 }
 
 function factory(path: NodePath) {
@@ -51,14 +56,21 @@ function precomputedHash(options: t.ObjectExpression) {
   if (tree) return hash;
 }
 
+export type RendererArgument = {
+  owner: string;
+  callee: ImportedValue;
+  member?: string;
+  index: number;
+  property?: string;
+};
+
 export function collectMessageCalls(
   file: string,
   hashes: string[],
-  conditionNames: string[],
+  pending: RendererArgument[],
   imports?: MessageImports
 ) {
-  const seen = new Set<Binding>();
-  let follower: HelperFollower | undefined;
+  const seen = new Set<t.Node>();
 
   function literal(call: NodePath<Call>) {
     const [argument] = call.get('arguments') as NodePath[];
@@ -68,11 +80,59 @@ export function collectMessageCalls(
       hashes.push(hashSource({ source: text, dataFormat: 'MESSAGE_TREE' }));
   }
 
-  function follow(binding: Binding | undefined, owner: string) {
-    if (!binding || binding.constantViolations.length || seen.has(binding))
+  function follow(
+    binding: Binding | undefined,
+    owner: string,
+    property?: string
+  ) {
+    if (
+      !binding ||
+      (binding.constantViolations.length &&
+        (binding.kind !== 'param' || !isStableParameter(binding)))
+    )
       return;
-    seen.add(binding);
-    for (const ref of binding.referencePaths) use(ref, owner);
+    for (let ref of binding.referencePaths) {
+      if (property !== undefined) {
+        const member = ref.parentPath;
+        if (
+          (!member?.isMemberExpression() &&
+            !member?.isOptionalMemberExpression()) ||
+          member.node.object !== ref.node ||
+          staticKey(member.node.property, member.node.computed) !== property
+        )
+          continue;
+        ref = member;
+      }
+      if (seen.has(ref.node)) continue;
+      seen.add(ref.node);
+      use(ref, owner);
+    }
+  }
+
+  function parameter(
+    fn: NodePath<t.Function>,
+    index: number,
+    owner: string,
+    property?: string
+  ) {
+    const binding = getParameter(fn, index);
+    if (binding) return follow(binding, owner, property);
+    if (property === undefined) return;
+    const param = fn.node.params.filter(
+      (p) => !t.isIdentifier(p, { name: 'this' })
+    )[index];
+    if (!t.isObjectPattern(param)) return;
+    for (const prop of param.properties) {
+      if (
+        !t.isObjectProperty(prop) ||
+        staticKey(prop.key, prop.computed) !== property
+      )
+        continue;
+      const id = t.isAssignmentPattern(prop.value)
+        ? prop.value.left
+        : prop.value;
+      if (t.isIdentifier(id)) follow(fn.scope.getOwnBinding(id.name), owner);
+    }
   }
 
   function use(ref: NodePath, owner: string): void {
@@ -99,39 +159,59 @@ export function collectMessageCalls(
       parent.node.expressions.at(-1) === ref.node
     )
       return use(parent, owner);
-    if (!parent.isCallExpression() && !parent.isOptionalCallExpression())
-      return;
-    if (parent.node.callee === ref.node) return literal(parent);
-    const local = (parent.get('callee') as NodePath).resolve();
-    if (local.isFunction()) {
-      const args = parent.node.arguments;
-      const index = args.findIndex((arg) => arg === ref.node);
-      if (
-        index < 0 ||
-        args.slice(0, index).some((arg) => t.isSpreadElement(arg))
-      )
-        return;
-      const param = local.node.params.filter(
-        (p) => !t.isIdentifier(p, { name: 'this' })
-      )[index];
-      const id = t.isAssignmentPattern(param) ? param.left : param;
-      if (t.isIdentifier(id)) follow(local.scope.getOwnBinding(id.name), owner);
+    if (
+      parent.isObjectProperty() &&
+      parent.node.value === ref.node &&
+      parent.parentPath.isObjectExpression()
+    ) {
+      const property = staticKey(parent.node.key, parent.node.computed);
+      if (property !== undefined) pass(parent.parentPath, owner, property);
       return;
     }
-    // Imported helpers use the same parameter and re-export lookup as tagged templates.
-    follower ??= createHelperFollower({ conditionNames }, []);
-    followTagArgument(
-      parent,
-      ref.node,
-      undefined,
-      owner,
-      owner,
-      follower,
-      () => 'm'
-    );
+    if (
+      parent.isArrayExpression() &&
+      parent.parentPath.isSpreadElement() &&
+      typeof ref.key === 'number'
+    ) {
+      if (
+        !parent.node.elements
+          .slice(0, ref.key)
+          .some((item) => t.isSpreadElement(item))
+      )
+        pass(parent.parentPath, owner, undefined, ref.key);
+      return;
+    }
+    if (
+      (parent.isCallExpression() || parent.isOptionalCallExpression()) &&
+      parent.node.callee === ref.node
+    )
+      return literal(parent);
+    pass(ref, owner);
   }
 
-  return (path: NodePath<Call>) => {
+  function pass(ref: NodePath, owner: string, property?: string, offset = 0) {
+    const call = ref.parentPath;
+    if (!call?.isCallExpression() && !call?.isOptionalCallExpression()) return;
+    const position = getArgumentIndex(call.node.arguments, ref.node);
+    if (position === undefined) return;
+    const index = position + offset;
+    const callee = stableValue(call.get('callee') as NodePath);
+    const local = callee.resolve();
+    if (local.isFunction()) return parameter(local, index, owner, property);
+    if (callee.isMemberExpression()) {
+      const object = importedValue(callee.get('object'));
+      const member = staticKey(callee.node.property, callee.node.computed);
+      if (object && object.name !== '*' && member !== undefined) {
+        pending.push({ owner, callee: object, member, index, property });
+        return;
+      }
+    }
+    const imported = importedValue(callee);
+    if (imported && !isGTMessageImportSource(imported.source))
+      pending.push({ owner, callee: imported, index, property });
+  }
+
+  function readCall(path: NodePath<Call>) {
     const callee = path.get('callee') as NodePath;
     const helper = messageHelper(callee, imports);
     if (helper === 'useMessages' || helper === 'getMessages') {
@@ -145,7 +225,7 @@ export function collectMessageCalls(
         if (hash && (fromTranslationHook(callee, imports) || helper === 't'))
           hashes.push(hash);
       }
-      if (callee.isIdentifier()) {
+      if (path.node.arguments.length) {
         for (const arg of path.get('arguments') as NodePath[]) {
           if (
             (arg.isIdentifier() || arg.isMemberExpression()) &&
@@ -155,11 +235,8 @@ export function collectMessageCalls(
         }
       }
     }
-    if (follower) {
-      for (const param of follower.pending) follow(param.binding, param.file);
-      follower.pending.length = 0;
-    }
-  };
+  }
+  return { readCall, parameter };
 }
 
 function templateArray(arg: t.Node | undefined) {
@@ -208,13 +285,48 @@ function directTag(path: NodePath, imports?: MessageImports) {
   );
 }
 
+// TypeScript compiles a default parameter to a single guarded write at the top of the function.
+function isStableParameter(binding: Binding) {
+  const [write] = binding.constantViolations;
+  if (!write) return true;
+  const fn = binding.scope.path;
+  const name = binding.identifier.name;
+  if (
+    binding.constantViolations.length !== 1 ||
+    !fn.isFunction() ||
+    !write.isAssignmentExpression({ operator: '=' }) ||
+    !t.isIdentifier(write.node.left, { name })
+  )
+    return false;
+  const guard = write.findParent((path) => path.isIfStatement());
+  if (
+    !guard?.isIfStatement() ||
+    guard.parent !== fn.node.body ||
+    guard.node.alternate
+  )
+    return false;
+  const { test, consequent } = guard.node;
+  return (
+    t.isBinaryExpression(test, { operator: '===' }) &&
+    t.isIdentifier(test.left, { name }) &&
+    t.isUnaryExpression(test.right, { operator: 'void' }) &&
+    t.isNumericLiteral(test.right.argument, { value: 0 }) &&
+    t.isBlockStatement(consequent) &&
+    consequent.body.length === 1 &&
+    write.parentPath.isExpressionStatement() &&
+    write.parentPath.node === consequent.body[0]
+  );
+}
+
 function parameterTag(path: NodePath) {
   const seen = new Set<Binding>();
   while (true) {
     const value = stableValue(path, seen);
     if (value.isIdentifier()) {
       const binding = value.scope.getBinding(value.node.name);
-      return binding?.kind === 'param' && !binding.constantViolations.length;
+      if (binding?.kind === 'param' && isStableParameter(binding))
+        return binding;
+      return;
     }
     if (value.isMemberExpression()) path = value.get('object');
     else if (value.isOptionalMemberExpression()) path = value.get('object');
@@ -224,7 +336,7 @@ function parameterTag(path: NodePath) {
       t.isUnaryExpression(value.node.consequent, { operator: 'void' })
     )
       path = value.get('alternate');
-    else return false;
+    else return;
   }
 }
 
@@ -243,16 +355,16 @@ export function compiledTemplate(
   const tag = path.get('callee');
   const configured = factory(tag);
   const base = configured?.get('callee') as NodePath | undefined;
+  const parameter = parameterTag(base ?? tag);
   const options =
-    base && (directTag(base, imports) || parameterTag(base))
+    base && (directTag(base, imports) || parameter)
       ? configured?.node.arguments
       : undefined;
   const exact = !!options || directTag(tag, imports);
-  if (!exact && messageHelper(tag, imports) !== 'part' && !parameterTag(tag))
-    return;
+  if (!exact && messageHelper(tag, imports) !== 'part' && !parameter) return;
   const node = t.inherits(
     t.taggedTemplateExpression(callee, t.templateLiteral(quasis, holes)),
     path.node
   );
-  return { node, options, exact };
+  return { node, options, exact, parameter };
 }

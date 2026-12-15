@@ -784,6 +784,125 @@ describe('extractCatalogs', () => {
     }
   );
 
+  it.each([
+    "import * as helpers from './labels'; helpers.label(0, m);",
+    "import { label } from './labels'; const show = label; show(0, m);",
+    "import { label } from './labels'; label?.(0, m);",
+    "import * as helpers from './labels'; helpers.label(...[0, m]);",
+    "const helpers = require('./labels'); (0, helpers.label)(0, m);",
+  ])(
+    'follows the imported renderer argument at its actual position in %s',
+    async (source) => {
+      writeApp({
+        'app/page.jsx': `'use client'; import { useMessages } from 'gt-next';
+        const m = useMessages(); ${source} export default () => null;`,
+        'app/labels.js': "export { item as label } from './item';",
+        'app/item.js':
+          "export function item(other, m) { return m('Account'); }",
+        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Account`}{msg`Private`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        ],
+      });
+    }
+  );
+
+  it('distinguishes import and require targets when only one forwards a GT helper', async () => {
+    writeApp({
+      'app/page.jsx': `import { label } from 'ui';
+        const other = require('ui');
+        export default () => [label('Cart'), other.label('Other')];`,
+      'ui/package.json': JSON.stringify({
+        exports: { import: './esm.js', require: './common.cjs' },
+      }),
+      'ui/esm.js': "export { msg as label } from 'gt-next';",
+      'ui/common.cjs': 'exports.label = x => x;',
+      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Other`}')}`,
+    });
+    fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({ source: 'Other', dataFormat: 'MESSAGE_TREE' }),
+      ],
+    });
+  });
+
+  it.each([
+    [
+      "import { label } from './labels';",
+      "export const label = ({ m }) => m('Cart');",
+    ],
+    [
+      "import * as labels from './labels'; const label = labels.label;",
+      "module.exports = { label: ({ m }) => m('Cart') };",
+    ],
+    [
+      "import labels from './labels'; const label = labels.label;",
+      "export default { label: ({ m }) => m('Cart') };",
+    ],
+  ])(
+    'tracks a destructured renderer argument through a static export (case %#)',
+    async (source, labels) => {
+      writeApp({
+        'app/page.jsx': `import { useMessages } from 'gt-next'; ${source}
+        export default () => label({ m: useMessages() });`,
+        'app/labels.js': labels,
+        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        ],
+      });
+    }
+  );
+
+  it.each([
+    ['label({ m })', "export function label({ m }) { return m('Cart'); }"],
+    ['label(m)', "export function label(m = x => x) { return m('Cart'); }"],
+  ])(
+    'follows the renderer through ES5 parameter initialization in %s',
+    async (call, helper) => {
+      writeApp({
+        'app/page.jsx':
+          "export {Widget as default} from '../widget/index.cjs';",
+        'widget/index.cjs': compileCommonJS(
+          `import { label } from './labels.cjs'; import { useMessages } from 'gt-next';
+        export function Widget() { const m = useMessages(); return ${call}; }`,
+          ts.ScriptTarget.ES5
+        ),
+        'widget/labels.cjs': compileCommonJS(helper, ts.ScriptTarget.ES5),
+        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Private`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        ],
+      });
+    }
+  );
+
+  it('uses the production target selected by the route graph for renderer arguments', async () => {
+    writeApp({
+      'app/page.jsx': `'use client'; import { useMessages } from 'gt-next';
+        import { label } from 'ui'; export default () => label(useMessages());`,
+      'ui/package.json': JSON.stringify({
+        exports: { production: './production.js', default: './other.js' },
+      }),
+      'ui/production.js': "export const label = m => m('Cart');",
+      'ui/other.js': "export const label = m => m('Other');",
+      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Cart`}{msg`Other`}')}`,
+    });
+    fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({ source: 'Other', dataFormat: 'MESSAGE_TREE' }),
+      ],
+    });
+  });
+
   it('follows a renderer through an alias and recursive calls, but not through a shadowed argument', async () => {
     writeApp({
       'app/page.tsx': `import { useMessages } from 'gt-next';
@@ -802,28 +921,38 @@ describe('extractCatalogs', () => {
     });
   });
 
-  it('recovers ES5 tags from re-exported hooks and message helpers', async () => {
-    writeApp({
-      'app/page.jsx':
-        "export { Widget as default } from '../widget/index.cjs';",
-      'widget/index.cjs': compileCommonJS(
-        `import { useGT, label } from './messages';
+  it.each([
+    "export { useGT, msg as label } from 'gt-next';",
+    "import * as GT from 'gt-next'; export const { useGT, msg: label } = GT;",
+    compileCommonJS(
+      "export { useGT, msg as label } from 'gt-next';",
+      ts.ScriptTarget.ES5
+    ),
+  ])(
+    'recovers ES5 tags from re-exported hooks and message helpers (case %#)',
+    async (barrel) => {
+      writeApp({
+        'app/page.jsx':
+          "export { Widget as default } from '../widget/index.cjs';",
+        'widget/index.cjs': compileCommonJS(
+          `import { useGT, label } from './messages';
         export function Widget() {
           const t = useGT();
           return [t\`Account\`, label\`Preferences\`];
         }`,
-        ts.ScriptTarget.ES5
-      ),
-      'widget/messages.js': "export { useGT, msg as label } from 'gt-next';",
-      'app/b/page.jsx': `import { msg } from 'gt-next';
+          ts.ScriptTarget.ES5
+        ),
+        'widget/messages.js': barrel,
+        'app/b/page.jsx': `import { msg } from 'gt-next';
         ${page('{msg`Account`}{msg`Preferences`}{msg`Private`}')}`,
-    });
-    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
-      'app/b/page.jsx': [
-        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
-      ],
-    });
-  });
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        ],
+      });
+    }
+  );
 
   it('keeps ES5 templates shared through a component prop and a destructured callback', async () => {
     writeApp({
@@ -902,18 +1031,24 @@ describe('extractCatalogs', () => {
     });
   });
 
-  it('distinguishes compiled callbacks receiving a translator from a local function', async () => {
+  it('skips an omitted ES5 tag only when its default is known to be a local function', async () => {
     writeApp({
       'app/page.jsx':
         "export { Widget as default } from '../widget/index.cjs';",
       'widget/index.cjs': compileCommonJS(
         `import { useGT } from 'gt-next';
-        const labels = [t => t\`Shared\`];
-        function helper(t) { return t\`Private\`; }
-        export function Widget() { return [labels[0](useGT()), helper(x => x[0])]; }`,
+        const fallback = strings => strings[0];
+        function local(t = fallback) { return t\`Private\`; }
+        function mixed(t = fallback) { return t\`Shared\`; }
+        function WidgetLabel(t = useGT()) { return t\`Hook\`; }
+        export function Widget({ choice }) {
+          function unknown(t = choice) { return t\`Unknown\`; }
+          return [local(), mixed(), mixed(useGT()), WidgetLabel(), unknown()];
+        }`,
         ts.ScriptTarget.ES5
       ),
-      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Shared`}{msg`Private`}')}`,
+      'app/b/page.jsx': `import { msg } from 'gt-next';
+        ${page('{msg`Shared`}{msg`Private`}{msg`Hook`}{msg`Unknown`}')}`,
     });
     expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
       'app/b/page.jsx': [
@@ -921,6 +1056,55 @@ describe('extractCatalogs', () => {
       ],
     });
   });
+
+  it('distinguishes ES5 parameter defaults from reassignment', async () => {
+    writeApp({
+      'app/page.jsx':
+        "export { Widget as default } from '../widget/index.cjs';",
+      'widget/index.cjs': compileCommonJS(
+        `import { useGT } from 'gt-next';
+        const fallback = strings => strings[0];
+        function label(t = fallback) { return t\`Shared\`; }
+        function changed(t = fallback) { t = fallback; return t\`Private\`; }
+        function replaced(t) { if (t !== void 0) { t = fallback; } return t\`Other\`; }
+        export function Widget() {
+          const t = useGT();
+          return [label(t), changed(t), replaced(t)];
+        }`,
+        ts.ScriptTarget.ES5
+      ),
+      'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Shared`}{msg`Private`}{msg`Other`}')}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        hashSource({ source: 'Other', dataFormat: 'MESSAGE_TREE' }),
+      ].sort(),
+    });
+  });
+
+  it.each(['tag', 'css', 'alias'])(
+    'distinguishes an ES5 translator from a local tag called through %s',
+    async (name) => {
+      writeApp({
+        'app/page.jsx':
+          "export { Widget as default } from '../widget/index.cjs';",
+        'widget/index.cjs': compileCommonJS(
+          `import { useGT } from 'gt-next';
+        const labels = [t => t\`Shared\`];
+        function helper(tag) { const css = tag, alias = css; return ${name}\`Private\`; }
+        export function Widget() { return [labels[0](useGT()), helper(x => x[0])]; }`,
+          ts.ScriptTarget.ES5
+        ),
+        'app/b/page.jsx': `import { msg } from 'gt-next'; ${page('{msg`Shared`}{msg`Private`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({ source: 'Private', dataFormat: 'MESSAGE_TREE' }),
+        ],
+      });
+    }
+  );
 
   it('ignores shadowed and unrelated message calls and compiled tags', async () => {
     writeApp({

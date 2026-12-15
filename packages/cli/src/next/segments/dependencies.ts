@@ -8,10 +8,15 @@ import { getHelperName } from '../../react/jsx/utils/stringParsing/extractMessag
 import { processMessage } from '../../react/jsx/utils/stringParsing/extractMessageTrees/processMessage.js';
 import type { ParsingOutput } from '../../react/jsx/utils/stringParsing/types.js';
 import { loadTypeScript } from '../../react/jsx/utils/typeChecker.js';
-import { literalSpecifier } from './imports.js';
+import {
+  importedValue,
+  literalSpecifier,
+  type ImportedValue,
+} from './imports.js';
 import {
   compiledTemplate,
   collectMessageCalls,
+  type RendererArgument,
   messageHelper,
 } from './messageCalls.js';
 import type { MessageImports } from './messageExports.js';
@@ -107,7 +112,12 @@ function tagSource(path: NodePath) {
   if (source?.isImportDeclaration()) return source.node.source.value;
 }
 
-function skipCallback(binding: Binding, compiled: boolean) {
+type FunctionLookup = (ref: ImportedValue) => boolean;
+function skipCallback(
+  binding: Binding,
+  compiled: boolean,
+  isLocalFunction?: FunctionLookup
+) {
   const fn = binding.scope.path;
   if (!fn.isFunction()) return false;
   const index = fn.node.params.indexOf(binding.identifier);
@@ -117,6 +127,11 @@ function skipCallback(binding: Binding, compiled: boolean) {
     : fn.parentPath?.isVariableDeclarator() && fn.parentPath.node.id;
   if (!name || !t.isIdentifier(name)) return false;
   const refs = fn.scope.parent?.getBinding(name.name)?.referencePaths;
+  // Compiled parameters reach this check only after parameterTag verifies the default guard.
+  const [write] = binding.constantViolations;
+  const fallback = write?.isAssignmentExpression()
+    ? write.get('right')
+    : undefined;
   return (
     refs?.length &&
     refs.every((ref) => {
@@ -125,13 +140,24 @@ function skipCallback(binding: Binding, compiled: boolean) {
         return false;
       const arg = call.get('arguments')[index];
       // The regular extractor already follows named hook arguments, but cannot read ES5 templates.
-      if (compiled) return arg?.resolve().isFunction();
+      if (compiled) {
+        if (
+          call.node.arguments.slice(0, index).some((a) => t.isSpreadElement(a))
+        )
+          return false;
+        const value = arg ?? fallback;
+        if (!value) return false;
+        if (value.resolve().isFunction()) return true;
+        const imported = importedValue(value);
+        return imported && isLocalFunction?.(imported);
+      }
       return fromHook(arg?.isCallExpression() ? arg.get('callee') : arg);
     })
   );
 }
 
 type MessageReferences = {
+  renderers: RendererArgument[];
   hashes: string[];
   unresolved: string[];
   patterns: TemplatePattern[];
@@ -142,18 +168,22 @@ export async function supplementalHashes(
   ast: t.File,
   file: string,
   refs: MessageReferences,
-  conditionNames: string[],
-  imports?: MessageImports
+  imports?: MessageImports,
+  isLocalFunction?: FunctionLookup
 ) {
   const { hashes, unresolved, patterns, hasCompiledTemplates } = refs;
-  const readCall = collectMessageCalls(file, hashes, conditionNames, imports);
+  const { readCall } = collectMessageCalls(
+    file,
+    hashes,
+    refs.renderers,
+    imports
+  );
   const candidates: NodePath<t.TaggedTemplateExpression>[] = [];
   const restored = new WeakMap<
     t.TaggedTemplateExpression,
     NonNullable<ReturnType<typeof compiledTemplate>>
   >();
-  // Component tracing must still see the original calls after the template scan.
-  traverse(hasCompiledTemplates ? structuredClone(ast) : ast, {
+  traverse(ast, {
     CallExpression: {
       exit(path) {
         const template =
@@ -169,23 +199,24 @@ export async function supplementalHashes(
     OptionalCallExpression: readCall,
     TaggedTemplateExpression(path) {
       const tag = path.get('tag');
-      const compiledSite = restored.has(path.node);
+      const compiledSite = restored.get(path.node);
       if (!compiledSite && (getHelperName(tag) || fromHook(tag))) return;
       if (messageHelper(tag, imports) === 'part') return;
-      if (tag.isIdentifier()) {
+      if (
+        compiledSite?.parameter &&
+        skipCallback(compiledSite.parameter, true, isLocalFunction)
+      )
+        return;
+      if (!compiledSite && tag.isIdentifier()) {
         const binding = tag.scope.getBinding(tag.node.name);
-        if (binding?.kind === 'param' && skipCallback(binding, compiledSite))
+        if (binding?.kind === 'param' && skipCallback(binding, false)) return;
+        const init = tag.resolve();
+        if (
+          getHelperName(init) ||
+          (init.isCallExpression() &&
+            (getHelperName(init.get('callee')) || fromHook(init.get('callee'))))
+        )
           return;
-        if (!compiledSite) {
-          const init = tag.resolve();
-          if (
-            getHelperName(init) ||
-            (init.isCallExpression() &&
-              (getHelperName(init.get('callee')) ||
-                fromHook(init.get('callee'))))
-          )
-            return;
-        }
       }
       candidates.push(path);
     },
@@ -216,21 +247,16 @@ export async function supplementalHashes(
       patterns.push({
         pieces: templatePieces(tag.get('quasi'), imports),
         source,
-        local:
-          !source || isGTMessageImportSource(source) || !!imports?.has(source),
+        local: !source || isGTMessageImportSource(source),
       });
     }
   }
 }
 
 /** Type imports never render. Follow both server and client edges, including lazy components. */
-export async function dependencies(
-  ast: t.File,
-  file: string,
-  conditionNames: string[]
-) {
-  const imports = new Set<string>();
-  const requires = new Set<string>();
+export async function dependencies(ast: t.File, file: string) {
+  const imports = new Map<string, string[]>();
+  const requires = new Map<string, string[]>();
   let hasTags = false;
   let hasCompiledTemplates = false;
   let hasCalls = false;
@@ -243,7 +269,7 @@ export async function dependencies(
             (s) => !t.isImportSpecifier(s) || s.importKind !== 'type'
           ))
       )
-        imports.add(node.source.value);
+        imports.set(node.source.value, []);
     } else if (
       t.isExportAllDeclaration(node) ||
       t.isExportNamedDeclaration(node)
@@ -257,7 +283,7 @@ export async function dependencies(
             (s) => !t.isExportSpecifier(s) || s.exportKind !== 'type'
           ))
       )
-        imports.add(node.source.value);
+        imports.set(node.source.value, []);
     } else if (
       t.isImportExpression(node) ||
       (t.isCallExpression(node) &&
@@ -272,7 +298,7 @@ export async function dependencies(
           ? requires
           : imports;
       const source = literalSpecifier(specifier);
-      if (source) targets.add(source);
+      if (source) targets.set(source, []);
       else
         throw new Error(
           createDiagnosticMessage({
@@ -291,14 +317,18 @@ export async function dependencies(
     }
   });
   const refs: MessageReferences = {
+    renderers: [],
     hashes: [],
     unresolved: [],
     patterns: [],
     hasCompiledTemplates,
   };
-  const readsMessages = [...imports, ...requires].some(isGTMessageImportSource);
-  if (hasTags || hasCompiledTemplates || (hasCalls && readsMessages))
-    await supplementalHashes(ast, file, refs, conditionNames);
+  const readsMessages = [...imports.keys(), ...requires.keys()].some(
+    isGTMessageImportSource
+  );
+  // Read compiled templates on a fresh tree once all their imported arguments have resolved.
+  if (!hasCompiledTemplates && (hasTags || (hasCalls && readsMessages)))
+    await supplementalHashes(ast, file, refs);
   const client = ast.program.directives.some(
     (d) => d.value.value === 'use client'
   );
