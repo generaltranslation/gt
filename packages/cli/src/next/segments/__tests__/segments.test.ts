@@ -24,7 +24,54 @@ describe('bindRoute', () => {
   });
 
   it.each([
+    'const Page = () => SEGMENT; export default Page;',
+    'function Page() { return SEGMENT; } export default Page;',
+  ])('binds the static scope of a local export in %s', (declaration) => {
+    const source =
+      imports +
+      declaration.replace(
+        'SEGMENT',
+        "<GTSegment experimentalScope={'route'} />"
+      );
+    const warn = vi.fn();
+    expect(bindRoute(file, source, warn)).toBe(
+      source.replace("'route'", JSON.stringify(file))
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ['client entry', `'use client'; ${imports} export default () => ${marker}`],
+    ['nested element', `${imports} export default () => <div>${marker}</div>`],
+    ['conditional', `${imports} export default () => ok ? ${marker} : null`],
+    [
+      'early return',
+      `${imports} export default function Page() { if (!ok) return null; return ${marker}; }`,
+    ],
+    [
+      'spread',
+      `${imports} export default () => <GTSegment experimentalScope="route" {...props} />`,
+    ],
+    [
+      'reassigned function',
+      `${imports} function Page() { return ${marker}; } Page = Other; export default Page;`,
+    ],
+  ])('warns once and inherits translations for a %s', (_, source) => {
+    const warn = vi.fn();
+    expect(bindRoute(file, source, warn)).toBe(source);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(file));
+  });
+
+  it('does not bind a route scope in the root layout', () => {
+    const source = `${imports} export default () => ${marker}`;
+    const warn = vi.fn();
+    expect(bindRoute('src/app/layout.tsx', source, warn)).toBe(source);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('src/app/layout.tsx')
+    );
+  });
+
+  it.each([
     [
       'shadowed import',
       `${imports} export default ({ GTSegment }) => ${marker}`,
@@ -37,22 +84,14 @@ describe('bindRoute', () => {
       'intrinsic element',
       `import { GTSegment as tag } from 'gt-next'; export default () => <tag experimentalScope="route" />`,
     ],
-    ['nested element', `${imports} export default () => <div>${marker}</div>`],
-    ['conditional', `${imports} export default () => ok ? ${marker} : null`],
-    [
-      'early return',
-      `${imports} export default function Page() { if (!ok) return null; return ${marker}; }`,
-    ],
-    [
-      'spread',
-      `${imports} export default () => <GTSegment experimentalScope="route" {...props} />`,
-    ],
     [
       'root',
       `${imports} export default () => <GTSegment experimentalScope="root" />`,
     ],
-  ])('skips %s', (_, source) => {
-    expect(bindRoute(file, source)).toBe(source);
+  ])('skips %s without a warning', (_, source) => {
+    const warn = vi.fn();
+    expect(bindRoute(file, source, warn)).toBe(source);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 
@@ -104,7 +143,9 @@ describe('extractCatalogs', () => {
         import type { Item } from './types';
         import { T } from 'gt-next';
         export const Price = () => <T>Price</T>;`,
-      'app/shop/search/page.tsx': page('<T>Home</T><T>Save</T><T>Search</T>'),
+      'app/shop/search/page.tsx': `${imports} const Search = () =>
+        <GTSegment experimentalScope={'route'}><T>Home</T><T>Save</T><T>Search</T></GTSegment>;
+        export default Search;`,
     });
 
     const track = vi.fn();

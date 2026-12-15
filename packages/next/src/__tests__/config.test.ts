@@ -229,6 +229,29 @@ describe('withGTConfig', () => {
     expect(withGTConfig(nextConfig, props).turbopack?.rules).toEqual(existing);
   });
 
+  it.each([
+    [{}, true],
+    [{ disableBuildChecks: true }, false],
+    [{ logLevel: 'error' }, false],
+    [{ logLevel: 'silent' }, false],
+  ] as const)('respects segment warning settings %o', (options, warn) => {
+    vi.stubEnv('TURBOPACK', '1');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.spyOn(nodeRequire, 'resolve').mockReturnValue('/gt/loader.js');
+    const config = withGTConfig(
+      {},
+      withDefaultLocale({
+        experimentalSplitTranslations: 'segments',
+        experimentalCompilerOptions: { type: 'none', ...options },
+      })
+    );
+    expect(config.turbopack?.rules).toMatchObject({
+      '{layout,page}.{js,jsx,ts,tsx}': {
+        loaders: [{ loader: '/gt/loader.js', options: { warn } }],
+      },
+    });
+  });
+
   it('rejects a boolean split option in a JavaScript config', () => {
     expect(() =>
       withGTConfig(

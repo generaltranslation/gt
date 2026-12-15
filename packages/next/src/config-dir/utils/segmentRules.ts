@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { GTCompilerOptions } from 'generaltranslation';
 import type { NextConfig } from 'next';
 import { createGtNextPluginDiagnostic } from '../../errors/diagnostics';
 import { nodeRequire } from '../../plugin/nodeCompat';
@@ -7,7 +8,8 @@ type Rules = NonNullable<NonNullable<NextConfig['turbopack']>['rules']>;
 
 export function segmentRules(
   { turbopack, pageExtensions }: NextConfig,
-  config?: string
+  config: string | undefined,
+  { disableBuildChecks, logLevel }: GTCompilerOptions
 ): Rules {
   const rules = turbopack?.rules ?? {};
   if (pageExtensions && [...pageExtensions].sort().join() !== 'js,jsx,ts,tsx') {
@@ -36,12 +38,14 @@ export function segmentRules(
     );
   }
 
+  const warn =
+    !disableBuildChecks && logLevel !== 'silent' && logLevel !== 'error';
   const added: Rules = {
     '{layout,page}.{js,jsx,ts,tsx}': {
       condition: {
         all: [{ not: 'browser' }, { content: /experimentalScope/ }],
       },
-      loaders: [loader],
+      loaders: [{ loader, options: { warn } }],
     },
     'gt-segment-catalogs.{js,mjs}': {
       condition: {

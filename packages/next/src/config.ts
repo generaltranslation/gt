@@ -752,7 +752,8 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
             process.env.NODE_ENV === 'production' && {
               rules: segmentRules(
                 internalNextConfig,
-                configFileExists ? configPath : undefined
+                configFileExists ? configPath : undefined,
+                compilerOptions
               ),
             }),
           resolveAlias: {

@@ -7,6 +7,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'gt-next App Router Test',
   description: 'Boilerplate app for testing gt-next (RSC + SSR)',
+  icons: { icon: 'data:,' },
 };
 
 type Props = Readonly<{ children: React.ReactNode }>;

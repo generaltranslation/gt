@@ -918,6 +918,10 @@
     "getLocalePath": {
       "type": "string",
       "description": "Path to a custom getLocale function"
+    },
+    "experimentalSplitTranslations": {
+      "const": "segments",
+      "description": "Build catalogs for handwritten server GTSegments with Turbopack and the gt CLI."
     }
   },
   "required": ["defaultLocale"],

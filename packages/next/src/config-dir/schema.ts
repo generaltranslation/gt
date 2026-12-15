@@ -80,6 +80,14 @@ export const gtNextConfigEntries = {
   getLocalePath: optional(
     pipe(string(), description('Path to a custom getLocale function'))
   ),
+  experimentalSplitTranslations: optional(
+    pipe(
+      literal('segments'),
+      description(
+        'Build catalogs for handwritten server GTSegments with Turbopack and the gt CLI.'
+      )
+    )
+  ),
 };
 
 /** gt.config.json as gt-next reads it: the shared keys and gt-next's own. */
@@ -88,7 +96,6 @@ export const GTNextConfigSchema = looseObject({
   // withGTConfig() can name it in place of the file.
   defaultLocale: optional(GTConfigSchema.entries.defaultLocale),
   ...gtNextConfigEntries,
-  experimentalSplitTranslations: optional(literal('segments')),
 });
 
 /** Options only gt-next reads, from gt.config.json or withGTConfig(). */
