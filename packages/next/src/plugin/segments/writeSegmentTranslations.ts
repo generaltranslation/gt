@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { Content } from '@generaltranslation/format';
 import type { Hash, LocaleKey } from 'gt-i18n/internal';
@@ -7,6 +8,7 @@ import type { SegmentTranslations } from '../../setup/loadSegmentTranslations';
 import { segmentTranslationsPath } from '../../utils/segmentTranslationsPath';
 import type { SegmentId } from '../../utils/types';
 import type { HashesBySegment } from './ownership';
+import { traceSegmentTranslations } from './traceSegmentTranslations';
 
 type Translations = SegmentTranslations[SegmentId];
 
@@ -51,7 +53,7 @@ export function writeSegmentTranslations({
   locale: LocaleKey;
   translations: Translations;
   hashesBySegment: HashesBySegment;
-}): void {
+}) {
   const file = segmentTranslationsPath(distDir, locale);
   if (!file) {
     throw new Error(
@@ -66,7 +68,9 @@ export function writeSegmentTranslations({
 
   const segments = groupTranslations(translations, hashesBySegment);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(segments));
+  const content = JSON.stringify(segments);
+  writeFileSync(file, content);
+  return createHash('sha256').update(content).digest('hex');
 }
 
 function readCatalog(file: string, target: string): Translations | undefined {
@@ -106,17 +110,23 @@ export function writeLocalSegmentTranslations({
   locales: readonly LocaleKey[];
   hashesBySegment: HashesBySegment;
 }) {
+  const catalogs = new Map<string, string>();
   for (const locale of locales) {
     const target = segmentTranslationsPath(distDir, locale);
     if (!target) continue;
     const file = resolve(projectDir, catalog.replaceAll('[locale]', locale));
     const translations = readCatalog(file, target);
-    if (!translations) continue;
-    writeSegmentTranslations({
+    if (!translations) {
+      rmSync(target, { force: true });
+      continue;
+    }
+    const hash = writeSegmentTranslations({
       distDir,
       locale,
       translations,
       hashesBySegment,
     });
+    catalogs.set(target, hash);
   }
+  traceSegmentTranslations(distDir, catalogs);
 }

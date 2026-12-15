@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import {
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -174,3 +176,75 @@ it.each(['[', 'null', '[]', '{"type":"GTJSON","data":{}}'])(
     expect(readdirSync(distDir)).toEqual(['fr.json']);
   }
 );
+
+it('traces only current catalogs for App Router pages and keeps indexed trace metadata aligned', () => {
+  const { distDir, read } = fixture();
+  const app = join(distDir, 'server/app');
+  const nested = join(app, '(shop)/[slug]');
+  mkdirSync(nested, { recursive: true });
+  const root = join(app, 'page.js.nft.json');
+  const page = join(nested, 'page.js.nft.json');
+  const handler = join(nested, 'route.js.nft.json');
+  const plain = JSON.stringify({ version: 1, files: ['user.txt'] });
+  writeFileSync(root, plain);
+  writeFileSync(handler, plain);
+  writeFileSync(
+    page,
+    JSON.stringify({
+      version: 1,
+      files: ['../../../segments.it.json', 'link', 'assets/segments.it.json'],
+      fileHashes: ['old', 'linkHash', 'assetHash'],
+      symlinks: [[1, 'target', 0]],
+      entryHash: 'entry',
+      additionalRoots: [
+        { name: 'workspace', path: '../../..', files: [], symlinks: [] },
+      ],
+    })
+  );
+  const input = {
+    projectDir: distDir,
+    distDir,
+    catalog: '[locale].json',
+    locales: ['fr', 'ja', 'es'],
+    hashesBySegment: {},
+  };
+  const fr = join(distDir, 'fr.json');
+  writeFileSync(fr, '{"title":"Bonjour"}');
+  writeFileSync(join(distDir, 'ja.json'), '{"title":"こんにちは"}');
+  const trace = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
+  const hash = (locale: string) =>
+    createHash('sha256').update(read(locale)).digest('hex');
+
+  writeLocalSegmentTranslations(input);
+  expect(trace(root)).toEqual({
+    version: 1,
+    files: ['user.txt', '../segments.fr.json', '../segments.ja.json'],
+  });
+  expect(trace(page)).toEqual({
+    version: 1,
+    files: [
+      'link',
+      'assets/segments.it.json',
+      '../../../segments.fr.json',
+      '../../../segments.ja.json',
+    ],
+    fileHashes: ['linkHash', 'assetHash', hash('fr'), hash('ja')],
+    symlinks: [[0, 'target', 0]],
+    entryHash: 'entry',
+    additionalRoots: [
+      { name: 'workspace', path: '../../..', files: [], symlinks: [] },
+    ],
+  });
+  expect(readFileSync(handler, 'utf8')).toBe(plain);
+
+  rmSync(fr);
+  writeFileSync(join(distDir, 'ja.json'), '{"title":"新しい"}');
+  writeLocalSegmentTranslations(input);
+  expect(trace(root).files).toEqual(['user.txt', '../segments.ja.json']);
+  expect(trace(page).fileHashes).toEqual(['linkHash', 'assetHash', hash('ja')]);
+  expect(JSON.parse(read('ja'))).toEqual({ HOISTED: { title: '新しい' } });
+  expect(readdirSync(join(distDir, 'server'))).toEqual([
+    'app',
+    'segments.ja.json',
+  ]);
+});
