@@ -1,5 +1,24 @@
 # gt-react-native
 
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- Updated dependencies [e1753e2]
+  - @generaltranslation/react-core@12.0.0-samsara.21
+  - generaltranslation@12.0.0-samsara.21
+  - gt-i18n@12.0.0-samsara.21
+  - @generaltranslation/supported-locales@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.20
+  - gt-i18n@12.0.0-samsara.20
+  - @generaltranslation/react-core@12.0.0-samsara.20
+  - @generaltranslation/supported-locales@12.0.0-samsara.20
+
 ## 12.0.0-samsara.19
 
 ### Patch Changes

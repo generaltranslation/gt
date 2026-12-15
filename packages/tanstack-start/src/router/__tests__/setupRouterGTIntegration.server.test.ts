@@ -13,7 +13,7 @@ const { mockConditionStore } = vi.hoisted(() => ({
 }));
 
 vi.mock('gt-react', () => ({
-  GTProvider: () => null,
+  GtInternalSnapshotProvider: () => null,
   initializeGT: vi.fn(),
 }));
 

@@ -14,6 +14,7 @@ env:
   CHANGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
   CARGO_HTTP_MULTIPLEXING: false
   CARGO_NET_RETRY: 10
+  SWC_PLUGIN_DIR: packages/next/swc-plugin
 permissions:
   contents: read
 
@@ -49,7 +50,7 @@ jobs:
           changed vue packages/{vue,vue-extractor}/
           changed cli packages/{cli,auth,python-extractor,vue-extractor,paraglide-js}/
           changed size .size-limit.cjs package.json pnpm-lock.yaml pnpm-workspace.yaml \
-            tsconfig.base.json tsdown.preset.mts turbo.json packages/
+            tsconfig.base.json tsdown.preset.mts turbo.json packages/ tools/bundle-analysis/
 
   lint:
     runs-on: ubuntu-latest
@@ -69,8 +70,8 @@ jobs:
           path: &swc-cache-paths |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
-            packages/next/swc-plugin/target
-            packages/next/swc-plugin/target-legacy
+            ${{ env.SWC_PLUGIN_DIR }}/target
+            ${{ env.SWC_PLUGIN_DIR }}/target-legacy
           key: &swc-release-key ${{ runner.os }}-${{ runner.arch }}-cargo-release-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
 
       - name: Setup development tools
@@ -403,11 +404,16 @@ jobs:
     env:
       RUSTFLAGS: '-C link-arg=--allow-undefined'
       TURBO_ENV_MODE: loose
+      SWC_PLUGIN_DIR: .bundle-build/packages/next/swc-plugin
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 2
+
+      # Turbopack embeds workspace paths in chunks, and the cache version includes the target paths.
+      - name: Prepare the package worktree
+        run: git worktree add --detach .bundle-build HEAD
 
       - name: Setup Rust
         id: rust
@@ -424,24 +430,78 @@ jobs:
 
       - name: Check bundle sizes on main
         if: github.event_name == 'push'
+        working-directory: .bundle-build
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
           pnpm exec size-limit --json
 
-      - name: Measure bundle sizes on head and base
+      - name: Measure bundle sizes on the PR merge
         if: github.event_name == 'pull_request'
         run: |
           out="$RUNNER_TEMP/size"
           mkdir -p "$out"
           cp scripts/size-report.mjs "$out/"
+          cd .bundle-build
           pnpm install --frozen-lockfile
           pnpm run build
           pnpm exec size-limit --json > "$out/head.json" || echo "$?" > "$out/head-exit-code"
+
+      - name: Test the bundle explorer when its code changes
+        if: github.event_name == 'pull_request'
+        working-directory: .bundle-build
+        run: |
+          if ! git diff --quiet "$CHANGE_BASE" HEAD -- tools/bundle-analysis/analysis-app; then
+            pnpm --filter gt-bundle-analysis typecheck
+            pnpm --filter gt-bundle-analysis test
+          fi
+
+      - name: Capture production example bundles on the PR merge
+        id: head_snapshot
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.base_ref == 'samsara' &&
+          vars.BUNDLE_REPORTS_ENABLED == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          mkdir -p "$RUNNER_TEMP/bundle-data"
+          # Keep the merge's installed tools fixed while the package worktree changes underneath them.
+          pnpm --filter gt-bundle-analysis --filter 'gt-bundle-example-*' install --frozen-lockfile
+          mv packages .bundle-head-packages
+          ln -s .bundle-build/packages packages
+          pnpm --filter gt-bundle-analysis run snapshot "$RUNNER_TEMP/bundle-data/head.json"
+
+      - name: Measure bundle sizes on the base
+        if: github.event_name == 'pull_request'
+        run: |
+          out="$RUNNER_TEMP/size"
+          cd .bundle-build
           git checkout --force --detach "$CHANGE_BASE"
           pnpm install --frozen-lockfile
           pnpm run build
           pnpm exec size-limit --json > "$out/base.json" || true
+
+      - name: Capture production example bundles on the base
+        id: base_snapshot
+        if: steps.head_snapshot.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: pnpm --filter gt-bundle-analysis run snapshot "$RUNNER_TEMP/bundle-data/base.json"
+
+      - name: Save comparison data for the trusted publisher
+        id: bundle_data
+        if: steps.base_snapshot.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bundle-data-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/bundle-data/base.json
+            ${{ runner.temp }}/bundle-data/head.json
+          retention-days: 3
+          if-no-files-found: error
 
       - name: Compare bundle sizes
         id: size_report
@@ -468,10 +528,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REPO: ${{ github.repository }}
+          HAS_REPORT: ${{ steps.bundle_data.outcome == 'success' }}
         run: |
           set -o pipefail
           report="$RUNNER_TEMP/size/report.md"
+          [[ $(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha') == "$HEAD_SHA" ]] || exit 0
+          if [[ "$HAS_REPORT" == true ]]; then
+            printf '\n<!-- bundle-report:%s:%s:%s -->\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" >> "$report"
+          fi
           comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report 📦"))) | .id' | tail -n 1)
           if [ -n "$comment_id" ]; then

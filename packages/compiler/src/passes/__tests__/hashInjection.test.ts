@@ -393,9 +393,7 @@ describe('a spread on Select/Plural', () => {
       `${JSX_IMPORTS}jsx(T, { _hash: "0123456789abcdef", children: jsx("b", { ...contentProps }) });`
     );
     expect(errors).toEqual([]);
-    expect(state.stringCollector.getAllTranslationJsx()[0]?.hash).toBe(
-      '0123456789abcdef'
-    );
+    expect(state.jsxTranslations[0]?.hash).toBe('0123456789abcdef');
     expect(code).toContain('_hash: "0123456789abcdef"');
   });
 });

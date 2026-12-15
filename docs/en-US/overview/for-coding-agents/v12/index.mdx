@@ -1,11 +1,11 @@
 ---
 
 title: Using coding agents
-description: How to use AI coding agents and LLMs with General Translation v12 using the start prompt, drop-in AGENTS.md guide, machine-readable docs, and hosted MCP server.
+description: How to set up coding agents and LLMs for the General Translation v12 release candidate.
 
 ---
 
-This guide covers General Translation v12 (`@samsara`). The SDKs and CLI are open-source, non-interactive setup flags are deterministic, and the documentation is published in machine-readable Markdown so agents such as Cursor, Claude Code, and GitHub Copilot can integrate General Translation safely.
+The examples use the `@samsara` npm tag to install the v12 release candidate. The SDKs and CLI are open-source, non-interactive setup flags are deterministic, and the documentation is published in machine-readable Markdown so agents such as Cursor, Claude Code, and GitHub Copilot can integrate General Translation safely.
 
 *For a managed GitHub agent that opens localization pull requests automatically without driving your own agent, use [Locadex](/docs/platform/locadex/quickstart).*
 
@@ -14,7 +14,7 @@ This guide covers General Translation v12 (`@samsara`). The SDKs and CLI are ope
 The prompt below starts a coding-agent session that inspects your repository, selects the matching v12 integration, signs in with `gt login` when using the platform, implements a first working translation, and verifies it. Copy the prompt below for v12. The **Setup for Agents** button and [`/agent-prompt.md`](/agent-prompt.md) use the stable edition.
 
 ````markdown title="agent-prompt.md"
-# Get started with General Translation (v12)
+# Get started with the General Translation v12 release candidate
 
 Help me add General Translation v12 to my app, website, or content, and get a real translation working end-to-end. Inspect the repository first, confirm the stack and scope with me, then implement, translate, and verify rather than stopping at a plan.
 
@@ -30,7 +30,7 @@ General Translation (GT) combines open-source internationalization libraries, a 
 - CLI v12 docs index: https://generaltranslation.com/docs/cli/v12/llms.txt
 - OpenAPI specification: https://generaltranslation.com/openapi.yaml
 
-This prompt targets General Translation v12 (`@samsara`). Always check the installed package versions and command `--help` output instead of guessing APIs or flags. Append `.mdx` to any docs URL to read clean raw Markdown.
+Use the `@samsara` npm tag for the v12 release candidate. Always check the installed package versions and command `--help` output instead of guessing APIs or flags. Append `.mdx` to any docs URL to read clean raw Markdown.
 
 ## Inspect the project and agree on scope
 
@@ -59,7 +59,7 @@ This prompt targets General Translation v12 (`@samsara`). Always check the insta
 
 ## Run CLI commands non-interactively
 
-- Install the matching `@samsara` SDK and CLI before running the setup wizard. For a Next.js app using npm, run `npm install gt-next@samsara` and `npm install --save-dev gt@samsara` first. Otherwise, the wizard may install the stable SDK.
+- Install the v12 release candidate of the matching SDK and CLI before running the setup wizard. For a Next.js app using npm, run `npm install gt-next@samsara` and `npm install --save-dev gt@samsara` first. Otherwise, the wizard may install the stable SDK.
 - Check the CLI version and flags:
   ```bash
   npx gt@samsara --version
@@ -135,9 +135,9 @@ This prompt targets General Translation v12 (`@samsara`). Always check the insta
 Copy this guide into your repository's `AGENTS.md` (or `CLAUDE.md`, Cursor rule, or Copilot instructions file) so coding agents follow General Translation v12 conventions automatically. The stable guide is also served raw at [`/AGENTS.md`](/AGENTS.md).
 
 ````markdown title="AGENTS.md"
-# General Translation v12 — agent guide
+# General Translation v12 release candidate — agent guide
 
-These instructions target General Translation v12 (`@samsara`). Check installed package versions and `--help` output before editing.
+Use the `@samsara` npm tag for the v12 release candidate. Check installed package versions and `--help` output before editing.
 
 ## Packages by stack
 

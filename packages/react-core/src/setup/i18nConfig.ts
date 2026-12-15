@@ -104,8 +104,7 @@ function validateRenderStrategy(
 function isReactI18nConfig(
   i18nConfig: I18nConfig
 ): i18nConfig is ReactI18nConfig {
-  if (i18nConfig instanceof ReactI18nConfig) return true;
-
+  // Referencing the constructor here would pull every GTIntl formatter into hooks that only read the locale.
   const maybeReactI18nConfig = i18nConfig as I18nConfig &
     Record<PropertyKey, unknown>;
   return (

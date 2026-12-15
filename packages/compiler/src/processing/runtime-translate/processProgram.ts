@@ -7,7 +7,7 @@ import { ImportAnchor } from './processImportDeclaration';
 
 /**
  * Process program for runtime translate pass:
- * - On exit, reads collected JSX content from StringCollector
+ * - On exit, reads collected JSX content
  * - Filters out derive entries (hash === '')
  * - Injects import and await Promise.all([...]) with runtime translate calls
  */
@@ -26,9 +26,9 @@ export function processProgram({
     exit(path) {
       if (shouldSkip?.()) return;
 
-      const allJsx = state.stringCollector
-        .getAllTranslationJsx()
-        .filter((entry) => entry.hash !== '' && !entry.skipRuntimeTranslate);
+      const allJsx = state.jsxTranslations.filter(
+        (entry) => entry.hash !== '' && !entry.skipRuntimeTranslate
+      );
 
       // Nothing to inject
       if (allJsx.length === 0) return;

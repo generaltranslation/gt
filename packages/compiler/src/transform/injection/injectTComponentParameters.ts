@@ -12,26 +12,22 @@ import {
   recordWrittenHash,
 } from '../chunk-translations/chunkTranslationsModule';
 
-/**
- * Inject parameters into a T component
- */
-export function injectTComponentParameters(
+// Wait until collection finishes so validation sees the original props of every call.
+export function injectJsxHashes(state: TransformState): void {
+  for (const { call, hash } of state.jsxTranslations) {
+    injectTComponentParameters(call, hash, state);
+  }
+}
+
+function injectTComponentParameters(
   callExpr: t.CallExpression,
+  computedHash: string,
   state: TransformState
 ) {
-  // Increment counter (in place of registering the component)
-  const identifier = state.stringCollector.incrementCounter();
-
-  // Look up translationJsx
-  const translationJsx = state.stringCollector.getTranslationJsx(identifier);
-  if (!translationJsx) {
-    return;
-  }
-
   // Skip when collection produced no hash (derive context or <Derive>
   // children) — the runtime computes the hash per resolved variant, and an
   // injected empty hash would break the lookup
-  if (!translationJsx.hash) {
+  if (!computedHash) {
     recordRuntimeReader(undefined, state);
     return;
   }
@@ -53,8 +49,8 @@ export function injectTComponentParameters(
   }
 
   const hash = state.settings.chunkTranslations
-    ? recordTHash(callExpr.arguments[1], translationJsx.hash, state)
-    : translationJsx.hash;
+    ? recordTHash(callExpr.arguments[1], computedHash, state)
+    : computedHash;
 
   // If already has hash set then skip
   if (getObjectPropertyFromObjectExpression(callExpr.arguments[1], '_hash')) {
