@@ -135,15 +135,14 @@ impl TransformVisitor {
     false
   }
 
-  /// Check if we should track this component as a variable component
-  pub fn should_track_component_as_variable(&self, name: &Atom) -> bool {
-    // Direct imports from gt-next
-    if let Some(variable) = self.import_tracker.scope_tracker.get_variable(name) {
-      if is_variable_component_name(&variable.original_name) {
-        return true;
-      }
-    }
-    false
+  /// The exported name determines the variable type even when the JSX uses an alias.
+  pub fn variable_component_name(&self, name: &Atom) -> Option<&Atom> {
+    self
+      .import_tracker
+      .scope_tracker
+      .get_translation_variable(name)
+      .map(|variable| &variable.original_name)
+      .filter(|original| is_variable_component_name(original))
   }
 
   /// Check if we should track this component as a branch component
@@ -211,8 +210,9 @@ impl TransformVisitor {
                 None => local_name.clone(),
               };
 
-              // Store the mapping: local_name -> original_name
-              if is_translation_component_name(&original_name)
+              if original_name == "derive" {
+                self.import_tracker.derive_ids.insert(local.to_id());
+              } else if is_translation_component_name(&original_name)
                 || is_variable_component_name(&original_name)
                 || is_branch_name(&original_name)
               {
@@ -386,7 +386,7 @@ impl TransformVisitor {
       JSXElementName::Ident(ident) => {
         let name = &ident.sym;
         let is_translation = self.should_track_component_as_translation(name);
-        let is_variable = self.should_track_component_as_variable(name);
+        let is_variable = self.variable_component_name(name).is_some();
         let is_branch = self.should_track_component_as_branch(name);
         (is_translation, is_variable, is_branch)
       }
@@ -652,9 +652,9 @@ mod tests {
     fn tracks_variable_components() {
       let visitor = create_visitor_with_imports();
 
-      assert!(visitor.should_track_component_as_variable(&Atom::new("Var")));
-      assert!(!visitor.should_track_component_as_variable(&Atom::new("T")));
-      assert!(!visitor.should_track_component_as_variable(&Atom::new("div")));
+      assert_eq!(visitor.variable_component_name(&Atom::new("Var")), Some(&Atom::new("Var")));
+      assert_eq!(visitor.variable_component_name(&Atom::new("T")), None);
+      assert_eq!(visitor.variable_component_name(&Atom::new("div")), None);
     }
 
     #[test]
@@ -1844,10 +1844,8 @@ mod tests {
       })
     }
 
-    /// <T context={derive("formal")}>Hello</T>, <T><Derive>formal</Derive></T>,
-    /// <T requiresReview>Hello</T> with each value, parenthesized `true`, and <T>Hello</T>
-    fn hashed_at_runtime_cases() -> Vec<(&'static str, JSXElement)> {
-      let derive_context = JSXAttrOrSpread::JSXAttr(JSXAttr {
+    fn context_call(callee: Expr) -> JSXAttrOrSpread {
+      JSXAttrOrSpread::JSXAttr(JSXAttr {
         span: DUMMY_SP,
         name: JSXAttrName::Ident(IdentName::new("context".into(), DUMMY_SP)),
         value: Some(JSXAttrValue::JSXExprContainer(JSXExprContainer {
@@ -1855,11 +1853,7 @@ mod tests {
           expr: JSXExpr::Expr(Box::new(Expr::Call(CallExpr {
             span: DUMMY_SP,
             ctxt: SyntaxContext::empty(),
-            callee: Callee::Expr(Box::new(Expr::Ident(Ident::new(
-              "derive".into(),
-              DUMMY_SP,
-              SyntaxContext::empty(),
-            )))),
+            callee: Callee::Expr(Box::new(callee)),
             args: vec![ExprOrSpread {
               spread: None,
               expr: Box::new(Expr::Lit(Lit::Str(Str {
@@ -1871,7 +1865,17 @@ mod tests {
             type_args: None,
           }))),
         })),
-      });
+      })
+    }
+
+    fn ident(name: &str) -> Expr {
+      Expr::Ident(Ident::new(name.into(), DUMMY_SP, SyntaxContext::empty()))
+    }
+
+    /// <T context={derive("formal")}>Hello</T>, <T><Derive>formal</Derive></T>,
+    /// <T requiresReview>Hello</T> with each value, parenthesized `true`, and <T>Hello</T>
+    fn hashed_at_runtime_cases() -> Vec<(&'static str, JSXElement)> {
+      let derive_context = context_call(ident("derive"));
       let mut derive = create_jsx_element("Derive", vec![]);
       derive.children = vec![text_child("formal")];
       let mut derive_child = create_jsx_element("T", vec![]);
@@ -1995,6 +1999,47 @@ mod tests {
         assert_eq!(*kind, expected_kind);
         assert_eq!(below, hash, "{kind} below its import");
         assert_eq!(above, hash, "{kind} above its import");
+      }
+    }
+
+    #[test]
+    fn hashes_aliased_variables_and_derived_contexts_by_their_imports() {
+      let mut derived = create_jsx_element("T", vec![]);
+      derived.children = vec![JSXElementChild::JSXElement(Box::new(create_jsx_element("D", vec![])))];
+      let mut total = create_jsx_element("T", vec![]);
+      total.children = vec![
+        text_child("Total "),
+        JSXElementChild::JSXElement(Box::new(create_jsx_element("Amount", vec![]))),
+      ];
+      let member = |object| Expr::Member(MemberExpr {
+        span: DUMMY_SP,
+        obj: Box::new(ident(object)),
+        prop: MemberProp::Ident(IdentName::new("derive".into(), DUMMY_SP)),
+      });
+      let context = |callee| create_jsx_element("T", vec![context_call(callee)]);
+
+      for (name, import, element, expected) in [
+        ("Derive", create_named_import("D", Some("Derive")), derived, "null"),
+        ("Num", create_named_import("Amount", Some("Num")), total, "f54d2493aa028c80"),
+        ("derive", create_named_import("d", Some("derive")), context(ident("d")), "null"),
+        ("GT.derive", create_namespace_import("GT"), context(member("GT")), "null"),
+        ("foreign method", create_namespace_import("GT"), context(member("other")), "fe69531978ef4022"),
+      ] {
+        let import =
+          ModuleItem::ModuleDecl(ModuleDecl::Import(create_import_decl("gt-next", vec![import])));
+        let component = greeting(element);
+        for split in [false, true] {
+          let before =
+            transform_with(vec![import.clone(), gt_next_import(), component.clone()], split);
+          let after =
+            transform_with(vec![component.clone(), import.clone(), gt_next_import()], split);
+          assert_eq!(written_hash(&before.body[2]), expected, "{name} imported first, split={split}");
+          assert_eq!(
+            written_hash(&after.body[0]),
+            if split { expected } else { "absent" },
+            "{name} imported last, split={split}"
+          );
+        }
       }
     }
 

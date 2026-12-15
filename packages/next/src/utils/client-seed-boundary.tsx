@@ -116,7 +116,9 @@ export function useSegmentSeeds<Given extends Translations | undefined>(
   translations: Given
 ): Given {
   const pending = React.useContext(getPendingSeedsContext());
-  const seeds = translations === undefined ? [] : pending.map(use);
+  // React 18 Pages Router has no use(). Even an empty array validates its map callback.
+  const seeds =
+    translations === undefined || pending.length === 0 ? [] : pending.map(use);
   // A seed resolves to one object for good, so `pending` stands for `seeds`.
   return React.useMemo(() => {
     const seeded = seeds.filter((seed) => seed.locale === locale);

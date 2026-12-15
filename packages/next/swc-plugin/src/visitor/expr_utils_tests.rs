@@ -147,7 +147,7 @@ mod tests {
     fn test_derive_call_in_context_is_recognized() {
         // derive(getFormality())
         assert!(
-            contains_derive_call(&make_derive_call()),
+            contains_derive_call(&make_derive_call(), &Default::default()),
             "derive() should count as a derive call"
         );
     }
@@ -156,7 +156,7 @@ mod tests {
     fn test_static_string_context_still_works() {
         // "greeting"
         assert!(
-            !contains_derive_call(&str_expr("greeting")),
+            !contains_derive_call(&str_expr("greeting"), &Default::default()),
             "a static string should not count as a derive call"
         );
     }
@@ -199,7 +199,7 @@ mod tests {
         }));
 
         assert!(
-            contains_derive_call(&derive_call),
+            contains_derive_call(&derive_call, &Default::default()),
             "derive(ternary) should count as a derive call"
         );
     }
@@ -219,7 +219,7 @@ mod tests {
         }));
 
         assert!(
-            contains_derive_call(&concat_expr),
+            contains_derive_call(&concat_expr, &Default::default()),
             "string concat with derive() should count as a derive call"
         );
     }
@@ -247,7 +247,7 @@ mod tests {
         }));
 
         assert!(
-            contains_derive_call(&template_expr),
+            contains_derive_call(&template_expr, &Default::default()),
             "template literal with derive() should count as a derive call"
         );
     }
@@ -272,7 +272,7 @@ mod tests {
         }));
 
         assert!(
-            contains_derive_call(&cond_expr),
+            contains_derive_call(&cond_expr, &Default::default()),
             "ternary with derive() in one branch should count as a derive call"
         );
     }

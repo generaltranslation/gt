@@ -1,4 +1,4 @@
-use crate::visitor::expr_utils::contains_derive_call;
+use crate::visitor::{expr_utils::contains_derive_call, state::ImportTracker};
 use swc_core::ecma::ast::*;
 
 pub fn extract_template_string(tpl: &Tpl) -> Option<String> {
@@ -108,14 +108,18 @@ pub fn extract_max_chars_from_jsx_attr(
 }
 
 /// Checks if a JSX attribute's expression value contains a derive() call
-pub fn jsx_attr_contains_derive_call(element: &JSXElement, attr_name: &str) -> bool {
+pub fn jsx_attr_contains_derive_call(
+  element: &JSXElement,
+  attr_name: &str,
+  imports: &ImportTracker,
+) -> bool {
   element.opening.attrs.iter().any(|attr| {
     if let JSXAttrOrSpread::JSXAttr(jsx_attr) = attr {
       if let JSXAttrName::Ident(ident) = &jsx_attr.name {
         if ident.sym.as_ref() == attr_name {
           if let Some(JSXAttrValue::JSXExprContainer(expr_container)) = &jsx_attr.value {
             if let JSXExpr::Expr(expr) = &expr_container.expr {
-              return contains_derive_call(expr);
+              return contains_derive_call(expr, imports);
             }
           }
         }
