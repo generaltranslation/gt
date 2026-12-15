@@ -122,3 +122,11 @@ import { T, Var } from 'gt-next';
 // ✅ Correct usage
 <T>Hello <Var>{userName}</Var>!</T>
 ```
+
+## Static readers and runtime fallback
+
+SWC follows same-file `const` aliases and namespace destructuring for `T`, `useGT` and `msg`. It can hash a literal `children` prop or a single string child passed to an imported React `createElement`, `jsx` or `jsxs` factory. A spread, dynamic context or derived child can change the lookup key, so SWC leaves those cases to runtime hashing.
+
+With `generateHashManifest` enabled, static `msg` templates receive `$_hash` without `$_t`. A deferred message can be rendered elsewhere, so its key stays hoisted even when a marked `t` template shares it. Plain text still returns a string. Neither `msg('Save')` nor `m('Save')` is rewritten.
+
+A file alone cannot identify every reader behind a re-export, a helper passed across files, or a deferred value sent by the server. Keep provider streaming enabled where those readers may share keys with a segment.

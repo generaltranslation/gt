@@ -155,14 +155,15 @@ impl VisitMut for TransformVisitor {
     // Update component tracking state
     let (is_translation_component, is_variable_component, _) =
       self.determine_component_type(element);
-    self.traversal_state.in_translation_component = is_translation_component;
+    let is_t = self
+      .bindings
+      .readers
+      .is_translation(element, is_translation_component);
+    self.traversal_state.in_translation_component = is_translation_component && is_t;
     self.traversal_state.in_variable_component = is_variable_component;
 
     // Calculate and record hash for translation components
-    if self.settings.compile_time_hash
-      && self.traversal_state.in_translation_component
-      && !was_in_translation
-    {
+    if self.settings.compile_time_hash && is_t && !was_in_translation {
       self.track_hash_attributes(element);
     }
 
@@ -176,6 +177,11 @@ impl VisitMut for TransformVisitor {
 }
 
 impl Fold for TransformVisitor {
+  fn fold_call_expr(&mut self, mut call: CallExpr) -> CallExpr {
+    elements::inject_call(&self.bindings, &mut call);
+    call.fold_children_with(self)
+  }
+
   /// Process import declarations to track GT-Next imports
   fn fold_import_decl(&mut self, import_decl: ImportDecl) -> ImportDecl {
     self.process_gt_import_declaration(&import_decl);
@@ -274,14 +280,15 @@ impl Fold for TransformVisitor {
 
     // Determine context
     let (is_translation, is_variable, _) = self.determine_component_type(&element);
-    self.traversal_state.in_translation_component = is_translation;
+    let is_t = self
+      .bindings
+      .readers
+      .is_translation(&element, is_translation);
+    self.traversal_state.in_translation_component = is_translation && is_t;
     self.traversal_state.in_variable_component = is_variable;
 
     // Inject hash attributes on translation components
-    let element = if self.settings.compile_time_hash
-      && self.traversal_state.in_translation_component
-      && !was_in_translation
-    {
+    let element = if self.settings.compile_time_hash && is_t && !was_in_translation {
       self.inject_hash_attributes(element)
     } else {
       element
@@ -313,6 +320,15 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     .get_context(&TransformPluginMetadataContextKind::Filename)
     .map(|f| f.to_string());
 
+  transform(program, config, filename, metadata.unresolved_mark)
+}
+
+fn transform(
+  program: Program,
+  config: PluginConfig,
+  filename: Option<String>,
+  unresolved_mark: swc_core::common::Mark,
+) -> Program {
   // Create StringCollector for the two-pass system
   let string_collector = crate::ast::StringCollector::new();
 
@@ -334,6 +350,8 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     config.autoderive_jsx,
     string_collector,
   );
+  visitor.bindings =
+    tagged_templates::analyze(&program, unresolved_mark, config.mark_translation_tags);
   program.visit_mut_with(&mut visitor);
 
   if !config.disable_build_checks && visitor.statistics.dynamic_content_violations > 0 {
@@ -343,6 +361,7 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     );
   }
 
+  let bindings = visitor.bindings;
   let collected_data = visitor.string_collector;
   let mut visitor = TransformVisitor::new(
     config.log_level,
@@ -352,20 +371,27 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     config.autoderive_jsx,
     collected_data,
   );
+  visitor.bindings = bindings;
   let mut program = program.fold_with(&mut visitor);
-  tagged_templates::inject(
-    &mut program,
-    metadata.unresolved_mark,
-    config.mark_translation_tags,
-  );
+  if visitor
+    .bindings
+    .readers
+    .has_tags(config.mark_translation_tags)
+  {
+    program.visit_mut_with(&mut visitor.bindings);
+  }
   program
 }
 
 pub mod ast;
 pub mod config;
+mod elements;
 pub mod hash;
 pub mod logging;
+mod readers;
 mod segment;
 mod tagged_templates;
+#[cfg(test)]
+mod tests;
 pub mod visitor;
 pub mod whitespace;

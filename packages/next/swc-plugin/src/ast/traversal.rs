@@ -3,11 +3,11 @@ use crate::ast::utilities::{
   build_sanitized_text_content, extract_html_content_props, filter_jsx_children, get_tag_name,
   get_variable_type, js_number_to_string,
 };
+use crate::elements::Props;
 use crate::hash::{
   HtmlContentProps, SanitizedChild, SanitizedChildren, SanitizedElement, SanitizedGtProp,
   SanitizedVariable, VariableType,
 };
-use crate::visitor::jsx_utils::{extract_attribute_from_jsx_attr, extract_max_chars_from_jsx_attr, jsx_attr_contains_derive_call};
 use crate::TransformVisitor;
 use std::collections::BTreeMap;
 use swc_core::ecma::{ast::*, atoms::Atom};
@@ -25,6 +25,7 @@ struct ComponentInfo {
 pub struct JsxTraversal<'a> {
   visitor: &'a TransformVisitor,
   id_counter: u32,
+  unsupported: bool,
 }
 
 impl<'a> JsxTraversal<'a> {
@@ -33,81 +34,27 @@ impl<'a> JsxTraversal<'a> {
     Self {
       visitor,
       id_counter: 0,
+      unsupported: false,
     }
   }
 
   /// Calculate the hash of a JSX element
   pub fn calculate_element_hash(&mut self, element: &JSXElement) -> (String, String) {
-    use crate::hash::JsxHasher;
-
-    // Autoderive: if element or any descendant has dynamic expressions, produce empty hash
+    let Some(props) = Props::jsx(element) else {
+      return Default::default();
+    };
+    if self.visitor.bindings.uses_derive(element) {
+      return Default::default();
+    }
     if self.visitor.settings.autoderive_jsx && has_dynamic_content_recursive(&element.children) {
-      return (String::new(), String::new());
+      return Default::default();
     }
-
-    // Build sanitized children directly from JSX children
-    if let Some(sanitized_children) = self.build_sanitized_children(&element.children) {
-      // Get the context from the element
-      let context = extract_attribute_from_jsx_attr(element, "context");
-
-      // Get the max chars from the element
-      let max_chars = extract_max_chars_from_jsx_attr(element, "maxChars");
-
-      // Check if sanitized children contain static components or context contains derive - if so, return empty hash
-      let has_derive_in_context = jsx_attr_contains_derive_call(element, "context");
-      let has_static = JsxHasher::contains_static(&sanitized_children) || has_derive_in_context;
-      
-      // Create the full SanitizedData structure to match TypeScript compiler inputs
-      use crate::hash::SanitizedData;
-      let sanitized_data = SanitizedData {
-        source: Some(Box::new(sanitized_children)),
-        context,
-        max_chars,
-        data_format: Some("JSX".to_string()),
-      };
-      // Calculate hash using stable stringify (like TypeScript fast-json-stable-stringify)
-      let json_string =
-        JsxHasher::stable_stringify(&sanitized_data).expect("Failed to serialize sanitized data");
-
-      let hash = if has_static {
-        String::new()
-      } else {
-        JsxHasher::hash_string(&json_string)
-      };
-      (hash, json_string)
-    } else {
-      // Fallback to empty content hash with proper wrapper structure
-      use crate::hash::{SanitizedChild, SanitizedChildren, SanitizedData, SanitizedElement};
-      let empty_element = SanitizedElement {
-        b: None,
-        c: None,
-        t: None,
-        d: None,
-      };
-
-      let empty_children =
-        SanitizedChildren::Single(Box::new(SanitizedChild::Element(Box::new(empty_element))));
-      
-      // Check if empty children contain static components - if so, return empty hash
-      let has_static = JsxHasher::contains_static(&empty_children);
-      
-      let sanitized_data = SanitizedData {
-        source: Some(Box::new(empty_children)),
-        context: None,
-        max_chars: None,
-        data_format: Some("JSX".to_string()),
-      };
-
-      let json_string =
-        JsxHasher::stable_stringify(&sanitized_data).expect("Failed to serialize empty data");
-
-      let hash = if has_static {
-        String::new()
-      } else {
-        JsxHasher::hash_string(&json_string)
-      };
-      (hash, json_string)
+    self.unsupported = false;
+    let children = self.build_sanitized_children(&element.children);
+    if self.unsupported {
+      return Default::default();
     }
+    props.hash(children).unwrap_or_default()
   }
 
   /// Build sanitized children objects directly from JSX children
@@ -181,6 +128,10 @@ impl<'a> JsxTraversal<'a> {
     is_last_sibling: bool,
   ) -> Option<SanitizedChild> {
     match child {
+      JSXElementChild::JSXSpreadChild(_) => {
+        self.unsupported = true;
+        None
+      }
       JSXElementChild::JSXText(text) => self.build_sanitized_text(text),
       JSXElementChild::JSXFragment(fragment) => {
         // Increment counter for each JSX element we encounter
@@ -203,6 +154,22 @@ impl<'a> JsxTraversal<'a> {
         }
       }
       JSXElementChild::JSXElement(element) => {
+        let component = self.visitor.bindings.readers.component(&element.opening.name);
+        if component == Some(crate::readers::Reader::DeriveComponent)
+          || element.opening.attrs.iter().any(|attr| match attr {
+            JSXAttrOrSpread::SpreadElement(_) => {
+              // Explicit children override a spread, but a spread can still change a GT variable or branch.
+              let (translation, variable, branch) = self.visitor.determine_component_type(element);
+              translation || variable || branch || filter_jsx_children(&element.children).is_empty()
+            }
+            JSXAttrOrSpread::JSXAttr(a) => {
+              matches!(&a.name, JSXAttrName::Ident(key) if key.sym == "children")
+            }
+          })
+        {
+          self.unsupported = true;
+          return None;
+        }
         // Increment counter for each JSX element we encounter
         self.id_counter += 1;
 
@@ -222,7 +189,6 @@ impl<'a> JsxTraversal<'a> {
           !(is_first_sibling && is_last_sibling),
           false,
         ),
-      _ => None, // Skip fragments and other types for now
     }
   }
 
@@ -618,6 +584,9 @@ impl<'a> JsxTraversal<'a> {
     has_siblings: bool,
     is_attribute: bool,
   ) -> Option<SanitizedChild> {
+    if !is_allowed_dynamic_content(jsx_expr) {
+      self.unsupported = true;
+    }
     match jsx_expr {
       JSXExpr::Expr(expr) => {
         match expr.as_ref() {
@@ -791,6 +760,7 @@ mod tests {
   // Helper to create test visitor
   fn create_test_visitor() -> TransformVisitor {
     TransformVisitor {
+      bindings: Default::default(),
       statistics: Statistics::default(),
       traversal_state: TraversalState::default(),
       import_tracker: ImportTracker::default(),
@@ -1441,10 +1411,8 @@ mod tests {
 
       let (hash, json_string) = traversal.calculate_element_hash(&element);
       
-      // Should use fallback path with empty element structure
-      assert!(!hash.is_empty(), "Hash should not be empty for empty children");
-      assert_eq!(hash.len(), 16, "Hash should be 16 characters long");
-      assert!(!json_string.is_empty(), "JSON string should not be empty");
+      assert!(hash.is_empty());
+      assert!(json_string.is_empty());
     }
 
     #[test]
@@ -1760,6 +1728,7 @@ mod tests {
 
     fn create_autoderive_visitor() -> TransformVisitor {
       TransformVisitor {
+        bindings: Default::default(),
         statistics: Statistics::default(),
         traversal_state: TraversalState::default(),
         import_tracker: ImportTracker::default(),
@@ -1834,8 +1803,7 @@ mod tests {
     }
 
     #[test]
-    fn no_autoderive_spread_child_produces_nonempty_hash() {
-      // Without autoderive, spread children don't trigger the empty-hash path
+    fn spread_child_without_autoderive_also_uses_runtime_hashing() {
       let visitor = create_test_visitor(); // autoderive=false
       let mut traversal = JsxTraversal::new(&visitor);
 
@@ -1853,7 +1821,7 @@ mod tests {
       ]);
 
       let (hash, _) = traversal.calculate_element_hash(&element);
-      assert!(!hash.is_empty(), "Without autoderive, spread child should not trigger empty hash");
+      assert!(hash.is_empty());
     }
 
     #[test]

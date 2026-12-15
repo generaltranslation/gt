@@ -13,6 +13,7 @@ use crate::visitor::analysis::{
 
 /// Main transformation visitor for the SWC plugin
 pub struct TransformVisitor {
+  pub(crate) bindings: crate::tagged_templates::Bindings,
   /// Statistics for the plugin
   pub statistics: Statistics,
   /// Track the current state during AST traversal
@@ -45,6 +46,7 @@ impl TransformVisitor {
     // Reset the counter to 0
     string_collector.reset_counter();
     Self {
+      bindings: Default::default(),
       traversal_state: TraversalState::default(),
       statistics: Statistics::default(),
       import_tracker: ImportTracker::new(),
@@ -76,7 +78,7 @@ impl TransformVisitor {
       let translation_jsx = self.string_collector.get_translation_jsx(counter_id);
 
       // Inject hash
-      if let Some(translation_jsx) = translation_jsx {
+      if let Some(translation_jsx) = translation_jsx.filter(|jsx| !jsx.hash.is_empty()) {
         let hash_value = translation_jsx.hash.clone();
         let hash_attr = TransformVisitor::create_attr(&element, &hash_value, "_hash");
         element.opening.attrs.push(hash_attr);
@@ -340,7 +342,7 @@ impl TransformVisitor {
     }
   }
 
-  pub fn determine_component_type(&mut self, element: &JSXElement) -> (bool, bool, bool) {
+  pub fn determine_component_type(&self, element: &JSXElement) -> (bool, bool, bool) {
     match &element.opening.name {
       JSXElementName::Ident(ident) => {
         let name = &ident.sym;
@@ -768,7 +770,7 @@ mod tests {
 
     #[test]
     fn determines_translation_component_type() {
-      let mut visitor = create_visitor_with_imports();
+      let visitor = create_visitor_with_imports();
       let element = create_jsx_element("T", vec![]);
 
       let (is_translation, is_variable, is_branch) = visitor.determine_component_type(&element);
@@ -780,7 +782,7 @@ mod tests {
 
     #[test]
     fn determines_variable_component_type() {
-      let mut visitor = create_visitor_with_imports();
+      let visitor = create_visitor_with_imports();
       let element = create_jsx_element("Var", vec![]);
 
       let (is_translation, is_variable, is_branch) = visitor.determine_component_type(&element);
@@ -792,7 +794,7 @@ mod tests {
 
     #[test]
     fn determines_namespace_component_type() {
-      let mut visitor = create_visitor_with_imports();
+      let visitor = create_visitor_with_imports();
       let element = create_jsx_member_element("GT", "T");
 
       let (is_translation, is_variable, is_branch) = visitor.determine_component_type(&element);
@@ -804,7 +806,7 @@ mod tests {
 
     #[test]
     fn determines_unknown_component_type() {
-      let mut visitor = create_visitor_with_imports();
+      let visitor = create_visitor_with_imports();
       let element = create_jsx_element("div", vec![]);
 
       let (is_translation, is_variable, is_branch) = visitor.determine_component_type(&element);
@@ -1668,7 +1670,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn calculates_hash_for_empty_element() {
+    fn skips_empty_element() {
       let mut visitor =
         TransformVisitor::new(LogLevel::Silent, false, None, false, false, StringCollector::new());
       let element = create_jsx_element("T", vec![]);
@@ -1676,9 +1678,8 @@ mod tests {
       let mut traversal = crate::ast::JsxTraversal::new(&mut visitor);
       let (hash, json_string) = traversal.calculate_element_hash(&element);
 
-      assert!(!hash.is_empty());
-      assert!(!json_string.is_empty());
-      assert!(json_string.contains("JSX"));
+      assert!(hash.is_empty());
+      assert!(json_string.is_empty());
     }
 
     #[test]

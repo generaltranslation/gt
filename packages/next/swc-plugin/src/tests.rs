@@ -1,6 +1,5 @@
-//! Expected hashes come from the compiler's injectTaggedTemplateHash (Babel) on the same sources.
+//! Resolved SWC output against the compiler and the persisted hashes from generaltranslation/id.
 
-use super::inject;
 use swc_core::common::{sync::Lrc, FileName, Globals, Mark, SourceMap, GLOBALS};
 use swc_core::ecma::ast::*;
 use swc_core::ecma::codegen::to_code;
@@ -28,8 +27,13 @@ fn transform(source: &str, mark_translation_tags: bool) -> Program {
     let mut program = parse(source);
     let unresolved = Mark::new();
     program.visit_mut_with(&mut resolver(unresolved, Mark::new(), true));
-    inject(&mut program, unresolved, mark_translation_tags);
-    program
+    let config = crate::config::PluginConfig {
+      compile_time_hash: true,
+      disable_build_checks: true,
+      mark_translation_tags,
+      ..Default::default()
+    };
+    crate::transform(program, config, None, unresolved)
   })
 }
 
@@ -110,7 +114,7 @@ fn marks_new_use_gt_hashes_once_when_enabled() {
 #[test]
 fn wire_format_fixtures() {
   let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!(
-    "../../../../../test-fixtures/message-tree-wire-format.json"
+    "../../../../test-fixtures/message-tree-wire-format.json"
   ))
   .unwrap_or_default();
   assert_eq!(fixtures.len(), 25);
@@ -191,8 +195,8 @@ fn preserves_unrelated_apis_and_non_static_templates() {
     const foreign = useOther();
     const server = await getGT();
     const configured = t({context:'other'});
-    <T>Save</T>;
-    msg`Save`;
+    <T context={derive(value)}>Save</T>;
+    msg`Hi ${derive(name)}`;
     foreign`Save`;
     server`Save`;
     configured`Save`;
@@ -299,6 +303,7 @@ fn leaves_derived_inputs_to_the_runtime() {
 #[test]
 fn follows_derive_through_local_inputs() {
   for body in [
+    "const v=wrap(); function wrap(){return derive(value)} t`Hi ${{v}}`;",
     "const ns = GT; const {derive: d}=ns; t`Hi ${{name: d(value)}}`;",
     "const {derive: d} = require('gt-next'); t`Hi ${{name: d(value)}}`;",
     "const api = {d: derive}; const {d}=api; t`Hi ${{name:d(value)}}`;",
@@ -336,5 +341,152 @@ fn preserves_static_neighbors_and_unrelated_bindings() {
       Some("24fafab5be9ed33d"),
       SAVE,
     ],
+  );
+}
+
+#[test]
+fn resolves_same_file_hooks_and_direct_receivers() {
+  let source = r#"import * as GT from 'gt-next';
+    const {useGT: useText} = GT;
+    const useLabel = () => useText();
+    const t = useLabel();
+    t`Save`; GT.useGT()`Save`; useText()({context:'button'})`Save`;"#;
+  let expected = r#"import * as GT from 'gt-next';
+    const {useGT: useText} = GT;
+    const useLabel = () => useText();
+    const t = useLabel();
+    t({$_hash:"ab72d114d0d156a9",$_t:1})`Save`;
+    GT.useGT()({$_hash:"ab72d114d0d156a9",$_t:1})`Save`;
+    useText()({context:'button',$_hash:"3638c6269a914b05",$_t:1})`Save`;"#;
+  assert_eq!(to_code(&transform(source, true)), to_code(&parse(expected)));
+  let direct = "import {useGT} from 'gt-next'; useGT()`Save`;";
+  assert_eq!(
+    to_code(&transform(direct, false)),
+    to_code(&parse(
+      r#"import {useGT} from 'gt-next'; useGT()({$_hash:"ab72d114d0d156a9"})`Save`;"#
+    ))
+  );
+}
+
+#[test]
+fn manifest_records_deferred_messages_without_marking_them_as_translations() {
+  let imports =
+    "import {msg as label} from 'gt-next'; import * as GT from 'gt-next'; const local = label;";
+  let source = format!(
+    "{imports} label`Save`; GT.msg({{context:'button'}})`Save`; local`Hello, ${{{{name}}}}`;"
+  );
+  let expected = format!(
+    r#"{imports}
+    label({{$_hash:"ab72d114d0d156a9"}})`Save`;
+    GT.msg({{context:'button',$_hash:"3638c6269a914b05"}})`Save`;
+    local({{$_hash:"fbe7e3be237e663c"}})`Hello, ${{{{name}}}}`;"#
+  );
+  assert_eq!(
+    to_code(&transform(&source, false)),
+    to_code(&parse(&source))
+  );
+  let output = to_code(&transform(&source, true));
+  assert_eq!(output, to_code(&parse(&expected)));
+  assert_eq!(to_code(&transform(&output, true)), output);
+}
+
+#[test]
+fn leaves_unknown_and_dynamic_receivers_untouched() {
+  assert_unchanged(
+    r#"import * as GT from 'gt-next'; import {msg, derive as d, useMessages} from 'gt-next';
+    import {msg as foreign} from './labels';
+    const m = useMessages();
+    msg('Save'); m('Save'); foreign`Save`;
+    msg`Hi ${{name:d(value)}}`; GT.msg({context:GT.derive(value)})`Save`;
+    msg`Hi ${value}`; msg({...options})`Save`;
+    let mutable = GT.useGT; mutable = other; const t = mutable(); t`Save`;
+    const useMixed = () => flag ? GT.useGT() : other(); useMixed()`Save`;
+    function shadow(GT,msg) { const t = GT.useGT(); t`Save`; msg`Save`; }
+    function render(t){return t`Save`} render(GT.useGT()); render(other);
+  "#,
+  );
+}
+
+#[test]
+fn persists_the_same_jsx_keys_across_syntax_and_factory_calls() {
+  // Expected keys are hashSource({dataFormat:'JSX', source, ...options}) from generaltranslation/id.
+  let imports = r#"import {T as Text} from 'gt-next'; import * as GT from 'gt-next';
+    import React, {createElement as make} from 'react'; import {jsx as render} from 'react/jsx-runtime';
+    const Alias = Text; const {T: Label} = GT;"#;
+  for (source, expected) in [
+    (
+      "<Alias>Save</Alias>",
+      r#"<Alias _hash="9eb2dbf6073def42">Save</Alias>"#,
+    ),
+    (
+      "<Label children='Cancel'/>",
+      r#"<Label children='Cancel' _hash="d15d4ce9981708e9"/>"#,
+    ),
+    (
+      "<GT.T children={'Save'}/>",
+      r#"<GT.T children={'Save'} _hash="9eb2dbf6073def42"/>"#,
+    ),
+    (
+      "<Text context='button' maxChars={5} requiresReview>Save</Text>",
+      r#"<Text context='button' maxChars={5} requiresReview _hash="2c4a4c188842044b">Save</Text>"#,
+    ),
+    (
+      "React.createElement(Label,null,'Save')",
+      r#"React.createElement(Label,{_hash:"9eb2dbf6073def42"},'Save')"#,
+    ),
+    (
+      "make(Text,{context:'button'},'Save')",
+      r#"make(Text,{context:'button',_hash:"52c0e59b449da5ec"},'Save')"#,
+    ),
+    (
+      "render(GT.T,{children:'Save'},key)",
+      r#"render(GT.T,{children:'Save',_hash:"9eb2dbf6073def42"},key)"#,
+    ),
+  ] {
+    let input = format!("{imports} {source};");
+    let output = to_code(&transform(&input, false));
+    assert_eq!(
+      output,
+      to_code(&parse(&format!("{imports} {expected};"))),
+      "{source}"
+    );
+    assert_eq!(to_code(&transform(&output, true)), output);
+  }
+}
+
+#[test]
+fn leaves_ambiguous_components_and_props_untouched() {
+  assert_unchanged(
+    r#"import {T, Derive as D, derive as d} from 'gt-next';
+    import * as GT from 'gt-next'; import React, {createElement} from 'react';
+    import {T as Foreign} from './ui'; import {jsx} from './runtime';
+    let Label = T; Label = Foreign; const Mixed = flag ? T : Foreign;
+    const Alias = T; <Alias>{value}</Alias>; <Alias><Unknown>{value}</Unknown></Alias>;
+    <Label>Save</Label>; <Foreign>Save</Foreign>; <Mixed>Save</Mixed>;
+    function shadow(T,GT,createElement){ <T>Save</T>; <GT.T>Save</GT.T>; createElement(T,null,'Save'); }
+    React.createElement = other; React.createElement(T,null,'Save');
+    jsx(T,{children:'Save'}); createElement(Foreign,null,'Save');
+    createElement(T,{...props},'Save'); createElement(T,props,'Save');
+    createElement(T,null,'Save',more); createElement(T,null,d(input));
+    createElement(T,{context:d(input)},'Save'); createElement(T,{_hash:'supplied'},'Save');
+    <T><span {...props}/></T>; <T><GT.Var {...props}>{x}</GT.Var></T>;
+    <T/>; <T {...props}>Save</T>; <T children={value}/>; <T children="One">Two</T>;
+    <T maxChars={limit}>Save</T>; <T context={GT.derive(x)}>Save</T>;
+    <T context={d(x)}>Save</T>; <T>Hi <D>{name}</D></T>; <T>Hi {name}</T>;
+    <T><GT.Var>{d(x)}</GT.Var></T>; <T><span title={GT.derive(x)}>Save</span></T>;
+    <T>{d(x)}</T>; <T _hash="supplied">Save</T>;
+  "#,
+  );
+}
+
+#[test]
+fn keeps_explicit_children_after_a_descendant_spread() {
+  let direct = "import {T} from 'gt-next'; <T><Button>Save</Button></T>;";
+  let spread = direct.replace("<Button>", "<Button {...props}>");
+  let output = to_code(&transform(direct, false));
+  assert!(output.contains("_hash="));
+  assert_eq!(
+    to_code(&transform(&spread, false)),
+    output.replace("<Button>", "<Button {...props}>")
   );
 }

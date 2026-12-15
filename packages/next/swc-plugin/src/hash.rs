@@ -107,6 +107,8 @@ pub struct SanitizedData {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub max_chars: Option<i32>,
   #[serde(skip_serializing_if = "Option::is_none")]
+  pub requires_review: Option<bool>,
+  #[serde(skip_serializing_if = "Option::is_none")]
   pub data_format: Option<String>,
 }
 
@@ -375,6 +377,7 @@ mod tests {
       source: Some(Box::new(children.clone())),
       context: None,
       max_chars: None,
+      requires_review: None,
       data_format: Some("JSX".to_string()),
     };
 
@@ -397,12 +400,14 @@ mod tests {
       source: Some(Box::new(children.clone())),
       context: None,
       max_chars: None,
+      requires_review: None,
       data_format: Some("JSX".to_string()),
     };
     let data2 = SanitizedData {
       source: Some(Box::new(children.clone())),
       context: Some("context".to_string()),
       max_chars: None,
+      requires_review: None,
       data_format: Some("JSX".to_string()),
     };
     let data3 = SanitizedData {
@@ -411,6 +416,7 @@ mod tests {
       )))),
       context: None,
       max_chars: None,
+      requires_review: None,
       data_format: Some("JSX".to_string()),
     };
 
@@ -431,6 +437,7 @@ mod tests {
       source: Some(Box::new(children)),
       context: None,
       max_chars: None,
+      requires_review: None,
       data_format: Some("JSX".to_string()),
     };
 
@@ -463,6 +470,7 @@ mod tests {
       source: Some(Box::new(empty_children)),
       context: None,
       max_chars: None,
+      requires_review: None,
       data_format: Some("JSX".to_string()),
     };
 
@@ -500,6 +508,7 @@ mod tests {
       source: Some(Box::new(children.clone())),
       context: None,
       max_chars: None,
+      requires_review: None,
       data_format: Some("JSX".to_string()),
     };
 
@@ -521,6 +530,7 @@ mod tests {
       source: Some(Box::new(children2)),
       context: None,
       max_chars: None,
+      requires_review: None,
       data_format: Some("JSX".to_string()),
     };
 

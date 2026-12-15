@@ -1,8 +1,7 @@
-//! Hash useGT templates on the resolved program. The JSX pass must see the original tree.
-mod message;
-#[cfg(test)]
-mod tests;
+//! Hash templates after the JSX pass has seen the original tree.
+pub(crate) mod message;
 
+use crate::readers::{unwrap_ts, Reader, Readers, SOURCES};
 use std::collections::{HashMap, HashSet};
 use swc_core::{
   atoms::Atom,
@@ -13,86 +12,38 @@ use swc_core::{
   },
 };
 
-const SOURCES: &[&str] = &[
-  "gt-next",
-  "gt-next/server",
-  "gt-react",
-  "gt-react/spa",
-  "gt-react-native",
-  "gt-tanstack-start",
-  "gt-node",
-  "gt-i18n",
-  "@generaltranslation/react-core/pure",
-  "@generaltranslation/react-core/hooks",
-];
-const HELPERS: &[&str] = &[
-  "useGT", "num", "date", "time", "plural", "ordinal", "select", "part", "n",
-];
-
-pub(super) fn inject(program: &mut Program, unresolved_mark: Mark, mark_translation_tags: bool) {
-  let Program::Module(module) = &*program else {
-    return;
-  };
-  let mut scan = Scan::default();
-  for item in &module.body {
-    let ModuleItem::ModuleDecl(ModuleDecl::Import(import)) = item else {
-      continue;
+pub(super) fn analyze(
+  program: &Program,
+  unresolved_mark: Mark,
+  mark_translation_tags: bool,
+) -> Bindings {
+  let readers = Readers::collect(program);
+  if !readers.has_tags(mark_translation_tags) && !readers.contains(Reader::Derive) {
+    return Bindings {
+      readers,
+      ..Default::default()
     };
-    if import.type_only
-      || !import
-        .src
-        .value
-        .as_str()
-        .is_some_and(|s| SOURCES.contains(&s))
-    {
-      continue;
-    }
-    for spec in &import.specifiers {
-      if let ImportSpecifier::Namespace(ns) = spec {
-        scan.bindings.namespaces.insert(ns.local.to_id());
+  }
+  let mut scan = Scan::default();
+  for (id, reader) in readers.iter() {
+    match reader {
+      Reader::Gt => {
+        scan.bindings.namespaces.insert(id.clone());
       }
-      let ImportSpecifier::Named(named) = spec else {
-        continue;
-      };
-      if named.is_type_only {
-        continue;
+      Reader::Derive => {
+        scan.bindings.derived.insert(id.clone());
       }
-      let name = match &named.imported {
-        Some(ModuleExportName::Ident(id)) => id.sym.as_str(),
-        Some(ModuleExportName::Str(s)) => s.value.as_str().unwrap_or_default(),
-        None => named.local.sym.as_str(),
-      };
-      if name == "derive" {
-        scan.bindings.derived.insert(named.local.to_id());
-      }
-      if let Some(helper) = HELPERS.iter().find(|h| **h == name) {
-        scan.bindings.imports.insert(named.local.to_id(), *helper);
-      }
+      _ => {}
     }
   }
-  if !scan.bindings.imports.values().any(|s| *s == "useGT") {
-    return;
-  }
+  scan.bindings.readers = readers;
   scan.bindings.unresolved = SyntaxContext::empty().apply_mark(unresolved_mark);
   program.visit_with(&mut scan);
   let mut bindings = scan.finish();
-  if !bindings.tags.is_empty() {
-    bindings.mark_translation_tags = mark_translation_tags;
-    program.visit_mut_with(&mut bindings)
-  }
+  bindings.mark_translation_tags = mark_translation_tags;
+  bindings
 }
 
-fn unwrap_ts(expr: &Expr) -> &Expr {
-  expr.unwrap_with(|e| match e {
-    Expr::Paren(e) => Some(&e.expr),
-    Expr::TsAs(e) => Some(&e.expr),
-    Expr::TsSatisfies(e) => Some(&e.expr),
-    Expr::TsNonNull(e) => Some(&e.expr),
-    Expr::TsTypeAssertion(e) => Some(&e.expr),
-    Expr::TsConstAssertion(e) => Some(&e.expr),
-    _ => None,
-  })
-}
 fn ident(expr: &Expr) -> Option<&Ident> {
   unwrap_ts(expr).as_ident()
 }
@@ -109,10 +60,10 @@ fn callee(call: &CallExpr) -> Option<&Ident> {
 }
 
 #[derive(Default)]
-struct Bindings {
+pub(crate) struct Bindings {
+  pub(crate) readers: Readers,
   mark_translation_tags: bool,
   unresolved: SyntaxContext,
-  imports: HashMap<Id, &'static str>,
   tags: HashSet<Id>,
   fields: HashSet<(Id, Atom)>,
   primitives: HashSet<Id>,
@@ -121,7 +72,7 @@ struct Bindings {
 }
 
 // A named placeholder or formatting option may hide a derive call from the tree builder.
-struct UsesDerive<'a> {
+pub(crate) struct UsesDerive<'a> {
   bindings: &'a Bindings,
   found: bool,
   calls: Option<(&'a mut HashMap<Id, Vec<Id>>, Id)>,
@@ -175,7 +126,7 @@ impl Bindings {
     }
   }
 
-  fn uses_derive<'a>(&'a self, node: &impl VisitWith<UsesDerive<'a>>) -> bool {
+  pub(crate) fn uses_derive<'a>(&'a self, node: &impl VisitWith<UsesDerive<'a>>) -> bool {
     let mut check = UsesDerive {
       bindings: self,
       found: false,
@@ -190,9 +141,6 @@ impl Bindings {
     match pat {
       Pat::Ident(id) if namespace => {
         self.namespaces.insert(id.to_id());
-      }
-      Pat::Ident(id) if self.uses_derive(value) => {
-        self.derived.insert(id.to_id());
       }
       Pat::Object(obj) if namespace || self.uses_derive(value) => {
         for prop in &obj.props {
@@ -221,13 +169,10 @@ impl Bindings {
   }
 
   fn helper(&self, id: &Ident) -> Option<&'static str> {
-    self.imports.get(&id.to_id()).copied()
-  }
-  fn is_hook(&self, expr: &Expr) -> bool {
-    let Expr::Call(call) = unwrap_ts(expr) else {
-      return false;
-    };
-    call.args.is_empty() && callee(call).and_then(|id| self.helper(id)) == Some("useGT")
+    match self.readers.get(id) {
+      Some(Reader::Helper(name)) => Some(name),
+      _ => None,
+    }
   }
   fn is_tag(&self, expr: &Expr) -> bool {
     ident(expr).is_some_and(|id| self.tags.contains(&id.to_id()))
@@ -287,7 +232,7 @@ enum Source {
 }
 
 impl Scan {
-  fn track_function(&mut self, id: &Ident, body: &impl for<'a> VisitWith<UsesDerive<'a>>) {
+  fn track_calls(&mut self, id: &Ident, body: &impl for<'a> VisitWith<UsesDerive<'a>>) {
     let mut check = UsesDerive {
       bindings: &self.bindings,
       found: false,
@@ -300,7 +245,7 @@ impl Scan {
   }
 
   fn source(&self, expr: &Expr) -> Option<Source> {
-    if self.bindings.is_hook(expr) {
+    if self.bindings.readers.is_hook(expr) {
       return Some(Source::Hook);
     }
     if let Some(id) = ident(expr) {
@@ -533,7 +478,7 @@ impl Visit for Scan {
   }
   fn visit_fn_decl(&mut self, decl: &FnDecl) {
     *self.bound.entry(decl.ident.to_id()).or_default() += 1;
-    self.track_function(&decl.ident, &*decl.function);
+    self.track_calls(&decl.ident, &*decl.function);
     self.parameter(&decl.ident, decl.function.params.iter().map(|p| &p.pat));
     decl.visit_children_with(self);
   }
@@ -610,9 +555,7 @@ impl Visit for Scan {
   }
   fn visit_assign_expr(&mut self, assign: &AssignExpr) {
     if let Some(id) = assign.left.as_ident() {
-      if self.bindings.uses_derive(&*assign.right) {
-        self.bindings.derived.insert(id.to_id());
-      }
+      self.track_calls(id, &*assign.right);
     }
     assign.visit_children_with(self);
   }
@@ -622,7 +565,9 @@ impl Visit for Scan {
       let Some(init) = &d.init else { continue };
       let value = unwrap_ts(init);
       match (&d.name, value) {
-        (Pat::Ident(id), Expr::Arrow(_) | Expr::Fn(_)) => self.track_function(&id.id, value),
+        (Pat::Ident(id), _) if !self.bindings.is_namespace(value) => {
+          self.track_calls(&id.id, value)
+        }
         _ => self.bindings.track_value(&d.name, value),
       }
       let Pat::Ident(id) = &d.name else { continue };
@@ -658,8 +603,8 @@ impl Visit for Scan {
 
 impl VisitMut for Bindings {
   fn visit_mut_tagged_tpl(&mut self, template: &mut TaggedTpl) {
-    if let Some(hash) = message::hash(template, self) {
-      if !template.tag.unwrap_parens().is_call() {
+    if let Some((hash, is_msg)) = message::hash(template, self) {
+      if !template.tag.unwrap_parens().is_call() || self.readers.is_hook(&template.tag) {
         *template.tag = Expr::Call(CallExpr {
           callee: Callee::Expr(template.tag.take()),
           args: vec![Expr::Object(ObjectLit::dummy()).into()],
@@ -678,7 +623,7 @@ impl VisitMut for Bindings {
             key: PropName::Ident(IdentName::new("$_hash".into(), DUMMY_SP)),
             value: Box::new(Expr::Lit(Lit::Str(hash.into()))),
           }))));
-        if self.mark_translation_tags {
+        if self.mark_translation_tags && !is_msg {
           // Keep the tag kind beside its hash when minification erases the binding.
           options
             .props

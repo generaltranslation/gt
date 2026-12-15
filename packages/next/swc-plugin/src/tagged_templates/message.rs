@@ -1,4 +1,4 @@
-use super::{callee, ident, unwrap_ts, Bindings};
+use super::{callee, ident, unwrap_ts, Bindings, Reader};
 use crate::{ast::js_number_to_string as js_number, hash::JsxHasher};
 use swc_core::ecma::ast::*;
 
@@ -94,7 +94,7 @@ fn property_key(prop: &PropOrSpread) -> Option<(String, Option<&Expr>)> {
   (key != "__proto__").then_some((key, value))
 }
 
-fn static_text(expr: &Expr) -> Option<String> {
+pub(crate) fn static_text(expr: &Expr) -> Option<String> {
   match expr.unwrap_parens() {
     Expr::Lit(Lit::Str(s)) => Some(s.value.as_str()?.to_string()),
     Expr::Tpl(tpl) if tpl.exprs.is_empty() => {
@@ -124,12 +124,17 @@ struct Message<'a> {
   count: usize,
 }
 
-pub(super) fn hash(template: &TaggedTpl, bindings: &Bindings) -> Option<String> {
+pub(super) fn hash(template: &TaggedTpl, bindings: &Bindings) -> Option<(String, bool)> {
   let (tag, args) = match template.tag.unwrap_parens() {
-    Expr::Call(call) => (&**call.callee.as_expr()?, Some(plain_args(&call.args)?)),
+    Expr::Call(call) if !bindings.readers.is_hook(&template.tag) => {
+      (&**call.callee.as_expr()?, Some(plain_args(&call.args)?))
+    }
     tag => (tag, None),
   };
-  if !bindings.is_tag(tag) || bindings.uses_derive(template) {
+  let is_msg = bindings.mark_translation_tags && bindings.readers.resolve(tag) == Some(Reader::Msg);
+  if (!is_msg && !bindings.is_tag(tag) && !bindings.readers.is_hook(tag))
+    || bindings.uses_derive(template)
+  {
     return None;
   }
   let (mut context, mut max_chars, mut review) = (String::new(), None, false);
@@ -160,10 +165,10 @@ pub(super) fn hash(template: &TaggedTpl, bindings: &Bindings) -> Option<String> 
   }
   let mut out = Vec::new();
   Message { bindings, count: 0 }.fragment(&template.tpl, &mut out, false)?;
-  Some(JsxHasher::hash_string(&format!(
-    "{{{metadata}\"source\":{}}}",
-    tree(&out)
-  )))
+  Some((
+    JsxHasher::hash_string(&format!("{{{metadata}\"source\":{}}}", tree(&out))),
+    is_msg,
+  ))
 }
 
 impl Message<'_> {
