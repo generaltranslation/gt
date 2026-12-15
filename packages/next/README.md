@@ -120,4 +120,14 @@ Each key is a path relative to the build directory. Each array contains the uniq
 
 GT identifies `<T>`, `t`, and `msg` from the emitted code. If minification turns `msg` into a local call indistinguishable from `t`, as can happen in a lazy CommonJS chunk, GT keeps the hash and reports `T_FUNCTION`.
 
+### Experimental segment ownership
+
+With SWC hash injection and `generateHashManifest` enabled, production builds also write `<distDir>/server/gt-segment-hashes.json` before your own production compile hook runs. Each key is a compiler-generated segment ID and each value is a sorted list of client translation hashes. A hash can belong to several segments. Keep every unlisted translation in `HOISTED`.
+
+The first supported output is Next.js 16.5.1 Turbopack with its default server source maps. GT checks that the emitted ID maps to the opening JSX element in the corresponding source file and reads Next's compressed client references without running the manifest. Handwritten IDs, including `HOISTED`, don't establish ownership. Missing evidence or an unsupported format can leave the map empty. GT does not enable source maps.
+
+Only simple chunks of direct client modules qualify. Every entry listing a file must be covered, including descendants whose file lists repeat a layout's files. GT excludes loadable files, chunk paths referenced by client code, and factories whose numeric IDs appear again, even for ordinary imports or coincidental numbers. This trades savings for safety when an async loader reuses a static module. An excluded chunk, `msg` call or ambiguous tag carrying the same hash vetoes delegation everywhere.
+
+**Known limitation of split catalogs.** A marked `useGT()` template can share a key with a call that emits no hash, such as a tagged or plain `msg`, a helper in another file or a `derive()` template. The map can then assign that translation only to the marked route. Other routes can display the source language even when the full catalog contains the translation. Keep provider streaming enabled until these uses can be accounted for.
+
 See the [full documentation](https://generaltranslation.com/docs/next) for guides and API reference.

@@ -25,12 +25,12 @@ function getPackageVersion(packageName: string): string {
       paths: [process.cwd()],
     });
     return nodeRequire(resolvedPackageJsonPath).version;
-  } catch (_error) {
+  } catch {
     return nodeRequire(packageJsonPath).version;
   }
 }
 
-function getNextVersion(): string {
+export function getNextVersion(): string {
   try {
     return getPackageVersion('next');
   } catch (error) {

@@ -658,16 +658,15 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const { type: compilerType, ...compilerOptions } =
     mergedExperimentalCompilerOptions;
 
+  const injectSegments =
+    compilerType === 'swc' && compilerOptions.compileTimeHash;
+  const paths = injectSegments ? segmentPaths(internalNextConfig) : undefined;
   // The SWC plugin reads autoderive only from gt.config.json parsingFlags.
-
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
     markTranslationTags:
       generateHashManifest === true && compilerOptions.compileTimeHash === true,
-    ...(compilerType === 'swc' &&
-      compilerOptions.compileTimeHash && {
-        segmentPaths: segmentPaths(internalNextConfig),
-      }),
+    ...(paths && { segmentPaths: paths }),
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
   };
 
@@ -707,9 +706,17 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         async runAfterProductionCompile(metadata) {
           const { writeHashManifest } =
             await import('./plugin/hash-extraction/manifest');
-          writeHashManifest(
-            path.resolve(metadata.projectDir, metadata.distDir)
-          );
+          const output = path.resolve(metadata.projectDir, metadata.distDir);
+          const chunks = writeHashManifest(output);
+          if (injectSegments) {
+            const { writeSegmentHashes } =
+              await import('./plugin/segments/ownership');
+            writeSegmentHashes(
+              output,
+              turboPackEnabled ? paths : undefined,
+              chunks
+            );
+          }
           await internalNextConfig.compiler?.runAfterProductionCompile?.(
             metadata
           );

@@ -36,4 +36,5 @@ export function writeHashManifest(distDir: string) {
     join(distDir, 'server', 'gt-chunk-hashes.json'),
     JSON.stringify(manifest)
   );
+  return manifest;
 }
