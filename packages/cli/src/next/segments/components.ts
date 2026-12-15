@@ -1,13 +1,16 @@
-import traverseModule, { type Binding, type NodePath } from '@babel/traverse';
+import traverseModule, {
+  type Binding,
+  type NodePath,
+  type Scope,
+} from '@babel/traverse';
 import * as t from '@babel/types';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import {
   INTERNAL_TRANSLATION_COMPONENT,
   TRANSLATION_COMPONENT,
 } from '../../react/jsx/utils/constants.js';
-import { getPathsAndAliases } from '../../react/jsx/utils/getPathsAndAliases.js';
 import { handleChildrenWhitespace } from '../../react/jsx/utils/jsxParsing/handleChildrenWhitespace.js';
-import { isGtNamespace } from '../../react/jsx/utils/jsxParsing/resolveJsxTag.js';
+import { resolveJsxTag } from '../../react/jsx/utils/jsxParsing/resolveJsxTag.js';
 import {
   GT_LIBRARIES_UPSTREAM,
   isGTImportSource,
@@ -92,70 +95,163 @@ export function componentReferences(
       })
     );
   }
-  function inspect(binding: Binding | undefined, namespace = false) {
-    if (!binding) return;
-    for (let ref of binding.referencePaths) {
-      if (namespace) {
-        const member = ref.parentPath;
-        if (!member?.isJSXMemberExpression() && !member?.isMemberExpression())
-          continue;
-        const key = member.node.property;
-        if (
-          member.isMemberExpression() &&
-          member.node.computed &&
-          !t.isStringLiteral(key)
-        )
-          unsupported(member.node);
-        if (
-          !t.isIdentifier(key) &&
-          !t.isJSXIdentifier(key) &&
-          !t.isStringLiteral(key)
-        )
-          continue;
-        if (!names.includes(name(key))) continue;
-        ref = member;
+  type Kind = 'namespace' | 'component';
+  const seen = new Set<Binding>();
+
+  function key(node: t.Node, computed: boolean) {
+    if (t.isStringLiteral(node)) return node.value;
+    if (!computed && (t.isIdentifier(node) || t.isJSXIdentifier(node)))
+      return node.name;
+    return unsupported(node);
+  }
+
+  function bind(scope: Scope, id: t.Node, kind: Kind) {
+    if (t.isAssignmentPattern(id)) return bind(scope, id.left, kind);
+    if (kind === 'namespace' && t.isObjectPattern(id)) {
+      for (const property of id.properties) {
+        if (t.isRestElement(property))
+          bind(scope, property.argument, 'namespace');
+        else if (names.includes(key(property.key, property.computed)))
+          bind(scope, property.value, 'component');
       }
-      const parent = ref.parentPath;
-      if (parent?.isExportSpecifier()) {
-        if (
-          parent.node.exportKind !== 'type' &&
-          (!parent.parentPath.isExportNamedDeclaration() ||
-            parent.parentPath.node.exportKind !== 'type')
-        )
-          exports.add(name(parent.node.exported));
-        continue;
-      }
-      if (parent?.isExportDefaultDeclaration()) {
-        exports.add('default');
-        continue;
+      return;
+    }
+    if (!t.isIdentifier(id)) unsupported(id);
+    const binding = scope.getBinding(id.name);
+    if (!binding || binding.constantViolations.length) unsupported(id);
+    if (seen.has(binding)) return;
+    seen.add(binding);
+    for (const ref of binding.referencePaths) follow(ref, kind);
+  }
+
+  function follow(ref: NodePath, kind: Kind): void {
+    const parent = ref.parentPath;
+    if (
+      !parent ||
+      parent.isJSXClosingElement() ||
+      ref.findParent((p) => p.isTSType())
+    )
+      return;
+    if (parent.isVariableDeclarator() && parent.node.init === ref.node)
+      return bind(parent.scope, parent.node.id, kind);
+    if (
+      parent.isTSAsExpression() ||
+      parent.isTSNonNullExpression() ||
+      parent.isTSSatisfiesExpression() ||
+      parent.isAwaitExpression()
+    )
+      return follow(parent, kind);
+
+    if (kind === 'namespace') {
+      if (
+        parent.isJSXMemberExpression() ||
+        parent.isMemberExpression() ||
+        parent.isOptionalMemberExpression()
+      ) {
+        const member = parent.node;
+        if (member.object !== ref.node) unsupported(member);
+        const selected = key(
+          member.property,
+          !t.isJSXMemberExpression(member) && member.computed
+        );
+        if (names.includes(selected)) follow(parent, 'component');
+        return;
       }
       if (
-        parent?.isJSXClosingElement() ||
-        (!forward && parent?.isJSXOpeningElement()) ||
-        ref.findParent((p) => p.isTSType())
+        parent.isCallExpression() &&
+        parent.node.arguments[0] === ref.node &&
+        isNamespaceWrapper(parent.node.callee)
       )
-        continue;
-      const child = staticChild(ref);
-      if (!child) unsupported(ref.node);
-      if (child.hash !== undefined) hashes.push(child.hash);
-      else labels.push(child.label);
+        return follow(parent, 'namespace');
+      if (parent.isExpressionStatement()) return;
+      unsupported(ref.node);
     }
+
+    if (parent.isExportSpecifier()) {
+      if (
+        parent.node.exportKind !== 'type' &&
+        (!parent.parentPath.isExportNamedDeclaration() ||
+          parent.parentPath.node.exportKind !== 'type')
+      )
+        exports.add(name(parent.node.exported));
+      return;
+    }
+    if (parent.isExportDefaultDeclaration()) {
+      exports.add('default');
+      return;
+    }
+    if (
+      !forward &&
+      parent.isJSXOpeningElement() &&
+      resolveJsxTag(parent, parent.node.name, {})
+    )
+      return;
+    const child = staticChild(ref);
+    if (!child) unsupported(ref.node);
+    if (child.hash !== undefined) hashes.push(child.hash);
+    else labels.push(child.label);
   }
-  for (const stmt of ast.program.body) {
-    if (
-      t.isExportAllDeclaration(stmt) &&
-      stmt.exportKind !== 'type' &&
-      matches(stmt.source.value)
-    ) {
-      for (const key of names) if (key !== 'default') exports.add(key);
+
+  function dynamicImport(path: NodePath) {
+    const member = path.parentPath;
+    if (member?.isAwaitExpression() || member?.isExpressionStatement())
+      return follow(path, 'namespace');
+    if (member?.isArrowFunctionExpression() && !names.includes('default')) {
+      const call = member.parentPath;
+      if (call.isCallExpression() && call.node.arguments[0] === member.node) {
+        const loader = call.get('callee');
+        if (
+          loader.referencesImport('next/dynamic', 'default') ||
+          loader.referencesImport('react', 'lazy')
+        )
+          return;
+      }
     }
+    // Only the selected export matters in dynamic(() => import('./ui').then(m => m.Card)).
     if (
-      t.isExportNamedDeclaration(stmt) &&
-      stmt.exportKind !== 'type' &&
-      stmt.source &&
-      matches(stmt.source.value)
+      member?.isMemberExpression() &&
+      key(member.node.property, member.node.computed) === 'then'
     ) {
-      for (const spec of stmt.specifiers) {
+      const call = member.parentPath;
+      if (call.isCallExpression() && call.node.callee === member.node) {
+        const callback = call.get('arguments')[0]?.resolve();
+        if (callback?.isFunction()) {
+          const param = callback.node.params[0];
+          if (param) bind(callback.scope, param, 'namespace');
+          return;
+        }
+      }
+    }
+    unsupported(path.node);
+  }
+
+  traverse(ast, {
+    ImportDeclaration(path) {
+      if (!matches(path.node.source.value) || path.node.importKind === 'type')
+        return;
+      for (const spec of path.node.specifiers) {
+        if (t.isImportNamespaceSpecifier(spec))
+          bind(path.scope, spec.local, 'namespace');
+        else if (
+          t.isImportDefaultSpecifier(spec)
+            ? names.includes('default')
+            : spec.importKind !== 'type' && names.includes(name(spec.imported))
+        )
+          bind(path.scope, spec.local, 'component');
+      }
+    },
+    ExportAllDeclaration({ node }) {
+      if (node.exportKind !== 'type' && matches(node.source.value))
+        for (const key of names) if (key !== 'default') exports.add(key);
+    },
+    ExportNamedDeclaration({ node }) {
+      if (
+        !node.source ||
+        node.exportKind === 'type' ||
+        !matches(node.source.value)
+      )
+        return;
+      for (const spec of node.specifiers) {
         if (t.isExportNamespaceSpecifier(spec)) unsupported(spec);
         if (
           t.isExportSpecifier(spec) &&
@@ -164,49 +260,47 @@ export function componentReferences(
         )
           exports.add(name(spec.exported));
       }
-    }
-  }
-  if (!forward) {
-    for (const { path, localName } of getPathsAndAliases(ast, packages)
-      .translationComponentPaths) {
-      const binding = path.scope.getBinding(localName);
-      inspect(binding, isGtNamespace(binding));
-    }
-  } else {
-    traverse(ast, {
-      ImportExpression({ node }) {
-        if (t.isStringLiteral(node.source, { value: forward.source }))
-          unsupported(node);
-      },
-      CallExpression({ node }) {
-        if (
-          (t.isImport(node.callee) ||
-            t.isIdentifier(node.callee, { name: 'require' })) &&
-          t.isStringLiteral(node.arguments[0], { value: forward.source })
-        )
-          unsupported(node);
-      },
-      ImportDeclaration(path) {
-        if (!matches(path.node.source.value) || path.node.importKind === 'type')
-          return;
-        for (const spec of path.node.specifiers) {
-          if (
-            t.isImportSpecifier(spec) &&
-            (spec.importKind === 'type' || !names.includes(name(spec.imported)))
-          )
-            continue;
-          if (
-            t.isImportDefaultSpecifier(spec) &&
-            forward.imported !== 'default'
-          )
-            continue;
-          inspect(
-            path.scope.getBinding(spec.local.name),
-            t.isImportNamespaceSpecifier(spec)
-          );
-        }
-      },
-    });
-  }
+    },
+    ImportExpression(path) {
+      if (matches(literal(path.node.source))) dynamicImport(path);
+    },
+    CallExpression(path) {
+      const { callee, arguments: args } = path.node;
+      if (t.isImport(callee)) {
+        if (matches(literal(args[0]))) dynamicImport(path);
+      } else if (
+        t.isIdentifier(callee, { name: 'require' }) &&
+        !path.scope.getBinding('require') &&
+        matches(literal(args[0]))
+      )
+        follow(path, 'namespace');
+    },
+  });
   return { labels, hashes, exports };
+}
+
+function literal(node: t.Node | undefined) {
+  if (t.isStringLiteral(node)) return node.value;
+  if (t.isTemplateLiteral(node) && !node.expressions.length)
+    return node.quasis[0]?.value.cooked ?? '';
+  return '';
+}
+
+function isNamespaceWrapper(callee: t.Node): boolean {
+  if (t.isSequenceExpression(callee))
+    return isNamespaceWrapper(callee.expressions.at(-1)!); // The last expression supplies the callee.
+  if (t.isMemberExpression(callee)) {
+    if (t.isIdentifier(callee.property, { name: '_' }))
+      return isNamespaceWrapper(callee.object);
+    return isNamespaceWrapper(callee.property);
+  }
+  return (
+    t.isIdentifier(callee) &&
+    [
+      '__importStar',
+      '__toESM',
+      '_interopRequireWildcard',
+      '_interop_require_wildcard',
+    ].includes(callee.name)
+  );
 }

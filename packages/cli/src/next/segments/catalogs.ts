@@ -9,7 +9,7 @@ import { matchFiles } from '../../fs/matchFiles.js';
 import type { GTConfigFile } from '../../fs/config/loadConfig.js';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { Libraries } from '../../types/libraries.js';
-import { messagePattern } from './dependencies.js';
+import { matchesDerivedText, messagePattern } from './dependencies.js';
 import { traceModules } from './trace.js';
 import { parseModule, routeId, routeScope } from './route.js';
 
@@ -60,7 +60,7 @@ function findScopes(app: string, files: string[]) {
   return { root, scopes, parents };
 }
 
-function add(index: Map<string, string[]>, key: string, value: string) {
+function add<K, V>(index: Map<K, V[]>, key: K, value: V) {
   const values = index.get(key);
   if (values) values.push(value);
   else index.set(key, [value]);
@@ -74,13 +74,20 @@ function indexFiles(
   const exact = new Map<string, string[]>();
   const trees = new Map<string, string[]>();
   const patterns = new Map<string, string[]>();
+  const derived = new Map<number, { pieces: string[][]; file: string }[]>();
   const labels = new Map<string, string[]>();
   for (const [file, refs] of graph) {
     for (const hash of refs.hashes) add(exact, hash, file);
     for (const tree of refs.unresolved) add(trees, tree, file);
     // An external tag such as styled.div can have the same empty pieces as a translation.
-    for (const pattern of refs.patterns)
-      if (pattern.local) add(patterns, pattern.key, file);
+    for (const { local, pieces } of refs.patterns) {
+      if (!local) continue;
+      if (pieces.some((part) => part.length > 1)) {
+        add(derived, pieces.length, { pieces, file });
+      } else {
+        add(patterns, JSON.stringify(pieces.flat()), file);
+      }
+    }
     for (const label of refs.labels) add(labels, label, file);
   }
 
@@ -99,11 +106,15 @@ function indexFiles(
         const tree = hashSource({ source, dataFormat });
         for (const file of trees.get(tree) ?? []) add(byFile, file, hash);
       }
-      if (patterns.size) {
-        const pattern = messagePattern(source);
-        if (pattern !== undefined)
-          for (const file of patterns.get(pattern) ?? [])
+      if (patterns.size || derived.size) {
+        const text = messagePattern(source);
+        if (patterns.size)
+          for (const file of patterns.get(JSON.stringify(text)) ?? [])
             add(byFile, file, hash);
+        for (const { pieces, file } of derived.get(text.length) ?? []) {
+          if (text.every((value, i) => matchesDerivedText(pieces[i]!, value)))
+            add(byFile, file, hash);
+        }
       }
     } else if (dataFormat === 'JSX' && typeof source === 'string') {
       for (const file of labels.get(source) ?? []) add(byFile, file, hash);

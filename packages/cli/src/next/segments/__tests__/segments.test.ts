@@ -282,6 +282,89 @@ describe('extractCatalogs', () => {
     });
   });
 
+  it.each([
+    '__importStar',
+    'tslib_1.__importStar',
+    '_interopRequireWildcard',
+    '(0, _interop_require_wildcard._)',
+    '__toESM',
+  ])(
+    'retains a shared label from a compiled namespace import via %s',
+    async (wrapper) => {
+      writeApp({
+        'app/page.jsx': "export { Buy as default } from 'ui';",
+        'ui/index.js': `'use client';
+        const jsx_runtime_1 = require('react/jsx-runtime');
+        const GT = ${wrapper}(require('gt-next'));
+        exports.Buy = () => (0, jsx_runtime_1.jsx)(GT.T, { children: 'Buy now' });`,
+        'app/b/page.tsx': page('<T>Buy now</T><T>Private</T>'),
+      });
+      fs.symlinkSync(path.resolve('ui'), 'node_modules/ui', 'junction');
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.tsx': jsx('Private'),
+      });
+    }
+  );
+
+  it.each([
+    "import * as UI from './ui'; const { Text } = UI;",
+    "import * as UI from './ui'; const alias = UI; const { Text: Caption } = alias; const Text = Caption;",
+    "import * as UI from './ui'; const Text = UI?.Text;",
+    "import * as GT from 'gt-next'; const { T: Text } = GT;",
+    "const { Text } = require('./ui');",
+    "const { Text } = await import('./ui');",
+  ])('keeps shared JSX when the component comes from %s', async (source) => {
+    writeApp({
+      'app/page.jsx': `${source}
+        export default () => <Text>Cart</Text>;`,
+      'app/ui.js': "export { T as Text } from 'gt-next';",
+      'app/b/page.tsx': page('<T>Cart</T><T>Private</T>'),
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.tsx': jsx('Private'),
+    });
+  });
+
+  it.each([
+    "import('./ui').then(m => m.Card)",
+    "import('./ui').then(({ Card }) => Card)",
+    "import('./ui')",
+  ])(
+    'allows lazy selection of an unrelated component with %s',
+    async (selector) => {
+      writeApp({
+        'app/page.jsx': `'use client'; import dynamic from 'next/dynamic';
+          export default dynamic(() => ${selector});`,
+        'app/ui.jsx': `export { T as Text } from 'gt-next'; ${imports}
+          export const Card = () => <T>Card</T>;
+          export default Card;`,
+        'app/b/page.tsx': page('<T>Card</T><T>Private</T>'),
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.tsx': jsx('Private'),
+      });
+    }
+  );
+
+  it.each([
+    "import * as UI from './ui'; const { [key]: Label } = UI;",
+    "import dynamic from 'next/dynamic'; const Label = dynamic(() => import('./ui').then(m => m.Text));",
+    "import dynamic from 'next/dynamic'; const Label = dynamic(() => import('./ui'));",
+  ])(
+    'reports a translation component that escapes static analysis in %s',
+    async (source) => {
+      writeApp({
+        'app/page.jsx': `${source}
+        export default () => <Label>Cart</Label>;`,
+        'app/ui.js': "export { T as Text, T as default } from 'gt-next';",
+        'app/b/page.tsx': page('<T>Cart</T>'),
+      });
+      await expect(extractCatalogs({}, vi.fn(), vi.fn())).rejects.toThrow(
+        'Cannot trace the translation component in app/page.jsx'
+      );
+    }
+  );
+
   it('follows component aliases through a cycle without charging a shadowed label to the root', async () => {
     writeApp({
       'app/page.tsx': `import * as UI from './ui';
@@ -546,6 +629,76 @@ describe('extractCatalogs', () => {
       /GTSegment extraction was incomplete.*page\.tsx/s
     );
   });
+
+  it('keeps derived text and inline parts in skipped callbacks without treating values as text', async () => {
+    const direct = [
+      '{msg`Signed in as Admin`}',
+      '{msg`Signed in as Guest`}',
+      '{msg`Hello there, ${name}`}',
+      '{msg`Signed in as ${name}`}',
+      '{msg`Hello ${name}`}',
+      '{msg`Your account`}',
+    ].join('');
+    writeApp({
+      'app/page.jsx': `'use client';
+        import { useGT, part, derive } from 'gt-next';
+        const labels = [
+          (t, role) => t\`Signed in as \${derive(role)}\`,
+          (t, name) => t\`Hello \${part\`there, \${name}\`}\`,
+        ];
+        export default function Home() {
+          const t = useGT();
+          return [labels[0](t, 'Admin'), labels[1](t, 'Alex')];
+        }`,
+      'app/b/page.jsx': `import { msg } from 'gt-next';
+        const name = 'Alex';
+        ${page(direct)}`,
+    });
+    expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+      'app/b/page.jsx': [
+        hashSource({
+          source: ['Signed in as ', ['_gt_1']],
+          dataFormat: 'MESSAGE_TREE',
+        }),
+        hashSource({
+          source: ['Hello ', ['_gt_1']],
+          dataFormat: 'MESSAGE_TREE',
+        }),
+        hashSource({ source: 'Your account', dataFormat: 'MESSAGE_TREE' }),
+      ].sort(),
+    });
+  });
+
+  it.each([
+    "import { part as fragment, derive as choose } from 'gt-next';",
+    "import * as GT from 'gt-next'; const fragment = GT.part, choose = GT.derive;",
+  ])(
+    'preserves surrounding text in a nested part using %s',
+    async (helpers) => {
+      writeApp({
+        'app/page.jsx': `import { useGT } from 'gt-next';
+        ${helpers}
+        const labels = [(t, role, name) => {
+          const greeting = fragment\`Hello \${name} (\${choose(role)})\`;
+          return t\`\${fragment\`\${greeting}!\`}\`;
+        }];
+        export default function Home() {
+          return labels[0](useGT(), 'Admin', 'Alex');
+        }`,
+        'app/b/page.jsx': `import { msg } from 'gt-next';
+        const name = 'Alex';
+        ${page('{msg`Hello ${name} (Admin)!`}{msg`Hello ${name} ()!`}{msg`Hello ${name} (Admin)`}')}`,
+      });
+      expect(await extractCatalogs({}, vi.fn(), vi.fn())).toEqual({
+        'app/b/page.jsx': [
+          hashSource({
+            source: ['Hello ', ['_gt_1'], ' (Admin)'],
+            dataFormat: 'MESSAGE_TREE',
+          }),
+        ],
+      });
+    }
+  );
 
   it('rejects imports it cannot trace instead of emitting an incomplete catalog', async () => {
     writeApp({
