@@ -180,6 +180,10 @@ export function componentReferences(
         isNamespaceWrapper(parent.node.callee)
       )
         return follow(parent, 'namespace');
+      // TypeScript lowers import() to Promise.resolve().then(() => __importStar(require(...))).
+      const deferred = callbackConsumer(ref);
+      if (deferred && isDeferredImport(deferred))
+        return dynamicImport(deferred);
       if (parent.isExpressionStatement()) return;
       unsupported(ref.node);
     }
@@ -213,12 +217,13 @@ export function componentReferences(
     const member = path.parentPath;
     if (member?.isAwaitExpression() || member?.isExpressionStatement())
       return follow(path, 'namespace');
-    if (member?.isArrowFunctionExpression() && !names.includes('default')) {
-      const call = member.parentPath;
-      if (call.isCallExpression() && call.node.arguments[0] === member.node) {
-        if (loadsDefaultExport(call.get('callee'))) return;
-      }
-    }
+    const loader = callbackConsumer(path);
+    if (
+      loader &&
+      !names.includes('default') &&
+      loadsDefaultExport(loader.get('callee'))
+    )
+      return;
     // Only the selected export matters in dynamic(() => import('./ui').then(m => m.Card)).
     if (
       member?.isMemberExpression() &&
@@ -289,6 +294,34 @@ export function componentReferences(
     },
   });
   return { labels, hashes, exports };
+}
+
+function callbackConsumer(value: NodePath) {
+  const parent = value.parentPath;
+  const callback = parent?.isReturnStatement()
+    ? parent.getFunctionParent()
+    : parent;
+  if (
+    !callback?.isArrowFunctionExpression() &&
+    !callback?.isFunctionExpression()
+  )
+    return;
+  const call = callback.parentPath;
+  if (call.isCallExpression() && call.node.arguments[0] === callback.node)
+    return call;
+}
+
+function isDeferredImport(call: NodePath<t.CallExpression>) {
+  const { callee } = call.node;
+  return (
+    t.isMemberExpression(callee) &&
+    !callee.computed &&
+    t.isIdentifier(callee.property, { name: 'then' }) &&
+    t.isCallExpression(callee.object) &&
+    callee.object.arguments.length === 0 &&
+    t.matchesPattern(callee.object.callee, 'Promise.resolve') &&
+    !call.scope.getBinding('Promise')
+  );
 }
 
 function loadsDefaultExport(callee: NodePath) {

@@ -389,6 +389,7 @@ describe('extractCatalogs', () => {
   it.each([
     "import('./ui').then(m => m.Card)",
     "import('./ui').then(({ Card }) => Card)",
+    "Promise.resolve().then(() => __importStar(require('./ui'))).then(m => m.Card)",
     "import('./ui')",
   ])(
     'allows lazy selection of an unrelated component with %s',
@@ -408,15 +409,16 @@ describe('extractCatalogs', () => {
   );
 
   it.each([
-    "import React from 'react';",
-    "import * as React from 'react';",
-    "const React = __importDefault(require('react')).default;",
+    "import React from 'react'; export default React.lazy(() => import('./card'));",
+    "import * as React from 'react'; export default React.lazy(() => import('./card'));",
+    "const react_1 = __importDefault(require('react')); exports.Card = react_1.default.lazy(() => import('./card'));",
+    "const react_1 = __importDefault(require('react')); exports.Card = react_1.default.lazy(() => Promise.resolve().then(() => __importStar(require('./card'))));",
+    "var react_1 = require('react'); exports.Card = react_1.default.lazy(function () { return Promise.resolve().then(function () { return require('./card'); }); });",
   ])(
     'allows a lazy default card with an unrelated named re-export using %s',
     async (source) => {
       writeApp({
-        'app/page.jsx': `'use client'; ${source}
-        export default React.lazy(() => import('./card'));`,
+        'app/page.jsx': `'use client'; ${source}`,
         'app/card.jsx': `export { T as Text } from 'gt-next'; ${imports}
         export default () => <T>Card</T>;`,
         'app/b/page.tsx': page('<T>Card</T><T>Private</T>'),
@@ -427,11 +429,30 @@ describe('extractCatalogs', () => {
     }
   );
 
+  it.each(['Promise', 'React'])(
+    'does not assume a compiled lazy import selects the default when %s is shadowed',
+    async (shadowed) => {
+      writeApp({
+        'app/page.jsx': `import React from 'react';
+          export default function Page(${shadowed}) {
+            return React.lazy(() => Promise.resolve().then(() => __importStar(require('./card'))));
+          }`,
+        'app/card.jsx':
+          "export { T as Text } from 'gt-next'; export default () => null;",
+        'app/b/page.tsx': page('<T>Private</T>'),
+      });
+      await expect(extractCatalogs({}, vi.fn(), vi.fn())).rejects.toThrow(
+        'Cannot trace the translation component in app/page.jsx'
+      );
+    }
+  );
+
   it.each([
     "import * as UI from './ui'; const { [key]: Label } = UI;",
     "import dynamic from 'next/dynamic'; const Label = dynamic(() => import('./ui').then(m => m.Text));",
     "import dynamic from 'next/dynamic'; const Label = dynamic(() => import('./ui'));",
     "import React from 'react'; const Label = React.lazy(() => import('./ui'));",
+    "const react_1 = __importDefault(require('react')); const Label = react_1.default.lazy(() => Promise.resolve().then(() => __importStar(require('./ui'))));",
   ])(
     'reports a translation component that escapes static analysis in %s',
     async (source) => {
