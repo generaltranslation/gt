@@ -105,10 +105,10 @@ export function resolveScope(
     fg.generateTasks(pattern, { ignore: exclude })
   );
   const negative = tasks[0]?.negative ?? [];
-  const included = tasks.flatMap(({ base, positive }) =>
+  const included = tasks.flatMap(({ base, dynamic, positive }) =>
     positive.map((value) => {
       checkPattern(value);
-      return { base, re: micromatch.makeRe(value, { posix: true }) };
+      return { base, dynamic, re: micromatch.makeRe(value, { posix: true }) };
     })
   );
   const excluded = negative.map((value) => {
@@ -132,10 +132,11 @@ export function resolveScope(
   function classify(path: string) {
     if (!isSource(path)) return 'outside';
     let matched = false;
-    for (const { base, re } of included) {
+    for (const { base, dynamic, re } of included) {
       if (!re.test(path)) continue;
       if (excluded.some((exclusion) => exclusion.test(path))) return 'excluded';
-      if (!pruned(path, base)) return 'included';
+      // Literal tasks read each file directly, even when a brace list has a common base.
+      if (!dynamic || !pruned(path, base)) return 'included';
       matched = true;
     }
     return matched ? 'excluded' : 'outside';

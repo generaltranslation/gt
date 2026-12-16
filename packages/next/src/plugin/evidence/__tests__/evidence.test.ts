@@ -410,6 +410,7 @@ it.each([
   ['src/app/**/*.js', '**/gen*'],
   ['src/app/generated/*.js', '**/generated'],
   ['src/app/generated/utils.js', '**/generated'],
+  ['{index,src/app/generated/utils}.js', '**/generated'],
 ])(
   'respects the glob traversal base for %s excluding %s',
   (include, exclude) => {
@@ -424,6 +425,18 @@ it.each([
     expect(configure().load('', path)).toBe('');
   }
 );
+
+it('still applies full file exclusions to a brace list of literal paths', () => {
+  const { root, configure, manifest } = fixture();
+  const path = 'src/app/generated/utils.js';
+  mkdirSync(join(root, 'src/app/generated'));
+  writeFileSync(join(root, path), '');
+  manifest.scope.include.push('{index,src/app/generated/utils}.js');
+  manifest.scope.exclude.push('**/generated/**');
+  expect(() => configure().load('', path)).toThrow(
+    /excluded translation source/
+  );
+});
 
 it('checks POSIX classes in source globs without relaxing literal paths', () => {
   const { root, configure, manifest } = fixture();
