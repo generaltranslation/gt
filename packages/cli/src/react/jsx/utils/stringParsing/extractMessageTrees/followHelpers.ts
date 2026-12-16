@@ -121,9 +121,8 @@ type Resolve = (value: NodePath, keys: (string | undefined)[]) => Candidate[];
 
 /** A lookup of the values a callee can be, which sets `partial` when this file may not show them all. */
 type Search = TagContext & {
-  readKey?: boolean;
   partial: boolean;
-  presenceOnly?: boolean;
+  mode?: 'key' | 'presence' | 'default';
   split?:
     | {
         fn: t.Function;
@@ -186,8 +185,8 @@ export function followTagArgument(
     // A function can also read the tag through `arguments`, which is not followed.
     followable &&= !!bound && !reassigned && !readsArguments(fn);
     let calls = fnFile === file ? context.calls : undefined;
-    // Only a helper receiving more than the tag can also receive a callback.
-    if (fnFile === file && (keys.length || fn.node.params.length > 1)) {
+    // Even a single-argument helper can return its tag to one specific caller.
+    if (fnFile === file) {
       budget.left -= (calls?.size ?? 0) + 1;
       if (budget.left < 0) return true;
       calls = new Map(calls).set(fn.node, call);
@@ -509,8 +508,22 @@ function resolveLocalValues(
 ): Candidate[] {
   if (seen.has(path.node) || --search.budget.left < 0) return [];
   const [key, ...rest] = keys;
-  const resolve = (value: NodePath, valueKeys = keys) =>
-    resolveLocalValues(value, valueKeys, search, new Set(seen).add(path.node));
+  const resolve = (value: NodePath, valueKeys = keys) => {
+    const values = resolveLocalValues(
+      value,
+      valueKeys,
+      search,
+      new Set(seen).add(path.node)
+    );
+    // The argument's type can be narrower than the parameter's type.
+    if (
+      search.mode === 'key' &&
+      !valueKeys.length &&
+      (!values.length || values.includes(undefined))
+    )
+      return [value];
+    return values;
+  };
   const expression = wrappedExpression(path);
   if (expression) return resolve(expression);
   if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
@@ -520,42 +533,21 @@ function resolveLocalValues(
     if (selected === null) return [{ remaining: keys.length }];
     const name = selected ?? getKeyName(property, path.node.computed);
     if (name !== undefined) return resolve(object, [name, ...keys]);
-    if (search.calls && !search.readKey) {
-      const lookup = {
-        ...search,
-        partial: false,
-        presenceOnly: false,
-        readKey: true,
-      };
-      const values = resolveLocalValues(property, [], lookup, seen);
-      const [value] = values;
-      if (!lookup.partial && values.length === 1 && value && 'node' in value) {
-        const key = getKeyName(value, true);
-        if (key !== undefined) return resolve(object, [key, ...keys]);
-      }
-    }
+    if (search.mode === 'key') return [path];
+    const variants = lookupKeys(property, search);
+    if (variants?.size === 1) return resolve(object, [...variants, ...keys]);
     const table = localLiteral(object, search.budget);
     let mayMiss = true;
     if (table?.isObjectExpression()) {
       const names = visibleFields(table.get('properties'), search.budget).map(
         getFieldName
       );
-      const type = getStringVariants(
-        search.config.file,
-        property.node.start!,
-        property.node.end!,
-        { undefinedAsEmpty: false }
-      );
       if (names.every((key) => key != null)) {
-        const variants =
-          'variants' in type && type.variants.length
-            ? new Set(type.variants)
-            : undefined;
         const rows = variants
           ? names.filter((key) => variants.has(key))
           : names;
         mayMiss = !variants || variants.size > rows.length;
-        if (search.presenceOnly && !search.split) {
+        if (search.mode && !search.split) {
           search.split = {
             lookup: path.node,
             rows: mayMiss ? [...rows, null] : rows,
@@ -605,7 +597,11 @@ function resolveLocalValues(
     return addDefaults([...values, ...resolved], binding, keys, resolve);
   }
   if (!keys.length)
-    return search.readKey || path.isFunction() ? [path] : unknown(search);
+    return search.mode === 'key' ||
+      search.mode === 'default' ||
+      path.isFunction()
+      ? [path]
+      : unknown(search);
   if (path.isArrayExpression()) {
     return resolvePosition(
       path.get('elements') as NodePath[],
@@ -628,19 +624,33 @@ function resolveLocalValues(
   return resolveFields(fields, keys, search, resolve);
 }
 
-/** A destructuring default also runs for explicit undefined, which overwrites a spread. */
-function writesUndefined(field: NodePath): boolean {
-  const value =
-    field.isObjectProperty() || field.isJSXAttribute()
-      ? (field.get('value') as NodePath)
-      : field;
-  const expression = value.isJSXExpressionContainer()
-    ? value.get('expression')
-    : value;
-  return (
-    expression.isIdentifier({ name: 'undefined' }) &&
-    !expression.scope.getBinding('undefined')
-  );
+/** A local call can supply a literal or a narrower key union than the helper declares. */
+export function lookupKeys(
+  property: NodePath,
+  context: TagContext
+): Set<string> | undefined {
+  const keys = new Set<string>();
+  const search: Search = { ...context, partial: false, mode: 'key' };
+  const values = resolveLocalValues(property, [], search);
+  const candidates =
+    !values.length || values.includes(undefined) ? [property] : values;
+  for (const value of candidates) {
+    if (!value || !('node' in value)) return;
+    const key = getKeyName(value, true);
+    if (key !== undefined) {
+      keys.add(key);
+      continue;
+    }
+    const type = getStringVariants(
+      context.config.file,
+      value.node.start!,
+      value.node.end!,
+      { undefinedAsEmpty: false }
+    );
+    if (!('variants' in type) || !type.variants.length) return;
+    for (const variant of type.variants) keys.add(variant);
+  }
+  return keys;
 }
 
 export function survivingTagContexts(
@@ -657,24 +667,29 @@ export function survivingTagContexts(
   const pending = [context];
   let partial = false;
   for (let current = pending.pop(); current; current = pending.pop()) {
-    const search: Search = { ...current, partial: false, presenceOnly: true };
+    const search: Search = {
+      ...current,
+      partial: false,
+      mode: source ? 'default' : 'presence',
+    };
     const writes = source
       ? resolveLocalValues(source, [key], search)
       : resolveFields([...later], [key], search, (value, keys) =>
           resolveLocalValues(value, keys, search)
         );
+    // Writing undefined replaces an earlier spread field but activates a destructuring default.
     if (
-      !writes.some((value) => {
-        if (!value) return !!source;
-        if ('remaining' in value) return !!source || !!value.absent;
-        return !!source && writesUndefined(value);
-      })
+      !writes.some((value) =>
+        source
+          ? !value || 'remaining' in value
+          : value && 'remaining' in value && value.absent
+      )
     )
       continue;
+    partial ||= search.partial;
     const split = search.split;
     if (!split || writes.length === 1) {
       contexts.push(current);
-      partial ||= search.partial;
     } else if ('lookup' in split) {
       for (const key of split.rows) {
         context.budget.left -= (current.rows?.size ?? 0) + 1;
@@ -759,14 +774,14 @@ function resolveFields(
     const name = getFieldName(field);
     if (key !== undefined && name !== key && name !== null) continue;
     search.partial ||= key !== undefined && name === null;
-    if (search.presenceOnly && !rest.length) values.push(field);
+    if (search.mode === 'presence' && !rest.length) values.push(field);
     else if (field.isObjectMethod()) {
       if (!rest.length) values.push(field);
     } else {
       const value = field.isJSXAttribute()
         ? (field.get('value') as NodePath)
         : field;
-      if (search.readKey && !rest.length && value.isStringLiteral())
+      if (search.mode && !rest.length && value.isStringLiteral())
         values.push(value);
       else if (value.isJSXExpressionContainer() || value.isObjectProperty()) {
         const written = value.isObjectProperty()
@@ -883,12 +898,20 @@ function resolveParameterValues(
   }
   const refs = getFunctionBinding(fn)?.referencePaths;
   if (!refs) return unknown(search);
-  if (search.presenceOnly && !entered && !search.split && refs.length > 1) {
+  if (
+    search.mode &&
+    search.mode !== 'key' &&
+    !entered &&
+    !search.split &&
+    refs.length > 1
+  ) {
     const calls = refs
       .filter(
         (ref) =>
           !ref.parentPath?.isTSTypeQuery() &&
-          !ref.parentPath?.isJSXClosingElement()
+          !ref.parentPath?.isJSXClosingElement() &&
+          !ref.isExportDeclaration() &&
+          !ref.parentPath?.isExportSpecifier()
       )
       .map((ref) =>
         ref.parentPath?.isJSXOpeningElement() ? ref.parentPath : getCallOf(ref)

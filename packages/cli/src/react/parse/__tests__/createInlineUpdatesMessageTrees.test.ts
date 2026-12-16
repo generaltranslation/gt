@@ -1657,6 +1657,42 @@ ${
       }),
       inline: ["t({context: 'one'})`A`"],
     },
+    'a positional tag returned only to the call that supplied it': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [withT(t({context:'a'})).t`A`, withT(t({context:'b'})).t`B`, withT(format).t`Unrelated`];",
+          'declare const format: GT; function withT(t: ReturnType<GT>) {return { t };}'
+        ),
+      }),
+      inline: ["t({context:'a'})`A`", "t({context:'b'})`B`"],
+    },
+    'the selected translator as well as its callback from a table argument': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return render('a',{a:{t:t({context:'a'}),label:t=>t`A`},b:{t:t({context:'b'}),label:t=>t`B`}});",
+          `type Tag = ReturnType<GT>;
+          type Row = { t: Tag; label: (t: Tag) => string };
+          function render(kind: 'a' | 'b', rows: Record<'a' | 'b', Row>) {
+            return rows[kind].label(rows[kind].t);
+          }`
+        ),
+      }),
+      inline: ["t({context:'a'})`A`"],
+    },
+    'a caller key union narrower than the helper parameter': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return render(kind,t);',
+          `declare const kind: 'a'|'b';
+          const labels = { a: (t: GT) => t\`A\`, b: (t: GT) => t\`B\`, c: (t: GT) => t\`C\` };
+          function render(key: keyof typeof labels, t: GT) { return labels[key](t); }`
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
     'only callbacks in the finite key union': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -2396,6 +2432,142 @@ export function Component() { return ${call}; }`,
     expect(
       result.warnings.filter((w) => w.includes('Could not follow this use'))
     ).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'a missing prop',
+      '({ t, label }: Options)',
+      '<Field t={t} label={label} />',
+      '',
+    ],
+    [
+      'explicit undefined',
+      '({ t, label }: Options)',
+      '<Field t={t} label={label} />',
+      't={undefined}',
+    ],
+    [
+      'member reads',
+      '(props: Options)',
+      '<Field t={props.t} label={props.label} />',
+      '',
+    ],
+    ['a JSX spread', '(props: Options)', '<Field {...props} />', ''],
+    [
+      'an object argument',
+      '({ t, label }: Options)',
+      'Field({ t, label })',
+      '',
+    ],
+    [
+      'a forwarded override of an earlier spread',
+      '({ t, label }: Options)',
+      '<Field {...{ t: useGT() }} t={t} label={label} />',
+      't={undefined}',
+    ],
+  ])(
+    'keeps the destructuring default for %s in both wrapper orders',
+    async (_, params, body, omitted) => {
+      const first = `<Wrap ${omitted} label={t => t\`A\`} />`;
+      const second = '<Wrap t={t({context:"b"})} label={t => t`B`} />';
+      for (const elements of [first + second, second + first]) {
+        await expectInlineEntries(nextHost, {
+          files: (host) => ({
+            'page.tsx': withTag(
+              host,
+              `return <>${elements}</>;`,
+              `type Tag = ReturnType<GT>;
+            type Options = { t?: Tag; label: (t: Tag) => string };
+            function Field(options: Options) {
+              const t = useGT();
+              const { label, t: tag = t({ context: 'default' }) } = options;
+              return label(tag);
+            }
+            function Wrap${params} { return ${body}; }`
+            ),
+          }),
+          inline: ["t({context:'default'})`A`", "t({context:'b'})`B`"],
+        });
+      }
+    }
+  );
+
+  it.each([
+    [
+      'a JSX prop',
+      'function Field({ kind }: { kind: Key })',
+      '<Field kind="a" />',
+      ['A'],
+    ],
+    [
+      'a local argument',
+      'function useLabel(kind: Key)',
+      "useLabel('b')",
+      ['B'],
+    ],
+    [
+      'a server argument',
+      'async function loadLabel(kind: Key)',
+      "loadLabel('a')",
+      ['A'],
+    ],
+    [
+      'several calls',
+      'function useLabel(kind: Key)',
+      "[useLabel('a'),useLabel('c')]",
+      ['A', 'C'],
+    ],
+    [
+      'an unknown key',
+      'function useLabel(kind: Key)',
+      "[useLabel('a'),useLabel(other)]",
+      ['A', 'B', 'C'],
+    ],
+  ] as const)(
+    'selects callbacks by %s when the helper creates its own tag',
+    async (_, signature, calls, sources) => {
+      const server = signature.startsWith('async');
+      await expectInlineEntries(nextHost, {
+        files: () => ({
+          'page.tsx': `import { ${server ? 'getGT' : 'useGT'}, type GT } from '${server ? 'gt-next/server' : 'gt-next'}';
+          const labels = { a: (t: GT) => t\`A\`, b: (t: GT) => t\`B\`, c: (t: GT) => t\`C\` };
+          type Key = keyof typeof labels;
+          declare const other: Key;
+          ${signature} {
+            const t = ${server ? 'await getGT()' : 'useGT()'};
+            return labels[kind](t);
+          }
+          export function Page(){return ${calls};}`,
+        }),
+        inline: sources.map((source) => 't`' + source + '`'),
+      });
+    }
+  );
+
+  it('keeps local JSX overrides separate when a component is also exported', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return <><Field label={t => t`A`} /><Field t={t({context:'b'})} label={t => t`B`} /></>;",
+        `type Tag = ReturnType<GT>;
+        export function Field(options:{t?:Tag;label:(t:Tag)=>string}) {
+          const t=useGT();
+          const props={t:t({context:'default'}),...options};
+          return props.label(props.t);
+        }`
+      ),
+    }));
+    const inline = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return [t({context:'default'})`A`,t({context:'b'})`B`];"
+      ),
+    }));
+    expect(entryKeys(result)).toEqual(entryKeys(inline.result));
+    expect(
+      result.warnings.some((w) => w.includes('Could not follow this use'))
+    ).toBe(true);
   });
 
   it('warns about a tag returned from a function whose calls it cannot follow', async () => {

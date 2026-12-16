@@ -15,6 +15,7 @@ import {
   getFieldName,
   getFunctionBinding,
   getKeyName,
+  lookupKeys,
   survivingTagContexts,
   unconfiguredTagKey,
   type HelperCall,
@@ -273,8 +274,10 @@ function followTag(
         name !== key || followTag(holder, rest, configuredOptions, context)
       );
     }
-    warnUntrackedTag(holder.node, config, output);
     if (key === undefined) return false;
+    const choices = lookupKeys(holder.get('property') as NodePath, context);
+    if (choices && !choices.has(key)) return true;
+    if (choices?.size !== 1) warnUntrackedTag(holder.node, config, output);
     const rows = new Map(context.rows).set(holder.node, key);
     return followTag(holder, rest, configuredOptions, { ...context, rows });
   }
