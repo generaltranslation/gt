@@ -1,0 +1,249 @@
+{
+  "format": "gt-extract-manifest",
+  "version": 1,
+  "incomplete": false,
+  "files": [
+    {
+      "path": "app/Header.jsx",
+      "digest": "0df2860b0248c9fda238944809d53c87b80f4ab0d4714078dc9988538b2a9f96",
+      "sites": [
+        {
+          "id": "aff663680280107d",
+          "start": 299,
+          "end": 311,
+          "kind": "direct",
+          "hashes": ["130eefc07705d3a6"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/Helper.js",
+      "digest": "e2153ec5aeab3487f0ac13cafb813d4acf41be3291ed004e07c7749c509362f5",
+      "sites": [
+        {
+          "id": "f1d633d7120100a7",
+          "start": 36,
+          "end": 47,
+          "kind": "direct",
+          "hashes": ["695eb5242c015c13"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/Nested.js",
+      "digest": "654c168bd49fcd27af8d3b261fb99dc63f03c883cc75c8a9ceb00957e603783e",
+      "sites": [
+        {
+          "id": "159291cc74b3df35",
+          "start": 36,
+          "end": 47,
+          "kind": "direct",
+          "hashes": ["e694a34a2cf34dab"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/Startup.jsx",
+      "digest": "45c50fd3afff25112b3d6b21f4174899d906c75753886af662f940ec15027d5e",
+      "sites": [
+        {
+          "id": "0252734581408fcb",
+          "start": 100,
+          "end": 111,
+          "kind": "direct",
+          "hashes": ["72f04d6269d530ea"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/View.jsx",
+      "digest": "3d38e5e34dd28edcd0f4abb1c7f91148f143cc05f202f311153032f6847027e4",
+      "sites": [
+        {
+          "id": "aedb3e46b6ec9a1e",
+          "start": 643,
+          "end": 654,
+          "kind": "direct",
+          "hashes": ["4dc107cff037575b"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/common.js",
+      "digest": "c0f448245d7c1b627de0ee7029aa5f9fa9258976daab0419c5eabce59c9ea634",
+      "sites": [
+        {
+          "id": "834448513ea24f75",
+          "start": 70,
+          "end": 80,
+          "kind": "direct",
+          "hashes": ["c3851881511a4047"],
+          "resolution": "exact"
+        },
+        {
+          "id": "dd10675e611a9889",
+          "start": 145,
+          "end": 153,
+          "kind": "direct",
+          "hashes": ["fb11bbb006735791"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/computed/sun.js",
+      "digest": "67dbcf025fb0926b1318e18566885d1a12fb4a43ca5e7a5f880f6e90a0121170",
+      "sites": [
+        {
+          "id": "cf884dd1d8f76f1f",
+          "start": 39,
+          "end": 50,
+          "kind": "direct",
+          "hashes": ["6f900d7aab2a9528"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/extra.js",
+      "digest": "82ea4c0c6e843f6a17370124e857e39b86e48ed0e72fdfee467ed4eb30581218",
+      "sites": [
+        {
+          "id": "a436550ce85c4234",
+          "start": 36,
+          "end": 44,
+          "kind": "direct",
+          "hashes": ["2758567140cd954b"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/layout.jsx",
+      "digest": "670d7fcfcce4a40cfeb870d0dee9d9866d018ca1753df873881cf3fb7adfb60c",
+      "sites": [],
+      "diagnostics": []
+    },
+    {
+      "path": "app/leaf.js",
+      "digest": "f07dae639fbc72b6b19cf07d828fade6f4ba56308d9beed791fef451a8e7f6a6",
+      "sites": [
+        {
+          "id": "e98303cff0ad2eb4",
+          "start": 35,
+          "end": 43,
+          "kind": "direct",
+          "hashes": ["d574b11c98af3f94"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/other/Other.jsx",
+      "digest": "18c45fd56fbd3280dbb0e55e51357c982918a68fdec15781b4535eb0a7f6635e",
+      "sites": [
+        {
+          "id": "4fa1359de246ee5f",
+          "start": 194,
+          "end": 206,
+          "kind": "direct",
+          "hashes": ["aafef23dd992f8c4"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/other/page.jsx",
+      "digest": "8a88348a8f9269a3e641b6611afee9755620d18d4d21c48b7de1ccb49fbd15cf",
+      "sites": [
+        {
+          "id": "224148dc30227b22",
+          "start": 283,
+          "end": 293,
+          "kind": "direct",
+          "hashes": ["9a89fb92a254c113"],
+          "resolution": "exact"
+        },
+        {
+          "id": "34e80492264d1ba5",
+          "start": 296,
+          "end": 306,
+          "kind": "direct",
+          "hashes": ["c3851881511a4047"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/page.jsx",
+      "digest": "5f25ba19156f77150d9755ea5010ce4684a8f83984bcd592fcdd1a6075a5192f",
+      "sites": [
+        {
+          "id": "665c097c565300ee",
+          "start": 211,
+          "end": 224,
+          "kind": "deferred",
+          "hashes": ["23134710e6080795"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "cards/src/Card.jsx",
+      "digest": "c51acfe768f7143c146b3d2c8df99b614a6525785a286a2bb7d686a7aa9c488a",
+      "sites": [
+        {
+          "id": "838461d3dc6f2b17",
+          "start": 193,
+          "end": 206,
+          "kind": "deferred",
+          "hashes": ["579b7c37df1504f0"],
+          "resolution": "exact"
+        },
+        {
+          "id": "e846059679730df8",
+          "start": 473,
+          "end": 484,
+          "kind": "direct",
+          "hashes": ["a8e354fb3d99b176"],
+          "resolution": "exact"
+        },
+        {
+          "id": "bc9df5d66b76ed95",
+          "start": 516,
+          "end": 529,
+          "kind": "direct",
+          "hashes": ["39f98feba1c17213"],
+          "jsxChild": true,
+          "resolution": "exact"
+        },
+        {
+          "id": "d2338f355af8a8d7",
+          "start": 606,
+          "end": 656,
+          "kind": "direct",
+          "hashes": ["90617f0b2d3f6de6", "91c67571252ac8e9"],
+          "resolution": "finite"
+        }
+      ],
+      "diagnostics": []
+    }
+  ]
+}

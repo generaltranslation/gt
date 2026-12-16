@@ -10,7 +10,6 @@ import {
   realpathSync,
   readdirSync,
 } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join, dirname, relative, resolve } from 'node:path';
 import { once } from 'node:events';
 import { chromium } from '@playwright/test';
@@ -20,52 +19,7 @@ const modules = join(app, 'node_modules');
 const parent = mkdtempSync(join(app, '.chunks-'));
 const cwd = join(parent, 'site');
 const next = join(modules, 'next/dist/bin/next');
-const { hashSource } = createRequire(join(modules, 'gt-next/package.json'))(
-  'generaltranslation/id'
-);
-const hash = (source) => hashSource({ source, dataFormat: 'MESSAGE_TREE' });
 const json = (file) => JSON.parse(readFileSync(join(cwd, file), 'utf8'));
-
-// These unique literals stand in for extraction. The production build determines every owner.
-function inventory() {
-  const labels = [
-    'Sunflower',
-    'Carnation',
-    'Poppy',
-    'Jasmine',
-    'Magnolia',
-    'Peony',
-    'Bergamot',
-    'Violet red',
-    'Violet blue',
-    'Primrose',
-    'Gardenia',
-    'Lavender',
-    'Marigold',
-  ];
-  const records = labels.map((label) => ({
-    hash: hash(label),
-    kind: label === 'Bergamot' ? 'deferred' : 'direct',
-    marker: label.startsWith('Violet ') ? 'Violet ' : label,
-  }));
-  const server = [
-    { hash: hash('Rosemary'), kind: 'deferred' },
-    { hash: hash('Juniper'), kind: 'direct' },
-    { hash: hash('Jasmine'), kind: 'direct' },
-  ];
-  const catalogs = Object.fromEntries(
-    ['fr', 'ja'].map((lang) => [
-      lang,
-      Object.fromEntries(
-        [...labels, 'Rosemary', 'Juniper', 'Cactus'].map((label) => [
-          hash(label),
-          lang + '_' + label,
-        ])
-      ),
-    ])
-  );
-  return { records, server, catalogs };
-}
 
 async function check(origin, browser, locale) {
   const ctx = await browser.newContext();
@@ -126,17 +80,25 @@ async function check(origin, browser, locale) {
       small: 'Rosemary',
       '#one strong': 'Magnolia',
       '#one u': 'Peony',
+      '#one mark': 'Orchid',
+      '#one em': 'Violet red',
       '#two i': 'Bergamot',
       '#two em': 'Violet blue',
       '#two s': 'Poppy',
     })) {
       assert.equal(await page.locator(selector).innerText(), prefix + label);
     }
+    assert.equal(requests.length, prefix ? 1 : 0);
+    const beforeStartup = requests.length;
+    await page.click('#startup');
+    await page.getByText(prefix + 'Daffodil', { exact: true }).waitFor();
+    assert.equal(requests.length, beforeStartup);
     await page.click('#one button');
     await page
       .locator('#one output')
       .getByText(prefix + 'Primrose', { exact: true })
       .waitFor();
+    if (prefix) assert.deepEqual(requests.at(-1), [prefix + 'Primrose']);
     await page.click('#run');
     if (prefix) {
       await page.getByText('retry', { exact: true }).waitFor();
@@ -158,6 +120,21 @@ async function check(origin, browser, locale) {
         1
       );
     else assert.deepEqual(requests, []);
+    await page.click('a[href="/other"]');
+    await page.waitForSelector('aside');
+    assert.equal(
+      await page.locator('aside').innerText(),
+      ['Carnation', 'Jasmine', 'Poppy'].map((word) => prefix + word).join(' ')
+    );
+    assert.equal(
+      await page.locator('p').innerText(),
+      prefix + 'Juniper ' + prefix + 'Jasmine'
+    );
+    assert.equal(
+      await page.locator('header output').innerText(),
+      prefix + 'Daffodil'
+    );
+    assert.equal(requests.length, prefix ? 4 : 0);
     assert.deepEqual(errors, []);
     process.stdout.write(
       'Passed ' + locale + ' (' + requests.length + ' pack requests)\n'
@@ -176,8 +153,18 @@ try {
     join(parent, 'loadTranslations.js')
   );
   writeFileSync(join(cwd, 'package.json'), '{"private":true}');
-  writeFileSync(join(cwd, 'inventory.json'), JSON.stringify(inventory()));
+  const originalCatalogs = readFileSync(join(cwd, 'catalogs.json'));
   symlinkSync(modules, join(cwd, 'node_modules'), 'dir');
+  // The card's nested import must share the root registry across two gt-next installations.
+  const duplicate = join(cwd, 'cards/node_modules/gt-next');
+  const installed = realpathSync(join(modules, 'gt-next'));
+  for (const file of ['package.json', 'dist'])
+    cpSync(join(installed, file), join(duplicate, file), { recursive: true });
+  symlinkSync(
+    join(installed, 'node_modules'),
+    join(duplicate, 'node_modules'),
+    'dir'
+  );
   let root = cwd;
   for (const pkg of [
     'next',
@@ -214,9 +201,9 @@ try {
   delete env.FIXTURE_ROOT;
   env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT = root;
   assert.deepEqual(build(), manifest);
-  const updated = inventory();
-  updated.catalogs.fr[hash('Gardenia')] = 'fr_Edited';
-  writeFileSync(join(cwd, 'inventory.json'), JSON.stringify(updated));
+  const updated = json('catalogs.json');
+  updated.fr['695eb5242c015c13'] = 'fr_Edited';
+  writeFileSync(join(cwd, 'catalogs.json'), JSON.stringify(updated));
   const rebuilt = build();
   const edited = json('.next/server/gt-chunks.json');
   assert.equal(edited.ja, original.ja);
@@ -229,7 +216,7 @@ try {
     Object.values(json('.next/static/gt/' + newFiles[0] + '.json')),
     ['fr_Edited']
   );
-  writeFileSync(join(cwd, 'inventory.json'), JSON.stringify(inventory()));
+  writeFileSync(join(cwd, 'catalogs.json'), originalCatalogs);
   assert.deepEqual(build(), manifest);
   const { tables, imports } = manifest.fr;
   assert.deepEqual(
@@ -240,14 +227,32 @@ try {
     new Set(Object.values(tables['app/other/page'])),
     new Set(['fr_Carnation', 'fr_Jasmine', 'fr_Poppy'])
   );
-  for (const key of ['Bergamot', 'Rosemary', 'Marigold', 'Cactus'])
-    assert.equal(tables.HOISTED[hash(key)], 'fr_' + key);
+  assert.deepEqual(tables['app/layout'], {});
+  assert.deepEqual(
+    new Set(Object.values(tables.HOISTED)),
+    new Set([
+      'fr_Bergamot',
+      'fr_Rosemary',
+      'fr_Marigold',
+      'fr_Cactus',
+      'fr_Lotus',
+      'fr_Daffodil',
+      'fr_Sunflower',
+    ])
+  );
   assert(!JSON.stringify(manifest).includes('Juniper'));
   assert.equal(new Set(Object.values(imports)).size, 3);
   for (const file of readdirSync(join(cwd, '.next/static/gt')))
     assert(
       !JSON.stringify(json('.next/static/gt/' + file)).includes('Juniper')
     );
+  for (const file of readdirSync(join(cwd, '.next/static/chunks'), {
+    recursive: true,
+  })) {
+    if (!file.endsWith('.js')) continue;
+    const code = readFileSync(join(cwd, '.next/static/chunks', file), 'utf8');
+    assert.doesNotMatch(code, /(?:fr|ja)_(?:Gardenia|Juniper|Carnation)/);
+  }
   // A missing unused locale must not break SSR for any active locale.
   const index = json('.next/server/gt-chunks.json');
   index.de = 'missing';
@@ -297,6 +302,17 @@ try {
   const html = readFileSync(join(cwd, '.next/server/app/index.html'), 'utf8');
   assert(html.includes('<h1>fr_Lavender</h1>'));
   assert(html.includes('<strong>fr_Magnolia</strong>'));
+  const source = join(cwd, 'cards/src/Card.jsx');
+  writeFileSync(source, readFileSync(source, 'utf8') + '\n');
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, [next, 'build', '--turbopack'], {
+        cwd,
+        env,
+        stdio: 'pipe',
+      }),
+    /Stale translation source digest/
+  );
 } finally {
   rmSync(parent, { recursive: true, force: true });
 }

@@ -1,11 +1,4 @@
-export const readerKinds = ['direct', 'deferred', 'unknown'] as const;
-export type Reader = { hash: string; kind: (typeof readerKinds)[number] };
-export type Inventory = {
-  /** Reads in this physical browser chunk, including every finite variant. */
-  client: (file: string, code: string) => Reader[];
-  /** Complete server inventory, including messages passed across the RSC boundary. */
-  server: Reader[];
-};
+import type { TranslationEvidenceReport } from '../../experimental/evidence';
 
 export type Delivery = {
   segments: Set<string>;
@@ -45,19 +38,22 @@ export function addEntry(
 }
 
 export function associate(
-  inventory: Map<string, Reader[]>,
-  server: Reader[],
+  { client, server, fallback }: TranslationEvidenceReport,
   paths: Map<string, Delivery>,
   hashes: Set<string>,
   segments: Set<string>
 ) {
   const usage = new Map<string, Delivery>();
   const omit = new Set<string>();
-  for (const { hash, kind } of server) {
-    if (kind === 'direct') omit.add(hash);
-    else usage.set(hash, { ...delivery(), uncovered: true });
+  for (const readers of server.values()) {
+    for (const { hash, kind } of readers) {
+      if (kind === 'direct') omit.add(hash);
+    }
   }
-  for (const [file, readers] of inventory) {
+  // A missing or deferred site takes precedence over every surviving copy of its hash.
+  for (const { hash } of fallback)
+    usage.set(hash, { ...delivery(), uncovered: true });
+  for (const [file, readers] of client) {
     const consumers = paths.get(file);
     for (const { hash, kind } of readers) {
       const item = usage.get(hash) ?? delivery();

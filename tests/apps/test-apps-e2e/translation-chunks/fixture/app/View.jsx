@@ -1,10 +1,13 @@
 'use client';
 import { lazy, Suspense, useState } from 'react';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useGT, useMessages } from 'gt-next';
 import { common } from './common';
-const L = lazy(() => import('./Card').then(({ Card }) => ({ default: Card })));
-const D = dynamic(() => import('./Card').then((mod) => mod.Card));
+const L = lazy(() =>
+  import('../cards/src/Card').then(({ Card }) => ({ default: Card }))
+);
+const D = dynamic(() => import('../cards/src/Card').then((mod) => mod.Card));
 export function View({ note }) {
   const t = useGT(),
     m = useMessages(),
@@ -18,6 +21,9 @@ export function View({ note }) {
     >
       <h1>{t`Lavender`}</h1>
       <b>{common(t)}</b>
+      <Link href='/other' prefetch={false}>
+        other
+      </Link>
       <small>{m(note)}</small>
       <button id='open' onClick={() => show(true)}>
         open

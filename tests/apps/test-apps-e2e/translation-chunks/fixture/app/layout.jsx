@@ -1,18 +1,20 @@
 import { GTProvider } from 'gt-next';
 import { GTSegment } from 'gt-next/experimental/chunks';
-import { Header } from './Header';
+import { Header, Shell } from './Header';
 export default function Layout({ children }) {
   return (
     <html>
       <body>
-        <GTProvider disableProviderStreaming>
-          <GTSegment id='HOISTED'>
-            <GTSegment id='app/layout'>
-              <Header />
-              {children}
+        <Shell>
+          <GTProvider disableProviderStreaming>
+            <GTSegment id='HOISTED'>
+              <GTSegment id='app/layout'>
+                <Header />
+                {children}
+              </GTSegment>
             </GTSegment>
-          </GTSegment>
-        </GTProvider>
+          </GTProvider>
+        </Shell>
       </body>
     </html>
   );

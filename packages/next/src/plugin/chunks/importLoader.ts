@@ -65,7 +65,7 @@ export function instrumentImports(source: string, file: string) {
   let name = '__gtJoin';
   while (source.includes(name)) name += '_';
   const edits: { at: number; text: string }[] = [];
-  t.traverseFast(ast, (node) => {
+  function instrument(node: t.Node) {
     const call = t.isCallExpression(node)
       ? projection(node)
       : t.isImportExpression(node)
@@ -81,6 +81,12 @@ export function instrumentImports(source: string, file: string) {
       { at: node.start!, text: name + '("gt_' + id + '",' },
       { at: node.end!, text: ')' }
     );
+    return t.traverseFast.skip;
+  }
+  // Module evaluation can precede ChunkRoot registration, so leave startup loads uncovered.
+  t.traverseFast(ast, (node) => {
+    if (!t.isFunction(node)) return;
+    t.traverseFast(node, instrument);
     return t.traverseFast.skip;
   });
   if (!edits.length) return source;

@@ -1,7 +1,7 @@
-import { useGT, msg, useMessages, derive } from 'gt-next';
+import { T, useGT, msg, useMessages, derive } from 'gt-next';
 import { useState } from 'react';
-import { extra } from './extra';
-import { leaf } from './leaf';
+import { extra } from '../../app/extra';
+import { leaf } from '../../app/leaf';
 const deferred = msg`Bergamot`;
 export function Card({ id }) {
   const t = useGT(),
@@ -16,13 +16,16 @@ export function Card({ id }) {
     >
       <input />
       <strong>{t`Magnolia`}</strong>
+      <mark>
+        <T>Orchid</T>
+      </mark>
       <s>{extra(t)}</s>
       <i>{m(deferred)}</i>
       <em>{t`Violet ${derive(id === 'one' ? 'red' : 'blue')}`}</em>
       <u>{leaf(t)}</u>
       <button
         onClick={async () =>
-          set((await import('./Nested').then(({ label }) => label))(t))
+          set((await import('../../app/Nested').then(({ label }) => label))(t))
         }
       >
         more

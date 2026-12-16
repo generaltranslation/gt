@@ -1,9 +1,20 @@
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { addEntry, associate, delivery, type Reader } from '../associate';
+import type { TranslationEvidenceReport } from '../../../experimental/evidence';
+import { addEntry, associate, delivery } from '../associate';
 import { instrumentImports } from '../importLoader';
 import { withTranslationChunks } from '../../../experimental/config';
 import { projectEntry, recordImports } from '../outputs';
 
+const evidence = {
+  root: resolve(
+    import.meta.dirname,
+    '../../../../../../tests/apps/test-apps-e2e/translation-chunks/fixture'
+  ),
+  manifestPath: 'manifest.json',
+  sourceDirs: ['app', 'cards/src'],
+};
+type Reader = TranslationEvidenceReport['fallback'][number];
 const segments = new Set(['app/layout', 'app/a/page', 'app/b/page']);
 const direct = (...hashes: string[]): Reader[] =>
   hashes.map((hash) => ({ hash, kind: 'direct' }));
@@ -20,13 +31,19 @@ describe('translation delivery', () => {
     addEntry(both, 'app/b/page', segments);
     lazy.sites.add('open');
     const { groups, packs } = associate(
-      new Map([
-        ['layout', direct('shell')],
-        ['one', direct('shell', 'mixed')],
-        ['shared', direct('shared')],
-        ['lazy', direct('mixed', 'child')],
-      ]),
-      direct('mixed', 'server'),
+      {
+        client: new Map([
+          ['layout', direct('shell')],
+          ['one', direct('shell', 'mixed')],
+          ['shared', direct('shared')],
+          ['lazy', direct('mixed', 'child')],
+        ]),
+        server: new Map([
+          ['ssr', direct('mixed')],
+          ['rsc', direct('server')],
+        ]),
+        fallback: [],
+      },
       new Map([
         ['layout', root],
         ['one', a],
@@ -54,7 +71,7 @@ describe('translation delivery', () => {
       [
         'one',
         [
-          ...direct('known', 'conflict', 'note'),
+          ...direct('known', 'conflict', 'note', 'unknown'),
           { hash: 'clientNote', kind: 'deferred' },
         ],
       ],
@@ -62,11 +79,15 @@ describe('translation delivery', () => {
       ['orphan', direct('uncovered')],
     ]);
     const { groups } = associate(
-      inputs,
-      [
-        { hash: 'note', kind: 'deferred' },
-        { hash: 'unknown', kind: 'unknown' },
-      ],
+      {
+        client: inputs,
+        server: new Map([['rsc', direct('unknown', 'missing')]]),
+        fallback: [
+          { hash: 'note', kind: 'deferred' },
+          { hash: 'unknown', kind: 'unknown' },
+          { hash: 'missing', kind: 'unknown' },
+        ],
+      },
       new Map([
         ['one', a],
         ['slot', ambiguous],
@@ -76,6 +97,7 @@ describe('translation delivery', () => {
         'clientNote',
         'note',
         'unknown',
+        'missing',
         'uncovered',
         'conflict',
         'absent',
@@ -86,6 +108,7 @@ describe('translation delivery', () => {
       'clientNote',
       'note',
       'unknown',
+      'missing',
       'uncovered',
       'conflict',
       'absent',
@@ -94,7 +117,7 @@ describe('translation delivery', () => {
   });
   it('keeps import projections intact and distinguishes repeated sites without changing computed imports', () => {
     const code =
-      "export const a = import('./x').then(({label})=>label);const b=import('./x');const c=import(path)";
+      "export function run(){ const a = import('./x').then(({label})=>label);const b=import('./x');const c=import(path) }";
     const out = instrumentImports(code, 'app/view.ts');
     expect(out).toEqual(instrumentImports(code, 'app/view.ts'));
     expect(out).toContain("import('./x').then(({label})=>label))");
@@ -108,11 +131,22 @@ describe('translation delivery', () => {
       '{ label, value = label(t) }',
       '{ [label(t)]: value }',
     ]) {
-      const code = `export const a = import('./x').then((${params})=>value)`;
+      const code = `export const a = () => import('./x').then((${params})=>value)`;
       expect(instrumentImports(code, 'app/view.ts')).toContain(
         "import('./x')).then("
       );
     }
+  });
+
+  it('hoists module-scope preloads and awaits while joining lazy factories', () => {
+    const startup =
+      "export const preload = import('./early').then(x => x.label); await import('./boot');";
+    const code =
+      startup +
+      "const A = lazy(() => import('./A')); const B = dynamic(() => import('./B'));";
+    const output = instrumentImports(code, 'app/view.ts');
+    expect(output.startsWith(startup)).toBe(true);
+    expect(output.match(/gt_[a-f0-9]{24}/g)).toHaveLength(2);
   });
 
   it('marks shared computed loaders uncovered in either discovery order', () => {
@@ -154,7 +188,7 @@ describe('translation delivery', () => {
     const options = {
       segments: 'app/page',
       catalogs: {},
-      inventory: { server: [], client: () => [] },
+      ...evidence,
     };
     // @ts-expect-error A JavaScript caller supplied a string instead of an array.
     expect(() => withTranslationChunks({}, options)).toThrow(/segments/);
@@ -170,7 +204,7 @@ describe('translation delivery', () => {
   ])('rejects lossy catalogs at config load (case %#)', (catalogs) => {
     const options = {
       segments: ['app/page'],
-      inventory: { server: [], client: () => [] },
+      ...evidence,
       catalogs,
     };
     // @ts-expect-error A JavaScript caller supplied an invalid catalog.
@@ -181,7 +215,7 @@ describe('translation delivery', () => {
     const shared = { t: 'strong', c: 'Bonjour' };
     const options = {
       segments: ['app/page'],
-      inventory: { server: [], client: () => [] },
+      ...evidence,
       catalogs: { fr: { hello: [shared, shared], empty: null, flag: false } },
     };
     expect(() => withTranslationChunks({}, options)).not.toThrow();

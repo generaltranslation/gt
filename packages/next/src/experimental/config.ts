@@ -10,7 +10,6 @@ import {
   type InferInput,
   pipe,
   object,
-  picklist,
   record,
   safeParse,
   string,
@@ -18,11 +17,8 @@ import {
 import { createGtNextPluginDiagnostic } from '../errors/diagnostics';
 import type { TranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import { distDir } from '../plugin/nodeCompat';
-import {
-  associate,
-  readerKinds,
-  type Inventory,
-} from '../plugin/chunks/associate';
+import { withTranslationEvidence } from './evidence';
+import { associate } from '../plugin/chunks/associate';
 import { readOutputs } from '../plugin/chunks/outputs';
 
 function writeJson(directory: string, data: object): string {
@@ -65,15 +61,6 @@ function isJson(value: unknown, parents: Set<object>): boolean {
 const optionsSchema = object({
   /** Project-relative App Router entries with an authored segment, without extensions. */
   segments: array(string()),
-  inventory: object({
-    client: custom<Inventory['client']>((value) => typeof value === 'function'),
-    server: array(
-      object({
-        hash: string(),
-        kind: picklist(readerKinds),
-      })
-    ),
-  }),
   /** The same complete, immutable locale catalogs used by loadTranslations. */
   catalogs: pipe(
     custom<TranslationsSnapshot>(isRecord),
@@ -89,7 +76,8 @@ const optionsSchema = object({
 
 export function withTranslationChunks(
   config: NextConfig,
-  options: InferInput<typeof optionsSchema>
+  options: InferInput<typeof optionsSchema> &
+    Omit<Parameters<typeof withTranslationEvidence>[1], 'onReport'>
 ): NextConfig {
   const result = safeParse(optionsSchema, options);
   if (!result.success) {
@@ -103,59 +91,54 @@ export function withTranslationChunks(
       })
     );
   }
-  const { segments, inventory, catalogs } = options;
+  const { segments, catalogs, manifestPath, sourceDirs, root } = options;
   const turbopack = config.turbopack;
   const pattern = '*.{js,jsx,ts,tsx,mjs,mts}';
   const existing = turbopack?.rules?.[pattern];
-  return {
-    ...config,
-    turbopack: {
-      ...turbopack,
-      rules: {
-        ...turbopack?.rules,
-        [pattern]: [
-          ...(existing
-            ? Array.isArray(existing)
-              ? existing
-              : [existing]
-            : []),
-          {
-            condition: {
-              all: [
-                'production',
-                'browser',
-                { not: 'foreign' },
-                { content: /\bimport\s*\(/ },
-              ],
+  return withTranslationEvidence(
+    {
+      ...config,
+      turbopack: {
+        ...turbopack,
+        rules: {
+          ...turbopack?.rules,
+          [pattern]: [
+            ...(existing
+              ? Array.isArray(existing)
+                ? existing
+                : [existing]
+              : []),
+            {
+              condition: {
+                all: [
+                  'production',
+                  'browser',
+                  { not: 'foreign' },
+                  { content: /\bimport\s*\(/ },
+                ],
+              },
+              loaders: [join(distDir, 'plugin/chunks/loader.js')],
             },
-            loaders: [join(distDir, 'plugin/chunks/loader.js')],
-          },
-        ],
+          ],
+        },
       },
     },
-    compiler: {
-      ...config.compiler,
-      async runAfterProductionCompile(meta) {
-        await config.compiler?.runAfterProductionCompile?.(meta);
-        const { projectDir, distDir: dist } = meta;
+    {
+      root,
+      manifestPath,
+      sourceDirs,
+      onReport(report, { projectDir, distDir: dist }) {
         const ids = new Set(segments);
-        const { readers, paths } = readOutputs(
+        const paths = readOutputs(
           dist,
           projectDir,
           config.outputFileTracingRoot ?? turbopack?.root,
-          ids,
-          inventory
+          ids
         );
         const hashes = new Set(
           Object.values(catalogs).flatMap((table) => Object.keys(table))
         );
-        const { groups, packs } = associate(
-          readers,
-          inventory.server,
-          paths,
-          hashes,
-          ids
-        );
+        const { groups, packs } = associate(report, paths, hashes, ids);
         const out = join(dist, 'static/gt');
         mkdirSync(out, { recursive: true });
         const server = join(dist, 'server/gt-chunks');
@@ -185,6 +168,6 @@ export function withTranslationChunks(
           JSON.stringify(locales)
         );
       },
-    },
-  };
+    }
+  );
 }

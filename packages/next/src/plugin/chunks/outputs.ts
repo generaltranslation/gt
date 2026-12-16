@@ -1,13 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import {
-  addEntry,
-  delivery,
-  type Delivery,
-  type Inventory,
-  type Reader,
-} from './associate';
+import { addEntry, delivery, type Delivery } from './associate';
 
 function getPath(map: Map<string, Delivery>, key: string) {
   const result = map.get(key) ?? delivery();
@@ -81,13 +75,11 @@ export function readOutputs(
   dist: string,
   project: string,
   root: string | undefined,
-  segments: Set<string>,
-  inventory: Inventory
+  segments: Set<string>
 ) {
   const paths = new Map<string, Delivery>();
   const calls = new Map<string, Delivery>();
   const loads = new Map<string, Set<string>>();
-  const readers = new Map<string, Reader[]>();
   const app = join(dist, 'server/app');
   for (const name of readdirSync(app, { recursive: true, encoding: 'utf8' })) {
     if (!name.endsWith('_client-reference-manifest.js')) continue;
@@ -113,8 +105,6 @@ export function readOutputs(
     if (!name.endsWith('.js')) continue;
     const file = 'static/chunks/' + name;
     const code = readFileSync(join(dist, file), 'utf8');
-    const entries = inventory.client(file, code);
-    if (entries.length) readers.set(file, entries);
     recordImports(code, calls, loads, paths);
   }
   for (const [id, files] of loads) {
@@ -125,5 +115,5 @@ export function readOutputs(
       else for (const site of call.sites) path.sites.add(site);
     }
   }
-  return { paths, readers };
+  return paths;
 }

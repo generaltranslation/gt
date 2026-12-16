@@ -116,7 +116,7 @@ function fixture(source = 'const title = t`Title`') {
 it('prepends production evidence, preserves nested JSX and reports each physical copy once', async () => {
   const view = '<T>{t`Title`}</T>';
   const source = 'const card = <>🌍' + view + '</>';
-  const { site, configure, distDir, previous, onReport, manifestPath } =
+  const { root, site, configure, distDir, previous, onReport, manifestPath } =
     fixture(source);
   const { load, dependency, finish, rules } = configure([
     { ...site(view), jsxChild: true },
@@ -138,19 +138,22 @@ it('prepends production evidence, preserves nested JSX and reports each physical
   for (const file of files) writeFileSync(join(distDir, file), output + output);
   await finish();
   expect(previous).toHaveBeenCalledBefore(onReport);
-  expect(onReport).toHaveBeenCalledExactlyOnceWith({
-    client: new Map(
-      files.map((file) => [
-        file,
-        [
-          { kind: 'direct', hash: one },
-          { kind: 'direct', hash: two },
-        ],
-      ])
-    ),
-    server: new Map(),
-    fallback: [],
-  });
+  expect(onReport).toHaveBeenCalledExactlyOnceWith(
+    {
+      client: new Map(
+        files.map((file) => [
+          file,
+          [
+            { kind: 'direct', hash: one },
+            { kind: 'direct', hash: two },
+          ],
+        ])
+      ),
+      server: new Map(),
+      fallback: [],
+    },
+    { projectDir: root, distDir }
+  );
   expect(readFileSync(join(distDir, files[0]!), 'utf8')).toBe(output + output);
 });
 
@@ -166,7 +169,7 @@ it('preserves UTF-16 offsets when the loader strips a BOM and still rejects edit
 });
 
 it('scans the files inside route directories ending in .js', async () => {
-  const { configure, distDir, onReport } = fixture();
+  const { root, configure, distDir, onReport } = fixture();
   const { load, finish } = configure();
   const route = 'server/app/sw.js';
   mkdirSync(join(distDir, route), { recursive: true });
@@ -177,7 +180,8 @@ it('scans the files inside route directories ending in .js', async () => {
       server: new Map([
         ['server/app/sw.js/route.js', [{ kind: 'direct', hash: one }]],
       ]),
-    })
+    }),
+    { projectDir: root, distDir }
   );
 });
 

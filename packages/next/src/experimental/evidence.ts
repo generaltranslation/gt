@@ -23,7 +23,10 @@ const optionsSchema = v.object({
   manifestPath: path,
   sourceDirs: v.pipe(v.array(path), v.nonEmpty()),
   onReport: v.custom<
-    (report: TranslationEvidenceReport) => void | Promise<void>
+    (
+      report: TranslationEvidenceReport,
+      meta: { projectDir: string; distDir: string }
+    ) => void | Promise<void>
   >((value) => typeof value === 'function'),
 });
 
@@ -80,7 +83,7 @@ export function withTranslationEvidence(
           fail('Extraction manifest changed during compilation', manifestPath);
         checkCoverage(root, sourceDirs, files);
         for (const file of files.values()) readSource(root, file);
-        await onReport(collectReport(meta.distDir, markers, serverOnly));
+        await onReport(collectReport(meta.distDir, markers, serverOnly), meta);
       },
     },
   };
