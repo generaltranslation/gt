@@ -49,13 +49,11 @@ export function withTranslationEvidence(
     const source = readSource(root, file);
     inspectSource(source, file, serverOnly, statements);
   }
-  const pattern = '*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}';
-  const { [pattern]: existing, ...rules } = config.turbopack?.rules ?? {};
-  const following = Array.isArray(existing)
-    ? existing
-    : existing
-      ? [existing]
-      : [];
+  const rules = config.turbopack?.rules ?? {};
+  let pattern = '*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}';
+  // Repeating an alternative keeps the same match without moving an existing rule ahead of its peers.
+  while (Object.hasOwn(rules, pattern))
+    pattern = pattern.replace('*.{', '*.{js,');
   const loader = {
     loader: join(distDir, 'plugin/evidence/loader.js'),
     options: { root, manifestPath, fingerprint, sourceDirs, statements },
@@ -70,7 +68,6 @@ export function withTranslationEvidence(
             condition: { all: ['production', { not: 'foreign' }] },
             loaders: [loader],
           },
-          ...following,
         ],
         ...rules,
       },

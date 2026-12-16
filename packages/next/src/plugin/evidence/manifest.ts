@@ -143,11 +143,17 @@ export function readManifest(root: string, manifestPath: string) {
   return { files, markers, fingerprint: digest(text) };
 }
 
-export function checkSource(source: string, file: SourceFile) {
-  if (digest(source) !== file.digest)
-    fail('Stale translation source digest', file.path);
+export function checkSource(
+  source: string,
+  file: SourceFile,
+  allowStrippedBom = false
+) {
   if (source.includes('GTE1_'))
     fail('Reserved translation evidence prefix in source', file.path);
+  if (digest(source) === file.digest) return 0;
+  // The loader runner may remove one leading BOM, which counts as one UTF-16 code unit in the manifest.
+  if (allowStrippedBom && digest('\uFEFF' + source) === file.digest) return 1;
+  fail('Stale translation source digest', file.path);
 }
 
 function checkRealPath(path: string) {

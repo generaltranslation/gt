@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fail, readText, type Site } from './manifest';
 
@@ -21,7 +21,9 @@ function scan(
   }).sort()) {
     if (!name.endsWith('.js')) continue;
     const file = directory + '/' + name.split(sep).join('/');
-    const code = readText(join(dist, file));
+    const path = join(dist, file);
+    if (!lstatSync(path).isFile()) continue;
+    const code = readText(path);
     const readers = new Map<string, Reader>();
     // A bare reserved prefix indicates a malformed or rewritten read.
     for (const [, token] of code.matchAll(

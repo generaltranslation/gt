@@ -75,7 +75,7 @@ function fixture(source = 'const title = t`Title`') {
       { root, manifestPath, sourceDirs: ['src/app'], onReport }
     );
     const rules = config.turbopack!.rules!;
-    const [rule] = rules[pattern] as {
+    const [rule] = Object.values(rules)[0] as {
       loaders: {
         options: ReturnType<
           ThisParameterType<typeof injectEvidence>['getOptions']
@@ -122,11 +122,11 @@ it('prepends production evidence, preserves nested JSX and reports each physical
     { ...site(view), jsxChild: true },
     site('t`Title`', [one, two]),
   ]);
-  expect(Object.keys(rules)).toEqual([pattern, '*.tsx']);
-  expect(rules[pattern]).toMatchObject([
+  expect(Object.keys(rules).slice(1)).toEqual(['*.tsx', pattern]);
+  expect(Object.values(rules)[0]).toMatchObject([
     { condition: { all: ['production', { not: 'foreign' }] } },
-    { loaders: ['existing'] },
   ]);
+  expect(rules[pattern]).toEqual({ loaders: ['existing'] });
   const output = load();
   expect(load()).toBe(output);
   expect(dependency).toHaveBeenCalledWith(manifestPath);
@@ -152,6 +152,29 @@ it('prepends production evidence, preserves nested JSX and reports each physical
     fallback: [],
   });
   expect(readFileSync(join(distDir, files[0]!), 'utf8')).toBe(output + output);
+});
+
+it('preserves UTF-16 offsets when the loader strips a BOM and still rejects edits', async () => {
+  const source = 'const icon = "🌎"; const title = t`Title`';
+  const { root, configure } = fixture('\uFEFF' + source);
+  const { load, finish } = configure();
+  expect(load(source)).toBe(load().slice(1));
+  expect(load(source)).toMatch(/\(globalThis\.GTE1_[0-9a-f]{16},t`Title`\)$/);
+  expect(() => load(source + ' ')).toThrow(/Stale/);
+  writeFileSync(join(root, path), source);
+  await expect(finish()).rejects.toThrow(/Stale/);
+});
+
+it('scans the files inside route directories ending in .js', async () => {
+  const { configure, distDir, onReport } = fixture();
+  const { load, finish } = configure();
+  const route = 'server/app/sw.js';
+  mkdirSync(join(distDir, route), { recursive: true });
+  writeFileSync(join(distDir, route, 'route.js'), load());
+  await finish();
+  expect(onReport.mock.calls[0]![0].server).toEqual(
+    new Map([['server/app/sw.js/route.js', [{ kind: 'direct', hash: one }]]])
+  );
 });
 
 it('keeps configured tag evaluation, receiver and semicolonless statement boundaries', () => {

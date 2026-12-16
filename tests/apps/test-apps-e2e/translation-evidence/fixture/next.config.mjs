@@ -6,7 +6,14 @@ const config = withGTConfig(
   {
     turbopack: {
       root: process.env.FIXTURE_ROOT,
-      rules: { '*.jsx': { loaders: ['./check-order.cjs'] } },
+      rules: {
+        '*.jsx': { loaders: ['./check-order.cjs'] },
+        '*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}': {
+          loaders: [
+            { loader: './check-order.cjs', options: { afterJsx: true } },
+          ],
+        },
+      },
     },
     experimental: { cpus: 2 },
   },

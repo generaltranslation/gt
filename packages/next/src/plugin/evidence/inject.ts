@@ -57,17 +57,21 @@ export function injectEvidence(this: LoaderContext, source: string) {
       fail('Missing extraction manifest entry', path);
     return source;
   }
-  checkSource(source, file);
+  const offset = checkSource(source, file, true);
   // At one offset, close inner expressions first, then open outer expressions first.
   const edits: { at: number; text: string; order: number }[] = [];
   for (const { start, end, token, jsxChild, id } of file.sites) {
     const prefix = statements.has(id) ? ';' : jsxChild ? '{' : '';
     edits.push({
-      at: start,
+      at: start - offset,
       text: prefix + '(globalThis.' + token + ',',
       order: source.length - end,
     });
-    edits.push({ at: end, text: jsxChild ? ')}' : ')', order: -start - 1 });
+    edits.push({
+      at: end - offset,
+      text: jsxChild ? ')}' : ')',
+      order: -start - 1,
+    });
   }
   let output = '';
   let cursor = 0;
