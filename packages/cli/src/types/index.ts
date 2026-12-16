@@ -27,7 +27,7 @@ import type { GTConfigFile } from '../fs/config/loadConfig.js';
 
 export type Metadata = Updates[number]['metadata'];
 
-export type Options = {
+export type Options = Pick<TranslateFlags, 'extractionCache'> & {
   config: string;
   apiKey?: string;
   projectId?: string;
@@ -50,8 +50,6 @@ export type Options = {
   experimentalLocalizeStaticImports?: boolean;
   experimentalLocalizeRelativeAssets?: boolean;
   docsImportRewrites?: AdditionalOptions['docsImportRewrites'];
-  /** True with --extraction-cache. */
-  extractionCache?: boolean;
 };
 
 export type MintlifyOptions = InferInput<typeof MintlifyOptionsSchema>;

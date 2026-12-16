@@ -47,7 +47,7 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 | `--src <paths...>` | Space-separated glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
 | `--dictionary <path>` | Path to the dictionary file. | `string` | Yes | Auto-detected `dictionary.[json\|ts\|js]` in `./src` or `./` |
 | `--tsconfig <path>` | Path to a custom `tsconfig.json` or `jsconfig.json` file. | `string` | Yes | Auto-detected |
-| `--extraction-cache` | Save extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+| `--extraction-cache` | Cache project scans in `gt-lock.json`. Passing positional file paths bypasses the cache. | `boolean` | Yes | `false` |
 
 Default `--src` globs match the framework defaults documented under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags):
 
