@@ -1,12 +1,12 @@
 import { logErrorAndExit } from '../console/logging.js';
 import chalk from 'chalk';
 
-import { findFilepath } from '../fs/findFilepath.js';
 import { Settings, TranslateFlags } from '../types/index.js';
 import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
 
 import { createUpdates } from './parse.js';
+import { resolveDictionaryPath } from './extract.js';
 import { InlineLibrary } from '../types/libraries.js';
 import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 
@@ -25,17 +25,9 @@ export async function aggregateInlineTranslations(
 }> {
   // Resolve the dictionary path: --dictionary flag, then the `dictionary`
   // key from gt.config.json, then auto-detection (mirrors `gt validate`).
-  const dictionary =
-    options.dictionary ||
-    settings.dictionary ||
-    findFilepath([
-      './dictionary.js',
-      './src/dictionary.js',
-      './dictionary.json',
-      './src/dictionary.json',
-      './dictionary.ts',
-      './src/dictionary.ts',
-    ]);
+  const dictionary = resolveDictionaryPath(
+    options.dictionary || settings.dictionary
+  );
 
   // ---- CREATING UPDATES ---- //
   const { updates, errors, warnings, saveExtractionCache } =

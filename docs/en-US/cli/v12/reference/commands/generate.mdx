@@ -34,7 +34,28 @@ npx gt generate --check
 
 `gt generate` never calls the General Translation API. When `--dry-run` is passed, it reports which files would be written without modifying disk. When `--check` is passed, it writes nothing and exits with status 1 if any translation file is out of date, `files.gt.output` is missing, or a source file could not be parsed (with `--ignore-errors`, `--check` validates against the entries the scan returned).
 
-If `files.gt.output` is not configured in `gt.config.json`, `gt generate` scans the project and exits without writing templates (or exits with status 1 under `--check`).
+If `files.gt.output` is not configured in `gt.config.json`, `gt generate` scans the project and exits without writing templates (or exits with status 1 under `--check`), unless `--metadata` names a file to write.
+
+### Source-only output with metadata [#metadata]
+
+If your own translation pipeline translates the source template, pass `--source-only` so `gt generate` does not write a copy of the source into each target-locale file. Pass `--metadata <path>` to also write each entry's source, data format, `id`, `context`, `maxChars`, and source file paths, keyed by the same hash as the source template:
+
+```json title="metadata.json"
+{
+  "9810ad7f3b9609bd": {
+    "source": "Save",
+    "dataFormat": "JSX",
+    "id": "save",
+    "context": "button",
+    "maxChars": 10,
+    "filePaths": ["src/page.tsx"]
+  }
+}
+```
+
+`--check` and `--dry-run` cover the metadata file like the other templates.
+
+To get the same entries in code, call `extract()` from `gt/functions` with the settings from `generateSettings()` in `gt/config/generateSettings`. It returns `{ entries, errors, warnings, skippedFiles }` and writes nothing.
 
 ## Flags [#flags]
 
@@ -46,6 +67,8 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 | --- | --- | --- | --- | --- |
 | `--check` | Write nothing; exit with code 1 if any translation file is out of date, `files.gt.output` is missing, or a source file fails to parse. | `boolean` | Yes | `false` |
 | `--dry-run` | Report which template files would be written without modifying files on disk. | `boolean` | Yes | `false` |
+| `--source-only` | Write only the default-locale template, not the target-locale files. | `boolean` | Yes | `false` |
+| `--metadata <path>` | Also write each entry's source and metadata to this JSON file, keyed by hash. | `string` | Yes | |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
 | `--default-locale <locale>` | Source locale used for the default template. | `string` | Yes | Configured default locale |
 | `--locales <locales...>` | Target locales whose template files are merged. | `string[]` | Yes | Configured locales |
@@ -80,6 +103,9 @@ npx gt generate --dry-run
 # CI check: fail with exit code 1 if templates are stale or a source file fails to parse
 npx gt generate --check
 
+# Write only the source template, plus each entry's metadata for your own translator
+npx gt generate --source-only --metadata ./gt-metadata.json
+
 # Generate using a custom default locale while ignoring scan errors
 npx gt generate --default-locale en-US --ignore-errors
 ```
@@ -93,4 +119,4 @@ npx gt generate --default-locale en-US --ignore-errors
 
 | Version | Changes |
 | --- | --- |
-| `12.0.0` | Added `--check` and `--extraction-cache`. Made `--dry-run` prevent file writes. Preserved saved key order and protected existing entries when a source file fails to parse. Removed legacy aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added support for `gt-svelte` and `gt-i18n`. |
+| `12.0.0` | Added `--check`, `--extraction-cache`, `--source-only`, and `--metadata`. Made `--dry-run` prevent file writes. Preserved saved key order and protected existing entries when a source file fails to parse. Removed legacy aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added support for `gt-svelte` and `gt-i18n`. |

@@ -25,6 +25,7 @@ import { saveJSON } from '../fs/saveJSON.js';
 import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
+import { toExtractedEntries } from '../translation/extract.js';
 import { validateProject } from '../translation/validate.js';
 import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
 import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
@@ -38,7 +39,11 @@ import {
   isInlineLibrary,
 } from '../types/libraries.js';
 
-type GenerateFlags = TranslateFlags & { check?: boolean };
+type GenerateFlags = TranslateFlags & {
+  check?: boolean;
+  sourceOnly?: boolean;
+  metadata?: string;
+};
 
 /**
  * The scan's file order differs between operating systems, so `data` takes the saved file's key order, and a run changes only the lines of messages that changed.
@@ -190,6 +195,15 @@ export class InlineCLI extends BaseCLI {
             'Write nothing, and exit with code 1 if a translation file is out of date or a source file could not be parsed (with --ignore-errors, check against the messages the scan returned)',
             false
           )
+          .option(
+            '--source-only',
+            "Write only the source locale's translation file, not a copy of it for each target locale",
+            false
+          )
+          .option(
+            '--metadata <path>',
+            "Also write a JSON file that gives each message's source, data format, id, context, maxChars and source file paths, keyed by hash"
+          )
       ),
       this.getInlineSourceHelp()
     ).action(async (initOptions: GenerateFlags) => {
@@ -244,8 +258,38 @@ export class InlineCLI extends BaseCLI {
       }
     }
 
+    const hasSourceFile = Boolean(settings.files?.placeholderPaths.gt);
+    if (!hasSourceFile && !initOptions.metadata) {
+      if (initOptions.check) {
+        // Passing would report files that were never compared as up to date.
+        logger.error(noFilesError);
+        exitSync(1);
+      }
+      saveExtractionCache();
+      return;
+    }
+
+    // Each file to write, the content it holds, and the messages this run found in it.
+    const outputs: {
+      file: string;
+      saved: Record<string, unknown> | null;
+      data: Record<string, unknown>;
+      scanned: Record<string, unknown>;
+    }[] = [];
+    // Generating over a file that cannot be read would replace what it holds: a locale's translations, or the messages this run keeps.
+    const loadOutput = (file: string, mustRead: boolean) => {
+      const saved = loadJSON(file);
+      if (mustRead && saved === null && fs.existsSync(file)) {
+        logger.error(
+          unreadableTranslationFileError(path.relative(process.cwd(), file))
+        );
+        exitSync(1);
+      }
+      return saved;
+    };
+
     // Save source file if files.json is provided
-    if (settings.files && settings.files.placeholderPaths.gt) {
+    if (hasSourceFile) {
       if (!sourceFile) {
         logger.error(noFilesError);
         exitSync(1);
@@ -253,78 +297,83 @@ export class InlineCLI extends BaseCLI {
       // A set, since without [locale] in the output path every locale resolves to the source's file.
       const files = new Set([
         sourceFile,
-        ...settings.locales.map(
+        ...(initOptions.sourceOnly ? [] : settings.locales).map(
           (locale) =>
             resolveLocaleFiles(settings.files.placeholderPaths, locale).gt
         ),
       ]);
-      const savedSource = loadJSON(sourceFile);
+      const savedSource = loadOutput(sourceFile, keepSaved);
       // The messages each file holds after this run: those found, and with them, when a file was skipped, those the source file had.
       const source = { ...(keepSaved && savedSource), ...newData };
-      const outdated: [string, Record<string, unknown>][] = [];
       for (const file of files) {
         if (!file) continue;
-        const saved = file === sourceFile ? savedSource : loadJSON(file);
-        if (
-          (keepSaved || file !== sourceFile) &&
-          saved === null &&
-          fs.existsSync(file)
-        ) {
-          // Generating over it would replace what cannot be read: a locale's translations, or the messages this run keeps.
-          logger.error(
-            unreadableTranslationFileError(path.relative(process.cwd(), file))
-          );
-          exitSync(1);
-        }
-        // A locale file keeps its translations of the messages still in the source.
-        const data =
-          file === sourceFile
-            ? source
-            : {
-                ...(keepSaved && saved),
-                ...Object.fromEntries(
-                  Object.keys(source).map((key) => [
-                    key,
-                    saved && Object.hasOwn(saved, key)
-                      ? saved[key]
-                      : source[key],
-                  ])
-                ),
-              };
-        // Compared as the JSON that would be saved: an extractor's objects can differ from a parsed file in ways saving removes.
-        if (!isDeepStrictEqual(saved, JSON.parse(JSON.stringify(data)))) {
-          outdated.push([
+        if (file === sourceFile) {
+          outputs.push({
             file,
-            saved ? keepKeyOrder(saved, data, newData) : data,
-          ]);
+            saved: savedSource,
+            data: source,
+            scanned: newData,
+          });
+          continue;
         }
+        const saved = loadOutput(file, true);
+        // A locale file keeps its translations of the messages still in the source.
+        const data = {
+          ...(keepSaved && saved),
+          ...Object.fromEntries(
+            Object.keys(source).map((key) => [
+              key,
+              saved && Object.hasOwn(saved, key) ? saved[key] : source[key],
+            ])
+          ),
+        };
+        outputs.push({ file, saved, data, scanned: newData });
       }
-      const outdatedPaths = outdated.map(([file]) =>
-        path.relative(process.cwd(), file)
-      );
-      if (outdated.length === 0) {
-        logger.step('Translation files are up to date.');
-        saveExtractionCache();
-        return;
-      }
-      if (initOptions.check) {
-        logger.error(outdatedTranslationFilesError(outdatedPaths));
-        exitSync(1);
-      }
-      if (initOptions.dryRun) {
-        logger.step(`Dry run. Would write: ${outdatedPaths.join(', ')}`);
-        return;
-      }
+    }
 
-      for (const [file, data] of outdated) {
-        await saveJSON(file, data);
+    if (initOptions.metadata) {
+      const file = path.resolve(initOptions.metadata);
+      const saved = loadOutput(file, keepSaved);
+      const entries = toExtractedEntries(updates);
+      outputs.push({
+        file,
+        saved,
+        data: { ...(keepSaved && saved), ...entries },
+        scanned: entries,
+      });
+    }
+
+    const outdated: [string, Record<string, unknown>][] = [];
+    for (const { file, saved, data, scanned } of outputs) {
+      // Compared as the JSON that would be saved: an extractor's objects can differ from a parsed file in ways saving removes.
+      if (!isDeepStrictEqual(saved, JSON.parse(JSON.stringify(data)))) {
+        outdated.push([
+          file,
+          saved ? keepKeyOrder(saved, data, scanned) : data,
+        ]);
       }
-      logger.step(`Saved: ${outdatedPaths.join(', ')}`);
-    } else if (initOptions.check) {
-      // Passing would report files that were never compared as up to date.
-      logger.error(noFilesError);
+    }
+    const outdatedPaths = outdated.map(([file]) =>
+      path.relative(process.cwd(), file)
+    );
+    if (outdated.length === 0) {
+      logger.step('Translation files are up to date.');
+      saveExtractionCache();
+      return;
+    }
+    if (initOptions.check) {
+      logger.error(outdatedTranslationFilesError(outdatedPaths));
       exitSync(1);
     }
+    if (initOptions.dryRun) {
+      logger.step(`Dry run. Would write: ${outdatedPaths.join(', ')}`);
+      return;
+    }
+
+    for (const [file, data] of outdated) {
+      await saveJSON(file, data);
+    }
+    logger.step(`Saved: ${outdatedPaths.join(', ')}`);
     saveExtractionCache();
   }
 

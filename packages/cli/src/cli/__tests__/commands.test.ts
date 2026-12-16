@@ -870,6 +870,103 @@ describe('gt generate', () => {
     );
   });
 
+  it('writes only the source file with --source-only, and checks only it', async () => {
+    setSource({ a: 'Save', b: 'Cancel' });
+    fs.rmSync(file('de'));
+
+    await generate('--source-only');
+
+    expect(read('en')).toEqual({ a: 'Save', b: 'Cancel' });
+    expect(fs.existsSync(file('de'))).toBe(false);
+    vi.mocked(logger.step).mockClear();
+    await generate('--check', '--source-only');
+    expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
+  });
+
+  describe('--metadata', () => {
+    const metadataFile = () => path.join(root, 'metadata.json');
+    const readMetadata = () =>
+      JSON.parse(fs.readFileSync(metadataFile(), 'utf8'));
+    const save = {
+      source: 'Save',
+      dataFormat: 'ICU',
+      id: 'save',
+      context: 'button',
+      maxChars: 10,
+      filePaths: ['src/a.tsx', 'src/b.tsx'],
+    };
+
+    function setEntries(skipped: string[] = []) {
+      vi.mocked(aggregateInlineTranslations).mockImplementation(
+        async (_options, _settings, _library, skippedFiles) => {
+          skippedFiles?.push(...skipped);
+          return {
+            updates: [
+              {
+                dataFormat: 'ICU',
+                source: 'Save',
+                metadata: {
+                  hash: 'a',
+                  id: 'save',
+                  context: 'button',
+                  maxChars: 10,
+                  filePaths: ['src/b.tsx', 'src/a.tsx'],
+                  staticId: 'internal',
+                },
+              },
+            ],
+            saveExtractionCache,
+          };
+        }
+      );
+    }
+
+    beforeEach(() => setEntries());
+
+    it("writes each message's source and metadata by hash, and fails --check once it is out of date", async () => {
+      await generate('--metadata', metadataFile());
+
+      expect(readMetadata()).toEqual({ a: save });
+      expect(read('en')).toEqual({ a: 'Save' });
+      vi.mocked(logger.step).mockClear();
+      await generate('--check', '--metadata', metadataFile());
+      expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
+
+      fs.writeFileSync(metadataFile(), '{}');
+      await expect(
+        generate('--check', '--metadata', metadataFile())
+      ).rejects.toThrow('exit 1');
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        outdatedTranslationFilesError([
+          path.relative(process.cwd(), metadataFile()),
+        ])
+      );
+    });
+
+    it('writes it when the config names no translation file', async () => {
+      vi.mocked(generateSettings).mockResolvedValue({
+        defaultLocale: 'en',
+        locales: ['de'],
+        files: { placeholderPaths: {} },
+      } as never);
+
+      await generate('--metadata', metadataFile());
+
+      expect(readMetadata()).toEqual({ a: save });
+      expect(saveExtractionCache).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the metadata of a source file it could not scan', async () => {
+      const cancel = { source: 'Cancel', dataFormat: 'ICU' };
+      fs.writeFileSync(metadataFile(), JSON.stringify({ b: cancel }));
+      setEntries(['src/b.ts']);
+
+      await generate('--metadata', metadataFile());
+
+      expect(readMetadata()).toEqual({ b: cancel, a: save });
+    });
+  });
+
   it('writes the source once when every locale resolves to its file', async () => {
     useOutput('shared.json');
     fs.writeFileSync(path.join(root, 'shared.json'), '{"a":"Old"}');

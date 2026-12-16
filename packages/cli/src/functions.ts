@@ -21,3 +21,9 @@ export type {
   InlineLibrary,
   ReactLibrary,
 } from './types/libraries.js';
+export { extract } from './translation/extract.js';
+export type {
+  ExtractedEntry,
+  ExtractedEntries,
+  ExtractResult,
+} from './translation/extract.js';

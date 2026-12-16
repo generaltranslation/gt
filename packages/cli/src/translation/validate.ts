@@ -1,12 +1,12 @@
 import { logErrorAndExit, stripAnsi } from '../console/logging.js';
 import chalk from 'chalk';
-import { findFilepath } from '../fs/findFilepath.js';
 import { Options, Settings } from '../types/index.js';
 import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
 import { sourceParseErrorSync } from '../console/index.js';
 
 import { createInlineUpdatesForLibrary, createUpdates } from './parse.js';
+import { resolveDictionaryPath } from './extract.js';
 import { InlineLibrary, Libraries } from '../types/libraries.js';
 import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 
@@ -79,22 +79,10 @@ function scanForValidation(
   }
 
   // Full project validation
-  // Use local variable to avoid mutating caller's settings object
-  const dictionary =
-    settings.dictionary ||
-    findFilepath([
-      './dictionary.js',
-      './src/dictionary.js',
-      './dictionary.json',
-      './src/dictionary.json',
-      './dictionary.ts',
-      './src/dictionary.ts',
-    ]);
-
   return createUpdates(
     settings,
     settings.src,
-    dictionary,
+    resolveDictionaryPath(settings.dictionary),
     pkg,
     true,
     settings.files.gtJson.parsingFlags,
