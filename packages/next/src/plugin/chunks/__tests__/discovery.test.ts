@@ -44,6 +44,31 @@ it('only enrolls unconditional, import-bound boundaries and leaves unwrapped ent
   expect(ids).toEqual(new Set(['src/app/help/layout', 'src/app/shop/page']));
 });
 
+it('ignores JSX comments around the root boundaries but still rejects additional children', () => {
+  const commented = layout
+    .replace('<body>', '{/* app shell */}<body>')
+    .replace(
+      '<Segment id="HOISTED">',
+      '{/* translations */}<Segment id="HOISTED">'
+    );
+  expect(discover({ 'app/layout.tsx': commented })).toEqual(new Set());
+  expect(() =>
+    discover({
+      'app/layout.tsx': commented.replace('{/* translations */}', '{extra}'),
+    })
+  ).toThrow(/app\/layout/);
+});
+
+it('parses unwrapped TypeScript pages with angle-bracket type assertions', () => {
+  expect(
+    discover({
+      'app/layout.tsx': layout,
+      'app/typed/page.ts':
+        "export default function Page() { return <string>'Title'; }",
+    })
+  ).toEqual(new Set());
+});
+
 it('does not infer owners from entries excluded by pageExtensions', () => {
   const files = {
     'app/layout.tsx': layout,

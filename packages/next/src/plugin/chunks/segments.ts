@@ -25,9 +25,13 @@ function unsupported(entry: string): never {
 }
 
 function onlyChild(element: t.JSXElement) {
-  const children = element.children.filter(
-    (child) => !t.isJSXText(child) || child.value.trim()
-  );
+  const children = element.children.filter((child) => {
+    if (t.isJSXText(child)) return child.value.trim().length > 0;
+    return (
+      !t.isJSXExpressionContainer(child) ||
+      !t.isJSXEmptyExpression(child.expression)
+    );
+  });
   return children.length === 1 && t.isJSXElement(children[0])
     ? children[0]
     : undefined;
@@ -85,13 +89,17 @@ function returnedElement(
   return last.argument;
 }
 
-function inspectEntry(source: string, entry: string) {
+function inspectEntry(source: string, entry: string, extension: string) {
   const root = rootLayout.test(entry);
   let ast;
   try {
     ast = parse(source, {
       sourceType: 'module',
-      plugins: ['typescript', 'jsx', 'decorators-legacy'],
+      plugins: [
+        'typescript',
+        'decorators-legacy',
+        ...(extension === 'ts' ? [] : ['jsx' as const]),
+      ],
     });
   } catch {
     unsupported(entry);
@@ -174,8 +182,8 @@ export function discoverSegments(
     if (!/^(?:src\/)?app\/(?:.*\/)?(?:layout|page)\.[jt]sx?$/.test(file))
       continue;
     const dot = file.lastIndexOf('.');
-    if (pageExtensions && !pageExtensions.includes(file.slice(dot + 1)))
-      continue;
+    const extension = file.slice(dot + 1);
+    if (pageExtensions && !pageExtensions.includes(extension)) continue;
     const entry = file.slice(0, dot);
     if (entries.has(entry)) unsupported(entry);
     entries.add(entry);
@@ -183,7 +191,9 @@ export function discoverSegments(
       if (root) unsupported(entry);
       root = true;
     }
-    if (inspectEntry(readFileSync(join(project, file), 'utf8'), entry))
+    if (
+      inspectEntry(readFileSync(join(project, file), 'utf8'), entry, extension)
+    )
       segments.add(entry);
   }
   if (!root) unsupported('app/layout or src/app/layout');
