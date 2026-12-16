@@ -109,10 +109,10 @@ export function getConfiguredTagKey(metadata: MessageTreeHashMetadata): string {
   )}`;
 }
 
-type Resolve = (
-  value: NodePath,
-  keys: (string | undefined)[]
-) => (NodePath | undefined)[];
+/** A known miss records the keys left to read and whether the field was absent, since spreading an explicit undefined still overwrites it. */
+type Candidate = NodePath | { remaining: number; absent?: true } | undefined;
+
+type Resolve = (value: NodePath, keys: (string | undefined)[]) => Candidate[];
 
 /** A lookup of the values a callee can be, which sets `partial` when this file may not show them all. */
 type Search = TagContext & { partial: boolean };
@@ -136,8 +136,8 @@ export function followTagArgument(
   const { follower, budget } = context;
   const file = context.config.file;
   const optionsFile = context.optionsFile ?? file;
-  const index = getArgumentIndex(call.node.arguments, arg);
-  if (index === undefined) return false;
+  const index = getArgumentIndex(call, arg, budget);
+  if (index === undefined) return budget.left < 0;
   const callee = call.get('callee') as NodePath;
   const binding = callee.isIdentifier()
     ? call.scope.getBinding(callee.node.name)
@@ -147,7 +147,9 @@ export function followTagArgument(
   const functions: FoundFunction[] = found
     ? [found]
     : resolveLocalValues(callee, [], search).flatMap((value) =>
-        value?.isFunction() ? [{ fn: value, file }] : []
+        value && 'node' in value && value.isFunction()
+          ? [{ fn: value, file }]
+          : []
       );
   if (!functions.length) return budget.left < 0;
   let followable = !search.partial;
@@ -208,30 +210,105 @@ function findCallee(
   return found;
 }
 
-/**
- * The position of `arg` among the parameters, counting the elements of array
- * literals spread before it, or undefined when another spread hides it.
- */
+function wrappedExpression(path: NodePath): NodePath | undefined {
+  if (
+    path.isTSAsExpression() ||
+    path.isTSSatisfiesExpression() ||
+    path.isTSNonNullExpression() ||
+    path.isTSTypeAssertion() ||
+    path.isParenthesizedExpression()
+  ) {
+    return path.get('expression') as NodePath;
+  }
+}
+
+function localArray(
+  path: NodePath,
+  budget: TagContext['budget']
+): NodePath<t.ArrayExpression> | undefined {
+  const seen = new Set<t.Node>();
+  while (!seen.has(path.node) && --budget.left >= 0) {
+    seen.add(path.node);
+    if (path.isArrayExpression()) return path;
+    if (path.isIdentifier()) {
+      const binding = path.scope.getBinding(path.node.name);
+      if (
+        !binding?.constant ||
+        !binding.path.isVariableDeclarator() ||
+        binding.path.node.id !== binding.identifier ||
+        !binding.path.node.init
+      )
+        return;
+      path = binding.path.get('init') as NodePath;
+    } else {
+      const expression = wrappedExpression(path);
+      if (!expression) return;
+      path = expression;
+    }
+  }
+}
+
+/** A spread left in the sequence has unknown length, while a hole still takes one position. */
+function* positions(
+  items: NodePath[],
+  budget: TagContext['budget'],
+  seen = new Set<t.Node>()
+): Generator<NodePath> {
+  for (const item of items) {
+    if (--budget.left < 0) return;
+    if (item.isSpreadElement()) {
+      const array = localArray(item.get('argument'), budget);
+      if (array && !seen.has(array.node)) {
+        seen.add(array.node);
+        yield* positions(array.get('elements') as NodePath[], budget, seen);
+        seen.delete(array.node);
+        continue;
+      }
+    }
+    yield item;
+  }
+}
+
 function getArgumentIndex(
-  args: t.CallExpression['arguments'],
-  arg: t.Node
+  call: NodePath<t.CallExpression | t.OptionalCallExpression>,
+  arg: t.Node,
+  budget: TagContext['budget']
 ): number | undefined {
   let index = 0;
-  for (const current of args) {
-    if (current === arg) return index;
-    if (!t.isSpreadElement(current)) {
-      index++;
+  for (const item of positions(call.get('arguments') as NodePath[], budget)) {
+    if (item.node === arg) return index;
+    if (item.isSpreadElement()) return;
+    index++;
+  }
+}
+
+/** An unknown spread can shift later items to the right, never to the left. */
+function resolvePosition(
+  items: NodePath[],
+  index: number | undefined,
+  keys: (string | undefined)[],
+  search: Search,
+  resolve: Resolve
+): Candidate[] {
+  const values: Candidate[] = [];
+  let earliest = 0;
+  let shifted = false;
+  for (const item of positions(items, search.budget)) {
+    if (item.isSpreadElement()) {
+      shifted = true;
+      search.partial = true;
+      values.push(...resolve(item.get('argument'), [undefined, ...keys]));
       continue;
     }
-    const spread = current.argument;
-    if (
-      !t.isArrayExpression(spread) ||
-      spread.elements.some((element) => !element || t.isSpreadElement(element))
-    ) {
-      return;
+    if (index === undefined || shifted || earliest === index) {
+      if (item.node) values.push(...resolve(item, keys));
+      else values.push({ remaining: keys.length });
     }
-    index += spread.elements.length;
+    if (earliest === index) return values;
+    earliest++;
   }
+  if (index !== undefined) values.push({ remaining: keys.length });
+  return values;
 }
 
 /**
@@ -333,27 +410,19 @@ const arrayCallbackMethods = new Set([
  * read from this file: functions, objects and arrays written here, through
  * variables, property reads, `for...of`, array callbacks, and the arguments
  * and JSX props a parameter receives. `seen` holds the nodes on this path.
- * An undefined entry stands for a value that can be undefined.
  */
 function resolveLocalValues(
   path: NodePath,
   keys: (string | undefined)[],
   search: Search,
   seen: ReadonlySet<t.Node> = new Set()
-): (NodePath | undefined)[] {
+): Candidate[] {
   if (seen.has(path.node) || --search.budget.left < 0) return [];
   const [key, ...rest] = keys;
   const resolve = (value: NodePath, valueKeys = keys) =>
     resolveLocalValues(value, valueKeys, search, new Set(seen).add(path.node));
-  if (
-    path.isTSAsExpression() ||
-    path.isTSSatisfiesExpression() ||
-    path.isTSNonNullExpression() ||
-    path.isTSTypeAssertion() ||
-    path.isParenthesizedExpression()
-  ) {
-    return resolve(path.get('expression') as NodePath);
-  }
+  const expression = wrappedExpression(path);
+  if (expression) return resolve(expression);
   if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
     const name = getKeyName(path.node.property, path.node.computed);
     return resolve(path.get('object') as NodePath, [name, ...keys]);
@@ -361,7 +430,9 @@ function resolveLocalValues(
   if (path.isIdentifier()) {
     const binding = path.scope.getBinding(path.node.name);
     if (!binding)
-      return path.node.name === 'undefined' ? [undefined] : unknown(search);
+      return path.node.name === 'undefined'
+        ? [{ remaining: keys.length }]
+        : unknown(search);
     if (binding.kind === 'param') {
       const values = resolveParameterValues(binding, keys, search, resolve);
       return addDefaults(values, binding, keys, resolve);
@@ -373,7 +444,10 @@ function resolveLocalValues(
     }
     if (!declaration.isVariableDeclarator()) return unknown(search);
     const keyPath = getPatternKeys(declaration.node.id, path.node.name, key);
-    if (!keyPath) return keyPath === null ? [undefined] : unknown(search);
+    if (!keyPath)
+      return keyPath === null
+        ? [{ remaining: rest.length, absent: true }]
+        : unknown(search);
     const valueKeys = [...keyPath, ...keys];
     const init = declaration.get('init');
     const loop = declaration.parentPath.parentPath;
@@ -387,20 +461,13 @@ function resolveLocalValues(
   }
   if (!keys.length) return path.isFunction() ? [path] : unknown(search);
   if (path.isArrayExpression()) {
-    // A spread up to the index can shift any element there, so every element is read.
-    const elements = path.get('elements');
-    const index = Number(key);
-    const shifted =
-      key === undefined ||
-      elements.slice(0, index + 1).some((element) => element.isSpreadElement());
-    const values = (shifted ? elements : [elements[index]]).flatMap((element) =>
-      element?.isSpreadElement()
-        ? resolve(element.get('argument'), [undefined, ...rest])
-        : element?.node
-          ? resolve(element as NodePath, rest)
-          : [undefined]
+    return resolvePosition(
+      path.get('elements') as NodePath[],
+      key === undefined ? undefined : Number(key),
+      rest,
+      search,
+      resolve
     );
-    return shifted && key !== undefined ? [...values, undefined] : values;
   }
   // <Field label={...} /> reads like { label: ... }.
   if (!path.isObjectExpression() && !path.isJSXOpeningElement()) {
@@ -412,31 +479,66 @@ function resolveLocalValues(
         ...path.get('attributes'),
         ...(path.parentPath as NodePath<t.JSXElement>).get('children'),
       ];
-  // The last field named `key` replaces those before it.
-  const last = fields.reduce(
-    (last, field, i) =>
-      key !== undefined && getFieldName(field) === key ? i : last,
-    -1
-  );
-  const values = fields.slice(Math.max(last, 0)).flatMap((field) => {
+  return resolveFields(fields, keys, search, resolve);
+}
+
+function resolveFields(
+  fields: NodePath[],
+  keys: (string | undefined)[],
+  search: Search,
+  resolve: Resolve
+): Candidate[] {
+  const [key, ...rest] = keys;
+  const values: Candidate[] = [];
+  for (const field of key === undefined ? fields : fields.reverse()) {
     if (field.isSpreadElement() || field.isJSXSpreadAttribute()) {
-      return resolve(field.get('argument') as NodePath);
+      const spread = resolve(field.get('argument') as NodePath, keys);
+      let mayOmit = false;
+      for (const value of spread) {
+        if (
+          value &&
+          'remaining' in value &&
+          (value.remaining > rest.length ||
+            (value.absent && value.remaining === rest.length))
+        ) {
+          mayOmit = true;
+          continue;
+        }
+        mayOmit ||= value === undefined;
+        values.push(value);
+      }
+      if (key !== undefined && !mayOmit && spread.length) return values;
+      continue;
     }
     const name = getFieldName(field);
-    // A computed key can be `key`, but it does not replace the fields before it.
+    if (key !== undefined && name !== key && name !== null) continue;
     search.partial ||= key !== undefined && name === null;
-    if (key !== undefined && name !== key && name !== null) return [];
-    if (field.isObjectMethod()) return rest.length ? [] : [field];
-    if (field.isObjectProperty()) return resolve(field.get('value'), rest);
-    const value = field.isJSXAttribute()
-      ? (field.get('value') as NodePath)
-      : field;
-    return value.isJSXExpressionContainer()
-      ? resolve(value.get('expression') as NodePath, rest)
-      : [];
-  });
-  // A spread reports its own missing field.
-  return last < 0 && key !== undefined && !values.length ? [undefined] : values;
+    if (field.isObjectMethod()) {
+      if (!rest.length) values.push(field);
+    } else {
+      const value = field.isJSXAttribute()
+        ? (field.get('value') as NodePath)
+        : field;
+      if (value.isJSXExpressionContainer() || value.isObjectProperty()) {
+        const written = value.isObjectProperty()
+          ? value.get('value')
+          : value.get('expression');
+        for (const candidate of resolve(written as NodePath, rest)) {
+          // Writing an absent property as a value still writes the key.
+          values.push(
+            candidate &&
+              'remaining' in candidate &&
+              candidate.remaining >= rest.length
+              ? { remaining: rest.length }
+              : candidate
+          );
+        }
+      }
+    }
+    if (key !== undefined && name === key) return values;
+  }
+  if (key !== undefined) values.push({ remaining: rest.length, absent: true });
+  return values;
 }
 
 export function getCallOf(ref: NodePath) {
@@ -481,7 +583,7 @@ function resolveParameterValues(
   keys: (string | undefined)[],
   search: Search,
   resolve: Resolve
-): (NodePath | undefined)[] {
+): Candidate[] {
   const fn = binding.path.parentPath;
   if (!fn?.isFunction()) return [];
   const index = fn.node.params
@@ -492,7 +594,10 @@ function resolveParameterValues(
     binding.identifier.name,
     keys[0]
   );
-  if (index < 0 || !patternKeys) return patternKeys === null ? [undefined] : [];
+  if (index < 0 || !patternKeys)
+    return patternKeys === null
+      ? [{ remaining: keys.length - 1, absent: true }]
+      : [];
   const valueKeys = [...patternKeys, ...keys];
   const call = fn.parentPath;
   const method = call.isCallExpression() ? call.get('callee') : undefined;
@@ -507,40 +612,16 @@ function resolveParameterValues(
   ) {
     return resolve(method.get('object'), [undefined, ...valueKeys]);
   }
-  /** What a call passes at `index`, from each argument that can land there, and undefined unless one surely does. */
   const argument = (
     site: NodePath<t.CallExpression | t.OptionalCallExpression>
-  ) => {
-    const args = site.node.arguments;
-    let passed = false;
-    const values = (site.get('arguments') as NodePath[]).flatMap((arg) => {
-      const start = getArgumentIndex(args, arg.node);
-      if (!arg.isSpreadElement()) {
-        if (start !== undefined && start !== index) return [];
-        passed ||= start === index;
-        return resolve(arg, valueKeys);
-      }
-      const spread = arg.get('argument');
-      const length =
-        spread.isArrayExpression() &&
-        !spread.node.elements.some((element) => t.isSpreadElement(element))
-          ? spread.node.elements.length
-          : undefined;
-      if (
-        start !== undefined &&
-        (start > index || index >= start + (length ?? Infinity))
-      ) {
-        return [];
-      }
-      const exact = start !== undefined && length !== undefined;
-      passed ||= exact;
-      return resolve(spread, [
-        exact ? String(index - start) : undefined,
-        ...valueKeys,
-      ]);
-    });
-    return passed ? values : [...values, undefined];
-  };
+  ) =>
+    resolvePosition(
+      site.get('arguments') as NodePath[],
+      index,
+      valueKeys,
+      search,
+      resolve
+    );
   const entered = search.enteredAt;
   if (
     fn.node === search.enteredThrough &&
@@ -550,8 +631,9 @@ function resolveParameterValues(
     const forwarded = (entered.get('arguments') as NodePath[]).some(
       (arg) =>
         arg.isIdentifier() &&
-        getArgumentIndex(entered.node.arguments, arg.node) === index &&
-        arg.scope.getBinding(arg.node.name)?.path.parentPath?.node === fn.node
+        arg.scope.getBinding(arg.node.name)?.path.parentPath?.node ===
+          fn.node &&
+        getArgumentIndex(entered, arg.node, search.budget) === index
     );
     if (!forwarded) return argument(entered);
   }
@@ -568,18 +650,13 @@ function resolveParameterValues(
   });
 }
 
-/**
- * `values` with each default on the way from the root of `pattern` to
- * `binding` added, outermost first, while a value can be undefined. A default
- * replaces undefined only at the value itself, because above it undefined can
- * also stand for a missing field.
- */
+/** Apply defaults from the outside in, at the level where the value went missing. */
 function addDefaults(
-  values: (NodePath | undefined)[],
+  values: Candidate[],
   binding: Binding,
   keys: (string | undefined)[],
   resolve: Resolve
-): (NodePath | undefined)[] {
+): Candidate[] {
   const { identifier } = binding;
   const { name } = identifier;
   const pattern =
@@ -593,15 +670,18 @@ function addDefaults(
     },
   });
   return defaults.reduce((values, inner) => {
-    if (!values.includes(undefined)) return values;
     const valueKeys = [
       ...(getPatternKeys(inner.node.left, name) ?? []),
       ...keys,
     ];
-    return [
-      ...(valueKeys.length ? values : values.filter(Boolean)),
-      ...resolve(inner.get('right'), valueKeys),
-    ];
+    const supplied = values.filter(
+      (value) =>
+        value && ('node' in value || value.remaining < valueKeys.length)
+    );
+    if (supplied.length === values.length) return values;
+    if (valueKeys.length && values.includes(undefined))
+      supplied.push(undefined);
+    return [...supplied, ...resolve(inner.get('right'), valueKeys)];
   }, values);
 }
 

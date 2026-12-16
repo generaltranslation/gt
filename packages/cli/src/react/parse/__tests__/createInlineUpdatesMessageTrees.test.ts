@@ -1614,15 +1614,6 @@ ${
       }),
       inline: ['t`Custom`'],
     },
-    'a default callback when an options default is passed an object without the field':
-      {
-        files: () => ({
-          'page.tsx':
-            "import { useGT, type GT } from 'gt-next';\nconst local = (t: GT) => t`Local`;\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  const t = useGT();\n  return render(t);\n}\nfunction useOptions(opts: { label?: (t: GT) => string } = { label: local }) {\n  return useLabel(opts.label);\n}\nexport function Component() {\n  return useOptions({});\n}\n",
-        }),
-        // Local is extra: the options default is added whenever opts.label can be undefined.
-        inline: ['t`Local`', 't`Fallback`'],
-      },
     'a default in a local destructuring that is forwarded': {
       files: () => ({
         'page.tsx':
@@ -1699,7 +1690,7 @@ ${
       }),
       inline: ['t`First`'],
     },
-    'every array element when a spread comes before the index': {
+    'only the indexed element after a local spread': {
       files: (host) => ({
         'page.tsx': withTag(
           host,
@@ -1707,14 +1698,14 @@ ${
           'const more = [(t: GT) => t`More`];\nconst labels = [...more, (t: GT) => t`Second`];'
         ),
       }),
-      inline: ['t`More`', 't`Second`'],
+      inline: ['t`Second`'],
     },
     'the element after an empty spread at the index': {
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          'return labels[0](t);',
-          'const more: ((t: GT) => string)[] = [];\nconst labels = [...more, (tr: GT) => tr`Fallback`];'
+          'return labels[1](t);',
+          'const more: ((t: GT) => string)[] = [];\nconst labels = [(t: GT) => t`Prior`, ...more, (t: GT) => t`Fallback`, (t: GT) => t`Later`];'
         ),
       }),
       inline: ['t`Fallback`'],
@@ -1748,6 +1739,16 @@ ${
         ),
       }),
       inline: ['t`New`'],
+    },
+    'a tag after a spread of a local tuple': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return render(...args, t);',
+          'const args = [1, ...[2] as const] as const;\nfunction render(a: number, b: number, t: GT) { return t`After tuple`; }'
+        ),
+      }),
+      inline: ['t`After tuple`'],
     },
     'a callback after a spread argument': {
       files: () => ({
@@ -1863,6 +1864,11 @@ ${
       'declare function external(): ((t: GT) => string) | undefined;\nfunction useLabel(render: (t: GT) => string = (x) => x`Fallback`) {\n  return render(useGT());\n}\nexport const label = () => useLabel(external());\n',
     ],
     [
+      'a spread with unknown length before a callback',
+      'type Label = (t: GT) => string;\ndeclare const extras: Label[];\nfunction useLabel(render: Label = t => t`Fallback`, ...rest: Label[]) { return render(useGT()); }\nexport const label = () => useLabel(...extras, t => t`Possible`, t => t`Too late`);\n',
+      ['Fallback', 'Possible'],
+    ],
+    [
       'a JSX spread',
       'declare const props: { label?: (t: GT) => string };\nfunction Field({ label = (x) => x`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...props} />;\n',
     ],
@@ -1886,7 +1892,7 @@ ${
       expect(
         treeUpdates(result)
           .map((u) => u.source)
-          .sort()
+          .sort((a, b) => (a === b ? 0 : a < b ? -1 : 1))
       ).toEqual(sources);
       expect(
         result.warnings.filter((w) => w.includes('Could not follow this use'))
@@ -1894,9 +1900,64 @@ ${
     }
   );
 
+  it.each([
+    [
+      'a local tuple',
+      'const args = [active, unused] as const;',
+      'useLabel(...args)',
+      'Active',
+    ],
+    [
+      'a filled position before a spread',
+      'declare const extras: Label[];',
+      'useLabel(active, ...extras, unused)',
+      'Active',
+    ],
+    ['a missing field on supplied options', '', 'useOptions({})', 'Fallback'],
+    ['omitted options', '', 'useOptions()', 'Local'],
+    [
+      'a later spread without the field',
+      'const extras = { id: 1 };',
+      'useLabel({ label: active, ...extras }.label)',
+      'Active',
+    ],
+    [
+      'a later spread with explicit undefined',
+      'const extras = { label: undefined };',
+      'useLabel({ label: active, ...extras }.label)',
+      'Fallback',
+    ],
+  ])('selects the callback for %s', async (_name, setup, call, source) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': `import { useGT, type GT } from 'gt-next';
+type Label = (t: GT) => string;
+const active: Label = t => t\`Active\`;
+const unused: Label = t => t\`Unused\`;
+const local: Label = t => t\`Local\`;
+function useLabel(render: Label = t => t\`Fallback\`, ...rest: Label[]) {
+  return render(useGT());
+}
+function useOptions(opts: { label?: Label } = { label: local }) {
+  return useLabel(opts.label);
+}
+${setup}
+export function Component() { return ${call}; }`,
+    }));
+
+    expect(treeUpdates(result).map((update) => update.source)).toEqual([
+      source,
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
   const field =
     'function Field({ label = (x) => x`Fallback`, children = () => "" }: { id?: string; label?: (t: GT) => string; children?: (t: GT) => string }) {\n  return <span>{children(useGT())}{label(useGT())}</span>;\n}\n';
   it.each([
+    [
+      'two JSX spreads that both supply the prop',
+      'const first = { label: (t: GT) => t`First` };\nconst last = { label: (t: GT) => t`Last` };\nexport const field = <Field {...first} {...last} />;\n',
+      ['Last'],
+    ],
     [
       'a prop that a rest pattern leaves out',
       "const source = { id: 'x', label: (x: GT) => x`Removed` };\nconst { label, ...otherProps } = source;\nexport const field = <Field {...otherProps} />;\n",
@@ -1920,7 +1981,7 @@ ${
     expect(
       treeUpdates(result)
         .map((u) => u.source)
-        .sort()
+        .sort((a, b) => (a === b ? 0 : a < b ? -1 : 1))
     ).toEqual(sources);
     expect(result.warnings).toEqual([]);
   });
