@@ -251,6 +251,7 @@ export function handleChildrenWhitespace(
     return {
       nodeType: 'element',
       type: currentTree.type,
+      ...(currentTree.gtVariable && { gtVariable: true }),
       ...(processedProps ? { props: processedProps } : {}),
     };
   } else if (isExpressionNode(currentTree)) {

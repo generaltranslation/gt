@@ -8,7 +8,7 @@
  * Rules follow JSX_INSERTION_RULES.md from the compiler package.
  */
 import * as t from '@babel/types';
-import traverseModule, { NodePath } from '@babel/traverse';
+import traverseModule, { NodePath, Scope } from '@babel/traverse';
 
 const traverse: typeof traverseModule.default =
   traverseModule.default || traverseModule;
@@ -156,7 +156,7 @@ function processJsxElement({
   processedNodes.add(path.node);
 
   // Get component type
-  const typeName = getElementTypeName(path.node);
+  const typeName = getElementTypeName(path.node, path.scope);
   const canonicalName = typeName ? importAliases[typeName] : undefined;
 
   // User T → mark all descendants, hands off
@@ -248,7 +248,7 @@ function processElementChildren({
   };
 
   const hasText = hasTranslatableText(children);
-  const hasOpaque = hasOpaqueGTChild(children, importAliases);
+  const hasOpaque = hasOpaqueGTChild(children, importAliases, path.scope);
   const shouldClaimT = !insideAutoT && (hasText || hasOpaque);
 
   if (shouldClaimT) {
@@ -299,7 +299,7 @@ function processFragmentChildren({
   };
 
   const hasText = hasTranslatableText(children);
-  const hasOpaque = hasOpaqueGTChild(children, importAliases);
+  const hasOpaque = hasOpaqueGTChild(children, importAliases, path.scope);
   const shouldClaimT = !insideAutoT && (hasText || hasOpaque);
 
   if (shouldClaimT) {
@@ -478,9 +478,19 @@ function isControlProp(
 
 // ===== Helper functions ===== //
 
-function getElementTypeName(element: t.JSXElement): string | null {
+function getElementTypeName(
+  element: t.JSXElement,
+  scope: Scope
+): string | null {
   const name = element.openingElement.name;
   if (t.isJSXIdentifier(name)) return name.name;
+  if (
+    t.isJSXMemberExpression(name) &&
+    t.isJSXIdentifier(name.object) &&
+    scope.getBinding(name.object.name)?.kind === 'module'
+  ) {
+    return `${name.object.name}.${name.property.name}`;
+  }
   return null;
 }
 
@@ -502,11 +512,12 @@ function hasTranslatableText(children: t.Node[]): boolean {
 
 function hasOpaqueGTChild(
   children: t.Node[],
-  importAliases: Record<string, string>
+  importAliases: Record<string, string>,
+  scope: Scope
 ): boolean {
   return children.some((child) => {
     if (!t.isJSXElement(child)) return false;
-    const typeName = getElementTypeName(child);
+    const typeName = getElementTypeName(child, scope);
     if (!typeName) return false;
     const canonical = importAliases[typeName];
     return (

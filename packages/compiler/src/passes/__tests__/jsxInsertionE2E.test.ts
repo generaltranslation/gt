@@ -6,6 +6,9 @@
  * content in T", which breaks the build (or soft-locks the file when
  * disableBuildChecks is set).
  */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as ts from 'typescript';
 import { describe, it, expect } from 'vitest';
 import { runPasses } from './testHelpers';
 
@@ -15,6 +18,10 @@ function fullPipeline(code: string) {
   });
 }
 
+const PARITY_FIXTURES = path.join(
+  __dirname,
+  '../../../../../tests/apps/compiler-cli-parity/fixtures'
+);
 const REACT = `import { jsx, jsxs } from 'react/jsx-runtime';\nimport { Fragment } from 'react';\n`;
 // Vite production builds import only jsxs when a file has no single-child
 // element, but every inserted _Var is a jsx() call.
@@ -112,5 +119,54 @@ describe('JSX insertion -> collection E2E', () => {
     const { errors, manifest } = fullPipeline(`${REACT}${GT}${code}`);
     expect(errors).toEqual([]);
     expect(Object.values(manifest)).toEqual([children]);
+  });
+
+  // The CLI's createInlineUpdates test extracts the same hashes from the source files.
+  it('hashes components written through a GT namespace as the CLI does', () => {
+    const dir = path.join(PARITY_FIXTURES, 'namespace-import');
+    const hashes = JSON.parse(
+      fs.readFileSync(path.join(dir, 'hashes.json'), 'utf8')
+    );
+    const { errors, manifest } = fullPipeline(
+      fs.readFileSync(path.join(dir, 'compiled.js'), 'utf8')
+    );
+    const { '0b1dacfdc96db49f': deriveSource, ...staticHashes } = hashes;
+
+    expect(errors).toEqual([]);
+    expect(manifest).toEqual({
+      ...staticHashes,
+      // The runtime hashes Derive content when it renders
+      '': [deriveSource[0], { t: 'Derive', i: 1 }],
+      // The collection pass matches namespaces by name, so it also hashes the shadowed GT.T
+      '5240bd07c804d180': {
+        t: 'GtInternalTranslateJsx',
+        i: 1,
+        c: 'Welcome',
+      },
+    });
+  });
+
+  // The CLI's createInlineUpdates test checks the same pairs.
+  it.each(
+    JSON.parse(
+      fs.readFileSync(
+        path.join(PARITY_FIXTURES, 'namespace-import/named-equivalents.json'),
+        'utf8'
+      )
+    ) as { case: string; named: string; namespace: string }[]
+  )('compiles $case as it does for a named import', ({ named, namespace }) => {
+    const compile = (code: string) => {
+      const { errors, manifest } = fullPipeline(
+        ts.transpileModule(code, {
+          compilerOptions: {
+            jsx: ts.JsxEmit.ReactJSX,
+            module: ts.ModuleKind.ESNext,
+            target: ts.ScriptTarget.ES2022,
+          },
+        }).outputText
+      );
+      return { errors, manifest };
+    };
+    expect(compile(namespace)).toEqual(compile(named));
   });
 });

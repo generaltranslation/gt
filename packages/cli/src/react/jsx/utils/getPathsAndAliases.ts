@@ -10,6 +10,7 @@ import {
   T_REGISTRATION_FUNCTION,
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
+  INTERNAL_VAR_COMPONENT,
   T_GLOBAL_REGISTRATION_FUNCTION,
   T_GLOBAL_REGISTRATION_FUNCTION_MARKER,
 } from '../../jsx/utils/constants.js';
@@ -19,6 +20,13 @@ import * as t from '@babel/types';
 
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
+
+const GT_NAMESPACE_MEMBERS = GT_TRANSLATION_FUNCS.filter(
+  (name) =>
+    name !== TRANSLATION_COMPONENT &&
+    name !== INTERNAL_TRANSLATION_COMPONENT &&
+    name !== INTERNAL_VAR_COMPONENT
+);
 
 function isGtSource(source: string, pkgs: GTLibrary[]): boolean {
   return pkgs.some((pkg) => source.startsWith(pkg));
@@ -194,6 +202,18 @@ export function getPathsAndAliases(
             });
           } else {
             importAliases[name.local] = name.original;
+          }
+        }
+        for (const specifier of path.node.specifiers) {
+          if (!t.isImportNamespaceSpecifier(specifier)) continue;
+          const namespace = specifier.local.name;
+          translationComponentPaths.push({
+            localName: `${namespace}.${TRANSLATION_COMPONENT}`,
+            path,
+            originalName: TRANSLATION_COMPONENT,
+          });
+          for (const name of GT_NAMESPACE_MEMBERS) {
+            importAliases[`${namespace}.${name}`] = name;
           }
         }
       }
