@@ -81,14 +81,18 @@ describe('matchFiles', () => {
     );
   });
 
-  it('applies a negative pattern to a route-group match', () => {
+  it.each([
+    ['a route-group match', '!**/skip/**'],
+    [
+      'an exclusion naming the same route group',
+      '!src/app/(marketing)/skip/**',
+    ],
+  ])('applies %s', (_case, exclusion) => {
     write('src/app/(marketing)/page.tsx');
     write('src/app/(marketing)/skip/page.tsx');
 
     expect(
-      relative(
-        matchFiles(root, ['src/app/(marketing)/**/*.tsx', '!**/skip/**'])
-      )
+      relative(matchFiles(root, ['src/app/(marketing)/**/*.tsx', exclusion]))
     ).toEqual(['src/app/(marketing)/page.tsx']);
   });
 
@@ -101,20 +105,6 @@ describe('matchFiles', () => {
       'app/main.py',
       'venv/lib/helper.py',
     ]);
-  });
-
-  it('applies an exclusion that names the same route group as the pattern', () => {
-    write('src/app/(marketing)/page.tsx');
-    write('src/app/(marketing)/skip/page.tsx');
-
-    expect(
-      relative(
-        matchFiles(root, [
-          'src/app/(marketing)/**/*.tsx',
-          '!src/app/(marketing)/skip/**',
-        ])
-      )
-    ).toEqual(['src/app/(marketing)/page.tsx']);
   });
 
   it('treats a leading extglob as a pattern, not as an exclusion', () => {
