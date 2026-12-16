@@ -215,6 +215,31 @@ function formatProblem(
   return `${relativePath} (${location.line}:${location.column + 1}): ${message}`;
 }
 
+type DirectoryCallback<T> = (
+  error: NodeJS.ErrnoException | null,
+  files: T[]
+) => void;
+
+// A globstar skips hidden segments, so an ignore pattern alone can still walk .cache/node_modules.
+function readSourceDirectory(
+  dir: string,
+  ...args:
+    | [DirectoryCallback<string>]
+    | [{ withFileTypes: true }, DirectoryCallback<fs.Dirent>]
+) {
+  fs.readdir(dir, { withFileTypes: true }, (error, entries) => {
+    const sources = error
+      ? []
+      : entries.filter((entry) => entry.name !== 'node_modules');
+    if (args.length === 2) {
+      args[1](error, sources);
+    } else {
+      const names = sources.map((entry) => entry.name);
+      args[0](error, names);
+    }
+  });
+}
+
 async function findSvelteFiles(
   projectRoot: string,
   filePatterns: string[] | undefined
@@ -249,6 +274,7 @@ async function findSvelteFiles(
     fg(globs, {
       ...options,
       ignore: [...atEachDepth(IGNORED_PATTERNS), ...excluded],
+      fs: { readdir: readSourceDirectory },
     }),
     listed.length > 0 ? fg(listed, { ...options, ignore: excluded }) : [],
   ]);

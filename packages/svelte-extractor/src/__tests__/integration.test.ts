@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseSync } from '@babel/core';
 import { hashSource } from 'generaltranslation/id';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   extractFromSvelteModule,
   extractFromSvelteProject,
@@ -12,6 +12,7 @@ import {
 
 let root: string | undefined;
 afterEach(() => {
+  vi.restoreAllMocks();
   if (root) fs.rmSync(root, { recursive: true, force: true });
   root = undefined;
 });
@@ -35,17 +36,16 @@ const GREETING = `<script>
 <p>{t('Bye', { $context: 'farewell' })}</p>`;
 
 describe('planSvelteExtraction', () => {
-  // fast-glob captures fs.readdir when the first extraction loads it.
-  const reads = vi.spyOn(fs, 'readdir');
-  afterAll(() => reads.mockRestore());
-
   it('ignores projects that do not select gt-svelte', () => {
     expect(
       planSvelteExtraction({ library: 'gt-react', projectRoot: '.' }).handled
     ).toBe(false);
   });
 
-  it('prunes linked dependencies and excludes tests in parent workspaces', async () => {
+  it.each([
+    ['{src,../../packages}/**'],
+    ['../../packages/**', '!**/node_modules/**'],
+  ])('prunes linked dependencies for %s', async (...patterns) => {
     const component = (label: string) =>
       `<script>import { T } from 'gt-svelte';</script><T>${label}</T>`;
     const workspace = createProject({
@@ -55,15 +55,19 @@ describe('planSvelteExtraction', () => {
       'packages/ui/node_modules/lib/Listed.svelte': component('Listed'),
       'linked/Other.svelte': component('Other'),
     });
-    fs.symlinkSync(
-      path.join(workspace, 'linked'),
-      path.join(workspace, 'packages/ui/node_modules/linked'),
-      'junction'
-    );
+    for (const dir of ['node_modules', '.cache/node_modules']) {
+      const dependencies = path.join(workspace, 'packages/ui', dir);
+      fs.mkdirSync(dependencies, { recursive: true });
+      fs.symlinkSync(
+        path.join(workspace, 'linked'),
+        path.join(dependencies, 'linked'),
+        'junction'
+      );
+    }
     const app = path.join(workspace, 'projects/web');
-    reads.mockClear();
+    const reads = vi.spyOn(fs, 'readdir');
     const output = await extractFromSvelteProject(app, [
-      '{src,../../packages}/**',
+      ...patterns,
       '!**/test/**',
     ]);
     const directories = reads.mock.calls.map(([dir]) =>
