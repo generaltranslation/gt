@@ -255,7 +255,7 @@ async function findSvelteFiles(
   const { default: fg } = await import('fast-glob');
   const patterns = filePatterns ?? DEFAULT_SVELTE_SRC_PATTERNS;
   const tasks = fg.generateTasks(
-    patterns.map((pattern) => pattern.replace(/(^!?|\/)(?:\.\/)+(?=.)/g, '$1'))
+    patterns.map((pattern) => pattern.replace(/(?<=^!?|\/)\.\/(?=.)/g, ''))
   );
   const matches = await Promise.all(
     tasks.flatMap(({ base, positive, negative, dynamic }) => {

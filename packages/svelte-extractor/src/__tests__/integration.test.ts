@@ -45,6 +45,7 @@ describe('planSvelteExtraction', () => {
   it.each([
     ['{src,../../packages}/**'],
     ['../../packages/**', '!**/node_modules/**'],
+    ['././../../packages/././**', '!././**/node_modules/**'],
   ])('prunes linked dependencies for %s', async (...patterns) => {
     const component = (label: string) =>
       `<script>import { T } from 'gt-svelte';</script><T>${label}</T>`;
@@ -68,7 +69,7 @@ describe('planSvelteExtraction', () => {
     const reads = vi.spyOn(fs, 'readdir');
     const output = await extractFromSvelteProject(app, [
       ...patterns,
-      '!**/test/**',
+      '!././**/test/**',
     ]);
     const directories = reads.mock.calls.map(([dir]) =>
       path.relative(workspace, String(dir))

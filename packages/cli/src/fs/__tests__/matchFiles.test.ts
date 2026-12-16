@@ -144,10 +144,11 @@ it('matches generated and explicitly named files even with ignore rules on disk'
 it('keeps explicitly selected hidden sources and normalizes relative exclusions', () => {
   const page = write('packages/ui/.generated/Page.jsx', '');
   write('packages/ui/.generated/test/Excluded.jsx', '');
+  const dots = './'.repeat(2048);
   expect(
     matchFiles(cwd, [
-      '../../packages/./ui/.generated/**/*.jsx',
-      '!./**/test/**',
+      `${dots}../../packages/${dots}ui/.generated/**/*.jsx`,
+      `!${dots}**/test/**`,
     ])
   ).toEqual([page]);
 });

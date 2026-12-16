@@ -28,7 +28,7 @@ function sourceFileSystem() {
 
 export function matchFiles(cwd: string, patterns: string[]): string[] {
   const tasks = fg.generateTasks(
-    patterns.map((pattern) => pattern.replace(/(^!?|\/)(?:\.\/)+(?=.)/g, '$1'))
+    patterns.map((pattern) => pattern.replace(/(?<=^!?|\/)\.\/(?=.)/g, ''))
   );
   const files = new Set<string>();
   for (const { base, positive, negative } of tasks) {
