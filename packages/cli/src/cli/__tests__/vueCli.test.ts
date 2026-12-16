@@ -171,7 +171,7 @@ describe('Vue CLI', () => {
     it('combines the base and inline commands for a gt-vue Vite root', () => {
       useProject({ dependencies: { 'gt-vue': '*', vite: '*' } });
       const vue = initialize(VueCLI);
-      const base = initialize(BaseCLI, 'base');
+      const base = initialize(BaseCLI, 'gt-vue');
       const inline = initialize(InlineCLI, 'gt-vue');
 
       expect(commandNames(vue).sort()).toEqual(
@@ -265,7 +265,7 @@ describe('Vue CLI', () => {
       }
     );
 
-    it('keeps the existing command surfaces for non-Vue runtimes', () => {
+    it('offers JS extraction at workspace roots and in Node and React projects', () => {
       const commonCommands = [
         'init',
         'configure',
@@ -281,6 +281,7 @@ describe('Vue CLI', () => {
       ];
       const baseCommands = [
         ...commonCommands,
+        'extract-manifest',
         'setup',
         'stage',
         'translate',
@@ -289,6 +290,7 @@ describe('Vue CLI', () => {
       ];
       const inlineCommands = [
         ...commonCommands,
+        'extract-manifest',
         'stage',
         'translate',
         'generate',
@@ -298,7 +300,7 @@ describe('Vue CLI', () => {
         'migrate',
       ];
       const pythonCommands = inlineCommands.filter(
-        (name) => name !== 'migrate'
+        (name) => name !== 'migrate' && name !== 'extract-manifest'
       );
       const reactCommands = [...inlineCommands, 'setup'];
 

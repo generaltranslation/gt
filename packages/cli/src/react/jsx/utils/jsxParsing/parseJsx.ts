@@ -132,6 +132,11 @@ type StateTracker = {
  * Collectors for errors, warnings, and unwrapped expressions.
  */
 type OutputCollector = {
+  onComponent?: (
+    path: NodePath<t.JSXElement>,
+    updates: Updates,
+    complete: boolean
+  ) => void;
   errors: string[];
   warnings: Set<string>;
   unwrappedExpressions: string[];
@@ -207,7 +212,8 @@ export function parseTranslationComponent({
       continue;
 
     // Parse <T> component
-    parseJSXElement({
+    const start = updates.length;
+    const complete = parseJSXElement({
       scopeNode: jsxElementPath,
       node: jsxElementPath.node,
       updates,
@@ -220,6 +226,7 @@ export function parseTranslationComponent({
       },
       output,
     });
+    output.onComponent?.(jsxElementPath, updates.slice(start), complete);
   }
 }
 
@@ -859,7 +866,7 @@ function parseJSXElement({
   // Update errors
   if (componentErrors.length > 0) {
     output.errors.push(...componentErrors);
-    return;
+    return false;
   }
 
   // Handle whitespace in children
@@ -890,7 +897,7 @@ function parseJSXElement({
         `${node.loc?.start?.line}:${node.loc?.start?.column}`
       )
     );
-    return;
+    return false;
   }
 
   // Create a temporary unique flag for derivable content
@@ -924,6 +931,7 @@ function parseJSXElement({
       });
     }
   }
+  return componentWarnings.size === 0;
 }
 
 function resolveDeriveFunctionInvocationFromBinding({

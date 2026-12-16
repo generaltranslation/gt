@@ -1,4 +1,5 @@
 import * as t from '@babel/types';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { NodePath } from '@babel/traverse';
 import { ParsingConfigOptions } from '../../../types/parsing.js';
 import { StringNode } from './types.js';
@@ -693,7 +694,7 @@ export function parseStringExpression(
   node: t.Node,
   tPath: NodePath,
   file: string,
-  parsingOptions: ParsingConfigOptions,
+  parsingOptions: ParsingConfigOptions & { warnOnPropertyRead?: boolean },
   warnings: Set<string>,
   errors: string[]
 ): StringNode | null {
@@ -938,6 +939,17 @@ export function parseStringExpression(
   // Handle member expressions: obj[key], obj.prop, and nested obj.a.b / obj[a][b]
   if (t.isMemberExpression(node)) {
     if (!t.isExpression(node.object)) return null;
+
+    // A const binding does not prove the object is immutable, even when read through another function.
+    if (parsingOptions.warnOnPropertyRead) {
+      warnings.add(
+        createDiagnosticMessage({
+          whatHappened: 'A derived property may differ from its initializer',
+          details: file,
+          fix: 'Use a literal or a conditional with known variants',
+        })
+      );
+    }
 
     // Resolve the object part to ObjectExpression node(s)
     const objectNodes = resolveToObjectNodes(
