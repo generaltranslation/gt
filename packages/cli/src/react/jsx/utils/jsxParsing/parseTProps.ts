@@ -20,11 +20,13 @@ import { containsDeriveCall } from '../stringParsing/derivation/containsDeriveCa
 // Parse the props of a <T> component
 export function parseTProps({
   openingElement,
+  cookedContext,
   metadata,
   componentErrors,
   file,
 }: {
   openingElement: NodePath<t.JSXOpeningElement>;
+  cookedContext: boolean;
   metadata: Metadata;
   componentErrors: string[];
   file: string;
@@ -100,7 +102,10 @@ export function parseTProps({
         if (
           GT_ATTRIBUTES.includes(attrName as (typeof GT_ATTRIBUTES)[number])
         ) {
-          const staticAnalysis = isStaticExpression(expr);
+          const staticAnalysis = isStaticExpression(
+            expr,
+            cookedContext && attrName === 'context'
+          );
           if (!staticAnalysis.isStatic) {
             if (
               attrName === 'context' &&
