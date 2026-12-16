@@ -21,7 +21,5 @@ export default function nextConfig(phase) {
     manifestPath: app
       ? '.gt/manifest.json'
       : require.resolve('./.gt/manifest.json'),
-    root: import.meta.dirname,
-    sourceDirs: ['app', 'cards/src'],
   });
 }

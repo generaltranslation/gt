@@ -2,6 +2,14 @@
   "format": "gt-extract-manifest",
   "version": 1,
   "incomplete": false,
+  "scope": {
+    "project": ".",
+    "include": [
+      "src/app/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}",
+      "shared/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+    ],
+    "exclude": ["**/node_modules/**", "**/.next/**", "**/*.d.{ts,mts,cts}"]
+  },
   "files": [
     {
       "path": "shared/labels.js",

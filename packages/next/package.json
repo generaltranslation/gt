@@ -39,9 +39,11 @@
     "@generaltranslation/compiler": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "@generaltranslation/react-core": "workspace:*",
+    "fast-glob": "^3.3.3",
     "generaltranslation": "workspace:*",
     "gt-react": "workspace:*",
     "gt-i18n": "workspace:*",
+    "micromatch": "^4.0.8",
     "valibot": "catalog:"
   },
   "scripts": {
@@ -77,6 +79,7 @@
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
     "@types/babel__traverse": "^7.20.6",
+    "@types/micromatch": "^4.0.10",
     "@types/node": "catalog:",
     "@types/react": ">=18.0.0 <20.0.0",
     "@types/react-dom": ">=18.0.0 <20.0.0",
