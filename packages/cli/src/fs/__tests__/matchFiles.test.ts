@@ -486,3 +486,57 @@ it('preserves a narrower glob when a broad pattern reaches its alias first', () 
     expected
   );
 });
+
+it.each(['**', '**/*'])(
+  'keeps linked descendants of a matching src/%s',
+  (suffix) => {
+    const home = write('packages/ui/src/Home.ts', '');
+    write('packages/shared/cards/Page.ts', '');
+    const link = path.join(root, 'packages/ui/src/components');
+    fs.symlinkSync(path.join(root, 'packages/shared'), link, 'junction');
+    expect(matchFiles(cwd, [`../../packages/**/src/${suffix}`]).sort()).toEqual(
+      [home, path.join(link, 'cards/Page.ts')]
+    );
+  }
+);
+
+it.each(['../*/src/**/*.ts', '../../packages/*/src/**/*.ts'])(
+  'keeps the logical workspace prefix in %s',
+  (pattern) => {
+    const home = write('packages/web/src/Home.ts', '');
+    write('packages/shared/Page.ts', '');
+    const link = path.join(root, 'packages/ui/src');
+    fs.mkdirSync(path.dirname(link));
+    fs.symlinkSync(path.join(root, 'packages/shared'), link, 'junction');
+    expect(
+      matchFiles(path.join(root, 'packages/web'), [pattern]).sort()
+    ).toEqual([path.join(link, 'Page.ts'), home]);
+  }
+);
+
+it('distinguishes aliases in an extglob spanning directories', () => {
+  write('shared/landing/Welcome.ts', '');
+  write('shared/settings/Profile.ts', '');
+  fs.mkdirSync(path.join(cwd, 'src'));
+  for (const name of ['admin', 'web']) {
+    fs.symlinkSync(
+      path.join(root, 'shared'),
+      path.join(cwd, 'src', name),
+      'junction'
+    );
+  }
+  expect(
+    matchFiles(cwd, ['src/**/@(web/landing|admin/settings)/**/*.ts']).sort()
+  ).toEqual([
+    path.join(cwd, 'src/admin/settings/Profile.ts'),
+    path.join(cwd, 'src/web/landing/Welcome.ts'),
+  ]);
+});
+
+it('applies recursive exclusions to explicit parent files mixed with local files', () => {
+  const home = write('projects/web/Home.ts', '');
+  write('projects/admin/test/Page.ts', '');
+  expect(
+    matchFiles(cwd, ['Home.ts', '././../admin/test/Page.ts', '!**/test/**'])
+  ).toEqual([home]);
+});

@@ -282,6 +282,76 @@ describe('planSvelteExtraction', () => {
     );
   });
 
+  it.each(['**', '**/*'])(
+    'keeps linked descendants of a matching src/%s',
+    async (suffix) => {
+      const workspace = createProject({
+        'projects/web/package.json': '{}',
+        'packages/ui/src/Home.svelte': `<script>import { T } from 'gt-svelte';</script><T>Home</T>`,
+        'packages/shared/cards/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+      });
+      fs.symlinkSync(
+        path.join(workspace, 'packages/shared'),
+        path.join(workspace, 'packages/ui/src/components'),
+        'junction'
+      );
+      const { updates } = await extractFromSvelteProject(
+        path.join(workspace, 'projects/web'),
+        [`../../packages/**/src/${suffix}`]
+      );
+      expect(updates.map(({ source }) => source)).toEqual(['Home', 'Page']);
+    }
+  );
+
+  it.each(['../*/src/**/*.svelte', '../../packages/*/src/**/*.svelte'])(
+    'keeps the logical workspace prefix in %s',
+    async (pattern) => {
+      const workspace = createProject({
+        'packages/web/src/Home.svelte': `<script>import { T } from 'gt-svelte';</script><T>Home</T>`,
+        'packages/shared/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+      });
+      const link = path.join(workspace, 'packages/ui/src');
+      fs.mkdirSync(path.dirname(link));
+      fs.symlinkSync(path.join(workspace, 'packages/shared'), link, 'junction');
+      const { updates } = await extractFromSvelteProject(
+        path.join(workspace, 'packages/web'),
+        [pattern]
+      );
+      expect(updates.map(({ source }) => source)).toEqual(['Page', 'Home']);
+    }
+  );
+
+  it('distinguishes aliases in an extglob spanning directories', async () => {
+    const workspace = createProject({
+      'shared/landing/Welcome.svelte': `<script>import { T } from 'gt-svelte';</script><T>Welcome</T>`,
+      'shared/settings/Profile.svelte': `<script>import { T } from 'gt-svelte';</script><T>Profile</T>`,
+    });
+    fs.mkdirSync(path.join(workspace, 'src'));
+    for (const name of ['admin', 'web']) {
+      fs.symlinkSync(
+        path.join(workspace, 'shared'),
+        path.join(workspace, 'src', name),
+        'junction'
+      );
+    }
+    const { updates } = await extractFromSvelteProject(workspace, [
+      'src/**/@(web/landing|admin/settings)/**/*.svelte',
+    ]);
+    expect(updates.map(({ source }) => source)).toEqual(['Profile', 'Welcome']);
+  });
+
+  it('applies recursive exclusions to explicit parent files mixed with local files', async () => {
+    const workspace = createProject({
+      'projects/web/Home.svelte': `<script>import { T } from 'gt-svelte';</script><T>Home</T>`,
+      'projects/admin/test/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+    });
+    const { updates } = await extractFromSvelteProject(
+      path.join(workspace, 'projects/web'),
+      ['Home.svelte', '././../admin/test/Page.svelte', '!**/test/**']
+    );
+    expect(updates.map(({ source }) => source)).toEqual(['Home']);
+  });
+
   it('extracts .svelte files and merges them with the primary extractor', async () => {
     const projectRoot = createProject({
       'src/routes/+page.svelte': GREETING,

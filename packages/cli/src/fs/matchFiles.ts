@@ -3,7 +3,16 @@ import path from 'node:path';
 import fg from 'fast-glob';
 import micromatch from 'micromatch';
 
-function sourceFileSystem(cwd: string, patterns: string[], ignore: string[]) {
+function sourceFileSystem(
+  cwd: string,
+  root: string,
+  patterns: string[],
+  ignore: string[]
+) {
+  // Resolving from cwd would shorten a logical root like ../../packages to .. inside packages/web.
+  const start = path.resolve(cwd, root);
+  const logicalPath = (dir: string) =>
+    path.posix.join(root, path.relative(start, dir).split(path.sep).join('/'));
   // Shortening a glob ending in a dynamic directory can make it match the parent too.
   const pruned = ignore
     .filter((glob) => glob.endsWith('/**/*'))
@@ -19,16 +28,23 @@ function sourceFileSystem(cwd: string, patterns: string[], ignore: string[]) {
     if (!matchers) {
       const prefixes = new Set<string>();
       for (const glob of [...patterns, ...ignore]) {
-        for (let i = glob.indexOf('/'); i >= 0; i = glob.indexOf('/', i + 1)) {
-          if (i) prefixes.add(glob.slice(0, i));
+        let depth = 0;
+        for (let i = 0; i < glob.length; i++) {
+          if (glob[i] === '\\') i++;
+          else if (glob[i] === '(') depth++;
+          else if (glob[i] === ')' && depth) depth--;
+          else if (glob[i] === '/' && i) {
+            // A slash can fall inside an extglob such as @(web/landing|admin/settings).
+            prefixes.add(glob.slice(0, i) + ')'.repeat(depth));
+          }
         }
+        if (glob.endsWith('/**')) prefixes.add(glob);
       }
       matchers = [...prefixes].map((prefix) => {
         const matches = micromatch.matcher(prefix);
         return path.isAbsolute(prefix)
           ? (dir: string) => matches(dir.split(path.sep).join('/'))
-          : (dir: string) =>
-              matches(path.relative(cwd, dir).split(path.sep).join('/'));
+          : (dir: string) => matches(logicalPath(dir));
       });
     }
     return matchers.map((matches) => Number(matches(dir))).join('');
@@ -68,7 +84,7 @@ function sourceFileSystem(cwd: string, patterns: string[], ignore: string[]) {
   function readdirSync(dir: string): string[];
   function readdirSync(dir: string, options?: { withFileTypes: true }) {
     if (pruned.length) {
-      const relative = path.relative(cwd, dir).split(path.sep).join('/');
+      const relative = logicalPath(dir);
       if (pruned.some((matches) => matches(relative))) return [];
     }
     const target = fs.realpathSync.native(dir);
@@ -93,10 +109,11 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
     const groups = new Map<string, string[]>();
     for (const raw of positive) {
       const pattern = normalize(raw);
-      const root =
-        dynamic && base === '.' && positive.length > 1
+      const root = !dynamic
+        ? path.posix.dirname(pattern)
+        : base === '.' && positive.length > 1
           ? (fg.generateTasks(pattern)[0]?.base ?? base)
-          : base;
+          : normalize(base);
       const group = groups.get(root);
       if (group) group.push(pattern);
       else groups.set(root, [pattern]);
@@ -116,6 +133,7 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
 
       const { readdirSync, paths, original } = sourceFileSystem(
         cwd,
+        root,
         group,
         ignore
       );
