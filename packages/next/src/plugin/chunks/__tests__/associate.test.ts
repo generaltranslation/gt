@@ -1,19 +1,9 @@
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TranslationEvidenceReport } from '../../../experimental/evidence';
 import { addEntry, associate, delivery } from '../associate';
 import { instrumentImports } from '../importLoader';
-import { withTranslationChunks } from '../../../experimental/config';
 import { projectEntry, recordImports } from '../outputs';
 
-const evidence = {
-  root: resolve(
-    import.meta.dirname,
-    '../../../../../../tests/apps/test-apps-e2e/translation-chunks/fixture'
-  ),
-  manifestPath: 'manifest.json',
-  sourceDirs: ['app', 'cards/src'],
-};
 type Reader = TranslationEvidenceReport['fallback'][number];
 const segments = new Set(['app/layout', 'app/a/page', 'app/b/page']);
 const direct = (...hashes: string[]): Reader[] =>
@@ -182,45 +172,6 @@ describe('translation delivery', () => {
     expect(projectEntry('[project]/elsewhere/app/page', project, '/repo')).toBe(
       ''
     );
-  });
-
-  it('rejects invalid segment lists when loading the config', () => {
-    const options = {
-      segments: 'app/page',
-      catalogs: {},
-      ...evidence,
-    };
-    // @ts-expect-error A JavaScript caller supplied a string instead of an array.
-    expect(() => withTranslationChunks({}, options)).toThrow(/segments/);
-  });
-
-  it.each([
-    new Map([['hello', 'Bonjour']]),
-    { fr: new Map([['hello', 'Bonjour']]) },
-    { fr: { hello: () => 'Bonjour' } },
-    { fr: { hello: [{ c: undefined }] } },
-    { fr: { hello: [NaN] } },
-    { fr: { hello: 1n } },
-  ])('rejects lossy catalogs at config load (case %#)', (catalogs) => {
-    const options = {
-      segments: ['app/page'],
-      ...evidence,
-      catalogs,
-    };
-    // @ts-expect-error A JavaScript caller supplied an invalid catalog.
-    expect(() => withTranslationChunks({}, options)).toThrow(/catalogs/);
-  });
-
-  it('accepts shared JSON values without treating them as a cycle', () => {
-    const shared = { t: 'strong', c: 'Bonjour' };
-    const options = {
-      segments: ['app/page'],
-      ...evidence,
-      catalogs: { fr: { hello: [shared, shared], empty: null, flag: false } },
-    };
-    expect(() => withTranslationChunks({}, options)).not.toThrow();
-    Object.assign(shared, { c: shared });
-    expect(() => withTranslationChunks({}, options)).toThrow(/catalogs.fr/);
   });
 
   it('tracks the whole synchronous load group, and retains evidence of unknown consumers', () => {

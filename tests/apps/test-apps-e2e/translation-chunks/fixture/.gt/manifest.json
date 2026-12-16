@@ -2,6 +2,14 @@
   "format": "gt-extract-manifest",
   "version": 1,
   "incomplete": false,
+  "scope": {
+    "project": ".",
+    "include": [
+      "app/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}",
+      "cards/src/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+    ],
+    "exclude": ["**/node_modules/**", "**/.next/**", "**/*.d.{ts,mts,cts}"]
+  },
   "files": [
     {
       "path": "app/Header.jsx",
@@ -169,20 +177,20 @@
     },
     {
       "path": "app/other/page.jsx",
-      "digest": "8a88348a8f9269a3e641b6611afee9755620d18d4d21c48b7de1ccb49fbd15cf",
+      "digest": "41f226d0a58a14d420f519fa0fe7bcb4186760a346800943b6fe0430d921cfe5",
       "sites": [
         {
-          "id": "224148dc30227b22",
-          "start": 283,
-          "end": 293,
+          "id": "2c182ed27b624375",
+          "start": 385,
+          "end": 395,
           "kind": "direct",
           "hashes": ["9a89fb92a254c113"],
           "resolution": "exact"
         },
         {
-          "id": "34e80492264d1ba5",
-          "start": 296,
-          "end": 306,
+          "id": "fc59f8fd9e82d06a",
+          "start": 398,
+          "end": 408,
           "kind": "direct",
           "hashes": ["c3851881511a4047"],
           "resolution": "exact"
@@ -200,6 +208,21 @@
           "end": 224,
           "kind": "deferred",
           "hashes": ["23134710e6080795"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/plain/page.jsx",
+      "digest": "85cdc16a7fd8384ea51b6eaf30fda2de1db5f8fb5a508f75c113b9a0b8fd4a28",
+      "sites": [
+        {
+          "id": "b643676c40a442e5",
+          "start": 121,
+          "end": 128,
+          "kind": "direct",
+          "hashes": ["7e1754e9bff4c354"],
           "resolution": "exact"
         }
       ],

@@ -1,0 +1,191 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from '@babel/parser';
+import traverseModule, { type NodePath } from '@babel/traverse';
+import * as t from '@babel/types';
+import { createGtNextPluginDiagnostic } from '../../errors/diagnostics';
+
+// Node's ESM loader exposes Babel's CommonJS default on the module object.
+const traverse = (
+  'default' in traverseModule ? traverseModule.default : traverseModule
+) as typeof traverseModule;
+
+const rootLayout = /^(?:src\/)?app\/layout$/;
+const chunks = 'gt-next/experimental/chunks';
+
+function unsupported(entry: string): never {
+  throw new Error(
+    createGtNextPluginDiagnostic({
+      severity: 'Error',
+      whatHappened: 'Could not verify the translation segment boundaries',
+      details: entry,
+      fix: 'Wrap the root layout children in GTProvider disableProviderStreaming and GTSegment id="HOISTED". Return each enrolled segment unconditionally with its literal entry ID',
+    })
+  );
+}
+
+function onlyChild(element: t.JSXElement) {
+  const children = element.children.filter(
+    (child) => !t.isJSXText(child) || child.value.trim()
+  );
+  return children.length === 1 && t.isJSXElement(children[0])
+    ? children[0]
+    : undefined;
+}
+
+function attribute(element: t.JSXElement, name: string) {
+  const attributes = element.openingElement.attributes;
+  if (attributes.some((attr) => t.isJSXSpreadAttribute(attr))) return;
+  const matching = attributes.filter(
+    (attr) => t.isJSXAttribute(attr) && t.isJSXIdentifier(attr.name, { name })
+  );
+  const [attr] = matching;
+  if (matching.length === 1 && t.isJSXAttribute(attr)) return attr.value;
+}
+
+function returnedElement(
+  path: NodePath<t.ExportDefaultDeclaration>,
+  entry: string
+) {
+  const component = path.get('declaration');
+  if (
+    !component.isFunctionDeclaration() &&
+    !component.isArrowFunctionExpression()
+  )
+    return;
+  if (entry.endsWith('/layout')) {
+    const [props] = component.node.params;
+    if (
+      !t.isObjectPattern(props) ||
+      !props.properties.some(
+        (prop) =>
+          t.isObjectProperty(prop) &&
+          !prop.computed &&
+          t.isIdentifier(prop.key, { name: 'children' }) &&
+          t.isIdentifier(prop.value, { name: 'children' })
+      )
+    )
+      return;
+    const children = component.scope.getBinding('children');
+    if (!children?.constant || children.references !== 1) return;
+  }
+  const body = component.node.body;
+  if (t.isJSXElement(body)) return body;
+  if (!t.isBlockStatement(body)) return;
+  const last = body.body.at(-1);
+  if (!t.isReturnStatement(last) || !t.isJSXElement(last.argument)) return;
+  component.traverse({
+    Function(inner) {
+      inner.skip();
+    },
+    ReturnStatement(statement) {
+      if (statement.node !== last) unsupported(entry);
+    },
+  });
+  return last.argument;
+}
+
+function inspectEntry(source: string, entry: string) {
+  const root = rootLayout.test(entry);
+  let ast;
+  try {
+    ast = parse(source, {
+      sourceType: 'module',
+      plugins: ['typescript', 'jsx', 'decorators-legacy'],
+    });
+  } catch {
+    unsupported(entry);
+  }
+  if (
+    !root &&
+    !ast.program.body.some(
+      (node) => t.isImportDeclaration(node) && node.source.value === chunks
+    )
+  )
+    return false;
+  const boundaries = new Set<t.JSXElement>();
+  const providers = new Set<t.JSXElement>();
+  let returned: t.JSXElement | undefined;
+  traverse(ast, {
+    ExportDefaultDeclaration(path) {
+      returned = returnedElement(path, entry);
+    },
+    JSXElement(path) {
+      const name = path.get('openingElement').get('name');
+      if (name.referencesImport(chunks, 'GTSegment')) boundaries.add(path.node);
+      if (name.referencesImport('gt-next', 'GTProvider'))
+        providers.add(path.node);
+    },
+  });
+  if (!returned) unsupported(entry);
+  let wrapper: t.JSXElement | undefined = returned;
+  if (root) {
+    while (wrapper && !providers.has(wrapper)) wrapper = onlyChild(wrapper);
+    if (!wrapper || providers.size !== 1) unsupported(entry);
+    const disabled = attribute(wrapper, 'disableProviderStreaming');
+    if (
+      disabled !== null &&
+      !(
+        t.isJSXExpressionContainer(disabled) &&
+        t.isBooleanLiteral(disabled.expression, { value: true })
+      )
+    )
+      unsupported(entry);
+    wrapper = onlyChild(wrapper);
+    if (
+      !wrapper ||
+      !boundaries.delete(wrapper) ||
+      !t.isStringLiteral(attribute(wrapper, 'id'), { value: 'HOISTED' })
+    )
+      unsupported(entry);
+    if (boundaries.size) wrapper = onlyChild(wrapper);
+  }
+  if (!wrapper) unsupported(entry);
+  const enrolled = boundaries.delete(wrapper);
+  if (
+    (!root && !enrolled) ||
+    boundaries.size ||
+    (enrolled && !t.isStringLiteral(attribute(wrapper, 'id'), { value: entry }))
+  )
+    unsupported(entry);
+  if (
+    entry.endsWith('/layout') &&
+    !wrapper.children.some(
+      (child) =>
+        t.isJSXExpressionContainer(child) &&
+        t.isIdentifier(child.expression, { name: 'children' })
+    )
+  )
+    unsupported(entry);
+  return enrolled;
+}
+
+export function discoverSegments(
+  project: string,
+  sourceFiles: string[],
+  pageExtensions?: string[]
+) {
+  if (pageExtensions?.some((extension) => !/^[jt]sx?$/.test(extension)))
+    unsupported('pageExtensions');
+  const segments = new Set<string>();
+  const entries = new Set<string>();
+  let root = false;
+  for (const file of sourceFiles) {
+    if (!/^(?:src\/)?app\/(?:.*\/)?(?:layout|page)\.[jt]sx?$/.test(file))
+      continue;
+    const dot = file.lastIndexOf('.');
+    if (pageExtensions && !pageExtensions.includes(file.slice(dot + 1)))
+      continue;
+    const entry = file.slice(0, dot);
+    if (entries.has(entry)) unsupported(entry);
+    entries.add(entry);
+    if (rootLayout.test(entry)) {
+      if (root) unsupported(entry);
+      root = true;
+    }
+    if (inspectEntry(readFileSync(join(project, file), 'utf8'), entry))
+      segments.add(entry);
+  }
+  if (!root) unsupported('app/layout or src/app/layout');
+  return segments;
+}

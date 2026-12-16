@@ -134,6 +134,9 @@ async function check(origin, browser, locale) {
       await page.locator('header output').innerText(),
       prefix + 'Daffodil'
     );
+    await page.click('a[href="/plain"]');
+    await page.waitForSelector('article');
+    assert.equal(await page.locator('article').innerText(), prefix + 'Iris');
     assert.equal(requests.length, prefix ? 4 : 0);
     assert.deepEqual(errors, []);
     process.stdout.write(
@@ -153,7 +156,8 @@ try {
     join(parent, 'loadTranslations.js')
   );
   writeFileSync(join(cwd, 'package.json'), '{"private":true}');
-  const originalCatalogs = readFileSync(join(cwd, 'catalogs.json'));
+  const french = join(cwd, 'translations/fr.json');
+  const originalCatalog = readFileSync(french);
   symlinkSync(modules, join(cwd, 'node_modules'), 'dir');
   // The card's nested import must share the root registry across two gt-next installations.
   const duplicate = join(cwd, 'cards/node_modules/gt-next');
@@ -201,9 +205,9 @@ try {
   delete env.FIXTURE_ROOT;
   env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT = root;
   assert.deepEqual(build(), manifest);
-  const updated = json('catalogs.json');
-  updated.fr['695eb5242c015c13'] = 'fr_Edited';
-  writeFileSync(join(cwd, 'catalogs.json'), JSON.stringify(updated));
+  const updated = json('translations/fr.json');
+  updated['695eb5242c015c13'] = 'fr_Edited';
+  writeFileSync(french, JSON.stringify(updated));
   const rebuilt = build();
   const edited = json('.next/server/gt-chunks.json');
   assert.equal(edited.ja, original.ja);
@@ -216,7 +220,7 @@ try {
     Object.values(json('.next/static/gt/' + newFiles[0] + '.json')),
     ['fr_Edited']
   );
-  writeFileSync(join(cwd, 'catalogs.json'), originalCatalogs);
+  writeFileSync(french, originalCatalog);
   assert.deepEqual(build(), manifest);
   const { tables, imports } = manifest.fr;
   assert.deepEqual(
@@ -227,7 +231,8 @@ try {
     new Set(Object.values(tables['app/other/page'])),
     new Set(['fr_Carnation', 'fr_Jasmine', 'fr_Poppy'])
   );
-  assert.deepEqual(tables['app/layout'], {});
+  assert.deepEqual(Object.values(tables['app/layout']), ['fr_Iris']);
+  assert(!Object.hasOwn(tables, 'app/plain/page'));
   assert.deepEqual(
     new Set(Object.values(tables.HOISTED)),
     new Set([

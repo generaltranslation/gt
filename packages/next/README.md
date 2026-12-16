@@ -73,7 +73,7 @@ Use the same project `root` as extraction (defaults to the working directory). L
 
 The build checks the manifest, file digests and UTF-16 spans against the original tags and JSX elements. It rejects incomplete extraction, unexpected files in scope, shadowed `globalThis`, stale sources and unrecognized markers. Each expression becomes `(globalThis.GTE1_<token>, expression)` before compilation. Reserve the `GTE1_` prefix and avoid global getters or proxies that could make reads observable. Emitted assets are only read.
 
-After the existing production compile hook, `onReport(report, { projectDir, distDir })` receives the report and Next.js build paths. It may return a promise.
+After the existing production compile hook, `onReport(report, { projectDir, distDir, sourceFiles })` receives the report, Next.js build paths and validated source paths relative to the app. It may return a promise.
 
 - `client` and `server` map paths relative to the build directory to distinct `{ hash, kind }` readers per JavaScript file. Each finite variant counts. A site present in several files contributes to each.
 - Keep every `fallback` reader available. It includes all deferred messages and an `unknown` reader for each direct hash missing browser evidence at any site, except a surviving server read bound to `const t = await getGT()` from `gt-next/server`. Server rendering can include copies of browser code.
@@ -84,15 +84,22 @@ Run `pnpm --filter gt-next build` and `node tests/apps/test-apps-e2e/translation
 
 ## Experimental translation delivery
 
-For a Next.js 16.5.1 Node App Router build, wrap your GT config last with `withTranslationChunks` from `gt-next/experimental/config`. It installs the evidence loader above and uses its report internally. Use the same manifest and source coverage as for evidence. Supply the complete immutable locale catalogs used by your server loader and the project-relative IDs of the pages and layouts where you render a segment.
+For a Next.js 16.5.1 Node App Router app with local translations, wrap the production build last. The wrapper uses translation evidence internally. Run the build from the app directory with a fresh v1 manifest.
 
 ```js
-return withTranslationChunks(config, {
-  manifestPath: '.gt/manifest.json',
-  sourceDirs: ['app'],
-  catalogs,
-  segments: ['app/layout', 'app/page'],
-});
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
+import { withGTConfig } from 'gt-next/config';
+import { withTranslationChunks } from 'gt-next/experimental/config';
+
+export default function nextConfig(phase) {
+  const config = withGTConfig({});
+  if (phase !== PHASE_PRODUCTION_BUILD) return config;
+  return withTranslationChunks(config, { manifestPath: '.gt/manifest.json' });
+}
 ```
 
-Under `<GTProvider disableProviderStreaming>`, render `<GTSegment id="HOISTED">` around the segment tree. Import `GTSegment` from `gt-next/experimental/chunks` and use the configured IDs at their matching boundaries. Keep catalogs safe for public delivery. Uncertain and deferred reads stay at the root. Supported literal imports load a locale pack before their promise resolves. See the [production fixture and limits](../../tests/apps/test-apps-e2e/translation-chunks/README.md).
+Set `files.gt.output` in `gt.config.json` to the same public JSON files your local `loadTranslations` reads, for example `translations/[locale].json`. The build reads each locale requiring translation. Keep these files immutable during compilation.
+
+Write the boundaries in the app. Import `GTProvider` from `gt-next` and `GTSegment` from `gt-next/experimental/chunks`. In the root layout, put `<GTSegment id="HOISTED">{children}</GTSegment>` inside `<GTProvider disableProviderStreaming>`. For finer delivery, return a segment wrapping the page or layout content with its literal project-relative entry ID, such as `app/shop/page`. Unwrapped pages inherit the nearest verified layout or the root. Ambiguous wrappers fail the build.
+
+Uncertain and deferred reads stay at the root. Supported literal imports load a locale pack before their promise resolves. See the [production fixture and limits](../../tests/apps/test-apps-e2e/translation-chunks/README.md).

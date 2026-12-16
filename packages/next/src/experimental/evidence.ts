@@ -11,6 +11,7 @@ import {
   digest,
   fail,
   readManifest,
+  projectPath,
   readText,
 } from '../plugin/evidence/manifest';
 import { collectReport } from '../plugin/evidence/report';
@@ -25,7 +26,7 @@ const optionsSchema = v.object({
   onReport: v.custom<
     (
       report: TranslationEvidenceReport,
-      meta: { projectDir: string; distDir: string }
+      meta: { projectDir: string; distDir: string; sourceFiles: string[] }
     ) => void | Promise<void>
   >((value) => typeof value === 'function'),
 });
@@ -83,7 +84,12 @@ export function withTranslationEvidence(
           fail('Extraction manifest changed during compilation', manifestPath);
         checkCoverage(root, sourceDirs, files);
         for (const file of files.values()) readSource(root, file);
-        await onReport(collectReport(meta.distDir, markers, serverOnly), meta);
+        await onReport(collectReport(meta.distDir, markers, serverOnly), {
+          ...meta,
+          sourceFiles: Array.from(files.keys(), (file) =>
+            projectPath(meta.projectDir, join(root, file))
+          ),
+        });
       },
     },
   };

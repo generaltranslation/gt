@@ -1,0 +1,148 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { expect, it, onTestFinished } from 'vitest';
+import { readCatalogs } from '../catalogs';
+import { discoverSegments } from '../segments';
+import { readOutputs } from '../outputs';
+import { delivery } from '../associate';
+
+function fixture(files: Record<string, string>) {
+  const root = mkdtempSync(join(tmpdir(), 'gt-discovery-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  for (const [file, source] of Object.entries(files)) {
+    const path = join(root, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, source);
+  }
+  return root;
+}
+
+const imports =
+  "import { GTSegment as Segment } from 'gt-next/experimental/chunks';";
+const layout = `${imports}
+  import { GTProvider as Provider } from 'gt-next';
+  export default function Layout({ children }) {
+    return <html><body><Provider disableProviderStreaming>
+      <Segment id="HOISTED">{children}</Segment>
+    </Provider></body></html>;
+  }`;
+
+function discover(files: Record<string, string>) {
+  return discoverSegments(fixture(files), Object.keys(files));
+}
+
+it('only enrolls unconditional, import-bound boundaries and leaves unwrapped entries to a proven ancestor', () => {
+  const ids = discover({
+    'src/app/layout.tsx': layout,
+    'src/app/page.tsx': 'export default () => <View />',
+    'src/app/help/layout.jsx': `${imports} export default ({children}) => <Segment id="src/app/help/layout">{children}</Segment>`,
+    'src/app/help/page.jsx':
+      "import { Segment } from './other'; export default () => <Segment id='src/app/help/page'/>",
+    'src/app/shop/page.jsx': `${imports} export default async function Page() { const x = await load(); return <Segment id="src/app/shop/page">{x}</Segment>; }`,
+  });
+  expect(ids).toEqual(new Set(['src/app/help/layout', 'src/app/shop/page']));
+});
+
+it('does not infer owners from entries excluded by pageExtensions', () => {
+  const files = {
+    'app/layout.tsx': layout,
+    'app/page.jsx': `${imports} export default () => <Segment id="app/page" />`,
+  };
+  const root = fixture(files);
+  expect(discoverSegments(root, Object.keys(files), ['tsx'])).toEqual(
+    new Set()
+  );
+  expect(() => discoverSegments(root, Object.keys(files), ['mdx'])).toThrow(
+    /pageExtensions/
+  );
+});
+
+it.each([
+  'if (pending) return <View/>; return <Segment id="app/page"/>;',
+  'return <main><Segment id="app/page"/><View/></main>;',
+  'return <Segment id={id}/>;',
+  'return <Segment id="app/page" {...props}/>;',
+  'return <Segment id="app/wrong"/>;',
+  'const Segment = Fake; return <Segment id="app/page"/>;',
+])('rejects an ambiguous segment in a default export (%s)', (body) => {
+  expect(() =>
+    discover({
+      'app/layout.tsx': layout,
+      'app/page.jsx': `${imports} export default function Page() { ${body} }`,
+    })
+  ).toThrow(/app\/page/);
+});
+
+it.each([
+  layout.replace(
+    'disableProviderStreaming',
+    'disableProviderStreaming={false}'
+  ),
+  layout.replace('HOISTED', 'app/layout'),
+  layout.replace('{children}', '{other}'),
+  layout.replace("from 'gt-next'", "from 'another-package'"),
+])('requires a proven root with streaming disabled (case %#)', (source) => {
+  expect(() => discover({ 'app/layout.jsx': source })).toThrow(/app\/layout/);
+});
+
+function configured(output: string, local = true) {
+  return {
+    env: {
+      _GENERALTRANSLATION_LOCAL_TRANSLATION_ENABLED: String(local),
+      _GENERALTRANSLATION_I18N_CONFIG_PARAMS: JSON.stringify({
+        defaultLocale: 'en',
+        locales: ['en', 'fr-CA', 'fr-CA', 'source', 'target'],
+        customMapping: { source: { code: 'en' }, target: { code: 'fr' } },
+        files: { gt: { output } },
+      }),
+    },
+  };
+}
+
+it('reads only translated locales and replaces every placeholder relative to the app', () => {
+  const table = { heading: ['Bienvenue', { c: 1 }] };
+  const root = fixture({
+    'locale/fr-CA/fr-CA.json': JSON.stringify(table),
+    'locale/target/target.json': '{"heading":"Salut"}',
+  });
+  expect(
+    readCatalogs(configured('locale/[locale]/[locale].json'), root)
+  ).toEqual({ 'fr-CA': table, target: { heading: 'Salut' } });
+});
+
+it.each([{}, configured('all.json'), configured('[locale].json', false)])(
+  'requires local output from withGTConfig (case %#)',
+  (config) => {
+    expect(() => readCatalogs(config, '.')).toThrow(/files.gt.output/);
+  }
+);
+
+it.each([undefined, '[1]', 'null', '{', '{"k":1e400}', '{"k":[-0]}'])(
+  'rejects missing, malformed or lossy translation tables (case %#)',
+  (text) => {
+    const root = fixture(text ? { 'fr-CA.json': text } : {});
+    expect(() => readCatalogs(configured('[locale].json'), root)).toThrow(
+      /fr-CA\.json/
+    );
+  }
+);
+
+it('normalizes Windows manifest paths and skips directories with JavaScript file names', () => {
+  const entryJSFiles = {
+    '[project]\\app\\page': ['\\_next\\static\\chunks\\sw.js\\bundle.js'],
+  };
+  const root = fixture({
+    'server/app/route_client-reference-manifest.js/page_client-reference-manifest.js':
+      'globalThis.__RSC_MANIFEST.page = ' + JSON.stringify({ entryJSFiles }),
+    'static/chunks/sw.js/bundle.js': '',
+  });
+  expect(readOutputs(root, root, undefined, new Set(['app/page']))).toEqual(
+    new Map([
+      [
+        'static/chunks/sw.js/bundle.js',
+        { ...delivery(), segments: new Set(['app/page']) },
+      ],
+    ])
+  );
+});

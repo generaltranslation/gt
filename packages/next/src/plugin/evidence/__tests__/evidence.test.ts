@@ -152,7 +152,7 @@ it('prepends production evidence, preserves nested JSX and reports each physical
       server: new Map(),
       fallback: [],
     },
-    { projectDir: root, distDir }
+    { projectDir: root, distDir, sourceFiles: [path] }
   );
   expect(readFileSync(join(distDir, files[0]!), 'utf8')).toBe(output + output);
 });
@@ -181,7 +181,7 @@ it('scans the files inside route directories ending in .js', async () => {
         ['server/app/sw.js/route.js', [{ kind: 'direct', hash: one }]],
       ]),
     }),
-    { projectDir: root, distDir }
+    { projectDir: root, distDir, sourceFiles: [path] }
   );
 });
 

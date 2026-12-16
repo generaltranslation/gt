@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { addEntry, delivery, type Delivery } from './associate';
@@ -53,6 +53,7 @@ type Manifest = { entryJSFiles: Record<string, string[]> };
 
 // Next can infer a workspace root above projectDir without exposing it in the original config.
 export function projectEntry(key: string, project: string, root?: string) {
+  key = key.replaceAll('\\', '/');
   if (!key.startsWith('[project]/')) return '';
   const file = key.slice('[project]/'.length);
   if (root) {
@@ -82,7 +83,11 @@ export function readOutputs(
   const loads = new Map<string, Set<string>>();
   const app = join(dist, 'server/app');
   for (const name of readdirSync(app, { recursive: true, encoding: 'utf8' })) {
-    if (!name.endsWith('_client-reference-manifest.js')) continue;
+    if (
+      !name.endsWith('_client-reference-manifest.js') ||
+      !lstatSync(join(app, name)).isFile()
+    )
+      continue;
     // These are trusted Next build artifacts, with shared strings and arrays in an IIFE.
     const context = { __RSC_MANIFEST: {} as Record<string, Manifest> };
     runInNewContext(readFileSync(join(app, name), 'utf8'), context);
@@ -91,7 +96,10 @@ export function readOutputs(
         const entry = projectEntry(key, project, root);
         for (const file of files)
           addEntry(
-            getPath(paths, file.replace(/^\/?_next\//, '')),
+            getPath(
+              paths,
+              file.replaceAll('\\', '/').replace(/^\/?_next\//, '')
+            ),
             entry,
             segments
           );
@@ -103,8 +111,9 @@ export function readOutputs(
     encoding: 'utf8',
   })) {
     if (!name.endsWith('.js')) continue;
-    const file = 'static/chunks/' + name;
-    const code = readFileSync(join(dist, file), 'utf8');
+    const file = join(dist, 'static/chunks', name);
+    if (!lstatSync(file).isFile()) continue;
+    const code = readFileSync(file, 'utf8');
     recordImports(code, calls, loads, paths);
   }
   for (const [id, files] of loads) {
