@@ -16,6 +16,7 @@ const esmDeclarationStubsPlugin = createEsmDeclarationStubsPlugin(
     'compat.rsc',
     'compat/server',
     'config',
+    'experimental/evidence',
     'server',
     'middleware',
     'link',
