@@ -52,7 +52,7 @@ npx gt download [options]
 | `--tag [value]` | Tag the run (auto-resolves from git when omitted). | `string \| boolean` | Yes | — |
 | `-m, --message <message>` | Message attached to the translation tag. | `string` | Yes | — |
 
-`gt download` also accepts the experimental flags listed under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), such as `--experimental-extraction-cache` and `--experimental-clear-locale-dirs`.
+`gt download` also accepts the shared flags listed under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), such as `--extraction-cache` and `--experimental-clear-locale-dirs`.
 
 ## Example [#example]
 
@@ -77,4 +77,4 @@ npx gt download --publish
 
 | Version | Changes |
 | --- | --- |
-| `12.0.0` | Removed legacy flag aliases `--default-language` and `--new`. Added `--experimental-extraction-cache`. |
+| `12.0.0` | Removed legacy flag aliases `--default-language` and `--new`. Added `--extraction-cache`. |

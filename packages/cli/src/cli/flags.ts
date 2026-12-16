@@ -34,7 +34,7 @@ export function attachSharedFlags(command: Command) {
 /** Lets a command that extracts from source files use the cache in gt-lock.json. */
 function attachExtractionCacheFlag(command: Command) {
   return command.option(
-    '--experimental-extraction-cache',
+    '--extraction-cache',
     'Save extraction results in gt-lock.json and rescan only the source files that changed'
   );
 }

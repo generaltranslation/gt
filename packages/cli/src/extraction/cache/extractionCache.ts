@@ -125,11 +125,11 @@ export type ExtractionCacheOptions = {
 
 /**
  * The extraction cache options of a command, or undefined unless the command
- * runs with `--experimental-extraction-cache`. A command that needs content
+ * runs with `--extraction-cache`. A command that needs content
  * reads it from `translationFile` when given, and otherwise from the API.
  */
 export function resolveExtractionCacheOptions(
-  options: Pick<TranslateFlags, 'experimentalExtractionCache' | 'dryRun'> & {
+  options: Pick<TranslateFlags, 'extractionCache' | 'dryRun'> & {
     check?: boolean;
   },
   settings: Settings,
@@ -138,7 +138,7 @@ export function resolveExtractionCacheOptions(
 ): ExtractionCacheOptions | undefined {
   // A dry run calls no API and writes nothing, so a command that needs content from the API gains nothing from the cache.
   if (
-    !options.experimentalExtractionCache ||
+    !options.extractionCache ||
     (needsContent && !translationFile && options.dryRun)
   ) {
     return undefined;

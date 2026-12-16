@@ -644,10 +644,10 @@ describe('gt generate', () => {
   });
 
   it("scans with the source locale's translation file, which gives the content of cached entries", async () => {
-    await generate('--experimental-extraction-cache');
+    await generate('--extraction-cache');
 
     expect(aggregateInlineTranslations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ experimentalExtractionCache: true }),
+      expect.objectContaining({ extractionCache: true }),
       expect.anything(),
       'gt-react',
       [],
