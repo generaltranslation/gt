@@ -15,15 +15,20 @@ vi.mock('../commands/setupProject.js', () => ({
   handleSetupProject: vi.fn(),
 }));
 vi.mock('../commands/download.js', () => ({ handleDownload: vi.fn() }));
-vi.mock('../../api/saveLocalEdits.js', () => ({
-  saveLocalEdits: vi.fn(async () => true),
+vi.mock('../../api/saveLocalEdits.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/saveLocalEdits.js')>()),
+  saveLocalEdits: vi.fn(async () => ({
+    saved: true,
+    skipped: 0,
+    succeeded: true,
+  })),
 }));
 vi.mock('../commands/utils/validation.js', () => ({
   hasValidCredentials: vi.fn(() => true),
   hasValidServiceLocales: vi.fn(() => true),
 }));
 vi.mock('../../utils/sharedStaticAssets.js', () => ({
-  default: vi.fn(),
+  processSharedStaticAssets: vi.fn(),
   mirrorAssetsToLocales: vi.fn(),
 }));
 vi.mock('../../console/displayTranslateSummary.js', () => ({
@@ -118,12 +123,14 @@ describe('standalone command warnings summary', () => {
   it('save-local reports failed edits in its final message', async () => {
     vi.mocked(saveLocalEdits).mockImplementationOnce(async () => {
       recordWarning('failed_edit_save', 'a.md', 'Locale ja: not found');
-      return true;
+      return { saved: true, skipped: 0, succeeded: true };
     });
 
     await run(['save-local']);
 
-    expect(logger.endCommand).not.toHaveBeenCalledWith('Saved local edits');
+    expect(logger.endCommand).not.toHaveBeenCalledWith(
+      'Local edits saved successfully'
+    );
     expect(logger.endCommand).toHaveBeenCalledWith(
       expect.stringContaining('could not be saved')
     );
@@ -131,7 +138,11 @@ describe('standalone command warnings summary', () => {
   });
 
   it('save-local exits 1 when saving or publishing failed as a whole', async () => {
-    vi.mocked(saveLocalEdits).mockResolvedValueOnce(false);
+    vi.mocked(saveLocalEdits).mockResolvedValueOnce({
+      saved: false,
+      skipped: 0,
+      succeeded: false,
+    });
 
     await run(['save-local']);
 
@@ -144,7 +155,24 @@ describe('standalone command warnings summary', () => {
   it('save-local reports success when nothing failed', async () => {
     await run(['save-local']);
 
-    expect(logger.endCommand).toHaveBeenCalledWith('Saved local edits');
+    expect(logger.endCommand).toHaveBeenCalledWith(
+      'Local edits saved successfully'
+    );
+    expect(exitSync).not.toHaveBeenCalled();
+  });
+
+  it('save-local does not report saved edits when every edit was skipped', async () => {
+    vi.mocked(saveLocalEdits).mockResolvedValueOnce({
+      saved: false,
+      skipped: 1,
+      succeeded: true,
+    });
+
+    await run(['save-local']);
+
+    expect(logger.endCommand).toHaveBeenCalledWith(
+      'No local edits were saved (skipped: 1)'
+    );
     expect(exitSync).not.toHaveBeenCalled();
   });
 });

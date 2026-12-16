@@ -18,6 +18,7 @@ export { withGTStaticProps } from './pages-dir/withGTStaticProps';
 export type { WithGTStaticProps } from './pages-dir/withGTStaticProps';
 
 // ===== Components ===== //
+export { ClientGTSegment as GTSegment } from './provider/ClientGTSegment';
 export {
   Select,
   Currency,
@@ -32,7 +33,6 @@ export {
   Num,
   Ordinal,
   Plural,
-  RegionSelector,
   RelativeTime,
   Var,
 } from 'gt-react';
@@ -47,7 +47,6 @@ export {
   useLocaleSelector,
   useLocale,
   useMessages,
-  useRegion,
   useSetLocale,
 } from 'gt-react';
 
@@ -60,7 +59,8 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
-  mFallback,
+  isMsg,
+  mSource,
   msg,
   n,
   num,

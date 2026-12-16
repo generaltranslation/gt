@@ -6,21 +6,27 @@ import { getFormatLocales } from '../../hooks/utils/getFormatLocales';
 // components-rsc entrypoint.
 
 type RelativeTimeProps = {
+  /** Target Date to format relative to baseDate (or now); renders nothing when omitted without value/unit. */
   children?: Date | null | undefined;
+  /** Optional variable name used to identify this placeholder in translations. */
   name?: string;
+  /** Explicit numeric offset paired with unit instead of computing a diff from children. */
   value?: number;
+  /** Unit for the numeric `value`. When formatting a Date, the unit is selected automatically. */
   unit?: Intl.RelativeTimeFormatUnit;
+  /** Reference Date used when computing the relative offset from children; defaults to the current time. */
   baseDate?: Date;
+  /** Intl.RelativeTimeFormat options overriding locale defaults.
+   * @defaultValue { style: 'long', numeric: 'always' }
+   */
   options?: Intl.RelativeTimeFormatOptions;
 };
 
 type ResolvedRelativeTimeProps = RelativeTimeProps & {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 function computeRelativeTime({
-  _enableI18n,
   _locale,
   children,
   value,
@@ -28,10 +34,7 @@ function computeRelativeTime({
   baseDate,
   options = {},
 }: ResolvedRelativeTimeProps): string | null {
-  const locales = getFormatLocales({
-    locale: _locale,
-    enableI18n: _enableI18n,
-  });
+  const locales = getFormatLocales(_locale);
   const i18nConfig = getI18nConfig();
 
   if (process.env.NODE_ENV === 'development' && value !== undefined && !unit) {
@@ -53,7 +56,7 @@ function computeRelativeTime({
   if (children != null) {
     return i18nConfig.formatRelativeTimeFromDate(children, {
       locales,
-      baseDate: baseDate ?? new Date(),
+      baseDate,
       numeric: options.numeric,
       style: options.style,
       localeMatcher: options.localeMatcher,

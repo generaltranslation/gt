@@ -12,8 +12,8 @@ export type MetadataLeaf = {
   sourceCode?: Record<string, SourceCode[]>;
 };
 
-export type MetadataObject = { [key: string]: MetadataLeaf | MetadataObject };
-export type MetadataArray = (MetadataLeaf | MetadataObject)[];
+type MetadataObject = { [key: string]: MetadataLeaf | MetadataObject };
+type MetadataArray = (MetadataLeaf | MetadataObject)[];
 export type KeyedMetadata = MetadataObject | MetadataArray;
 
 /**

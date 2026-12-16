@@ -64,7 +64,7 @@ type ParsedSource = {
   bomLength: number;
   root: SvelteRoot;
   bindings: GTBindings;
-  lineStarts: number[];
+  lineStarts: [number, ...number[]];
 };
 
 /**
@@ -456,8 +456,8 @@ function applyPlan(
 }
 
 /** Offsets where lines start, after `\r\n`, `\n`, or a lone `\r`. */
-function getLineStarts(source: string): number[] {
-  const starts = [0];
+function getLineStarts(source: string): [number, ...number[]] {
+  const starts: [number, ...number[]] = [0];
   for (let i = 0; i < source.length; i++) {
     const char = source[i];
     if (char === '\n' || (char === '\r' && source[i + 1] !== '\n')) {
@@ -502,15 +502,19 @@ function toLocation(
   offset: number
 ): SourceLocation {
   let low = 0;
+  let lowStart = lineStarts[0];
   let high = lineStarts.length - 1;
   while (low < high) {
     const mid = (low + high + 1) >> 1;
-    if (lineStarts[mid] <= offset) low = mid;
-    else high = mid - 1;
+    const midStart = lineStarts[mid];
+    if (midStart !== undefined && midStart <= offset) {
+      low = mid;
+      lowStart = midStart;
+    } else high = mid - 1;
   }
   return {
     line: low + 1,
-    column: offset - lineStarts[low],
+    column: offset - lowStart,
     offset: offset + bomLength,
   };
 }

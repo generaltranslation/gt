@@ -1,18 +1,9 @@
 import type { LocaleConfig, CustomMapping } from '@generaltranslation/format';
-import { GTRuntime } from 'generaltranslation/runtime';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { GTIntl } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import type { GTConfig } from 'generaltranslation';
-import {
-  getLoadTranslationsType,
-  LoadTranslationsType,
-} from '../i18n-cache/utils/getLoadTranslationsType';
-import {
-  getTranslationApiType,
-  TranslationApiType,
-} from '../i18n-cache/utils/getTranslationApiType';
-import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
+import { getLoadTranslationsType } from '../i18n-cache/utils/getLoadTranslationsType';
+import { getTranslationApiType } from '../i18n-cache/utils/getTranslationApiType';
 import { validateI18nConfigParams } from './validation';
 
 export type I18nConfigParams = Pick<
@@ -28,20 +19,31 @@ export type I18nConfigParams = Pick<
   | 'runtimeUrl'
   | '_disableDevHotReload'
   | '_tagIds'
+  | '_versionId'
 >;
 
 type RuntimeConfig = Pick<
   I18nConfigParams,
-  'projectId' | 'apiKey' | 'runtimeUrl' | '_disableDevHotReload' | '_tagIds'
+  | 'projectId'
+  | 'apiKey'
+  | 'runtimeUrl'
+  | '_disableDevHotReload'
+  | '_tagIds'
+  | '_versionId'
 >;
 
 export type LocaleCandidates = string | string[] | undefined;
+
+/** A locale as this config names it, which only an I18nConfig makes: what a condition store is given, so input that was never matched does not compile. */
+export type ConfiguredLocale = string & {
+  readonly __brand: 'ConfiguredLocale';
+};
 
 export class I18nConfig extends GTIntl {
   protected runtimeConfig: RuntimeConfig;
   private gtServicesEnabled: boolean;
 
-  constructor(params: I18nConfigParams = {}) {
+  constructor(params: I18nConfigParams) {
     const gtServicesEnabled = resolveGTServicesEnabled(params);
     super(getLocaleConfigParams(params, gtServicesEnabled));
     this.runtimeConfig = {
@@ -50,12 +52,13 @@ export class I18nConfig extends GTIntl {
       runtimeUrl: params.runtimeUrl,
       _disableDevHotReload: params._disableDevHotReload,
       _tagIds: params._tagIds,
+      _versionId: params._versionId,
     };
     this.gtServicesEnabled = gtServicesEnabled;
   }
 
-  getDefaultLocale(): string {
-    return this.defaultLocale;
+  getDefaultLocale(): ConfiguredLocale {
+    return this.defaultLocale as ConfiguredLocale;
   }
 
   getLocales(): string[] {
@@ -71,56 +74,32 @@ export class I18nConfig extends GTIntl {
     return this.runtimeConfig.projectId;
   }
 
-  /**
-   * The runtime for runtime translation. Each framework's initialization
-   * resolves the credentials, from its config and then its environment.
-   *
-   * @throws {Error} Without a projectId or an API key.
-   */
-  getTranslationRuntime(): GTRuntime {
-    const { projectId, apiKey, runtimeUrl } = this.runtimeConfig;
-    if (!projectId) throw new Error(missingRuntimeProjectIdError);
-    if (!apiKey) throw new Error(missingRuntimeApiKeyError);
-    return new GTRuntime({
-      apiKey,
-      projectId,
-      baseUrl: runtimeUrl || undefined,
-      localeConfig: this,
-    });
+  getVersionId(): string | undefined {
+    return this.runtimeConfig._versionId;
   }
 
-  determineLocale(locales: LocaleCandidates): string | undefined {
+  /** The credentials and endpoint that createGTRuntime() reads. */
+  getRuntimeConfig(): Readonly<RuntimeConfig> {
+    return this.runtimeConfig;
+  }
+
+  determineLocale(locales: LocaleCandidates): ConfiguredLocale | undefined {
     if (locales == null || (Array.isArray(locales) && locales.length === 0)) {
       return undefined;
     }
-    return super.determineLocale(locales);
+    return super.determineLocale(locales) as ConfiguredLocale | undefined;
   }
 
-  resolveSupportedLocale(candidates?: LocaleCandidates): string {
-    return this.determineLocale(candidates) || this.defaultLocale;
+  resolveSupportedLocale(candidates?: LocaleCandidates): ConfiguredLocale {
+    return this.determineLocale(candidates) || this.getDefaultLocale();
   }
 
-  resolveLocale(locale: string): string {
+  resolveLocale(locale: string): ConfiguredLocale {
     const resolvedLocale = this.determineLocale(locale);
     if (!this.isValidLocale(locale) || !resolvedLocale) {
       throw new Error(createInvalidLocaleError(locale));
     }
     return resolvedLocale;
-  }
-
-  /**
-   * Returns true when development hot reload runtime translation requests can
-   * run: in development, with an API key and a projectId.
-   */
-  isDevHotReloadEnabled(): boolean {
-    return (
-      !this.runtimeConfig._disableDevHotReload &&
-      !!this.runtimeConfig.apiKey &&
-      !!this.runtimeConfig.projectId &&
-      this.runtimeConfig.runtimeUrl !== null &&
-      this.runtimeConfig.runtimeUrl !== '' &&
-      getRuntimeEnvironment() === 'development'
-    );
   }
 
   isGTServicesEnabled(): boolean {
@@ -132,12 +111,9 @@ function getLocaleConfigParams(
   params: I18nConfigParams,
   gtServicesEnabled: boolean
 ): LocaleConfig {
-  const {
-    defaultLocale = defaultDefaultLocale,
-    locales = [],
-    customMapping,
-    localeMatcher,
-  } = params;
+  const { defaultLocale, locales = [], customMapping, localeMatcher } = params;
+  // The type requires it, but a config from JavaScript or a file can leave it out.
+  if (!defaultLocale) throw new Error(missingDefaultLocaleError);
 
   validateI18nConfigParams(
     {
@@ -160,10 +136,18 @@ function getLocaleConfigParams(
 
 function resolveGTServicesEnabled(config: I18nConfigParams): boolean {
   return (
-    getLoadTranslationsType(config) === LoadTranslationsType.GT_REMOTE ||
-    getTranslationApiType(config) === TranslationApiType.GT
+    getLoadTranslationsType(config) === 'gt-remote' ||
+    getTranslationApiType(config) === 'gt'
   );
 }
+
+const missingDefaultLocaleError = createDiagnosticMessage({
+  source: 'gt-i18n',
+  severity: 'Error',
+  whatHappened: 'The config has no defaultLocale',
+  why: 'GT assumes no language for your source text',
+  fix: 'Add defaultLocale, the locale your source text is written in, to gt.config.json or to the config you pass to initializeGT()',
+});
 
 const createInvalidLocaleError = (locale: string) =>
   createDiagnosticMessage({
@@ -172,17 +156,3 @@ const createInvalidLocaleError = (locale: string) =>
     whatHappened: `Locale "${locale}" is not valid`,
     fix: 'Use a valid BCP 47 locale code or add a custom mapping',
   });
-
-const missingRuntimeProjectIdError = createDiagnosticMessage({
-  source: 'gt-i18n',
-  severity: 'Error',
-  whatHappened: 'Runtime translation needs a projectId',
-  fix: "Set `projectId` in your framework's GT configuration, or disable runtime translation",
-});
-
-const missingRuntimeApiKeyError = createDiagnosticMessage({
-  source: 'gt-i18n',
-  severity: 'Error',
-  whatHappened: 'Runtime translation needs an API key',
-  fix: "Set `apiKey` in your framework's GT configuration or the GT_API_KEY environment variable, or disable runtime translation",
-});

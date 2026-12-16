@@ -1,0 +1,22 @@
+{
+  "title": "File formats",
+  "pages": [
+    "./gt-jsx-files",
+    "./json-files",
+    "./twilio-content-json-files",
+    "./yaml-files",
+    "./ts-js-files",
+    "./po-pot-files",
+    "./mdx-md-files",
+    "./html-files",
+    "./plain-text-files",
+    "./xcstrings-files",
+    "./dot-strings-files",
+    "./dot-stringsdict-files",
+    "./android-strings-files",
+    "./resx-files",
+    "./srt-files",
+    "./lottie-files",
+    "./image-files"
+  ]
+}

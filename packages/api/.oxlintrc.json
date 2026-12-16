@@ -6,5 +6,34 @@
     "node": true,
     "shared-node-browser": true
   },
-  "ignorePatterns": ["src/generated/"]
+  "ignorePatterns": ["src/generated/"],
+  "overrides": [
+    {
+      "files": [
+        "src/internal-runtime.ts",
+        "src/client/sdkClient.ts",
+        "src/client/createDirectApiClient.ts",
+        "src/transport/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/retry",
+                  "**/createApiClient",
+                  "**/operations/**",
+                  "**/generated",
+                  "**/generated/index"
+                ],
+                "message": "generaltranslation/runtime loads these modules through @generaltranslation/api/internal/runtime, which must reach one operation and no retry. Import an operation from its own file under generated/sdk/, and types from generated/types.gen."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

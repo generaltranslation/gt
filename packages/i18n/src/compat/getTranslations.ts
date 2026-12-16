@@ -5,11 +5,12 @@ import { renderDictionaryEntry } from './renderDictionaryEntry';
 import { renderDictionaryObject } from './renderDictionaryObject';
 import { resolveDictionaryLookupOptions } from './dictionary-helpers';
 import type { DictionaryObjectTranslation, TFunctionType } from './types';
-import { getWritableConditionStore } from '../condition-store/singleton-operations';
+import { getConditionStore } from '../condition-store/singleton-operations';
 import { getDictionaryManager } from './singleton-operations';
 
 /**
  * Returns the t function that translates a dictionary entry based on its id and options.
+ * @param rootId - Dot-separated prefix prepended to every key passed to t() and t.obj().
  * @returns A promise of the t function
  * @important Must be used inside of a request context
  *
@@ -18,27 +19,23 @@ import { getDictionaryManager } from './singleton-operations';
  * const title = await t('page.title');
  */
 export async function getTranslations(rootId?: string): Promise<TFunctionType> {
-  const conditionStore = getWritableConditionStore();
+  const conditionStore = getConditionStore();
   const locale = conditionStore.getLocale();
-  const enableI18n = conditionStore.getEnableI18n();
-  return getTranslationsInternal({ locale, enableI18n, rootId });
+  return getTranslationsInternal({ locale, rootId });
 }
 
 /**
  * Condition store agnostic getTranslations function
  */
 export async function getTranslationsInternal({
-  locale,
-  enableI18n,
+  locale: targetLocale,
   rootId,
 }: {
   locale: string;
-  enableI18n: boolean;
   rootId?: string;
 }): Promise<TFunctionType> {
   const dictionaryManager = getDictionaryManager();
   const sourceLocale = getI18nConfig().getDefaultLocale();
-  const targetLocale = enableI18n ? locale : sourceLocale;
   const [sourceDictionary, targetDictionary, lookupTranslation] =
     await Promise.all([
       dictionaryManager.getLookupDictionary(sourceLocale),
@@ -85,7 +82,7 @@ export async function getTranslationsInternal({
       lookupTranslation(sourceEntry.entry, dictionaryOptions);
     return renderDictionaryEntry({
       sourceLocale,
-      targetLocale: targetLocale,
+      targetLocale,
       sourceEntry,
       target,
       dictionaryOptions,

@@ -12,7 +12,7 @@ import { isVariable } from 'generaltranslation/internal';
 /**
  * Given jsx children, calculate hash
  */
-export default function hashSource({
+export function hashSource({
   source,
   context,
   maxChars,

@@ -13,8 +13,6 @@ const {
 } = vi.hoisted(() => ({
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getRegion: vi.fn(() => undefined),
-    getEnableI18n: vi.fn(() => true),
   },
   mockCreateOrUpdateBrowserConditionStore: vi.fn(),
   mockEnsureInitialized: vi.fn(),
@@ -34,7 +32,7 @@ vi.mock('@generaltranslation/react-core/pure', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@generaltranslation/react-core/pure')
   >()),
-  getReadonlyConditionStore: () => mockConditionStore,
+  getConditionStore: () => mockConditionStore,
   getTranslationsSnapshot: mockGetTranslationsSnapshot,
 }));
 
@@ -110,12 +108,10 @@ function rewritePathname(
 
 const gtState = {
   locale: 'zh',
-  region: 'TW',
-  enableI18n: true,
   translations: {},
 };
 
-describe.sequential('setupRouterGTIntegration client', () => {
+describe('setupRouterGTIntegration client', () => {
   beforeEach(() => {
     Reflect.deleteProperty(globalThis, '__generaltranslation');
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr', 'zh'] });
@@ -141,6 +137,27 @@ describe.sequential('setupRouterGTIntegration client', () => {
     );
   });
 
+  it('matches the browser store locale against configured aliases for links', () => {
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
+    initializeI18nConfig({
+      defaultLocale: 'en-us',
+      locales: ['en-us', 'brand-french'],
+      customMapping: {
+        'en-us': { code: 'en-US' },
+        'brand-french': { code: 'fr', name: 'Brand French' },
+      },
+    });
+    const router = createRouter();
+    setupRouterGTIntegration({ router });
+
+    mockConditionStore.getLocale.mockReturnValueOnce('fr');
+    expect(rewritePathname(router.options, 'output', '/about')).toBe(
+      '/brand-french/about'
+    );
+    mockConditionStore.getLocale.mockReturnValueOnce('en-US');
+    expect(rewritePathname(router.options, 'output', '/about')).toBe('/about');
+  });
+
   it('applies hydrated GT state before the app hydrate callback', async () => {
     const appHydrate = vi.fn();
     const router = createRouter({ hydrate: appHydrate });
@@ -151,8 +168,6 @@ describe.sequential('setupRouterGTIntegration client', () => {
 
     expect(mockCreateOrUpdateBrowserConditionStore).toHaveBeenCalledWith({
       locale: 'zh',
-      region: 'TW',
-      enableI18n: true,
     });
     expect(appHydrate).toHaveBeenCalledWith(dehydrated);
     expect(
@@ -217,8 +232,6 @@ describe.sequential('setupRouterGTIntegration client', () => {
 
     expect(Wrap({ children: 'app' }).props.children.props).toEqual({
       locale: 'fr',
-      region: undefined,
-      enableI18n: true,
       translations: { hello: 'bonjour' },
       children: 'app',
     });
@@ -242,7 +255,6 @@ describe.sequential('setupRouterGTIntegration client', () => {
     setupRouterGTIntegration({ router });
     const shellState = {
       locale: 'en',
-      enableI18n: true,
       translations: {},
     };
 
@@ -258,8 +270,6 @@ describe.sequential('setupRouterGTIntegration client', () => {
     const Wrap = router.options.Wrap as unknown as WrapComponent;
     const visitorState = {
       locale: 'fr',
-      region: undefined,
-      enableI18n: true,
       translations: { hello: 'bonjour' },
     };
     expect(Wrap({ children: 'app' }).props.children.props).toEqual({

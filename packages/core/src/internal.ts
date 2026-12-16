@@ -13,13 +13,13 @@ export {
   formatDateTime,
   formatList,
   formatListToParts,
-  formatMessage,
   formatMessageTree,
   formatNum,
   formatRelativeTime,
   formatRelativeTimeFromDate,
   withDefaultDateStyle,
 } from './formatting/formatting';
+export { formatIcu } from './formatting/formatIcu';
 export type { RuntimeTranslateManyOptions } from './types-dir/api/entry';
 export { credentialScope } from './client/clientConfig';
 export {
@@ -32,6 +32,7 @@ export { getPluralBranchKey, isAcceptedPluralForm } from './settings/plurals';
 export {
   isGTMessageHelperName,
   isGTMessageImportSource,
+  GT_MESSAGE_IMPORT_SOURCES,
   GT_MESSAGE_HELPER_NAMES,
   type GTMessageHelperName,
 } from './settings/messageImportSources';

@@ -1,0 +1,88 @@
+---
+
+title: ordinal
+description: Select an ordinal plural branch such as 1st, 2nd, and 3rd inside t, msg, or part templates. API reference for ordinal.
+
+---
+
+Creates an ordinal plural [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) that chooses a branch from exact integer matches or the active locale's CLDR ordinal plural rules (`Intl.PluralRules` with `type: 'ordinal'`), corresponding to ICU `selectordinal`.
+
+## Overview [#overview]
+
+Pass a named rank (`{ place }`) or bare `number | bigint`, followed by a branch map with a required `other` fallback. Use [`part`](/docs/i18n/v12/reference/functions/part) and [`n`](/docs/i18n/v12/reference/functions/n) to format the number inside each branch.
+
+```ts title="src/rank.ts"
+import { n, ordinal, part, t } from 'gt-i18n';
+
+export function formatRank(place: number): string {
+  return t`Finished in ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )} place.`;
+}
+
+console.log(formatRank(1)); // "Finished in 1st place."
+console.log(formatRank(22)); // "Finished in 22nd place."
+console.log(formatRank(13)); // "Finished in 13th place."
+```
+
+## How it works [#how-it-works]
+
+- **Ordinal CLDR categories:** evaluates `value` using `Intl.PluralRules(locale, { type: 'ordinal' })` (for example, in English: `1`, `21` → `one`; `2`, `22` → `two`; `3`, `23` → `few`; `4`, `11`, `12`, `13` → `other`).
+- **Exact matches first:** exact decimal integer keys such as `'=1'` match before ordinal categories.
+- **Formatting the rank with [`n`](/docs/i18n/v12/reference/functions/n):** inside a [`part`](/docs/i18n/v12/reference/functions/part) branch, `${n}` formats the enclosing `ordinal()` value for the rendered locale.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Ordinal number as a `number`, `bigint`, or single-key object `{ name: value }`. | `number \| bigint \| Record<string, number \| bigint>` | No | — |
+| [`branches`](#branches) | Map of ordinal categories and exact integer keys to strings or [`Part`](/docs/i18n/v12/reference/types/part) templates. | `PluralBranches` | No | — |
+
+### `value`
+
+**Type** `number | bigint | OneKey<Record<string, number | bigint>>` · **Required** · **Default** —
+
+The ordinal number used to pick a branch and format [`n`](/docs/i18n/v12/reference/functions/n). Prefer a single-key object (`{ place }`) so translators see a named variable.
+
+### `branches`
+
+**Type** `` { other: string | Part } & Partial<Record<'zero' | 'one' | 'two' | 'few' | 'many' | `=${bigint}`, string | Part>> `` · **Required** · **Default** —
+
+Branch map requiring `other` and accepting CLDR ordinal categories (`zero`, `one`, `two`, `few`, `many`) and exact decimal integer keys (`'=1'`, `'=2'`, and so on). Each branch must be a static string literal or a [`part`](/docs/i18n/v12/reference/functions/part) template.
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/i18n/v12/reference/types/placeholder)
+
+A choice placeholder object consumed by [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part).
+
+## Examples [#examples]
+
+```ts title="src/steps.ts"
+import { n, ordinal, part, t } from 'gt-i18n';
+
+export function retryNotice(attempt: number): string {
+  return t`This is your ${ordinal(
+    { attempt },
+    {
+      '=1': 'first',
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )} attempt.`;
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Missing `other` branch:** rejected by TypeScript. Every `ordinal()` call requires `other`.
+- **Invalid exact keys or interpolated strings:** non-decimal exact keys (`'=0x1'`, `'=1.5'`, `'=-0'`) and interpolated plain strings (instead of [`part`](/docs/i18n/v12/reference/functions/part)) are rejected by TypeScript.
+- **Changed in v12:** `ordinal` replaces `selectordinal` as the exported helper name in `gt-i18n`.

@@ -1,0 +1,28 @@
+{
+  "title": "Overview",
+  "icon": "Globe",
+  "root": true,
+  "description": "Quickstarts",
+  "pages": [
+    "./get-started",
+    "./key-concepts",
+    "./for-coding-agents",
+    "./(frameworks)",
+    "---Platform---",
+    "[Dashboard](/docs/platform/dashboard/get-started)",
+    "[Locadex](/docs/platform/locadex/quickstart)",
+    "[Core](/docs/platform/core/quickstart)",
+    "[OpenAPI](/docs/platform/openapi/overview)",
+    "---Integrations---",
+    "[Google Drive](/docs/integrations/google-drive/quickstart)",
+    "[Databricks](/docs/integrations/databricks/quickstart)",
+    "[Mintlify](/docs/integrations/mintlify/quickstart)",
+    "[Paraglide JS](/docs/integrations/paraglide/quickstart)",
+    "[Payload CMS](/docs/integrations/payload/quickstart)",
+    "[Sanity](/docs/integrations/sanity/quickstart)",
+    "[Shopify](/docs/integrations/shopify/quickstart)",
+    "[Storyblok](/docs/integrations/storyblok/quickstart)",
+    "[Webflow](/docs/integrations/webflow/quickstart)",
+    "[rrweb](/docs/integrations/rrweb/quickstart)"
+  ]
+}

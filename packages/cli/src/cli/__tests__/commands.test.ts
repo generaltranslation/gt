@@ -51,10 +51,15 @@ vi.mock('../../console/logger.js', () => ({
     error: vi.fn(),
     info: vi.fn(),
     message: vi.fn(),
+    step: vi.fn(),
     success: vi.fn(),
+    warn: vi.fn(),
     setQuiet: vi.fn(),
     setConsoleOutput: vi.fn(),
   },
+}));
+vi.mock('../../translation/stage.js', () => ({
+  aggregateInlineTranslations: vi.fn(),
 }));
 vi.mock('../commands/download.js', () => ({
   handleDownload: vi.fn(),
@@ -71,7 +76,7 @@ vi.mock('../../utils/splitMintlifyLanguageRefs.js', () => ({
   splitMintlifyLanguageRefs: vi.fn(),
 }));
 vi.mock('../../utils/sharedStaticAssets.js', () => ({
-  default: vi.fn(),
+  processSharedStaticAssets: vi.fn(),
   mirrorAssetsToLocales: vi.fn(),
 }));
 vi.mock('../../console/displayTranslateSummary.js', () => ({
@@ -83,6 +88,12 @@ import { login, UserAuthError } from '@generaltranslation/auth';
 import { generateSettings } from '../../config/generateSettings.js';
 import { resolveConfig } from '../../config/resolveConfig.js';
 import { displayTranslateSummary } from '../../console/displayTranslateSummary.js';
+import {
+  noFilesError,
+  outdatedTranslationFilesError,
+  skippedSourceFilesCheckError,
+  skippedSourceFilesWarning,
+} from '../../console/index.js';
 import { logger } from '../../console/logger.js';
 import {
   clearDownloaded,
@@ -90,7 +101,9 @@ import {
 } from '../../state/recentDownloads.js';
 import { mirrorAssetsToLocales } from '../../utils/sharedStaticAssets.js';
 import { splitMintlifyLanguageRefs } from '../../utils/splitMintlifyLanguageRefs.js';
+import { aggregateInlineTranslations } from '../../translation/stage.js';
 import { BaseCLI } from '../base.js';
+import { InlineCLI } from '../inline.js';
 import { handleDownload } from '../commands/download.js';
 import { postProcessTranslations } from '../commands/translate.js';
 
@@ -144,12 +157,6 @@ describe('api-key create', () => {
     fs.rmSync(appDirectory, { recursive: true, force: true });
   });
 
-  it('is registered as a nested command and gt auth is gone', () => {
-    const names = createProgram().commands.map((command) => command.name());
-    expect(names).toContain('api-key');
-    expect(names).not.toContain('auth');
-  });
-
   it('creates a key with exactly the requested permissions and prints the secret once', async () => {
     await run([
       '--name',
@@ -196,11 +203,14 @@ describe('api-key create', () => {
       'gtx-flag-key',
     ]);
 
+    // A key can be created before the project is set up, so no default locale is required.
     expect(generateSettings).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: 'flag-project',
         apiKey: 'gtx-flag-key',
-      })
+      }),
+      undefined,
+      { beforeSetup: true }
     );
   });
 
@@ -579,5 +589,298 @@ describe('gt download', () => {
     expect(handleDownload).toHaveBeenCalledOnce();
     expect(postProcessTranslations).not.toHaveBeenCalled();
     expect(mirrorAssetsToLocales).toHaveBeenCalledWith(settings);
+  });
+});
+
+describe('gt generate', () => {
+  const upToDate = 'Translation files are up to date.';
+  let root: string;
+  const saveExtractionCache = vi.fn();
+  const file = (locale: string) => path.join(root, `${locale}.json`);
+  const read = (locale: string) =>
+    JSON.parse(fs.readFileSync(file(locale), 'utf8'));
+
+  function setSource(source: Record<string, unknown>, skipped: string[] = []) {
+    vi.mocked(aggregateInlineTranslations).mockImplementation(
+      async (_options, _settings, _library, skippedFiles) => {
+        skippedFiles?.push(...skipped);
+        return {
+          updates: Object.entries(source).map(([hash, content]) => ({
+            source: content,
+            metadata: { hash },
+          })) as never,
+          saveExtractionCache,
+        };
+      }
+    );
+  }
+
+  function useOutput(output: string) {
+    vi.mocked(generateSettings).mockResolvedValue({
+      defaultLocale: 'en',
+      locales: ['de'],
+      files: { placeholderPaths: { gt: path.join(root, output) } },
+    } as never);
+  }
+
+  function generate(...flags: string[]) {
+    const program = new Command();
+    new InlineCLI(program, 'gt-react').init();
+    return program.parseAsync(['generate', ...flags], { from: 'user' });
+  }
+
+  beforeEach(async () => {
+    root = fs.mkdtempSync(path.join(tmpdir(), 'gt-generate-'));
+    useOutput('[locale].json');
+    setSource({ a: 'Save' });
+    await generate();
+    fs.writeFileSync(file('de'), JSON.stringify({ a: 'Speichern' }));
+    vi.mocked(logger.step).mockClear();
+    saveExtractionCache.mockClear();
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("scans with the source locale's translation file, which gives the content of cached entries", async () => {
+    await generate('--extraction-cache');
+
+    expect(aggregateInlineTranslations).toHaveBeenLastCalledWith(
+      expect.objectContaining({ extractionCache: true }),
+      expect.anything(),
+      'gt-react',
+      [],
+      file('en')
+    );
+  });
+
+  it('passes --check when no translation file would change', async () => {
+    await generate('--check');
+
+    expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('fails --check when the config names no file to check', async () => {
+    vi.mocked(generateSettings).mockResolvedValue({
+      defaultLocale: 'en',
+      locales: ['de'],
+      files: { placeholderPaths: {} },
+    } as never);
+
+    await expect(generate('--check')).rejects.toThrow('exit 1');
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(noFilesError);
+  });
+
+  it.each([
+    ['--check', 'exit 1'],
+    ['--dry-run', undefined],
+  ])(
+    'writes nothing with %s when the source has changed',
+    async (flag, exit) => {
+      setSource({ a: 'Save', b: 'Cancel' });
+
+      const paths = ['en', 'de'].map((locale) =>
+        path.relative(process.cwd(), file(locale))
+      );
+
+      if (exit) {
+        await expect(generate(flag)).rejects.toThrow(exit);
+        expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+          outdatedTranslationFilesError(paths)
+        );
+      } else {
+        await generate(flag);
+        expect(logger.step).toHaveBeenCalledExactlyOnceWith(
+          `Dry run. Would write: ${paths.join(', ')}`
+        );
+      }
+      expect(read('en')).toEqual({ a: 'Save' });
+      expect(read('de')).toEqual({ a: 'Speichern' });
+    }
+  );
+
+  it.each([[[]], [['--check']]])(
+    'saves the extraction cache once generate %j succeeds',
+    async (flags) => {
+      await generate(...flags);
+      expect(saveExtractionCache).toHaveBeenCalledOnce();
+    }
+  );
+
+  it('keeps the translation of a message whose source is empty', async () => {
+    setSource({ a: 'Save', b: '' });
+    await generate();
+    fs.writeFileSync(file('de'), JSON.stringify({ a: 'Speichern', b: 'Leer' }));
+
+    await generate();
+
+    expect(read('de')).toEqual({ a: 'Speichern', b: 'Leer' });
+  });
+
+  it('keeps the translations of a source file it could not scan, unless told to ignore errors', async () => {
+    const translated = { a: 'Speichern', b: 'Abbrechen' };
+    setSource({ a: 'Save', b: 'Cancel' });
+    await generate();
+    fs.writeFileSync(file('de'), JSON.stringify(translated));
+    // As when the file that holds b has a syntax error, and is both scanned and followed into.
+    setSource({ a: 'Save' }, ['src/b.ts', 'src/b.ts']);
+
+    await generate();
+
+    expect(read('en')).toEqual({ a: 'Save', b: 'Cancel' });
+    expect(read('de')).toEqual(translated);
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      skippedSourceFilesWarning([path.join('src', 'b.ts')])
+    );
+
+    await generate('--ignore-errors');
+
+    expect(read('en')).toEqual({ a: 'Save' });
+    expect(read('de')).toEqual({ a: 'Speichern' });
+  });
+
+  it('fails --check when a source file could not be scanned, even with current translation files', async () => {
+    setSource({ a: 'Save' }, ['src/b.ts']);
+
+    await expect(generate('--check')).rejects.toThrow('exit 1');
+
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      skippedSourceFilesCheckError([path.join('src', 'b.ts')])
+    );
+    expect(logger.step).not.toHaveBeenCalled();
+  });
+
+  it('checks against the source files it could scan, with --check --ignore-errors', async () => {
+    // A message only in the locale file, which a skipped source file could hold.
+    fs.writeFileSync(file('de'), JSON.stringify({ a: 'Speichern', b: 'Alt' }));
+    setSource({ a: 'Save' }, ['src/b.ts']);
+
+    await expect(generate('--check', '--ignore-errors')).rejects.toThrow(
+      'exit 1'
+    );
+
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      outdatedTranslationFilesError([path.relative(process.cwd(), file('de'))])
+    );
+
+    fs.writeFileSync(file('de'), JSON.stringify({ a: 'Speichern' }));
+    await generate('--check', '--ignore-errors');
+
+    expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
+  });
+
+  it('gives a new locale file every kept message, when a source file could not be scanned', async () => {
+    setSource({ a: 'Save', b: 'Cancel' });
+    await generate();
+    fs.rmSync(file('de'));
+    setSource({ a: 'Save' }, ['src/b.ts']);
+
+    await generate();
+
+    expect(read('de')).toEqual({ a: 'Save', b: 'Cancel' });
+  });
+
+  it('refuses to generate over a source file that is not valid JSON, when a source file could not be scanned', async () => {
+    const broken = '{ "a": "Save", "b": "Cancel", }';
+    fs.writeFileSync(file('en'), broken);
+    setSource({ a: 'Save' }, ['src/b.ts']);
+
+    await expect(generate()).rejects.toThrow('exit 1');
+
+    expect(fs.readFileSync(file('en'), 'utf8')).toBe(broken);
+    expect(vi.mocked(logger.error).mock.calls.flat().join('\n')).toContain(
+      path.relative(process.cwd(), file('en'))
+    );
+  });
+
+  it('passes --check after generating content that equals the saved file only as JSON', async () => {
+    // As the Svelte extractor builds a branch map: no prototype, an undefined entry.
+    const branches = Object.assign(Object.create(null), {
+      one: 'One item',
+      other: undefined,
+    });
+    setSource({ a: 'Save', b: [{ b: branches }] });
+    await generate();
+    vi.mocked(logger.step).mockClear();
+
+    await generate('--check');
+
+    expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
+  });
+
+  it('leaves alone a file whose content is current, and says so under --dry-run', async () => {
+    const compact = fs.readFileSync(file('de'), 'utf8');
+
+    await generate('--dry-run');
+    expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
+    await generate();
+
+    expect(fs.readFileSync(file('de'), 'utf8')).toBe(compact);
+  });
+
+  it('keeps the saved key order, and puts a new message after the one before it in the scan', async () => {
+    setSource({ a: 'Save', b: 'Cancel', c: 'Close' });
+    await generate();
+    fs.writeFileSync(
+      file('de'),
+      JSON.stringify({ a: 'Speichern', b: 'Abbrechen', c: 'Schließen' })
+    );
+    // As when another operating system lists the source files in a different order.
+    setSource({ s: 'Start', c: 'Close', n: 'New', a: 'Save' });
+
+    await generate();
+
+    expect(Object.entries(read('en'))).toEqual([
+      ['s', 'Start'],
+      ['a', 'Save'],
+      ['c', 'Close'],
+      ['n', 'New'],
+    ]);
+    expect(Object.entries(read('de'))).toEqual([
+      ['s', 'Start'],
+      ['a', 'Speichern'],
+      ['c', 'Schließen'],
+      ['n', 'New'],
+    ]);
+  });
+
+  it('puts a new message after the one before it in the scan, when a source file could not be scanned', async () => {
+    setSource({ a: 'Save', b: 'Cancel' });
+    await generate();
+    setSource({ a: 'Save', n: 'New', b: 'Cancel' }, ['src/x.ts']);
+
+    await generate();
+
+    expect(Object.keys(read('en'))).toEqual(['a', 'n', 'b']);
+    expect(Object.keys(read('de'))).toEqual(['a', 'n', 'b']);
+  });
+
+  it('refuses to generate over a locale file that is not valid JSON', async () => {
+    const broken = '{ "a": "Speichern", }';
+    fs.writeFileSync(file('de'), broken);
+
+    await expect(generate()).rejects.toThrow('exit 1');
+
+    expect(saveExtractionCache).not.toHaveBeenCalled();
+    expect(fs.readFileSync(file('de'), 'utf8')).toBe(broken);
+    expect(vi.mocked(logger.error).mock.calls.flat().join('\n')).toContain(
+      path.relative(process.cwd(), file('de'))
+    );
+  });
+
+  it('writes the source once when every locale resolves to its file', async () => {
+    useOutput('shared.json');
+    fs.writeFileSync(path.join(root, 'shared.json'), '{"a":"Old"}');
+
+    await generate();
+
+    expect(
+      JSON.parse(fs.readFileSync(path.join(root, 'shared.json'), 'utf8'))
+    ).toEqual({ a: 'Save' });
+    vi.mocked(logger.step).mockClear();
+    await generate('--check');
+    expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
   });
 });

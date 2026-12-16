@@ -21,7 +21,7 @@ export function isVariableElementProps(
     typeof props['data-_gt'] === 'object' &&
     !!props['data-_gt'] &&
     'transformation' in props['data-_gt'] &&
-    props['data-_gt']?.transformation === 'variable'
+    props['data-_gt'].transformation === 'variable'
   );
 }
 
@@ -29,7 +29,7 @@ export function getVariableProps(props: VariableElementProps): VariableProps {
   const result: VariableProps = {
     variableId: props['data-_gt'].id,
     variableType: props['data-_gt'].variableType,
-    injectionType: props['data-_gt']?.injectionType || 'manual',
+    injectionType: props['data-_gt'].injectionType,
     variableValue: (() => {
       if (typeof props.value !== 'undefined') return props.value;
       if (typeof props['data-_gt-unformatted-value'] !== 'undefined')

@@ -34,10 +34,6 @@ export function recordRemerged(filePath: string) {
   remerged.add(filePath);
 }
 
-export function getDownloaded(): Set<string> {
-  return recent;
-}
-
 /** Files that need postprocessing: downloaded OR re-merged */
 export function getNeedsPostprocessing(): Set<string> {
   return new Set([...recent, ...remerged]);

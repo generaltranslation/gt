@@ -55,7 +55,7 @@ export function getChunkImportMapOptions(
   };
 }
 
-export const createUnreadImportMapError = (fileName: string) =>
+const createUnreadImportMapError = (fileName: string) =>
   createDiagnosticMessage({
     source: '@generaltranslation/compiler',
     severity: 'Error',

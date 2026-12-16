@@ -15,22 +15,22 @@
   "dependencies": {
     "gt": "workspace:*",
     "gt-react": "workspace:*",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@generaltranslation/compiler": "workspace:*",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "css-loader": "^7.1.5",
     "html-webpack-plugin": "^5.6.8",
-    "oxlint": "^1.86.0",
+    "oxlint": "^1.96.0",
     "style-loader": "^4.0.0",
     "ts-loader": "^9.6.2",
     "typescript": "~6.0.3",
-    "webpack": "^5.111.1",
-    "webpack-cli": "^7.2.3",
-    "webpack-dev-server": "^6.0.0"
+    "webpack": "^5.113.0",
+    "webpack-cli": "^7.3.1",
+    "webpack-dev-server": "^6.1.0"
   },
   "engines": {
     "node": ">=22.15.0"

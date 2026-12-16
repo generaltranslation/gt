@@ -1,0 +1,107 @@
+---
+
+title: Roles and permissions
+description: Understand the default Organization roles, permission categories, and how permissions inherit across Enterprises, Organizations, and projects. Reference for roles and permissions.
+
+---
+
+Roles control what members can see and do across your Organization and projects.
+
+## Organization roles [#organization-roles]
+
+When an Organization is created, four default roles are set up automatically:
+
+| Role          | Description                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Admin**     | Full access to all Organization and project settings, members, billing, and translations. Can delete the Organization. |
+| **Developer** | Technical access to projects—API keys, GitHub integration, Locadex, and usage data. Cannot manage members or billing. |
+| **Editor**    | Can manage project files, queue file translations, and read, edit, and review translations. No access to settings, members, or billing. |
+| **Member**    | Can view the Organization but has no specific permissions. Useful as a base role with additional per-user overrides.  |
+
+## Enterprise roles [#enterprise-roles]
+
+Enterprise accounts have an additional layer of roles for managing multiple Organizations. For details on Enterprise roles and permissions, [contact us](https://generaltranslation.com/enterprise/contact).
+
+The **Members** page shows an Enterprise role badge when a member inherits access from the Enterprise. When that Enterprise role supersedes Organization roles, manage the member's access at the Enterprise level; Organization-level role and removal actions are unavailable.
+
+## Permissions reference [#permissions-reference]
+
+Permissions are grouped into categories. The table below shows which default roles have access to each permission.
+
+### Organization permissions
+
+| Permission               | Admin | Developer | Editor | Member |
+| ------------------------ | :---: | :-------: | :----: | :----: |
+| Update org settings      |   ✓   |           |        |        |
+| Manage projects & plan   |   ✓   |           |        |        |
+| Create projects          |   ✓   |           |        |        |
+| Manage members           |   ✓   |           |        |        |
+| View usage               |   ✓   |     ✓     |        |        |
+| Read GitHub integration  |   ✓   |     ✓     |        |        |
+| Write GitHub integration |   ✓   |     ✓     |        |        |
+| Manage Locadex secrets   |   ✓   |     ✓     |        |        |
+| Read Org context         |   ✓   |           |   ✓    |        |
+| Write Org context        |   ✓   |           |   ✓    |        |
+| Upload Organization assets |   ✓   |     ✓     |   ✓    |        |
+| Read Organization API keys  |   ✓   |           |        |        |
+| Create & delete Organization API keys |   ✓   |           |        |        |
+| Read webhooks            |   ✓   |     ✓     |        |        |
+| Write webhooks           |   ✓   |     ✓     |        |        |
+
+Organization assets are files shared by every project in the Organization, such as the fonts used for Lottie translation.
+
+Audit Logs requires the **Manage Projects & plan** permission (`org:manage`) and an Enterprise plan. The default **Admin** role has this permission. At Enterprise scope, Audit Logs requires `enterprise:manage`. (See the [Audit Logs reference](/docs/platform/dashboard/reference/audit-logs)).
+
+### Project permissions
+
+| Permission               | Admin | Developer | Editor | Member |
+| ------------------------ | :---: | :-------: | :----: | :----: |
+| Update project settings  |   ✓   |           |        |        |
+| Read project API keys    |   ✓   |     ✓     |        |        |
+| Create & delete project API keys |   ✓   |     ✓     |        |        |
+| Read project context     |   ✓   |     ✓     |   ✓    |        |
+| Write project context    |   ✓   |     ✓     |   ✓    |        |
+| Read project files       |   ✓   |     ✓     |   ✓    |        |
+| Write project files      |   ✓   |     ✓     |   ✓    |        |
+| Generate runtime translations |   ✓   |     ✓     |        |        |
+| Queue file translations |   ✓   |     ✓     |   ✓    |        |
+| Read Locadex automations and settings  |   ✓   |     ✓     |        |        |
+| Write Locadex automations and settings |   ✓   |     ✓     |        |        |
+
+Project and Organization API keys are separate permissions: the **Developer** role can create project API keys but not Organization API keys. Webhook permissions are Organization-scoped, and webhooks require an Enterprise plan; see the [webhooks reference](/docs/platform/dashboard/reference/webhooks).
+
+**Read project context** lists the Context Groups assigned to a project and reads and exports their Glossary and Custom Prompts. **Write project context** edits and imports that content, reorders the groups, and generates context, which [`gt translate`](/docs/cli/reference/commands/translate) requires. Creating, renaming, locking, deleting, assigning, and unassigning a Context Group require **Write Org context**. (See [Defining context for translations](/docs/platform/dashboard/guides/defining-context-for-translations#create-assign-context)).
+
+The [Google Drive MCP tools](/docs/integrations/google-drive/reference/mcp-tools) require **Read project files** for discovery and status, and both **Write project files** and **Queue file translations** to start translation. The default **Admin**, **Developer**, and **Editor** roles have those permissions.
+
+The Organization-level **Locadex > Automations** and **Locadex > Integrations** pages use the **Read GitHub integration** permission. Adding, editing, or deleting Organization-level Locadex secrets requires **Manage Locadex secrets**. Creating, editing, running, or deleting a project automation requires **Write Locadex automations and settings** for that project.
+
+### Translation permissions
+
+| Permission                    | Admin | Developer | Editor | Member |
+| ----------------------------- | :---: | :-------: | :----: | :----: |
+| Read translations             |   ✓   |           |   ✓    |        |
+| Edit translations             |   ✓   |           |   ✓    |        |
+| Review & approve translations |   ✓   |           |   ✓    |        |
+
+**Read translations** is required to search project files and components with `⌘K` or `Ctrl+K`, view version history, and download translations.
+
+**Review & approve translations** lets a member approve translations, claim or release open reviews, and work through the one-language review queue. Members who can update the project (`project:write`) assign those reviews and change review settings. Translation approval requires an Enterprise plan. (See [Assign open reviews](/docs/platform/dashboard/guides/reviewing-translations#assign-reviews)).
+
+### Roles & billing permissions
+
+| Permission              | Admin | Developer | Editor | Member |
+| ----------------------- | :---: | :-------: | :----: | :----: |
+| View roles              |   ✓   |           |        |        |
+| Create & delete roles   |   ✓   |           |        |        |
+| Assign roles to members |   ✓   |           |        |        |
+| View billing            |   ✓   |           |        |        |
+| Update billing          |   ✓   |           |        |        |
+
+## Permission inheritance [#permission-inheritance]
+
+Permissions flow downward through the hierarchy:
+
+**Enterprise → Organization → Project**
+
+If a user has a permission at the Enterprise level, they automatically have it for all Organizations and projects within that Enterprise. Similarly, Organization-level permissions apply to all projects in that Organization.

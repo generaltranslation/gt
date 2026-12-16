@@ -6,7 +6,8 @@ export { dyn } from 'gt-i18n/internal';
 export {
   date,
   derive,
-  mFallback,
+  isMsg,
+  mSource,
   msg,
   n,
   num,

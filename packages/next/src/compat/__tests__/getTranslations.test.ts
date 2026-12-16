@@ -33,7 +33,6 @@ describe('compat getTranslations', () => {
     vi.clearAllMocks();
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: false,
     });
   });
 
@@ -46,18 +45,6 @@ describe('compat getTranslations', () => {
     expect(mockEnsureNextDictionaryManager).toHaveBeenCalled();
   });
 
-  it('useTranslations returns the resolved promise through use()', async () => {
-    const value = vi.fn();
-    mockGetTranslationsInternal.mockReturnValue(value);
-    mockUse.mockReturnValue(value);
-    const { useTranslations } = await import('../getTranslations');
-
-    const result = useTranslations();
-
-    expect(result).toBe(value);
-    expect(mockUse).toHaveBeenCalledWith(expect.any(Promise));
-  });
-
   it('getTranslations passes request conditions to gt-i18n', async () => {
     const translations = vi.fn();
     mockGetTranslationsInternal.mockReturnValue(translations);
@@ -67,7 +54,6 @@ describe('compat getTranslations', () => {
 
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'fr',
-      enableI18n: false,
       rootId: undefined,
     });
   });
@@ -76,7 +62,6 @@ describe('compat getTranslations', () => {
     const translations = vi.fn();
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: true,
     });
     mockGetTranslationsInternal.mockReturnValue(translations);
     const { getTranslations } = await import('../getTranslations');
@@ -85,47 +70,30 @@ describe('compat getTranslations', () => {
 
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'fr',
-      enableI18n: true,
       rootId: 'metadata',
     });
   });
 
-  it('getTranslations loads one dictionary when request locale matches source locale', async () => {
-    const translations = vi.fn();
-    mockGetRequestConditions.mockResolvedValue({
-      _locale: 'en',
-      _enableI18n: true,
-    });
-    mockGetTranslationsInternal.mockReturnValue(translations);
-    const { getTranslations } = await import('../getTranslations');
+  it.each([undefined, 'metadata'])(
+    'useTranslations forwards root id %s through getTranslations',
+    async (rootId) => {
+      const value = vi.fn();
+      mockGetTranslationsInternal.mockReturnValue(value);
+      mockUse.mockReturnValue(value);
+      const { useTranslations } = await import('../getTranslations');
 
-    await expect(getTranslations()).resolves.toBe(translations);
+      const result = useTranslations(rootId);
 
-    expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
-      locale: 'en',
-      enableI18n: true,
-      rootId: undefined,
-    });
-  });
+      expect(result).toBe(value);
+      expect(mockUse).toHaveBeenCalledWith(expect.any(Promise));
+      expect(mockGetTranslationsInternal).not.toHaveBeenCalled();
 
-  it('useTranslations forwards root id through getTranslations', async () => {
-    const value = vi.fn();
-    mockGetTranslationsInternal.mockReturnValue(value);
-    mockUse.mockReturnValue(value);
-    const { useTranslations } = await import('../getTranslations');
+      await expect(mockUse.mock.calls[0][0]).resolves.toBe(value);
 
-    const result = useTranslations('metadata');
-
-    expect(result).toBe(value);
-    expect(mockUse).toHaveBeenCalledWith(expect.any(Promise));
-    expect(mockGetTranslationsInternal).not.toHaveBeenCalled();
-
-    await expect(mockUse.mock.calls[0][0]).resolves.toBe(value);
-
-    expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
-      locale: 'fr',
-      enableI18n: false,
-      rootId: 'metadata',
-    });
-  });
+      expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
+        locale: 'fr',
+        rootId,
+      });
+    }
+  );
 });

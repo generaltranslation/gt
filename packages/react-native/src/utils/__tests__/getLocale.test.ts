@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
 import { defaultLocaleCookieName as defaultLocaleStoreKey } from 'gt-i18n/internal/cookies';
+import { initializeGT } from '../../setup/initializeGT';
 import { getLocale } from '../getLocale';
 
 const nativeStore = vi.hoisted(() => new Map<string, string>());
@@ -11,32 +11,37 @@ vi.mock('../getNativeLocales', () => ({
 
 vi.mock('../nativeStore', () => ({
   nativeStoreGet: (key: string) => nativeStore.get(key) ?? null,
+  nativeStoreSet: (key: string, value: string) => nativeStore.set(key, value),
 }));
 
 describe('getLocale', () => {
+  const setUp = () =>
+    initializeGT({ defaultLocale: 'en', locales: ['en', 'es', 'fr'] });
+
   beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     nativeStore.clear();
-    initializeI18nConfig(
-      {
-        defaultLocale: 'en',
-        locales: ['en', 'es', 'fr'],
-      },
-      'server-render'
-    );
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('reads the persisted locale without a condition store', () => {
-    nativeStore.set(defaultLocaleStoreKey, 'fr');
+  it('reads the locale of the store, which starts from the saved one, then the device’s languages', () => {
+    setUp();
+    expect(getLocale()).toBe('es');
 
+    nativeStore.set(defaultLocaleStoreKey, 'fr');
+    expect(getLocale()).toBe('es');
+    setUp();
     expect(getLocale()).toBe('fr');
   });
 
-  it('falls back to native device locales', () => {
-    expect(getLocale()).toBe('es');
+  it('reads what is saved under a key it is given, then the device’s languages', () => {
+    setUp();
+    nativeStore.set('profile', 'fr');
+
+    expect(getLocale({ localeStoreKey: 'profile' })).toBe('fr');
+    expect(getLocale({ localeStoreKey: 'other' })).toBe('es');
   });
 });

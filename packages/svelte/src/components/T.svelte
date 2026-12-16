@@ -16,12 +16,17 @@
   import GtNodes from './GtNodes.svelte';
   import { lookupJsxTranslation } from '../runtime/lookup';
   import type { GTRuntimeMetadata } from '@generaltranslation/svelte-extractor';
-  import { validateTarget, type RenderContext } from '../runtime/nodes';
+  import {
+    validateTarget,
+    type GeneratedSnippets,
+    type RenderContext,
+  } from '../runtime/nodes.js';
   import { setSourceContent } from '../runtime/source';
   import { getGTState } from '../runtime/state.svelte';
   import { warnInvalidTranslation, warnMissingPreprocessor } from '../runtime/warnings';
 
   type Props = {
+    /** Static Svelte markup, variables, and branches to translate. */
     children?: Snippet;
     /** Disambiguates identical content for translators. */
     context?: string;
@@ -35,8 +40,7 @@
     _hash?: string;
     /** @internal Branch metadata. */
     _gtm?: GTRuntimeMetadata;
-    [snippet: string]: unknown;
-  };
+  } & GeneratedSnippets;
 
   let {
     children,

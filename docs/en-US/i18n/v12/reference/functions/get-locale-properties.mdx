@@ -1,0 +1,125 @@
+---
+
+title: getLocaleProperties
+description: Get display names, native names, language, region, script, and emoji metadata for a locale code. API reference for getLocaleProperties.
+
+---
+
+Returns linguistic and display metadata (names in the default language and native language, language/region/script subtags, maximized and minimized tags, and region emoji) for a given locale or the currently active locale.
+
+## Overview [#overview]
+
+Use `getLocaleProperties()` to render human-readable locale labels in a language selector, settings screen, or CLI output without maintaining a manual lookup table.
+
+```ts title="src/locale-info.ts"
+import { getLocaleProperties, initializeGT } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'de-AT', 'ja-JP'],
+});
+
+const props = getLocaleProperties('de-AT');
+console.log(props.name); // "Austrian German"
+console.log(props.nativeName); // "Österreichisches Deutsch"
+console.log(props.regionCode); // "AT"
+console.log(props.emoji); // "🇦🇹"
+```
+
+## How it works [#how-it-works]
+
+- **Defaults to active locale:** when `locale` is omitted, `getLocaleProperties()` inspects [`getLocale`](/docs/i18n/v12/reference/functions/get-locale).
+- **Display names use `defaultLocale`:** non-native fields (`name`, `languageName`, `regionName`, `scriptName`, and so on) are formatted in your configured [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale); `native*` fields are formatted in the target locale itself.
+- **Applies `customMapping`:** if `locale` matches an entry in [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping), `getLocaleProperties()` resolves any canonical `code` and applies any custom `name`, `nativeName`, or `emoji` overrides you configured.
+- **Powered by `Intl`:** subtag parsing and display names are computed synchronously using standard `Intl.Locale` and `Intl.DisplayNames` APIs.
+
+## Parameters [#parameters]
+
+{/* sdk:parameters gt-i18n#getLocaleProperties */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale?` | `string` | The locale to get the properties for. When not provided, uses the current locale. Default: `getLocale()` |
+
+{/* /sdk */}
+
+Pass a BCP 47 locale tag (such as `'de-AT'` or `'zh-Hans-CN'`) or a custom locale alias defined in [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping), or omit `locale` to inspect the active locale.
+
+## Returns [#returns]
+
+{/* sdk:returns gt-i18n#getLocaleProperties */}
+
+**Returns:** `LocaleProperties`
+
+{/* /sdk */}
+
+{/* sdk:properties generaltranslation#LocaleProperties */}
+
+| Property | Type | Description |
+| - | - | - |
+| `code` | `string` | Standardized BCP 47 locale tag (for example, 'de-AT' or 'es'). |
+| `name` | `string` | Full locale display name formatted in the configured defaultLocale. |
+| `nativeName` | `string` | Full locale display name formatted in the locale itself. |
+| `languageCode` | `string` | Primary ISO 639 language subtag (for example, 'de'). |
+| `languageName` | `string` | Language display name in defaultLocale without region or script qualifiers. |
+| `nativeLanguageName` | `string` | Language display name in the locale itself without region or script qualifiers. |
+| `nameWithRegionCode` | `string` | Language display name in defaultLocale paired with the input region code when present. |
+| `nativeNameWithRegionCode` | `string` | Language display name in the locale itself paired with the input region code when present. |
+| `regionCode` | `string` | Region subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `regionName` | `string` | Region display name in defaultLocale. |
+| `nativeRegionName` | `string` | Region display name in the locale itself. |
+| `scriptCode` | `string` | ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `scriptName` | `string` | Script display name in defaultLocale. |
+| `nativeScriptName` | `string` | Script display name in the locale itself. |
+| `maximizedCode` | `string` | Locale tag with likely script and region subtags added (for example, 'de-Latn-AT'). |
+| `maximizedName` | `string` | Display name for maximizedCode in defaultLocale. |
+| `nativeMaximizedName` | `string` | Display name for maximizedCode in the locale itself. |
+| `minimizedCode` | `string` | Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT'). |
+| `minimizedName` | `string` | Display name for minimizedCode in defaultLocale. |
+| `nativeMinimizedName` | `string` | Display name for minimizedCode in the locale itself. |
+| `emoji` | `string` | Emoji for the locale, with overrides for some regions. |
+
+{/* /sdk */}
+
+## Examples [#examples]
+
+### Rendering a formatted locale list
+
+```ts title="src/language-menu.ts"
+import { getLocaleProperties, getLocales } from 'gt-i18n';
+
+export function formatLanguageMenu(): string[] {
+  return getLocales().map((locale) => {
+    const { emoji, nativeName, name } = getLocaleProperties(locale);
+    return `${emoji} ${nativeName} (${name})`.trim();
+  });
+}
+```
+
+### Custom locale alias metadata
+
+```ts title="src/custom-alias.ts"
+import { getLocaleProperties, initializeGT } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'brand-fr'],
+  customMapping: {
+    'brand-fr': {
+      code: 'fr-FR',
+      name: 'Brand French',
+      nativeName: 'Français (Marque)',
+    },
+  },
+});
+
+const props = getLocaleProperties('brand-fr');
+console.log(props.nativeName); // "Français (Marque)"
+console.log(props.regionCode); // "FR"
+```
+
+## Errors and edge cases [#errors]
+
+- **Called before initialization:** throws an error if called before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+- **Unrecognized locale strings:** if the runtime `Intl` implementation cannot parse a string as a valid BCP 47 tag, `getLocaleProperties()` falls back gracefully using the input string as the code/name and empty strings for unavailable fields rather than throwing.
+- **Exact display strings vary by runtime ICU data:** `Intl.DisplayNames` output depends on the host JavaScript engine's ICU version (Node.js, browser, or edge runtime).

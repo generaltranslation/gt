@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { intlCache } from '../../cache/IntlCache';
 import { GTIntl } from '../GTIntl';
-import { determineLocale } from '../../core';
+import { determineLocale } from '../../formatting/core';
 import type { CustomMapping } from '../../locales/customLocaleMapping';
 import type { LocaleConfig } from '../localeConfig';
 
@@ -23,7 +23,9 @@ const createIntl = (
 describe('GTIntl', () => {
   it('ignores later changes to the locale configuration it was given', () => {
     const brandMapping = { code: 'fr-FR' };
-    const customMapping: CustomMapping = { brand: brandMapping };
+    const customMapping: Record<string, CustomMapping[string]> = {
+      brand: brandMapping,
+    };
     const locales = ['en-US', 'brand', 'es'];
     const config = createIntl({
       defaultLocale: 'en-US',
@@ -294,7 +296,8 @@ describe('GTIntl locale option', () => {
     // the default locale is not tried for it unless the call lists it.
     const klingon = createIntl({ defaultLocale: 'de' }, { locale: 'tlh' });
     expect(klingon.formatNum(1234.5)).toBe(
-      new Intl.NumberFormat('tlh').format(1234.5)
+      // Numbers are formatted in Latin digits, whatever the host's are.
+      new Intl.NumberFormat('tlh', { numberingSystem: 'latn' }).format(1234.5)
     );
     expect(klingon.formatNum(1234.5, { locales: ['tlh', 'de'] })).toBe(
       '1.234,5'
@@ -500,9 +503,6 @@ describe('GTIntl time zone', () => {
     expect(
       intl.formatDateTime(at, { timeStyle: 'short', timeZone: 'UTC' })
     ).toBe('2:03 PM');
-    expect(intl.formatMessage('{at, time, short}', { variables: { at } })).toBe(
-      '11:03 PM'
-    );
   });
 
   it('formats a message tree in its locales and time zone', () => {
@@ -528,6 +528,18 @@ describe('GTIntl time zone', () => {
         formats: {},
       })
     ).toBe('Hi Ada');
+  });
+
+  it('gives the plural rules of the target locale, with an alias as its code', () => {
+    // French counts 0 as "one" and has no ordinal "two"; English is the reverse.
+    const intl = createIntl(
+      { customMapping: { brand: { code: 'fr' } } },
+      { locale: 'brand' }
+    );
+    expect(intl.getPluralRules().select(0)).toBe('one');
+    expect(intl.getPluralRules({ type: 'ordinal' }).select(2)).toBe('other');
+    expect(intl.getPluralRules({ locale: 'en' }).select(0)).toBe('other');
+    expect(intl.getPluralRules({ locales: ['brand'] }).select(0)).toBe('one');
   });
 
   it('compares a date with the base date it is given', () => {

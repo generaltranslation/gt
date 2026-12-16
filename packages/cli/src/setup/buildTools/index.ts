@@ -61,7 +61,7 @@ export type BuildToolSetup = {
   apply(ctx: BuildToolContext): Promise<SetupResult>;
 };
 
-export const BUILD_TOOL_SETUPS: BuildToolSetup[] = [
+const BUILD_TOOL_SETUPS: BuildToolSetup[] = [
   viteSetup,
   tanstackStartSetup,
   reactRouterSetup,

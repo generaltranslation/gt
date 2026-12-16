@@ -11,8 +11,6 @@ const {
 } = vi.hoisted(() => ({
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getRegion: vi.fn(() => undefined),
-    getEnableI18n: vi.fn(() => true),
   },
   mockEnsureInitialized: vi.fn(),
   mockInitializeDictionaryManager: vi.fn(),
@@ -62,7 +60,7 @@ function createRouter(options: GTRouterOptions = {}, isShell?: () => boolean) {
   return router;
 }
 
-describe.sequential('compat setupRouterGTIntegration server', () => {
+describe('compat setupRouterGTIntegration server', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockConditionStore.getLocale.mockReturnValue('fr');
@@ -76,8 +74,6 @@ describe.sequential('compat setupRouterGTIntegration server', () => {
       app: true,
       gt: {
         locale: 'fr',
-        region: undefined,
-        enableI18n: true,
         translations: { hello: 'fr' },
         dictionaries: { fr: { greeting: 'fr' } },
       },

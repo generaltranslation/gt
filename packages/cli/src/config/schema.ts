@@ -4,22 +4,30 @@ import {
   GTOutputFileConfigSchema,
 } from 'generaltranslation/config-schema';
 import { FileFormat } from '@generaltranslation/api';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
+import { isSupportedFileFormatTransform } from 'generaltranslation/internal';
 import {
   FILE_EXT_TO_EXT_LABEL,
   SUPPORTED_FILE_EXTENSIONS,
 } from '../formats/files/supportedFiles.js';
-import { FILE_FORMAT_TO_CONFIG_FILE_TYPE } from '../formats/files/transformFormat.js';
+import {
+  CONFIG_FILE_TYPE_TO_FILE_FORMAT,
+  FILE_FORMAT_TO_CONFIG_FILE_TYPE,
+} from '../formats/files/transformFormat.js';
 import { SUPPORTED_FRAMEWORKS } from '../types/index.js';
 import { GT_CONFIG_SCHEMA_URL } from '../utils/constants.js';
 
-// The CLI upper-cases transformationFormat, so lowercase names work too.
+const SOURCE_FILE_FORMATS = Object.values(CONFIG_FILE_TYPE_TO_FILE_FORMAT);
+
+// The formats that some supported file type can be written as. The CLI upper-cases transformationFormat, so lowercase names work too.
 const TransformationFormatSchema = v.pipe(
   v.picklist(
-    Object.values(FileFormat).flatMap((format) => [
-      format,
-      format.toLowerCase(),
-    ])
+    Object.values(FileFormat)
+      .filter((format) =>
+        SOURCE_FILE_FORMATS.some((source) =>
+          isSupportedFileFormatTransform(source, format)
+        )
+      )
+      .flatMap((format) => [format, format.toLowerCase()])
   ),
   v.description(
     'File format to write translations in, when it differs from the source format'
@@ -204,7 +212,9 @@ export const FilesOptionsSchema = v.pipe(
         ]
       )
     ) as {
-      [K in keyof typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE]: (typeof optionalFileTypeSchemas)[(typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE)[K]];
+      [
+        K in keyof typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE
+      ]: (typeof optionalFileTypeSchemas)[(typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE)[K]];
     }),
   }),
   v.description(
@@ -246,7 +256,7 @@ export const SourceObjectOptionsSchema = v.pipe(
       stringArray,
       'Top-level properties to remove from generated non-default-locale entries'
     ),
-    experimentalSort: optionalDescribed(
+    sort: optionalDescribed(
       v.picklist(['locales', 'localesAlphabetical']),
       "Optional sorting behavior for array type. When set to 'locales', items are ordered to match your locales array. When set to 'localesAlphabetical', the default locale stays first and the remaining locales are sorted alphabetically by locale code."
     ),
@@ -353,7 +363,7 @@ export const MintlifyOptionsSchema = v.pipe(
       'Add a frontmatter title derived from the file name to MDX pages that have none.'
     ),
     localizeRedirects: optionalFlag(
-      'Add localized copies of English redirects for pages renamed or removed in a translate run. Uses docsUrlPattern and experimentalHideDefaultLocale to place the locale.'
+      'Add localized copies of English redirects for pages renamed or removed in a translate run. Uses docsUrlPattern and hideDefaultLocale to place the locale.'
     ),
   }),
   v.description('Mintlify-specific options.')
@@ -438,10 +448,10 @@ export const AdditionalOptionsSchema = v.pipe(
         v.examples([['static/images/**/*.png', 'public/assets/**/*.pdf']])
       )
     ),
-    experimentalLocalizeStaticImports: optionalFlag(
+    localizeStaticImports: optionalFlag(
       'Inserts locale in static import paths in md/mdx files'
     ),
-    experimentalLocalizeStaticUrls: v.optional(
+    localizeStaticUrls: v.optional(
       v.pipe(
         v.union([
           v.boolean(),
@@ -457,25 +467,28 @@ export const AdditionalOptionsSchema = v.pipe(
         ]),
         v.metadata({
           description:
-            'Inserts locale in static url paths in md/mdx files and adds anchor IDs to preserve navigation. Use the object form to enable it with extra behavior.',
+            'Inserts the locale in static URL paths in Markdown and MDX files. Use the object form to enable it with extra behavior.',
           default: false,
         })
       )
     ),
-    experimentalLocalizeRelativeAssets: optionalFlag(
+    localizeRelativeAssets: optionalFlag(
       'Rewrites relative image asset URLs in translated md/mdx files to valid paths'
     ),
-    experimentalAddHeaderAnchorIds: optionalDescribed(
-      v.picklist(['mintlify', 'default']),
-      "Format for heading anchor IDs: 'mintlify' for Mintlify's native {#id} on every heading, 'default' for escaped inline \\{#id\\}. Can run without static URL localization."
+    headingIds: optionalDescribed(
+      v.strictObject({
+        format: v.picklist(['mintlify', 'fumadocs']),
+        mode: v.picklist(['preserve', 'generate']),
+      }),
+      'Read and write heading IDs using the selected renderer. Preserve restores explicit source IDs. Generate also assigns IDs from source headings. Omit to disable.'
     ),
-    experimentalHideDefaultLocale: optionalFlag(
-      'Hides the default locale in the import path'
+    hideDefaultLocale: optionalFlag(
+      'Omit the default locale prefix from localized URLs and redirects'
     ),
     experimentalFlattenJsonFiles: optionalFlag(
       'Flattens JSON files into a single file'
     ),
-    experimentalCanonicalLocaleKeys: optionalFlag(
+    canonicalLocaleKeys: optionalFlag(
       'For composite JSON schemas with locale keys, use the canonical locale even when an alias is provided'
     ),
     saveLocal: optionalFlag(
@@ -569,7 +582,7 @@ export const GTConfigFileSchema = v.pipe(
     baseUrl: v.optional(
       v.pipe(
         v.string(),
-        v.url(),
+        v.url('Expected a valid API URL'),
         v.description('Base URL for the General Translation API')
       )
     ),
@@ -666,7 +679,7 @@ export const GTConfigFileSchema = v.pipe(
       'Configuration schema for gt.config.json files used by General Translation CLI',
     examples: [
       {
-        defaultLocale: defaultDefaultLocale,
+        defaultLocale: 'en-US',
         locales: ['fr', 'es'],
         files: {
           gt: { output: 'public/i18n/[locale].json' },
@@ -692,9 +705,13 @@ export const GTConfigFileSchema = v.pipe(
  * such as gt-next reads its own keys from the same file; editors flag unknown
  * keys through the library's strict JSON Schema.
  */
-export const GTConfigFileLoadSchema = v.looseObject(GTConfigFileSchema.entries);
+export const GTConfigFileLoadSchema = v.looseObject({
+  ...GTConfigFileSchema.entries,
+  // The file of a project that is still being set up has none yet.
+  defaultLocale: v.optional(GTConfigFileSchema.entries.defaultLocale),
+});
 
-/** Subschemas used in several places, emitted once under $defs in the JSON Schema. */
+/** @internal Subschemas used in several places, emitted once under $defs in the JSON Schema by scripts/generate-config-schema.js. */
 export const GTConfigFileSchemaDefinitions = {
   ...fileTypeSchemas,
   IncludePattern: IncludePatternSchema,

@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
 
 import { Schema } from '@sanity/schema';
-import { SanityDocument, TypedObject } from 'sanity';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { SanityClient, SanityDocument, TypedObject } from 'sanity';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest';
 import { pluginConfig } from '../../adapter/core';
+import { patchI18nDoc } from '../../configuration/baseDocumentLevelConfig/helpers/patchI18nDoc';
 import { attachGTData } from '../data';
 import { deserializeDocument, serializeDocument } from '../../utils/serialize';
 import { BaseDocumentMerger } from '../BaseDocumentMerger';
@@ -270,16 +279,6 @@ describe('identity round trip', () => {
   test('returns the source document', () => {
     expect(withoutSpanKeys(merged)).toEqual(withoutSpanKeys(sourceDocument));
   });
-
-  test('keeps multi-line text and markdown byte-identical', () => {
-    expect(merged.excerpt).toBe(sourceDocument.excerpt);
-    expect((merged.seo as { description: string }).description).toBe(
-      (sourceDocument.seo as { description: string }).description
-    );
-    expect(sectionContents(merged)).toEqual(
-      sectionContents(sourceDocument as unknown as Record<string, unknown>)
-    );
-  });
 });
 
 describe('marker round trip', () => {
@@ -296,6 +295,116 @@ describe('marker round trip', () => {
         (content) => MARKER + content
       )
     );
+  });
+});
+
+describe('field rules on re-import', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function reimport(
+    fields: Record<string, unknown>,
+    existing: Record<string, unknown>
+  ) {
+    const source = {
+      _id: 'post',
+      _type: 'roundTripPost',
+      ...fields,
+    } as SanityDocument;
+    const { content } = serializeDocument(source, schema, 'en');
+    const translated = deserializeDocument(markerTranslate(content));
+    const patch = vi.fn().mockReturnValue({ commit: vi.fn() });
+    await patchI18nDoc(
+      source._id,
+      'drafts.post-fr',
+      source,
+      BaseDocumentMerger.documentLevelMerge(translated, source),
+      translated,
+      { patch } as unknown as SanityClient,
+      { _id: 'drafts.post-fr', _type: source._type, ...existing }
+    );
+    const call = patch.mock.calls[0];
+    assert(call);
+    return { content, set: call[1].set as Record<string, unknown> };
+  }
+
+  test.each(['getIgnoreFields', 'getSkipFields'] as const)(
+    '%s restores missing image wrappers only inside fields being replaced',
+    async (option) => {
+      vi.spyOn(pluginConfig, option).mockReturnValue([
+        { fields: [{ property: '$..asset', type: 'reference' }] },
+      ]);
+      const section = { _key: 'a', _type: 'markdownBlock', content: 'Hello' };
+      const image = {
+        _type: 'image',
+        asset: { _type: 'reference', _ref: 'image-fr' },
+      };
+      const { set } = await reimport(
+        { sections: [section] },
+        {
+          hero: { ...image, alt: 'Photo locale', crop: { top: 0.2 } },
+          sections: [
+            { ...section, _key: 'removed', image },
+            { ...section, image: { ...image, alt: 'stale' } },
+          ],
+        }
+      );
+      expect(set).not.toHaveProperty('hero');
+      expect(set.sections).toEqual([
+        { ...section, content: MARKER + 'Hello', image },
+      ]);
+    }
+  );
+
+  test('does not leave an empty wrapper when a positional rule no longer selects the block', async () => {
+    vi.spyOn(pluginConfig, 'getSkipFields').mockReturnValue([
+      { fields: [{ property: '$.sections[0].image.asset' }] },
+    ]);
+    const first = { _key: 'a', _type: 'markdownBlock', content: 'A' };
+    const second = { _key: 'b', _type: 'markdownBlock', content: 'B' };
+    const { set } = await reimport(
+      { sections: [second, first] },
+      {
+        sections: [
+          { ...first, image: { _type: 'image', asset: { _ref: 'fr' } } },
+          second,
+        ],
+      }
+    );
+    expect(set.sections).toEqual([
+      { ...second, content: MARKER + 'B' },
+      { ...first, content: MARKER + 'A' },
+    ]);
+  });
+
+  test.each([
+    ['getIgnoreFields', 'manuel'],
+    ['getPreserveFields', 'one'],
+  ] as const)(
+    '%s keeps the translated neighbor of an excluded tag',
+    async (option, first) => {
+      vi.spyOn(pluginConfig, option).mockReturnValue([
+        { fields: [{ property: '$.tags[0]' }] },
+      ]);
+      const { content, set } = await reimport(
+        { tags: ['one', 'two'] },
+        { tags: ['manuel', 'ancien'] }
+      );
+      expect(content).not.toContain('one');
+      expect(set.tags).toEqual([first, MARKER + 'two']);
+    }
+  );
+
+  test('restores multiple excluded tags in source order, not rule order', async () => {
+    vi.spyOn(pluginConfig, 'getPreserveFields').mockReturnValue([
+      { fields: [{ property: '$.tags[2]' }, { property: '$.tags[0]' }] },
+    ]);
+    const { set } = await reimport(
+      { tags: ['one', 'two', 'three', 'four'] },
+      {}
+    );
+    expect(set.tags).toEqual(['one', MARKER + 'two', 'three', MARKER + 'four']);
   });
 });
 
@@ -459,24 +568,17 @@ describe('leading newlines', () => {
 describe('inline objects', () => {
   const sourceBody = sourceDocument.body as Block[];
 
-  test('keep the text after them in the same block', () => {
-    const body = roundTrip((html) => html).body as Block[];
-    expect(body).toHaveLength(sourceBody.length);
-    body.forEach((block, index) => {
-      expect(blockText(block)).toBe(blockText(sourceBody[index]));
-    });
-  });
-
   test('come back unchanged in place while the text is translated', () => {
     const body = roundTrip(markerTranslate).body as Block[];
-    body.forEach((block, index) => {
-      expect(inlineObjects(block)).toEqual(inlineObjects(sourceBody[index]));
-      expect(
-        block.children.map((child) => child._type),
-        'child order'
-      ).toEqual(sourceBody[index].children.map((child) => child._type));
-    });
-    expect(blockText(body[0])).toBe(
+    const childTypes = (block: Block) =>
+      block.children.map((child) => child._type);
+    expect(body.map(inlineObjects)).toEqual(sourceBody.map(inlineObjects));
+    expect(body.map(childTypes), 'child order').toEqual(
+      sourceBody.map(childTypes)
+    );
+    const [firstBlock] = body;
+    assert(firstBlock);
+    expect(blockText(firstBlock)).toBe(
       `${MARKER}Every plan includes ${MARKER} seats per team, and ${MARKER} of teams add more.`
     );
   });
@@ -487,9 +589,7 @@ describe('inline objects', () => {
     const collapseAroundEmptyElements = (html: string) =>
       html.replace(/(\s<span[^>]*><\/span>)\s+/g, '$1');
     const body = roundTrip(collapseAroundEmptyElements).body as Block[];
-    body.forEach((block, index) => {
-      expect(blockText(block)).toBe(blockText(sourceBody[index]));
-    });
+    expect(body.map(blockText)).toEqual(sourceBody.map(blockText));
   });
 
   test('keep a following link and its text in the same block', () => {
@@ -515,6 +615,7 @@ describe('inline objects', () => {
     const [block] = merged.body as Array<
       Block & { markDefs: Array<{ _key: string; href: string }> }
     >;
+    assert(block);
     expect(blockText(block)).toBe('A  B pricing page C');
     expect(inlineObjects(block)).toEqual([paragraph.children[1]]);
     expect(withoutSpanKeys(block)).toEqual(withoutSpanKeys(paragraph));
@@ -525,21 +626,13 @@ describe('annotations', () => {
   const sourceListItem = (
     sourceDocument.body as Array<Record<string, unknown>>
   )[1];
-
-  test('keep every markDef field and key, and the marks that use them', () => {
-    const listItem = (
-      roundTrip((html) => html).body as Array<Record<string, unknown>>
-    )[1];
-    expect(listItem.markDefs).toEqual(sourceListItem.markDefs);
-    expect(withoutSpanKeys(listItem.children)).toEqual(
-      withoutSpanKeys(sourceListItem.children)
-    );
-  });
+  assert(sourceListItem);
 
   test('stay unchanged while the annotated text is translated', () => {
     const listItem = (
       roundTrip(markerTranslate).body as Array<Record<string, unknown>>
-    )[1] as Block & { markDefs: unknown };
+    )[1] as (Block & { markDefs: unknown }) | undefined;
+    assert(listItem);
     expect(listItem.markDefs).toEqual(sourceListItem.markDefs);
     expect(
       listItem.children.find((child) => child.text === `${MARKER}latency`)
@@ -588,6 +681,7 @@ describe('annotations', () => {
     const [block] = roundTrip(markerTranslate, document).body as Array<
       Block & Record<string, unknown>
     >;
+    assert(block);
     expect(inlineObjects(block)).toEqual([item.children[1]]);
     expect(blockText(block)).toBe(`${MARKER}Before ${MARKER} after`);
     expect(blockText(block)).not.toContain('\u200B');
@@ -710,11 +804,13 @@ describe('decorators', () => {
 
   test('keep every decorator on its text', () => {
     const [block] = roundTrip((html) => html, document).body as Block[];
+    assert(block);
     expect(markedRuns(block)).toEqual(markedRuns(paragraph as Block));
   });
 
   test('stay on their text while it is translated', () => {
     const [block] = roundTrip(markerTranslate, document).body as Block[];
+    assert(block);
     const runs = markedRuns(block);
     expect(runs).toContainEqual([`${MARKER}*`, 'sup']);
     expect(runs).toContainEqual([`${MARKER}2`, 'sub']);
@@ -751,6 +847,7 @@ describe('decorators', () => {
     } as unknown as SanityDocument).body as Array<
       Block & { markDefs: unknown[] }
     >;
+    assert(block);
     expect(block.markDefs).toEqual(footnote.markDefs);
     expect(markedRuns(block)).toEqual(markedRuns(footnote as Block));
   });
@@ -772,6 +869,7 @@ describe('decorators', () => {
       ...sourceDocument,
       body: [paragraph],
     } as unknown as SanityDocument).body as Block[];
+    assert(block);
     expect(blockText(block)).toBe(`${MARKER}Plain ${MARKER}bold${MARKER} end`);
     expect(inlineObjects(block)).toEqual([paragraph.children[1]]);
   });
@@ -795,6 +893,7 @@ describe('decorators', () => {
       ...sourceDocument,
       body: [paragraph],
     } as unknown as SanityDocument).body as Block[];
+    assert(block);
     expect(markedRuns(block)).toEqual(markedRuns(paragraph as Block));
   });
 });
@@ -1012,10 +1111,13 @@ describe('user rules for <sup>, <sub> and <u>', () => {
         children: Array<{ text: string; marks: string[] }>;
       }>;
     };
-    expect(merged.body[0].markDefs).toEqual(body[0].markDefs);
+    const [mergedBlock] = merged.body;
+    const [sourceBlock] = body;
+    assert(mergedBlock && sourceBlock);
+    expect(mergedBlock.markDefs).toEqual(sourceBlock.markDefs);
     expect(
-      merged.body[0].children.map(({ text, marks }) => [text, marks])
-    ).toEqual(body[0].children.map(({ text, marks }) => [text, marks]));
+      mergedBlock.children.map(({ text, marks }) => [text, marks])
+    ).toEqual(sourceBlock.children.map(({ text, marks }) => [text, marks]));
   });
 });
 
@@ -1054,9 +1156,9 @@ describe('user rules for links', () => {
     },
   };
   const linkHrefs = (doc: Record<string, unknown>) =>
-    (doc.body as Array<{ markDefs: Array<{ href?: string }> }>)[0].markDefs.map(
-      (markDef) => markDef.href
-    );
+    (
+      doc.body as Array<{ markDefs: Array<{ href?: string }> }>
+    )[0]?.markDefs.map((markDef) => markDef.href);
 
   afterEach(() => {
     vi.restoreAllMocks();

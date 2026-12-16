@@ -1,4 +1,5 @@
-import { T, t } from 'gt-react';
+import { T } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 export default function Help() {
   return (

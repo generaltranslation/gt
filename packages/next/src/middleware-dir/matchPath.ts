@@ -31,8 +31,8 @@ function matchPathSegments(
     return undefined;
   }
 
-  // Get the segment at the current index
-  const segment = pathSegments[segmentIndex];
+  // The index is below the length here.
+  const segment = pathSegments[segmentIndex]!;
 
   // Recursive case 1: match a static segment
   const staticNode = node.staticSegments.get(segment);

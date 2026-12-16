@@ -1,5 +1,232 @@
 # @generaltranslation/react-core-linter
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- Updated dependencies [20222d5]
+  - generaltranslation@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- Updated dependencies [be8f9b0]
+- Updated dependencies [d666481]
+  - generaltranslation@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- Updated dependencies [8525f79]
+  - generaltranslation@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Minor Changes
+
+- 4a4929b: `translation-function-placement` is now on for `gt-react`, `gt-react-native` and `gt-next` as well as `gt-tanstack-start`. With the `recommended` config, code that passed before can now report an error:
+
+  - `getGT()`, `getMessages()` and `getLocale()` imported from `gt-react` or `gt-react-native` are checked like the ones from `gt-tanstack-start`: an error in a component or a hook, which names the hook to use, and at module scope. `getLocale()` from `gt-react-native` is checked only when it visibly has no store key: with one it reads what is saved under the key. The getters of `gt-next`, from `gt-next/server` and `gt-next/compat/server`, are checked at module scope only.
+  - In an async component of any other package, which can call no hook, the error names the hook to call in a component that it renders.
+  - An event handler is allowed. So is the callback of any hook other than React's own that run it during render or as an effect (`useMemo()`, `useState()`, `useReducer()`, `useEffect()`, `useLayoutEffect()`, `useInsertionEffect()`, `useImperativeHandle()`, `useSyncExternalStore()`): `useCallback()`, `useActionState()` and a hook of your own can keep it for an event. Before, the callback of every hook but `useCallback()` counted as part of the component.
+  - The reducer of `useOptimistic()`, the callback of an array method such as `map()` or of `Children.map()`, and a render prop now count as part of the render or the module around them. A render prop is a function that is a child in JSX, or one in an attribute that returns JSX; it is reported wherever its element is made, since it runs when the element is shown.
+
+- 03cd970: Support ESLint 10. ESLint 8 and 9 remain supported.
+
+### Patch Changes
+
+- 6482d96: The READMEs say which function to use where: `<T>`, `useGT()` and `useMessages()` in components; `await getGT()` and `await getMessages()` outside them; `onLocaleChange()` for text that was already produced; `msg()` at module level; `t` and `m` from `gt-react/spa` in an app that reloads the page to change locale; and `mSource()` for source text on purpose. They explain the condition store that `initializeGT()` creates and `<GTProvider>` follows, and how to run the linter in oxlint.
+- 5854cdd: **Breaking:** translation can no longer be turned off at runtime. The condition store keeps only the locale, and content always renders in it. To show the source text, render the default locale.
+
+  - `enableI18n` in `gt.config.json` and in `withGTConfig()` from `gt-next`: removed. Delete it; translation is always on. It is gone from `GTConfig` and `GTConfigSchema` in `generaltranslation`, from the hosted schema at https://assets.gtx.dev/config-schema.json, and from the `config-schema.json` of `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-vue` and `gt-svelte`, so an editor that validates `gt.config.json` against its `$schema` reports it as an unknown key, and `withGTConfig({ enableI18n })` is a type error. Loading a `gt.config.json` that still has it does not fail: the CLI, `gt-next` and the other loaders accept unknown keys and ignore this one.
+  - `useEnableI18n()` and `useSetEnableI18n()` from `gt-react`, `gt-react-native`, `gt-tanstack-start` and `@generaltranslation/react-core/hooks`: removed.
+  - `getEnableI18n()` from `gt-tanstack-start`: removed.
+  - `setEnableI18n()` from `gt-i18n/internal`: removed. `onLocaleChange()` listeners are no longer told when translation is turned on or off. They still hear each locale change, and once when the starting locale's translations arrive after the store started in source text.
+  - `enableI18n` prop of `<GTProvider>`: removed. `<GTProvider enableI18n={false}>` becomes `<GTProvider locale={defaultLocale}>`, which renders source text unless the provider is given `translations` with entries for the default locale; leave those out to guarantee source text.
+  - `enableI18n` and `_getEnableI18n` options of `initializeGTSPA()` from `gt-react/spa` and of `createOrUpdateBrowserConditionStore()` from `gt-react`: removed. Delete them. A `_reload` callback now receives `{ locale }`, without `enableI18n`.
+  - `enableI18nCookieName` option of `initializeGT()` from `gt-react` and `gt-react-native`, of `initializeGTSPA()` from `gt-react/spa`, of `ReactI18nConfig`, and of the `gt-tanstack-start` plugin: removed. `ReactI18nConfig.getEnableI18nCookieName()` is removed too.
+  - `headersAndCookies.enableI18nCookieName` option of `withGTConfig()` from `gt-next`: removed.
+  - `defaultEnableI18nCookieName` from `gt-i18n/internal/cookies`: removed. The `generaltranslation.enable-i18n` cookie is no longer read or written, and the chunk translations startup script of `@generaltranslation/compiler` no longer reads it.
+  - `withGTServerSideProps()` from `gt-next` no longer returns an `enableI18n` prop.
+  - `gt-i18n/internal`: `getGT({ locale, enableI18n })` → `getGT({ locale })`, and the same for `getMessages()`, `loadCreateGTParams()`, `createTx()` and `getTranslationsInternal()` from `gt-i18n/internal/compat`. `getEnableI18n` is removed from `CreateGTParams`, `renderCachedMessage()` no longer takes `enabled`, and condition stores no longer have `getEnableI18n()` or `setEnableI18n()`, nor take `enableI18n`.
+  - `@generaltranslation/react-core`: `enableI18n` and `setEnableI18n` props of `InternalGTProvider` and the `enableI18n` prop of `SelfLoadingGTProvider`: removed. The RSC `T` and `Tx` and the `Resolved…Props` types no longer take `_enableI18n`. `getFormatLocales({ locale, enableI18n })` from `@generaltranslation/react-core/pure` → `getFormatLocales(locale)`.
+  - gt-node's internal `AsyncConditionStore` no longer has `getEnableI18n()` or `setEnableI18n()`.
+  - `@generaltranslation/react-core-linter`: `translation-function-placement` no longer checks `getEnableI18n()`.
+
+- 5854cdd: **Breaking:** the region condition is removed. The condition store keeps the locale, and nothing reads or saves a region. Keep a region the visitor chooses in your own state.
+
+  - `getRegion()` from `gt-i18n` and `gt-next/server`: removed, with no replacement.
+  - `setRegion()` from `gt-i18n/internal`: removed.
+  - `useRegion()` from `gt-react`, `gt-react-native`, `gt-next` and `@generaltranslation/react-core/hooks`, and `useSetRegion()` from `gt-react`, `gt-react-native` and `@generaltranslation/react-core/hooks`: removed.
+  - `<RegionSelector>` from `gt-react` and `gt-next`, and `useRegionSelector()` from `gt-react` and `gt-react-native`: removed. `<InternalRegionSelector>` and `useInternalRegionSelector()` from `@generaltranslation/react-core`, with the types `InternalRegionSelectorOptions`, `InternalRegionSelectorResult` and `RegionData`: removed. To show region names, use the `getRegionProperties()` method of `GTIntl` from `generaltranslation`.
+  - `region` prop of `<GTProvider>`, and `region` in the conditions of a condition store: removed. `<GTProvider region='US'>` becomes `<GTProvider>`.
+  - `region` and `_getRegion` options of `initializeGTSPA()` from `gt-react/spa` and of `createOrUpdateBrowserConditionStore()` from `gt-react`: removed. Delete them; a region your app keeps lives in its own state. A `_reload` callback now receives `{ locale }`, without `region`: read your app's region from its own state there.
+  - `regionCookieName` option of `initializeGT()` from `gt-react` and `gt-react-native`, of `initializeGTSPA()` from `gt-react/spa`, of `ReactI18nConfig`, and of the `gt-tanstack-start` plugin: removed. `ReactI18nConfig.getRegionCookieName()` is removed too.
+  - `defaultRegionCookieName` from `gt-i18n/internal/cookies`: removed. The `generaltranslation.region` cookie is no longer read or written.
+  - gt-next's custom `getRegion()` request function: `getRegionPath` in `withGTConfig()` and `gt.config.json`, a `getRegion.ts` file, and the `gt-next/internal/_getRegion` subpath are removed. gt-next no longer reads either: delete the file and the option. With `cacheComponents`, gt-next now warns only about a missing `getLocale()`.
+  - gt-node's internal `AsyncConditionStore` no longer has `getRegion()` or `setRegion()`.
+  - `@generaltranslation/react-core-linter`: `translation-function-placement` no longer checks `getRegion()`.
+
+- 1754055: From `main` (@generaltranslation/react-core-linter 0.1.16): `static-jsx` no longer reports JSX comments (`{/* ... */}`) or empty braces (`{}`) inside `<T>` as dynamic content (#3020).
+- Updated dependencies [03cd970]
+- Updated dependencies [568b308]
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [5854cdd]
+- Updated dependencies [9c0ad37]
+- Updated dependencies [03cd970]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+  - generaltranslation@12.0.0-samsara.17
+
+## 1.0.0-samsara.15
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+  - generaltranslation@10.0.0-samsara.14
+
+## 1.0.0-samsara.14
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.13
+
+## 1.0.0-samsara.13
+
+### Major Changes
+
+- 1a8e58d: **Breaking:** the `<Branch>` component is now `<Select>`, the name of the `select()` helper, and its `branch` prop is now `value`. It renders as before.
+
+  ```diff
+  -import { Branch } from 'gt-react';
+  -<Branch branch={role} admin="Administrator">Member</Branch>
+  +import { Select } from 'gt-react';
+  +<Select value={role} admin="Administrator">Member</Select>
+  ```
+
+  - In Vue, `<Branch :branch="role">` is `<Select :value="role">`; in Svelte, `<Branch branch={role}>` is `<Select value={role}>`.
+  - `value` is no longer a branch name, and `branch` is one like any other.
+  - The `BranchProps` type is `SelectProps`.
+  - The lint rule `no-data-attrs-on-branch` is `no-data-attrs-on-select`.
+  - The `static-jsx` fix imports a component as `GT<name>`, as in `Select as GTSelect`, when the file already has something of that name, such as a UI library's `Select`.
+  - The compiler inserts `GtInternalSelect` where it inserted `GtInternalBranch`, so the compiler and the runtime packages must be upgraded together.
+  - Stored content marks a select with `t: 's'` where it marked a branch with `t: 'b'`, so `GTProp['t']` from `@generaltranslation/format` is `'s' | 'p' | 'o'`. A `<T>` that holds a `<Select>` has a new hash and is translated again.
+
+### Minor Changes
+
+- 5b1c74c: `<Ordinal>` is `<Plural>` for ordinals such as 1st, 2nd and 3rd: it picks among the locale's ordinal categories, where `<Plural>` picks among its plural categories.
+
+  ```jsx
+  <Ordinal
+    n={place}
+    one={
+      <>
+        <Num>{place}</Num>st
+      </>
+    }
+    two={
+      <>
+        <Num>{place}</Num>nd
+      </>
+    }
+    few={
+      <>
+        <Num>{place}</Num>rd
+      </>
+    }
+  >
+    <Num>{place}</Num>th
+  </Ordinal>
+  ```
+
+  In English this renders 1st, 2nd, 3rd, 4th, 11th, 21st and so on. Everything else is as in `<Plural>`: the category branches `zero`, `one`, `two`, `few` and `many`, exact branches such as `_1`, the children as the fallback, `<N />` for its count in React, and the same errors and warnings. A translation picks among its own branches with the target locale's ordinal rules: French has `one` and the fallback, and Welsh has all six categories.
+
+  `gt-react`, `gt-react-native`, `gt-next` and `gt-tanstack-start` export it wherever they export `<Plural>`. `gt-vue` and `gt-svelte` have the same component: `<Ordinal :n="place" one="1st" two="2nd">nth</Ordinal>` in Vue, and `<Ordinal {n} one="first" two="second">later</Ordinal>` in Svelte, with slots and snippets for the branches as in `<Plural>`.
+
+  `gt`, the compiler, the gt-next SWC plugin and the Vue and Svelte extractors read `<Ordinal>` as they read `<Plural>`: an `other` prop, slot or snippet and a spread attribute in translated content are errors. The `static-jsx` lint rule checks its branches as it checks those of `<Plural>`.
+
+  Stored content marks an ordinal plural with `t: 'o'` in an element's GT data, beside `'p'` for a plural and `'s'` for a select, so `GTProp['t']` from `@generaltranslation/format` is now `'s' | 'p' | 'o'`. An `<Ordinal>` hashes differently from a `<Plural>` with the same branches.
+
+- 5b1c74c: **Breaking:** the `selectordinal()` helper is now `ordinal()`, the name of the `<Ordinal>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { selectordinal } from 'gt-react';
+  t`You finished ${selectordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+
+  // After
+  import { ordinal } from 'gt-react';
+  t`You finished ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `selectordinal` is no longer exported. `gt`, the compiler and the `static-branch` lint rule recognize `ordinal`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `selectordinal`. The ICU keyword in a message string and the `selectordinal` node of a message tree keep their name. The error for a plural count outside a branch now says "a cardinal or ordinal plural branch", which names no helper.
+
+### Patch Changes
+
+- 5b1c74c: The `static-jsx` fix keeps the braces when it rewrites the value of an attribute: `one={label}` becomes `one={<Var>{label}</Var>}`, not `one=<Var>{label}</Var>`, which `gt` read as an empty branch.
+- Updated dependencies [8f82244]
+- Updated dependencies [da7213c]
+- Updated dependencies [fa6bee9]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [e43db74]
+- Updated dependencies [3a8cb11]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [1a8e58d]
+- Updated dependencies [5b1c74c]
+  - generaltranslation@10.0.0-samsara.12
+
 ## 0.2.0-samsara.12
 
 ### Minor Changes
@@ -246,6 +473,12 @@
 ### Minor Changes
 
 - 30c5018: Add the `translation-function-placement` rule, on in the recommended config. It reports `getGT()`, `getMessages()`, `getTranslations()`, `getLocale()` and `getEnableI18n()` from `gt-tanstack-start` called at module scope, where a server reuses the first request's locale for every later request, or in a component or hook, which should use `useGT()` and the other hooks instead. The other rules now also check imports from `gt-tanstack-start`.
+
+## 0.1.16
+
+### Patch Changes
+
+- [#3020](https://github.com/generaltranslation/gt/pull/3020) [`02bebe5`](https://github.com/generaltranslation/gt/commit/02bebe5baee1aa9893782019cf1622c3fa3cc0f5) Thanks [@eoinest](https://github.com/eoinest)! - `static-jsx` no longer reports JSX comments (`{/* ... */}`) or empty braces (`{}`) inside `<T>` as dynamic content.
 
 ## 0.1.16-samsara.0
 

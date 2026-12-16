@@ -48,13 +48,13 @@ describe('useLocaleDirection in the browser', () => {
     const target = mountHarness({ component: DirectionPage, locale: 'en' });
     expect(shown(target, 'active')).toEqual({ dir: 'ltr', text: 'ltr' });
 
-    for (const [locale, dir] of [
-      ['ar', 'rtl'],
-      ['fr', 'ltr'],
-      ['he', 'rtl'],
-      ['fa', 'rtl'],
-      ['en', 'ltr'],
-    ]) {
+    for (const [locale, dir] of Object.entries({
+      ar: 'rtl',
+      fr: 'ltr',
+      he: 'rtl',
+      fa: 'rtl',
+      en: 'ltr',
+    })) {
       click(target, locale);
       await settle();
       expect(shown(target, 'active')).toEqual({ dir, text: dir });

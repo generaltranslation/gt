@@ -21,6 +21,7 @@ import type { UnpluginContextMeta, UnpluginOptions } from 'unplugin';
 import gtUnplugin from '../index';
 import type { GTUnpluginOptions } from '../index';
 import { locate, trace } from './sourcePositions';
+import { transformOf } from './transformWithPlugin';
 import {
   assignTranslationsByChunk,
   findChunkHashes,
@@ -69,7 +70,7 @@ import {
   createIdPlaceholder,
   findChunkIds,
   getListName,
-  getMessageShape,
+  getMessageTreeShape,
   minifyChunk,
   minifyHashes,
   pickMinifiedTranslations,
@@ -140,7 +141,7 @@ async function transform(
   options: GTUnpluginOptions = ON,
   { plugins, cwd } = createPlugins(options)
 ): Promise<string | null> {
-  const hook = plugins[0].transform as (
+  const hook = transformOf(plugins[0]) as (
     this: unknown,
     code: string,
     id: string
@@ -202,7 +203,8 @@ function readAsPage(
 }
 
 const MODULE = `import { jsx } from 'react/jsx-runtime';
-import { initializeGTSPA, T, t } from 'gt-react';
+import { T } from 'gt-react';
+import { initializeGTSPA, t } from 'gt-react/spa';
 export const ready = initializeGTSPA({ defaultLocale: 'en', locales: ['fr'] });
 export const save = () => t\`Save\`;
 export const hello = (name) => t\`Hello, \${{ name }}!\`;
@@ -395,7 +397,8 @@ describe('experimentalSplitTranslations', () => {
       expect(await transform(MODULE, { ...ON, precomputeMessages: true }))
         .toMatchInlineSnapshot(`
         "import { initializeChunkTranslations as __gt_chunk_initialize } from "gt-react/chunk-translations";import { jsx } from 'react/jsx-runtime';
-        import { initializeGTSPA as __gt_chunk_initialize_spa, T, t } from 'gt-react';
+        import { T } from 'gt-react';
+        import { initializeGTSPA as __gt_chunk_initialize_spa, t } from 'gt-react/spa';
         export const ready = initializeGTSPA({ defaultLocale: 'en', locales: ['fr'] });
         export const save = () => t({ $_hash: "ab72d114d0d156a9", $_tree: "Save" });
         export const hello = (name) => t({ $_hash: "b785eb9d5af50191", $_tree: ["Hello, ", ["name"], "!"] }, { name });
@@ -408,7 +411,8 @@ describe('experimentalSplitTranslations', () => {
       expect(await transform(MODULE, { ...ON, precomputeMessages: false }))
         .toMatchInlineSnapshot(`
         "import { initializeChunkTranslations as __gt_chunk_initialize } from "gt-react/chunk-translations";import { jsx } from 'react/jsx-runtime';
-        import { initializeGTSPA as __gt_chunk_initialize_spa, T, t } from 'gt-react';
+        import { T } from 'gt-react';
+        import { initializeGTSPA as __gt_chunk_initialize_spa, t } from 'gt-react/spa';
         export const ready = initializeGTSPA({ defaultLocale: 'en', locales: ['fr'] });
         export const save = () => t({ $_hash: "ab72d114d0d156a9" })\`Save\`;
         export const hello = (name) => t({ $_hash: "b785eb9d5af50191" })\`Hello, \${{ name }}!\`;
@@ -428,7 +432,7 @@ describe('experimentalSplitTranslations', () => {
       "takes the app's loadTranslations out when it is %s, so the bundler drops the catalogs it imports",
       async (_name, options) => {
         const output = await transform(
-          `import { initializeGTSPA } from 'gt-react';
+          `import { initializeGTSPA } from 'gt-react/spa';
 const loadTranslations = (locale) => import(\`./_gt/\${locale}.json\`);
 export const start = (config) => initializeGTSPA(${options});`
         );
@@ -443,7 +447,7 @@ export const start = (config) => initializeGTSPA(${options});`
       "leaves the app's loadTranslations where it is %s",
       async (_name, options) => {
         const output = await transform(
-          `import { initializeGTSPA } from 'gt-react';
+          `import { initializeGTSPA } from 'gt-react/spa';
 const config = { loadTranslations: () => ({}) };
 export const start = (createLoader) => initializeGTSPA(${options});`
         );
@@ -453,7 +457,7 @@ export const start = (createLoader) => initializeGTSPA(${options});`
 
     it('leaves the options of another function of the same name', async () => {
       const output = await transform(
-        `import { initializeGTSPA } from 'gt-react';
+        `import { initializeGTSPA } from 'gt-react/spa';
 export const ready = initializeGTSPA({});
 export const other = (initializeGTSPA, loadTranslations) => initializeGTSPA({ loadTranslations });`
       );
@@ -1039,6 +1043,11 @@ export const { a } = await import(\`./a.js\`);`,
         `lazy(() => loadChunk(() => import("./Home-!~{001}~.js"), "${P}", __vitePreload, __VITE_PRELOAD__))`,
       ],
       [
+        'as Rolldown 1.3 prints it, with a marker of its own per import',
+        `lazy(() => loadChunk(() => __vitePreload(() => import("./Home-!~{001}~.js"), __VITE_PRELOAD__1baffa130949f9ee88e5e4d4037fcb0a), "${P}"))`,
+        `lazy(() => loadChunk(() => import("./Home-!~{001}~.js"), "${P}", __vitePreload, __VITE_PRELOAD__1baffa130949f9ee88e5e4d4037fcb0a))`,
+      ],
+      [
         "as Vite's own transform writes it, with the importer's URL",
         `__gt_chunk_load(() => __vitePreload$1(() => import('./Home.js'),__VITE_PRELOAD__,import.meta.url), "${P}")`,
         `__gt_chunk_load(() => import('./Home.js'), "${P}", __vitePreload$1, __VITE_PRELOAD__,import.meta.url)`,
@@ -1480,7 +1489,7 @@ export const { a } = await import(\`./a.js\`);`,
         'translations/de.json': JSON.stringify({ [SAVED]: 'Speichern' }),
       });
       await transform(
-        `import { initializeGTSPA, t } from 'gt-react';\nexport const ready = initializeGTSPA({});\nexport const save = () => t\`Save\`;`,
+        `import { initializeGTSPA, t } from 'gt-react/spa';\nexport const ready = initializeGTSPA({});\nexport const save = () => t\`Save\`;`,
         ON,
         created
       );
@@ -2174,7 +2183,7 @@ export const { a } = await import(\`./a.js\`);`,
           'translations/fr.json': JSON.stringify(translations),
         });
         const compiled = await transform(
-          `import { initializeGTSPA, t } from 'gt-react';
+          `import { initializeGTSPA, t } from 'gt-react/spa';
 export const ready = initializeGTSPA({});
 export const save = () => t\`Save\`;
 export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
@@ -2229,7 +2238,8 @@ export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
         }),
       });
       const compiled = await transform(
-        `import { initializeGTSPA, msg, t } from 'gt-react';
+        `import { msg } from 'gt-react';
+import { initializeGTSPA, t } from 'gt-react/spa';
 export const ready = initializeGTSPA({});
 export const save = () => t\`Save\`;
 export const saved = msg\`Save\`;
@@ -2295,10 +2305,10 @@ export const unused = (name) => t\`Hello, \${{ name }}!\`;`,
     it.each([
       [
         'a namespace import',
-        `import * as gt from 'gt-react';
+        `import * as gt from 'gt-react/spa';
 export const ready = gt.initializeGTSPA({});`,
       ],
-      ['a re-export', `export { initializeGTSPA } from 'gt-react';`],
+      ['a re-export', `export { initializeGTSPA } from 'gt-react/spa';`],
       [
         "an import through the app's own module",
         `import { initializeGTSPA } from './i18n';
@@ -2483,7 +2493,6 @@ export const ready = initializeGTSPA({});`,
       ['the default locale', '', ['en-GB', 'fr']],
       ['a locale without a file', '', ['ja']],
       ['no known language', '', ['sv']],
-      ['i18n turned off', 'generaltranslation.enable-i18n=false', ['fr']],
       [
         'a cookie for the default locale',
         'generaltranslation.locale=en',
@@ -3077,6 +3086,21 @@ export const ready = initializeGTSPA({});`,
       ).toMatchObject({ minifiedIds: { hashes: new Map() } });
     });
 
+    it('fails a build given _tagIds as a top-level option', () => {
+      const { plugins } = createPlugins({
+        ...GT_CONFIG,
+        _tagIds: true,
+        experimentalSplitTranslations: { minifyHashes: true },
+      });
+      const { buildStart } = plugins[0];
+      if (typeof buildStart !== 'function') {
+        throw new Error('Expected a buildStart hook');
+      }
+      expect(buildStart).toThrow(
+        'experimentalSplitTranslations.minifyHashes cannot be used with _tagIds'
+      );
+    });
+
     it.each([
       [
         'by chunk, named by token',
@@ -3306,7 +3330,8 @@ export const ready = initializeGTSPA({});`,
     });
 
     const SOURCE = `import { jsx } from 'react/jsx-runtime';
-import { initializeGTSPA, T, msg, t } from 'gt-react';
+import { T, msg } from 'gt-react';
+import { initializeGTSPA, t } from 'gt-react/spa';
 export const ready = initializeGTSPA({});
 export const save = () => t\`Save\`;
 export const hello = (name) => t\`Hello, \${{ name }}!\`;
@@ -3314,7 +3339,6 @@ export const label = () => t({ context: 'button' })\`Save\`;
 export const notice = msg\`Maintenance tonight\`;
 export const again = msg\`Save\`;
 export const Shared = () => jsx(T, { children: 'Shared by every route' });
-export const Spread = (props) => jsx(T, { ...props, children: 'Spread over' });
 export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Written by hand' });`;
 
     it.each([
@@ -3331,16 +3355,15 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
           '3638c6269a914b05',
           '0a9725453707110e',
         ];
-        // What reads the unsplit file: the first msg, and the <T> whose
-        // props could carry another hash
+        // What reads the unsplit file: the first msg
         const notice = 'd186602f8b37cd9e';
-        const spread = '8a745136bd12b483';
 
         const options = { ...MINIFIED, precomputeMessages };
         const translations = Object.fromEntries(
-          [...split, notice, spread, '0123456789abcdef', PRINT_TEXT].map(
-            (hash) => [hash, `fr ${hash}`]
-          )
+          [...split, notice, '0123456789abcdef', PRINT_TEXT].map((hash) => [
+            hash,
+            `fr ${hash}`,
+          ])
         );
         const created = createPlugins(options, 'vite', {
           'translations/fr.json': JSON.stringify(translations),
@@ -3373,7 +3396,6 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
           `_hash: "${notice}"`,
           `_hash: "${SAVE_TEXT}"`,
           `_hash: "${ids.get('0a9725453707110e')}"`,
-          `_hash: "${spread}"`,
           "_hash: '0123456789abcdef'",
         ]);
         expect(unpack(JSON.parse(emitted['assets/index.fr']).t)).toEqual(
@@ -3382,9 +3404,10 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
         // A message a t template and a msg share is in both files
         expect(JSON.parse(emitted['assets/gt-unsplit.fr'])).toEqual(
           Object.fromEntries(
-            [notice, spread, '0123456789abcdef', PRINT_TEXT, SAVE_TEXT].map(
-              (hash) => [hash, `fr ${hash}`]
-            )
+            [notice, '0123456789abcdef', PRINT_TEXT, SAVE_TEXT].map((hash) => [
+              hash,
+              `fr ${hash}`,
+            ])
           )
         );
       }
@@ -3392,7 +3415,7 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
 
     it('writes a placeholder at a template that stays tagged in a build that precomputes messages', async () => {
       // One name for two values: the call could not pass both
-      const source = `import { t } from 'gt-react';
+      const source = `import { t } from 'gt-react/spa';
 export const save = () => t\`Save\`;
 export const pair = (a, b) => t\`\${{ name: a }} and \${{ name: b }}\`;`;
       const off = (await transform(source, {
@@ -3433,7 +3456,8 @@ export const pair = (a, b) => t\`\${{ name: a }} and \${{ name: b }}\`;`;
         'translations/fr.json': JSON.stringify(translations),
       });
       const compiled = (await transform(
-        `import { derive, t } from 'gt-react';
+        `import { derive } from 'gt-react';
+import { t } from 'gt-react/spa';
 export const helloTo = (who) => t\`Hello, \${who}!\`;
 export const save = () => t\`Save\`;
 export const saveButton = () => t({ context: 'button' })\`Save\`;
@@ -3480,6 +3504,68 @@ export const derived = () => t\`Hello, \${derive(getName())}\`;`,
       );
     });
 
+    it.each([
+      ['by name', `import { T } from 'gt-react';`, 'T'],
+      ['off the namespace', `import * as GT from 'gt-react';`, 'GT.T'],
+    ])(
+      'names a file React Compiler compiled first that renders a <T> imported %s',
+      async (_, imported, name) => {
+        const created = createPlugins(MINIFIED, 'vite', {
+          'translations/fr.json': JSON.stringify({}),
+        });
+        await transform(
+          `import { c as _c } from 'react/compiler-runtime';
+${imported}
+export function App() {
+  const $ = _c(1);
+  return <${name}>Hello</${name}>;
+}`,
+          MINIFIED,
+          created
+        );
+        writeBundle(created.plugins[0].vite as Vite, {
+          'assets/index.js': { code: '', isEntry: true },
+        });
+
+        expect(console.warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'Hash minification cannot tell which messages a module reads by a hash computed when the app runs'
+          )
+        );
+      }
+    );
+
+    it.each([
+      ['another name', `import { useLocale } from 'gt-react';`],
+      ['only its type', `import type { T } from 'gt-react';`],
+      ['its type among the names', `import { type T } from 'gt-react';`],
+      ['the namespace', `import * as GT from 'gt-react';`],
+    ])(
+      'does not name a file React Compiler compiled first that imports %s, not <T>',
+      async (_, imported) => {
+        const created = createPlugins(MINIFIED, 'vite', {
+          'translations/fr.json': JSON.stringify({}),
+        });
+        await transform(
+          `import { c as _c } from 'react/compiler-runtime';
+${imported}
+export function Locale({ children }) {
+  const $ = _c(1);
+  return <p>{children}</p>;
+}`,
+          MINIFIED,
+          created
+        );
+        writeBundle(created.plugins[0].vite as Vite, {
+          'assets/index.js': { code: '', isEntry: true },
+        });
+
+        expect(console.warn).not.toHaveBeenCalledWith(
+          expect.stringContaining('Hash minification cannot tell')
+        );
+      }
+    );
+
     it('gives trees that differ only in the names of their values one shape', () => {
       const plural = (name: string) =>
         JSON.parse(
@@ -3489,15 +3575,15 @@ export const derived = () => t\`Hello, \${derive(getName())}\`;`,
             ['when', 'date', 'short'],
           ])
         );
-      expect(getMessageShape(plural('count'))).toBe(
-        getMessageShape(plural('_gt_1'))
+      expect(getMessageTreeShape(plural('count'))).toBe(
+        getMessageTreeShape(plural('_gt_1'))
       );
-      expect(getMessageShape(plural('count'))).toBe(
+      expect(getMessageTreeShape(plural('count'))).toBe(
         '["You have ",["","plural",{"one":[0," file of ",[""]],"other":"files"}],["","date","short"]]'
       );
-      expect(getMessageShape('Save')).toBe('"Save"');
-      expect(getMessageShape(['Save ', ['name']])).not.toBe(
-        getMessageShape(['Save ', ['name', 'number']])
+      expect(getMessageTreeShape('Save')).toBe('"Save"');
+      expect(getMessageTreeShape(['Save ', ['name']])).not.toBe(
+        getMessageTreeShape(['Save ', ['name', 'number']])
       );
     });
 
@@ -3758,7 +3844,7 @@ export const derived = () => t\`Hello, \${derive(getName())}\`;`,
         });
         // A msg is rendered away from its chunk, so its translation is unsplit
         await transform(
-          `import { ${unsplit ? 'msg' : 't'} } from 'gt-react';\nexport const saved = ${unsplit ? 'msg' : 't'}\`Save\`;`,
+          `import { ${unsplit ? 'msg' : 't'} } from '${unsplit ? 'gt-react' : 'gt-react/spa'}';\nexport const saved = ${unsplit ? 'msg' : 't'}\`Save\`;`,
           MINIFIED,
           created
         );
@@ -3776,7 +3862,7 @@ export const derived = () => t\`Hello, \${derive(getName())}\`;`,
         const mapped = vite.renderChunk(RENDERED, chunk, { sourcemap: true });
         expect(mapped).toEqual({ code, map: expect.anything() });
         const { map } = mapped as { map: unknown };
-        for (const token of ['report', 'mount', 'start', 'Print']) {
+        for (const token of ['report', 'mount', 'start()', 'Print']) {
           expect(trace(map, code as string, token), token).toEqual({
             source: 'assets/index.js',
             ...locate(RENDERED, token),
@@ -3888,7 +3974,7 @@ export const derived = () => t\`Hello, \${derive(getName())}\`;`,
           }),
         });
         await transform(
-          `import { t } from 'gt-react';\nexport const save = () => t\`Save\`;`,
+          `import { t } from 'gt-react/spa';\nexport const save = () => t\`Save\`;`,
           ON,
           created
         );

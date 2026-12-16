@@ -46,7 +46,7 @@ export function getDictionaryValueAtPath(
   dictionary: Dictionary,
   path: DictionaryPath
 ): DictionaryValue | undefined {
-  let current: DictionaryValue = dictionary;
+  let current: DictionaryValue | undefined = dictionary;
 
   for (const segment of getDictionaryPath(path)) {
     if (!isDictionaryValue(current)) {
@@ -68,7 +68,8 @@ export function setDictionaryValueAtPath(
     assertSafeDictionaryObject(value, path);
   }
 
-  if (segments.length === 0) {
+  const leafSegment = segments.pop();
+  if (leafSegment === undefined) {
     if (isDictionaryValue(value)) {
       replaceDictionary(dictionary, value);
     }
@@ -76,15 +77,14 @@ export function setDictionaryValueAtPath(
   }
 
   let current = dictionary;
-  for (const segment of segments.slice(0, -1)) {
+  for (const segment of segments) {
     const next = current[segment];
     if (!isDictionaryValue(next)) {
-      current[segment] = {} as Dictionary;
+      current[segment] = {};
     }
     current = current[segment] as Dictionary;
   }
 
-  const leafSegment = segments[segments.length - 1];
   current[leafSegment] = value;
 }
 
@@ -155,8 +155,8 @@ function replaceDictionary(target: Dictionary, source: Dictionary): void {
   for (const key of Object.keys(target)) {
     delete target[key];
   }
-  for (const key of Object.keys(source)) {
-    target[key] = source[key];
+  for (const [key, value] of Object.entries(source)) {
+    target[key] = value;
   }
 }
 

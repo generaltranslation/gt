@@ -14,7 +14,10 @@ const config = {
   projectId: 'test-project',
   apiKey: 'test-api-key',
 };
-const runtime = new GTRuntime(config);
+const runtime = new GTRuntime({
+  ...config,
+  localeConfig: { defaultLocale: 'en' },
+});
 const options = { targetLocale: 'es', sourceLocale: 'en' };
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -74,7 +77,7 @@ async function requestBody(call = 0): Promise<TranslateContentData['body']> {
   return new Request(input, init).json();
 }
 
-describe.sequential('runtime translation requests', () => {
+describe('runtime translation requests', () => {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
@@ -100,7 +103,10 @@ describe.sequential('runtime translation requests', () => {
       },
     };
 
-    const result = await runtime.translateMany(sources, options);
+    const result = await runtime.translateMany(sources, {
+      ...options,
+      modelProvider: 'OPENAI',
+    });
 
     const [input, init] = fetchMock.mock.calls[0];
     const request = new Request(input, init);
@@ -115,7 +121,7 @@ describe.sequential('runtime translation requests', () => {
       requests: [sources.greeting],
       targetLocale: 'es',
       sourceLocale: 'en',
-      metadata: {},
+      metadata: { modelProvider: 'OPENAI' },
     });
     expect(result).toEqual({ greeting: { success: true, ...translated } });
   });
@@ -147,8 +153,11 @@ describe.sequential('runtime translation requests', () => {
     });
   });
 
-  it('accepts a target locale string and defaults the source locale', async () => {
+  it('accepts a target locale string, takes the source locale from defaultLocale, and assumes none', async () => {
     echoTranslations();
+    await expect(
+      new GTRuntime(config).translate('Hello', 'fr')
+    ).rejects.toThrow('Cannot translate without a source locale');
 
     const record = await runtime.translateMany(
       { first: 'Hello', second: 'Goodbye' },
@@ -190,10 +199,12 @@ describe.sequential('runtime translation requests', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(4);
     for (const call of [0, 1, 2, 3]) {
-      expect(await requestBody(call)).toMatchObject({
+      const body = await requestBody(call);
+      expect(body).toMatchObject({
         sourceLocale: 'fr-FR',
         targetLocale: 'en-GB',
       });
+      expect(body.metadata).toEqual({});
     }
   });
 
@@ -202,7 +213,10 @@ describe.sequential('runtime translation requests', () => {
 
     const result = await new GTRuntime({
       ...config,
-      localeConfig: { customMapping: { british: { code: 'en-gb' } } },
+      localeConfig: {
+        defaultLocale: 'en',
+        customMapping: { british: { code: 'en-gb' } },
+      },
     }).translate('Hello', 'british');
 
     expect((await requestBody()).targetLocale).toBe('en-GB');
@@ -380,25 +394,14 @@ describe.sequential('runtime translation requests', () => {
     const source: Content = ['Welcome ', { t: 'strong', c: ['John'] }];
 
     await runtime.translateMany(
-      [{ source, metadata: { dataFormat: 'JSX' } }],
+      [{ source, metadata: { id: 'custom-id', dataFormat: 'JSX' } }],
       options
     );
 
     expect((await requestBody()).requests[0]).toEqual({
-      source,
-      metadata: { dataFormat: 'JSX' },
+      source: ['Welcome ', { t: 'strong', c: ['John'] }],
+      metadata: { id: 'custom-id', dataFormat: 'JSX' },
     });
-  });
-
-  it('sends custom id metadata without using it to match results', async () => {
-    await runtime.translateMany(
-      [{ source: 'Hello', metadata: { id: 'custom-id', dataFormat: 'ICU' } }],
-      options
-    );
-
-    expect((await requestBody()).requests).toEqual([
-      { source: 'Hello', metadata: { id: 'custom-id', dataFormat: 'ICU' } },
-    ]);
   });
 
   it('sends a document apart from the same text without a file format', async () => {
@@ -562,12 +565,6 @@ describe.sequential('runtime translation requests', () => {
       'Bearer getter-key'
     );
     expect(reads).toBe(1);
-  });
-
-  it('sends only the model provider in request metadata', async () => {
-    await runtime.translateMany([], { ...options, modelProvider: 'OPENAI' });
-
-    expect((await requestBody()).metadata).toEqual({ modelProvider: 'OPENAI' });
   });
 
   it('propagates network errors', async () => {

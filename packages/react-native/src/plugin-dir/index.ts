@@ -64,6 +64,8 @@ export function plugin(
           config,
           configFilePath,
         });
+        // A polyfill that replaces a formatter without the data of any locale breaks the one the device has.
+        if (resolvedLocales.length === 0) return;
 
         // TODO: smart imports based on if the polyfill is required, do this as a wrapper around AppRegistry.registerComponent()
         const polyfillImports = POLYFILLS.filter(

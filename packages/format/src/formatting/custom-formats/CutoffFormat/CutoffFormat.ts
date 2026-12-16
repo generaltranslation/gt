@@ -1,5 +1,8 @@
+// Not this package's cache: it holds this format, so importing it would be a cycle.
+import { intlCache } from '@generaltranslation/icu/internal';
 import { createInvalidCutoffStyleError } from '../../../errors/formattingErrors';
-import { defaultDefaultLocale } from '../../../settings/settings';
+// The tag of no language, whose terminators are the default ones.
+const NO_LANGUAGE = 'und';
 import {
   DEFAULT_CUTOFF_FORMAT_STYLE,
   DEFAULT_TERMINATOR_KEY,
@@ -8,8 +11,7 @@ import {
 import {
   CutoffFormat,
   CutoffFormatOptions,
-  PostpendedCutoffParts,
-  PrependedCutoffParts,
+  CutoffParts,
   ResolvedCutoffFormatOptions,
 } from './types';
 
@@ -22,14 +24,14 @@ export class CutoffFormatConstructor implements CutoffFormat {
     try {
       // Normalize locales to string
       const localesList = !locales
-        ? [defaultDefaultLocale]
+        ? [NO_LANGUAGE]
         : Array.isArray(locales)
           ? locales.map(String)
           : [String(locales)];
       const [canonicalLocale] = Intl.getCanonicalLocales(localesList);
-      return canonicalLocale ?? defaultDefaultLocale;
+      return canonicalLocale ?? NO_LANGUAGE;
     } catch {
-      return defaultDefaultLocale;
+      return NO_LANGUAGE;
     }
   }
 
@@ -63,6 +65,7 @@ export class CutoffFormatConstructor implements CutoffFormat {
 
     // Follows Intl.NumberFormat behavior of throwing an error when currency is invalid
     const style = options.style ?? DEFAULT_CUTOFF_FORMAT_STYLE;
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- A public constructor: JavaScript callers can pass a style the type rules out, which Intl's constructors reject too.
     if (!TERMINATOR_MAP[style]) {
       throw new Error(createInvalidCutoffStyleError(style));
     }
@@ -72,8 +75,9 @@ export class CutoffFormatConstructor implements CutoffFormat {
     const presetTerminatorOptions =
       options.maxChars === undefined
         ? undefined
-        : TERMINATOR_MAP[style][new Intl.Locale(this.locale).language] ||
-          TERMINATOR_MAP[style][DEFAULT_TERMINATOR_KEY];
+        : TERMINATOR_MAP[style][
+            intlCache.get('Locale', this.locale).language
+          ] || TERMINATOR_MAP[style][DEFAULT_TERMINATOR_KEY];
     let terminator = options.terminator ?? presetTerminatorOptions?.terminator;
     let separator =
       terminator != null
@@ -116,7 +120,7 @@ export class CutoffFormatConstructor implements CutoffFormat {
    * This method breaks down the formatted result into individual components for more granular control.
    *
    * @param {string} value - The string value to format with cutoff behavior.
-   * @returns {PrependedCutoffParts | PostpendedCutoffParts} An array of string parts representing the formatted result.
+   * @returns {CutoffParts} An array of string parts representing the formatted result.
    *   - For positive maxChars: [cutoffValue, separator?, terminator?]
    *   - For negative maxChars: [terminator?, separator?, cutoffValue]
    *   - For no cutoff: [originalValue]
@@ -125,7 +129,7 @@ export class CutoffFormatConstructor implements CutoffFormat {
    * const formatter = new CutoffFormatConstructor('en', { maxChars: 5, style: 'ellipsis' });
    * formatter.formatToParts('Hello, world!'); // Returns ['Hello', '...']
    */
-  formatToParts(value: string): PrependedCutoffParts | PostpendedCutoffParts {
+  formatToParts(value: string): CutoffParts {
     const { maxChars, terminator, separator } = this.options;
 
     // Slice our value.

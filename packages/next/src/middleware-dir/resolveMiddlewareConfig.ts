@@ -19,7 +19,7 @@ export function resolveMiddlewareConfig(
   );
   return {
     ...defaultMiddlewareConfig,
-    ...splitMiddlewareConfig(envConfig).middlewareConfig,
+    ...splitMiddlewareConfig(envConfig ?? {}).middlewareConfig,
     ...splitMiddlewareConfig(options).middlewareConfig,
   };
 }

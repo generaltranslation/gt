@@ -1,0 +1,124 @@
+---
+
+title: Extracting and storing translations
+description: How to extract gt-i18n messages with the CLI, store catalogs locally or on a remote host, and update translations in CI.
+related:
+  links:
+    - /docs/i18n/v12/guides/configuring
+    - /docs/i18n/v12/guides/translating-messages
+    - /docs/i18n/v12/guides/formatting-and-branching
+    - /docs/i18n/v12/guides/managing-locales
+
+---
+
+The `gt` CLI statically extracts [`t`](/docs/i18n/v12/reference/functions/t) and [`msg`](/docs/i18n/v12/reference/functions/msg) calls from your TypeScript and JavaScript source files into JSON message-tree catalogs. Decide two things independently: **who translates** your extracted entries (General Translation via `gt translate` or manual edits via `gt generate`) and **where catalogs are stored** at runtime (local files, the General Translation CDN, or your own host).
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Only if you manage local translation files without the General Translation platform, run `npx gt migrate --local` before `gt generate`.
+</Callout>
+
+## Configure extraction paths [#configure-extraction]
+
+By default, the CLI scans `src/**/*.{js,jsx,ts,tsx}`, `app/**/*.{js,jsx,ts,tsx}`, `pages/**/*.{js,jsx,ts,tsx}`, and `components/**/*.{js,jsx,ts,tsx}`. If your `gt-i18n` code lives in another folder — such as `scripts/` or `worker/` — set `src` in `gt.config.json`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "src": ["src/**/*.ts", "scripts/**/*.ts"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+The CLI recognizes `gt-i18n` imports for [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), [`num`](/docs/i18n/v12/reference/functions/num), [`date`](/docs/i18n/v12/reference/functions/date), [`time`](/docs/i18n/v12/reference/functions/time), [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), [`select`](/docs/i18n/v12/reference/functions/select), [`part`](/docs/i18n/v12/reference/functions/part), [`n`](/docs/i18n/v12/reference/functions/n), and [`derive`](/docs/i18n/v12/reference/functions/derive). Run `npx gt validate` to verify that every message extracts cleanly without running a translation job:
+
+```bash
+npx gt validate
+```
+
+## Choose how entries are translated [#who-translates]
+
+### a) Translate with General Translation
+
+Sign in once with `npx gt login`, set `GT_PROJECT_ID` in `.env.local`, and run `npx gt translate`:
+
+```bash
+npx gt login
+npx gt translate
+```
+
+The CLI extracts your messages, sends new or changed source message trees to General Translation, and writes translated JSON catalogs to the path in `files.gt.output` (or publishes them to the CDN if `files.gt.output` is not set). (See [CLI Quickstart](/docs/cli/v12/quickstart)).
+
+### b) Generate local files without an account
+
+Run `npx gt generate` to extract your source messages into local JSON files with no login or API keys:
+
+```bash
+npx gt generate
+```
+
+`gt generate` writes English source message trees to `public/_gt/en.json` and each target file (such as `public/_gt/es.json`). It does not translate text automatically. Edit only the text strings in each target file, keeping the top-level hash keys and placeholder arrays intact:
+
+```json title="public/_gt/es.json"
+{
+  "a1b2c3d4e5f60708": ["¡Hola, ", ["user"], "!"],
+  "0918273645546372": ["Tienes ", ["count", "number"], " notificaciones sin leer."]
+}
+```
+
+## Store and load catalogs [#store-catalogs]
+
+### Local files in Node.js or Electron
+
+Read each locale file from disk with `node:fs/promises` and pass the loader to [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt):
+
+```ts title="src/loadTranslations.ts"
+import { readFile } from 'node:fs/promises';
+
+export default async function loadTranslations(locale: string) {
+  const fileUrl = new URL(`../public/_gt/${locale}.json`, import.meta.url);
+  return JSON.parse(await readFile(fileUrl, 'utf8'));
+}
+```
+
+Make sure your build or packaging step copies `public/_gt/` alongside your compiled JavaScript and that the relative URL from `import.meta.url` matches the deployed directory layout.
+
+### General Translation CDN or custom remote host
+
+To fetch catalogs over HTTP instead of shipping local JSON files, omit `files.gt.output` in `gt.config.json` (so `gt translate` publishes to the CDN) and pass [`projectId`](/docs/i18n/v12/reference/config#project-id) to [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) without a `loadTranslations` callback:
+
+```ts title="src/index.ts"
+import { initializeGT } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en',
+  locales: ['es', 'fr'],
+  projectId: process.env.GT_PROJECT_ID,
+});
+```
+
+To serve catalogs from your own CDN or object storage, pass both [`projectId`](/docs/i18n/v12/reference/config#project-id) and [`cacheUrl`](/docs/i18n/v12/reference/config#cache-url). `gt-i18n` fetches `${cacheUrl}/${projectId}/${locale}` with the canonicalized locale code.
+
+## Automate updates in CI [#ci-workflows]
+
+Choose between translating during release builds or committing generated catalogs:
+
+- **Translate during CI builds:** add `gt translate` ahead of your build command and provide `GT_PROJECT_ID` plus a server-only `GT_API_KEY` as CI secrets:
+
+  ```json title="package.json"
+  {
+    "scripts": {
+      "build": "gt translate && tsc"
+    }
+  }
+  ```
+
+- **Translate locally and commit `public/_gt/`:** run `npx gt translate` whenever source copy changes and commit the generated JSON files. CI builds then run offline with no API key.
+
+<Callout type="warn">
+  For non-interactive CI runs without `gt login`, create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions. Keep `GT_API_KEY` strictly server-side and never commit it or bundle it into client code.
+</Callout>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTree, findNode } from '../src/tree.ts';
+import { buildComparisonTrees, buildTree, findNode } from '../src/tree.ts';
 import type { ModuleSize } from '../shared/types.ts';
 
 const module = (
@@ -71,6 +71,38 @@ describe('buildTree', () => {
     expect(tree.previousBytes).toBe(120);
     expect(findNode(tree, 'gt-i18n/dist/a.mjs')!.previousBytes).toBe(100);
     expect(findNode(tree, 'gt-i18n/dist/new.mjs')!.previousBytes).toBe(0);
+  });
+
+  it('compares only visible files on both sides of a filtered folder', () => {
+    const folder = 'gt-react/dist/hooks';
+    const files = (a: number, b: number) => [
+      module('gt-react', 'dist/hooks/a.js', a),
+      module('gt-react', 'dist/hooks/b.js', b),
+      module('gt-react', 'dist/hooks/unchanged.js', 8000),
+    ];
+    const [before, after] = buildComparisonTrees(
+      files(1000, 1000),
+      files(1200, 1100),
+      new Map([
+        [`${folder}/a.js`, 200],
+        [`${folder}/b.js`, 100],
+      ]),
+      folder
+    );
+    expect(before?.bytes).toBe(2000);
+    expect(after).toMatchObject({ previousBytes: 2000, bytes: 2300 });
+  });
+
+  it('keeps a folder selected in the other build when only one file remains', () => {
+    const zoom = 'gt-i18n/dist/setup';
+    const tree = buildTree(
+      [module('gt-i18n', 'dist/setup/a.js', 12)],
+      null,
+      zoom
+    );
+    expect(findNode(tree, zoom)?.children.map((file) => file.key)).toEqual([
+      `${zoom}/a.js`,
+    ]);
   });
 
   it('finds nodes by key for zooming', () => {

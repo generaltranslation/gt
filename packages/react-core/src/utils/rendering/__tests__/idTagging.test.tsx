@@ -12,7 +12,6 @@ const base = {
   targetJsxChildren: undefined,
   locale: 'en',
   defaultLocale: 'en',
-  enableI18n: true,
   shouldTranslate: false,
 };
 
@@ -129,11 +128,11 @@ vi.mock('gt-i18n/internal', async (importOriginal) => {
   const actual = await importOriginal<typeof import('gt-i18n/internal')>();
   return {
     ...actual, // keep the REAL hashContent so we verify a genuine hash
+    isDevHotReloadEnabled: () => false,
     getI18nConfig: () => {
       const c: Record<string, unknown> = {
         getDefaultLocale: () => 'en',
         requiresTranslation: () => false,
-        isDevHotReloadEnabled: () => false,
       };
       // cfg.legacy simulates an OLDER shared-config copy (predating id-tagging, so
       // no isIdTaggingEnabled method) winning the first-writer singleton.
@@ -160,14 +159,13 @@ describe('<T> (RSC) id-tagging wiring', () => {
     await (RscT as any)({
       children: 'Hello',
       _locale: 'en',
-      _enableI18n: true,
       _renderPreparedT: spy,
     });
     expect(spy).toHaveBeenCalledOnce();
-    const arg = spy.mock.calls[0][0];
+    const hash = spy.mock.lastCall?.[0].hash;
     // the original bug: this was `undefined`
-    expect(typeof arg.hash).toBe('string');
-    expect((arg.hash as string).length).toBeGreaterThan(0);
+    expect(typeof hash).toBe('string');
+    expect((hash as string).length).toBeGreaterThan(0);
   });
 
   it('passes no hash (pays nothing) when id-tagging is disabled', async () => {
@@ -178,11 +176,37 @@ describe('<T> (RSC) id-tagging wiring', () => {
     await (RscT as any)({
       children: 'Hello',
       _locale: 'en',
-      _enableI18n: true,
       _renderPreparedT: spy,
     });
-    const arg = spy.mock.calls[0][0];
-    expect(arg.hash).toBeUndefined();
+    expect(spy).toHaveBeenCalledOnce();
+    expect(spy.mock.lastCall?.[0].hash).toBeUndefined();
+  });
+
+  it('reuses a precomputed _hash on !shouldTranslate when enabled and drops it when disabled', async () => {
+    const { RscT } = await import('../../../components/translation/T.rsc');
+
+    cfg.tagIds = true;
+    const enabledSpy = vi.fn((_p: Record<string, unknown>) => null);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (RscT as any)({
+      children: React.createElement('b', null, 'Hello'),
+      _hash: 'precomputed-rsc',
+      _locale: 'en',
+      _renderPreparedT: enabledSpy,
+    });
+    expect(enabledSpy.mock.lastCall?.[0].hash).toBe('precomputed-rsc');
+
+    cfg.tagIds = false;
+    const disabledSpy = vi.fn((_p: Record<string, unknown>) => null);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (RscT as any)({
+      children: React.createElement('b', null, 'Hello'),
+      _hash: 'precomputed-rsc',
+      _locale: 'en',
+      _renderPreparedT: disabledSpy,
+    });
+    expect(disabledSpy).toHaveBeenCalledOnce();
+    expect(disabledSpy.mock.lastCall?.[0].hash).toBeUndefined();
   });
 });
 

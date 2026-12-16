@@ -5,12 +5,7 @@ import {
   getDictionaryEntry,
   isDictionaryValue,
 } from './dictionary-helpers';
-import type {
-  Dictionary,
-  DictionaryEntry,
-  DictionaryKey,
-  DictionaryValue,
-} from './types';
+import type { DictionaryEntry, DictionaryKey, DictionaryValue } from './types';
 
 type TranslateDictionaryEntry = (
   key: DictionaryKey,
@@ -63,7 +58,8 @@ export async function materializeDictionaryValue({
       if (childSource === undefined) {
         return [
           childKey,
-          cloneDictionaryValue(targetDictionary[childKey]),
+          // A key the source lacks is one of the target's own keys.
+          cloneDictionaryValue(targetDictionary[childKey]!),
         ] as const;
       }
 
@@ -79,5 +75,5 @@ export async function materializeDictionaryValue({
     })
   );
 
-  return Object.fromEntries(entries) as Dictionary;
+  return Object.fromEntries(entries);
 }

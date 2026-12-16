@@ -1,15 +1,17 @@
+import type { NodePath } from '@babel/traverse';
 import type { Metadata } from '../../../../types/index.js';
 import * as t from '@babel/types';
 import generateModule from '@babel/generator';
 // Handle CommonJS/ESM interop
 const generate = generateModule.default || generateModule;
 
-import { GT_ATTRIBUTES } from '../constants.js';
+import { GT_ATTRIBUTES, TRANSLATION_COMPONENT } from '../constants.js';
 import { isStaticExpression } from '../../evaluateJsx.js';
 import {
   warnDeriveContextNotWholeSync,
   warnInvalidMaxCharsSync,
   warnInvalidRequiresReviewSync,
+  warnSpreadAttributeSync,
   warnVariablePropSync,
 } from '../../../../console/index.js';
 import { isNumberLiteral } from '../isNumberLiteral.js';
@@ -22,12 +24,22 @@ export function parseTProps({
   componentErrors,
   file,
 }: {
-  openingElement: t.JSXOpeningElement;
+  openingElement: NodePath<t.JSXOpeningElement>;
   metadata: Metadata;
   componentErrors: string[];
   file: string;
 }) {
-  openingElement.attributes.forEach((attr) => {
+  openingElement.node.attributes.forEach((attr) => {
+    if (t.isJSXSpreadAttribute(attr)) {
+      componentErrors.push(
+        warnSpreadAttributeSync(
+          file,
+          TRANSLATION_COMPONENT,
+          `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
+        )
+      );
+      return;
+    }
     if (!t.isJSXAttribute(attr)) return;
     const attrName = attr.name.name;
     if (typeof attrName !== 'string') return;
@@ -93,7 +105,7 @@ export function parseTProps({
             if (
               attrName === 'context' &&
               t.isExpression(expr) &&
-              containsDeriveCall(expr)
+              containsDeriveCall(expr, openingElement)
             ) {
               // derive() returns a placeholder, which <T> reads only as its
               // whole context: joined to text, it would render as an object.

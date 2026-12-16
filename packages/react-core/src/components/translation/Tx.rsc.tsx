@@ -15,31 +15,28 @@ import type { GTMarker } from '../../utils/marker';
 async function RscTx({
   children: sourceChildren,
   _locale,
-  _enableI18n,
   // TODO: don't expose to consumer, this should be thru an internal path
   _renderPreparedT = renderPreparedT,
   ...params
 }: ResolvedTProps): Promise<ReactNode> {
   const locale = _locale;
-  const enableI18n = _enableI18n;
   const defaultLocale = getI18nConfig().getDefaultLocale();
-  const shouldTranslate =
-    enableI18n && getI18nConfig().requiresTranslation({ locale });
+  const shouldTranslate = getI18nConfig().requiresTranslation({ locale });
   const prepared = prepareT({
     sourceChildren,
     params,
     locale,
+    shouldTranslate,
   });
 
-  if (!shouldTranslate) {
+  if (!prepared.lookup) {
     return _renderPreparedT({
-      ...prepared,
+      taggedSourceChildren: prepared.taggedSourceChildren,
       targetJsxChildren: undefined,
       locale,
       defaultLocale,
-      enableI18n,
       shouldTranslate,
-      hash: prepared.targetOptions.$_hash,
+      hash: prepared.hash,
     });
   }
 
@@ -51,13 +48,12 @@ async function RscTx({
   );
 
   return _renderPreparedT({
-    ...prepared,
+    taggedSourceChildren: prepared.taggedSourceChildren,
     targetJsxChildren,
     locale,
     defaultLocale,
-    enableI18n,
     shouldTranslate,
-    hash: prepared.targetOptions.$_hash,
+    hash: prepared.hash,
   });
 }
 

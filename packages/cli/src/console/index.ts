@@ -39,20 +39,6 @@ export const warnVariablePropSync = (
     location
   );
 
-export const warnInvalidReturnSync = (
-  file: string,
-  functionName: string,
-  expression: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    withDeriveComponentError(
-      `Function ${colorizeFunctionName(functionName)} does not return a derivable (statically analyzable) expression. ${colorizeFunctionName(functionName)} must return either (1) a derivable string literal, (2) another derivable function invocation, (3) derivable JSX content, or (4) a ternary expression. Instead got:\n${colorizeContent(expression)}`
-    ),
-    location
-  );
-
 // TODO: this is temporary until we handle implicit returns
 export const warnMissingReturnSync = (
   file: string,
@@ -80,17 +66,6 @@ export const warnHasUnwrappedExpressionSync = (
     )} to ensure this content is translated.\n${colorizeContent(
       unwrappedExpressions.join('\n')
     )}`,
-    location
-  );
-
-export const warnFailedToConstructJsxTreeSync = (
-  file: string,
-  code: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    `Failed to construct JsxTree! Call expression is not a valid createElement call: ${colorizeContent(code)}`,
     location
   );
 
@@ -191,7 +166,7 @@ export const warnUnfollowedMessageImportSync = (
   withLocation(
     file,
     createDiagnosticMessage({
-      whatHappened: `Could not extract tagged-template messages that use ${source} through require(), import(), a namespace import, or a re-export`,
+      whatHappened: `Could not extract messages that use ${source} through require(), import(), a namespace import, or a re-export`,
       why: 'only named imports are followed',
       fix: `Import t, msg, useGT, or getGT by name from '${source}' in each file that translates`,
     }),
@@ -237,6 +212,20 @@ export const warnInvalidIcuSync = (
     )
   );
 
+/** `error` is what the parser threw; a Babel syntax error carries its `loc`. */
+export const sourceParseErrorSync = (file: string, error?: unknown): string => {
+  const loc = (error as { loc?: { line: number; column: number } } | undefined)
+    ?.loc;
+  return withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: 'File could not be parsed',
+      details: formatDiagnosticErrorDetails(error),
+    }),
+    loc && `${loc.line}:${loc.column}`
+  );
+};
+
 export const warnTernarySync = (file: string, location?: string): string =>
   withLocation(
     file,
@@ -244,7 +233,7 @@ export const warnTernarySync = (file: string, location?: string): string =>
     location
   );
 
-export const withLocation = (
+const withLocation = (
   file: string,
   message: string,
   location?: string
@@ -329,7 +318,7 @@ export const warnInvalidExactPluralPropSync = (
     location
   );
 
-export const warnSpreadOnBranchSync = (
+export const warnSpreadAttributeSync = (
   file: string,
   componentName: string,
   location?: string
@@ -469,7 +458,44 @@ export const warnDeriveOptionalChainingSync = (
 export const noLocalesError = `No target locales were found. Add locales to gt.config.json or pass them with the --locales flag.`;
 export const noDefaultLocaleError = `No default locale was found. Add defaultLocale to gt.config.json or pass it with --default-locale.`;
 export const noFilesError = `The files configuration is missing or invalid. Check the files section in gt.config.json and try again.`;
-export const noSourceFileError = `No source translation file was found. Check your translations directory and default locale configuration.`;
+export const outdatedTranslationFilesError = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened: 'Translation files are out of date with the source code',
+    fix: 'Run `gt generate` and commit the changes',
+    details: files,
+  });
+export const skippedSourceFilesWarning = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Warning',
+    whatHappened:
+      'Some source files could not be parsed, so their messages were not found',
+    reassurance: 'Every message and translation already saved is kept',
+    fix: 'Fix the files and run `gt generate` again',
+    wayOut: 'Pass `--ignore-errors` to remove what was not found in the source',
+    details: files,
+  });
+export const skippedSourceFilesCheckError = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened:
+      'Some source files could not be parsed, so the translation files could not be checked against them',
+    fix: 'Fix the files and run `gt generate --check` again',
+    wayOut:
+      'Pass `--ignore-errors` to check against the messages the scan returned',
+    details: files,
+  });
+export const unreadableTranslationFileError = (file: string): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened: `${file} could not be read as JSON`,
+    reassurance: 'Nothing was written',
+    fix: 'Check that the file can be read and holds valid JSON, then run `gt generate` again',
+  });
 // TODO: add a CLI command that finds or creates a project for the signed-in
 // user and prints its ID (e.g. `gt project list`), and name it in this error.
 export const noProjectIdError = (dashboardUrl: string): string =>

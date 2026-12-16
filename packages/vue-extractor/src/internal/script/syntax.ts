@@ -17,7 +17,7 @@ export function readMemberProperty(
 }
 
 /** Reads a direct identifier, string, or numeric object key. */
-export function readObjectKey(node: t.Node): string | undefined {
+function readObjectKey(node: t.Node): string | undefined {
   return node.type === 'Identifier'
     ? node.name
     : node.type === 'StringLiteral'

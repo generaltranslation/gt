@@ -1,5 +1,100 @@
 # @generaltranslation/supported-locales
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- @generaltranslation/format@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- Updated dependencies [20222d5]
+  - @generaltranslation/format@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- @generaltranslation/format@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- @generaltranslation/format@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- Updated dependencies [be8f9b0]
+  - @generaltranslation/format@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- @generaltranslation/format@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- Updated dependencies [57f0acb]
+- Updated dependencies [95bec0c]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [d933cfb]
+  - @generaltranslation/format@12.0.0-samsara.17
+
+## 2.1.51
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+
+## 2.1.50
+
+### Patch Changes
+
+- Updated dependencies [[`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - generaltranslation@9.5.14
+
+## 2.1.49
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.13
+
+## 2.1.49-samsara.6
+
+### Patch Changes
+
+- @generaltranslation/format@1.0.0-samsara.13
+
+## 2.1.49-samsara.5
+
+### Patch Changes
+
+- Updated dependencies [a43f5a2]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [90042b1]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [1a8e58d]
+  - @generaltranslation/format@1.0.0-samsara.12
+
 ## 2.1.49-samsara.4
 
 ### Patch Changes

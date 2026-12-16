@@ -36,7 +36,8 @@ describe('a client-rendered app without a provider', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     for (const cookie of document.cookie.split(';')) {
-      document.cookie = `${cookie.split('=')[0].trim()}=;max-age=0;path=/`;
+      const [cookieName = ''] = cookie.split('=');
+      document.cookie = `${cookieName.trim()}=;max-age=0;path=/`;
     }
     resetGTGlobals();
     vi.unstubAllGlobals();
@@ -83,5 +84,27 @@ describe('a client-rendered app without a provider', () => {
 
     expect(container.innerHTML).toBe('1');
     expect(functions.size).toBe(1);
+  });
+
+  it('still tags <T> with data-_gt-hash in the default locale when _tagIds is enabled', async () => {
+    resetGTGlobals();
+    initializeI18nConfig(
+      { defaultLocale: 'en', locales: ['en', 'fr'], _tagIds: true },
+      'SPA'
+    );
+    createOrUpdateBrowserConditionStore({ locale: 'en', _reload: () => {} });
+    setI18nStore(new I18nStore());
+
+    await act(async () =>
+      root.render(
+        <T>
+          <b>Save</b>
+        </T>
+      )
+    );
+
+    const bold = container.querySelector('b');
+    expect(bold?.textContent).toBe('Save');
+    expect(bold?.getAttribute('data-_gt-hash')).toMatch(/^[0-9a-f]{16}$/);
   });
 });

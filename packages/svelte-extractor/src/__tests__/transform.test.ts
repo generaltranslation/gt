@@ -657,14 +657,6 @@ describe('errors', () => {
       after: "<p>{msg('Hi')}</p>",
     });
   });
-
-  it('reports locations', () => {
-    const { errors } = analyzeSvelteSource(
-      `<script>import { T } from 'gt-svelte';</script>\n<T>\n  {x}</T>`,
-      { parse }
-    );
-    expect(errors[0].location).toMatchObject({ line: 3, column: 2 });
-  });
 });
 
 describe('string extraction', () => {

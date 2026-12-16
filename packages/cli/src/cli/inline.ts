@@ -1,16 +1,14 @@
 import { Command } from 'commander';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import type { Content } from '@generaltranslation/format';
 import { BaseCLI } from './base.js';
-import {
-  SupportedLibraries,
-  TranslateFlags,
-  Options,
-  Settings,
-} from '../types/index.js';
+import { SupportedLibraries, TranslateFlags, Options } from '../types/index.js';
 import {
   attachInlineTranslateFlags,
+  attachMigrateFlags,
   attachTranslateFlags,
   attachValidateFlags,
 } from './flags.js';
@@ -21,17 +19,34 @@ import {
 } from '../console/logging.js';
 import { logger } from '../console/logger.js';
 import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
-import { noFilesError } from '../console/index.js';
+import {
+  noFilesError,
+  outdatedTranslationFilesError,
+  skippedSourceFilesCheckError,
+  skippedSourceFilesWarning,
+  unreadableTranslationFileError,
+} from '../console/index.js';
 import { saveJSON } from '../fs/saveJSON.js';
 import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
-import { Libraries, InlineLibrary } from '../types/libraries.js';
 import { collectSourceMetadata } from '../translation/sourceMetadata.js';
-import { companionMetadataPath } from '../formats/parseKeyedMetadata.js';
+import { resolveMetadataPath } from '../translation/metadataPath.js';
+import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
+import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
+import {
+  clearWarnings,
+  setExitCodeForFailedUploads,
+} from '../state/translateWarnings.js';
+import {
+  Libraries,
+  InlineLibrary,
+  isInlineLibrary,
+} from '../types/libraries.js';
 
-type GenerateSourceFlags = TranslateFlags & {
+type GenerateFlags = TranslateFlags & {
+  check?: boolean;
   sourceOnly?: boolean;
   metadata?: string | true;
 };
@@ -44,30 +59,37 @@ const missingSourceOutputError = createDiagnosticMessage({
   fix: 'Set files.gt.output to a local path such as "translations/[locale].json"',
 });
 
-const MAX_SYMLINK_DEPTH = 40;
-
-const SERVED_DIRECTORIES = new Set(['public', 'static']);
-
-const publicSourceCodeError = (metadataPath: string) =>
-  createDiagnosticMessage({
-    source: 'gt',
-    severity: 'Error',
-    whatHappened:
-      '--metadata without a path would put source code snippets in a publicly served directory',
-    why: 'includeSourceCodeContext is on and the source file is under public/ or static/',
-    fix: 'Pass a --metadata path outside the served directory',
-    details: metadataPath,
-  });
-
-const metadataPathCollisionError = (metadataPath: string) =>
-  createDiagnosticMessage({
-    source: 'gt',
-    severity: 'Error',
-    whatHappened: 'The --metadata path is also a locale file',
-    why: "writing metadata there would replace that locale's entries",
-    fix: 'Pass a --metadata path outside files.gt.output',
-    details: metadataPath,
-  });
+/**
+ * The scan's file order differs between operating systems, so `data` takes the saved file's key order, and a run changes only the lines of messages that changed.
+ * A message the saved file lacks goes after the message before it in the scan, since `data` lists saved messages first when a source file could not be parsed.
+ */
+function keepKeyOrder<T>(
+  saved: Record<string, unknown>,
+  data: Record<string, T>,
+  scanned: Record<string, unknown>
+): Record<string, T> {
+  const added = new Map<string | undefined, string[]>();
+  let previous: string | undefined;
+  for (const key of new Set([...Object.keys(scanned), ...Object.keys(data)])) {
+    if (!Object.hasOwn(data, key)) continue;
+    if (Object.hasOwn(saved, key)) {
+      previous = key;
+      continue;
+    }
+    const after = added.get(previous);
+    if (after) after.push(key);
+    else added.set(previous, [key]);
+  }
+  const order = added.get(undefined) ?? [];
+  for (const key of Object.keys(saved)) {
+    if (!Object.hasOwn(data, key)) continue;
+    order.push(key);
+    // A loop, since spreading a large group into push() overflows the call stack.
+    for (const next of added.get(key) ?? []) order.push(next);
+  }
+  // `order` holds only keys of `data`.
+  return Object.fromEntries(order.map((key) => [key, data[key]!]));
+}
 
 /**
  * Stand in for a CLI tool that does any sort of inline content translations
@@ -96,7 +118,7 @@ export class InlineCLI extends BaseCLI {
 
   /** Returns the inline parser used by generate and targeted validation. */
   protected getInlineLibrary(): InlineLibrary {
-    return fallbackToGtReact(this.library);
+    return isInlineLibrary(this.library) ? this.library : Libraries.GT_REACT;
   }
 
   protected setupStageCommand(): void {
@@ -135,6 +157,28 @@ export class InlineCLI extends BaseCLI {
     });
   }
 
+  /** Only for libraries whose messages are message trees. */
+  protected setupMigrateCommand(): void {
+    attachMigrateFlags(
+      this.program
+        .command('migrate')
+        .description(
+          'Carries the translations of messages and <T> content to the hashes the current version of General Translation gives them, so `gt translate` does not translate them again. Run `gt migrate` before `gt translate` or `gt stage`. Use your project ID and an API key (strongly recommended) or a saved `gt login` session. If you do not use the platform, run `gt migrate --local` before `gt generate`.'
+        ),
+      this.getInlineSourceHelp()
+    ).action(async (options: MigrateFlags) => {
+      displayHeader('Migrating translations...');
+      const settings = await generateSettings(options, undefined, {
+        requireConfig: true,
+      });
+      await handleMigrate(options, settings, this.library);
+      displayTranslateSummary();
+      setExitCodeForFailedUploads();
+      clearWarnings();
+      logger.endCommand('Done!');
+    });
+  }
+
   protected setupValidateCommand(): void {
     attachValidateFlags(
       this.program
@@ -169,9 +213,14 @@ export class InlineCLI extends BaseCLI {
             '--metadata [path]',
             "Also write each entry's metadata (dataFormat, id, context, maxChars, requiresReview, filePaths, sourceCode) keyed by the same hashes as the source file, to a companion file next to it (en.json → en.metadata.json) or to the given path"
           )
+          .option(
+            '--check',
+            'Write nothing, and exit with code 1 if a translation file is out of date or a source file could not be parsed (with --ignore-errors, check against the messages the scan returned)',
+            false
+          )
       ),
       this.getInlineSourceHelp()
-    ).action(async (initOptions: GenerateSourceFlags) => {
+    ).action(async (initOptions: GenerateFlags) => {
       displayHeader('Generating source templates...');
       await this.handleGenerateSourceCommand(initOptions);
       logger.endCommand('Done!');
@@ -179,31 +228,62 @@ export class InlineCLI extends BaseCLI {
   }
 
   protected async handleGenerateSourceCommand(
-    initOptions: GenerateSourceFlags
+    initOptions: GenerateFlags
   ): Promise<void> {
     const settings = await generateSettings(initOptions, undefined, {
       requireConfig: true,
     });
 
-    const placeholderPaths = settings.files?.placeholderPaths;
-    if (
-      (initOptions.sourceOnly || initOptions.metadata) &&
-      !placeholderPaths?.gt
-    ) {
+    const sourceFile = settings.files?.placeholderPaths.gt
+      ? resolveLocaleFiles(
+          settings.files.placeholderPaths,
+          settings.defaultLocale
+        ).gt
+      : undefined;
+    if ((initOptions.sourceOnly || initOptions.metadata) && !sourceFile) {
       logErrorAndExit(missingSourceOutputError);
     }
-    const metadataPath = initOptions.metadata
-      ? resolveMetadataPath(initOptions.metadata, settings)
-      : undefined;
-
-    const updates = await aggregateInlineTranslations(
+    const targetFiles = sourceFile
+      ? settings.locales
+          .map(
+            (locale) =>
+              resolveLocaleFiles(settings.files.placeholderPaths, locale).gt
+          )
+          .filter((file): file is string => Boolean(file))
+      : [];
+    const metadataPath =
+      initOptions.metadata && sourceFile
+        ? resolveMetadataPath(
+            initOptions.metadata,
+            sourceFile,
+            targetFiles,
+            !!settings.files.gtJson?.parsingFlags?.includeSourceCodeContext
+          )
+        : undefined;
+    const skippedFiles: string[] = [];
+    const { updates, saveExtractionCache } = await aggregateInlineTranslations(
       initOptions,
       settings,
-      this.getInlineLibrary()
+      this.getInlineLibrary(),
+      skippedFiles,
+      sourceFile
     );
+    // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
+    const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
+    if (keepSaved) {
+      // A set: a file is named by each part of the scan that could not parse it.
+      const skippedPaths = Array.from(new Set(skippedFiles), (file) =>
+        path.relative(process.cwd(), file)
+      );
+      if (initOptions.check) {
+        logger.error(skippedSourceFilesCheckError(skippedPaths));
+        exitSync(1);
+      }
+      logger.warn(skippedSourceFilesWarning(skippedPaths));
+    }
 
     // Convert updates to the proper data format
-    const newData: Record<string, unknown> = {};
+    const newData: Record<string, Content> = {};
     for (const update of updates) {
       const { source, metadata } = update;
       const { hash } = metadata;
@@ -214,47 +294,84 @@ export class InlineCLI extends BaseCLI {
 
     // Save source file if files.json is provided
     if (settings.files && settings.files.placeholderPaths.gt) {
-      const translationFiles = resolveLocaleFiles(
-        settings.files.placeholderPaths,
-        settings.defaultLocale
-      );
-      if (!translationFiles.gt) {
+      if (!sourceFile) {
         logger.error(noFilesError);
         exitSync(1);
       }
-      await saveJSON(translationFiles.gt, newData);
-      logger.step('Source file saved successfully!');
-      // Also save translations (after merging with existing translations)
-      const targetLocales = initOptions.sourceOnly ? [] : settings.locales;
-      for (const locale of targetLocales) {
-        const translationsFile = resolveLocaleFiles(
-          settings.files.placeholderPaths,
-          locale
-        );
-
-        if (!translationsFile.gt) {
-          continue;
+      // A set, since without [locale] in the output path every locale resolves to the source's file.
+      const files = new Set([
+        sourceFile,
+        ...(initOptions.sourceOnly ? [] : targetFiles),
+      ]);
+      if (metadataPath) files.add(metadataPath);
+      const savedSource = loadJSON(sourceFile);
+      // The messages each file holds after this run: those found, and with them, when a file was skipped, those the source file had.
+      const source = { ...(keepSaved && savedSource), ...newData };
+      const outdated: [string, Record<string, unknown>][] = [];
+      for (const file of files) {
+        const saved = file === sourceFile ? savedSource : loadJSON(file);
+        if (
+          (keepSaved || file !== sourceFile) &&
+          saved === null &&
+          fs.existsSync(file)
+        ) {
+          // Generating over it would replace what cannot be read: a locale's translations, or the messages this run keeps.
+          logger.error(
+            unreadableTranslationFileError(path.relative(process.cwd(), file))
+          );
+          exitSync(1);
         }
-        const existingTranslations = loadJSON(translationsFile.gt);
-        const mergedTranslations = {
-          ...newData,
-          ...existingTranslations,
-        };
-        // Filter out keys that don't exist in newData
-        const filteredTranslations = Object.fromEntries(
-          Object.entries(mergedTranslations).filter(([key]) => newData[key])
-        );
-        await saveJSON(translationsFile.gt, filteredTranslations);
+        let data: Record<string, unknown>;
+        if (file === metadataPath) {
+          data = { ...(keepSaved && saved), ...collectSourceMetadata(updates) };
+        } else if (file === sourceFile) {
+          data = source;
+        } else {
+          data = {
+            ...(keepSaved && saved),
+            ...Object.fromEntries(
+              Object.keys(source).map((key) => [
+                key,
+                saved && Object.hasOwn(saved, key) ? saved[key] : source[key],
+              ])
+            ),
+          };
+        }
+        // Compared as the JSON that would be saved: an extractor's objects can differ from a parsed file in ways saving removes.
+        if (!isDeepStrictEqual(saved, JSON.parse(JSON.stringify(data)))) {
+          outdated.push([
+            file,
+            saved ? keepKeyOrder(saved, data, newData) : data,
+          ]);
+        }
       }
-      if (!initOptions.sourceOnly) {
-        logger.step('Merged translations successfully!');
+      const outdatedPaths = outdated.map(([file]) =>
+        path.relative(process.cwd(), file)
+      );
+      if (outdated.length === 0) {
+        logger.step('Translation files are up to date.');
+        saveExtractionCache();
+        return;
       }
-    }
+      if (initOptions.check) {
+        logger.error(outdatedTranslationFilesError(outdatedPaths));
+        exitSync(1);
+      }
+      if (initOptions.dryRun) {
+        logger.step(`Dry run. Would write: ${outdatedPaths.join(', ')}`);
+        return;
+      }
 
-    if (metadataPath) {
-      await saveJSON(metadataPath, collectSourceMetadata(updates));
-      logger.step(`Entry metadata saved to ${metadataPath}`);
+      for (const [file, data] of outdated) {
+        await saveJSON(file, data);
+      }
+      logger.step(`Saved: ${outdatedPaths.join(', ')}`);
+    } else if (initOptions.check) {
+      // Passing would report files that were never compared as up to date.
+      logger.error(noFilesError);
+      exitSync(1);
     }
+    saveExtractionCache();
   }
 
   protected async handleValidate(
@@ -279,124 +396,4 @@ export class InlineCLI extends BaseCLI {
       await validateProject(options, pkg);
     }
   }
-}
-
-function resolveMetadataPath(
-  metadata: string | true,
-  settings: Settings
-): string {
-  const localeFiles = [settings.defaultLocale, ...settings.locales]
-    .map(
-      (locale) => resolveLocaleFiles(settings.files.placeholderPaths, locale).gt
-    )
-    .filter((file): file is string => Boolean(file));
-  const metadataPath =
-    metadata === true ? companionMetadataPath(localeFiles[0]) : metadata;
-  if (
-    metadata === true &&
-    settings.files.gtJson?.parsingFlags?.includeSourceCodeContext &&
-    isInServedDirectory(metadataPath)
-  ) {
-    logErrorAndExit(publicSourceCodeError(path.resolve(metadataPath)));
-  }
-  assertNotLocaleFile(metadataPath, localeFiles);
-  return metadataPath;
-}
-
-function isInServedDirectory(filePath: string): boolean {
-  const target = physicalPath(filePath);
-  const asWritten = path.relative(process.cwd(), path.resolve(filePath));
-  const resolved = path.relative(physicalPath(process.cwd()), target);
-  const namesServedDirectory = [asWritten, resolved].some((relative) =>
-    relative
-      .split(path.sep)
-      .some((segment) => SERVED_DIRECTORIES.has(segment.toLowerCase()))
-  );
-  const insideServedDirectory = [...SERVED_DIRECTORIES].some((name) => {
-    const relative = path.relative(physicalPath(name), target);
-    return (
-      relative !== '..' &&
-      !relative.startsWith(`..${path.sep}`) &&
-      !path.isAbsolute(relative)
-    );
-  });
-  return namesServedDirectory || insideServedDirectory;
-}
-
-function assertNotLocaleFile(metadataPath: string, localeFiles: string[]) {
-  const identity = fileIdentity(metadataPath);
-  const physical = physicalPath(metadataPath);
-  const collides = localeFiles.some(
-    (file) =>
-      physicalPath(file) === physical ||
-      (identity !== undefined && fileIdentity(file) === identity)
-  );
-  if (collides) {
-    logErrorAndExit(metadataPathCollisionError(path.resolve(metadataPath)));
-  }
-}
-
-/** Resolves a possibly missing path through its nearest existing ancestor, following dangling symlinks, with `realpathSync.native` because the JS version collapses `..` before following symlinks. */
-function physicalPath(filePath: string, depth = 0): string {
-  const missing: string[] = [];
-  let current = path.isAbsolute(filePath)
-    ? filePath
-    : `${process.cwd()}${path.sep}${filePath}`;
-  for (;;) {
-    try {
-      return path.join(fs.realpathSync.native(current), ...missing);
-    } catch {
-      const target = danglingLinkTarget(current);
-      if (target !== undefined && depth < MAX_SYMLINK_DEPTH) {
-        const linked = path.isAbsolute(target)
-          ? target
-          : `${path.dirname(current)}${path.sep}${target}`;
-        return physicalPath([linked, ...missing].join(path.sep), depth + 1);
-      }
-      const parent = path.dirname(current);
-      if (parent === current) return path.resolve(filePath);
-      missing.unshift(path.basename(current));
-      current = parent;
-    }
-  }
-}
-
-function danglingLinkTarget(filePath: string): string | undefined {
-  try {
-    return fs.readlinkSync(filePath);
-  } catch {
-    return undefined;
-  }
-}
-
-function fileIdentity(filePath: string): string | undefined {
-  try {
-    const { dev, ino } = fs.statSync(filePath, { bigint: true });
-    return `${dev}:${ino}`;
-  } catch {
-    return undefined;
-  }
-}
-
-function fallbackToGtReact(library: SupportedLibraries): InlineLibrary {
-  return [
-    Libraries.GT_NEXT,
-    Libraries.GT_NODE,
-    Libraries.GT_REACT_NATIVE,
-    Libraries.GT_TANSTACK_START,
-    Libraries.GT_FLASK,
-    Libraries.GT_FASTAPI,
-    Libraries.GT_VUE,
-    Libraries.GT_SVELTE,
-  ].includes(library as Libraries)
-    ? (library as
-        | typeof Libraries.GT_NEXT
-        | typeof Libraries.GT_NODE
-        | typeof Libraries.GT_REACT_NATIVE
-        | typeof Libraries.GT_TANSTACK_START
-        | typeof Libraries.GT_FLASK
-        | typeof Libraries.GT_FASTAPI
-        | typeof Libraries.GT_VUE
-        | typeof Libraries.GT_SVELTE)
-    : Libraries.GT_REACT;
 }

@@ -1,11 +1,11 @@
 import { Platform } from 'react-native';
-import { GtReactNative } from '../NativeGtReactNative';
+import { GtReactNative } from '../specs/NativeGtReactNative';
 
 /**
  * Get native device locales in preference order
  * Returns an empty array if detection fails or is not supported
  *
- * iOS: Returns current locale first, followed by preferred languages
+ * iOS: Returns the user's preferred languages (NSLocale.preferredLanguages)
  * Android: Returns user's preferred language list (LocaleList)
  * Web: Returns browser language preferences from navigator
  */
@@ -36,7 +36,7 @@ function getWebLocales(): string[] {
     const locales: string[] = [];
 
     // Use navigator.languages if available (most browsers)
-    if (navigator.languages && Array.isArray(navigator.languages)) {
+    if (Array.isArray(navigator.languages)) {
       locales.push(...navigator.languages);
     } else if (navigator.language) {
       // Fallback to single language

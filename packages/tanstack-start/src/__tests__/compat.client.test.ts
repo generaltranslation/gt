@@ -13,7 +13,6 @@ const {
   },
   mockClientConditionStore: {
     getLocale: vi.fn(() => 'es'),
-    getEnableI18n: vi.fn(() => false),
   },
   mockGetTranslationsInternal: vi.fn(async () => 'translations'),
   mockInitializeDictionaryManager: vi.fn(),
@@ -26,15 +25,11 @@ vi.mock('gt-tanstack-start/internal/_config', () => ({
 vi.mock('gt-tanstack-start/internal/_compat-config', () => compatPluginModule);
 vi.mock('gt-tanstack-start/internal/localeRouting', () => ({}));
 vi.mock('../setup/initializeGT.client', () => ({}));
+vi.mock('../setup/translations.client', () => ({}));
 vi.mock('gt-react', () => ({}));
 
 vi.mock('@generaltranslation/react-core/pure', () => ({
-  getReadonlyConditionStore: () => mockClientConditionStore,
-}));
-
-vi.mock('gt-i18n/internal', () => ({
-  // The browser translations cache never expires unless configured.
-  getI18nCache: () => ({ getCacheExpiryTime: () => null }),
+  getConditionStore: () => mockClientConditionStore,
 }));
 
 vi.mock('gt-i18n/internal/compat', () => ({
@@ -50,7 +45,7 @@ vi.mock('gt-react/compat', () => ({
 
 import { getTranslations } from '../compat.client';
 
-describe.sequential('gt-tanstack-start/compat (browser)', () => {
+describe('gt-tanstack-start/compat (browser)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsDictionaryManagerInitialized.mockReturnValue(false);
@@ -66,7 +61,6 @@ describe.sequential('gt-tanstack-start/compat (browser)', () => {
     });
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'es',
-      enableI18n: false,
       rootId: 'metadata',
     });
   });

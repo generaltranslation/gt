@@ -1,4 +1,4 @@
-import { t } from 'gt-react';
+import { t } from 'gt-react/spa';
 import { Badge } from '../shared/Badge';
 import { glossaryTitle } from '../shared/Glossary';
 import { STATUS_LABELS, statusHeading, statusOwner } from '../shared/statuses';

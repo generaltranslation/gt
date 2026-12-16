@@ -1,0 +1,208 @@
+---
+
+title: Migrating translations from v11 to v12
+description: How to keep existing translations and links to Markdown and MDX headings when upgrading to v12.
+
+---
+
+If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI.
+Tagged templates can change message hashes. Once you upload the new version, you can't migrate existing translations into it.
+
+File-only, `gt-vue`, and `gt-svelte` projects can skip `gt migrate`. Before running the v12 CLI, check the [file option names](#file-options) and, for Markdown or MDX, the [heading ID settings](#heading-ids).
+
+<Callout type="warn">
+  **Use [`gt migrate --local`](#local) ONLY if you do not use the General Translation platform.**
+  It updates files on disk and uploads nothing. If you use the platform, your next `gt translate` or `gt stage` could **retranslate everything**.
+</Callout>
+
+## Rename file options [#file-options]
+
+Before running any v12 command, including `gt migrate`, rename these keys in `gt.config.json` and the corresponding flags in scripts and CI. Keep their values unchanged. The CLI validates the configuration before it runs the migration.
+
+| Previous key under `options` | v12 key | Previous flag | v12 flag |
+| --- | --- | --- | --- |
+| `experimentalLocalizeStaticUrls` | `localizeStaticUrls` | `--experimental-localize-static-urls` | `--localize-static-urls` |
+| `experimentalHideDefaultLocale` | `hideDefaultLocale` | `--experimental-hide-default-locale` | `--hide-default-locale` |
+| `experimentalLocalizeStaticImports` | `localizeStaticImports` | `--experimental-localize-static-imports` | `--localize-static-imports` |
+| `experimentalLocalizeRelativeAssets` | `localizeRelativeAssets` | `--experimental-localize-relative-assets` | `--localize-relative-assets` |
+| `experimentalCanonicalLocaleKeys` | `canonicalLocaleKeys` | — | — |
+
+Remove `options.experimentalAddHeaderAnchorIds` before your first v12 command, including `gt migrate`. To keep heading links working, [configure `options.headingIds` for your renderer](#heading-ids).
+
+In each `options.jsonSchema` [composite entry](/docs/cli/v12/reference/config#options), rename `experimentalSort` to `sort`. Leave `experimentalFlattenJsonFiles` and `experimentalClearLocaleDirs` unchanged.
+
+## Migrate the syntax [#syntax]
+
+Use the `@samsara` npm tag to upgrade the CLI and SDK to the v12 release candidate. In the app directory containing `gt.config.json`, run `npx gt migrate --help` and check that it lists `--dry-run` and `--local`.
+
+Copy this prompt into your coding agent. Review the changes, then migrate [on the platform](#platform) or [in local files](#local).
+
+<Accordions>
+  <Accordion title="Migration prompt with 12 before-and-after examples">
+
+```text
+Migrate this project's General Translation strings to tagged templates.
+
+Trace imports and aliases for t, msg, tx and the functions returned by
+useGT() and getGT(). Leave unrelated functions, existing tags, JSX
+components, /compat dictionaries, gt-vue and gt-svelte alone.
+
+Keep text, whitespace, punctuation and placeholder names intact.
+Import msg, plural, ordinal, select, part, n, num, date, time and derive
+from the SDK's main entry (for example, gt-react). Move derive there
+from generaltranslation. Only import the helpers you use.
+
+In Next.js Server Components, use these import paths.
+import { plural, part, n, derive } from 'gt-next';
+import { getGT, getMessages, tx, dyn } from 'gt-next/server';
+
+In Node.js with gt-node, import tx and dyn from gt-node.
+
+Use plain strings for static branches and part for branches with values.
+Keep each message together so translators can reorder its parts.
+
+// Before — 1. Plain text
+t('Search products')
+// After
+t`Search products`
+
+// Before — 2. Keep the placeholder name even when the value is a property
+t('{name} commented on your post', { name: user.displayName })
+// After
+t`${{ name: user.displayName }} commented on your post`
+
+// Before — 3. Move message options before the template and drop their $ prefix
+t('Open', { $context: 'verb', $maxChars: 12, $requiresReview: true })
+// After
+t({ context: 'verb', maxChars: 12, requiresReview: true })`Open`
+
+// Before — 4. Keep exact counts and use n for # inside a plural branch
+t('{count, plural, =0 {No unread messages} one {One unread message} other {# unread messages}}', { count })
+// After
+t`${plural({ count }, {
+  '=0': 'No unread messages',
+  one: 'One unread message',
+  other: part`${n} unread messages`,
+})}`
+
+// Before — 5. Use ordinal for ranks and preserve each suffix
+t('This is your {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} order with us', { place })
+// After
+t`This is your ${ordinal({ place }, {
+  one: part`${n}st`, two: part`${n}nd`,
+  few: part`${n}rd`, other: part`${n}th`,
+})} order with us`
+
+// Before — 6. Keep the fallback when selecting by string
+t('{gender, select, female {She} male {He} other {They}} liked your photo', { gender })
+// After
+t`${select({ gender }, {
+  female: 'She', male: 'He', other: 'They',
+})} liked your photo`
+
+// Before — 7. Preserve the currency from the ICU number skeleton
+t('Your balance is {amount, number, ::currency/USD}', { amount })
+// After
+t`Your balance is ${num({ amount }, { style: 'currency', currency: 'USD' })}`
+
+// Before — 8. Keep date and time styles on the same value
+t('Starts {start, date, medium} at {start, time, short}', { start })
+// After
+t`Starts ${date({ start }, { style: 'medium' })} at ${time({ start }, { style: 'short' })}`
+
+// Before — 9. Define a message now and render it later with m
+const label = msg('Order #{orderId}', { orderId });
+m(label);
+// After
+const label = msg`Order #${{ orderId }}`;
+m(label);
+
+// Before — 10. Tag each message in a list separately
+const tabs = msg(['Home', 'Shop', 'Orders']);
+// After
+const tabs = [msg`Home`, msg`Shop`, msg`Orders`];
+
+// Before — 11. Derive a finite set of strings in TypeScript
+t(`Your ${derive(isAdmin ? 'admin' : 'member')} dashboard`)
+// After
+t`Your ${derive(isAdmin ? 'admin' : 'member')} dashboard`
+
+// Before — 12. Translate text known only at runtime with tx from gt-node or gt-next/server
+await tx(userText)
+// After
+await tx`${dyn(userText)}`
+
+Leave a call unchanged if it is ambiguous or uses $id, $format, $locale
+or $_hash. Report each file and line with the reason. Never
+guess a replacement or discard an option.
+
+Remove unused imports. Run the project's typecheck and relevant tests.
+Report the results and stop. Leave translation files and CI unchanged.
+Do not run gt commands.
+```
+
+  </Accordion>
+</Accordions>
+
+## Migrate platform translations [#platform]
+
+Set `projectId` in `gt.config.json` or set `GT_PROJECT_ID`. **We strongly recommend setting `GT_API_KEY` in your shell or CI secrets.** Use a key that can read and upload files.
+A saved `gt login` session takes precedence over an env-file key.
+
+If you use the CDN, pin the deployed version first. Migration changes what unpinned apps receive.
+To include edits to downloaded files, add `--save-local` to both migration commands.
+
+On **both migration commands**, repeat every flag your `gt translate` or `gt stage` job uses to select the destination branch, configuration, messages, or locales.
+For example, keep `--branch`, `--config`, `--src`, `--dictionary`, and `--locales` if your job uses them.
+If CI detects the Git branch with `--enable-branching`, pass that flag and run both commands on the same Git branch.
+`--from-branch` takes the ID of the branch that holds the previous translations.
+
+| Step | Default workflow | If CI runs `gt stage --branch release` |
+| --- | --- | --- |
+| Preview matches | `npx gt migrate --dry-run` | `npx gt migrate --branch release --dry-run` |
+| Migrate once | **`npx gt migrate`** | **`npx gt migrate --branch release`** |
+
+Review unmatched messages and rejected translations before migrating. Then resume your usual workflow with the same destination flags, such as `--branch release`.
+
+- **Standard** — Run `npx gt translate`.
+- **Staged (`stageTranslations: true`)** — Run `npx gt stage`, then `npx gt download` once translations are ready and any required reviews are complete.
+
+## Migrate files without the platform [#local]
+
+1. Back up the translation files that `files.gt.output` points to in `gt.config.json`.
+2. Run **`npx gt migrate --local`** to add translations under their new hashes.
+3. Review the changes, then run `npx gt generate` to remove old hashes and add missing messages.
+
+## Keep links to Markdown and MDX headings [#heading-ids]
+
+In v12, [URL localization](/docs/cli/v12/reference/config#localize-static-urls) rewrites paths but no longer adds heading IDs. You can enable either feature on its own or use both together.
+
+Remove `options.experimentalAddHeaderAnchorIds` from `gt.config.json`. Choose the [heading format](/docs/cli/v12/reference/config#heading-ids) your site uses. Keep your existing URL settings. For example, to rewrite URLs and keep source heading links working in Fumadocs:
+
+```json title="gt.config.json"
+{
+  "options": {
+    "localizeStaticUrls": true,
+    "headingIds": { "format": "fumadocs", "mode": "generate" }
+  }
+}
+```
+
+With these settings, the CLI rewrites `/en/guide#installation` to `/es/guide#installation` and adds `[#installation]` to `## Instalación` when translating `## Installation` into Spanish.
+
+- **Mintlify:** Replace `"experimentalAddHeaderAnchorIds": "mintlify"` with `"headingIds": { "format": "mintlify", "mode": "generate" }`. Only the Mintlify format allows native `{#setup}` in MDX headings.
+- **Authored IDs only:** Set `mode` to `"preserve"`. The CLI restores explicit IDs in the selected format and leaves unmarked headings alone.
+- **No heading processing:** Omit `headingIds`. If you enable it, both `format` and `mode` are required. There is no heading ID flag.
+
+If you used `"default"` or relied on URL localization alone, check your renderer before enabling IDs. There is no universal replacement for `"default"`. Plain MDX displays escaped braces such as `\{#setup\}` as text.
+
+**Back up local edits before downloading.** To apply the new settings:
+
+- **Standard workflow:** Run [`npx gt download --force-download`](/docs/cli/v12/reference/commands/download#flags) to overwrite existing files without requesting new translations. If you localize URLs by flag, run `npx gt download --force-download --localize-static-urls` instead.
+- **Staged workflow (`stageTranslations: true`):** Set the options before your next staged download. Repeat `--localize-static-urls` if you use it. Even with `--force-download`, the CLI only downloads files still marked as staged in `gt-lock.json`.
+
+Build your site and check that existing fragment links open the same section in each language.
+
+## Deprecations [#deprecations]
+
+- **`derive()` now requires TypeScript.** We removed JavaScript-only extraction. TypeScript must be able to determine every possible string value.

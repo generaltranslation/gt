@@ -1,19 +1,17 @@
 import { formatCutoff } from '@generaltranslation/format';
 import type { MessageNode } from '@generaltranslation/icu';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setWritableConditionStore } from '../../condition-store/singleton-operations';
+import { setConditionStore } from '../../condition-store/singleton-operations';
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import {
   getI18nCache,
   setI18nCache,
 } from '../../i18n-cache/singleton-operations';
-import {
-  getI18nConfig,
-  initializeI18nConfig,
-} from '../../i18n-config/singleton-operations';
+import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
 import { t } from '../../index';
-import { buildMessage, buildSiteMessage } from '../buildMessage';
-import { createGT, getGT } from '../gt';
+import { buildMessage, buildSiteMessage, withSiteHash } from '../buildMessage';
+import { getGT } from '../cachedGT';
+import { createGT } from '../gt';
 import type {
   LookupTreeTranslation,
   MessageTreeMetadata,
@@ -55,13 +53,11 @@ const argument = (value: string): MessageNode => [value];
 
 function setup({
   locale = 'fr',
-  enableI18n = true,
   fr = {},
   cacheExpiryTime,
   timeZone,
 }: {
   locale?: string;
-  enableI18n?: boolean;
   fr?: Record<string, unknown>;
   cacheExpiryTime?: number;
   timeZone?: string;
@@ -79,11 +75,8 @@ function setup({
       ),
     })
   );
-  setWritableConditionStore({
-    getLocale: () => locale,
-    getEnableI18n: () => enableI18n,
-  });
-  return getGT({ locale, enableI18n });
+  setConditionStore({ getLocale: () => locale });
+  return getGT({ locale });
 }
 
 const name = 'Ada';
@@ -154,15 +147,6 @@ describe('rendering', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('renders the source when i18n is disabled', async () => {
-    const gt = await setup({
-      enableI18n: false,
-      fr: { [keyOf()`Save`]: 'Enregistrer' },
-    });
-    expect(gt`Save`).toBe('Save');
-    expect(t`Save`).toBe('Save');
-  });
-
   it('treats a cached value that is not a tree as a miss and warns once', async () => {
     const gt = await setup({
       fr: {
@@ -175,6 +159,39 @@ describe('rendering', () => {
     expect(gt`Bad type`).toBe('Bad type');
     expect(warn).toHaveBeenCalledTimes(2);
     expect(warn.mock.calls[0][0]).toContain('is not a message tree');
+  });
+
+  it('does not validate a cached value in production, and renders the source where it does not format', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const count = 2;
+    try {
+      const gt = await setup({
+        fr: {
+          [keyOf()`Malformed`]: { text: 'Mal formé' },
+          [keyOf()`Bad type`]: [['x', 'bad-kind']],
+          [keyOf()`Stray count`]: [0],
+          [keyOf()`No nodes`]: [],
+          [keyOf()`Empty`]: '',
+          [keyOf()`Files: ${{ count }}`]: [['count', 'plural', { other: [] }]],
+          [keyOf()`Count: ${{ count }}`]: [['count', 'plural', { other: '' }]],
+          [keyOf()`Hello, ${{ name }}!`]: ['Bonjour, ', ['name'], ' !'],
+        },
+      });
+      expect(gt`Malformed`).toBe('Malformed');
+      expect(gt`Bad type`).toBe('Bad type');
+      expect(gt`Stray count`).toBe('Stray count');
+      expect(gt`No nodes`).toBe('No nodes');
+      expect(gt`Empty`).toBe('');
+      expect(gt`Files: ${{ count }}`).toBe('Files: 2');
+      expect(gt`Count: ${{ count }}`).toBe('');
+      expect(gt`Hello, ${{ name }}!`).toBe('Bonjour, Ada !');
+      expect(warn).toHaveBeenCalledTimes(5);
+      expect(warn.mock.calls[0][0]).toContain(
+        'Formatting the "fr" translation'
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('renders a translation without placeholders as literal text, empty included', async () => {
@@ -214,6 +231,29 @@ describe('rendering', () => {
       'Formatting the "fr_FR" translation'
     );
   });
+
+  it.each([
+    ['is empty', async () => ({})],
+    [
+      'failed to load',
+      async () => {
+        throw new Error('Load failed');
+      },
+    ],
+  ])(
+    'picks the plural branches of the source in its own language when the catalog %s',
+    async (_name, loadTranslations) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
+      setI18nCache(new I18nCache({ loadTranslations }));
+      const gt = await getGT({ locale: 'fr' });
+      // French counts 0 as "one"; the English source does not.
+      expect(
+        gt`${plural({ files: 0 }, { one: part`${n} file`, other: part`${n} files` })}`
+      ).toBe('0 files');
+      error.mockRestore();
+    }
+  );
 
   it('validates a translated tree once', async () => {
     let reads = 0;
@@ -295,18 +335,6 @@ describe('rendering', () => {
     expect(gt`Save`).toBe('Enregistrer');
     expect(gt`Cancel`).toBe('Cancel');
     expect(warn.mock.calls[0][0]).toContain('is not a message tree');
-  });
-
-  it('skips a custom lookupTranslation when i18n is disabled', async () => {
-    await setup({ locale: 'en' });
-    const lookupTranslation = vi.fn(() => 'Replaced');
-    const gt = createGT({
-      getLocale: () => 'fr',
-      getEnableI18n: () => false,
-      lookupTranslation,
-    });
-    expect(gt`Save`).toBe('Save');
-    expect(lookupTranslation).not.toHaveBeenCalled();
   });
 
   it('allows a placeholder name repeated with the same value', async () => {
@@ -432,6 +460,15 @@ describe('rendering', () => {
     expect(label('guest' as 'admin')).toBe('');
   });
 
+  it('renders an explicit other of an exhaustive select for a value outside its type', async () => {
+    const gt = await setup({ locale: 'en' });
+    const label = (role: 'admin' | 'member') =>
+      gt`${select({ role }, { admin: 'Admin', member: 'Member', other: 'Someone' })}`;
+    expect(label('admin')).toBe('Admin');
+    expect(label('member')).toBe('Member');
+    expect(label('guest' as 'admin')).toBe('Someone');
+  });
+
   it('formats derive() text as static text', async () => {
     const gt = await setup({
       fr: {
@@ -494,12 +531,6 @@ describe('rendering', () => {
     );
   });
 
-  it('uses the host time zone when the config sets none', async () => {
-    const hostZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-    await setup({ locale: 'en' });
-    expect(getI18nConfig().timeZone).toBe(hostZone);
-  });
-
   it('rejects an invalid config time zone', () => {
     expect(() => setup({ timeZone: 'Mars/Olympus' })).toThrow(
       'Invalid time zone "Mars/Olympus"'
@@ -536,9 +567,9 @@ describe('rendering', () => {
 
 describe('call sites', () => {
   // One template, so every call is the same call site.
-  const greet = (hole: unknown, metadata: MessageTreeMetadata = {}) =>
+  const greet = (hole: unknown) =>
     ((strings: TemplateStringsArray, ...holes: unknown[]) => ({
-      site: buildSiteMessage(strings, holes, metadata),
+      site: buildSiteMessage(strings, holes),
       built: buildMessage(strings, holes),
     }))`Hello, ${hole}!`;
 
@@ -567,7 +598,7 @@ describe('call sites', () => {
   it('checks the values of a tree it reuses', () => {
     const pair = (first: unknown, second: unknown) =>
       ((strings: TemplateStringsArray, ...holes: unknown[]) =>
-        buildSiteMessage(strings, holes, {}))`${first} and ${second}`;
+        buildSiteMessage(strings, holes))`${first} and ${second}`;
     pair({ name: 'Ada' }, { name: 'Ada' });
     expect(() => pair({ name: 'Ada' }, { name: 'Grace' })).toThrow(
       '"name" is bound to different values'
@@ -575,22 +606,103 @@ describe('call sites', () => {
   });
 
   it('hashes the tree once per metadata', () => {
-    const { site: first } = greet({ name: 'Ada' });
-    const { site: second } = greet({ name: 'Grace' });
-    const { site: button } = greet({ name: 'Ada' }, { context: 'button' });
-    const { site: compiled } = greet({ name: 'Ada' }, { $_hash: 'compiled' });
-    expect(first.metadata.$_hash).toBe(keyOf()`Hello, ${{ name }}!`);
-    expect(second.metadata).toBe(first.metadata);
-    expect(button.metadata).toEqual({
+    const hashed = (hole: unknown, metadata: MessageTreeMetadata = {}) =>
+      withSiteHash(greet(hole).site.site!, metadata);
+    const first = hashed({ name: 'Ada' });
+    expect(first.$_hash).toBe(keyOf()`Hello, ${{ name }}!`);
+    expect(hashed({ name: 'Grace' })).toBe(first);
+    expect(hashed({ name: 'Ada' }, { context: 'button' })).toEqual({
       context: 'button',
       $_hash: keyOf({ context: 'button' })`Hello, ${{ name }}!`,
     });
-    expect(compiled.metadata).toEqual({ $_hash: 'compiled' });
+    expect(hashed({ name: 'Ada' }, { $_hash: 'compiled' })).toEqual({
+      $_hash: 'compiled',
+    });
   });
 
-  it('hashes a template with a helper when it renders', () => {
-    const { site } = greet(plural({ count: 2 }, { other: 'any' }));
-    expect(site.metadata).toEqual({});
+  // One template again, with a helper in its hole.
+  const count = (hole: unknown) =>
+    ((strings: TemplateStringsArray, ...holes: unknown[]) => ({
+      site: buildSiteMessage(strings, holes),
+      built: buildMessage(strings, holes),
+    }))`You have ${hole} in ${{ folder: 'src' }}`;
+  // One call site per part too, as written in a component.
+  const files = (total: number, other = 'files') =>
+    plural(
+      { total },
+      { one: part`${n} file`, other: part`${n} ${derive(other as 'files')}` }
+    );
+
+  it('builds the tree of a template with helpers once while they keep their shape', () => {
+    const { site: first } = count(files(1));
+    const { site: second, built } = count(files(21));
+    expect(first.site).toBeDefined();
+    expect(second.tree).toBe(first.tree);
+    expect(second.tree).toEqual(built.tree);
+    expect({ ...second.values }).toEqual({ total: 21, folder: 'src' });
+    expect(second.formats).toEqual(built.formats);
+
+    const price = (amount: number, currency: string) =>
+      count(num({ amount }, { style: 'currency', currency }));
+    expect(price(2, 'USD').site.tree).toBe(price(3, 'USD').site.tree);
+    expect(price(4, 'EUR').site).toEqual(
+      expect.objectContaining(price(4, 'EUR').built)
+    );
+  });
+
+  it.each([
+    [
+      'another branch text',
+      plural({ total: 2 }, { one: 'one', other: 'more' }),
+    ],
+    ['another branch', plural({ total: 2 }, { other: 'more' })],
+    ['a part written elsewhere', plural({ total: 2 }, { other: part`${n}` })],
+    ['another name', plural({ files: 2 }, { one: 'one', other: 'many' })],
+    ['another helper', select({ total: 'one' }, { one: 'one', other: 'many' })],
+    ['another option', num({ total: 2 }, { style: 'percent' })],
+    ['a value named like a helper', { plural: 2 }],
+    [
+      'the first helper again',
+      plural({ total: 2 }, { one: 'one', other: 'many' }),
+    ],
+  ])('builds the tree again for a helper with %s', (_, hole) => {
+    count(plural({ total: 1 }, { one: 'one', other: 'many' }));
+    const { site, built } = count(hole);
+    expect(site.tree).toEqual(built.tree);
+    expect(site.values).toEqual(built.values);
+    expect(site.formats).toEqual(built.formats);
+  });
+
+  it('builds the tree again for other derived text, which is part of it', () => {
+    const { site: first } = count(files(1));
+    const { site, built } = count(files(2, 'documents'));
+    expect(site.tree).not.toBe(first.tree);
+    expect(site.tree).toEqual(built.tree);
+    expect(JSON.stringify(site.tree)).toContain('documents');
+  });
+
+  it('keeps the shared empty values of a template without holes', () => {
+    const save = () =>
+      ((strings: TemplateStringsArray, ...holes: unknown[]) =>
+        buildSiteMessage(strings, holes))`Save`;
+    expect(save().tree).toBe('Save');
+    const again = save();
+    expect(again.tree).toBe('Save');
+    expect(save().values).toBe(again.values);
+    expect(Object.isFrozen(again.values)).toBe(true);
+  });
+
+  it('checks the values of a tree with helpers that it reuses', () => {
+    count(files(1));
+    expect(() =>
+      count(plural({ folder: 2 }, { one: part`${n} file`, other: 'files' }))
+    ).toThrow('"folder" is bound to different values');
+  });
+
+  it('keeps no site for a helper given a value without a name, which the builder numbers', () => {
+    const { site, built } = count(plural(2, { one: 'one', other: 'many' }));
+    expect(site.site).toBeUndefined();
+    expect(site.tree).toEqual(built.tree);
   });
 });
 
@@ -730,16 +842,6 @@ describe('gt-i18n precomputed messages', () => {
     );
   });
 
-  it('renders the source when i18n is disabled', async () => {
-    const args = precompute()`Save`;
-    const gt = await setup({
-      enableI18n: false,
-      fr: { [args[0].$_hash]: 'Enregistrer' },
-    });
-    expect(call(gt, ...args)).toBe('Save');
-    expect(call(t, ...args)).toBe('Save');
-  });
-
   it('reads no entry in the default locale, where a message is its own', async () => {
     const save = precompute()`Save`;
     const greeting = precompute()`Hello, ${{ name }}!`;
@@ -751,10 +853,7 @@ describe('gt-i18n precomputed messages', () => {
         loadTranslations: async () => ({ [save[0].$_hash]: 'Enregistrer' }),
       })
     );
-    setWritableConditionStore({
-      getLocale: () => locale,
-      getEnableI18n: () => true,
-    });
+    setConditionStore({ getLocale: () => locale });
     await getI18nCache().loadTranslations('fr');
     const lookup = vi.spyOn(getI18nCache(), 'lookupTranslation');
 
@@ -816,10 +915,7 @@ describe('gt-i18n precomputed messages', () => {
               : { [args[0].$_hash]: 'Colour' },
         })
       );
-      setWritableConditionStore({
-        getLocale: () => locale,
-        getEnableI18n: () => true,
-      });
+      setConditionStore({ getLocale: () => locale });
       await getI18nCache().loadTranslations(locale);
 
       expect(call(t, ...args)).toBe(expected);
@@ -834,23 +930,12 @@ describe('gt-i18n precomputed messages', () => {
     expect(call(gt, ...precompute()`Save`)).toBe('Save all');
     expect(call(gt, ...precompute()`Hello, ${{ name }}!`)).toBe('Save all');
     expect(lookupTranslation).toHaveBeenCalledTimes(2);
-
-    const disabled = createGT({
-      getLocale: () => 'en',
-      getEnableI18n: () => false,
-      lookupTranslation,
-    });
-    expect(call(disabled, ...precompute()`Save`)).toBe('Save');
-    expect(lookupTranslation).toHaveBeenCalledTimes(2);
   });
 
   it('reports a cache that was never set up in the default locale too', () => {
     const args = precompute()`Save`;
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
-    setWritableConditionStore({
-      getLocale: () => 'en',
-      getEnableI18n: () => true,
-    });
+    setConditionStore({ getLocale: () => 'en' });
     const error = /Cannot read I18nCache before it has been initialized/;
     expect(() => call(t, ...args)).toThrow(error);
     expect(() => call(t, ...args)).toThrow(error);
@@ -865,7 +950,7 @@ describe('gt-i18n precomputed messages', () => {
     ) =>
       tag`${select({ role: 5 as unknown as string }, { admin: 'Admin', other: 'Member' })}`;
     const template = await setup({ locale: 'en' });
-    const error = 'The ICU variable "role" must be a string.';
+    const error = 'The variable "role" must be a string.';
     expect(() => render(template)).toThrow(error);
     const args = render(precompute()) as Call;
     expect(() => call(template, ...args)).toThrow(error);

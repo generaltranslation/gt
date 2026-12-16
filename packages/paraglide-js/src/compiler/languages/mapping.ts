@@ -4,8 +4,11 @@ import {
   type EncodedSourceMap,
   type SourceMapSegment,
 } from '@jridgewell/trace-mapping';
-import { computeLineStarts, type ESTree } from '../analysis/ast.js';
-import type { SourceRange } from '../analysis/types.js';
+import {
+  computeLineStarts,
+  forEachNode,
+  type ESTree,
+} from '../analysis/ast.js';
 
 /**
  * Generated `[generated, generated + length)` stands for source
@@ -13,10 +16,13 @@ import type { SourceRange } from '../analysis/types.js';
  * by character; otherwise the whole generated range stands for the whole source range.
  */
 export type Mapping = {
+  /** Character offset in the generated module code. */
   generated: number;
+  /** Character offset in the original source file. */
   source: number;
+  /** Length of the mapped span in the generated module code. */
   length: number;
-  /** Default: `length`. */
+  /** Length of the mapped span in the original source file. Defaults to `length`. */
   sourceLength?: number;
 };
 
@@ -39,7 +45,11 @@ type SourceMapTexts = {
 /** The source position of generated-only text. */
 export const UNMAPPED = -1;
 
-/** Mappings of Volar's virtual code: `@vue/language-core`, `@mdx-js/language-service`, Glint. */
+/**
+ * Mappings of Volar's virtual code: `@vue/language-core`, `@mdx-js/language-service`, Glint.
+ *
+ * @param mappings - Volar virtual code mapping entries.
+ */
 export function mappingsFromVolar(
   mappings: readonly VolarMapping[]
 ): Mapping[] {
@@ -49,6 +59,10 @@ export function mappingsFromVolar(
 /**
  * Mappings of a source map (v3), e.g. from `svelte2tsx`. Each segment is a copy
  * that runs to the next one on its line, as far as the generated text equals the source.
+ *
+ * @param map - Source map v3 object or JSON string.
+ * @param generatedCode - Compiled JavaScript or TypeScript module source.
+ * @param sourceCode - Original component file source.
  */
 export function mappingsFromSourceMap(
   map: EncodedSourceMap | string,
@@ -82,7 +96,7 @@ export function remapProgram(
   const sourceStartAt = sourceOffsets(outermostFirst, generatedLength);
   const sourceEndAt = offsetTable(outermostFirst, generatedLength, sourceEndOf);
 
-  forEachPositionedNode(program, (node) => {
+  forEachNode(program, (node) => {
     const start = sourceStartAt[node.start] ?? UNMAPPED;
     const end = lastMappedSourceEnd(node, sourceEndAt) ?? start;
     const isMapped = start !== UNMAPPED;
@@ -98,20 +112,6 @@ export function sourceOffsets(
   generatedLength: number
 ): Int32Array {
   return offsetTable(mappings, generatedLength, sourceStartOf);
-}
-
-/** `mappings` without the source text in `ranges`: the code generated for it no longer counts. */
-export function withoutSource(
-  mappings: readonly Mapping[],
-  ranges: readonly SourceRange[]
-): Mapping[] {
-  let remaining = [...mappings];
-
-  for (const range of ranges) {
-    remaining = remaining.flatMap((mapping) => mappingOutside(mapping, range));
-  }
-
-  return remaining;
 }
 
 function mappingsOfVolarMapping(mapping: VolarMapping): Mapping[] {
@@ -231,56 +231,6 @@ function lastMappedSourceEnd(
   }
 
   return undefined;
-}
-
-function forEachPositionedNode(
-  root: unknown,
-  visit: (node: PositionedNode) => void
-): void {
-  if (typeof root !== 'object' || root === null) return;
-
-  if (isPositionedNode(root)) visit(root);
-
-  for (const child of Object.values(root)) forEachPositionedNode(child, visit);
-}
-
-function isPositionedNode(value: object): value is PositionedNode {
-  const node = value as { type?: unknown; start?: unknown; end?: unknown };
-
-  return (
-    typeof node.type === 'string' &&
-    node.start !== undefined &&
-    node.end !== undefined
-  );
-}
-
-function mappingOutside(mapping: Mapping, range: SourceRange): Mapping[] {
-  const sourceEnd = mapping.source + sourceLengthOf(mapping);
-  const isOutside = sourceEnd <= range.start || mapping.source >= range.end;
-  if (isOutside) return [mapping];
-
-  // Only a copy can be cut around the range; other mappings stand for their source as a whole.
-  if (!isCopy(mapping)) return [];
-
-  const pieces: Mapping[] = [];
-
-  if (mapping.source < range.start) {
-    pieces.push({
-      generated: mapping.generated,
-      source: mapping.source,
-      length: range.start - mapping.source,
-    });
-  }
-
-  if (sourceEnd > range.end) {
-    pieces.push({
-      generated: mapping.generated + (range.end - mapping.source),
-      source: range.end,
-      length: sourceEnd - range.end,
-    });
-  }
-
-  return pieces;
 }
 
 function sourceStartOf(mapping: Mapping, offset: number): number {

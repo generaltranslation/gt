@@ -179,10 +179,10 @@ export const UNSTARTED_APP_WARNING = createDiagnosticMessage({
   severity: 'Warning',
   whatHappened:
     'experimentalSplitTranslations did not find the initializeGTSPA that starts the app',
-  why: "no module the build compiled imports it by name, as import { initializeGTSPA } from 'gt-react': a namespace import, a re-export or an import through another module is not read",
+  why: "no module the build compiled imports it by name, as import { initializeGTSPA } from 'gt-react/spa': a namespace import, a re-export, an import through another module or one in an installed package is not read",
   reassurance:
     "initializeGTSPA then still calls the app's loadTranslations, so a page loads its locale's whole catalog as well as the files of its chunks",
-  fix: "Import initializeGTSPA by name from 'gt-react' in the module that calls it",
+  fix: "Import initializeGTSPA by name from 'gt-react/spa' and call it in a module of the app's own source",
 });
 
 export const createBundledCatalogsWarning = (files: string[]) =>
@@ -202,7 +202,7 @@ const MAX_NAMED = 5;
 const nameSome = (names: string[]) =>
   `${names.slice(0, MAX_NAMED).join(', ')}${names.length > MAX_NAMED ? `, and ${names.length - MAX_NAMED} more` : ''}`;
 
-export const createUncoveredChunkMessagesError = (
+const createUncoveredChunkMessagesError = (
   uncovered: UncoveredChunkMessage[]
 ) =>
   createDiagnosticMessage({
@@ -338,7 +338,11 @@ export function renderChunkTranslations(
   /** Writes the startup script of each entry chunk, by its file, for a page that finds the build's files at a base */
   startupScripts: Map<string, (base: string) => string>;
 } {
-  const locales = build.locales.filter((locale) => table[locale]);
+  const localeTables = build.locales.flatMap((locale) => {
+    const translations = table[locale];
+    return translations ? [{ locale, translations }] : [];
+  });
+  const locales = localeTables.map(({ locale }) => locale);
   const files: { fileName: string; source: string }[] = [];
   const written = new Set<string>();
   /** Files named by their content have one name when they hold the same. */
@@ -375,10 +379,10 @@ export function renderChunkTranslations(
       ? pickMinifiedTranslations(translations, keys, minifiedIds)
       : pickTranslations(translations, keys);
   const tokens: Record<string, string> = {};
-  for (const locale of locales) {
+  for (const { locale, translations } of localeTables) {
     const sources = [...assignment.files].map(
       ([key, hashes]) =>
-        [key, JSON.stringify(pick(table[locale], hashes))] as const
+        [key, JSON.stringify(pick(translations, hashes))] as const
     );
     // The map holds the files each import needs; without one, the entry's file does
     const entrySources = [...assignment.entries].map(
@@ -386,7 +390,7 @@ export function renderChunkTranslations(
         [
           entry,
           JSON.stringify({
-            t: pick(table[locale], hashes),
+            t: pick(translations, hashes),
             ...(imported && !maps && { i: imported }),
           }),
         ] as const
@@ -516,7 +520,8 @@ export function findBundledCatalogs(
   const bundled = new Set<string>();
   for (const chunk of chunks) {
     for (const id of chunk.moduleIds ?? []) {
-      const catalog = catalogs.get(path.resolve(id.split('?')[0]));
+      const [file = ''] = id.split('?');
+      const catalog = catalogs.get(path.resolve(file));
       if (catalog) bundled.add(catalog);
     }
   }

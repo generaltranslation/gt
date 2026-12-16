@@ -16,7 +16,7 @@ export default defineConfig({
       // The e2e suite reuses this app with locale routing enabled.
       config: process.env.GT_TEST_CONFIG ?? 'gt.config.json',
       // Opted in so the e2e suite also covers compiled route chunks.
-      experimentalCompilerOptions: { type: 'babel' },
+      compilerOptions: { type: 'babel' },
     }),
   ],
 });

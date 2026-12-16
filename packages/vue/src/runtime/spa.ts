@@ -1,6 +1,5 @@
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { GTIntl } from '@generaltranslation/format';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { translateString } from '../messages/translation';
 import type { GTFunction, GTPlugin, InitializeGTSPAOptions } from '../types';
 import { createGTRuntime, type GTRuntime } from './state';
@@ -28,7 +27,7 @@ type GlobalWithGTRegistry = typeof globalThis & {
  * module-level `t()` calls execute again for the new locale. Ordinary
  * {@link createGT} plugins retain reactive, no-reload switching.
  *
- * @param options - SPA locale, cookie, and translation loader configuration.
+ * @param options - SPA plugin configuration, including the required `defaultLocale` and optional `locales`, `localeMatcher`, `customMapping`, cookie name, and async catalog loader.
  * @returns The preloaded singleton plugin to install in the Vue application.
  *
  * @example
@@ -40,7 +39,7 @@ type GlobalWithGTRegistry = typeof globalThis & {
  * ```
  */
 export async function initializeGTSPA(
-  options: InitializeGTSPAOptions = {}
+  options: InitializeGTSPAOptions
 ): Promise<GTPlugin> {
   assertBrowser(createInitializeOnServerError);
 
@@ -113,7 +112,7 @@ async function createSPARuntime(
     reloadDocument: () => window.location.reload(),
     resolveFormattingLocale,
     resolveLocale: createSupportedLocaleResolver(
-      createOptions.defaultLocale ?? defaultDefaultLocale,
+      createOptions.defaultLocale,
       locales,
       (supportedLocales) =>
         createIntl({ localeMatcher, locales: supportedLocales, customMapping }),
@@ -147,11 +146,11 @@ function createSupportedLocaleResolver(
   return (locale) => {
     // File and directory placeholders use the spelling from gt.config.json.
     // Preserve it even when a cookie differs only by BCP-47 casing.
-    const exactIndex = configuredLocales.findIndex(
+    const exactLocale = configuredLocales.find(
       (configuredLocale) =>
         configuredLocale.toLowerCase() === locale.toLowerCase()
     );
-    if (exactIndex !== -1) return configuredLocales[exactIndex];
+    if (exactLocale !== undefined) return exactLocale;
 
     return intl.determineLocale(locale) ?? defaultLocale;
   };

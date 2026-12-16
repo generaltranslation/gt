@@ -13,7 +13,7 @@ import {
   unconfiguredTagKey,
   type HelperFollower,
 } from './followHelpers.js';
-import { parseMessageOptions } from './parseMessageOptions.js';
+import { parseHashMetadata } from './parseHashMetadata.js';
 import { processMessage, reportSkippedMessage } from './processMessage.js';
 import { processMsgCall } from './processMsgCall.js';
 import { getImportedName } from './imports.js';
@@ -238,14 +238,14 @@ function processTagReference(
 }
 
 /** The argument position of each React hook's dependency array. */
-const reactHookDependencyPositions: Record<string, number> = {
-  useCallback: 1,
-  useMemo: 1,
-  useEffect: 1,
-  useLayoutEffect: 1,
-  useInsertionEffect: 1,
-  useImperativeHandle: 2,
-};
+const reactHookDependencyPositions = new Map<string, number>([
+  ['useCallback', 1],
+  ['useMemo', 1],
+  ['useEffect', 1],
+  ['useLayoutEffect', 1],
+  ['useInsertionEffect', 1],
+  ['useImperativeHandle', 2],
+]);
 
 /** The name `react` exports `callee` as: `useMemo`, `R.useMemo` or a renamed import. */
 function getReactImportName(callee: NodePath): string | undefined {
@@ -280,11 +280,9 @@ function isHookDependency(path: NodePath): boolean {
   const call = array?.parentPath;
   if (!array?.isArrayExpression() || !call?.isCallExpression()) return false;
   const name = getReactImportName(call.get('callee'));
-  return (
-    name !== undefined &&
-    Object.hasOwn(reactHookDependencyPositions, name) &&
-    call.node.arguments[reactHookDependencyPositions[name]] === array.node
-  );
+  const position =
+    name === undefined ? undefined : reactHookDependencyPositions.get(name);
+  return position !== undefined && call.node.arguments[position] === array.node;
 }
 
 /**
@@ -299,7 +297,7 @@ function getOptionsKey(
 ): string | undefined {
   if (!options) return unconfiguredTagKey;
   try {
-    return getConfiguredTagKey(parseMessageOptions(options, fallback));
+    return getConfiguredTagKey(parseHashMetadata(options, fallback));
   } catch (error) {
     if (!(error instanceof NonStaticMessageError)) throw error;
     reportSkippedMessage(error, file, config, output);

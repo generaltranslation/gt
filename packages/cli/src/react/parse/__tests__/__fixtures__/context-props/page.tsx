@@ -9,9 +9,6 @@ export function Page() {
       <T context='A noun meaning a printed publication'>
         <p>Book</p>
       </T>
-      <T $context='a removed prefixed context prop'>
-        <p>Cover</p>
-      </T>
       <T id='book-id'>
         <p>Spine</p>
       </T>

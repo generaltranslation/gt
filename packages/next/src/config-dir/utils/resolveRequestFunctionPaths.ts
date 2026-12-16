@@ -7,7 +7,6 @@ import { resolveConfigFilepath } from './resolveConfigFilepath';
 
 export const REQUEST_FUNCTION_ALIASES = {
   getLocale: 'gt-next/internal/_getLocale',
-  getRegion: 'gt-next/internal/_getRegion',
 } as const;
 
 export type RequestFunctionPaths = Partial<Record<RequestFunctions, string>>;

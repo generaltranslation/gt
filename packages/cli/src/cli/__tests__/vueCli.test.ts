@@ -295,7 +295,11 @@ describe('Vue CLI', () => {
         'validate',
         'download',
         'enqueue',
+        'migrate',
       ];
+      const pythonCommands = inlineCommands.filter(
+        (name) => name !== 'migrate'
+      );
       const reactCommands = [...inlineCommands, 'setup'];
 
       expect(commandNames(initialize(BaseCLI, 'base'))).toEqual(baseCommands);
@@ -316,9 +320,18 @@ describe('Vue CLI', () => {
       );
       for (const library of ['gt-flask', 'gt-fastapi']) {
         expect(commandNames(initialize(PythonCLI, library))).toEqual(
-          inlineCommands
+          pythonCommands
         );
       }
+    });
+
+    it('gives a package that depends only on gt-i18n the inline commands and keeps setup', () => {
+      useProject({ dependencies: { 'gt-i18n': '*' } });
+
+      expect(commandNames(routeMain())).toEqual([
+        ...commandNames(initialize(NodeCLI, 'gt-node')),
+        'setup',
+      ]);
     });
 
     it('describes Vue source defaults only on Vue inline commands', () => {

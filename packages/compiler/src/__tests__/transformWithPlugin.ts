@@ -6,6 +6,7 @@ import type {
   TransformResult,
   UnpluginBuildContext,
   UnpluginContext,
+  UnpluginOptions,
 } from 'unplugin';
 import gtUnplugin from '../index';
 import type { GTUnpluginOptions } from '../index';
@@ -25,6 +26,16 @@ function createTestContext(): UnpluginBuildContext & UnpluginContext {
       throw new Error(String(message));
     },
   } as UnpluginBuildContext & UnpluginContext;
+}
+
+/** The transform of a raw plugin, which is a hook object so that it can ask to run first. */
+export function transformOf(plugin: {
+  transform?: UnpluginOptions['transform'];
+}) {
+  const hook = plugin.transform;
+  const handler = typeof hook === 'function' ? hook : hook?.handler;
+  if (!handler) throw new Error('Expected the plugin to have a transform');
+  return handler;
 }
 
 /**
@@ -48,10 +59,7 @@ export async function transformWithPlugin(
     }
   })();
 
-  const transform = plugin.transform;
-  if (typeof transform !== 'function') {
-    throw new Error('Expected transform hook to be a function');
-  }
+  const transform = transformOf(plugin);
 
   const result: TransformResult = await transform.call(
     createTestContext(),

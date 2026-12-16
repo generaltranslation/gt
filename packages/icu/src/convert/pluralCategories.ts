@@ -4,12 +4,16 @@ import { PLURAL_CATEGORIES } from '../settings/syntax';
  * The plural categories a locale uses, cardinal or ordinal, in CLDR's order.
  * Nothing when Intl has no plural rules for the locale: Intl would answer
  * with the host's language instead.
+ * @param locale - BCP 47 locale tag to inspect.
+ * @param type - Cardinal or ordinal plural rules.
  */
 export function getPluralCategories(
   locale: string,
   type: Intl.PluralRuleType
 ): Intl.LDMLPluralRule[] | undefined {
+  // oxlint-disable-next-line no-restricted-properties -- a static read builds no instance
   if (!Intl.PluralRules.supportedLocalesOf(locale).length) return undefined;
+  // oxlint-disable-next-line no-restricted-properties -- the shared cache would double this entry's size, and a check builds one
   const { pluralCategories } = new Intl.PluralRules(locale, {
     type,
   }).resolvedOptions();
@@ -20,7 +24,12 @@ export function getPluralCategories(
 }
 
 /** The first counts a locale picks a plural category for, and whether it picks it for more. */
-export type PluralCategoryCounts = { counts: number[]; more: boolean };
+export type PluralCategoryCounts = {
+  /** Up to four sample counts, whole numbers before fractions, matched by the category. */
+  counts: number[];
+  /** Whether additional counts also match this category. */
+  more: boolean;
+};
 
 const SAMPLED_COUNTS = 4;
 
@@ -52,13 +61,18 @@ const categoryCounts = new Map<string, PluralCategoryCounts>();
  * is `{ counts: [1, 21, 31, 41], more: true }`, German `one` only
  * `{ counts: [1], more: false }`. Nothing when Intl has no plural rules for
  * the locale, as with `getPluralCategories`.
+ * @param locale - BCP 47 locale tag to inspect.
+ * @param type - Cardinal or ordinal plural rules.
+ * @param category - CLDR plural category name to inspect.
  */
 export function getPluralCategoryCounts(
   locale: string,
   type: Intl.PluralRuleType,
   category: string
 ): PluralCategoryCounts | undefined {
+  // oxlint-disable-next-line no-restricted-properties -- a static read builds no instance
   if (!Intl.PluralRules.supportedLocalesOf(locale).length) return undefined;
+  // oxlint-disable-next-line no-restricted-properties -- as above; the counts found are kept below
   const rules = new Intl.PluralRules(locale, { type });
   const { locale: resolved, pluralCategories } = rules.resolvedOptions();
   const used: readonly string[] = pluralCategories;

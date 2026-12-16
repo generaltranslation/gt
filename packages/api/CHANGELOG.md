@@ -1,5 +1,88 @@
 # @generaltranslation/api
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- 268d9d4: Sync the GT API OpenAPI contract and regenerate the SDK.
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- 20222d5: Clarify parameter, option and component prop descriptions and defaults in IntelliSense and the v12 SDK reference. Runtime behavior is unchanged.
+
+## 12.0.0-samsara.21
+
+No changes in this release.
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- 124bbf0: Sync the GT API OpenAPI contract and regenerate the SDK.
+
+## 12.0.0-samsara.19
+
+No changes in this release.
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- 8525f79: Add `PDF` to the SDK’s `FileFormat`. The client preserves base64-encoded PDF bytes on upload and download, and the CLI maps the API’s `PDF` format to `.pdf`. This does not add PDF to the file types you can configure in `gt.config.json`.
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- 03cd970: **Breaking:** the API client is regenerated with `@hey-api/openapi-ts` 0.99.
+
+  - Permission enum keys no longer contain colons. For example, `ProjectApiKeyPermission['PROJECT:WRITE']` is now `ProjectApiKeyPermission.PROJECT_WRITE`, and `OrgApiKeyPermission` changes the same way. The string values are unchanged.
+  - Without `throwOnError`, a successful response whose body can't be decoded now resolves to `{ error }` instead of rejecting.
+  - Request `Options` take an optional third type parameter for the response type.
+
+  To migrate, replace bracket access on permission enums with the underscore keys.
+
+- 568b308: **Breaking:** the SDK functions of `@generaltranslation/api` (also exported from `generaltranslation/api`) run on a small client written for this API, not on the fetch client that `@hey-api/openapi-ts` generates. `createApiClient()` returns it. Calling an SDK function with it is unchanged: `listProjects({ client })`, the `{ data, error, response }` result and `throwOnError` work as before. What the old client had beyond that is gone:
+
+  - `client.sse`, `client.interceptors`, `client.getConfig()`, `client.setConfig()`, `client.buildUrl()`, and the `connect`, `head`, `options` and `trace` methods. For a method without a helper, call `client.request({ method: 'HEAD', url })`. In place of an interceptor, wrap the `fetch` you pass to `createApiClient({ fetch })`.
+  - A client-wide `throwOnError`. Pass `throwOnError: true` to the call.
+  - The per-call `baseUrl`, `fetch` and `auth` options, which are now ignored: a call uses its client's. For another API URL, transport or key, create a second client with `createApiClient()`; for one call's credentials, pass the `Authorization` header in `headers`.
+  - The request options `bodySerializer`, `querySerializer`, `responseStyle`, `responseTransformer`, `requestValidator`, `responseValidator`, `security`, and the `RequestInit` fields other than `signal`. A body that is a string or bytes is sent as it is, so `bodySerializer: () => body` becomes `body`. Any other value is sent as JSON, a `Blob` or a stream included: pass `await blob.arrayBuffer()`.
+  - `parseAs`. A call returns the decoded JSON body. For the response as it arrived, body unread whatever its status, call `client.send({ method, url, headers, body })`; it replaces `parseAs: 'stream'`, which read the body of a failed response.
+  - With `throwOnError: true`, a successful response whose body is not JSON throws an `ApiError` with the response's status. It threw the `SyntaxError`.
+
+  `generaltranslation/runtime` sends its translation requests through the same client without the retry code, so the bundles that translate at run time (`gt-i18n`, `gt-react`, `gt-next`, `gt-node` and the other frameworks) no longer contain the generated client or its server-sent-events code.
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Minor Changes
+
+- 0a1d1aa: The published OpenAPI specification now holds only the public API: internal operations and the `UserBearerAuth` and `GoogleIdentityToken` security schemes are left out.
+
+  - `@generaltranslation/api/spec/openapi.json` is now the public specification. The SDK is still generated from the full contract, so its functions are unchanged. The file on disk moved to `spec/openapi.public.json`: a tool that takes a filename and was given `node_modules/@generaltranslation/api/spec/openapi.json` should be given `require.resolve('@generaltranslation/api/spec/openapi.json')` instead.
+  - `generaltranslation/api/openapi.json` is now the public specification.
+  - `gt api --list` and `gt api --spec` show only public operations, so `gt api --spec createOrgApiKey` now reports that no operation matches. A raw request such as `gt api /v2/orgs/<orgId>/api-keys --method POST` still works; internal endpoints are only gone from `--list`, `--spec` and the exported JSON.
+
+### Patch Changes
+
+- 8de189a: Sync the SDK with the current GT API contract, so it matches the published OpenAPI specification.
+
+  - `FileFormat` gains `GIF`, `MP3` and `WEBM`. `isBinaryFileFormat()` is true for them, and the CLI writes them as `.gif`, `.mp3` and `.webm`. They are not file types that `gt.config.json` translates.
+  - The config schema's `transformationFormat` now lists only the formats that a supported file type can be written as. It no longer offers `GTJSON`, `SVG` and `MP4`, which the CLI rejected for every file type.
+  - Each translation in a file status response has `reviews`, its review tasks; a translation found by a file query has it too.
+  - Adds the internal Webflow panel operations. Their 401 and 404 error types carry the `linked`, `linkUrl` and `connected` fields those responses send.
+
+- 1754055: From `main` (gt 2.28.7): add PNG, JPEG, WebP, TIFF, BMP, AVIF and HEIC images as supported file types, uploaded as bytes and translated by the image translation agent. `FileFormat` gains `WEBP`, `TIFF`, `BMP`, `AVIF` and `HEIC` (#3129).
+
+## 0.7.0-samsara.4
+
+### Minor Changes
+
+- 8f82244: Sync the `2026-10-08.v1` contract: every route that carries file content takes exactly one of base64 `content` or `upload: { sha256 }`. `overwriteTranslations` takes `translations` entries with `content` or `upload`, in place of `diffs` with `localContent` and `diff`. `createAssetUploads` returns presigned URLs to PUT fonts of up to 20MB to, answering as `createFileUploads` does, and `upsertAssets` then takes `upload` in place of `content`. `createFileUploads` needs `fileFormat` only for PNG, JPEG and MP4. Content that is empty or not base64 fails its own font or translation. `putFileUpload` takes `timeoutMs`, which ends the PUT when it is sooner than the URL's expiry.
+- fcf06f1: Follow the API's one request body limit: every `2026-10-08.v1` request body is at most 4MB. `MAX_REQUEST_BODY_BYTES` is that limit and `jsonByteLength()` measures a value against it. `processBatches()` now closes a batch before its JSON passes the limit; `maxBytes` sets another size, and `byteLength` measures items the request sends in another form. `createBatches()` is exported. In the contract, upload routes no longer have a 4MB limit per inline file and `upsertAssets` results no longer fail with `file_too_large`: a request over the limit is rejected whole with 413.
+
 ## 0.7.0-samsara.3
 
 ### Minor Changes
@@ -72,6 +155,12 @@
 ### Minor Changes
 
 - cf23e00: From `main` (generaltranslation 9.5.10, `@generaltranslation/api` 0.5.7): the API client and adapter add `updateFiles` for updating source files and translations (#2653). `main`'s large-upload helpers (`createFileUploads`, `putFileUpload`, `uploadSourceFileReferences`, from #2661 in `@generaltranslation/api` 0.6.0) are not included.
+
+## 0.6.1
+
+### Patch Changes
+
+- [#3129](https://github.com/generaltranslation/gt/pull/3129) [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Add PNG, JPEG, WebP, TIFF, BMP, AVIF and HEIC images as supported file types, uploaded as bytes and translated by the image translation agent
 
 ## 0.6.0
 

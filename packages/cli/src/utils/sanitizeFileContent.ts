@@ -3,7 +3,7 @@
  * @param content - The content to process
  * @returns the processed content with escaped curl commands
  */
-export default function sanitizeFileContent(content: string): string {
+export function sanitizeFileContent(content: string): string {
   const ESCAPE_STRING = '_GT_INTERNAL_ESCAPE';
   const allTickMarkRegex = /`([^`]*)`/g;
 

@@ -37,34 +37,46 @@ vi.mock('../../formats/files/collectFonts.js', () => ({
   collectFonts: vi.fn(async () => []),
 }));
 vi.mock('../steps/BranchStep.js', () => ({
-  BranchStep: vi.fn(() => ({
-    run: vi.fn(async () => ({ currentBranch: { id: 'branch-1' } })),
-    wait: vi.fn(),
-  })),
+  BranchStep: vi.fn(function () {
+    return {
+      run: vi.fn(async () => ({ currentBranch: { id: 'branch-1' } })),
+      wait: vi.fn(),
+    };
+  }),
 }));
 vi.mock('../steps/UploadSourcesStep.js', () => ({
-  UploadSourcesStep: vi.fn(() => ({
-    run: vi.fn(async ({ files }: { files: unknown[] }) => files),
-    wait: vi.fn(),
-  })),
+  UploadSourcesStep: vi.fn(function () {
+    return {
+      run: vi.fn(async ({ files }: { files: unknown[] }) => files),
+      wait: vi.fn(),
+    };
+  }),
 }));
 vi.mock('../steps/SetupStep.js', () => ({
-  SetupStep: vi.fn(() => ({ run: vi.fn(), wait: vi.fn() })),
+  SetupStep: vi.fn(function () {
+    return { run: vi.fn(), wait: vi.fn() };
+  }),
 }));
 vi.mock('../steps/EnqueueStep.js', () => ({
-  EnqueueStep: vi.fn(() => ({
-    run: vi.fn(async () => []),
-    wait: vi.fn(),
-  })),
+  EnqueueStep: vi.fn(function () {
+    return {
+      run: vi.fn(async () => []),
+      wait: vi.fn(),
+    };
+  }),
 }));
 vi.mock('../steps/TagStep.js', () => ({
-  TagStep: vi.fn(() => ({ run: vi.fn(), wait: vi.fn() })),
+  TagStep: vi.fn(function () {
+    return { run: vi.fn(), wait: vi.fn() };
+  }),
 }));
 const { userEditDiffsRun } = vi.hoisted(() => ({
   userEditDiffsRun: vi.fn(),
 }));
 vi.mock('../steps/UserEditDiffsStep.js', () => ({
-  UserEditDiffsStep: vi.fn(() => ({ run: userEditDiffsRun, wait: vi.fn() })),
+  UserEditDiffsStep: vi.fn(function () {
+    return { run: userEditDiffsRun, wait: vi.fn() };
+  }),
 }));
 vi.mock('../utils/filterFilesForEnqueue.js', () => ({
   filterFilesForEnqueue: vi.fn(async ({ files }: { files: unknown[] }) => ({

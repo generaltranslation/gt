@@ -1,0 +1,99 @@
+---
+
+title: PO / POT
+description: Translate gettext POT templates and generate PO files with the General Translation CLI. API reference for the PO and POT file formats.
+
+---
+
+The CLI translates [GNU gettext](https://www.gnu.org/software/gettext/) `.pot` (PO Template) files and can output translated [`.po` (Portable Object)](https://www.gnu.org/software/gettext/manual/html_node/PO-Files.html) files. Preserves gettext headers, comments, message contexts (`msgctxt`), and plural forms (`msgid_plural` / `msgstr[n]`).
+
+## Input vs. output formats [#formats]
+
+- **Configurable input key:** `pot` (or alias `POT`). `po` / `PO` is **not** a configurable input key under `files`.
+- **Supported `transformationFormat` values:**
+  - `"PO"` (or `"po"`) — converts translated `.pot` sources into `.po` files and rewrites the output file extension from `.pot` to `.po` automatically. This is the only cross-format transformation supported by the CLI.
+  - `"POT"` (or `"pot"`, default when omitted) — keeps `.pot` format and extension.
+
+## Configuration [#config]
+
+Add a `pot` entry under [`files`](/docs/cli/v12/reference/config#files) and set `transformationFormat` to `"PO"` so each target locale receives a `.po` catalog:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["zh", "es", "ja"],
+  "files": {
+    "pot": {
+      "include": ["locales/[locale]/*.pot"],
+      "transformationFormat": "PO"
+    }
+  }
+}
+```
+
+With a source file at `locales/en/messages.pot`, running `gt translate` writes `locales/zh/messages.po`, `locales/es/messages.po`, and `locales/ja/messages.po`.
+
+If your template lives at a locale-independent path such as `locales/messages.pot`, add `transform` so each target locale writes to its own directory:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "pot": {
+      "include": ["locales/messages.pot"],
+      "transform": "locales/[locale]/LC_MESSAGES/messages.po",
+      "transformationFormat": "PO"
+    }
+  }
+}
+```
+
+## Example [#example]
+
+Given a source template:
+
+```po title="locales/en/messages.pot"
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/nav.py:12
+msgid "Settings"
+msgstr ""
+
+#: src/cart.py:44
+#, python-format
+msgid "%(count)d item in cart"
+msgid_plural "%(count)d items in cart"
+msgstr[0] ""
+msgstr[1] ""
+```
+
+Running `gt translate` with `"transformationFormat": "PO"` produces localized `.po` catalogs with translated `msgstr` entries and target-locale plural forms:
+
+```po title="locales/es/messages.po"
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/nav.py:12
+msgid "Settings"
+msgstr "Configuración"
+
+#: src/cart.py:44
+#, python-format
+msgid "%(count)d item in cart"
+msgid_plural "%(count)d items in cart"
+msgstr[0] "%(count)d artículo en el carrito"
+msgstr[1] "%(count)d artículos en el carrito"
+```
+
+## Behavior [#behavior]
+
+- Setting `transformationFormat` to any value other than `"PO"` or `"POT"` fails configuration validation at startup.
+- When `transformationFormat` is `"PO"`, the CLI rewrites the output file extension to `.po` automatically even if `transform` is not set.
+- Empty `.pot` files are skipped with a warning.

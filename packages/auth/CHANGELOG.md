@@ -1,5 +1,119 @@
 # @generaltranslation/auth
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- Updated dependencies [268d9d4]
+  - @generaltranslation/api@12.0.0-samsara.23
+  - generaltranslation@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- Updated dependencies [20222d5]
+  - @generaltranslation/api@12.0.0-samsara.22
+  - generaltranslation@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.21
+  - @generaltranslation/api@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- Updated dependencies [124bbf0]
+  - @generaltranslation/api@12.0.0-samsara.20
+  - generaltranslation@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- Updated dependencies [be8f9b0]
+- Updated dependencies [d666481]
+  - generaltranslation@12.0.0-samsara.19
+  - @generaltranslation/api@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- Updated dependencies [8525f79]
+  - @generaltranslation/api@12.0.0-samsara.18
+  - generaltranslation@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- b778af3: Replace the retired GT monogram on the CLI sign-in callback page with the current refined globe logo.
+- 03cd970: Update runtime dependencies within the Node versions each package already supports: `@noble/hashes` 2.4, `open` 11, `openid-client` 6.9, Babel 7.29.16, `web-tree-sitter` 0.27, `magic-string` 1.4.5, the `mdast-util-*` packages, and `parse5` 8.
+- Updated dependencies [03cd970]
+- Updated dependencies [568b308]
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [5854cdd]
+- Updated dependencies [9c0ad37]
+- Updated dependencies [03cd970]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+  - @generaltranslation/api@12.0.0-samsara.17
+  - generaltranslation@12.0.0-samsara.17
+
+## 0.1.0-samsara.3
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+  - generaltranslation@10.0.0-samsara.14
+
+## 0.1.0-samsara.2
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.13
+
+## 0.1.0-samsara.1
+
+### Patch Changes
+
+- 082c21a: Declare the Node.js version the package needs: `engines.node` is `>=20.19.0`. Login combines abort signals with `AbortSignal.any`, which Node.js added in 20.3.0, and the `@noble/hashes` dependency of `generaltranslation` requires Node.js 20.19.0. On an older Node.js, login failed at runtime with `AbortSignal.any is not a function` instead of warning at install time.
+- 0dc235a: `login` takes a `utm` option, such as `{ source: 'inlang', medium: 'cli' }`, and adds it to the sign-in URLs as `utm_*` parameters, so sign-ups can be attributed to the tool that started them.
+- Updated dependencies [8f82244]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [8f82244]
+- Updated dependencies [da7213c]
+- Updated dependencies [fa6bee9]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [e43db74]
+- Updated dependencies [3a8cb11]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [1a8e58d]
+- Updated dependencies [5b1c74c]
+  - @generaltranslation/api@0.7.0-samsara.4
+  - generaltranslation@10.0.0-samsara.12
+
 ## 0.1.0-samsara.0
 
 ### Minor Changes

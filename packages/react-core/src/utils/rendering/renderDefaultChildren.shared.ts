@@ -3,7 +3,6 @@ import {
   getVariableProps,
   isVariableElementProps,
 } from '../variables/_getVariableProps';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { TaggedChild, TaggedChildren, TaggedElement } from '../types';
 import { getGTTag } from './getGTTag';
 import { getBranch, getPluralBranch } from '../plurals/getPluralBranch';
@@ -17,7 +16,6 @@ import type { RenderVariable } from '../types';
 type RenderDefaultChildrenArgs = {
   children: TaggedChildren;
   defaultLocale: string;
-  enableI18n: boolean;
 };
 
 export type { RenderDefaultChildrenArgs };
@@ -29,8 +27,7 @@ function createRenderDefaultChildren({
 }): (args: RenderDefaultChildrenArgs) => React.ReactNode {
   return function renderDefaultChildren({
     children,
-    defaultLocale = defaultDefaultLocale,
-    enableI18n,
+    defaultLocale,
   }: RenderDefaultChildrenArgs): React.ReactNode {
     const handleSingleChildElement = (child: TaggedElement): ReactNode => {
       const generaltranslation = getGTTag(child);
@@ -44,7 +41,6 @@ function createRenderDefaultChildren({
           variableValue,
           variableOptions,
           locales: [defaultLocale],
-          enableI18n,
           injectionType,
         });
       }

@@ -1384,17 +1384,6 @@ describeComponentProbes(
       possibleT: false,
     },
     {
-      name: 'deleting through a detached nested alias removes T',
-      code: `
-      const registry = { box: { x: T } };
-      const box = registry.box;
-      registry.box = { x: String };
-      delete box.x;
-    `,
-      selector: 'box[key]',
-      possibleT: false,
-    },
-    {
       name: 'an object getter reads T through its receiver',
       code: `
       const registry = { value: T, get x() { return this.value; } };

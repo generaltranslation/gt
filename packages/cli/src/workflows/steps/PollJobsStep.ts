@@ -143,8 +143,12 @@ export class PollTranslationJobsStep {
             ...fileProperties,
             failureReason: job.error ?? undefined,
           });
-        } else if (job.status === 'not_found' || job.status === 'unknown') {
-          fileTracker.skipped.set(fileKey, fileProperties);
+        } else if (job.status === 'not_found') {
+          fileTracker.failed.set(fileKey, {
+            ...fileProperties,
+            failureReason:
+              'The server did not return this translation job. Run the command again.',
+          });
         } else {
           continue;
         }
@@ -278,9 +282,7 @@ export class PollTranslationJobsStep {
     );
 
     // Display each file with its status on a single line
-    for (let i = 0; i < maxFilesToShow; i++) {
-      const [fileName, status] = filesArray[i];
-
+    for (const [fileName, status] of filesArray.slice(0, maxFilesToShow)) {
       // Create condensed locale status
       const localeStatuses: { locale: string; status: string }[] = [];
 

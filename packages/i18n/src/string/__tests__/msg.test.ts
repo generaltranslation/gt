@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
 import { msg } from '../msg';
 import { decodeOptions } from '../decodeOptions';
 import { declareVar } from 'generaltranslation/internal';
@@ -15,6 +16,18 @@ describe('msg function integration', () => {
     const result = msg('Plain text message');
     const decoded = decodeMsg(result);
     expect(decoded).toBe('Plain text message');
+  });
+
+  it('formats in the default locale of the config, resolving an alias of the custom mapping', () => {
+    initializeI18nConfig({
+      defaultLocale: 'source_lang',
+      customMapping: { source_lang: { code: 'de' } },
+    });
+    try {
+      expect(decodeMsg(msg('{n, number}', { n: 1234.5 }))).toBe('1.234,5');
+    } finally {
+      Reflect.deleteProperty(globalThis, '__generaltranslation');
+    }
   });
 
   it('should format messages with variables', () => {

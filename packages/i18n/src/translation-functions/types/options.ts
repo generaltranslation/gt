@@ -7,17 +7,21 @@ import type { DataFormat, StringFormat } from '@generaltranslation/format';
 export type TranslationVariables = Record<string, unknown>;
 
 export type TranslationMetadata = {
+  /** Disambiguation context included in extraction and translation lookup hashes. */
   $context?: string;
+  /** Identifier stored as entry metadata. */
   $id?: string;
-  /** The data format for the message (e.g., 'ICU', 'STRING'). Defaults to 'ICU'. */
+  /**
+   * The data format for the message.
+   * @defaultValue 'ICU'
+   */
   $format?: StringFormat;
   /** The locale to use for formatting the message. */
   $locale?: string;
   $_hash?: string;
   /** Whether the translated message requires approval before use. Must be a boolean literal. */
   $requiresReview?: boolean;
-  /** @internal Used to carry the original source when rendering a translation */
-  $_fallback?: string;
+  /** Maximum length hint for the translation. */
   $maxChars?: number;
 };
 
@@ -28,9 +32,8 @@ export type TranslationOptions = TranslationVariables & TranslationMetadata;
 
 /**
  * Options for JSX translation
- * Used by the resolveJsx() function
  */
-export type JsxTranslationOptions = Pick<
+export type JsxLookupOptions = Pick<
   TranslationMetadata,
   '$context' | '$id' | '$_hash'
 > & {
@@ -48,7 +51,7 @@ export type LookupOptions =
   | (TranslationOptions & {
       $format: StringFormat;
     })
-  | (JsxTranslationOptions & {
+  | (JsxLookupOptions & {
       $format: 'JSX';
       $locale?: string;
     })
@@ -60,7 +63,7 @@ export type LookupOptions =
     });
 
 export type LookupOptionsFor<T extends DataFormat> = T extends 'JSX'
-  ? JsxTranslationOptions & {
+  ? JsxLookupOptions & {
       /**
        * The locale to use for formatting looking up and formatting the message.
        */

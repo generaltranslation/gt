@@ -48,7 +48,6 @@ describe('rsc component wrappers', () => {
     vi.clearAllMocks();
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: false,
     });
   });
 
@@ -93,7 +92,6 @@ describe('rsc component wrappers', () => {
         props: {
           children: 'value',
           _locale: 'fr',
-          _enableI18n: false,
         },
       });
     }
@@ -130,7 +128,8 @@ describe('rsc component wrappers', () => {
     expect(module.Derive).toBe(mockComponents.Derive);
     for (const name of [
       'msg',
-      'mFallback',
+      'isMsg',
+      'mSource',
       'derive',
       'plural',
       'ordinal',

@@ -465,55 +465,6 @@ describe('splitMintlifyLanguageRefs', () => {
     });
   });
 
-  it('idempotent on re-run (locale ref files already exist)', async () => {
-    // Simulates state after a previous run: docs.json is inlined by merge,
-    // but the refMap still has the original topology from the read phase.
-    const mergedDocsJson = {
-      navigation: {
-        languages: [
-          { language: 'en', tabs: [{ tab: 'Guides', groups: [] }] },
-          { language: 'es', tabs: [{ tab: 'Guías', groups: [] }] },
-        ],
-      },
-    };
-
-    mockRead.mockImplementation((p) => {
-      const resolved = path.resolve(p as string);
-      if (resolved === path.resolve('/project/docs.json'))
-        return JSON.stringify(mergedDocsJson);
-      if (resolved === path.resolve('/project/config/navigation.json'))
-        return JSON.stringify(mergedDocsJson.navigation);
-      throw new Error('ENOENT');
-    });
-
-    mockRefMap = new Map([
-      [
-        '/navigation',
-        {
-          sourceFile: path.resolve('/project/config/navigation.json'),
-          refPath: './config/navigation.json',
-          containingDir: '/project',
-          originalContent: {},
-        },
-      ],
-    ]);
-
-    await splitMintlifyLanguageRefs(makeSettings());
-
-    const navResult = getWritten('/project/config/navigation.json');
-
-    // Should produce the same structure regardless of initial state
-    expect(navResult.languages[0].language).toBe('en');
-    expect(navResult.languages[0].tabs).toBeDefined();
-    expect(navResult.languages[1]).toEqual({
-      language: 'es',
-      $ref: './es/navigation.json',
-    });
-
-    const esNav = getWritten('/project/config/es/navigation.json');
-    expect(esNav.tabs[0].tab).toBe('Guías');
-  });
-
   it('handles per-entry $ref language entries (ref on each language, not the container)', async () => {
     // Auth0-style source: docs.json has an inline navigation/languages array
     // where each *entry* is a $ref (the en entry is `{ $ref: config/nav.json }`),

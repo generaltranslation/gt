@@ -1,0 +1,111 @@
+---
+
+title: Tracking translations by branch
+description: How to isolate and inherit translations across Git branches with the General Translation CLI.
+related:
+  links:
+    - /docs/cli/v12/guides/generating-translations
+    - /docs/cli/v12/guides/managing-translations
+    - /docs/cli/v12/guides/configuring
+    - /docs/cli/v12/guides/continuous-translation
+
+---
+
+Use branching when feature branches add or modify copy and you want those translations isolated from production until the branch merges.
+
+<Callout type="info">
+Branching is a General Translation platform feature that requires the **Starter** or **Enterprise** plan. On a free Organization, non-default branches fall back to the default branch.
+</Callout>
+
+## Enable branching [#enable]
+
+<Callout type="warn">
+  **Upgrading an inline project from v11?** Before the first v12 `gt translate` or `gt stage` on each target branch, [preview and run `gt migrate`](/docs/cli/v12/reference/commands/migrate#examples) with the same branch flags as CI. If CI only translates the default branch, migrate there once. Migrating the default branch alone does not migrate a release branch with its own translations.
+</Callout>
+
+Pass `--enable-branching` to `gt migrate`, `gt translate`, `gt stage`, or `gt upload`. The CLI detects your current Git branch and attaches new translations to it. (`gt upload` also stores uploaded local standalone file translations on that branch.)
+
+```bash
+npx gt@samsara translate --enable-branching
+```
+
+Pass `--branch <name>` to set the branch name explicitly instead of reading it from Git:
+
+```bash
+npx gt@samsara translate --enable-branching --branch feature/checkout-copy
+```
+
+To enable branching for every run without repeating flags, add `branchOptions` to `gt.config.json`. CLI flags override values in `gt.config.json`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "branchOptions": {
+    "enabled": true,
+    "autoDetectBranches": true,
+    "remoteName": "origin"
+  }
+}
+```
+
+## Understand branch inheritance [#inheritance]
+
+With branching enabled, the CLI resolves the default branch from your Git remote's `HEAD` and tracks two relationships so shared content is never retranslated or double-charged:
+
+- **Checked-out branch** — the parent branch your feature branch was created from. New feature branches inherit all existing translations from their parent.
+- **Incoming branches** — branches merged into your current branch. Their translations are incorporated into the target branch on the next run.
+
+Translations created on a feature branch remain isolated there until the branch merges back into your default branch, at which point the next translation run on the default branch incorporates them.
+
+## Run a feature-branch workflow [#workflow]
+
+1. Create a feature branch and edit your copy:
+
+   ```bash
+   git checkout -b feature/new-landing-page
+   ```
+
+2. Translate on the feature branch:
+
+   ```bash
+   npx gt@samsara translate --enable-branching
+   ```
+
+3. Merge into `main` and incorporate the branch's translations:
+
+   ```bash
+   git checkout main
+   git merge feature/new-landing-page
+   npx gt@samsara translate --enable-branching
+   ```
+
+## Prevent Git merge conflicts on branches [#prevent-conflicts]
+
+When several feature branches run `gt translate` in parallel, two things commonly trigger Git conflicts: `_versionId` / `_branchId` updates in `gt.config.json` and concurrent edits to `gt-lock.json` or local GT JSON files.
+
+Run `gt git setup --omit-config-ids` once to fix both:
+
+```bash
+npx gt@samsara git setup --omit-config-ids
+```
+
+This command:
+
+- Sets `"omitConfigIds": true` in `gt.config.json` and removes `_versionId` and `_branchId`.
+- Registers the `gt-lock` and `gtjson` Git merge drivers in `.gitattributes` and local `.git/config`.
+
+(See [Resolve Git merge conflicts](/docs/cli/v12/guides/managing-translations#git-merge-drivers).)
+
+## Troubleshoot branch detection [#troubleshoot]
+
+- **Detached `HEAD` in CI/CD**: many CI runners check out a commit SHA instead of a branch ref. Pass `--branch <name>` explicitly from your CI environment variable (for example, `--branch "$GITHUB_HEAD_REF"` or `--branch "$VERCEL_GIT_COMMIT_REF"`).
+- **Non-standard Git remote**: if your primary remote is not `origin`, set `--remote-name <name>` or `branchOptions.remoteName`.
+- **Skip parent and incoming branch detection**: pass `--disable-branch-detection` (or set `branchOptions.autoDetectBranches: false`) to target only the explicit `--branch` or `branchOptions.currentBranch` value:
+
+```bash
+npx gt@samsara translate \
+  --enable-branching \
+  --branch feature/checkout-copy \
+  --disable-branch-detection
+```

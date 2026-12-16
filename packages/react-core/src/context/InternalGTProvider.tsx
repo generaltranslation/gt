@@ -1,27 +1,28 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
-import { I18nStore } from '../i18n-store/I18nStore';
-import type { Locale, Hash } from 'gt-i18n/internal';
-import type { Content } from '@generaltranslation/format';
-import { getGTContext } from './context';
+import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import type { I18nStore } from '../i18n-store/I18nStore';
+import { getGTContext, type ProviderTranslations } from './context';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 export type InternalGTProviderProps = {
+  /** Subtree rendered inside the provider. */
   children?: ReactNode;
-  // For streaming translations to server
-  translations: Record<Locale, Record<Hash, Content>>;
+  /** Preloaded translation snapshot keyed by locale, or null while source-only. */
+  translations: ProviderTranslations;
+  /** Active BCP 47 locale for this render. */
   locale: string;
-  region: string | undefined;
-  enableI18n: boolean;
+  /** Callback that updates the active locale. */
   setLocale: (locale: string) => void;
-  setRegion: (region: string | undefined) => void;
-  setEnableI18n: (enabled: boolean) => void;
-  i18nStore: I18nStore;
-  // Custom override missing translation behavior for dev hot reload
+  i18nStore?: I18nStore;
+  /** Callback invoked when a message lookup misses in the provided translations snapshot. */
   onMissingTranslation?: OnMissingTranslation;
 };
 
 // ===== Component ===== //
 const GTContext = getGTContext();
+
+// A layout effect runs before the passive effects of the components below, so a child's effect that calls getGT() finds what this provider set up. On a server it would only warn, and nothing reads it there.
+export const useEffectBeforeChildren =
+  typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /**
  * - Shared provider logic btwn client and server providers
  * - This is not userfacing, it should be wrapped in a userfacing provider with runtime-specific logic
@@ -34,43 +35,44 @@ export function InternalGTProvider({
   children,
   translations,
   locale,
-  region,
-  enableI18n,
   setLocale,
-  setRegion,
-  setEnableI18n,
-  i18nStore,
-  onMissingTranslation,
+  ...devOnly
 }: InternalGTProviderProps) {
+  const devContext = useDevContext(devOnly, translations);
   const value = useMemo(
     () => ({
       translationsSnapshot: translations,
-      i18nStore,
       locale,
-      region,
-      enableI18n,
       setLocale,
-      setRegion,
-      setEnableI18n,
-      onMissingTranslation,
+      ...devContext,
     }),
-    [
-      translations,
-      i18nStore,
-      locale,
-      region,
-      enableI18n,
-      setLocale,
-      setRegion,
-      setEnableI18n,
-      onMissingTranslation,
-    ]
+    [translations, locale, setLocale, devContext]
   );
-
-  // Update cache with data from server, do not emit events
-  useEffect(() => {
-    i18nStore.updateTranslations(translations);
-  }, [translations, i18nStore]);
 
   return <GTContext.Provider value={value}>{children}</GTContext.Provider>;
 }
+
+type DevContext = Pick<
+  InternalGTProviderProps,
+  'i18nStore' | 'onMissingTranslation'
+>;
+
+function useDevContextDev(
+  { i18nStore, onMissingTranslation }: DevContext,
+  translations: ProviderTranslations
+): DevContext {
+  // Update cache with data from server, do not emit events
+  useEffectBeforeChildren(() => {
+    if (translations !== null) i18nStore?.updateTranslations(translations);
+  }, [translations, i18nStore]);
+  return useMemo(
+    () => ({ i18nStore, onMissingTranslation }),
+    [i18nStore, onMissingTranslation]
+  );
+}
+
+const noDevContext: DevContext = {};
+
+// Statically chosen so production bundles leave out dev hot reload.
+const useDevContext: typeof useDevContextDev =
+  process.env.NODE_ENV === 'production' ? () => noDevContext : useDevContextDev;

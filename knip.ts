@@ -1,0 +1,159 @@
+import type { KnipConfig } from 'knip';
+
+// Knip applies only the most specific matching workspace config, so per-package overrides spread this base.
+const packageProject = {
+  project: [
+    '**!',
+    '!**/__fixtures__/**',
+    '!**/__tests__/**/fixtures/**',
+    // `!…!` patterns apply in production mode only.
+    '!**/__tests__/**!',
+    '!scripts/**!',
+    '!e2e/**!',
+  ],
+};
+// Overrides add the type-test entry only when the package has type tests, since an entry with no matches is a config hint.
+const packageWorkspace = {
+  ...packageProject,
+  entry: ['**/*.type-test.{ts,tsx}'],
+};
+// A trailing `!` ignores in production mode only; strict mode accepts only required peers for types in built declarations, and this is an optional one.
+const reactTypes = '@types/react!';
+
+const config: KnipConfig = {
+  ignoreWorkspaces: [
+    'benchmarks/**',
+    'examples/**',
+    'tests/apps/**',
+    'tools/**',
+  ],
+  treatConfigHintsAsErrors: true,
+  rules: {
+    // Catalog entries are also consumed by the ignored workspaces.
+    catalog: 'off',
+  },
+  workspaces: {
+    '.': {
+      // Loaded with `knip --config`.
+      entry: ['knip.production.ts'],
+      project: ['**', '!tests/seeds/**'],
+      // CI runs it from the ignored tests/apps/cli-test-app workspace.
+      ignoreBinaries: ['gt'],
+      // Pinned at the root to keep one postcss instance across peer-dependency resolutions (#1944).
+      ignoreDependencies: ['postcss'],
+    },
+    // Run from the gt-docs package scripts with node.
+    docs: {
+      entry: [
+        'scripts/*.ts!',
+        'scripts/sdk/{generate,check-examples,packages}.ts!',
+      ],
+    },
+    'packages/*': packageWorkspace,
+    'packages/api': {
+      ...packageProject,
+      ignoreIssues: { 'src/generated/**': ['files', 'exports', 'types'] },
+    },
+    'packages/cli': {
+      ...packageProject,
+      // Standalone binary entries used by scripts/build-exe.sh and scripts/prepare-binary-release.js.
+      entry: ['src/bin/bin-{entry,main}.ts!'],
+      // The project's own copy formats the output; the imports by name are the fallback, which only the standalone binary bundles.
+      ignoreDependencies: ['prettier!', 'eslint!'],
+    },
+    'packages/next': {
+      ...packageProject,
+      // Next.js aliases server-only to its own compiled copy in every bundling layer; src/config.ts loads the compiler with require, which only production mode misses.
+      ignoreDependencies: [
+        'server-only',
+        '@generaltranslation/compiler!',
+        reactTypes,
+      ],
+    },
+    'packages/paraglide-js': {
+      ...packageProject,
+      // Loaded by name: the Vite version-matrix and Paraglide aliases in tests, the pug plugin at runtime.
+      ignoreDependencies: [
+        'vite5',
+        'vite6',
+        'vite7',
+        'paraglide-js-1',
+        '@vue/language-plugin-pug',
+      ],
+    },
+    'packages/payload': {
+      ...packageProject,
+      // A documented requirement that the plugin never imports.
+      ignoreDependencies: ['@payloadcms/next!', reactTypes],
+    },
+    'packages/python-extractor': {
+      ...packageProject,
+      // tsdown copies its grammar WASM into dist.
+      ignoreDependencies: ['tree-sitter-python'],
+    },
+    'packages/react': {
+      ...packageWorkspace,
+      // vite is an optional peer, for the gt-react/vite entry.
+      ignoreDependencies: ['vite!', reactTypes],
+    },
+    'packages/react-core': {
+      ...packageProject,
+      ignoreDependencies: [reactTypes],
+    },
+    'packages/react-native': {
+      ...packageWorkspace,
+      // The Babel plugin injects these polyfill imports into the app entry.
+      ignoreDependencies: [/^@formatjs\//, reactTypes],
+    },
+    'packages/react-core-linter': {
+      ...packageProject,
+      // Peer dependencies installed for tests; RuleTester loads the parser by name.
+      ignoreDependencies: [
+        '@typescript-eslint/eslint-plugin',
+        '@typescript-eslint/parser',
+      ],
+    },
+    'packages/rrweb': {
+      ...packageProject,
+      // Loaded by e2e/harness/index.html.
+      entry: ['e2e/harness/*.mjs'],
+      // Served by the e2e harness server and imported inside the browser page.
+      ignoreUnresolved: ['/rrweb-record/record.js'],
+      // The rrweb packages are optional peers, one per entry; tsdown bundles morphdom into dist.
+      ignoreDependencies: [
+        '@rrweb/record!',
+        '@rrweb/replay!',
+        'morphdom!',
+        reactTypes,
+      ],
+    },
+    'packages/sanity': {
+      ...packageProject,
+      // pkg-utils config, the Sanity v2 incompatibility shim referenced by sanity.json, and `sanity exec` scripts.
+      entry: ['package.config.mts', 'v2-incompatible.cjs!', 'scripts/*.ts'],
+      // Referenced by the package.json `browserslist` field.
+      ignoreDependencies: ['@sanity/browserslist-config', reactTypes],
+    },
+    'packages/svelte-extractor': {
+      ...packageProject,
+      // The React parity tests import react-core source by path; the dependency makes Turbo build what that source imports.
+      ignoreDependencies: ['@generaltranslation/react-core'],
+    },
+    'packages/svelte': {
+      ...packageProject,
+      entry: ['__tests__/*.types.ts'],
+    },
+    'packages/tanstack-start': {
+      ...packageProject,
+      // The compiler is loaded with createRequire in src/plugin/compiler.ts; vite is an optional peer, for the plugin entry.
+      ignoreDependencies: ['@generaltranslation/compiler', 'vite!', reactTypes],
+    },
+    'packages/vue-extractor': {
+      ...packageProject,
+      // Tests resolve it and symlink it into fixture projects.
+      ignoreDependencies: ['vue'],
+    },
+  },
+};
+
+export default config;

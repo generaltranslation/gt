@@ -54,7 +54,7 @@ const OPENAPI_SPEC_EXTENSIONS = new Set(['.json', '.yaml', '.yml']);
  * - Relies on the user's json transform rules for locale paths.
  * - Warns on missing/ambiguous references but keeps behavior deterministic.
  */
-export default async function processOpenApi(
+export async function processOpenApi(
   settings: Settings,
   includeFiles?: Set<string>
 ) {
@@ -362,7 +362,7 @@ function localizeDocsJsonDirectory(
   const trailingWhitespace = directory.match(/\s*$/)?.[0] ?? '';
   const leadingSlash = trimmed.startsWith('/') ? '/' : '';
   const pathBody = trimmed.replace(/^\/+/, '');
-  const [firstSegment, ...restSegments] = pathBody.split('/');
+  const [firstSegment = '', ...restSegments] = pathBody.split('/');
 
   if (firstSegment === locale) {
     const normalized = `${leadingWhitespace}${leadingSlash}${pathBody}${trailingWhitespace}`;
@@ -455,19 +455,18 @@ function matchSpecBySource(
     );
   });
 
-  if (matches.length === 1) return matches[0];
+  const [firstMatch] = matches;
+  if (!firstMatch) return null;
   if (matches.length > 1) {
     warnings.add(
       `OpenAPI source "${source}" matches multiple specs (${matches
         .map((m) => m.configPath)
         .join(
           ', '
-        )}). Using the first configured match (${matches[0].configPath}).`
+        )}). Using the first configured match (${firstMatch.configPath}).`
     );
-    return matches[0];
   }
-
-  return null;
+  return firstMatch;
 }
 
 function formatSpecPathForDocsJson(
@@ -719,12 +718,11 @@ function stripWrappingQuotes(value: string): string {
 function parseOpenApiValue(value: string): ParsedOpenApiValue | null {
   const stripped = stripWrappingQuotes(value);
   const tokens = stripped.split(/\s+/).filter(Boolean);
-  if (!tokens.length) return null;
+  const [first, second] = tokens;
+  if (first === undefined) return null;
 
   let cursor = 0;
   let specPath: string | undefined;
-  const first = tokens[0];
-  const second = tokens[1];
   const methodCandidate = second?.toUpperCase();
   const firstLooksLikeSpec =
     hasOpenApiSpecExtension(first) ||
@@ -733,12 +731,12 @@ function parseOpenApiValue(value: string): ParsedOpenApiValue | null {
         (methodCandidate && HTTP_METHODS.has(methodCandidate))));
 
   if (firstLooksLikeSpec) {
-    specPath = tokens[0];
+    specPath = first;
     cursor = 1;
   }
-  if (cursor >= tokens.length) return null;
 
   const keyword = tokens[cursor];
+  if (keyword === undefined) return null;
   if (keyword.toLowerCase() === 'webhook') {
     const name = tokens.slice(cursor + 1).join(' ');
     if (!name) return null;
@@ -760,7 +758,8 @@ function parseOpenApiValue(value: string): ParsedOpenApiValue | null {
 function parseSchemaValue(value: string): ParsedSchemaValue | null {
   const stripped = stripWrappingQuotes(value);
   const tokens = stripped.split(/\s+/).filter(Boolean);
-  if (!tokens.length) return null;
+  const [first] = tokens;
+  if (first === undefined) return null;
   let cursor = 0;
   let specPath: string | undefined;
   // Canonical form is "<spec> <SchemaName>". Treat the first token as the spec
@@ -768,8 +767,8 @@ function parseSchemaValue(value: string): ParsedSchemaValue | null {
   // are single identifiers, so any leading token must be the spec. This covers
   // extensionless spec names (Mintlify auto-discovers specs by file stem, e.g.
   // `events-schema group.created`), mirroring parseOpenApiValue's heuristic.
-  if (hasOpenApiSpecExtension(tokens[0]) || tokens.length > 1) {
-    specPath = tokens[0];
+  if (hasOpenApiSpecExtension(first) || tokens.length > 1) {
+    specPath = first;
     cursor = 1;
   }
   const schemaName = tokens.slice(cursor).join(' ');
@@ -817,12 +816,6 @@ function resolveSpec(
       const alternatives = specs.filter(
         (spec) => spec !== foundSpec && specHasMatch(spec, match)
       );
-      if (alternatives.length === 1) {
-        warnings.add(
-          `OpenAPI reference ${refDescription} in ${filePath} points to ${foundSpec.configPath}, but the entry was not found there. Using ${alternatives[0].configPath} instead.`
-        );
-        return alternatives[0];
-      }
       if (alternatives.length > 1) {
         warnings.add(
           `OpenAPI reference ${refDescription} in ${filePath} points to ${foundSpec.configPath}, but the entry was not found there and matches multiple specs (${alternatives
@@ -830,6 +823,13 @@ function resolveSpec(
             .join(', ')}). Skipping localization for this reference.`
         );
         return null;
+      }
+      const [alternative] = alternatives;
+      if (alternative) {
+        warnings.add(
+          `OpenAPI reference ${refDescription} in ${filePath} points to ${foundSpec.configPath}, but the entry was not found there. Using ${alternative.configPath} instead.`
+        );
+        return alternative;
       }
 
       warnings.add(
@@ -856,16 +856,18 @@ function resolveSpec(
         configBaseNoExt === explicitBaseWithoutExt
       );
     });
-    if (matches.length === 1) return matches[0];
-    if (matches.length > 1) {
-      warnings.add(
-        `OpenAPI reference ${refDescription} in ${filePath} matches multiple specs (${matches
-          .map((m) => m.configPath)
-          .join(
-            ', '
-          )}). Using the first configured match (${matches[0].configPath}).`
-      );
-      return matches[0];
+    const [firstMatch] = matches;
+    if (firstMatch) {
+      if (matches.length > 1) {
+        warnings.add(
+          `OpenAPI reference ${refDescription} in ${filePath} matches multiple specs (${matches
+            .map((m) => m.configPath)
+            .join(
+              ', '
+            )}). Using the first configured match (${firstMatch.configPath}).`
+        );
+      }
+      return firstMatch;
     }
 
     warnings.add(
@@ -886,13 +888,14 @@ function resolveSpec(
     return spec.operations.has(match.key);
   });
 
-  if (matches.length === 1) return matches[0];
   if (matches.length > 1) {
     warnings.add(
       `OpenAPI reference ${refDescription} in ${filePath} is available in multiple specs. Skipping localization for this reference.`
     );
     return null;
   }
+  const [onlyMatch] = matches;
+  if (onlyMatch) return onlyMatch;
 
   warnings.add(
     `OpenAPI reference ${refDescription} in ${filePath} was not found in any configured spec. Skipping localization for this reference.`

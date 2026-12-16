@@ -80,7 +80,7 @@ export function localizeMintlifyRedirects(
       urlPatternHead,
       locale,
       settings.defaultLocale,
-      settings.options?.experimentalHideDefaultLocale ?? false
+      settings.options?.hideDefaultLocale ?? false
     );
     return localized === null ? null : normalizeUrl(localized);
   };
@@ -90,9 +90,8 @@ export function localizeMintlifyRedirects(
     const urlPatternHead = findPatternHead(url, urlPatternHeads);
     if (urlPatternHead === undefined) return false;
     const localeSegmentIndex = urlPatternHead.split('/').filter(Boolean).length;
-    return targetLocales.includes(
-      url.split('/').filter(Boolean)[localeSegmentIndex]
-    );
+    const localeSegment = url.split('/').filter(Boolean)[localeSegmentIndex];
+    return localeSegment !== undefined && targetLocales.includes(localeSegment);
   };
   const takenSources = new Set(
     location.redirects.filter(isRedirect).map((r) => normalizeUrl(r.source))

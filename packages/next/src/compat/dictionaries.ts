@@ -1,4 +1,4 @@
-import { getI18nCache, getI18nConfig, type Locale } from 'gt-i18n/internal';
+import { getI18nCache, getI18nConfig, type LocaleKey } from 'gt-i18n/internal';
 import {
   getDictionaryManager,
   initializeDictionaryManager,
@@ -31,8 +31,8 @@ export function ensureNextDictionaryManager(): void {
  * streamed from the server to the client
  */
 export async function loadDictionaries(
-  locale: Locale
-): Promise<Record<Locale, Dictionary>> {
+  locale: LocaleKey
+): Promise<Record<LocaleKey, Dictionary>> {
   ensureNextDictionaryManager();
   const defaultLocale = getI18nConfig().getDefaultLocale();
   return {

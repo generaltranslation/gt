@@ -100,9 +100,10 @@ describe('gt generate', () => {
         },
       },
     } as unknown as Settings);
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue(
-      structuredClone(updates)
-    );
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: structuredClone(updates),
+      saveExtractionCache: vi.fn(),
+    });
   });
 
   afterEach(() => {
@@ -171,6 +172,62 @@ describe('gt generate', () => {
     );
   });
 
+  it('includes metadata in --check and --dry-run while ignoring target contents with --source-only', async () => {
+    const target = path.join(projectRoot, 'translations/fr.json');
+    const metadata = path.join(projectRoot, 'translations/en.metadata.json');
+    fs.writeFileSync(target, 'unreadable');
+    await run('--source-only');
+    await run('--source-only', '--metadata', '--dry-run');
+    expect(fs.existsSync(metadata)).toBe(false);
+
+    await run('--source-only', '--metadata');
+    await run('--source-only', '--metadata', '--check');
+    fs.writeFileSync(metadata, '{}');
+    await expect(run('--source-only', '--metadata', '--check')).rejects.toThrow(
+      'exit 1'
+    );
+    expect(read('translations/en.metadata.json')).toEqual({});
+    expect(fs.readFileSync(target, 'utf8')).toBe('unreadable');
+  });
+
+  it('retains saved metadata on a partial scan and prunes it with --ignore-errors', async () => {
+    await run('--metadata');
+    expect(read('translations/fr.json')).toEqual({
+      ...sourceCatalog,
+      'welcome-hash': 'Bon retour',
+    });
+    const saved = read('translations/en.metadata.json');
+    vi.mocked(aggregateInlineTranslations).mockImplementation(
+      async (_options, _settings, _library, skipped) => {
+        skipped?.push('src/a.tsx');
+        return { updates: updates.slice(1), saveExtractionCache: vi.fn() };
+      }
+    );
+
+    await run('--source-only', '--metadata');
+    expect(read('translations/en.metadata.json')).toEqual(saved);
+    await run('--source-only', '--metadata', '--ignore-errors');
+    expect(read('translations/en.metadata.json')).toEqual({
+      'save-hash': saved['save-hash'],
+      'cancel-hash': saved['cancel-hash'],
+    });
+  });
+
+  it('rejects unreadable metadata before writing any catalogs', async () => {
+    fs.writeFileSync(
+      path.join(projectRoot, 'translations/en.metadata.json'),
+      '{'
+    );
+    await expect(run('--metadata')).rejects.toThrow('exit 1');
+    expect(fs.existsSync(path.join(projectRoot, 'translations/en.json'))).toBe(
+      false
+    );
+    expect(read('translations/fr.json')).toEqual({
+      'welcome-hash': 'Bon retour',
+      stale: 'Ancien',
+    });
+  });
+
   describe('rejects a --metadata path that is a locale file', () => {
     const originalCwd = process.cwd();
     beforeEach(() => process.chdir(projectRoot));
@@ -180,7 +237,7 @@ describe('gt generate', () => {
     const french = '{"welcome-hash":"Bon retour","stale":"Ancien"}';
     const expectRejectedBeforeWriting = async (...args: string[]) => {
       await expect(run(...args)).rejects.toThrow(
-        '--metadata path is also a locale file'
+        '--metadata path conflicts with a locale file'
       );
       expect(aggregateInlineTranslations).not.toHaveBeenCalled();
       expect(fs.existsSync('translations/en.json')).toBe(false);
@@ -240,6 +297,50 @@ describe('gt generate', () => {
         expect(fs.existsSync('translations/fr.json')).toBe(false);
       }
     );
+
+    it.each([
+      'translations/en.json/metadata.json',
+      'translations/fr.json/metadata.json',
+      'translations',
+    ])('refuses to use an output as a directory (%s)', async (metadataPath) => {
+      fs.rmSync('translations/fr.json');
+      await expectRejectedBeforeWriting(
+        '--source-only',
+        '--metadata',
+        metadataPath
+      );
+      expect(fs.existsSync('translations/fr.json')).toBe(false);
+    });
+
+    it.each(['EN', 'FR'])(
+      'checks the filesystem before allowing a missing catalog under another casing (%s)',
+      async (locale) => {
+        fs.rmSync('translations/fr.json');
+        const metadataPath = `translations/${locale}.json`;
+        if (fs.existsSync('TRANSLATIONS')) {
+          await expectRejectedBeforeWriting(
+            '--source-only',
+            '--metadata',
+            metadataPath
+          );
+        } else {
+          await run('--source-only', '--metadata', metadataPath);
+          expect(read('translations/en.json')).toEqual(sourceCatalog);
+          expect(Object.keys(read(metadataPath))).toEqual(
+            Object.keys(sourceCatalog)
+          );
+        }
+        expect(fs.existsSync('translations/fr.json')).toBe(false);
+      }
+    );
+
+    it('rejects the extraction cache as a metadata destination', async () => {
+      await expect(
+        run('--extraction-cache', '--metadata', 'gt-lock.json')
+      ).rejects.toThrow('project lockfile');
+      expect(aggregateInlineTranslations).not.toHaveBeenCalled();
+      expect(fs.existsSync('gt-lock.json')).toBe(false);
+    });
 
     it.skipIf(process.platform === 'win32')(
       'a dangling file symlink to a source file this run would create',

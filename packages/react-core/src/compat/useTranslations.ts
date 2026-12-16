@@ -11,12 +11,13 @@ import {
 import { useLocale } from '../hooks/condition-store';
 import { useDefaultLocale } from '../hooks/i18n-config';
 import { useShouldTranslate } from '../hooks/utils';
-import { useTrackedTranslationResolver } from '../hooks/external-store/useTrackedTranslationResolver';
+import { useTranslationResolver } from '../hooks/lookup';
 import { useTrackedDictionaryResolver } from './useTrackedDictionaryResolver';
 import { useTrackedDictionaryObjResolver } from './useTrackedDictionaryObjResolver';
 
 // ===== Hook ===== //
 
+/** @param rootId - Dot-delimited key prefix prepended to every lookup on the returned translation function. */
 export function useTranslations(rootId?: string): TFunctionType {
   const locale = useLocale();
   const defaultLocale = useDefaultLocale();
@@ -120,7 +121,7 @@ function useRenderDictionaryEntry() {
   const locale = useLocale();
   const defaultLocale = useDefaultLocale();
   const shouldTranslate = useShouldTranslate();
-  const resolveTranslation = useTrackedTranslationResolver(shouldTranslate);
+  const resolveTranslation = useTranslationResolver(shouldTranslate);
 
   return useCallback(
     (

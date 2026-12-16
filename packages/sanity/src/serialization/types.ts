@@ -1,7 +1,7 @@
 // Adapted from https://github.com/sanity-io/sanity-naive-html-serializer
 
 import { SanityDocument } from 'sanity';
-export type CustomDeserializer = (
+type CustomDeserializer = (
   element: HTMLElement
 ) => Record<string, unknown> | unknown[];
 

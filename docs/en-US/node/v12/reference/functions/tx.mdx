@@ -1,0 +1,97 @@
+---
+
+title: tx
+description: Translate a tagged template message on demand at runtime in the active withGT locale. API reference for tx.
+
+---
+
+Use `tx` inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope when a message may not exist in your pre-generated catalog — such as text containing runtime-only strings wrapped in [`dyn`](/docs/node/v12/reference/functions/dyn). On a cache miss, `tx` sends the message tree to the General Translation runtime API and awaits the translation before returning.
+
+## Overview [#overview]
+
+```ts title="src/routes/feed.ts"
+import { dyn, tx } from 'gt-node';
+
+export async function translatePost(title: string, author: string): Promise<string> {
+  return tx`${dyn(title)} — by ${{ author }}`;
+}
+```
+
+```text title="Signature"
+tx`...`: Promise<string>
+tx(options: GTOptions)`...`: Promise<string>
+```
+
+## How it works [#how-it-works]
+
+- **Catalog-first lookup:** `tx` reads the active locale from the enclosing [`withGT`](/docs/node/v12/reference/functions/with-gt) scope and checks the loaded catalog and in-memory cache first. If a translation is already present, or if the active locale is [`defaultLocale`](/docs/node/v12/reference/config#default-locale), `tx` returns immediately without a network call.
+- **Runtime fallback:** on a cache miss, `tx` dispatches the message tree to the runtime translation API (configured via [`projectId`](/docs/node/v12/reference/config#project-id), [`apiKey`](/docs/node/v12/reference/config#api-key), [`runtimeUrl`](/docs/node/v12/reference/config#runtime-url), [`runtimeTranslation`](/docs/node/v12/reference/config#runtime-translation), [`batchConfig`](/docs/node/v12/reference/config#batch-config), and [`modelProvider`](/docs/node/v12/reference/config#model-provider)), caches the result in memory, and renders the formatted string.
+- **Accepts `dyn()`:** unlike `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)) and [`msg`](/docs/node/v12/reference/functions/msg), `tx` accepts [`dyn`](/docs/node/v12/reference/functions/dyn) placeholders at the top level and inside [`part`](/docs/node/v12/reference/functions/part) branches of [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), and [`select`](/docs/node/v12/reference/functions/select).
+- **Batching and deduplication:** concurrent cache misses for the same locale are deduplicated by hash and batched according to [`batchConfig`](/docs/node/v12/reference/config#batch-config).
+- **Failure handling:** if the runtime request fails, times out, or lacks credentials, `tx` throws in development (`NODE_ENV === 'development'`) and logs an error and returns the formatted source message in production.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`options`](#options) | Optional message metadata passed before the tagged template. | [`GTOptions`](/docs/node/v12/reference/types/gt-options) | Yes | `{}` |
+| [`strings`](#strings-and-holes) | Template literal static text and interpolated variables or helpers. | `TemplateStringsArray` + holes | No | — |
+
+### `options`
+
+**Type** [`GTOptions`](/docs/node/v12/reference/types/gt-options) · **Optional** · **Default** `{}`
+
+Optional metadata (`context`, `maxChars`, `requiresReview`) passed via ``tx(options)`...` ``. `context`, `maxChars`, and `requiresReview` affect the translation hash and are sent with the runtime translation request.
+
+### `strings` and holes
+
+**Type** `TemplateStringsArray` and values / [`Placeholder`](/docs/node/v12/reference/types/placeholder) / [`dyn`](/docs/node/v12/reference/functions/dyn) · **Required**
+
+A tagged template literal containing static text, named variables (`${{ name }}`), anonymous primitive values, formatting helpers ([`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), [`time`](/docs/node/v12/reference/functions/time)), branching helpers ([`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), [`select`](/docs/node/v12/reference/functions/select)), [`derive`](/docs/node/v12/reference/functions/derive), or [`dyn`](/docs/node/v12/reference/functions/dyn).
+
+## Returns [#returns]
+
+**Type** `Promise<string>`
+
+A promise resolving to the translated and formatted string (or the formatted source string on a fallback).
+
+## Examples [#examples]
+
+### Runtime text with options and formatting
+
+```ts title="src/routes/alerts.ts"
+import { dyn, num, tx, withGT } from 'gt-node';
+
+const alertText = await withGT('fr', () => {
+  const reason = 'Disk quota almost full';
+  const percent = 0.92;
+  return tx({ context: 'system alert', maxChars: 120 })`${dyn(reason)} (${num({ percent }, { style: 'percent' })})`;
+});
+```
+
+### Runtime text inside plural branches
+
+```ts title="src/routes/inventory.ts"
+import { dyn, n, part, plural, tx } from 'gt-node';
+
+export function formatDynamicCount(count: number, singular: string, pluralWord: string) {
+  return tx`${plural(
+    { count },
+    {
+      one: part`${n} ${dyn(singular)}`,
+      other: part`${n} ${dyn(pluralWord)}`,
+    }
+  )}`;
+}
+```
+
+## Other notes [#other-notes]
+
+- Calling `tx` outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope throws an `Error` unless `NODE_ENV === 'production'`, where it logs a warning and uses `defaultLocale`.
+- For static copy known ahead of time, prefer [`getGT`](/docs/node/v12/reference/functions/get-gt) or [`getMessages`](/docs/node/v12/reference/functions/get-messages) with pre-generated translations to avoid runtime latency and API costs.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| v12 | Replaced string-call syntax (`tx('...', options)`) with tagged template syntax (`` tx`...` `` and `` tx(options)`...` ``) and added [`dyn`](/docs/node/v12/reference/functions/dyn) support. |

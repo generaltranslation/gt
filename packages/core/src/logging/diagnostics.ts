@@ -7,14 +7,23 @@ export type DiagnosticSeverity = 'Error' | 'Warning';
  * in-sentence casing.
  */
 export type DiagnosticMessageInput = {
+  /** Caller prefix, such as a package or subsystem name. */
   source?: string;
+  /** Severity label appended to the prefix. */
   severity?: DiagnosticSeverity;
+  /** Main explanation of the issue. */
   whatHappened: string;
+  /** Statement of what remained safe or unchanged. */
   reassurance?: string;
+  /** Cause joined to `whatHappened` with "because". */
   why?: string;
+  /** Primary corrective action. */
   fix?: string;
+  /** Alternative action or fallback behavior. */
   wayOut?: string;
+  /** Additional diagnostic context; string arrays join with ", ". */
   details?: string | string[];
+  /** Documentation URL appended after "Learn more: ". */
   docsUrl?: string;
 };
 
@@ -42,6 +51,12 @@ function formatDetails(details: string | string[] | undefined): string {
   return ensureSentence(`Details: ${detailText}`);
 }
 
+/**
+ * Converts an unknown thrown value into text suitable for diagnostic `details`.
+ *
+ * @param error - Unknown thrown value to convert into a string.
+ * @returns `undefined` when `error` is `null` or `undefined`; otherwise `String(error)`.
+ */
 export function formatDiagnosticErrorDetails(
   error: unknown
 ): string | undefined {

@@ -14,6 +14,20 @@ import { getPackageName } from './check-reexports.mjs';
 // The same declaration exported from more than one subpath of a package.
 export const duplicateExceptions = [
   {
+    packageName: '@generaltranslation/api',
+    subpaths: ['.', './internal/runtime'],
+    names: [
+      'API_VERSION',
+      'DEFAULT_TIMEOUT_MS',
+      'MAX_REQUEST_BODY_BYTES',
+      'createBatches',
+      'jsonByteLength',
+      'translateContent',
+    ],
+    reason:
+      'Users import these from the root; generaltranslation/runtime imports them from /internal/runtime, which reaches one operation and no retry.',
+  },
+  {
     packageName: 'generaltranslation',
     subpaths: ['.', './internal'],
     names: [
@@ -23,7 +37,6 @@ export const duplicateExceptions = [
       'formatDateTime',
       'formatList',
       'formatListToParts',
-      'formatMessage',
       'formatNum',
       'formatRelativeTime',
       'formatRelativeTimeFromDate',
@@ -37,6 +50,20 @@ export const duplicateExceptions = [
     names: '*',
     reason:
       'Server-safe components are part of both the client and the RSC component entries.',
+  },
+  {
+    packageName: 'gt-react',
+    subpaths: ['.', './spa', './testing'],
+    names: '*',
+    reason:
+      'The testing entry mirrors the main entry and gt-react/spa, so a test runner can map both to it.',
+  },
+  {
+    packageName: 'gt-react-native',
+    subpaths: ['.', './testing'],
+    names: '*',
+    reason:
+      'The testing entry mirrors the main entry, so a test runner can map the package to it.',
   },
   {
     packageName: 'gt-rrweb',

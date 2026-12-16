@@ -17,6 +17,7 @@
   let {
     children,
   }: {
+    /** Dynamic expression, markup, or component to render verbatim. */
     children?: Snippet;
     /** Name shown to translators. Must be a static string. */
     name?: string;

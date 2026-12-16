@@ -1,7 +1,7 @@
-export { default as escapeHtmlInTextNodes } from './plugins/escapeHtmlInTextNodes.js';
+export { escapeHtmlInTextNodes } from './plugins/escapeHtmlInTextNodes.js';
 export {
-  default as escapeMarkdownInMdxJsxTextNodes,
+  escapeMarkdownInMdxJsxTextNodes,
   escapeMarkdownInMdxJsxText,
 } from './plugins/escapeMarkdownInMdxJsxTextNodes.js';
-export { default as remarkGfmCustom } from './plugins/remarkGfmCustom.js';
-export { default as normalizeCJKCharacters } from './plugins/normalizeCJKCharacters.js';
+export { remarkGfmCustom } from './plugins/remarkGfmCustom.js';
+export { normalizeCJKCharacters } from './plugins/normalizeCJKCharacters.js';

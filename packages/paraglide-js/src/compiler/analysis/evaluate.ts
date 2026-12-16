@@ -6,7 +6,7 @@ import {
   type ESTree,
   type Node,
 } from './ast.js';
-import type { Candidate } from './call-sites.js';
+import { argumentOf, type Candidate, type SiteHandle } from './call-sites.js';
 import { keyAlternatives } from './computed-keys.js';
 import { aliasScope, readsProps, type Binding, type Scope } from './scope.js';
 import type { TrackedNamespace, TrackedSymbol, TrackedValue } from './types.js';
@@ -24,7 +24,8 @@ const MAX_DEPTH = 64;
 /** More distinct values than this, e.g. of a helper called with every message, become one `*`. */
 const MAX_VALUES = 16;
 
-const inProgress = new Set<object>();
+/** Bindings and props, by their key when they have one. */
+const inProgress = new Set<object | string>();
 let depth = 0;
 
 const membersBeingRead = new WeakMap<ESTree.Class, Set<string>>();
@@ -86,21 +87,27 @@ export function resolveBinding(binding: Binding, read?: Node): TrackedSymbol[] {
   if (binding.type === 'shadow') return [];
   if (binding.type === 'lazy') return toList(binding.get());
 
-  return guarded(binding, () => {
+  return guarded(binding.key ?? binding, () => {
     if (binding.type === 'values') {
+      // Other threads evaluate a range of sites as from the start, with only
+      // the binding in progress: only an evaluation that starts here is shared.
+      const shared =
+        read && binding.shared && inProgress.size === 1
+          ? binding.shared(read)
+          : undefined;
+      if (shared) return distinct(shared);
+
       const candidates =
         read && binding.at ? binding.at(read) : binding.candidates();
-      return distinct(candidates.flatMap(evaluateCandidate));
+      return distinct(evaluateCandidates(candidates));
     }
 
     const scope = aliasScope(binding);
     if (!scope) return [];
 
-    const symbols = evaluateAll(binding.init, scope).flatMap((symbol) =>
+    return evaluateAll(binding.init, scope).flatMap((symbol) =>
       toList(followPath(symbol, binding.path))
     );
-
-    return binding.map ? symbols.map(binding.map) : symbols;
   });
 }
 
@@ -305,9 +312,70 @@ function propsOf(scope: Scope): TrackedSymbol[] {
   const props = scope.host.props;
   if (!props) return [];
 
-  return guarded(props, () =>
-    distinct(props.candidates().flatMap(evaluateCandidate))
+  return guarded(props.key ?? props, () =>
+    distinct(evaluateCandidates(props.candidates()))
   );
+}
+
+/**
+ * What `sites` pass as parameter `index`, followed by `path`, in order. A
+ * parameter's values in one thread and those threads share are both these:
+ * see `evaluatePassed`.
+ */
+export function* passedCandidates(
+  sites: Iterable<SiteHandle>,
+  index: number,
+  path: readonly string[]
+): Generator<Candidate> {
+  for (const site of sites) {
+    const argument = argumentOf(site, index);
+    if (argument) yield followCandidate(argument, path);
+  }
+}
+
+/** The values `sites` pass, without repeats: what `resolveBinding` finds for a parameter, from those sites. */
+export function evaluatePassed(
+  sites: Iterable<SiteHandle>,
+  index: number,
+  path: readonly string[]
+): TrackedSymbol[] {
+  return withoutRepeats(
+    evaluateCandidates(passedCandidates(sites, index, path))
+  );
+}
+
+/**
+ * Runs `compute` as the thread helping with a range of `binding`'s sites
+ * does: with only `binding` in progress, as `resolveBinding` keys it, which
+ * ends a cycle back to it. A thread helps once it is idle; tests run it
+ * within the analysis that shared the range.
+ */
+export function inBinding(
+  binding: Binding,
+  compute: () => TrackedSymbol[]
+): TrackedSymbol[] {
+  const outer = [...inProgress];
+  const outerDepth = depth;
+  inProgress.clear();
+  depth = 0;
+
+  try {
+    return guarded(binding.key ?? binding, compute);
+  } finally {
+    inProgress.clear();
+    for (const key of outer) inProgress.add(key);
+    depth = outerDepth;
+  }
+}
+
+/**
+ * The values of every candidate, as they are found: a parameter of a function
+ * called from thousands of modules has that many, too many to hold at once.
+ */
+function* evaluateCandidates(
+  candidates: Iterable<Candidate>
+): Generator<TrackedSymbol> {
+  for (const candidate of candidates) yield* evaluateCandidate(candidate);
 }
 
 function evaluateCandidate(candidate: Candidate): TrackedSymbol[] {
@@ -321,7 +389,10 @@ function evaluateCandidate(candidate: Candidate): TrackedSymbol[] {
 }
 
 /** Ends cycles (`let a = b; b = a`) and bounds chains through call sites and assignments. */
-function guarded(key: object, compute: () => TrackedSymbol[]): TrackedSymbol[] {
+function guarded(
+  key: object | string,
+  compute: () => TrackedSymbol[]
+): TrackedSymbol[] {
   if (inProgress.has(key) || depth >= MAX_DEPTH) return [];
 
   inProgress.add(key);
@@ -338,13 +409,32 @@ function guarded(key: object, compute: () => TrackedSymbol[]): TrackedSymbol[] {
  * One value per name and origin, the first found; namespaces as they are. Two
  * outdirs can define a message of the same name: those are two values.
  */
-function distinct(symbols: readonly TrackedSymbol[]): TrackedSymbol[] {
+function distinct(symbols: Iterable<TrackedSymbol>): TrackedSymbol[] {
+  const unique = withoutRepeats(symbols);
+  const values = unique.filter(
+    (symbol): symbol is TrackedValue => symbol.type === 'value'
+  );
+  const namespaces = unique.filter((symbol) => symbol.type === 'namespace');
+  const collapsed =
+    values.length > MAX_VALUES ? anyValuePerOrigin(values) : values;
+
+  return [...collapsed, ...namespaces.slice(0, MAX_VALUES)];
+}
+
+/**
+ * The first value of each name and origin, then each namespace once:
+ * `distinct` of these is `distinct` of `symbols`, so values joined from many
+ * sites need not all be held until then.
+ */
+export function withoutRepeats(
+  symbols: Iterable<TrackedSymbol>
+): TrackedSymbol[] {
   const valuesByName = new Map<string, TrackedValue>();
-  const namespaces: TrackedSymbol[] = [];
+  const namespaces = new Set<TrackedSymbol>();
 
   for (const symbol of symbols) {
     if (symbol.type === 'namespace') {
-      if (!namespaces.includes(symbol)) namespaces.push(symbol);
+      namespaces.add(symbol);
       continue;
     }
 
@@ -352,16 +442,12 @@ function distinct(symbols: readonly TrackedSymbol[]): TrackedSymbol[] {
     if (!valuesByName.has(key)) valuesByName.set(key, symbol);
   }
 
-  const values = [...valuesByName.values()];
-  const collapsed =
-    values.length > MAX_VALUES ? anyValuePerOrigin(values) : values;
-
-  return [...collapsed, ...namespaces.slice(0, MAX_VALUES)];
+  return [...valuesByName.values(), ...namespaces];
 }
 
 /** The target and its file that a value comes from, e.g. an outdir's `messages.js`. */
 function originOf(value: TrackedValue): string {
-  return `${value.target}\0${value.via.at(-1) ?? ''}`;
+  return `${value.target}\0${value.file}`;
 }
 
 function anyValuePerOrigin(values: readonly TrackedValue[]): TrackedValue[] {

@@ -183,10 +183,12 @@ export const callToAction = t(${JSON.stringify(callToAction)}, { $context: ${JSO
     // A failed extraction leaves both catalogs as they were.
     const targetCatalog = JSON.stringify({ existing: 'Keep this translation' });
     fs.writeFileSync(targetCatalogPath, targetCatalog);
-    await expect(generate('config/missing.json')).rejects.toThrow();
+    await expect(generate('config/missing.json')).rejects.toThrow(
+      'Could not load the configured TypeScript project file'
+    );
     expect(fs.readFileSync(sourceCatalogPath, 'utf8')).toBe(sourceCatalog);
     expect(fs.readFileSync(targetCatalogPath, 'utf8')).toBe(targetCatalog);
-  });
+  }, 60_000);
 
   it('extracts Vue content through a mixed file-library root', async () => {
     const projectRoot = createProject({
@@ -273,7 +275,15 @@ describe.concurrent('built setup commands', () => {
         dependencies: { 'gt-vue': '*', vite: '*' },
         devDependencies: { gt: '*' },
       },
-      ['init', '--json', '--defaults', '--locales', 'fr'],
+      [
+        'init',
+        '--json',
+        '--defaults',
+        '--default-locale',
+        'en',
+        '--locales',
+        'fr',
+      ],
     ],
     [
       'React',
@@ -285,6 +295,8 @@ describe.concurrent('built setup commands', () => {
         'init',
         '--json',
         '--defaults',
+        '--default-locale',
+        'en',
         '--locales',
         'fr',
         '--no-dev-credentials',

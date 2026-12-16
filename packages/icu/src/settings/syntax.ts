@@ -47,6 +47,7 @@ export const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 /**
  * Whether a plural branch key is an exact number as the parser writes it: a
  * safe integer spelled one way, so `=1` and not `=01`.
+ * @param key - Plural branch key to check for canonical exact-match syntax.
  */
 export function isExactKey(key: string): boolean {
   const number = Number(key.slice(1));
@@ -56,15 +57,19 @@ export function isExactKey(key: string): boolean {
 /** The plural or select branch used when no other branch matches. */
 export const FALLBACK_BRANCH_KEY = 'other';
 
-/** CLDR's plural categories. A language uses some of them. */
-export const PLURAL_CATEGORIES: ReadonlySet<string> = new Set([
+/** CLDR's plural categories, in CLDR's order. A language uses some of them. */
+export const PLURAL_CATEGORY_NAMES = [
   'zero',
   'one',
   'two',
   'few',
   'many',
   'other',
-]);
+] as const;
+
+export const PLURAL_CATEGORIES: ReadonlySet<string> = new Set(
+  PLURAL_CATEGORY_NAMES
+);
 
 /** A plural key named for a locale's category, like `one`: not `other` or an exact `=N`. */
 export function isPluralCategoryKey(key: string): boolean {

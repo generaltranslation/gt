@@ -15,9 +15,6 @@
 
 General Translation for Svelte 5 and SvelteKit.
 
-> [!WARNING]
-> `gt-svelte` is new and unstable. Its API may change between 0.x releases.
-
 ## Installation
 
 ```bash

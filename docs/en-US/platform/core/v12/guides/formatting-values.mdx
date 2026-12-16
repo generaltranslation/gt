@@ -1,0 +1,230 @@
+---
+title: Formatting values and messages
+description: How to format numbers, currencies, dates, relative times, lists, truncated strings, plurals, and ICU messages with GTIntl and standalone helpers.
+related:
+  links:
+    - /docs/platform/core/v12/guides/translating-strings
+    - /docs/platform/core/v12/guides/translating-files
+    - /docs/platform/core/v12/guides/locale-codes
+    - /docs/platform/core/v12/guides/managing-projects-and-organizations
+---
+
+Use the Core formatting toolkit to format locale-sensitive values without credentials or API requests. Every formatter wraps native `Intl` APIs with cached formatter instances and consistent defaults across browsers, Node.js, and edge runtimes.
+
+## Choosing a package and entry point [#choosing-entry-point]
+
+The formatting and ICU toolkit spans three packages depending on whether you want host defaults, explicit pure formatting, or low-level ICU parsing and conversion:
+
+- **`generaltranslation`** — exports [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) and eight standalone formatting functions ([`formatNum`](/docs/platform/core/v12/reference/utility-functions/formatting/format-num), [`formatCurrency`](/docs/platform/core/v12/reference/utility-functions/formatting/format-currency), [`formatDateTime`](/docs/platform/core/v12/reference/utility-functions/formatting/format-date-time), [`formatRelativeTime`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time), [`formatRelativeTimeFromDate`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time-from-date), [`formatList`](/docs/platform/core/v12/reference/utility-functions/formatting/format-list), [`formatListToParts`](/docs/platform/core/v12/reference/utility-functions/formatting/format-list-to-parts), and [`formatCutoff`](/docs/platform/core/v12/reference/utility-functions/formatting/format-cutoff)). Automatically falls back to the host locale, host time zone, and current clock when omitted.
+- **`@generaltranslation/format`** — lightweight package with [`GTIntl`](/docs/platform/core/v12/reference/gt-intl), all eight formatting functions, and all fourteen standalone locale utilities. Applies no host defaults: callers pass `locales`, `timeZone`, and `baseDate` explicitly for deterministic, hydration-safe output.
+- **`@generaltranslation/icu`** — dependency-free ICU MessageFormat engine for formatting [message trees](/docs/platform/core/v12/reference/utility-functions/formatting/format-message-tree) and [ICU strings](/docs/platform/core/v12/reference/icu#formaticu), parsing ASTs, converting between message trees and ICU strings, and validating translations.
+
+Install the package you need:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install generaltranslation@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add generaltranslation@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add generaltranslation@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add generaltranslation@samsara
+    ```
+  </Tab>
+</Tabs>
+
+<Callout type="info">
+  If you only need formatting and locale utilities without the General Translation API client, install `@generaltranslation/format@samsara`. To work directly with ICU strings and message trees, install `@generaltranslation/icu@samsara`.
+</Callout>
+
+## Configuring a shared `GTIntl` instance [#configuring-gtintl]
+
+Create a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance when you want one frozen locale configuration (`defaultLocale`, `locales`, `timeZone`, `localeMatcher`, `customMapping`) shared across calls, optionally bound to an active request or user `locale`.
+
+```ts title="src/intl.ts"
+import { GTIntl } from 'generaltranslation';
+
+const intl = new GTIntl(
+  {
+    defaultLocale: 'en-US',
+    locales: ['en-US', 'de-DE', 'fr-FR', 'ja-JP'],
+    timeZone: 'UTC',
+  },
+  { locale: 'de-DE' }
+);
+
+console.log(intl.formatNum(1234.56)); // "1.234,56"
+console.log(intl.formatCurrency(49.99, 'EUR')); // "49,99 €"
+console.log(
+  intl.formatDateTime(new Date('2026-03-15T14:30:00Z'), {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+); // "15.03.2026, 14:30"
+
+// Override the active locale for a single call
+console.log(intl.formatNum(1234.56, { locale: 'en-US' })); // "1,234.56"
+```
+
+When a call omits `locale` and `locales`, [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) formats in the instance's `locale`, falling back to `defaultLocale`. Passing `locales` overrides the entire `Intl` fallback list for that call.
+
+## Formatting values [#formatting-values]
+
+### Numbers and currencies
+
+Use [`formatNum`](/docs/platform/core/v12/reference/utility-functions/formatting/format-num) and [`formatCurrency`](/docs/platform/core/v12/reference/utility-functions/formatting/format-currency) for `number` and `bigint` values. Both default `numberingSystem` to `'latn'` so digits stay consistent across locales unless you explicitly request another numbering system.
+
+```ts title="src/numbers.ts"
+import { formatCurrency, formatNum } from 'generaltranslation';
+
+console.log(formatNum(0.856, { locales: 'en-US', style: 'percent' })); // "86%"
+console.log(formatNum(123456789012345n, { locales: 'en-US' })); // "123,456,789,012,345"
+console.log(formatCurrency(1234.56, 'EUR', { locales: 'en-US' })); // "€1,234.56"
+console.log(
+  formatCurrency(1234.56, 'JPY', {
+    locales: 'ja-JP',
+    maximumFractionDigits: 0,
+  })
+); // "￥1,235"
+```
+
+### Dates, times, and relative time
+
+Use [`formatDateTime`](/docs/platform/core/v12/reference/utility-functions/formatting/format-date-time) for `Date` instances or millisecond timestamps. It defaults `calendar` to `'gregory'` and `numberingSystem` to `'latn'`.
+
+Use [`formatRelativeTime`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time) when you already know the unit, or [`formatRelativeTimeFromDate`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time-from-date) to pick the best unit automatically from a `Date`.
+
+```ts title="src/dates.ts"
+import {
+  formatDateTime,
+  formatRelativeTime,
+  formatRelativeTimeFromDate,
+} from 'generaltranslation';
+
+const eventDate = new Date('2026-03-15T14:30:00Z');
+const referenceNow = new Date('2026-03-15T16:30:00Z');
+
+console.log(
+  formatDateTime(eventDate, {
+    locales: 'en-US',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'America/New_York',
+  })
+); // "Mar 15, 2026, 10:30 AM"
+
+console.log(formatRelativeTime(-1, 'day', { locales: 'en-US' })); // "yesterday"
+console.log(
+  formatRelativeTimeFromDate(eventDate, {
+    locales: 'en-US',
+    baseDate: referenceNow,
+  })
+); // "2 hours ago"
+```
+
+<Callout type="info">
+  **Hydration safety:** In server-rendered apps, always pass an explicit `timeZone` (or configure `timeZone` on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl)) and pass an explicit `baseDate` to [`formatRelativeTimeFromDate`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time-from-date) so server and client render identical strings.
+</Callout>
+
+### Lists and rich list parts
+
+Use [`formatList`](/docs/platform/core/v12/reference/utility-functions/formatting/format-list) for plain string or number lists, and [`formatListToParts`](/docs/platform/core/v12/reference/utility-functions/formatting/format-list-to-parts) when your items are objects or UI elements that you want to preserve alongside localized connectors.
+
+```ts title="src/lists.ts"
+import { formatList, formatListToParts } from 'generaltranslation';
+
+console.log(
+  formatList(['apples', 'oranges', 'bananas'], { locales: 'en-US' })
+); // "apples, oranges, and bananas"
+
+console.log(
+  formatList(['Ana', 'Isabel'], { locales: 'es' })
+); // "Ana e Isabel"
+
+const items = [{ id: 1, label: 'Docs' }, { id: 2, label: 'API' }];
+console.log(formatListToParts(items, { locales: 'en-US' }));
+// [{ id: 1, label: 'Docs' }, " and ", { id: 2, label: 'API' }]
+```
+
+### Truncating text with locale-aware cutoffs
+
+Use [`formatCutoff`](/docs/platform/core/v12/reference/utility-functions/formatting/format-cutoff) to truncate long strings to a maximum character count using locale-appropriate ellipsis conventions (`…` by default, narrow no-break space + `…` in French, `……` in Chinese and Japanese). Negative `maxChars` values truncate from the start of the string.
+
+```ts title="src/cutoff.ts"
+import { formatCutoff } from 'generaltranslation';
+
+console.log(formatCutoff('Hello, world!', { locales: 'en-US', maxChars: 8 })); // "Hello, …"
+console.log(formatCutoff('Hello, world!', { locales: 'en-US', maxChars: -5 })); // "…rld!"
+console.log(formatCutoff('こんにちは世界', { locales: 'ja', maxChars: 5 })); // "こんに……"
+```
+
+## Selecting plural branches and formatting messages [#messages]
+
+### Plural branches with `GTIntl`
+
+Call [`getPluralForm`](/docs/platform/core/v12/reference/gt-intl#getpluralform) on a `generaltranslation` [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance to select an ICU-style branch key (`=n`, CLDR plural category, or `other`) for cardinal or ordinal counts.
+
+```ts title="src/plurals.ts"
+import { GTIntl } from 'generaltranslation';
+
+const intl = new GTIntl({ defaultLocale: 'en-US' });
+
+console.log(intl.getPluralForm(0, ['=0', 'one', 'other'])); // "=0"
+console.log(intl.getPluralForm(1, ['one', 'other'])); // "one"
+console.log(
+  intl.getPluralForm(2, ['one', 'two', 'few', 'other'], { type: 'ordinal' })
+); // "two"
+```
+
+### Message trees and ICU strings
+
+In v12, messages are stored as compact **message trees** paired with **formats** (formatting context such as currency or time zone), and formatted without a runtime parser via [`formatMessageTree`](/docs/platform/core/v12/reference/utility-functions/formatting/format-message-tree). If you have raw ICU MessageFormat strings, use [`formatIcu`](/docs/platform/core/v12/reference/icu#formaticu) from `@generaltranslation/icu/parser` or convert them ahead of time with [`icuToMessage`](/docs/platform/core/v12/reference/icu#icutomessage) from `@generaltranslation/icu/convert`.
+
+```ts title="src/messages.ts"
+import { GTIntl } from 'generaltranslation';
+import { icuToMessage } from '@generaltranslation/icu/convert';
+import { formatIcu } from '@generaltranslation/icu/parser';
+
+const intl = new GTIntl({ defaultLocale: 'en-US', timeZone: 'UTC' });
+
+// Convert an ICU string into a message tree + formats, then format with GTIntl
+const msg = icuToMessage('Total: {total, number, ::currency/EUR .00}');
+console.log(
+  intl.formatMessageTree(msg.tree, {
+    locale: 'de-DE',
+    values: { total: 42.5 },
+    formats: msg.formats,
+  })
+); // "Total: 42,50 €"
+
+// Or format an ICU string directly
+console.log(
+  formatIcu(
+    'Hello, {name}! You have {n, plural, =0 {no messages} one {# message} other {# messages}}.',
+    'en-US',
+    { name: 'Ada', n: 3 },
+    { timeZone: 'UTC' }
+  )
+); // "Hello, Ada! You have 3 messages."
+```
+
+## What to use and when [#what-to-use]
+
+- **[`GTIntl`](/docs/platform/core/v12/reference/gt-intl) from `generaltranslation`**: best for most Node.js and app code that wants a shared locale configuration, automatic host defaults, custom alias mapping, and `getPluralForm`.
+- **Standalone functions from `generaltranslation`**: best for one-off formatting calls (`formatNum`, `formatCurrency`, `formatDateTime`, `formatRelativeTime`, `formatRelativeTimeFromDate`, `formatList`, `formatListToParts`, `formatCutoff`) when you do not need custom mappings or locale utilities.
+- **`@generaltranslation/format`**: best for libraries, SSR/edge code, or lightweight bundles that want standalone locale utilities or strict explicit inputs (`locales`, `timeZone`, `baseDate`) with no host defaults.
+- **`@generaltranslation/icu`**: best when formatting message trees directly, parsing or formatting raw ICU strings, converting between ICU strings and message trees, or validating translated messages.

@@ -1,29 +1,23 @@
 import type { MessageTree, MessageFormats } from '@generaltranslation/icu';
 import { forEachPlaceholder } from '@generaltranslation/icu/internal';
-import { formatCutoff, formatMessageTree } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
-import { getWritableConditionStore } from '../condition-store/singleton-operations';
-import {
-  getI18nConfig,
-  isI18nConfigInitialized,
-} from '../i18n-config/singleton-operations';
+import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
-import {
-  type CreateGTParams,
-  createRenderTree,
-  getGT,
-  loadCreateGTParams,
-} from './gt';
+import { type CreateGTParams, createRenderTree } from './gt';
 import { isMsg, type Msg } from './msg';
 import type { MessageTreeMetadata } from './renderMessage';
 
 /**
  * Renders a message from msg(): a Msg with its captured values, which
  * `values` override, or a string as literal text. null and undefined are
- * returned unchanged.
+ * returned unchanged. A plural or select picks its branch from the overridden
+ * value. Since `plural()` types its count as `number | bigint` and `select()`
+ * its value as a string, a message whose value arrives later comes from a
+ * function that takes it, as in `m(files(count))`.
  */
 export type M = <T extends string | Msg | null | undefined>(
+  /** Plain string, Msg object from msg(), null, or undefined. */
   message: T,
+  /** Variable overrides applied when rendering a Msg. */
   values?: Record<string, unknown>
 ) => T extends string | Msg ? string : T;
 
@@ -61,7 +55,8 @@ function toRenderable(
   return {
     tree,
     values: Object.assign(merged, values, overrides),
-    formats,
+    // Intl checks each option's value when it formats.
+    formats: formats as MessageFormats,
     metadata: { context, maxChars, requiresReview, $_hash },
   };
 }
@@ -72,27 +67,24 @@ const invalidMsgError = createGtI18nDiagnostic({
   fix: 'Pass a string, or the object msg() returned with its fields unchanged',
 });
 
-/** Renders a tree in the library default locale. */
+/** Renders a tree in the config's default locale. */
 function formatSource(
   tree: MessageTree,
   values: Record<string, unknown>,
   formats: MessageFormats,
   maxChars: number | undefined
 ): string {
-  // Code paths without i18n may never initialize the config.
-  const formatted = isI18nConfigInitialized()
-    ? getI18nConfig().formatMessageTree(tree, {
-        locales: defaultDefaultLocale,
-        values,
-        formats,
-      })
-    : formatMessageTree(tree, defaultDefaultLocale, values, { formats });
+  const config = getI18nConfig();
+  const locale = config.getDefaultLocale();
+  const formatted =
+    typeof tree === 'string'
+      ? tree
+      : config.formatMessageTree(tree, { locale, values, formats });
   const output = Array.isArray(formatted)
     ? formatted.join('')
     : String(formatted);
-  return maxChars == null
-    ? output
-    : formatCutoff(output, { locales: defaultDefaultLocale, maxChars });
+  if (maxChars == null) return output;
+  return config.formatCutoff(output, { locale, maxChars });
 }
 
 /** Creates an m that renders like the GT createGT returns for `params`. */
@@ -110,29 +102,15 @@ export function createMessages(params: CreateGTParams): M {
   }) as M;
 }
 
-/** Global m reading the current locale from the condition store. */
-export const m: M = /* @__PURE__ */ createMessages({
-  getLocale: () => getWritableConditionStore().getLocale(),
-  getEnableI18n: () => getWritableConditionStore().getEnableI18n(),
-});
-
-/** Loads the locale's translations, then returns an m bound to that locale. */
-export async function getMessages(
-  conditions: Parameters<typeof getGT>[0]
-): Promise<M> {
-  return createMessages(await loadCreateGTParams(conditions));
-}
-
 /**
- * An m that never translates: it renders the source in the library default
- * locale, for code paths without i18n.
+ * Renders the source text of a message whatever the current locale, for text
+ * that must not follow it, such as a search index or a log line. It formats
+ * in the config's default locale, so GT has to be set up first.
  *
  * @example
- * function label(m: M = mFallback) {
- *   return m(msg('Save'));
- * }
+ * const searchText = mSource(item.title).toLowerCase();
  */
-export const mFallback: M = ((
+export const mSource: M = ((
   message: string | Msg | null | undefined,
   values?: Record<string, unknown>
 ) => {

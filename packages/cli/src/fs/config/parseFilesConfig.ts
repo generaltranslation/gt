@@ -55,7 +55,7 @@ export function resolveLocaleFiles(
  * Normalizes include patterns into plain path strings and tracks which
  * patterns have explicit publish flags.
  */
-export function normalizeIncludePatterns(patterns: IncludePattern[]): {
+function normalizeIncludePatterns(patterns: IncludePattern[]): {
   paths: string[];
   publishPatterns: string[];
   unpublishPatterns: string[];
@@ -288,7 +288,8 @@ export function expandGlobPatterns(
         const placeholderPath = buildPlaceholderPathFromPattern(
           patternPath,
           absolutePath,
-          localeTag
+          localeTag,
+          locale
         );
         originalAbsolutePath = placeholderPath;
       }
@@ -300,10 +301,13 @@ export function expandGlobPatterns(
   return { resolvedPaths, placeholderPaths };
 }
 
+const LOCALE_GROUP_PREFIX = 'gtLocale';
+
 function buildPlaceholderPathFromPattern(
   patternPath: string,
   absolutePath: string,
-  localeTag: string
+  localeTag: string,
+  locale: string
 ): string {
   if (!patternPath.includes(localeTag)) {
     return absolutePath;
@@ -315,9 +319,13 @@ function buildPlaceholderPathFromPattern(
   const baseRegex = micromatch.makeRe(posixPattern, {
     literalBrackets: true,
   });
+  // Named, so the groups micromatch adds for braces and extglobs are left
+  // alone; the locale itself, so a group takes no more of the path than it.
+  const localeSource = locale.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let localeGroups = 0;
   const localeRegexSource = baseRegex.source.replace(
     /\\\[locale\\\]/g,
-    '([^/]+)'
+    () => `(?<${LOCALE_GROUP_PREFIX}${localeGroups++}>${localeSource})`
   );
   const flags = baseRegex.flags.includes('d')
     ? baseRegex.flags
@@ -326,19 +334,20 @@ function buildPlaceholderPathFromPattern(
   const match = matcher.exec(posixPath);
 
   const matchWithIndices = match as RegExpExecArray & {
-    indices?: Array<[number, number]>;
+    indices?: { groups?: Record<string, [number, number] | undefined> };
   };
 
-  if (!match || !matchWithIndices.indices) {
+  if (!match || !matchWithIndices.indices?.groups) {
     return absolutePath;
   }
 
   let placeholderPosixPath = posixPath;
-  const indices = matchWithIndices.indices;
+  const localeSpans = Object.entries(matchWithIndices.indices.groups)
+    .filter(([name]) => name.startsWith(LOCALE_GROUP_PREFIX))
+    .flatMap(([, span]) => (span ? [span] : []))
+    .sort(([first], [second]) => second - first);
 
-  for (let i = indices.length - 1; i >= 1; i--) {
-    const [start, end] = indices[i];
-    if (start === -1 || end === -1) continue;
+  for (const [start, end] of localeSpans) {
     placeholderPosixPath =
       placeholderPosixPath.slice(0, start) +
       localeTag +
@@ -374,18 +383,18 @@ function classifyPublishPaths(
 
   for (const pattern of publishPatterns) {
     const matched = new Set(micromatch(posixPaths, toAbsoluteGlob(pattern)));
-    for (let i = 0; i < posixPaths.length; i++) {
-      if (matched.has(posixPaths[i])) {
-        publishPaths.add(resolvedPaths[i]);
+    for (const resolvedPath of resolvedPaths) {
+      if (matched.has(toPosixPath(resolvedPath))) {
+        publishPaths.add(resolvedPath);
       }
     }
   }
 
   for (const pattern of unpublishPatterns) {
     const matched = new Set(micromatch(posixPaths, toAbsoluteGlob(pattern)));
-    for (let i = 0; i < posixPaths.length; i++) {
-      if (matched.has(posixPaths[i])) {
-        unpublishPaths.add(resolvedPaths[i]);
+    for (const resolvedPath of resolvedPaths) {
+      if (matched.has(toPosixPath(resolvedPath))) {
+        unpublishPaths.add(resolvedPath);
       }
     }
   }
@@ -466,12 +475,13 @@ function classifyRequiresReviewPaths(
   const included = matchAny(config.include ?? []);
   const excluded = matchAny(config.exclude ?? []);
 
-  for (let i = 0; i < posixPaths.length; i++) {
-    const requiresReview = excluded.has(posixPaths[i])
+  for (const resolvedPath of resolvedPaths) {
+    const posixPath = toPosixPath(resolvedPath);
+    const requiresReview = excluded.has(posixPath)
       ? false
-      : included.has(posixPaths[i]) || requiresReviewDefault;
+      : included.has(posixPath) || requiresReviewDefault;
     if (requiresReview) {
-      requiresReviewPaths.add(resolvedPaths[i]);
+      requiresReviewPaths.add(resolvedPath);
     }
   }
 }

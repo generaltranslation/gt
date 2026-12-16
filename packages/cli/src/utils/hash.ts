@@ -11,6 +11,11 @@ export function hashStringSync(string: string): string {
   return hash.digest('hex');
 }
 
+/** A short hash of text, which the extraction cache keys files and results by. */
+export function hashText(text: string): string {
+  return hashStringSync(text).slice(0, 16);
+}
+
 /**
  * Computes a file content version hash. When the file's effective
  * requiresReview policy is true, the policy is mixed into the hash so
@@ -25,4 +30,9 @@ export function hashVersionId(
   return requiresReview
     ? hashStringSync(content + '\u0000requiresReview:true')
     : hashStringSync(content);
+}
+
+/** Hashes raw bytes with SHA-256, as the API versions media files. */
+export function hashBytesSync(bytes: Uint8Array): string {
+  return crypto.createHash('sha256').update(bytes).digest('hex');
 }

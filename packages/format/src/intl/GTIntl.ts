@@ -6,14 +6,15 @@ import {
   _formatNum,
   _formatRelativeTime,
   _selectRelativeTimeUnit,
+  type CurrencyFormatOptions,
 } from '../formatting/format';
 import {
   formatMessageTree,
   type FormatMessageTreeOptions,
+  type MessagePlainValue,
   type MessageTree,
   type MessageValues,
 } from '@generaltranslation/icu';
-import { formatIcu } from '@generaltranslation/icu/parser';
 import { intlCache } from '../cache/IntlCache';
 import {
   _prepareApprovedLocales,
@@ -27,10 +28,8 @@ import { _getLocaleEmoji } from '../locales/getLocaleEmoji';
 import { _isValidLocale, _standardizeLocale } from '../locales/isValidLocale';
 import { _getLocaleName } from '../locales/getLocaleName';
 import { _getLocaleDirection } from '../locales/getLocaleDirection';
-import { defaultDefaultLocale } from '../settings/settings';
 import { _isSameDialect } from '../locales/isSameDialect';
 import { _isSupersetLocale } from '../locales/isSupersetLocale';
-import type { FormatVariables } from '../types';
 import {
   snapshotLocaleConfig,
   type LocaleConfig,
@@ -44,7 +43,6 @@ import {
 import { _resolveAliasLocale } from '../locales/resolveAliasLocale';
 import { _resolveCanonicalLocale } from '../locales/resolveCanonicalLocale';
 import type { CutoffFormatOptions } from '../formatting/custom-formats/CutoffFormat/types';
-import type { StringFormat } from '../types-dir/jsx/content';
 
 /** `locale` overrides the instance locale for one call. */
 type LocaleOption = {
@@ -56,6 +54,12 @@ type WithLocales<T = object> = T &
   LocaleOption & {
     locales?: string | string[];
   };
+
+type MessageTreeOptions<Values> = WithLocales<{
+  values: Values;
+  formats: FormatMessageTreeOptions['formats'];
+  timeZone?: string;
+}>;
 
 function getCustomRegionMapping(
   customMapping: NonNullable<LocaleConfig['customMapping']>
@@ -233,6 +237,19 @@ export class GTIntl {
       : locales.map((code) => this.resolveCanonicalLocale(code));
   }
 
+  /**
+   * The plural rules of the target locale, which pick a plural or, with
+   * `type: 'ordinal'`, an ordinal branch.
+   */
+  getPluralRules(options: WithLocales<Intl.PluralRulesOptions> = {}) {
+    const { locale, locales, ...intlOptions } = options;
+    return intlCache.get(
+      'PluralRules',
+      this.getFormattingLocales(locale, locales),
+      intlOptions
+    );
+  }
+
   formatNum(
     value: number | bigint,
     options: WithLocales<Intl.NumberFormatOptions> = {}
@@ -263,7 +280,7 @@ export class GTIntl {
   formatCurrency(
     value: number | bigint,
     currency: string,
-    options: WithLocales<Intl.NumberFormatOptions> = {}
+    options: WithLocales<CurrencyFormatOptions> = {}
   ) {
     const { locale, locales, ...intlOptions } = options;
     return _formatCurrency({
@@ -318,34 +335,26 @@ export class GTIntl {
       .format(value);
   }
 
-  formatMessage(
-    message: string,
-    options: WithLocales<{
-      variables?: FormatVariables;
-      dataFormat?: StringFormat;
-    }> = {}
-  ) {
-    const { locale, locales, variables, dataFormat } = options;
-    if (dataFormat === 'STRING') return message;
-    return formatIcu(
-      message,
-      this.getFormattingLocales(locale, locales),
-      variables ?? {},
-      { timeZone: this.timeZone }
-    );
-  }
-
   /**
    * Formats a message tree in this instance's locales and time zone, so a
-   * caller passes neither unless it overrides them.
+   * caller passes neither unless it overrides them. Plain values give a
+   * string.
    */
   formatMessageTree(
     tree: MessageTree,
-    options: WithLocales<{
-      values: MessageValues<unknown>;
-      formats: FormatMessageTreeOptions['formats'];
-      timeZone?: string;
-    }>
+    options: MessageTreeOptions<Readonly<Record<string, MessagePlainValue>>>
+  ): string;
+  /**
+   * With rich values or tag formatters, the result is a string, a rich value,
+   * a function given for a plain placeholder, or the parts around them.
+   */
+  formatMessageTree(
+    tree: MessageTree,
+    options: MessageTreeOptions<MessageValues<unknown>>
+  ): unknown;
+  formatMessageTree(
+    tree: MessageTree,
+    options: MessageTreeOptions<MessageValues<unknown>>
   ): unknown {
     const {
       locale,
@@ -391,7 +400,7 @@ export class GTIntl {
     const targetLocale = this.getTargetLocale(options);
     return _getLocaleName(
       locale || targetLocale,
-      this.resolveCanonicalLocale(targetLocale) || defaultDefaultLocale,
+      this.resolveCanonicalLocale(targetLocale) || targetLocale,
       this.customMapping
     );
   }
@@ -412,7 +421,7 @@ export class GTIntl {
     const targetLocale = this.getTargetLocale(options);
     return _getLocaleProperties(
       locale || targetLocale,
-      this.resolveCanonicalLocale(targetLocale) || defaultDefaultLocale,
+      this.resolveCanonicalLocale(targetLocale) || targetLocale,
       this.customMapping
     );
   }
@@ -466,6 +475,8 @@ export class GTIntl {
    * The best match for `locales` (in preference order) among the configured
    * locales, under its configured spelling, using the configured
    * `localeMatcher`.
+   *
+   * @param locales - Single BCP 47 locale tag or preference-ordered array. Matches against `this.locales` using `this.localeMatcher` and `this.customMapping`.
    */
   determineLocale(locales: string | string[]) {
     const { configuredLocales } = this.getResolutionScope();
@@ -521,23 +532,47 @@ export class GTIntl {
     );
   }
 
+  /**
+   * Validates a BCP 47 locale tag or configured alias against `this.customMapping`.
+   *
+   * @param locale - Candidate BCP 47 locale tag or configured alias to validate against `this.customMapping`.
+   */
   isValidLocale(locale: string) {
     return _isValidLocale(locale, this.customMapping);
   }
 
+  /**
+   * Resolves a custom locale alias to its canonical BCP 47 tag using `this.customMapping`.
+   *
+   * @param locale - Custom alias or BCP 47 locale tag to resolve against `this.customMapping`.
+   */
   resolveCanonicalLocale(locale: string) {
     return _resolveCanonicalLocale(locale, this.customMapping);
   }
 
+  /**
+   * Maps a canonical BCP 47 locale tag back to its configured alias in `this.customMapping`.
+   *
+   * @param locale - Canonical BCP 47 locale tag to map back to an alias in `this.customMapping`.
+   */
   resolveAliasLocale(locale: string) {
     return _resolveAliasLocale(locale, this.customMapping);
   }
 
-  /** Normalizes the spelling of `locale`; it does not resolve `customMapping` aliases. */
+  /**
+   * Normalizes the spelling of `locale`; it does not resolve `customMapping` aliases.
+   *
+   * @param locale - BCP 47 locale tag to normalize.
+   */
   standardizeLocale(locale: string) {
     return _standardizeLocale(locale);
   }
 
+  /**
+   * Checks whether all provided locales represent compatible dialects after alias resolution.
+   *
+   * @param locales - Locale codes or configured aliases (individual strings or string arrays) to compare.
+   */
   isSameDialect(...locales: (string | string[])[]) {
     return _isSameDialect(
       ...locales.map((locale) =>
@@ -548,6 +583,11 @@ export class GTIntl {
     );
   }
 
+  /**
+   * Checks whether all provided locales share the same base language after alias resolution.
+   *
+   * @param locales - Locale codes or configured aliases (individual strings or string arrays) to compare.
+   */
   isSameLanguage(...locales: (string | string[])[]) {
     return _isSameLanguage(
       ...locales.map((locale) =>
@@ -558,6 +598,12 @@ export class GTIntl {
     );
   }
 
+  /**
+   * Checks whether `superLocale` is equal to or broader than `subLocale` after alias resolution.
+   *
+   * @param superLocale - Candidate broader (or identical) BCP 47 locale tag or configured alias.
+   * @param subLocale - Candidate more specific (or identical) BCP 47 locale tag or configured alias.
+   */
   isSupersetLocale(superLocale: string, subLocale: string) {
     return _isSupersetLocale(
       this.resolveCanonicalLocale(superLocale),

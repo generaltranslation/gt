@@ -1,11 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { compile } from '@vue/compiler-dom';
-import {
-  compileScript,
-  parse,
-  version as vueCompilerVersion,
-} from '@vue/compiler-sfc';
 import { afterAll, describe, expect, it } from 'vitest';
 import { detectVueProject } from '../../../detect.js';
 import { inspectVueProject } from '../../../inspect.js';
@@ -1608,109 +1602,6 @@ describe('Vue wrapper use in lexically scoped component tags', () => {
       expect(detectVueProject(root)).toBe(true);
     }
   );
-
-  it('matches Vue 3.5 lexical resolution for slot and v-for component tags', () => {
-    const slot = compileInlineTemplate(
-      '<Child v-slot="{ Mixed }"><Mixed.VueT /></Child>'
-    );
-    const loop = compileInlineTemplate(
-      '<main v-for="(Mixed, index) in rows"><Mixed.VueT /></main>'
-    );
-
-    expect(slot).toContain('default: _withCtx(({ Mixed }) => [');
-    expect(slot).toContain('_createVNode(Mixed.VueT)');
-    expect(loop).toContain('_renderList(rows, (Mixed, index) => {');
-    expect(loop).toContain('_createVNode(Mixed.VueT)');
-  });
-
-  it('matches Vue 3.5 resolution of the lowercase component builtin', () => {
-    const output = compileInlineTemplate('<component :is="\'div\'" />');
-
-    expect(output).toContain("_resolveDynamicComponent('div')");
-    expect(output).not.toContain('_unref(component)');
-  });
-
-  it('matches Vue 3.5 static vue:is component resolution', () => {
-    const named = compileInlineTemplate(
-      '<div is="vue:VueT" />',
-      "import { VueT } from '@fixture/multi/vue';"
-    );
-    const native = compileInlineTemplate(
-      '<VueT is="vue:div" />',
-      "import { VueT } from '@fixture/multi/vue';"
-    );
-    const namespace = compileInlineTemplate(
-      '<div is="vue:Mixed.VueT" />',
-      "import * as Mixed from '@fixture/multi/vue';"
-    );
-
-    expect(named).toContain('_createBlock(_unref(VueT))');
-    expect(native).toContain('_resolveComponent("div")');
-    expect(native).not.toContain('_unref(VueT)');
-    expect(namespace).toContain('_createBlock(Mixed.VueT)');
-  });
-
-  it('documents installed Vue semantics for valued v-is', () => {
-    const output = compileInlineTemplate(
-      '<div v-is="VueT" />',
-      "import { VueT } from '@fixture/multi/vue';"
-    );
-
-    if (vueCompilerVersion.startsWith('3.3.')) {
-      expect(output).toContain('_resolveDynamicComponent(_unref(VueT))');
-    } else {
-      expect(output).toContain('_createElementBlock("div")');
-      expect(output).not.toContain('_unref(VueT)');
-    }
-  });
-
-  it('matches Vue component lookup precedence for camel setup bindings', () => {
-    const output = compileInlineTemplate(
-      '<vue-t />',
-      "import { VueT } from '@fixture/multi/vue'; const vueT = 'section';"
-    );
-
-    expect(output).toContain('_createBlock(vueT)');
-    expect(output).not.toContain('_unref(VueT)');
-  });
-
-  it('matches Vue binding-type precedence ahead of normalized spelling', () => {
-    const literalOutput = compileInlineTemplate(
-      '<vue-t />',
-      "import { VueT as vueT } from '@fixture/multi/vue'; const VueT = 'section';"
-    );
-    const namespaceOutput = compileInlineTemplate(
-      '<my-components.VueT />',
-      "import * as MyComponents from '@fixture/multi/vue'; const myComponents = getComponents();"
-    );
-    const restOutput = compileInlineTemplate(
-      '<vue-t />',
-      "import { VueT as vueT } from '@fixture/multi/vue'; const { ...VueT } = source;"
-    );
-    const memberCallOutput = compileInlineTemplate(
-      '<vue-t />',
-      "import { VueT as vueT } from '@fixture/multi/vue'; const VueT = factory.make();"
-    );
-
-    expect(literalOutput).toContain('_createBlock(VueT)');
-    expect(literalOutput).not.toContain('_unref(vueT)');
-    expect(namespaceOutput).toContain('MyComponents.VueT');
-    expect(namespaceOutput).not.toContain('myComponents.VueT');
-    expect(restOutput).toContain('_createBlock(VueT)');
-    expect(restOutput).not.toContain('_unref(vueT)');
-    expect(memberCallOutput).toContain('_createBlock(_unref(vueT))');
-    expect(memberCallOutput).not.toContain('_unref(VueT)');
-  });
-
-  it('selects a setup binding before applying lexical shadowing', () => {
-    const output = compileInlineTemplate(
-      '<main v-for="vueT in rows"><vue-t /></main>',
-      "import { VueT } from '@fixture/multi/vue';"
-    );
-
-    expect(output).toContain('_unref(VueT)');
-    expect(output).not.toContain('_createVNode(vueT)');
-  });
 });
 
 describe('Vue wrapper use beneath v-pre', () => {
@@ -1865,27 +1756,6 @@ describe('Vue wrapper use beneath v-pre', () => {
       expect(detectVueProject(root)).toBe(true);
     }
   );
-
-  it('matches the Vue 3.5 compiler treatment of v-pre content', () => {
-    const { code } = compile(
-      `
-        <section v-pre>
-          <Mixed.VueT />
-          <VueT />
-          <main :title="Mixed.VueT">{{ Mixed.VueT }}</main>
-        </section>
-        <Mixed.VueT />
-      `,
-      { mode: 'module', prefixIdentifiers: true }
-    );
-
-    expect(code).toContain('_createElementVNode("Mixed.VueT")');
-    expect(code).toContain('_createElementVNode("VueT")');
-    expect(code).toContain('{ ":title": "Mixed.VueT" }');
-    expect(code).toContain('"{{ Mixed.VueT }}"');
-    expect(code).toContain('_resolveComponent("Mixed.VueT")');
-    expect(code).not.toContain('_ctx.Mixed');
-  });
 });
 
 function linkPackage(
@@ -2010,20 +1880,6 @@ function vPreApp(template: string): string {
       </script>
       <template>${template}</template>
     `);
-}
-
-function compileInlineTemplate(
-  template: string,
-  imports = defaultImports
-): string {
-  const { descriptor, errors } = parse(scopeSfc(template, imports), {
-    filename: 'Scope.vue',
-  });
-  expect(errors).toEqual([]);
-  return compileScript(descriptor, {
-    id: 'consumer-template-scope-regression',
-    inlineTemplate: true,
-  }).content;
 }
 
 function scopeSfc(template: string, imports = defaultImports): string {

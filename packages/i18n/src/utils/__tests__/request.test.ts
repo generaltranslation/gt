@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getCookieValue, parseAcceptLanguage } from '../request';
+import {
+  getCookieValue,
+  maxAcceptLanguageEntries,
+  parseAcceptLanguage,
+} from '../request';
 
 describe('parseAcceptLanguage', () => {
   it('sorts locale candidates by quality', () => {
@@ -46,6 +50,25 @@ describe('parseAcceptLanguage', () => {
 
   it('omits wildcards and unacceptable or invalid candidates', () => {
     expect(parseAcceptLanguage('*, en;q=0, es;q=invalid, fr;q=2')).toEqual([]);
+  });
+
+  it('caps header value arrays the same as the comma-joined header', () => {
+    const values = ['', 'en;q=0.5,'.repeat(maxAcceptLanguageEntries) + 'fr'];
+
+    expect(parseAcceptLanguage(values)).toEqual(
+      parseAcceptLanguage(values.join(','))
+    );
+  });
+
+  it('counts entries across header values toward the cap', () => {
+    const locales = Array.from(
+      { length: maxAcceptLanguageEntries },
+      (_, index) => `en-x-${index}`
+    );
+
+    expect(
+      parseAcceptLanguage([locales.slice(0, 2).join(','), locales.join(',')])
+    ).toEqual([...locales.slice(0, 2), ...locales.slice(0, -2)]);
   });
 });
 

@@ -1,4 +1,7 @@
-import { getReactI18nCache } from '@generaltranslation/react-core/pure';
+import {
+  getReactI18nCache,
+  updateGlobalTranslationsSnapshot,
+} from '@generaltranslation/react-core/pure';
 import type {
   ChunkTranslationsState,
   EntryFile,
@@ -64,25 +67,29 @@ export function register(
   locale: string,
   translations: Translations | MinifiedTranslations | undefined
 ): void {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- A locale has no entry until its first file arrives; the rule takes an indexed entry as always there.
   const arrived = ((state.t ||= {})[locale] ||= {});
   if (!Array.isArray(translations)) {
     Object.assign(arrived, translations);
     return;
   }
   const [held, lists] = translations;
+  // The build wrote these lists: each run is a place, a first index into
+  // `held` and a count, and every index is in `held`.
   for (const name in lists) {
-    const runs = lists[name];
+    const runs = lists[name]!;
     for (let run = 0; run < runs.length; run += 3) {
-      for (let next = 0; next < runs[run + 2]; next++) {
-        arrived[`${name}.${runs[run] + next}`] = held[runs[run + 1] + next];
+      for (let next = 0; next < runs[run + 2]!; next++) {
+        arrived[`${name}.${runs[run]! + next}`] = held[runs[run + 1]! + next]!;
       }
     }
   }
 }
 
 /**
- * Adds the files that have arrived to the translations cache, in one call:
- * each call copies the locale's whole table. A load of the locale that is
+ * Adds the files that have arrived to the translations (the global snapshot
+ * in production, the cache otherwise), in one call: each cache call copies
+ * the locale's whole table. A load of the locale that is
  * still running would replace what is added before it resolves, so until it
  * has, they wait for it to take them.
  */
@@ -90,7 +97,12 @@ export function addArrived(state: ChunkTranslationsState): void {
   if (!state.y || !state.t) return;
   const arrived = state.t;
   state.t = undefined;
-  getReactI18nCache().updateTranslations(arrived);
+  // Production SPAs read the global snapshot and create no cache.
+  if (process.env.NODE_ENV === 'production') {
+    updateGlobalTranslationsSnapshot(arrived);
+  } else {
+    getReactI18nCache().updateTranslations(arrived);
+  }
 }
 
 /** What has arrived for a locale, which its load takes. */

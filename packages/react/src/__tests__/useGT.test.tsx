@@ -82,7 +82,6 @@ describe('gt-react useGT and useMessages', () => {
     });
     createConditionStoreSingleton('unused').setConditionStore({
       getLocale: () => 'fr',
-      getEnableI18n: () => true,
     } as Parameters<
       ReturnType<typeof createConditionStoreSingleton>['setConditionStore']
     >[0]);

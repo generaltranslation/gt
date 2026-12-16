@@ -98,9 +98,11 @@ describe('gtPreprocess error locations after other preprocessors', () => {
   }
 
   function locationOf(source: string, text: string) {
-    const lines = source.split('\n');
-    const index = lines.findIndex((line) => line.includes(text));
-    return { line: index + 1, column: lines[index].indexOf(text) };
+    for (const [index, line] of source.split('\n').entries()) {
+      const column = line.indexOf(text);
+      if (column !== -1) return { line: index + 1, column };
+    }
+    throw new Error(`${text} is not in the source`);
   }
 
   it('reports the original line when TypeScript is stripped first', async () => {

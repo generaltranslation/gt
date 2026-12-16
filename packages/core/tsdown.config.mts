@@ -1,7 +1,11 @@
 import { defineConfig } from 'tsdown';
-import { createTsdownConfig, withPackageChecks } from '../../tsdown.preset.mts';
+import {
+  createTsdownConfig,
+  createLibraryConfig,
+  withPackageChecks,
+} from '../../tsdown.preset.mts';
 
-const [cjsConfig, esmConfig] = createTsdownConfig(
+const [cjsConfig, esmConfig] = createLibraryConfig(
   [
     'src/index.ts',
     'src/api.ts',
@@ -24,7 +28,13 @@ export default defineConfig(
     cjsConfig,
     {
       ...esmConfig,
-      copy: [{ from: '../api/spec/openapi.json', to: 'dist' }],
+      copy: [
+        {
+          from: '../api/spec/openapi.public.json',
+          to: 'dist',
+          rename: 'openapi.json',
+        },
+      ],
     },
     ...configSchemaConfigs,
   ])

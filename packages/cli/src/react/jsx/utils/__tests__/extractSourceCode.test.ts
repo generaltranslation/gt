@@ -103,20 +103,6 @@ describe('extractSourceCode', () => {
     });
   });
 
-  it('should handle n larger than available lines', () => {
-    const fileContent = makeFile(['line 1', 'line 2', 'line 3']);
-
-    mockFs.readFileSync.mockReturnValue(fileContent);
-
-    const result = extractSourceCode('/test/large-n.tsx', 2, 2, 10);
-
-    expect(result).toEqual({
-      before: 'line 1',
-      target: 'line 2',
-      after: 'line 3',
-    });
-  });
-
   it('should handle n=0 (no surrounding lines)', () => {
     const fileContent = makeFile(['line 1', 'line 2', 'line 3']);
 

@@ -1,22 +1,28 @@
-import { getI18nConfig } from '@generaltranslation/react-core/pure';
+import { getConditionStore } from '@generaltranslation/react-core/pure';
+import { getI18nConfig as getBaseI18nConfig } from 'gt-i18n/internal';
 import { getNativeLocales } from './getNativeLocales';
 import { nativeStoreGet } from './nativeStore';
-import { resolveLocale } from './resolveLocale';
 
 export type GetLocaleParams = {
+  /** Native storage key to read before falling back to device locales. When omitted, reads the active in-memory locale from the condition store. */
   localeStoreKey?: string;
 };
 
-/**
- * @internal
- */
-export function getLocale({
-  localeStoreKey = getI18nConfig().getLocaleCookieName(),
-}: GetLocaleParams = {}): string {
-  const candidates: string[] = [];
-  const storedLocale = nativeStoreGet(localeStoreKey);
-  if (storedLocale) candidates.push(storedLocale);
-  candidates.push(...getNativeLocales());
+/** The saved locale, then the device's languages. */
+export function readNativeLocales(localeStoreKey: string): string[] {
+  const savedLocale = nativeStoreGet(localeStoreKey);
+  return [...(savedLocale ? [savedLocale] : []), ...getNativeLocales()];
+}
 
-  return resolveLocale(candidates);
+/**
+ * The locale the app renders in. With a store key, the locale saved under
+ * the key, then the device's languages.
+ */
+export function getLocale({ localeStoreKey }: GetLocaleParams = {}): string {
+  if (localeStoreKey === undefined) {
+    return getConditionStore().getLocale();
+  }
+  return getBaseI18nConfig().resolveSupportedLocale(
+    readNativeLocales(localeStoreKey)
+  );
 }

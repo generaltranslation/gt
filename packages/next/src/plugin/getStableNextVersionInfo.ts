@@ -7,6 +7,9 @@ import {
   LOCALE_REFRESH_SUPPORT,
   ROOT_PARAM_STABILITY,
   STABLE_TURBO_CONFIG_VERSION,
+  SWC_PLUGIN_CURRENT_ABI_SUPPORT,
+  SWC_PLUGIN_CURRENT_WASM,
+  SWC_PLUGIN_LEGACY_WASM,
   SWC_PLUGIN_SUPPORT,
 } from './constants';
 import { nodeRequire } from './nodeCompat';
@@ -113,6 +116,63 @@ export const swcPluginCompatible = comparePackageVersion(
   getNextVersion(),
   SWC_PLUGIN_SUPPORT
 );
+
+function compareIdentifiers(a: string[], b: string[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const left = a[i];
+    const right = b[i];
+    if (left === undefined) return -1;
+    if (right === undefined) return 1;
+    if (left === right) continue;
+    const aNumeric = /^\d+$/.test(left);
+    const bNumeric = /^\d+$/.test(right);
+    if (aNumeric && bNumeric) return Number(left) - Number(right);
+    if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
+    return left < right ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Compare two versions with semver precedence, where a prerelease sorts before its release.
+ *
+ * @param a - The first version.
+ * @param b - The second version.
+ * @returns True if a is greater than or equal to b, false otherwise.
+ */
+function comparePrereleaseVersion(a: string, b: string): boolean {
+  const [aVersion = ''] = a.split('+');
+  const [bVersion = ''] = b.split('+');
+  const [aRelease = '', ...aPrerelease] = aVersion.split('-');
+  const [bRelease = '', ...bPrerelease] = bVersion.split('-');
+  const releaseDifference = compareIdentifiers(
+    aRelease.split('.'),
+    bRelease.split('.')
+  );
+  if (releaseDifference !== 0) return releaseDifference > 0;
+  if (!aPrerelease.length) return true;
+  if (!bPrerelease.length) return false;
+  return (
+    compareIdentifiers(
+      aPrerelease.join('-').split('.'),
+      bPrerelease.join('-').split('.')
+    ) >= 0
+  );
+}
+
+/**
+ * Pick the SWC plugin build whose swc_core ABI matches a Next.js version.
+ *
+ * @param nextVersion - The installed Next.js version.
+ * @returns The wasm file name, relative to the gt-next dist directory.
+ */
+export function getSwcPluginWasmFileName(nextVersion: string): string {
+  return comparePrereleaseVersion(nextVersion, SWC_PLUGIN_CURRENT_ABI_SUPPORT)
+    ? SWC_PLUGIN_CURRENT_WASM
+    : SWC_PLUGIN_LEGACY_WASM;
+}
+
+export const swcPluginWasmFileName = getSwcPluginWasmFileName(getNextVersion());
 
 // disable babel plugin if using react <= 16
 export const babelPluginCompatible = comparePackageVersion(

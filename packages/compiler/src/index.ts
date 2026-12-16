@@ -10,13 +10,14 @@ import {
   validateGTConfig,
 } from 'generaltranslation/config-schema';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { GT_MESSAGE_IMPORT_SOURCES } from 'generaltranslation/internal';
 
 // Core modules
-import { GTConfig, PluginConfig } from './config';
+import { GTConfig, PluginConfig } from './config/pluginConfig';
 
 // Import passes
 import { collectionPass } from './passes/collectionPass';
-import { injectionPass } from './passes/injectionPass';
+import { injectJsxHashes } from './transform/injection/injectTComponentParameters';
 import { handleErrors, InvalidLibraryUsageError } from './passes/handleErrors';
 import { initializeState } from './state/utils/initializeState';
 import {
@@ -37,6 +38,7 @@ import {
 import {
   canImportChunkTranslations,
   finishChunkTranslationsFile,
+  recordRuntimeReader,
   wrapDynamicImports,
 } from './transform/chunk-translations/chunkTranslationsModule';
 import {
@@ -86,6 +88,19 @@ import {
   type ViteSourceMapConfig,
 } from './utils/sourceMapRequest';
 import { jsxInsertionPass } from './passes/jsxInsertionPass';
+import { holdsSourceJsx, lowerJsx } from './transform/jsx-source/lowerJsx';
+import {
+  GT_COMPONENT_TYPES,
+  GT_IMPORT_SOURCES,
+} from './utils/constants/gt/constants';
+import { isTranslationComponent } from './utils/constants/gt/helpers';
+import {
+  importsComponent,
+  isCompiledByReactCompiler,
+} from './utils/parsing/importsComponent';
+import { importsValue } from './utils/parsing/importsValue';
+import { writeBack } from './transform/jsx-source/writeBack';
+import type { JsxInsertion } from './processing/jsx-insertion/processCallExpression';
 import {
   createPrecomputedMessageSupport,
   createRuntimeNotFoundWarning,
@@ -97,57 +112,58 @@ import {
   taggedTemplateHashInjectionPass,
 } from './passes/taggedTemplateHashInjectionPass';
 
-/**
- * Architecture:
- *
- * Pass Pipeline:
- * - Pass 1: Collection — collect + calculate all data, check for violations, register + track
- * - Pass 2: Injection — inject the collected hashes
- *
- * Babel functions:
- * - 1-to-1 relationship with processing functions
- * - Handle (1) enter/exit scope (2) invoking processing function
- * - ex) JSXElement()
- *
- * Processing functions:
- * - Are dependent on the pass, so they have three categories: (1) collection, (2) injection, (3) shared/general
- * - Invoke transformation functions and utility functions
- * - ex) processJSXElement()
- * - Has the following file structure:
- * + processing
- * | sharedProcessingFunction.ts
- * | + collection
- * | | collectionProcessingFunction.ts
- * | + injection
- * | | injectionProcessingFunction.ts
- *
- * Transformation functions:
- * - Are AGNOSTIC to pass number
- * - MUST be stateful in some way
- * - ex) trackImportDeclaration()
- *
- * Utility functions:
- * - Are AGNOSTIC to pass number
- * - Are stateless
- * - ex) extractIdentifiersFromLVal()
- *
- * State:
- * - Includes classes for tracking state
- *
- * Currently no support for:
- * - namespaces and and modules
- */
+const inlineGTConfigKeys = [
+  'defaultLocale',
+  'locales',
+  'projectId',
+  '_versionId',
+  '_tagIds',
+  'files',
+] as const satisfies readonly (keyof GTConfig)[];
 
 /**
  * GT Universal Plugin Options
  */
-export interface GTUnpluginOptions extends PluginConfig, GTConfig {}
+export interface GTUnpluginOptions
+  extends PluginConfig, Pick<GTConfig, (typeof inlineGTConfigKeys)[number]> {}
+
+const GT_SOURCES = Object.values(GT_IMPORT_SOURCES);
+// Every package a pass follows an import from
+const FOLLOWED_SOURCES = Array.from(
+  new Set<string>([...GT_SOURCES, ...GT_MESSAGE_IMPORT_SOURCES])
+);
+// A module specifier holding an escape, as in 'gt\x2dreact', names its package only once parsed; only whitespace and comments may come between `from` and it
+const ESCAPED_SPECIFIER =
+  /\b(?:from|import)(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*['"][^'"\n]*\\/;
+const TRANSLATION_COMPONENTS = Object.values(GT_COMPONENT_TYPES).filter(
+  isTranslationComponent
+);
+
+export const createAfterReactCompilerWarning = (file: string) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Warning',
+    whatHappened: 'The compiler was given a file React Compiler had compiled',
+    why: 'another plugin runs it ahead of this one',
+    reassurance:
+      'The build continues, but in such a file each <T> is hashed in the browser and is not checked, and text that enableAutoJsxInjection would wrap is left untranslated',
+    fix: 'List the General Translation plugin before the plugin that runs React Compiler',
+    details: file,
+  });
 
 export const MISSING_GT_CONFIG_WARNING =
   '[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.';
 
+const NODE_MODULES = /[\\/]node_modules[\\/]/;
+
 function isDependency(id: string): boolean {
-  return /[\\/]node_modules[\\/]/.test(id);
+  if (!NODE_MODULES.test(id)) return false;
+  try {
+    // A workspace package is a link there when the bundler is told to keep links as they are
+    return NODE_MODULES.test(fs.realpathSync(id));
+  } catch {
+    return true;
+  }
 }
 
 function shouldWarn(logLevel: PluginConfig['logLevel']): boolean {
@@ -183,37 +199,21 @@ function loadGTConfigFromCwd(): GTConfigLoadResult {
       status: 'invalid',
     };
   }
-  const result = validateGTConfig(config, configPath);
+  // Plugin options can name the default locale in place of the file.
+  const result = validateGTConfig(config, configPath, {
+    defaultLocaleOptional: true,
+  });
   if (result.success) return { gtConfig: result.output, status: 'loaded' };
   return { diagnostic: result.diagnostic, status: 'invalid' };
 }
 
-function hasInlineGTConfig(options: GTUnpluginOptions): boolean {
-  return (
-    options.defaultLocale !== undefined ||
-    options.locales !== undefined ||
-    options.projectId !== undefined ||
-    options._versionId !== undefined ||
-    options.files !== undefined
-  );
-}
-
 function getInlineGTConfig(options: GTUnpluginOptions): GTConfig | undefined {
-  if (!hasInlineGTConfig(options)) return undefined;
-
-  return {
-    ...(options.defaultLocale !== undefined
-      ? { defaultLocale: options.defaultLocale }
-      : {}),
-    ...(options.locales !== undefined ? { locales: options.locales } : {}),
-    ...(options.projectId !== undefined
-      ? { projectId: options.projectId }
-      : {}),
-    ...(options._versionId !== undefined
-      ? { _versionId: options._versionId }
-      : {}),
-    ...(options.files !== undefined ? { files: options.files } : {}),
+  const inlineGTConfig: GTConfig = {};
+  const copy = <K extends (typeof inlineGTConfigKeys)[number]>(key: K) => {
+    if (options[key] !== undefined) inlineGTConfig[key] = options[key];
   };
+  inlineGTConfigKeys.forEach(copy);
+  return Object.keys(inlineGTConfig).length ? inlineGTConfig : undefined;
 }
 
 function mergeGTConfigs(base: GTConfig, override: GTConfig): GTConfig {
@@ -294,6 +294,7 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
     const findPrecomputedMessageSupport = createPrecomputedMessageSupport();
     // Each said once per build
     const warnedOfRuntime = { older: false, missing: false };
+    let warnedOfReactCompiler = false;
     /**
      * Whether a file's messages are precomputed when the option is left out:
      * only when the GT runtime the file resolves is known to read them.
@@ -358,12 +359,13 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
         }
       },
       transformInclude(id: string) {
-        // Only transform TSX and JSX files
+        // The files gt generate reads: the app's own source, and no dependency
         return (
-          id.endsWith('.tsx') ||
-          id.endsWith('.jsx') ||
-          id.endsWith('.ts') ||
-          id.endsWith('.js')
+          !isDependency(id) &&
+          (id.endsWith('.tsx') ||
+            id.endsWith('.jsx') ||
+            id.endsWith('.ts') ||
+            id.endsWith('.js'))
         );
       },
       transform(code: string, id: string) {
@@ -379,13 +381,40 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             return null;
           }
 
+          // A Unicode escape can spell part of the require identifier.
+          const mayRequire = code.includes('require') || code.includes('\\u');
+          if (
+            !state.settings.enableAutoJsxInjection &&
+            !FOLLOWED_SOURCES.some((source) => code.includes(source)) &&
+            !(mayRequire && code.includes('\\')) &&
+            !ESCAPED_SPECIFIER.test(code)
+          ) {
+            return null;
+          }
+
           // Parse the code into AST
           const ast = parser.parse(code, {
             sourceType: 'module',
-            plugins: ['jsx', 'typescript', 'decorators-legacy'],
+            // In a .ts file `<T>value` is a type assertion, not an element. The rest is syntax a file may hold before TypeScript is compiled away.
+            plugins: [
+              ...(id.endsWith('.ts') ? [] : (['jsx'] as const)),
+              'typescript',
+              'decorators-legacy',
+              'decoratorAutoAccessors',
+              'importAttributes',
+              'explicitResourceManagement',
+            ],
             allowImportExportEverywhere: true,
             allowReturnOutsideFunction: true,
           });
+          // Without automatic injection the JSX passes act only on translation components, so a file that imports none has nothing for them
+          const readsJsx =
+            state.settings.enableAutoJsxInjection ||
+            importsComponent(ast, mayRequire);
+          // A file no JSX transform has run on yet: the passes read a lowered copy, and what they write is written back onto its JSX
+          const lowered =
+            readsJsx && holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
+          const jsxAst = lowered?.ast ?? ast;
 
           if (
             state.settings.chunkTranslations &&
@@ -394,29 +423,55 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             state.chunkTranslations = { imports: new Set() };
           }
 
+          // React Compiler moves the children of an element into variables, which read as values the app computes
+          const readsCompiledByReact = isCompiledByReactCompiler(ast);
+          if (readsCompiledByReact) {
+            // Its <T> are hashed when the app runs, which a build with hash minification has to say
+            if (importsValue(ast, GT_SOURCES, TRANSLATION_COMPONENTS, true)) {
+              recordRuntimeReader(undefined, state);
+            }
+            if (!warnedOfReactCompiler) {
+              warnedOfReactCompiler = true;
+              if (shouldWarn(options.logLevel)) {
+                console.warn(createAfterReactCompilerWarning(id));
+              }
+            }
+          }
+
           // Pass 1: Jsx insertion
-          if (state.settings.enableAutoJsxInjection) {
-            traverse(ast, jsxInsertionPass(state));
+          const insertions: JsxInsertion[] = [];
+          if (state.settings.enableAutoJsxInjection && !readsCompiledByReact) {
+            traverse(
+              jsxAst,
+              jsxInsertionPass(
+                state,
+                lowered && ((insertion) => insertions.push(insertion))
+              )
+            );
           }
 
           // Pass 2: Collection
-          traverse(ast, collectionPass(state));
+          if (readsJsx && !readsCompiledByReact) {
+            traverse(jsxAst, collectionPass(state));
+          }
 
           // Handle errors
           if (handleErrors(state)) {
             return null;
           }
 
-          // Pass 3: Injection (<T> hashes), gated on the compileTimeHash setting
-          const hasCollectionContent = state.stringCollector.hasContent();
+          const hasCollectionContent = state.jsxTranslations.length > 0;
           const injectionRan =
             hasCollectionContent && state.settings.compileTimeHash;
 
           if (injectionRan) {
-            traverse(ast, injectionPass(state));
+            injectJsxHashes(state);
+          }
+          if (lowered && (injectionRan || insertions.length > 0)) {
+            writeBack(ast, lowered, insertions);
           }
 
-          // Pass 3b: $_hash injection for tagged templates
+          // Pass 3: $_hash injection for tagged templates
           if (state.settings.compileTimeHash && importsMessageSource(ast)) {
             traverse(
               ast,
@@ -499,6 +554,14 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
         }
       },
     };
+    // Before every other transform, so each file is read as it was written. Vite and Rollup read `order`, which unplugin's hook type leaves out; webpack and rspack order their loaders by `enforce`.
+    plugin.transform = {
+      order: 'pre',
+      handler: plugin.transform,
+    } as UnpluginOptions['transform'];
+    if (meta.framework === 'webpack' || meta.framework === 'rspack') {
+      plugin.enforce = 'pre';
+    }
     if (!chunkTranslations || !gtFiles) return plugin;
 
     // What writes the startup script of each entry chunk the last build wrote, by its file

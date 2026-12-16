@@ -11,7 +11,7 @@ const frenchTranslations = {
   [hashSource({ source: saveTree, dataFormat: 'MESSAGE_TREE' })]: 'Enregistrer',
 };
 
-describe.sequential('gt-node', () => {
+describe('gt-node', () => {
   beforeEach(() => {
     Reflect.deleteProperty(globalThis as TestGlobal, '__generaltranslation');
     initializeGT({

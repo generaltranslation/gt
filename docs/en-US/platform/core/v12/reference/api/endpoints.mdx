@@ -1,0 +1,173 @@
+---
+
+title: API endpoints and pagination
+description: Discover and call generated public endpoint helpers and iterate cursor-paginated lists with generaltranslation/api. API reference for generated endpoint functions and paginate.
+
+---
+
+Every operation in the bundled public [OpenAPI specification](/docs/platform/core/v12/reference/openapi) is exported as a typed function from `generaltranslation/api` (and `@generaltranslation/api`). Pass a [`Client`](/docs/platform/core/v12/reference/api-client#client-type) created with [`createApiClient`](/docs/platform/core/v12/reference/api-client#create-client) along with the endpoint's `path`, `query`, `body`, and `headers`.
+
+For permissions, status codes, rate limits, and request and response schemas, see the [HTTP API reference](/docs/platform/openapi/overview).
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Required version header](#version-header) | When TypeScript requires `headers: { 'gt-api-version': API_VERSION }` and how to check per operation. |
+| [Public endpoint catalog](#endpoint-catalog) | List public operations offline and match each `operationId` to an SDK helper. |
+| [`paginate`](#pagination) | Lazily iterate all pages of any cursor-paginated list endpoint. |
+| [Discovery and provisioning](#discovery-provisioning) | Common multi-step flows for listing Organizations and projects and creating project API keys. |
+
+## Required version header [#version-header]
+
+[`createApiClient`](/docs/platform/core/v12/reference/api-client#create-client) sends `gt-api-version` set to [`API_VERSION`](/docs/platform/core/v12/reference/api-client#api-version) by default on every request. Operations whose OpenAPI definition marks `gt-api-version` as a required header parameter also require `headers: { 'gt-api-version': API_VERSION }` in TypeScript so the contract version is explicit in the call signature.
+
+Check the operation's `parameters` in the [bundled specification](/docs/platform/core/v12/reference/openapi) for a `gt-api-version` header with `required: true`. For example, [`listBranches`](/docs/platform/openapi/reference/branches/list-branches) requires the header:
+
+```ts title="src/call-canonical-endpoint.ts"
+import {
+  API_VERSION,
+  createApiClient,
+  listBranches,
+} from 'generaltranslation/api';
+
+const client = createApiClient({
+  apiKey: process.env.GT_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+const { data } = await listBranches({
+  client,
+  path: { projectId: process.env.GT_PROJECT_ID! },
+  headers: { 'gt-api-version': API_VERSION },
+  throwOnError: true,
+});
+
+console.log(data.items.map((branch) => branch.name));
+```
+
+## Public endpoint catalog [#endpoint-catalog]
+
+Use a project or Organization API key with the [permissions](/docs/platform/openapi/overview#permissions) required by the operation. The client sends it as `Authorization: Bearer <api-key>`.
+
+### Inspecting operations offline with the v12 CLI
+
+With the v12 CLI installed, use [`gt api`](/docs/cli/v12/reference/commands/api) to inspect its bundled specification without credentials or a network connection:
+
+```bash
+# List every public operation as METHOD, PATH, OPERATION_ID, and SUMMARY
+npx gt api --list
+
+# Print one operation's parameters (including required gt-api-version), schemas, and responses
+npx gt api --spec listBranches
+```
+
+### Mapping `operationId` to SDK helpers and types
+
+The third column of `gt api --list` is the `operationId`. Use it as the function name in your import. For example, `listBranches` is the helper, and `ListBranchesData` and `ListBranchesResponse` are its [generated types](/docs/platform/core/v12/reference/api/errors-and-types#operation-types).
+
+If your CLI and SDK versions differ, use the [SDK's bundled specification](/docs/platform/core/v12/reference/openapi) to find the operations available to your code. The examples below link to the live HTTP reference.
+
+### Organizations and projects
+
+Use [`listOrgs`](/docs/platform/openapi/reference/organizations/list-orgs) to find an Organization and [`listProjects`](/docs/platform/openapi/reference/projects/list-projects) to find projects your key can access.
+
+### API keys
+
+Use [`listProjectApiKeys`](/docs/platform/openapi/reference/api-keys/list-project-api-keys) to inspect key metadata. To issue a key, see [Discovery and provisioning](#discovery-provisioning).
+
+### Files
+
+Use [`uploadSourceFiles`](/docs/platform/openapi/reference/files/upload-source-files) for source files and [`queryFiles`](/docs/platform/openapi/reference/files/query-files) to check their status.
+
+### Branches and tags
+
+Use [`listBranches`](/docs/platform/openapi/reference/branches/list-branches) to find a branch and [`setTag`](/docs/platform/openapi/reference/branches/set-tag) to name a set of file versions.
+
+### Translation and jobs
+
+For an immediate response, call [`translateContent`](/docs/platform/openapi/reference/translation/translate-content). For uploaded files, queue work with [`translateFiles`](/docs/platform/openapi/reference/translation/translate-files) and track it with [`queryJobs`](/docs/platform/openapi/reference/jobs/query-jobs).
+
+### Context groups, Glossary, and Custom Prompts
+
+Use [`listContextGroups`](/docs/platform/openapi/reference/context-groups/list-context-groups) to find a group, then inspect its [Glossary](/docs/platform/openapi/reference/glossary/list-context-glossary) or [Custom Prompts](/docs/platform/openapi/reference/custom-prompts/list-context-custom-prompts).
+
+<Callout type="info">
+  **Changed in v12:** Generated endpoint names now match the canonical OpenAPI operation IDs. Notable renames from v11 include `getProjectInfo` → `getProject`, `updateProjectInfo` → `updateProject`, `translate` → `translateContent`, `enqueueFileTranslations` → `translateFiles`, `getTranslationJobInfo` → `getJob` / `queryJobs`, `downloadFile` → `getFileContent`, `downloadFiles` → `queryFilesContent`, `getFileInfo` / `getTranslationStatus` → `queryFiles` / `getFileStatus`, `getBranchInfo` → `listBranches`, `createTag` → `setTag`, `processFileMoves` → `moveFiles`, `uploadAssets` → `upsertAssets`, and `submitUserEditDiffs` → `overwriteTranslations`.
+</Callout>
+
+## `paginate` [#pagination]
+
+Iterates every item returned by a cursor-paginated list helper (such as `listProjects`, `listOrgs`, `listProjectApiKeys`, `listContextGroups`, `listContextGlossary`, or `listContextCustomPrompts`).
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `list` | Cursor-paginated endpoint helper returning `{ data: { items: Item[]; nextCursor: string \| null } }` when called with `throwOnError: true`. | `(options: Options & { throwOnError: true }) => Promise<{ data: { items: Item[]; nextCursor: string \| null } }>` | No | — |
+| `options` | Endpoint options object containing `client`, any required `path` or `headers`, and optional `query` (`{ cursor?: string; limit?: number }`). | `Options` | No | — |
+
+{/* sdk:returns generaltranslation/api#paginate */}
+
+**Returns:** `AsyncGenerator<Item>`
+
+{/* /sdk */}
+
+- Requests the next page lazily only after the current page's items have been consumed; breaking out of `for await` stops further requests.
+- Starts at `options.query.cursor` when provided so you can resume from a saved `nextCursor`.
+- Calls the underlying operation with `throwOnError: true`, so a failed page rejects with [`ApiError`](/docs/platform/core/v12/reference/api/errors-and-types#api-error).
+- Pages are read independently, so items modified between requests can be missed or repeated. (See [Pagination](/docs/platform/openapi/overview#pagination)).
+
+```ts title="src/list-all-projects.ts"
+import {
+  createApiClient,
+  listProjects,
+  paginate,
+} from 'generaltranslation/api';
+
+const client = createApiClient({
+  apiKey: process.env.GT_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+for await (const project of paginate(listProjects, {
+  client,
+  query: { limit: 100 },
+})) {
+  console.log(project.id, project.name);
+}
+```
+
+## Discovery and provisioning [#discovery-provisioning]
+
+- **Organization and project discovery:** [`listOrgs`](/docs/platform/openapi/reference/organizations/list-orgs) and [`listProjects`](/docs/platform/openapi/reference/projects/list-projects) accept either a project key or an Organization key and require no resource permission beyond access to the returned resources.
+- **Creating projects:** [`createProject`](/docs/platform/openapi/reference/projects/create-project) requires an Organization key (`gtx-org-`) with `org:projects:create`.
+- **Creating project API keys:** [`createProjectApiKey`](/docs/platform/openapi/reference/api-keys/create-project-api-key) requires an Organization key with `project:api_keys:write`. Pass explicit least-privilege `permissions` from [`ProjectApiKeyPermission`](/docs/platform/core/v12/reference/api/errors-and-types#enums); omitting `permissions` grants all delegable project permissions held by the caller. The secret `key` is returned only in the creation response — store it securely and never log it.
+
+```ts title="src/provision-key.ts"
+import {
+  createApiClient,
+  createProjectApiKey,
+  ProjectApiKeyPermission,
+} from 'generaltranslation/api';
+
+const client = createApiClient({
+  apiKey: process.env.GT_ORG_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+const { data } = await createProjectApiKey({
+  client,
+  path: { projectId: process.env.GT_PROJECT_ID! },
+  body: {
+    name: 'CI file pipeline',
+    permissions: [
+      ProjectApiKeyPermission.PROJECT_FILES_READ,
+      ProjectApiKeyPermission.PROJECT_FILES_WRITE,
+      ProjectApiKeyPermission.PROJECT_TRANSLATIONS_ENQUEUE,
+    ],
+  },
+  throwOnError: true,
+});
+
+// Persist `data.key` in your secret manager; later GET responses omit it.
+console.log(`Created key ${data.id} (${data.name})`);
+```

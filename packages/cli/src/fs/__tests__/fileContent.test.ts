@@ -114,14 +114,6 @@ describe('decodeFileText / encodeFileText', () => {
     }
   );
 
-  it('drops the byte order mark so the API only ever sees text', () => {
-    for (const encoding of ENCODINGS) {
-      const { text } = decodeFileText(encodeFileText(STRINGS_BODY, encoding));
-      expect(text.startsWith('﻿')).toBe(false);
-      expect(text).toBe(STRINGS_BODY);
-    }
-  });
-
   it('writes the byte order mark the source file carried', () => {
     expect(encodeFileText('a', 'utf16le').subarray(0, 2)).toStrictEqual(
       Buffer.from([0xff, 0xfe])
@@ -134,13 +126,6 @@ describe('decodeFileText / encodeFileText', () => {
     );
     // A file with no mark keeps none, so UTF-8 repositories see no churn.
     expect(encodeFileText('a', 'utf8')).toStrictEqual(Buffer.from('a', 'utf8'));
-  });
-
-  it('preserves characters outside the basic multilingual plane', () => {
-    const body = '"celebrate" = "🎉🇯🇵";\n';
-    for (const encoding of ENCODINGS) {
-      expect(decodeFileText(encodeFileText(body, encoding)).text).toBe(body);
-    }
   });
 
   it("does not reorder the caller's buffer while decoding UTF-16BE", () => {

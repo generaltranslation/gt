@@ -1,7 +1,6 @@
 import { GTUnpluginOptions } from '../..';
 import { TransformState } from '../types';
-import { PluginSettings, resolveDevHotReload } from '../../config';
-import { StringCollector } from '../StringCollector';
+import { PluginSettings, resolveDevHotReload } from '../../config/pluginConfig';
 import { ScopeTracker } from '../ScopeTracker';
 import { Logger } from '../Logger';
 import { ErrorTracker } from '../ErrorTracker';
@@ -71,7 +70,7 @@ export function initializeState(
 
   return {
     settings,
-    stringCollector: new StringCollector(),
+    jsxTranslations: [],
     scopeTracker: new ScopeTracker(),
     logger: new Logger(settings.logLevel),
     errorTracker: new ErrorTracker(),

@@ -4,7 +4,19 @@ import { logger } from '../../console/logger.js';
 import { stringifyJson } from '../stringifyJson.js';
 import type { Settings } from '../../types/index.js';
 
-const GT_LOCK_FILE = 'gt-lock.json';
+export const GT_LOCK_FILE = 'gt-lock.json';
+
+/**
+ * What @generaltranslation/paraglide-js keeps of each source file for its
+ * next run: a cache, each entry valid only for the content hash it holds.
+ */
+export const USAGE_CONTEXT_KEY = 'paraglide-usage-context';
+
+/** What the gt CLI keeps of each source file's extraction for its next run. */
+export const EXTRACTION_CACHE_KEY = 'extractionCache';
+
+/** Sections other tools and caches own, which every write of the lockfile keeps. */
+const CARRIED_KEYS = [USAGE_CONTEXT_KEY, EXTRACTION_CACHE_KEY];
 
 // ── V2 types (internal working format) ──────────────────────────────
 
@@ -32,7 +44,7 @@ export type DownloadedVersions = {
 
 // ── V1 types (backwards compatibility) ──────────────────────────────
 
-export type DownloadedVersionEntryV1 = {
+type DownloadedVersionEntryV1 = {
   fileName?: string;
   updatedAt?: string;
   postProcessHash?: string;
@@ -64,27 +76,28 @@ function convertV1ToV2(
   const entries: DownloadedVersionEntry[] = [];
 
   for (const [fileId, versions] of Object.entries(branchEntries)) {
-    const versionIds = Object.keys(versions);
-    if (versionIds.length === 0) continue;
+    const versionEntries = Object.entries(versions);
+    const [firstVersion] = versionEntries;
+    if (!firstVersion) continue;
 
     // Pick the versionId with the most recent updatedAt, defaulting to the first
-    let latestVersionId = versionIds[0];
+    let [latestVersionId, latestLocales] = firstVersion;
     let latestTime = 0;
 
-    for (const [versionId, locales] of Object.entries(versions)) {
+    for (const [versionId, locales] of versionEntries) {
       for (const entry of Object.values(locales)) {
         const t = entry.updatedAt ? Date.parse(entry.updatedAt) : 0;
         if (t > latestTime) {
           latestTime = t;
           latestVersionId = versionId;
+          latestLocales = locales;
         }
       }
     }
 
-    const localeEntries = versions[latestVersionId];
     const translations: { [locale: string]: DownloadedTranslation } = {};
 
-    for (const [locale, entry] of Object.entries(localeEntries)) {
+    for (const [locale, entry] of Object.entries(latestLocales)) {
       translations[locale] = {
         ...(entry.updatedAt ? { updatedAt: entry.updatedAt } : {}),
         ...(entry.postProcessHash
@@ -109,15 +122,11 @@ function convertV2ToV1Branch(
   const branch: DownloadedVersionsV1['entries'][string] = {};
 
   for (const entry of v2.entries) {
-    if (!branch[entry.fileId]) {
-      branch[entry.fileId] = {};
-    }
-    if (!branch[entry.fileId][entry.versionId]) {
-      branch[entry.fileId][entry.versionId] = {};
-    }
+    const fileVersions = (branch[entry.fileId] ??= {});
+    const versionLocales = (fileVersions[entry.versionId] ??= {});
 
     for (const [locale, translation] of Object.entries(entry.translations)) {
-      branch[entry.fileId][entry.versionId][locale] = {
+      versionLocales[locale] = {
         ...(translation.updatedAt ? { updatedAt: translation.updatedAt } : {}),
         ...(translation.postProcessHash
           ? { postProcessHash: translation.postProcessHash }
@@ -160,10 +169,16 @@ export function readLockfile(settings: Settings): {
       } else {
         originalV1 = raw as DownloadedVersionsV1;
         if (!branchId) {
-          const branches = Object.keys(originalV1.entries);
-          if (branches.length > 0) branchId = branches[0];
+          const [firstBranchId] = Object.keys(originalV1.entries);
+          if (firstBranchId !== undefined) branchId = firstBranchId;
         }
         data = convertV1ToV2(originalV1, branchId);
+      }
+
+      for (const key of CARRIED_KEYS) {
+        if (raw && typeof raw === 'object' && key in raw) {
+          Object.assign(data, { [key]: raw[key] });
+        }
       }
     }
   } catch (error) {
@@ -186,6 +201,7 @@ export function writeLockfile(
   try {
     const filepath = path.join(process.cwd(), GT_LOCK_FILE);
     fs.mkdirSync(path.dirname(filepath), { recursive: true });
+    const carried = readCarriedSections(filepath);
 
     // V1 format can't represent the staged flag — upgrade to V2 if any entries are staged
     if (originalV1 && !data.entries.some((e) => e.staged)) {
@@ -196,12 +212,105 @@ export function writeLockfile(
           [data.branchId]: convertV2ToV1Branch(data),
         },
       };
-      fs.writeFileSync(filepath, stringifyJson(mergedV1));
+      writeAtomically(filepath, stringifyJson(withSections(mergedV1, carried)));
     } else {
-      fs.writeFileSync(filepath, stringifyJson(data));
+      writeAtomically(filepath, stringifyJson(withSections(data, carried)));
     }
   } catch (error) {
     logger.error(`An error occurred while updating ${GT_LOCK_FILE}: ${error}`);
+  }
+}
+
+/**
+ * The sections other tools own, as the lockfile holds them now: another
+ * writer may have changed them since this one read it. Undefined when the
+ * file does not parse.
+ */
+function readCarriedSections(
+  filepath: string
+): Record<string, unknown> | undefined {
+  let raw: unknown;
+  try {
+    raw = fs.existsSync(filepath)
+      ? JSON.parse(fs.readFileSync(filepath, 'utf8'))
+      : {};
+  } catch {
+    return undefined;
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  return Object.fromEntries(
+    Object.entries(raw).filter(([key]) => CARRIED_KEYS.includes(key))
+  );
+}
+
+/** `lock` with the `carried` sections in place of its own, when they could be read. */
+function withSections<T extends object>(
+  lock: T,
+  carried: Record<string, unknown> | undefined
+): T {
+  if (!carried) return lock;
+  return {
+    ...Object.fromEntries(
+      Object.entries(lock).filter(([key]) => !CARRIED_KEYS.includes(key))
+    ),
+    ...carried,
+  } as T;
+}
+
+/** Replaces a file at once, so a reader or another writer never sees it half written. */
+function writeAtomically(filepath: string, text: string): void {
+  const temporary = `${filepath}.${process.pid}-${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(temporary, text);
+    fs.renameSync(temporary, filepath);
+  } catch (error) {
+    fs.rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+/** The `key` section of the lockfile, or undefined when there is none. */
+export function readLockSection(key: string): unknown {
+  try {
+    const raw = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), GT_LOCK_FILE), 'utf8')
+    );
+    return raw && typeof raw === 'object' ? raw[key] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Sets the `key` section of the lockfile, leaving every other section as it
+ * is. A lockfile that does not parse, as one with merge conflicts, is left
+ * alone.
+ */
+export function writeLockSection(key: string, value: unknown): void {
+  const filepath = path.join(process.cwd(), GT_LOCK_FILE);
+  try {
+    const original = fs.existsSync(filepath)
+      ? fs.readFileSync(filepath, 'utf8')
+      : undefined;
+    let data: Record<string, unknown> = {
+      version: 2,
+      branchId: '',
+      entries: [],
+    };
+    if (original !== undefined) {
+      try {
+        data = JSON.parse(original);
+      } catch {
+        return;
+      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+    }
+    writeAtomically(
+      filepath,
+      stringifyJson({ ...data, [key]: value }, original)
+    );
+  } catch {
+    // The section is a cache, which a later run rebuilds.
   }
 }
 

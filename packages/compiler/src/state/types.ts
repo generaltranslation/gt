@@ -1,17 +1,29 @@
 // Core modules
-import { StringCollector } from './StringCollector';
-import { PluginSettings } from '../config';
+import type { CallExpression } from '@babel/types';
+import { PluginSettings } from '../config/pluginConfig';
 import { Logger } from './Logger';
 import { ErrorTracker } from './ErrorTracker';
 import { ScopeTracker } from './ScopeTracker';
 import type { ChunkTranslationsFile } from '../transform/chunk-translations/chunkTranslationsModule';
+
+export interface TranslationJsx {
+  call: CallExpression;
+  hash: string;
+  /** JSX children structure (serializable) */
+  children?: unknown;
+  id?: string;
+  context?: string;
+  requiresReview?: boolean;
+  /** Descendant spread may change children, variable names, or translatable attributes at runtime */
+  skipRuntimeTranslate?: boolean;
+}
+
 /**
  * Plugin state for processing files
- * Matches the Rust TransformVisitor structure
  */
 export interface TransformState {
   settings: PluginSettings;
-  stringCollector: StringCollector;
+  jsxTranslations: TranslationJsx[];
   scopeTracker: ScopeTracker;
   logger: Logger;
   errorTracker: ErrorTracker;

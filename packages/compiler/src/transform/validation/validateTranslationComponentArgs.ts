@@ -11,6 +11,10 @@ import { validateExpressionIsNumericLiteral } from '../../utils/validation/valid
 import { validateExpressionIsBooleanLiteral } from '../../utils/validation/validateExpressionIsBooleanLiteral';
 import { isDeriveCall } from './isDeriveCall';
 import { JsxValidationError } from '../jsx-children/errors';
+import {
+  createErrorLocation,
+  createSpreadAttributeError,
+} from '../../utils/errors';
 /**
  * Given a translation component, validate the arguments
  */
@@ -28,6 +32,8 @@ export function validateTranslationComponentArgs(
   children?: JsxChildren;
   hasDeriveContext?: boolean;
   hasDeriveChildren?: boolean;
+  hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const callExpr = callExprPath.node;
   // Check that there are at least 2 arguments (identifier, args)
@@ -87,17 +93,31 @@ function validateTComponentArgs(
   children?: JsxChildren;
   hasDeriveContext?: boolean;
   hasDeriveChildren?: boolean;
+  hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: string[] = [];
   const args = argsPath.node;
 
+  const spread = args.properties.find((property) =>
+    t.isSpreadElement(property)
+  );
+  if (spread) {
+    return {
+      errors: [
+        createSpreadAttributeError(GT_COMPONENT_TYPES.T) +
+          createErrorLocation(spread),
+      ],
+    };
+  }
+
   // Validate id
-  const idValidation = validateStringProperty(args, 'id');
+  const idValidation = validateStringProperty(argsPath, 'id');
   errors.push(...idValidation.errors);
   const id = idValidation.value;
 
   // Validate context (with derive fallback)
-  const contextValidation = validateStringProperty(args, 'context', state);
+  const contextValidation = validateStringProperty(argsPath, 'context', state);
   errors.push(...contextValidation.errors);
   const context = contextValidation.value;
   // Validate maxChars
@@ -114,7 +134,7 @@ function validateTComponentArgs(
   const requiresReview = requiresReviewValidation.value;
 
   // Validate hash
-  const hashValidation = validateStringProperty(args, '_hash');
+  const hashValidation = validateStringProperty(argsPath, '_hash');
   errors.push(...hashValidation.errors);
   const _hash = hashValidation.value;
 
@@ -136,13 +156,15 @@ function validateTComponentArgs(
     children,
     hasDeriveContext,
     hasDeriveChildren: childrenValidation.containsDerive,
+    hasDynamicSpread: childrenValidation.hasDynamicSpread,
+    hasDynamicAttrSpread: childrenValidation.hasDynamicAttrSpread,
   };
 }
 
 /**
  * Validate that the children property is a string literal
  */
-export function validateChildrenProperty(
+function validateChildrenProperty(
   argsPath: NodePath<t.ObjectExpression>,
   state: TransformState
 ): {
@@ -150,6 +172,8 @@ export function validateChildrenProperty(
   value?: JsxChildren;
   hasAutoderive?: boolean;
   containsDerive?: boolean;
+  hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: string[] = [];
 
@@ -188,6 +212,8 @@ export function validateChildrenProperty(
     value,
     hasAutoderive,
     containsDerive: validation.containsDerive,
+    hasDynamicSpread: validation.hasDynamicSpread,
+    hasDynamicAttrSpread: validation.hasDynamicAttrSpread,
   };
 }
 
@@ -198,7 +224,7 @@ export function validateChildrenProperty(
  * property may also be one derive() call.
  */
 function validateStringProperty(
-  args: t.ObjectExpression,
+  argsPath: NodePath<t.ObjectExpression>,
   name: string,
   state?: TransformState
 ): {
@@ -209,7 +235,7 @@ function validateStringProperty(
   const errors: string[] = [];
 
   // Get the property
-  const property = getObjectPropertyFromObjectExpression(args, name);
+  const property = getObjectPropertyFromObjectExpression(argsPath.node, name);
   if (!property) {
     return { errors };
   }
@@ -228,7 +254,7 @@ function validateStringProperty(
   if (
     t.isObjectProperty(property) &&
     t.isExpression(property.value) &&
-    isDeriveCall(property.value, state)
+    isDeriveCall(property.value, state, argsPath.scope)
   ) {
     return { errors, hasDeriveExpression: true };
   }

@@ -1,4 +1,8 @@
-export { t, type GT, type GTOptions } from './translation-functions/gt';
+export { initializeGT, type InitializeGTParams } from './setup/initializeGT';
+export { setLocale } from './setup/setLocale';
+export { onLocaleChange } from './setup/localeChanges';
+export type { GT, GTOptions } from './translation-functions/gt';
+export { t } from './translation-functions/cachedGT';
 export {
   date,
   derive,
@@ -12,11 +16,11 @@ export {
   type Part,
   type Placeholder,
 } from './translation-functions/placeholders';
-export { msg, type Msg } from './translation-functions/msg';
-export { m, mFallback, type M } from './translation-functions/messages';
+export { isMsg, msg, type Msg } from './translation-functions/msg';
+export { mSource, type M } from './translation-functions/messages';
+export { m } from './translation-functions/cachedMessages';
 export {
   getLocale,
-  getRegion,
   getLocales,
   getDefaultLocale,
   getLocaleProperties,

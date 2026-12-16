@@ -1,3 +1,7 @@
+// Every index in this file comes from its own loops and tables, so the reads
+// are asserted, not checked: a check per read made `intersect` too large for
+// V8 to inline into `compare`, and region assignment 15 to 20% slower.
+
 /** What mergeRegions reads. The order of the regions decides ties. */
 export type RegionMergeInput = {
   /**
@@ -94,8 +98,8 @@ export function mergeRegions({
   // costs its holders, which is no more than the largest block costs them
   let largest = 0;
   const getBound = (row: number) =>
-    (weight[row] * (requestCost + cost[row]) +
-      heldWeight[row] * (requestCost + largest)) *
+    (weight[row]! * (requestCost + cost[row]!) +
+      heldWeight[row]! * (requestCost + largest)) *
     BOUND_SLACK;
   // The blocks each load pays for, and those it holds; a block that merged
   // away or stopped paying stays listed until the list is read
@@ -103,20 +107,21 @@ export function mergeRegions({
   const holding: number[][] = Array.from(weights, () => []);
   const list = (lists: number[][], row: number, block: number) => {
     for (let word = 0; word < words; word++) {
-      for (let rest = bits[row * words + word]; rest !== 0; rest &= rest - 1) {
-        lists[word * 32 + 31 - Math.clz32(rest & -rest)].push(block);
+      for (let rest = bits[row * words + word]!; rest !== 0; rest &= rest - 1) {
+        lists[word * 32 + 31 - Math.clz32(rest & -rest)]!.push(block);
       }
     }
   };
-  for (let row = 0; row < count; row++) {
+  for (const [row, rowSize] of size.entries()) {
     index(row);
     index(count + row);
     list(paying, row, row);
     list(holding, count + row, row);
     weight[row] = intersect(row, row);
     heldWeight[row] = intersect(count + row, count + row);
-    cost[row] = estimateSize(size[row]);
-    if (cost[row] > largest) largest = cost[row];
+    const rowCost = estimateSize(rowSize);
+    cost[row] = rowCost;
+    if (rowCost > largest) largest = rowCost;
     parent[row] = row;
     live[row] = row;
     position[row] = row;
@@ -128,23 +133,23 @@ export function mergeRegions({
     candidates: ArrayLike<number>,
     length: number
   ) => {
-    const rowWeight = weight[row];
-    const rowHeld = heldWeight[row];
-    const rowCost = cost[row];
-    const rowSize = size[row];
-    const rowClass = classes[row];
+    const rowWeight = weight[row]!;
+    const rowHeld = heldWeight[row]!;
+    const rowCost = cost[row]!;
+    const rowSize = size[row]!;
+    const rowClass = classes[row]!;
     const paid = rowWeight * rowCost;
     let best = 0;
     let bestPartner = -1;
     const cannotWin = (gain: number, other: number) =>
       gain < best || (gain === best && (best === 0 || other > bestPartner));
     for (let at = 0; at < length; at++) {
-      const other = candidates[at];
+      const other = candidates[at]!;
       if (other === row || parent[other] !== other) continue;
       if (classes[other] !== rowClass) continue;
-      const otherWeight = weight[other];
-      const otherHeld = heldWeight[other];
-      const otherCost = cost[other];
+      const otherWeight = weight[other]!;
+      const otherHeld = heldWeight[other]!;
+      const otherCost = cost[other]!;
       const total = paid + otherWeight * otherCost;
       const united = rowWeight + otherWeight;
       // The gain grows with the shared weight and shrinks with the merged
@@ -163,15 +168,19 @@ export function mergeRegions({
       const low = row < other ? row : other;
       const high = row < other ? other : row;
       shared = intersect(low, high);
-      if (heldWeight[high] > 0) shared += intersect(low, count + high);
-      if (heldWeight[low] > 0) shared += intersect(high, count + low);
+      if (heldWeight[high]! > 0) {
+        shared += intersect(low, count + high);
+      }
+      if (heldWeight[low]! > 0) {
+        shared += intersect(high, count + low);
+      }
       if (shared === 0) continue;
       gain = total + requestCost * shared - (united - shared) * least;
       if (cannotWin(gain, other)) continue;
       gain =
         total +
         requestCost * shared -
-        (united - shared) * estimateSize(rowSize + size[other]);
+        (united - shared) * estimateSize(rowSize + size[other]!);
       if (
         gain > best ||
         (gain === best && bestPartner !== -1 && other < bestPartner)
@@ -182,7 +191,7 @@ export function mergeRegions({
     }
     bound[row] = best;
     partner[row] = bestPartner;
-    partnerVersion[row] = bestPartner === -1 ? 0 : version[bestPartner];
+    partnerVersion[row] = bestPartner === -1 ? 0 : version[bestPartner]!;
     compared[row] = 1;
   };
 
@@ -190,18 +199,15 @@ export function mergeRegions({
     const payers = low * words;
     const held = (count + low) * words;
     for (let word = 0; word < words; word++) {
-      const before = bits[payers + word];
-      const holds = bits[held + word] | bits[(count + high) * words + word];
-      const pays = (before | bits[high * words + word]) & ~holds;
+      const before = bits[payers + word]!;
+      const heldBefore = bits[held + word]!;
+      const holds = heldBefore | bits[(count + high) * words + word]!;
+      const pays = (before | bits[high * words + word]!) & ~holds;
       for (let rest = pays & ~before; rest !== 0; rest &= rest - 1) {
-        paying[word * 32 + 31 - Math.clz32(rest & -rest)].push(low);
+        paying[word * 32 + 31 - Math.clz32(rest & -rest)]!.push(low);
       }
-      for (
-        let rest = holds & ~bits[held + word];
-        rest !== 0;
-        rest &= rest - 1
-      ) {
-        holding[word * 32 + 31 - Math.clz32(rest & -rest)].push(low);
+      for (let rest = holds & ~heldBefore; rest !== 0; rest &= rest - 1) {
+        holding[word * 32 + 31 - Math.clz32(rest & -rest)]!.push(low);
       }
       bits[payers + word] = pays;
       bits[held + word] = holds;
@@ -210,16 +216,19 @@ export function mergeRegions({
     index(count + low);
     weight[low] = intersect(low, low);
     heldWeight[low] = intersect(count + low, count + low);
-    size[low] += size[high];
-    cost[low] = estimateSize(size[low]);
-    if (cost[low] > largest) largest = cost[low];
-    version[low]++;
+    const lowSize = size[low]! + size[high]!;
+    size[low] = lowSize;
+    const lowCost = estimateSize(lowSize);
+    cost[low] = lowCost;
+    if (lowCost > largest) largest = lowCost;
+    version[low] = version[low]! + 1;
     compared[low] = 0;
     bound[low] = getBound(low);
     parent[high] = low;
-    const last = live[--liveCount];
-    live[position[high]] = last;
-    position[last] = position[high];
+    const last = live[--liveCount]!;
+    const highPosition = position[high]!;
+    live[highPosition] = last;
+    position[last] = highPosition;
   };
 
   const sharing = new Int32Array(count);
@@ -241,14 +250,15 @@ export function mergeRegions({
     ] as const) {
       for (let word = 0; word < words && listed < liveCount; word++) {
         for (
-          let rest = bits[from * words + word];
+          let rest = bits[from * words + word]!;
           rest !== 0;
           rest &= rest - 1
         ) {
           const load = word * 32 + 31 - Math.clz32(rest & -rest);
           for (const kind of kinds) {
-            lists.push(kind[load]);
-            listed += kind[load].length;
+            const blocks = kind[load]!;
+            lists.push(blocks);
+            listed += blocks.length;
           }
         }
       }
@@ -275,7 +285,7 @@ export function mergeRegions({
 
   const run = (compareRow: (row: number) => void) => {
     for (let at = 0; at < liveCount; at++) {
-      const row = live[at];
+      const row = live[at]!;
       compared[row] = 0;
       bound[row] = getBound(row);
     }
@@ -285,15 +295,15 @@ export function mergeRegions({
       let low = -1;
       let high = -1;
       for (let at = 0; at < liveCount; at++) {
-        const row = live[at];
-        const value = bound[row];
+        const row = live[at]!;
+        const value = bound[row]!;
         if (value <= 0 || value < top) continue;
         if (value > top) {
           top = value;
           stale = -1;
           low = -1;
         }
-        const other = partner[row];
+        const other = partner[row]!;
         if (
           !compared[row] ||
           parent[other] !== other ||
@@ -317,24 +327,24 @@ export function mergeRegions({
 
   if (groups) {
     const members = new Map<number, number[]>();
-    for (let row = 0; row < count; row++) {
-      if (groups[row] === -1) continue;
-      const group = members.get(groups[row]);
+    for (const [row, rowGroup] of groups.entries()) {
+      if (rowGroup === -1) continue;
+      const group = members.get(rowGroup);
       if (group) group.push(row);
-      else members.set(groups[row], [row]);
+      else members.set(rowGroup, [row]);
     }
     const none: number[] = [];
     run((row) => {
-      const group = members.get(groups[row]) ?? none;
+      const group = members.get(groups[row]!) ?? none;
       compare(row, group, group.length);
     });
   }
   run(compareWithSharing);
 
   const blocks = new Int32Array(count);
-  for (let row = 0; row < count; row++) {
+  for (const [row, rowParent] of parent.entries()) {
     // A block keeps the index of its first region, so parents come first
-    blocks[row] = parent[row] === row ? row : blocks[parent[row]];
+    blocks[row] = rowParent === row ? row : blocks[rowParent]!;
   }
   return { blocks, comparisons };
 }
@@ -369,11 +379,11 @@ function createIntersection(
     }
     listedCount[row] = count;
   };
-  const unit = weights.length ? weights[0] : 1;
+  const unit = weights[0] ?? 1;
   const isUniform = weights.every((weight) => weight === unit);
   const counts = new Uint8Array(isUniform ? 1 << 16 : 0);
   for (let value = 1; value < counts.length; value++) {
-    counts[value] = counts[value >> 1] + (value & 1);
+    counts[value] = counts[value >> 1]! + (value & 1);
   }
   const sums = new Float64Array(isUniform ? 0 : words * 4 * 256);
   for (let offset = 0; offset < sums.length; offset += 256) {
@@ -381,33 +391,36 @@ function createIntersection(
       const lowest = 31 - Math.clz32(value & -value);
       sums[offset + value] =
         (weights[(offset >> 8) * 8 + lowest] ?? 0) +
-        sums[offset + (value & (value - 1))];
+        sums[offset + (value & (value - 1))]!;
     }
   }
   /** The weight of the loads in one word of two rows. */
   const weigh = isUniform
-    ? (both: number) => (counts[both & 0xffff] + counts[both >>> 16]) * unit
+    ? (both: number) => (counts[both & 0xffff]! + counts[both >>> 16]!) * unit
     : (both: number, word: number) =>
-        sums[word * 1024 + (both & 0xff)] +
-        sums[word * 1024 + 256 + ((both >>> 8) & 0xff)] +
-        sums[word * 1024 + 512 + ((both >>> 16) & 0xff)] +
-        sums[word * 1024 + 768 + (both >>> 24)];
+        sums[word * 1024 + (both & 0xff)]! +
+        sums[word * 1024 + 256 + ((both >>> 8) & 0xff)]! +
+        sums[word * 1024 + 512 + ((both >>> 16) & 0xff)]! +
+        sums[word * 1024 + 768 + (both >>> 24)]!;
   const intersect = (first: number, second: number) => {
     const firstOffset = first * words;
     const secondOffset = second * words;
-    const sparse = listedCount[first] <= listedCount[second] ? first : second;
+    const firstCount = listedCount[first]!;
+    const secondCount = listedCount[second]!;
+    const sparse = firstCount <= secondCount ? first : second;
+    const sparseCount = firstCount <= secondCount ? firstCount : secondCount;
     let sum = 0;
-    if (listedCount[sparse] <= LISTED_WORDS) {
-      const end = sparse * LISTED_WORDS + listedCount[sparse];
+    if (sparseCount <= LISTED_WORDS) {
+      const end = sparse * LISTED_WORDS + sparseCount;
       for (let at = sparse * LISTED_WORDS; at < end; at++) {
-        const word = listed[at];
-        const both = bits[firstOffset + word] & bits[secondOffset + word];
+        const word = listed[at]!;
+        const both = bits[firstOffset + word]! & bits[secondOffset + word]!;
         if (both !== 0) sum += weigh(both, word);
       }
       return sum;
     }
     for (let word = 0; word < words; word++) {
-      const both = bits[firstOffset + word] & bits[secondOffset + word];
+      const both = bits[firstOffset + word]! & bits[secondOffset + word]!;
       if (both !== 0) sum += weigh(both, word);
     }
     return sum;

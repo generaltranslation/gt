@@ -60,7 +60,7 @@ import {
 } from './writeChunkTranslations';
 
 /** What the map of a locale holds, in a build that splits by module. */
-export type RegionMap = {
+type RegionMap = {
   /**
    * The files each dynamic import needs, by the imported chunk, as
    * gt-react's `listImportedFiles()` reads them. Left out when no import
@@ -77,7 +77,7 @@ export type RegionMap = {
 };
 
 /** The file of a build that splits by module, and how it was fitted. */
-export type RegionAssignmentRecord = {
+type RegionAssignmentRecord = {
   /** The hashes in each file, by the file's id */
   files: Record<string, string[]>;
   /**
@@ -143,7 +143,7 @@ const REGION_FILE_ID = /^[0-9a-f]+(?:-\d+)?$/;
 // How many uncovered messages an error names
 const MAX_NAMED_MESSAGES = 5;
 
-export const createUncoveredMessagesError = (uncovered: UncoveredMessage[]) =>
+const createUncoveredMessagesError = (uncovered: UncoveredMessage[]) =>
   createDiagnosticMessage({
     source: '@generaltranslation/compiler',
     severity: 'Error',
@@ -202,7 +202,7 @@ const createFileKeyClashError = (key: string) =>
  * that build fitted its estimate to, from the manifest it wrote. Undefined
  * when there is no file at the path.
  */
-export function readPreviousAssignment(
+function readPreviousAssignment(
   file: string
 ): { files: Map<string, string>; samples: [number, number][] } | undefined {
   if (!fs.existsSync(file)) return undefined;
@@ -307,7 +307,11 @@ export function renderRegionTranslations(
   const getKey = (id: string) =>
     path.posix.join(assetsDir, `${REGION_FILE_PREFIX}${id}`);
   const getKeys = (ids: readonly string[]) => ids.map(getKey);
-  const locales = build.locales.filter((locale) => table[locale]);
+  const localeTables = build.locales.flatMap((locale) => {
+    const translations = table[locale];
+    return translations ? [{ locale, translations }] : [];
+  });
+  const locales = localeTables.map(({ locale }) => locale);
   const files: { fileName: string; source: string }[] = [];
   const manifest: Omit<RegionTranslationsManifest, 'assignment'> = {
     split: 'module',
@@ -343,18 +347,18 @@ export function renderRegionTranslations(
   const mapKey = path.posix.join(assetsDir, TRANSLATIONS_MAP_KEY);
   const mapHashes: Record<string, string> = {};
   const fileHashes: Record<string, Record<string, string>> = {};
-  for (const locale of locales) {
+  for (const { locale, translations } of localeTables) {
     const hashes: Record<string, string> = (fileHashes[locale] = {});
     for (const [id, messages] of assignment.files) {
       // A message is in one file, once, for the id of each chunk that reads it
       const source = JSON.stringify(
         passedIds && build.minifiedIds
           ? pickMinifiedTranslations(
-              table[locale],
+              translations,
               [...messages].flatMap((hash) => passedIds.get(hash) ?? []),
               build.minifiedIds
             )
-          : pickTranslations(table[locale], [...messages])
+          : pickTranslations(translations, [...messages])
       );
       if (isEmptyTranslations(source)) continue;
       const key = getKey(id);
@@ -399,12 +403,13 @@ export function renderRegionTranslations(
         hashes: mapHashes,
         tokens: {},
         regions: Object.fromEntries(
-          locales.map((locale) => [
+          Object.entries(fileHashes).map(([locale, hashes]) => [
             locale,
             Object.fromEntries(
-              keys.flatMap((key) =>
-                fileHashes[locale][key] ? [[key, fileHashes[locale][key]]] : []
-              )
+              keys.flatMap((key) => {
+                const hash = hashes[key];
+                return hash ? [[key, hash]] : [];
+              })
             ),
           ])
         ),
@@ -455,7 +460,7 @@ function listImportedRegions(
   demands: ReadonlyMap<string, readonly string[]>
 ): { byChunk: Map<string, string[]>; byModule: Map<string, string[]> } {
   const byChunk = new Map<string, string[]>();
-  const chunksOfModule = new Map<string, string[]>();
+  const chunksOfModule = new Map<string, [string, ...string[]]>();
   for (const chunk of chunks) {
     const ids = new Set<string>();
     const modules = new Set(Object.keys(chunk.modules));
@@ -478,10 +483,13 @@ function listImportedRegions(
       continue;
     }
     // What every chunk an import of the module can load lists
-    const [first, ...rest] = holding.map((file) => byChunk.get(file) ?? []);
+    const [first, ...rest] = holding;
+    const others = rest.map((file) => byChunk.get(file) ?? []);
     byModule.set(
       module,
-      first.filter((id) => rest.every((list) => list.includes(id)))
+      (byChunk.get(first) ?? []).filter((id) =>
+        others.every((list) => list.includes(id))
+      )
     );
   }
   return { byChunk, byModule };
@@ -563,11 +571,13 @@ export function writeRegionTranslations(
     ...(ids && { ids, moduleIds: readPlaceholders(build.hashes) }),
   });
   const sizes = getMessageSizes(table, build.hashes);
-  const sampled = build.locales.find((locale) => table[locale]);
+  const [sampled] = build.locales.flatMap<Record<string, unknown>>(
+    (locale) => table[locale] ?? []
+  );
   const samples =
     previous?.samples ??
     (sampled
-      ? sampleCompressedSizes(table[sampled], sizes).map(
+      ? sampleCompressedSizes(sampled, sizes).map(
           ({ bytes, compressed }): [number, number] => [bytes, compressed]
         )
       : []);

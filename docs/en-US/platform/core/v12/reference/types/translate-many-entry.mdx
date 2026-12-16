@@ -1,0 +1,83 @@
+---
+
+title: TranslateManyEntry
+description: Input item type for single and batch runtime translation requests. API reference for TranslateManyEntry.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/content
+    - /docs/platform/core/v12/reference/types/entry-metadata
+    - /docs/platform/core/v12/reference/types/translation-config
+    - /docs/platform/core/v12/reference/types/translate-many-result
+
+---
+
+Pass plain strings or structured `{ source, metadata }` objects to `translate()` and `translateMany()` on `GeneralTranslation` (project-scoped) and `GTRuntime`.
+
+`TranslateManyEntry` is exported from `generaltranslation`.
+
+| Section | Summary |
+| --- | --- |
+| [`TranslateManyEntry`](#translate-many-entry) | Union of a plain `string` or `{ source: Content; metadata?: EntryMetadata }`. |
+| [Array vs. record inputs](#input-shapes) | Passing `TranslateManyEntry[]` vs. `Record<string, TranslateManyEntry>` to `translateMany()`. |
+| [Example](#example) | Mixing plain strings, ICU messages, and Markdown documents in one batch. |
+
+## `TranslateManyEntry` [#translate-many-entry]
+
+**Exported from** `generaltranslation`
+
+```ts title="definition.d.ts"
+type TranslateManyEntry =
+  | string
+  | {
+      source: Content;
+      metadata?: EntryMetadata;
+    };
+```
+
+When passed as a plain `string`, the entry is translated with `dataFormat: 'STRING'` and no extra metadata. Use the object form whenever you need to pass non-plain [`Content`](/docs/platform/core/v12/reference/types/content) (such as `'ICU'`, `'I18NEXT'`, `'JSX'`, or `'MESSAGE_TREE'`) or attach [`EntryMetadata`](/docs/platform/core/v12/reference/types/entry-metadata).
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `source` | Content to translate in any supported data format. | [`Content`](/docs/platform/core/v12/reference/types/content) | No | — |
+| `metadata` | Per-entry format, context, character budget, hash, ID, or action type. | [`EntryMetadata`](/docs/platform/core/v12/reference/types/entry-metadata) | Yes | — |
+
+## Array vs. record inputs [#input-shapes]
+
+`translateMany()` accepts two collection shapes built from `TranslateManyEntry`:
+
+- **`TranslateManyEntry[]`:** Returns `Promise<TranslateManyResult>` (`TranslationResult[]`) in the same index order as the input array.
+- **`Record<string, TranslateManyEntry>`:** Returns `Promise<Record<string, TranslationResult>>` with matching keys. When an entry omits `metadata.hash`, the record key identifies the result in the returned object.
+
+## Example [#example]
+
+```ts title="translate-many-entries.ts"
+import type { TranslateManyEntry } from 'generaltranslation';
+import { RuntimeFileFormat } from 'generaltranslation/api';
+
+const entries: TranslateManyEntry[] = [
+  'Save changes',
+  {
+    source: '{count, plural, one {# notification} other {# notifications}}',
+    metadata: {
+      dataFormat: 'ICU',
+      context: 'Unread badge count in header',
+    },
+  },
+  {
+    source: '# Release notes\n\nFixes locale negotiation.',
+    metadata: {
+      dataFormat: 'STRING',
+      fileFormat: RuntimeFileFormat.MD,
+      actionType: 'standard',
+    },
+  },
+];
+
+const keyedEntries: Record<string, TranslateManyEntry> = {
+  title: 'Billing settings',
+  cta: {
+    source: 'Upgrade plan',
+    metadata: { maxChars: 20, context: 'Button label' },
+  },
+};
+```

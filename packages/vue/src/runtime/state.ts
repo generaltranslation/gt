@@ -4,7 +4,6 @@ import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import type {
   CreateGTOptions,
   GTPlugin,
@@ -47,7 +46,7 @@ export type GTRuntime = {
  * loading. For SSR, create one plugin per request and await
  * `loadTranslations(locale)` or `setLocale(locale)` before rendering.
  *
- * @param options - Initial locale, fallback locale, and async catalog loader.
+ * @param options - Plugin configuration, including the required `defaultLocale` and optional initial locale, cookie name, `customMapping`, and async catalog loader.
  * @returns A Vue plugin for `app.use()` plus imperative preload and locale
  * controls.
  *
@@ -62,7 +61,7 @@ export type GTRuntime = {
  * createApp(App).use(gt).mount('#app');
  * ```
  */
-export function createGT(options: CreateGTOptions = {}): GTPlugin {
+export function createGT(options: CreateGTOptions): GTPlugin {
   return createGTRuntime(options).plugin;
 }
 
@@ -81,13 +80,25 @@ export function createGT(options: CreateGTOptions = {}): GTPlugin {
 export function createGTRuntime(
   {
     customMapping,
-    defaultLocale = defaultDefaultLocale,
+    defaultLocale,
     loadTranslations,
     locale: explicitLocale,
     localeCookieName = defaultLocaleCookieName,
-  }: CreateGTOptions = {},
+  }: CreateGTOptions = {} as CreateGTOptions,
   runtimeOptions: CreateGTRuntimeOptions = {}
 ): GTRuntime {
+  // The types require both, but JavaScript can pass no options, or options without it.
+  if (!defaultLocale) {
+    throw new Error(
+      createDiagnosticMessage({
+        source: 'gt-vue',
+        severity: 'Error',
+        whatHappened: 'The options have no defaultLocale',
+        why: 'GT assumes no language for your source text',
+        fix: 'Pass defaultLocale, the locale your source text is written in, to createGT() or initializeGTSPA()',
+      })
+    );
+  }
   const localeAccessor = createCookieBackedLocale({
     defaultLocale,
     locale: explicitLocale,

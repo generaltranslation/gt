@@ -165,7 +165,9 @@ export function createConfigModule(
   }: GTConfig & { devApiKey?: string } = config;
   // An explicit undefined would erase the gt.config.json value.
   const definedRuntimeOptions = Object.fromEntries(
-    Object.entries(runtimeOptions).filter(([, value]) => value !== undefined)
+    Object.entries<unknown>(runtimeOptions).filter(
+      ([, value]) => value !== undefined
+    )
   );
   const lines = [
     `export const config = ${JSON.stringify({ ...publicConfig, ...definedRuntimeOptions })};`,

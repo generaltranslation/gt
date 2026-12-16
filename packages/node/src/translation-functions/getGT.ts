@@ -16,11 +16,7 @@ import { getAsyncConditionStore } from '../async-i18n-cache/singleton-operations
  * });
  */
 export function getGT(): Promise<GT> {
-  const conditionStore = getAsyncConditionStore();
-  return getGTForLocale({
-    locale: conditionStore.getLocale(),
-    enableI18n: conditionStore.getEnableI18n(),
-  });
+  return getGTForLocale({ locale: getAsyncConditionStore().getLocale() });
 }
 
 /**
@@ -35,9 +31,5 @@ export function getGT(): Promise<GT> {
  * });
  */
 export function getMessages(): Promise<M> {
-  const conditionStore = getAsyncConditionStore();
-  return getMessagesForLocale({
-    locale: conditionStore.getLocale(),
-    enableI18n: conditionStore.getEnableI18n(),
-  });
+  return getMessagesForLocale({ locale: getAsyncConditionStore().getLocale() });
 }

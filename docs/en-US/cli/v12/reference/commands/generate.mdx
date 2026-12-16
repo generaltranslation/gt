@@ -1,0 +1,115 @@
+---
+
+title: gt generate
+description: Generate local source and target translation templates without calling the API. API reference for the gt generate command.
+
+---
+
+Use `gt generate` when you translate content yourself or use an external translation service. If your translator manages the target files, use `--source-only` to leave them untouched.
+
+<Callout type="warn">
+  If you are upgrading an existing v11 **local-only** inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`) that does not use the General Translation platform, run [`gt migrate --local`](/docs/cli/v12/reference/commands/migrate) **before** running `gt generate` so existing target translations carry over to v12 hashes before stale hashes are pruned.
+</Callout>
+
+*Note: Available when the CLI detects an inline library: `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`. It is not registered for base (file-only) projects.*
+
+## Overview [#overview]
+
+```bash
+# Configure files.gt.output, then generate templates
+npx gt configure
+npx gt generate [options]
+
+# Verify in CI that templates are up to date without writing files
+npx gt generate --check
+```
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json` to resolve the default locale, target locales, source globs, dictionary path, and `files.gt.output` path.
+2. Scans inline content and any configured dictionary using the detected library's extractor—the same extraction step used by [`gt translate`](/docs/cli/v12/reference/commands/translate).
+3. Updates the default-locale template with the extracted entries while preserving the existing key order for retained entries.
+4. Unless you pass `--source-only`, merges extracted entries into each target file. It keeps existing translations, fills new entries with source text, and removes stale entries.
+5. With `--metadata`, writes a separate JSON file keyed by the same hashes as the source template.
+6. If a source file fails to parse, keeps saved entries in each selected output unless you pass `--ignore-errors`. Exits with status 1 if a selected target or metadata file contains unreadable JSON, or if it needs to retain entries from an unreadable source template.
+
+`gt generate` never calls the General Translation API. When `--dry-run` is passed, it reports which files would be written without modifying disk. When `--check` is passed, it writes nothing and exits with status 1 if any selected output is out of date, `files.gt.output` is missing, or a source file could not be parsed (with `--ignore-errors`, `--check` validates against the entries the scan returned).
+
+If `files.gt.output` is missing from `gt.config.json`, `gt generate` scans the project without writing templates. With `--check`, `--source-only`, or `--metadata`, a missing output path is an error.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+### Template generation flags
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--source-only` | Skip target files, including during `--check` and `--dry-run`. | `boolean` | Yes | `false` |
+| [`--metadata [path]`](#metadata) | Also write entry metadata to the given path or beside the source template. | `string` or `boolean` | Yes | Disabled |
+| `--check` | Write nothing. Exit with code 1 if any selected output is out of date, `files.gt.output` is missing, or a source file fails to parse. | `boolean` | Yes | `false` |
+| `--dry-run` | Report which files would be written without modifying files on disk. | `boolean` | Yes | `false` |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--default-locale <locale>` | Source locale used for the default template. | `string` | Yes | Configured default locale |
+| `--locales <locales...>` | Target locales whose template files are merged. | `string[]` | Yes | Configured locales |
+| `--src <paths...>` | Space-separated glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
+| `--dictionary <path>` | Path to the dictionary file. | `string` | Yes | Auto-detected `dictionary.[json\|ts\|js]` in `./src` or `./` |
+| `--tsconfig <path>` | Path to a custom `tsconfig.json` or `jsconfig.json` file used to resolve imports. | `string` | Yes | Auto-detected |
+| `--ignore-errors` | Ignore inline scanning errors and proceed with the entries returned by the scan. | `boolean` | Yes | `false` |
+| `--extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+
+Default `--src` globs match the framework defaults documented under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags) (`gt-next`/`gt-react`/`gt-react-native`/`gt-tanstack-start`/`gt-node`/`gt-i18n`, `gt-vue`, `gt-svelte`, and Python `gt-flask`/`gt-fastapi`).
+
+### Accepted compatibility flags
+
+`gt generate` shares its option parser with [`gt translate`](/docs/cli/v12/reference/commands/translate), so the CLI also accepts the platform flags below without error, though they have no effect on local template generation:
+
+- `--api-key <key>`, `--project-id <id>`, `--version-id <id>`
+- `--timeout <seconds>`, `--save-local`, `--no-save-local`, `--publish`
+- `--force`, `--force-download`, `--omit-config-ids`
+- `--branch <branch>`, `--enable-branching`, `--disable-branch-detection`, `--remote-name <name>`
+- `--tag [value]`, `-m, --message <message>`
+- `--localize-static-urls`, `--hide-default-locale`, `--experimental-flatten-json-files`, `--localize-static-imports`, `--localize-relative-assets`, `--experimental-clear-locale-dirs`
+
+## Entry metadata [#metadata]
+
+Use each hash to look up the corresponding source content. Each entry includes `dataFormat` and, when available, `id`, `context`, `maxChars`, `requiresReview`, `filePaths`, and `sourceCode`. When entries share a hash, the first entry supplies the ID and review flag. The CLI combines the file paths and source snippets.
+
+With `--metadata` alone, a source template named `en.json` gets a companion file named `en.metadata.json`. For filenames without a `.json` extension, the CLI appends `.metadata.json`. Relative paths start in the working directory. Choose a dedicated file separate from all locale files and `gt-lock.json`. The CLI replaces its contents on each successful full scan.
+
+<Callout type="warn">
+  If you enable [`includeSourceCodeContext`](/docs/cli/v12/reference/formats/gt-jsx-files#parsing), the metadata can contain source code. The CLI rejects a default metadata location under `public/` or `static/` in this mode. When specifying a path, choose one outside any directory your app serves.
+</Callout>
+
+## Example [#example]
+
+```bash
+# Generate or update local templates for configured locales
+npx gt generate
+
+# Export source content and metadata for your own translator
+npx gt generate --source-only --metadata translations/metadata.json
+
+# Check those same files in CI
+npx gt generate --source-only --metadata translations/metadata.json --check
+
+# Preview file updates without writing to disk
+npx gt generate --dry-run
+
+# CI check: fail with exit code 1 if templates are stale or a source file fails to parse
+npx gt generate --check
+
+# Generate using a custom default locale while ignoring scan errors
+npx gt generate --default-locale en-US --ignore-errors
+```
+
+## Other notes [#notes]
+
+- After generating templates, translate the target values and configure local translation loading in your framework (for example, [Next.js local translations](/docs/react/v12/nextjs/local-translations)).
+- Re-run `gt generate` whenever source content changes, and add `npx gt generate --check` to CI to catch stale templates before merging.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Added `--check` and `--extraction-cache`. Made `--dry-run` prevent file writes. Preserved saved key order and protected existing entries when a source file fails to parse. Removed legacy aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added support for `gt-svelte` and `gt-i18n`. |

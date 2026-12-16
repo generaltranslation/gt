@@ -1,0 +1,12 @@
+{
+  "title": "Guides",
+  "description": "Browse how-to Guides for using the General Translation agent Locadex.",
+  "pages": [
+    "./configuring-automations",
+    "./using-in-monorepos",
+    "./auto-merging-prs",
+    "./managing-languages",
+    "./adding-environment-variables",
+    "./viewing-automation-activity"
+  ]
+}

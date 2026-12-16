@@ -2,15 +2,14 @@ import {
   GTIntl as ResolvedGTIntl,
   type LocaleConfig,
 } from '@generaltranslation/format';
-import {
-  defaultDefaultLocale,
-  defaultLocaleMatcher,
-} from '@generaltranslation/format/internal';
+import { defaultLocaleMatcher } from '@generaltranslation/format/internal';
 import type { WithOptional } from '../formatting/formatting';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from '../logging/diagnostics';
+import { selectPluralForm } from '../locales/getPluralForm';
+import { hostLocale } from '../utils/hostLocale';
 import { hostTimeZone } from '../utils/hostTimeZone';
 
 type LocaleOption = ConstructorParameters<typeof ResolvedGTIntl>[1];
@@ -18,6 +17,7 @@ type LocaleOption = ConstructorParameters<typeof ResolvedGTIntl>[1];
 type RelativeTimeFromDateOptions = Parameters<
   ResolvedGTIntl['formatRelativeTimeFromDate']
 >[1];
+type PluralRulesOptions = Parameters<ResolvedGTIntl['getPluralRules']>[0];
 
 // A config is built far more often than it names a new zone.
 const knownTimeZones = new Set<string>();
@@ -30,6 +30,7 @@ function checkTimeZone(timeZone: string): string {
   if (knownTimeZones.has(timeZone)) return timeZone;
   try {
     // Intl is the authority on which time zones the host supports.
+    // oxlint-disable-next-line no-restricted-properties -- a validity check with no locale, which the cache does not take
     new Intl.DateTimeFormat(undefined, { timeZone });
   } catch (error) {
     throw new Error(
@@ -55,7 +56,7 @@ export class GTIntl extends ResolvedGTIntl {
     super(
       {
         ...localeConfig,
-        defaultLocale: localeConfig.defaultLocale ?? defaultDefaultLocale,
+        defaultLocale: localeConfig.defaultLocale ?? hostLocale(),
         localeMatcher: localeConfig.localeMatcher ?? defaultLocaleMatcher,
         timeZone:
           localeConfig.timeZone === undefined
@@ -64,6 +65,19 @@ export class GTIntl extends ResolvedGTIntl {
       },
       options
     );
+  }
+
+  /**
+   * Picks a plural branch as ICU does, by the rules of the target locale:
+   * the exact key `=n`, then its plural category for `n`, then `other`.
+   * `type: 'ordinal'` picks among the categories of 1st, 2nd, 3rd.
+   */
+  getPluralForm(
+    n: number | bigint,
+    forms: readonly string[],
+    options?: PluralRulesOptions
+  ): string {
+    return selectPluralForm(n, forms, () => this.getPluralRules(options));
   }
 
   /** Compares the date with now when no `baseDate` is given. */

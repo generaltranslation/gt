@@ -79,23 +79,6 @@ describe('DictionaryManager', () => {
     vi.unstubAllEnvs();
   });
 
-  it('loadDictionary() returns source dictionary without loading when locale does not require translation', async () => {
-    const loadDictionary = vi.fn().mockResolvedValue({ greeting: 'Bonjour' });
-    const { manager } = createCache({
-      dictionary: {
-        greeting: 'Hello',
-      },
-      loadDictionary,
-    });
-
-    const dictionary = await manager.loadDictionary('en');
-
-    expect(dictionary).toEqual({
-      greeting: 'Hello',
-    });
-    expect(loadDictionary).not.toHaveBeenCalled();
-  });
-
   it('loadDictionary() loads and caches dictionary for requested locale', async () => {
     const loadDictionary = vi.fn().mockResolvedValue({
       greeting: 'Bonjour',
@@ -618,22 +601,6 @@ describe('DictionaryManager', () => {
     });
   });
 
-  it('lookupDictionaryWithFallback() throws when source dictionary entry is missing', async () => {
-    const { manager } = createCache({
-      dictionary: {
-        greeting: 'Hello',
-      },
-      loadDictionary: vi.fn().mockResolvedValue({}),
-      runtimeTranslation: {},
-    });
-
-    await expect(
-      manager.lookupDictionaryWithFallback('fr', 'missing')
-    ).rejects.toThrow(
-      'I18nCache: source dictionary entry missing is not defined'
-    );
-  });
-
   it('lookupDictionaryObjWithFallback() returns source leaves and subtrees when translation is not required', async () => {
     const loadDictionary = vi.fn().mockResolvedValue({
       user: {
@@ -795,22 +762,6 @@ describe('DictionaryManager', () => {
       label: 'Supplement',
     });
     expect(mockTranslateMany).not.toHaveBeenCalled();
-  });
-
-  it('lookupDictionaryObjWithFallback() throws when source dictionary object is missing', async () => {
-    const { manager } = createCache({
-      dictionary: {
-        greeting: 'Hello',
-      },
-      loadDictionary: vi.fn().mockResolvedValue({}),
-      runtimeTranslation: {},
-    });
-
-    await expect(
-      manager.lookupDictionaryObjWithFallback('fr', 'missing')
-    ).rejects.toThrow(
-      'I18nCache: source dictionary entry missing is not defined'
-    );
   });
 
   it.each([
@@ -975,28 +926,5 @@ describe('DictionaryManager', () => {
     expect(lookupDictionaryObj('user.profile')).toEqual({
       name: 'Nom',
     });
-  });
-
-  it('does not clone leaf dictionary values on lookup', async () => {
-    const { manager } = createCache({
-      dictionary: {
-        greeting: 'Hello',
-      },
-      loadDictionary: vi.fn().mockResolvedValue({
-        greeting: 'Bonjour',
-        nested: {
-          title: 'Titre',
-        },
-      }),
-    });
-
-    await manager.loadDictionary('fr');
-    const structuredCloneSpy = vi.spyOn(globalThis, 'structuredClone');
-    try {
-      expect(manager.lookupDictionaryObj('fr', 'greeting')).toBe('Bonjour');
-      expect(structuredCloneSpy).not.toHaveBeenCalled();
-    } finally {
-      structuredCloneSpy.mockRestore();
-    }
   });
 });

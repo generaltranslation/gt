@@ -1,22 +1,24 @@
-import {
-  createApiClient,
-  createBatches,
+import type {
   ErrorCode,
+  ModelProvider,
+  TranslateContentData,
+  TranslateContentResponse,
+} from '@generaltranslation/api';
+// The entry that reaches one operation and a client without retry, which keeps the rest of the SDK out of the bundles that translate at run time.
+import {
+  API_VERSION,
+  createBatches,
+  createDirectApiClient,
   jsonByteLength,
   MAX_REQUEST_BODY_BYTES,
   translateContent,
-  type ModelProvider,
-  type TranslateContentData,
-  type TranslateContentResponse,
-} from '@generaltranslation/api';
+} from '@generaltranslation/api/internal/runtime';
 import type { Content } from '@generaltranslation/format';
 import type { TranslateManyResult } from '../types-dir/api/translateMany';
 import type { TranslationResult } from '../types-dir/api/translate';
 import type { EntryMetadata, TranslateManyEntry } from '../types-dir/api/entry';
-import { apiVersionHeaders } from '../client/apiClient';
 import type { GTCredentials } from '../client/clientConfig';
 import { hashSource } from '../id/hashSource';
-import { unwrapApiResult } from './utils/unwrapApiResult';
 
 type RuntimeTranslationResult = TranslateContentResponse['results'][number];
 type RuntimeRequest = TranslateContentData['body']['requests'][number];
@@ -51,10 +53,10 @@ export type RuntimeTranslateCall = GTCredentials & {
  * Translates entries for a `GTRuntime`, in as many requests as the API's
  * request size limit needs.
  */
-export function translateEntries(
+export function translateEntries<Entries extends TranslateManyEntry[]>(
   call: RuntimeTranslateCall,
-  requests: TranslateManyEntry[]
-): Promise<TranslateManyResult>;
+  requests: [...Entries]
+): Promise<{ [Index in keyof Entries]: TranslationResult }>;
 export function translateEntries(
   call: RuntimeTranslateCall,
   requests: TranslateManyEntry[] | Record<string, TranslateManyEntry>
@@ -97,12 +99,11 @@ export async function translateEntries(
     };
   }
 
-  const client = createApiClient({
+  // Translation requests are not retried.
+  const client = createDirectApiClient({
     apiKey: call.apiKey,
     userTokenProvider: call.userTokenProvider,
     baseUrl: call.baseUrl,
-    // Translation requests are not retried.
-    retryPolicy: 'none',
     timeoutMs: call.timeoutMs,
   });
   const envelope = {
@@ -119,21 +120,22 @@ export async function translateEntries(
   // The API returns one result per request, in request order. A call with no entries still sends its one request.
   const responses = await Promise.all(
     (groups.length > 0 ? groups : [[]]).map(async (group) => {
-      const { results } = unwrapApiResult(
-        await translateContent({
-          body: {
-            ...envelope,
-            requests: group.map(([, request]) => request),
-          },
-          client,
-          headers: apiVersionHeaders(),
-          path: { projectId: call.projectId },
-        })
-      );
-      return results.map(
-        (result, index) =>
-          [group[index][0], toTranslationResult(result)] as const
-      );
+      const {
+        data: { results },
+      } = await translateContent({
+        body: {
+          ...envelope,
+          requests: group.map(([, request]) => request),
+        },
+        client,
+        headers: { 'gt-api-version': API_VERSION },
+        path: { projectId: call.projectId },
+        throwOnError: true,
+      });
+      return group.flatMap(([hash], index) => {
+        const result = results[index];
+        return result ? [[hash, toTranslationResult(result)] as const] : [];
+      });
     })
   );
   const response: Record<string, TranslationResult> = Object.fromEntries(
@@ -147,7 +149,7 @@ export async function translateEntries(
         response[hash] ?? {
           success: false,
           error: 'No translation returned',
-          code: ErrorCode.INTERNAL_ERROR,
+          code: 'internal_error' satisfies ErrorCode,
         }
     );
   }

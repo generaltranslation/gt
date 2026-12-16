@@ -1,51 +1,42 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockClientConditionStore, mockGetGT, mockGetMessages } = vi.hoisted(
-  () => ({
-    mockClientConditionStore: {
-      getLocale: vi.fn(() => 'es'),
-      getEnableI18n: vi.fn(() => false),
-    },
-    mockGetGT: vi.fn(async () => 'gt'),
-    mockGetMessages: vi.fn(async () => 'messages'),
-  })
-);
+const { mockClientConditionStore, mockLoadClientGTParams } = vi.hoisted(() => ({
+  mockClientConditionStore: {
+    getLocale: vi.fn(() => 'es'),
+  },
+  mockLoadClientGTParams: vi.fn(async () => ({})),
+}));
 
 vi.mock('@generaltranslation/react-core/pure', () => ({
-  getReadonlyConditionStore: () => mockClientConditionStore,
+  getConditionStore: () => mockClientConditionStore,
+}));
+
+vi.mock('../../setup/translations.client', () => ({
+  loadClientGTParams: mockLoadClientGTParams,
 }));
 
 vi.mock('gt-i18n/internal', () => ({
-  getGT: mockGetGT,
-  getMessages: mockGetMessages,
+  createGT: () => 'gt',
+  createMessages: () => 'messages',
 }));
 
-import {
-  getEnableI18n,
-  getGT,
-  getLocale,
-  getMessages,
-} from '../runtime.client';
+import { getGT, getLocale, getMessages } from '../runtime.client';
 
-describe.sequential('browser translation functions', () => {
+describe('browser translation functions', () => {
   beforeEach(() => {
-    mockGetGT.mockClear();
-    mockGetMessages.mockClear();
+    mockLoadClientGTParams.mockClear();
   });
 
   it('reads conditions from the browser condition store', async () => {
     expect(getLocale()).toBe('es');
-    expect(getEnableI18n()).toBe(false);
+    expect(mockLoadClientGTParams).not.toHaveBeenCalled();
     await expect(getGT()).resolves.toBe('gt');
+    mockClientConditionStore.getLocale.mockReturnValueOnce('fr');
     await expect(getMessages()).resolves.toBe('messages');
 
-    expect(mockGetGT).toHaveBeenCalledWith({
-      locale: 'es',
-      enableI18n: false,
-    });
-    expect(mockGetMessages).toHaveBeenCalledWith({
-      locale: 'es',
-      enableI18n: false,
-    });
+    expect(mockLoadClientGTParams.mock.calls).toEqual([
+      [{ locale: 'es' }],
+      [{ locale: 'fr' }],
+    ]);
   });
 });

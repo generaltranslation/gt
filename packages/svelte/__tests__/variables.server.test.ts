@@ -1,15 +1,17 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Content } from '@generaltranslation/format';
+import Currency from '../src/components/Currency.svelte';
 import DuplicateVariableNames from './fixtures/DuplicateVariableNames.svelte';
 import Harness from './fixtures/Harness.svelte';
 import VariableChildren from './fixtures/VariableChildren.svelte';
 import VariableKeys from './fixtures/VariableKeys.svelte';
-import { hashesOf, setupGT, withoutComments } from './helpers';
+import { hashOf, setupGT, withoutComments } from './helpers';
 
-const [duplicateHash] = hashesOf('DuplicateVariableNames.svelte');
-const [childrenHash] = hashesOf('VariableChildren.svelte');
-const [suffixHash, emptyHash] = hashesOf('VariableKeys.svelte');
+const duplicateHash = hashOf('DuplicateVariableNames.svelte');
+const childrenHash = hashOf('VariableChildren.svelte');
+const suffixHash = hashOf('VariableKeys.svelte');
+const emptyHash = hashOf('VariableKeys.svelte', 1);
 
 /** Rendered body with Svelte's hydration comments removed. */
 function html(props: Record<string, unknown>): string {
@@ -76,6 +78,22 @@ describe('variables whose value is their only child', () => {
         },
       })
     ).toContain('<p>1\u202f234 articles, 1234</p>');
+  });
+});
+
+describe('<Currency>', () => {
+  it.each<[Intl.NumberFormatOptions]>([
+    [{ currency: 'USD' }],
+    [{ style: 'percent' }],
+  ])('formats in the currency prop with options %j', (options) => {
+    setupGT();
+    expect(
+      html({
+        component: Currency,
+        props: { value: 5, currency: 'EUR', options },
+        locale: 'en',
+      })
+    ).toBe('€5.00');
   });
 });
 

@@ -1,0 +1,128 @@
+---
+
+title: Managing locales
+description: How to switch the active locale with setLocale, subscribe to updates with onLocaleChange, and inspect locale metadata.
+related:
+  links:
+    - /docs/i18n/v12/guides/configuring
+    - /docs/i18n/v12/guides/translating-messages
+    - /docs/i18n/v12/guides/formatting-and-branching
+    - /docs/i18n/v12/guides/extracting-and-storing-translations
+
+---
+
+`gt-i18n` keeps one active locale in global memory so [`t`](/docs/i18n/v12/reference/functions/t), [`m`](/docs/i18n/v12/reference/functions/m), and the locale helpers stay synchronous. Resolve the starting locale during initialization, switch locales asynchronously with [`setLocale`](/docs/i18n/v12/reference/functions/set-locale), and rebuild already-rendered UI such as native menus with [`onLocaleChange`](/docs/i18n/v12/reference/functions/on-locale-change).
+
+## Pick a starting locale [#starting-locale]
+
+Pass a single locale code or a priority-ordered array of candidates to [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt). `gt-i18n` matches candidates against your configured [`locales`](/docs/i18n/v12/reference/config#locales) (plus [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale)) and falls back to `defaultLocale` when none match:
+
+```ts title="src/startup.ts"
+import { getLocale, initializeGT } from 'gt-i18n';
+import loadTranslations from './loadTranslations';
+
+// Saved user preference wins over system locales
+const preferred = [savedLocale, ...systemLocales].filter(Boolean);
+
+await initializeGT({
+  defaultLocale: 'en',
+  locales: ['es', 'fr', 'de'],
+  locale: preferred,
+  localeMatcher: 'best fit',
+  loadTranslations,
+});
+
+console.log(`Active locale: ${getLocale()}`);
+```
+
+By default, [`localeMatcher`](/docs/i18n/v12/reference/config#locale-matcher) is `'best fit'`, which prefers same-language, same-script matches (for example, matching `'es-MX'` to `'es'` and preferring `'zh-Hant'` over `'zh'` for `'zh-TW'`). Set `localeMatcher: 'lookup'` for strict RFC 4647 subtag truncation.
+
+## Switch locales at runtime [#switch-locales]
+
+Call [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) with a locale code or preference list. It loads the target locale's catalog first, then updates the active locale:
+
+```ts title="src/switcher.ts"
+import { getLocale, setLocale, t } from 'gt-i18n';
+
+export async function switchLanguage(nextLocale: string): Promise<boolean> {
+  try {
+    await setLocale(nextLocale);
+    console.log(`Switched to ${getLocale()}: ${t`Settings`}`);
+    return true;
+  } catch (error) {
+    // Active locale stays unchanged if the catalog fails to load
+    console.error(`Failed to switch to ${nextLocale}:`, error);
+    return false;
+  }
+}
+```
+
+Key runtime guarantees of [`setLocale`](/docs/i18n/v12/reference/functions/set-locale):
+
+- **No half-loaded switches:** the active locale changes only after `loadTranslations` resolves, so [`t`](/docs/i18n/v12/reference/functions/t) and [`m`](/docs/i18n/v12/reference/functions/m) never render a locale whose catalog is still loading.
+- **Latest call wins:** if two [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) calls overlap and the earlier one finishes slower, the stale load is ignored and the later call's locale stays active.
+- **Failure preserves state:** if loading the requested catalog rejects, [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) rejects and leaves the previous active locale intact.
+
+## React to locale changes [#subscribe-changes]
+
+Because standalone programs often build strings ahead of time (for example, Electron application menus, tray items, or status bars), subscribe with [`onLocaleChange`](/docs/i18n/v12/reference/functions/on-locale-change) to rebuild those surfaces whenever the locale changes:
+
+```ts title="src/menu.ts"
+import { getLocale, getLocaleProperties, getLocales, onLocaleChange, setLocale, t } from 'gt-i18n';
+
+function buildMenu(): string[] {
+  return [
+    t`Language`,
+    ...getLocales().map((code) => {
+      const marker = code === getLocale() ? '*' : ' ';
+      return `${marker} ${getLocaleProperties(code).nativeName}`;
+    }),
+  ];
+}
+
+// Rebuild whenever setLocale() completes
+const unsubscribe = onLocaleChange((nextLocale) => {
+  console.log(`Locale changed to ${nextLocale}`);
+  console.log(buildMenu().join('\n'));
+});
+
+await setLocale('es');
+unsubscribe();
+```
+
+- [`onLocaleChange`](/docs/i18n/v12/reference/functions/on-locale-change) returns an unsubscribe function. Always clean up listeners when a window, worker, or component shuts down.
+- If [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) failed to load the starting locale and fell back to source text, listeners are notified once when that starting locale's translations later finish loading.
+- If one listener throws synchronously or returns a rejected promise, `gt-i18n` logs the error and continues invoking the remaining listeners.
+
+## Inspect locales and custom mappings [#inspect-locales]
+
+Use the synchronous locale helpers anywhere after [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) to build language pickers, inspect metadata, or normalize custom locale aliases:
+
+- [`getLocale`](/docs/i18n/v12/reference/functions/get-locale) returns the active locale code.
+- [`getLocales`](/docs/i18n/v12/reference/functions/get-locales) returns a copy of all configured locales (always including [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale)).
+- [`getDefaultLocale`](/docs/i18n/v12/reference/functions/get-default-locale) returns the configured source locale.
+- [`getLocaleProperties`](/docs/i18n/v12/reference/functions/get-locale-properties) returns display metadata (`name`, `nativeName`, `languageCode`, `regionCode`, `scriptCode`, `emoji`, and more) for any locale or the current locale.
+- [`resolveCanonicalLocale`](/docs/i18n/v12/reference/functions/resolve-canonical-locale) maps a custom alias defined in [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping) to its canonical BCP 47 locale code.
+
+```ts title="src/custom-locales.ts"
+import { getLocaleProperties, initializeGT, resolveCanonicalLocale } from 'gt-i18n';
+import loadTranslations from './loadTranslations';
+
+await initializeGT({
+  defaultLocale: 'en',
+  locales: ['brand-fr'],
+  customMapping: {
+    'brand-fr': {
+      code: 'fr-FR',
+      name: 'French (Brand)',
+      nativeName: 'Français (Marque)',
+    },
+  },
+  loadTranslations,
+});
+
+console.log(resolveCanonicalLocale('brand-fr')); // "fr-FR"
+console.log(getLocaleProperties('brand-fr').nativeName); // "Français (Marque)"
+```
+
+Custom aliases can be used in [`locales`](/docs/i18n/v12/reference/config#locales), [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt), and [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) while `gt-i18n` resolves them to canonical BCP 47 tags before calling `Intl` formatters or remote translation loaders.

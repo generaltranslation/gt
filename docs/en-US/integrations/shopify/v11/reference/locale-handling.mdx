@@ -1,0 +1,91 @@
+---
+
+title: Shopify Hydrogen locale handling
+navTitle: "Locale handling"
+description: How a Shopify storefront keeps storefront copy, catalog content, URLs, and markets on one locale. Reference for locale handling in Shopify storefronts.
+
+---
+
+These rules apply to every Hydrogen storefront, on React Router or Next.js. They keep `gt-react` or `gt-next`, Shopify's Storefront API context, routing, and caching on the same locale for every request.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Locale codes](#locale-codes) | One locale list, mapped explicitly to Shopify codes. |
+| [Routing](#routing) | The URL decides the language, with one canonical URL per page. |
+| [Language and market](#language-market) | Copy language and commerce country are separate inputs, which you can pair per locale. |
+| [Cached pages](#cached-pages) | Translations ship with the build. |
+
+## Locale codes [#locale-codes]
+
+Define locales once, in `gt.config.json`. Derive routing, `<html lang>`, the provider, the language switcher, and Shopify query context from that list instead of keeping a second one.
+
+Each language has three codes in a Shopify storefront:
+
+- **General Translation locales** are BCP 47 tags, such as `fr` or `pt-BR`. (See [Locale codes](/docs/platform/core/v11/guides/locale-codes)).
+- **Storefront API `LanguageCode`** values are uppercase enums with underscores, such as `FR` or `PT_BR`. Pass these to `@inContext(language:)`.
+- **Admin API locales** are the shop's locale codes, such as `fr` or `pt-BR`. Pass these to `translationsRegister`.
+
+Map each locale explicitly. Replacing `_` with `-` works for most codes but not all:
+
+| Shopify `LanguageCode` | Language | General Translation locale |
+| --- | --- | --- |
+| `EN` | English | `en` |
+| `FR` | French | `fr` |
+| `JA` | Japanese | `ja` |
+| `PT_BR` | Portuguese (Brazil) | `pt-BR` |
+| `PT_PT` | Portuguese (Portugal) | `pt-PT` |
+| `ZH_CN` | Chinese (Simplified) | `zh-CN` or `zh-Hans` |
+| `ZH_TW` | Chinese (Traditional) | `zh-TW` or `zh-Hant` |
+
+`ZH_CN` and `ZH_TW` name a script, not only a region. `zh-TW` also implies Taiwan, while `zh-Hant` means Traditional Chinese anywhere. Pick one locale for each Shopify language and use it in `gt.config.json`, URLs, and `<html lang>`. Hydrogen's `getHtmlLang` returns `zh-Hans` and `zh-Hant`, so use those locales if your storefront sets `<html lang>` with it.
+
+Build tags from the language alone. A shopper on the Canadian market reading French gets `fr`, not `fr-CA`. Add a separate locale, such as `fr-CA`, only when you maintain separate copy for it.
+
+## Routing [#routing]
+
+### The URL decides the language
+
+Resolve the locale from the request path or domain, and pass the same value to the provider, `<html lang>`, and Shopify's query context. A cookie or `Accept-Language` can suggest a redirect, but a URL always renders the same language, so caches and search engines see one language per URL.
+
+### One canonical URL per page
+
+Serve the default locale unprefixed and other locales under a prefix, such as `/fr/products/hoodie`. Return 404 for a prefixed default locale, such as `/en/products/hoodie`, and for unknown prefixes. Links rendered on a localized page keep its prefix.
+
+Give Hydrogen the same prefixes, so it adds them to the product variant and standard route redirects it returns. On React Router, list each locale in `defineShopifyI18n` with `pathSegment` set to its locale, such as `fr`. (See [Pass the locale to Shopify](/docs/integrations/shopify/v11/guides/localizing-react-router#storefront-language)). On Next.js, pass the prefix as `i18n.pathPrefix` in `createShopifyRequestContext`, such as `/fr`, or an empty string for the default locale.
+
+### Changing language
+
+Change language with a full page load to the new URL. Shopify's scripts read the locale once per page load, so a client-side navigation to another language leaves them on the previous one.
+
+### Unlocalized routes
+
+Leave routes that Shopify or its scripts call at fixed paths unprefixed, such as customer account authorization callbacks and other `/api` routes. Hydrogen's `handleShopifyRoutes` answers them before your pages render.
+
+Cart and predictive-search requests need the page's language, or Shopify returns default-language catalog text:
+
+- **React Router.** From `@shopify/hydrogen` 2026.10.4, Hydrogen's `LocaleProvider` sends them under the page's prefix, such as `/fr/api/cart`, so they resolve from the URL like pages do. (See [Pass the locale to Shopify](/docs/integrations/shopify/v11/guides/localizing-react-router#storefront-language)).
+- **Next.js.** Vercel Shop calls unprefixed `/api/cart` and `/api/predictive-search`. Remember the page locale in a cookie, read it only for these requests, and accept only configured locales. (See [Run Hydrogen's handlers in the same language](/docs/integrations/shopify/v11/guides/localizing-nextjs#shopify-language)).
+
+## Language and market [#language-market]
+
+The Storefront API `@inContext` directive takes a `language` and a `country`. They answer different questions:
+
+- **`language`** chooses which translation of catalog content Shopify returns. It follows the page locale.
+- **`country`** chooses the market, which sets prices, currency, and product availability. On a cart, it applies only until the cart has a buyer identity, and it never sets one. Set the buyer country through `cartCreate` or `cartBuyerIdentityUpdate`; after that, the buyer identity takes precedence over conflicting `@inContext` values. (See Shopify's [cart context rules](https://shopify.dev/docs/storefronts/headless/building-with-the-storefront-api/in-context#cart-queries-and-mutations)).
+
+Choose how they relate:
+
+- **One market for every language.** Pass the same country for every locale. Changing the language changes only the copy and catalog text, never prices or the cart.
+- **One market per language.** Map each locale to a country, such as French to France and Japanese to Japan, and pass that country with the locale's language. Each language then shows its market's prices and currency. When the language changes, the cart's buyer `countryCode` must change too, because a cart keeps the currency of its buyer country. From `@shopify/hydrogen` 2026.10.4, Hydrogen's cart handler updates it each time it reads the cart, except for B2B carts and failed updates; on earlier versions, update it with `cartBuyerIdentityUpdate`. (See [Selling in multiple markets](/docs/integrations/shopify/v11/guides/selling-in-markets)).
+
+To let shoppers choose the country independently of the language, add a separate country selector instead and update the buyer identity when it changes.
+
+Never convert prices or infer a currency from the locale. Format Shopify amounts with the currency code Shopify returns, using [`<Currency>`](/docs/react/v11/reference/components/currency) or Hydrogen's `formatMoney`.
+
+## Cached pages [#cached-pages]
+
+Load translations from files bundled with the build when pages are cached or prerendered. Runtime translation requests cannot run inside a static shell. In Next.js with Cache Components, a custom [`loadTranslations`](/docs/react/v11/reference/functions/load-translations) is required. (See [Using Cache Components](/docs/react/v11/nextjs/cache-components)).
+
+Catalog translations stored in Shopify are not part of the build. They follow your Storefront API cache settings.

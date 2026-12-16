@@ -1,0 +1,141 @@
+---
+
+title: Storing translations
+description: How to generate, bundle, and load gt-vue translation catalogs locally or from your own endpoint.
+related:
+  links:
+    - /docs/vue/v12/guides/configuring
+    - /docs/vue/v12/guides/developing-spa-translations
+    - /docs/vue/v12/guides/managing-locales
+    - /docs/vue/v12/guides/translating-content
+
+---
+
+**Where translations are stored** and **who translates them** are separate decisions in `gt-vue`:
+
+- **Storage:** `gt-vue` always reads catalogs through your [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) callback — typically local JSON files bundled with your app or served from your own endpoint. `gt-vue` does not fetch translations from the General Translation CDN or run runtime translation requests in the browser.
+- **Translation:** Use `npx gt translate` to have General Translation generate and update target-locale catalogs, or use `npx gt generate` (with no account or API key) to write source-copy JSON files that you or another translation workflow populate.
+
+## Configure the catalog output path [#configure]
+
+Point `files.gt.output` in `gt.config.json` at a directory inside your app using the `[locale]` placeholder:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+The CLI writes one hash-keyed JSON [`TranslationCatalog`](/docs/vue/v12/reference/types/catalog-types#translation-catalog) per target locale (`src/_gt/es.json`, `src/_gt/fr.json`). Your `defaultLocale` does not need a runtime catalog file because source copy in your Vue files is already its catalog.
+
+## Generate or translate catalogs [#generate]
+
+### a) Translate with General Translation
+
+Sign in locally with `npx gt login` (or configure `GT_PROJECT_ID` and `GT_API_KEY` in CI), then extract [`<T>`](/docs/vue/v12/reference/components/t), [`useGT()`](/docs/vue/v12/reference/composables/use-gt), [`msg()`](/docs/vue/v12/reference/functions/msg), and [`t()`](/docs/vue/v12/reference/functions/t) calls and write translated catalogs:
+
+```bash
+npx gt translate
+```
+
+### b) Generate source files without a General Translation account
+
+If you manage translations yourself or through an external provider, run:
+
+```bash
+npx gt generate
+```
+
+`gt generate` requires no login or API key and writes English (or your `defaultLocale`) source copies into `src/_gt/[locale].json` without translating them. Edit only the translated values while keeping the top-level hash keys and [`<T>`](/docs/vue/v12/reference/components/t) element tags (`"t"`), IDs (`"i"`), and variable types (`"v"`) intact.
+
+<Callout type="warn">
+  **Upgrading an existing v11 inline project:** Run `npx gt migrate` before running `gt translate` or `gt stage` so existing platform translations carry over to v12 hashes. Only if your project is local-only and does not use the General Translation platform, run `npx gt migrate --local` before `gt generate`.
+</Callout>
+
+## Load catalogs in your app [#load]
+
+### a) Dynamic imports with Vite
+
+Match the relative import path in [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) to `files.gt.output`:
+
+```ts title="src/loadTranslations.ts"
+import type { LoadTranslations } from 'gt-vue';
+
+const loadTranslations: LoadTranslations = async (locale) => {
+  try {
+    return (await import(`./_gt/${locale}.json`)).default;
+  } catch {
+    return {};
+  }
+};
+
+export default loadTranslations;
+```
+
+Returning `{}` falls back to source text when a catalog is absent. Omit the `try`/`catch` if a missing production catalog should reject [`setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) instead.
+
+### b) Explicit loader map for static bundlers
+
+If your bundler cannot analyze variable dynamic imports (for example, certain Rollup or Webpack setups), declare a static map so every JSON file is discoverable at build time:
+
+```ts title="src/loadTranslations.ts"
+import type { LoadTranslations, TranslationCatalog } from 'gt-vue';
+
+const loaders: Record<string, () => Promise<{ default: TranslationCatalog }>> = {
+  es: () => import('./_gt/es.json'),
+  fr: () => import('./_gt/fr.json'),
+};
+
+const loadTranslations: LoadTranslations = async (locale) => {
+  const load = loaders[locale];
+  return load ? (await load()).default : {};
+};
+
+export default loadTranslations;
+```
+
+Keep this map aligned with `locales` in `gt.config.json`.
+
+### c) Fetch from your own HTTP endpoint
+
+Serve generated catalogs from your own storage or CDN instead of bundling them into JavaScript chunks:
+
+```ts title="src/loadTranslations.ts"
+import type { LoadTranslations } from 'gt-vue';
+
+const loadTranslations: LoadTranslations = async (locale) => {
+  const response = await fetch(`/translations/${locale}.json`);
+  if (!response.ok) {
+    throw new Error(`Catalog unavailable for ${locale} (${response.status})`);
+  }
+  return response.json();
+};
+
+export default loadTranslations;
+```
+
+[`createGT()`](/docs/vue/v12/reference/functions/create-gt) caches each successful catalog for the lifetime of the plugin and deduplicates concurrent loads for the same locale. Rejected loads are not cached, so a later call can retry.
+
+## Automate catalogs in CI and deployments [#ci]
+
+Choose one deployment pattern:
+
+- **Translate during CI builds:** Run `gt translate` before your typecheck and production build, and optionally add `src/_gt/` to `.gitignore`:
+
+  ```json title="package.json"
+  {
+    "scripts": {
+      "build": "gt translate && vue-tsc -b && vite build"
+    }
+  }
+  ```
+
+  Configure `GT_PROJECT_ID` and a server-only `GT_API_KEY` in your CI provider. Create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions. Never commit `GT_API_KEY` or prefix it with `VITE_`.
+
+- **Translate locally and commit catalogs:** Run `npx gt translate` whenever copy changes and commit `src/_gt/`. Production builds then run `vite build` with no build-time API key or network request. (See [CLI Quickstart](/docs/cli/v12/quickstart)).

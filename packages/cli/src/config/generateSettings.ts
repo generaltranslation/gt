@@ -1,16 +1,21 @@
 import { displayProjectId, logErrorAndExit } from '../console/logging.js';
+import { noDefaultLocaleError } from '../console/index.js';
 import {
   type GTConfigFile,
   loadConfig,
   parseConfig,
   withJsonExtension,
 } from '../fs/config/loadConfig.js';
-import { FilesOptions, JsonSchema, Settings } from '../types/index.js';
+import {
+  FilesOptions,
+  JsonSchema,
+  Settings,
+  SettingsBeforeSetup,
+} from '../types/index.js';
 import {
   defaultDashboardUrl,
   resolveCredentials,
 } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { resolveFiles } from '../fs/config/parseFilesConfig.js';
 import { validateSettings } from './validateSettings.js';
 import { DEFAULT_GIT_REMOTE_NAME } from '../utils/constants.js';
@@ -23,7 +28,6 @@ import path from 'node:path';
 import fs from 'node:fs';
 import chalk from 'chalk';
 import { resolveConfig } from './resolveConfig.js';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { configureCustomMapping } from '../utils/api.js';
 import { resolveApiBaseUrl } from '../utils/apiBaseUrl.js';
 import { generatePreset } from './optionPresets.js';
@@ -64,14 +68,19 @@ type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
   enableBranching?: boolean;
   disableBranchDetection?: boolean;
   remoteName?: string;
-  experimentalLocalizeStaticImports?: boolean;
-  experimentalLocalizeStaticUrls?: boolean;
-  experimentalLocalizeRelativeAssets?: boolean;
-  experimentalHideDefaultLocale?: boolean;
+  localizeStaticImports?: boolean;
+  localizeStaticUrls?: boolean;
+  localizeRelativeAssets?: boolean;
+  hideDefaultLocale?: boolean;
   experimentalFlattenJsonFiles?: boolean;
   experimentalClearLocaleDirs?: boolean;
   clearLocaleDirsExclude?: string[];
   [key: string]: unknown;
+};
+
+type GenerateSettingsOptions = {
+  requireConfig?: boolean;
+  resolvedConfig?: Record<string, unknown>;
 };
 
 /**
@@ -81,16 +90,24 @@ type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
  * @param options - Additional options
  * @param options.requireConfig - If true, exit with an error when no config file is found
  * @param options.resolvedConfig - Config content to validate instead of the file, e.g. what setup is about to write
+ * @param options.beforeSetup - If true, allow a config with no default locale, for a command that runs before setup
  * @returns The generated settings
  */
 export async function generateSettings(
   flags: GenerateSettingsInput,
+  cwd: string | undefined,
+  options: { beforeSetup: true }
+): Promise<SettingsBeforeSetup>;
+export async function generateSettings(
+  flags: GenerateSettingsInput,
+  cwd?: string,
+  options?: GenerateSettingsOptions
+): Promise<Settings>;
+export async function generateSettings(
+  flags: GenerateSettingsInput,
   cwd: string = process.cwd(),
-  options?: {
-    requireConfig?: boolean;
-    resolvedConfig?: Record<string, unknown>;
-  }
-): Promise<Settings> {
+  options?: GenerateSettingsOptions & { beforeSetup?: boolean }
+): Promise<Settings | SettingsBeforeSetup> {
   // Load config file
   let gtConfig: GTConfigFile = {};
 
@@ -191,9 +208,9 @@ export async function generateSettings(
     );
   }
 
-  // Add defaultLocale if not provided
-  mergedOptions.defaultLocale =
-    mergedOptions.defaultLocale || defaultDefaultLocale;
+  if (!mergedOptions.defaultLocale && !options?.beforeSetup) {
+    return logErrorAndExit(noDefaultLocaleError);
+  }
 
   // merge locales
   mergedOptions.locales = Array.from(
@@ -302,18 +319,14 @@ export async function generateSettings(
         gtConfig.options?.mintlify?.inferTitleFromFilename ||
         mergedOptions.options?.mintlify?.inferTitleFromFilename,
     },
-    experimentalLocalizeStaticImports:
-      gtConfig.options?.experimentalLocalizeStaticImports ||
-      flags.experimentalLocalizeStaticImports,
-    experimentalLocalizeStaticUrls:
-      gtConfig.options?.experimentalLocalizeStaticUrls ||
-      flags.experimentalLocalizeStaticUrls,
-    experimentalLocalizeRelativeAssets:
-      gtConfig.options?.experimentalLocalizeRelativeAssets ||
-      flags.experimentalLocalizeRelativeAssets,
-    experimentalHideDefaultLocale:
-      gtConfig.options?.experimentalHideDefaultLocale ||
-      flags.experimentalHideDefaultLocale,
+    localizeStaticImports:
+      gtConfig.options?.localizeStaticImports || flags.localizeStaticImports,
+    localizeStaticUrls:
+      gtConfig.options?.localizeStaticUrls || flags.localizeStaticUrls,
+    localizeRelativeAssets:
+      gtConfig.options?.localizeRelativeAssets || flags.localizeRelativeAssets,
+    hideDefaultLocale:
+      gtConfig.options?.hideDefaultLocale || flags.hideDefaultLocale,
     experimentalFlattenJsonFiles:
       gtConfig.options?.experimentalFlattenJsonFiles ||
       flags.experimentalFlattenJsonFiles,
@@ -340,8 +353,9 @@ export async function generateSettings(
   // Add additional options if provided
   if (mergedOptions.options) {
     if (mergedOptions.options.jsonSchema) {
-      for (const fileGlob of Object.keys(mergedOptions.options.jsonSchema)) {
-        const jsonSchema = mergedOptions.options.jsonSchema[fileGlob];
+      for (const [fileGlob, jsonSchema] of Object.entries(
+        mergedOptions.options.jsonSchema
+      )) {
         if (jsonSchema.preset) {
           // Either side may set include or composite; validateJsonSchema
           // rejects the merged result when both end up set.
@@ -353,8 +367,9 @@ export async function generateSettings(
       }
     }
     if (mergedOptions.options.yamlSchema) {
-      for (const fileGlob of Object.keys(mergedOptions.options.yamlSchema)) {
-        const yamlSchema = mergedOptions.options.yamlSchema[fileGlob];
+      for (const [fileGlob, yamlSchema] of Object.entries(
+        mergedOptions.options.yamlSchema
+      )) {
         if (yamlSchema.preset) {
           mergedOptions.options.yamlSchema[fileGlob] = {
             ...generatePreset(yamlSchema.preset, 'yaml'),

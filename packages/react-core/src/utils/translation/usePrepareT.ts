@@ -1,13 +1,21 @@
 import { useMemo } from 'react';
-import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useLocale } from '../../hooks/condition-store';
 import { useDefaultLocale } from '../../hooks/i18n-config';
 import { getI18nConfig, resolveDerivableText } from 'gt-i18n/internal';
-import {
-  prepareT,
-  type JsxTranslationOptions,
-  type PreparedT,
-} from './prepareT.shared';
+import type { JsxChildren } from '@generaltranslation/format';
+import type { TranslateLookup } from '../../i18n-store/storeTypes';
+import { prepareT, type JsxTranslationOptions } from './prepareT.shared';
 import type { ReactNode } from 'react';
+import type { TaggedChildren } from '../types';
+
+type UsePrepareTResult = {
+  taggedSourceChildren: TaggedChildren;
+  lookup: TranslateLookup<JsxChildren> | undefined;
+  hash: string | undefined;
+  defaultLocale: string;
+  locale: string;
+  shouldTranslate: boolean;
+};
 
 function usePrepareT({
   sourceChildren,
@@ -15,17 +23,10 @@ function usePrepareT({
 }: {
   sourceChildren: ReactNode;
   params: JsxTranslationOptions;
-}): PreparedT & {
-  defaultLocale: string;
-  locale: string;
-  enableI18n: boolean;
-  shouldTranslate: boolean;
-} {
+}): UsePrepareTResult {
   const locale = useLocale();
-  const enableI18n = useEnableI18n();
   const defaultLocale = useDefaultLocale();
-  const shouldTranslate =
-    enableI18n && getI18nConfig().requiresTranslation({ locale });
+  const shouldTranslate = getI18nConfig().requiresTranslation({ locale });
   // The component passes a new params object on every render, and derive() a
   // new placeholder.
   const { id, _hash, format, maxChars, requiresReview } = params;
@@ -36,8 +37,10 @@ function usePrepareT({
         sourceChildren,
         params: { context, id, _hash, format, maxChars, requiresReview },
         locale,
+        shouldTranslate,
       }),
     [
+      shouldTranslate,
       locale,
       sourceChildren,
       context,
@@ -51,7 +54,6 @@ function usePrepareT({
 
   return {
     defaultLocale,
-    enableI18n,
     locale,
     shouldTranslate,
     ...prepared,

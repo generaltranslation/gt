@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as t from '@babel/types';
 import { parse } from '@babel/parser';
-import traverse from '@babel/traverse';
+import traverse, { type NodePath } from '@babel/traverse';
 import type { Metadata } from '../../../../../types/index.js';
 import { parseTProps } from '../parseTProps.js';
 
@@ -13,7 +13,7 @@ describe('parseTProps requiresReview', () => {
       sourceType: 'module',
       plugins: ['jsx', 'typescript'],
     });
-    let openingElement: t.JSXOpeningElement | undefined;
+    let openingElement: NodePath<t.JSXOpeningElement> | undefined;
     traverse(ast, {
       JSXOpeningElement(path) {
         if (
@@ -21,7 +21,7 @@ describe('parseTProps requiresReview', () => {
           path.node.name.name === 'T' &&
           !openingElement
         ) {
-          openingElement = path.node;
+          openingElement = path;
         }
       },
     });
@@ -45,11 +45,6 @@ describe('parseTProps requiresReview', () => {
     const { metadata, componentErrors } = runParse('<T requiresReview>x</T>;');
     expect(metadata.requiresReview).toBe(true);
     expect(componentErrors).toHaveLength(0);
-  });
-
-  it('does not read a $requiresReview attribute', () => {
-    const { metadata } = runParse('<T $requiresReview>x</T>;');
-    expect(metadata.requiresReview).toBeUndefined();
   });
 
   it('accepts boolean literal true', () => {

@@ -13,9 +13,9 @@ import Harness from './fixtures/Harness.svelte';
 import LocaleSwitcher from './fixtures/LocaleSwitcher.svelte';
 import Strings from './fixtures/Strings.svelte';
 import { initializeGT } from '../src/runtime/config';
-import { hashesOf, setupGT } from './helpers';
+import { hashOf, setupGT } from './helpers';
 
-const [greetingHash] = hashesOf('Greeting.svelte');
+const greetingHash = hashOf('Greeting.svelte');
 
 const bold = (children: JsxChild[]): JsxElement => ({
   t: 'b',

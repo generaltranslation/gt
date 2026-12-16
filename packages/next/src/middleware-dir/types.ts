@@ -28,15 +28,11 @@ export type MiddlewareConfig = Pick<GTConfig, 'localeRouting'> &
 
 export type ResolvedMiddlewareConfig = Required<MiddlewareConfig>;
 
-/** The subset of the i18n config params read by the middleware. */
+/** The subset of the i18n config params read by the middleware; withGTConfig() refuses a config without a defaultLocale. */
 export type MiddlewareI18nConfig = Pick<
   BaseWithGTConfigProps,
-  | 'customMapping'
-  | 'defaultLocale'
-  | 'locales'
-  | 'localeMatcher'
-  | 'headersAndCookies'
->;
+  'customMapping' | 'locales' | 'localeMatcher' | 'headersAndCookies'
+> & { defaultLocale: string };
 
 /** Locale, cookie, and path state pre-processed once per middleware instance. */
 export type MiddlewareRouting = {

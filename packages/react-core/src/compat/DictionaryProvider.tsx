@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { Dictionary } from 'gt-i18n/internal/compat';
-import type { Locale } from 'gt-i18n/internal';
+import type { LocaleKey } from 'gt-i18n/internal';
 import { CompatStore } from './CompatStore';
 import { getDictionaryContext } from './DictionaryContext';
 import type { OnMissingDictionaryEntry, OnMissingDictionaryObj } from './types';
@@ -8,7 +8,7 @@ import type { OnMissingDictionaryEntry, OnMissingDictionaryObj } from './types';
 export type DictionaryProviderProps = {
   children?: ReactNode;
   // For streaming dictionaries from the server
-  dictionaries?: Record<Locale, Dictionary>;
+  dictionaries?: Record<LocaleKey, Dictionary>;
   // Defaults to a store owned by this provider
   compatStore?: CompatStore;
   // Custom override missing dictionary behavior for dev hot reload
@@ -17,7 +17,7 @@ export type DictionaryProviderProps = {
 };
 
 const DictionaryContext = getDictionaryContext();
-const EMPTY_DICTIONARIES: Record<Locale, Dictionary> = {};
+const EMPTY_DICTIONARIES: Record<LocaleKey, Dictionary> = {};
 
 /**
  * Shared dictionary provider logic for the key-based (compat) API. Not

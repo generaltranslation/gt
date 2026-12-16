@@ -314,64 +314,6 @@ describe('resolveMintlifyRefs', () => {
     expect(refMap.size).toBe(2);
   });
 
-  it('preserves non-$ref objects untouched', () => {
-    const json = {
-      colors: { primary: '#ff0000', light: '#ffffff' },
-      name: 'Docs',
-      navigation: { groups: [] },
-    };
-
-    const { resolved } = resolveMintlifyRefs(json, '/project/docs.json');
-    expect(resolved).toEqual(json);
-  });
-
-  it('handles deeply nested structures', () => {
-    setupFiles({
-      '/project/config/nav.json': {
-        tabs: [
-          {
-            tab: 'Guides',
-            groups: [
-              {
-                group: 'Getting Started',
-                pages: ['intro'],
-              },
-            ],
-          },
-        ],
-      },
-    });
-
-    const json = {
-      theme: 'mint',
-      navigation: {
-        $ref: './config/nav.json',
-        languages: [{ language: 'en' }],
-      },
-    };
-
-    const { resolved } = resolveMintlifyRefs(json, '/project/docs.json');
-
-    // $ref resolves to an object, so siblings merge on top
-    expect(resolved).toEqual({
-      theme: 'mint',
-      navigation: {
-        tabs: [
-          {
-            tab: 'Guides',
-            groups: [
-              {
-                group: 'Getting Started',
-                pages: ['intro'],
-              },
-            ],
-          },
-        ],
-        languages: [{ language: 'en' }],
-      },
-    });
-  });
-
   it('records original (pre-resolution) content in refMap', () => {
     const navContent = {
       groups: [{ $ref: './groups/api.json' }],

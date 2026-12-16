@@ -3,11 +3,14 @@ import type {
   GTTranslationOptions,
   RegisterableMessages,
 } from './types';
-import { formatMessage } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
+import { formatIcu } from 'generaltranslation/internal';
+import {
+  getI18nConfig,
+  isI18nConfigInitialized,
+} from '../i18n-config/singleton-operations';
 import { RESERVED_NAME_PREFIX } from '@generaltranslation/icu/internal';
 import { createInterpolationFailureMessage } from './messages';
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 import { extractVariables } from './extractVariables';
 import { hashContent } from '../utils/hashContent';
 import { encodeMsg } from './encodeMsg';
@@ -77,9 +80,14 @@ export function msg(
   const variables = extractVariables(options);
   let interpolatedString: string;
   try {
-    interpolatedString = formatMessage(message, {
-      locales: [defaultDefaultLocale], // TODO: use compiler to insert locales
-      variables: {
+    interpolatedString = formatIcu(message, {
+      // Before setup there is no default locale, and formatIcu() uses the host's; an alias is resolved here, as the formatter does not know the custom mapping.
+      locales: isI18nConfigInitialized()
+        ? getI18nConfig().resolveCanonicalLocale(
+            getI18nConfig().getDefaultLocale()
+          )
+        : undefined,
+      values: {
         ...variables,
         [RESERVED_NAME_PREFIX]: 'other',
       },

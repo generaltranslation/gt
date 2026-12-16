@@ -38,7 +38,6 @@ export {
   formatDateTime,
   formatList,
   formatListToParts,
-  formatMessage,
   formatNum,
   formatRelativeTime,
   formatRelativeTimeFromDate,
@@ -52,7 +51,6 @@ export type {
   CustomRegionMapping,
   CutoffFormatOptions,
   DataFormat,
-  FormatVariables,
   GTProp,
   HtmlContentPropKeysRecord,
   HtmlContentPropValuesRecord,
@@ -108,7 +106,10 @@ class GTAccount {
   private readonly params: Readonly<GTAccountConfig>;
   private readonly clientSettings: ApiClientSettings;
 
-  /** @throws {Error} If `apiKey` is a project key (`gtx-api-`), which needs `projectId`. */
+  /**
+   * @param params - Organization API key and optional locale configuration and base URL.
+   * @throws {Error} If `apiKey` is a project key (`gtx-api-`), which needs `projectId`.
+   */
   constructor(params: GTAccountConfig) {
     if (credentialScope(params) === 'project') {
       throw new Error(projectKeyWithoutProjectIdError);
@@ -176,6 +177,7 @@ type GTConstructor = {
   /**
    * A project-scoped client: every project operation, plus runtime translation.
    *
+   * @param params - API key, optional project scope, locale configuration, and base URL.
    * @throws {Error} If `projectId` is empty or blank.
    */
   new (params: GTProjectConfig): ProjectHandle;
@@ -183,6 +185,7 @@ type GTConstructor = {
    * An account-scoped client: list organizations and projects, and scope work
    * with `project(id)` and `org(id)`.
    *
+   * @param params - API key, optional project scope, locale configuration, and base URL.
    * @throws {Error} If `apiKey` is a project key (`gtx-api-`), which needs `projectId`.
    */
   new (params: GTAccountConfig): GTAccount;

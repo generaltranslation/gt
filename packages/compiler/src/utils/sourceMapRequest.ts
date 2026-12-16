@@ -54,13 +54,15 @@ function readSourceMapOf(code: string, id: string): object | undefined {
   if (!inline && URL_SCHEME.test(url)) return undefined;
   try {
     const mapFile = inline ? file : path.resolve(path.dirname(file), url);
-    const map: unknown = JSON.parse(
-      !inline
-        ? fs.readFileSync(mapFile, 'utf8')
-        : inline[1]
-          ? Buffer.from(inline[2], 'base64').toString('utf8')
-          : decodeURIComponent(inline[2])
-    );
+    let source: string;
+    if (!inline) source = fs.readFileSync(mapFile, 'utf8');
+    else {
+      const [, base64, data = ''] = inline;
+      source = base64
+        ? Buffer.from(data, 'base64').toString('utf8')
+        : decodeURIComponent(data);
+    }
+    const map: unknown = JSON.parse(source);
     if (
       typeof map !== 'object' ||
       map === null ||

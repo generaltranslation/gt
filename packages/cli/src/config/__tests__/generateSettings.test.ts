@@ -232,9 +232,37 @@ describe('generateSettings - composite patterns', () => {
     );
   });
 
+  it('exits when neither the config nor --default-locale names a default locale, unless the command can run before setup', async () => {
+    mockResolveConfig.mockReturnValue({
+      config: { locales: ['fr'] },
+      path: '/test/gt.config.json',
+    });
+
+    await generateSettings({}, '/test/cwd');
+    expect(vi.mocked(logErrorAndExit)).toHaveBeenCalledWith(
+      expect.stringContaining('No default locale was found')
+    );
+
+    vi.mocked(logErrorAndExit).mockClear();
+    expect(
+      (await generateSettings({ defaultLocale: 'de' }, '/test/cwd'))
+        .defaultLocale
+    ).toBe('de');
+    const settings = await generateSettings({}, '/test/cwd', {
+      beforeSetup: true,
+    });
+    expect(settings.defaultLocale).toBeUndefined();
+    expect(vi.mocked(logErrorAndExit)).not.toHaveBeenCalled();
+  });
+
   it('reads tag and tagMessage from the config', async () => {
     mockResolveConfig.mockReturnValueOnce({
-      config: { locales: ['fr'], tag: 'release', tagMessage: 'Launch' },
+      config: {
+        defaultLocale: 'en',
+        locales: ['fr'],
+        tag: 'release',
+        tagMessage: 'Launch',
+      },
       path: '/test/gt.config.json',
     });
 
@@ -269,18 +297,21 @@ describe('generateSettings - composite patterns', () => {
       expect(settings.options?.saveLocal).toBe(false);
     });
 
-    it('reads options.saveLocal from gt.config.json', async () => {
-      mockResolveConfig.mockReturnValueOnce({
-        config: {
-          defaultLocale: 'en',
-          locales: ['fr', 'es'],
-          options: { saveLocal: false },
-        },
-        path: '/test/gt.config.json',
-      });
-      const settings = await generateSettings({}, '/test/cwd');
-      expect(settings.options?.saveLocal).toBe(false);
-    });
+    it.each([true, false])(
+      'reads options.saveLocal %s from gt.config.json',
+      async (saveLocal) => {
+        mockResolveConfig.mockReturnValueOnce({
+          config: {
+            defaultLocale: 'en',
+            locales: ['fr', 'es'],
+            options: { saveLocal },
+          },
+          path: '/test/gt.config.json',
+        });
+        const settings = await generateSettings({}, '/test/cwd');
+        expect(settings.options?.saveLocal).toBe(saveLocal);
+      }
+    );
 
     it('lets --no-save-local override a config value of true', async () => {
       mockResolveConfig.mockReturnValueOnce({
@@ -331,7 +362,7 @@ describe('generateSettings - composite patterns', () => {
 
   it('sends requests to GT_API_URL over the configured base URL', async () => {
     mockResolveConfig.mockReturnValue({
-      config: { baseUrl: 'https://configured.example' },
+      config: { defaultLocale: 'en', baseUrl: 'https://configured.example' },
       path: '/test/gt.config.json',
     });
     expect((await generateSettings({}, '/test/cwd')).baseUrl).toBe(
@@ -390,34 +421,5 @@ describe('generateSettings - composite patterns', () => {
       [],
       false
     );
-  });
-});
-
-describe('generateSettings - openapi config', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(resolveFiles).mockReturnValue({
-      resolvedPaths: {},
-      placeholderPaths: {},
-      transformPaths: {},
-      transformFormats: {},
-      publishPaths: new Set(),
-      unpublishPaths: new Set(),
-      parsingFlags: {},
-      gtJson: { parsingFlags: {} as unknown },
-    });
-  });
-
-  it('does not auto-add jsonSchema entries for openapi files', async () => {
-    const settings = await generateSettings({
-      options: {
-        openapi: {
-          framework: 'mintlify',
-          files: ['./openapi.json', './discovery-openapi.json'],
-        },
-      },
-    });
-
-    expect(settings.options?.jsonSchema).toBeUndefined();
   });
 });

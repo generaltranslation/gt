@@ -1,0 +1,200 @@
+---
+
+title: Internationalizing a React SPA
+description: How to mark JSX and strings for translation, switch locales, and test a configured React SPA.
+related:
+  links:
+    - /docs/react/v12/guides/developing-spa-translations
+    - /docs/react/v12/guides/spa/configuring-vite-spa
+    - /docs/react/v12/guides/spa/configuring-webpack-spa
+    - /docs/react/v12/guides/spa/configuring-rollup-spa
+
+---
+
+Once `initializeGTSPA` from `gt-react/spa` runs before your application entry, components and module-level code can read the active locale and preloaded catalog immediately with no `<GTProvider>`. This guide covers marking JSX and strings, switching locales, testing, and validating a React SPA.
+
+## Translate JSX [#jsx]
+
+Wrap complete blocks of translatable JSX in `<T>` from `gt-react`. Keep the JSX structure inside each `<T>` static, never nest one `<T>` inside another, and write every prop on `<T>` explicitly — spread attributes such as `<T {...props}>` fail extraction in `gt generate` and `@generaltranslation/compiler`:
+
+```tsx title="src/components/Welcome.tsx"
+import { T, Var } from 'gt-react';
+
+type WelcomeProps = {
+  name: string;
+};
+
+export default function Welcome({ name }: WelcomeProps) {
+  return (
+    <T>
+      <h1>
+        Welcome, <Var>{name}</Var>!
+      </h1>
+      <p>Your workspace is ready.</p>
+    </T>
+  );
+}
+```
+
+Use helper components from `gt-react` inside `<T>` for dynamic or locale-sensitive content:
+
+- **Unformatted values:** `<Var>`
+- **Locale-aware formatting:** `<Currency>`, `<DateTime>`, `<RelativeTime>`, and `<Num>`
+- **Conditional text:** `<Select>` for named variants, `<Plural>` for cardinal counts, and `<Ordinal>` for ordinal numbers — include complete sentences in each branch when the condition changes surrounding grammar
+
+```tsx title="src/components/StatusBanner.tsx"
+import { N, Plural, Select, T } from 'gt-react';
+
+type StatusBannerProps = {
+  role: 'admin' | 'member';
+  pendingCount: number;
+};
+
+export default function StatusBanner({
+  role,
+  pendingCount,
+}: StatusBannerProps) {
+  return (
+    <T>
+      <p>
+        <Select
+          value={role}
+          admin="You have administrator access."
+          member="You have member access."
+        />{' '}
+        <Plural
+          n={pendingCount}
+          _0="No requests await review."
+          one="1 request awaits review."
+        >
+          <N /> requests await review.
+        </Plural>
+      </p>
+    </T>
+  );
+}
+```
+
+<Callout type="info">
+  **Changed in v12:** `<Select>` replaces `<Branch>`, `<Plural>` uses its children as the fallback instead of an `other` prop (with `<N />` for the count and `_0` for exact `0`), and spread attributes on `<T>`, `<Plural>`, or `<Select>` are now a build and CLI error because props are read statically from source.
+</Callout>
+
+## Translate strings [#strings]
+
+In an app initialized with `initializeGTSPA`, import the `t` tagged template and `m` message renderer from `gt-react/spa`. Because the bootstrap awaits translations before importing your app entry — and changing the locale reloads the page — `t` and `m` work synchronously anywhere, including at module scope:
+
+```ts title="src/navigation.ts"
+import { t } from 'gt-react/spa';
+
+export const navigation = [
+  { label: t`Home`, href: '/' },
+  { label: t({ context: 'navigation' })`About`, href: '/about' },
+];
+```
+
+Pass dynamic values into tagged templates with object-shorthand interpolation (`${{ name }}`), and compose plurals, selects, and formatted values using helpers imported from `gt-react` (`plural`, `select`, `ordinal`, `num`, `date`, `time`, `part`, and `n`):
+
+```ts title="src/messages.ts"
+import { n, part, plural } from 'gt-react';
+import { t } from 'gt-react/spa';
+
+export function formatGreeting(name: string) {
+  return t`Hello, ${{ name }}!`;
+}
+
+export function formatAttendees(count: number) {
+  return t`${plural(
+    { count },
+    {
+      one: 'One person is here',
+      other: part`${n} people are here`,
+    }
+  )}`;
+}
+```
+
+To define reusable messages as data and render them later with fresh values, combine `msg` from `gt-react` with `m` from `gt-react/spa`:
+
+```ts title="src/errors.ts"
+import { msg } from 'gt-react';
+import { m } from 'gt-react/spa';
+
+const sessionExpired = (name: string) => msg`Your session expired, ${{ name }}!`;
+
+export function getSessionError(name: string) {
+  return m(sessionExpired(name));
+}
+```
+
+<Callout type="warn">
+  **`initializeGTSPA` apps only:** `t` and `m` from `gt-react/spa` require `initializeGTSPA`. In an app that uses `initializeGT` and `<GTProvider>` to switch locales in place, calling `t` or `m` from `gt-react/spa` throws in development and renders source text in production — use `useGT()`, `useMessages()`, `getGT()`, and `getMessages()` from `gt-react` instead. (See the [provider setup](/docs/react/v12/guides/configuring#provider)).
+</Callout>
+
+<Callout type="info">
+  **Changed in v12:** `initializeGTSPA`, `t`, and `m` moved from `gt-react` to `gt-react/spa`, and native `t` uses tagged templates (`` t`Hello, ${{ name }}!` ``) instead of ICU format strings.
+</Callout>
+
+## Switch locales [#locale-selector]
+
+Render `<LocaleSelector />` from `gt-react` wherever users choose a language — no `<GTProvider>` wrapper is needed:
+
+```tsx title="src/components/LanguageMenu.tsx"
+import { LocaleSelector, useLocale } from 'gt-react';
+
+export default function LanguageMenu() {
+  const locale = useLocale();
+
+  return (
+    <div>
+      <span>{locale}</span>
+      <LocaleSelector />
+    </div>
+  );
+}
+```
+
+When a user selects a language (or when your code calls `useSetLocale()`), `gt-react` persists the chosen locale in the `generaltranslation.locale` cookie (customizable via `localeCookieName` in `initializeGTSPA`) and reloads the page so `initializeGTSPA` loads the new locale's catalog and module-level `t` expressions re-evaluate. Pass `_reload` to `initializeGTSPA` if you need custom reload handling.
+
+<Callout type="info">
+  **TypeScript `moduleResolution`:** Projects using `"moduleResolution": "bundler"` resolve browser exports from `gt-react` automatically. If your SPA uses `"moduleResolution": "nodenext"` or `"node16"` and imports browser-only helpers (`getLocale`, `setLocale`, or `onLocaleChange`) from `gt-react`, add `"customConditions": ["browser"]` to `tsconfig.json`.
+</Callout>
+
+## Test an SPA [#testing]
+
+In unit tests, alias both `gt-react` and `gt-react/spa` to `gt-react/testing`. The testing entry renders synchronously with no `<GTProvider>`, its `initializeGTSPA` is a no-op (while still checking that `defaultLocale` is set), and calling `initializeGT({ defaultLocale })` in your test setup lets every component and module-level `t` render source text — or translated text when you pass `locale` and `translations`:
+
+```ts title="vitest.config.ts"
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      'gt-react/spa': 'gt-react/testing',
+      'gt-react': 'gt-react/testing',
+    },
+  },
+});
+```
+
+```ts title="src/test/setup.ts"
+import { initializeGT } from 'gt-react/testing';
+
+initializeGT({ defaultLocale: 'en' });
+```
+
+## Validate and generate translations [#validate]
+
+Check your `<T>` blocks and tagged templates for syntax issues before building or translating:
+
+```bash
+npx gt validate
+```
+
+Run your application's typecheck and production build next, then produce translations using whichever workflow fits your project:
+
+- **General Translation:** sign in with `npx gt login` and run `npx gt translate` (see the [CLI Quickstart](/docs/cli/v12/quickstart)).
+- **Local-only (no account or API keys):** run `npx gt generate` to write source JSON templates into `files.gt.output`, translate the values in place without renaming hash keys, and verify in CI with `npx gt generate --check`.
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `npx gt translate` or `npx gt stage` — or run `npx gt migrate --local` before `npx gt generate` for local-only projects.
+</Callout>

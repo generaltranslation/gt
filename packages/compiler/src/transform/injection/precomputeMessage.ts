@@ -164,12 +164,14 @@ function evaluatesLikeTemplate(
   }
   // A literal is the same wherever it is written
   const evaluated = emitted.filter((expression) => !isLiteral(expression));
-  const places = evaluated.map((expression) => order.get(expression)!);
-  return evaluated.every((expression, index) => {
-    const place = places[index];
+  const placed = evaluated.map((expression) => ({
+    expression,
+    place: order.get(expression)!,
+  }));
+  return placed.every(({ expression, place }, index) => {
     const moved =
-      places.slice(0, index).some((earlier) => earlier > place) ||
-      places.slice(index + 1).some((later) => later < place);
+      placed.slice(0, index).some((earlier) => earlier.place > place) ||
+      placed.slice(index + 1).some((later) => later.place < place);
     return (!moved && !dropped.has(expression)) || isInert(expression);
   });
 }

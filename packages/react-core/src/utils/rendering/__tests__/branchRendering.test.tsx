@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initializeI18nConfig } from 'gt-i18n/internal';
 import {
   renderDefaultChildren,
+  renderPreparedT,
   renderTranslatedChildren,
 } from '../renderPipeline.rsc';
 import { renderPlural } from '../../../components/branches/Plural.shared';
@@ -16,7 +17,6 @@ import type {
 
 const renderArgs = {
   defaultLocale: 'en',
-  enableI18n: true,
 };
 
 type TestGlobal = typeof globalThis & {
@@ -85,7 +85,6 @@ describe('branch rendering', () => {
         d: { b: { false: 'Apagado' } },
       },
       locales: ['es'],
-      enableI18n: true,
     });
 
     expect(result).toBe('Apagado');
@@ -104,13 +103,19 @@ describe('branch rendering', () => {
         source,
         target: { d: { b: { admin: 'Administrador', other: 'Alguien' } } },
         locales: ['es'],
-        enableI18n: true,
       })
     ).toBe('Alguien');
   });
 });
 
 describe('plural rendering', () => {
+  beforeEach(() => {
+    resetGTGlobals();
+    initializeI18nConfig({ defaultLocale: 'en' });
+  });
+
+  afterEach(resetGTGlobals);
+
   it('preserves numeric zero branch content when rendering default children', () => {
     const result = renderDefaultChildren({
       ...renderArgs,
@@ -125,7 +130,6 @@ describe('plural rendering', () => {
       source: createPluralElement(2, { other: false }),
       target: createTranslatedPluralTarget(false),
       locales: ['en'],
-      enableI18n: true,
     });
 
     expect(result).toBe(false);
@@ -146,7 +150,6 @@ describe('plural rendering', () => {
           d: { b: { '=0': 'Sin elementos', other: 'Elementos' } },
         } as unknown as TranslatedChildren,
         locales: ['es'],
-        enableI18n: true,
       })
     ).toBe('Sin elementos');
   });
@@ -167,7 +170,6 @@ describe('plural rendering', () => {
         },
       } as unknown as TranslatedChildren,
       locales: ['ru'],
-      enableI18n: true,
     });
 
     expect(result).toMatchObject({
@@ -199,7 +201,6 @@ describe('plural rendering', () => {
         source: createPluralElement(n as number, branches),
         target: { d: { b: { one } } } as unknown as TranslatedChildren,
         locales: ['ru'],
-        enableI18n: true,
       });
     const shows = (value: unknown) => ({
       props: { children: { props: { children: value } } },
@@ -261,7 +262,6 @@ describe('plural rendering', () => {
         source: [size, ' MB'],
         target: [count, ' МБ'] as unknown as TranslatedChildren,
         locales: ['ru'],
-        enableI18n: true,
       });
 
       expect(result).toMatchObject([
@@ -279,7 +279,6 @@ describe('plural rendering', () => {
           d: { b: { other: [count] } },
         } as unknown as TranslatedChildren,
         locales: ['ru'],
-        enableI18n: true,
       });
 
       expect(result).toMatchObject([shows(undefined)]);
@@ -303,7 +302,6 @@ describe('plural rendering', () => {
           d: { b: { one: ':a', other: ':e' } },
         } as unknown as TranslatedChildren,
         locales: ['sv'],
-        enableI18n: true,
       });
 
       expect(result).toBe(expected);
@@ -315,7 +313,6 @@ describe('plural rendering', () => {
       source: createPluralElement(2, { other: 'Items' }),
       target: createTranslatedPluralTarget(undefined),
       locales: ['en'],
-      enableI18n: true,
     });
 
     expect(result).toBe('Items');
@@ -326,7 +323,6 @@ describe('plural rendering', () => {
       source: createSelectElement('a', { a: 'A', b: 'B' }),
       target: { d: { b: { b: 'B traduit' } } } as unknown as TranslatedChildren,
       locales: ['fr'],
-      enableI18n: true,
     });
 
     expect(result).toBe('A');
@@ -344,7 +340,6 @@ describe('shared plural component renderer', () => {
   it('preserves falsy content in the shared plural component renderer', () => {
     expect(
       renderPlural({
-        _enableI18n: true,
         _locale: 'en',
         n: 2,
         children: 0,
@@ -352,12 +347,62 @@ describe('shared plural component renderer', () => {
     ).toBe(0);
     expect(
       renderPlural({
-        _enableI18n: true,
         _locale: 'en',
         n: 2,
         children: false,
       })
     ).toBe(false);
+  });
+});
+
+describe('a plural in a locale alias Intl cannot read', () => {
+  beforeEach(() => {
+    resetGTGlobals();
+    initializeI18nConfig({
+      defaultLocale: 'portal_uk',
+      locales: ['portal_uk', 'portal_fr'],
+      customMapping: {
+        portal_uk: { code: 'en-GB' },
+        portal_fr: { code: 'fr' },
+      },
+    });
+  });
+
+  afterEach(resetGTGlobals);
+
+  it('selects in the code of an alias that is the default locale', () => {
+    expect(
+      renderPlural({
+        _locale: 'portal_uk',
+        n: 1,
+        one: 'one item',
+        children: 'many items',
+      })
+    ).toBe('one item');
+    expect(
+      renderPreparedT({
+        taggedSourceChildren: createPluralElement(1, {
+          one: 'one item',
+          other: 'many items',
+        }),
+        targetJsxChildren: undefined,
+        locale: 'portal_uk',
+        defaultLocale: 'portal_uk',
+        shouldTranslate: false,
+      })
+    ).toBe('one item');
+  });
+
+  it('selects in the code of an alias of another language', () => {
+    // French counts 0 as "one".
+    expect(
+      renderPlural({
+        _locale: 'portal_fr',
+        n: 0,
+        one: 'un',
+        children: 'plusieurs',
+      })
+    ).toBe('un');
   });
 });
 

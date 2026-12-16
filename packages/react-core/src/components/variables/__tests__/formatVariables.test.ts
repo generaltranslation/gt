@@ -14,7 +14,7 @@ function resetGTGlobals() {
 }
 
 // Formatting needs no credentials: the config has no apiKey or projectId.
-const props = { _enableI18n: true, _locale: 'brand-french' };
+const props = { _locale: 'brand-french' };
 const date = new Date(Date.UTC(2024, 2, 14, 12));
 
 describe('variable formatting with a custom locale alias', () => {
@@ -48,14 +48,12 @@ describe('variable formatting with a custom locale alias', () => {
     );
   });
 
-  it('formats in the currency prop, not in options.currency', () => {
+  it.each<[Intl.NumberFormatOptions]>([
+    [{ currency: 'EUR' }],
+    [{ style: 'percent' }],
+  ])('formats in the currency prop with options %j', (options) => {
     expect(
-      computeCurrency({
-        ...props,
-        children: 5,
-        currency: 'USD',
-        options: { currency: 'EUR' },
-      })
+      computeCurrency({ ...props, children: 5, currency: 'USD', options })
     ).toBe(
       new Intl.NumberFormat(['fr', 'en'], {
         style: 'currency',
@@ -90,7 +88,6 @@ describe('variable formatting with a custom locale alias', () => {
   it('keeps the direction marks of a formatted date', () => {
     const options = { dateStyle: 'short', timeZone: 'UTC' } as const;
     const formatted = computeDateTime({
-      _enableI18n: true,
       _locale: 'ar',
       children: date,
       options,
@@ -116,11 +113,5 @@ describe('variable formatting with a custom locale alias', () => {
         baseDate: date,
       })
     ).toBe(new Intl.RelativeTimeFormat(['fr', 'en']).format(-2, 'hour'));
-  });
-
-  it('uses the default locale when translation is off', () => {
-    expect(
-      computeNum({ _enableI18n: false, _locale: 'brand-french', children: 1.5 })
-    ).toBe(new Intl.NumberFormat('en').format(1.5));
   });
 });

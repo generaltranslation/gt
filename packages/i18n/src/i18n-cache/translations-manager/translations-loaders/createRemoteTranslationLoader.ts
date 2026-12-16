@@ -5,7 +5,6 @@ import {
 } from '@generaltranslation/format';
 import { TranslationsLoader } from './types';
 import { defaultCacheUrl } from 'generaltranslation/internal';
-import type { Content } from '@generaltranslation/format';
 
 /**
  * Parameters for the createRemoteTranslationLoader function
@@ -46,7 +45,7 @@ export function createRemoteTranslationLoader(
     if (!response.ok) {
       throw new Error(`Failed to load translations from ${url}`);
     }
-    return (await response.json()) as Record<string, Content>;
+    return await response.json();
   };
 
   return loader;

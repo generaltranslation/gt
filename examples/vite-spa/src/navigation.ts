@@ -1,4 +1,4 @@
-import { t } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 export const navigation = [
   { label: t`Home`, href: '/' },

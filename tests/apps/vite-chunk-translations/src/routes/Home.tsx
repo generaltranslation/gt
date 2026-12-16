@@ -1,4 +1,5 @@
-import { T, Var, n, part, plural, select, t } from 'gt-react';
+import { T, Var, n, part, plural, select } from 'gt-react';
+import { t } from 'gt-react/spa';
 import type { RouteProps } from '../App';
 import { Badge } from '../shared/Badge';
 

@@ -27,9 +27,8 @@ vi.mock('gt-i18n/internal', async (importOriginal) => ({
 }));
 
 vi.mock('gt-react', () => ({
-  GTProvider: mockGTProvider,
+  GtInternalSnapshotProvider: mockGTProvider,
   LocaleSelector: () => null,
-  RegionSelector: () => null,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -42,10 +41,12 @@ vi.mock('../../setup/initGT.client', () => ({
 }));
 
 const ROUTING_COOKIE = 'generaltranslation.locale-routing-enabled';
+const CUSTOM_ROUTING_COOKIE = 'my-routing';
+const CUSTOM_REFERRER_COOKIE = 'my-referrer';
 const EVERY_PATH = '.*';
 const roots: Root[] = [];
 
-type Conditions = { locale: string; region?: string; enableI18n?: boolean };
+type Conditions = { locale: string };
 type ProviderProps = Conditions & { _reload: (conditions: Conditions) => void };
 
 function stubPathname(pathname: string) {
@@ -65,11 +66,8 @@ function stubI18nConfig(overrides: Record<string, unknown> = {}) {
   });
 }
 
-/**
- * Mounts the provider from a freshly loaded module (pathRegex is compiled
- * at module load) and returns the props it passed to gt-react's GTProvider.
- */
 async function mount(conditions: Conditions, supportsLocaleRefresh = true) {
+  // Import after stubbing the environment because pathRegex is compiled at module load.
   const { Client_GTProvider } = await import('../client-boundary');
   const root = createRoot(document.createElement('div'));
   roots.push(root);
@@ -113,7 +111,13 @@ describe('Client_GTProvider', () => {
   afterEach(async () => {
     await unmountAll();
     vi.unstubAllEnvs();
-    document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+    for (const name of [
+      ROUTING_COOKIE,
+      CUSTOM_ROUTING_COOKIE,
+      CUSTOM_REFERRER_COOKIE,
+    ]) {
+      document.cookie = `${name}=;max-age=0;path=/`;
+    }
     vi.unstubAllGlobals();
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
   });
@@ -128,7 +132,7 @@ describe('Client_GTProvider', () => {
         getDefaultLocale: () => 'en-US',
         getLocales: () => ['en-US', 'fr-FR', 'de-DE'],
       });
-      const conditions = { locale: 'fr-FR', region: 'FR', enableI18n: true };
+      const conditions = { locale: 'fr-FR' };
       const sync = supportsLocaleRefresh ? 'refresh' : 'reload';
 
       const providerProps = await mount(conditions, supportsLocaleRefresh);
@@ -138,10 +142,6 @@ describe('Client_GTProvider', () => {
       // The client cannot know whether middleware will accept or reject German.
       providerProps._reload({ ...conditions, locale: 'de-DE' });
       expectSync({ [sync]: 1 });
-      vi.clearAllMocks();
-      providerProps._reload({ ...conditions, region: 'GB' });
-      providerProps._reload({ ...conditions, enableI18n: false });
-      expectSync({ [sync]: 2 });
     }
   );
 
@@ -201,7 +201,6 @@ describe('Client_GTProvider', () => {
     expectSync({});
   });
 
-  // Each case selects the default locale through the provider's _reload().
   const firstCandidate = ([locale]: string[]) => locale;
   it.each([
     {
@@ -247,7 +246,6 @@ describe('Client_GTProvider', () => {
     },
     {
       name: 'refreshes server content without locale routing',
-      // The default excluded /uk path, but without the routing cookie.
       routingCookie: false,
       locale: 'fr',
       expected: { refresh: 1 },
@@ -272,9 +270,45 @@ describe('Client_GTProvider', () => {
       stubI18nConfig(config);
 
       const { _reload } = await mount({ locale });
-      _reload({ enableI18n: true, locale: 'en', region: undefined });
+      _reload({ locale: 'en' });
 
       expectSync(expected);
     }
   );
+
+  describe('with the cookie names given to withGTConfig()', () => {
+    beforeEach(() => {
+      vi.stubEnv(
+        '_GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME',
+        CUSTOM_ROUTING_COOKIE
+      );
+      vi.stubEnv(
+        '_GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME',
+        CUSTOM_REFERRER_COOKIE
+      );
+      vi.stubEnv('_GENERALTRANSLATION_PATH_REGEX', EVERY_PATH);
+      document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+      document.cookie = `${CUSTOM_ROUTING_COOKIE}=true;path=/`;
+      stubPathname('/pt-BR');
+      stubI18nConfig({
+        determineLocale: firstCandidate,
+        getLocales: () => ['en', 'pt-BR'],
+      });
+    });
+
+    it('writes the referrer cookie and reads the routing cookie', async () => {
+      const { _reload } = await mount({ locale: 'pt-BR' });
+      _reload({ locale: 'en' });
+
+      expect(document.cookie).toContain(`${CUSTOM_REFERRER_COOKIE}=pt-BR`);
+      expectSync({ reload: 1 });
+    });
+
+    it('clears the routing cookie when the path and provider locales differ', async () => {
+      await mount({ locale: 'en' });
+
+      expect(document.cookie).not.toContain(`${CUSTOM_ROUTING_COOKIE}=true`);
+      expectSync({ reload: 1 });
+    });
+  });
 });

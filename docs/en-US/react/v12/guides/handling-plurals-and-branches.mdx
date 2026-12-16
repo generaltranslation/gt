@@ -1,0 +1,313 @@
+---
+
+title: Handling plurals, ordinals, and branches
+description: How to write plural, ordinal, and conditional select messages in React JSX and tagged templates.
+related:
+  title: Related guides
+  links:
+    - /docs/react/v12/guides/using-placeholders
+    - /docs/react/v12/guides/formatting-variables
+    - /docs/react/v12/guides/deriving-variants
+    - /docs/react/v12/guides/linting-your-code
+
+---
+
+Languages differ dramatically in how they inflect nouns, verbs, and ordinals — English has two cardinal plural forms (`one`, `other`), while Arabic has six (`zero`, `one`, `two`, `few`, `many`, `other`) and Welsh has four ordinal forms. Rather than writing `count === 1 ? ... : ...` ternaries that break in other languages, declare plural, ordinal, and select branches with General Translation's branching primitives so the translator can generate every form each target language requires.
+
+## Cardinal plurals [#plurals]
+
+<Tabs items={['JSX (<Plural>)', 'Tagged templates (plural)']}>
+<Tab value="JSX (<Plural>)">
+```tsx title="src/components/InboxCount.tsx"
+import { N, Plural, T } from 'gt-react';
+
+export function InboxCount({ count }: { count: number }) {
+  return (
+    <T>
+      <Plural n={count} _0="No unread messages" one={<><N /> unread message</>}>
+        <N /> unread messages
+      </Plural>
+    </T>
+  );
+}
+```
+</Tab>
+<Tab value="Tagged templates (plural)">
+```tsx title="src/components/InboxCount.tsx"
+import { n, part, plural, useGT } from 'gt-react';
+
+export function InboxCount({ count }: { count: number }) {
+  const t = useGT();
+
+  const text = t`${plural({ count }, {
+    '=0': 'No unread messages',
+    one: part`${n} unread message`,
+    other: part`${n} unread messages`,
+  })}`;
+
+  return <p>{text}</p>;
+}
+```
+</Tab>
+</Tabs>
+
+For `count = 0`, `1`, and `5` in `en-US`, both versions produce `"No unread messages"`, `"1 unread message"`, and `"5 unread messages"`.
+
+### Plural categories and exact matches [#plural-keys]
+
+Both `<Plural>` and `plural()` support all six CLDR plural categories (`zero`, `one`, `two`, `few`, `many`, `other`) plus exact integer matches:
+
+- **Fallback branch**: `<Plural>` uses `children` as the required `other` fallback. `plural()` requires an `other` key in the branches object.
+- **Exact matches in JSX**: JSX attribute names cannot start with `=`, so use `_0`, `_1`, `_2`, and so on (prefixed with an underscore).
+- **Exact matches in tagged templates**: Use ICU exact keys such as `'=0'`, `'=1'`, or `'=-1'`. Exact keys must be canonical decimal integers — `'=1.5'`, `'=0x10'`, and `'=-0'` are rejected.
+- **Exact match precedence**: Exact matches are always checked before CLDR categories. A branch for `_0` / `'=0'` matches `0` in English even though English's CLDR category for `0` is `other`.
+
+Only author the branches that differ in your source language (for example, `one`, `other`, and optional `'=0'` in English). When translating into languages with additional categories like `few` or `many`, General Translation automatically generates the required target-language categories.
+
+### Formatting the count with `<N />` and `n` [#plural-count]
+
+Use `<N />` inside `<Plural>` / `<Ordinal>` and `${n}` inside ``part`...` `` to render the enclosing plural or ordinal count formatted for the active locale (corresponding to `#` in ICU MessageFormat):
+
+- `<N />` takes no author props. Placing `<N />` outside `<Plural>` or `<Ordinal>` — or hiding it inside a child component that `<Plural>` cannot traverse — throws an error in development and logs an error in production.
+- `n` is a unique symbol exported by `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`. Inside a nested ``part`...` ``, `${n}` always refers to the **nearest** enclosing `plural()` or `ordinal()`.
+- If you already have a local variable named `n`, alias the import so it is not shadowed:
+
+```tsx title="src/components/CartSummary.tsx"
+import { n as countSymbol, part, plural, useGT } from 'gt-react';
+
+export function CartSummary({ n }: { n: number }) {
+  const t = useGT();
+
+  return (
+    <span>
+      {t`${plural({ items: n }, {
+        one: part`${countSymbol} item in cart`,
+        other: part`${countSymbol} items in cart`,
+      })}`}
+    </span>
+  );
+}
+```
+
+## Ordinal numbers [#ordinals]
+
+Use `<Ordinal>` in JSX or `ordinal()` in tagged templates for rankings (`1st`, `2nd`, `3rd`, `4th`):
+
+<Tabs items={['JSX (<Ordinal>)', 'Tagged templates (ordinal)']}>
+<Tab value="JSX (<Ordinal>)">
+```tsx title="src/components/LeaderboardRank.tsx"
+import { N, Ordinal, T, Var } from 'gt-react';
+
+type LeaderboardRankProps = {
+  player: string;
+  rank: number;
+};
+
+export function LeaderboardRank({ player, rank }: LeaderboardRankProps) {
+  return (
+    <T>
+      <Var name="player">{player}</Var> finished in{' '}
+      <Ordinal
+        n={rank}
+        one={<><N />st</>}
+        two={<><N />nd</>}
+        few={<><N />rd</>}
+      >
+        <N />th
+      </Ordinal>{' '}
+      place.
+    </T>
+  );
+}
+```
+</Tab>
+<Tab value="Tagged templates (ordinal)">
+```tsx title="src/components/LeaderboardRank.tsx"
+import { n, ordinal, part, useGT } from 'gt-react';
+
+type LeaderboardRankProps = {
+  player: string;
+  rank: number;
+};
+
+export function LeaderboardRank({ player, rank }: LeaderboardRankProps) {
+  const t = useGT();
+
+  const text = t`${{ player }} finished in ${ordinal({ rank }, {
+    one: part`${n}st`,
+    two: part`${n}nd`,
+    few: part`${n}rd`,
+    other: part`${n}th`,
+  })} place.`;
+
+  return <p>{text}</p>;
+}
+```
+</Tab>
+</Tabs>
+
+For `rank = 1, 2, 3, 4, 21` in `en-US`, this produces `1st`, `2nd`, `3rd`, `4th`, `21st`. Like `<Plural>` / `plural()`, `<Ordinal>` / `ordinal()` support exact integer keys (`_1` / `'=1'`) and accept `number` or `bigint`.
+
+## Conditional selection with `<Select>` and `select()` [#select]
+
+Use `<Select>` in JSX or `select()` in tagged templates when the message wording depends on a discrete selector value such as a role, grammatical gender, or status:
+
+<Tabs items={['JSX (<Select>)', 'Tagged templates (select)']}>
+<Tab value="JSX (<Select>)">
+```tsx title="src/components/RoleNotice.tsx"
+import { Select, T, Var } from 'gt-react';
+
+type Role = 'admin' | 'editor' | 'viewer';
+
+export function RoleNotice({ name, role }: { name: string; role: Role }) {
+  return (
+    <T>
+      <Var name="name">{name}</Var>{' '}
+      <Select
+        value={role}
+        admin="can manage billing and members."
+        editor="can edit documents."
+        viewer="has read-only access."
+      />
+    </T>
+  );
+}
+```
+</Tab>
+<Tab value="Tagged templates (select)">
+```tsx title="src/components/RoleNotice.tsx"
+import { select, useGT } from 'gt-react';
+
+type Role = 'admin' | 'editor' | 'viewer';
+
+export function RoleNotice({ name, role }: { name: string; role: Role }) {
+  const t = useGT();
+
+  const text = t`${{ name }} ${select({ role }, {
+    admin: 'can manage billing and members.',
+    editor: 'can edit documents.',
+    viewer: 'has read-only access.',
+  })}`;
+
+  return <p>{text}</p>;
+}
+```
+</Tab>
+</Tabs>
+
+### Exhaustive unions vs. open types [#exhaustive-select]
+
+TypeScript enforces fallback safety on both `<Select>` and `select()`:
+
+- **Finite literal unions**: If every member of the union has a matching branch (as with `Role` above), the fallback (`children` on `<Select>` or `other` in `select()`) is optional. You can still include a fallback to handle unexpected runtime values.
+- **Open `string` (or `number` on `<Select>`)**: You **must** provide `children` on `<Select>` or `other` in `select()`.
+
+```tsx title="src/components/PlanBanner.tsx"
+import { select, useGT } from 'gt-react';
+
+export function PlanBanner({ tier }: { tier: string }) {
+  const t = useGT();
+
+  // tier is an open string, so `other` is required
+  return (
+    <p>
+      {t`Plan level: ${select({ tier }, {
+        pro: 'Pro',
+        enterprise: 'Enterprise',
+        other: 'Standard',
+      })}`}
+    </p>
+  );
+}
+```
+
+### Key rules and caveats [#select-key-rules]
+
+- **Valid ICU select keys**: Branch keys in `select()` cannot be empty, cannot contain whitespace, and cannot contain ASCII syntax characters such as hyphens (`-`) or periods (`.`). For example, `'in-progress'` is rejected by TypeScript and throws at runtime — map external values to identifier-style keys like `'in_progress'` or `'inProgress'` before passing them to `select()`.
+- **No `n` in `select()`**: `${n}` is only valid inside `plural()` and `ordinal()`. TypeScript rejects `${n}` inside `select()` branches.
+- **No `data-*` attributes on `<Select>`**: `<Select>` ignores `data-*` attributes (such as `data-testid`), so they will neither appear in the DOM nor act as branch keys. Attach `data-*` attributes to a wrapper element outside `<Select>`. The [`no-data-attrs-on-select`](/docs/react/v12/guides/linting-your-code#rules) lint rule catches this mistake automatically.
+
+## Composing branches with ``part`...` `` and nesting [#part-and-nesting]
+
+In tagged templates, branch values in `plural()`, `ordinal()`, and `select()` must be either static string literals or ``part`...` `` tagged templates. Plain JS template literals (`` `${count} items` ``) or runtime expressions inside branch objects are **not** allowed and are flagged by both TypeScript and the [`static-branch`](/docs/react/v12/guides/linting-your-code#rules) lint rule.
+
+Use ``part`...` `` whenever a branch contains placeholders, formatters, or nested branches:
+
+```tsx title="src/components/ShareNotification.tsx"
+import { n, part, plural, select, useGT } from 'gt-react';
+
+type Gender = 'female' | 'male' | 'other';
+
+type ShareNotificationProps = {
+  sender: string;
+  gender: Gender;
+  fileCount: number;
+};
+
+export function ShareNotification({
+  sender,
+  gender,
+  fileCount,
+}: ShareNotificationProps) {
+  const t = useGT();
+
+  const message = t`${select({ gender }, {
+    female: part`${{ sender }} shared ${plural({ fileCount }, {
+      one: part`${n} file`,
+      other: part`${n} files`,
+    })} with her team.`,
+    male: part`${{ sender }} shared ${plural({ fileCount }, {
+      one: part`${n} file`,
+      other: part`${n} files`,
+    })} with his team.`,
+    other: part`${{ sender }} shared ${plural({ fileCount }, {
+      one: part`${n} file`,
+      other: part`${n} files`,
+    })} with their team.`,
+  })}`;
+
+  return <p>{message}</p>;
+}
+```
+
+In JSX, you can nest `<Plural>`, `<Ordinal>`, `<Select>`, `<Var>`, and formatting components directly inside each other's props or `children`:
+
+```tsx title="src/components/FolderStatus.tsx"
+import { N, Plural, Select, T, Var } from 'gt-react';
+
+export function FolderStatus({
+  folder,
+  visibility,
+  itemCount,
+}: {
+  folder: string;
+  visibility: 'public' | 'private';
+  itemCount: number;
+}) {
+  return (
+    <T>
+      <Select
+        value={visibility}
+        public={
+          <>
+            Public folder <Var name="folder">{folder}</Var> has{' '}
+            <Plural n={itemCount} _0="no files" one={<><N /> file</>}>
+              <N /> files
+            </Plural>
+            .
+          </>
+        }
+        private={
+          <>
+            Private folder <Var name="folder">{folder}</Var> has{' '}
+            <Plural n={itemCount} _0="no files" one={<><N /> file</>}>
+              <N /> files
+            </Plural>
+            .
+          </>
+        }
+      />
+    </T>
+  );
+}
+```

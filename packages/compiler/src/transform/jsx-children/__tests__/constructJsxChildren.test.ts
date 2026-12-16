@@ -4,15 +4,10 @@ import * as path from 'path';
 import traverse, { type NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import { constructJsxChildren } from '../constructJsxChildren';
-import { TransformState } from '../../../state/types';
-import { StringCollector } from '../../../state/StringCollector';
-import { Logger } from '../../../state/Logger';
-import { ErrorTracker } from '../../../state/ErrorTracker';
+import { initializeState } from '../../../state/utils/initializeState';
 import { stripTField } from './stripTField';
 import { hashSource } from 'generaltranslation/id';
 import type { JsxChildren } from '@generaltranslation/format';
-import { ScopeTracker } from '../../../state/ScopeTracker';
-import { PluginSettings } from '../../../config';
 
 // TODO: ignore error if its just keys out of order
 
@@ -64,32 +59,11 @@ function createTest(dirPath: string) {
 
     // Create test
     test(testName, () => {
-      // Set up state
-      const stringCollector = new StringCollector();
-      const logger = new Logger('silent');
-      const errorTracker = new ErrorTracker();
-      const scopeTracker = new ScopeTracker();
-      const settings: PluginSettings = {
-        logLevel: 'silent',
-        compileTimeHash: false,
-        disableBuildChecks: false,
-      };
-
-      const state: TransformState = {
-        settings,
-        stringCollector,
-        scopeTracker,
-        logger,
-        errorTracker,
-        statistics: {
-          jsxElementCount: 0,
-          dynamicContentViolations: 0,
-          taggedTemplateHashInjectionsCount: 0,
-        },
-      };
-
-      stringCollector.unserialize(stateSeed.state.stringCollector);
-      scopeTracker.unserialize(stateSeed.state.scopeTracker);
+      const state = initializeState(
+        { logLevel: 'silent', compileTimeHash: false },
+        statePath
+      );
+      state.scopeTracker.unserialize(stateSeed.state.scopeTracker);
 
       // Construct JsxChildren
       const result = constructJsxChildren(

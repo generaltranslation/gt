@@ -8,19 +8,23 @@ import {
   stop as coreStop,
   subscribe,
 } from './recorderCore';
-import type { RecorderBundle, RecorderConfig, RecorderStatus } from '../types';
+import type {
+  RecorderBundle,
+  RecorderConfig,
+  RecorderStatus,
+} from '../types/types';
 
 // The recorder lives in module state; there is no recording during SSR.
 const getServerStatus = (): RecorderStatus => 'idle';
 
 export type UseRecorder = {
-  /** 'idle' | 'recording' | 'preparing' (harvest running after stop). */
+  /** Current recorder lifecycle state. */
   status: RecorderStatus;
-  /** Convenience for `status === 'recording'`. */
+  /** Convenience boolean equal to `status === 'recording'`. */
   isRecording: boolean;
-  /** Begin capture (embeds fonts before snapshotting). `config.locales` is SOURCE-first. */
+  /** Embeds readable same-origin fonts and starts rrweb capture. */
   start: (config: RecorderConfig) => Promise<void>;
-  /** Stop capture; resolves after harvest with the assembled bundle. */
+  /** Stops capture, harvests target locale overlays, calls `onComplete`, and resolves with the bundle (or `null` if no session was recording). */
   stop: () => Promise<RecorderBundle | null>;
 };
 

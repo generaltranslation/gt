@@ -52,7 +52,8 @@ function planVariable(
       child.type !== 'Comment' &&
       !(child.type === 'Text' && !(child.data as string).trim())
   );
-  if (children.length === 0) return;
+  const [child] = children;
+  if (child === undefined) return;
   const valueAttribute = findAttribute(node, 'value');
   if (valueAttribute) {
     plan.problems.push({
@@ -62,7 +63,6 @@ function planVariable(
     });
     return;
   }
-  const [child] = children;
   if (children.length > 1 || child.type !== 'ExpressionTag') {
     plan.problems.push({
       offset: child.start,
@@ -72,11 +72,14 @@ function planVariable(
     return;
   }
   const nodes = node.fragment.nodes;
+  const firstNode = nodes[0];
+  const lastNode = nodes.at(-1);
+  if (!firstNode || !lastNode) return;
   // The fragment starts right after the `>` that closes the opening tag.
-  const openingTagEnd = nodes[0].start - 1;
+  const openingTagEnd = firstNode.start - 1;
   plan.edits.push({
     start: openingTagEnd,
-    end: nodes[nodes.length - 1].end,
+    end: lastNode.end,
     text: ` value={${source.slice(child.start + 1, child.end - 1)}}>`,
   });
 }

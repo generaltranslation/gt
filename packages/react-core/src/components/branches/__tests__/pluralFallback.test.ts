@@ -8,11 +8,11 @@ function resetGTGlobals() {
   Reflect.deleteProperty(globalThis as TestGlobal, '__generaltranslation');
 }
 
-const conditions = { _locale: 'en', _enableI18n: true };
+const conditions = { _locale: 'en' };
 
 beforeEach(() => {
   resetGTGlobals();
-  // Both the locales list and _enableI18n matter here. Without them
+  // The locales list matters here. Without it
   // getFormatLocales() returns [defaultLocale], the rows below run English
   // rules instead of Latvian and Arabic ones, and they still pass.
   initializeI18nConfig({
@@ -35,7 +35,6 @@ describe('plural branch selection', () => {
       renderPlural({
         n,
         _locale: locale,
-        _enableI18n: true,
         one: '1 item',
         children: 'N items',
       })
@@ -106,7 +105,6 @@ describe('plural branch selection', () => {
         {
           n,
           _locale: 'cy',
-          _enableI18n: true,
           zero: 'zero',
           one: 'one',
           two: 'two',

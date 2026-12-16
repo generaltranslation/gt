@@ -1,0 +1,134 @@
+---
+
+title: Adding source code context
+description: How to collect and attach surrounding source code as translation context for Paraglide JS messages.
+related:
+  links:
+    - /docs/integrations/paraglide/v12/guides/resolving-imports
+    - /docs/integrations/paraglide/v12/guides/adding-file-formats
+
+---
+
+`@generaltranslation/paraglide-js` scans your application source files to locate every usage of a Paraglide JS message and writes the surrounding code to a companion metadata file. Ambiguous strings like `"Order"` then reach translation with the surrounding component code showing whether they are a button, heading, noun, or verb.
+
+The analyzer reads your source files directly without modifying Paraglide JS or running your bundler, so it works with any build setup.
+
+## Before you start [#before-start]
+
+You need:
+
+- Node.js 20 or later.
+- Paraglide JS 1, 2, or 3, compiled at least once so its output directory exists.
+- Messages stored in the inlang message format (`plugin.inlang.messageFormat`), such as `messages/en.json`.
+- A `gt.config.json` configured to translate those message files with the `gt` CLI. (See the [Paraglide Quickstart](/docs/integrations/paraglide/v12/quickstart) and [CLI Quickstart](/docs/cli/v12/quickstart)).
+- For component formats outside JavaScript, TypeScript, and JSX, the framework's language tool installed in your project. (See [Supported file formats](/docs/integrations/paraglide/v12/reference/file-formats)).
+
+<Callout type="warn">
+  **Known limitation with string-only `jsonSchema` rules:** When your `gt.config.json` applies a string-only `jsonSchema` filter (such as the inlang rule that selects `typeof @ === 'string'` to protect variant `declarations` and `selectors`), the CLI applies the same JSONPath filter to companion `.metadata.json` files. Because companion metadata entries are objects (`{ "greeting": { "sourceCode": { ... } } }`), they do not align with the string-only schema filter: the CLI logs a warning that metadata was not attached and translates your messages without source context. Keep your `jsonSchema` rule in place to protect variant declarations and selectors — do **not** remove it to force source context attachment.
+</Callout>
+
+## Install and enable collection [#add-context]
+
+### 1. Install `@generaltranslation/paraglide-js`
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install --save-dev @generaltranslation/paraglide-js@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add --dev @generaltranslation/paraglide-js@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add --dev @generaltranslation/paraglide-js@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add --save-dev @generaltranslation/paraglide-js@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Enable collection in `gt.config.json`
+
+Set `parsingFlags.includeSourceCodeContext` to `true` on the `json` entry in `gt.config.json`, keeping the rest of that entry unchanged:
+
+```json title="gt.config.json"
+{
+  "files": {
+    "json": {
+      "include": ["messages/[locale].json"],
+      "parsingFlags": {
+        "includeSourceCodeContext": true
+      }
+    }
+  }
+}
+```
+
+When enabled, `gt translate`, `gt stage`, `gt upload`, and `gt setup` automatically run `@generaltranslation/paraglide-js/compiler` with package defaults before reading your message files. Each base-locale message file receives a companion `.metadata.json` file beside it:
+
+```json title="messages/en.metadata.json"
+{
+  "greeting": {
+    "sourceCode": {
+      "src/Header.tsx": [
+        {
+          "before": "import { m } from './paraglide/messages.js';\n…",
+          "target": "  return <h1>{m.greeting({ username })}</h1>;",
+          "after": "}\n…"
+        }
+      ]
+    }
+  }
+}
+```
+
+<Callout type="info">
+  Warnings report skipped files, unresolved import aliases, missing framework language tools, or unrecognized Paraglide output directories without stopping translation. Install missing language tools with [`paraglide-context install`](/docs/integrations/paraglide/v12/reference/install), or configure custom aliases following [Resolving imports](/docs/integrations/paraglide/v12/guides/resolving-imports).
+</Callout>
+
+### 3. Run translation
+
+```bash
+npx gt translate
+```
+
+New source context alone does not trigger retranslation for already-translated messages; messages retranslate when their source text changes.
+
+## Run standalone and optimize for CI [#ci-caching]
+
+Because `includeSourceCodeContext` invokes collection with package defaults (`cache: false`), run [`paraglide-context`](/docs/integrations/paraglide/v12/reference/paraglide-context) directly before `gt translate` (with `includeSourceCodeContext` omitted or `false`) whenever you need custom flags such as `--include`, `--alias`, `--radius`, `--verbose`, or `--cache`.
+
+### Incremental caching with `--cache`
+
+Pass `--cache` to store a per-file usage index in the `paraglide-usage-context` section of `gt-lock.json` (or `node_modules/.cache/paraglide-usage-context.json` if there is no `gt-lock.json` or the section exceeds 2 MB):
+
+```bash
+npx paraglide-context --cache --verbose
+npx gt translate
+```
+
+Subsequent runs hash each file and skip unchanged files automatically. The cache invalidates itself whenever package versions, loaded language tool versions, or collector settings change. Commit `gt-lock.json` so CI runners reuse the index across builds; the `gt` lockfile merge driver preserves the `paraglide-usage-context` section during merges.
+
+### Controlling threads and memory in CI
+
+By default, analysis runs in parallel across worker threads sized to your CPU cores, available container memory, and codebase size. In shared or memory-constrained CI containers, tune worker concurrency with environment variables:
+
+```bash
+# Plan worker count for a 4 GB container limit
+PARAGLIDE_CONTEXT_MEMORY_MB=4096 npx paraglide-context --cache
+
+# Force single-threaded analysis in the main thread
+PARAGLIDE_CONTEXT_THREADS=0 npx paraglide-context --cache
+```
+
+(See [`paraglide-context`](/docs/integrations/paraglide/v12/reference/paraglide-context#env-vars) for exact thread and memory rules).

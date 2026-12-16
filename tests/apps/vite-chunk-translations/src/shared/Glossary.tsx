@@ -1,4 +1,4 @@
-import { t } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 // Three routes import this module, so it gets a chunk of its own, with
 // enough messages for a translations file of its own. One of them it reads

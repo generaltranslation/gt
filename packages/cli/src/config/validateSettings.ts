@@ -2,8 +2,6 @@ import { isValidLocale, isSupersetLocale } from '@generaltranslation/format';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { Settings } from '../types/index.js';
 import { logErrorAndExit } from '../console/logging.js';
-import fs from 'node:fs';
-import path from 'node:path';
 
 const invalidLocaleFix =
   'Use a valid BCP 47 locale code or add a custom mapping in gt.config.json';
@@ -58,12 +56,4 @@ export function validateSettings(settings: Settings): void {
       })
     );
   }
-}
-
-export function validateConfigExists() {
-  const configPath = 'gt.config.json';
-  if (fs.existsSync(path.resolve(configPath))) return configPath;
-  return logErrorAndExit(
-    'No gt.config.json file was found. Run this command from your project root, pass --config, or run npx gt init to create one.'
-  );
 }

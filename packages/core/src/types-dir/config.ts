@@ -25,26 +25,25 @@ export type GTParsingFlags = KnownKeys<typeof GTParsingFlagsSchema>;
  */
 export type GTCompilerOptions = {
   /**
-   * Log level for the compiler plugin.
-   * @default 'warn'
+   * Diagnostic verbosity for the compiler plugin.
+   * @defaultValue 'warn'
    */
   logLevel?: 'silent' | 'error' | 'warn' | 'info' | 'debug';
   /**
-   * Whether to compute translation hashes at build time.
-   * @default true
+   * Compute message hashes at build time instead of runtime.
+   * @defaultValue true
    */
   compileTimeHash?: boolean;
   /**
-   * Whether to disable the build checks for dynamic content.
-   * @default false
+   * Disable build-time checks for dynamic content.
+   * @defaultValue false
    */
   disableBuildChecks?: boolean;
   /**
-   * Whether to wrap translatable JSX automatically, for example
-   * `<div>Hello</div>` becomes `<div><T>Hello</T></div>`. Defaults to false,
-   * or to gt.config.json's `files.gt.parsingFlags.enableAutoJsxInjection` in
-   * integrations that pass the config to the compiler, such as
-   * gt-tanstack-start.
+   * Automatically wrap translatable JSX nodes in `<T>`. Integrations that
+   * forward `gt.config.json` fall back to
+   * `files.gt.parsingFlags.enableAutoJsxInjection`.
+   * @defaultValue false
    */
   enableAutoJsxInjection?: boolean;
 };
@@ -59,7 +58,8 @@ export type GTOutputFileConfig = InferInput<typeof GTOutputFileConfigSchema>;
 export type GTFilesConfig = InferInput<typeof GTFilesConfigSchema>;
 
 /**
- * The configuration stored in gt.config.json. All settings are optional.
+ * The configuration stored in gt.config.json. Every setting but
+ * `defaultLocale` is optional.
  * `dictionary` is left out: the file holds a path, but runtime params hold the
  * loaded dictionary, and a GTConfig must still pass to initializeGT().
  */
@@ -68,5 +68,6 @@ export type GTConfig = Omit<
   'dictionary' | 'customMapping'
 > & {
   // The schema only checks JSON shapes; the type names the locale properties.
+  /** Maps custom locale codes to supported codes and optionally overrides locale metadata. */
   customMapping?: CustomMapping;
 };

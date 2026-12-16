@@ -102,14 +102,13 @@ export function createRegionGraph(
   for (const chunk of chunks) {
     const surviving = new Set(findChunkHashes(chunk.code, hashes, options.ids));
     const found = new Set<string>();
-    const ids = Object.keys(chunk.modules);
-    for (const id of ids) {
+    const modules = Object.entries(chunk.modules);
+    for (const [id, { code }] of modules) {
       let held = moduleHashes.get(id);
       if (!held) moduleHashes.set(id, (held = new Set()));
       const holding = chunksOfModule.get(id);
       if (holding) holding.push(chunk);
       else chunksOfModule.set(id, [chunk]);
-      const { code } = chunk.modules[id];
       if (!code) continue;
       for (const hash of findChunkHashes(
         code,
@@ -123,7 +122,7 @@ export function createRegionGraph(
     for (const hash of surviving) {
       if (found.has(hash)) continue;
       unattributed++;
-      for (const id of ids) moduleHashes.get(id)!.add(hash);
+      for (const [id] of modules) moduleHashes.get(id)!.add(hash);
     }
   }
 
@@ -223,10 +222,11 @@ export function createRegionGraph(
   const evaluated = new Map<string, string[]>();
   for (const id of [...entries, ...dynamicTargets]) {
     const holding = chunksOfModule.get(id) ?? [];
+    const [only] = holding;
     evaluated.set(
       id,
-      holding.length === 1
-        ? getEvaluated(holding[0])
+      only && holding.length === 1
+        ? getEvaluated(only)
         : [...new Set(holding.flatMap(getEvaluated))]
     );
   }

@@ -1,0 +1,188 @@
+---
+
+title: Config schema
+description: Validate gt.config.json files and format secret-safe configuration diagnostics with Valibot schemas. API reference for generaltranslation/config-schema.
+
+---
+
+Import configuration validation schemas and helpers from `generaltranslation/config-schema`. This entry point is built separately from the browser runtime so Valibot stays out of client bundles. It validates the shared `gt.config.json` keys read across the CLI, compiler plugins, and runtimes while preserving unknown keys owned by individual tools.
+
+For the TypeScript types corresponding to these schemas, see [`GTConfig` and related types](/docs/platform/core/v12/reference/types/gt-config).
+
+## Overview [#overview]
+
+| Export | Description |
+| --- | --- |
+| [`validateGTConfig`](#validate-config) | Parse and validate an unknown value against `GTConfigSchema`. |
+| [`GTConfigSchema`](#gt-config-schema) | Valibot `looseObject` schema for shared `gt.config.json` keys. |
+| [`GTOutputFileConfigSchema`](#gt-output-file-config-schema) | Valibot `strictObject` schema for `files.gt`. |
+| [`gtConfigFilePaths`](#config-file-paths) | Ordered list of default `gt.config.json` lookup paths. |
+| [`describeConfigIssues`](#describe-config-issues) | Convert Valibot validation issues into diagnostic fields without leaking secrets. |
+| [`describeConfigParseError`](#describeconfigparseerror) | Convert a JSON parse error into diagnostic fields without echoing file content. |
+
+## `validateGTConfig` [#validate-config]
+
+**Signature**
+
+```ts
+function validateGTConfig(
+  config: unknown,
+  configName: string
+):
+  | { success: true; output: InferOutput<typeof GTConfigSchema> }
+  | { success: false; diagnostic: ConfigDiagnosticFields };
+
+function validateGTConfig(
+  config: unknown,
+  configName: string,
+  options: { defaultLocaleOptional: true }
+):
+  | { success: true; output: InferOutput<typeof GTConfigSchemaWithoutDefaultLocale> }
+  | { success: false; diagnostic: ConfigDiagnosticFields };
+```
+
+Validates a parsed JSON object against [`GTConfigSchema`](#gt-config-schema) using Valibot's `safeParse`.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `config` | Parsed JSON value to validate. | `unknown` | No | — |
+| `configName` | Display name of the config file used in diagnostic messages, such as `'gt.config.json'`. | `string` | No | — |
+| `options.defaultLocaleOptional` | When `true`, allows `defaultLocale` to be omitted (used by build plugins that read the file before a default locale is resolved). | `true` | Yes | — |
+
+On success, returns `{ success: true, output }` with unknown top-level keys preserved. On failure, returns `{ success: false, diagnostic }` where `diagnostic` contains `{ whatHappened, fix, details }` ready to pass to [`createDiagnosticMessage`](/docs/platform/core/v12/reference/diagnostics#create-message).
+
+```ts title="src/validate-config.ts"
+import { readFileSync } from 'node:fs';
+import {
+  describeConfigParseError,
+  validateGTConfig,
+} from 'generaltranslation/config-schema';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+
+export function loadProjectConfig(filePath: string) {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(filePath, 'utf8'));
+  } catch (error) {
+    throw new Error(
+      createDiagnosticMessage({
+        source: 'my-tool',
+        severity: 'Error',
+        ...describeConfigParseError(error, filePath),
+      })
+    );
+  }
+
+  const result = validateGTConfig(raw, filePath);
+  if (!result.success) {
+    throw new Error(
+      createDiagnosticMessage({
+        source: 'my-tool',
+        severity: 'Error',
+        ...result.diagnostic,
+      })
+    );
+  }
+
+  return result.output;
+}
+```
+
+## `GTConfigSchema` [#gt-config-schema]
+
+**Type** Valibot `LooseObjectSchema`
+
+Defines the shared keys of `gt.config.json`. Because it uses Valibot's `looseObject`, unknown keys pass through untouched so CLI-specific or framework-specific settings coexist in the same file. No parse-time defaults are injected into the output, preserving precedence across config files, runtime options, and environment variables.
+
+| Key | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `defaultLocale` | Source and fallback locale code, such as `'en-US'`. | `string` | No |
+| `locales` | Target locales to translate into. | `string[]` | Yes |
+| `customMapping` | Custom locale display names or property overrides by locale code. | `Record<string, string \| Record<string, string \| undefined>>` | Yes |
+| `localeMatcher` | Locale matching algorithm: `'best fit'` or `'lookup'`. | `'lookup' \| 'best fit'` | Yes |
+| `timeZone` | IANA time zone for dates and times formatted without one. | `string` | Yes |
+| `localeRouting` | Enable framework-provided locale path routing when supported. | `boolean` | Yes |
+| `projectId` | General Translation project ID. | `string` | Yes |
+| `apiKey` | API key string. Prefer the `GT_API_KEY` environment variable instead of storing keys in `gt.config.json`. | `string` | Yes |
+| `runtimeUrl` | Runtime translation API URL, or `null` / `''` to disable runtime translation. | `string \| null` | Yes |
+| `cacheUrl` | Cached translation CDN URL, or `null` to disable. | `string \| null` | Yes |
+| `cacheExpiryTime` | Cache expiry duration in milliseconds for server translation fetches (and browser fetches in `gt-svelte`). | `number` | Yes |
+| `modelProvider` | AI model provider (`'ANTHROPIC'`, `'OPENAI'`, `'XAI'`, or `'GOOGLE'`). | [`ModelProvider`](/docs/platform/core/v12/reference/api/errors-and-types#enums) | Yes |
+| `maxConcurrentRequests` | Maximum number of concurrent translation requests. | `number` | Yes |
+| `maxBatchSize` | Maximum translation requests per batch. | `number` | Yes |
+| `batchInterval` | Delay between batched translation requests in milliseconds. | `number` | Yes |
+| `renderSettings` | Loading display behavior: `{ method: 'skeleton' \| 'replace' \| 'default', timeout?: number }` (strict object). | `object` | Yes |
+| `dictionary` | Relative path to a dictionary file, such as `'./src/dictionary.ts'`. | `string` | Yes |
+| `loadTranslationsPath` | Path to a custom `loadTranslations` module. | `string` | Yes |
+| `loadDictionaryPath` | Path to a custom `loadDictionary` module. | `string` | Yes |
+| `description` | Human-readable project or configuration description. | `string` | Yes |
+| `files` | File configuration object; validates `files.gt` with [`GTOutputFileConfigSchema`](#gt-output-file-config-schema) and allows other CLI file-type keys. | `object` | Yes |
+
+## `GTOutputFileConfigSchema` [#gt-output-file-config-schema]
+
+**Type** Valibot `StrictObjectSchema`
+
+Validates the `files.gt` section of `gt.config.json`, which controls where generated General Translation files are saved locally (`output`) and whether they are published to the CDN (`publish`), separately from which tool translates them. Because it is a `strictObject`, unrecognized keys directly under `files.gt` fail validation.
+
+| Key | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `output` | Output path pattern containing `[locale]`, such as `'public/i18n/[locale].json'`. | `string` | Yes |
+| `publish` | Publish generated GT translation files to the CDN. | `boolean` | Yes |
+| `parsingFlags` | Inline extraction and compiler flags (`looseObject`). | `object` | Yes |
+
+Supported keys inside `files.gt.parsingFlags`:
+
+- `autoderive` (`boolean`): treat interpolated values in `<T>` as `derive()` calls.
+- `includeSourceCodeContext` (`boolean`): include surrounding source code lines as translation context.
+- `enableAutoJsxInjection` (`boolean`): automatically wrap translatable JSX.
+- `devHotReload` (`{ jsx?: boolean }`, strict object): inject runtime translation calls for `<T>` content during development hot reload.
+- `viteConfigPath` (`string`, non-whitespace): Vite config path relative to the project root.
+- `vueCompilerOptions` (`{ whitespace?: 'condense' | 'preserve', delimiters?: [string, string] }`, strict object): hash-affecting Vue template compiler options with non-empty delimiter strings.
+
+## `gtConfigFilePaths` [#config-file-paths]
+
+**Type** `readonly ['gt.config.json', '.gt/gt.config.json', '.locadex/gt.config.json']`
+
+The ordered list of relative file paths checked from a project root when locating `gt.config.json`. `.locadex/gt.config.json` is retained as a legacy lookup location.
+
+```ts title="src/find-config.ts"
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { gtConfigFilePaths } from 'generaltranslation/config-schema';
+
+export function findGTConfig(projectRoot: string): string | undefined {
+  return gtConfigFilePaths
+    .map((relativePath) => join(projectRoot, relativePath))
+    .find((candidate) => existsSync(candidate));
+}
+```
+
+## `describeConfigIssues` and `describeConfigParseError` [#describe-config-issues]
+
+### `describeConfigIssues`
+
+**Signature** `(issues: readonly BaseIssue<unknown>[], configName: string) => Pick<DiagnosticMessageInput, 'whatHappened' | 'fix' | 'details'>`
+
+Formats Valibot validation issues into diagnostic fields:
+
+- Missing required keys (`received === 'undefined'`) report `"<path>: Required, but missing"`.
+- Nested union errors unwrap to name the failing dot-path key (for example, `customMapping.cn.code`).
+- Values for secret keys (`apiKey` and `devApiKey`) are never echoed when Valibot's default message would include the received value; instead, the detail reports `"<path>: expected <expected>"`.
+
+### `describeConfigParseError`
+
+**Signature** `(error: unknown, configName: string) => Pick<DiagnosticMessageInput, 'whatHappened' | 'fix' | 'details'>`
+
+Formats a `JSON.parse` failure into diagnostic fields (`whatHappened: '<configName> could not be read as JSON'`). When `error` is a `SyntaxError`, it strips any quoted input snippet from V8's error message so raw file contents — which may contain secrets — never appear in logs. Non-`SyntaxError` values fall back to [`formatDiagnosticErrorDetails`](/docs/platform/core/v12/reference/diagnostics#error-details).
+
+```ts title="src/safe-parse-error.ts"
+import { describeConfigParseError } from 'generaltranslation/config-schema';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+
+try {
+  JSON.parse('{"apiKey":INVALID}');
+} catch (error) {
+  console.log(createDiagnosticMessage(describeConfigParseError(error, 'gt.config.json')));
+  // gt.config.json could not be read as JSON. Fix the file so it contains a valid JSON object. Details: Unexpected token 'I'.
+}
+```

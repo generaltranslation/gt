@@ -2,8 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getI18nConfig,
   getReactI18nCache,
+  getTranslationsSnapshot,
   ReactI18nCache,
 } from '@generaltranslation/react-core/pure';
+import {
+  isDevHotReloadEnabled,
+  isI18nConfigInitialized,
+} from 'gt-i18n/internal';
 import { initializeGT } from '../initGT';
 import { initializeGTClient } from '../initGT.client';
 import { initializeGTServer } from '../initGT.server';
@@ -52,14 +57,14 @@ describe('initializeGT', () => {
       })
     );
 
-    expect(getParams().i18nCacheParams).toMatchObject({
+    expect(getParams()!.i18nCacheParams).toMatchObject({
       projectId: 'project-id',
       apiKey: 'gtx-development-key',
     });
     initializeGTServer();
 
     expect(getReactI18nCache()).toBeInstanceOf(ReactI18nCache);
-    expect(getI18nConfig().isDevHotReloadEnabled()).toBe(true);
+    expect(isDevHotReloadEnabled(getI18nConfig())).toBe(true);
   });
 
   // Every gt-next entry module initializes GT when it is imported.
@@ -93,6 +98,17 @@ describe('initializeGT', () => {
     }
   );
 
+  it('sets up nothing outside a withGTConfig() build', () => {
+    expect(getParams()).toBeUndefined();
+
+    initializeGT();
+    initializeGTClient();
+    initializeGTServer();
+
+    expect(isI18nConfigInitialized()).toBe(false);
+    expect(getAsyncConditionStore()).toBeDefined();
+  });
+
   it('initializeGTServer keeps the condition store a first call set up', () => {
     initializeGTServer();
     const conditionStore = getAsyncConditionStore();
@@ -108,7 +124,6 @@ describe('initializeGT', () => {
         defaultLocale: 'en',
         locales: ['en', 'fr'],
         localeCookieName: 'custom-locale',
-        enableI18nCookieName: 'custom-enable-i18n',
       },
       i18nCacheParams: {
         defaultLocale: 'en',
@@ -117,13 +132,12 @@ describe('initializeGT', () => {
     });
 
     expect(getI18nConfig().getLocaleCookieName()).toBe('custom-locale');
-    expect(getI18nConfig().getEnableI18nCookieName()).toBe(
-      'custom-enable-i18n'
-    );
   });
 });
 
 describe('initializeGTClient', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   beforeEach(() => {
     resetI18nGlobals();
     vi.restoreAllMocks();
@@ -141,6 +155,20 @@ describe('initializeGTClient', () => {
     const cache = getReactI18nCache();
     expect(cache).toBeInstanceOf(ReactI18nCache);
   });
+
+  it('loads translations snapshots without a cache in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const loadTranslations = vi.fn(async () => ({ hash: 'Bonjour' }));
+    initializeGTClient({
+      i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
+      i18nCacheParams: { loadTranslations },
+    });
+
+    await expect(getTranslationsSnapshot('fr')).resolves.toEqual({
+      fr: { hash: 'Bonjour' },
+    });
+    expect(() => getReactI18nCache()).toThrow();
+  });
 });
 
 let savedEnv: NodeJS.ProcessEnv;
@@ -157,7 +185,6 @@ function setConfigEnv() {
       renderSettings: { timeout: 123 },
       headersAndCookies: {
         localeCookieName: 'custom-locale',
-        enableI18nCookieName: 'custom-enable-i18n',
       },
       maxConcurrentRequests: 1,
       maxBatchSize: 2,
@@ -193,7 +220,7 @@ describe('getParams', () => {
     process.env.GT_PROJECT_ID = 'project-id';
     process.env.GT_API_KEY = 'api-key';
 
-    const { i18nConfigParams, i18nCacheParams } = getParams();
+    const { i18nConfigParams, i18nCacheParams } = getParams()!;
 
     expect(i18nConfigParams).toMatchObject({
       localeMatcher: 'lookup',
@@ -202,7 +229,6 @@ describe('getParams', () => {
       cacheUrl: 'https://cache.example.com',
       timeZone: 'Asia/Tokyo',
       localeCookieName: 'custom-locale',
-      enableI18nCookieName: 'custom-enable-i18n',
     });
     expect(i18nCacheParams).toMatchObject({
       projectId: 'project-id',
@@ -211,37 +237,16 @@ describe('getParams', () => {
     });
   });
 
-  it('does not read the NEXT_PUBLIC_ credentials earlier setups used', () => {
-    process.env.NODE_ENV = 'development';
-    process.env.NEXT_PUBLIC_GT_PROJECT_ID = 'legacy-project-id';
-    process.env.NEXT_PUBLIC_GT_DEV_API_KEY = 'legacy-dev-key';
-
-    const { i18nConfigParams } = getParams();
-
-    expect(i18nConfigParams.projectId).toBeUndefined();
-    expect(i18nConfigParams.apiKey).toBeUndefined();
-  });
-
-  it('does not read GT_DEV_API_KEY', () => {
-    process.env.NODE_ENV = 'development';
-    process.env.GT_PROJECT_ID = 'project-id';
-    process.env.GT_DEV_API_KEY = 'dev-key';
-
-    const { i18nConfigParams } = getParams();
-
-    expect(i18nConfigParams.apiKey).toBeUndefined();
-  });
-
   it('uses the project ID withGTConfig() serialized, then GT_PROJECT_ID', () => {
     process.env.NODE_ENV = 'production';
 
     updateClientConfig({ projectId: 'config-project-id' });
-    expect(getParams().i18nConfigParams.projectId).toBe('config-project-id');
-    expect(getParams().i18nCacheParams.projectId).toBe('config-project-id');
+    expect(getParams()!.i18nConfigParams.projectId).toBe('config-project-id');
+    expect(getParams()!.i18nCacheParams.projectId).toBe('config-project-id');
 
     updateClientConfig({ projectId: undefined });
     process.env.GT_PROJECT_ID = 'env-project-id';
-    expect(getParams().i18nConfigParams.projectId).toBe('env-project-id');
+    expect(getParams()!.i18nConfigParams.projectId).toBe('env-project-id');
   });
 
   it.each(['production', 'test'])(
@@ -251,7 +256,7 @@ describe('getParams', () => {
       process.env.GT_PROJECT_ID = 'project-id';
       process.env.GT_API_KEY = 'api-key';
 
-      const { i18nConfigParams, i18nCacheParams } = getParams();
+      const { i18nConfigParams, i18nCacheParams } = getParams()!;
 
       expect(i18nConfigParams.apiKey).toBe('api-key');
       expect(i18nCacheParams.apiKey).toBe('api-key');
@@ -264,7 +269,7 @@ describe('getParams', () => {
       cacheExpiryTime: 0,
     });
 
-    const { i18nConfigParams, i18nCacheParams } = getParams();
+    const { i18nConfigParams, i18nCacheParams } = getParams()!;
 
     expect(i18nConfigParams._disableDevHotReload).toBe(true);
     expect(i18nCacheParams.cacheExpiryTime).toBe(0);

@@ -5,8 +5,8 @@ import { parse } from 'svelte/compiler';
 import type { Content } from '@generaltranslation/format';
 import { initializeGT } from '../src/runtime/config';
 
-/** Hashes of every `<T>` in a fixture, in source order. */
-export function hashesOf(fixture: string): string[] {
+/** Hash of the `<T>` at `index` in a fixture, in source order. */
+export function hashOf(fixture: string, index = 0): string {
   // Vitest runs from the package root; jsdom has no file-based import.meta.url.
   const path = join(process.cwd(), '__tests__/fixtures', fixture);
   const { translations, errors } = analyzeSvelteSource(
@@ -14,7 +14,9 @@ export function hashesOf(fixture: string): string[] {
     { parse }
   );
   if (errors.length > 0) throw new Error(JSON.stringify(errors));
-  return translations.map((translation) => translation.hash);
+  const translation = translations[index];
+  if (!translation) throw new Error(`${fixture} has no <T> at ${index}`);
+  return translation.hash;
 }
 
 /** Source and hash of every string call in a fixture, in source order. */

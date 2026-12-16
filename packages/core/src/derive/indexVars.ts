@@ -42,8 +42,7 @@ export function indexVars(icu: string): string {
   // Index each variable and collapse the other option.
   const result = [];
   let current = 0;
-  for (let i = 0; i < variableLocations.length; i++) {
-    const { start, end, otherStart, otherEnd } = variableLocations[i];
+  variableLocations.forEach(({ start, end, otherStart, otherEnd }, i) => {
     // Before the variable
     result.push(icu.slice(current, start));
     // Replace the variable with the new identifier (+1 is for the curly brace)
@@ -58,7 +57,7 @@ export function indexVars(icu: string): string {
     // The other option
     result.push(icu.slice(otherEnd, end));
     current = end;
-  }
+  });
   result.push(icu.slice(current, icu.length));
 
   return result.join('');

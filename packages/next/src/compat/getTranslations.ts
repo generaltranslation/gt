@@ -9,7 +9,7 @@ import { ensureNextDictionaryManager } from './dictionaries';
 /**
  * Returns the dictionary translation function `t` for the current request.
  *
- * @param {string} [rootId] - Optional prefix to prepend to the dictionary keys.
+ * @param rootId - Optional dot-delimited key prefix prepended to every lookup on the returned translation function.
  *
  * @example
  * const t = await getTranslations('user');
@@ -20,7 +20,6 @@ export async function getTranslations(rootId?: string): Promise<TFunctionType> {
   const conditions = await getRequestConditions();
   return getTranslationsInternal({
     locale: conditions._locale,
-    enableI18n: conditions._enableI18n,
     rootId,
   });
 }
@@ -28,7 +27,7 @@ export async function getTranslations(rootId?: string): Promise<TFunctionType> {
 /**
  * Returns the dictionary translation function `t`.
  *
- * @param {string} [rootId] - Optional prefix to prepend to the dictionary keys.
+ * @param rootId - Optional dot-delimited key prefix prepended to every lookup on the returned translation function.
  *
  * @example
  * const t = useTranslations('user');

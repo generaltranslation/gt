@@ -5,7 +5,7 @@ import type {
   HarvestOptions,
   LocaleTextOverlay,
   TranslationsLoader,
-} from './types';
+} from './types/types';
 
 // Per-locale HARVEST (the "Process" step, run in-browser right after a recording stops).
 // We do NOT translate — we read the app's OWN published translations per locale from the
@@ -18,7 +18,7 @@ import type {
 //     message HASH (see hashOf); its text nodes align to the flattened translation for
 //     that hash. Handles JSX structure + variables. (overlayFromDict)
 //   • `t()` / `useGT()` strings: these render as bare text with NO hash marker, so we
-//     hash each recorded SOURCE string (via the caller's `hashMessage`) and look that up
+//     hash each recorded SOURCE string (via the caller's `hashSourceText`) and look that up
 //     in the same dict. (stringOverlay)
 
 // ===================================================================================
@@ -88,6 +88,8 @@ const VOID_TAGS = new Set([
  * children (`{ t, c }`) recurse. A plural/branch (`d.b`) has no single rendered form, so
  * the whole entry is unresolvable and this returns `null` — the caller then skips that
  * message and leaves it on source. Pure.
+ *
+ * @param entry - Translated GTJSON catalog entry to flatten.
  */
 export function flattenEntry(
   entry: GtJsxChildren | null | undefined
@@ -148,7 +150,7 @@ const TEXT_NODE = 3;
 
 /**
  * The message hash a node carries, or null. Two tag-ids mechanisms exist: the runtime
- * wrapper renders `data-_gt` (a `hashMessage` string on a `display:contents` span), and
+ * wrapper renders `data-_gt` (a message hash on a `display:contents` span), and
  * the SWC transform renders `data-_gt-hash`; we accept either. GT's INTERNAL `data-_gt`
  * is an object prop that never reaches the DOM, so it never appears here — but we still
  * reject a non-string / `[object …]` value defensively.
@@ -163,7 +165,11 @@ function hashOf(n: SerializedNode): string | null {
   return h;
 }
 
-/** Every recorded text node (rrweb id → text) across the FullSnapshot + mutations. */
+/**
+ * Every recorded text node (rrweb id → text) across the FullSnapshot + mutations.
+ *
+ * @param events - Recorded rrweb event stream.
+ */
 export function collectRecordedText(
   events: eventWithTime[]
 ): Map<number, string> {
@@ -196,7 +202,11 @@ export function collectRecordedText(
   return map;
 }
 
-/** True if the recording carries GT message hashes (i.e. tag-ids was enabled). */
+/**
+ * True if the recording carries GT message hashes (i.e. tag-ids was enabled).
+ *
+ * @param events - Recorded rrweb event stream.
+ */
 export function recordingHasHashes(events: eventWithTime[]): boolean {
   let found = false;
   const walk = (n: SerializedNode | undefined) => {
@@ -227,11 +237,15 @@ export function recordingHasHashes(events: eventWithTime[]): boolean {
 /** One recorded `<T>` occurrence: its hash + its descendant text nodes, in order. */
 type HashNode = { hash: string; textNodes: { id: number; text: string }[] };
 
-// Collect every hash node's descendant text nodes in document order. Text is kept
-// UNTRIMMED so its position lines up with the flattened entry's leaves (which include
-// whitespace-only string leaves). Only the OUTERMOST hash node of a nested pair is
-// emitted: its entry already recurses into the inner `<T>` (a child element), so the
-// inner text nodes are covered by the outer alignment.
+/**
+ * Collect every hash node's descendant text nodes in document order. Text is kept
+ * UNTRIMMED so its position lines up with the flattened entry's leaves (which include
+ * whitespace-only string leaves). Only the OUTERMOST hash node of a nested pair is
+ * emitted: its entry already recurses into the inner `<T>` (a child element), so the
+ * inner text nodes are covered by the outer alignment.
+ *
+ * @param events - Recorded rrweb event stream.
+ */
 export function collectHashNodes(events: eventWithTime[]): HashNode[] {
   const found: HashNode[] = [];
 
@@ -277,6 +291,9 @@ export function collectHashNodes(events: eventWithTime[]): HashNode[] {
  * is untranslated, is a plural/branch (no single rendered form), or the leaf count
  * doesn't match the recorded text-node count (structure drift) — so a mismatch never
  * mis-assigns text. Variable leaves keep the recorded (source) value. Pure.
+ *
+ * @param hashNodes - Hashed element entries returned by `collectHashNodes()`.
+ * @param dict - Translation catalog mapping message hashes to translated entries.
  */
 export function overlayFromDict(
   hashNodes: HashNode[],
@@ -286,10 +303,10 @@ export function overlayFromDict(
   for (const node of hashNodes) {
     const leaves = flattenEntry(dict[node.hash]);
     if (!leaves || leaves.length !== node.textNodes.length) continue;
-    for (let i = 0; i < leaves.length; i++) {
-      const leaf = leaves[i];
+    for (const [i, leaf] of leaves.entries()) {
       if ('variable' in leaf) continue; // keep the recorded variable value
       const target = node.textNodes[i];
+      if (target === undefined) continue;
       if (leaf.text && leaf.text !== target.text && leaf.text.trim())
         bag[target.id] = leaf.text;
     }
@@ -305,12 +322,17 @@ export function overlayFromDict(
  * text); a translation equal to source, blank, or absent is left on source. An
  * interpolated string (e.g. `t('Hello {name}')` rendered as "Hello Ann") won't match its
  * template's hash, so it simply stays on source. Pure.
+ *
+ * @param recorded - Recorded text nodes mapped by rrweb node ID.
+ * @param covered - Node IDs already translated via `<T>` hashing.
+ * @param dict - Translation catalog mapping message hashes to translated entries.
+ * @param hashSourceText - Maps a bare source string to its catalog message hash.
  */
 export function stringOverlay(
   recorded: Map<number, string>,
   covered: Set<number>,
   dict: TranslationDict,
-  hashMessage: (message: string) => string | undefined
+  hashSourceText: (text: string) => string | undefined
 ): Record<number, string> {
   const bag: Record<number, string> = {};
   const hashByText = new Map<string, string | null>(); // memoize per distinct string
@@ -319,7 +341,7 @@ export function stringOverlay(
     let hash = hashByText.get(text);
     if (hash === undefined) {
       try {
-        hash = hashMessage(text) ?? null;
+        hash = hashSourceText(text) ?? null;
       } catch {
         hash = null;
       }
@@ -333,19 +355,26 @@ export function stringOverlay(
   return bag;
 }
 
+/**
+ * Build per-locale text overlays with an explicit source locale and catalog loader.
+ *
+ * @param events - Recorded rrweb event stream.
+ * @param locales - Requested locale codes; `opts.source` is skipped when iterating.
+ * @param opts - Explicit source locale, catalog loader, and optional bare-string hasher.
+ */
 export async function harvestHash(
   events: eventWithTime[],
   locales: string[],
   opts: {
     source: string;
     loadTranslations: TranslationsLoader;
-    hashMessage?: (message: string) => string | undefined;
+    hashSourceText?: (text: string) => string | undefined;
   }
 ): Promise<LocaleTextOverlay> {
   const targets = locales.filter((l) => l && l !== opts.source);
   const hashNodes = collectHashNodes(events);
-  // Recorded text is only needed for the `t()`-string lookup (hashMessage path).
-  const recorded = opts.hashMessage ? collectRecordedText(events) : null;
+  // Recorded text is only needed for the `t()`-string lookup (hashSourceText path).
+  const recorded = opts.hashSourceText ? collectRecordedText(events) : null;
   const overlay: LocaleTextOverlay = {};
   for (const target of targets) {
     let dict: TranslationDict | null = null;
@@ -360,11 +389,11 @@ export async function harvestHash(
     }
     // `<T>` content first (precise, wins), then fill bare `t()` text.
     const bag = overlayFromDict(hashNodes, dict);
-    if (recorded && opts.hashMessage) {
+    if (recorded && opts.hashSourceText) {
       const covered = new Set(Object.keys(bag).map(Number));
       Object.assign(
         bag,
-        stringOverlay(recorded, covered, dict, opts.hashMessage)
+        stringOverlay(recorded, covered, dict, opts.hashSourceText)
       );
     }
     overlay[target] = bag;
@@ -391,11 +420,16 @@ function readCookie(name: string): string | undefined {
  * Harvest the per-locale overlay for a recording using ONLY the app's `loadTranslations`
  * (the hash strategy). Without a loader there is nothing to read, so the overlay is empty
  * and the replay renders source. `<T>` content is mapped by the DOM message hash; passing
- * `hashMessage` additionally covers `t()`/`useGT()` strings.
+ * `hashSourceText` additionally covers `t()`/`useGT()` strings.
+ *
+ * @param events - Recorded rrweb event stream.
+ * @param locales - Traced locale codes with the recorded source locale first (`locales[0]`).
+ * @param options - Optional loader, source locale, cookie name, and bare-string hasher configuration.
  */
 export async function harvestLocales(
   events: eventWithTime[],
   locales: string[],
+  /** @defaultValue {} */
   options: HarvestOptions = {}
 ): Promise<LocaleTextOverlay> {
   if (typeof options.loadTranslations !== 'function') return {};
@@ -410,11 +444,12 @@ export async function harvestLocales(
       ? readCookie(options.localeCookieName)
       : undefined) ??
     locales[0];
+  if (source === undefined) return {};
 
   return harvestHash(events, locales, {
     source,
     loadTranslations: options.loadTranslations,
-    hashMessage: options.hashMessage,
+    hashSourceText: options.hashSourceText,
   });
 }
 

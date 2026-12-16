@@ -1,4 +1,5 @@
 import { LookupOptions } from '../../translation-functions/types/options';
+import { copyJson } from '../../utils/copyJson';
 import { hashContent } from '../../utils/hashContent';
 import { dedupePending } from './utils/dedupePending';
 import type { Content } from '@generaltranslation/format';
@@ -68,10 +69,8 @@ export type TranslationKey<TranslationValue extends Content> = {
  */
 export type Hash = string;
 
-/**
- * Just being explicit about the purpose of this type
- */
-export type Locale = string;
+/** A locale as a key: its exact spelling, which need not be one the config names. */
+export type LocaleKey = string;
 
 /**
  * Called when a translation is resolved through a runtime cache miss.
@@ -110,7 +109,10 @@ export type TranslateMany = (
  *   locale parameter embedded if you wish to use the locale code.
  */
 export class TranslationsCache<TranslationValue extends Content> {
-  private cache: Record<Hash, TranslationValue>;
+  /** Shared with every cache built from the same loaded table, so never changed. */
+  private base: Readonly<Record<Hash, TranslationValue>>;
+  /** What this cache added to `base`, which takes precedence over it. */
+  private cache: Record<Hash, TranslationValue> = {};
   private pendingTranslations = new Map<Hash, Promise<TranslationValue>>();
   private queue: Array<QueueEntry<TranslationValue>> = [];
   private batchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -122,23 +124,21 @@ export class TranslationsCache<TranslationValue extends Content> {
   /**
    * Constructor
    * @param {Object} params - The parameters for the cache
-   * @param {Record<Hash, TranslationValue>} params.init - The initial cache
+   * @param {Record<Hash, TranslationValue>} params.base - The initial translations, which the cache reads and never changes
    * @param {Function} params.fallback - Get the fallback value for a cache miss
    */
   constructor({
-    init,
+    base,
     translateMany,
     onMiss,
     batchConfig,
   }: {
-    init: Record<Hash, TranslationValue>;
+    base: Readonly<Record<Hash, TranslationValue>>;
     translateMany: TranslateMany;
     batchConfig?: TranslationBatchConfig;
     onMiss?: TranslationsCacheMissCallback<TranslationValue>;
   }) {
-    // update() merges into this table, so it is a copy no caller holds, and
-    // gt-svelte tells a reloaded locale by its values being new objects.
-    this.cache = structuredClone(init);
+    this.base = base;
     this.translateMany = translateMany;
     this.batchConfig = normalizeBatchConfig(batchConfig);
     this.onMiss = onMiss;
@@ -153,7 +153,8 @@ export class TranslationsCache<TranslationValue extends Content> {
     key: TranslationKey<T>
   ): T | undefined {
     const cacheKey = this.getCacheKey(key);
-    return this.cache[cacheKey] as T | undefined;
+    const table = owns(this.cache, cacheKey) ? this.cache : this.base;
+    return table[cacheKey] as T | undefined;
   }
 
   /**
@@ -165,17 +166,22 @@ export class TranslationsCache<TranslationValue extends Content> {
     key: TranslationKey<T>
   ): Promise<T> {
     const cacheKey = this.getCacheKey(key);
-    const value = await dedupePending(this.pendingTranslations, cacheKey, () =>
-      this.translate(key)
+    const value = await dedupePending(
+      this.pendingTranslations,
+      cacheKey,
+      async () => {
+        const translation = await this.translate(key);
+        if (translation != null) {
+          this.onMiss?.(cacheKey, translation);
+        }
+        return translation;
+      }
     );
-    if (value != null) {
-      this.onMiss?.(cacheKey, value);
-    }
     return value as T;
   }
 
   public getInternalCache(): Record<Hash, TranslationValue> {
-    return structuredClone(this.cache);
+    return Object.assign(copyJson(this.base), copyJson(this.cache));
   }
 
   private getCacheKey(key: TranslationKey<TranslationValue>): Hash {
@@ -196,9 +202,19 @@ export class TranslationsCache<TranslationValue extends Content> {
     return translationPromise;
   }
 
+  /** Adds the entries of another cache that this one lacks. */
+  public addMissing(other: TranslationsCache<TranslationValue>): void {
+    for (const table of [other.cache, other.base]) {
+      for (const hash of Object.keys(table)) {
+        if (!owns(this.base, hash) && !owns(this.cache, hash)) {
+          this.cache[hash] = table[hash]!;
+        }
+      }
+    }
+  }
+
   public update(translations: Record<Hash, TranslationValue>): void {
-    // A loader that resolved nothing leaves no table, whatever its type says.
-    this.cache = Object.assign(this.cache ?? {}, translations);
+    this.cache = Object.assign(this.cache, translations);
   }
 
   private flushNow(): void {
@@ -223,7 +239,7 @@ export class TranslationsCache<TranslationValue extends Content> {
       this.activeRequests < this.batchConfig.maxConcurrentRequests
     ) {
       const batch = this.queue.splice(0, this.batchConfig.maxBatchSize);
-      this.sendBatchRequest(batch);
+      void this.sendBatchRequest(batch);
     }
 
     if (this.queue.length > 0) {
@@ -317,6 +333,11 @@ export class TranslationsCache<TranslationValue extends Content> {
   }
 }
 
+/** `Object.hasOwn`, which JavaScriptCore before iOS 15.4 lacks. */
+function owns(table: object, hash: Hash): boolean {
+  return Object.prototype.hasOwnProperty.call(table, hash);
+}
+
 /**
  * Convert a TranslationKey to a TranslateManyEntry
  */
@@ -325,7 +346,7 @@ function convertBatchToTranslateManyParams<TranslationValue extends Content>(
 ): Record<Hash, TranslateManyEntry> {
   return batch.reduce<Record<Hash, TranslateManyEntry>>((acc, entry) => {
     acc[entry.key] = {
-      source: entry.source as Content,
+      source: entry.source,
       metadata: entry.metadata,
     };
     return acc;

@@ -1,5 +1,477 @@
 # gtx-cli
 
+## 12.0.0-samsara.23
+
+### Major Changes
+
+- 6c19119: URL localization no longer generates heading IDs. Remove `options.experimentalAddHeaderAnchorIds`. On Mintlify, set `options.headingIds` to `{ "format": "mintlify", "mode": "generate" }` to keep source links working, or use `"preserve"` to restore only authored IDs. Omit the option to disable processing. There is no generic `"default"` format.
+- 855c426: The CLI accepts native Mintlify heading IDs during MDX validation and rewrites only with `options.headingIds.format` set to `"mintlify"`. Set `mode` to `"preserve"` to support authored markers without generating new ones.
+
+### Minor Changes
+
+- 7e717f6: Set `options.headingIds` to `{ "format": "fumadocs", "mode": "preserve" }` to restore authored `[#id]` markers. Use `"generate"` to also derive missing IDs from source headings using GitHub-style slugs.
+
+### Patch Changes
+
+- Updated dependencies [268d9d4]
+  - @generaltranslation/api@12.0.0-samsara.23
+  - @generaltranslation/auth@12.0.0-samsara.23
+  - generaltranslation@12.0.0-samsara.23
+  - @generaltranslation/python-extractor@12.0.0-samsara.23
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.23
+  - @generaltranslation/vue-extractor@12.0.0-samsara.23
+  - @generaltranslation/format@12.0.0-samsara.23
+  - @generaltranslation/icu@12.0.0-samsara.23
+  - gt-remark@12.0.0-samsara.23
+  - @generaltranslation/supported-locales@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- Updated dependencies [20222d5]
+  - @generaltranslation/api@12.0.0-samsara.22
+  - @generaltranslation/format@12.0.0-samsara.22
+  - @generaltranslation/icu@12.0.0-samsara.22
+  - generaltranslation@12.0.0-samsara.22
+  - @generaltranslation/auth@12.0.0-samsara.22
+  - @generaltranslation/supported-locales@12.0.0-samsara.22
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.22
+  - @generaltranslation/vue-extractor@12.0.0-samsara.22
+  - @generaltranslation/python-extractor@12.0.0-samsara.22
+  - gt-remark@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- Updated dependencies [297c199]
+  - @generaltranslation/icu@12.0.0-samsara.21
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.21
+  - generaltranslation@12.0.0-samsara.21
+  - @generaltranslation/format@12.0.0-samsara.21
+  - @generaltranslation/auth@12.0.0-samsara.21
+  - @generaltranslation/python-extractor@12.0.0-samsara.21
+  - @generaltranslation/vue-extractor@12.0.0-samsara.21
+  - @generaltranslation/supported-locales@12.0.0-samsara.21
+  - @generaltranslation/api@12.0.0-samsara.21
+  - gt-remark@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- Updated dependencies [124bbf0]
+  - @generaltranslation/api@12.0.0-samsara.20
+  - @generaltranslation/auth@12.0.0-samsara.20
+  - generaltranslation@12.0.0-samsara.20
+  - @generaltranslation/python-extractor@12.0.0-samsara.20
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.20
+  - @generaltranslation/vue-extractor@12.0.0-samsara.20
+  - @generaltranslation/format@12.0.0-samsara.20
+  - @generaltranslation/icu@12.0.0-samsara.20
+  - gt-remark@12.0.0-samsara.20
+  - @generaltranslation/supported-locales@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Minor Changes
+
+- 107aa79: New `gt migrate` command, to run once after moving to tagged templates and before `gt translate` or `gt stage`. A message rewritten as a tagged template, such as `t('Save')` as `` t`Save` `` or `t('Hi, {name}', { name })` as `` t`Hi, ${{ name }}` ``, gets a new hash as a message tree, so `gt translate` would translate it again.
+
+  For platform migration, set your project ID and use an API key (strongly recommended) or a saved `gt login` session. It downloads the translations of the version your project was last translated at: `--from-version`, else the `_versionId` that `gt translate` saved in gt.config.json, else the version in gt-lock.json. It computes the hash each current message had before and gives each plain-text message the translation of the ICU or `$format: 'STRING'` message with the same text, context and `maxChars`, gives each message with variables, plurals or other ICU syntax the translation of the ICU string that reads as the same message, with the same context and `maxChars`, when that translation still has the same variables, gives each `<T>` whose hash changed only because its unnamed variables lost their generated names, or because `<Branch>` became `<Select>`, the translation it had, and keeps the translations of entries whose hash did not change, such as dictionary entries. It uploads them, so `gt translate` translates only messages whose text or variables changed, other `<T>` content whose hash changed, strings that set `$id`, and new or edited messages. The migrated translations are uploaded under a separate seed version that the new version builds on, and the new version itself gets none, so `gt translate` reuses them without translating them again and translates only the rest.
+
+  It does not write your translation files: `gt translate` downloads them. `--dry-run` reports what would be carried without uploading. Like `gt translate`, it migrates the platform's translations, unless you pass `--save-local` (or set `options.saveLocal`), which migrates the unsaved edits in your local translation files instead, and stops before uploading anything when an edited file cannot be read. Like `gt translate`, uploading makes the new version the one the CDN serves when no version is pinned.
+
+  **Use `gt migrate --local` only if you do not use the platform.** It uploads nothing, so the platform could retranslate everything on your next `gt translate` or `gt stage`. The local command reads the translation files at `files.gt.output`, adds each carried translation under its new hash where the file has no translation of that message yet or only its source text, and keeps the previous hashes. Run `gt generate` afterward to remove them. `--dry-run` writes nothing.
+
+### Patch Changes
+
+- a3060d0: `gt generate --experimental-extraction-cache` now reads the content of unchanged files from the source locale's translation file it wrote on the previous run, so it skips them without API credentials. Each entry read from that file must reproduce its hash, or the file is scanned again.
+- 3c2ba91: Resolve JSX tags from their bindings, including direct CommonJS imports and namespace members such as `<GT.T>`, so local components and reassigned names produce the same translation content and hashes in the CLI and compiler.
+- Updated dependencies [be8f9b0]
+- Updated dependencies [d666481]
+  - generaltranslation@12.0.0-samsara.19
+  - @generaltranslation/format@12.0.0-samsara.19
+  - @generaltranslation/icu@12.0.0-samsara.19
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.19
+  - @generaltranslation/auth@12.0.0-samsara.19
+  - @generaltranslation/python-extractor@12.0.0-samsara.19
+  - @generaltranslation/vue-extractor@12.0.0-samsara.19
+  - @generaltranslation/supported-locales@12.0.0-samsara.19
+  - @generaltranslation/api@12.0.0-samsara.19
+  - gt-remark@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Minor Changes
+
+- 4604ac9: `gt translate`, `stage`, `generate`, `validate`, `download`, `enqueue` and `setup` take `--experimental-extraction-cache`, which keeps what they extracted from each source file in `gt-lock.json` and rescans only the files that changed or whose imports changed.
+- b3d67d4: `gt validate` now fails for every source file the scan could not read, as `gt generate --check` does. That adds a file reached through an import: a function a `t` tag is passed to, or one that `<Derive>` or `derive()` reads. Without file arguments, it also adds a JSON dictionary that is not valid JSON; `gt validate <files>` reads no dictionary, as before. Each is listed as an error under its file, `getValidateJson()` reports it with `level: 'error'`, and the command exits with code 1. It used to exit 0, with at most a warning.
+
+  In a `gt-flask` or `gt-fastapi` project, the `gt validate` command also fails for a Python file with a syntax error. `getValidateJson()` does not take those libraries.
+
+  A function that `derive()` reads from a file that cannot be parsed is now reported under that file as `File could not be parsed`, with the parser's message. `getValidateJson()` used to key it under the file name followed by ` (file read/parse error`.
+
+### Patch Changes
+
+- 8525f79: Add `PDF` to the SDK’s `FileFormat`. The client preserves base64-encoded PDF bytes on upload and download, and the CLI maps the API’s `PDF` format to `.pdf`. This does not add PDF to the file types you can configure in `gt.config.json`.
+- 9f98f4f: Extract messages from TypeScript files that use decorators, such as NestJS controllers. These files failed to parse and were skipped, as was anything a scanned file imported from one.
+
+  `gt validate` now reports a source file it scans and cannot parse as an error under that file, and exits with an error. It used to log the parse error and pass.
+
+  Thanks to @EthanThatOneKid for the original fix in #2823.
+
+- 4604ac9: A `<T>` message that derives from two functions of the same file extracts the second function's variants too, instead of skipping that file once its first function was read.
+- 289b5c0: `gt translate` and `gt download` now exit with code 1 when any locale fails to translate, times out or is missing from the download, so CI no longer treats a partial run as a success. Completed translations are still downloaded, and translations awaiting review approval are still skipped without failing.
+- 9863807: `gt generate` now keeps the key order of each translation file it rewrites, and puts a new message after the message before it in the scan. Before, it wrote every file in the order it read source files, which differs between operating systems: Windows lists a directory without regard to case, and macOS and Linux sort it by byte. Adding one message on Windows to files generated on macOS rewrote every translation file in a new order. Files with no saved version still take the scan's order (#3277).
+- d09371d: The inline content scan behind `gt validate`, `gt generate` and `gt translate` takes less memory and no longer peaks at twice its usual size in some runs. It empties Babel's path and scope caches before each file, and each scan thread keeps a small young generation. On a 2,000-file React Native app, `gt validate` peaked at about 365 MB instead of about 650 MB, below the 500 MB it took before the scan ran in worker threads.
+- 5cc0c24: The inline content scan behind `gt validate`, `gt generate` and `gt translate` takes less memory. It returns to the event loop before it parses each file, as it did before it could run in worker threads, so Node collects the previous file's syntax tree instead of growing the heap around it. On a 2,000-file React Native app, `gt validate` peaked at about 650 MB instead of about 820 MB, in the same time.
+- 1336e43: `gt validate <files>` reads the files of a `gt-flask` or `gt-fastapi` project with the Python extractor, as `gt validate` without arguments does. It used to scan them as JavaScript, so it found no messages and passed whatever the files held.
+
+  Of the named files it reads those that end in `.py`, so a list that also names other files, as a changed-files check passes, is accepted. A file named exactly is read even where a default exclude such as `**/tests/**` would skip it; a glob still leaves those out.
+
+- Updated dependencies [8525f79]
+  - @generaltranslation/api@12.0.0-samsara.18
+  - generaltranslation@12.0.0-samsara.18
+  - @generaltranslation/auth@12.0.0-samsara.18
+  - @generaltranslation/python-extractor@12.0.0-samsara.18
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.18
+  - @generaltranslation/vue-extractor@12.0.0-samsara.18
+  - @generaltranslation/format@12.0.0-samsara.18
+  - @generaltranslation/icu@12.0.0-samsara.18
+  - gt-remark@12.0.0-samsara.18
+  - @generaltranslation/supported-locales@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- 0a1d1aa: The published OpenAPI specification now holds only the public API: internal operations and the `UserBearerAuth` and `GoogleIdentityToken` security schemes are left out.
+
+  - `@generaltranslation/api/spec/openapi.json` is now the public specification. The SDK is still generated from the full contract, so its functions are unchanged. The file on disk moved to `spec/openapi.public.json`: a tool that takes a filename and was given `node_modules/@generaltranslation/api/spec/openapi.json` should be given `require.resolve('@generaltranslation/api/spec/openapi.json')` instead.
+  - `generaltranslation/api/openapi.json` is now the public specification.
+  - `gt api --list` and `gt api --spec` show only public operations, so `gt api --spec createOrgApiKey` now reports that no operation matches. A raw request such as `gt api /v2/orgs/<orgId>/api-keys --method POST` still works; internal endpoints are only gone from `--list`, `--spec` and the exported JSON.
+
+- 03cd970: **Breaking:** the CLI updates commander to 14, which rejects extra positional arguments. For example, `gt translate foo` now exits with an error instead of ignoring `foo`.
+
+  The CLI also moves to `@clack/prompts` 1, dotenv 17, open 11, string-width 8, esbuild-wasm 0.28 and jsonpath-plus 10.4, which includes a security fix. Prompts now show keyboard hints, and dotenv warnings start with `⚠`. The supported Node versions are unchanged.
+
+- 7ecae95: **Breaking:** `Libraries`, exported from `gt/functions` and `gtx-cli/functions`, is an `as const` object instead of a TypeScript `enum`. Reading a member, as in `Libraries.GT_REACT`, is unchanged, and a plain `'gt-react'` is now accepted wherever a member was expected.
+
+  `getValidateJson()` passes its `pkg` argument on as given; it no longer reads an unlisted package as `gt-react`.
+
+  Migration:
+
+  - A member used as a type: `Libraries.GT_REACT` → `typeof Libraries.GT_REACT`.
+  - `Libraries` used as a type: `lib: Libraries` → `lib: InlineLibrary`, from the same entry.
+
+- c2f4c18: **Breaking:** the `gt` CLI and the compiler's `experimentalSplitTranslations` no longer assume that source text is written in English.
+
+  - A command that reads locales exits with `No default locale was found` when neither `gt.config.json` nor `--default-locale` names one. `gt` used to carry on with `en`.
+  - `gt init` and `gt configure` have no default locale to recommend: `--defaults` no longer fills in `en`, and the prompt starts empty. Without a terminal, pass `--default-locale`.
+  - Commands that can run before a project is set up, which are the setup job status, API key creation and the Locadex setup, need no default locale.
+  - `experimentalSplitTranslations` reports a `gt.config.json` without `defaultLocale` as it reports a missing `files.gt.output`.
+
+  To migrate, add `"defaultLocale"` to `gt.config.json`.
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Minor Changes
+
+- 1754055: From `main` (gt 2.29.0): `experimentalLocalizeStaticUrls` now points image references in translated md/mdx files at the translated image. A root-relative URL of an image configured under an image `files` key is rewritten to the locale's translated file when that file exists, and left on the source image otherwise. An image URL that `excludeStaticUrls` matches is left as it is (#3145).
+
+### Patch Changes
+
+- 8de189a: Sync the SDK with the current GT API contract, so it matches the published OpenAPI specification.
+
+  - `FileFormat` gains `GIF`, `MP3` and `WEBM`. `isBinaryFileFormat()` is true for them, and the CLI writes them as `.gif`, `.mp3` and `.webm`. They are not file types that `gt.config.json` translates.
+  - The config schema's `transformationFormat` now lists only the formats that a supported file type can be written as. It no longer offers `GTJSON`, `SVG` and `MP4`, which the CLI rejected for every file type.
+  - Each translation in a file status response has `reviews`, its review tasks; a translation found by a file query has it too.
+  - Adds the internal Webflow panel operations. Their 401 and 404 error types carry the `linked`, `linkUrl` and `connected` fields those responses send.
+
+- b3b9698: Extract `gt-node` messages in Next.js, React and TanStack Start projects. Server code in the same app, such as emails, was skipped because only the framework's own packages were scanned.
+- 17ec54f: `gt` formats the files it writes with the project's own Prettier or ESLint. It used to import them by name, which finds only a copy that the CLI's own install location can see, so a project with `hoist=false`, or a CLI installed globally, got "No supported formatter detected" or the next formatter in line. A project on Prettier 2 is formatted too; that failed with `prettier.resolveConfig is not a function`.
+- 1754055: The `gt-lock.json` merge driver keeps the `paraglide-usage-context` section that `@generaltranslation/paraglide-js` writes, instead of failing the merge. A merge keeps one side's section whole: paraglide-js then sees, by their hashes, which files the merge changed.
+- 67eeb1d: Fixes found by checking every array and record lookup (`noUncheckedIndexedAccess`):
+
+  - `@generaltranslation/icu`: a message tree over a fractional `maxNodes` reports the branch that exceeded it; its error path held `undefined`.
+  - `@generaltranslation/compiler`: a `<T>` helper call with no arguments reports "Missing parameters" where it threw a `TypeError`, and a source map with segments past the end of the code no longer gets `NaN` columns.
+  - `generaltranslation`: when the API returns fewer file results than requested, the error says so.
+  - `gt`: a `files` pattern with a brace group or an extglob beside `[locale]`, such as `docs/{api,reference}/[locale]/*.md`, keeps each section's own path; it replaced the section name with the locale too, so two sections could write to one file. A `[locale]` in a file name followed by a wildcard, such as `[locale]-*.md`, keeps the rest of the name; it kept only the last part, so `en-start-guide.md` and `en-setup-guide.md` both wrote to `fr-guide.md`. Source and translated path lists of different lengths, and a Mintlify reference with an empty JSON pointer, no longer crash or write under a key named `undefined`. `gt project status` reports a missing job as an error message.
+  - `gt-react`: an entry in the `localStorage` translation cache that is not an object with a numeric `exp` counts as expired.
+
+- e082f8f: Drop dependencies the packages no longer use, so installs pull in less. `gt` drops `@babel/plugin-transform-react-jsx`, `html-entities`, `json-pointer` and `mdast-util-find-and-replace`, `gtx-cli` drops `dotenv` (the `gt` CLI it wraps still loads `.env` files), and `gt-react-native` drops `@generaltranslation/format`. No public API changes.
+- b6ff9c3: **Breaking:** the library has no default locale any more. `defaultDefaultLocale` is removed from `@generaltranslation/format/internal`, and nothing falls back to English.
+
+  `generaltranslation`:
+
+  - A formatting helper that is given no locale formats in the host's, as the `Intl` formatters do and as it already did for the time zone: `formatNum()`, `formatCurrency()`, `formatDateTime()`, `formatList()`, `formatListToParts()`, `formatRelativeTime()`, `formatRelativeTimeFromDate()`, `formatCutoff()`, `formatIcu()`, `formatMessageTree()` and `getPluralForm()`. A `GTIntl` created without `defaultLocale` has the host's too.
+  - `translate()` and `translateMany()` throw `Cannot translate without a source locale` when neither `sourceLocale` nor the instance's `localeConfig.defaultLocale` names one. They used to send `en`.
+
+  `@generaltranslation/format`:
+
+  - `getLocaleName(locale)` and `getLocaleProperties(locale)` without a display locale name the locale in itself: `getLocaleName('fr-FR')` is `français (France)`, where it was `French (France)`. Pass the display locale for another: `getLocaleName('fr-FR', 'en')`.
+  - When the runtime has display names in none of the locales asked for, each name is its own code: `getLocaleProperties('la-VA')` has the region name `VA` and the script name `Latn`. `Intl.DisplayNames` would pick the language of the host there, which differs between a server and a browser.
+  - `getRegionProperties(region, defaultLocale)` requires the locale to name the region in.
+  - English is no longer a last resort behind the display locale that is given.
+  - `CutoffFormat` without a locale uses the terminators of no language (`und`).
+
+  The `gt` CLI keeps naming locales in English in its prompts and in the `{localeName}` placeholders of file transforms, now as an explicit choice (`LOCALE_NAME_LANGUAGE`).
+
+- a8cafdf: **Breaking:** the build tools follow `t`, `m` and `initializeGTSPA()` to `gt-react/spa`.
+
+  - `experimentalSplitTranslations` finds the `initializeGTSPA` that starts the app in an import from `gt-react/spa`, and no longer in one from `gt-react`.
+  - The compiler precomputes a `t` imported from `gt-react/spa`, and the CLI extracts it.
+  - `gt init` writes `import { initializeGTSPA } from 'gt-react/spa'` into a Vite app's entry.
+
+  To migrate, import the three from `gt-react/spa`.
+
+- 1754055: From `main` (gt 2.28.6): `gt translate` honors the `dictionary` key from gt.config.json. The resolution order is now flag > config > auto-detect, matching `gt validate` (#2814).
+- 1754055: From `main` (gt 2.28.7): add PNG, JPEG, WebP, TIFF, BMP, AVIF and HEIC images as supported file types, uploaded as bytes and translated by the image translation agent. `FileFormat` gains `WEBP`, `TIFF`, `BMP`, `AVIF` and `HEIC` (#3129).
+- 1754055: From `main` (gt 2.28.5): resolve the current branch before reading `gt-lock.json` in `gt save-local`, so the `files.gt` template is looked up and published under the branch the files belong to. Also warn, and avoid reporting a clean success, when a locale whose recorded hash already differs cannot be compared because the server has no copy of the version in the lockfile. `gt save-local` now ends with "Local edits saved successfully" or "No local edits were saved", with the number of skipped locales. It resolves no branch, which can create one on the remote, when no file is configured and `gt-lock.json` holds no template (#2987).
+- 1754055: From `main` (gt 2.28.6): the inline content scan behind `gt generate`, `gt validate`, `gt translate` and `gt stage` is faster on large projects. It no longer parses files whose text names no General Translation package, nor runs its full traversal on files that turn out to import none, and projects of 2,000 files or more are scanned in up to 4 worker threads unless `enableAutoJsxInjection` or `includeSourceCodeContext` is on. A thread reads no TypeScript types, so a file with a message whose value needs its type is scanned in the main thread, and a project where most messages have such values gains little from threads. Set `GT_SCAN_THREADS=0` to scan in the main thread, or to a number to choose the thread count. A file that names no General Translation package holds no message, so when it does not parse it no longer logs a parse error, and it makes `gt generate` keep saved translations and fails `gt generate --check` only when a message reads a `<Derive>` or `derive()` value from it. An error found more than once in a scan is reported once (#3111, #3112).
+- Updated dependencies [03cd970]
+- Updated dependencies [568b308]
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [4e78cca]
+- Updated dependencies [57f0acb]
+- Updated dependencies [95bec0c]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [b778af3]
+- Updated dependencies [5854cdd]
+- Updated dependencies [9c0ad37]
+- Updated dependencies [03cd970]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+- Updated dependencies [03cd970]
+  - @generaltranslation/api@12.0.0-samsara.17
+  - generaltranslation@12.0.0-samsara.17
+  - gt-remark@12.0.0-samsara.17
+  - @generaltranslation/format@12.0.0-samsara.17
+  - @generaltranslation/icu@12.0.0-samsara.17
+  - @generaltranslation/auth@12.0.0-samsara.17
+  - @generaltranslation/python-extractor@12.0.0-samsara.17
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.17
+  - @generaltranslation/supported-locales@12.0.0-samsara.17
+  - @generaltranslation/vue-extractor@12.0.0-samsara.17
+
+## 3.0.0-samsara.16
+
+### Major Changes
+
+- 5a90ce8: **Breaking:** a spread attribute on `<T>` is now an error in `gt generate` and in the bundler plugin: `<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.` Every prop `<T>` takes (`id`, `context`, `maxChars`, `requiresReview`) is read from the source to write the catalog and the hash, and a spread shows none of them. Both tools passed over it, so `<T {...{ context: 'menu' }}>Close</T>` was saved and looked up as "Close" with no context, and rendered whatever translation that entry had. `<Plural>`, `<Select>` and `<Ordinal>` already had this rule, and so did `<T>` in Vue and Svelte.
+
+  Migration: write the props out, as in `<T context="menu">Close</T>`. For a context chosen as the app runs, use `derive()`: `<T context={derive(kind === 'menu' ? 'menu' : 'dialog')}>Close</T>`.
+
+### Patch Changes
+
+- 88454f5: `gt generate` now extracts four forms the bundler plugin already hashed. For each, the build wrote a hash onto the message that the catalog did not hold, so the message rendered untranslated with no error.
+  - A `<T>` imported under another name, as in `import { T as Translate } from 'gt-react'`. Nothing was extracted from it, and none of the checks on `<T>` ran.
+  - Static content with a TypeScript assertion (`as`, `satisfies`, `!`), as in `<T>{'Hello' as const}</T>` or `<T context={'menu' as const}>`. It was read as a value that could change at runtime, which failed the command for a child and dropped a `children` prop from the message.
+  - With `enableAutoJsxInjection`, a list of two or more items written in braces as the only child, or as the `children` prop: `<p>{['Hello ', name]}</p>` and `<p children={['Hello ', name]} />`. Both compile to the same call as `<p>Hello {name}</p>` and are now extracted as that message. A TypeScript assertion on the list, in an item or on text in braces (`<p>{'Hello' as const}</p>`) is read through.
+
+  A `<T>` reached through a namespace import (`<gt.T>` with `import * as gt from 'gt-react'`) is still not extracted, as with `gt.t`: only named imports are followed. The warning for such an import now says so for `<T>` too, where it named only the tagged-template helpers.
+
+- Updated dependencies [8954422]
+  - generaltranslation@10.0.0-samsara.14
+  - @generaltranslation/auth@0.1.0-samsara.3
+  - @generaltranslation/python-extractor@1.0.0-samsara.8
+  - @generaltranslation/svelte-extractor@1.0.0-samsara.15
+  - @generaltranslation/vue-extractor@1.0.0-samsara.7
+
+## 3.0.0-samsara.15
+
+### Patch Changes
+
+- 6bc233c: `gt generate --check` now exits with code 1 when a source file could not be parsed, and names the files. Before, it compared the translation files with the messages already saved for those files, so a message removed from the source, or one left only in a locale's file, could pass the check. A passing check now means every source file was read and every translation file holds exactly the messages found in the source. With `--ignore-errors`, the check compares the translation files with the messages the scan returned despite the errors; in a Vue project, a component that could not be parsed leaves the scan with no messages from Vue components, while dictionary entries still count. `gt generate` without `--check` still keeps every saved message and translation when a source file could not be parsed, and warns.
+- Updated dependencies [12b611f]
+  - @generaltranslation/icu@1.0.0-samsara.11
+  - @generaltranslation/svelte-extractor@1.0.0-samsara.14
+  - generaltranslation@10.0.0-samsara.13
+  - @generaltranslation/format@1.0.0-samsara.13
+  - @generaltranslation/auth@0.1.0-samsara.2
+  - @generaltranslation/python-extractor@1.0.0-samsara.7
+  - @generaltranslation/vue-extractor@1.0.0-samsara.6
+  - @generaltranslation/supported-locales@2.1.49-samsara.6
+
+## 3.0.0-samsara.14
+
+### Minor Changes
+
+- 66a1470: `gt generate --check` writes nothing and exits with code 1 when the source translation file or a locale's translation file is out of date with the source code, listing the files, so CI can catch a forgotten `gt generate`. It also exits with code 1 when `gt.config.json` names no `files.gt.output`, since nothing would have been compared. `gt generate --dry-run` now writes nothing and lists the files it would write; it used to write them.
+
+  `gt generate` itself now writes only the files whose content would change, so a file that is current keeps its formatting, and `--dry-run` lists exactly the files a run would write. It also stops with an error when a locale's translation file is not valid JSON; it used to replace that file's translations with source text. And it keeps the translation of a message whose source text is empty; it used to remove it.
+
+### Patch Changes
+
+- d04f77d: `gt generate`, `gt validate`, and source extraction in `gt translate` and `gt stage` now work in a package that depends on `gt-i18n` and no other GT library, such as a Node script, a worker or an Electron main process. The CLI did not detect `gt-i18n` on its own, so it offered only the file commands and `gt generate` failed with `unknown command 'generate'`. Any other GT library in the same `package.json` still takes priority. `gt setup` stays available there.
+- d83ae4b: `gt generate` no longer removes translations when it could not parse a source file. A file with a syntax error, or with syntax the scanner does not read, is skipped, and the messages in it used to be removed from the source file and from every locale's file, hand-written translations included. Now, when a file was skipped, every message and translation already saved is kept, and a warning names the files. Pass `--ignore-errors` to remove what was not found anyway.
+
+  This covers a file the scan reads, a file a `useGT()` or `getGT()` tag is followed into, a file a function called inside `<Derive>` is imported from, a JSON dictionary that is not valid JSON, and a Python file with a syntax error, including a module that `derive()` reads a function or a value from. While a file is skipped, a locale file that is new gets every kept message, and a source translation file that is not valid JSON stops the run, since its messages could not be kept.
+
+  The Python extractor exports `getIncompleteFiles()`: the files that could not be fully parsed, among those given to `extractFromPythonSource()` and the modules read for them, so that calls may be missing from what was extracted. It also exports `startExtraction()`, which starts a scan of a project afresh: a module read by an earlier scan in the same process is read again.
+
+- Updated dependencies [d83ae4b]
+  - @generaltranslation/python-extractor@1.0.0-samsara.6
+  - @generaltranslation/svelte-extractor@1.0.0-samsara.13
+
+## 3.0.0-samsara.13
+
+### Major Changes
+
+- b05e6d7: **Breaking:** the `number()` helper is now `num()`, the name of the `<Num>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { number } from 'gt-react';
+  t`Total: ${number({ price }, { style: 'currency', currency: 'USD' })}`;
+
+  // After
+  import { num } from 'gt-react';
+  t`Total: ${num({ price }, { style: 'currency', currency: 'USD' })}`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `number` is no longer exported. `gt` and the compiler recognize `num`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `number`. The ICU keyword in a message string and the `number` node of a message tree keep their name.
+
+- 5b1c74c: **Breaking:** the `selectordinal()` helper is now `ordinal()`, the name of the `<Ordinal>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { selectordinal } from 'gt-react';
+  t`You finished ${selectordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+
+  // After
+  import { ordinal } from 'gt-react';
+  t`You finished ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `selectordinal` is no longer exported. `gt`, the compiler and the `static-branch` lint rule recognize `ordinal`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `selectordinal`. The ICU keyword in a message string and the `selectordinal` node of a message tree keep their name. The error for a plural count outside a branch now says "a cardinal or ordinal plural branch", which names no helper.
+
+- 1a8e58d: **Breaking:** the `<Branch>` component is now `<Select>`, the name of the `select()` helper, and its `branch` prop is now `value`. It renders as before.
+
+  ```diff
+  -import { Branch } from 'gt-react';
+  -<Branch branch={role} admin="Administrator">Member</Branch>
+  +import { Select } from 'gt-react';
+  +<Select value={role} admin="Administrator">Member</Select>
+  ```
+
+  - In Vue, `<Branch :branch="role">` is `<Select :value="role">`; in Svelte, `<Branch branch={role}>` is `<Select value={role}>`.
+  - `value` is no longer a branch name, and `branch` is one like any other.
+  - The `BranchProps` type is `SelectProps`.
+  - The lint rule `no-data-attrs-on-branch` is `no-data-attrs-on-select`.
+  - The `static-jsx` fix imports a component as `GT<name>`, as in `Select as GTSelect`, when the file already has something of that name, such as a UI library's `Select`.
+  - The compiler inserts `GtInternalSelect` where it inserted `GtInternalBranch`, so the compiler and the runtime packages must be upgraded together.
+  - Stored content marks a select with `t: 's'` where it marked a branch with `t: 'b'`, so `GTProp['t']` from `@generaltranslation/format` is `'s' | 'p' | 'o'`. A `<T>` that holds a `<Select>` has a new hash and is translated again.
+
+### Minor Changes
+
+- b541712: The startup banner is the new General Translation globe, animated. In an interactive terminal it turns into place as a lit armillary sphere and keeps turning while the command works, showing its progress on a status line under the globe; it lands on the logo before any prompt, warning or error, when the command finishes, or after 10 seconds, and the command's output follows in order. The command's work never waits on the animation, and on a terminal that can't keep up (such as a slow SSH connection) the globe lands right away.
+
+  Everywhere else the banner is the still globe: when output is not a terminal, in CI, with `TERM=dumb`, in a background job, in windows of 30 rows or fewer, or when motion is turned off. Turn it off for one run with `--no-animation`, for a shell with `GT_NO_ANIMATION=1` or `REDUCE_MOTION=1`, or for good with `{ "animation": false }` in `~/.config/gt/config.json` (or `$XDG_CONFIG_HOME/gt/config.json`). The banner also stays still when `NO_COLOR` is set (uncolored) or the system's Reduce Motion setting is on (macOS and GNOME), and shows only the text header in windows narrower than 52 columns.
+
+- 5b1c74c: `<Ordinal>` is `<Plural>` for ordinals such as 1st, 2nd and 3rd: it picks among the locale's ordinal categories, where `<Plural>` picks among its plural categories.
+
+  ```jsx
+  <Ordinal
+    n={place}
+    one={
+      <>
+        <Num>{place}</Num>st
+      </>
+    }
+    two={
+      <>
+        <Num>{place}</Num>nd
+      </>
+    }
+    few={
+      <>
+        <Num>{place}</Num>rd
+      </>
+    }
+  >
+    <Num>{place}</Num>th
+  </Ordinal>
+  ```
+
+  In English this renders 1st, 2nd, 3rd, 4th, 11th, 21st and so on. Everything else is as in `<Plural>`: the category branches `zero`, `one`, `two`, `few` and `many`, exact branches such as `_1`, the children as the fallback, `<N />` for its count in React, and the same errors and warnings. A translation picks among its own branches with the target locale's ordinal rules: French has `one` and the fallback, and Welsh has all six categories.
+
+  `gt-react`, `gt-react-native`, `gt-next` and `gt-tanstack-start` export it wherever they export `<Plural>`. `gt-vue` and `gt-svelte` have the same component: `<Ordinal :n="place" one="1st" two="2nd">nth</Ordinal>` in Vue, and `<Ordinal {n} one="first" two="second">later</Ordinal>` in Svelte, with slots and snippets for the branches as in `<Plural>`.
+
+  `gt`, the compiler, the gt-next SWC plugin and the Vue and Svelte extractors read `<Ordinal>` as they read `<Plural>`: an `other` prop, slot or snippet and a spread attribute in translated content are errors. The `static-jsx` lint rule checks its branches as it checks those of `<Plural>`.
+
+  Stored content marks an ordinal plural with `t: 'o'` in an element's GT data, beside `'p'` for a plural and `'s'` for a select, so `GTProp['t']` from `@generaltranslation/format` is now `'s' | 'p' | 'o'`. An `<Ordinal>` hashes differently from a `<Plural>` with the same branches.
+
+### Patch Changes
+
+- f4f6490: With `enableAutoJsxInjection`, `gt` now places the automatic `<T>` where the compiler does for children written in braces, as the JSX insertion rules say. Before, the two disagreed on such JSX, so the compiled app looked up a message `gt` had not extracted and rendered its source text. No id that a compiled app looks up changes.
+  - A string in braces, such as `{' · '}`, `{'Hello'}` or a static template literal, counts as translatable text. `gt` saw only JSX text, so for an element whose only text was written in braces, which is how a separator with spaces around it is usually written, it extracted nothing (`<p>{left}{' · '}{right}</p>`) or a child element's text on its own (`Go back` for `<p><a>Go back</a>{' · '}</p>`).
+  - An element or fragment in braces, such as `{<b>Bold words</b>}`, is the child element it compiles to. For `<div>Lead {<b>Bold words</b>}</div>`, `gt` placed a second automatic `<T>` inside the braces, extracted `Bold words` on its own and stopped with `Found nested <GtInternalTranslateJsx> component`. It also left an expression inside such an element without its `Var`, and did not count a `Select`, `Plural` or `Derive` in braces when deciding where the `<T>` goes.
+
+- c4457d5: `gt` now reads a `children` prop that holds text as the element's text, as the compiler and the runtime do: `<p children="Save" />` is the same element as `<p>Save</p>`. No id that a compiled app looks up changes.
+  - With `enableAutoJsxInjection`, text in a `children` prop (`children="Save"`, `children={'Save'}` or a static template literal) claims its element for the automatic `<T>`. Before, `gt` extracted nothing for `<Label children="," />`, while the compiled app looked the message up and rendered its source text. An empty or whitespace-only `children` prop is still not translated.
+  - Inside a message, a `children` prop written in braces with a static value (`<T>Total <b children={'due today'} /></T>`, also a number) is part of the message, as a string `children` prop already was. Before, `gt` left it out, so the message's id differed from the one the app looked up. This also applies to a hand-written `<T children={'Save'} />`.
+
+- 8f82244: A font or a saved local edit too large for one 4MB request is now uploaded and sent by reference, where the API rejected it. `gt save-local` no longer runs `git` to confirm an edit, so a large edit to a single-line file is saved where it was silently skipped.
+- 0e539ae: The CLI extracts the messages that the `t` from `useGT()` or `getGT()` translates after it is passed to a function, as in `getNavLabels(t)`. It follows `t` into functions in the same file and in imported files, including through re-exports, tsconfig paths and further calls, so those messages are uploaded and translated. A `t` passed to a function the CLI cannot find, such as a method or a function from a package, or to a destructured or rest parameter, still gets a warning.
+- 5b1c74c: `gt` no longer reads a component of your own named `Plural`, `Ordinal` or `Select` as the General Translation component. Inside a `<T>` it is extracted as an ordinary element, as the runtime renders it. Before, its children were stored as a fallback branch and the translation was never found. A General Translation import is still recognized under an alias, and now also when its name is quoted, as in `import { 'Plural' as Plural } from 'gt-next'`.
+- Updated dependencies [8f82244]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [082c21a]
+- Updated dependencies [0dc235a]
+- Updated dependencies [8f82244]
+- Updated dependencies [da7213c]
+- Updated dependencies [fa6bee9]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [e43db74]
+- Updated dependencies [3a8cb11]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [90042b1]
+- Updated dependencies [f7b407b]
+- Updated dependencies [25de010]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [464490d]
+- Updated dependencies [1a8e58d]
+- Updated dependencies [5b1c74c]
+  - @generaltranslation/api@0.7.0-samsara.4
+  - @generaltranslation/auth@0.1.0-samsara.1
+  - generaltranslation@10.0.0-samsara.12
+  - @generaltranslation/format@1.0.0-samsara.12
+  - @generaltranslation/icu@1.0.0-samsara.10
+  - @generaltranslation/vue-extractor@1.0.0-samsara.5
+  - @generaltranslation/svelte-extractor@1.0.0-samsara.13
+  - @generaltranslation/python-extractor@1.0.0-samsara.5
+  - @generaltranslation/supported-locales@2.1.49-samsara.5
+
 ## 3.0.0-samsara.12
 
 ### Major Changes
@@ -523,6 +995,63 @@
   - @generaltranslation/vue-extractor@0.1.23-samsara.0
   - @generaltranslation/svelte-extractor@0.1.0-samsara.0
   - @generaltranslation/supported-locales@2.1.45-samsara.0
+
+## 2.29.0
+
+### Minor Changes
+
+- [#3145](https://github.com/generaltranslation/gt/pull/3145) [`bca6cde`](https://github.com/generaltranslation/gt/commit/bca6cde376fd8b27df9f97d19c6c79a31548dcd0) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - `experimentalLocalizeStaticUrls` now points image references in translated md/mdx files at the translated image. A root-relative URL of an image configured under an image `files` key is rewritten to the locale's translated file when that file exists, and left on the source image otherwise.
+
+## 2.28.8
+
+### Patch Changes
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+  - @generaltranslation/python-extractor@0.2.70
+  - generaltranslation@9.5.15
+  - @generaltranslation/vue-extractor@0.1.29
+  - @generaltranslation/supported-locales@2.1.51
+
+## 2.28.7
+
+### Patch Changes
+
+- [#3129](https://github.com/generaltranslation/gt/pull/3129) [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Add PNG, JPEG, WebP, TIFF, BMP, AVIF and HEIC images as supported file types, uploaded as bytes and translated by the image translation agent
+
+- Updated dependencies [[`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7), [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - @generaltranslation/format@0.1.12
+  - generaltranslation@9.5.14
+  - @generaltranslation/vue-extractor@0.1.28
+  - @generaltranslation/python-extractor@0.2.69
+  - @generaltranslation/supported-locales@2.1.50
+
+## 2.28.6
+
+### Patch Changes
+
+- [#3112](https://github.com/generaltranslation/gt/pull/3112) [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - perf(cli): the inline content scan behind `gt validate` and `gt translate` is faster on large projects. It no longer parses files whose text names no General Translation package and never uses the global `t` tag, nor runs its full traversal on files that turn out to import none, and projects of 2,000 files or more are scanned in up to 4 worker threads unless `enableAutoJsxInjection` or `includeSourceCodeContext` is on. On a 28,000-file Next.js app the scan went from about 30 s to about 6 s with identical output. Set `GT_SCAN_THREADS=0` to scan in the main thread, or to a number to choose the thread count. A skipped file that fails to parse no longer logs a parse error. An error found more than once in a scan is reported once.
+
+- [#3112](https://github.com/generaltranslation/gt/pull/3112) [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - fix(cli): a helper function that receives a translation function is now scanned once per kind of hook that calls it. Previously, when the same helper was called with the functions of both `useGT` and `useMessages`, only the first caller scanned was extracted, so the result depended on file order.
+
+- [#2814](https://github.com/generaltranslation/gt/pull/2814) [`4efec79`](https://github.com/generaltranslation/gt/commit/4efec7904694cdb7fa985d4d89c1a4ba2d55b328) Thanks [@Goldloli](https://github.com/Goldloli)! - fix(cli): `gt translate` honors the `dictionary` key from gt.config.json. The translate aggregation previously used only the `--dictionary` flag and otherwise auto-detected `dictionary.{js,json,ts}` in `./` and `./src`, while `gt validate` already read the configured path, so the two commands disagreed. The resolution order is now flag > config > auto-detect, matching `gt validate`.
+
+## 2.28.5
+
+### Patch Changes
+
+- [#2987](https://github.com/generaltranslation/gt/pull/2987) [`5cc2d0e`](https://github.com/generaltranslation/gt/commit/5cc2d0e20aeae715c460edafdfa2514ae1ce4ec0) Thanks [@Goldloli](https://github.com/Goldloli)! - Resolve the current branch before reading `gt-lock.json` in `gt save-local`, so the `files.gt` template is looked up and published under the branch the files belong to. Also warn, and avoid reporting a clean success, when a locale whose recorded hash already differs cannot be compared because the server has no copy of the version in the lockfile.
+
+## 2.28.4
+
+### Patch Changes
+
+- Updated dependencies [[`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b)]:
+  - @generaltranslation/format@0.1.11
+  - generaltranslation@9.5.13
+  - @generaltranslation/vue-extractor@0.1.27
+  - @generaltranslation/python-extractor@0.2.68
+  - @generaltranslation/supported-locales@2.1.49
 
 ## 2.28.3
 

@@ -1,0 +1,119 @@
+---
+
+title: loadTranslations
+description: Implement a custom loadTranslations function to load locale JSON files from local storage, bundled assets, or your own CDN instead of the General Translation CDN. Reference for loadTranslations.
+related:
+  links:
+    - /docs/react/v12/reference/config
+    - /docs/react/v12/reference/functions/get-translations-snapshot
+    - /docs/react/v12/reference/compiler
+    - /docs/react/v12/nextjs/local-translations
+
+---
+
+`loadTranslations` is a user-defined async callback — not an exported function from GT — that tells the React SDK where to fetch a locale's translation JSON when you store translations locally, in your app bundle, or on your own CDN instead of the General Translation CDN.
+
+*Supported by `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`.*
+
+## Contract [#contract]
+
+```ts
+type TranslationsLoader = (
+  locale: string
+) => Promise<Record<string, unknown> | undefined>;
+```
+
+### Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `locale` | `string` | Yes | The target locale code requested by the SDK (for example, `'es'` or `'fr-FR'`) |
+
+### Returns
+
+`Promise<Record<string, unknown> | undefined>` — resolves to the parsed translation catalog object for `locale` (matching the JSON produced by `gt translate` or `gt generate`). Returning `undefined` or throwing falls back to source text in `defaultLocale` with a diagnostic warning.
+
+## Where translations are stored vs who translates [#storage-vs-translation]
+
+`loadTranslations` controls **where translations are stored at runtime** — independent of **who produces them**:
+
+- You can run `gt translate` with `files.gt.output` set in `gt.config.json` to have General Translation generate local JSON files and load them via `loadTranslations`.
+- You can run `gt generate` with no General Translation account or API keys, translate the generated JSON files yourself (or with your own localization vendor), and load them via `loadTranslations`. See [Using local translations](/docs/react/v12/nextjs/local-translations) for a local-only workflow example.
+- If you publish translations to the General Translation CDN and configure `projectId`, you do **not** need `loadTranslations`.
+
+<Callout type="warn">
+  If you are migrating an existing v11 inline project to v12, run `gt migrate` **before** running `gt translate` or `gt stage`. For local-only projects, run `gt migrate --local` **before** `gt generate`.
+</Callout>
+
+## Wiring `loadTranslations` by framework [#wiring]
+
+| Framework | How you provide `loadTranslations` |
+| --- | --- |
+| `gt-react` (`initializeGT`, `initializeGTSPA`) | Pass `loadTranslations` directly in the config object |
+| `gt-react-native` (`initializeGT`) | Pass `loadTranslations` directly in `initializeGT()` using static imports (Metro requires static `require`/`import` paths) |
+| `gt-tanstack-start` | Pass `loadTranslations` in `initializeGT()` or configure `loadTranslationsPath` |
+| `gt-next` | Create `src/loadTranslations.ts` (or set `loadTranslationsPath` in `gt.config.json` / `withGTConfig`) exporting a default `loadTranslations` function |
+
+### Vite / bundler dynamic import (`gt-react`)
+
+```ts title="src/main.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations: async (locale) => {
+    const mod = await import(`../public/_gt/${locale}.json`);
+    return mod.default;
+  },
+});
+
+const { startApp } = await import('./app');
+startApp();
+```
+
+### Static lookup map for React Native / Metro (`gt-react-native`)
+
+Metro cannot bundle dynamic template paths (``import(`./${locale}.json`)``). Map each locale statically:
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-react-native';
+import gtConfig from '../gt.config.json';
+import es from '../public/_gt/es.json';
+import fr from '../public/_gt/fr.json';
+
+const catalogs: Record<string, Record<string, unknown>> = {
+  es,
+  fr,
+};
+
+initializeGT({
+  ...gtConfig,
+  loadTranslations: async (locale) => catalogs[locale],
+});
+```
+
+### Fetching from your own CDN or public folder
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-react';
+import gtConfig from '../gt.config.json';
+
+initializeGT({
+  ...gtConfig,
+  cacheUrl: null,
+  loadTranslations: async (locale) => {
+    const response = await fetch(`/i18n/${encodeURIComponent(locale)}.json`);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch translations for ${locale}: ${response.status}`);
+    }
+    return response.json();
+  },
+});
+```
+
+## Interaction with development hot reload and translation splitting [#interactions]
+
+- **Development hot reload:** In browser development mode (`NODE_ENV !== 'production'`), when `apiKey` and `projectId` are present and `_disableDevHotReload` is not `true`, `gt-react` merges results from `loadTranslations` with the browser's dev hot-reload `localStorage` cache (your loader wins over stale cached entries).
+- **Translation splitting:** When [`experimentalSplitTranslations`](/docs/react/v12/reference/compiler#split-translations) is enabled in a Vite production build, the runtime loads per-chunk or per-module JSON files automatically and does **not** call `loadTranslations` for split messages.
+- **Default locale:** The SDK does not call `loadTranslations` for `defaultLocale` because source content is already present in your code.

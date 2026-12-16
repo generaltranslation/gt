@@ -1,3 +1,4 @@
+import { forwardRef } from 'react';
 import { typesFileError } from './errors/createErrors';
 import { T as _T } from './server-dir/buildtime/T';
 import { useLocalizeHref as _useLocalizeHref } from './link/useLocalizeHref';
@@ -14,7 +15,6 @@ import type {
 } from './pages-dir/withGTStaticProps';
 import {
   useLocale as _useLocale,
-  useRegion as _useRegion,
   useLocales as _useLocales,
   useDefaultLocale as _useDefaultLocale,
   useLocaleProperties as _useLocaleProperties,
@@ -36,16 +36,17 @@ import {
 } from 'gt-react';
 import {
   LocaleSelector as _LocaleSelector,
-  RegionSelector as _RegionSelector,
   useSetLocale as _useSetLocale,
   useLocaleSelector as _useLocaleSelector,
 } from 'gt-react';
 import { GTProvider as _GTProvider } from 'gt-react';
+import type { GTProviderProps, GTSegmentProps } from './utils/types';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
   date,
   derive,
-  mFallback,
+  isMsg,
+  mSource,
   msg,
   n,
   num,
@@ -76,8 +77,33 @@ import {
  * @returns {JSX.Element} The provider component for General Translation context.
  */
 export function GTProvider(
-  _: Partial<Parameters<typeof _GTProvider>[0]>
+  _: Partial<Parameters<typeof _GTProvider>[0]> &
+    Pick<GTProviderProps, 'disableProviderStreaming'>
 ): React.ReactNode {
+  throw new Error(typesFileError);
+}
+
+/**
+ * Sends its children `translations`, the request locale's for one part of the app such as a route, on top of those its `<GTProvider>` holds.
+ * It reads the current locale itself. Render it from a server component, such as the route's `layout.tsx`, so its translations come with the page.
+ *
+ * For routes that need the whole catalog, render one segment in a layout they all share. With `cacheComponents` and the locale in the URL (`getLocale()` reading root params), make it a cached component, so the browser downloads the catalog once and reuses it across those routes. A cached component can't read headers or cookies, so a locale resolved from them can't be cached this way:
+ *
+ * ```tsx
+ * async function FullCatalog({ children }: { children: React.ReactNode }) {
+ *   'use cache';
+ *   cacheLife({ stale: 3600 });
+ *   return (
+ *     <GTSegment translations={await loadTranslations(await getLocale())}>
+ *       {children}
+ *     </GTSegment>
+ *   );
+ * }
+ * ```
+ *
+ * Keep its `cacheLife` `stale` longer than `experimental.staleTimes.static`: when the layout's own `stale` runs out first, the browser downloads the catalog twice.
+ */
+export function GTSegment(_: GTSegmentProps): React.ReactNode {
   throw new Error(typesFileError);
 }
 
@@ -383,18 +409,9 @@ Ordinal._gtt = { kind: 'ordinal' };
  * @param {CustomMapping} [customMapping] - An optional object to map locales to custom display names, emojis, or other properties.
  * @returns {React.ReactElement | null} The rendered locale dropdown component or null to prevent rendering.
  */
-export const LocaleSelector: typeof _LocaleSelector = () => {
+export const LocaleSelector: typeof _LocaleSelector = forwardRef(() => {
   throw new Error(typesFileError);
-};
-
-/**
- * A dropdown component that allows users to select a region.
- * @param {string[]} regions - An optional list of ISO 3166 region codes to use for the dropdown. If not provided, regions are inferred from the supported locales in the `<GTProvider>` context.
- * @returns {React.ReactElement | null} The rendered region dropdown component or null to prevent rendering.
- */
-export const RegionSelector: typeof _RegionSelector = () => {
-  throw new Error(typesFileError);
-};
+});
 
 /**
  * Read the active locale resolved by Next.js internationalized routing.
@@ -476,19 +493,6 @@ export const useLocaleSelector: typeof _useLocaleSelector = () => {
 };
 
 /**
- * Returns the user's current region.
- *
- * @returns {string | undefined} ISO 3166 region code, e.g., 'US', or undefined if not set.
- *
- * @example
- * const region = useRegion();
- * console.log(region); // 'US'
- */
-export const useRegion: typeof _useRegion = () => {
-  throw new Error(typesFileError);
-};
-
-/**
  * Returns the user's list of supported locales.
  *
  * @returns {string[]} List of BCP 47 locale tags, e.g., ['en-US', 'fr', 'jp'].
@@ -562,7 +566,8 @@ export {
   useMessages,
   date,
   derive,
-  mFallback,
+  isMsg,
+  mSource,
   msg,
   n,
   num,

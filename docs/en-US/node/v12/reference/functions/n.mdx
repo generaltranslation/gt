@@ -1,0 +1,69 @@
+---
+
+title: n
+description: Symbol placeholder representing the locale-formatted count of the nearest enclosing plural or ordinal branch. API reference for n.
+
+---
+
+Interpolate `n` inside a [`part`](/docs/node/v12/reference/functions/part) template within a [`plural`](/docs/node/v12/reference/functions/plural) or [`ordinal`](/docs/node/v12/reference/functions/ordinal) branch to render the branch's numeric count formatted for the active locale (equivalent to ICU `#`).
+
+## Overview [#overview]
+
+```ts title="src/routes/tasks.ts"
+import { getGT, n, part, plural } from 'gt-node';
+
+export async function formatTaskCount(count: number): Promise<string> {
+  const t = await getGT();
+  return t`${plural(
+    { count },
+    {
+      one: part`${n} task left`,
+      other: part`${n} tasks left`,
+    }
+  )}`;
+}
+```
+
+Signature:
+
+```ts
+const n: unique symbol
+```
+
+## How it works [#how-it-works]
+
+- **Nearest enclosing count:** `n` resolves to the numeric value passed to the nearest enclosing [`plural`](/docs/node/v12/reference/functions/plural) or [`ordinal`](/docs/node/v12/reference/functions/ordinal) call, formatted using the active locale's `Intl.NumberFormat` rules (for example, `12,500` in `en-US` and `12.500` in `de`).
+- **Symbol safety:** `n` is a `unique symbol` (`Symbol.for('gt-i18n.plural-count')`), so interpolating it into an ordinary JavaScript template literal throws a `TypeError` instead of silently turning into a string.
+- **Scope restrictions:** using `n` at the top level of a `t`, [`msg`](/docs/node/v12/reference/functions/msg), or [`tx`](/docs/node/v12/reference/functions/tx) template, or inside a [`select`](/docs/node/v12/reference/functions/select) branch, is rejected by TypeScript and throws an `Error` at runtime.
+
+## Parameters [#parameters]
+
+`n` is an exported symbol constant, not a function, and takes no parameters.
+
+## Returns [#returns]
+
+Interpolating `${n}` inside a [`part`](/docs/node/v12/reference/functions/part) template emits the locale-formatted count string when the enclosing message renders.
+
+## Examples [#examples]
+
+### Aliasing `n` when a local variable has the same name
+
+```ts title="src/routes/items.ts"
+import { getGT, n as pound, part, plural } from 'gt-node';
+
+export async function formatBatch(n: number): Promise<string> {
+  const t = await getGT();
+  return t`${plural(
+    { count: n },
+    {
+      one: part`Processed ${pound} record.`,
+      other: part`Processed ${pound} records.`,
+    }
+  )}`;
+}
+```
+
+## Other notes [#other-notes]
+
+- A local parameter or variable named `n` shadows the imported `n` symbol and silently turns `${n}` into an anonymous value placeholder instead of the plural count. Rename the local variable or alias the import (`import { n as pound } from 'gt-node'`).
+- To apply custom number formatting options (such as `notation: 'compact'` or `currency`) to the count inside a branch, use [`num`](/docs/node/v12/reference/functions/num) instead of `n`.

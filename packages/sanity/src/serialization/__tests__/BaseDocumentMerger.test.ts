@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import clone from 'just-clone';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { assert, beforeEach, describe, expect, test } from 'vitest';
 import { BaseDocumentMerger } from '../BaseDocumentMerger';
 import {
   documentLevelArticle,
@@ -19,7 +19,9 @@ const getNewObject = (
     objectAsField: { title: 'A new nested title' },
     _key: null,
   };
-  newObject.nestedArrayField[0].children![0]!.text = 'New text';
+  const firstSpan = newObject.nestedArrayField[0]?.children?.[0];
+  assert(firstSpan);
+  firstSpan.text = 'New text';
   return newObject as unknown as ArticleFields['config'];
 };
 
@@ -103,13 +105,14 @@ for (const { level, original, translate } of levels) {
       expect(merged.config.title).toEqual(translated.config.title);
       expect(merged.config.title).not.toEqual(original.config.title);
 
-      const mergedText = merged.config.nestedArrayField[0].children![0]!.text;
-      expect(mergedText).toEqual(
-        translated.config.nestedArrayField[0].children![0]!.text
-      );
-      expect(mergedText).not.toEqual(
-        original.config.nestedArrayField[0].children![0]!.text
-      );
+      const firstSpanText = (config: ArticleFields['config']) => {
+        const text = config.nestedArrayField[0]?.children?.[0]?.text;
+        assert(text !== undefined);
+        return text;
+      };
+      const mergedText = firstSpanText(merged.config);
+      expect(mergedText).toEqual(firstSpanText(translated.config));
+      expect(mergedText).not.toEqual(firstSpanText(original.config));
     });
 
     test('Nested object merge uses old fields when not present on new object', () => {

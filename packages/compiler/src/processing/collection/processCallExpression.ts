@@ -1,15 +1,13 @@
 import { NodePath, VisitNode } from '@babel/traverse';
-import * as t from '@babel/types';
+import type * as t from '@babel/types';
 import { TransformState } from '../../state/types';
 import { isTranslationComponent } from '../../utils/constants/gt/helpers';
-import { getCalleeNameFromExpression } from '../../utils/parsing/getCalleeNameFromExpression';
-import { getTrackedVariable } from '../../transform/getTrackedVariable';
-import { isReactFunction } from '../../utils/constants/react/helpers';
+import {
+  isTrackedJsxCall,
+  getTrackedJsxComponent,
+} from '../../transform/getTrackedVariable';
 import { validateTranslationComponentArgs } from '../../transform/validation/validateTranslationComponentArgs';
-import { registerTranslationComponent } from '../../transform/registration/registerTranslationComponent';
-import { getCalleeNameFromJsxExpressionParam } from '../../transform/jsx-children/utils/getCalleeNameFromJsxExpressionParam';
-import { createErrorLocation } from '../../utils/errors';
-import hashSource from '../../utils/calculateHash';
+import { hashSource } from '../../utils/calculateHash';
 
 /**
  * Process call expressions
@@ -20,30 +18,8 @@ export function processCallExpression(
   state: TransformState
 ): VisitNode<t.Node, t.CallExpression> {
   return (callExprPath) => {
-    // Get the call expression
-    const callExpr = callExprPath.node;
-
-    // Get function name from callee
-    const { namespaceName, functionName } =
-      getCalleeNameFromExpression(callExpr);
-    if (!functionName) {
-      return;
-    }
-
-    // Get the canonical function name
-    const { canonicalName, type } = getTrackedVariable(
-      state.scopeTracker,
-      namespaceName,
-      functionName
-    );
-    if (!canonicalName) {
-      return;
-    }
-
-    if (type === 'react' && isReactFunction(canonicalName)) {
-      // Handle react variables (jsxDEV, etc.)
+    if (isTrackedJsxCall(callExprPath, state))
       handleReactInvocation(callExprPath, state);
-    }
   };
 }
 
@@ -61,40 +37,7 @@ function handleReactInvocation(
   callExprPath: NodePath<t.CallExpression>,
   state: TransformState
 ) {
-  const callExpr = callExprPath.node;
-  // Check if it contains a GT component (first argument)
-  if (callExpr.arguments.length === 0) {
-    state.errorTracker.addError(
-      'React invocation must have at least one argument' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
-  const firstArg = callExpr.arguments[0];
-  if (!t.isExpression(firstArg)) {
-    state.errorTracker.addError(
-      'React invocation first argument must be an expression' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
-
-  // Get function name from callee
-  const { namespaceName, functionName } =
-    getCalleeNameFromJsxExpressionParam(firstArg);
-  if (!functionName) {
-    state.errorTracker.addError(
-      'React invocation first argument must be a function' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
-  // Get the canonical function name
-  const { canonicalName, type } = getTrackedVariable(
-    state.scopeTracker,
-    namespaceName,
-    functionName
-  );
+  const { canonicalName, type } = getTrackedJsxComponent(callExprPath, state);
   if (!canonicalName) {
     return;
   }
@@ -105,6 +48,21 @@ function handleReactInvocation(
   }
 
   // Validate the arguments
+  let validation: ReturnType<typeof validateTranslationComponentArgs>;
+  try {
+    validation = validateTranslationComponentArgs(
+      callExprPath,
+      canonicalName,
+      state
+    );
+  } catch (error) {
+    if (!state.settings.disableBuildChecks) throw error;
+    state.errorTracker.addErrors([
+      error instanceof Error ? error.message : String(error),
+    ]);
+    return;
+  }
+
   const {
     errors,
     _hash,
@@ -115,7 +73,9 @@ function handleReactInvocation(
     requiresReview,
     hasDeriveContext,
     hasDeriveChildren,
-  } = validateTranslationComponentArgs(callExprPath, canonicalName, state);
+    hasDynamicSpread,
+    hasDynamicAttrSpread,
+  } = validation;
 
   if (errors.length > 0) {
     state.errorTracker.addErrors(errors);
@@ -123,19 +83,22 @@ function handleReactInvocation(
   }
 
   // Calculate hash (skip when context contains derive or children contain a
-  // <Derive> element — one hash per resolved variant, so the runtime computes
-  // it; the CLI handles variant resolution)
+  // <Derive> element; for a descendant spread that can change children or a
+  // variable name, keep any explicit _hash so chunk-translation minification
+  // still records it, and otherwise leave hashing to the runtime)
   const hash =
     hasDeriveContext || hasDeriveChildren
       ? ''
       : _hash ||
-        hashSource({
-          source: children!,
-          ...(context && { context }),
-          ...(maxChars != null && { maxChars }),
-          ...(requiresReview === true && { requiresReview: true }),
-          dataFormat: 'JSX',
-        });
+        (hasDynamicSpread || children === undefined
+          ? ''
+          : hashSource({
+              source: children,
+              ...(context && { context }),
+              ...(maxChars != null && { maxChars }),
+              ...(requiresReview === true && { requiresReview: true }),
+              dataFormat: 'JSX',
+            }));
 
   // Debug: record hash → children mapping
   // Note: children may be undefined when autoderive filters all dynamic-content
@@ -145,11 +108,13 @@ function handleReactInvocation(
     state.debugManifest.set(hash, children ?? null);
   }
 
-  // Track the component (increment counter, initialize aggregator, set hash)
-  registerTranslationComponent(state, hash, {
+  state.jsxTranslations.push({
+    call: callExprPath.node,
+    hash,
     children,
     id,
     context,
     requiresReview,
+    skipRuntimeTranslate: !!(hasDynamicSpread || hasDynamicAttrSpread),
   });
 }

@@ -37,16 +37,21 @@ export type BranchElementName = keyof typeof BRANCH_TRANSFORMATIONS;
  * note, transformations are only read on the server side if they are 'plural' or 'branch'
  */
 export type GTProp = {
-  // Branches. `other` is the fallback; a plural's exact number N is `=N`.
+  /** Map from branch key (such as a CLDR plural category or `<Select>` value) to serialized branch content. */
   b?: Record<string, JsxChildren>;
-  t?: (typeof BRANCH_TRANSFORMATIONS)[BranchElementName]; // Branch transformation
+  /** Branch transformation type: `'s'` for `<Select>`, `'p'` for `<Plural>`, or `'o'` for `<Ordinal>`. */
+  t?: (typeof BRANCH_TRANSFORMATIONS)[BranchElementName];
 } & HtmlContentPropKeysRecord;
 
 export type JsxElement = {
-  t?: string; // tag name
-  i?: number; // id
-  d?: GTProp; // GT data
-  c?: JsxChildren; // children
+  /** Element or component tag name (for example, `'strong'`, `'a'`, `'input'`, or `'Plural'`). */
+  t?: string;
+  /** Numeric position index matching translated elements back to original React elements. */
+  i?: number;
+  /** Additional translatable data on the element, including branch maps and compact HTML attributes. */
+  d?: GTProp;
+  /** Nested child content inside the element. */
+  c?: JsxChildren;
 };
 
 export type JsxChild = string | JsxElement | Variable;
@@ -63,10 +68,15 @@ export type StringFormat = 'ICU' | 'I18NEXT' | 'STRING';
  * its format where the difference matters.
  */
 export type ContentByFormat = {
+  /** Serialized `<T>` component trees with nested elements, branches, and variables. */
   JSX: JsxChildren;
+  /** Raw ICU MessageFormat strings. */
   ICU: string;
+  /** Raw i18next message strings. */
   I18NEXT: string;
+  /** Plain text strings, or Markdown/MDX documents paired with `fileFormat`. */
   STRING: string;
+  /** Parsed ICU message trees used by `t` tagged templates and v12 catalogs. */
   MESSAGE_TREE: MessageTree;
 };
 

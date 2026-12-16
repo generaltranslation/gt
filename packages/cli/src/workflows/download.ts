@@ -99,7 +99,7 @@ export async function runDownloadWorkflow({
   };
 
   // Step 1: Poll translation jobs if jobData exists
-  let pollTimedOut = false;
+  let missingTranslations = false;
   if (jobData) {
     const pollStep = new PollTranslationJobsStep(project, inlineLibrary);
     const pollResult = await pollStep.run({
@@ -131,6 +131,7 @@ export async function runDownloadWorkflow({
         details: `\n${failures.join('\n')}`,
       });
       logger.error(failureMessage);
+      missingTranslations = true;
 
       // If all files failed translation, exit early
       if (pollResult.fileTracker.completed.size === 0) {
@@ -140,7 +141,7 @@ export async function runDownloadWorkflow({
 
     // Even if polling timed out, still download whatever completed successfully
     if (!pollResult.success) {
-      pollTimedOut = true;
+      missingTranslations = true;
       if (pollResult.fileTracker.completed.size > 0) {
         logger.warn(
           chalk.yellow(
@@ -180,12 +181,7 @@ export async function runDownloadWorkflow({
     forceDownload,
   });
 
-  // If polling timed out, report failure even though we downloaded what we could
-  if (pollTimedOut) {
-    return false;
-  }
-
-  return downloadResult;
+  return downloadResult && !missingTranslations;
 }
 
 async function clearCompletedLocaleDirs({
@@ -240,15 +236,15 @@ function prepareFileQueryData(
 ): FileProperties[] {
   const fileQueryData: FileProperties[] = [];
 
-  for (const fileId in fileVersionData) {
+  for (const [fileId, fileVersion] of Object.entries(fileVersionData)) {
     for (const locale of locales) {
       fileQueryData.push({
-        versionId: fileVersionData[fileId].versionId,
-        fileName: fileVersionData[fileId].fileName,
+        versionId: fileVersion.versionId,
+        fileName: fileVersion.fileName,
         fileId,
         locale,
         branchId: branchData.currentBranch.id,
-        componentCount: fileVersionData[fileId].componentCount,
+        componentCount: fileVersion.componentCount,
       });
     }
   }

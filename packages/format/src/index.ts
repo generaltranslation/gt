@@ -12,7 +12,6 @@ export {
   formatDateTime,
   formatList,
   formatListToParts,
-  formatMessage,
   formatNum,
   formatRelativeTime,
   formatRelativeTimeFromDate,
@@ -28,7 +27,7 @@ export {
   resolveAliasLocale,
   resolveCanonicalLocale,
   standardizeLocale,
-} from './core';
+} from './formatting/core';
 
 export { getRegionProperties } from './locales/getRegionProperties';
 
@@ -53,4 +52,3 @@ export type {
   StringContent,
   StringFormat,
 } from './types-dir/jsx/content';
-export type { FormatVariables } from './types';

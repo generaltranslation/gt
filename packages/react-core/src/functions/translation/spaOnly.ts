@@ -2,9 +2,7 @@ import { getRuntimeEnvironment } from 'gt-i18n/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { getI18nConfig } from '../../setup/i18nConfig';
 
-// Only a client-rendered app knows its locale and has its catalog loaded
-// wherever t and m run, module level included. Server renders use the hooks
-// or getters, which load the request locale first.
+// An initializeGTSPA() app reloads to change locale, so what t and m rendered is never out of date. Elsewhere the locale changes in place or belongs to a request.
 export const isSpa = () => getI18nConfig().getRenderStrategy() === 'SPA';
 
 export function reportServerRenderedUse({
@@ -20,7 +18,7 @@ export function reportServerRenderedUse({
   const diagnostic = createDiagnosticMessage({
     source: '@generaltranslation/react-core',
     severity: 'Error',
-    whatHappened: `${name}() is only available in client-rendered (SPA) apps`,
+    whatHappened: `${name}() is only available in an app set up with initializeGTSPA()`,
     fix,
     wayOut: development ? undefined : 'The source message was rendered',
     details: message === undefined ? undefined : `Message: "${message}"`,

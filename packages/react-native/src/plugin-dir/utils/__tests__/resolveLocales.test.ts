@@ -42,7 +42,7 @@ describe('resolveLocales', () => {
       `gt-react-native Error: ${configFilePath} is invalid`
     );
     expect(() => resolveLocales({ configFilePath })).toThrow(
-      'renderSettings.method: Invalid key'
+      'renderSettings.method: Required, but missing'
     );
   });
 });

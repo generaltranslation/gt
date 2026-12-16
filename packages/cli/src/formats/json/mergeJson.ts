@@ -57,8 +57,7 @@ export function mergeJson(
     return exitSync(1);
   }
 
-  const useCanonicalLocaleKeys =
-    options?.experimentalCanonicalLocaleKeys ?? false;
+  const useCanonicalLocaleKeys = options?.canonicalLocaleKeys ?? false;
   const canonicalDefaultLocale = useCanonicalLocaleKeys
     ? resolveCanonicalLocale(defaultLocale)
     : defaultLocale;
@@ -188,15 +187,17 @@ export function mergeJson(
 
         // Remap mismatched positional keys to current source positions
         const sourceKeys = [...matchingDefaultLocaleItemKeys];
+        const onlySourceKey =
+          sourceKeys.length === 1 ? sourceKeys[0] : undefined;
         const remappedTargetItems: Record<string, JSONValue> = {};
         for (const [key, value] of Object.entries(targetItems as JSONObject)) {
           if (matchingDefaultLocaleItemKeys.has(key)) {
             remappedTargetItems[key] = value;
           } else if (
-            sourceKeys.length === 1 &&
-            !(sourceKeys[0] in remappedTargetItems)
+            onlySourceKey !== undefined &&
+            !(onlySourceKey in remappedTargetItems)
           ) {
-            remappedTargetItems[sourceKeys[0]] = value;
+            remappedTargetItems[onlySourceKey] = value;
           } else {
             logger.warn(
               `Skipping translated item at ${key}: cannot map to source item at path ${sourceObjectPointer}`
@@ -228,11 +229,15 @@ export function mergeJson(
             continue;
           }
 
+          const defaultLocaleItem =
+            matchingDefaultLocaleItems[sourceItemPointer];
+          if (!defaultLocaleItem) continue;
+
           // 6. Override the source item with the translated values
-          const defaultLocaleSourceItem =
-            matchingDefaultLocaleItems[sourceItemPointer].sourceItem;
-          const defaultLocaleKeyPointer =
-            matchingDefaultLocaleItems[sourceItemPointer].keyPointer;
+          const {
+            sourceItem: defaultLocaleSourceItem,
+            keyPointer: defaultLocaleKeyPointer,
+          } = defaultLocaleItem;
           const mutatedSourceItem = structuredClone(defaultLocaleSourceItem);
           const { identifyingLocaleProperty: targetLocaleKeyProperty } =
             getSourceObjectOptionsArray(
@@ -445,7 +450,7 @@ function sortByLocaleOrder(
   sourceObjectPointer: string,
   defaultLocale: string
 ): JSONValue[] {
-  const sortMode = sourceObjectOptions.experimentalSort;
+  const sortMode = sourceObjectOptions.sort;
   if (!sortMode || !sourceObjectOptions.key) {
     return items;
   }
@@ -482,18 +487,17 @@ function sortByLocaleOrder(
     );
 
     const orderedItems: JSONValue[] = [];
-    const remainingItems = [...itemsWithLocale];
+    let remainingItems = itemsWithLocale;
 
     for (const localeValue of localeOrderValues) {
-      for (let i = 0; i < remainingItems.length; ) {
-        const entry = remainingItems[i];
+      for (const entry of remainingItems) {
         if (entry.localeValue === localeValue) {
           orderedItems.push(entry.item);
-          remainingItems.splice(i, 1);
-          continue;
         }
-        i += 1;
       }
+      remainingItems = remainingItems.filter(
+        (entry) => entry.localeValue !== localeValue
+      );
     }
 
     remainingItems.forEach((entry) => orderedItems.push(entry.item));

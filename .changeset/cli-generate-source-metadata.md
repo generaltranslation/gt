@@ -2,9 +2,9 @@
 'gt': minor
 ---
 
-`gt generate` has two new flags for projects that run their own translation pipeline:
+Use `gt generate --source-only --metadata` to export source content and entry metadata for an external translator. Both flags require `files.gt.output` and work independently.
 
-- `--source-only` writes only the source locale file. Target locale files are left as they are, instead of being filled with untranslated source entries.
-- `--metadata [path]` also writes each entry's metadata, keyed by the same hashes as the source file. By default it goes in a companion file next to the source file (`en.json` → `en.metadata.json`), the same layout `gt translate` reads for keyed JSON files; pass a path to write it elsewhere. Each entry has `context`, `maxChars` and `sourceCode` as in companion metadata files, plus `dataFormat`, `id`, `requiresReview` and `filePaths`. Entries that share a hash keep the first `id` and list every file path.
+- `--source-only` skips target locale files, including during `--check` and `--dry-run`.
+- `--metadata [path]` writes a JSON file keyed by source hash. For `en.json`, the default is `en.metadata.json`. Each entry includes `dataFormat` and, when available, `id`, `context`, `maxChars`, `requiresReview`, `filePaths`, and `sourceCode`. Entries with the same hash keep the first entry's ID and review flag and combine file paths and source snippets.
 
-Both flags need `files.gt.output`, and `--metadata` refuses a path that is one of the locale files. Dictionary entries now carry their dictionary file in `filePaths`.
+Dictionary entries now include the dictionary path in `filePaths`.

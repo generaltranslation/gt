@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, ErrorCode } from '@generaltranslation/api';
 import type { ProjectHandle } from 'generaltranslation';
-import type { GTFile } from '../../types';
+import type { GTFile } from '../../types/types';
 import { uploadFiles } from '../uploadFiles';
 
 const flags = vi.hoisted(() => ({ allowNonDefaultSourceLocales: true }));
@@ -102,7 +102,7 @@ describe('uploadFiles source locales and preview URLs', () => {
       null
     );
   const sentSources = () =>
-    vi.mocked(api.uploadSourceFiles).mock.calls[0][0].map(({ source }) => ({
+    vi.mocked(api.uploadSourceFiles).mock.calls[0]?.[0].map(({ source }) => ({
       fileId: source.fileId,
       locale: source.locale,
       metadata: source.metadata,
@@ -118,7 +118,7 @@ describe('uploadFiles source locales and preview URLs', () => {
       { fileId: 'page', locale: 'en', metadata: undefined },
       { fileId: 'page-fr', locale: 'fr', metadata: undefined },
     ]);
-    expect(vi.mocked(api.uploadSourceFiles).mock.calls[0][1]).toEqual({
+    expect(vi.mocked(api.uploadSourceFiles).mock.calls[0]?.[1]).toEqual({
       sourceLocale: 'en',
     });
   });

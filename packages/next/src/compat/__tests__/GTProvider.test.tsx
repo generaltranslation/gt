@@ -39,8 +39,6 @@ describe('compat GTProvider', () => {
     const providerProps = {
       supportsLocaleRefresh: true,
       locale: 'fr',
-      region: undefined,
-      enableI18n: true,
       translations: { fr: {} },
     };
     const dictionaries = {
@@ -53,7 +51,7 @@ describe('compat GTProvider', () => {
 
     const element = await GTProvider({ children: 'content' });
 
-    expect(mockGetGTProviderProps).toHaveBeenCalledWith('fr');
+    expect(mockGetGTProviderProps).toHaveBeenCalledWith('fr', undefined);
     expect(mockLoadDictionaries).toHaveBeenCalledWith('fr');
     expect(React.isValidElement(element)).toBe(true);
     expect(element).toMatchObject({
@@ -79,5 +77,18 @@ describe('compat GTProvider', () => {
     await expect(element).resolves.toMatchObject({
       props: { locale: 'fr', dictionaries: {} },
     });
+  });
+
+  it('passes disableProviderStreaming to the translations it streams', async () => {
+    mockGetGTProviderProps.mockResolvedValue({
+      locale: 'fr',
+      translations: {},
+    });
+    mockLoadDictionaries.mockResolvedValue({});
+    const { GTProvider } = await import('../GTProvider');
+
+    await GTProvider({ children: 'content', disableProviderStreaming: true });
+
+    expect(mockGetGTProviderProps).toHaveBeenCalledWith('fr', true);
   });
 });

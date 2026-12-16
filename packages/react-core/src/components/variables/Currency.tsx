@@ -1,4 +1,4 @@
-import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useLocale } from '../../hooks/condition-store';
 import { computeCurrency, type CurrencyProps } from './Currency.shared';
 import type { GTMarker } from '../../utils/marker';
 
@@ -7,7 +7,6 @@ import type { GTMarker } from '../../utils/marker';
 function GtInternalCurrency(props: CurrencyProps): string | null {
   return computeCurrency({
     ...props,
-    _enableI18n: useEnableI18n(),
     _locale: useLocale(),
   });
 }

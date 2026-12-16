@@ -60,9 +60,9 @@ export function hasValidServiceLocales(settings: Settings): boolean {
  * @param settings - The settings to validate
  * @returns True if a project ID is configured
  */
-export function hasValidCredentials(
-  settings: Settings
-): settings is Settings & { projectId: string } {
+export function hasValidCredentials<
+  S extends Pick<Settings, 'projectId' | 'dashboardUrl'>,
+>(settings: S): settings is S & { projectId: string } {
   if (!settings.projectId) {
     logger.error(noProjectIdError(settings.dashboardUrl));
     return false;

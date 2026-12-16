@@ -1,0 +1,157 @@
+---
+
+title: Translating strings
+description: How to translate individual strings, batches, and rich content at runtime with GeneralTranslation or GTRuntime.
+related:
+  links:
+    - /docs/platform/core/v12/guides/translating-files
+    - /docs/platform/core/v12/guides/locale-codes
+    - /docs/platform/core/v12/guides/formatting-values
+    - /docs/platform/core/v12/guides/managing-projects-and-organizations
+
+---
+
+Translate strings on demand from backend services, workers, or scripts using [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate) and [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many). Runtime string translation calls the General Translation API synchronously and returns translated values in memory without uploading files to a project branch.
+
+## Before you start [#before-you-start]
+
+- Complete the [Quickstart](/docs/platform/core/v12/quickstart) to install `generaltranslation@samsara` and export `GT_PROJECT_ID` and `GT_API_KEY`.
+- Ensure your API key has **Runtime translation** (`project:translations:generate`) enabled. (See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys)).
+- Choose the right client class:
+  - Use [`GeneralTranslation`](/docs/platform/core/v12/reference/gt-class/constructor) when the same service also manages files, branches, or project settings.
+  - Import [`GTRuntime`](/docs/platform/core/v12/reference/runtime) from `generaltranslation/runtime` when you only call [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate) and [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many) and want a smaller bundle.
+
+Both clients accept the same project credentials and `localeConfig`, and neither reads environment variables automatically or assumes a default source language.
+
+## Translate a single string [#translate-one-string]
+
+Pass the source text and an explicit target locale to [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate). Provide the source language either once on `localeConfig.defaultLocale` or per call via `{ sourceLocale, targetLocale }`.
+
+```ts title="src/translate-string.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
+
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const result = await runtime.translate('Your invoice is ready to download.', 'es');
+
+if (result.success) {
+  console.log(result.translation);
+  // "Tu factura está lista para descargar."
+} else {
+  console.error(`Translation failed (${result.code}): ${result.error}`);
+}
+```
+
+[`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate) returns a discriminated union (`TranslationResult`). Check `result.success` for errors returned for the individual message. Also handle rejected requests, such as HTTP errors and timeouts, with `try/catch` or pass them to your application’s error handler.
+
+## Batch multiple strings [#translate-many-strings]
+
+When translating a list of strings, call [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many) instead of looping over [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate). The client automatically splits large arrays into batches of up to 100 entries (respecting the 4 MB JSON request body limit) and returns one `TranslationResult` per input in your original order.
+
+```ts title="src/translate-batch.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
+
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const labels = ['Save changes', 'Discard draft', 'Archive project'];
+const results = await runtime.translateMany(labels, 'fr');
+
+for (const [index, result] of results.entries()) {
+  if (result.success) {
+    console.log(`${labels[index]} -> ${result.translation}`);
+  } else {
+    console.error(`Item ${index} failed (${result.code}): ${result.error}`);
+  }
+}
+```
+
+To translate mixed source or target locales in one call, pass an array of `{ source, options }` entries with per-item `targetLocale` (and optional `sourceLocale`) instead of a shared second argument. (See [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many) for per-item options and partial-failure behavior.)
+
+## Add context and format hints [#context-and-formats]
+
+Pass an object with `source` and `metadata` to disambiguate short UI labels, constrain length with `maxChars`, or preserve Markdown/MDX structure with `metadata.fileFormat: 'MD' | 'MDX'`.
+
+```ts title="src/translate-rich.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
+
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const label = await runtime.translate(
+  {
+    source: 'Cells',
+    metadata: {
+      context: 'Spreadsheet column header in a financial table',
+      maxChars: 20,
+    },
+  },
+  { targetLocale: 'de' }
+);
+
+const markdown = await runtime.translate(
+  {
+    source: 'Read the **release notes** before upgrading to `v12`.',
+    metadata: {
+      fileFormat: 'MD',
+    },
+  },
+  {
+    sourceLocale: 'en',
+    targetLocale: 'ja',
+  }
+);
+
+if (label.success) console.log('Label:', label.translation);
+if (markdown.success) console.log('Markdown:', markdown.translation);
+```
+
+## Preserve ICU messages and custom locales [#icu-and-locales]
+
+When translating messages that contain ICU MessageFormat placeholders or plural branches, set `metadata.dataFormat: 'ICU'` (or `'I18NEXT'` for i18next syntax) so placeholders and selectors stay intact. Configure `localeConfig.customMapping` when your app uses custom locale codes.
+
+```ts title="src/translate-icu.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
+
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: {
+    defaultLocale: 'en',
+    customMapping: {
+      'zh-cn': 'zh-Hans',
+    },
+  },
+});
+
+const message = await runtime.translate(
+  {
+    source:
+      'You have {count, plural, =0 {no messages} one {# message} other {# messages}} from {sender}.',
+    metadata: {
+      dataFormat: 'ICU',
+    },
+  },
+  'zh-cn'
+);
+
+if (message.success) {
+  console.log(message.translation);
+}
+```
+
+The client resolves `'zh-cn'` to `'zh-Hans'` on the wire and returns the translated ICU string ready for your formatter.
+
+## When to use files instead [#strings-vs-files]
+
+Runtime string translation is ideal for user-generated content, notifications, dynamic CMS snippets, and backend API responses where text is not known at build time. For static localization catalogs, documentation, or media assets that you want versioned, reviewed in the Dashboard, or served from the CDN, use the asynchronous file workflow instead. (See [Translating files](/docs/platform/core/v12/guides/translating-files)).

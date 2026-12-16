@@ -14,6 +14,8 @@ type SetupViteSPAOptions = {
   previousTranslationsDir?: string;
 };
 
+// The entry of gt-react for an app that reloads to change locale.
+const GT_REACT_SPA = `${Libraries.GT_REACT}/spa`;
 const defaultBootstrapFilename = 'gt-entry.ts';
 const alternateBootstrapFilename = 'gt-bootstrap.ts';
 const defaultSourceDirectory = 'src';
@@ -137,7 +139,8 @@ export async function inspectViteSPA(appDirectory: string) {
       parseModule(entry, declaredEntryPath)?.some(
         (statement) =>
           statement.type === 'ImportDeclaration' &&
-          statement.source.value === Libraries.GT_REACT &&
+          // The main entry had it before gt-react/spa did, and an app that still imports it there has its own bootstrap too.
+          [GT_REACT_SPA, Libraries.GT_REACT].includes(statement.source.value) &&
           statement.importKind !== 'type' &&
           statement.specifiers.some(
             (specifier) =>
@@ -415,7 +418,7 @@ export async function setupViteSPA({
   );
   await fs.promises.writeFile(
     bootstrapPath,
-    `import { initializeGTSPA } from '${Libraries.GT_REACT}';
+    `import { initializeGTSPA } from '${GT_REACT_SPA}';
 import gtConfig from '${configImport}';
 ${loadTranslationsImport}
 await initializeGTSPA(${loadTranslationsOption});

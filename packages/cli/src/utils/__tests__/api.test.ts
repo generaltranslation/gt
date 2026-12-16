@@ -163,38 +163,4 @@ describe('CLI API clients', () => {
 
     expect(fetchMock).toHaveBeenCalledOnce();
   });
-
-  it('creates a project key with exactly the requested permissions', async () => {
-    let body: unknown;
-    fetchMock.mockImplementation(async (request) => {
-      const req = new Request(request);
-      expect(new URL(req.url).pathname).toBe('/v2/projects/p1/api-keys');
-      body = JSON.parse(await req.text());
-      return Response.json(
-        {
-          id: 'key-id',
-          name: 'Dev',
-          key: 'gtx-secret',
-          permissions: ['project:translations:generate'],
-          createdAt: '2026-01-01T00:00:00.000Z',
-          lastUsedAt: null,
-        },
-        { status: 201 }
-      );
-    });
-
-    const result = await createClients({
-      ...settings,
-      projectId: 'p1',
-    }).project!.createApiKey({
-      name: 'Dev',
-      permissions: ['project:translations:generate'],
-    });
-
-    expect(body).toEqual({
-      name: 'Dev',
-      permissions: ['project:translations:generate'],
-    });
-    expect(result.key).toBe('gtx-secret');
-  });
 });

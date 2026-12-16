@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import type { I18nCacheConstructorParams } from '../../i18n-cache/types';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
-import { setWritableConditionStore } from '../../condition-store/singleton-operations';
+import { setConditionStore } from '../../condition-store/singleton-operations';
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
 import type { I18nConfigParams } from '../../i18n-config/I18nConfig';
 import { hashContent } from '../../utils/hashContent';
@@ -29,9 +29,7 @@ describe('getTranslations', () => {
   function createConditionStore(locale: string) {
     return {
       getLocale: () => locale,
-      getEnableI18n: () => true,
       setLocale: () => {},
-      setEnableI18n: () => {},
     };
   }
 
@@ -65,7 +63,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations();
 
@@ -89,7 +87,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations('metadata');
 
@@ -107,7 +105,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations();
 
@@ -131,7 +129,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations();
 
@@ -157,7 +155,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations();
 
@@ -178,7 +176,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations();
 
@@ -202,7 +200,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations();
 
@@ -235,7 +233,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations();
 
@@ -268,7 +266,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations('metadata');
 
@@ -309,7 +307,7 @@ describe('getTranslations', () => {
       }
     );
     setI18nCache(cache);
-    setWritableConditionStore(createConditionStore('fr'));
+    setConditionStore(createConditionStore('fr'));
 
     const t = await getTranslations();
 

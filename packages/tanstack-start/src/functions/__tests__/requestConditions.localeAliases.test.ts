@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  getI18nConfig,
+  initializeI18nConfig,
+} from '@generaltranslation/react-core/pure';
 import { getRequest, setCookie } from '@tanstack/react-start/server';
 import { AsyncLocalConditionStore } from '../../condition-store/AsyncLocalConditionStore';
+import { localeCookieOptions } from '../requestConditions';
 
 vi.mock('@tanstack/react-start/server', () => ({
   getRequest: vi.fn(),
@@ -57,6 +61,28 @@ describe('request locale aliases', () => {
       );
     }
   );
+
+  it('uses a matched pathname locale without reading the cookie or Accept-Language', () => {
+    const store = new AsyncLocalConditionStore(config);
+    const request = new Request('https://example.com/en-gb/docs', {
+      headers: {
+        cookie: 'generaltranslation.locale=en-US',
+        'accept-language': 'en-US',
+      },
+    });
+    const readHeader = vi.spyOn(request.headers, 'get');
+    const determineLocale = vi.spyOn(getI18nConfig(), 'determineLocale');
+
+    expect(readLocale(store, request)).toBe('en-gb');
+    expect(readHeader).not.toHaveBeenCalled();
+    expect(determineLocale).toHaveBeenCalledTimes(1);
+    expect(setCookie).toHaveBeenCalledTimes(1);
+    expect(setCookie).toHaveBeenCalledWith(
+      'generaltranslation.locale',
+      'en-gb',
+      localeCookieOptions
+    );
+  });
 
   it('aliases the default locale when no candidate is supported', () => {
     const store = new AsyncLocalConditionStore(config);

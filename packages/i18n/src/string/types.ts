@@ -36,27 +36,22 @@ export type EncodedTranslationOptions = GTTranslationOptions & {
   $_source: string;
 };
 
-/**
- * Type for the t() function returned by useGT() and getGT()
- * @param {string} message - The message to translate
- * @param {GTTranslationOptions} options - The options for the translation
- * @returns {string} The translated message
- * TODO: next major version, remove the "...type" suffix, it's redundant
- */
+/** The translation function returned by useGT(). */
 export type GTFunctionType = (
+  /** Static source string or ICU message to translate. */
   message: string,
+  /** Interpolation values and translation metadata.
+   * @defaultValue {}
+   */
   options?: GTTranslationOptions
 ) => string;
 
-/**
- * Type for the m() function
- * @param {string | null | undefined} encodedMsg - The encoded message to decode and interpolate.
- * @param {GTTranslationOptions} options - The options to interpolate.
- * @returns {string | null | undefined} The decoded and interpolated message.
- * TODO: next major version, this should be <T extends string | null | undefined>(message: T, options?: GTTranslationOptions) => T extends string ? string : T;
- * TODO: next major version, remove the "...type" suffix, it's redundant
- */
+/** The resolver returned by useMessages(). */
 export type MFunctionType = <T extends string | null | undefined>(
+  /** Encoded string returned by msg(), plain string, or nullish value. */
   encodedMsg: T,
+  /** Fallback interpolation values and metadata when encodedMsg has no encoded options.
+   * @defaultValue {}
+   */
   options?: GTTranslationOptions
 ) => T extends string ? string : T;

@@ -2,7 +2,7 @@
 import {
   date,
   type M,
-  mFallback,
+  mSource,
   msg,
   type Msg,
   n,
@@ -26,9 +26,9 @@ export function validUsage(): unknown[] {
   const translated: string = m(save);
   const rendered: string = m(greeting);
   const missing: undefined = m(undefined);
-  const nothing: null = mFallback(null);
+  const nothing: null = mSource(null);
   const optional: string | undefined = m(maybe, { name });
-  const fallback: string = mFallback(button);
+  const fallback: string = mSource(button);
   return [
     message,
     button,
@@ -71,6 +71,14 @@ export function invalidUsage(): unknown[] {
       $_hash: 'h',
       // @ts-expect-error a message option, which is part of the tree
       formats: { total: { style: 'percent' } },
+    }),
+
+    // An option is typed by its kind of value, which is all isMsg checks: Intl rejects this one when m() renders.
+    m({
+      tree: [['total', 'number']],
+      values: { total: 0.5 },
+      $_hash: 'h',
+      formats: { total: { notation: 'unknown' } },
     }),
 
     // @ts-expect-error a template with values is not a string

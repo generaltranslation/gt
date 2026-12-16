@@ -1,0 +1,180 @@
+---
+
+title: Testing React Native apps
+description: How to test gt-react-native components and logic in Node using gt-react-native/testing or native module mocks.
+related:
+  links:
+    - /docs/react/v12/react-native/reference/testing-entrypoint
+    - /docs/react/v12/react-native/reference/initialize-gt
+    - /docs/react/v12/react-native/reference/native-locale-apis
+
+---
+
+Importing `gt-react-native` directly in Node test runners loads `react-native` and enforces the `GtReactNative` TurboModule, which fails outside Metro and a native runtime. Use the [`gt-react-native/testing`](/docs/react/v12/react-native/reference/testing-entrypoint) entry point to test components, hooks, and helper functions in Jest or Vitest without loading `react-native`.
+
+## Map `gt-react-native` to the testing entry point [#configure-runner]
+
+`gt-react-native/testing` exports the same components, hooks, functions, and types as `gt-react-native`, without importing `react-native`. Alias `gt-react-native` to `gt-react-native/testing` in your test runner configuration so application code does not need test-specific imports.
+
+<Tabs items={['Vitest', 'Jest']}>
+  <Tab value="Vitest">
+    ```ts title="vitest.config.ts"
+    import { defineConfig } from 'vitest/config';
+
+    export default defineConfig({
+      resolve: {
+        alias: {
+          'gt-react-native': 'gt-react-native/testing',
+        },
+      },
+    });
+    ```
+  </Tab>
+
+  <Tab value="Jest">
+    ```js title="jest.config.js"
+    module.exports = {
+      preset: 'react-native',
+      moduleNameMapper: {
+        '^gt-react-native$': 'gt-react-native/testing',
+      },
+    };
+    ```
+  </Tab>
+</Tabs>
+
+## Test source copy in `defaultLocale` [#test-source]
+
+Call `initializeGT()` with your `defaultLocale` (and any formatting options such as `timeZone` or `customMapping`). When `locale` is omitted, every `<T>`, `useGT()`, `getGT()`, and formatting component renders the source text in `defaultLocale` without needing a `<GTProvider>` wrapper or translation files.
+
+```tsx title="src/Greeting.test.tsx"
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { initializeGT, T, useGT } from 'gt-react-native';
+
+function Greeting({ name }: { name: string }) {
+  const t = useGT();
+  return (
+    <div>
+      <T>
+        <p>Welcome back</p>
+      </T>
+      <span aria-label={t`Hello, ${name}`} />
+    </div>
+  );
+}
+
+describe('Greeting', () => {
+  beforeEach(() => {
+    initializeGT({
+      defaultLocale: 'en',
+      timeZone: 'UTC',
+    });
+  });
+
+  it('renders source copy in defaultLocale', () => {
+    render(<Greeting name="Ada" />);
+    expect(screen.getByText('Welcome back')).toBeTruthy();
+    expect(screen.getByLabelText('Hello, Ada')).toBeTruthy();
+  });
+});
+```
+
+## Test translated catalogs for a target locale [#test-catalogs]
+
+Pass `locale` and `translations` to `initializeGT()` to render a compiled catalog from `src/_gt/` (for example `es.json`) in a test:
+
+```tsx title="src/Greeting.es.test.tsx"
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { initializeGT } from 'gt-react-native/testing';
+import { getLocale, useGT } from 'gt-react-native';
+import esCatalog from './_gt/es.json';
+
+function SearchLabel() {
+  const t = useGT();
+  return <span>{t`Search docs`}</span>;
+}
+
+describe('Spanish catalog', () => {
+  beforeEach(() => {
+    initializeGT({
+      defaultLocale: 'en',
+      locale: 'es',
+      translations: {
+        es: esCatalog,
+      },
+    });
+  });
+
+  it('renders translated strings from the Spanish catalog', () => {
+    expect(getLocale()).toBe('es');
+    render(<SearchLabel />);
+    expect(screen.getByText('Buscar documentación')).toBeTruthy();
+  });
+});
+```
+
+In `gt-react-native/testing`:
+
+- `initializeGT()` fixes the active locale for that test setup. To test another locale, call `initializeGT()` again in another test or `beforeEach` block.
+- `loadTranslations` is ignored; pass preloaded catalogs through `translations`.
+- `<GTProvider>` and `<GTSegment>` render their children directly in a `Fragment`.
+- `getNativeLocales()` returns `[]`, `getLocaleFromNativeStore()` returns `null`, and `setLocale()` is a no-op.
+
+## Test interactive locale switching [#test-switching]
+
+Because `gt-react-native/testing` fixes a single locale per `initializeGT()` call and makes `setLocale()` a no-op, use the real `gt-react-native` entry point when you want to test `<GTProvider>` loading fallbacks, native storage persistence, or live `setLocale()` transitions.
+
+Mock `react-native` so `TurboModuleRegistry.getEnforcing('GtReactNative')` returns an in-memory stub:
+
+```ts title="src/__tests__/localeSwitching.test.tsx"
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const nativeStore = new Map<string, string>();
+let deviceLocales = ['en-US'];
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  TurboModuleRegistry: {
+    getEnforcing: () => ({
+      getNativeLocales: () => deviceLocales,
+      nativeStoreGet: (key: string) => nativeStore.get(key) ?? null,
+      nativeStoreSet: (key: string, value: string) => {
+        nativeStore.set(key, value);
+      },
+    }),
+  },
+  ActivityIndicator: () => null,
+  StyleSheet: { create: <T,>(styles: T) => styles },
+  View: ({ children }: { children?: React.ReactNode }) => children ?? null,
+}));
+
+import {
+  getLocale,
+  getLocaleFromNativeStore,
+  initializeGT,
+  setLocale,
+} from 'gt-react-native';
+
+describe('native locale persistence', () => {
+  beforeEach(() => {
+    nativeStore.clear();
+    deviceLocales = ['en-US'];
+    initializeGT({
+      defaultLocale: 'en',
+      locales: ['es'],
+      loadTranslations: async () => ({}),
+    });
+  });
+
+  it('persists locale changes to the native store', () => {
+    expect(getLocale()).toBe('en');
+    setLocale('es');
+    expect(getLocale()).toBe('es');
+    expect(getLocaleFromNativeStore()).toBe('es');
+  });
+});
+```
+
+Do not alias `gt-react-native` to `gt-react-native/testing` in test files that import the real module with a `react-native` mock.

@@ -1,0 +1,108 @@
+---
+
+title: LocaleProperties
+description: Structured metadata describing a locale's codes, localized display names, script, region, and flag emoji. API reference for the LocaleProperties type.
+
+---
+
+`LocaleProperties` is the object exposed on `properties.current` by [`useLocaleProperties()`](/docs/svelte/v12/reference/functions/use-locale-properties) and accepted as a partial override in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping).
+
+## Overview [#overview]
+
+{/* sdk:properties gt-svelte#LocaleProperties */}
+
+| Property | Type | Description |
+| - | - | - |
+| `code` | `string` | Standardized BCP 47 locale tag (for example, 'de-AT' or 'es'). |
+| `name` | `string` | Full locale display name formatted in the configured defaultLocale. |
+| `nativeName` | `string` | Full locale display name formatted in the locale itself. |
+| `languageCode` | `string` | Primary ISO 639 language subtag (for example, 'de'). |
+| `languageName` | `string` | Language display name in defaultLocale without region or script qualifiers. |
+| `nativeLanguageName` | `string` | Language display name in the locale itself without region or script qualifiers. |
+| [`nameWithRegionCode`](#namewithregioncode) | `string` | Language display name in defaultLocale paired with the input region code when present. |
+| [`nativeNameWithRegionCode`](#nativenamewithregioncode) | `string` | Language display name in the locale itself paired with the input region code when present. |
+| [`regionCode`](#regioncode) | `string` | Region subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `regionName` | `string` | Region display name in defaultLocale. |
+| `nativeRegionName` | `string` | Region display name in the locale itself. |
+| [`scriptCode`](#scriptcode) | `string` | ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `scriptName` | `string` | Script display name in defaultLocale. |
+| `nativeScriptName` | `string` | Script display name in the locale itself. |
+| [`maximizedCode`](#maximizedcode) | `string` | Locale tag with likely script and region subtags added (for example, 'de-Latn-AT'). |
+| `maximizedName` | `string` | Display name for maximizedCode in defaultLocale. |
+| `nativeMaximizedName` | `string` | Display name for maximizedCode in the locale itself. |
+| [`minimizedCode`](#minimizedcode) | `string` | Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT'). |
+| `minimizedName` | `string` | Display name for minimizedCode in defaultLocale. |
+| `nativeMinimizedName` | `string` | Display name for minimizedCode in the locale itself. |
+| `emoji` | `string` | Emoji for the locale, with overrides for some regions. |
+
+{/* /sdk */}
+
+## Identity and primary names [#identity]
+
+### `nameWithRegionCode`
+
+Language name in `defaultLocale` paired with the region code when present on the input tag. Does not maximize the tag.
+
+### `nativeNameWithRegionCode`
+
+Native language name paired with the region code when present on the input tag. Does not maximize the tag.
+
+## Region, script, and subtag forms [#subtags]
+
+### `regionCode`
+
+Region subtag, inferred via `Intl.Locale.prototype.maximize()` when omitted from the input tag (or `''` if unavailable).
+
+### `scriptCode`
+
+Script subtag, inferred via `Intl.Locale.prototype.maximize()` when omitted (for example, `'Latn'`).
+
+### `maximizedCode`
+
+Locale tag with likely script and region subtags added (for example, `'de-Latn-AT'`).
+
+### `minimizedCode`
+
+Locale tag with likely subtags removed (for example, `'de-DE'` minimizes to `'de'`, while `'de-AT'` stays `'de-AT'`).
+
+## Examples [#examples]
+
+Resolved `LocaleProperties` output for `locale = 'de-AT'` with `defaultLocale = 'en-US'`:
+
+```json title="Output"
+{
+  "code": "de-AT",
+  "name": "Austrian German",
+  "nativeName": "Österreichisches Deutsch",
+  "languageCode": "de",
+  "languageName": "German",
+  "nativeLanguageName": "Deutsch",
+  "nameWithRegionCode": "German (AT)",
+  "nativeNameWithRegionCode": "Deutsch (AT)",
+  "regionCode": "AT",
+  "regionName": "Austria",
+  "nativeRegionName": "Österreich",
+  "scriptCode": "Latn",
+  "scriptName": "Latin",
+  "nativeScriptName": "Lateinisch",
+  "maximizedCode": "de-Latn-AT",
+  "maximizedName": "Austrian German (Latin)",
+  "nativeMaximizedName": "Österreichisches Deutsch (Lateinisch)",
+  "minimizedCode": "de-AT",
+  "minimizedName": "Austrian German",
+  "nativeMinimizedName": "Österreichisches Deutsch",
+  "emoji": "🇦🇹"
+}
+```
+
+```svelte title="src/lib/LocaleLabel.svelte"
+<script lang="ts">
+  import { useLocaleProperties } from 'gt-svelte';
+
+  const properties = useLocaleProperties();
+</script>
+
+<span>
+  {properties.current.emoji} {properties.current.nativeName} ({properties.current.code})
+</span>
+```

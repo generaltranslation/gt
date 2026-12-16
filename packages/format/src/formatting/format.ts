@@ -17,6 +17,12 @@ export type ZonedDateTimeFormatOptions = Intl.DateTimeFormatOptions & {
   timeZone: string;
 };
 
+/** Number options for a currency, which comes from its own argument. */
+export type CurrencyFormatOptions = Omit<
+  Intl.NumberFormatOptions,
+  'currency' | 'style'
+>;
+
 /**
  * Formats a number according to the specified locales and options.
  *
@@ -89,10 +95,10 @@ export function _formatCurrency({
 }): string {
   return intlCache
     .get('NumberFormat', locales, {
-      style: 'currency',
-      currency,
       numberingSystem: 'latn',
       ...options,
+      style: 'currency',
+      currency,
     })
     .format(value);
 }
@@ -154,7 +160,8 @@ export function _formatListToParts<T>({
     );
   let partIndex = 0;
   return formatListParts.map((part) => {
-    if (part.type === 'element') return value[partIndex++];
+    // Intl.ListFormat returns one element part per item it is given.
+    if (part.type === 'element') return value[partIndex++] as T;
     return part.value;
   });
 }

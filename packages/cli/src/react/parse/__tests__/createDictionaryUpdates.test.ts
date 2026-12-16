@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import createESBuildConfig from '../../config/createESBuildConfig.js';
+import { createESBuildConfig } from '../../config/createESBuildConfig.js';
 import { createDictionaryUpdates } from '../createDictionaryUpdates.js';
 
 vi.mock('../../../console/logging.js', async (importOriginal) => ({
@@ -32,7 +32,8 @@ describe('createDictionaryUpdates', () => {
       dictionaryPath,
       [],
       [],
-      createESBuildConfig({ compilerOptions: { paths: { '@/*': ['./*'] } } })
+      createESBuildConfig({ compilerOptions: { paths: { '@/*': ['./*'] } } }),
+      []
     );
     cwd.mockRestore();
 
@@ -45,5 +46,21 @@ describe('createDictionaryUpdates', () => {
         }),
       }),
     ]);
+  });
+
+  it('names a JSON dictionary it could not parse, and reads an empty one as empty', async () => {
+    directory = fs.mkdtempSync(path.join(tmpdir(), 'gt-dictionary-'));
+    const dictionaryPath = path.join(directory, 'dictionary.json');
+    const skippedFiles: string[] = [];
+    const read = () =>
+      createDictionaryUpdates(dictionaryPath, [], [], undefined, skippedFiles);
+
+    fs.writeFileSync(dictionaryPath, '{}');
+    expect(await read()).toEqual([]);
+    expect(skippedFiles).toEqual([]);
+
+    fs.writeFileSync(dictionaryPath, '{ "title": "Hello", }');
+    expect(await read()).toEqual([]);
+    expect(skippedFiles).toEqual([dictionaryPath]);
   });
 });

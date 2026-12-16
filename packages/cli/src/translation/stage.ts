@@ -1,21 +1,34 @@
 import { logErrorAndExit } from '../console/logging.js';
 import chalk from 'chalk';
 
-import findFilepath from '../fs/findFilepath.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import { Settings, TranslateFlags } from '../types/index.js';
 import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
 
 import { createUpdates } from './parse.js';
 import { InlineLibrary } from '../types/libraries.js';
+import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 
 export async function aggregateInlineTranslations(
-  options: TranslateFlags,
+  options: TranslateFlags & { check?: boolean },
   settings: Settings,
-  library: InlineLibrary
-): Promise<Updates> {
-  if (!options.dictionary) {
-    options.dictionary = findFilepath([
+  library: InlineLibrary,
+  /** Receives each source file that could not be parsed. */
+  skippedFiles?: string[],
+  /** The source locale's translation file `gt generate` writes, which gives the content of cached entries. */
+  translationFile?: string
+): Promise<{
+  updates: Updates;
+  /** Saves what was extracted in gt-lock.json, once the command has not failed. */
+  saveExtractionCache: () => void;
+}> {
+  // Resolve the dictionary path: --dictionary flag, then the `dictionary`
+  // key from gt.config.json, then auto-detection (mirrors `gt validate`).
+  const dictionary =
+    options.dictionary ||
+    settings.dictionary ||
+    findFilepath([
       './dictionary.js',
       './src/dictionary.js',
       './dictionary.json',
@@ -23,18 +36,20 @@ export async function aggregateInlineTranslations(
       './dictionary.ts',
       './src/dictionary.ts',
     ]);
-  }
 
   // ---- CREATING UPDATES ---- //
-  const { updates, errors, warnings } = await createUpdates(
-    options,
-    settings.src,
-    options.dictionary,
-    library,
-    false,
-    settings.files.gtJson.parsingFlags,
-    settings.parsingOptions
-  );
+  const { updates, errors, warnings, saveExtractionCache } =
+    await createUpdates(
+      options,
+      settings.src,
+      dictionary,
+      library,
+      false,
+      settings.files.gtJson.parsingFlags,
+      settings.parsingOptions,
+      skippedFiles,
+      resolveExtractionCacheOptions(options, settings, true, translationFile)
+    );
 
   if (warnings.length > 0) {
     logger.warn(
@@ -79,8 +94,7 @@ export async function aggregateInlineTranslations(
         )}. Are you sure you're running this command in the right directory?`
       )
     );
-    return updates;
   }
 
-  return updates;
+  return { updates, saveExtractionCache };
 }

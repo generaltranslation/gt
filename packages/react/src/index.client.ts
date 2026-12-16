@@ -3,17 +3,15 @@
 import type { ReactNode } from 'react';
 import type { TxProps } from './utils/TxProps';
 
-export { initializeGTSPA } from './setup/initializeGTSPA';
 export { initializeGTSRAClient as initializeGT } from './setup/initializeGTSRAClient';
 export { createOrUpdateBrowserConditionStore } from './condition-store/createBrowserConditionStore';
 export { parseLocale } from './functions/parseLocale';
 export { useLocaleSelector } from './components/useLocaleSelector';
-export { useRegionSelector } from './components/useRegionSelector';
 
 // ===== Components ===== //
 export { LocaleSelector } from './components/LocaleSelector';
-export { RegionSelector } from './components/RegionSelector';
-export { BrowserGTProvider as GTProvider } from './provider/BrowserGTProvider';
+export { GTProvider } from './provider/GTProvider.client';
+export { BrowserGTProvider as GtInternalSnapshotProvider } from './provider/BrowserGTProvider';
 
 // ===== Components ===== //
 export {
@@ -30,6 +28,7 @@ export {
   Var,
   N,
   Num,
+  GTSegment,
 } from '@generaltranslation/react-core/components';
 
 export async function Tx(_props: TxProps): Promise<ReactNode> {
@@ -39,10 +38,8 @@ export async function Tx(_props: TxProps): Promise<ReactNode> {
 // ===== Hooks ===== //
 export {
   useLocale,
-  useRegion,
   useCustomMapping,
   useDefaultLocale,
-  useEnableI18n,
   useLocales,
   useFormatLocales,
   useGT,
@@ -50,14 +47,13 @@ export {
   useLocaleDirection,
   useLocaleProperties,
   useSetLocale,
-  useSetRegion,
-  useSetEnableI18n,
 } from '@generaltranslation/react-core/hooks';
 
 // ===== Functions ===== //
 export {
   msg,
-  mFallback,
+  isMsg,
+  mSource,
   derive,
   plural,
   ordinal,
@@ -72,13 +68,20 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
+  getLocale,
+  setLocale,
+  onLocaleChange,
 } from 'gt-i18n';
 export {
   getTranslationsSnapshot,
-  t,
-  m,
+  getGT,
+  getMessages,
 } from '@generaltranslation/react-core/pure';
 
-export type { SharedGTProviderProps } from './provider/GTProviderProps';
+export type {
+  GTProviderProps,
+  SharedGTProviderProps,
+} from './provider/GTProviderProps';
+export type { GTSegmentProps } from '@generaltranslation/react-core/components';
 export { GtInternalRuntimeTranslateJsx } from 'gt-i18n/internal';
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
