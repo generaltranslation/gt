@@ -423,6 +423,41 @@ describe('a helper given translation functions of different hooks', () => {
   });
 });
 
+describe('t passed through callbacks in the same file', () => {
+  test('hashes each string as the runtime does at its call site', async () => {
+    clearParsingCaches();
+    const result = await scan(Libraries.GT_NEXT, [
+      path.join(__dirname, '__fixtures__/t-callbacks/page.tsx'),
+    ]);
+
+    expect(
+      result.updates.map(({ source, metadata }) => [
+        source,
+        metadata.context,
+        metadata.id,
+        metadata.hash,
+      ])
+    ).toEqual([
+      [
+        'Shipped',
+        'order status',
+        undefined,
+        hashSource({
+          source: 'Shipped',
+          context: 'order status',
+          dataFormat: 'ICU',
+        }),
+      ],
+      [
+        'Pending',
+        undefined,
+        'status.pending',
+        hashSource({ source: 'Pending', dataFormat: 'ICU' }),
+      ],
+    ]);
+  });
+});
+
 describe('choosing threads', () => {
   const scanWith = (parsingFlags: Partial<GTParsingFlags>) => {
     vi.mocked(scanThreads).mockReturnValueOnce(2);

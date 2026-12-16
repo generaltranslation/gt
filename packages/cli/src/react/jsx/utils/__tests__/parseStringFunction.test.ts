@@ -196,15 +196,14 @@ describe('parseStrings', () => {
          alias('deep alias call', { $id: 'deep' });
        }`,
       [
-        ['original call', { id: 'original' }],
+        ['deep alias call', { id: 'deep' }],
         ['alias call', { context: 'page' }],
         ['template literal', {}],
-        ['deep alias call', { id: 'deep' }],
+        ['original call', { id: 'original' }],
       ],
     ],
     [
-      // TODO: the alias in the inner function is not followed yet
-      'only the outer call when an alias is created in a nested function',
+      'an alias created in a nested function',
       'useGT',
       `import { useGT } from 'generaltranslation';
        function outer() {
@@ -216,7 +215,10 @@ describe('parseStrings', () => {
          translate('outer scope', { $id: 'outer' });
          inner();
        }`,
-      [['outer scope', { id: 'outer' }]],
+      [
+        ['inner scope', { id: 'inner' }],
+        ['outer scope', { id: 'outer' }],
+      ],
     ],
     [
       'only the direct call when an alias is assigned conditionally',
@@ -814,6 +816,529 @@ describe('parseStrings', () => {
   });
 });
 
+describe('parseStrings through callbacks in the same file', () => {
+  const HOOK = `import { useGT } from 'gt-react';`;
+
+  it.each<[string, string, string[]]>([
+    [
+      'closures in a lookup table called with a dynamic key',
+      `const labels = {
+         shipped: (t) => t('Shipped'),
+         pending: (t) => t('Pending'),
+       };
+       function Status({ kind }) {
+         const t = useGT();
+         return labels[kind](t);
+       }`,
+      ['Shipped', 'Pending'],
+    ],
+    [
+      'only the closure a static key selects',
+      `const labels = { shipped: (t) => t('Shipped'), pending: (t) => t('Pending') };
+       function Status() {
+         const t = useGT();
+         return labels.shipped(t);
+       }`,
+      ['Shipped'],
+    ],
+    [
+      'a closure called optionally',
+      `const labels = { shipped: (t) => t('Shipped') };
+       function Status({ kind }) {
+         const t = useGT();
+         return labels[kind]?.(t);
+       }`,
+      ['Shipped'],
+    ],
+    [
+      'a hook that returns { t } from a variable',
+      `function useCreateForm() {
+         const t = useGT();
+         return { t, fields: [] };
+       }
+       function Form() {
+         const { t } = useCreateForm();
+         return t('Create');
+       }`,
+      ['Create'],
+    ],
+    [
+      'a hook that returns { t: useGT() } from an arrow body',
+      `const useCreateForm = () => ({ t: useGT() });
+       function Form() {
+         const { t } = useCreateForm();
+         return t('Create');
+       }`,
+      ['Create'],
+    ],
+    [
+      't renamed through destructuring',
+      `const useCreateForm = () => ({ t: useGT() });
+       function Form() {
+         const { t: translate } = useCreateForm();
+         return translate('Renamed');
+       }`,
+      ['Renamed'],
+    ],
+    [
+      't read as a field of what a hook returns',
+      `const useCreateForm = () => ({ t: useGT() });
+       function Form() {
+         const form = useCreateForm();
+         return form.t('Field');
+       }`,
+      ['Field'],
+    ],
+    [
+      'label fields called through .map()',
+      `const columns = [
+         { key: 'name', label: (t) => t('Name') },
+         { key: 'email', label: (t) => t('Email') },
+       ];
+       function Table() {
+         const t = useGT();
+         return columns.map((item) => item.label(t));
+       }`,
+      ['Name', 'Email'],
+    ],
+    [
+      'label fields called in a for-of loop',
+      `const columns = [{ label: (t) => t('Name') }];
+       function Table() {
+         const t = useGT();
+         for (const { label } of columns) label(t);
+       }`,
+      ['Name'],
+    ],
+    [
+      'a destructured object argument',
+      `function renderHeader({ t, title }) {
+         return t('Header');
+       }
+       function Page() {
+         const t = useGT();
+         return renderHeader({ t, title: 'x' });
+       }`,
+      ['Header'],
+    ],
+    [
+      'a field of an object argument',
+      `function renderHeader(options) {
+         return options.t('Header');
+       }
+       function Page() {
+         const t = useGT();
+         return renderHeader({ t });
+       }`,
+      ['Header'],
+    ],
+    [
+      'a callback that a helper calls with t',
+      `function withT(render) {
+         const t = useGT();
+         return render(t);
+       }
+       const label = withT((t) => t('Rendered'));`,
+      ['Rendered'],
+    ],
+    [
+      'a closure that passes t to a nested closure table',
+      `const inner = { a: (t) => t('Inner') };
+       const outer = { a: (t) => inner.a(t) };
+       function Status({ kind }) {
+         const t = useGT();
+         return outer[kind](t);
+       }`,
+      ['Inner'],
+    ],
+    [
+      'a label prop called by a component with t',
+      `function Field({ label }) {
+         const t = useGT();
+         return <span>{label(t)}</span>;
+       }
+       const field = <Field label={(t) => t('Email')} />;`,
+      ['Email'],
+    ],
+    [
+      'a label prop read from props',
+      `function Field(props) {
+         const t = useGT();
+         return <span>{props.label(t)}</span>;
+       }
+       const field = <Field label={(tr) => tr('Email')} />;`,
+      ['Email'],
+    ],
+    [
+      't passed as a prop to a component',
+      `function Field(props) {
+         return <span>{props.t('Prop')}</span>;
+       }
+       function Page() {
+         const t = useGT();
+         return <Field t={t} />;
+       }`,
+      ['Prop'],
+    ],
+    [
+      't returned in an object from a helper it is passed to',
+      `const wrap = (value) => ({ t: value });
+       function Page() {
+         const t = useGT();
+         const { t: translate } = wrap(t);
+         return translate('Hello');
+       }`,
+      ['Hello'],
+    ],
+    [
+      'a hook that returns { t } as const',
+      `function useForm() {
+         return { t: useGT() } as const;
+       }
+       function Form() {
+         const { t } = useForm();
+         return t('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      'sibling lookups into the same table',
+      `const labels = { a: (t) => t('First'), b: (t) => t('Second') };
+       const choices = { first: labels.a, second: labels.b };
+       function Status({ kind }) {
+         const t = useGT();
+         return choices[kind](t);
+       }`,
+      ['First', 'Second'],
+    ],
+    [
+      'a named callback passed to .map()',
+      `const columns = [{ label: (t) => t('Name') }];
+       function Table() {
+         const t = useGT();
+         const render = (column) => column.label(t);
+         return columns.map(render);
+       }`,
+      ['Name'],
+    ],
+    [
+      't returned through a recursive walker',
+      `function Page() {
+         const t = useGT();
+         function visit(node, f) {
+           if (node.child) return visit(node.child, t);
+           return f;
+         }
+         return visit({ child: {} }, String)('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't returned through mutually recursive helpers',
+      `function Page() {
+         const t = useGT();
+         function visit(node, f) {
+           if (node) return visitChild(node.child, t);
+           return f;
+         }
+         function visitChild(node, f) {
+           return visit(node, f);
+         }
+         return visit({}, String)('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't passed through the same helper twice',
+      `const wrap = (value) => ({ tr: value });
+       function Page() {
+         const t = useGT();
+         return wrap(wrap(t).tr).tr('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't in variables that refer to each other',
+      `function Page() {
+         const t = useGT();
+         var a = { x: t, y: b };
+         var b = a;
+         return b.x('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't forwarded through spread props',
+      `function Child({ t }) {
+         return t('Save');
+       }
+       function Parent(props) {
+         return <Child {...props} />;
+       }
+       function Page() {
+         const t = useGT();
+         return <Parent t={t} />;
+       }`,
+      ['Save'],
+    ],
+    [
+      't passed to a component read from an object',
+      `function Field({ t }) {
+         return t('Save');
+       }
+       const UI = { Field };
+       function Page() {
+         const t = useGT();
+         return <UI.Field t={t} />;
+       }`,
+      ['Save'],
+    ],
+    [
+      'array elements after a spread',
+      `const pair = [(t) => t('First'), (t) => t('Second')];
+       const labels = [...pair, (t) => t('Third')];
+       function Status() {
+         const t = useGT();
+         return labels.map((label) => label(t));
+       }`,
+      ['First', 'Second', 'Third'],
+    ],
+    [
+      'an array element after an empty spread',
+      `const prefix = [];
+       const labels = [...prefix, (tr) => tr('Save')];
+       function Page() {
+         const t = useGT();
+         return labels[0](t);
+       }`,
+      ['Save'],
+    ],
+    [
+      't returned from the same helper twice through a variable',
+      `function wrap(value) {
+         const result = { tr: value };
+         return result;
+       }
+       function Page() {
+         const t = useGT();
+         return wrap(wrap(t).tr).tr('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't returned from the same nested helpers twice',
+      `const identity = (x) => x;
+       const wrap = (x) => identity(x);
+       function Page() {
+         const t = useGT();
+         return wrap(wrap(t))('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      'a callback prop of a recursive component that forwards its props',
+      `function Tree(props) {
+         const t = useGT();
+         return <>{props.label(t)}{props.node.child && <Tree {...props} node={props.node.child} />}</>;
+       }
+       function Page({ root }) {
+         return <Tree node={root} label={(tr) => tr('Save')} />;
+       }`,
+      ['Save'],
+    ],
+  ])('follows %s', (_name, code, expected) => {
+    const result = run(`${HOOK}\n${code}`, 'useGT');
+
+    expect(result.errors).toEqual([]);
+    expect(extracted(result)).toEqual(expected.map((source) => [source, {}]));
+  });
+
+  it('follows an awaited getGT() returned from a helper', () => {
+    const result = run(
+      `import { getGT } from 'gt-next/server';
+       async function loadPage() {
+         return { t: await getGT() };
+       }
+       async function Page() {
+         const { t } = await loadPage();
+         return t('Server', { $context: 'page' });
+       }`,
+      'getGT'
+    );
+
+    expect(extracted(result)).toEqual([['Server', { context: 'page' }]]);
+  });
+
+  it.each([
+    [
+      'a local function named t',
+      `function t(value) { return value; }
+       t('Not translated');
+       function Page() {
+         const translate = useGT();
+         return translate('Translated');
+       }`,
+    ],
+    [
+      'a callback parameter named t that receives something else',
+      `const labels = { a: (t) => t('Not translated') };
+       function Page({ format }) {
+         const t = useGT();
+         labels.a(format);
+         return t('Translated');
+       }`,
+    ],
+    [
+      'the result of a helper that only returns what it is given',
+      `const identity = (value) => value;
+       function Page({ format }) {
+         const t = useGT();
+         identity(t);
+         identity(format)('Not translated');
+         return t('Translated');
+       }`,
+    ],
+    [
+      'a callback given to another call of the same helper',
+      `function apply(value, render) {
+         return render(value);
+       }
+       function Page({ format }) {
+         const t = useGT();
+         apply(format, (f) => f('Not translated'));
+         return apply(t, (tr) => tr('Translated'));
+       }`,
+    ],
+    [
+      'array elements a literal index does not select',
+      `const labels = [(format) => format('Not translated'), (t) => t('Translated')];
+       function Page() {
+         const t = useGT();
+         return labels[1](t);
+       }`,
+    ],
+    [
+      'array elements that an array method does not call',
+      `const labels = [(t) => t('Not translated')];
+       function Page() {
+         const t = useGT();
+         labels.includes(t);
+         return t('Translated');
+       }`,
+    ],
+    [
+      'a local function named like an intrinsic tag',
+      `function button({ t }) {
+         return t('Not translated');
+       }
+       function Page() {
+         const t = useGT();
+         return <button t={t}>{t('Translated')}</button>;
+       }`,
+    ],
+  ])('does not follow %s', (_name, code) => {
+    const result = run(`${HOOK}\n${code}`, 'useGT');
+
+    expect(extracted(result)).toEqual([['Translated', {}]]);
+  });
+
+  // Each shape defines `Self` in terms of `Other`; pairing every shape with
+  // every other one, and with itself, makes recursive and mutually recursive code.
+  const shapes = [
+    `function Self(props) {
+       const t = useGT();
+       return <>{props.label?.(t)}<Other {...props} t={t} node={props.node.child} /></>;
+     }`,
+    `function Self(v, f) { return f ? Other(f(v), v) : Other({ k: v }, Self); }`,
+    `const Self = (v) => (w) => Other(w)(v);`,
+    `const Self = { a: (v) => Other.a(v), b: (v) => Self[v](v), c: [...Other.c, (v) => v('Save')] };`,
+    `function Self(v) { const r = { tr: v, next: Other }; return r.next(r.tr); }`,
+    `function Self(v) { return Self({ k: v }).k; }`,
+    `function Self(items, v) {
+       for (const item of items) item.label(v);
+       return Other(items.map((x) => x.label), v);
+     }`,
+    `const Self = [...Other, (v) => Self[0](v), ...Self];`,
+  ];
+  const page = `function Page() {
+    const t = useGT();
+    return [Self(t, t), Other(t), <Self t={t} label={(tr) => tr('Save')} />, <Other {...{ t }} />, Self({ t })(t), Self[0]?.(t), Other.a(t)];
+  }`;
+  it.each(
+    shapes.flatMap((self, i) =>
+      shapes.map((other, j) => [
+        i,
+        j,
+        `${self}\n${other.replace(/Self|Other/g, (m) => (m === 'Self' ? 'Other' : 'Self'))}`,
+      ])
+    )
+  )('terminates on recursive shapes %i and %i', (_i, _j, code) => {
+    expect(() => run(`${HOOK}\n${code}\n${page}`, 'useGT')).not.toThrow();
+  });
+
+  it('stops following silently past its depth bound', () => {
+    const aliases = Array.from(
+      { length: 5000 },
+      (_, i) => `const a${i + 1} = a${i};`
+    );
+    const code = `${HOOK}
+      function Page() {
+        const a0 = useGT();
+        ${aliases.join('\n')}
+        a0('Near');
+        return a5000('Far');
+      }`;
+
+    expect(extracted(run(code, 'useGT'))).toEqual([['Near', {}]]);
+  });
+
+  it.each([
+    ['custom: render, fallback: layout'],
+    ['fallback: layout, custom: render'],
+  ])(
+    'follows every function a table call selects, in either order: %s',
+    (entries) => {
+      const code = `${HOOK}
+        function Page({ kind }) {
+          const t = useGT();
+          function layout(defaults) {
+            function render(overrides) {
+              function translator() {
+                if (overrides.t) return overrides.t;
+                return defaults.t;
+              }
+              return overrides.label(translator());
+            }
+            if (defaults.t) return render({ label: (tr) => tr('Default') });
+            const handlers = { ${entries} };
+            return handlers[kind]({ t, label: (tr) => tr('Custom') });
+          }
+          return layout({});
+        }`;
+
+      const sources = extracted(run(code, 'useGT')).map(([source]) => source);
+
+      expect(sources.sort()).toEqual(['Custom', 'Default']);
+    }
+  );
+
+  it('resolves repeatedly doubled spreads once per distinct element', () => {
+    const levels = Array.from(
+      { length: 30 },
+      (_, i) => `const a${i + 1} = [...a${i}, ...a${i}];`
+    );
+    const code = `${HOOK}
+      const a0 = [(t) => t('Save')];
+      ${levels.join('\n')}
+      function Page() {
+        const t = useGT();
+        return a30.map((label) => label(t));
+      }`;
+
+    expect(extracted(run(code, 'useGT'))).toEqual([['Save', {}]]);
+  });
+});
+
 describe('parseStrings across files', () => {
   /**
    * Serves `files` (absolute path -> code). Imports resolve through `aliases`
@@ -913,6 +1438,32 @@ describe('parseStrings across files', () => {
     expect(result.errors).toEqual([]);
     expect(result.warnings.size).toBe(0);
     expect(extracted(result)).toEqual(expected);
+  });
+
+  it('does not follow what an imported function returns', () => {
+    mockProject(
+      {
+        '/lib/src/utils.ts': `
+          export function identity(value) {
+            return value;
+          }
+          const format = identity(String);
+          export const label = format('Not translated');`,
+      },
+      { '@lib/utils': '/lib/src/utils.ts' }
+    );
+
+    const result = extract(`
+      import { useGT } from 'gt-react';
+      import { identity } from '@lib/utils';
+      function Component() {
+        const gt = useGT();
+        identity(gt)('Not followed');
+        return gt('Translated');
+      }`);
+
+    expect(result.errors).toEqual([]);
+    expect(extracted(result)).toEqual([['Translated', {}]]);
   });
 
   // Regression guard: config.file must be updated at each file boundary
