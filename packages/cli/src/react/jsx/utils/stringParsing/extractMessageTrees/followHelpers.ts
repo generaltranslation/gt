@@ -959,8 +959,8 @@ function addDefaults(
         value && ('node' in value || value.remaining < valueKeys.length)
     );
     if (supplied.length === values.length) return values;
-    if (valueKeys.length && values.includes(undefined))
-      supplied.push(undefined);
+    // An unknown caller can supply a value even when the binding has a default.
+    if (values.includes(undefined)) supplied.push(undefined);
     return [...supplied, ...resolve(inner.get('right'), valueKeys)];
   }, values);
 }

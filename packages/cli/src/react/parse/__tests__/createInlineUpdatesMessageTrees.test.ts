@@ -2545,6 +2545,70 @@ export function Component() { return ${call}; }`,
     }
   );
 
+  it.each([
+    [
+      "export function Size({ size = 'small' }: Props) {",
+      '',
+      ['Small', 'Medium', 'Large'],
+    ],
+    [
+      "export function Size(props: Props) { const { size = 'small' } = props;",
+      '',
+      ['Small', 'Medium', 'Large'],
+    ],
+    ["function Size({ size = 'small' }: Props) {", '<Size />', ['Small']],
+    [
+      "function Size({ size = 'small' }: Props) {",
+      '<Size size={undefined} />',
+      ['Small'],
+    ],
+    [
+      "function Size({ size = 'small' }: Props) {",
+      '<Size size="medium" />',
+      ['Medium'],
+    ],
+    [
+      "function Size({ size = 'small' }: Props) {",
+      '<><Size /><Size size="large" /></>',
+      ['Small', 'Large'],
+    ],
+  ] as const)(
+    'resolves a defaulted lookup key in %s with %s',
+    async (declaration, element, sources) => {
+      await expectInlineEntries(nextHost, {
+        files: () => ({
+          'page.tsx': `import {useGT, type GT} from 'gt-next';
+          const labels = { small: (t: GT) => t\`Small\`, medium: (t: GT) => t\`Medium\`, large: (t: GT) => t\`Large\` };
+          type Props = { size?: keyof typeof labels };
+          ${declaration}
+            const t = useGT();
+            return labels[size](t);
+          }
+          ${element && 'export function Page(){ return ' + element + '; }'}`,
+        }),
+        inline: sources.map((source) => 't`' + source + '`'),
+      });
+    }
+  );
+
+  it('keeps configured tags for unknown callers of a defaulted key', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': `import { useGT } from 'gt-next';
+        export function Size({size = 'small'}: { size?: 'small' | 'medium' | 'large' }) {
+          const t = useGT();
+          const tags = {small: t({context:'small'}), medium: t({context:'medium'}), large: t({context:'large'})};
+          return tags[size]\`Size\`;
+        }`,
+    }));
+    const inline = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return [t({context:'small'})`Size`, t({context:'medium'})`Size`, t({context:'large'})`Size`];"
+      ),
+    }));
+    expect(entryKeys(result)).toEqual(entryKeys(inline.result));
+  });
+
   it('keeps local JSX overrides separate when a component is also exported', async () => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => ({
       'page.tsx': withTag(
