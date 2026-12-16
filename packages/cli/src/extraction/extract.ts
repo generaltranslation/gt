@@ -39,6 +39,29 @@ export type ExtractedEntry = ReturnType<typeof toEntry>;
 // The scanner stores followed helpers and TypeScript programs in module-level caches.
 let pending = Promise.resolve();
 
+export function queueScan<T>(scan: () => Promise<T>): Promise<T> {
+  const cwd = process.cwd();
+  const checkDirectory = () => {
+    if (process.cwd() !== cwd) {
+      throw new Error(
+        createDiagnosticMessage({
+          source: 'gt',
+          whatHappened: 'The working directory changed during a source scan',
+          fix: 'Wait for the scan to finish before changing directories',
+        })
+      );
+    }
+  };
+  const result = pending.then(async () => {
+    checkDirectory();
+    const value = await scan();
+    checkDirectory();
+    return value;
+  });
+  pending = result.then(resetScan, resetScan);
+  return result;
+}
+
 /** Reads inline JS and TS messages from the working directory before equal hashes are merged. */
 export function extract(options: ExtractOptions): Promise<{
   entries: ExtractedEntry[];
@@ -46,9 +69,7 @@ export function extract(options: ExtractOptions): Promise<{
   warnings: string[];
   skippedFiles: string[];
 }> {
-  const result = pending.then(() => scan(options));
-  pending = result.then(resetScan, resetScan);
-  return result;
+  return queueScan(() => scan(options));
 }
 
 async function scan({
@@ -60,6 +81,7 @@ async function scan({
   if (!libraries.includes(library)) {
     throw new TypeError(
       createDiagnosticMessage({
+        source: 'gt',
         whatHappened: 'The library passed to extract is unsupported',
         fix: 'Choose one of the supported inline libraries',
         details: libraries.join(', '),

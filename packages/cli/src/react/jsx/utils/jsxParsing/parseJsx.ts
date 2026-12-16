@@ -770,7 +770,6 @@ function parseJSXElement({
   const componentWarnings: Set<string> = new Set();
   const metadata: Metadata = {};
   const relativeFilepath = path.relative(process.cwd(), config.file);
-  metadata.filePaths = [relativeFilepath];
 
   // Extract surrounding lines from source file
   const startLine = node.loc?.start?.line;
@@ -797,6 +796,7 @@ function parseJSXElement({
     componentErrors,
     file: config.file,
   });
+  metadata.filePaths = [relativeFilepath];
 
   // Resolve derive context variants if present
   let contextVariants: string[] | undefined;

@@ -18,7 +18,7 @@ import {
   createImports,
   ImportItem,
 } from '../jsx/utils/parseAst.js';
-import { DEFAULT_SRC_PATTERNS } from '../../config/generateSettings.js';
+import { DEFAULT_SRC_PATTERNS } from '../../config/defaults.js';
 import { matchFiles } from '../../fs/matchFiles.js';
 import { Libraries } from '../../types/libraries.js';
 

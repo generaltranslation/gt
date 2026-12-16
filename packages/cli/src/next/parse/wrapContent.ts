@@ -24,7 +24,7 @@ import {
   createImports,
 } from '../../react/jsx/utils/parseAst.js';
 import { matchFiles } from '../../fs/matchFiles.js';
-import { DEFAULT_SRC_PATTERNS } from '../../config/generateSettings.js';
+import { DEFAULT_SRC_PATTERNS } from '../../config/defaults.js';
 import { Libraries } from '../../types/libraries.js';
 
 const IMPORT_MAP = {

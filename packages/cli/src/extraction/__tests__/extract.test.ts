@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { hashSource } from 'generaltranslation/id';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { extract } from '../../functions.js';
+import { extract, getValidateJson } from '../../functions.js';
 
 describe('extract', () => {
   const cwd = process.cwd();
@@ -53,6 +53,23 @@ describe('extract', () => {
       ])
     );
     expect(snapshot()).toEqual(before);
+  });
+
+  it('keeps the actual file path even if a JSX prop has the same name', async () => {
+    fs.writeFileSync(
+      'src/Page.jsx',
+      `import { T } from 'gt-next';
+      export const Page = () => <T filePaths="name">Save</T>;`
+    );
+    const { entries } = await extract({ library: 'gt-next' });
+    expect(entries.map((entry) => entry.filePaths)).toEqual([['src/Page.jsx']]);
+  });
+
+  it('rejects a changed working directory and allows the next scan', async () => {
+    const first = extract({ library: 'gt-next' });
+    process.chdir('src');
+    await expect(first).rejects.toThrow('working directory changed');
+    expect((await extract({ library: 'gt-next' })).entries).toEqual([]);
   });
 
   it('returns tagged message trees and diagnostics from just the requested files', async () => {
@@ -110,8 +127,23 @@ describe('extract', () => {
         `export const label = (t: GT) => t\`${text}\`;`
       );
     const scan = () => extract({ library: 'gt-next', src: ['src/Page.ts'] });
+    const validate = () =>
+      getValidateJson(
+        {
+          files: { gtJson: { parsingFlags: {} } },
+          parsingOptions: { conditionNames: [] },
+        } as Parameters<typeof getValidateJson>[0],
+        'gt-next',
+        ['src/Page.ts']
+      );
     write('Before');
-    const [first, second] = await Promise.all([scan(), scan()]);
+    await validate();
+    const [checks, first, second] = await Promise.all([
+      validate(),
+      scan(),
+      scan(),
+    ]);
+    expect(checks).toEqual({});
     expect(first.entries.map((entry) => entry.source)).toEqual(['Before']);
     expect(second).toEqual(first);
     write('After');

@@ -2,7 +2,7 @@ import { Updates } from 'generaltranslation';
 
 import { logger } from '../../console/logger.js';
 import { matchFiles } from '../../fs/matchFiles.js';
-import { DEFAULT_SRC_PATTERNS } from '../../config/generateSettings.js';
+import { DEFAULT_SRC_PATTERNS } from '../../config/defaults.js';
 import type {
   ParsingConfigOptions,
   ResolvedGTParsingFlags,
