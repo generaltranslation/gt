@@ -48,7 +48,7 @@ See the [full documentation](https://generaltranslation.com/docs/next) for guide
 
 ## Experimental translation evidence
 
-To inspect which translation expressions survive a Next.js 16.5.1 Turbopack production build, supply a fresh [v1 extraction manifest](../../tests/apps/test-apps-e2e/translation-evidence/fixture/manifest.json). This experiment requires a separate manifest producer. The regular `gt-next/config` entry leaves the build unchanged.
+To inspect which translation expressions survive a Next.js 16.5.1 Turbopack production build, supply a fresh [v1 extraction manifest](../../tests/apps/test-apps-e2e/translation-evidence/fixture/manifest.json). With a compatible experimental CLI, run `gt extract-manifest -o .gt/manifest.json` in the app directory before each build. This package does not ship the manifest producer. The regular `gt-next/config` entry leaves the build unchanged.
 
 ```js
 // next.config.mjs
@@ -60,7 +60,6 @@ export default function nextConfig(phase) {
   if (phase !== PHASE_PRODUCTION_BUILD) return config;
   return withTranslationEvidence(config, {
     manifestPath: '.gt/manifest.json',
-    sourceDirs: ['src/app', 'shared'],
     onReport({ client, server, fallback }) {
       for (const [file, readers] of client) console.log(file, readers);
       console.log(server.size, 'server files with evidence', fallback);
@@ -69,7 +68,11 @@ export default function nextConfig(phase) {
 }
 ```
 
-Use the same project `root` as extraction (defaults to the working directory). List every directory scanned in full in `sourceDirs`. Paths use project-relative forward slashes. Include all JS and TS sources, even files with no sites. The loader also handles listed helpers outside these directories. Foreign packages, symlinks, compiled JSX and automatic JSX insertion are outside the supported scope. Apply the wrapper last so its production rule runs before other source transforms.
+Set `src` in the app's `gt.config.json` to include all readers, for example `["src", "../../packages/ui/src", "!src/**/*.test.tsx"]`. The manifest records the app's path in `scope.project` and the resolved fast-glob patterns in `scope.include` and `scope.exclude`. All patterns and files use forward slashes relative to the same root. That root is the app for self-contained scans. For cross-package scans, the plugin verifies the app's location against the nearest workspace declaration or Git root.
+
+A relative `manifestPath` resolves from the working directory. For `next build apps/web` from a parent directory, use an absolute app-local path such as `join(import.meta.dirname, '.gt/manifest.json')` with `join` from `node:path`.
+
+The plugin checks every selected JavaScript and TypeScript file, including files with no sites. It also handles listed helpers outside the selection. Exclusions allow files to stay on disk, but compiling an excluded source that matches an include pattern fails the build. Foreign packages, symlinks, compiled JSX and automatic JSX insertion are outside the supported scope. Apply the wrapper last so its production rule runs before other source transforms.
 
 The build checks the manifest, file digests and UTF-16 spans against the original tags and JSX elements. It rejects incomplete extraction, unexpected files in scope, shadowed `globalThis`, stale sources and unrecognized markers. Each expression becomes `(globalThis.GTE1_<token>, expression)` before compilation. Reserve the `GTE1_` prefix and avoid global getters or proxies that could make reads observable. Emitted assets are only read.
 

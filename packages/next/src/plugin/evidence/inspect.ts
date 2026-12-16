@@ -1,6 +1,7 @@
 import { parse } from '@babel/parser';
 import traverseModule, { type NodePath } from '@babel/traverse';
-import { fail, type SourceFile } from './manifest';
+import type { SourceFile } from './manifest';
+import { fail } from './scope';
 
 // Node's ESM loader exposes Babel's CommonJS default on the module object.
 const traverse = (

@@ -1,6 +1,7 @@
 import { lstatSync, readdirSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { fail, readText, type Site } from './manifest';
+import { readText, type Site } from './manifest';
+import { fail } from './scope';
 
 type Reader = { kind: Site['kind'] | 'unknown'; hash: string };
 

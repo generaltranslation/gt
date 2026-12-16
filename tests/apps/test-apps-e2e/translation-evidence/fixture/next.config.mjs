@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { withGTConfig } from 'gt-next/config';
 import { withTranslationEvidence } from 'gt-next/experimental/evidence';
 
@@ -25,11 +26,10 @@ const config = withGTConfig(
 );
 
 export default withTranslationEvidence(config, {
-  manifestPath: 'manifest.json',
-  sourceDirs: ['src/app', 'shared'],
+  manifestPath: join(import.meta.dirname, 'manifest.json'),
   onReport({ client, server, fallback }) {
     writeFileSync(
-      'report.json',
+      join(import.meta.dirname, 'report.json'),
       JSON.stringify({
         client: Object.fromEntries(client),
         server: Object.fromEntries(server),

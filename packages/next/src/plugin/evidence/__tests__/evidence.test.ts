@@ -5,6 +5,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,10 +25,16 @@ const path = 'src/app/view.tsx';
 const pattern = '*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}';
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
-function fixture(source = 'const title = t`Title`') {
+function fixture(source = 'const title = t`Title`', project = '.') {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'gt-evidence-')));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
-  const manifestPath = join(root, 'manifest.json'),
+  const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
+  onTestFinished(() => {
+    cwd.mockRestore();
+  });
+  const app = join(root, project);
+  mkdirSync(join(app, '.gt'), { recursive: true });
+  const manifestPath = join(app, '.gt', 'manifest.json'),
     distDir = join(root, '.next');
   for (const dir of ['src/app', '.next/server', '.next/static/chunks'])
     mkdirSync(join(root, dir), { recursive: true });
@@ -54,6 +61,11 @@ function fixture(source = 'const title = t`Title`') {
     format: 'gt-extract-manifest',
     version: 1,
     incomplete: false,
+    scope: {
+      project,
+      include: ['src/app/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}'],
+      exclude: ['**/node_modules/**', '**/.next/**', '**/*.d.{ts,mts,cts}'],
+    },
     files: [file],
   };
 
@@ -72,7 +84,10 @@ function fixture(source = 'const title = t`Title`') {
         },
         compiler: { runAfterProductionCompile: previous },
       },
-      { root, manifestPath, sourceDirs: ['src/app'], onReport }
+      {
+        manifestPath: project === '.' ? '.gt/manifest.json' : manifestPath,
+        onReport,
+      }
     );
     const rules = config.turbopack!.rules!;
     const [rule] = Object.values(rules)[0] as {
@@ -93,9 +108,9 @@ function fixture(source = 'const title = t`Title`') {
         input
       );
     }
-    const finish = () =>
+    const finish = (projectDir = app) =>
       config.compiler!.runAfterProductionCompile!({
-        projectDir: root,
+        projectDir,
         distDir,
       });
     return { load, finish, dependency, rules };
@@ -337,4 +352,83 @@ it('rejects a known token that no longer appears as a global property read', asy
   );
   await expect(finish()).rejects.toThrow(/foreign/);
   expect(onReport).not.toHaveBeenCalled();
+});
+
+it('checks configured exclusions and optional globs before, during and after a build', async () => {
+  const { root, configure, manifest, onReport } = fixture();
+  manifest.scope.include.push('optional/**/*.mts');
+  manifest.scope.exclude.push('**/*.test.{ts,tsx}', '**/__tests__/**');
+  mkdirSync(join(root, 'src/app/__tests__'));
+  const excluded = ['src/app/a.test.tsx', 'src/app/__tests__/a.ts'];
+  const ignored = [
+    'src/app/.env.ts',
+    'src/app/types.d.mts',
+    'src/app/main.css',
+  ];
+  for (const name of [...excluded, ...ignored])
+    writeFileSync(join(root, name), '');
+  const { load, finish } = configure();
+  for (const name of ignored) expect(load('other', name)).toBe('other');
+  for (const name of excluded)
+    expect(() => load('t`Reader`', name)).toThrow(
+      /excluded translation source/
+    );
+  expect(() => load('', 'optional/a.mts')).toThrow(/Missing/);
+  mkdirSync(join(root, 'optional'));
+  writeFileSync(join(root, 'optional/a.mts'), '');
+  await expect(finish()).rejects.toThrow(/optional\/a.mts/);
+  expect(() => configure()).toThrow(/optional\/a.mts/);
+  expect(onReport).not.toHaveBeenCalled();
+});
+
+it('anchors app and shared files to the verified workspace and checks shared edits', async () => {
+  const { root, configure, file, manifest } = fixture(undefined, 'apps/web');
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({ workspaces: ['apps/*', 'packages/*'] })
+  );
+  writeFileSync(join(root, 'apps/web/package.json'), '{}');
+  manifest.scope.include.push('apps/web/src/**/*.ts');
+  const { load, finish } = configure();
+  expect(load()).toContain('globalThis.GTE1_');
+  expect(() => load('', 'apps/web/src/new.ts')).toThrow(/Missing/);
+  await expect(finish(root)).rejects.toThrow(/Next.js application/);
+  writeFileSync(join(root, file.path), 'changed');
+  await expect(finish()).rejects.toThrow(/Stale/);
+  manifest.scope.project = 'apps/other';
+  expect(() => configure()).toThrow(/workspace/);
+});
+
+it.each([
+  '../escape/**',
+  '/absolute/**',
+  'C:/escape/**',
+  'src\\..\\escape/**',
+  '!src/**',
+])('rejects invalid scope pattern %s', (input) => {
+  const { configure, manifest } = fixture();
+  manifest.scope.include.push(input);
+  expect(() => configure()).toThrow(/project-relative|negative source/);
+});
+
+it('requires scope and rejects unrelated files and linked source roots', () => {
+  const { configure, root, manifest } = fixture();
+  symlinkSync(join(root, 'src'), join(root, 'linked'), 'junction');
+  manifest.scope.include.push('linked/**/*.tsx');
+  expect(() => configure()).toThrow(/symbolic link/);
+  manifest.scope.include = ['other/**'];
+  expect(() => configure()).toThrow(/manifest scope/);
+  Reflect.deleteProperty(manifest, 'scope');
+  expect(() => configure()).toThrow(/scope/);
+});
+
+it('instruments a followed helper outside the scan and rejects new linked sources', () => {
+  const { configure, file, manifest, root } = fixture();
+  Object.assign(file, { followed: true });
+  manifest.scope.include = ['other/**/*.ts'];
+  const { load } = configure();
+  expect(load()).toContain('globalThis.GTE1_');
+  mkdirSync(join(root, 'other'));
+  symlinkSync(join(root, path), join(root, 'other/linked.ts'), 'file');
+  expect(() => configure()).toThrow(/symbolic link/);
 });

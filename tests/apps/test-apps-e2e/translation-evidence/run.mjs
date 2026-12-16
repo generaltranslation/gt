@@ -33,12 +33,17 @@ try {
     join(cwd, 'package.json'),
     JSON.stringify({ private: true, dependencies: { next: version } })
   );
-  function build(stdio) {
+  function build(stdio, fromParent = false) {
     execFileSync(
       process.execPath,
-      [join(modules, 'next/dist/bin/next'), 'build', '--turbopack'],
+      [
+        join(modules, 'next/dist/bin/next'),
+        'build',
+        ...(fromParent ? [cwd] : []),
+        '--turbopack',
+      ],
       {
-        cwd,
+        cwd: fromParent ? dirname(cwd) : cwd,
         stdio,
         env: {
           ...process.env,
@@ -76,6 +81,14 @@ try {
     assert.match(chunk, /globalThis\.GTE1_[a-f0-9]{16}/);
     assert.doesNotMatch(chunk, /Unused label/);
   }
+  rmSync(join(cwd, 'report.json'));
+  build('inherit', true);
+  const parentReport = JSON.parse(
+    readFileSync(join(cwd, 'report.json'), 'utf8')
+  );
+  assert.deepEqual(hashes(parentReport.client), hashes(client));
+  assert.deepEqual(hashes(parentReport.server), hashes(server));
+  assert.deepEqual(parentReport.fallback, fallback);
   const card = join(cwd, 'src/app/Card.jsx');
   writeFileSync(card, readFileSync(card, 'utf8') + '\n');
   assert.throws(() => build('pipe'), /Stale translation source digest/);

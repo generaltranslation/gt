@@ -1,30 +1,29 @@
 import { statSync } from 'node:fs';
-import {
-  checkSource,
-  fail,
-  projectPath,
-  readManifest,
-  type SourceFile,
-} from './manifest';
+import { checkSource, readManifest, type SourceFile } from './manifest';
+import { fail, projectPath } from './scope';
 
 type Options = {
-  root: string;
+  app: string;
   manifestPath: string;
   fingerprint: string;
-  sourceDirs: string[];
   statements: string[];
 };
 
 let cache:
-  | { key: string; files: Map<string, SourceFile>; statements: Set<string> }
+  | {
+      key: string;
+      scope: ReturnType<typeof readManifest>['scope'];
+      files: Map<string, SourceFile>;
+      statements: Set<string>;
+    }
   | undefined;
 
-function snapshot({ root, manifestPath, fingerprint, statements }: Options) {
+function snapshot({ app, manifestPath, fingerprint, statements }: Options) {
   const { ino, size, mtimeNs, ctimeNs } = statSync(manifestPath, {
     bigint: true,
   });
   const key = [
-    root,
+    app,
     manifestPath,
     fingerprint,
     ino,
@@ -33,10 +32,15 @@ function snapshot({ root, manifestPath, fingerprint, statements }: Options) {
     ctimeNs,
   ].join('\0');
   if (cache?.key === key) return cache;
-  const manifest = readManifest(root, manifestPath);
+  const manifest = readManifest(app, manifestPath);
   if (manifest.fingerprint !== fingerprint)
     fail('Extraction manifest changed during compilation', manifestPath);
-  cache = { key, files: manifest.files, statements: new Set(statements) };
+  cache = {
+    key,
+    scope: manifest.scope,
+    files: manifest.files,
+    statements: new Set(statements),
+  };
   return cache;
 }
 
@@ -49,11 +53,17 @@ type LoaderContext = {
 export function injectEvidence(this: LoaderContext, source: string) {
   const options = this.getOptions();
   this.addDependency(options.manifestPath);
-  const path = projectPath(options.root, this.resourcePath);
-  const { files, statements } = snapshot(options);
+  const { scope, files, statements } = snapshot(options);
+  const path = projectPath(scope.root, this.resourcePath);
+  const selection = scope.classify(path);
+  if (selection === 'excluded')
+    fail(
+      'An excluded translation source was compiled. Include it in the extraction',
+      path
+    );
   const file = files.get(path);
   if (!file) {
-    if (options.sourceDirs.some((dir) => path.startsWith(dir + '/')))
+    if (selection === 'included')
       fail('Missing extraction manifest entry', path);
     return source;
   }
