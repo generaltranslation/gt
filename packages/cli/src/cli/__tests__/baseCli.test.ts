@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Command } from 'commander';
+import fg from 'fast-glob';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -516,11 +517,69 @@ describe('gt extract-manifest', () => {
     await run('.');
     expect(JSON.parse(stdout).files).toMatchObject([{ path: 'src/index.js' }]);
     stdout = '';
-    await run('src', 'node_modules/widgets');
+    fs.mkdirSync('node_modules/other');
+    fs.writeFileSync('node_modules/other/index.js', '');
+    await run('.', 'node_modules/widgets');
+    const { scope } = JSON.parse(stdout);
+    expect(fg.sync(scope.include, { ignore: scope.exclude })).toEqual([
+      'src/index.js',
+    ]);
+    expect(
+      fg.sync(scope.installed.include, { ignore: scope.installed.exclude })
+    ).toEqual(['node_modules/widgets/index.js']);
     expect(JSON.parse(stdout).files).toMatchObject([
       { path: 'node_modules/widgets/index.js', sites: [{ kind: 'direct' }] },
       { path: 'src/index.js' },
     ]);
+  });
+
+  it('returns an incomplete manifest for partly resolved JSX context helpers', async () => {
+    fs.writeFileSync(
+      'src/view.tsx',
+      "import {T,derive} from 'gt-next'; export function Header({menu,fallback}:{menu:boolean;fallback:'heading'|'title'}) { function label(){ if(menu) return 'menu'; return fallback; } return <T context={derive(label())}>Open</T>; }"
+    );
+    await run('src');
+    expect(process.exitCode).toBe(1);
+    expect(JSON.parse(stdout)).toMatchObject({
+      incomplete: true,
+      files: [
+        {
+          sites: [{ resolution: 'unknown' }],
+          diagnostics: expect.arrayContaining([
+            expect.objectContaining({ code: 'unresolved-reader' }),
+          ]),
+        },
+      ],
+    });
+  });
+
+  it('uses workspace-relative warning paths regardless of the invocation directory', async () => {
+    fs.writeFileSync(
+      'package.json',
+      JSON.stringify({ workspaces: ['app', 'shared'] })
+    );
+    fs.mkdirSync('app/src', { recursive: true });
+    fs.mkdirSync('shared');
+    fs.writeFileSync('shared/shared.ts', '');
+    fs.writeFileSync(
+      'app/gt.config.json',
+      JSON.stringify({ src: ['src', '../shared'] })
+    );
+    fs.writeFileSync(
+      'app/src/page.ts',
+      "import {useGT} from 'gt-next';const t=useGT();unknown({t});"
+    );
+    await run('-c', 'app/gt.config.json');
+    const output = stdout;
+    expect(
+      JSON.parse(output).files[0].diagnostics.some((d: { message: string }) =>
+        d.message.includes('app/src/page.ts')
+      )
+    ).toBe(true);
+    stdout = '';
+    process.chdir('app');
+    await run();
+    expect(stdout).toBe(output);
   });
 
   it('marks helper evidence outside the selected files as followed', async () => {

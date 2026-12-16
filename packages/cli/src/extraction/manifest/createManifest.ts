@@ -103,7 +103,10 @@ export async function createManifest(
       }),
       diagnostics: diagnostics.map((diagnostic) => ({
         ...diagnostic,
-        message: diagnostic.message.replaceAll(root + sep, ''),
+        message: diagnostic.message
+          .replaceAll(root + sep, '')
+          .split(sep)
+          .join('/'),
       })),
     };
   });

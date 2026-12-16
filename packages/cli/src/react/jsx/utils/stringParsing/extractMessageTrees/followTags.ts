@@ -323,6 +323,8 @@ function getOptionsKey(
   } catch (error) {
     if (!(error instanceof NonStaticMessageError)) throw error;
     reportSkippedMessage(error, file, config, output);
+    // Follow invalid options in manifest scans so the helper cannot appear exact from other callers.
+    if (output.onMessage) return 'unresolved';
   }
 }
 
