@@ -1552,6 +1552,51 @@ ${
       }),
       inline: ['t`Current`', 't`Kept`'],
     },
+    'only surviving callbacks when a spread reads a table member': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'const options = { ...labels.group, a: (t: GT) => t`Current` }; return options[kind](t);',
+          "declare const kind: 'a' | 'b';\nconst labels = { group: { a: (t: GT) => t`Removed`, b: (t: GT) => t`Kept` } };"
+        ),
+      }),
+      inline: ['t`Current`', 't`Kept`'],
+    },
+    'only nested rest fields retained at their own depth': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const props = { data: { data: 1, t: t({ context: 'nested' }) } };\n  const { data: { data, ...kept } } = props;\n  const { data: { t: removed, ...rest } } = props;\n  const merged = { t, ...rest };\n  return [kept.t`Kept`, merged.t`Default`];"
+        ),
+      }),
+      inline: ["t({ context: 'nested' })`Kept`", 't`Default`'],
+    },
+    'the default callback as well as overrides from a partial table': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'const props = { label: (t: GT) => t`Default`, ...variants[kind] }; return props.label(t);',
+          "declare const kind: 'a' | 'b';\nconst variants: Partial<Record<'a' | 'b', { label: (t: GT) => string }>> = { a: { label: t => t`Override` } };"
+        ),
+      }),
+      inline: ['t`Default`', 't`Override`'],
+    },
+    'a default tag only for callers that omit their own tag': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [useLabel({ label: t => t`A` }), useLabel({ label: t => t`B`, t: t({ context: 'b' }) }), pass({ label: t => t`C`, t: t({ context: 'c' }) }), pass({ label: t => t`D` }), pass({ label: t => t`E` })];",
+          "type Tag = ReturnType<GT>;\ntype Options = { t?: Tag; label: (t: Tag) => string };\nfunction useLabel(options: Options) {\n  const t = useGT();\n  const props = { t: t({ context: 'default' }), ...options };\n  return props.label(props.t);\n}\nfunction pass(options: Options) { return useLabel(options); }"
+        ),
+      }),
+      inline: [
+        "t({ context: 'default' })`A`",
+        "t({ context: 'b' })`B`",
+        "t({ context: 'c' })`C`",
+        "t({ context: 'default' })`D`",
+        "t({ context: 'default' })`E`",
+      ],
+    },
     'only the tag in the last of two local spreads': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -1945,6 +1990,31 @@ ${
     }
   );
 
+  it('keeps the default tag for missing table entries unless a later write replaces it', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "const variants: Partial<Record<'a' | 'b', { t: ReturnType<GT> }>> = { a: { t: t({ context: 'a' }) } };\n  function render(kind: 'a' | 'b') {\n    const props = { t, ...variants[kind] };\n    const last = { ...props, t: t({ context: 'last' }) };\n    return [props.t`Heading`, last.t`Final`];\n  }\n  return [render('a'), render('b')];"
+      ),
+    }));
+    expect(
+      treeUpdates(result).map(({ source, metadata }) => [
+        source,
+        metadata.context,
+      ])
+    ).toEqual(
+      expect.arrayContaining([
+        ['Heading', undefined],
+        ['Heading', 'a'],
+        ['Final', 'last'],
+      ])
+    );
+    expect(treeUpdates(result)).toHaveLength(3);
+    expect(
+      result.warnings.filter((w) => w.includes('Could not follow this use'))
+    ).toHaveLength(1);
+  });
+
   it('pairs a configured tag only with its own call when another call passes an unknown callback', async () => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => ({
       'page.tsx': withTag(
@@ -2020,6 +2090,12 @@ ${
     [
       'a known missing computed index',
       "const key = 'b'; const labels = { a: active };",
+      'useLabel(labels[key])',
+      'Fallback',
+    ],
+    [
+      'a missing index with an asserted constant key',
+      "const key = 'b' as const; const labels = { a: active };",
       'useLabel(labels[key])',
       'Fallback',
     ],

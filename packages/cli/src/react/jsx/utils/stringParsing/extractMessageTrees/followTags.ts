@@ -14,7 +14,7 @@ import {
   getConfiguredTagKey,
   getFunctionBinding,
   getKeyName,
-  laterTagWrite,
+  survivingTagContexts,
   unconfiguredTagKey,
   type HelperFollower,
 } from './followHelpers.js';
@@ -252,15 +252,16 @@ function followTag(
       ? getKeyName(holder.get('key'), holder.node.computed)
       : keys[0];
     if (key === undefined) return false;
-    const write = laterTagWrite(holder, key, context);
-    if (write === 'always') return true;
-    if (write === 'maybe') warnUntrackedTag(holder.node, config, output);
-    return followTag(
-      holder.parentPath,
-      spread ? keys : [key, ...keys],
-      configuredOptions,
-      context
-    );
+    const { contexts, partial } = survivingTagContexts(holder, key, context);
+    if (partial) warnUntrackedTag(holder.node, config, output);
+    const path = spread ? keys : [key, ...keys];
+    let followed = true;
+    for (const current of contexts) {
+      if (!followTag(holder.parentPath, path, configuredOptions, current)) {
+        followed = false;
+      }
+    }
+    return followed;
   }
   const returnedFrom = holder.isReturnStatement()
     ? holder.getFunctionParent()

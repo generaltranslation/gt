@@ -114,7 +114,14 @@ type Candidate = NodePath | { remaining: number; absent?: true } | undefined;
 type Resolve = (value: NodePath, keys: (string | undefined)[]) => Candidate[];
 
 /** A lookup of the values a callee can be, which sets `partial` when this file may not show them all. */
-type Search = TagContext & { partial: boolean; presenceOnly?: boolean };
+type Search = TagContext & {
+  partial: boolean;
+  presenceOnly?: boolean;
+  splitByCaller?: {
+    fn: t.Function;
+    calls: NodePath<t.CallExpression | t.OptionalCallExpression>[];
+  };
+};
 
 /**
  * Queues the parameter of each function that `call` passes `arg`, which holds
@@ -234,10 +241,31 @@ function localLiteral(
   budget: TagContext['budget']
 ): NodePath<t.ArrayExpression> | NodePath<t.ObjectExpression> | undefined {
   const seen = new Set<t.Node>();
+  const keys: string[] = [];
   while (!seen.has(path.node) && --budget.left >= 0) {
     seen.add(path.node);
-    if (path.isArrayExpression() || path.isObjectExpression()) return path;
-    if (path.isIdentifier()) {
+    if (path.isArrayExpression() || path.isObjectExpression()) {
+      const key = keys.pop();
+      if (key === undefined) return path;
+      if (!path.isObjectExpression()) return;
+      const field = path
+        .get('properties')
+        .reverse()
+        .find((property) => {
+          const name = getFieldName(property);
+          return name == null || name === key;
+        });
+      if (!field?.isObjectProperty() || getFieldName(field) !== key) return;
+      path = field.get('value') as NodePath;
+    } else if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
+      const key = getKeyName(
+        path.get('property') as NodePath,
+        path.node.computed
+      );
+      if (key === undefined) return;
+      keys.push(key);
+      path = path.get('object') as NodePath;
+    } else if (path.isIdentifier()) {
       const binding = path.scope.getBinding(path.node.name);
       if (
         !binding?.constant ||
@@ -343,7 +371,8 @@ export function getKeyName(
   if (key.isStringLiteral() || key.isNumericLiteral())
     return String(key.node.value);
   if (computed) {
-    const { confident, value } = key.evaluate();
+    const expression = wrappedExpression(key.resolve()) ?? key;
+    const { confident, value } = expression.evaluate();
     if (confident && (typeof value === 'string' || typeof value === 'number'))
       return String(value);
   }
@@ -353,7 +382,8 @@ export function getKeyName(
 function getPatternKeys(
   pattern: NodePath,
   name: string,
-  read?: string
+  /** A key read from the binding, or the path to a tag in the supplied value. */
+  read?: string | string[]
 ): string[] | null | undefined {
   if (pattern.isAssignmentPattern())
     return getPatternKeys(pattern.get('left'), name, read);
@@ -367,13 +397,18 @@ function getPatternKeys(
     const value = property.isObjectProperty()
       ? property.get('value')
       : property;
-    const keys = getPatternKeys(value, name, read);
+    const keys = getPatternKeys(
+      value,
+      name,
+      Array.isArray(read) ? read.slice(1) : read
+    );
     if (keys === undefined) continue;
     if (!keys) return null;
     if (property.isRestElement()) {
-      return read !== undefined &&
+      const key = Array.isArray(read) ? read[0] : read;
+      return key !== undefined &&
         properties.some(
-          (other) => other.isObjectProperty() && getFieldName(other) === read
+          (other) => other.isObjectProperty() && getFieldName(other) === key
         )
         ? null
         : keys;
@@ -393,7 +428,7 @@ export function bindPattern(
 ): [Binding, string[]][] | undefined {
   const bound: [Binding, string[]][] = [];
   for (const name of Object.keys(t.getBindingIdentifiers(pattern.node))) {
-    const path = getPatternKeys(pattern, name, keys[0]);
+    const path = getPatternKeys(pattern, name, keys);
     if (path === null) continue;
     const binding = pattern.scope.getBinding(name);
     if (!path || !binding) return;
@@ -450,7 +485,10 @@ function resolveLocalValues(
       path.get('property') as NodePath,
       path.node.computed
     );
-    return resolve(path.get('object') as NodePath, [name, ...keys]);
+    const values = resolve(path.get('object') as NodePath, [name, ...keys]);
+    // A dynamic index can miss even when every entry defines the requested field.
+    if (name === undefined) values.push({ remaining: keys.length });
+    return values;
   }
   if (path.isIdentifier()) {
     const binding = path.scope.getBinding(path.node.name);
@@ -507,20 +545,38 @@ function resolveLocalValues(
   return resolveFields(fields, keys, search, resolve);
 }
 
-export function laterTagWrite(
+/** A default tag survives only at calls whose later spreads can omit its key. */
+export function survivingTagContexts(
   field: NodePath,
   key: string,
   context: TagContext
-): 'always' | 'maybe' | 'never' {
+): { contexts: TagContext[]; partial: boolean } {
   const later = field.getAllNextSiblings();
-  if (!later.length) return 'never';
-  const search: Search = { ...context, partial: false, presenceOnly: true };
-  const writes = resolveFields(later, [key], search, (value, keys) =>
-    resolveLocalValues(value, keys, search)
-  );
-  if (!writes.some((value) => value && 'remaining' in value && value.absent))
-    return 'always';
-  return search.partial ? 'maybe' : 'never';
+  if (!later.length) return { contexts: [context], partial: false };
+  const contexts: TagContext[] = [];
+  const pending = [context];
+  let partial = false;
+  for (let current = pending.pop(); current; current = pending.pop()) {
+    const search: Search = { ...current, partial: false, presenceOnly: true };
+    const writes = resolveFields([...later], [key], search, (value, keys) =>
+      resolveLocalValues(value, keys, search)
+    );
+    if (!writes.some((value) => value && 'remaining' in value && value.absent))
+      continue;
+    const split = search.splitByCaller;
+    if (split && writes.length > 1) {
+      for (const call of split.calls) {
+        context.budget.left -= (current.calls?.size ?? 0) + 1;
+        if (context.budget.left < 0) break;
+        const calls = new Map(current.calls).set(split.fn, call);
+        pending.push({ ...current, calls });
+      }
+    } else {
+      contexts.push(current);
+      partial ||= search.partial;
+    }
+  }
+  return { contexts, partial };
 }
 
 function visibleFields(
@@ -709,6 +765,18 @@ function resolveParameterValues(
   }
   const refs = getFunctionBinding(fn)?.referencePaths;
   if (!refs) return unknown(search);
+  if (
+    search.presenceOnly &&
+    !entered &&
+    !search.splitByCaller &&
+    refs.length > 1
+  ) {
+    const calls = refs
+      .filter((ref) => !ref.parentPath?.isTSTypeQuery())
+      .map(getCallOf);
+    if (calls.length > 1 && calls.every((call) => call !== undefined))
+      search.splitByCaller = { fn: fn.node, calls };
+  }
   return refs.flatMap((ref) => {
     const site = ref.parentPath;
     const call = getCallOf(ref);
