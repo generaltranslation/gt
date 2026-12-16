@@ -3,13 +3,12 @@ import type { GTSegmentProps } from '../utils/types';
 
 export type CompactTranslations = [keys: string, values: string];
 
-// Flight deduplicates by reference. Share the tuple within a render, keyed
-// by both encoded columns so a caller can still mutate the original table.
+// Flight deduplicates equal tables only when they share a tuple reference.
 function columns(keys: string, values: string): CompactTranslations {
   return [keys, values];
 }
 
-// React 18 has no cache export. Match AsyncConditionStore's optional lookup.
+// The computed lookup keeps bundlers from requiring React 18 to export cache.
 const cache = (react as Partial<typeof react>)['cache'.trim() as 'cache'];
 const sharedColumns = cache ? /* @__PURE__ */ cache(columns) : columns;
 

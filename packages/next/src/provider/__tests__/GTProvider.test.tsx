@@ -124,11 +124,15 @@ describe('GTProvider', () => {
     delete translations['0000000000000000'];
     const changedKeys = await render();
     expect(changedKeys).not.toBe(first);
+    expect(changedKeys[0]).not.toBe(first[0]);
+    expect(changedKeys[1]).toBe(first[1]);
     expect(decodeTranslations(changedKeys)).toEqual(translations);
 
-    translations.ffffffffffffffff = 'Bonsoir';
+    translations.ffffffffffffffff = 'Super';
     const changedValue = await render();
     expect(changedValue).not.toBe(changedKeys);
+    expect(changedValue[0]).toBe(changedKeys[0]);
+    expect(changedValue[1]).not.toBe(changedKeys[1]);
     expect(decodeTranslations(changedValue)).toEqual(translations);
   });
 
