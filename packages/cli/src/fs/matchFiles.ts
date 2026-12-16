@@ -13,26 +13,34 @@ function isExclusion(pattern: string): boolean {
 // Parentheses group alternatives in a glob, so a folder such as `(marketing)` is
 // read as the text `marketing` and the pattern finds nothing.
 function escapeParentheses(pattern: string): string {
-  return pattern.replace(/[()]/g, '\\$&');
+  return pattern.replace(/(?<!\\)([()])/g, '\\$1');
+}
+
+// An exclusion that names a route group excludes nothing, because its
+// parentheses are read as glob syntax, so it runs in both readings. Only
+// narrows the result, and a pattern that already escapes its parentheses is
+// passed through unchanged.
+function withLiteralVariant(patterns: string[]): string[] {
+  const variants = patterns.flatMap((pattern) => {
+    const escaped = escapeParentheses(pattern);
+    return escaped === pattern ? [pattern] : [pattern, escaped];
+  });
+  return [...new Set(variants)];
 }
 
 export function matchFiles(cwd: string, patterns: string[]): string[] {
-  const exclusions = patterns.filter(isExclusion);
   const inclusions = patterns.filter((pattern) => !isExclusion(pattern));
   if (inclusions.length === 0) {
     return fg.sync(patterns, { cwd, ...GLOB_OPTIONS });
   }
+  const exclusions = withLiteralVariant(patterns.filter(isExclusion));
   const matches = new Set<string>();
   for (const pattern of inclusions) {
-    // An exclusion only removes matches from the call it is passed to.
-    const call = [pattern, ...exclusions];
-    let found = fg.sync(call, { cwd, ...GLOB_OPTIONS });
-    if (found.length === 0) {
-      // Escaping only the positive pattern would leave an exclusion naming the
-      // same folder with its parentheses still read as glob syntax.
-      const escapedCall = call.map(escapeParentheses);
-      if (escapedCall.some((escaped, index) => escaped !== call[index])) {
-        found = fg.sync(escapedCall, { cwd, ...GLOB_OPTIONS });
+    let found = fg.sync([pattern, ...exclusions], { cwd, ...GLOB_OPTIONS });
+    if (found.length === 0 && !pattern.startsWith('!(')) {
+      const escaped = escapeParentheses(pattern);
+      if (escaped !== pattern) {
+        found = fg.sync([escaped, ...exclusions], { cwd, ...GLOB_OPTIONS });
       }
     }
     for (const file of found) {

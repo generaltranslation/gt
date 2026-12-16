@@ -113,4 +113,36 @@ describe('matchFiles', () => {
 
     expect(relative(matchFiles(root, ['!(*.test).tsx']))).toEqual(['page.tsx']);
   });
+
+  it('keeps an already escaped exclusion from excluding nothing', () => {
+    write('src/app/(marketing)/page.tsx');
+
+    expect(
+      relative(
+        matchFiles(root, [
+          'src/app/(marketing)/*.tsx',
+          '!src/app/\\(marketing\\)/draft.tsx',
+        ])
+      )
+    ).toEqual(['src/app/(marketing)/page.tsx']);
+  });
+
+  it('excludes the whole route group from a wider pattern', () => {
+    write('src/app/home.tsx');
+    write('src/app/(marketing)/page.tsx');
+
+    expect(
+      relative(
+        matchFiles(root, ['src/app/**/*.tsx', '!src/app/(marketing)/**'])
+      )
+    ).toEqual(['src/app/home.tsx']);
+  });
+
+  it('stays empty when the pattern is excluded in full', () => {
+    write('src/app/(marketing)/page.tsx');
+
+    expect(
+      matchFiles(root, ['src/app/(marketing)/*.tsx', '!src/app/(marketing)/**'])
+    ).toEqual([]);
+  });
 });
