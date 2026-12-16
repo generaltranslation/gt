@@ -5,29 +5,34 @@ const GLOB_OPTIONS = {
   onlyFiles: true,
 } as const;
 
-// Parentheses group alternatives in a glob, so a route-group folder such as
-// `(marketing)` is matched as the text `marketing` and the pattern finds
-// nothing. Escape them only when the pattern as written finds nothing, so a
-// pattern that uses parens on purpose keeps its meaning.
+// A leading `!` starts an exclusion, except in `!(...)`, which is an extglob.
+function isExclusion(pattern: string): boolean {
+  return pattern.startsWith('!') && pattern[1] !== '(';
+}
+
+// Parentheses group alternatives in a glob, so a folder such as `(marketing)` is
+// read as the text `marketing` and the pattern finds nothing.
 function escapeParentheses(pattern: string): string {
   return pattern.replace(/[()]/g, '\\$&');
 }
 
 export function matchFiles(cwd: string, patterns: string[]): string[] {
-  const negatives = patterns.filter((pattern) => pattern.startsWith('!'));
-  const positives = patterns.filter((pattern) => !pattern.startsWith('!'));
+  const exclusions = patterns.filter(isExclusion);
+  const inclusions = patterns.filter((pattern) => !isExclusion(pattern));
+  if (inclusions.length === 0) {
+    return fg.sync(patterns, { cwd, ...GLOB_OPTIONS });
+  }
   const matches = new Set<string>();
-  for (const pattern of positives) {
-    // The negative patterns go with every positive one: fast-glob only removes
-    // a match from the positives of the same call.
-    let found = fg.sync([pattern, ...negatives], { cwd, ...GLOB_OPTIONS });
+  for (const pattern of inclusions) {
+    // An exclusion only removes matches from the call it is passed to.
+    const call = [pattern, ...exclusions];
+    let found = fg.sync(call, { cwd, ...GLOB_OPTIONS });
     if (found.length === 0) {
-      const escapedPattern = escapeParentheses(pattern);
-      if (escapedPattern !== pattern) {
-        found = fg.sync([escapedPattern, ...negatives], {
-          cwd,
-          ...GLOB_OPTIONS,
-        });
+      // Escaping only the positive pattern would leave an exclusion naming the
+      // same folder with its parentheses still read as glob syntax.
+      const escapedCall = call.map(escapeParentheses);
+      if (escapedCall.some((escaped, index) => escaped !== call[index])) {
+        found = fg.sync(escapedCall, { cwd, ...GLOB_OPTIONS });
       }
     }
     for (const file of found) {
