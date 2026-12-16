@@ -33,8 +33,7 @@ type FollowedParameter = {
   optionsFile: string;
   /** The file the function is written in. */
   file: string;
-  /** The call that passed the tag, when it is in the function's file. */
-  site: NodePath | undefined;
+  calls: TagContext['calls'];
   budget: TagContext['budget'];
 };
 
@@ -115,7 +114,7 @@ type Candidate = NodePath | { remaining: number; absent?: true } | undefined;
 type Resolve = (value: NodePath, keys: (string | undefined)[]) => Candidate[];
 
 /** A lookup of the values a callee can be, which sets `partial` when this file may not show them all. */
-type Search = TagContext & { partial: boolean };
+type Search = TagContext & { partial: boolean; presenceOnly?: boolean };
 
 /**
  * Queues the parameter of each function that `call` passes `arg`, which holds
@@ -159,11 +158,19 @@ export function followTagArgument(
     const bound = param === null ? [] : param && bindPattern(param, keys);
     // A function can also read the tag through `arguments`, which is not followed.
     followable &&= !!bound && !reassigned && !readsArguments(fn);
-    const site = fnFile === file ? call : undefined;
+    let calls = fnFile === file ? context.calls : undefined;
+    // Only a helper receiving more than the tag can also receive a callback.
+    if (fnFile === file && (keys.length || fn.node.params.length > 1)) {
+      budget.left -= (calls?.size ?? 0) + 1;
+      if (budget.left < 0) return true;
+      calls = new Map(calls).set(fn.node, call);
+    }
+    const sites =
+      calls && [...calls.values()].map((site) => site.node.start).join(':');
     for (const [paramBinding, rest] of bound ?? []) {
       key ??= getOptionsKey();
       if (key === undefined) return true;
-      const paramKey = `${toPathKey(fnFile)}\0${paramBinding.identifier.start}\0${JSON.stringify(rest)}\0${site?.node.start ?? ''}`;
+      const paramKey = `${toPathKey(fnFile)}\0${paramBinding.identifier.start}\0${JSON.stringify(rest)}\0${sites ?? ''}`;
       const followedOptions = follower.followed.get(paramKey) ?? new Set();
       if (followedOptions.has(key)) continue;
       followedOptions.add(key);
@@ -175,7 +182,7 @@ export function followTagArgument(
         options,
         optionsFile,
         file: fnFile,
-        site,
+        calls,
         budget,
       });
     }
@@ -222,14 +229,14 @@ function wrappedExpression(path: NodePath): NodePath | undefined {
   }
 }
 
-function localArray(
+function localLiteral(
   path: NodePath,
   budget: TagContext['budget']
-): NodePath<t.ArrayExpression> | undefined {
+): NodePath<t.ArrayExpression> | NodePath<t.ObjectExpression> | undefined {
   const seen = new Set<t.Node>();
   while (!seen.has(path.node) && --budget.left >= 0) {
     seen.add(path.node);
-    if (path.isArrayExpression()) return path;
+    if (path.isArrayExpression() || path.isObjectExpression()) return path;
     if (path.isIdentifier()) {
       const binding = path.scope.getBinding(path.node.name);
       if (
@@ -257,8 +264,8 @@ function* positions(
   for (const item of items) {
     if (--budget.left < 0) return;
     if (item.isSpreadElement()) {
-      const array = localArray(item.get('argument'), budget);
-      if (array && !seen.has(array.node)) {
+      const array = localLiteral(item.get('argument'), budget);
+      if (array?.isArrayExpression() && !seen.has(array.node)) {
         seen.add(array.node);
         yield* positions(array.get('elements') as NodePath[], budget, seen);
         seen.delete(array.node);
@@ -328,37 +335,51 @@ function getParameter(
   return params[index] ?? null;
 }
 
-/** The static name of a property key, or undefined when it is computed. */
-export function getKeyName(key: t.Node, computed: boolean): string | undefined {
-  if (!computed && t.isIdentifier(key)) return key.name;
-  if (t.isStringLiteral(key)) return key.value;
-  if (t.isNumericLiteral(key)) return String(key.value);
+export function getKeyName(
+  key: NodePath,
+  computed: boolean
+): string | undefined {
+  if (!computed && key.isIdentifier()) return key.node.name;
+  if (key.isStringLiteral() || key.isNumericLiteral())
+    return String(key.node.value);
+  if (computed) {
+    const { confident, value } = key.evaluate();
+    if (confident && (typeof value === 'string' || typeof value === 'number'))
+      return String(value);
+  }
 }
 
-/** The property path from the root of `pattern` to the binding `name`, or null when it is a rest object that leaves out the key `read` from it. */
+/** A null result means a rest binding excludes the key being read. */
 function getPatternKeys(
-  pattern: t.Node,
+  pattern: NodePath,
   name: string,
   read?: string
 ): string[] | null | undefined {
-  if (t.isAssignmentPattern(pattern))
-    return getPatternKeys(pattern.left, name, read);
-  if (t.isRestElement(pattern)) return getPatternKeys(pattern.argument, name);
-  if (t.isIdentifier(pattern)) return pattern.name === name ? [] : undefined;
-  if (!t.isObjectPattern(pattern)) return;
-  for (const property of pattern.properties) {
-    const value = t.isObjectProperty(property) ? property.value : property;
+  if (pattern.isAssignmentPattern())
+    return getPatternKeys(pattern.get('left'), name, read);
+  if (pattern.isRestElement())
+    return getPatternKeys(pattern.get('argument'), name);
+  if (pattern.isIdentifier())
+    return pattern.node.name === name ? [] : undefined;
+  if (!pattern.isObjectPattern()) return;
+  const properties = pattern.get('properties');
+  for (const property of properties) {
+    const value = property.isObjectProperty()
+      ? property.get('value')
+      : property;
     const keys = getPatternKeys(value, name, read);
     if (keys === undefined) continue;
     if (!keys) return null;
-    if (t.isRestElement(property)) {
-      const named = pattern.properties.map((other) =>
-        t.isObjectProperty(other) ? getKeyName(other.key, other.computed) : ''
-      );
-      return read !== undefined && named.includes(read) ? null : keys;
+    if (property.isRestElement()) {
+      return read !== undefined &&
+        properties.some(
+          (other) => other.isObjectProperty() && getFieldName(other) === read
+        )
+        ? null
+        : keys;
     }
-    const key = getKeyName(property.key, property.computed);
-    return key === undefined ? undefined : [key, ...keys];
+    const key = getFieldName(property);
+    return key == null ? undefined : [key, ...keys];
   }
 }
 
@@ -372,7 +393,8 @@ export function bindPattern(
 ): [Binding, string[]][] | undefined {
   const bound: [Binding, string[]][] = [];
   for (const name of Object.keys(t.getBindingIdentifiers(pattern.node))) {
-    const path = getPatternKeys(pattern.node, name);
+    const path = getPatternKeys(pattern, name, keys[0]);
+    if (path === null) continue;
     const binding = pattern.scope.getBinding(name);
     if (!path || !binding) return;
     if (path.every((key, i) => key === keys[i])) {
@@ -424,7 +446,10 @@ function resolveLocalValues(
   const expression = wrappedExpression(path);
   if (expression) return resolve(expression);
   if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
-    const name = getKeyName(path.node.property, path.node.computed);
+    const name = getKeyName(
+      path.get('property') as NodePath,
+      path.node.computed
+    );
     return resolve(path.get('object') as NodePath, [name, ...keys]);
   }
   if (path.isIdentifier()) {
@@ -443,7 +468,7 @@ function resolveLocalValues(
       return [...values, keys.length ? undefined : declaration];
     }
     if (!declaration.isVariableDeclarator()) return unknown(search);
-    const keyPath = getPatternKeys(declaration.node.id, path.node.name, key);
+    const keyPath = getPatternKeys(declaration.get('id'), path.node.name, key);
     if (!keyPath)
       return keyPath === null
         ? [{ remaining: rest.length, absent: true }]
@@ -482,6 +507,54 @@ function resolveLocalValues(
   return resolveFields(fields, keys, search, resolve);
 }
 
+export function laterTagWrite(
+  field: NodePath,
+  key: string,
+  context: TagContext
+): 'always' | 'maybe' | 'never' {
+  const later = field.getAllNextSiblings();
+  if (!later.length) return 'never';
+  const search: Search = { ...context, partial: false, presenceOnly: true };
+  const writes = resolveFields(later, [key], search, (value, keys) =>
+    resolveLocalValues(value, keys, search)
+  );
+  if (!writes.some((value) => value && 'remaining' in value && value.absent))
+    return 'always';
+  return search.partial ? 'maybe' : 'never';
+}
+
+function visibleFields(
+  fields: NodePath[],
+  budget: TagContext['budget']
+): NodePath[] {
+  const pending = [...fields];
+  const seen = new Set<t.Node>();
+  const names = new Set<string>();
+  const visible: NodePath[] = [];
+  for (
+    let field = pending.pop();
+    field && --budget.left >= 0;
+    field = pending.pop()
+  ) {
+    if (field.isSpreadElement() || field.isJSXSpreadAttribute()) {
+      const spread = localLiteral(field.get('argument') as NodePath, budget);
+      if (spread?.isObjectExpression()) {
+        if (seen.has(spread.node)) continue;
+        seen.add(spread.node);
+        for (const member of spread.get('properties')) pending.push(member);
+        continue;
+      }
+    }
+    const name = getFieldName(field);
+    if (name != null) {
+      if (names.has(name)) continue;
+      names.add(name);
+    }
+    visible.push(field);
+  }
+  return visible.reverse();
+}
+
 function resolveFields(
   fields: NodePath[],
   keys: (string | undefined)[],
@@ -490,7 +563,9 @@ function resolveFields(
 ): Candidate[] {
   const [key, ...rest] = keys;
   const values: Candidate[] = [];
-  for (const field of key === undefined ? fields : fields.reverse()) {
+  for (const field of key === undefined
+    ? visibleFields(fields, search.budget)
+    : fields.reverse()) {
     if (field.isSpreadElement() || field.isJSXSpreadAttribute()) {
       const spread = resolve(field.get('argument') as NodePath, keys);
       let mayOmit = false;
@@ -513,7 +588,8 @@ function resolveFields(
     const name = getFieldName(field);
     if (key !== undefined && name !== key && name !== null) continue;
     search.partial ||= key !== undefined && name === null;
-    if (field.isObjectMethod()) {
+    if (search.presenceOnly && !rest.length) values.push(field);
+    else if (field.isObjectMethod()) {
       if (!rest.length) values.push(field);
     } else {
       const value = field.isJSXAttribute()
@@ -559,11 +635,8 @@ function getFieldName(field: NodePath): string | null | undefined {
   if (field.isJSXAttribute() && t.isJSXIdentifier(field.node.name)) {
     return field.node.name.name;
   }
-  if (field.isObjectMember() && field.node.computed) {
-    const { confident, value } = field.get('key').evaluate();
-    return confident ? String(value) : null;
-  }
-  if (field.isObjectMember()) return getKeyName(field.node.key, false);
+  if (field.isObjectMember())
+    return getKeyName(field.get('key'), field.node.computed) ?? null;
   // <Field>{children}</Field> passes children after its attributes.
   if (field.isJSXExpressionContainer()) {
     return t.isJSXEmptyExpression(field.node.expression)
@@ -590,7 +663,7 @@ function resolveParameterValues(
     .filter((param) => !t.isIdentifier(param, { name: 'this' }))
     .indexOf(binding.path.node as t.Function['params'][number]);
   const patternKeys = getPatternKeys(
-    binding.path.node,
+    binding.path,
     binding.identifier.name,
     keys[0]
   );
@@ -607,7 +680,7 @@ function resolveParameterValues(
     call.node.arguments[0] === fn.node &&
     method?.isMemberExpression() &&
     arrayCallbackMethods.has(
-      getKeyName(method.node.property, method.node.computed) ?? ''
+      getKeyName(method.get('property'), method.node.computed) ?? ''
     )
   ) {
     return resolve(method.get('object'), [undefined, ...valueKeys]);
@@ -622,11 +695,8 @@ function resolveParameterValues(
       search,
       resolve
     );
-  const entered = search.enteredAt;
-  if (
-    fn.node === search.enteredThrough &&
-    (entered?.isCallExpression() || entered?.isOptionalCallExpression())
-  ) {
+  const entered = search.calls?.get(fn.node);
+  if (entered) {
     // A recursive call that passes on this parameter falls back to every call.
     const forwarded = (entered.get('arguments') as NodePath[]).some(
       (arg) =>
@@ -671,7 +741,7 @@ function addDefaults(
   });
   return defaults.reduce((values, inner) => {
     const valueKeys = [
-      ...(getPatternKeys(inner.node.left, name) ?? []),
+      ...(getPatternKeys(inner.get('left'), name) ?? []),
       ...keys,
     ];
     const supplied = values.filter(

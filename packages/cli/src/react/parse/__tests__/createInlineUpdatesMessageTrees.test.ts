@@ -1542,6 +1542,77 @@ ${
       }),
       inline: ['t`Name`'],
     },
+    'only callbacks still present after spreads in a dynamic table': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "declare const kind: 'a' | 'b';\nconst defaults = { a: (t: GT) => t`Removed`, b: (t: GT) => t`Kept` };\nconst current = (t: GT) => t`Current`;\nconst labels = { ...defaults, a: current };"
+        ),
+      }),
+      inline: ['t`Current`', 't`Kept`'],
+    },
+    'only the tag in the last of two local spreads': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const first = { t }; const overrides = { t: t({ context: 'new' }) }; return header({ ...first, ...overrides });",
+          'function header({ t }: { t: GT }) { return t`Heading`; }'
+        ),
+      }),
+      inline: ["t({ context: 'new' })`Heading`"],
+    },
+    'a tag written and read through constant computed keys': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const key = 't'; const props = { [key]: t }; const { [key]: label } = props; return [props[key]`Member`, label`Binding`];"
+        ),
+      }),
+      inline: ['t`Member`', 't`Binding`'],
+    },
+    'distinct callbacks and tag contexts forwarded through local helpers': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [wrap(t({ context: 'a' }), t => t`A`), wrap(t({ context: 'b' }), t => t`B`), wrap(t, t => t`C`), wrap(t, t => t`D`)];",
+          'type Label = (t: GT) => string;\nfunction render(t: GT, label: Label) { return label(t); }\nfunction outer(t: GT, label: Label) { return render(t, label); }\nfunction wrap(t: GT, label: Label) { return outer(t, label); }'
+        ),
+      }),
+      inline: [
+        "t({ context: 'a' })`A`",
+        "t({ context: 'b' })`B`",
+        't`C`',
+        't`D`',
+      ],
+    },
+    'every forwarded callback when the inner helper creates its own tag': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\ntype Label = (t: GT) => string;\nfunction useLabel(label: Label) { return label(useGT()); }\nfunction wrap(label: Label) { return useLabel(label); }\nexport function Page() { return [wrap(t => t`A`), wrap(t => t`B`)]; }",
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'a tag spread into a helper argument': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const props = { t }; return header({ ...props, id: 'a' });",
+          'function header({ t }: { t: GT; id: string }) { return t`Header`; }'
+        ),
+      }),
+      inline: ['t`Header`'],
+    },
+    'only the last tag supplied by a spread or an explicit property': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const overrides = { t: t({ context: 'new' }) }; const key = 't'; return [header({ t, ...overrides }), footer({ ...overrides, [key]: t })];",
+          'function header({ t }: { t: GT }) { return t`Heading`; }\nfunction footer({ t }: { t: GT }) { return t`Footer`; }'
+        ),
+      }),
+      inline: ["t({ context: 'new' })`Heading`", 't`Footer`'],
+    },
     'a destructured object argument': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -1573,7 +1644,7 @@ ${
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          'return pick((tr: GT) => tr`Picked`, t);',
+          'return pick((t: GT) => t`Picked`, t);',
           'declare const deeper: boolean;\nfunction pick(render: (t: GT) => string, t: GT): string {\n  return deeper ? pick(render, t) : render(t);\n}'
         ),
       }),
@@ -1582,14 +1653,14 @@ ${
     'a default callback when a call passes none, and spread callbacks': {
       files: () => ({
         'page.tsx':
-          "import { useGT, type GT } from 'gt-next';\nconst args = [(tr: GT) => tr`Spread`];\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(), useLabel(undefined), useLabel((tr) => tr`Custom`), useLabel(...args)];\n}\n",
+          "import { useGT, type GT } from 'gt-next';\nconst args = [(t: GT) => t`Spread`];\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(), useLabel(undefined), useLabel((t) => t`Custom`), useLabel(...args)];\n}\n",
       }),
       inline: ['t`Default`', 't`Custom`', 't`Spread`'],
     },
     'a default callback when a forwarded callback can be undefined': {
       files: () => ({
         'page.tsx':
-          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nfunction useForward(cb?: (t: GT) => string) {\n  return useLabel(cb);\n}\nfunction useOptions(options: { label?: (t: GT) => string }) {\n  return useLabel(options.label);\n}\nexport function Component() {\n  return [useForward(), useForward((tr) => tr`Custom`), useOptions({}), useOptions({ label: (tr) => tr`Option` })];\n}\n",
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nfunction useForward(cb?: (t: GT) => string) {\n  return useLabel(cb);\n}\nfunction useOptions(options: { label?: (t: GT) => string }) {\n  return useLabel(options.label);\n}\nexport function Component() {\n  return [useForward(), useForward((t) => t`Custom`), useOptions({}), useOptions({ label: (t) => t`Option` })];\n}\n",
       }),
       inline: ['t`Default`', 't`Custom`', 't`Option`'],
     },
@@ -1714,8 +1785,8 @@ ${
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          "return [render(t({ context: 'a' }), (x) => x`A`), render(t({ context: 'b' }), (x) => x`B`)];",
-          'function render(tr: GT, label: (t: GT) => string) {\n  return label(tr);\n}'
+          "return [render(t({ context: 'a' }), (t) => t`A`), render(t({ context: 'b' }), (t) => t`B`)];",
+          'function render(t: GT, label: (t: GT) => string) {\n  return label(t);\n}'
         ),
       }),
       inline: ["t({ context: 'a' })`A`", "t({ context: 'b' })`B`"],
@@ -1724,8 +1795,8 @@ ${
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          'return [render(t, (x) => x`A`), render(t, (x) => x`B`)];',
-          'function render(tr: GT, label: (t: GT) => string) {\n  return label(tr);\n}'
+          'return [render(t, (t) => t`A`), render(t, (t) => t`B`)];',
+          'function render(t: GT, label: (t: GT) => string) {\n  return label(t);\n}'
         ),
       }),
       inline: ['t`A`', 't`B`'],
@@ -1753,7 +1824,7 @@ ${
     'a callback after a spread argument': {
       files: () => ({
         'page.tsx':
-          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(a: number, b: number, render: (t: GT) => string) {\n  const t = useGT();\n  return [a, b, render(t)];\n}\nexport function Component() {\n  return useLabel(...[1, 2], (tr) => tr`Label`);\n}\n",
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(a: number, b: number, render: (t: GT) => string) {\n  const t = useGT();\n  return [a, b, render(t)];\n}\nexport function Component() {\n  return useLabel(...[1, 2], (t) => t`Label`);\n}\n",
       }),
       inline: ['t`Label`'],
     },
@@ -1841,12 +1912,45 @@ ${
     expect(treeUpdates(result).map((u) => u.source)).toEqual(['Translated']);
   });
 
+  it.each([
+    [
+      'a dynamic tag key',
+      'declare const key: string;',
+      'const props = { t }; return props[key]`Possible`;',
+    ],
+    [
+      'an unknown spread',
+      'declare const props: { t?: GT };',
+      'return { t, ...props }.t`Possible`;',
+    ],
+    [
+      'an unknown computed write',
+      'declare const key: string; declare const other: GT;',
+      'return { t, [key]: other }.t`Possible`;',
+    ],
+  ])(
+    'keeps the possible tag and warns about %s',
+    async (_name, setup, body) => {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': withTag(nextHost, body, setup),
+      }));
+      expect(treeUpdates(result).map((update) => update.source)).toEqual([
+        'Possible',
+      ]);
+      expect(
+        result.warnings.filter((warning) =>
+          warning.includes('Could not follow this use')
+        )
+      ).toHaveLength(1);
+    }
+  );
+
   it('pairs a configured tag only with its own call when another call passes an unknown callback', async () => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => ({
       'page.tsx': withTag(
         nextHost,
-        "return [render(t({ context: 'a' }), external), render(t({ context: 'b' }), (x) => x`B`)];",
-        'declare const external: (t: GT) => string;\nfunction render(tr: GT, label: (t: GT) => string) {\n  return label(tr);\n}'
+        "return [render(t({ context: 'a' }), external), render(t({ context: 'b' }), (t) => t`B`)];",
+        'declare const external: (t: GT) => string;\nfunction render(t: GT, label: (t: GT) => string) {\n  return label(t);\n}'
       ),
     }));
 
@@ -1861,7 +1965,7 @@ ${
   it.each([
     [
       'a call',
-      'declare function external(): ((t: GT) => string) | undefined;\nfunction useLabel(render: (t: GT) => string = (x) => x`Fallback`) {\n  return render(useGT());\n}\nexport const label = () => useLabel(external());\n',
+      'declare function external(): ((t: GT) => string) | undefined;\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  return render(useGT());\n}\nexport const label = () => useLabel(external());\n',
     ],
     [
       'a spread with unknown length before a callback',
@@ -1870,16 +1974,16 @@ ${
     ],
     [
       'a JSX spread',
-      'declare const props: { label?: (t: GT) => string };\nfunction Field({ label = (x) => x`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...props} />;\n',
+      'declare const props: { label?: (t: GT) => string };\nfunction Field({ label = (t) => t`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...props} />;\n',
     ],
     [
       'a computed field after a spread',
-      'declare const key: string;\nconst base = { label: (x: GT) => x`Base` };\nconst props = { ...base, [key]: undefined };\nfunction useLabel(render: (t: GT) => string = (x) => x`Fallback`) {\n  return render(useGT());\n}\nexport const label = () => useLabel(props.label);\n',
+      'declare const key: string;\nconst base = { label: (t: GT) => t`Base` };\nconst props = { ...base, [key]: undefined };\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  return render(useGT());\n}\nexport const label = () => useLabel(props.label);\n',
       ['Base', 'Fallback'],
     ],
     [
       'a JSX spread of a computed field',
-      'declare const key: string;\nconst base = { label: (x: GT) => x`Base` };\nfunction Field({ label = (x) => x`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...base} {...{ [key]: undefined }} />;\n',
+      'declare const key: string;\nconst base = { label: (t: GT) => t`Base` };\nfunction Field({ label = (t) => t`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...base} {...{ [key]: undefined }} />;\n',
       ['Base', 'Fallback'],
     ],
   ])(
@@ -1912,6 +2016,18 @@ ${
       'declare const extras: Label[];',
       'useLabel(active, ...extras, unused)',
       'Active',
+    ],
+    [
+      'a known missing computed index',
+      "const key = 'b'; const labels = { a: active };",
+      'useLabel(labels[key])',
+      'Fallback',
+    ],
+    [
+      'a constant computed key excluded from a rest object',
+      "const key = 'label'; const source = { id: '1', label: active }; const { [key]: removed, ...rest } = source;",
+      'useOptions(rest)',
+      'Fallback',
     ],
     ['a missing field on supplied options', '', 'useOptions({})', 'Fallback'],
     ['omitted options', '', 'useOptions()', 'Local'],
@@ -1951,7 +2067,7 @@ export function Component() { return ${call}; }`,
   });
 
   const field =
-    'function Field({ label = (x) => x`Fallback`, children = () => "" }: { id?: string; label?: (t: GT) => string; children?: (t: GT) => string }) {\n  return <span>{children(useGT())}{label(useGT())}</span>;\n}\n';
+    'function Field({ label = (t) => t`Fallback`, children = () => "" }: { id?: string; label?: (t: GT) => string; children?: (t: GT) => string }) {\n  return <span>{children(useGT())}{label(useGT())}</span>;\n}\n';
   it.each([
     [
       'two JSX spreads that both supply the prop',
@@ -1960,17 +2076,17 @@ export function Component() { return ${call}; }`,
     ],
     [
       'a prop that a rest pattern leaves out',
-      "const source = { id: 'x', label: (x: GT) => x`Removed` };\nconst { label, ...otherProps } = source;\nexport const field = <Field {...otherProps} />;\n",
+      "const source = { id: 'x', label: (t: GT) => t`Removed` };\nconst { label, ...otherProps } = source;\nexport const field = <Field {...otherProps} />;\n",
       ['Fallback'],
     ],
     [
       'JSX children after a spread children prop',
-      'const props = { children: (x: GT) => x`Spread` };\nexport const field = (\n  <Field {...props}>\n    {(x) => x`Actual`}\n  </Field>\n);\n',
+      'const props = { children: (t: GT) => t`Spread` };\nexport const field = (\n  <Field {...props}>\n    {(t) => t`Actual`}\n  </Field>\n);\n',
       ['Actual', 'Fallback'],
     ],
     [
       'a computed key that names the field after a spread',
-      "const key = 'label';\nconst base = { label: (x: GT) => x`Base` };\nconst props = { ...base, [key]: undefined };\nexport const field = <Field {...props} />;\n",
+      "const key = 'label';\nconst base = { label: (t: GT) => t`Base` };\nconst props = { ...base, [key]: undefined };\nexport const field = <Field {...props} />;\n",
       ['Fallback'],
     ],
   ])('extracts only what runs for %s', async (_name, code, sources) => {
@@ -2061,8 +2177,8 @@ export function Component() { return ${call}; }`,
       ],
       [
         'passing callbacks to themselves',
-        "function each(render: (t: GT) => string, t: GT): string {\n  return each((tr) => render(tr), t) + labels[kind](t);\n}\ndeclare const kind: 'a' | 'b';\nconst labels: Record<string, (t: GT) => string> = { a: (t) => labels.b(t), b: (t) => labels.a(t) };",
-        'each((tr) => tr`Each`, t);',
+        "function each(render: (t: GT) => string, t: GT): string {\n  return each((t) => render(t), t) + labels[kind](t);\n}\ndeclare const kind: 'a' | 'b';\nconst labels: Record<string, (t: GT) => string> = { a: (t) => labels.b(t), b: (t) => labels.a(t) };",
+        'each((t) => t`Each`, t);',
       ],
     ])(
       '%s',
@@ -2096,9 +2212,9 @@ export function Component() { return ${call}; }`,
         '  const t = useGT();',
         '  const options = { t };',
         '  external(options);',
-        '  let labels = { a: (tr: GT) => tr`Old` };',
-        '  labels = { a: (tr: GT) => tr`New` };',
-        '  const columns = [{ label: (tr: GT) => tr`Local` }, { label: outside }];',
+        '  let labels = { a: (t: GT) => t`Old` };',
+        '  labels = { a: (t: GT) => t`New` };',
+        '  const columns = [{ label: (t: GT) => t`Local` }, { label: outside }];',
         '  columns.map((column) => column.label(t));',
         '  return labels.a(t);',
         '}',

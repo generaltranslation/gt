@@ -14,6 +14,7 @@ import {
   getConfiguredTagKey,
   getFunctionBinding,
   getKeyName,
+  laterTagWrite,
   unconfiguredTagKey,
   type HelperFollower,
 } from './followHelpers.js';
@@ -42,8 +43,11 @@ export type TagContext = {
   aliasPath?: ReadonlySet<Binding | t.Node>;
   /** The function the tag entered through a parameter, whose returns go back only to the calls that passed it. */
   enteredThrough?: t.Function;
-  /** The call in this file that passed the tag into `enteredThrough`, whose arguments its parameters hold. */
-  enteredAt?: NodePath;
+  /** Forwarded callbacks must stay paired with the tag passed at the same outer call. */
+  calls?: ReadonlyMap<
+    t.Function,
+    NodePath<t.CallExpression | t.OptionalCallExpression>
+  >;
   /** Steps left for following one useGT() or getGT() tag, shared by everything it reaches, so a recursive helper stops. */
   budget: { left: number };
 };
@@ -100,7 +104,7 @@ export async function processFollowedParameters(
       follower,
       optionsFile: next.optionsFile,
       enteredThrough: next.fn,
-      enteredAt: next.site,
+      calls: next.calls,
       budget: next.budget,
     });
   }
@@ -226,24 +230,36 @@ function followTag(
     (holder.isMemberExpression() || holder.isOptionalMemberExpression()) &&
     holder.node.object === value.node
   ) {
-    // form.t
     const [key, ...rest] = keys;
+    const name = getKeyName(
+      holder.get('property') as NodePath,
+      holder.node.computed
+    );
+    if (name === undefined) warnUntrackedTag(holder.node, config, output);
     return (
-      getKeyName(holder.node.property, holder.node.computed) !== key ||
+      (name !== undefined && name !== key) ||
       followTag(holder, rest, configuredOptions, context)
     );
   }
   if (
     follower &&
-    holder.isObjectProperty() &&
-    holder.node.value === value.node &&
-    holder.parentPath.isObjectExpression()
+    holder.parentPath?.isObjectExpression() &&
+    ((holder.isObjectProperty() && holder.node.value === value.node) ||
+      holder.isSpreadElement())
   ) {
-    // { t }, { t: useGT() }
-    const key = getKeyName(holder.node.key, holder.node.computed);
-    return (
-      key !== undefined &&
-      followTag(holder.parentPath, [key, ...keys], configuredOptions, context)
+    const spread = holder.isSpreadElement();
+    const key = holder.isObjectProperty()
+      ? getKeyName(holder.get('key'), holder.node.computed)
+      : keys[0];
+    if (key === undefined) return false;
+    const write = laterTagWrite(holder, key, context);
+    if (write === 'always') return true;
+    if (write === 'maybe') warnUntrackedTag(holder.node, config, output);
+    return followTag(
+      holder.parentPath,
+      spread ? keys : [key, ...keys],
+      configuredOptions,
+      context
     );
   }
   const returnedFrom = holder.isReturnStatement()
