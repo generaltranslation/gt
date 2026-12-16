@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import fg from 'fast-glob';
 
 // Prune dependency directories before fast-glob follows their workspace links.
@@ -32,8 +33,12 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
     // Only the literal arm of @(src|node_modules) should bypass dependency pruning.
     for (const [index, part] of parts.entries()) {
       if (
-        /^@\([^()\\[\]]+\)$/.test(part) &&
-        part.slice(2, -1).split('|').includes('node_modules')
+        /^@\([^()\\]+\)$/.test(part) &&
+        part
+          .slice(2, -1)
+          .replace(/\[[^\]]*\]/g, '*')
+          .split('|')
+          .includes('node_modules')
       ) {
         const explicit = [...parts];
         explicit[index] = 'node_modules';
@@ -48,12 +53,29 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
     for (const pattern of recursive) excludes.push(parent + pattern);
   }
   const options = { cwd, absolute: true, onlyFiles: true, ignore: excludes };
-  const files = fg.sync(sources, {
-    ...options,
-    fs: { readdirSync: readSourceDirectory },
+  const sourceFs = { readdirSync: readSourceDirectory };
+  const files = fg.sync(sources, { ...options, fs: sourceFs });
+  if (!dependencies.length) return files;
+
+  // A globstar before node_modules must not follow dependency links to find its own matches.
+  const explicit = dependencies.flatMap((pattern) => {
+    const parts = pattern.split('/');
+    const index = parts.indexOf('node_modules');
+    const prefix = parts.slice(0, index);
+    if (!prefix.includes('**')) return pattern;
+    const roots = [prefix.join('/')];
+    if (prefix.at(-1) === '**')
+      roots.push(prefix.slice(0, -1).join('/') || '.');
+    const suffix = parts.slice(index).join('/');
+    return fg
+      .sync(roots, {
+        cwd,
+        fs: sourceFs,
+        ignore: excludes,
+        onlyDirectories: true,
+      })
+      .filter((dir) => fs.existsSync(path.resolve(cwd, dir, 'node_modules')))
+      .map((dir) => `${fg.convertPathToPattern(dir)}/${suffix}`);
   });
-  // fast-glob would otherwise fold explicitly named dependencies into a walk of the project root.
-  return dependencies.length
-    ? files.concat(fg.sync(dependencies, options))
-    : files;
+  return files.concat(fg.sync(explicit, options));
 }

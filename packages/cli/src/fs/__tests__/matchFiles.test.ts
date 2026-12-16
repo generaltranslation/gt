@@ -168,3 +168,39 @@ it.each([
     matchFiles(cwd, [`../../packages/ui/${directory}/**/*.jsx`]).sort()
   ).toEqual(explicit ? [dependency, source] : [source]);
 });
+
+it('keeps character classes in sibling alternatives of a named dependency', () => {
+  const source = write('packages/ui/src1/pkg/Button.jsx', '');
+  const dependency = write('packages/ui/node_modules/pkg/Label.jsx', '');
+  write('packages/ui/src0/pkg/Ignored.jsx', '');
+  const pattern = '../../packages/ui/@(src[1-9]|node_modules)/pkg/*.jsx';
+  expect(matchFiles(cwd, [pattern]).sort()).toEqual([dependency, source]);
+  expect(matchFiles(cwd, [pattern, '!**/node_modules/**'])).toEqual([source]);
+});
+
+it('prunes unrelated dependency links before a named dependency', () => {
+  const source = write('packages/ui/src/pkg/Button.jsx', '');
+  const dependency = write('packages/ui/node_modules/pkg/Label.jsx', '');
+  const other = path.join(root, 'packages/other/node_modules');
+  fs.mkdirSync(other, { recursive: true });
+  fs.symlinkSync(
+    path.join(root, 'packages/ui'),
+    path.join(other, 'ui'),
+    'junction'
+  );
+  const reads = vi.spyOn(fs, 'readdirSync');
+  const pattern = '../../packages/**/ui/@(src|node_modules)/pkg/*.jsx';
+  expect(matchFiles(cwd, [pattern]).sort()).toEqual([dependency, source]);
+  expect(
+    reads.mock.calls.map(([dir]) => path.resolve(String(dir)))
+  ).not.toContain(other);
+});
+
+it('matches zero or more workspace levels before a dependency', () => {
+  const direct = write('packages/node_modules/pkg/index.jsx', '');
+  const nested = write('packages/ui/node_modules/pkg/index.jsx', '');
+  write('packages/ui/node_modules/pkg/node_modules/pkg/index.jsx', '');
+  const pattern = '../../packages/**/node_modules/pkg/*.jsx';
+  expect(matchFiles(cwd, [pattern]).sort()).toEqual([direct, nested]);
+  expect(matchFiles(cwd, [pattern, '!**/node_modules/**'])).toEqual([]);
+});
