@@ -3,7 +3,6 @@ import path from 'node:path';
 import type {
   VueCompilerOptions,
   VueProjectExtractionOutput,
-  VueProjectExtractionOptions,
 } from './types/types.js';
 import type { InlineExtractionOutput } from './internal/project/mergeVueProjectExtraction.js';
 
@@ -21,10 +20,7 @@ export type PrimaryInlineExtractor = (
 ) => Promise<InlineExtractionOutput>;
 
 /** Options captured while deciding whether a project needs Vue extraction. */
-export type VueExtractionPlannerOptions = Pick<
-  VueProjectExtractionOptions,
-  'onSourceEntry'
-> & {
+export type VueExtractionPlannerOptions = {
   /** Inline runtime selected by the host CLI. */
   library: string;
   /** Absolute or caller-relative project root captured before any async work. */
@@ -287,7 +283,6 @@ function createProjectExtractionOptions(
     cwd: options.projectRoot,
     inspection,
     filePatterns,
-    onSourceEntry: options.onSourceEntry,
     includeSourceCodeContext: options.includeSourceCodeContext,
     conditionNames: options.conditionNames,
     vueCompilerOptions: options.vueCompilerOptions,

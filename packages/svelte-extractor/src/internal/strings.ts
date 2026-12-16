@@ -241,7 +241,7 @@ function readStringOptions(
           });
           return null;
         }
-        metadata.requiresReview = value.value;
+        if (value.value) metadata.requiresReview = true;
         break;
       }
     }

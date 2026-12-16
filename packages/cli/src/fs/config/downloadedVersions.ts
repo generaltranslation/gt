@@ -4,7 +4,7 @@ import { logger } from '../../console/logger.js';
 import { stringifyJson } from '../stringifyJson.js';
 import type { Settings } from '../../types/index.js';
 
-export const GT_LOCK_FILE = 'gt-lock.json';
+const GT_LOCK_FILE = 'gt-lock.json';
 
 /**
  * What @generaltranslation/paraglide-js keeps of each source file for its

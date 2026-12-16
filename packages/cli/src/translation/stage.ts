@@ -1,10 +1,6 @@
-import path from 'node:path';
-import { checkMetadataInputs } from './metadataPath.js';
-import type { SourceMetadata } from './sourceMetadata.js';
 import { logErrorAndExit } from '../console/logging.js';
 import chalk from 'chalk';
 
-import { DEFAULT_DICTIONARY_PATHS } from '../config/defaults.js';
 import { findFilepath } from '../fs/findFilepath.js';
 import { Settings, TranslateFlags } from '../types/index.js';
 import { Updates } from 'generaltranslation';
@@ -19,32 +15,27 @@ export async function aggregateInlineTranslations(
   settings: Settings,
   library: InlineLibrary,
   /** Receives each source file that could not be parsed. */
-  skippedFiles: string[] | undefined,
+  skippedFiles?: string[],
   /** The source locale's translation file `gt generate` writes, which gives the content of cached entries. */
-  translationFile: string | undefined,
-  sourceMetadata: SourceMetadata | undefined
+  translationFile?: string
 ): Promise<{
   updates: Updates;
   /** Saves what was extracted in gt-lock.json, once the command has not failed. */
   saveExtractionCache: () => void;
 }> {
-  const configured = options.dictionary || settings.dictionary;
-  const selected = configured || findFilepath(DEFAULT_DICTIONARY_PATHS);
-  // loadJSON resolves ".." before following symlinks.
+  // Resolve the dictionary path: --dictionary flag, then the `dictionary`
+  // key from gt.config.json, then auto-detection (mirrors `gt validate`).
   const dictionary =
-    sourceMetadata && selected.endsWith('.json')
-      ? path.resolve(selected)
-      : selected;
-
-  if (sourceMetadata) {
-    checkMetadataInputs(sourceMetadata.path, [
-      dictionary,
-      ...(!configured ? DEFAULT_DICTIONARY_PATHS : []),
-      settings.config,
-      options.tsconfig && path.resolve(options.tsconfig),
-      'package.json',
+    options.dictionary ||
+    settings.dictionary ||
+    findFilepath([
+      './dictionary.js',
+      './src/dictionary.js',
+      './dictionary.json',
+      './src/dictionary.json',
+      './dictionary.ts',
+      './src/dictionary.ts',
     ]);
-  }
 
   // ---- CREATING UPDATES ---- //
   const { updates, errors, warnings, saveExtractionCache } =
@@ -57,8 +48,7 @@ export async function aggregateInlineTranslations(
       settings.files.gtJson.parsingFlags,
       settings.parsingOptions,
       skippedFiles,
-      resolveExtractionCacheOptions(options, settings, true, translationFile),
-      sourceMetadata
+      resolveExtractionCacheOptions(options, settings, true, translationFile)
     );
 
   if (warnings.length > 0) {

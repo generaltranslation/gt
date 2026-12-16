@@ -3,7 +3,19 @@
  * Import from 'gt/functions' to access these APIs.
  */
 
-export { getValidateJson } from './translation/validate.js';
+import type { getValidateJson as validate } from './translation/validate.js';
+
+export {
+  extract,
+  type ExtractOptions,
+  type ExtractedEntry,
+} from './extraction/extract.js';
+
+// Loading the command eagerly initializes the CLI logger even for read-only extraction.
+export const getValidateJson: typeof validate = async (...args) => {
+  const { getValidateJson } = await import('./translation/validate.js');
+  return getValidateJson(...args);
+};
 export type {
   ValidationResult,
   ValidationMessage,

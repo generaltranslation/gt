@@ -1,6 +1,5 @@
 import { logErrorAndExit, stripAnsi } from '../console/logging.js';
 import chalk from 'chalk';
-import { DEFAULT_DICTIONARY_PATHS } from '../config/defaults.js';
 import { findFilepath } from '../fs/findFilepath.js';
 import { Options, Settings } from '../types/index.js';
 import { Updates } from 'generaltranslation';
@@ -75,7 +74,6 @@ function scanForValidation(
       settings.parsingOptions,
       settings.tsconfig || undefined,
       skippedFiles,
-      undefined,
       undefined
     );
   }
@@ -83,7 +81,15 @@ function scanForValidation(
   // Full project validation
   // Use local variable to avoid mutating caller's settings object
   const dictionary =
-    settings.dictionary || findFilepath(DEFAULT_DICTIONARY_PATHS);
+    settings.dictionary ||
+    findFilepath([
+      './dictionary.js',
+      './src/dictionary.js',
+      './dictionary.json',
+      './src/dictionary.json',
+      './dictionary.ts',
+      './src/dictionary.ts',
+    ]);
 
   return createUpdates(
     settings,
@@ -96,8 +102,7 @@ function scanForValidation(
     skippedFiles,
     useExtractionCache
       ? resolveExtractionCacheOptions(settings, settings, false)
-      : undefined,
-    undefined
+      : undefined
   );
 }
 

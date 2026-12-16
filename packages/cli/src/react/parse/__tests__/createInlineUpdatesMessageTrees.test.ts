@@ -104,9 +104,7 @@ async function extract(
     undefined,
     parsingFlags,
     { conditionNames: [] },
-    [],
-    undefined,
-    undefined
+    []
   );
 }
 
@@ -312,9 +310,7 @@ describe('createInlineUpdates: tagged templates', () => {
           {
             conditionNames: [],
           },
-          [],
-          undefined,
-          undefined
+          []
         );
 
       expect(treeUpdates(await run()).map((u) => u.source)).toEqual(['A']);
@@ -1242,9 +1238,7 @@ ${
         {
           conditionNames: [],
         },
-        skippedFiles,
-        undefined,
-        undefined
+        skippedFiles
       ),
     };
   }
@@ -2424,9 +2418,7 @@ ${
         undefined,
         {} as never,
         { conditionNames: [] },
-        skipped,
-        undefined,
-        undefined
+        skipped
       );
       return { skipped, sources: again.updates.map((update) => update.source) };
     };
@@ -2500,9 +2492,7 @@ ${
       undefined,
       {} as never,
       { conditionNames: [] },
-      skipped,
-      undefined,
-      undefined
+      skipped
     );
 
     expect(skipped).toEqual([path.join(lib, 'names.tsx')]);

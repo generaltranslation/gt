@@ -15,11 +15,18 @@ export const GT_PARSING_FLAGS_DEFAULT: ResolvedGTParsingFlags = {
  */
 export const BASE_PARSING_FLAGS_DEFAULT: BaseParsingFlags = {};
 
-export const DEFAULT_DICTIONARY_PATHS = [
-  './dictionary.js',
-  './src/dictionary.js',
-  './dictionary.json',
-  './src/dictionary.json',
-  './dictionary.ts',
-  './src/dictionary.ts',
+export const DEFAULT_SRC_PATTERNS = [
+  'src/**/*.{js,jsx,ts,tsx}',
+  'app/**/*.{js,jsx,ts,tsx}',
+  'pages/**/*.{js,jsx,ts,tsx}',
+  'components/**/*.{js,jsx,ts,tsx}',
+];
+
+export const DEFAULT_CONDITION_NAMES = [
+  'development',
+  'browser',
+  'module',
+  'import',
+  'require',
+  'default',
 ];

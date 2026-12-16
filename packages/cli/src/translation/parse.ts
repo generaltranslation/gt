@@ -1,4 +1,3 @@
-import type { OnSourceEntry, SourceMetadata } from './sourceMetadata.js';
 import { Updates } from 'generaltranslation';
 import { TranslateFlags } from '../types/index.js';
 import fs from 'fs';
@@ -35,19 +34,14 @@ export function createInlineUpdatesForLibrary(
   parsingOptions: ParsingConfigOptions,
   tsconfig: string | undefined,
   skippedFiles: string[],
-  cache: ExtractionCache | undefined,
-  onSourceEntry: OnSourceEntry | undefined
+  cache: ExtractionCache | undefined
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const extractPrimary: PrimaryInlineExtractor | undefined =
     pkg === Libraries.GT_VUE
       ? undefined
       : (primaryPatterns) =>
           isPythonLibrary(pkg)
-            ? createPythonInlineUpdates(
-                primaryPatterns,
-                skippedFiles,
-                onSourceEntry
-              )
+            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
             : createInlineUpdates(
                 pkg,
                 validate,
@@ -55,8 +49,7 @@ export function createInlineUpdatesForLibrary(
                 parsingFlags,
                 parsingOptions,
                 skippedFiles,
-                cache,
-                onSourceEntry
+                cache
               );
   return extractInlineFromProject(
     pkg,
@@ -64,8 +57,7 @@ export function createInlineUpdatesForLibrary(
     parsingFlags,
     parsingOptions,
     extractPrimary,
-    tsconfig,
-    onSourceEntry
+    tsconfig
   );
 }
 
@@ -89,8 +81,7 @@ export async function createUpdates(
   /** Receives each file the scan could not fully read. */
   skippedFiles: string[] = [],
   /** Reuses and saves extraction results in gt-lock.json; without it every file is scanned. */
-  extractionCache: ExtractionCacheOptions | undefined,
-  sourceMetadata: SourceMetadata | undefined
+  extractionCache?: ExtractionCacheOptions
 ): Promise<{
   updates: Updates;
   errors: string[];
@@ -155,9 +146,6 @@ export async function createUpdates(
         )),
       ];
     }
-    if (sourceMetadata) {
-      for (const { metadata } of updates) sourceMetadata.record(metadata);
-    }
   }
   // Scan through project for translatable content
   const {
@@ -172,8 +160,7 @@ export async function createUpdates(
     parsingOptions,
     options.tsconfig || undefined,
     skippedFiles,
-    cache,
-    sourceMetadata?.record
+    cache
   );
 
   errors = [...errors, ...newErrors];
@@ -196,14 +183,15 @@ export async function createUpdates(
     warnedHashlessDuplicateIds.add(id);
   };
 
-  const validateId = (id: string | undefined, hash: string | undefined) => {
-    if (!id) return;
+  updates = updates.map((update) => {
+    const { id, hash } = update.metadata;
+    if (!id) return update;
     if (!hash) {
       if (hashlessIds.has(id) || idHashMap.has(id)) {
         warnHashlessDuplicateId(id);
       }
       hashlessIds.add(id);
-      return;
+      return update;
     }
 
     if (hashlessIds.has(id)) {
@@ -225,34 +213,12 @@ export async function createUpdates(
     } else {
       idHashMap.set(id, hash);
     }
-  };
+    return update;
+  });
 
-  for (const { metadata } of updates) validateId(metadata.id, metadata.hash);
-  sourceMetadata?.validateAdditionalIds(validateId, duplicateIds);
   updates = updates.filter(
-    ({ metadata: { id, hash } }) =>
-      !id ||
-      !duplicateIds.has(id) ||
-      (hash && sourceMetadata?.hasValidSite(hash))
+    (update) => !update.metadata.id || !duplicateIds.has(update.metadata.id)
   );
-
-  if (pkg === Libraries.GT_SVELTE && sourceDictionary) {
-    // A Svelte msg() and a dictionary entry can share an ICU hash.
-    const inherited = new Set(
-      updates
-        .filter(({ metadata }) => metadata.requiresReview === undefined)
-        .map(({ metadata }) => metadata.hash)
-    );
-    for (const { metadata } of updates) {
-      if (
-        metadata.requiresReview === false &&
-        metadata.hash &&
-        inherited.has(metadata.hash)
-      ) {
-        delete metadata.requiresReview;
-      }
-    }
-  }
 
   // A run that exits on its errors saves nothing.
   const saves =

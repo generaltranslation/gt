@@ -62,9 +62,7 @@ function scan(pkg: GTLibrary, files: string[]) {
     undefined,
     {} as ResolvedGTParsingFlags,
     parsingOptions,
-    [],
-    undefined,
-    undefined
+    []
   );
 }
 
@@ -290,21 +288,6 @@ export const close = msg('Close', { $context: 'button', $id: 'close' });
     ]);
   });
 
-  test('inherit review when a module mixes explicit and inherited settings', async () => {
-    const file = path.join(projectDir, 'shared.ts');
-    fs.writeFileSync(
-      file,
-      `import { msg } from 'gt-svelte';
-      msg('Save', { $requiresReview: false }); msg('Save');
-      msg('Open'); msg('Open', { $requiresReview: false });
-      msg('Close', { $requiresReview: false }); msg('Close', { $requiresReview: false });`
-    );
-    const result = await scan(Libraries.GT_SVELTE, [file]);
-    expect(
-      result.updates.map(({ metadata }) => metadata.requiresReview)
-    ).toEqual([undefined, undefined, false]);
-  });
-
   test('match the same calls in a .svelte file', async () => {
     const fromModule = await scan(Libraries.GT_SVELTE, [moduleFile]);
     const fromComponent = await extractFromSvelteProject(projectDir, [
@@ -358,9 +341,7 @@ describe('skipping files with no translation entry points', () => {
       undefined,
       {} as ResolvedGTParsingFlags,
       parsingOptions,
-      skippedFiles,
-      undefined,
-      undefined
+      skippedFiles
     );
   };
 
@@ -463,9 +444,7 @@ describe('skipping files with no translation entry points', () => {
       undefined,
       { enableAutoJsxInjection: true } as ResolvedGTParsingFlags,
       parsingOptions,
-      [],
-      undefined,
-      undefined
+      []
     );
     const skipped = await scan(Libraries.GT_NEXT, [fixture('global-tag.ts')]);
 
@@ -631,9 +610,7 @@ describe('skipping files with no translation entry points', () => {
       undefined,
       { enableAutoJsxInjection: true } as ResolvedGTParsingFlags,
       parsingOptions,
-      [],
-      undefined,
-      undefined
+      []
     );
 
     expect(result.updates.map((update) => update.source)).toEqual([
@@ -801,9 +778,7 @@ export const Page = ({ kind }: { kind: 'a' | 'b' }) => (
         undefined,
         { enableAutoJsxInjection: true } as ResolvedGTParsingFlags,
         parsingOptions,
-        skippedFiles,
-        undefined,
-        undefined
+        skippedFiles
       );
 
       expect(skippedFiles).toEqual([file]);
@@ -849,9 +824,7 @@ describe('choosing threads', () => {
       undefined,
       parsingFlags as ResolvedGTParsingFlags,
       parsingOptions,
-      [],
-      undefined,
-      undefined
+      []
     );
   };
 

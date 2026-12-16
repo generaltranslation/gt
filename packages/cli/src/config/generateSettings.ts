@@ -31,16 +31,14 @@ import { resolveConfig } from './resolveConfig.js';
 import { configureCustomMapping } from '../utils/api.js';
 import { resolveApiBaseUrl } from '../utils/apiBaseUrl.js';
 import { generatePreset } from './optionPresets.js';
-import { GT_PARSING_FLAGS_DEFAULT } from './defaults.js';
+import {
+  DEFAULT_CONDITION_NAMES,
+  GT_PARSING_FLAGS_DEFAULT,
+} from './defaults.js';
 import { normalizeFilesOptions } from '../formats/files/transformFormat.js';
 import { logger } from '../console/logger.js';
 
-export const DEFAULT_SRC_PATTERNS = [
-  'src/**/*.{js,jsx,ts,tsx}',
-  'app/**/*.{js,jsx,ts,tsx}',
-  'pages/**/*.{js,jsx,ts,tsx}',
-  'components/**/*.{js,jsx,ts,tsx}',
-];
+export { DEFAULT_SRC_PATTERNS } from './defaults.js';
 
 export const DEFAULT_PYTHON_SRC_PATTERNS = ['**/*.py'];
 export const DEFAULT_PYTHON_SRC_EXCLUDES = [
@@ -383,14 +381,7 @@ export async function generateSettings(
   // Add parsing options if not provided
   mergedOptions.parsingOptions = mergedOptions.parsingOptions || {};
   mergedOptions.parsingOptions.conditionNames = mergedOptions.parsingOptions
-    .conditionNames || [
-    'development',
-    'browser',
-    'module',
-    'import',
-    'require',
-    'default',
-  ];
+    .conditionNames || [...DEFAULT_CONDITION_NAMES];
 
   // Add branch options if not provided
   const branchOptions = mergedOptions.branchOptions || {};

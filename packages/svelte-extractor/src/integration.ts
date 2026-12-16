@@ -47,26 +47,23 @@ export type PrimaryInlineExtractor = (
   filePatterns: string[] | undefined
 ) => Promise<InlineExtractionOutput>;
 
-export type SvelteExtractionPlannerOptions = SvelteProjectExtractionOptions & {
+export type SvelteExtractionPlannerOptions = {
   /** Inline runtime selected by the host CLI. */
   library: string;
   /** Project root; `svelte/compiler` is resolved from here. */
   projectRoot: string;
   /** Explicit source patterns. `undefined` uses the defaults. */
   filePatterns?: string[];
-};
-
-export type SvelteProjectExtractionOptions = {
-  /** Receives each source site's metadata before equal hashes are merged. */
-  onSourceEntry?: (metadata: Updates[number]['metadata']) => void;
   /** Include the source lines around each site in its metadata. */
   includeSourceCodeContext?: boolean;
 };
 
-export type SvelteModuleExtractionOptions = Pick<
-  SvelteProjectExtractionOptions,
-  'includeSourceCodeContext'
-> &
+export type SvelteProjectExtractionOptions = {
+  /** Include the source lines around each site in its metadata. */
+  includeSourceCodeContext?: boolean;
+};
+
+export type SvelteModuleExtractionOptions = SvelteProjectExtractionOptions &
   Pick<AnalyzeModuleSourceOptions, 'parse'> & {
     /** The module's path from the project root. */
     relativePath: string;
@@ -101,7 +98,6 @@ export function planSvelteExtraction(
         ) ?? Promise.resolve({ updates: [], errors: [], warnings: [] }),
         extractFromSvelteProject(projectRoot, options.filePatterns, {
           includeSourceCodeContext: options.includeSourceCodeContext,
-          onSourceEntry: options.onSourceEntry,
         }),
       ]);
       return {
@@ -117,10 +113,7 @@ export function planSvelteExtraction(
 export async function extractFromSvelteProject(
   projectRoot: string,
   filePatterns?: string[],
-  {
-    includeSourceCodeContext = false,
-    onSourceEntry,
-  }: SvelteProjectExtractionOptions = {}
+  { includeSourceCodeContext = false }: SvelteProjectExtractionOptions = {}
 ): Promise<InlineExtractionOutput> {
   const output: InlineExtractionOutput = {
     updates: [],
@@ -148,9 +141,6 @@ export async function extractFromSvelteProject(
       continue;
     }
     addAnalysis(output, relativePath, analysis);
-  }
-  if (onSourceEntry) {
-    for (const { metadata } of output.updates) onSourceEntry(metadata);
   }
   output.updates = mergeUpdates([], output.updates);
   return output;
@@ -311,12 +301,6 @@ function mergeUpdates(primary: Updates, incoming: Updates): Updates {
         ...(sourceCode && { sourceCode }),
       },
     };
-    if (
-      existing.metadata.requiresReview === false &&
-      update.metadata.requiresReview === undefined
-    ) {
-      delete entry.update.metadata.requiresReview;
-    }
     updates[entry.index] = entry.update;
   }
   return updates;

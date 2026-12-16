@@ -260,13 +260,10 @@ export async function extractFromVueProject(
     for (const warning of result.warnings) warnings.add(warning);
   }
 
-  const updates = errors.length > 0 ? [] : results.map(addCatalogHash);
-  if (options.onSourceEntry) {
-    for (const { metadata } of updates) options.onSourceEntry(metadata);
-  }
+  const updates = results.map(addCatalogHash);
   deduplicateProjectUpdates(updates);
   return {
-    updates,
+    updates: errors.length > 0 ? [] : updates,
     errors,
     warnings: [...warnings],
   };

@@ -49,10 +49,7 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
     await aggregateInlineTranslations(
       options,
       makeSettings('./config/messages.json'),
-      library,
-      undefined,
-      undefined,
-      undefined
+      library
     );
     expect(createUpdates).toHaveBeenCalledWith(
       options,
@@ -65,8 +62,6 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       // skippedFiles, which these calls do not collect
       undefined,
       // the extraction cache, off without --extraction-cache
-      undefined,
-      // source entry collection, off without --metadata
       undefined
     );
     expect(findFilepath).not.toHaveBeenCalled();
@@ -77,10 +72,7 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
     await aggregateInlineTranslations(
       options,
       makeSettings('./messages/en.json'),
-      library,
-      undefined,
-      undefined,
-      undefined
+      library
     );
     expect(createUpdates).toHaveBeenCalledWith(
       options,
@@ -93,8 +85,6 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       // skippedFiles, which these calls do not collect
       undefined,
       // the extraction cache, off without --extraction-cache
-      undefined,
-      // source entry collection, off without --metadata
       undefined
     );
     expect(findFilepath).not.toHaveBeenCalled();
@@ -102,14 +92,7 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
 
   it('auto-detects when neither flag nor config sets a dictionary', async () => {
     const options = {} as TranslateFlags;
-    await aggregateInlineTranslations(
-      options,
-      makeSettings(),
-      library,
-      undefined,
-      undefined,
-      undefined
-    );
+    await aggregateInlineTranslations(options, makeSettings(), library);
     expect(findFilepath).toHaveBeenCalledOnce();
     expect(createUpdates).toHaveBeenCalledWith(
       options,
@@ -122,8 +105,6 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       // skippedFiles, which these calls do not collect
       undefined,
       // the extraction cache, off without --extraction-cache
-      undefined,
-      // source entry collection, off without --metadata
       undefined
     );
   });

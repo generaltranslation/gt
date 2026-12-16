@@ -41,65 +41,6 @@ describe('planSvelteExtraction', () => {
     ).toBe(false);
   });
 
-  it('preserves review opt-outs without changing component or string hashes', async () => {
-    const projectRoot = createProject({
-      'src/App.svelte': `<script>
-        import { T, msg } from 'gt-svelte';
-        const note = msg('Note', { $requiresReview: false });
-      </script>
-      <T id="first" requiresReview={false}>Save</T>
-      <T id="second">Save</T>`,
-    });
-    const onSourceEntry = vi.fn();
-    const plan = planSvelteExtraction({
-      library: 'gt-svelte',
-      projectRoot,
-      onSourceEntry,
-    });
-    if (!plan.handled) throw new Error('Expected a Svelte plan');
-    const output = await plan.run();
-    const hash = hashSource({ dataFormat: 'JSX', source: 'Save' });
-    expect(onSourceEntry).toHaveBeenCalledWith(
-      expect.objectContaining({ hash, id: 'first', requiresReview: false })
-    );
-    expect(onSourceEntry).toHaveBeenCalledWith(
-      expect.objectContaining({ hash, id: 'second' })
-    );
-    expect(
-      output.updates.map(({ metadata }) => [
-        metadata.hash,
-        metadata.requiresReview,
-      ])
-    ).toEqual([
-      [hash, undefined],
-      [hashSource({ dataFormat: 'ICU', source: 'Note' }), false],
-    ]);
-  });
-
-  it.each([
-    [false, true],
-    [true, false],
-    [false, false],
-  ])(
-    'requires unanimous review opt-outs for components and strings (%s, %s inherit)',
-    async (first, second) => {
-      const site = (inherit: boolean) => `<script>
-        import { T, msg } from 'gt-svelte';
-        const note = msg('Note'${inherit ? '' : ', { $requiresReview: false }'});
-      </script>
-      <T ${inherit ? '' : 'requiresReview={false}'}>Save</T>`;
-      const projectRoot = createProject({
-        'src/A.svelte': site(first),
-        'src/B.svelte': site(second),
-      });
-      const output = await extractFromSvelteProject(projectRoot);
-      const review = first || second ? undefined : false;
-      expect(
-        output.updates.map(({ metadata }) => metadata.requiresReview)
-      ).toEqual([review, review]);
-    }
-  );
-
   it('extracts .svelte files and merges them with the primary extractor', async () => {
     const projectRoot = createProject({
       'src/routes/+page.svelte': GREETING,

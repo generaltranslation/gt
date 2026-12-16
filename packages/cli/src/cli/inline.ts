@@ -2,7 +2,6 @@ import { Command } from 'commander';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { Content } from '@generaltranslation/format';
 import { BaseCLI } from './base.js';
 import { SupportedLibraries, TranslateFlags, Options } from '../types/index.js';
@@ -12,11 +11,7 @@ import {
   attachTranslateFlags,
   attachValidateFlags,
 } from './flags.js';
-import {
-  displayHeader,
-  exitSync,
-  logErrorAndExit,
-} from '../console/logging.js';
+import { displayHeader, exitSync } from '../console/logging.js';
 import { logger } from '../console/logger.js';
 import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
 import {
@@ -31,12 +26,6 @@ import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
-import { SourceMetadata } from '../translation/sourceMetadata.js';
-import {
-  checkSourceOnlyPath,
-  mappedTranslationPaths,
-  resolveMetadataPath,
-} from '../translation/metadataPath.js';
 import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
 import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
 import {
@@ -49,19 +38,7 @@ import {
   isInlineLibrary,
 } from '../types/libraries.js';
 
-type GenerateFlags = TranslateFlags & {
-  check?: boolean;
-  sourceOnly?: boolean;
-  metadata?: string | true;
-};
-
-const missingSourceOutputError = createDiagnosticMessage({
-  source: 'gt',
-  severity: 'Error',
-  whatHappened: '--source-only and --metadata need a local source file',
-  why: 'files.gt.output is not set in gt.config.json',
-  fix: 'Set files.gt.output to a local path such as "translations/[locale].json"',
-});
+type GenerateFlags = TranslateFlags & { check?: boolean };
 
 /**
  * The scan's file order differs between operating systems, so `data` takes the saved file's key order, and a run changes only the lines of messages that changed.
@@ -209,15 +186,6 @@ export class InlineCLI extends BaseCLI {
             'Generate a translation file for the source locale. This command should be used if you are handling your own translations.'
           )
           .option(
-            '--source-only',
-            'Write only the source locale file and leave target locale files unchanged',
-            false
-          )
-          .option(
-            '--metadata [path]',
-            "Also write each entry's metadata (dataFormat, id, ids, context, maxChars, requiresReview, filePaths, sourceCode) keyed by the same hashes as the source file, to a companion file next to it (en.json → en.metadata.json) or to the given path"
-          )
-          .option(
             '--check',
             'Write nothing, and exit with code 1 if a translation file is out of date or a source file could not be parsed (with --ignore-errors, check against the messages the scan returned)',
             false
@@ -244,43 +212,13 @@ export class InlineCLI extends BaseCLI {
           settings.defaultLocale
         ).gt
       : undefined;
-    if ((initOptions.sourceOnly || initOptions.metadata) && !sourceFile) {
-      logErrorAndExit(missingSourceOutputError);
-    }
-    const targetFiles = sourceFile
-      ? settings.locales
-          .map(
-            (locale) =>
-              resolveLocaleFiles(settings.files.placeholderPaths, locale).gt
-          )
-          .filter((file): file is string => Boolean(file))
-      : [];
-    const protectedTargets =
-      initOptions.sourceOnly || initOptions.metadata
-        ? [...targetFiles, ...mappedTranslationPaths(settings)]
-        : [];
-    if (initOptions.sourceOnly && sourceFile) {
-      checkSourceOnlyPath(sourceFile, protectedTargets);
-    }
-    const sourceMetadata =
-      initOptions.metadata && sourceFile
-        ? new SourceMetadata(
-            resolveMetadataPath(
-              initOptions.metadata,
-              sourceFile,
-              protectedTargets,
-              settings
-            )
-          )
-        : undefined;
     const skippedFiles: string[] = [];
     const { updates, saveExtractionCache } = await aggregateInlineTranslations(
       initOptions,
       settings,
       this.getInlineLibrary(),
       skippedFiles,
-      sourceFile,
-      sourceMetadata
+      sourceFile
     );
     // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
     const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
@@ -315,14 +253,17 @@ export class InlineCLI extends BaseCLI {
       // A set, since without [locale] in the output path every locale resolves to the source's file.
       const files = new Set([
         sourceFile,
-        ...(initOptions.sourceOnly ? [] : targetFiles),
+        ...settings.locales.map(
+          (locale) =>
+            resolveLocaleFiles(settings.files.placeholderPaths, locale).gt
+        ),
       ]);
-      if (sourceMetadata) files.add(sourceMetadata.path);
       const savedSource = loadJSON(sourceFile);
       // The messages each file holds after this run: those found, and with them, when a file was skipped, those the source file had.
       const source = { ...(keepSaved && savedSource), ...newData };
       const outdated: [string, Record<string, unknown>][] = [];
       for (const file of files) {
+        if (!file) continue;
         const saved = file === sourceFile ? savedSource : loadJSON(file);
         if (
           (keepSaved || file !== sourceFile) &&
@@ -335,27 +276,21 @@ export class InlineCLI extends BaseCLI {
           );
           exitSync(1);
         }
-        let data: Record<string, unknown>;
-        if (file === sourceMetadata?.path) {
-          data = sourceMetadata.collect(
-            updates,
-            source,
-            keepSaved ? saved : null,
-            skippedFiles
-          );
-        } else if (file === sourceFile) {
-          data = source;
-        } else {
-          data = {
-            ...(keepSaved && saved),
-            ...Object.fromEntries(
-              Object.keys(source).map((key) => [
-                key,
-                saved && Object.hasOwn(saved, key) ? saved[key] : source[key],
-              ])
-            ),
-          };
-        }
+        // A locale file keeps its translations of the messages still in the source.
+        const data =
+          file === sourceFile
+            ? source
+            : {
+                ...(keepSaved && saved),
+                ...Object.fromEntries(
+                  Object.keys(source).map((key) => [
+                    key,
+                    saved && Object.hasOwn(saved, key)
+                      ? saved[key]
+                      : source[key],
+                  ])
+                ),
+              };
         // Compared as the JSON that would be saved: an extractor's objects can differ from a parsed file in ways saving removes.
         if (!isDeepStrictEqual(saved, JSON.parse(JSON.stringify(data)))) {
           outdated.push([

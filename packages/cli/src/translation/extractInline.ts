@@ -1,4 +1,3 @@
-import type { OnSourceEntry } from './sourceMetadata.js';
 import {
   planVueExtraction,
   type PrimaryInlineExtractor,
@@ -31,16 +30,14 @@ export function extractInlineFromProject(
   filePatterns: string[] | undefined,
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
-  extractPrimary: PrimaryInlineExtractor | undefined,
-  tsconfigPath: string | undefined,
-  onSourceEntry: OnSourceEntry | undefined
+  extractPrimary?: PrimaryInlineExtractor,
+  tsconfigPath?: string
 ): Promise<InlineExtractionOutput> {
   const sveltePlan = planSvelteExtraction({
     library,
     projectRoot: process.cwd(),
     filePatterns,
     includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-    onSourceEntry,
   });
   if (sveltePlan.handled) {
     return sveltePlan.run({ extractPrimary });
@@ -51,7 +48,6 @@ export function extractInlineFromProject(
     projectRoot: process.cwd(),
     filePatterns,
     includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-    onSourceEntry,
     conditionNames: parsingOptions.conditionNames,
     vueCompilerOptions: parsingFlags.vueCompilerOptions,
     viteConfigPath: parsingFlags.viteConfigPath,

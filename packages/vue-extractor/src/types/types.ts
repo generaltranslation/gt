@@ -139,8 +139,6 @@ export type VueExtractionOutput = {
 
 /** Options for extracting every gt-vue source owned by one project. */
 export type VueProjectExtractionOptions = {
-  /** Receives each source site's metadata before equal hashes are merged. */
-  onSourceEntry?: (metadata: VueProjectExtractionResult['metadata']) => void;
   /** Project root. Defaults to `process.cwd()`. */
   cwd?: string;
   /** Reusable package-owned workspace inspection for this project root. */

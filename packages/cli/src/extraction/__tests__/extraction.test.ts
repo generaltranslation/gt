@@ -89,7 +89,7 @@ describe('dedupeUpdates', () => {
       update('hello', { hash: 'h1', filePaths: ['pathD'] }),
     ];
 
-    dedupeUpdates(updates, undefined, undefined);
+    dedupeUpdates(updates);
 
     expect(updates).toHaveLength(3);
     expect(updates).toEqual(

@@ -5,7 +5,7 @@ description: Generate local source and target translation templates without call
 
 ---
 
-Use `gt generate` when you translate content yourself or use an external translation service. If your translator manages the target files, use `--source-only` to leave them untouched. The CLI stops if a link makes the source and a target point to the same file.
+Generates and updates local translation template files (`files.gt.output`) for your default and target locales without calling the General Translation API. Use `gt generate` when you translate content yourself (or through an external workflow) instead of translating through the General Translation API with [`gt translate`](/docs/cli/v12/reference/commands/translate).
 
 <Callout type="warn">
   If you are upgrading an existing v11 **local-only** inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`) that does not use the General Translation platform, run [`gt migrate --local`](/docs/cli/v12/reference/commands/migrate) **before** running `gt generate` so existing target translations carry over to v12 hashes before stale hashes are pruned.
@@ -24,18 +24,34 @@ npx gt generate [options]
 npx gt generate --check
 ```
 
+## Extract messages in Node.js [#extract]
+
+Use `extract` from `gt/functions` to read inline JavaScript and TypeScript messages for your own translator. It scans from the working directory without loading `gt.config.json`, evaluating dictionaries, writing catalogs or lockfiles, or calling the API.
+
+```ts
+import { extract } from 'gt/functions';
+
+const { entries, errors, warnings, skippedFiles } = await extract({
+  library: 'gt-next',
+  src: ['src/**/*.{ts,tsx}'],
+});
+```
+
+Set `library` to `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `@generaltranslation/react-core`, `gt-node`, or `gt-i18n`. Omit `src` to use the [default source globs](#flags). To match custom scanner settings, pass `conditionNames` for package resolution or set `autoderive` and `enableAutoJsxInjection` in `parsingFlags`.
+
+Each entry contains `source`, `hash`, `dataFormat`, and relative `filePaths`, plus `id`, `context`, and `maxChars` when present. Occurrences with the same hash stay separate. The function does not check IDs for conflicts across the project. Check `errors`, `warnings`, and `skippedFiles` before using the result, since an incomplete scan can still return entries.
+
 ## How it works [#how-it-works]
 
 1. Reads `gt.config.json` to resolve the default locale, target locales, source globs, dictionary path, and `files.gt.output` path.
 2. Scans inline content and any configured dictionary using the detected library's extractor—the same extraction step used by [`gt translate`](/docs/cli/v12/reference/commands/translate).
 3. Updates the default-locale template with the extracted entries while preserving the existing key order for retained entries.
-4. Unless you pass `--source-only`, merges extracted entries into each target file. It keeps existing translations, fills new entries with source text, and removes stale entries.
-5. With `--metadata`, writes a separate JSON file keyed by the same hashes as the source template.
-6. If a source file fails to parse, keeps saved entries in each selected output unless you pass `--ignore-errors`. Exits with status 1 if a selected target or metadata file contains unreadable JSON, or if it needs to retain entries from an unreadable source template.
+4. Merges extracted entries into each target-locale file: existing target translations are preserved, new entries receive the source text, and stale entries removed from source code are pruned.
+5. If any source file fails to parse (and `--ignore-errors` is not set), preserves existing translations instead of dropping entries from the unparsed file. Exits with status 1 if an existing target file (or source file when retaining saved entries) contains unreadable JSON.
 
-`gt generate` never calls the General Translation API. When `--dry-run` is passed, it reports which files would be written without modifying disk. When `--check` is passed, it writes nothing and exits with status 1 if any selected output is out of date, `files.gt.output` is missing, or a source file could not be parsed (with `--ignore-errors`, `--check` validates against the entries the scan returned).
+`gt generate` never calls the General Translation API. When `--dry-run` is passed, it reports which files would be written without modifying disk. When `--check` is passed, it writes nothing and exits with status 1 if any translation file is out of date, `files.gt.output` is missing, or a source file could not be parsed (with `--ignore-errors`, `--check` validates against the entries the scan returned).
 
-If `files.gt.output` is missing from `gt.config.json`, `gt generate` scans the project without writing templates. With `--check`, `--source-only`, or `--metadata`, a missing output path is an error.
+If `files.gt.output` is not configured in `gt.config.json`, `gt generate` scans the project and exits without writing templates (or exits with status 1 under `--check`).
 
 ## Flags [#flags]
 
@@ -45,10 +61,8 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| `--source-only` | Skip target files, including during `--check` and `--dry-run`. | `boolean` | Yes | `false` |
-| [`--metadata [path]`](#metadata) | Also write entry metadata to the given path or beside the source template. | `string` or `boolean` | Yes | Disabled |
-| `--check` | Write nothing. Exit with code 1 if any selected output is out of date, `files.gt.output` is missing, or a source file fails to parse. | `boolean` | Yes | `false` |
-| `--dry-run` | Report which files would be written without modifying files on disk. | `boolean` | Yes | `false` |
+| `--check` | Write nothing; exit with code 1 if any translation file is out of date, `files.gt.output` is missing, or a source file fails to parse. | `boolean` | Yes | `false` |
+| `--dry-run` | Report which template files would be written without modifying files on disk. | `boolean` | Yes | `false` |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
 | `--default-locale <locale>` | Source locale used for the default template. | `string` | Yes | Configured default locale |
 | `--locales <locales...>` | Target locales whose template files are merged. | `string[]` | Yes | Configured locales |
@@ -71,33 +85,11 @@ Default `--src` globs match the framework defaults documented under [`gt transla
 - `--tag [value]`, `-m, --message <message>`
 - `--localize-static-urls`, `--hide-default-locale`, `--experimental-flatten-json-files`, `--localize-static-imports`, `--localize-relative-assets`, `--experimental-clear-locale-dirs`
 
-## Entry metadata [#metadata]
-
-Use each hash to look up the corresponding source content. Each entry includes `dataFormat` and, when available, `id`, `context`, `maxChars`, `requiresReview`, `filePaths`, and `sourceCode`. When entries share a hash, the CLI combines their file paths and source snippets.
-
-- If the entries have multiple distinct IDs, `ids` lists them in sorted order and `id` holds the first ID in that list. If the same ID identifies different hashes, `--metadata` reports an error. With `--ignore-errors`, the CLI omits conflicting IDs and their locations and snippets. It keeps messages that have another valid use.
-- The CLI writes `requiresReview: true` if any use requests review and `requiresReview: false` only if every use explicitly opts out. Otherwise, it omits the field so the project default applies.
-- If a source file fails to parse, the CLI keeps its saved locations and snippets. Shared entries retain their previous IDs and review settings until a full scan succeeds or you pass `--ignore-errors`. The CLI keeps metadata only for hashes in the source template. If a message changes, its ID follows the new hash.
-
-With `--metadata` alone, a source template named `en.json` gets a companion file named `en.metadata.json`. For filenames without a `.json` extension, the CLI appends `.metadata.json`. Relative paths start in the working directory. Choose a dedicated file. The CLI replaces its contents on each successful full scan.
-
-The CLI rejects paths that conflict with a configured source file, its JSON or YAML metadata companion, a mapped translation, the active dictionary, `gt-lock.json`, `package.json`, or the GT or TypeScript configuration file in use. When the CLI discovers dictionaries automatically, it also reserves the dictionary paths so a later scan cannot read the export as source content.
-
-<Callout type="warn">
-  If you enable [`includeSourceCodeContext`](/docs/cli/v12/reference/formats/gt-jsx-files#parsing), the metadata can contain source code. The CLI rejects a default metadata location under `public/` or `static/` in this mode. When specifying a path, choose one outside any directory your app serves.
-</Callout>
-
 ## Example [#example]
 
 ```bash
 # Generate or update local templates for configured locales
 npx gt generate
-
-# Export source content and metadata for your own translator
-npx gt generate --source-only --metadata translations/metadata.json
-
-# Check those same files in CI
-npx gt generate --source-only --metadata translations/metadata.json --check
 
 # Preview file updates without writing to disk
 npx gt generate --dry-run

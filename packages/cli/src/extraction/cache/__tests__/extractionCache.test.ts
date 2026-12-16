@@ -190,8 +190,7 @@ async function run({
     flags,
     parsingOptions,
     skippedFiles,
-    cache,
-    undefined
+    cache
   );
   updates.saveExtractionCache();
   const result = {
@@ -1797,8 +1796,7 @@ describe('saving the cache', () => {
         parsingFlags,
         parsingOptions,
         [],
-        { write: true },
-        undefined
+        { write: true }
       );
       expect(fs.existsSync('gt-lock.json')).toBe(false);
       result.saveExtractionCache();

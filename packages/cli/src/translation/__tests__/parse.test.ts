@@ -49,10 +49,7 @@ describe('createUpdates', () => {
       Libraries.GT_REACT,
       false,
       {},
-      {} as ParsingConfigOptions,
-      undefined,
-      undefined,
-      undefined
+      {} as ParsingConfigOptions
     );
 
     expect(result.errors).toHaveLength(1);
@@ -86,10 +83,7 @@ describe('createUpdates', () => {
       Libraries.GT_REACT,
       false,
       {},
-      {} as ParsingConfigOptions,
-      undefined,
-      undefined,
-      undefined
+      {} as ParsingConfigOptions
     );
 
     expect(result.errors).toEqual([]);
@@ -129,9 +123,7 @@ describe('createUpdates', () => {
       true,
       parsingFlags,
       parsingOptions,
-      skippedFiles,
-      undefined,
-      undefined
+      skippedFiles
     );
 
     expect(createInlineUpdates).toHaveBeenCalledOnce();
@@ -142,8 +134,7 @@ describe('createUpdates', () => {
       parsingFlags,
       parsingOptions,
       skippedFiles,
-      // No extraction cache or source metadata collection.
-      undefined,
+      // No extraction cache without its options.
       undefined
     );
     // The same list, so what the extractor adds reaches the caller.
@@ -172,18 +163,15 @@ describe('createUpdates', () => {
         true,
         {},
         {} as ParsingConfigOptions,
-        skippedFiles,
-        undefined,
-        undefined
+        skippedFiles
       );
 
       expect(createPythonInlineUpdates).toHaveBeenCalledOnce();
       expect(createPythonInlineUpdates).toHaveBeenCalledWith(
         patterns,
-        skippedFiles,
-        undefined
+        skippedFiles
       );
-      expect(vi.mocked(createPythonInlineUpdates).mock.lastCall?.[1]).toBe(
+      expect(vi.mocked(createPythonInlineUpdates).mock.lastCall?.at(-1)).toBe(
         skippedFiles
       );
       expect(createInlineUpdates).not.toHaveBeenCalled();
@@ -226,8 +214,7 @@ describe('gt validate with file arguments', () => {
 
       expect(createPythonInlineUpdates).toHaveBeenCalledWith(
         ['app.py'],
-        expect.any(Array),
-        undefined
+        expect.any(Array)
       );
       expect(createInlineUpdates).not.toHaveBeenCalled();
       expect(exit).toHaveBeenCalledWith(1);

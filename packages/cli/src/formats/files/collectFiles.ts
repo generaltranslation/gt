@@ -56,10 +56,7 @@ export async function collectFiles(
     const extracted = await aggregateInlineTranslations(
       options,
       settings,
-      extractionLibrary,
-      undefined,
-      undefined,
-      undefined
+      extractionLibrary
     );
     const { updates } = extracted;
     saveExtractionCache = extracted.saveExtractionCache;
@@ -72,9 +69,8 @@ export async function collectFiles(
       const fileMetadata: Record<string, unknown> = {};
       // Convert updates to the proper data format
       for (const update of updates) {
-        const { source, dataFormat } = update;
-        const { requiresReview, ...metadata } = update.metadata;
-        metadata.dataFormat = dataFormat;
+        const { source, metadata, dataFormat } = update;
+        metadata.dataFormat = dataFormat; // add the data format to the metadata
         // Materialize effective requiresReview into component metadata:
         // the explicit prop wins; otherwise inherit the top-level config
         // default. Only the explicit prop is part of component hashes — the
@@ -85,11 +81,12 @@ export async function collectFiles(
         // one, only a true config default is — a false/absent default means
         // the key is omitted entirely, matching pre-feature metadata.
         const effectiveRequiresReview =
-          requiresReview !== undefined
-            ? requiresReview
+          metadata.requiresReview !== undefined
+            ? metadata.requiresReview
             : settings.requiresReview
               ? true
               : undefined;
+        delete metadata.requiresReview;
         if (effectiveRequiresReview !== undefined) {
           metadata.requires_review = effectiveRequiresReview;
         }

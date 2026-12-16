@@ -1,4 +1,3 @@
-import type { OnSourceEntry } from '../../translation/sourceMetadata.js';
 import fs from 'node:fs';
 import fg from 'fast-glob';
 import { Updates } from 'generaltranslation';
@@ -22,8 +21,7 @@ import {
 export async function createPythonInlineUpdates(
   filePatterns: string[] | undefined,
   /** Receives each file that could not be fully parsed, a matched one or a module read for it: messages of its are missing from the updates. */
-  skippedFiles: string[],
-  onSourceEntry: OnSourceEntry | undefined
+  skippedFiles: string[]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const updates: Updates = [];
   const errors: string[] = [];
@@ -69,7 +67,7 @@ export async function createPythonInlineUpdates(
 
   // Post processing steps
   await calculateHashes(updates);
-  dedupeUpdates(updates, onSourceEntry, undefined);
+  dedupeUpdates(updates);
   linkDeriveUpdates(updates);
 
   return { updates, errors, warnings };
