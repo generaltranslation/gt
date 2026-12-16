@@ -63,11 +63,15 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
   const files = fg.sync(sources, { ...options, fs: sourceFileSystem(false) });
   if (!dependencies.length) return files;
 
-  // fast-glob prunes entire subtrees only for a literal basename or a trailing /**.
-  const subtreeExcludes = excludes.filter(
-    (pattern) =>
-      pattern.endsWith('/**') || !fg.isDynamicPattern(path.basename(pattern))
-  );
+  // For directory discovery, dir/**/* excludes every descendant just like dir/**.
+  const subtreeExcludes = excludes
+    .map((pattern) =>
+      pattern.endsWith('/**/*') ? pattern.slice(0, -2) : pattern
+    )
+    .filter(
+      (pattern) =>
+        pattern.endsWith('/**') || !fg.isDynamicPattern(path.basename(pattern))
+    );
 
   // A globstar before node_modules must not follow dependency links to find its own matches.
   const explicit = dependencies.flatMap((pattern) => {

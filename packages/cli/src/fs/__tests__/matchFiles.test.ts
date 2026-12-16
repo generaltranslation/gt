@@ -210,14 +210,16 @@ it('matches zero or more workspace levels before a dependency', () => {
   expect(matchFiles(cwd, [pattern, '!**/node_modules/**'])).toEqual([]);
 });
 
-it('does not walk an excluded dependency beneath a globstar', () => {
+it.each([
+  '!**/node_modules/**',
+  '!**/node_modules/**/*',
+  '!../../packages/test/**/*',
+])('does not walk dependency trees excluded by %s', (exclude) => {
   const source = write('packages/ui/src/page.ts', '');
-  write('packages/ui/node_modules/.pnpm/lib/index.ts', '');
+  write('packages/test/node_modules/dep/index.ts', '');
+  write('packages/test/node_modules/.pnpm/lib/index.ts', '');
   expect(
-    matchFiles(cwd, [
-      '../../packages/**/ui/@(src|node_modules)/**/*.ts',
-      '!**/node_modules/**',
-    ])
+    matchFiles(cwd, ['../../packages/**/@(src|node_modules)/**/*.ts', exclude])
   ).toEqual([source]);
   expect(
     reads.mock.calls.filter(([dir]) =>
