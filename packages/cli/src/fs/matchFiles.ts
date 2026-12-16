@@ -4,10 +4,12 @@ import fg from 'fast-glob';
 import micromatch from 'micromatch';
 
 function sourceFileSystem(cwd: string, patterns: string[], ignore: string[]) {
-  // A trailing /**/* excludes the contents of a directory, but not a file with its name.
+  // Shortening a glob ending in a dynamic directory can make it match the parent too.
   const pruned = ignore
     .filter((glob) => glob.endsWith('/**/*'))
-    .map((glob) => micromatch.matcher(glob.slice(0, -5)));
+    .map((glob) => glob.slice(0, -5))
+    .filter((prefix) => !micromatch.scan(path.posix.basename(prefix)).isGlob)
+    .map((prefix) => micromatch.matcher(prefix));
   const directories = new Map<string, fs.Dirent[]>();
   const paths = new Map<string, string>();
   const visits = new Map<string, { first: string; states?: Set<string> }>();
@@ -87,17 +89,6 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
   const tasks = fg.generateTasks(patterns);
   const files = new Map<string, string>();
   for (const { base, positive, negative, dynamic } of tasks) {
-    // A globstar cannot match the leading .. segments of a parent workspace.
-    const parent = normalize(`${base}/`).match(/^(?:\.\.\/)+/)?.[0];
-    const excludes = [...negative];
-    if (!positive.some((p) => /(^|[/(|])\.[^./]/.test(p)))
-      excludes.push('**/.*/**');
-    const ignore = excludes.flatMap((pattern) => {
-      const glob = normalize(pattern);
-      return parent && (glob === '**' || glob.startsWith('**/'))
-        ? [glob, parent + glob]
-        : [glob];
-    });
     // Different glob roots can select different files from the same physical directory.
     const groups = new Map<string, string[]>();
     for (const raw of positive) {
@@ -110,7 +101,19 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
       if (group) group.push(pattern);
       else groups.set(root, [pattern]);
     }
-    for (const group of groups.values()) {
+    for (const [root, group] of groups) {
+      // A globstar cannot match the leading .. segments of a parent workspace.
+      const parent = normalize(`${root}/`).match(/^(?:\.\.\/)+/)?.[0];
+      const excludes = [...negative];
+      if (!group.some((p) => /(^|[/(|])\.[^./]/.test(p)))
+        excludes.push('**/.*/**');
+      const ignore = excludes.flatMap((pattern) => {
+        const glob = normalize(pattern);
+        return parent && (glob === '**' || glob.startsWith('**/'))
+          ? [glob, parent + glob]
+          : [glob];
+      });
+
       const { readdirSync, paths, original } = sourceFileSystem(
         cwd,
         group,

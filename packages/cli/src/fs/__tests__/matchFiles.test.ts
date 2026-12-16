@@ -362,20 +362,29 @@ it('checks the glob against both external aliases before choosing a path', () =>
   ]);
 });
 
-it('keeps top-level files when excluding only directory contents', () => {
-  const app = write('projects/web/src/App.tsx', '');
-  const page = write('projects/web/src/components/Page.tsx', '');
-  write('projects/web/src/ignored/Other.tsx', '');
-  expect(
-    matchFiles(cwd, ['src/**/*.tsx', '!src/!(components)/**/*']).sort()
-  ).toEqual([app, page]);
-});
+it.each(['!src/!(components)/**/*', '!src/**/!(components)/**/*'])(
+  'keeps top-level files with %s',
+  (exclude) => {
+    const app = write('projects/web/src/App.tsx', '');
+    const page = write('projects/web/src/components/Page.tsx', '');
+    write('projects/web/src/ignored/Other.tsx', '');
+    expect(matchFiles(cwd, ['src/**/*.tsx', exclude]).sort()).toEqual([
+      app,
+      page,
+    ]);
+  }
+);
 
-it('applies exclusions to parent paths expanded from braces', () => {
+it.each([
+  ['{src,./../admin}/**/*.ts'],
+  ['**/*.ts', '././../admin/**/*.ts'],
+  ['**/*.ts', '{src,././../admin}/**/*.ts'],
+])('applies exclusions to normalized parent roots with %s', (...patterns) => {
   const page = write('projects/admin/Page.ts', '');
   write('projects/admin/node_modules/lib/Vendor.ts', '');
+  write('projects/admin/test/Example.ts', '');
   expect(
-    matchFiles(cwd, ['{src,./../admin}/**/*.ts', '!**/node_modules/**'])
+    matchFiles(cwd, [...patterns, '!**/node_modules/**', '!**/test/**'])
   ).toEqual([page]);
 });
 

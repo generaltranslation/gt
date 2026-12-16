@@ -47,6 +47,7 @@ describe('planSvelteExtraction', () => {
     ['../../packages/**', '!**/node_modules/**'],
     ['././../../packages/././**', '!././**/node_modules/**'],
     ['{src,./../../packages}/**/*.svelte', '!**/node_modules/**'],
+    ['**/*.svelte', '././../../packages/**/*.svelte', '!**/node_modules/**'],
   ])('prunes linked dependencies for %s', async (...patterns) => {
     const component = (label: string) =>
       `<script>import { T } from 'gt-svelte';</script><T>${label}</T>`;
@@ -149,6 +150,10 @@ describe('planSvelteExtraction', () => {
   it.each([
     [
       ['src/**/*.svelte', '!src/!(components)/**/*'],
+      ['App', 'Page'],
+    ],
+    [
+      ['src/**/*.svelte', '!src/**/!(components)/**/*'],
       ['App', 'Page'],
     ],
     [['src/@(components|.generated)/**/*.svelte'], ['Page', 'Panel']],

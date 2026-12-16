@@ -222,9 +222,12 @@ type DirectoryCallback<T> = (
 ) => void;
 
 function sourceFileSystem(cwd: string, patterns: string[], ignore: string[]) {
+  // Shortening a glob ending in a dynamic directory can make it match the parent too.
   const pruned = ignore
     .filter((glob) => glob.endsWith('/**/*'))
-    .map((glob) => micromatch.matcher(glob.slice(0, -5)));
+    .map((glob) => glob.slice(0, -5))
+    .filter((prefix) => !micromatch.scan(path.posix.basename(prefix)).isGlob)
+    .map((prefix) => micromatch.matcher(prefix));
   const directories = new Map<string, Promise<fs.Dirent[]>>();
   const paths = new Map<string, string>();
   const visits = new Map<string, { first: string; states?: Set<string> }>();
@@ -323,18 +326,6 @@ async function findSvelteFiles(
   const tasks = fg.generateTasks(patterns);
   const matches = await Promise.all(
     tasks.flatMap(({ base, positive, negative, dynamic }) => {
-      const parent = normalize(`${base}/`).match(/^(?:\.\.\/)+/)?.[0];
-      const excludes = dynamic
-        ? [...negative, ...IGNORED_PATTERNS]
-        : [...negative];
-      if (!positive.some((p) => /(^|[/(|])\.[^./]/.test(p)))
-        excludes.push('**/.*/**');
-      const ignore = excludes.flatMap((pattern) => {
-        const glob = normalize(pattern);
-        return parent && (glob === '**' || glob.startsWith('**/'))
-          ? [glob, parent + glob]
-          : [glob];
-      });
       const groups = new Map<string, string[]>();
       for (const raw of positive) {
         const pattern = normalize(raw);
@@ -346,7 +337,20 @@ async function findSvelteFiles(
         if (group) group.push(pattern);
         else groups.set(root, [pattern]);
       }
-      return [...groups.values()].map(async (group) => {
+      return [...groups].map(async ([root, group]) => {
+        const parent = normalize(`${root}/`).match(/^(?:\.\.\/)+/)?.[0];
+        const excludes = dynamic
+          ? [...negative, ...IGNORED_PATTERNS]
+          : [...negative];
+        if (!group.some((p) => /(^|[/(|])\.[^./]/.test(p)))
+          excludes.push('**/.*/**');
+        const ignore = excludes.flatMap((pattern) => {
+          const glob = normalize(pattern);
+          return parent && (glob === '**' || glob.startsWith('**/'))
+            ? [glob, parent + glob]
+            : [glob];
+        });
+
         const { readdir, paths, original } = sourceFileSystem(
           projectRoot,
           group,
