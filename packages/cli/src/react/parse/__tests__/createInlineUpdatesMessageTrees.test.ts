@@ -2753,6 +2753,8 @@ ${
     'function unrelated(module, exports) { return [module, exports, arguments[0]]; }',
     'exports.version = void 0; exports.version = 1;',
     'exports.meta = exports.version = 1;',
+    'let version; exports.version = version = 1;',
+    'const info = {}; exports.version = info.version = 1;',
     'exports.meta = exports.version = void 0; exports.version = 1; exports.meta = 2;',
   ])('keeps a CommonJS helper beside %s', async (other) => {
     await expectInlineEntries(nextHost, {
@@ -2783,6 +2785,7 @@ ${
     'exports.label = label; const api = Object.defineProperty(exports, "__esModule", { value: true }); api.label = other;',
     'exports.label = label; exports.meta = exports.version = exports; exports.meta.label = other;',
     'exports.label = label; exports.meta = exports.label = other;',
+    'let api; exports.label = label; exports.meta = api = exports; api.label = other;',
     'exports.label = label; module.exports = {};',
     'exports.label = label; this.label = other;',
     'exports.label = label; const x = { [this.label = other]() {} };',

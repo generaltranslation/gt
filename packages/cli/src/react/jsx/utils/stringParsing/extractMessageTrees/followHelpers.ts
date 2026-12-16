@@ -543,7 +543,7 @@ function commonJsWrite(statement: t.Statement) {
       !t.isMemberExpression(left, { computed: false }) ||
       !t.isIdentifier(left.property)
     )
-      return;
+      break;
     const target = left.object;
     if (
       !t.isIdentifier(target, { name: 'exports' }) &&
@@ -553,7 +553,7 @@ function commonJsWrite(statement: t.Statement) {
         t.isIdentifier(target.property, { name: 'exports' })
       )
     )
-      return;
+      break;
     targets.push({ left, name: left.property.name });
     value = right;
   }
