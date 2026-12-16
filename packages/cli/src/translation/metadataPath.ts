@@ -37,6 +37,28 @@ const metadataLockfileError = createDiagnosticMessage({
   fix: 'Choose a separate file for entry metadata',
 });
 
+export function checkSourceOnlyPath(
+  sourceFile: string,
+  targetFiles: string[]
+): void {
+  const collides = conflictsWith(physicalPath(sourceFile));
+  const target = targetFiles.find(
+    (file) => file !== sourceFile && collides(file)
+  );
+  if (target) {
+    logErrorAndExit(
+      createDiagnosticMessage({
+        source: 'gt',
+        severity: 'Error',
+        whatHappened:
+          '--source-only cannot write the source catalog without changing a target locale file',
+        fix: 'Use separate files for the source and target catalogs',
+        details: [sourceFile, target],
+      })
+    );
+  }
+}
+
 export function resolveMetadataPath(
   metadata: string | true,
   sourceFile: string,
@@ -53,8 +75,17 @@ export function resolveMetadataPath(
     logErrorAndExit(publicSourceCodeError(path.resolve(metadataPath)));
   }
   const resolved = physicalPath(metadataPath);
+  const collides = conflictsWith(resolved);
+  if ([sourceFile, ...targetFiles].some(collides)) {
+    logErrorAndExit(metadataPathCollisionError(resolved));
+  }
+  if (collides(GT_LOCK_FILE)) logErrorAndExit(metadataLockfileError);
+  return resolved;
+}
+
+function conflictsWith(resolved: string) {
   const identity = fileIdentity(resolved);
-  const collides = (file: string) => {
+  return (file: string) => {
     const other = physicalPath(file);
     if (overlap(other, resolved)) return true;
     if (identity !== undefined && fileIdentity(other) === identity) return true;
@@ -63,11 +94,6 @@ export function resolveMetadataPath(
       ignoresCase(path.dirname(resolved))
     );
   };
-  if ([sourceFile, ...targetFiles].some(collides)) {
-    logErrorAndExit(metadataPathCollisionError(resolved));
-  }
-  if (collides(GT_LOCK_FILE)) logErrorAndExit(metadataLockfileError);
-  return resolved;
 }
 
 function overlap(a: string, b: string): boolean {
@@ -114,7 +140,9 @@ function physicalPath(filePath: string, depth = 0): string {
     : `${process.cwd()}${path.sep}${filePath}`;
   for (;;) {
     try {
-      return path.join(fs.realpathSync.native(current), ...missing);
+      const resolved = path.join(fs.realpathSync.native(current), ...missing);
+      // Collapsing a missing directory followed by ".." can expose another symlink.
+      return missing.includes('..') ? physicalPath(resolved, depth) : resolved;
     } catch {
       const target = danglingLinkTarget(current);
       if (target !== undefined && depth < MAX_SYMLINK_DEPTH) {

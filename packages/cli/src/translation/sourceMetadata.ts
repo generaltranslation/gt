@@ -35,7 +35,11 @@ export class SourceMetadata {
     if (id) site.ids.add(id);
   };
 
-  collect(updates: Updates): Record<string, SourceEntryMetadata> {
+  collect(
+    updates: Updates,
+    saved: Record<string, unknown> | null,
+    skippedFiles: string[]
+  ): Record<string, SourceEntryMetadata> {
     const result: Record<string, SourceEntryMetadata> = {};
     for (const { dataFormat, metadata } of updates) {
       const { hash, context, maxChars, filePaths } = metadata;
@@ -52,6 +56,29 @@ export class SourceMetadata {
       const sourceCode = metadata.sourceCode as MetadataLeaf['sourceCode'];
       if (sourceCode) {
         entry.sourceCode = mergeSourceCode(entry.sourceCode, sourceCode);
+      }
+    }
+    if (saved) {
+      const skipped = new Set(skippedFiles.map(projectRelativePath));
+      for (const [hash, entry] of Object.entries(result)) {
+        const previous = saved[hash] as SourceEntryMetadata | undefined;
+        if (!Array.isArray(previous?.filePaths)) continue;
+        const paths = previous.filePaths.filter((file) => skipped.has(file));
+        if (!paths.length) continue;
+        entry.filePaths = mergePaths(entry.filePaths, paths);
+        for (const file of paths) {
+          const snippets = previous.sourceCode?.[file];
+          if (Array.isArray(snippets)) {
+            (entry.sourceCode ??= {})[file] ??= snippets;
+          }
+        }
+        // Saved IDs and review flags belong to the shared hash, without a per-file mapping.
+        const { id, ids, requiresReview } = previous;
+        this.record({ hash, id, requiresReview });
+        if (Array.isArray(ids)) {
+          for (const other of ids)
+            this.record({ hash, id: other, requiresReview });
+        }
       }
     }
     for (const [hash, { ids, requiresReview }] of this.sites) {

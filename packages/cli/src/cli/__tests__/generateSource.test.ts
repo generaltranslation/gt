@@ -163,22 +163,31 @@ describe('gt generate', () => {
     );
   });
 
-  it('combines dictionary and JSX IDs and respects inherited review across cached scans', async () => {
+  function useReactProject(includeSourceCodeContext: boolean) {
     vi.mocked(generateSettings).mockReset();
     vi.mocked(aggregateInlineTranslations).mockReset();
+    process.chdir(projectRoot);
+    fs.mkdirSync('src');
+    fs.writeFileSync(
+      'gt.config.json',
+      JSON.stringify({
+        defaultLocale: 'en',
+        locales: ['fr'],
+        requiresReview: true,
+        files: {
+          gt: {
+            output: 'translations/[locale].json',
+            parsingFlags: { includeSourceCodeContext },
+          },
+        },
+      })
+    );
+  }
+
+  it('combines dictionary and JSX IDs and respects inherited review across cached scans', async () => {
     const original = process.cwd();
     try {
-      process.chdir(projectRoot);
-      fs.mkdirSync('src');
-      fs.writeFileSync(
-        'gt.config.json',
-        JSON.stringify({
-          defaultLocale: 'en',
-          locales: ['fr'],
-          requiresReview: true,
-          files: { gt: { output: 'translations/[locale].json' } },
-        })
-      );
+      useReactProject(false);
       const generate = (...args: string[]) =>
         run('--source-only', '--metadata', '--extraction-cache', ...args);
       const site = (id: string, optOut: boolean) =>
@@ -229,6 +238,39 @@ describe('gt generate', () => {
         filePaths: ['src/a.tsx', 'src/b.tsx'],
       });
       await generate('--check');
+    } finally {
+      process.chdir(original);
+    }
+  });
+
+  it('preserves shared locations and review settings from a skipped file until a full scan', async () => {
+    const original = process.cwd();
+    try {
+      useReactProject(true);
+      const generate = (...args: string[]) =>
+        run('--source-only', '--metadata', ...args);
+      const save = hashSource({ dataFormat: 'JSX', source: 'Save' });
+      const entry = () => read('translations/en.metadata.json')[save];
+      const page = `import { T } from 'gt-react'; export const Page = () => `;
+      fs.writeFileSync(
+        'src/a.tsx',
+        page + '<T id="a" requiresReview={false}>Save</T>;'
+      );
+      fs.writeFileSync('src/b.tsx', page + '<T id="b">Save</T>;');
+      await generate();
+      const saved = entry();
+      expect(Object.keys(saved.sourceCode)).toEqual(['src/a.tsx', 'src/b.tsx']);
+      fs.writeFileSync('src/b.tsx', page + '<T');
+      await generate();
+      expect(entry()).toEqual(saved);
+      await generate('--ignore-errors');
+      expect(entry()).toEqual({
+        dataFormat: 'JSX',
+        id: 'a',
+        requiresReview: false,
+        filePaths: ['src/a.tsx'],
+        sourceCode: { 'src/a.tsx': saved.sourceCode['src/a.tsx'] },
+      });
     } finally {
       process.chdir(original);
     }
@@ -340,6 +382,18 @@ describe('gt generate', () => {
     });
   });
 
+  it('refuses to write a source file hard-linked to a skipped target', async () => {
+    const target = path.join(projectRoot, 'translations/fr.json');
+    const source = path.join(projectRoot, 'translations/en.json');
+    const saved = fs.readFileSync(target, 'utf8');
+    fs.linkSync(target, source);
+    await expect(run('--source-only')).rejects.toThrow(
+      'without changing a target locale file'
+    );
+    expect(aggregateInlineTranslations).not.toHaveBeenCalled();
+    expect(fs.readFileSync(target, 'utf8')).toBe(saved);
+  });
+
   describe('rejects a --metadata path that is a locale file', () => {
     const originalCwd = process.cwd();
     beforeEach(() => process.chdir(projectRoot));
@@ -394,21 +448,23 @@ describe('gt generate', () => {
       expect(fs.readFileSync('translations/fr.json', 'utf8')).toBe(french);
     });
 
-    it.each(['translations/fr.json', 'linked/fr.json'])(
-      'a target file %s that --source-only leaves uncreated',
-      async (metadataPath) => {
-        fs.rmSync('translations/fr.json');
-        link('translations', 'linked');
+    it.each([
+      'translations/fr.json',
+      'linked/fr.json',
+      'missing/../linked/en.json',
+      'missing/../linked/fr.json',
+    ])('a path to an uncreated catalog through %s', async (metadataPath) => {
+      fs.rmSync('translations/fr.json');
+      link('translations', 'linked');
 
-        await expectRejectedBeforeWriting(
-          '--source-only',
-          '--metadata',
-          metadataPath
-        );
+      await expectRejectedBeforeWriting(
+        '--source-only',
+        '--metadata',
+        metadataPath
+      );
 
-        expect(fs.existsSync('translations/fr.json')).toBe(false);
-      }
-    );
+      expect(fs.existsSync('translations/fr.json')).toBe(false);
+    });
 
     it.each([
       'translations/en.json/metadata.json',
@@ -506,10 +562,10 @@ describe('gt generate', () => {
   });
 
   it.each([
-    ['directly', () => {}],
-    ['with different casing', () => {}],
+    ['public/_gt', () => {}],
+    ['Public/_gt', () => {}],
     [
-      'through a public symlink to shared assets',
+      'shared/..gt',
       () => {
         fs.mkdirSync(path.join(projectRoot, 'shared/..gt'), {
           recursive: true,
@@ -522,7 +578,7 @@ describe('gt generate', () => {
       },
     ],
     [
-      'through a symlinked directory',
+      'i18n',
       () => {
         fs.mkdirSync(path.join(projectRoot, 'public/_gt'), { recursive: true });
         fs.symlinkSync(
@@ -534,14 +590,8 @@ describe('gt generate', () => {
     ],
   ])(
     'refuses bare --metadata with source code snippets under public/ %s',
-    async (how, setup) => {
+    async (output, setup) => {
       setup();
-      const output = {
-        directly: 'public/_gt',
-        'with different casing': 'Public/_gt',
-        'through a symlinked directory': 'i18n',
-        'through a public symlink to shared assets': 'shared/..gt',
-      }[how]!;
       vi.mocked(generateSettings).mockResolvedValue({
         defaultLocale: 'en',
         locales: ['en', 'fr'],

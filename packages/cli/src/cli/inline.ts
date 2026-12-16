@@ -32,7 +32,10 @@ import { generateSettings } from '../config/generateSettings.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
 import { SourceMetadata } from '../translation/sourceMetadata.js';
-import { resolveMetadataPath } from '../translation/metadataPath.js';
+import {
+  checkSourceOnlyPath,
+  resolveMetadataPath,
+} from '../translation/metadataPath.js';
 import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
 import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
 import {
@@ -251,6 +254,9 @@ export class InlineCLI extends BaseCLI {
           )
           .filter((file): file is string => Boolean(file))
       : [];
+    if (initOptions.sourceOnly && sourceFile) {
+      checkSourceOnlyPath(sourceFile, targetFiles);
+    }
     const metadataPath =
       initOptions.metadata && sourceFile
         ? resolveMetadataPath(
@@ -327,7 +333,11 @@ export class InlineCLI extends BaseCLI {
         if (file === metadataPath && sourceMetadata) {
           data = {
             ...(keepSaved && saved),
-            ...sourceMetadata.collect(updates),
+            ...sourceMetadata.collect(
+              updates,
+              keepSaved ? saved : null,
+              skippedFiles
+            ),
           };
         } else if (file === sourceFile) {
           data = source;

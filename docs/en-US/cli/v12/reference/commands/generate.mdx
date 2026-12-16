@@ -5,7 +5,7 @@ description: Generate local source and target translation templates without call
 
 ---
 
-Use `gt generate` when you translate content yourself or use an external translation service. If your translator manages the target files, use `--source-only` to leave them untouched.
+Use `gt generate` when you translate content yourself or use an external translation service. If your translator manages the target files, use `--source-only` to leave them untouched. The CLI stops if a link makes the source and a target point to the same file.
 
 <Callout type="warn">
   If you are upgrading an existing v11 **local-only** inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`) that does not use the General Translation platform, run [`gt migrate --local`](/docs/cli/v12/reference/commands/migrate) **before** running `gt generate` so existing target translations carry over to v12 hashes before stale hashes are pruned.
@@ -77,6 +77,7 @@ Use each hash to look up the corresponding source content. Each entry includes `
 
 - If the entries have multiple distinct IDs, `ids` lists them in sorted order and `id` holds the first ID in that list.
 - The CLI writes `requiresReview: true` if any use requests review and `requiresReview: false` only if every use explicitly opts out. Otherwise, it omits the field so the project default applies.
+- If a source file fails to parse, the CLI keeps its saved locations and snippets. Shared entries retain their previous IDs and review settings alongside the current scan until a full scan succeeds or you pass `--ignore-errors`.
 
 With `--metadata` alone, a source template named `en.json` gets a companion file named `en.metadata.json`. For filenames without a `.json` extension, the CLI appends `.metadata.json`. Relative paths start in the working directory. Choose a dedicated file separate from all locale files and `gt-lock.json`. The CLI replaces its contents on each successful full scan.
 
