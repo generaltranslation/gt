@@ -32,7 +32,7 @@ export async function calculateHashes(updates: Updates): Promise<void> {
 }
 
 /**
- * Dedupe entries by hash, merging filePaths
+ * Dedupe entries by hash, merging filePaths and keeping the smallest id
  */
 export function dedupeUpdates(updates: Updates): void {
   const mergedByHash = new Map<string, (typeof updates)[number]>();
@@ -49,6 +49,12 @@ export function dedupeUpdates(updates: Updates): void {
     if (!existing) {
       mergedByHash.set(hash, update);
       continue;
+    }
+
+    // The hash leaves out the id, so the smallest one is kept, not the first the scan found.
+    const id = update.metadata.id;
+    if (id && (!existing.metadata.id || id < existing.metadata.id)) {
+      existing.metadata.id = id;
     }
 
     const existingPaths = Array.isArray(existing.metadata.filePaths)

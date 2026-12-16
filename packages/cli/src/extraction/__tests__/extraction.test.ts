@@ -100,6 +100,19 @@ describe('dedupeUpdates', () => {
       ])
     );
   });
+
+  it.each([[['b', 'a']], [['a', 'b']], [[undefined, 'b', 'a']]])(
+    'keeps the same id for one hash whatever order the files are scanned in (%j)',
+    (ids) => {
+      const updates: Updates = ids.map((id) =>
+        update('hello', { hash: 'h1', ...(id && { id }) })
+      );
+
+      dedupeUpdates(updates);
+
+      expect(updates).toEqual([update('hello', { hash: 'h1', id: 'a' })]);
+    }
+  );
 });
 
 describe('linkDeriveUpdates', () => {

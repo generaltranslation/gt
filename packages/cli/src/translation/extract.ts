@@ -1,6 +1,7 @@
 import type { Content, DataFormat } from '@generaltranslation/format';
 import type { Updates } from 'generaltranslation';
 import { stripAnsi } from '../console/logging.js';
+import { toPortablePath } from '../extraction/cache/cacheInputs.js';
 import { findFilepath } from '../fs/findFilepath.js';
 import type { Options, Settings } from '../types/index.js';
 import type { InlineLibrary } from '../types/libraries.js';
@@ -13,7 +14,7 @@ export type ExtractedEntry = {
   id?: string;
   context?: string;
   maxChars?: number;
-  /** The source files that hold the message, relative to the working directory, in sorted order. */
+  /** The source files that hold the message, relative to the working directory with forward slashes, in sorted order. */
   filePaths?: string[];
 };
 
@@ -56,8 +57,10 @@ export function toExtractedEntries(updates: Updates): ExtractedEntries {
       ...(id && { id }),
       ...(context && { context }),
       ...(maxChars != null && { maxChars }),
-      // Sorted, since the scan's file order differs between operating systems.
-      ...(filePaths?.length && { filePaths: [...filePaths].sort() }),
+      // Portable and sorted, so the output is the same on every operating system.
+      ...(filePaths?.length && {
+        filePaths: filePaths.map((file) => toPortablePath(file)).sort(),
+      }),
     };
   }
   return entries;

@@ -6,6 +6,7 @@ import { hashSource } from 'generaltranslation/id';
 import { extract } from '../../functions.js';
 import type { Options, Settings } from '../../types/index.js';
 import { Libraries } from '../../types/libraries.js';
+import { toExtractedEntries } from '../extract.js';
 
 describe('extract', () => {
   let root: string;
@@ -81,6 +82,24 @@ export const Page = () => (
       warnings: [],
       skippedFiles: [],
     });
+  });
+
+  it('writes file paths with forward slashes on every platform', () => {
+    const entries = toExtractedEntries([
+      {
+        dataFormat: 'ICU',
+        source: 'Save',
+        metadata: {
+          hash: 'a',
+          filePaths: [
+            path.join('src', 'a0', 'x.ts'),
+            path.join('src', 'a', 'x.ts'),
+          ],
+        },
+      },
+    ]);
+
+    expect(entries.a?.filePaths).toEqual(['src/a/x.ts', 'src/a0/x.ts']);
   });
 
   it('reports a file it could not parse instead of exiting', async () => {

@@ -68,7 +68,7 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 | `--check` | Write nothing; exit with code 1 if any translation file is out of date, `files.gt.output` is missing, or a source file fails to parse. | `boolean` | Yes | `false` |
 | `--dry-run` | Report which template files would be written without modifying files on disk. | `boolean` | Yes | `false` |
 | `--source-only` | Write only the default-locale template, not the target-locale files. | `boolean` | Yes | `false` |
-| `--metadata <path>` | Also write each entry's source and metadata to this JSON file, keyed by hash. | `string` | Yes | |
+| `--metadata <path>` | Also write each entry's source and metadata to this JSON file, keyed by hash. | `string` | Yes | — |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
 | `--default-locale <locale>` | Source locale used for the default template. | `string` | Yes | Configured default locale |
 | `--locales <locales...>` | Target locales whose template files are merged. | `string[]` | Yes | Configured locales |
