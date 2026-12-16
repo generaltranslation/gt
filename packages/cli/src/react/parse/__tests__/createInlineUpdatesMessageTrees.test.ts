@@ -1412,6 +1412,26 @@ ${
       }),
       inline: ['t`Renamed`', 't`Star`', 't`Local`'],
     },
+    'const aliases of imported and exported helpers': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'const fn = named; return [label(t), fn(t)];',
+          "import label, { named } from './labels';"
+        ),
+        'labels.ts': nav(
+          host,
+          [
+            'function getLabel(t: GT) { return t`Default`; }',
+            'const alias = getLabel;',
+            'export default alias;',
+            'const other = (t: GT) => t({ context: "nav" })`Named`;',
+            'export const named = other;',
+          ].join('\n')
+        ),
+      }),
+      inline: ['t`Default`', 't({ context: "nav" })`Named`'],
+    },
     'a tsconfig path': {
       files: (host, dir) => ({
         'page.tsx': withTag(
@@ -2636,6 +2656,23 @@ ${
       '22',
       '23',
     ]);
+  });
+
+  it('stops at cyclic, destructured and reassigned helper aliases', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        [
+          'const a = b, b = a;',
+          'a(t);',
+          'let fn = label; fn = other; fn(t);',
+          'const { nested } = label; nested(t);',
+        ].join('\n  '),
+        'function label(t: GT) { return t`Wrong`; }'
+      ),
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toHaveLength(3);
   });
 
   it('warns about a function it cannot find, and extracts the rest', async () => {

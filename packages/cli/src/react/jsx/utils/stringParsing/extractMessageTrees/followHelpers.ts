@@ -253,7 +253,7 @@ function findLocalFunction(
   name: string,
   file: string,
   follower: HelperFollower,
-  seen: Set<string>
+  seen: Set<string | Binding>
 ): FoundFunction | undefined {
   return findBindingFunction(scope.getBinding(name), file, follower, seen);
 }
@@ -313,22 +313,32 @@ function findBindingFunction(
   binding: Binding | undefined,
   file: string,
   follower: HelperFollower,
-  seen: Set<string>
+  seen: Set<string | Binding>
 ): FoundFunction | undefined {
-  const path = binding?.path;
-  if (!path) return;
+  while (binding?.path.isVariableDeclarator()) {
+    const { path } = binding;
+    if (!t.isIdentifier(path.node.id)) return;
+    const init = path.get('init');
+    if (init.isArrowFunctionExpression() || init.isFunctionExpression()) {
+      return { fn: init, file, reassigned: !binding.constant };
+    }
+    if (
+      !init.isIdentifier() ||
+      binding.kind !== 'const' ||
+      !binding.constant ||
+      seen.has(binding)
+    )
+      return;
+    seen.add(binding);
+    binding = init.scope.getBinding(init.node.name);
+  }
+  if (!binding) return;
+  const { path } = binding;
   if (path.isFunctionDeclaration()) {
     return { fn: path, file, reassigned: !binding.constant };
   }
   // The name of a function expression, inside its own body.
   if (path.isFunctionExpression()) return { fn: path, file };
-  if (path.isVariableDeclarator()) {
-    const init = path.get('init');
-    if (init.isArrowFunctionExpression() || init.isFunctionExpression()) {
-      return { fn: init, file, reassigned: !binding.constant };
-    }
-    return;
-  }
   if (
     (path.isImportSpecifier() || path.isImportDefaultSpecifier()) &&
     path.parentPath.isImportDeclaration() &&
@@ -354,7 +364,7 @@ function findExport(
   name: string,
   fromFile: string,
   follower: HelperFollower,
-  seen: Set<string>
+  seen: Set<string | Binding>
 ): FoundFunction | undefined {
   if (isGTMessageImportSource(source)) return;
   let file: string | null;
