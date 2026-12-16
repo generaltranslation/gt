@@ -14,7 +14,19 @@ function projection(node: t.CallExpression) {
     callee.computed ||
     !t.isIdentifier(callee.property, { name: 'then' }) ||
     !t.isImportExpression(callee.object) ||
-    !t.isArrowFunctionExpression(select)
+    !t.isArrowFunctionExpression(select) ||
+    select.params.length !== 1 ||
+    !select.params.every(
+      (param) =>
+        t.isIdentifier(param) ||
+        (t.isObjectPattern(param) &&
+          param.properties.every(
+            (prop) =>
+              t.isObjectProperty(prop) &&
+              !prop.computed &&
+              t.isIdentifier(prop.value)
+          ))
+    )
   )
     return;
   const body = select.body;
@@ -48,6 +60,8 @@ export function instrumentImports(source: string, file: string) {
     // Leave syntax that only Next understands unmarked so its chunks stay hoisted.
     return source;
   }
+  // Appending an ESM import changes the exports of CommonJS helpers.
+  if (ast.program.sourceType !== 'module') return source;
   let name = '__gtJoin';
   while (source.includes(name)) name += '_';
   const edits: { at: number; text: string }[] = [];

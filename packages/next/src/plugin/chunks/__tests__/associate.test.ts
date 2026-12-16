@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addEntry, associate, delivery, type Reader } from '../associate';
 import { instrumentImports } from '../importLoader';
-import { recordImports } from '../outputs';
+import { withTranslationChunks } from '../../../experimental/config';
+import { projectEntry, recordImports } from '../outputs';
 
 const segments = new Set(['app/layout', 'app/a/page', 'app/b/page']);
 const direct = (...hashes: string[]): Reader[] =>
@@ -93,13 +94,72 @@ describe('translation delivery', () => {
   });
   it('keeps import projections intact and distinguishes repeated sites without changing computed imports', () => {
     const code =
-      "const a = import('./x').then(({label})=>label);const b=import('./x');const c=import(path)";
+      "export const a = import('./x').then(({label})=>label);const b=import('./x');const c=import(path)";
     const out = instrumentImports(code, 'app/view.ts');
     expect(out).toEqual(instrumentImports(code, 'app/view.ts'));
     expect(out).toContain("import('./x').then(({label})=>label))");
     expect(out).toContain('const c=import(path)');
     expect(new Set(out.match(/gt_[a-f0-9]{24}/g)).size).toEqual(2);
   });
+  it('preserves CommonJS exports and defers effectful projections until after the join', () => {
+    const cjs = "module.exports = () => import('./Helper')";
+    expect(instrumentImports(cjs, 'app/helper.js')).toBe(cjs);
+    for (const params of [
+      '{ label, value = label(t) }',
+      '{ [label(t)]: value }',
+    ]) {
+      const code = `export const a = import('./x').then((${params})=>value)`;
+      expect(instrumentImports(code, 'app/view.ts')).toContain(
+        "import('./x')).then("
+      );
+    }
+  });
+
+  it('marks shared computed loaders uncovered in either discovery order', () => {
+    const calls = new Map();
+    const literal = 'join("gt_0123456789abcdef01234567",a.A(23))';
+    for (const code of [
+      literal,
+      'a.f(["./x.js",23,"./y.js",24],2).import(path)',
+      literal,
+    ]) {
+      recordImports(code, calls, new Map(), new Map());
+    }
+    expect(calls.get('23').uncovered).toBe(true);
+    expect(calls.get('24').uncovered).toBe(true);
+  });
+
+  it('accepts only workspace prefixes matching the nested project directory', () => {
+    const project = '/repo/apps/store';
+    expect(projectEntry('[project]/apps/store/app/page', project)).toBe(
+      'app/page'
+    );
+    expect(projectEntry('[project]/store/src/app/shop/page', project)).toBe(
+      'src/app/shop/page'
+    );
+    expect(projectEntry('[project]/app/layout', project)).toBe('app/layout');
+    expect(projectEntry('[project]/apps/app/app/page', '/repo/apps/app')).toBe(
+      'app/page'
+    );
+    expect(projectEntry('[project]/other/app/page', project)).toBe('');
+    expect(
+      projectEntry('[project]/apps/store/app/page', project, '/repo')
+    ).toBe('app/page');
+    expect(projectEntry('[project]/elsewhere/app/page', project, '/repo')).toBe(
+      ''
+    );
+  });
+
+  it('rejects invalid segment lists when loading the config', () => {
+    const options = {
+      segments: 'app/page',
+      catalogs: {},
+      inventory: { server: [], client: () => [] },
+    };
+    // @ts-expect-error A JavaScript caller supplied a string instead of an array.
+    expect(() => withTranslationChunks({}, options)).toThrow(/segments/);
+  });
+
   it('tracks the whole synchronous load group, and retains evidence of unknown consumers', () => {
     const calls = new Map(),
       loads = new Map(),

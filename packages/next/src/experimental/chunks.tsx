@@ -1,6 +1,6 @@
 import 'server-only';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { resolve } from 'node:path';
 import { cache, type ReactNode } from 'react';
 import { getI18nConfig } from 'gt-i18n/internal';
 import {
@@ -16,11 +16,17 @@ type Tables = Record<
   string,
   { tables: TranslationsSnapshot; imports: Record<string, string> }
 >;
-const readTables = cache((): Tables =>
-  JSON.parse(
-    readFileSync(join(process.cwd(), '.next/server/gt-chunks.json'), 'utf8')
-  )
-);
+const readTables = cache((): Tables => {
+  // next start <app-dir> leaves the working directory at the launch location.
+  const [, , command, directory] = process.argv;
+  const project =
+    command === 'start' && directory && !directory.startsWith('-')
+      ? directory
+      : process.cwd();
+  return JSON.parse(
+    readFileSync(resolve(project, '.next/server/gt-chunks.json'), 'utf8')
+  );
+});
 
 export async function GTSegment({
   id,

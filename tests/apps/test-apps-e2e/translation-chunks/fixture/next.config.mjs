@@ -11,7 +11,10 @@ export default withTranslationChunks(
       turbopack: { root: process.env.FIXTURE_ROOT },
       experimental: { cpus: 2, turbopackFileSystemCacheForBuild: true },
     },
-    { compilerOptions: { type: 'none', compileTimeHash: false } }
+    {
+      config: require.resolve('./gt.config.json'),
+      compilerOptions: { type: 'none', compileTimeHash: false },
+    }
   ),
   {
     segments: ['app/layout', 'app/page', 'app/other/page'],

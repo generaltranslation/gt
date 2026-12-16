@@ -144,6 +144,12 @@ async function check(origin, browser, locale) {
     await page.getByText(prefix + 'Gardenia', { exact: true }).waitFor();
     await page.click('#computed');
     await page.getByText(prefix + 'Marigold', { exact: true }).waitFor();
+    const packCount = requests.length;
+    await page.click('#run');
+    await page.getByText(prefix + 'Gardenia', { exact: true }).waitFor();
+    await page.click('#literal');
+    await page.getByText(prefix + 'Marigold', { exact: true }).waitFor();
+    assert.equal(requests.length, packCount);
     if (prefix)
       assert.equal(
         requests.filter((values) => values.includes(prefix + 'Magnolia'))
@@ -167,7 +173,12 @@ try {
   writeFileSync(join(cwd, 'inventory.json'), JSON.stringify(inventory()));
   symlinkSync(modules, join(cwd, 'node_modules'), 'dir');
   let root = cwd;
-  for (const pkg of ['next', 'gt-next', 'react'])
+  for (const pkg of [
+    'next',
+    'gt-next',
+    'react',
+    'gt-next/node_modules/@generaltranslation/react-core',
+  ])
     while (relative(root, realpathSync(join(modules, pkg))).startsWith('..'))
       root = dirname(root);
   const env = {
@@ -184,6 +195,9 @@ try {
     return json('.next/server/gt-chunks.json');
   };
   const manifest = build();
+  // pnpm's global store can sit outside the workspace inferred from the lockfile.
+  delete env.FIXTURE_ROOT;
+  env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT = root;
   assert.deepEqual(build(), manifest);
   const updated = inventory();
   updated.catalogs.fr[hash('Gardenia')] = 'fr_Edited';
@@ -200,15 +214,14 @@ try {
   writeFileSync(join(cwd, 'inventory.json'), JSON.stringify(inventory()));
   assert.deepEqual(build(), manifest);
   const { tables, imports } = manifest.fr;
-  assert.deepEqual(Object.values(tables['app/page']).sort(), [
-    'fr_Jasmine',
-    'fr_Lavender',
-  ]);
-  assert.deepEqual(Object.values(tables['app/other/page']).sort(), [
-    'fr_Carnation',
-    'fr_Jasmine',
-    'fr_Poppy',
-  ]);
+  assert.deepEqual(
+    new Set(Object.values(tables['app/page'])),
+    new Set(['fr_Jasmine', 'fr_Lavender'])
+  );
+  assert.deepEqual(
+    new Set(Object.values(tables['app/other/page'])),
+    new Set(['fr_Carnation', 'fr_Jasmine', 'fr_Poppy'])
+  );
   for (const key of ['Bergamot', 'Rosemary', 'Marigold', 'Cactus'])
     assert.equal(tables.HOISTED[hash(key)], 'fr_' + key);
   assert(!JSON.stringify(manifest).includes('Juniper'));
@@ -219,8 +232,8 @@ try {
     );
   const server = spawn(
     process.execPath,
-    [next, 'start', '-H', '127.0.0.1', '-p', '0'],
-    { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] }
+    [next, 'start', cwd, '-H', '127.0.0.1', '-p', '0'],
+    { cwd: app, env, stdio: ['ignore', 'pipe', 'inherit'] }
   );
   const exited = once(server, 'exit');
   try {

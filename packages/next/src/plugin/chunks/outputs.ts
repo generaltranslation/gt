@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import {
   addEntry,
@@ -31,6 +31,16 @@ export function recordImports(
     if (match[1]) call.sites.add(match[1]);
     else call.uncovered = true;
   }
+  // Computed imports share loader IDs with literal imports but bypass joinChunk.
+  for (const map of code.matchAll(
+    /\.f\(\[((?:[^"\]]|"(?:[^"\\]|\\.)*")*)\]/g
+  )) {
+    // The capture contains the alternating request and loader ID pairs.
+    for (const pair of map[1]!.matchAll(/"(?:[^"\\]|\\.)*",(\d+)/g)) {
+      // The loader ID is the only capture.
+      getPath(calls, pair[1]!).uncovered = true;
+    }
+  }
   // Evidence of any other loader for the same file wins over a recognized site.
   const unrecognized = code.replace(
     /,(\d+),[\w$]+=>\{[\w$]+\.v\([\w$]+=>Promise\.all\(\[([^;]*?)\]\.map\([\w$]+=>[\w$]+\.l\([\w$]+\)\)\)/g,
@@ -47,10 +57,30 @@ export function recordImports(
 
 type Manifest = { entryJSFiles: Record<string, string[]> };
 
+// Next can infer a workspace root above projectDir without exposing it in the original config.
+export function projectEntry(key: string, project: string, root?: string) {
+  if (!key.startsWith('[project]/')) return '';
+  const file = key.slice('[project]/'.length);
+  if (root) {
+    const prefix = relative(root, project).split(sep).join('/');
+    if (!prefix) return file;
+    return file.startsWith(prefix + '/') ? file.slice(prefix.length + 1) : '';
+  }
+  const dir = project.split(sep).join('/');
+  let result = '';
+  for (const match of file.matchAll(/(?:^|\/)(?=(?:src\/)?app\/)/g)) {
+    const prefix = file.slice(0, match.index);
+    if (prefix && !dir.endsWith('/' + prefix)) continue;
+    if (result) return '';
+    result = file.slice(prefix ? prefix.length + 1 : 0);
+  }
+  return result;
+}
+
 export function readOutputs(
   dist: string,
   project: string,
-  root: string,
+  root: string | undefined,
   segments: Set<string>,
   inventory: Inventory
 ) {
@@ -59,7 +89,6 @@ export function readOutputs(
   const loads = new Map<string, Set<string>>();
   const readers = new Map<string, Reader[]>();
   const app = join(dist, 'server/app');
-  const prefix = relative(root, project);
   for (const name of readdirSync(app, { recursive: true, encoding: 'utf8' })) {
     if (!name.endsWith('_client-reference-manifest.js')) continue;
     // These are trusted Next build artifacts, with shared strings and arrays in an IIFE.
@@ -67,10 +96,7 @@ export function readOutputs(
     runInNewContext(readFileSync(join(app, name), 'utf8'), context);
     for (const { entryJSFiles } of Object.values(context.__RSC_MANIFEST)) {
       for (const [key, files] of Object.entries(entryJSFiles)) {
-        const entry = key.replace(
-          '[project]/' + (prefix ? prefix + '/' : ''),
-          ''
-        );
+        const entry = projectEntry(key, project, root);
         for (const file of files)
           addEntry(
             getPath(paths, file.replace(/^\/?_next\//, '')),

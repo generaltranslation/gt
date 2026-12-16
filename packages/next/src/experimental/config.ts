@@ -2,6 +2,19 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NextConfig } from 'next';
+import { describeConfigIssues } from 'generaltranslation/config-schema';
+// oxlint-disable-next-line no-restricted-imports -- validated only while loading next.config
+import {
+  array,
+  function as func,
+  object,
+  picklist,
+  record,
+  safeParse,
+  string,
+  unknown,
+} from 'valibot';
+import { createGtNextPluginDiagnostic } from '../errors/diagnostics';
 import type { TranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import { distDir } from '../plugin/nodeCompat';
 import { associate, type Inventory } from '../plugin/chunks/associate';
@@ -15,10 +28,37 @@ type Options = {
   catalogs: TranslationsSnapshot;
 };
 
+const optionsSchema = object({
+  segments: array(string()),
+  inventory: object({
+    client: func(),
+    server: array(
+      object({
+        hash: string(),
+        kind: picklist(['direct', 'deferred', 'unknown']),
+      })
+    ),
+  }),
+  catalogs: record(string(), record(string(), unknown())),
+});
+
 export function withTranslationChunks(
   config: NextConfig,
-  { segments, inventory, catalogs }: Options
+  options: Options
 ): NextConfig {
+  const result = safeParse(optionsSchema, options);
+  if (!result.success) {
+    throw new Error(
+      createGtNextPluginDiagnostic({
+        severity: 'Error',
+        ...describeConfigIssues(
+          result.issues,
+          'The withTranslationChunks() configuration'
+        ),
+      })
+    );
+  }
+  const { segments, inventory, catalogs } = options;
   const turbopack = config.turbopack;
   const pattern = '*.{js,jsx,ts,tsx,mjs,mts}';
   const existing = turbopack?.rules?.[pattern];
@@ -57,7 +97,7 @@ export function withTranslationChunks(
         const { readers, paths } = readOutputs(
           dist,
           projectDir,
-          turbopack?.root ?? projectDir,
+          config.outputFileTracingRoot ?? turbopack?.root,
           ids,
           inventory
         );

@@ -5,7 +5,7 @@ import { useGT, useMessages } from 'gt-next';
 import { common } from './common';
 const L = lazy(() => import('./Card').then(({ Card }) => ({ default: Card })));
 const D = dynamic(() => import('./Card').then((mod) => mod.Card));
-export default function View({ note }) {
+export function View({ note }) {
   const t = useGT(),
     m = useMessages(),
     [text, set] = useState(''),
@@ -26,8 +26,10 @@ export default function View({ note }) {
         id='run'
         onClick={async () => {
           try {
-            const label = await import('./Helper').then(({ label }) => label);
-            set(label(t));
+            const result = await import('./Helper').then(
+              ({ label, localized = label(t) }) => localized
+            );
+            set(result);
           } catch {
             set('retry');
           }
@@ -45,6 +47,14 @@ export default function View({ note }) {
         }}
       >
         computed
+      </button>
+      <button
+        id='literal'
+        onClick={async () => {
+          set((await import('./computed/sun.js')).describe(t));
+        }}
+      >
+        literal
       </button>
       {open && (
         <>
