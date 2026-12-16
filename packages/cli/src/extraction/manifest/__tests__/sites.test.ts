@@ -1,0 +1,317 @@
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { hashSource } from 'generaltranslation/id';
+import { GT_PARSING_FLAGS_DEFAULT } from '../../../config/defaults.js';
+import { extractSites } from '../sites.js';
+
+let dir: string;
+
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'gt-sites-')));
+  write(
+    'tsconfig.json',
+    JSON.stringify({ compilerOptions: { strict: true, jsx: 'preserve' } })
+  );
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function write(name: string, source: string) {
+  const file = join(dir, name);
+  writeFileSync(file, source);
+  return file;
+}
+
+function scan(...files: string[]) {
+  return extractSites(files, { conditionNames: [] }, GT_PARSING_FLAGS_DEFAULT);
+}
+
+function tree(source: string, context?: string) {
+  return hashSource({ dataFormat: 'MESSAGE_TREE', source, context });
+}
+
+describe('extractSites', () => {
+  it('keeps duplicate expression spans, JSX child syntax and every derived context', async () => {
+    const expression = `<Text context={derive(verb ? 'action' : 'noun')}>Book</Text>`;
+    const source = `import { T as Text, derive } from 'gt-next';
+      export const content = <>📕${expression}{${expression}}</>;`;
+    const file = write('view.tsx', source);
+    const sites = (await scan(file)).get(file);
+    const hashes = ['action', 'noun']
+      .map((context) =>
+        hashSource({ dataFormat: 'JSX', source: 'Book', context })
+      )
+      .sort();
+    const expected = (start: number) => ({
+      start,
+      end: start + expression.length,
+      kind: 'direct',
+      hashes,
+    });
+    expect(sites).toEqual({
+      diagnostics: [],
+      sites: [
+        { ...expected(source.indexOf(expression)), jsxChild: true },
+        expected(source.lastIndexOf(expression)),
+      ],
+    });
+  });
+
+  it('expands a finite imported type and keeps configured message metadata', async () => {
+    const type = write('role.ts', "export type Role = 'editor' | 'owner';");
+    const expression =
+      't({ context: "heading", maxChars: 20, requiresReview: true })`Hello ${derive(role)}`';
+    const source = `import type { Role } from './role';
+      import { t, derive } from 'gt-node';
+      declare const role: Role;
+      ${expression};`;
+    const file = write('greeting.ts', source);
+    const start = source.indexOf(expression);
+    expect((await scan(file, type)).get(file)).toEqual({
+      diagnostics: [],
+      sites: [
+        {
+          start,
+          end: start + expression.length,
+          kind: 'direct',
+          hashes: ['editor', 'owner']
+            .map((role) =>
+              hashSource({
+                dataFormat: 'MESSAGE_TREE',
+                source: `Hello ${role}`,
+                context: 'heading',
+                maxChars: 20,
+                requiresReview: true,
+              })
+            )
+            .sort(),
+        },
+      ],
+    });
+  });
+
+  it('joins configured callers at the original helper expression through a renamed barrel', async () => {
+    const code = 'export function render(t) { return t`Save`; }';
+    const helper = write('label.js', code);
+    const barrel = write(
+      'index.js',
+      "export { render as label } from './label';"
+    );
+    const makeCaller = (name: string) =>
+      write(
+        name + '.js',
+        `import { useGT } from 'gt-next';
+      import { label } from './index';
+      const t = useGT();
+      label(t({ context: '${name}' }));`
+      );
+    const a = makeCaller('menu');
+    const b = makeCaller('button');
+    const results = await scan(helper, barrel, a, b);
+    expect([...results.keys()]).toEqual([helper, barrel, a, b]);
+    const start = code.indexOf('t`Save`');
+    expect(results.get(helper)).toEqual({
+      diagnostics: [],
+      sites: [
+        {
+          start,
+          end: start + 't`Save`'.length,
+          kind: 'direct',
+          hashes: [tree('Save', 'menu'), tree('Save', 'button')].sort(),
+        },
+      ],
+    });
+    expect(results.get(a)).toEqual({ sites: [], diagnostics: [] });
+    expect(results.get(b)).toEqual({ sites: [], diagnostics: [] });
+  });
+
+  it('distinguishes direct tags from both deferred forms even when hashes coincide', async () => {
+    const source =
+      "import { t, msg as note } from 'gt-i18n'; t`Help`; note`Help`; note('Help');";
+    const file = write('mixed.mjs', source);
+    const result = (await scan(file)).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(
+      result?.sites.map(({ start, end, kind, hashes }) => [
+        source.slice(start, end),
+        kind,
+        hashes,
+      ])
+    ).toEqual([
+      ['t`Help`', 'direct', [tree('Help')]],
+      ['note`Help`', 'deferred', [tree('Help')]],
+      ["note('Help')", 'deferred', [tree('Help')]],
+    ]);
+  });
+
+  it('keeps known sites next to unresolved expressions, parse errors, and missing files', async () => {
+    const source =
+      "import { t } from 'gt-i18n'; t`Ready`; t({context: dynamic})`Open`;";
+    const file = write('partial.ts', source);
+    const broken = write('broken.ts', 'export const = ;');
+    const missing = join(dir, 'missing.ts');
+    const results = await scan(file, broken, missing);
+    expect(
+      results.get(file)?.sites.map(({ kind, hashes }) => [kind, hashes])
+    ).toEqual([
+      ['direct', [tree('Ready')]],
+      ['unknown', []],
+    ]);
+    expect(results.get(file)?.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'unresolved-reader',
+        start: source.indexOf('t({'),
+        end: source.length - 1,
+      })
+    );
+    expect(results.get(broken)?.diagnostics.map((d) => d.code)).toEqual([
+      'parse-error',
+    ]);
+    expect(results.get(missing)?.diagnostics.map((d) => d.code)).toEqual([
+      'read-error',
+    ]);
+  });
+
+  it.each([
+    [
+      "import { createElement as make } from 'react'; import { T as Text } from 'gt-react';",
+      "make(Text, null, 'Save')",
+    ],
+    [
+      "import React from 'react'; import * as GT from 'gt-next';",
+      "React.createElement(GT.T, null, 'Save')",
+    ],
+    [
+      "import { jsx as _jsx } from 'react/jsx-runtime'; import { T } from 'gt-react';",
+      "_jsx(T, { children: 'Save' })",
+    ],
+    [
+      "const runtime = require('react/jsx-runtime'); const GT = require('gt-next');",
+      "(0, runtime.jsx)(GT.T, { children: 'Save' })",
+    ],
+    [
+      "const { jsx } = require('react/jsx-runtime'); const { T } = require('gt-react');",
+      "jsx(T, { children: 'Save' })",
+    ],
+  ])(
+    'extracts a compiled React library expression with %s',
+    async (imports, expression) => {
+      const file = write('library.js', imports + expression + ';');
+      expect((await scan(file)).get(file)).toEqual({
+        diagnostics: [],
+        sites: [
+          {
+            start: imports.length,
+            end: imports.length + expression.length,
+            kind: 'direct',
+            hashes: [hashSource({ dataFormat: 'JSX', source: 'Save' })],
+          },
+        ],
+      });
+    }
+  );
+
+  it('reports an escaped component, a shadowed factory and dynamic compiled props', async () => {
+    const source = `import { jsx } from 'react/jsx-runtime'; import { T } from 'gt-react';
+      wrap(T); function other(jsx) { return jsx(T, { children: 'Save' }); }
+      jsx(T, { ...props, children: 'Save' });`;
+    const file = write('library.js', source);
+    const result = (await scan(file)).get(file);
+    expect(result?.sites).toEqual([]);
+    expect(result?.diagnostics.map((d) => d.code)).toEqual(
+      Array(3).fill('unresolved-reader')
+    );
+  });
+
+  it('keeps deferred status for configured aliases and unresolved message calls', async () => {
+    const source =
+      "import { msg } from 'gt-next'; const note = msg({context:'button'}); note`Go`; msg(input);";
+    const file = write('deferred.ts', source);
+    const result = (await scan(file)).get(file);
+    expect(result?.sites.map(({ kind, hashes }) => [kind, hashes])).toEqual([
+      ['deferred', [tree('Go', 'button')]],
+      ['deferred', []],
+    ]);
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'unresolved-reader',
+        start: source.indexOf('msg(input)'),
+        end: source.length - 1,
+      })
+    );
+  });
+
+  it('reports an unwrapped JSX expression at the complete component span', async () => {
+    const source = "import { T } from 'gt-next'; <T>Hi {user}</T>;";
+    const file = write('dynamic.jsx', source);
+    const result = (await scan(file)).get(file);
+    const start = source.indexOf('<T>');
+    expect(result?.sites).toEqual([
+      { start, end: source.length - 1, kind: 'unknown', hashes: [] },
+    ]);
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'unresolved-reader', start })
+    );
+  });
+
+  it('marks a partially resolved JSX site when its derivation emits a warning', async () => {
+    const source =
+      "import { T, Derive } from 'gt-next'; <T>Hello <Derive>{missing()}</Derive></T>;";
+    const file = write('partial.jsx', source);
+    const result = (await scan(file)).get(file);
+    const start = source.indexOf('<T>');
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'unresolved-reader', start })
+    );
+    expect(result?.sites.map(({ hashes }) => hashes)).toEqual([
+      [hashSource({ dataFormat: 'JSX', source: ['Hello ', []] })],
+    ]);
+  });
+});
+
+it.each(["const data={color:'red'};", "import {data} from './data';"])(
+  'marks mutable JSX derivations unresolved for %s',
+  async (setup) => {
+    const data = write('data.js', "export const data={color:'red'};");
+    const file = write(
+      'view.jsx',
+      "import {T,derive,Derive} from 'gt-next';" +
+        setup +
+        "data.color='blue'; <T context={derive(data.color)}>Sunflower</T>; <T>Color <Derive>{data.color}</Derive></T>;"
+    );
+    const result = (await scan(file, data)).get(file);
+    expect(
+      result?.diagnostics
+        .filter((d) => d.code === 'unresolved-reader')
+        .map((d) => d.start)
+    ).toEqual(result?.sites.map((s) => s.start));
+    expect(result?.sites).toHaveLength(2);
+  }
+);
+
+it.each([
+  "data.color='blue'; const color=data.color;",
+  "const alias=data; alias.color='blue'; const color=data.color;",
+  "const alias=data; alias.color='blue'; const value=data.color; const color=value;",
+])(
+  'reports a property read reached through a derived JSX binding for %s',
+  async (code) => {
+    const file = write(
+      'alias.jsx',
+      "import {T,derive} from 'gt-next'; const data={color:'red'};" +
+        code +
+        '<T context={derive(color)}>Sunflower</T>;'
+    );
+    const result = (await scan(file)).get(file);
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'unresolved-reader',
+        start: result?.sites[0]?.start,
+      })
+    );
+  }
+);

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Command } from 'commander';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -314,4 +315,327 @@ describe('workspace root setup guard', () => {
       ).toBe(packageJsonContents);
     }
   );
+});
+
+describe('gt extract-manifest', () => {
+  const cwd = process.cwd();
+  const exitCode = process.exitCode;
+  let root: string;
+  let stdout: string;
+  let stderr: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(tmpdir(), 'gt-manifest-'));
+    process.chdir(root);
+    fs.mkdirSync('src');
+    stdout = stderr = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((data) => {
+      stdout += String(data);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((data) => {
+      stderr += String(data);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    process.chdir(cwd);
+    process.exitCode = exitCode;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  function run(...args: string[]) {
+    return createProgram().parseAsync(['extract-manifest', ...args], {
+      from: 'user',
+    });
+  }
+
+  it('prints reproducible JSON without credentials, configuration or writes', async () => {
+    const code = "import { t } from 'gt-i18n';\r\nt`Read`; t`Read`;";
+    fs.writeFileSync('src/view.ts', code);
+    fs.writeFileSync('src/empty.ts', '');
+    fs.writeFileSync('src/types.d.ts', 'declare const name: string;');
+    const files = fs.readdirSync('.', { recursive: true });
+    await run();
+    const first = stdout;
+    expect(stderr).toBe('');
+    const manifest = JSON.parse(first);
+    expect(manifest).toMatchObject({
+      format: 'gt-extract-manifest',
+      version: 1,
+      incomplete: false,
+      files: [
+        { path: 'src/empty.ts', sites: [], diagnostics: [] },
+        {
+          path: 'src/view.ts',
+          diagnostics: [],
+          sites: [
+            {
+              start: code.indexOf('t`'),
+              end: code.indexOf('t`') + 7,
+              kind: 'direct',
+              resolution: 'exact',
+            },
+            {
+              start: code.lastIndexOf('t`'),
+              end: code.lastIndexOf('t`') + 7,
+              kind: 'direct',
+              resolution: 'exact',
+            },
+          ],
+        },
+      ],
+    });
+    const [a, b] = manifest.files[1].sites;
+    expect(a.id).not.toEqual(b.id);
+    expect(a.hashes).toEqual(b.hashes);
+    stdout = '';
+    await run('src/view.ts', 'src', '-o', '-');
+    expect(JSON.parse(stdout).files).toEqual(manifest.files);
+    expect(JSON.parse(stdout).scope.include).toEqual([
+      'src/view.ts',
+      'src/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}',
+    ]);
+    expect(fs.readdirSync('.', { recursive: true })).toEqual(files);
+  });
+
+  it('keeps the original digest and offsets when TypeScript drops a UTF-8 BOM', async () => {
+    fs.writeFileSync(
+      'tsconfig.json',
+      json({ compilerOptions: { strict: true } })
+    );
+    const expression = 't`Hello ${derive(role)}`';
+    const source =
+      "\uFEFFimport {t, derive} from 'gt-node'; declare const role: 'a' | 'b';\r\n" +
+      expression +
+      ';';
+    fs.writeFileSync('src/role.ts', source);
+    await run();
+    const start = source.indexOf(expression);
+    expect(JSON.parse(stdout)).toMatchObject({
+      incomplete: false,
+      files: [
+        {
+          path: 'src/role.ts',
+          digest: createHash('sha256').update(source).digest('hex'),
+          sites: [
+            { start, end: start + expression.length, resolution: 'finite' },
+          ],
+          diagnostics: [],
+        },
+      ],
+    });
+  });
+
+  it.each(['**/generated', '**/generated/**'])(
+    'preserves POSIX character classes and prunes %s',
+    async (exclude) => {
+      fs.mkdirSync('src/app/generated', { recursive: true });
+      fs.writeFileSync('src/app/Card.jsx', '');
+      fs.writeFileSync('src/app/view.jsx', 'invalid =');
+      fs.writeFileSync('src/app/generated/utils.js', 'invalid =');
+      const include = ['src/app/[[:upper:]]*.jsx', 'src/**/*.js'];
+      fs.writeFileSync(
+        'gt.config.json',
+        json({ src: [...include, '!' + exclude] })
+      );
+      await run();
+      const manifest = JSON.parse(stdout);
+      expect(manifest.scope.include).toEqual(include);
+      expect(manifest.scope.exclude).toContain(exclude);
+      expect(manifest.files.map((file: { path: string }) => file.path)).toEqual(
+        ['src/app/Card.jsx']
+      );
+      expect(manifest.incomplete).toBe(false);
+    }
+  );
+
+  it('uses config scope and writes only a dedicated manifest, preserving local translations', async () => {
+    fs.writeFileSync(
+      'custom.json',
+      json({ src: ['shared'], files: { gt: { output: '[locale].json' } } })
+    );
+    fs.mkdirSync('shared');
+    fs.writeFileSync(
+      'shared/card.mjs',
+      "import {t, derive} from 'gt-node'; t`View ${derive(ok ? 'A' : 'B')}`;"
+    );
+    fs.writeFileSync('src/broken.js', 'const =');
+    fs.writeFileSync('fr.json', '{}');
+    const output = '.gt/readers.json';
+    await run('-c', 'custom', '-o', output);
+    const before = JSON.parse(fs.readFileSync(output, 'utf8'));
+    expect(before.files).toMatchObject([
+      { path: 'shared/card.mjs', sites: [{ resolution: 'finite' }] },
+    ]);
+    fs.appendFileSync('shared/card.mjs', '\n');
+    await run('--config', 'custom.json', '--output', output);
+    const after = JSON.parse(fs.readFileSync(output, 'utf8'));
+    expect(after.files[0].digest).not.toBe(before.files[0].digest);
+    expect(after.files[0].sites).toEqual(before.files[0].sites);
+    expect(stdout).toBe('');
+    await expect(run('shared', '-o', 'fr.json')).rejects.toThrow(
+      /not an extraction manifest/
+    );
+    expect(fs.readFileSync('fr.json', 'utf8')).toBe('{}');
+    expect(fs.existsSync('gt-lock.json')).toBe(false);
+  });
+
+  it('retains useful sites when syntax and dynamic readers prevent a complete scan', async () => {
+    fs.writeFileSync('src/a.ts', 'const =');
+    fs.writeFileSync(
+      'src/b.ts',
+      "import {msg, t} from 'gt-i18n'; t`Save`; msg(input)"
+    );
+    await run();
+    expect(process.exitCode).toBe(1);
+    expect(stderr).toContain('could not be verified');
+    expect(JSON.parse(stdout)).toMatchObject({
+      incomplete: true,
+      files: [
+        { path: 'src/a.ts', diagnostics: [{ code: 'parse-error' }] },
+        {
+          path: 'src/b.ts',
+          sites: [
+            { resolution: 'exact' },
+            { kind: 'deferred', resolution: 'unknown', hashes: [] },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('includes installed library files only when explicitly selected', async () => {
+    fs.mkdirSync('node_modules/widgets', { recursive: true });
+    fs.writeFileSync('src/index.js', '');
+    fs.writeFileSync(
+      'node_modules/widgets/index.js',
+      "import {T} from 'gt-react'; const title = <T>Title</T>;"
+    );
+    await run('.');
+    expect(JSON.parse(stdout).files).toMatchObject([{ path: 'src/index.js' }]);
+    stdout = '';
+    await run('src', 'node_modules/widgets');
+    expect(JSON.parse(stdout).files).toMatchObject([
+      { path: 'node_modules/widgets/index.js', sites: [{ kind: 'direct' }] },
+      { path: 'src/index.js' },
+    ]);
+  });
+
+  it('marks helper evidence outside the selected files as followed', async () => {
+    fs.writeFileSync('shared.js', 'export function label(t) {return t`Read`;}');
+    fs.writeFileSync(
+      'src/a.js',
+      "import {useGT} from 'gt-next'; import { label } from '../shared'; const t = useGT(); label(t);"
+    );
+    await run('src');
+    expect(JSON.parse(stdout).files).toMatchObject([
+      { path: 'shared.js', followed: true, sites: [{ kind: 'direct' }] },
+      { path: 'src/a.js', sites: [] },
+    ]);
+  });
+
+  it.each([['missing'], ['src', 'missing/**/*.js'], ['src/**/*.vue']])(
+    'rejects unmatched explicit inputs including %s',
+    async (...args) => {
+      fs.writeFileSync('src/view.ts', '');
+      await expect(run(...args)).rejects.toThrow(/source/i);
+      expect(stdout).toBe('');
+    }
+  );
+
+  it('resolves configured sources at the app identically from the workspace and the app', async () => {
+    fs.writeFileSync(
+      'package.json',
+      json({ workspaces: ['apps/*', 'packages/*'] })
+    );
+    fs.mkdirSync('apps/web/src', { recursive: true });
+    fs.mkdirSync('packages/ui/src', { recursive: true });
+    fs.writeFileSync(
+      'apps/web/gt.config.json',
+      json({
+        src: [
+          './src',
+          '../../packages/ui/src',
+          'optional/**/*.tsx',
+          '!src/**/*.test.{ts,tsx}',
+          '!../../packages/ui/src/test/**',
+        ],
+      })
+    );
+    fs.writeFileSync('apps/web/src/a.test.tsx', 'invalid =');
+    fs.writeFileSync(
+      'apps/web/src/a.tsx',
+      "import {T} from 'gt-next'; export const a = <T>Hello</T>;"
+    );
+    fs.writeFileSync(
+      'packages/ui/src/b.mts',
+      "import {t} from 'gt-node'; t`World`;"
+    );
+    fs.writeFileSync('packages/ui/src/b.d.mts', '');
+    fs.writeFileSync('packages/ui/src/.hidden.mjs', '');
+    fs.mkdirSync('packages/ui/src/test');
+    fs.writeFileSync('packages/ui/src/test/a.js', 'invalid =');
+    await run('-c', 'apps/web/gt.config.json');
+    const output = stdout;
+    expect(output).not.toContain(root);
+    expect(JSON.parse(output)).toMatchObject({
+      incomplete: false,
+      scope: {
+        project: 'apps/web',
+        include: [
+          'apps/web/src/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}',
+          'packages/ui/src/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}',
+          'apps/web/optional/**/*.tsx',
+        ],
+        exclude: [
+          '**/node_modules/**',
+          '**/.next/**',
+          '**/*.d.{ts,mts,cts}',
+          'apps/web/src/**/*.test.{ts,tsx}',
+          'packages/ui/src/test/**',
+        ],
+      },
+      files: [
+        { path: 'apps/web/src/a.tsx', sites: [{ kind: 'direct' }] },
+        { path: 'packages/ui/src/b.mts', sites: [{ kind: 'direct' }] },
+      ],
+    });
+    stdout = '';
+    process.chdir('apps/web');
+    await run('-o', '.gt/manifest.json');
+    expect(fs.readFileSync('.gt/manifest.json', 'utf8')).toBe(output);
+    await run('src\\a.tsx');
+    expect(JSON.parse(stdout).files).toMatchObject([{ path: 'src/a.tsx' }]);
+  });
+
+  it('keeps discovered hidden config anchored at the app and supports literal route directories', async () => {
+    fs.mkdirSync('.gt');
+    fs.mkdirSync('src/[id]');
+    fs.writeFileSync(
+      '.gt/gt.config.json',
+      json({ src: ['src/[id]', 'optional'] })
+    );
+    fs.writeFileSync('src/[id]/page.tsx', '');
+    fs.writeFileSync('src/unrelated.ts', 'invalid =');
+    await run();
+    const first = stdout;
+    expect(JSON.parse(first).files).toMatchObject([
+      { path: 'src/[id]/page.tsx' },
+    ]);
+    stdout = '';
+    await run('-c', '.gt/gt.config.json');
+    expect(stdout).toBe(first);
+  });
+
+  it('refuses traversal and linked directory prefixes', async () => {
+    fs.writeFileSync('src/a.ts', '');
+    fs.symlinkSync(path.resolve('src'), 'link', 'junction');
+    await expect(run('C:/src/*.ts')).rejects.toThrow(/pattern|workspace/);
+    await expect(run('src/bad:name.ts')).rejects.toThrow(/workspace/);
+    await expect(run('../**/*.ts')).rejects.toThrow(/workspace/);
+    await expect(run('link/**/*.ts')).rejects.toThrow(/symbolic link/);
+    expect(stdout).toBe('');
+  });
 });
