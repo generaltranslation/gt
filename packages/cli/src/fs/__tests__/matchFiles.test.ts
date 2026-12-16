@@ -2,10 +2,17 @@ import { Command } from 'commander';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NextCLI } from '../../cli/next.js';
 import { logger } from '../../console/logger.js';
 import { matchFiles } from '../matchFiles.js';
+
+// fast-glob captures readdirSync when it loads, before the individual tests run.
+const reads = await vi.hoisted(async () => {
+  const { default: fs } = await import('node:fs');
+  return vi.spyOn(fs, 'readdirSync');
+});
+afterAll(() => vi.restoreAllMocks());
 
 const initialCwd = process.cwd();
 let root: string;
@@ -19,13 +26,13 @@ function write(file: string, content: string) {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-globs-')));
   cwd = path.join(root, 'projects/web');
   fs.mkdirSync(cwd, { recursive: true });
 });
 
 afterEach(() => {
-  vi.restoreAllMocks();
   process.chdir(initialCwd);
   fs.rmSync(root, { recursive: true, force: true });
 });
@@ -66,7 +73,6 @@ it.each(['generate', 'validate'])(
       })
     );
     process.chdir(cwd);
-    const reads = vi.spyOn(fs, 'readdirSync');
     const success = vi.spyOn(logger, 'success');
     const program = new Command();
     new NextCLI(program, 'gt-next').init();
@@ -188,7 +194,6 @@ it('prunes unrelated dependency links before a named dependency', () => {
     path.join(other, 'ui'),
     'junction'
   );
-  const reads = vi.spyOn(fs, 'readdirSync');
   const pattern = '../../packages/**/ui/@(src|node_modules)/pkg/*.jsx';
   expect(matchFiles(cwd, [pattern]).sort()).toEqual([dependency, source]);
   expect(
@@ -203,4 +208,29 @@ it('matches zero or more workspace levels before a dependency', () => {
   const pattern = '../../packages/**/node_modules/pkg/*.jsx';
   expect(matchFiles(cwd, [pattern]).sort()).toEqual([direct, nested]);
   expect(matchFiles(cwd, [pattern, '!**/node_modules/**'])).toEqual([]);
+});
+
+it('does not walk an excluded dependency beneath a globstar', () => {
+  const source = write('packages/ui/src/page.ts', '');
+  write('packages/ui/node_modules/.pnpm/lib/index.ts', '');
+  expect(
+    matchFiles(cwd, [
+      '../../packages/**/ui/@(src|node_modules)/**/*.ts',
+      '!**/node_modules/**',
+    ])
+  ).toEqual([source]);
+  expect(
+    reads.mock.calls.filter(([dir]) =>
+      String(dir).split(path.sep).includes('node_modules')
+    )
+  ).toEqual([]);
+});
+
+it.each([
+  ['../../packages/**/!(test)/node_modules/pkg/*.ts'],
+  ['../../packages/**/ui/node_modules/pkg/*.ts', '!../../packages/*'],
+])('matches through the dependency directory for %s', (...patterns) => {
+  const file = write('packages/ui/node_modules/pkg/index.ts', '');
+  write('packages/test/node_modules/pkg/index.ts', '');
+  expect(matchFiles(cwd, patterns)).toEqual([file]);
 });

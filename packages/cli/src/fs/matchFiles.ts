@@ -2,17 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import fg from 'fast-glob';
 
-// Prune dependency directories before fast-glob follows their workspace links.
-function readSourceDirectory(
-  dir: string,
-  options: { withFileTypes: true }
-): fs.Dirent[];
-function readSourceDirectory(dir: string): string[];
-function readSourceDirectory(dir: string, options?: { withFileTypes: true }) {
-  const entries = fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.name !== 'node_modules' || entry.isFile());
-  return options ? entries : entries.map((entry) => entry.name);
+// Directory discovery matches node_modules as a leaf, while broad source scans skip it entirely.
+function sourceFileSystem(listDependencyRoots: boolean) {
+  function readdirSync(
+    dir: string,
+    options: { withFileTypes: true }
+  ): fs.Dirent[];
+  function readdirSync(dir: string): string[];
+  function readdirSync(dir: string, options?: { withFileTypes: true }) {
+    if (listDependencyRoots && path.basename(dir) === 'node_modules') return [];
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    const visible = listDependencyRoots
+      ? entries
+      : entries.filter(
+          (entry) => entry.name !== 'node_modules' || entry.isFile()
+        );
+    return options ? visible : visible.map((entry) => entry.name);
+  }
+  return { readdirSync };
 }
 
 export function matchFiles(cwd: string, patterns: string[]): string[] {
@@ -53,28 +60,23 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
     for (const pattern of recursive) excludes.push(parent + pattern);
   }
   const options = { cwd, absolute: true, onlyFiles: true, ignore: excludes };
-  const sourceFs = { readdirSync: readSourceDirectory };
-  const files = fg.sync(sources, { ...options, fs: sourceFs });
+  const files = fg.sync(sources, { ...options, fs: sourceFileSystem(false) });
   if (!dependencies.length) return files;
 
   // A globstar before node_modules must not follow dependency links to find its own matches.
   const explicit = dependencies.flatMap((pattern) => {
     const parts = pattern.split('/');
     const index = parts.indexOf('node_modules');
-    const prefix = parts.slice(0, index);
+    const prefix = parts.slice(0, index + 1);
     if (!prefix.includes('**')) return pattern;
-    const roots = [prefix.join('/')];
-    if (prefix.at(-1) === '**')
-      roots.push(prefix.slice(0, -1).join('/') || '.');
-    const suffix = parts.slice(index).join('/');
+    const suffix = parts.slice(index + 1).join('/');
     return fg
-      .sync(roots, {
+      .sync(prefix.join('/'), {
         cwd,
-        fs: sourceFs,
+        fs: sourceFileSystem(true),
         ignore: excludes,
         onlyDirectories: true,
       })
-      .filter((dir) => fs.existsSync(path.resolve(cwd, dir, 'node_modules')))
       .map((dir) => `${fg.convertPathToPattern(dir)}/${suffix}`);
   });
   return files.concat(fg.sync(explicit, options));
