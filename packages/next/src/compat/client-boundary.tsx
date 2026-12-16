@@ -1,7 +1,11 @@
 'use client';
 
 import { GTProvider, type GTProviderProps } from 'gt-react/compat';
-import { useAppRouterReload } from '../utils/client-boundary';
+import {
+  useAppRouterReload,
+  useInlineSnapshot,
+  type InlineProps,
+} from '../utils/client-boundary';
 
 /**
  * Client boundary for the RSC `/compat` GTProvider. Only here can the bundler
@@ -9,8 +13,15 @@ import { useAppRouterReload } from '../utils/client-boundary';
  */
 export function Client_GTProvider({
   supportsLocaleRefresh,
+  translations,
   ...props
-}: GTProviderProps & { supportsLocaleRefresh: boolean }) {
+}: InlineProps<GTProviderProps> & { supportsLocaleRefresh: boolean }) {
   const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
-  return <GTProvider {...props} _reload={reload} />;
+  return (
+    <GTProvider
+      {...props}
+      translations={useInlineSnapshot(props.locale, translations)}
+      _reload={reload}
+    />
+  );
 }

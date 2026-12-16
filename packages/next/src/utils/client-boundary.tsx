@@ -1,16 +1,19 @@
 'use client';
 
 export { LocaleSelector as Client_LocaleSelector } from 'gt-react';
-export { GTSegment as Client_GTSegment } from 'gt-react';
+import type { CompactTranslations } from '../provider/encodeTranslations';
+import { decodeTranslations } from '../provider/decodeTranslations';
 
 import { getCookieValue } from 'gt-i18n/internal/cookies';
 import { getI18nConfig, I18nConfig } from 'gt-i18n/internal';
 import {
+  GTSegment,
+  type GTSegmentProps,
   GtInternalSnapshotProvider,
   type SharedGTProviderProps,
 } from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { initializeGTClient } from '../setup/initGT.client';
 import {
   defaultLocaleRoutingEnabledCookieName,
@@ -31,14 +34,59 @@ if (typeof window !== 'undefined') {
   initializeGTClient();
 }
 
+export type InlineProps<P extends { translations: unknown }> = Omit<
+  P,
+  'translations'
+> & {
+  translations: P['translations'] | CompactTranslations;
+};
+
+export function Client_GTSegment({
+  translations,
+  ...props
+}: InlineProps<GTSegmentProps>) {
+  const table = useMemo(() => {
+    if (
+      process.env._GENERALTRANSLATION_COMPACT_INLINE === 'true' &&
+      Array.isArray(translations)
+    ) {
+      return decodeTranslations(translations);
+    }
+    return translations as GTSegmentProps['translations'];
+  }, [translations]);
+  return <GTSegment {...props} translations={table} />;
+}
+
+export function useInlineSnapshot(
+  locale: string,
+  translations: InlineProps<SharedGTProviderProps>['translations']
+) {
+  return useMemo(() => {
+    if (
+      process.env._GENERALTRANSLATION_COMPACT_INLINE === 'true' &&
+      Array.isArray(translations)
+    ) {
+      return { [locale]: decodeTranslations(translations) };
+    }
+    return translations as SharedGTProviderProps['translations'];
+  }, [locale, translations]);
+}
+
 export function Client_GTProvider({
   supportsLocaleRefresh,
+  translations,
   ...props
-}: SharedGTProviderProps & {
+}: InlineProps<SharedGTProviderProps> & {
   supportsLocaleRefresh: boolean;
 }) {
   const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
-  return <GtInternalSnapshotProvider {...props} _reload={reload} />;
+  return (
+    <GtInternalSnapshotProvider
+      {...props}
+      translations={useInlineSnapshot(props.locale, translations)}
+      _reload={reload}
+    />
+  );
 }
 
 export function useAppRouterReload(

@@ -253,6 +253,18 @@ describe('withGTConfig', () => {
       });
     });
 
+    it('opts into compact inline translations only in production', () => {
+      const props = { experimentalTransport: { compactInline: true } };
+      expect(buildEnv(props)._GENERALTRANSLATION_COMPACT_INLINE).toBe('false');
+      vi.stubEnv('NODE_ENV', 'production');
+      expect(buildEnv()._GENERALTRANSLATION_COMPACT_INLINE).toBe('false');
+      expect(buildEnv(props)._GENERALTRANSLATION_COMPACT_INLINE).toBe('true');
+      expect(buildClientParams(props)).not.toHaveProperty(
+        'experimentalTransport'
+      );
+      expect(buildParams(props)).not.toHaveProperty('experimentalTransport');
+    });
+
     it('exposes every flag to Next.js as a string env var', () => {
       const env = buildEnv();
 
@@ -556,6 +568,11 @@ describe('withGTConfig', () => {
         'a NaN render timeout',
         { renderSettings: { method: 'default', timeout: NaN } },
         'renderSettings.timeout: Invalid type',
+      ],
+      [
+        'string compactInline',
+        { experimentalTransport: { compactInline: 'false' } },
+        'experimentalTransport.compactInline: Invalid type',
       ],
       ['string locales', { locales: 'fr' }, 'locales: Invalid type'],
       ['a null pathRegex', { pathRegex: null }, 'pathRegex: Invalid type'],

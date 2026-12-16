@@ -6,12 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   mockGetI18nConfig,
   mockGTProvider,
+  mockGTSegment,
   mockInitializeGTClient,
   mockPathname,
   mockRefreshServerComponents,
   mockReloadBrowserPage,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
+  mockGTSegment: vi.fn(
+    ({ children }: { children?: React.ReactNode }) => children
+  ),
   mockGTProvider: vi.fn(
     ({ children }: { children?: React.ReactNode }) => children
   ),
@@ -28,6 +32,7 @@ vi.mock('gt-i18n/internal', async (importOriginal) => ({
 
 vi.mock('gt-react', () => ({
   GtInternalSnapshotProvider: mockGTProvider,
+  GTSegment: mockGTSegment,
   LocaleSelector: () => null,
 }));
 
@@ -120,6 +125,52 @@ describe('Client_GTProvider', () => {
     }
     vi.unstubAllGlobals();
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+  });
+
+  it('keeps children mounted while restoring compact, plain and empty tables', async () => {
+    vi.stubEnv('_GENERALTRANSLATION_COMPACT_INLINE', 'true');
+    const { Client_GTProvider, Client_GTSegment } =
+      await import('../client-boundary');
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    roots.push(root);
+    const compact: [string, string] = ['//////////8=', '["Bonjour"]'];
+    const table = { ffffffffffffffff: 'Bonjour' };
+    async function render(
+      locale: string,
+      snapshot: Parameters<typeof Client_GTProvider>[0]['translations'],
+      segment: Parameters<typeof Client_GTSegment>[0]['translations']
+    ) {
+      await act(async () =>
+        root.render(
+          <Client_GTProvider
+            supportsLocaleRefresh
+            locale={locale}
+            translations={snapshot}
+          >
+            <Client_GTSegment locale={locale} translations={segment}>
+              <input />
+            </Client_GTSegment>
+          </Client_GTProvider>
+        )
+      );
+    }
+    await render('fr', compact, compact);
+    expect(mockGTProvider.mock.lastCall?.[0]).toMatchObject({
+      translations: { fr: table },
+    });
+    expect(mockGTSegment.mock.lastCall?.[0]).toMatchObject({
+      locale: 'fr',
+      translations: table,
+    });
+    const input = container.querySelector('input')!;
+    input.value = 'draft';
+    await render('ja', { ja: table }, table);
+    await render('en', { en: {} }, {});
+    expect(mockGTProvider.mock.lastCall?.[0]).toMatchObject({
+      translations: { en: {} },
+    });
+    expect(container.querySelector('input')?.value).toBe('draft');
   });
 
   it.each([false, true])(

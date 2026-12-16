@@ -853,6 +853,17 @@
       "additionalProperties": false,
       "description": "Source parsing settings"
     },
+    "experimentalTransport": {
+      "type": "object",
+      "properties": {
+        "compactInline": {
+          "type": "boolean",
+          "description": "Encode large inline translation tables in production App Router builds to reduce transfer size. Off by default."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
     "prefixDefaultLocale": {
       "type": "boolean",
       "description": "Prefix the default locale to the pathname, i.e. /about -> /en/about"

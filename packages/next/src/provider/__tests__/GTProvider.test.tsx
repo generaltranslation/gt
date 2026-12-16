@@ -1,4 +1,7 @@
 import React from 'react';
+import type { GTSegmentProps } from '../../utils/types';
+import { decodeTranslations } from '../decodeTranslations';
+import { encodeTranslations } from '../encodeTranslations';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
@@ -66,6 +69,32 @@ describe('GTProvider', () => {
         },
       },
     });
+  });
+
+  it('compacts only opted-in snapshots and explicit segment tables', async () => {
+    const { GTProvider } = await import('../GTProvider');
+    const { GTSegment } = await import('../GTSegment');
+    const translations = largeTable();
+    mockLoadTranslations.mockResolvedValue(translations);
+    expect((await GTProvider({})).props.translations.fr).toBe(translations);
+    expect((await GTSegment({ translations })).props.translations).toBe(
+      translations
+    );
+
+    vi.stubEnv('_GENERALTRANSLATION_COMPACT_INLINE', 'true');
+    const provider = await GTProvider({});
+    const segment = await GTSegment({ translations });
+    expect(decodeTranslations(provider.props.translations)).toEqual(
+      translations
+    );
+    expect(segment.props.translations).toEqual(provider.props.translations);
+    expect(
+      (await GTProvider({ disableProviderStreaming: true })).props.translations
+    ).toEqual({ fr: {} });
+    const small = { '0000000000000000': 'Bonjour' };
+    expect((await GTSegment({ translations: small })).props.translations).toBe(
+      small
+    );
   });
 
   it('sends client components no translations with disableProviderStreaming', async () => {
@@ -143,5 +172,76 @@ describe('GTProvider', () => {
         },
       },
     });
+  });
+});
+
+function largeTable(): GTSegmentProps['translations'] {
+  return Object.fromEntries(
+    Array.from({ length: 256 }, (_, i) => [
+      i.toString(16).padStart(16, '0'),
+      'Salut',
+    ])
+  );
+}
+
+describe('compact inline translations', () => {
+  it('sorts by serialized content then exact hash and round-trips all content', () => {
+    const table: GTSegmentProps['translations'] = {
+      ...largeTable(),
+      '1234567890abcdef': [
+        ['n', 'plural', { one: [0, ' item'], other: [0, ' items'] }],
+      ],
+      ffffffffffffffff: [
+        'こんにちは 🌏',
+        {
+          t: 'Plural',
+          i: 1,
+          d: { t: 'p', b: { other: false, one: null } },
+        },
+      ],
+      fffffffffffffffe: 'Salut',
+      '8000000000000000': true,
+      '0001000000000000': null,
+      '0000000000000100': '',
+      '0123456789abcdef': ['$ref', { t: 'strong', i: 2, c: 'é</script>' }],
+    };
+    const encoded = encodeTranslations(table)!;
+    const [keys, values] = encoded;
+    expect(atob(keys)).toHaveLength(Object.keys(table).length * 8);
+    expect(atob(keys).slice(0, 8)).toBe('\0\0\0\0\0\0\x01\0');
+    expect(JSON.parse(values).slice(0, 2)).toEqual(['', 'Salut']);
+    expect(
+      encodeTranslations(Object.fromEntries(Object.entries(table).reverse()))
+    ).toEqual(encoded);
+    expect(decodeTranslations(encoded)).toEqual(table);
+    table['fffffffffffffffe'] = 'Bonsoir';
+    expect(decodeTranslations(encodeTranslations(table)!)).toEqual(table);
+  });
+
+  it.each([
+    'custom',
+    '0123456789ABCDEF',
+    '000000000000000',
+    '00000000000000000',
+  ])('keeps the whole table plain for key %s', (key) => {
+    expect(
+      encodeTranslations({ ...largeTable(), [key]: 'Salut' })
+    ).toBeUndefined();
+  });
+
+  it.each([
+    undefined,
+    { c: undefined },
+    { i: -0 },
+    { i: NaN },
+    { i: Infinity },
+    1n,
+    new Date(0),
+    Object.assign([], { length: 1 }),
+    { toJSON: () => 'changed' },
+  ])('keeps non-JSON content plain (case %#)', (value) => {
+    expect(
+      encodeTranslations({ ...largeTable(), ffffffffffffffff: value } as never)
+    ).toBeUndefined();
   });
 });

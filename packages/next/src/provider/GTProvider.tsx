@@ -1,3 +1,4 @@
+import { encodeTranslations } from './encodeTranslations';
 import { getLocale } from '../request/getLocale';
 import type { GTProviderProps } from '../utils/types';
 import { Client_GTProvider } from '../utils/client-boundary';
@@ -16,11 +17,15 @@ export async function getGTProviderProps(
     !disableProviderStreaming && translationRequired
       ? await i18nCache.loadTranslations(locale)
       : {};
+  const compact =
+    process.env._GENERALTRANSLATION_COMPACT_INLINE === 'true'
+      ? encodeTranslations(translations)
+      : undefined;
   return {
     supportsLocaleRefresh:
       process.env._GENERALTRANSLATION_LOCALE_REFRESH_SUPPORTED === 'true',
     locale,
-    translations: { [locale]: translations },
+    translations: compact ?? { [locale]: translations },
   };
 }
 
