@@ -127,7 +127,7 @@ export function followTagArgument(
   if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
     return false;
   }
-  const index = getArgumentIndex(call.node.arguments, arg);
+  const index = getArgumentIndex(call, arg);
   if (index === undefined) return false;
   const binding = helperBinding(call.scope, call.node.callee.name);
   const importKey = getImportKey(binding, file, follower);
@@ -183,24 +183,54 @@ function queueParameter(
   follower.pending.push({ binding: param, options, optionsFile, file });
 }
 
-/**
- * The position of `arg` among the parameters, counting the elements of array
- * literals spread before it, or undefined when another spread hides it.
- */
+function spreadArray(
+  argument: t.Expression,
+  scope: Scope
+): t.ArrayExpression | undefined {
+  argument = unwrapExpression(argument);
+  if (t.isArrayExpression(argument)) return argument;
+  if (!t.isIdentifier(argument)) return;
+  const binding = scope.getBinding(argument.name);
+  if (
+    binding?.kind !== 'const' ||
+    !binding.constant ||
+    !binding.path.isVariableDeclarator() ||
+    !t.isIdentifier(binding.path.node.id)
+  )
+    return;
+  const init = binding.path.node.init;
+  if (!init) return;
+  const array = unwrapExpression(init);
+  if (!t.isArrayExpression(array)) return;
+  // A const array can still change length or escape through a non-spread use.
+  for (const ref of binding.referencePaths) {
+    let parent = ref.parentPath;
+    while (
+      parent &&
+      (isTypeWrapper(parent.node) || parent.isTSQualifiedName())
+    ) {
+      parent = parent.parentPath;
+    }
+    if (!parent?.isSpreadElement() && !parent?.isTSTypeQuery()) return;
+  }
+  return array;
+}
+
+/** The parameter position of `arg`, or undefined when a spread hides it. */
 function getArgumentIndex(
-  args: t.CallExpression['arguments'],
+  call: NodePath<t.CallExpression>,
   arg: t.Node
 ): number | undefined {
   let index = 0;
-  for (const current of args) {
+  for (const current of call.node.arguments) {
     if (current === arg) return index;
     if (!t.isSpreadElement(current)) {
       index++;
       continue;
     }
-    const spread = current.argument;
+    const spread = spreadArray(current.argument, call.scope);
     if (
-      !t.isArrayExpression(spread) ||
+      !spread ||
       spread.elements.some((element) => !element || t.isSpreadElement(element))
     ) {
       return;

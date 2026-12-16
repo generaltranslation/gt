@@ -1451,6 +1451,30 @@ ${
       }),
       inline: ['t`Label`', 't`Other`'],
     },
+    'local tuple spreads before a translator': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          [
+            'const one = [1] as const;',
+            'const two = [1, 2] as const;',
+            'type Args = typeof one;',
+            'type Count = typeof two.length;',
+            'return [first(...one, t), second(...two!, t), last(...one, ...two, t)];',
+          ].join('\n  '),
+          "import { first, second, last } from './labels';"
+        ),
+        'labels.ts': nav(
+          host,
+          [
+            'export function first(n: number, t: GT) { return t`First`; }',
+            'export function second(x, y, t: GT) { return t`Second`; }',
+            'export function last(x, y, z, t: GT) { return t`Last`; }',
+          ].join('\n')
+        ),
+      }),
+      inline: ['t`First`', 't`Second`', 't`Last`'],
+    },
     'a tsconfig path': {
       files: (host, dir) => ({
         'page.tsx': withTag(
@@ -2801,6 +2825,30 @@ ${
         "import { label } from './labels.cjs';"
       ),
       'labels.cjs': 'function label(t) { return t`Wrong`; }\n' + assignment,
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
+  });
+
+  it.each([
+    'let args = [1]; args = [1, 2];',
+    'const args = [1]; args.push(2);',
+    'const args = [1]; args.length = 0;',
+    'const args = [1]; const alias = args; alias.pop();',
+    'const args = [1]; mutate(args);',
+    'const args = [...unknown];',
+    'const args = getArgs() as readonly [number];',
+  ])('does not guess the spread length for %s', async (setup) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        setup + '\n  return label(...args, t);',
+        "import { label } from './labels';"
+      ),
+      'labels.ts':
+        'export function label(a, b, c) { return [a`A`, b`B`, c`C`]; }',
     }));
     expect(treeUpdates(result)).toEqual([]);
     expect(result.warnings).toEqual([
