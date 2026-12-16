@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { matchFiles } from '../matchFiles';
 
-// Real files on disk: the bug is in how fast-glob reads the parentheses, so a
-// mocked match would assert the fix against itself.
+// Real files on disk: the behaviour under test is how fast-glob reads the
+// patterns, so a mocked match would assert the fix against itself.
 let root: string;
 
 const write = (relativePath: string) => {
@@ -79,5 +79,27 @@ describe('matchFiles', () => {
     expect(relative(matchFiles(root, ['src/a/*.tsx', 'src/**/a.tsx']))).toEqual(
       ['src/a/a.tsx']
     );
+  });
+
+  it('applies a negative pattern to a route-group match', () => {
+    write('src/app/(marketing)/page.tsx');
+    write('src/app/(marketing)/skip/page.tsx');
+
+    expect(
+      relative(
+        matchFiles(root, ['src/app/(marketing)/**/*.tsx', '!**/skip/**'])
+      )
+    ).toEqual(['src/app/(marketing)/page.tsx']);
+  });
+
+  it('applies a negative pattern to a normal match', () => {
+    write('app/main.py');
+    write('tests/test_view.py');
+    write('venv/lib/helper.py');
+
+    expect(relative(matchFiles(root, ['**/*.py', '!**/tests/**']))).toEqual([
+      'app/main.py',
+      'venv/lib/helper.py',
+    ]);
   });
 });
