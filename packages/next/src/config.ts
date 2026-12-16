@@ -336,9 +336,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   };
 
   // Merge compiler options
-  const mergedExperimentalCompilerOptions = {
-    ...defaultWithGTConfigProps.experimentalCompilerOptions,
-    ...props.experimentalCompilerOptions,
+  const mergedCompilerOptions = {
+    ...defaultWithGTConfigProps.compilerOptions,
+    ...props.compilerOptions,
   };
 
   // precedence: input > env > config file > defaults
@@ -348,7 +348,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ...envConfig,
     ...props,
     headersAndCookies: mergedHeadersAndCookies,
-    experimentalCompilerOptions: mergedExperimentalCompilerOptions,
+    compilerOptions: mergedCompilerOptions,
     _usingPlugin: true, // flag to indicate plugin usage
   };
 
@@ -366,7 +366,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   // Resolve wasm filepath
   const turboPackEnabled = !!process.env.TURBOPACK;
   let resolvedWasmFilePath = '';
-  if (mergedConfig.experimentalCompilerOptions?.type === 'swc') {
+  if (mergedConfig.compilerOptions?.type === 'swc') {
     try {
       if (turboPackEnabled) {
         const absolutePath = path.resolve(distDir, swcPluginWasmFileName);
@@ -382,7 +382,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         error
       );
       resolvedWasmFilePath = '';
-      mergedConfig.experimentalCompilerOptions.type = 'none';
+      mergedConfig.compilerOptions.type = 'none';
     }
   }
 
@@ -651,7 +651,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   };
 
   const { type: _type, ...compilerOptions } =
-    mergedConfig.experimentalCompilerOptions || {};
+    mergedConfig.compilerOptions || {};
 
   // The SWC plugin reads autoderive only from gt.config.json parsingFlags.
 
@@ -661,7 +661,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   };
 
   const swcPluginEntry: [string, Record<string, unknown>] | null =
-    mergedConfig.experimentalCompilerOptions?.type === 'swc'
+    mergedConfig.compilerOptions?.type === 'swc'
       ? [resolvedWasmFilePath, swcPluginOptions]
       : null;
 
@@ -780,21 +780,21 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       // Only apply webpack aliases if we're using webpack (not Turbopack)
       if (!turboPackEnabled) {
         // Try to load GT compiler if available
-        if (mergedConfig.experimentalCompilerOptions?.type === 'babel') {
+        if (mergedConfig.compilerOptions?.type === 'babel') {
           try {
             const { webpack: gtUnplugin } = nodeRequire(
               '@generaltranslation/compiler'
             );
             webpackConfig.plugins.unshift(
               gtUnplugin({
-                ...mergedConfig.experimentalCompilerOptions,
+                ...mergedConfig.compilerOptions,
                 // Without a file, the compiler warns that there is no config.
                 ...(configFileExists && { gtConfig: loadedConfig }),
                 autoJsxImportSource: 'gt-next',
               })
             );
           } catch (e) {
-            mergedConfig.experimentalCompilerOptions.type = 'none';
+            mergedConfig.compilerOptions.type = 'none';
             console.warn(
               createGTCompilerUnresolvedWarning('babel'),
               'Error message:',

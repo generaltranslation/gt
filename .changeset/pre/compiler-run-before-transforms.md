@@ -9,4 +9,4 @@ The bundler plugin now runs before the other transforms of a build, so it reads 
 - A file now reaches the plugin as TypeScript and JSX, and leaves it as TypeScript and JSX with a `_hash` on each `<T>`. The hashes do not change.
 - When another plugin does run React Compiler first, as an earlier plugin of a Rollup build can, the build no longer fails. In such a file each `<T>` is hashed in the browser and not checked, and text that `enableAutoJsxInjection` would wrap is left untranslated. The plugin says so once, and a build with `experimentalSplitTranslations.minifyHashes` names the file among those whose messages it cannot tell.
 - A tag whose declaration asserts a type, as in `const t = useGT() as GT`, still gets its templates hashed, here and in the Babel plugin `precomputeMessages`.
-- `gt-tanstack-start` keeps that order for the compiler plugin it adds with `experimentalCompilerOptions: { type: 'babel' }`.
+- `gt-tanstack-start` keeps that order for the compiler plugin it adds with `compilerOptions: { type: 'babel' }`.

@@ -247,7 +247,7 @@ describe('withGTConfig', () => {
         },
       });
       // The compilers default the other options.
-      expect(buildParams().experimentalCompilerOptions).toEqual({
+      expect(buildParams().compilerOptions).toEqual({
         type: 'none',
         compileTimeHash: true,
       });
@@ -1163,7 +1163,7 @@ describe('withGTConfig', () => {
 
         const result = withGTConfig(
           {},
-          { defaultLocale: 'en', experimentalCompilerOptions: { type: 'swc' } }
+          { defaultLocale: 'en', compilerOptions: { type: 'swc' } }
         );
 
         const [[pluginPath]] = result.experimental!.swcPlugins!;
@@ -1178,7 +1178,7 @@ describe('withGTConfig', () => {
           {},
           {
             defaultLocale: 'en',
-            experimentalCompilerOptions: { type, enableAutoJsxInjection: true },
+            compilerOptions: { type, enableAutoJsxInjection: true },
           }
         );
 
@@ -1188,9 +1188,7 @@ describe('withGTConfig', () => {
           )
         );
         expect(warn).toHaveBeenCalledWith(
-          expect.stringContaining(
-            "Set experimentalCompilerOptions.type to 'babel'"
-          )
+          expect.stringContaining("Set compilerOptions.type to 'babel'")
         );
       }
     );
@@ -1210,10 +1208,10 @@ describe('withGTConfig', () => {
         mockVersionInfo.babelPluginCompatible = !oldReact;
 
         const params = buildParams({
-          experimentalCompilerOptions: { type: 'babel' },
+          compilerOptions: { type: 'babel' },
         });
 
-        expect(params.experimentalCompilerOptions.type).toBe('none');
+        expect(params.compilerOptions.type).toBe('none');
         const warned = (text: string) =>
           warn.mock.calls.some(([message]) => String(message).includes(text));
         expect(warned(turbopackWarning)).toBe(turbopack);
@@ -1229,7 +1227,7 @@ describe('withGTConfig', () => {
         {},
         {
           defaultLocale: 'en',
-          experimentalCompilerOptions: {
+          compilerOptions: {
             type: 'babel',
             enableAutoJsxInjection: true,
           },
@@ -1238,7 +1236,7 @@ describe('withGTConfig', () => {
 
       for (const text of [
         turbopackWarning,
-        "experimentalCompilerOptions: { type: 'swc' }",
+        "compilerOptions: { type: 'swc' }",
         'Automatic JSX injection requires the GT webpack compiler',
         'build with webpack',
       ]) {
@@ -1257,7 +1255,7 @@ describe('withGTConfig', () => {
         {},
         {
           defaultLocale: 'en',
-          experimentalCompilerOptions: {
+          compilerOptions: {
             type: 'babel',
             enableAutoJsxInjection: true,
           },
@@ -1289,7 +1287,7 @@ describe('withGTConfig', () => {
           {},
           {
             config: './custom/my-config.json',
-            experimentalCompilerOptions: { type: 'babel' },
+            compilerOptions: { type: 'babel' },
           }
         )
       );
@@ -1309,7 +1307,7 @@ describe('withGTConfig', () => {
           {},
           {
             defaultLocale: 'en',
-            experimentalCompilerOptions: { type: 'babel' },
+            compilerOptions: { type: 'babel' },
           }
         )
       );
@@ -1326,7 +1324,7 @@ describe('withGTConfig', () => {
           {},
           {
             defaultLocale: 'en',
-            experimentalCompilerOptions: { type: 'babel' },
+            compilerOptions: { type: 'babel' },
           }
         )
       );

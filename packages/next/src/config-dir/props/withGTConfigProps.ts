@@ -34,7 +34,7 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
     // GTConfig omits the file's dictionary path; see its definition.
     dictionary?: string;
     // Other
-    experimentalCompilerOptions?: CompilerOptions;
+    compilerOptions?: CompilerOptions;
     headersAndCookies?: HeadersAndCookies;
     _usingPlugin?: boolean;
   };

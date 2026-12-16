@@ -141,7 +141,7 @@ impl VisitMut for TransformVisitor {
     self.traversal_state.in_jsx_attribute = was_in_jsx_attribute;
   }
 
-  /// Process JSX elements to track component context and inject experimental features
+  /// Process JSX elements to track component context and inject compile-time hashes
   fn visit_mut_jsx_element(&mut self, element: &mut JSXElement) {
     self.statistics.jsx_element_count += 1;
 
@@ -261,7 +261,7 @@ impl Fold for TransformVisitor {
     attr
   }
 
-  /// Process JSX elements to track component context and inject experimental features
+  /// Process JSX elements to track component context and inject compile-time hashes
   fn fold_jsx_element(&mut self, element: JSXElement) -> JSXElement {
     self.statistics.jsx_element_count += 1;
 

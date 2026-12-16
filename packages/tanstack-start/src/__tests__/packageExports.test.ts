@@ -329,7 +329,7 @@ describe('gt-tanstack-start package exports', () => {
           ['gt-tanstack-start', 'gt-react']
         );
         const plugins = gtTanstackStart({
-          experimentalCompilerOptions: { type: 'babel', logLevel: 'silent' },
+          compilerOptions: { type: 'babel', logLevel: 'silent' },
         });
         assert.deepEqual(
           plugins.map((plugin) => plugin.name),

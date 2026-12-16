@@ -8,7 +8,7 @@ export const autoJsxInjectionCompilerWarning = createDiagnosticMessage({
   severity: 'Warning',
   whatHappened: 'Automatic JSX injection requires the GT compiler',
   wayOut: 'Automatic JSX injection will be skipped',
-  fix: "Set experimentalCompilerOptions.type to 'babel' in gtTanstackStart()",
+  fix: "Set compilerOptions.type to 'babel' in gtTanstackStart()",
 });
 
 export function createCompilerUnresolvedWarning(error: unknown): string {
@@ -27,7 +27,7 @@ export const duplicateCompilerWarning = createDiagnosticMessage({
   whatHappened: 'The GT compiler plugin is registered more than once',
   why: 'gtTanstackStart() already includes the GT compiler',
   fix: 'Remove the separate GT compiler plugin from your Vite plugins',
-  wayOut: "set experimentalCompilerOptions.type to 'none' in gtTanstackStart()",
+  wayOut: "set compilerOptions.type to 'none' in gtTanstackStart()",
 });
 
 export function createInvalidExportError(

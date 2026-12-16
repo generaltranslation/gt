@@ -182,7 +182,7 @@ export function getVitePluginConfigAction(
   return {
     whatHappened: `${viteConfig.path} was left unchanged, but its ${local}() call reads ${current} instead of ${getVitePluginConfig(ctx)}`,
     // Replacing the whole call would drop options such as
-    // experimentalCompilerOptions.
+    // compilerOptions.
     fix: `Set the config option of the ${local}() call in ${viteConfig.path} to ${toStringLiteral(getVitePluginConfig(ctx), "'")}, keeping its other options (see ${DOCS_URL})`,
   };
 }

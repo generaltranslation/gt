@@ -18,7 +18,7 @@ const T_FIXTURE = `
 const tempDirs: string[] = [];
 
 const BABEL: Omit<GTTanstackStartPluginOptions, 'config'> = {
-  experimentalCompilerOptions: { type: 'babel' },
+  compilerOptions: { type: 'babel' },
 };
 
 function createPlugins(
@@ -122,7 +122,7 @@ describe('gtTanstackStart', () => {
 
   it("omits the GT compiler plugin when type is 'none'", () => {
     const { plugins } = createPlugins({
-      experimentalCompilerOptions: { type: 'none' },
+      compilerOptions: { type: 'none' },
     });
 
     expect(plugins.map((plugin) => plugin.name)).toEqual([
@@ -133,7 +133,7 @@ describe('gtTanstackStart', () => {
 
   it('keeps the GT compiler plugin without hashes when compileTimeHash is false', async () => {
     const { plugins, root } = createPlugins({
-      experimentalCompilerOptions: { type: 'babel', compileTimeHash: false },
+      compilerOptions: { type: 'babel', compileTimeHash: false },
     });
     const compiler = findPlugin(plugins, COMPILER_PLUGIN_NAME)!;
 
@@ -271,7 +271,7 @@ function createProject(
   try {
     const [configPlugin] = gtTanstackStart({
       config,
-      experimentalCompilerOptions: { type: 'none' },
+      compilerOptions: { type: 'none' },
       ...options,
     });
     return { configPlugin, root };
@@ -531,7 +531,7 @@ describe('gtTanstackStart config module', () => {
       .mockReturnValue(path.join(root, 'app'));
     const [nestedPlugin] = gtTanstackStart({
       config: path.join(root, 'gt.config.json'),
-      experimentalCompilerOptions: { type: 'none' },
+      compilerOptions: { type: 'none' },
     });
     cwd.mockRestore();
 
@@ -556,7 +556,7 @@ describe('gtTanstackStart config module', () => {
     // A Vite in-process restart creates a new plugin instance.
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
     const [restartedPlugin] = gtTanstackStart({
-      experimentalCompilerOptions: { type: 'none' },
+      compilerOptions: { type: 'none' },
     });
     cwd.mockRestore();
     const { code: restarted } = await loadConfigModuleCode(
@@ -916,7 +916,7 @@ describe('gtTanstackStart config module', () => {
     const { code: first } = await loadConfigModuleCode(configPlugin, root);
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
     const [restartedPlugin] = gtTanstackStart({
-      experimentalCompilerOptions: { type: 'none' },
+      compilerOptions: { type: 'none' },
       localeCookieName: 'app.locale',
     });
     cwd.mockRestore();

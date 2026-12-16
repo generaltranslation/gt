@@ -2,7 +2,7 @@
 'gt-tanstack-start': major
 ---
 
-TanStack Start setup now takes two lines: add `gtTanstackStart()` from `gt-tanstack-start/plugin/vite` to your Vite plugins, and call `setupRouterGTIntegration({ router })` in `getRouter()`. The plugin reads `gt.config.json` and generates the translation loader from `files.gt.output`. Like gt-next, it can also run the experimental GT compiler: set `experimentalCompilerOptions: { type: 'babel' }`. The compiler now installs with gt-tanstack-start, as with gt-next, and loads only when enabled. The router integration loads translations during SSR, hydrates them on the client, and renders `GTProvider` for you, so apps no longer need a `loadTranslations` file, a root-route loader, or `<GTProvider>`.
+TanStack Start setup now takes two lines: add `gtTanstackStart()` from `gt-tanstack-start/plugin/vite` to your Vite plugins, and call `setupRouterGTIntegration({ router })` in `getRouter()`. The plugin reads `gt.config.json` and generates the translation loader from `files.gt.output`. Like gt-next, it can also run the GT compiler: set `compilerOptions: { type: 'babel' }`. The compiler now installs with gt-tanstack-start, as with gt-next, and loads only when enabled. The router integration loads translations during SSR, hydrates them on the client, and renders `GTProvider` for you, so apps no longer need a `loadTranslations` file, a root-route loader, or `<GTProvider>`.
 
 Settings that `gt.config.json` cannot hold are `gtTanstackStart()` options: cookie names, `cacheExpiryTime`, `batchConfig` and `runtimeTranslation`, plus `dictionary`, `loadDictionaryPath` and `loadTranslationsPath` files. Without these options, the plugin finds `dictionary` and `loadDictionary` files in the app root or `src/`, as gt-next does.
 

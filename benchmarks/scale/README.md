@@ -92,6 +92,6 @@ Byte counts are deterministic (the generated app pins its Next.js build ID, so t
 
 - Server RSS is noisy: comparing a ref with itself has shown peak-RSS differences of over 40% (V8 heap growth depends on GC timing). Treat it as a signal only when it repeats across runs.
 - One build per side is noisy on a busy machine. Use `--build-runs 3` (the workflow default) for build-time conclusions.
-- The generated app keeps gt-next's default `experimentalCompilerOptions` (`type: 'none'`), so its builds run neither the SWC plugin nor the compiler.
+- The generated app keeps gt-next's default `compilerOptions` (`type: 'none'`), so its builds run neither the SWC plugin nor the compiler.
 - The compat dictionary API (`useTranslations`) is not generated.
 - Middleware cost is measured on the redirect the proxy answers itself and as a page-minus-asset difference, not isolated on a rendered page.

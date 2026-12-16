@@ -37,7 +37,7 @@ type DefaultGTConfigProps = {
     localeRoutingEnabledCookieName: string;
     resetLocaleCookieName: string;
   };
-  experimentalCompilerOptions: CompilerOptions;
+  compilerOptions: CompilerOptions;
   disableInvalidLocaleWarning: boolean;
 };
 
@@ -60,6 +60,6 @@ export const defaultWithGTConfigProps: DefaultGTConfigProps = {
   },
   // The compilers default every other option; the SWC plugin's own
   // compileTimeHash default is false.
-  experimentalCompilerOptions: { type: 'none', compileTimeHash: true },
+  compilerOptions: { type: 'none', compileTimeHash: true },
   disableInvalidLocaleWarning: false,
 } as const;

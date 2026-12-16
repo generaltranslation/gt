@@ -46,7 +46,7 @@ const configModules = ((
 /**
  * Supplies gt-tanstack-start with the app's gt.config.json and translation
  * loader, so the app does not write a loader, and runs
- * the experimental GT compiler on the app's source when enabled. Like
+ * the GT compiler on the app's source when enabled. Like
  * gtReact(), it exposes GT_PROJECT_ID, and GT_API_KEY in the dev server only,
  * to client code.
  *
@@ -63,12 +63,12 @@ export function gtTanstackStart(
   const cwd = process.cwd();
   const {
     config,
-    experimentalCompilerOptions,
+    compilerOptions,
     ...configModuleOptions
   }: GTTanstackStartPluginOptions = options;
   const configFile = path.resolve(cwd, config ?? 'gt.config.json');
   const { compilerPlugin, warnings } = createCompilerPlugin(
-    experimentalCompilerOptions,
+    compilerOptions,
     configFile
   );
   const moduleOptions = JSON.stringify(configModuleOptions);

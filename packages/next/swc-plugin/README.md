@@ -74,7 +74,7 @@ import { withGTConfig } from 'gt-next/config';
 const nextConfig = {};
 
 export default withGTConfig(nextConfig, {
-  experimentalCompilerOptions: {
+  compilerOptions: {
     type: 'swc',
     logLevel: 'silent', // 'silent' | 'error' | 'warn' | 'info' | 'debug'
     compileTimeHash: true, // Enable compile-time hash generation
