@@ -18,6 +18,19 @@ const {
   mockClientGTSegment: vi.fn(),
 }));
 
+// Simulate React's per-render cache for the two encoded string arguments.
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react')>()),
+  cache: (fn: (keys: string, values: string) => unknown) => {
+    const results = new Map<string, unknown>();
+    return (keys: string, values: string) => {
+      const id = JSON.stringify([keys, values]);
+      if (!results.has(id)) results.set(id, fn(keys, values));
+      return results.get(id);
+    };
+  },
+}));
+
 vi.mock('gt-i18n/internal', () => ({
   getI18nConfig: mockGetI18nConfig,
 }));
@@ -95,6 +108,28 @@ describe('GTProvider', () => {
     expect((await GTSegment({ translations: small })).props.translations).toBe(
       small
     );
+  });
+
+  it('shares one Flight reference for equal segment tables but observes edits', async () => {
+    vi.stubEnv('_GENERALTRANSLATION_COMPACT_INLINE', 'true');
+    const { GTSegment } = await import('../GTSegment');
+    const translations = largeTable();
+    const render = async () =>
+      (await GTSegment({ translations })).props.translations;
+    const first = await render();
+    expect(Array.isArray(first)).toBe(true);
+    expect(await render()).toBe(first);
+
+    translations.ffffffffffffffff = 'Salut';
+    delete translations['0000000000000000'];
+    const changedKeys = await render();
+    expect(changedKeys).not.toBe(first);
+    expect(decodeTranslations(changedKeys)).toEqual(translations);
+
+    translations.ffffffffffffffff = 'Bonsoir';
+    const changedValue = await render();
+    expect(changedValue).not.toBe(changedKeys);
+    expect(decodeTranslations(changedValue)).toEqual(translations);
   });
 
   it('sends client components no translations with disableProviderStreaming', async () => {

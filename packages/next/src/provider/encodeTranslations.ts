@@ -1,6 +1,17 @@
+import * as react from 'react';
 import type { GTSegmentProps } from '../utils/types';
 
 export type CompactTranslations = [keys: string, values: string];
+
+// Flight deduplicates by reference. Share the tuple within a render, keyed
+// by both encoded columns so a caller can still mutate the original table.
+function columns(keys: string, values: string): CompactTranslations {
+  return [keys, values];
+}
+
+// React 18 has no cache export. Match AsyncConditionStore's optional lookup.
+const cache = (react as Partial<typeof react>)['cache'.trim() as 'cache'];
+const sharedColumns = cache ? /* @__PURE__ */ cache(columns) : columns;
 
 // Small tables rarely save enough compressed bytes to offset the decoder.
 const minimumEntries = 256;
@@ -32,7 +43,10 @@ export function encodeTranslations(
   for (const { key } of rows) {
     bytes += wordBytes(key.slice(0, 8)) + wordBytes(key.slice(8));
   }
-  return [btoa(bytes), '[' + rows.map((row) => row.json).join(',') + ']'];
+  return sharedColumns(
+    btoa(bytes),
+    '[' + rows.map((row) => row.json).join(',') + ']'
+  );
 }
 
 function wordBytes(hex: string) {
