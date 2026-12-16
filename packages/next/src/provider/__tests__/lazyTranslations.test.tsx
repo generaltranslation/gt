@@ -31,6 +31,7 @@ describe('lazy translations', () => {
       [hash('Read less')]: 'Lire moins',
       [hash('Cancel')]: 'Annuler',
     };
+    // The manifest and the catalog use the same five source messages.
     const pack = Object.fromEntries(
       [...manifest.panel, ...manifest.shared].map((key) => [key, catalog[key]!])
     );
@@ -67,6 +68,7 @@ describe('lazy translations', () => {
         </GTLazyTranslations>
       </InternalGTProvider>
     );
+    // Both sibling actions ran synchronously during the static render.
     const [first, second] = actions;
     expect(first!.read()).toBe('Open Sauver Cancel Read more Read less');
     const read = await first!.join(

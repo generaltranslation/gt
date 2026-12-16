@@ -11,6 +11,9 @@ export type ProviderTranslations = TranslationsSnapshot | null;
 
 type GTContextType = {
   translationsSnapshot: ProviderTranslations;
+  getServerCatalog?: (
+    load: () => Promise<TranslationsSnapshot[string]>
+  ) => Promise<TranslationsSnapshot[string]>;
   lazyTranslations?: {
     snapshot: TranslationsSnapshot;
     join: <T>(

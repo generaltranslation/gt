@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import type { TranslationsSnapshot } from '../translations-snapshot/singleton-operations';
 import type { I18nStore } from '../i18n-store/I18nStore';
 import { getGTContext, type ProviderTranslations } from './context';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
@@ -42,6 +43,8 @@ export function InternalGTProvider({
   const value = useMemo(
     () => ({
       translationsSnapshot: translations,
+      getServerCatalog:
+        typeof window === 'undefined' ? createCatalogReader() : undefined,
       locale,
       setLocale,
       ...devContext,
@@ -50,6 +53,13 @@ export function InternalGTProvider({
   );
 
   return <GTContext.Provider value={value}>{children}</GTContext.Provider>;
+}
+
+// Keep one promise per server render so Suspense retries and sibling scopes share even a zero-TTL load.
+function createCatalogReader() {
+  let pending: Promise<TranslationsSnapshot[string]> | undefined;
+  return (load: () => Promise<TranslationsSnapshot[string]>) =>
+    (pending ??= load());
 }
 
 type DevContext = Pick<

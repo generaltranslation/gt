@@ -280,6 +280,15 @@ class I18nCache<TranslationValue extends Content = Content> {
     await this.translations.getLoaded(locale);
   }
 
+  /** Returns the loader's table even with a zero TTL, when a subsequent cache read would miss. */
+  async loadCompleteTranslations(
+    locale: string
+  ): Promise<Record<Hash, TranslationValue>> {
+    if (locale === getI18nConfig().getDefaultLocale()) return {};
+    const table = await this.translations.getLoaded(locale);
+    return table.getInternalCache();
+  }
+
   /**
    * A copy of a locale's translations, without loading: `{}` for the default
    * locale, and `undefined` unless the loader has loaded the locale and it has

@@ -6,12 +6,15 @@ import {
   useMemo,
   useSyncExternalStore,
   type ReactNode,
+  type ContextType,
 } from 'react';
 import { createGtNextDiagnostic } from '../errors/diagnostics';
 import { createLazyTranslations } from './lazyTranslations';
 import type { TranslationsSnapshot } from '@generaltranslation/react-core/pure';
 
-function useProvider() {
+export function useProvider(): NonNullable<
+  ContextType<ReturnType<typeof getGTContext>>
+> {
   const provider = useContext(getGTContext());
   if (!provider)
     throw new Error(

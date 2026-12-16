@@ -1,5 +1,6 @@
 ---
 'gt-next': minor
+'gt-i18n': patch
 '@generaltranslation/react-core': patch
 ---
 
