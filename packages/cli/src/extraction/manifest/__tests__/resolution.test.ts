@@ -357,7 +357,7 @@ it.each([
     );
     const named = write(
       'other.jsx',
-      "import {Label,useGT} from './components'; const a=useGT(); a`Poppy`; <Label>Archive</Label>;"
+      "import {Label,useGT} from './components'; const t=useGT(); t`Poppy`; <Label>Archive</Label>;"
     );
     const result = await scan(home, named, library, components);
     expect([...result.values()].flatMap((r) => r.diagnostics)).toEqual([]);
@@ -394,7 +394,7 @@ it.each([
   const client = write('client.js', setup + 'label`Sunflower`;');
   const other = write(
     'other.js',
-    "import {useGT} from './barrel'; const a=useGT(); a`Poppy`;"
+    "import {useGT} from './barrel'; const t=useGT(); t`Poppy`;"
   );
   expect(
     (await scan(client, other, barrel))
@@ -429,3 +429,23 @@ it.each(["'gt-' + 'next'", 'pkg'])(
     ).toContain('unresolved-module');
   }
 );
+
+it('keeps a computed lazy consumer diagnostic even with an eager named import', async () => {
+  const barrel = write(
+    'barrels/labels.js',
+    "export { T as Label } from 'gt-react';"
+  );
+  const eager = write(
+    'eager.jsx',
+    "import {Label} from './barrels/labels'; <Label>Open</Label>;"
+  );
+  const lazy = write(
+    'lazy.jsx',
+    'const {Label} = await import(`./barrels/${variant}.js`); <Label>Open</Label>;'
+  );
+  const result = await scan(barrel, eager, lazy);
+  expect(result.get(eager)?.sites).toHaveLength(1);
+  expect(result.get(lazy)?.diagnostics).toContainEqual(
+    expect.objectContaining({ code: 'unresolved-consumer' })
+  );
+});

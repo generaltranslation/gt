@@ -1,8 +1,7 @@
-import { relative, sep } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
-import type { Node } from '@babel/types';
+import { isJSXAttribute, isJSXIdentifier, type Node } from '@babel/types';
 import type { Updates } from 'generaltranslation';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { readSourceFile } from '../../react/jsx/utils/crossFileReads.js';
@@ -37,7 +36,7 @@ export async function extractSites(
   const bySpan = new Map<string, SourceSite>();
   const pkgs = [...REACT_LIBRARIES, ...NODE_LIBRARIES];
   const skippedFiles: string[] = [];
-  const jsxOptions = { ...parsingOptions, warnOnPropertyRead: true };
+  const jsxOptions = { ...parsingOptions, requireCompleteDerivation: true };
   const follower = createHelperFollower(parsingOptions, skippedFiles);
 
   function result(file: string): SiteResult {
@@ -194,7 +193,12 @@ export async function extractSites(
                 path.parentPath.isJSXElement() ||
                   path.parentPath.isJSXFragment() ||
                   path.parentPath.isJSXAttribute(),
-                complete
+                complete &&
+                  !path.node.openingElement.attributes.some(
+                    (attr) =>
+                      isJSXAttribute(attr) &&
+                      isJSXIdentifier(attr.name, { name: '_hash' })
+                  )
               );
             },
           },
@@ -212,10 +216,7 @@ export async function extractSites(
     for (const message of new Set([...errors, ...warnings])) {
       diagnostics.push({
         code: 'extraction-warning',
-        message: stripVTControlCharacters(message).replaceAll(
-          process.cwd() + sep,
-          ''
-        ),
+        message: stripVTControlCharacters(message),
       });
     }
     for (const skipped of new Set([...skippedFiles, ...takeUnreadFiles()])) {
@@ -223,7 +224,7 @@ export async function extractSites(
         code: 'missing-dependency',
         message: createDiagnosticMessage({
           whatHappened: 'Could not read a translation dependency',
-          details: relative(process.cwd(), skipped),
+          details: skipped,
         }),
       });
     }

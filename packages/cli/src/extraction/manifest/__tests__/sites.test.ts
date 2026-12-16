@@ -315,3 +315,105 @@ it.each([
     );
   }
 );
+
+it.each([
+  "function label() { if (menu) return 'menu'; return fallback; }",
+  "function nested() { if (menu) return 'menu'; return fallback; } function label() { return nested(); }",
+  "import { arrow } from './label'; function label() { return arrow(); }",
+  "const label = () => { if (menu) return fallback; return 'menu'; };",
+  "function label() { if (menu) return 'menu'; return; }",
+  "const label = () => { if (menu) return 'menu'; };",
+  "import { label } from './label';",
+  "import { arrow as label } from './label';",
+])(
+  'retains uncertainty across every JSX helper return in %s',
+  async (setup) => {
+    const helper = write(
+      'label.ts',
+      "export function label(fallback) { if (menu) return 'menu'; return fallback; } export const arrow = (fallback) => { if (menu) return fallback; return 'menu'; };"
+    );
+    const file = write(
+      'view.tsx',
+      "import { T, derive } from 'gt-next'; " +
+        setup +
+        '<T context={derive(label())}>Open</T>;'
+    );
+    const result = (await scan(file, helper)).get(file);
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'unresolved-reader',
+        start: result?.sites[0]?.start,
+      })
+    );
+  }
+);
+
+it('keeps complete JSX return alternatives when all branches resolve', async () => {
+  const file = write(
+    'view.tsx',
+    "import { T, derive } from 'gt-next'; function label() { if (menu) return 'menu'; return 'heading'; } <T context={derive(label())}>Open</T>;"
+  );
+  const result = (await scan(file)).get(file);
+  expect(result?.diagnostics).toEqual([]);
+  expect(result?.sites[0]?.hashes).toHaveLength(2);
+});
+
+it('does not report inferred hashes as exact when JSX overrides the runtime hash', async () => {
+  const file = write(
+    'view.tsx',
+    "import { T } from 'gt-next'; <T _hash='0123456789abcdef'>Save</T>; <T _hash={override}>Save</T>;"
+  );
+  const result = (await scan(file)).get(file);
+  expect(result?.sites).toHaveLength(2);
+  expect(
+    result?.diagnostics
+      .filter((d) => d.code === 'unresolved-reader')
+      .map((d) => d.start)
+  ).toEqual(result?.sites.map((s) => s.start));
+});
+
+it('uses cooked strings for escaped JSX template contexts', async () => {
+  const file = write(
+    'view.tsx',
+    "import {T} from 'gt-next'; <T context={`a\\nb`}>Save</T>; <T context={'a\\nb'}>Save</T>;"
+  );
+  const result = (await scan(file)).get(file);
+  expect(result?.diagnostics).toEqual([]);
+  expect(result?.sites.map((s) => s.hashes)).toEqual(
+    Array(2).fill([
+      hashSource({ dataFormat: 'JSX', source: 'Save', context: 'a\nb' }),
+    ])
+  );
+});
+
+it.each([true, false])(
+  'marks the helper site unknown when only one caller has static options (dynamic first: %s)',
+  async (dynamicFirst) => {
+    const helper = write(
+      'label.js',
+      'export function render(t){return t`Save`;}'
+    );
+    const caller = (name: string, context: string) =>
+      write(
+        name + '.js',
+        "import { useGT } from 'gt-next'; import { render } from './label'; const t=useGT(); render(t({context:" +
+          context +
+          '}));'
+      );
+    const fixed = caller('fixed', "'button'");
+    const dynamic = caller('dynamic', 'runtimeContext');
+    const result = (
+      await scan(
+        helper,
+        ...(dynamicFirst ? [dynamic, fixed] : [fixed, dynamic])
+      )
+    ).get(helper);
+    expect(result?.sites[0]?.hashes).toEqual([tree('Save', 'button')]);
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'unresolved-reader',
+        start: result?.sites[0]?.start,
+      })
+    );
+  }
+);

@@ -229,6 +229,9 @@ export function createResolution(
             const source = packageSource(file, value, diagnostics);
             path.node.arguments[0] = t.stringLiteral(source);
             normalizeImports.markOpaque(file, source, path.node);
+          } else if (t.isImport(callee) && first) {
+            const source = singleModule(file, first, selected);
+            if (source) normalizeImports.markOpaque(file, source, path.node);
           } else if (t.isIdentifier(callee, { name: 'require' })) {
             diagnostics.push({
               code: 'unresolved-module',

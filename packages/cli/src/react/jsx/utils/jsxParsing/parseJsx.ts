@@ -800,6 +800,7 @@ function parseJSXElement({
   // Gather <T>'s props
   parseTProps({
     openingElement: scopeNode.get('openingElement'),
+    cookedContext: Boolean(output.onComponent),
     metadata,
     componentErrors,
     file: config.file,
@@ -821,6 +822,8 @@ function parseJSXElement({
     });
     if (contextNode) {
       contextVariants = nodeToStrings(contextNode);
+    } else if (output.onComponent) {
+      return false;
     }
   }
 

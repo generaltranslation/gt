@@ -119,12 +119,18 @@ export function findSources(
   }
   if (!sources.size)
     fail('No JavaScript or TypeScript source files matched', inputs.join(', '));
+  const packages = include.filter(installed);
+  const mixed = packages.length > 0 && packages.length < include.length;
   return {
     root,
     scope: {
       project: relative(root, project) || '.',
-      include,
-      exclude: include.some(installed) ? exclude : skipDependencies,
+      include: mixed
+        ? include.filter((pattern) => !installed(pattern))
+        : include,
+      exclude: packages.length === include.length ? exclude : skipDependencies,
+      // A global node_modules exclusion would also prune the explicitly requested package.
+      ...(mixed && { installed: { include: packages, exclude } }),
     },
     sources: [...sources].sort(),
   };
