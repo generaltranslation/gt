@@ -257,17 +257,18 @@ export class InlineCLI extends BaseCLI {
     if (initOptions.sourceOnly && sourceFile) {
       checkSourceOnlyPath(sourceFile, targetFiles);
     }
-    const metadataPath =
+    const sourceMetadata =
       initOptions.metadata && sourceFile
-        ? resolveMetadataPath(
-            initOptions.metadata,
-            sourceFile,
-            targetFiles,
-            settings
+        ? new SourceMetadata(
+            resolveMetadataPath(
+              initOptions.metadata,
+              sourceFile,
+              targetFiles,
+              settings
+            )
           )
         : undefined;
     const skippedFiles: string[] = [];
-    const sourceMetadata = metadataPath ? new SourceMetadata() : undefined;
     const { updates, saveExtractionCache } = await aggregateInlineTranslations(
       initOptions,
       settings,
@@ -311,7 +312,7 @@ export class InlineCLI extends BaseCLI {
         sourceFile,
         ...(initOptions.sourceOnly ? [] : targetFiles),
       ]);
-      if (metadataPath) files.add(metadataPath);
+      if (sourceMetadata) files.add(sourceMetadata.path);
       const savedSource = loadJSON(sourceFile);
       // The messages each file holds after this run: those found, and with them, when a file was skipped, those the source file had.
       const source = { ...(keepSaved && savedSource), ...newData };
@@ -330,7 +331,7 @@ export class InlineCLI extends BaseCLI {
           exitSync(1);
         }
         let data: Record<string, unknown>;
-        if (file === metadataPath && sourceMetadata) {
+        if (file === sourceMetadata?.path) {
           data = sourceMetadata.collect(
             updates,
             source,

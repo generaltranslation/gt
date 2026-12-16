@@ -152,6 +152,95 @@ describe('gt generate with real source files', () => {
   });
 
   it.each([
+    ['configured', 'messages.json', ['messages.json']],
+    ['flag', 'input.json', ['input.json', '--dictionary', 'input.json']],
+    ['discovered', 'dictionary.json', ['dictionary.json']],
+    ['discovered under src', 'src/dictionary.json', ['src/dictionary.json']],
+    ['hard-linked', 'messages.json', ['alias.json']],
+    ['default companion', 'translations/en.metadata.json', []],
+  ] as const)(
+    'rejects metadata over the %s dictionary before writing',
+    async (mode, file, flags) => {
+      const original = process.cwd();
+      try {
+        useProject(false);
+        fs.mkdirSync('translations');
+        const config = read('gt.config.json');
+        if (
+          mode === 'configured' ||
+          mode === 'hard-linked' ||
+          mode === 'default companion'
+        ) {
+          config.dictionary = file;
+        } else if (mode === 'flag') {
+          config.dictionary = 'other.json';
+        }
+        fs.writeFileSync('gt.config.json', JSON.stringify(config));
+        const saved = '{"save":"Save"}';
+        fs.writeFileSync(file, saved);
+        if (mode === 'hard-linked') fs.linkSync(file, 'alias.json');
+        await expect(
+          run('gt-react', ...flags, '--extraction-cache')
+        ).rejects.toThrow('--metadata path conflicts with a project input');
+        expect(fs.readFileSync(file, 'utf8')).toBe(saved);
+        expect(fs.existsSync('translations/en.json')).toBe(false);
+        expect(fs.existsSync('gt-lock.json')).toBe(false);
+      } finally {
+        process.chdir(original);
+      }
+    }
+  );
+
+  it.each([
+    ['gt.config.json', []],
+    ['package.json', []],
+    ['tsconfig.json', []],
+    ['custom.json', ['--tsconfig', 'custom.json']],
+  ] as const)(
+    'protects the project input %s from metadata writes',
+    async (file, flags) => {
+      const original = process.cwd();
+      try {
+        useProject(false);
+        if (file !== 'gt.config.json') fs.writeFileSync(file, '{}');
+        const saved = fs.readFileSync(file, 'utf8');
+        await expect(run('gt-react', file, ...flags)).rejects.toThrow(
+          '--metadata path conflicts with a project input'
+        );
+        expect(fs.readFileSync(file, 'utf8')).toBe(saved);
+        expect(fs.existsSync('translations/en.json')).toBe(false);
+      } finally {
+        process.chdir(original);
+      }
+    }
+  );
+
+  it('uses a separate metadata path alongside the selected dictionary', async () => {
+    const original = process.cwd();
+    try {
+      useProject(false);
+      const dictionary = '{"save":"Save"}';
+      fs.writeFileSync('input.json', dictionary);
+      const generate = (...flags: string[]) =>
+        run(
+          'gt-react',
+          'tooling/output.json',
+          '--dictionary',
+          'input.json',
+          ...flags
+        );
+      await generate();
+      await generate('--check');
+      expect(Object.values(read('tooling/output.json'))).toEqual([
+        { dataFormat: 'ICU', id: 'save', filePaths: ['input.json'] },
+      ]);
+      expect(fs.readFileSync('input.json', 'utf8')).toBe(dictionary);
+    } finally {
+      process.chdir(original);
+    }
+  });
+
+  it.each([
     ['messages/en.json', undefined],
     ['messages/fr.json', undefined],
     ['messages/bundle-fr.json', 'bundle-[locale].json'],

@@ -99,6 +99,25 @@ export function resolveMetadataPath(
   return resolved;
 }
 
+export function checkMetadataInputs(
+  resolved: string,
+  inputs: (string | undefined)[]
+): void {
+  const collides = conflictsWith(resolved);
+  const input = inputs.find((file) => file && collides(file));
+  if (input) {
+    logErrorAndExit(
+      createDiagnosticMessage({
+        source: 'gt',
+        severity: 'Error',
+        whatHappened: 'The --metadata path conflicts with a project input',
+        fix: 'Choose a separate file for entry metadata',
+        details: [input, resolved],
+      })
+    );
+  }
+}
+
 function conflictsWith(resolved: string) {
   const identity = fileIdentity(resolved);
   return (file: string) => {

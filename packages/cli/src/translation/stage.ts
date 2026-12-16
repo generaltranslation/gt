@@ -1,3 +1,4 @@
+import { checkMetadataInputs } from './metadataPath.js';
 import type { SourceMetadata } from './sourceMetadata.js';
 import { logErrorAndExit } from '../console/logging.js';
 import chalk from 'chalk';
@@ -38,6 +39,15 @@ export async function aggregateInlineTranslations(
       './dictionary.ts',
       './src/dictionary.ts',
     ]);
+
+  if (sourceMetadata) {
+    checkMetadataInputs(sourceMetadata.path, [
+      dictionary,
+      settings.config,
+      options.tsconfig,
+      'package.json',
+    ]);
+  }
 
   // ---- CREATING UPDATES ---- //
   const { updates, errors, warnings, saveExtractionCache } =

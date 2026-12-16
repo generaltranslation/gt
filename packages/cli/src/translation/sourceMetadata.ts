@@ -25,6 +25,8 @@ type Site = Pick<
 export class SourceMetadata {
   private readonly sites = new Map<string, Map<string | undefined, Site>>();
 
+  constructor(readonly path: string) {}
+
   /** The extractors merge equal hashes before returning their updates. */
   readonly record: OnSourceEntry = ({
     hash,
