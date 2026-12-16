@@ -142,3 +142,29 @@ it('handles each parent and explicit dependency in brace alternatives', () => {
     ]).sort()
   ).toEqual([page, shared, explicit].sort());
 });
+
+it('keeps both source and dependency files named in a positive extglob', () => {
+  const source = write('packages/ui/src/pkg/Button.jsx', '');
+  const dependency = write('packages/ui/node_modules/pkg/Label.jsx', '');
+  const readme = write('packages/ui/node_modules/pkg/README.md', '');
+  const pattern = '../../packages/ui/@(src|node_modules)/pkg/*.{jsx,md}';
+  expect(matchFiles(cwd, [pattern]).sort()).toEqual([
+    dependency,
+    readme,
+    source,
+  ]);
+  expect(matchFiles(cwd, [pattern, '!**/node_modules/**'])).toEqual([source]);
+});
+
+it.each([
+  ['@(node_modules|src)', true],
+  ['@(src|my_node_modules)', false],
+  ['!(node_modules)', false],
+])('keeps implicit dependencies pruned under %s', (directory, explicit) => {
+  const source = write('packages/ui/src/Button.jsx', '');
+  const dependency = write('packages/ui/node_modules/Label.jsx', '');
+  write('packages/ui/src/child/node_modules/Other.jsx', '');
+  expect(
+    matchFiles(cwd, [`../../packages/ui/${directory}/**/*.jsx`]).sort()
+  ).toEqual(explicit ? [dependency, source] : [source]);
+});

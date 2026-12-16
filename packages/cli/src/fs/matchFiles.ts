@@ -23,8 +23,23 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
   for (const pattern of tasks.flatMap((task) => task.positive)) {
     const parent = pattern.match(/^(?:\.\/)?((?:\.\.\/)+)/)?.[1];
     if (parent) parents.add(parent);
-    if (pattern.split('/').includes('node_modules')) dependencies.push(pattern);
-    else sources.push(pattern);
+    const parts = pattern.split('/');
+    if (parts.includes('node_modules')) {
+      dependencies.push(pattern);
+      continue;
+    }
+    sources.push(pattern);
+    // Only the literal arm of @(src|node_modules) should bypass dependency pruning.
+    for (const [index, part] of parts.entries()) {
+      if (
+        /^@\([^()\\[\]]+\)$/.test(part) &&
+        part.slice(2, -1).split('|').includes('node_modules')
+      ) {
+        const explicit = [...parts];
+        explicit[index] = 'node_modules';
+        dependencies.push(explicit.join('/'));
+      }
+    }
   }
 
   // A globstar never matches a ".." segment, even in a negative pattern.
