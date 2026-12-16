@@ -265,6 +265,10 @@ try {
     join(cwd, '.next/server/gt-chunks.json'),
     JSON.stringify(index)
   );
+  // Serving a completed build must not depend on a fresh source manifest.
+  const header = join(cwd, 'app/Header.jsx');
+  const originalHeader = readFileSync(header, 'utf8');
+  writeFileSync(header, originalHeader + '\n');
   const server = spawn(
     process.execPath,
     [next, 'start', '-p', '0', '-H', '127.0.0.1', cwd],
@@ -292,6 +296,7 @@ try {
   } finally {
     server.kill();
     await exited;
+    writeFileSync(header, originalHeader);
   }
 
   writeFileSync(

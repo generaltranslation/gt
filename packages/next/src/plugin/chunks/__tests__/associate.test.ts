@@ -139,6 +139,26 @@ describe('translation delivery', () => {
     expect(output.match(/gt_[a-f0-9]{24}/g)).toHaveLength(2);
   });
 
+  it.each(['export const methods =', 'export class Methods'])(
+    'keeps computed method keys in the enclosing scope for %s',
+    (declaration) => {
+      const key = "[register('startup', import('./Startup'))]";
+      const method =
+        key + "(value = import('./default')) { return import('./lazy') }";
+      const output = instrumentImports(
+        declaration + ' { ' + method + ' }',
+        'app/view.ts'
+      );
+      expect(output).toContain(key);
+      expect(output.match(/gt_[a-f0-9]{24}/g)).toHaveLength(2);
+      const nested = instrumentImports(
+        'export function make(){ return { ' + method + ' } }',
+        'app/view.ts'
+      );
+      expect(nested.match(/gt_[a-f0-9]{24}/g)).toHaveLength(3);
+    }
+  );
+
   it('marks shared computed loaders uncovered in either discovery order', () => {
     const calls = new Map();
     const literal = 'join("gt_0123456789abcdef01234567",a.A(23))';

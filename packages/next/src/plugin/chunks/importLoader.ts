@@ -86,7 +86,9 @@ export function instrumentImports(source: string, file: string) {
   // Module evaluation can precede ChunkRoot registration, so leave startup loads uncovered.
   t.traverseFast(ast, (node) => {
     if (!t.isFunction(node)) return;
-    t.traverseFast(node, instrument);
+    // Computed method keys and method decorators run when the object or class is defined.
+    for (const parameter of node.params) t.traverseFast(parameter, instrument);
+    t.traverseFast(node.body, instrument);
     return t.traverseFast.skip;
   });
   if (!edits.length) return source;
