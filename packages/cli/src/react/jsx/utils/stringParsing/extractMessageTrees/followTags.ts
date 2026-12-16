@@ -48,6 +48,8 @@ export type TagContext = {
     t.Function,
     NodePath<t.CallExpression | t.OptionalCallExpression>
   >;
+  /** The selected row of each indexed expression, or null for a missing row. */
+  rows?: ReadonlyMap<t.Node, string | null>;
   /** Steps left for following one useGT() or getGT() tag, shared by everything it reaches, so a recursive helper stops. */
   budget: { left: number };
 };
@@ -105,6 +107,7 @@ export async function processFollowedParameters(
       optionsFile: next.optionsFile,
       enteredThrough: next.fn,
       calls: next.calls,
+      rows: next.rows,
       budget: next.budget,
     });
   }
@@ -235,11 +238,15 @@ function followTag(
       holder.get('property') as NodePath,
       holder.node.computed
     );
-    if (name === undefined) warnUntrackedTag(holder.node, config, output);
-    return (
-      (name !== undefined && name !== key) ||
-      followTag(holder, rest, configuredOptions, context)
-    );
+    if (name !== undefined) {
+      return (
+        name !== key || followTag(holder, rest, configuredOptions, context)
+      );
+    }
+    warnUntrackedTag(holder.node, config, output);
+    if (key === undefined) return false;
+    const rows = new Map(context.rows).set(holder.node, key);
+    return followTag(holder, rest, configuredOptions, { ...context, rows });
   }
   if (
     follower &&

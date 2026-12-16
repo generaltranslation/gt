@@ -1571,6 +1571,16 @@ ${
       }),
       inline: ["t({ context: 'nested' })`Kept`", 't`Default`'],
     },
+    'only the supplied callbacks for a complete indexed table': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "function render(kind: keyof typeof labels) { return useLabel(labels[kind]); } return [render('a'), render('b')];",
+          'const labels = { a: (t: GT) => t`A`, b: (t: GT) => t`B` };\nfunction useLabel(label: (t: GT) => string = t => t`Fallback`) { return label(useGT()); }'
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
     'the default callback as well as overrides from a partial table': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -1989,6 +1999,66 @@ ${
       ).toHaveLength(1);
     }
   );
+
+  it.each([
+    ['present then missing', "render('a'), render('b')"],
+    ['missing then present', "render('b'), render('a')"],
+  ])('pairs both fields from a single indexed spread, %s', async (_, calls) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        `const variants: Partial<Record<'a' | 'b', Options>> = {
+          a: { label: t => t\`A\`, t: t({ context: 'a' }) },
+        };
+        function render(kind: 'a' | 'b') {
+          return useLabel({ label: t => t\`B\`, ...variants[kind] });
+        }
+        return [${calls}];`,
+        `type Tag = ReturnType<GT>;
+        type Options = { label: (t: Tag) => string; t?: Tag };
+        function useLabel(options: Options) {
+          const t = useGT();
+          const props = { t: t({ context: 'b' }), ...options };
+          return props.label(props.t);
+        }`
+      ),
+    }));
+    const inline = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return [t({ context: 'a' })`A`, t({ context: 'b' })`B`];"
+      ),
+    }));
+    expect(entryKeys(result)).toEqual(entryKeys(inline.result));
+    expect(result.errors).toEqual([]);
+  });
+
+  it('pairs each row with its own tag and respects a final override', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        `const variants = {
+          a: { label: (t: Tag) => t\`A\`, t: t({ context: 'a' }) },
+          b: { label: (t: Tag) => t\`B\`, t: t({ context: 'b' }) },
+          c: { label: (t: Tag) => t\`C\` },
+        };
+        function render(kind: keyof typeof variants) {
+          const props = { t: t({ context: 'default' }), ...variants[kind] };
+          const last = { ...props, t: t({ context: 'final' }) };
+          return [props.label(props.t), last.label(last.t)];
+        }
+        return [render('a'), render('b'), render('c')];`,
+        'type Tag = ReturnType<GT>;'
+      ),
+    }));
+    const inline = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return [t({ context: 'a' })`A`, t({ context: 'b' })`B`, t({ context: 'default' })`C`, t({ context: 'final' })`A`, t({ context: 'final' })`B`, t({ context: 'final' })`C`];"
+      ),
+    }));
+    expect(entryKeys(result)).toEqual(entryKeys(inline.result));
+  });
 
   it('keeps the default tag for missing table entries unless a later write replaces it', async () => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => ({

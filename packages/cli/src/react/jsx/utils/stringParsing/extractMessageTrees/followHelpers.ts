@@ -6,6 +6,7 @@ import * as t from '@babel/types';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
 import type { ParsingConfigOptions } from '../../../../../types/parsing.js';
+import { getStringVariants } from '../../typeChecker.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
 import {
   captureReads,
@@ -34,6 +35,7 @@ type FollowedParameter = {
   /** The file the function is written in. */
   file: string;
   calls: TagContext['calls'];
+  rows: TagContext['rows'];
   budget: TagContext['budget'];
 };
 
@@ -117,10 +119,12 @@ type Resolve = (value: NodePath, keys: (string | undefined)[]) => Candidate[];
 type Search = TagContext & {
   partial: boolean;
   presenceOnly?: boolean;
-  splitByCaller?: {
-    fn: t.Function;
-    calls: NodePath<t.CallExpression | t.OptionalCallExpression>[];
-  };
+  split?:
+    | {
+        fn: t.Function;
+        calls: NodePath<t.CallExpression | t.OptionalCallExpression>[];
+      }
+    | { lookup: t.Node; rows: (string | null)[] };
 };
 
 /**
@@ -172,12 +176,15 @@ export function followTagArgument(
       if (budget.left < 0) return true;
       calls = new Map(calls).set(fn.node, call);
     }
-    const sites =
-      calls && [...calls.values()].map((site) => site.node.start).join(':');
+    const rows = fnFile === file ? context.rows : undefined;
+    const sites = JSON.stringify([
+      calls && [...calls.values()].map((site) => site.node.start),
+      rows && [...rows].map(([lookup, key]) => [lookup.start, key]),
+    ]);
     for (const [paramBinding, rest] of bound ?? []) {
       key ??= getOptionsKey();
       if (key === undefined) return true;
-      const paramKey = `${toPathKey(fnFile)}\0${paramBinding.identifier.start}\0${JSON.stringify(rest)}\0${sites ?? ''}`;
+      const paramKey = `${toPathKey(fnFile)}\0${paramBinding.identifier.start}\0${JSON.stringify(rest)}\0${sites}`;
       const followedOptions = follower.followed.get(paramKey) ?? new Set();
       if (followedOptions.has(key)) continue;
       followedOptions.add(key);
@@ -190,6 +197,7 @@ export function followTagArgument(
         optionsFile,
         file: fnFile,
         calls,
+        rows,
         budget,
       });
     }
@@ -481,13 +489,41 @@ function resolveLocalValues(
   const expression = wrappedExpression(path);
   if (expression) return resolve(expression);
   if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
-    const name = getKeyName(
-      path.get('property') as NodePath,
-      path.node.computed
-    );
-    const values = resolve(path.get('object') as NodePath, [name, ...keys]);
-    // A dynamic index can miss even when every entry defines the requested field.
-    if (name === undefined) values.push({ remaining: keys.length });
+    const object = path.get('object') as NodePath;
+    const property = path.get('property') as NodePath;
+    const selected = search.rows?.get(path.node);
+    if (selected === null) return [{ remaining: keys.length }];
+    const name = selected ?? getKeyName(property, path.node.computed);
+    if (name !== undefined) return resolve(object, [name, ...keys]);
+    const table = localLiteral(object, search.budget);
+    let mayMiss = true;
+    if (table?.isObjectExpression()) {
+      const names = visibleFields(table.get('properties'), search.budget).map(
+        getFieldName
+      );
+      const type = getStringVariants(
+        search.config.file,
+        property.node.start!,
+        property.node.end!,
+        { undefinedAsEmpty: false }
+      );
+      if ('variants' in type && type.variants.length) {
+        const present = new Set(names);
+        mayMiss = type.variants.some((key) => !present.has(key));
+      }
+      if (
+        search.presenceOnly &&
+        !search.split &&
+        names.every((key) => key != null)
+      ) {
+        search.split = {
+          lookup: path.node,
+          rows: mayMiss ? [...names, null] : names,
+        };
+      }
+    }
+    const values = resolve(object, [undefined, ...keys]);
+    if (mayMiss) values.push({ remaining: keys.length });
     return values;
   }
   if (path.isIdentifier()) {
@@ -563,17 +599,24 @@ export function survivingTagContexts(
     );
     if (!writes.some((value) => value && 'remaining' in value && value.absent))
       continue;
-    const split = search.splitByCaller;
-    if (split && writes.length > 1) {
+    const split = search.split;
+    if (!split || writes.length === 1) {
+      contexts.push(current);
+      partial ||= search.partial;
+    } else if ('lookup' in split) {
+      for (const key of split.rows) {
+        context.budget.left -= (current.rows?.size ?? 0) + 1;
+        if (context.budget.left < 0) break;
+        const rows = new Map(current.rows).set(split.lookup, key);
+        pending.push({ ...current, rows });
+      }
+    } else {
       for (const call of split.calls) {
         context.budget.left -= (current.calls?.size ?? 0) + 1;
         if (context.budget.left < 0) break;
         const calls = new Map(current.calls).set(split.fn, call);
         pending.push({ ...current, calls });
       }
-    } else {
-      contexts.push(current);
-      partial ||= search.partial;
     }
   }
   return { contexts, partial };
@@ -765,17 +808,12 @@ function resolveParameterValues(
   }
   const refs = getFunctionBinding(fn)?.referencePaths;
   if (!refs) return unknown(search);
-  if (
-    search.presenceOnly &&
-    !entered &&
-    !search.splitByCaller &&
-    refs.length > 1
-  ) {
+  if (search.presenceOnly && !entered && !search.split && refs.length > 1) {
     const calls = refs
       .filter((ref) => !ref.parentPath?.isTSTypeQuery())
       .map(getCallOf);
     if (calls.length > 1 && calls.every((call) => call !== undefined))
-      search.splitByCaller = { fn: fn.node, calls };
+      search.split = { fn: fn.node, calls };
   }
   return refs.flatMap((ref) => {
     const site = ref.parentPath;
