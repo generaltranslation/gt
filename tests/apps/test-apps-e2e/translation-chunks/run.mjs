@@ -17,7 +17,8 @@ import { chromium } from '@playwright/test';
 
 const app = resolve(import.meta.dirname, '../../next-app-router');
 const modules = join(app, 'node_modules');
-const cwd = mkdtempSync(join(app, '.chunks-'));
+const parent = mkdtempSync(join(app, '.chunks-'));
+const cwd = join(parent, 'site');
 const next = join(modules, 'next/dist/bin/next');
 const { hashSource } = createRequire(join(modules, 'gt-next/package.json'))(
   'generaltranslation/id'
@@ -169,6 +170,11 @@ async function check(origin, browser, locale) {
 
 try {
   cpSync(join(import.meta.dirname, 'fixture'), cwd, { recursive: true });
+  // GT config discovery starts in the launch directory even when Next takes an app argument.
+  symlinkSync(
+    join(cwd, 'loadTranslations.js'),
+    join(parent, 'loadTranslations.js')
+  );
   writeFileSync(join(cwd, 'package.json'), '{"private":true}');
   writeFileSync(join(cwd, 'inventory.json'), JSON.stringify(inventory()));
   symlinkSync(modules, join(cwd, 'node_modules'), 'dir');
@@ -232,8 +238,8 @@ try {
     );
   const server = spawn(
     process.execPath,
-    [next, 'start', cwd, '-H', '127.0.0.1', '-p', '0'],
-    { cwd: app, env, stdio: ['ignore', 'pipe', 'inherit'] }
+    [next, 'start', '-p', '0', '-H', '127.0.0.1', cwd],
+    { cwd: parent, env, stdio: ['ignore', 'pipe', 'inherit'] }
   );
   const exited = once(server, 'exit');
   try {
@@ -258,6 +264,20 @@ try {
     server.kill();
     await exited;
   }
+
+  writeFileSync(
+    join(cwd, 'getLocale.js'),
+    "export function getLocale() { return 'fr' }"
+  );
+  rmSync(join(cwd, '.next'), { recursive: true, force: true });
+  execFileSync(process.execPath, [next, 'build', cwd, '--turbopack'], {
+    cwd: parent,
+    env,
+    stdio: 'inherit',
+  });
+  const html = readFileSync(join(cwd, '.next/server/app/index.html'), 'utf8');
+  assert(html.includes('<h1>fr_Lavender</h1>'));
+  assert(html.includes('<strong>fr_Magnolia</strong>'));
 } finally {
-  rmSync(cwd, { recursive: true, force: true });
+  rmSync(parent, { recursive: true, force: true });
 }

@@ -1,4 +1,5 @@
-export type Reader = { hash: string; kind: 'direct' | 'deferred' | 'unknown' };
+export const readerKinds = ['direct', 'deferred', 'unknown'] as const;
+export type Reader = { hash: string; kind: (typeof readerKinds)[number] };
 export type Inventory = {
   /** Reads in this physical browser chunk, including every finite variant. */
   client: (file: string, code: string) => Reader[];

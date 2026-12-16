@@ -13,6 +13,7 @@ export default withTranslationChunks(
     },
     {
       config: require.resolve('./gt.config.json'),
+      getLocalePath: './getLocale.js',
       compilerOptions: { type: 'none', compileTimeHash: false },
     }
   ),

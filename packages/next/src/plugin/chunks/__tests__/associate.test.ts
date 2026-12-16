@@ -160,6 +160,35 @@ describe('translation delivery', () => {
     expect(() => withTranslationChunks({}, options)).toThrow(/segments/);
   });
 
+  it.each([
+    new Map([['hello', 'Bonjour']]),
+    { fr: new Map([['hello', 'Bonjour']]) },
+    { fr: { hello: () => 'Bonjour' } },
+    { fr: { hello: [{ c: undefined }] } },
+    { fr: { hello: [NaN] } },
+    { fr: { hello: 1n } },
+  ])('rejects lossy catalogs at config load (case %#)', (catalogs) => {
+    const options = {
+      segments: ['app/page'],
+      inventory: { server: [], client: () => [] },
+      catalogs,
+    };
+    // @ts-expect-error A JavaScript caller supplied an invalid catalog.
+    expect(() => withTranslationChunks({}, options)).toThrow(/catalogs/);
+  });
+
+  it('accepts shared JSON values without treating them as a cycle', () => {
+    const shared = { t: 'strong', c: 'Bonjour' };
+    const options = {
+      segments: ['app/page'],
+      inventory: { server: [], client: () => [] },
+      catalogs: { fr: { hello: [shared, shared], empty: null, flag: false } },
+    };
+    expect(() => withTranslationChunks({}, options)).not.toThrow();
+    Object.assign(shared, { c: shared });
+    expect(() => withTranslationChunks({}, options)).toThrow(/catalogs.fr/);
+  });
+
   it('tracks the whole synchronous load group, and retains evidence of unknown consumers', () => {
     const calls = new Map(),
       loads = new Map(),
