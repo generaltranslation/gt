@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, posix, relative, sep } from 'node:path';
 import fg from 'fast-glob';
 import micromatch from 'micromatch';
 // oxlint-disable-next-line no-restricted-imports -- only the build config and its loader read the manifest
@@ -68,8 +68,10 @@ export function isSource(path: string) {
 }
 
 function checkPattern(value: string) {
-  // Literal route names may escape glob metacharacters.
-  checkPath(value.replace(/\\([!*?+@()[\]{}|])/g, '$1'));
+  // Ignore POSIX class delimiters and escaped glob metacharacters only for path validation.
+  checkPath(
+    value.replace(/\\([!*?+@()[\]{}|])/g, '$1').replace(/\[:[a-z]+:\]/g, 'x')
+  );
   if (value.startsWith('!') && !value.startsWith('!('))
     fail(
       'Put negative source patterns in scope.exclude without the leading !',
@@ -99,20 +101,44 @@ export function resolveScope(
   const { include, exclude } = scope;
   for (const value of [...include, ...exclude]) checkPattern(value);
   // Compile the loader's predicates from fast-glob's own brace expansions.
-  const tasks = fg.generateTasks(include, { ignore: exclude });
-  const positive = tasks.flatMap((task) => task.positive);
+  const tasks = include.flatMap((pattern) =>
+    fg.generateTasks(pattern, { ignore: exclude })
+  );
   const negative = tasks[0]?.negative ?? [];
-  for (const value of [...positive, ...negative]) checkPattern(value);
-  const included = positive.map((value) =>
-    micromatch.makeRe(value, { posix: true })
+  const included = tasks.flatMap(({ base, positive }) =>
+    positive.map((value) => {
+      checkPattern(value);
+      return { base, re: micromatch.makeRe(value, { posix: true }) };
+    })
   );
-  const excluded = negative.map((value) =>
-    micromatch.makeRe(value, { posix: true, dot: true })
-  );
+  const excluded = negative.map((value) => {
+    checkPattern(value);
+    return micromatch.makeRe(value, { posix: true, dot: true });
+  });
+  // fast-glob prunes a directory with a literal basename only below the start of each walk.
+  const directories = negative
+    .filter((value) => !fg.isDynamicPattern(posix.basename(value)))
+    .map((value) => micromatch.makeRe(value, { posix: true }));
+  function pruned(path: string, base: string) {
+    if (!directories.length) return false;
+    for (
+      let dir = posix.dirname(path);
+      dir !== '.' && dir !== base;
+      dir = posix.dirname(dir)
+    )
+      if (directories.some((re) => re.test(dir))) return true;
+    return false;
+  }
   function classify(path: string) {
-    if (!isSource(path) || !included.some((re) => re.test(path)))
-      return 'outside';
-    return excluded.some((re) => re.test(path)) ? 'excluded' : 'included';
+    if (!isSource(path)) return 'outside';
+    let matched = false;
+    for (const { base, re } of included) {
+      if (!re.test(path)) continue;
+      if (excluded.some((exclusion) => exclusion.test(path))) return 'excluded';
+      if (!pruned(path, base)) return 'included';
+      matched = true;
+    }
+    return matched ? 'excluded' : 'outside';
   }
   function checkCoverage(files: ReadonlyMap<string, unknown>) {
     for (const task of tasks) {
@@ -120,18 +146,20 @@ export function resolveScope(
       if (!task.dynamic)
         for (const file of task.positive) checkBase(root, file);
     }
-    const matches = fg.sync(include, {
-      cwd: root,
-      ignore: exclude,
-      followSymbolicLinks: false,
-      objectMode: true,
-      onlyFiles: false,
-    });
-    for (const { path: file, dirent } of matches) {
-      if (dirent.isSymbolicLink())
-        fail('Unsupported symbolic link in translation sources', file);
-      if (dirent.isFile() && isSource(file) && !files.has(file))
-        fail('Missing extraction manifest entry', file);
+    for (const pattern of include) {
+      const matches = fg.sync(pattern, {
+        cwd: root,
+        ignore: exclude,
+        followSymbolicLinks: false,
+        objectMode: true,
+        onlyFiles: false,
+      });
+      for (const { path: file, dirent } of matches) {
+        if (dirent.isSymbolicLink())
+          fail('Unsupported symbolic link in translation sources', file);
+        if (dirent.isFile() && isSource(file) && !files.has(file))
+          fail('Missing extraction manifest entry', file);
+      }
     }
   }
   return { root, classify, checkCoverage };

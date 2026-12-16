@@ -381,6 +381,58 @@ it('checks configured exclusions and optional globs before, during and after a b
   expect(onReport).not.toHaveBeenCalled();
 });
 
+it.each(['**/generated', '**/generated/**'])(
+  'keeps directory exclusion %s consistent between manifest and loader',
+  (pattern) => {
+    const { root, configure, manifest } = fixture();
+    const path = 'src/app/generated/utils.js';
+    mkdirSync(join(root, 'src/app/generated'));
+    writeFileSync(join(root, path), '');
+    manifest.scope.exclude.push(pattern);
+    const { load } = configure();
+    expect(() => load('', path)).toThrow(/excluded translation source/);
+
+    const helper = { path, digest: sha(''), sites: [], diagnostics: [] };
+    manifest.files.push(helper);
+    expect(() => configure()).toThrow(/manifest scope/);
+    Object.assign(helper, { followed: true });
+    expect(() => configure().load('', path)).toThrow(
+      /excluded translation source/
+    );
+  }
+);
+
+it.each([
+  ['src/app/**/*.js', '**/gen*'],
+  ['src/app/generated/*.js', '**/generated'],
+  ['src/app/generated/utils.js', '**/generated'],
+])(
+  'respects the glob traversal base for %s excluding %s',
+  (include, exclude) => {
+    const { root, configure, manifest } = fixture();
+    const path = 'src/app/generated/utils.js';
+    mkdirSync(join(root, 'src/app/generated'));
+    writeFileSync(join(root, path), '');
+    manifest.scope.include.push(include);
+    manifest.scope.exclude.push(exclude);
+    expect(() => configure()).toThrow(/Missing extraction manifest entry/);
+    manifest.files.push({ path, digest: sha(''), sites: [], diagnostics: [] });
+    expect(configure().load('', path)).toBe('');
+  }
+);
+
+it('checks POSIX classes in source globs without relaxing literal paths', () => {
+  const { root, configure, manifest } = fixture();
+  manifest.scope.include.push('shared/[[:upper:]]*.jsx');
+  mkdirSync(join(root, 'shared'));
+  writeFileSync(join(root, 'shared/lower.jsx'), '');
+  const { load } = configure();
+  expect(load('lower', 'shared/lower.jsx')).toBe('lower');
+  expect(() => load('', 'shared/Card.jsx')).toThrow(/Missing/);
+  writeFileSync(join(root, 'shared/Card.jsx'), '');
+  expect(() => configure()).toThrow(/Missing/);
+});
+
 it('anchors app and shared files to the verified workspace and checks shared edits', async () => {
   const { root, configure, file, manifest } = fixture(undefined, 'apps/web');
   writeFileSync(
@@ -403,6 +455,9 @@ it.each([
   '../escape/**',
   '/absolute/**',
   'C:/escape/**',
+  'C:/[[:upper:]]*.js',
+  'src/../[[:upper:]]*.jsx',
+  'src/bad:name/*.js',
   'src\\..\\escape/**',
   '!src/**',
 ])('rejects invalid scope pattern %s', (input) => {
