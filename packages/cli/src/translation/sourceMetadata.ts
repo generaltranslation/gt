@@ -4,39 +4,66 @@ import type { MetadataLeaf } from '../formats/parseKeyedMetadata.js';
 
 type Update = Updates[number];
 
-export type SourceEntryMetadata = MetadataLeaf &
-  Pick<Update, 'dataFormat'> &
-  Pick<Update['metadata'], 'id' | 'requiresReview' | 'filePaths'>;
+export type OnSourceEntry = (
+  metadata: Pick<Update['metadata'], 'hash' | 'id' | 'requiresReview'>
+) => void;
 
-/** Returns each hashed entry's translator-facing metadata, keyed by the same hash as the source file. */
-export function collectSourceMetadata(
-  updates: Updates
-): Record<string, SourceEntryMetadata> {
-  const result: Record<string, SourceEntryMetadata> = {};
-  for (const { dataFormat, metadata } of updates) {
-    const { hash, id, context, maxChars, requiresReview, filePaths } = metadata;
-    const sourceCode = metadata.sourceCode as MetadataLeaf['sourceCode'];
-    if (!hash) continue;
-    const existing = result[hash];
-    if (existing) {
-      existing.filePaths = mergePaths(existing.filePaths, filePaths);
-      if (sourceCode) {
-        existing.sourceCode = mergeSourceCode(existing.sourceCode, sourceCode);
-      }
-      continue;
+type SourceEntryMetadata = MetadataLeaf &
+  Pick<Update, 'dataFormat'> &
+  Pick<Update['metadata'], 'id' | 'requiresReview' | 'filePaths'> & {
+    ids?: string[];
+  };
+
+export class SourceMetadata {
+  private readonly sites = new Map<
+    string,
+    { ids: Set<string>; requiresReview: boolean | undefined }
+  >();
+
+  /** The extractors merge equal hashes before returning their updates. */
+  readonly record: OnSourceEntry = ({ hash, id, requiresReview }) => {
+    if (!hash) return;
+    let site = this.sites.get(hash);
+    if (!site) {
+      site = { ids: new Set(), requiresReview };
+      this.sites.set(hash, site);
+    } else if (site.requiresReview !== requiresReview) {
+      // A single opt-out cannot override another site's inherited review setting.
+      site.requiresReview =
+        site.requiresReview || requiresReview ? true : undefined;
     }
-    const paths = mergePaths(undefined, filePaths);
-    result[hash] = {
-      dataFormat,
-      ...(id && { id }),
-      ...(context && { context }),
-      ...(maxChars != null && { maxChars }),
-      ...(requiresReview !== undefined && { requiresReview }),
-      ...(paths && { filePaths: paths }),
-      ...(sourceCode && { sourceCode: mergeSourceCode(undefined, sourceCode) }),
-    };
+    if (id) site.ids.add(id);
+  };
+
+  collect(updates: Updates): Record<string, SourceEntryMetadata> {
+    const result: Record<string, SourceEntryMetadata> = {};
+    for (const { dataFormat, metadata } of updates) {
+      const { hash, context, maxChars, filePaths } = metadata;
+      if (!hash) continue;
+      // Dictionaries reach this step without going through an inline extractor.
+      this.record(metadata);
+      const entry = (result[hash] ??= {
+        dataFormat,
+        ...(context && { context }),
+        ...(maxChars != null && { maxChars }),
+      });
+      const paths = mergePaths(entry.filePaths, filePaths);
+      if (paths) entry.filePaths = paths;
+      const sourceCode = metadata.sourceCode as MetadataLeaf['sourceCode'];
+      if (sourceCode) {
+        entry.sourceCode = mergeSourceCode(entry.sourceCode, sourceCode);
+      }
+    }
+    for (const [hash, { ids, requiresReview }] of this.sites) {
+      const entry = result[hash];
+      if (!entry) continue;
+      const sorted = [...ids].sort();
+      if (sorted[0]) entry.id = sorted[0];
+      if (sorted.length > 1) entry.ids = sorted;
+      if (requiresReview !== undefined) entry.requiresReview = requiresReview;
+    }
+    return result;
   }
-  return result;
 }
 
 function mergePaths(

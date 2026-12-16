@@ -651,7 +651,8 @@ describe('gt generate', () => {
       expect.anything(),
       'gt-react',
       [],
-      file('en')
+      file('en'),
+      undefined
     );
   });
 

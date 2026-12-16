@@ -31,7 +31,7 @@ import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
-import { collectSourceMetadata } from '../translation/sourceMetadata.js';
+import { SourceMetadata } from '../translation/sourceMetadata.js';
 import { resolveMetadataPath } from '../translation/metadataPath.js';
 import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
 import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
@@ -211,7 +211,7 @@ export class InlineCLI extends BaseCLI {
           )
           .option(
             '--metadata [path]',
-            "Also write each entry's metadata (dataFormat, id, context, maxChars, requiresReview, filePaths, sourceCode) keyed by the same hashes as the source file, to a companion file next to it (en.json → en.metadata.json) or to the given path"
+            "Also write each entry's metadata (dataFormat, id, ids, context, maxChars, requiresReview, filePaths, sourceCode) keyed by the same hashes as the source file, to a companion file next to it (en.json → en.metadata.json) or to the given path"
           )
           .option(
             '--check',
@@ -261,12 +261,14 @@ export class InlineCLI extends BaseCLI {
           )
         : undefined;
     const skippedFiles: string[] = [];
+    const sourceMetadata = metadataPath ? new SourceMetadata() : undefined;
     const { updates, saveExtractionCache } = await aggregateInlineTranslations(
       initOptions,
       settings,
       this.getInlineLibrary(),
       skippedFiles,
-      sourceFile
+      sourceFile,
+      sourceMetadata?.record
     );
     // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
     const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
@@ -322,8 +324,11 @@ export class InlineCLI extends BaseCLI {
           exitSync(1);
         }
         let data: Record<string, unknown>;
-        if (file === metadataPath) {
-          data = { ...(keepSaved && saved), ...collectSourceMetadata(updates) };
+        if (file === metadataPath && sourceMetadata) {
+          data = {
+            ...(keepSaved && saved),
+            ...sourceMetadata.collect(updates),
+          };
         } else if (file === sourceFile) {
           data = source;
         } else {

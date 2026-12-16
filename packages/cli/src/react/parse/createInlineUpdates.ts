@@ -1,3 +1,4 @@
+import type { OnSourceEntry } from '../../translation/sourceMetadata.js';
 import { Updates } from 'generaltranslation';
 
 import { logger } from '../../console/logger.js';
@@ -29,7 +30,8 @@ export async function createInlineUpdates(
   parsingOptions: ParsingConfigOptions,
   /** Receives each file that could not be parsed: its messages are missing from the updates. */
   skippedFiles: string[],
-  cache?: ExtractionCache
+  cache?: ExtractionCache,
+  onSourceEntry?: OnSourceEntry
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   resetScan();
 
@@ -61,7 +63,8 @@ export async function createInlineUpdates(
 
   const { skippedFiles: skipped, ...scanned } = await collectScanResults(
     results,
-    !!cache
+    !!cache,
+    onSourceEntry
   );
   skippedFiles.push(...skipped);
 
@@ -80,7 +83,8 @@ export async function createInlineUpdates(
 export async function collectScanResults(
   results: readonly ScanResult[],
   /** The updates already carry their hashes, as the extraction cache gives them. */
-  hashed = false
+  hashed = false,
+  onSourceEntry?: OnSourceEntry
 ): Promise<{
   updates: Updates;
   errors: string[];
@@ -102,7 +106,7 @@ export async function collectScanResults(
 
   // Post processing steps:
   if (!hashed) await calculateHashes(updates);
-  dedupeUpdates(updates);
+  dedupeUpdates(updates, onSourceEntry);
   linkDeriveUpdates(updates);
 
   return {

@@ -1,4 +1,5 @@
 import { Updates } from 'generaltranslation';
+import type { OnSourceEntry } from '../translation/sourceMetadata.js';
 import { hashSource, hashString } from 'generaltranslation/id';
 import type { SourceCode } from '../react/jsx/utils/extractSourceCode.js';
 
@@ -34,7 +35,10 @@ export async function calculateHashes(updates: Updates): Promise<void> {
 /**
  * Dedupe entries by hash, merging filePaths
  */
-export function dedupeUpdates(updates: Updates): void {
+export function dedupeUpdates(
+  updates: Updates,
+  onSourceEntry?: OnSourceEntry
+): void {
   const mergedByHash = new Map<string, (typeof updates)[number]>();
   const noHashUpdates: (typeof updates)[number][] = [];
 
@@ -45,6 +49,7 @@ export function dedupeUpdates(updates: Updates): void {
       continue;
     }
 
+    onSourceEntry?.(update.metadata);
     const existing = mergedByHash.get(hash);
     if (!existing) {
       mergedByHash.set(hash, update);

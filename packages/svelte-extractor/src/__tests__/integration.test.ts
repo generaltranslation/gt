@@ -41,6 +41,41 @@ describe('planSvelteExtraction', () => {
     ).toBe(false);
   });
 
+  it('preserves review opt-outs without changing component or string hashes', async () => {
+    const projectRoot = createProject({
+      'src/App.svelte': `<script>
+        import { T, msg } from 'gt-svelte';
+        const note = msg('Note', { $requiresReview: false });
+      </script>
+      <T id="first" requiresReview={false}>Save</T>
+      <T id="second">Save</T>`,
+    });
+    const onSourceEntry = vi.fn();
+    const plan = planSvelteExtraction({
+      library: 'gt-svelte',
+      projectRoot,
+      onSourceEntry,
+    });
+    if (!plan.handled) throw new Error('Expected a Svelte plan');
+    const output = await plan.run();
+    const hash = hashSource({ dataFormat: 'JSX', source: 'Save' });
+    expect(onSourceEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ hash, id: 'first', requiresReview: false })
+    );
+    expect(onSourceEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ hash, id: 'second' })
+    );
+    expect(
+      output.updates.map(({ metadata }) => [
+        metadata.hash,
+        metadata.requiresReview,
+      ])
+    ).toEqual([
+      [hash, false],
+      [hashSource({ dataFormat: 'ICU', source: 'Note' }), false],
+    ]);
+  });
+
   it('extracts .svelte files and merges them with the primary extractor', async () => {
     const projectRoot = createProject({
       'src/routes/+page.svelte': GREETING,

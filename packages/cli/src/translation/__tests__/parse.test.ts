@@ -134,7 +134,8 @@ describe('createUpdates', () => {
       parsingFlags,
       parsingOptions,
       skippedFiles,
-      // No extraction cache without its options.
+      // No extraction cache or source metadata collection.
+      undefined,
       undefined
     );
     // The same list, so what the extractor adds reaches the caller.
@@ -169,9 +170,10 @@ describe('createUpdates', () => {
       expect(createPythonInlineUpdates).toHaveBeenCalledOnce();
       expect(createPythonInlineUpdates).toHaveBeenCalledWith(
         patterns,
-        skippedFiles
+        skippedFiles,
+        undefined
       );
-      expect(vi.mocked(createPythonInlineUpdates).mock.lastCall?.at(-1)).toBe(
+      expect(vi.mocked(createPythonInlineUpdates).mock.lastCall?.[1]).toBe(
         skippedFiles
       );
       expect(createInlineUpdates).not.toHaveBeenCalled();
@@ -214,7 +216,8 @@ describe('gt validate with file arguments', () => {
 
       expect(createPythonInlineUpdates).toHaveBeenCalledWith(
         ['app.py'],
-        expect.any(Array)
+        expect.any(Array),
+        undefined
       );
       expect(createInlineUpdates).not.toHaveBeenCalled();
       expect(exit).toHaveBeenCalledWith(1);

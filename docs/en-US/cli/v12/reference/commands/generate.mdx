@@ -73,7 +73,10 @@ Default `--src` globs match the framework defaults documented under [`gt transla
 
 ## Entry metadata [#metadata]
 
-Use each hash to look up the corresponding source content. Each entry includes `dataFormat` and, when available, `id`, `context`, `maxChars`, `requiresReview`, `filePaths`, and `sourceCode`. When entries share a hash, the first entry supplies the ID and review flag. The CLI combines the file paths and source snippets.
+Use each hash to look up the corresponding source content. Each entry includes `dataFormat` and, when available, `id`, `context`, `maxChars`, `requiresReview`, `filePaths`, and `sourceCode`. When entries share a hash, the CLI combines their file paths and source snippets.
+
+- If the entries have multiple distinct IDs, `ids` lists them in sorted order and `id` holds the first ID in that list.
+- The CLI writes `requiresReview: true` if any use requests review and `requiresReview: false` only if every use explicitly opts out. Otherwise, it omits the field so the project default applies.
 
 With `--metadata` alone, a source template named `en.json` gets a companion file named `en.metadata.json`. For filenames without a `.json` extension, the CLI appends `.metadata.json`. Relative paths start in the working directory. Choose a dedicated file separate from all locale files and `gt-lock.json`. The CLI replaces its contents on each successful full scan.
 

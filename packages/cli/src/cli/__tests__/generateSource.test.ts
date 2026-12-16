@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Updates } from 'generaltranslation';
+import { hashSource } from 'generaltranslation/id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../../types/index.js';
 
@@ -149,8 +150,8 @@ describe('gt generate', () => {
       'save-hash': { dataFormat: 'ICU', requiresReview: true },
       'cancel-hash': {
         dataFormat: 'ICU',
-        id: 'nav.cancel',
-        requiresReview: false,
+        id: 'modal.cancel',
+        ids: ['modal.cancel', 'nav.cancel'],
         filePaths: ['src/modal.tsx'],
         sourceCode: {
           'src/modal.tsx': [{ before: '', target: 'Cancel', after: '' }],
@@ -162,6 +163,77 @@ describe('gt generate', () => {
     );
   });
 
+  it('combines dictionary and JSX IDs and respects inherited review across cached scans', async () => {
+    vi.mocked(generateSettings).mockReset();
+    vi.mocked(aggregateInlineTranslations).mockReset();
+    const original = process.cwd();
+    try {
+      process.chdir(projectRoot);
+      fs.mkdirSync('src');
+      fs.writeFileSync(
+        'gt.config.json',
+        JSON.stringify({
+          defaultLocale: 'en',
+          locales: ['fr'],
+          requiresReview: true,
+          files: { gt: { output: 'translations/[locale].json' } },
+        })
+      );
+      const generate = (...args: string[]) =>
+        run('--source-only', '--metadata', '--extraction-cache', ...args);
+      const site = (id: string, optOut: boolean) =>
+        `import { T } from 'gt-react'; export const App = () => <T id="${id}" ${optOut ? 'requiresReview={false}' : ''}>Save</T>;`;
+      const save = hashSource({ dataFormat: 'JSX', source: 'Save' });
+      const close = hashSource({ dataFormat: 'ICU', source: 'Close' });
+      const metadataFile = 'translations/en.metadata.json';
+      for (const reversed of [false, true]) {
+        fs.writeFileSync(
+          'dictionary.json',
+          JSON.stringify(
+            reversed
+              ? { 'a.close': 'Close', 'z.close': 'Close' }
+              : { 'z.close': 'Close', 'a.close': 'Close' }
+          )
+        );
+        fs.writeFileSync(
+          'src/a.tsx',
+          reversed ? site('a.save', false) : site('z.save', true)
+        );
+        fs.writeFileSync(
+          'src/b.tsx',
+          reversed ? site('z.save', true) : site('a.save', false)
+        );
+        await generate();
+        expect(read(metadataFile)).toEqual({
+          [save]: {
+            dataFormat: 'JSX',
+            id: 'a.save',
+            ids: ['a.save', 'z.save'],
+            filePaths: ['src/a.tsx', 'src/b.tsx'],
+          },
+          [close]: {
+            dataFormat: 'ICU',
+            id: 'a.close',
+            ids: ['a.close', 'z.close'],
+            filePaths: ['dictionary.json'],
+          },
+        });
+        await generate('--check');
+      }
+      fs.writeFileSync('src/a.tsx', site('z.save', true));
+      await generate();
+      expect(read(metadataFile)[save]).toEqual({
+        dataFormat: 'JSX',
+        id: 'z.save',
+        requiresReview: false,
+        filePaths: ['src/a.tsx', 'src/b.tsx'],
+      });
+      await generate('--check');
+    } finally {
+      process.chdir(original);
+    }
+  });
+
   it('checks Python metadata from a different checkout', async () => {
     vi.mocked(generateSettings).mockReset();
     vi.mocked(aggregateInlineTranslations).mockReset();
@@ -171,7 +243,7 @@ describe('gt generate', () => {
     fs.mkdirSync(first);
     fs.writeFileSync(
       path.join(first, 'app.py'),
-      'from gt_flask import t\nt("Save")\n'
+      'from gt_flask import t\nt("Save", _id="z")\nt("Save", _id="a")\n'
     );
     fs.writeFileSync(
       path.join(first, 'gt.config.json'),
@@ -194,7 +266,9 @@ describe('gt generate', () => {
       await generate(first);
       expect(
         Object.values(read('first/translations/en.metadata.json'))
-      ).toEqual([{ dataFormat: 'ICU', filePaths: ['app.py'] }]);
+      ).toEqual([
+        { dataFormat: 'ICU', id: 'a', ids: ['a', 'z'], filePaths: ['app.py'] },
+      ]);
       fs.cpSync(first, second, { recursive: true });
       await generate(second, '--check');
     } finally {

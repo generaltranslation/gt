@@ -255,8 +255,8 @@ class TranslationBuilder {
               attribute.start,
               'The "requiresReview" prop on <T> must be a static boolean'
             );
-          } else if (value) {
-            metadata.requiresReview = true;
+          } else {
+            metadata.requiresReview = value;
           }
           break;
         }

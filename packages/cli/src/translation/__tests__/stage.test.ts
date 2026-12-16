@@ -62,6 +62,8 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       // skippedFiles, which these calls do not collect
       undefined,
       // the extraction cache, off without --extraction-cache
+      undefined,
+      // source entry collection, off without --metadata
       undefined
     );
     expect(findFilepath).not.toHaveBeenCalled();
@@ -85,6 +87,8 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       // skippedFiles, which these calls do not collect
       undefined,
       // the extraction cache, off without --extraction-cache
+      undefined,
+      // source entry collection, off without --metadata
       undefined
     );
     expect(findFilepath).not.toHaveBeenCalled();
@@ -105,6 +109,8 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       // skippedFiles, which these calls do not collect
       undefined,
       // the extraction cache, off without --extraction-cache
+      undefined,
+      // source entry collection, off without --metadata
       undefined
     );
   });

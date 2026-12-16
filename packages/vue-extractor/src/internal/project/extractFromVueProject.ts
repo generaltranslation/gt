@@ -261,6 +261,9 @@ export async function extractFromVueProject(
   }
 
   const updates = results.map(addCatalogHash);
+  if (options.onSourceEntry) {
+    for (const { metadata } of updates) options.onSourceEntry(metadata);
+  }
   deduplicateProjectUpdates(updates);
   return {
     updates: errors.length > 0 ? [] : updates,

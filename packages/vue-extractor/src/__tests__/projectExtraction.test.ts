@@ -331,6 +331,23 @@ const t = useGT();
     ).toEqual([{ hash: 'bdb7cc7686d0e468', source: [] }]);
   });
 
+  it('reports all source IDs before merging matching hashes', async () => {
+    const root = createVueFixture({
+      'src/App.vue': `<script setup>import { T } from 'gt-vue';</script>
+        <template><T id="first">Save</T><T id="second">Save</T></template>`,
+    });
+    const ids: string[] = [];
+    const output = await extractFromVueProject({
+      cwd: root,
+      onSourceEntry: ({ id }) => {
+        if (id) ids.push(id);
+      },
+    });
+    expect(output.errors).toEqual([]);
+    expect(ids).toEqual(['first', 'second']);
+    expect(output.updates).toHaveLength(1);
+  });
+
   it('deduplicates hashes while merging unique file and source metadata', async () => {
     const root = createVueFixture({
       'src/first.ts': `
