@@ -205,13 +205,12 @@ function spreadArray(
   // A const array can still change length or escape through a non-spread use.
   for (const ref of binding.referencePaths) {
     let parent = ref.parentPath;
-    while (
-      parent &&
-      (isTypeWrapper(parent.node) || parent.isTSQualifiedName())
-    ) {
-      parent = parent.parentPath;
-    }
-    if (!parent?.isSpreadElement() && !parent?.isTSTypeQuery()) return;
+    while (parent && isTypeWrapper(parent.node)) parent = parent.parentPath;
+    if (
+      !parent?.isSpreadElement() &&
+      !ref.findParent((path) => path.isTSType())
+    )
+      return;
   }
   return array;
 }

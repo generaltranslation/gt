@@ -1460,6 +1460,8 @@ ${
             'const two = [1, 2] as const;',
             'type Args = typeof one;',
             'type Count = typeof two.length;',
+            'type Fn = (one: number) => void;',
+            'type Pair = [two: number, other: number];',
             'return [first(...one, t), second(...two!, t), last(...one, ...two, t)];',
           ].join('\n  '),
           "import { first, second, last } from './labels';"
@@ -2834,7 +2836,7 @@ ${
 
   it.each([
     'let args = [1]; args = [1, 2];',
-    'const args = [1]; args.push(2);',
+    'const args = [1]; type Fn = (args: number) => void; args.push(2);',
     'const args = [1]; args.length = 0;',
     'const args = [1]; const alias = args; alias.pop();',
     'const args = [1]; mutate(args);',
