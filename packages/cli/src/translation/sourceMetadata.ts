@@ -1,4 +1,5 @@
 import type { Updates } from 'generaltranslation';
+import { toLockPath as projectRelativePath } from '../extraction/cache/cacheInputs.js';
 import type { MetadataLeaf } from '../formats/parseKeyedMetadata.js';
 
 type Update = Updates[number];
@@ -32,7 +33,7 @@ export function collectSourceMetadata(
       ...(maxChars != null && { maxChars }),
       ...(requiresReview !== undefined && { requiresReview }),
       ...(paths && { filePaths: paths }),
-      ...(sourceCode && { sourceCode }),
+      ...(sourceCode && { sourceCode: mergeSourceCode(undefined, sourceCode) }),
     };
   }
   return result;
@@ -43,7 +44,9 @@ function mergePaths(
   next: unknown
 ): string[] | undefined {
   const merged = new Set(current);
-  if (Array.isArray(next)) for (const p of next) merged.add(p);
+  if (Array.isArray(next)) {
+    for (const file of next) merged.add(projectRelativePath(file));
+  }
   return merged.size > 0 ? [...merged].sort() : undefined;
 }
 
@@ -53,7 +56,8 @@ function mergeSourceCode(
 ): NonNullable<MetadataLeaf['sourceCode']> {
   const merged = { ...current };
   for (const [file, entries] of Object.entries(next)) {
-    merged[file] = [...(merged[file] ?? []), ...entries];
+    const key = projectRelativePath(file);
+    merged[key] = [...(merged[key] ?? []), ...entries];
   }
   return merged;
 }

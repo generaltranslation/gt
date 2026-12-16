@@ -6,12 +6,8 @@ import type { Updates } from 'generaltranslation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../../types/index.js';
 
-vi.mock('../../config/generateSettings.js', () => ({
-  generateSettings: vi.fn(),
-}));
-vi.mock('../../translation/stage.js', () => ({
-  aggregateInlineTranslations: vi.fn(),
-}));
+vi.mock('../../config/generateSettings.js', { spy: true });
+vi.mock('../../translation/stage.js', { spy: true });
 vi.mock('../../console/logging.js', () => ({
   displayHeader: vi.fn(),
   setBannerAnimation: vi.fn(),
@@ -39,8 +35,8 @@ const updates: Updates = [
       id: 'home.welcome',
       context: 'greeting on the home page',
       maxChars: 20,
-      filePaths: ['src/b.tsx', 'src/a.tsx'],
-      sourceCode: { 'src/a.tsx': [] },
+      filePaths: ['src/b.tsx', path.resolve('src/a.tsx'), 'src/a.tsx'],
+      sourceCode: { [path.resolve('src/a.tsx')]: [] },
     },
   },
   {
@@ -59,9 +55,11 @@ const updates: Updates = [
     metadata: {
       hash: 'cancel-hash',
       id: 'modal.cancel',
-      filePaths: ['src/modal.tsx'],
+      filePaths: [path.resolve('src/modal.tsx')],
       sourceCode: {
-        'src/modal.tsx': [{ before: '', target: 'Cancel', after: '' }],
+        [path.resolve('src/modal.tsx')]: [
+          { before: '', target: 'Cancel', after: '' },
+        ],
       },
     },
   },
@@ -162,6 +160,46 @@ describe('gt generate', () => {
     expect(Object.keys(read('out/metadata.json'))).toEqual(
       Object.keys(read('translations/en.json'))
     );
+  });
+
+  it('checks Python metadata from a different checkout', async () => {
+    vi.mocked(generateSettings).mockReset();
+    vi.mocked(aggregateInlineTranslations).mockReset();
+    const original = process.cwd();
+    const first = path.join(projectRoot, 'first');
+    const second = path.join(projectRoot, 'second');
+    fs.mkdirSync(first);
+    fs.writeFileSync(
+      path.join(first, 'app.py'),
+      'from gt_flask import t\nt("Save")\n'
+    );
+    fs.writeFileSync(
+      path.join(first, 'gt.config.json'),
+      JSON.stringify({
+        defaultLocale: 'en',
+        locales: ['fr'],
+        files: { gt: { output: 'translations/[locale].json' } },
+      })
+    );
+    const generate = async (cwd: string, ...flags: string[]) => {
+      process.chdir(cwd);
+      const program = new Command().exitOverride();
+      new InlineCLI(program, 'gt-flask').init();
+      await program.parseAsync(
+        ['generate', '--source-only', '--metadata', ...flags],
+        { from: 'user' }
+      );
+    };
+    try {
+      await generate(first);
+      expect(
+        Object.values(read('first/translations/en.metadata.json'))
+      ).toEqual([{ dataFormat: 'ICU', filePaths: ['app.py'] }]);
+      fs.cpSync(first, second, { recursive: true });
+      await generate(second, '--check');
+    } finally {
+      process.chdir(original);
+    }
   });
 
   it('writes metadata next to the source file when --metadata has no path', async () => {
