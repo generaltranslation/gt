@@ -1,0 +1,129 @@
+import { Command } from 'commander';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { NextCLI } from '../../cli/next.js';
+import { logger } from '../../console/logger.js';
+import { matchFiles } from '../matchFiles.js';
+
+const initialCwd = process.cwd();
+let root: string;
+let cwd: string;
+
+function write(file: string, content: string) {
+  const target = path.join(root, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, content);
+  return target;
+}
+
+beforeEach(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gt-globs-')));
+  cwd = path.join(root, 'projects/web');
+  fs.mkdirSync(cwd, { recursive: true });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  process.chdir(initialCwd);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+it.each(['generate', 'validate'])(
+  'gt %s scans sibling and shared sources without following their dependencies',
+  async (command) => {
+    const message = (text: string) =>
+      "import { msg } from 'gt-next'; export const label = msg`" + text + '`;';
+    write('projects/web/package.json', '{"dependencies":{"gt-next":"12.0.0"}}');
+    write('projects/web/src/page.ts', message('Web'));
+    write('projects/admin/page.ts', message('Admin'));
+    write('packages/ui/src/button.ts', message('Button'));
+    write('packages/ui/test/button.ts', message('Test'));
+    write('projects/admin/private/page.ts', message('Private'));
+    write('packages/ui/node_modules/lib/index.ts', message('Dependency'));
+    write('projects/admin/node_modules/lib/index.ts', message('Dependency'));
+    for (const alias of ['a', 'b']) {
+      fs.symlinkSync(
+        path.join(root, 'packages/ui'),
+        path.join(root, 'projects/admin/node_modules', alias),
+        'junction'
+      );
+    }
+    write(
+      'projects/web/gt.config.json',
+      JSON.stringify({
+        defaultLocale: 'en',
+        locales: ['fr'],
+        files: { gt: { output: 'locales/[locale].json' } },
+        src: [
+          'src/**',
+          '../admin/**',
+          '../../packages/**',
+          '!../admin/private/**',
+          '!**/test/**',
+        ],
+      })
+    );
+    process.chdir(cwd);
+    const reads = vi.spyOn(fs, 'readdirSync');
+    const success = vi.spyOn(logger, 'success');
+    const program = new Command();
+    new NextCLI(program, 'gt-next').init();
+    await program.parseAsync([command], { from: 'user' });
+
+    const directories = reads.mock.calls.map(([dir]) =>
+      path.relative(root, String(dir))
+    );
+    expect(directories).toContain(path.join('packages', 'ui'));
+    expect(
+      directories.filter((dir) => dir.split(path.sep).includes('node_modules'))
+    ).toEqual([]);
+    if (command === 'generate') {
+      const catalog = JSON.parse(fs.readFileSync('locales/en.json', 'utf8'));
+      expect(Object.values(catalog).sort()).toEqual(['Admin', 'Button', 'Web']);
+    } else {
+      expect(success).toHaveBeenCalledWith(
+        expect.stringContaining('Found 3 translatable entries')
+      );
+    }
+  }
+);
+
+it('applies recursive exclusions at each parent depth, including to named files', () => {
+  const page = write('projects/admin/page.ts', '');
+  const shared = write('packages/ui/src/button.tsx', '');
+  write('projects/admin/page.test.ts', '');
+  write('packages/ui/src/button.test.tsx', '');
+  write('packages/ui/src/hidden.ts', '');
+  expect(
+    matchFiles(cwd, [
+      './../admin/*.ts',
+      '../../packages/*/src/**/*.{ts,tsx}',
+      '../../packages/ui/src/button.test.tsx',
+      '!**/*.test.{ts,tsx}',
+      '!../../packages/ui/src/hidden.ts',
+    ]).sort()
+  ).toEqual([page, shared].sort());
+});
+
+it('keeps explicit paths, linked source roots and similarly named directories', () => {
+  const file = write('packages/ui/node_modules/lib/index.ts', '');
+  const other = write('packages/ui/my_node_modules/page.ts', '');
+  const named = write('projects/web/node_modules/shared/page.ts', '');
+  write('projects/web/node_modules/shared/skip.ts', '');
+  write('projects/web/node_modules/unrelated/page.ts', '');
+  write('shared/page.ts', '');
+  const linked = path.join(root, 'projects/linked');
+  fs.symlinkSync(path.join(root, 'shared'), linked, 'junction');
+  expect(
+    matchFiles(cwd, [
+      '../../packages/**',
+      '../../packages/ui/node_modules/lib/index.ts',
+      '**/*.ts',
+      'node_modules/shared/**/*.ts',
+      '!**/skip.ts',
+      '../linked/**/*.ts',
+    ]).sort()
+  ).toEqual([file, named, other, path.join(linked, 'page.ts')].sort());
+});
