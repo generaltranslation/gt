@@ -18,6 +18,7 @@ import {
   getStaticText,
   getVariableName,
   skipProtoSetter,
+  isTypeWrapper,
 } from './staticValues.js';
 import {
   assertPlainValue,
@@ -51,13 +52,7 @@ export function templateVariants(
 
 /** Strips type-only wrappers (as, satisfies, !, <T>) and parentheses. */
 function unwrapTypeScriptPath(path: NodePath): NodePath {
-  while (
-    path.isTSAsExpression() ||
-    path.isTSSatisfiesExpression() ||
-    path.isTSNonNullExpression() ||
-    path.isTSTypeAssertion() ||
-    path.isParenthesizedExpression()
-  ) {
+  while (isTypeWrapper(path.node) || path.isParenthesizedExpression()) {
     // A union of wrapper paths types get() as a path or array; each wrapper
     // holds a single expression.
     path = path.get('expression') as NodePath<t.Expression>;

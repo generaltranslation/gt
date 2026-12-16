@@ -1416,17 +1416,17 @@ ${
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          'const fn = named; return [label(t), fn(t)];',
+          'const fn = named satisfies typeof named; return [label(t), fn(t)];',
           "import label, { named } from './labels';"
         ),
         'labels.ts': nav(
           host,
           [
             'function getLabel(t: GT) { return t`Default`; }',
-            'const alias = getLabel;',
+            'const alias = getLabel as typeof getLabel;',
             'export default alias;',
             'const other = (t: GT) => t({ context: "nav" })`Named`;',
-            'export const named = other;',
+            'export const named = other!;',
           ].join('\n')
         ),
       }),
@@ -1978,7 +1978,12 @@ ${
             files[page] = withTag(
               nextHost,
               `return [${helpers.map((h) => `${h}(t)`).join(', ')}];`,
-              helpers.map((h) => `import { ${h} } from './${h}';`).join('\n')
+              helpers
+                .map(
+                  (h) =>
+                    `import { ${h} as imported_${h} } from './${h}'; const ${h} = imported_${h};`
+                )
+                .join('\n')
             );
           }
           for (const h of helpers) {
@@ -2655,6 +2660,24 @@ ${
       '21',
       '22',
       '23',
+    ]);
+  });
+
+  it('warns when a type assertion hides a write to an aliased helper', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        [
+          'let helper = (t: GT) => t`Old`;',
+          '(helper as typeof helper) = (t: GT) => t`New`;',
+          'const fn = helper;',
+          'return fn(t);',
+        ].join('\n  ')
+      ),
+    }));
+    expect(treeUpdates(result).map((u) => u.source)).toEqual(['Old']);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
     ]);
   });
 

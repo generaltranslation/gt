@@ -15,6 +15,7 @@ import {
 } from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import { getImportedName } from './imports.js';
+import { isTypeWrapper } from './staticValues.js';
 import type { TagOptions } from './types.js';
 
 // Handle CommonJS/ESM interop
@@ -124,7 +125,7 @@ export function followTagArgument(
   }
   const index = getArgumentIndex(call.node.arguments, arg);
   if (index === undefined) return false;
-  const binding = call.scope.getBinding(call.node.callee.name);
+  const binding = helperBinding(call.scope, call.node.callee.name);
   const importKey = getImportKey(binding, file, follower);
   const imported =
     importKey && follower.importedParameters.get(`${importKey}\0${index}`);
@@ -248,14 +249,48 @@ function readsArguments(fn: NodePath<t.Function>): boolean {
   return reads;
 }
 
+function unwrapExpression(node: t.Expression): t.Expression {
+  while (isTypeWrapper(node)) node = node.expression;
+  return node;
+}
+
+function isReassigned(binding: Binding | undefined): boolean {
+  if (!binding?.constant) return true;
+  // Babel counts an assignment through a type assertion as a reference.
+  return binding.referencePaths.some((ref) => {
+    let target = ref;
+    while (target.parentPath && isTypeWrapper(target.parentPath.node)) {
+      target = target.parentPath;
+    }
+    const parent = target.parentPath;
+    return parent?.isAssignmentExpression() && parent.node.left === target.node;
+  });
+}
+
+/** Resolve local aliases before looking up the parameter of a cached import. */
+function helperBinding(scope: Scope, name: string): Binding | undefined {
+  let binding = scope.getBinding(name);
+  const seen = new Set<Binding>();
+  while (binding?.kind === 'const' && binding.path.isVariableDeclarator()) {
+    const { path } = binding;
+    if (!t.isIdentifier(path.node.id) || !path.node.init) return;
+    const init = unwrapExpression(path.node.init);
+    if (!t.isIdentifier(init)) break;
+    if (seen.has(binding) || isReassigned(binding)) return;
+    seen.add(binding);
+    binding = path.scope.getBinding(init.name);
+  }
+  return binding;
+}
+
 function findLocalFunction(
   scope: Scope,
   name: string,
   file: string,
   follower: HelperFollower,
-  seen: Set<string | Binding>
+  seen: Set<string>
 ): FoundFunction | undefined {
-  return findBindingFunction(scope.getBinding(name), file, follower, seen);
+  return findBindingFunction(helperBinding(scope, name), file, follower, seen);
 }
 
 /**
@@ -313,29 +348,19 @@ function findBindingFunction(
   binding: Binding | undefined,
   file: string,
   follower: HelperFollower,
-  seen: Set<string | Binding>
+  seen: Set<string>
 ): FoundFunction | undefined {
-  while (binding?.path.isVariableDeclarator()) {
-    const { path } = binding;
-    if (!t.isIdentifier(path.node.id)) return;
-    const init = path.get('init');
-    if (init.isArrowFunctionExpression() || init.isFunctionExpression()) {
-      return { fn: init, file, reassigned: !binding.constant };
-    }
-    if (
-      !init.isIdentifier() ||
-      binding.kind !== 'const' ||
-      !binding.constant ||
-      seen.has(binding)
-    )
-      return;
-    seen.add(binding);
-    binding = init.scope.getBinding(init.node.name);
-  }
   if (!binding) return;
   const { path } = binding;
+  if (path.isVariableDeclarator() && t.isIdentifier(path.node.id)) {
+    const init = path.get('init');
+    if (init.isArrowFunctionExpression() || init.isFunctionExpression()) {
+      return { fn: init, file, reassigned: isReassigned(binding) };
+    }
+    return;
+  }
   if (path.isFunctionDeclaration()) {
-    return { fn: path, file, reassigned: !binding.constant };
+    return { fn: path, file, reassigned: isReassigned(binding) };
   }
   // The name of a function expression, inside its own body.
   if (path.isFunctionExpression()) return { fn: path, file };
@@ -364,7 +389,7 @@ function findExport(
   name: string,
   fromFile: string,
   follower: HelperFollower,
-  seen: Set<string | Binding>
+  seen: Set<string>
 ): FoundFunction | undefined {
   if (isGTMessageImportSource(source)) return;
   let file: string | null;
@@ -414,7 +439,8 @@ function findExport(
       }
       if (declaration.isFunctionDeclaration()) {
         const id = declaration.node.id;
-        const reassigned = !!id && !program.scope.getBinding(id.name)?.constant;
+        const reassigned =
+          !!id && isReassigned(program.scope.getBinding(id.name));
         return { fn: declaration, file, reassigned };
       }
       if (
