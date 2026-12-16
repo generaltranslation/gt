@@ -956,6 +956,7 @@ describe('gt generate with --source-only and --metadata', () => {
       defaultLocale: 'en',
       locales: ['en', 'fr'],
       files: {
+        resolvedPaths: {},
         placeholderPaths: {
           gt: path.join(projectRoot, 'translations/[locale].json'),
         },
@@ -1243,6 +1244,7 @@ describe('gt generate with --source-only and --metadata', () => {
         defaultLocale: 'en',
         locales: ['en', 'fr'],
         files: {
+          resolvedPaths: {},
           placeholderPaths: { gt: 'translations/generated/[locale].json' },
         },
       } as unknown as Settings);
@@ -1315,6 +1317,7 @@ describe('gt generate with --source-only and --metadata', () => {
         defaultLocale: 'en',
         locales: ['en', 'fr'],
         files: {
+          resolvedPaths: {},
           placeholderPaths: {
             gt: path.join(projectRoot, output, '[locale].json'),
           },
@@ -1350,7 +1353,10 @@ describe('gt generate with --source-only and --metadata', () => {
       vi.mocked(generateSettings).mockResolvedValue({
         defaultLocale: 'en',
         locales: ['en', 'fr'],
-        files: { placeholderPaths: { gt: path.join(projectRoot, output) } },
+        files: {
+          resolvedPaths: {},
+          placeholderPaths: { gt: path.join(projectRoot, output) },
+        },
       } as unknown as Settings);
 
       await generate('--source-only', '--metadata');
@@ -1365,7 +1371,7 @@ describe('gt generate with --source-only and --metadata', () => {
       vi.mocked(generateSettings).mockResolvedValue({
         defaultLocale: 'en',
         locales: ['en', 'fr'],
-        files: { placeholderPaths: {} },
+        files: { resolvedPaths: {}, placeholderPaths: {} },
       } as unknown as Settings);
 
       await expect(generate(...args)).rejects.toThrow('files.gt.output');

@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { logErrorAndExit } from '../console/logging.js';
+import { createFileMapping } from '../formats/files/fileMapping.js';
+import type { Settings } from '../types/index.js';
 import { GT_LOCK_FILE } from '../fs/config/downloadedVersions.js';
 import { companionMetadataPath } from '../formats/parseKeyedMetadata.js';
 
@@ -26,7 +28,7 @@ const metadataPathCollisionError = (metadataPath: string) =>
     severity: 'Error',
     whatHappened: 'The --metadata path conflicts with a locale file',
     why: 'each output needs a separate file',
-    fix: 'Pass a --metadata path outside files.gt.output',
+    fix: 'Pass a --metadata path separate from all configured source and target files',
     details: metadataPath,
   });
 
@@ -63,20 +65,34 @@ export function resolveMetadataPath(
   metadata: string | true,
   sourceFile: string,
   targetFiles: string[],
-  includeSourceCodeContext: boolean
+  settings: Settings
 ): string {
   const metadataPath =
     metadata === true ? companionMetadataPath(sourceFile) : metadata;
   if (
     metadata === true &&
-    includeSourceCodeContext &&
+    settings.files.gtJson?.parsingFlags?.includeSourceCodeContext &&
     isInServedDirectory(metadataPath)
   ) {
     logErrorAndExit(publicSourceCodeError(path.resolve(metadataPath)));
   }
   const resolved = physicalPath(metadataPath);
   const collides = conflictsWith(resolved);
-  if ([sourceFile, ...targetFiles].some(collides)) {
+  const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
+    settings.files;
+  const mapping = createFileMapping(
+    resolvedPaths,
+    placeholderPaths,
+    transformPaths,
+    transformFormats,
+    settings.locales,
+    settings.defaultLocale
+  );
+  if (
+    [sourceFile, ...targetFiles].some(collides) ||
+    Object.values(resolvedPaths).flat().some(collides) ||
+    Object.values(mapping).some((files) => Object.values(files).some(collides))
+  ) {
     logErrorAndExit(metadataPathCollisionError(resolved));
   }
   if (collides(GT_LOCK_FILE)) logErrorAndExit(metadataLockfileError);

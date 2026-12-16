@@ -5,7 +5,10 @@ import type { MetadataLeaf } from '../formats/parseKeyedMetadata.js';
 type Update = Updates[number];
 
 export type OnSourceEntry = (
-  metadata: Pick<Update['metadata'], 'hash' | 'id' | 'requiresReview'>
+  metadata: Pick<
+    Update['metadata'],
+    'hash' | 'id' | 'requiresReview' | 'filePaths' | 'sourceCode'
+  >
 ) => void;
 
 type SourceEntryMetadata = MetadataLeaf &
@@ -14,28 +17,41 @@ type SourceEntryMetadata = MetadataLeaf &
     ids?: string[];
   };
 
+type Site = Pick<
+  SourceEntryMetadata,
+  'requiresReview' | 'filePaths' | 'sourceCode'
+>;
+
 export class SourceMetadata {
-  private readonly sites = new Map<
-    string,
-    Map<string | undefined, boolean | undefined>
-  >();
-  private invalidIds?: ReadonlySet<string>;
+  private readonly sites = new Map<string, Map<string | undefined, Site>>();
 
   /** The extractors merge equal hashes before returning their updates. */
-  readonly record: OnSourceEntry = ({ hash, id, requiresReview }) => {
-    if (!hash || (id && this.invalidIds?.has(id))) return;
+  readonly record: OnSourceEntry = ({
+    hash,
+    id,
+    requiresReview,
+    filePaths,
+    sourceCode,
+  }) => {
+    if (!hash) return;
     let sites = this.sites.get(hash);
     if (!sites) {
       sites = new Map();
       this.sites.set(hash, sites);
     }
     const key = id || undefined;
-    sites.set(
-      key,
-      sites.has(key)
-        ? mergeReview(sites.get(key), requiresReview)
-        : requiresReview
-    );
+    let site = sites.get(key);
+    if (site) {
+      site.requiresReview = mergeReview(site.requiresReview, requiresReview);
+    } else {
+      site = { requiresReview };
+      sites.set(key, site);
+    }
+    // Extractors can mutate the original paths and snippet arrays during deduplication.
+    if (filePaths) (site.filePaths ??= []).push(...filePaths);
+    if (sourceCode) {
+      mergeSourceCode(site, sourceCode as NonNullable<Site['sourceCode']>);
+    }
   };
 
   validateAdditionalIds(
@@ -48,7 +64,6 @@ export class SourceMetadata {
       }
     }
     if (!invalidIds.size) return;
-    this.invalidIds = invalidIds;
     for (const sites of this.sites.values()) {
       for (const id of sites.keys()) {
         if (id && invalidIds.has(id)) sites.delete(id);
@@ -62,59 +77,85 @@ export class SourceMetadata {
 
   collect(
     updates: Updates,
+    source: Record<string, unknown>,
     saved: Record<string, unknown> | null,
     skippedFiles: string[]
   ): Record<string, SourceEntryMetadata> {
     const result: Record<string, SourceEntryMetadata> = {};
     for (const { dataFormat, metadata } of updates) {
-      const { hash, context, maxChars, filePaths } = metadata;
+      const { hash, context, maxChars } = metadata;
       if (!hash) continue;
-      const entry = (result[hash] ??= {
+      result[hash] ??= {
         dataFormat,
         ...(context && { context }),
         ...(maxChars != null && { maxChars }),
-      });
-      const paths = mergePaths(entry.filePaths, filePaths);
-      if (paths) entry.filePaths = paths;
-      const sourceCode = metadata.sourceCode as MetadataLeaf['sourceCode'];
-      if (sourceCode) {
-        entry.sourceCode = mergeSourceCode(entry.sourceCode, sourceCode);
-      }
-    }
-    if (saved) {
-      const skipped = new Set(skippedFiles.map(projectRelativePath));
-      for (const [hash, entry] of Object.entries(result)) {
-        const previous = saved[hash] as SourceEntryMetadata | undefined;
-        if (!Array.isArray(previous?.filePaths)) continue;
-        const paths = previous.filePaths.filter((file) => skipped.has(file));
-        if (!paths.length) continue;
-        entry.filePaths = mergePaths(entry.filePaths, paths);
-        for (const file of paths) {
-          const snippets = previous.sourceCode?.[file];
-          if (Array.isArray(snippets)) {
-            (entry.sourceCode ??= {})[file] ??= snippets;
-          }
-        }
-        // Saved IDs and review flags belong to the shared hash, without a per-file mapping.
-        const { id, ids, requiresReview } = previous;
-        this.record({ hash, id, requiresReview });
-        if (Array.isArray(ids)) {
-          for (const other of ids)
-            this.record({ hash, id: other, requiresReview });
-        }
-      }
+      };
     }
     for (const [hash, sites] of this.sites) {
       const entry = result[hash];
       if (!entry || !sites.size) continue;
-      const sorted = [...sites.keys()].filter((id) => id !== undefined).sort();
-      const requiresReview = [...sites.values()].reduce(mergeReview);
-      if (sorted[0]) entry.id = sorted[0];
-      if (sorted.length > 1) entry.ids = sorted;
+      const ids = [...sites.keys()].filter((id) => id !== undefined);
+      setIds(entry, ids);
+      const locations = [...sites.values()];
+      const requiresReview = locations
+        .map((site) => site.requiresReview)
+        .reduce(mergeReview);
       if (requiresReview !== undefined) entry.requiresReview = requiresReview;
+      const paths = locations.flatMap((site) => site.filePaths ?? []);
+      if (paths.length) entry.filePaths = mergePaths([], paths);
+      for (const site of locations) {
+        if (site.sourceCode) mergeSourceCode(entry, site.sourceCode);
+      }
+    }
+    if (saved) {
+      const skipped = new Set(skippedFiles.map(projectRelativePath));
+      const claimed = new Set<string>();
+      for (const sites of this.sites.values()) {
+        for (const id of sites.keys()) if (id) claimed.add(id);
+      }
+      for (const [hash, value] of Object.entries(saved)) {
+        if (!Object.hasOwn(source, hash)) continue;
+        const previous = value as SourceEntryMetadata;
+        const current = result[hash];
+        if (current) {
+          if (!Array.isArray(previous?.filePaths)) continue;
+          const paths = previous.filePaths.filter((file) => skipped.has(file));
+          if (!paths.length) continue;
+          current.filePaths = mergePaths(current.filePaths ?? [], paths);
+          for (const file of paths) {
+            const snippets = previous.sourceCode?.[file];
+            if (Array.isArray(snippets)) {
+              (current.sourceCode ??= {})[file] ??= snippets;
+            }
+          }
+          current.requiresReview = mergeReview(
+            current.requiresReview,
+            previous.requiresReview
+          );
+        }
+        // A renamed message can retain its ID while its old hash survives a partial scan.
+        const ids = current?.ids ?? (current?.id ? [current.id] : []);
+        const previousIds = Array.isArray(previous?.ids)
+          ? previous.ids
+          : [previous?.id];
+        for (const id of previousIds) {
+          if (id && !claimed.has(id)) {
+            ids.push(id);
+            claimed.add(id);
+          }
+        }
+        const entry = (result[hash] ??= { ...previous });
+        setIds(entry, ids);
+      }
     }
     return result;
   }
+}
+
+function setIds(entry: SourceEntryMetadata, ids: string[]) {
+  ids.sort();
+  entry.id = ids[0];
+  entry.ids = ids.length > 1 ? ids : undefined;
 }
 
 // A single opt-out cannot override another site's inherited review setting.
@@ -123,25 +164,17 @@ function mergeReview(left: boolean | undefined, right: boolean | undefined) {
   return left || right ? true : undefined;
 }
 
-function mergePaths(
-  current: string[] | undefined,
-  next: unknown
-): string[] | undefined {
-  const merged = new Set(current);
-  if (Array.isArray(next)) {
-    for (const file of next) merged.add(projectRelativePath(file));
-  }
-  return merged.size > 0 ? [...merged].sort() : undefined;
+function mergePaths(current: string[], next: string[]): string[] {
+  return [...new Set([...current, ...next.map(projectRelativePath)])].sort();
 }
 
 function mergeSourceCode(
-  current: MetadataLeaf['sourceCode'],
-  next: NonNullable<MetadataLeaf['sourceCode']>
-): NonNullable<MetadataLeaf['sourceCode']> {
-  const merged = { ...current };
-  for (const [file, entries] of Object.entries(next)) {
+  entry: Site,
+  next: NonNullable<Site['sourceCode']>
+): void {
+  const sourceCode = (entry.sourceCode ??= {});
+  for (const [file, snippets] of Object.entries(next)) {
     const key = projectRelativePath(file);
-    merged[key] = [...(merged[key] ?? []), ...entries];
+    (sourceCode[key] ??= []).push(...snippets);
   }
-  return merged;
 }

@@ -151,6 +151,120 @@ describe('gt generate with real source files', () => {
     }
   });
 
+  it.each([
+    ['messages/en.json', undefined],
+    ['messages/fr.json', undefined],
+    ['messages/bundle-fr.json', 'bundle-[locale].json'],
+  ])(
+    'protects the configured translation file %s from metadata writes',
+    async (file, transform) => {
+      const original = process.cwd();
+      try {
+        useProject(false);
+        const config = read('gt.config.json');
+        config.files.json = { include: ['messages/[locale].json'], transform };
+        fs.writeFileSync('gt.config.json', JSON.stringify(config));
+        fs.mkdirSync('messages');
+        fs.writeFileSync('messages/en.json', '{"button":"Save"}');
+        const saved =
+          file === 'messages/en.json'
+            ? '{"button":"Save"}'
+            : '{"button":"Garder"}';
+        fs.writeFileSync(file, saved);
+        await expect(run('gt-react', file)).rejects.toThrow(
+          '--metadata path conflicts with a locale file'
+        );
+        expect(fs.readFileSync(file, 'utf8')).toBe(saved);
+        expect(fs.existsSync('translations/en.json')).toBe(false);
+      } finally {
+        process.chdir(original);
+      }
+    }
+  );
+
+  it.each([false, true])(
+    'keeps only current ID assignments and source hashes on a partial scan (cache %s)',
+    async (cache) => {
+      const original = process.cwd();
+      try {
+        useProject(false);
+        const flags = cache ? ['--extraction-cache'] : [];
+        const generate = () => run('gt-react', ...flags);
+        const site = (id: string, value: string) =>
+          `import { T } from 'gt-react'; export const App = () => <T id="${id}">${value}</T>;`;
+        const hash = (source: string) =>
+          hashSource({ dataFormat: 'JSX', source });
+        const metadata = () => read('translations/en.metadata.json');
+        fs.writeFileSync('src/a.tsx', site('save', 'Save'));
+        fs.writeFileSync('src/b.tsx', site('cancel', 'Cancel'));
+        await generate();
+
+        fs.writeFileSync('src/a.tsx', site('save', 'Save changes'));
+        fs.writeFileSync(
+          'src/b.tsx',
+          `import { T } from 'gt-react'; export const Broken = <T`
+        );
+        await generate();
+        expect(metadata()).toEqual({
+          [hash('Save')]: { dataFormat: 'JSX', filePaths: ['src/a.tsx'] },
+          [hash('Save changes')]: {
+            dataFormat: 'JSX',
+            id: 'save',
+            filePaths: ['src/a.tsx'],
+          },
+          [hash('Cancel')]: {
+            dataFormat: 'JSX',
+            id: 'cancel',
+            filePaths: ['src/b.tsx'],
+          },
+        });
+
+        fs.writeFileSync('src/b.tsx', site('cancel', 'Cancel'));
+        const program = new Command().exitOverride();
+        new InlineCLI(program, 'gt-react').init();
+        await program.parseAsync(['generate', '--source-only', ...flags], {
+          from: 'user',
+        });
+        fs.writeFileSync(
+          'src/b.tsx',
+          `import { T } from 'gt-react'; export const Broken = <T`
+        );
+        await generate();
+        expect(Object.keys(metadata()).sort()).toEqual(
+          [hash('Save changes'), hash('Cancel')].sort()
+        );
+      } finally {
+        process.chdir(original);
+      }
+    }
+  );
+
+  it('omits paths and snippets for rejected IDs under --ignore-errors', async () => {
+    const original = process.cwd();
+    try {
+      useProject(true);
+      const page = `import { T } from 'gt-react'; export const Page = () => `;
+      const valid = page + '<T id="a" requiresReview={false}>Save</T>;';
+      fs.writeFileSync('src/a.tsx', valid);
+      fs.writeFileSync('src/b.tsx', page + '<T id="b">Save</T>;');
+      fs.writeFileSync('src/c.tsx', page + '<T id="b">Cancel</T>;');
+      await run('gt-react', '--ignore-errors');
+      expect(Object.values(read('translations/en.metadata.json'))).toEqual([
+        {
+          dataFormat: 'JSX',
+          id: 'a',
+          requiresReview: false,
+          filePaths: ['src/a.tsx'],
+          sourceCode: {
+            'src/a.tsx': [{ before: '', target: valid, after: '' }],
+          },
+        },
+      ]);
+    } finally {
+      process.chdir(original);
+    }
+  });
+
   it('checks Python metadata from a different checkout', async () => {
     const original = process.cwd();
     const first = path.join(projectRoot, 'first');

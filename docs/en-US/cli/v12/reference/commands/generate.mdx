@@ -75,11 +75,11 @@ Default `--src` globs match the framework defaults documented under [`gt transla
 
 Use each hash to look up the corresponding source content. Each entry includes `dataFormat` and, when available, `id`, `context`, `maxChars`, `requiresReview`, `filePaths`, and `sourceCode`. When entries share a hash, the CLI combines their file paths and source snippets.
 
-- If the entries have multiple distinct IDs, `ids` lists them in sorted order and `id` holds the first ID in that list. If the same ID identifies different hashes, `--metadata` reports an error. With `--ignore-errors`, the CLI omits conflicting IDs and keeps messages that have another valid use.
+- If the entries have multiple distinct IDs, `ids` lists them in sorted order and `id` holds the first ID in that list. If the same ID identifies different hashes, `--metadata` reports an error. With `--ignore-errors`, the CLI omits conflicting IDs and their locations and snippets. It keeps messages that have another valid use.
 - The CLI writes `requiresReview: true` if any use requests review and `requiresReview: false` only if every use explicitly opts out. Otherwise, it omits the field so the project default applies.
-- If a source file fails to parse, the CLI keeps its saved locations and snippets. Shared entries retain their previous IDs and review settings alongside the current scan until a full scan succeeds or you pass `--ignore-errors`.
+- If a source file fails to parse, the CLI keeps its saved locations and snippets. Shared entries retain their previous IDs and review settings until a full scan succeeds or you pass `--ignore-errors`. The CLI keeps metadata only for hashes in the source template. If a message changes, its ID follows the new hash.
 
-With `--metadata` alone, a source template named `en.json` gets a companion file named `en.metadata.json`. For filenames without a `.json` extension, the CLI appends `.metadata.json`. Relative paths start in the working directory. Choose a dedicated file separate from all locale files and `gt-lock.json`. The CLI replaces its contents on each successful full scan.
+With `--metadata` alone, a source template named `en.json` gets a companion file named `en.metadata.json`. For filenames without a `.json` extension, the CLI appends `.metadata.json`. Relative paths start in the working directory. Choose a dedicated file. The CLI rejects paths that conflict with a configured source file, a mapped translation path, or `gt-lock.json`. The CLI replaces its contents on each successful full scan.
 
 <Callout type="warn">
   If you enable [`includeSourceCodeContext`](/docs/cli/v12/reference/formats/gt-jsx-files#parsing), the metadata can contain source code. The CLI rejects a default metadata location under `public/` or `static/` in this mode. When specifying a path, choose one outside any directory your app serves.

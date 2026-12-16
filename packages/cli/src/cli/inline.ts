@@ -263,7 +263,7 @@ export class InlineCLI extends BaseCLI {
             initOptions.metadata,
             sourceFile,
             targetFiles,
-            !!settings.files.gtJson?.parsingFlags?.includeSourceCodeContext
+            settings
           )
         : undefined;
     const skippedFiles: string[] = [];
@@ -331,14 +331,12 @@ export class InlineCLI extends BaseCLI {
         }
         let data: Record<string, unknown>;
         if (file === metadataPath && sourceMetadata) {
-          data = {
-            ...(keepSaved && saved),
-            ...sourceMetadata.collect(
-              updates,
-              keepSaved ? saved : null,
-              skippedFiles
-            ),
-          };
+          data = sourceMetadata.collect(
+            updates,
+            source,
+            keepSaved ? saved : null,
+            skippedFiles
+          );
         } else if (file === sourceFile) {
           data = source;
         } else {
