@@ -853,16 +853,9 @@
       "additionalProperties": false,
       "description": "Source parsing settings"
     },
-    "experimentalTransport": {
-      "type": "object",
-      "properties": {
-        "compactInline": {
-          "type": "boolean",
-          "description": "Encode large inline translation tables in production App Router builds to reduce transfer size. Off by default."
-        }
-      },
-      "required": [],
-      "additionalProperties": false
+    "compactTranslations": {
+      "type": "boolean",
+      "description": "Encode large inline translation tables in production App Router builds to reduce transfer size. Off by default."
     },
     "prefixDefaultLocale": {
       "type": "boolean",

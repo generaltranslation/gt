@@ -106,6 +106,7 @@ These options serve as defaults for [`createNextMiddleware()`](/docs/react/v12/n
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
+| `compactTranslations` | `boolean` | `false` | In production App Router builds, reduce the size of large translation tables streamed by [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) and [`<GTSegment>`](/docs/react/v12/reference/components/gt-segment). Encoding on the server and decoding in the browser take extra processing time. |
 | `cacheUrl` | `string \| null` | General Translation CDN URL | Custom CDN base URL for fetching published translations, or `null` to disable remote CDN fetching. |
 | `runtimeUrl` | `string \| null` | General Translation runtime API URL | Custom runtime translation API URL, or `null` / `''` to disable runtime translation and dev hot reload. |
 | `cacheExpiryTime` | `number` | `60000` (60 seconds) | Server in-memory cache TTL in milliseconds. `0` reloads every request. Ignored in the browser; forced to `0` when Next.js `cacheComponents: true`. |

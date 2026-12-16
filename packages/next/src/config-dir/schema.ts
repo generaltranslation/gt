@@ -9,7 +9,6 @@ import {
   optional,
   pipe,
   record,
-  strictObject,
   string,
   union,
 } from 'valibot';
@@ -19,17 +18,13 @@ const pathPatternsByLocale = record(string(), array(string()));
 
 /** The gt.config.json keys only gt-next reads. */
 export const gtNextConfigEntries = {
-  experimentalTransport: optional(
-    strictObject({
-      compactInline: optional(
-        pipe(
-          boolean(),
-          description(
-            'Encode large inline translation tables in production App Router builds to reduce transfer size. Off by default.'
-          )
-        )
-      ),
-    })
+  compactTranslations: optional(
+    pipe(
+      boolean(),
+      description(
+        'Encode large inline translation tables in production App Router builds to reduce transfer size. Off by default.'
+      )
+    )
   ),
   prefixDefaultLocale: optional(
     pipe(

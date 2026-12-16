@@ -254,15 +254,21 @@ describe('withGTConfig', () => {
     });
 
     it('opts into compact inline translations only in production', () => {
-      const props = { experimentalTransport: { compactInline: true } };
+      const props = { compactTranslations: true };
       expect(buildEnv(props)._GENERALTRANSLATION_COMPACT_INLINE).toBe('false');
       vi.stubEnv('NODE_ENV', 'production');
       expect(buildEnv()._GENERALTRANSLATION_COMPACT_INLINE).toBe('false');
+      expect(
+        buildEnv({ compactTranslations: false })
+          ._GENERALTRANSLATION_COMPACT_INLINE
+      ).toBe('false');
       expect(buildEnv(props)._GENERALTRANSLATION_COMPACT_INLINE).toBe('true');
       expect(buildClientParams(props)).not.toHaveProperty(
-        'experimentalTransport'
+        'compactTranslations'
       );
-      expect(buildParams(props)).not.toHaveProperty('experimentalTransport');
+      expect(buildParams(props)).not.toHaveProperty('compactTranslations');
+      mockConfigFile(props);
+      expect(buildEnv()._GENERALTRANSLATION_COMPACT_INLINE).toBe('true');
     });
 
     it('exposes every flag to Next.js as a string env var', () => {
@@ -570,9 +576,9 @@ describe('withGTConfig', () => {
         'renderSettings.timeout: Invalid type',
       ],
       [
-        'string compactInline',
-        { experimentalTransport: { compactInline: 'false' } },
-        'experimentalTransport.compactInline: Invalid type',
+        'string compactTranslations',
+        { compactTranslations: 'false' },
+        'compactTranslations: Invalid type',
       ],
       ['string locales', { locales: 'fr' }, 'locales: Invalid type'],
       ['a null pathRegex', { pathRegex: null }, 'pathRegex: Invalid type'],

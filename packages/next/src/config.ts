@@ -615,7 +615,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
   // ---------- STORE CONFIGURATIONS ---------- //
   const {
-    experimentalTransport,
+    compactTranslations,
     projectId: _projectId,
     apiKey: _apiKey,
     devApiKey: _devApiKey,
@@ -699,8 +699,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     env: {
       ...internalNextConfig.env,
       _GENERALTRANSLATION_COMPACT_INLINE: String(
-        process.env.NODE_ENV === 'production' &&
-          experimentalTransport?.compactInline === true
+        process.env.NODE_ENV === 'production' && compactTranslations === true
       ),
       _GENERALTRANSLATION_LOCALE_REFRESH_SUPPORTED:
         localeRefreshSupported.toString(),
