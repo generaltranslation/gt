@@ -2751,6 +2751,8 @@ ${
     'const module = { exports: {} }; module.exports.label = label;',
     'exports.label = label; exports.label = other;',
     'exports.label = label; module.exports = {};',
+    'exports.label = label; this.label = other;',
+    'exports.label = label; arguments[0].label = other;',
     'exports.label = label; exports[key] = other;',
     'module[exports].label = label;',
     'exports.label = label; if (flag) exports.label = other;',

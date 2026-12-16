@@ -565,12 +565,15 @@ function commonJsExports(
   }
   if (!names.size) return;
 
-  // Other uses can shadow, replace or mutate the exports object.
+  // The CommonJS wrapper also exposes exports through this and arguments[0].
   const ambiguous = t.traverseFast(program, (node) => {
     if (writes.has(node)) return t.traverseFast.skip;
     if (
-      t.isIdentifier(node) &&
-      (node.name === 'exports' || node.name === 'module')
+      t.isThisExpression(node) ||
+      (t.isIdentifier(node) &&
+        (node.name === 'exports' ||
+          node.name === 'module' ||
+          node.name === 'arguments'))
     ) {
       return t.traverseFast.stop;
     }
