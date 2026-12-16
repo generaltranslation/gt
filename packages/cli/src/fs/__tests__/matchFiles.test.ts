@@ -234,3 +234,18 @@ it.each([
   write('packages/test/node_modules/pkg/index.ts', '');
   expect(matchFiles(cwd, patterns)).toEqual([file]);
 });
+
+it.each(['!../../packages/ui/*', '!../../packages/ui/node_*'])(
+  'keeps deeper files under a shallow exclusion %s',
+  (exclude) => {
+    const source = write('packages/ui/src/pkg/a.ts', '');
+    const dependency = write('packages/ui/node_modules/pkg/b.ts', '');
+    write('packages/ui/node_modules/pkg/b.test.ts', '');
+    const files = matchFiles(cwd, [
+      '../../packages/**/ui/@(src|node_modules)/pkg/*.ts',
+      exclude,
+      '!**/*.test.ts',
+    ]);
+    expect(files.sort()).toEqual([dependency, source]);
+  }
+);

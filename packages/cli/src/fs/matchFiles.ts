@@ -63,6 +63,12 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
   const files = fg.sync(sources, { ...options, fs: sourceFileSystem(false) });
   if (!dependencies.length) return files;
 
+  // fast-glob prunes entire subtrees only for a literal basename or a trailing /**.
+  const subtreeExcludes = excludes.filter(
+    (pattern) =>
+      pattern.endsWith('/**') || !fg.isDynamicPattern(path.basename(pattern))
+  );
+
   // A globstar before node_modules must not follow dependency links to find its own matches.
   const explicit = dependencies.flatMap((pattern) => {
     const parts = pattern.split('/');
@@ -74,7 +80,7 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
       .sync(prefix.join('/'), {
         cwd,
         fs: sourceFileSystem(true),
-        ignore: excludes,
+        ignore: subtreeExcludes,
         onlyDirectories: true,
       })
       .map((dir) => `${fg.convertPathToPattern(dir)}/${suffix}`);
