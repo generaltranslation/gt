@@ -48,6 +48,9 @@ export function classifyVueSource(source: string): VueSourceClassification {
       // accepts quote-heavy JSX attributes this scanner reads as unterminated.
       const javascriptClassification = readJavaScriptClassification();
       if (javascriptClassification === 'module') return 'non-sfc';
+      if (javascriptClassification === 'ambiguous-standard-tag-jsx') {
+        return 'ambiguous-standard-tag-jsx';
+      }
       // A standard or custom block tag that never reaches `>` is an SFC that
       // cannot be read, while compiler-tolerated text keeps looking for a block.
       if (
@@ -91,7 +94,10 @@ function stripLeadingSfcPrelude(source: string): string | undefined {
   while (remainder) {
     if (remainder.startsWith('<!--')) {
       const end = remainder.indexOf('-->');
-      if (end < 0) return undefined;
+      const nestedStart = remainder.indexOf('<!--', 4);
+      if (end < 0 || (nestedStart >= 0 && nestedStart < end)) {
+        return undefined;
+      }
       remainder = remainder.slice(end + 3).trimStart();
       continue;
     }
@@ -174,7 +180,7 @@ function readLeadingTagName(source: string): string | undefined {
 
 /** Finds the next possible top-level block at or after `from`, if any. */
 function findNextBlockStart(source: string, from: number): number {
-  const match = new RegExp(BLOCK_TAG_START).exec(source.slice(from));
+  const match = new RegExp(`<!--|${BLOCK_TAG_START}`).exec(source.slice(from));
   return match ? match.index + from : -1;
 }
 
@@ -210,6 +216,7 @@ function readLeadingBlockTag(
       quote = character;
       continue;
     }
+    if (character === '<') return undefined;
     if (character !== '>') continue;
     return {
       end: index + 1,

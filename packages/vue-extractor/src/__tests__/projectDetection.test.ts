@@ -1460,6 +1460,14 @@ describe('isVueSfcSource', () => {
       '<!-- note\n<template><T>Message</T></template>',
     ],
     [
+      'a nested HTML comment opener before the first closing marker',
+      '<!--\n<template><!-- screen heading --><T>Message</T></template>',
+    ],
+    [
+      'an unterminated HTML comment after leading text',
+      'Copyright 2026 <!-- note\n<template><T>Message</T></template>',
+    ],
+    [
       'an unterminated block comment before a script',
       '/* note\n<script setup>const message = 1;</script>',
     ],
@@ -1470,6 +1478,12 @@ describe('isVueSfcSource', () => {
       'Copyright 2026 <template',
     ],
     ['an unterminated custom start tag', '<i18n locale="en"'],
+    [
+      'an unterminated custom start tag before another block',
+      `<i18n lang="json" src="./locale.json" /
+<script setup>import { T } from 'gt-vue';</script>
+<template><T>Message</T></template>`,
+    ],
   ])('reads %s as an SFC that cannot be parsed', (_name, source) => {
     expect(isVueSfcSource(source)).toBe(true);
     expect(classifyVueSource(source)).toBe('broken-sfc');
@@ -1479,6 +1493,14 @@ describe('isVueSfcSource', () => {
     expect(
       classifyVueSource("<template title={`It's ready`} />; export default 1;")
     ).toBe('non-sfc');
+  });
+
+  it('keeps lone standard-tag JSX whose attribute stops the block tag scanner', () => {
+    expect(
+      classifyVueSource(
+        "<template title={`It's ready`}><T>Hello</T></template>;"
+      )
+    ).toBe('ambiguous-standard-tag-jsx');
   });
 
   it('reads a complete legacy module behind a closed comment as a module', () => {

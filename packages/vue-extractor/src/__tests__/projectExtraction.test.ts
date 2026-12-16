@@ -467,10 +467,11 @@ const context = ref('dynamic');
     const output = await extractFromVueProject({ cwd: root });
 
     expect(output.errors.join('\n')).toContain('dynamic context');
-    expect(output.updates.map((update) => update.source)).toEqual([
-      'Valid message',
-    ]);
-    expect(output.updates[0]!.metadata.filePaths).toEqual(['src/Good.vue']);
+    expect(output.updates).toHaveLength(1);
+    expect(output.updates[0]).toMatchObject({
+      source: 'Valid message',
+      metadata: { filePaths: ['src/Good.vue'] },
+    });
   });
 
   it('allows one child Vue app to use a centrally located explicit Vite config', async () => {
@@ -1414,6 +1415,20 @@ describe('project extraction orchestration parity', () => {
     [
       'an unterminated HTML comment',
       '<!-- unterminated note\n<template><T>Broken message</T></template>',
+    ],
+    [
+      'a nested HTML comment opener before the first closing marker',
+      '<!--\n<template><!-- screen heading --><T>Broken message</T></template>',
+    ],
+    [
+      'an unterminated HTML comment after leading text',
+      'Copyright 2026 <!-- note\n<template><T>Broken message</T></template>',
+    ],
+    [
+      'an unterminated custom start tag before another block',
+      `<i18n lang="json" src="./locale.json" /
+<script setup>import { T } from 'gt-vue';</script>
+<template><T>Broken message</T></template>`,
     ],
     ['an unterminated template start tag', '<template class="app"'],
     ['a standard block tag name at the end of the file', '<template'],

@@ -177,7 +177,7 @@ export type VueProjectExtractionResult = VueExtractionResult & {
   metadata: VueExtractionMetadata & { hash: string };
 };
 
-/** Complete output from atomic project-level Vue extraction. */
+/** Project-level Vue extraction output; check `errors` before treating the catalog as complete. */
 export type VueProjectExtractionOutput = {
   updates: VueProjectExtractionResult[];
   errors: string[];
