@@ -465,3 +465,15 @@ it('stops a link back to the workspace before expanding its children', () => {
     resolve.mockRestore();
   }
 });
+
+it('preserves a narrower glob when a broad pattern reaches its alias first', () => {
+  const home = write('projects/web/pkg-ui/src/Home.ts', '');
+  const external = path.dirname(write('external/Page.ts', ''));
+  fs.symlinkSync(external, path.join(cwd, 'pkg-ui/src/components'), 'junction');
+  fs.symlinkSync(path.dirname(home), path.join(cwd, 'alias'), 'junction');
+  const expected = [home, path.join(cwd, 'pkg-ui/src/components/Page.ts')];
+  expect(matchFiles(cwd, ['pkg-*/src/**/*.ts']).sort()).toEqual(expected);
+  expect(matchFiles(cwd, ['pkg-*/src/**/*.ts', '**/*.js']).sort()).toEqual(
+    expected
+  );
+});

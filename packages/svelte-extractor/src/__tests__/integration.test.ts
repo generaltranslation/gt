@@ -233,6 +233,50 @@ describe('planSvelteExtraction', () => {
     }
   );
 
+  it('keeps linked components when a second glob visits an alias first', async () => {
+    const app = createProject({
+      'pkg-ui/src/Home.svelte': `<script>import { T } from 'gt-svelte';</script><T>Home</T>`,
+      'external/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+    });
+    const dir = path.join(app, 'pkg-ui/src');
+    fs.symlinkSync(
+      path.join(app, 'external'),
+      path.join(dir, 'components'),
+      'junction'
+    );
+    fs.symlinkSync(dir, path.join(app, 'alias'), 'junction');
+    const { updates } = await extractFromSvelteProject(app, [
+      'pkg-*/src/**/*.svelte',
+      '**/*.js',
+    ]);
+    expect(updates.map(({ source }) => source)).toEqual(['Home', 'Page']);
+  });
+
+  it('skips an excluded alias before reading its nested links', async () => {
+    const app = createProject({
+      'src/Home.svelte': `<script>import { T } from 'gt-svelte';</script><T>Home</T>`,
+      'src/team/ui/Child.svelte': `<script>import { T } from 'gt-svelte';</script><T>Child</T>`,
+      'external/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+    });
+    const dir = path.join(app, 'src/team/ui');
+    const ignored = path.join(app, 'src/ignored');
+    fs.symlinkSync(
+      path.join(app, 'external'),
+      path.join(dir, 'components'),
+      'junction'
+    );
+    fs.symlinkSync(dir, ignored, 'junction');
+    const reads = vi.spyOn(fs.promises, 'readdir');
+    const { updates } = await extractFromSvelteProject(app, [
+      'src/**/*.svelte',
+      '!src/ignored/**/*',
+    ]);
+    expect(reads.mock.calls.map(([file]) => file)).not.toContain(ignored);
+    expect(new Set(updates.map(({ source }) => source))).toEqual(
+      new Set(['Home', 'Child', 'Page'])
+    );
+  });
+
   it('extracts .svelte files and merges them with the primary extractor', async () => {
     const projectRoot = createProject({
       'src/routes/+page.svelte': GREETING,

@@ -222,6 +222,9 @@ type DirectoryCallback<T> = (
 ) => void;
 
 function sourceFileSystem(cwd: string, patterns: string[], ignore: string[]) {
+  const pruned = ignore
+    .filter((glob) => glob.endsWith('/**/*'))
+    .map((glob) => micromatch.matcher(glob.slice(0, -5)));
   const directories = new Map<string, Promise<fs.Dirent[]>>();
   const paths = new Map<string, string>();
   const visits = new Map<string, { first: string; states?: Set<string> }>();
@@ -279,8 +282,13 @@ function sourceFileSystem(cwd: string, patterns: string[], ignore: string[]) {
       | [DirectoryCallback<string>]
       | [{ withFileTypes: true }, DirectoryCallback<fs.Dirent>]
   ) {
+    const callback = args.length === 2 ? args[1] : args[0];
+    if (pruned.length) {
+      const relative = path.relative(cwd, dir).split(path.sep).join('/');
+      if (pruned.some((matches) => matches(relative)))
+        return callback(null, []);
+    }
     fs.realpath.native(dir, (error, target) => {
-      const callback = args.length === 2 ? args[1] : args[0];
       if (error) return callback(error, []);
       if (!enter(dir, target)) return callback(null, []);
       let listing = directories.get(target);
