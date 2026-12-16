@@ -21,7 +21,6 @@ jobs:
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.pull_requests[0].number &&
-      github.event.workflow_run.pull_requests[0].base.ref == 'samsara' &&
       github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     environment: bundle-reports
@@ -41,6 +40,15 @@ jobs:
           ref: ea3992946d89d93b692690b591718ccaba1a4c1a
           persist-credentials: false
 
+      - name: Check out the stack policy from the default branch, never the PR
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: policy
+          sparse-checkout: scripts/bundle-report-target.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Find the matching size comment on the current PR head
         id: target
         env:
@@ -53,6 +61,8 @@ jobs:
           pr=$(gh api "$repo/pulls/$PR")
           merge=$(jq -r --arg head "$HEAD_SHA" --arg target "$TARGET_BRANCH" 'select(.state == "open" and .base.ref == $target and .head.sha == $head) | .merge_commit_sha' <<< "$pr")
           [[ "$merge" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          eligible=$(node policy/scripts/bundle-report-target.mjs "$TARGET_BRANCH")
+          [[ "$eligible" == true ]] || exit 0
           # The PR's recorded base can lag the first parent that CI measured.
           commit=$(gh api "$repo/git/commits/$merge")
           base=$(jq -r --arg head "$HEAD_SHA" 'select((.parents | length) == 2 and .parents[1].sha == $head) | .parents[0].sha' <<< "$commit")
@@ -113,6 +123,8 @@ jobs:
           pr=$(gh api "$repo/pulls/$PR")
           jq -e --arg target "$TARGET_BRANCH" --arg head "$HEAD_SHA" --arg merge "$MERGE_SHA" \
             '.state == "open" and .base.ref == $target and .head.sha == $head and .merge_commit_sha == $merge' <<< "$pr" >/dev/null || exit 0
+          eligible=$(node "$GITHUB_WORKSPACE/policy/scripts/bundle-report-target.mjs" "$TARGET_BRANCH")
+          [[ "$eligible" == true ]] || exit 0
           pin() {
             local file=$1 key="pr/$PR/$MERGE_SHA.$2" type=$3
             if ! aws s3api put-object --bucket "$BUCKET" --key "$key" --body "$file" --if-none-match '*' \
