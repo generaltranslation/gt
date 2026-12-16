@@ -1,0 +1,103 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import {
+  addEntry,
+  delivery,
+  type Delivery,
+  type Inventory,
+  type Reader,
+} from './associate';
+
+function getPath(map: Map<string, Delivery>, key: string) {
+  const result = map.get(key) ?? delivery();
+  map.set(key, result);
+  return result;
+}
+
+const chunkName = /"(static\/chunks\/[^"]+\.js)"/g;
+
+// Next 16.5.1 emits calls to context.A(loaderId) and a loader factory containing the entire synchronous chunk group.
+export function recordImports(
+  code: string,
+  calls: Map<string, Delivery>,
+  loads: Map<string, Set<string>>,
+  paths: Map<string, Delivery>
+) {
+  for (const match of code.matchAll(
+    /(?:"(gt_[a-f0-9]{24})",)?(?<![\w$])[\w$]+\.A\((\d+)\)/g
+  )) {
+    const call = getPath(calls, match[2]!);
+    if (match[1]) call.sites.add(match[1]);
+    else call.uncovered = true;
+  }
+  // Evidence of any other loader for the same file wins over a recognized site.
+  const unrecognized = code.replace(
+    /,(\d+),[\w$]+=>\{[\w$]+\.v\([\w$]+=>Promise\.all\(\[([^;]*?)\]\.map\([\w$]+=>[\w$]+\.l\([\w$]+\)\)\)/g,
+    (_match, id: string, files: string) => {
+      const group = loads.get(id) ?? new Set<string>();
+      for (const match of files.matchAll(chunkName)) group.add(match[1]!);
+      loads.set(id, group);
+      return '';
+    }
+  );
+  for (const match of unrecognized.matchAll(chunkName))
+    getPath(paths, match[1]!).uncovered = true;
+}
+
+type Manifest = { entryJSFiles: Record<string, string[]> };
+
+export function readOutputs(
+  dist: string,
+  project: string,
+  root: string,
+  segments: Set<string>,
+  inventory: Inventory
+) {
+  const paths = new Map<string, Delivery>();
+  const calls = new Map<string, Delivery>();
+  const loads = new Map<string, Set<string>>();
+  const readers = new Map<string, Reader[]>();
+  const app = join(dist, 'server/app');
+  const prefix = relative(root, project);
+  for (const name of readdirSync(app, { recursive: true, encoding: 'utf8' })) {
+    if (!name.endsWith('_client-reference-manifest.js')) continue;
+    // These are trusted Next build artifacts, with shared strings and arrays in an IIFE.
+    const context = { __RSC_MANIFEST: {} as Record<string, Manifest> };
+    runInNewContext(readFileSync(join(app, name), 'utf8'), context);
+    for (const { entryJSFiles } of Object.values(context.__RSC_MANIFEST)) {
+      for (const [key, files] of Object.entries(entryJSFiles)) {
+        const entry = key.replace(
+          '[project]/' + (prefix ? prefix + '/' : ''),
+          ''
+        );
+        for (const file of files)
+          addEntry(
+            getPath(paths, file.replace(/^\/?_next\//, '')),
+            entry,
+            segments
+          );
+      }
+    }
+  }
+  for (const name of readdirSync(join(dist, 'static/chunks'), {
+    recursive: true,
+    encoding: 'utf8',
+  })) {
+    if (!name.endsWith('.js')) continue;
+    const file = 'static/chunks/' + name;
+    const code = readFileSync(join(dist, file), 'utf8');
+    const entries = inventory.client(file, code);
+    if (entries.length) readers.set(file, entries);
+    recordImports(code, calls, loads, paths);
+  }
+  for (const [id, files] of loads) {
+    const call = calls.get(id);
+    for (const file of files) {
+      const path = getPath(paths, file);
+      if (!call || call.uncovered) path.uncovered = true;
+      else for (const site of call.sites) path.sites.add(site);
+    }
+  }
+  return { paths, readers };
+}

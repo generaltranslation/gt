@@ -1295,6 +1295,12 @@ importers:
 
   packages/next:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.29.15
+        version: 7.29.15
+      '@babel/types':
+        specifier: ^7.29.15
+        version: 7.29.15
       '@generaltranslation/compiler':
         specifier: workspace:*
         version: link:../compiler

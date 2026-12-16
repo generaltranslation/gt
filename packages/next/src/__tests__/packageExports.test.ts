@@ -246,6 +246,9 @@ describe('gt-next package exports', () => {
       './internal/_load-translations',
       './internal/_load-dictionary',
       './internal/_getLocale',
+      './experimental/chunks',
+      './experimental/config',
+      './internal/_join',
     ]);
   });
 

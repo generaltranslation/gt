@@ -1,0 +1,81 @@
+import { createHash } from 'node:crypto';
+import { parse } from '@babel/parser';
+import * as t from '@babel/types';
+
+// Keep export projections next to import() so Turbopack can discard the other exports.
+function projection(node: t.CallExpression) {
+  const {
+    callee,
+    arguments: [select],
+  } = node;
+  if (
+    node.arguments.length !== 1 ||
+    callee.type !== 'MemberExpression' ||
+    callee.computed ||
+    !t.isIdentifier(callee.property, { name: 'then' }) ||
+    !t.isImportExpression(callee.object) ||
+    !t.isArrowFunctionExpression(select)
+  )
+    return;
+  const body = select.body;
+  if (
+    t.isIdentifier(body) ||
+    (t.isMemberExpression(body) &&
+      t.isIdentifier(body.object) &&
+      !body.computed) ||
+    (t.isObjectExpression(body) &&
+      body.properties.every(
+        (p) => t.isObjectProperty(p) && !p.computed && t.isIdentifier(p.value)
+      ))
+  )
+    return callee.object;
+}
+
+export function instrumentImports(source: string, file: string) {
+  if (!/\bimport\s*\(/.test(source)) return source;
+  let ast;
+  try {
+    ast = parse(source, {
+      sourceType: 'unambiguous',
+      createImportExpressions: true,
+      plugins: [
+        'decorators-legacy',
+        'typescript',
+        ...(/\.[cm]?ts$/.test(file) ? [] : ['jsx' as const]),
+      ],
+    });
+  } catch {
+    // Leave syntax that only Next understands unmarked so its chunks stay hoisted.
+    return source;
+  }
+  let name = '__gtJoin';
+  while (source.includes(name)) name += '_';
+  const edits: { at: number; text: string }[] = [];
+  t.traverseFast(ast, (node) => {
+    const call = t.isCallExpression(node)
+      ? projection(node)
+      : t.isImportExpression(node)
+        ? node
+        : undefined;
+    if (!call || !t.isStringLiteral(call.source)) return;
+    // Both offsets are present on nodes from the parser.
+    const id = createHash('sha256')
+      .update(JSON.stringify([file, call.start, call.source.value]))
+      .digest('hex')
+      .slice(0, 24);
+    edits.push(
+      { at: node.start!, text: name + '("gt_' + id + '",' },
+      { at: node.end!, text: ')' }
+    );
+    return t.traverseFast.skip;
+  });
+  if (!edits.length) return source;
+  for (const { at, text } of edits.reverse())
+    source = source.slice(0, at) + text + source.slice(at);
+  return (
+    source +
+    '\nimport { joinChunk as ' +
+    name +
+    ' } from "gt-next/internal/_join";\n'
+  );
+}

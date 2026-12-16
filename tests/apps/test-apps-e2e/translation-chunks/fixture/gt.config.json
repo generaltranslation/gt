@@ -1,0 +1,6 @@
+{
+  "defaultLocale": "en",
+  "locales": ["fr", "ja"],
+  "files": { "gt": { "output": "translations/[locale].json" } },
+  "cacheExpiryTime": 0
+}
