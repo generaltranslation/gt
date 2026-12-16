@@ -90,6 +90,32 @@ describe('planSvelteExtraction', () => {
     ).toEqual([]);
   });
 
+  it('bounds aliases and cycles without hiding the original component', async () => {
+    const workspace = createProject({
+      'app/src/ui/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+      'external/Link.svelte': `<script>import { T } from 'gt-svelte';</script><T>Link</T>`,
+    });
+    const app = path.join(workspace, 'app');
+    const src = path.join(app, 'src');
+    const external = path.join(workspace, 'external');
+    fs.symlinkSync(path.join(src, 'ui'), path.join(src, 'alias'), 'junction');
+    for (const name of ['left', 'right']) {
+      fs.symlinkSync(external, path.join(src, name), 'junction');
+    }
+    fs.symlinkSync(external, path.join(external, 'back'), 'junction');
+    const reads = vi.spyOn(fs, 'readdir');
+    const { updates } = await extractFromSvelteProject(app, [
+      'src/**/*.svelte',
+    ]);
+    expect(new Set(updates.map(({ source }) => source))).toEqual(
+      new Set(['Link', 'Page'])
+    );
+    expect(
+      updates.find(({ source }) => source === 'Page')?.metadata.filePaths
+    ).toEqual([path.join('src', 'ui', 'Page.svelte')]);
+    expect(reads).toHaveBeenCalledTimes(3);
+  });
+
   it('extracts .svelte files and merges them with the primary extractor', async () => {
     const projectRoot = createProject({
       'src/routes/+page.svelte': GREETING,

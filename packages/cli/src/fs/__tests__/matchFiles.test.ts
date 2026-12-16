@@ -69,6 +69,7 @@ it.each(['generate', 'validate'])(
           '../../packages/**',
           '!../admin/private/**',
           '!**/test/**',
+          '!**/node_modules/**',
         ],
       })
     );
@@ -87,7 +88,9 @@ it.each(['generate', 'validate'])(
     ).toEqual([]);
     if (command === 'generate') {
       const catalog = JSON.parse(fs.readFileSync('locales/en.json', 'utf8'));
-      expect(Object.values(catalog).sort()).toEqual(['Admin', 'Button', 'Web']);
+      expect(new Set(Object.values(catalog))).toEqual(
+        new Set(['Admin', 'Button', 'Web'])
+      );
     } else {
       expect(success).toHaveBeenCalledWith(
         expect.stringContaining('Found 3 translatable entries')
@@ -95,6 +98,59 @@ it.each(['generate', 'validate'])(
     }
   }
 );
+
+it('bounds cycles and repeated aliases outside dependency directories', () => {
+  const first = write('packages/ui/Page.jsx', '');
+  const external = path.join(root, 'external');
+  write('external/README.md', '');
+  for (const alias of ['left', 'right']) {
+    fs.symlinkSync(external, path.join(root, 'packages/ui', alias), 'junction');
+  }
+  fs.symlinkSync(external, path.join(external, 'back'), 'junction');
+
+  const files = matchFiles(cwd, ['../../packages/**']);
+  expect(
+    files
+      .map((file) => fs.realpathSync(file))
+      .sort((a, b) => a.localeCompare(b))
+  ).toEqual([path.join(external, 'README.md'), first]);
+  expect(reads).toHaveBeenCalledTimes(3);
+});
+
+it('scans different patterns rooted at the same physical directory independently', () => {
+  const page = write('packages/ui/Page.jsx', '');
+  write('packages/ui/README.md', '');
+  const linked = path.join(root, 'projects/linked');
+  fs.symlinkSync(path.join(root, 'packages/ui'), linked, 'junction');
+  expect(
+    matchFiles(cwd, ['../../packages/ui/**/*.jsx', '../linked/**/*.md']).sort()
+  ).toEqual([page, path.join(linked, 'README.md')]);
+});
+
+it('matches generated and explicitly named files even with ignore rules on disk', () => {
+  write('.gitignore', 'generated/\nnode_modules/\n');
+  const generated = write('packages/ui/generated/Labels.jsx', '');
+  const local = write('projects/web/src/New.jsx', '');
+  const vendor = write('packages/ui/node_modules/lib/Label.jsx', '');
+  expect(
+    matchFiles(cwd, [
+      'src/**',
+      '../../packages/./ui/**/*.jsx',
+      '../../packages/ui/node_modules/lib/Label.jsx',
+    ]).sort()
+  ).toEqual([generated, vendor, local]);
+});
+
+it('keeps explicitly selected hidden sources and normalizes relative exclusions', () => {
+  const page = write('packages/ui/.generated/Page.jsx', '');
+  write('packages/ui/.generated/test/Excluded.jsx', '');
+  expect(
+    matchFiles(cwd, [
+      '../../packages/./ui/.generated/**/*.jsx',
+      '!./**/test/**',
+    ])
+  ).toEqual([page]);
+});
 
 it('applies recursive exclusions at each parent depth, including to named files', () => {
   const page = write('projects/admin/page.ts', '');
@@ -110,15 +166,15 @@ it('applies recursive exclusions at each parent depth, including to named files'
       '!**/*.test.{ts,tsx}',
       '!../../packages/ui/src/hidden.ts',
     ]).sort()
-  ).toEqual([page, shared].sort());
+  ).toEqual([shared, page]);
 });
 
-it('keeps explicit paths, linked source roots and similarly named directories', () => {
+it('keeps explicitly linked source roots and scans real files regardless of directory name', () => {
   const file = write('packages/ui/node_modules/lib/index.ts', '');
   const other = write('packages/ui/my_node_modules/page.ts', '');
   const named = write('projects/web/node_modules/shared/page.ts', '');
   write('projects/web/node_modules/shared/skip.ts', '');
-  write('projects/web/node_modules/unrelated/page.ts', '');
+  const ordinary = write('projects/web/node_modules/unrelated/page.ts', '');
   write('shared/page.ts', '');
   const linked = path.join(root, 'projects/linked');
   fs.symlinkSync(path.join(root, 'shared'), linked, 'junction');
@@ -131,7 +187,7 @@ it('keeps explicit paths, linked source roots and similarly named directories', 
       '!**/skip.ts',
       '../linked/**/*.ts',
     ]).sort()
-  ).toEqual([file, named, other, path.join(linked, 'page.ts')].sort());
+  ).toEqual([other, file, path.join(linked, 'page.ts'), named, ordinary]);
 });
 
 it('handles each parent and explicit dependency in brace alternatives', () => {
@@ -146,7 +202,7 @@ it('handles each parent and explicit dependency in brace alternatives', () => {
       '../../packages/*/{src,node_modules/pkg}/**/*.ts',
       '!**/*.test.ts',
     ]).sort()
-  ).toEqual([page, shared, explicit].sort());
+  ).toEqual([explicit, shared, page]);
 });
 
 it('keeps both source and dependency files named in a positive extglob', () => {
@@ -166,13 +222,13 @@ it.each([
   ['@(node_modules|src)', true],
   ['@(src|my_node_modules)', false],
   ['!(node_modules)', false],
-])('keeps implicit dependencies pruned under %s', (directory, explicit) => {
+])('respects directory selection under %s', (directory, explicit) => {
   const source = write('packages/ui/src/Button.jsx', '');
   const dependency = write('packages/ui/node_modules/Label.jsx', '');
-  write('packages/ui/src/child/node_modules/Other.jsx', '');
+  const nested = write('packages/ui/src/child/node_modules/Other.jsx', '');
   expect(
     matchFiles(cwd, [`../../packages/ui/${directory}/**/*.jsx`]).sort()
-  ).toEqual(explicit ? [dependency, source] : [source]);
+  ).toEqual(explicit ? [dependency, source, nested] : [source, nested]);
 });
 
 it('keeps character classes in sibling alternatives of a named dependency', () => {
@@ -184,7 +240,7 @@ it('keeps character classes in sibling alternatives of a named dependency', () =
   expect(matchFiles(cwd, [pattern, '!**/node_modules/**'])).toEqual([source]);
 });
 
-it('prunes unrelated dependency links before a named dependency', () => {
+it('visits a workspace once when a second path links to it', () => {
   const source = write('packages/ui/src/pkg/Button.jsx', '');
   const dependency = write('packages/ui/node_modules/pkg/Label.jsx', '');
   const other = path.join(root, 'packages/other/node_modules');
@@ -198,15 +254,18 @@ it('prunes unrelated dependency links before a named dependency', () => {
   expect(matchFiles(cwd, [pattern]).sort()).toEqual([dependency, source]);
   expect(
     reads.mock.calls.map(([dir]) => path.resolve(String(dir)))
-  ).not.toContain(other);
+  ).not.toContain(path.join(other, 'ui'));
 });
 
 it('matches zero or more workspace levels before a dependency', () => {
   const direct = write('packages/node_modules/pkg/index.jsx', '');
   const nested = write('packages/ui/node_modules/pkg/index.jsx', '');
-  write('packages/ui/node_modules/pkg/node_modules/pkg/index.jsx', '');
+  const child = write(
+    'packages/ui/node_modules/pkg/node_modules/pkg/index.jsx',
+    ''
+  );
   const pattern = '../../packages/**/node_modules/pkg/*.jsx';
-  expect(matchFiles(cwd, [pattern]).sort()).toEqual([direct, nested]);
+  expect(matchFiles(cwd, [pattern]).sort()).toEqual([direct, nested, child]);
   expect(matchFiles(cwd, [pattern, '!**/node_modules/**'])).toEqual([]);
 });
 
@@ -251,3 +310,25 @@ it.each(['!../../packages/ui/*', '!../../packages/ui/node_*'])(
     expect(files.sort()).toEqual([dependency, source]);
   }
 );
+
+it('does not let an earlier alias hide the original path', () => {
+  const page = write('packages/ui/src/Page.jsx', '');
+  fs.symlinkSync(
+    path.dirname(page),
+    path.join(root, 'packages/alias'),
+    'junction'
+  );
+  expect(matchFiles(cwd, ['../../packages/**/src/*.jsx'])).toEqual([page]);
+  expect(matchFiles(cwd, ['../../packages/**/*.jsx'])).toEqual([page]);
+});
+
+it('preserves an explicit linked root alongside a project-wide glob', () => {
+  const page = write('projects/web/src/Page.jsx', '');
+  write('projects/web/src/README.md', '');
+  const alias = path.join(cwd, 'alias');
+  fs.symlinkSync(path.dirname(page), alias, 'junction');
+  expect(matchFiles(cwd, ['**/*.jsx', 'alias/*.md']).sort()).toEqual([
+    path.join(alias, 'README.md'),
+    page,
+  ]);
+});

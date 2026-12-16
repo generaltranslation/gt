@@ -220,24 +220,32 @@ type DirectoryCallback<T> = (
   files: T[]
 ) => void;
 
-// A globstar skips hidden segments, so an ignore pattern alone can still walk .cache/node_modules.
-function readSourceDirectory(
-  dir: string,
-  ...args:
-    | [DirectoryCallback<string>]
-    | [{ withFileTypes: true }, DirectoryCallback<fs.Dirent>]
-) {
-  fs.readdir(dir, { withFileTypes: true }, (error, entries) => {
-    const sources = error
-      ? []
-      : entries.filter((entry) => entry.name !== 'node_modules');
-    if (args.length === 2) {
-      args[1](error, sources);
-    } else {
-      const names = sources.map((entry) => entry.name);
-      args[0](error, names);
-    }
-  });
+function sourceFileSystem() {
+  const visited = new Set<string>();
+  let root: { dir: string; target: string } | undefined;
+  function readdir(
+    dir: string,
+    ...args:
+      | [DirectoryCallback<string>]
+      | [{ withFileTypes: true }, DirectoryCallback<fs.Dirent>]
+  ) {
+    fs.realpath.native(dir, (error, target) => {
+      const callback = args.length === 2 ? args[1] : args[0];
+      if (error) return callback(error, []);
+      root ??= { dir, target };
+      if (
+        visited.has(target) ||
+        (target.startsWith(root.target + path.sep) &&
+          path.relative(root.dir, dir) !== path.relative(root.target, target))
+      ) {
+        return callback(null, []);
+      }
+      visited.add(target);
+      if (args.length === 2) fs.readdir(dir, args[0], args[1]);
+      else fs.readdir(dir, args[0]);
+    });
+  }
+  return { readdir };
 }
 
 async function findSvelteFiles(
@@ -246,39 +254,36 @@ async function findSvelteFiles(
 ): Promise<string[]> {
   const { default: fg } = await import('fast-glob');
   const patterns = filePatterns ?? DEFAULT_SVELTE_SRC_PATTERNS;
-  const options = { cwd: projectRoot, absolute: true, onlyFiles: true };
-  const tasks = fg.generateTasks(patterns);
-  const globs: string[] = [];
-  const listed: string[] = [];
-  const parents = new Set<string>();
-  for (const task of tasks) {
-    for (const pattern of task.positive) {
-      (task.dynamic ? globs : listed).push(pattern);
-      const parent = pattern.match(/^(?:\.\/)?((?:\.\.\/)+)/)?.[1];
-      if (parent) parents.add(parent);
-    }
-  }
-
-  // A globstar cannot span the leading .. segments of a parent workspace.
-  function atEachDepth(exclusions: string[]) {
-    const recursive = exclusions.filter(
-      (p) => p === '**' || p.startsWith('**/')
-    );
-    return [
-      ...exclusions,
-      ...[...parents].flatMap((parent) => recursive.map((p) => parent + p)),
-    ];
-  }
-  const excluded = atEachDepth(tasks[0]?.negative ?? []);
-  const [matched, listedFiles] = await Promise.all([
-    fg(globs, {
-      ...options,
-      ignore: [...atEachDepth(IGNORED_PATTERNS), ...excluded],
-      fs: { readdir: readSourceDirectory },
-    }),
-    listed.length > 0 ? fg(listed, { ...options, ignore: excluded }) : [],
-  ]);
-  return [...new Set([...matched, ...listedFiles])]
+  const tasks = fg.generateTasks(
+    patterns.map((pattern) => pattern.replace(/(^!?|\/)(?:\.\/)+(?=.)/g, '$1'))
+  );
+  const matches = await Promise.all(
+    tasks.flatMap(({ base, positive, negative, dynamic }) => {
+      const parent = `${base}/`.match(/^(?:\.\.\/)+/)?.[0];
+      const excludes = dynamic
+        ? [...negative, ...IGNORED_PATTERNS]
+        : [...negative];
+      if (!positive.some((p) => /(^|\/)\.[^./]/.test(p)))
+        excludes.push('**/.*/**');
+      const ignore = excludes.flatMap((pattern) => {
+        const glob = pattern.replace(/\/\*\*\/\*$/, '/**');
+        return parent && (glob === '**' || glob.startsWith('**/'))
+          ? [glob, parent + glob]
+          : [glob];
+      });
+      const groups = base === '.' ? positive.map((p) => [p]) : [positive];
+      return groups.map((group) =>
+        fg(group, {
+          cwd: projectRoot,
+          absolute: true,
+          onlyFiles: true,
+          ignore,
+          fs: sourceFileSystem(),
+        })
+      );
+    })
+  );
+  return [...new Set(matches.flat())]
     .filter((file) => file.endsWith('.svelte'))
     .sort();
 }
