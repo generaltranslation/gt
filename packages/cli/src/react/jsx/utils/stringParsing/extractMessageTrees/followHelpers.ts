@@ -534,26 +534,30 @@ function parseFile(file: string, follower: HelperFollower): t.File | undefined {
 }
 
 function commonJsWrite(statement: t.Statement) {
-  if (
-    !t.isExpressionStatement(statement) ||
-    !t.isAssignmentExpression(statement.expression, { operator: '=' })
-  )
-    return;
-  const { left, right } = statement.expression;
-  if (
-    !t.isMemberExpression(left, { computed: false }) ||
-    !t.isIdentifier(left.property)
-  )
-    return;
-  const target = left.object;
-  if (
-    t.isIdentifier(target, { name: 'exports' }) ||
-    (t.isMemberExpression(target, { computed: false }) &&
-      t.isIdentifier(target.object, { name: 'module' }) &&
-      t.isIdentifier(target.property, { name: 'exports' }))
-  ) {
-    return { left, name: left.property.name, right };
+  if (!t.isExpressionStatement(statement)) return;
+  let value = statement.expression;
+  const targets = [];
+  while (t.isAssignmentExpression(value, { operator: '=' })) {
+    const { left, right } = value;
+    if (
+      !t.isMemberExpression(left, { computed: false }) ||
+      !t.isIdentifier(left.property)
+    )
+      return;
+    const target = left.object;
+    if (
+      !t.isIdentifier(target, { name: 'exports' }) &&
+      !(
+        t.isMemberExpression(target, { computed: false }) &&
+        t.isIdentifier(target.object, { name: 'module' }) &&
+        t.isIdentifier(target.property, { name: 'exports' })
+      )
+    )
+      return;
+    targets.push({ left, name: left.property.name });
+    value = right;
   }
+  if (targets.length) return { targets, value };
 }
 
 function isModuleMarker(node: t.CallExpression): boolean {
@@ -592,14 +596,13 @@ function commonJsExports(
   for (const statement of program.node.body) {
     const write = commonJsWrite(statement);
     if (!write) continue;
-    const { left, name, right } = write;
-    if (name === '__proto__') return;
-    if (name !== 'default')
-      names.set(
-        name,
-        !names.has(name) && t.isIdentifier(right) ? right.name : undefined
-      );
-    writes.add(left);
+    const local = t.isIdentifier(write.value) ? write.value.name : undefined;
+    for (const { left, name } of write.targets) {
+      if (name === '__proto__') return;
+      if (name !== 'default')
+        names.set(name, names.has(name) ? undefined : local);
+      writes.add(left);
+    }
   }
 
   // Only arrows inherit this and arguments from the CommonJS wrapper.
@@ -629,7 +632,12 @@ function commonJsExports(
       if (writes.has(path.node)) path.skip();
     },
     CallExpression(path) {
-      if (isModuleMarker(path.node) && !path.scope.getBinding('Object'))
+      // Object.defineProperty returns the exports object, so its result must be discarded.
+      if (
+        path.parentPath.isExpressionStatement() &&
+        isModuleMarker(path.node) &&
+        !path.scope.getBinding('Object')
+      )
         path.skip();
     },
     ThisExpression: checkWrapper,

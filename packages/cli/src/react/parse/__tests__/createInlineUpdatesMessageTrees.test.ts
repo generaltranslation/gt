@@ -1443,7 +1443,7 @@ ${
         'labels.cjs': [
           'function getLabel(t) { return t`Decoy`; }',
           'function label(t) { return t`Label`; }',
-          'exports.getLabel = label;',
+          'exports.getLabel = module.exports.alsoLabel = label;',
           'exports.version = 1;',
         ].join('\n'),
         'more.js':
@@ -2752,6 +2752,8 @@ ${
     'const info = { module: "labels", exports: true };',
     'function unrelated(module, exports) { return [module, exports, arguments[0]]; }',
     'exports.version = void 0; exports.version = 1;',
+    'exports.meta = exports.version = 1;',
+    'exports.meta = exports.version = void 0; exports.version = 1; exports.meta = 2;',
   ])('keeps a CommonJS helper beside %s', async (other) => {
     await expectInlineEntries(nextHost, {
       files: (host) => ({
@@ -2778,6 +2780,9 @@ ${
     'const exports = {}; exports.label = label;',
     'const module = { exports: {} }; module.exports.label = label;',
     'exports.label = label; exports.label = other;',
+    'exports.label = label; const api = Object.defineProperty(exports, "__esModule", { value: true }); api.label = other;',
+    'exports.label = label; exports.meta = exports.version = exports; exports.meta.label = other;',
+    'exports.label = label; exports.meta = exports.label = other;',
     'exports.label = label; module.exports = {};',
     'exports.label = label; this.label = other;',
     'exports.label = label; const x = { [this.label = other]() {} };',
