@@ -277,6 +277,23 @@ describe('quiet flag: pino level gating (json format)', () => {
     expect(stderrLogger?.warn).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['stop', 'Complete'],
+    ['cancel', 'Cancelled'],
+    ['error', 'Failed'],
+  ] as const)(
+    'logs a %s-specific outcome when a progress bar ends without a message',
+    async (method, outcome) => {
+      const { logger } = await import('../logger.js');
+      const progress = logger.createProgressBar(5);
+      progress.advance(1);
+      progress[method]();
+      expect(pinoState.instances[0]?.info).toHaveBeenLastCalledWith(
+        `[Progress] ${outcome} (1/5)`
+      );
+    }
+  );
+
   it('still routes warnings and errors to pino under quiet', async () => {
     vi.stubEnv('GT_LOG_LEVEL', 'debug');
     const { logger } = await import('../logger.js');
