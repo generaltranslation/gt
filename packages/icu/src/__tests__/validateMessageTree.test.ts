@@ -191,6 +191,7 @@ describe('validateMessageTree', () => {
       'expected = and a safe integer as JavaScript writes it, like =1',
     ]),
   ])('rejects the other form %j of a message', (tree, path, message) => {
+    expect(isMessageTree(tree)).toBe(false);
     expect(validateMessageTree(tree)).toEqual({ path, message });
   });
 
@@ -290,6 +291,7 @@ describe('validateMessageTree', () => {
       [1, 2, 0, 2, 0],
     ],
   ])('rejects %s', (_name, tree, path) => {
+    expect(isMessageTree(tree)).toBe(false);
     expect(validateMessageTree(tree)?.path).toEqual(path);
   });
 
@@ -376,6 +378,10 @@ describe('validateMessageTree', () => {
     expect(validateMessageTree([select(branches)], { maxNodes: 5 })).toEqual({
       path: [0, 2, 'k4'],
       message: 'more than 5 nodes and branches',
+    });
+    expect(validateMessageTree([select(branches)], { maxNodes: 5.5 })).toEqual({
+      path: [0, 2, 'k4'],
+      message: 'more than 5.5 nodes and branches',
     });
   });
 });

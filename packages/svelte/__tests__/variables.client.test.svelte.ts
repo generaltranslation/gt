@@ -11,10 +11,12 @@ import {
 import type { Variable } from '@generaltranslation/format';
 import Harness from './fixtures/Harness.svelte';
 import VariableKeys from './fixtures/VariableKeys.svelte';
-import { hashesOf, setupGT } from './helpers';
+import { hashOf, setupGT } from './helpers';
 import { createServerRenderer, type ServerRenderer } from './ssr';
 
-const [suffixHash, emptyHash, swapHash] = hashesOf('VariableKeys.svelte');
+const suffixHash = hashOf('VariableKeys.svelte');
+const emptyHash = hashOf('VariableKeys.svelte', 1);
+const swapHash = hashOf('VariableKeys.svelte', 2);
 
 let server: ServerRenderer;
 beforeAll(async () => {
@@ -52,7 +54,7 @@ describe.each([
     translations: { [hash]: [a, ' / ', a, ' / ', b] },
   });
   const textOf = (target: HTMLElement) =>
-    target.querySelectorAll('p')[index].textContent;
+    target.querySelectorAll('p')[index]?.textContent;
 
   it('mounts a translation that repeats the first', () => {
     setupGT();
@@ -90,6 +92,7 @@ describe('variables in a reordering translation', () => {
     });
     const target = mountHarness(props);
     const paragraph = target.querySelectorAll('p')[2];
+    if (!paragraph) throw new Error('VariableKeys.svelte has no third <p>');
     expect(paragraph.textContent).toBe('A et B');
     const em = paragraph.querySelector('em');
     const strong = paragraph.querySelector('strong');

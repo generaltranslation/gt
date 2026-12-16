@@ -23,12 +23,14 @@
     value,
     options,
   }: {
+    /** Date instance or epoch timestamp in milliseconds. */
     value?: Date | number | null | undefined;
     /**
      * The value as a single `{expression}` child, as in gt-react. The
      * gt-svelte preprocessor passes it as `value`.
      */
     children?: Snippet;
+    /** Intl.DateTimeFormat formatting options. */
     options?: Intl.DateTimeFormatOptions;
     /** Name shown to translators. Must be a static string. */
     name?: string;

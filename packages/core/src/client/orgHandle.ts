@@ -15,11 +15,11 @@ import {
 } from '@generaltranslation/api';
 import {
   apiVersionHeaders,
-  resolveServiceLocale,
   writeInBatches,
   type ApiClientSettings,
   type BatchWriteResponse,
 } from './apiClient';
+import { resolveServiceLocale } from './resolveServiceLocale';
 import type { CustomMapping } from '@generaltranslation/format';
 import { noScopeIdProvidedError } from '../logging/errors';
 import {
@@ -58,10 +58,12 @@ export class OrgHandle {
    * check `summary.failed` and each result's `status`.
    *
    * @param assets - Fonts to upload (`content` base64-encoded).
+   * @param options - Request options, including `timeout` in milliseconds.
    * @returns The summary and one result per font, in request order.
    */
   async upsertAssets(
     assets: AssetUpload[],
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<BatchWriteResponse<UpsertAssetsResponse>> {
     const request = {
@@ -98,7 +100,8 @@ export class OrgHandle {
             body: {
               assets: fields.map((asset, index) => ({
                 ...asset,
-                ...contentOrUpload(contents[index][0], uploaded[index][0]),
+                // The three lists are mapped from one batch.
+                ...contentOrUpload(contents[index]![0]!, uploaded[index]![0]),
               })),
             },
           })

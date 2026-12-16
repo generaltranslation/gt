@@ -6,9 +6,8 @@ import generateModule from '@babel/generator';
 const generate = generateModule.default || generateModule;
 
 import * as t from '@babel/types';
-import fs from 'node:fs';
 import { parse } from '@babel/parser';
-import addGTIdentifierToSyntaxTree from './addGTIdentifierToSyntaxTree.js';
+import { addGTIdentifierToSyntaxTree } from './addGTIdentifierToSyntaxTree.js';
 import {
   warnHasUnwrappedExpressionSync,
   warnNestedTComponent,
@@ -29,15 +28,13 @@ import { isAcceptedPluralForm } from 'generaltranslation/internal';
 import { isStaticExpression } from '../../evaluateJsx.js';
 import {
   SELECT_COMPONENT,
-  COUNT_NODE_TYPE,
   DATA_ATTR_PREFIX,
   DERIVE_COMPONENT,
-  N_COMPONENT,
   ORDINAL_COMPONENT,
   PLURAL_COMPONENT,
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
-  VARIABLE_COMPONENTS,
+  VARIABLE_TYPES,
 } from '../constants.js';
 import {
   HTML_CONTENT_PROPS,
@@ -46,6 +43,7 @@ import {
 import { NodePath } from '@babel/traverse';
 import { ParsingConfigOptions } from '../../../../types/parsing.js';
 import { resolveImportPath } from '../resolveImportPath.js';
+import { resolveJsxTag } from './resolveJsxTag.js';
 
 import traverseModule from '@babel/traverse';
 import { buildImportMap } from '../buildImportMap.js';
@@ -60,6 +58,7 @@ import {
   autoInsertJsxComponents,
 } from './autoInsertion.js';
 import { GTLibrary } from '../../../../types/libraries.js';
+import { getSourceParserPlugins } from '../sourceParserPlugins.js';
 import path from 'node:path';
 import {
   extractSourceCode,
@@ -75,6 +74,12 @@ import {
   nodeToStrings,
   resetStringCaches,
 } from '../parseString.js';
+import { readSourceFile } from '../crossFileReads.js';
+import {
+  memoizedRead,
+  noteGuardHit,
+  type MemoizedRead,
+} from '../memoizedReads.js';
 
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
@@ -83,16 +88,6 @@ const traverse = traverseModule.default || traverseModule;
 type DerivableTracker = {
   isDerivable: boolean;
 };
-
-/**
- * Union type representing all possible JSX child node types from Babel.
- */
-type JSXChildNode =
-  | t.JSXText
-  | t.JSXExpressionContainer
-  | t.JSXSpreadChild
-  | t.JSXElement
-  | t.JSXFragment;
 
 /**
  * Props object for JSX elements and fragments.
@@ -158,7 +153,10 @@ const resolveImportPathCache = new Map<string, string | null>();
  * Key: `${filePath}::${functionName}::${argIndex}`
  * Value: boolean indicating whether the function was found and processed
  */
-const processFunctionCache = new Map<string, MultiplicationNode | null>();
+const processFunctionCache = new Map<
+  string,
+  MemoizedRead<MultiplicationNode | null>
+>();
 
 /** Forgets what an earlier scan in this process read from other files: a file may have changed or moved, and a scan reports each file it could not read itself. */
 export function resetScanCaches(): void {
@@ -191,25 +189,27 @@ export function parseTranslationComponent({
   const importedFunctionsMap: Map<string, string> = buildImportMap(
     path.scope.getProgramParent().path
   );
-  const referencePaths = path.scope.bindings[localName]?.referencePaths || [];
-  for (const refPath of referencePaths) {
-    // Only start at opening tag
-    if (
-      !t.isJSXOpeningElement(refPath.parent) ||
-      !refPath.parentPath?.parentPath
-    ) {
+  const binding = path.scope.getBinding(localName);
+  if (!binding) return;
+  for (const refPath of binding.referencePaths) {
+    const name = refPath.parentPath?.isJSXMemberExpression()
+      ? refPath.parentPath
+      : refPath;
+    const opening = name.parentPath;
+    if (!opening?.isJSXOpeningElement() || opening.node.name !== name.node)
       continue;
-    }
-
-    // Get the JSX element NodePath
-    const jsxElementPath = refPath.parentPath
-      ?.parentPath as NodePath<t.JSXElement>;
+    const jsxElementPath = opening.parentPath;
+    if (
+      !jsxElementPath.isJSXElement() ||
+      resolveJsxTag(jsxElementPath, opening.node.name, config.importAliases) !==
+        originalName
+    )
+      continue;
 
     // Parse <T> component
     parseJSXElement({
       scopeNode: jsxElementPath,
       node: jsxElementPath.node,
-      originalName,
       updates,
       config,
       state: {
@@ -221,6 +221,23 @@ export function parseTranslationComponent({
       output,
     });
   }
+}
+
+function isStaticStringExpression(
+  expression: t.Expression | t.JSXEmptyExpression
+): boolean {
+  if (
+    t.isTSAsExpression(expression) ||
+    t.isTSSatisfiesExpression(expression) ||
+    t.isTSNonNullExpression(expression) ||
+    t.isTSTypeAssertion(expression) ||
+    t.isParenthesizedExpression(expression)
+  )
+    return isStaticStringExpression(expression.expression);
+  return (
+    t.isStringLiteral(expression) ||
+    (t.isTemplateLiteral(expression) && expression.expressions.length === 0)
+  );
 }
 
 /**
@@ -317,8 +334,11 @@ function buildJSXTree({
       typeName = null;
     }
 
-    // Convert from alias to original name
-    const componentType = config.importAliases[typeName ?? ''];
+    const componentType = resolveJsxTag(
+      helperPath,
+      elementName,
+      config.importAliases
+    );
 
     // When enableAutoJsxInjection is on and we're inside a Derive context,
     // any auto-inserted T component will be stripped at runtime by
@@ -331,12 +351,9 @@ function buildJSXTree({
       config.enableAutoJsxInjection
     ) {
       const childResults: (JsxTree | MultiplicationNode)[] = [];
-      const helperChildren = helperPath.get('children');
-      for (let i = 0; i < element.children.length; i++) {
-        const child = element.children[i];
-        const helperChild = helperChildren[i];
+      for (const helperChild of helperPath.get('children')) {
         const result = buildJSXTree({
-          node: child,
+          node: helperChild.node,
           helperPath: helperChild,
           scopeNode,
           insideT: true,
@@ -354,7 +371,10 @@ function buildJSXTree({
         }
       }
       if (childResults.length === 0) return null;
-      if (childResults.length === 1) return childResults[0];
+      const [onlyResult] = childResults;
+      if (childResults.length === 1 && onlyResult !== undefined) {
+        return onlyResult;
+      }
       // Return array — callers flatten this into parent's children
       return childResults;
     }
@@ -381,9 +401,6 @@ function buildJSXTree({
       }
     }
 
-    // If this JSXElement is one of the recognized variable components,
-    const elementIsVariable = VARIABLE_COMPONENTS.includes(componentType);
-
     const props: JSXProps = {};
 
     const branching =
@@ -395,10 +412,9 @@ function buildJSXTree({
     const elementIsSelect = branching === SELECT_COMPONENT;
     const elementIsPlural = branching !== undefined && !elementIsSelect;
 
-    element.openingElement.attributes.forEach((attr, index) => {
-      const helperAttribute = helperPath
-        .get('openingElement')
-        .get('attributes')[index];
+    const helperAttributes = helperPath.get('openingElement').get('attributes');
+    helperAttributes.forEach((helperAttribute) => {
+      const attr = helperAttribute.node;
       if (t.isJSXAttribute(attr)) {
         const attrName =
           typeof attr.name.name === 'string'
@@ -415,7 +431,7 @@ function buildJSXTree({
           output.errors.push(
             warnBranchOtherPropSync(
               config.file,
-              componentType,
+              branching,
               `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
             )
           );
@@ -429,7 +445,7 @@ function buildJSXTree({
           output.warnings.add(
             warnInvalidExactPluralPropSync(
               config.file,
-              componentType,
+              branching,
               attrName,
               `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
             )
@@ -495,7 +511,9 @@ function buildJSXTree({
                         nodeType: 'expression' as const,
                         result: staticAnalysis.value,
                       }
-                    : staticAnalysis.value;
+                    : isStaticStringExpression(attr.value.expression)
+                      ? staticAnalysis.value
+                      : null;
               }
               // Otherwise attrValue stays null and won't be included
             }
@@ -506,71 +524,68 @@ function buildJSXTree({
         output.errors.push(
           warnSpreadAttributeSync(
             config.file,
-            componentType,
+            branching,
             `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
           )
         );
       }
     });
 
-    if (elementIsVariable) {
-      if (componentType === DERIVE_COMPONENT) {
-        const helperElement = helperPath.get('children');
-        const results = {
-          nodeType: 'element' as const,
-          type: componentType,
-          props,
-        };
-        // Create children array if necessary
-        const childrenArray: (JsxTree | MultiplicationNode)[] = [];
-        if (state.visited === null) {
-          state.visited = new Set();
-        }
-        for (let index = 0; index < element.children.length; index++) {
-          const helperChild = helperElement[index];
-          const result = buildJSXTree({
-            node: helperChild.node,
-            insideT: true,
-            inDerive: true,
-            scopeNode,
-            helperPath: helperChild,
-            config,
-            state,
-            output,
-          });
-          // Flatten array results from _T transparency unwrap inside Derive
-          if (Array.isArray(result)) {
-            childrenArray.push(...result);
-          } else {
-            childrenArray.push(result);
-          }
-        }
-        if (childrenArray.length) {
-          results.props.children = childrenArray;
-        }
-        return results;
-      }
-
-      return {
-        nodeType: 'element',
-        // if componentType is undefined, use typeName
-        // Basically, if componentType is not a GT component, use typeName such as <div>
-        type:
-          componentType === N_COMPONENT
-            ? COUNT_NODE_TYPE
-            : (componentType ?? typeName ?? ''),
+    if (componentType === DERIVE_COMPONENT) {
+      const results = {
+        nodeType: 'element' as const,
+        type: componentType,
         props,
       };
+      // Create children array if necessary
+      const childrenArray: (JsxTree | MultiplicationNode)[] = [];
+      if (state.visited === null) {
+        state.visited = new Set();
+      }
+      for (const helperChild of helperPath.get('children')) {
+        const result = buildJSXTree({
+          node: helperChild.node,
+          insideT: true,
+          inDerive: true,
+          scopeNode,
+          helperPath: helperChild,
+          config,
+          state,
+          output,
+        });
+        // Flatten array results from _T transparency unwrap inside Derive
+        if (Array.isArray(result)) {
+          childrenArray.push(...result);
+        } else {
+          childrenArray.push(result);
+        }
+      }
+      if (childrenArray.length) {
+        results.props.children = childrenArray;
+      }
+      return results;
     }
 
-    const children: (JsxTree | MultiplicationNode)[] = element.children
-      .flatMap((child, index) => {
+    if (componentType) {
+      const variableType = VARIABLE_TYPES[componentType];
+      if (variableType)
+        return {
+          nodeType: 'element',
+          type: componentType,
+          variableType,
+          props,
+        };
+    }
+
+    const children: (JsxTree | MultiplicationNode)[] = helperPath
+      .get('children')
+      .flatMap((helperChild) => {
         const result = buildJSXTree({
-          node: child,
+          node: helperChild.node,
           insideT: true,
           inDerive: inDerive,
           scopeNode,
-          helperPath: helperPath.get('children')[index],
+          helperPath: helperChild,
           config,
           state,
           output,
@@ -584,8 +599,9 @@ function buildJSXTree({
           child !== null && child !== ''
       );
 
-    if (children.length === 1) {
-      props.children = children[0];
+    const [onlyChild] = children;
+    if (children.length === 1 && onlyChild !== undefined) {
+      props.children = onlyChild;
     } else if (children.length > 1) {
       props.children = children;
     }
@@ -594,21 +610,22 @@ function buildJSXTree({
       nodeType: 'element',
       // if componentType is undefined, use typeName
       // Basically, if componentType is not a GT component, use typeName such as <div>
-      type: componentType ?? typeName,
+      type: componentType ?? typeName ?? '',
       ...(branching && { branching }),
       props,
     };
   }
   // If it's a JSX fragment
   else if (t.isJSXFragment(node)) {
-    const children = node.children
-      .flatMap((child: JSXChildNode, index: number) => {
+    const children = helperPath
+      .get('children')
+      .flatMap((helperChild) => {
         const result = buildJSXTree({
-          node: child,
+          node: helperChild.node,
           insideT: true,
           inDerive: inDerive,
           scopeNode,
-          helperPath: helperPath.get('children')[index],
+          helperPath: helperChild,
           config,
           state,
           output,
@@ -624,8 +641,9 @@ function buildJSXTree({
 
     const props: JSXProps = {};
 
-    if (children.length === 1) {
-      props.children = children[0];
+    const [onlyChild] = children;
+    if (children.length === 1 && onlyChild !== undefined) {
+      props.children = onlyChild;
     } else if (children.length > 1) {
       props.children = children;
     }
@@ -643,13 +661,11 @@ function buildJSXTree({
   // If it's a template literal
   else if (t.isTemplateLiteral(node)) {
     // We've already checked that it's derivable, and and added a warning if it's not, this check is just for fallback behavior
-    if (
-      !isStaticExpression(node, true).isStatic ||
-      node.quasis[0].value.cooked === undefined
-    ) {
+    const cooked = node.quasis[0]?.value.cooked;
+    if (!isStaticExpression(node, true).isStatic || cooked === undefined) {
       return generate(node).code;
     }
-    return node.quasis[0].value.cooked;
+    return cooked;
   } else if (t.isNullLiteral(node)) {
     // If it's null, return null
     return null;
@@ -737,7 +753,6 @@ function buildJSXTree({
 // Parses a JSX element and adds it to the updates array
 function parseJSXElement({
   node,
-  originalName,
   scopeNode,
   updates,
   config,
@@ -745,28 +760,12 @@ function parseJSXElement({
   output,
 }: {
   node: t.JSXElement;
-  originalName: string;
   scopeNode: NodePath<t.JSXElement>;
   updates: Updates;
   config: ConfigOptions;
   state: StateTracker;
   output: OutputCollector;
 }) {
-  const openingElement = node.openingElement;
-  const name = openingElement.name;
-
-  // Only proceed if it's <T> ...
-  // TODO: i don't think this condition is needed anymore
-  if (
-    !(
-      name.type === 'JSXIdentifier' &&
-      (originalName === TRANSLATION_COMPONENT ||
-        originalName === INTERNAL_TRANSLATION_COMPONENT)
-    )
-  ) {
-    return;
-  }
-
   const componentErrors: string[] = [];
   const componentWarnings: Set<string> = new Set();
   const metadata: Metadata = {};
@@ -793,7 +792,7 @@ function parseJSXElement({
 
   // Gather <T>'s props
   parseTProps({
-    openingElement,
+    openingElement: scopeNode.get('openingElement'),
     metadata,
     componentErrors,
     file: config.file,
@@ -873,29 +872,12 @@ function parseJSXElement({
   // TODO: do this in parallel
   const minifiedTress: JsxChildren[] = [];
   for (const multipliedTree of multipliedTrees) {
-    // Build set of confirmed GT variable names from importAliases.
-    // Only pass when enableAutoJsxInjection is on, to avoid breaking
-    // existing behavior where importAliases may be incomplete.
-    const gtVariableNames = config.enableAutoJsxInjection
-      ? new Set(
-          Object.values(config.importAliases)
-            .filter(
-              (name) =>
-                VARIABLE_COMPONENTS.includes(name) && name !== DERIVE_COMPONENT
-            )
-            .map((name) => (name === N_COMPONENT ? COUNT_NODE_TYPE : name))
-        )
-      : undefined;
-    const minifiedTree = addGTIdentifierToSyntaxTree(
-      multipliedTree,
-      0,
-      gtVariableNames
-    );
-    minifiedTress.push(
+    const minifiedTree = addGTIdentifierToSyntaxTree(multipliedTree);
+    const onlyChild =
       Array.isArray(minifiedTree) && minifiedTree.length === 1
         ? minifiedTree[0]
-        : minifiedTree
-    );
+        : undefined;
+    minifiedTress.push(onlyChild !== undefined ? onlyChild : minifiedTree);
   }
 
   // If we found an unwrapped expression, skip
@@ -973,6 +955,7 @@ function resolveDeriveFunctionInvocationFromBinding({
   }) {
     const cacheKey = `${filename}::${functionName}`;
     if (state.callStack.includes(cacheKey)) {
+      noteGuardHit();
       output.errors.push(
         warnRecursiveFunctionCallSync(config.file, functionName)
       );
@@ -1094,27 +1077,47 @@ function processFunctionInFile({
   filePath: string;
   functionName: string;
 }): MultiplicationNode | null {
-  // Create a custom key for the function call
-  const cacheKey = `${filePath}::${functionName}`;
-  // Check cache first to avoid redundant parsing
-  if (processFunctionCache.has(cacheKey)) {
-    return processFunctionCache.get(cacheKey) ?? null;
-  }
+  return memoizedRead(
+    processFunctionCache,
+    `${filePath}::${functionName}`,
+    output,
+    (recorded) =>
+      readFunctionInFile({
+        config,
+        state,
+        output: { ...output, ...recorded },
+        filePath,
+        functionName,
+      })
+  );
+}
 
+function readFunctionInFile({
+  config,
+  state,
+  output,
+  filePath,
+  functionName,
+}: {
+  config: ConfigOptions;
+  state: StateTracker;
+  output: OutputCollector;
+  filePath: string;
+  functionName: string;
+}): MultiplicationNode | null {
   // Prevent infinite loops from circular re-exports
   if (state.visited && state.visited.has(filePath)) {
+    noteGuardHit();
     return null;
   }
-  if (state.visited) {
-    state.visited.add(filePath);
-  }
+  state.visited?.add(filePath);
 
   let result: MultiplicationNode | null | undefined = undefined;
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     const pathsResult = getPathsAndAliases(ast, config.pkgs);
@@ -1264,14 +1267,11 @@ function processFunctionInFile({
         }
       }
     }
-
-    // Mark this function search as processed in the cache
-    processFunctionCache.set(cacheKey, result !== undefined ? result : null);
   } catch {
-    // Still mark as processed to avoid retrying failed parses
-    processFunctionCache.set(cacheKey, null);
     output.skippedFiles.push(filePath);
   }
+  // A file is skipped only while it is being read, so a second function from it is read too.
+  state.visited?.delete(filePath);
   return result !== undefined ? result : null;
 }
 
@@ -1588,8 +1588,9 @@ function processDeriveExpression({
         if (strings.length === 0) {
           return null;
         }
-        if (strings.length === 1) {
-          return strings[0];
+        const [onlyString] = strings;
+        if (strings.length === 1 && onlyString !== undefined) {
+          return onlyString;
         }
         return {
           nodeType: 'multiplication' as const,

@@ -46,7 +46,7 @@ pnpm preview
 - **`src/index.ts`** is the entry module. It `await`s `initializeGTSPA()` (which picks the user's locale and loads its translations), then dynamically imports `./main` so the app renders only after GT is ready. This ordering is what lets module-level `` t`...` `` strings resolve. `index.html` points its module script at `/src/index.ts`.
 - **`src/loadTranslations.ts`** dynamically imports the right JSON file from `src/_gt/` at runtime.
 - **`src/components/Welcome.tsx`** wraps content in `<T>` and drops in a `<LocaleSelector>`.
-- **`src/navigation.ts`** translates plain strings at the module level with `` t`...` ``, imported from `gt-react` (SPA-only pattern).
+- **`src/navigation.ts`** translates plain strings at the module level with `` t`...` ``, imported from `gt-react/spa`. That entry is for an app set up with `initializeGTSPA()`, which loads its translations first and reloads the page to change locale, so module level is valid.
 
 When the user picks a language, `gt-react` saves the choice to the `generaltranslation.locale` cookie and reloads the page. `initializeGTSPA` then re-runs and loads the new locale's translations before the app renders.
 

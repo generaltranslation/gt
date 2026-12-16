@@ -11,7 +11,7 @@ import {
 } from '../../../utils/constants/gt/constants';
 import { isPluralComponent } from '../../../utils/constants/gt/helpers';
 
-export const createOtherPropError = (component: string) =>
+const createOtherPropError = (component: string) =>
   createDiagnosticMessage({
     whatHappened: `<${component}> has no other prop`,
     fix: 'Write the fallback as its children',

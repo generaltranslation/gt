@@ -4,13 +4,11 @@ import {
   formatCutoff,
   formatDateTime,
   formatList,
-  formatListToParts,
   formatNum,
   formatRelativeTime,
   formatRelativeTimeFromDate,
   GTIntl,
 } from '../index';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import {
   formatIcu,
   formatMessageTree,
@@ -76,14 +74,20 @@ describe('the time zone of dates and times', () => {
 
 // `@generaltranslation/format` takes every argument; these resolve the rest.
 describe('what a caller leaves out', () => {
-  it('formats in the library default locale', () => {
-    expect(formatNum(1234.5)).toBe('1,234.5');
-    expect(formatCurrency(5, 'EUR')).toBe('€5.00');
-    expect(formatList(['a', 'b'])).toBe('a and b');
-    expect(formatListToParts([1, 2])).toEqual([1, ' and ', 2]);
-    expect(formatRelativeTime(-1, 'day')).toBe('yesterday');
-    expect(formatCutoff('Hello, world!', { maxChars: 8 })).toBe('Hello, …');
-    expect(new GTIntl().defaultLocale).toBe(defaultDefaultLocale);
+  it('formats in the locale of the host, as Intl does, and assumes no language', () => {
+    const locales = new Intl.DateTimeFormat().resolvedOptions().locale;
+    expect(formatNum(1234.5)).toBe(formatNum(1234.5, { locales }));
+    expect(formatCurrency(5, 'EUR')).toBe(
+      formatCurrency(5, 'EUR', { locales })
+    );
+    expect(formatList(['a', 'b'])).toBe(formatList(['a', 'b'], { locales }));
+    expect(formatRelativeTime(-1, 'day')).toBe(
+      formatRelativeTime(-1, 'day', { locales })
+    );
+    expect(formatCutoff('Hello, world!', { maxChars: 8 })).toBe(
+      formatCutoff('Hello, world!', { locales, maxChars: 8 })
+    );
+    expect(new GTIntl().defaultLocale).toBe(locales);
     expect(new GTIntl().locales).toEqual([]);
   });
 
@@ -101,7 +105,10 @@ describe('what a caller leaves out', () => {
 
   it('formats a message tree', () => {
     expect(
-      formatMessageTree([['n', 'number']], { values: { n: 1234.5 } })
+      formatMessageTree([['n', 'number']], {
+        locales: 'en',
+        values: { n: 1234.5 },
+      })
     ).toBe('1,234.5');
     const at = [['at', 'time', 'short']] as const;
     const options = { locales: 'en-US', values: { at: date } };
@@ -116,7 +123,9 @@ describe('what a caller leaves out', () => {
   it('formats relative time from a GTIntl without a base date', () => {
     const hour = 60 * 60 * 1000;
     expect(
-      new GTIntl().formatRelativeTimeFromDate(new Date(Date.now() - hour))
+      new GTIntl({ defaultLocale: 'en' }).formatRelativeTimeFromDate(
+        new Date(Date.now() - hour)
+      )
     ).toBe('1 hour ago');
     expect(
       new GTIntl().formatRelativeTimeFromDate(new Date(3 * hour), {
@@ -128,11 +137,14 @@ describe('what a caller leaves out', () => {
 
   it('compares a date with now, or with the base date', () => {
     const hour = 60 * 60 * 1000;
-    expect(formatRelativeTimeFromDate(new Date(Date.now() - hour))).toBe(
-      '1 hour ago'
-    );
     expect(
-      formatRelativeTimeFromDate(new Date(3 * hour), { baseDate: new Date(0) })
+      formatRelativeTimeFromDate(new Date(Date.now() - hour), { locales: 'en' })
+    ).toBe('1 hour ago');
+    expect(
+      formatRelativeTimeFromDate(new Date(3 * hour), {
+        locales: 'en',
+        baseDate: new Date(0),
+      })
     ).toBe('in 3 hours');
   });
 });

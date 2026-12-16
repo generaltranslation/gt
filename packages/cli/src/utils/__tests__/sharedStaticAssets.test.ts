@@ -3,7 +3,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { Stats } from 'node:fs';
 import fg from 'fast-glob';
-import processSharedStaticAssets, {
+import {
+  processSharedStaticAssets,
   mirrorAssetsToLocales,
 } from '../sharedStaticAssets';
 import type { Settings } from '../../types/index.js';
@@ -200,6 +201,24 @@ describe('processSharedStaticAssets', () => {
       expect(fs.promises.rename).toHaveBeenCalledWith(ASSET, destination);
     });
 
+    it('leaves an image configured for translation, and its downloaded translation, where they are', async () => {
+      const shared = '/project/docs/api/img/logo.png';
+      const downloaded = '/project/docs/fr/api/img/picture1.png';
+      // A shared glob that spans locale directories also matches the download.
+      vi.mocked(fg.sync).mockReturnValue([ASSET, downloaded, shared]);
+      vi.mocked(createFileMapping).mockReturnValue({
+        fr: { 'docs/api/img/picture1.png': 'docs/fr/api/img/picture1.png' },
+      });
+      const settings = settingsWith(sharedConfig());
+      settings.files.resolvedPaths.png = [ASSET];
+
+      await processSharedStaticAssets(settings);
+
+      expect(vi.mocked(fs.promises.rename).mock.calls).toEqual([
+        [shared, '/project/public/shared/docs/api/img/logo.png'],
+      ]);
+    });
+
     it('leaves an asset that is already in outDir where it is', async () => {
       vi.mocked(fg.sync).mockReturnValue([MOVED]);
       // Resolve the asset's destination back onto itself, as node:path would
@@ -287,19 +306,52 @@ describe('processSharedStaticAssets', () => {
     const mdxFile = '/project/docs/api/index.mdx';
     const mdFile = '/project/docs/api/guide.md';
 
-    it('reads the MDX and MD files that exist', async () => {
+    it('keeps native heading IDs readable inside nested Mintlify tabs', async () => {
+      vi.mocked(fg.sync).mockReturnValue([ASSET]);
+      existing(mdxFile);
+      vi.mocked(fs.promises.readFile).mockResolvedValue(
+        '<Tabs>\n  <Tab>\n\n## Variables {#css}\n\n  </Tab>\n</Tabs>\n\n![Image](img/picture1.png)'
+      );
+      await processSharedStaticAssets({
+        ...settingsWith(sharedConfig(), { mdx: [mdxFile], md: [] }),
+        options: { headingIds: { format: 'mintlify', mode: 'preserve' } },
+      });
+      const output = vi.mocked(fs.promises.writeFile).mock.calls[0][1];
+      expect(output).toContain('\n## Variables {#css}\n');
+      expect(output).toContain('/shared/docs/api/img/picture1.png');
+    });
+
+    it('points the MDX and MD files that exist at the moved asset', async () => {
       vi.mocked(fg.sync).mockReturnValue([ASSET]);
       existing(mdxFile, mdFile);
-      vi.mocked(fs.promises.readFile).mockResolvedValue(
-        '# Documentation\n\n![Image](./img/picture1.png)'
-      );
+      vi.mocked(fs.promises.readFile).mockImplementation((async (
+        file: string
+      ) => {
+        if (file === mdxFile)
+          return '# Reference \\{#prod\\}\n\n![Image](img/picture1.png)';
+        if (file === mdFile) return '# Guide\n\n![Image](img/picture1.png)';
+        throw new Error(`Unexpected read: ${file}`);
+      }) as never);
 
       await processSharedStaticAssets(
         settingsWith(sharedConfig(), { mdx: [mdxFile], md: [mdFile] })
       );
 
-      expect(fs.promises.readFile).toHaveBeenCalledWith(mdxFile, 'utf8');
-      expect(fs.promises.readFile).toHaveBeenCalledWith(mdFile, 'utf8');
+      expect(vi.mocked(fs.promises.writeFile).mock.calls).toEqual(
+        expect.arrayContaining([
+          [
+            mdxFile,
+            '# Reference \\{#prod\\}\n\n![Image](/shared/docs/api/img/picture1.png)',
+            'utf8',
+          ],
+          [
+            mdFile,
+            '# Guide\n\n![Image](/shared/docs/api/img/picture1.png)',
+            'utf8',
+          ],
+        ])
+      );
+      expect(fs.promises.writeFile).toHaveBeenCalledTimes(2);
     });
 
     it.each([
@@ -390,6 +442,25 @@ describe('mirrorAssetsToLocales', () => {
     await mirrorAssetsToLocales(mirrorSettings(['docs/**/images/**/*']));
 
     expect(fs.promises.copyFile).not.toHaveBeenCalled();
+  });
+
+  it('leaves an image configured for translation, and its downloaded translation, alone', async () => {
+    const translated = '/project/docs/cover.png';
+    const downloaded = '/project/docs/fr/cover.png';
+    const shared = '/project/docs/logo.png';
+    // A shared glob that spans locale directories also matches the download.
+    vi.mocked(fg.sync).mockReturnValue([translated, downloaded, shared]);
+    vi.mocked(createFileMapping).mockReturnValue({
+      fr: { 'docs/cover.png': 'docs/fr/cover.png' },
+    });
+    const settings = mirrorSettings(['docs/**/*.png']);
+    settings.files.resolvedPaths.png = [translated];
+
+    await mirrorAssetsToLocales(settings);
+
+    expect(vi.mocked(fs.promises.copyFile).mock.calls).toEqual([
+      [shared, '/project/docs/fr/logo.png'],
+    ]);
   });
 
   it('does nothing without a files config', async () => {

@@ -13,7 +13,6 @@ import {
 } from '../variables/_getVariableProps';
 import { createRenderDefaultChildren } from './renderDefaultChildren.shared';
 import { isVariable } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import {
   getBranch,
   getPluralBranch,
@@ -38,9 +37,9 @@ const isCountVariable = (child: unknown): boolean =>
 
 type RenderTranslatedChildrenArgs = {
   source: TaggedChildren;
-  target: TranslatedChildren;
-  locales: string[];
-  enableI18n: boolean;
+  /** Absent when the translation has no branch for the value. */
+  target: TranslatedChildren | undefined;
+  locales: [string, ...string[]];
   /** The `n` of the nearest `<Plural>`, which a count variable shows. */
   count?: number | bigint;
 };
@@ -55,14 +54,12 @@ function createRenderTranslatedChildren({
   function renderTranslatedElement({
     sourceElement,
     targetElement,
-    locales = [defaultDefaultLocale],
-    enableI18n,
+    locales,
     count,
   }: {
     sourceElement: TaggedElement;
     targetElement: TranslatedElement;
-    locales: string[];
-    enableI18n: boolean;
+    locales: [string, ...string[]];
     count?: number | bigint;
   }): React.ReactNode {
     // Get props and generaltranslation
@@ -77,9 +74,10 @@ function createRenderTranslatedChildren({
         if (
           unprocessedTargetGT[minifiedName as keyof typeof HTML_CONTENT_PROPS]
         ) {
-          translatedProps[fullName] = unprocessedTargetGT[
-            minifiedName as keyof typeof HTML_CONTENT_PROPS
-          ] as string;
+          translatedProps[fullName] =
+            unprocessedTargetGT[
+              minifiedName as keyof typeof HTML_CONTENT_PROPS
+            ];
         }
       });
     }
@@ -94,7 +92,7 @@ function createRenderTranslatedChildren({
       const ordinal = sourceGT.transformation === 'ordinal';
       const targetBranches = targetElement.d?.b || {};
       const key = selectPluralKey(n, locales, targetBranches, ordinal);
-      const target = targetBranches[key] as TranslatedChildren;
+      const target = targetBranches[key];
       return renderTranslatedChildren({
         source: getPluralBranch(
           n,
@@ -105,7 +103,6 @@ function createRenderTranslatedChildren({
         ),
         target,
         locales,
-        enableI18n,
         // An `n` that is no number is reported where the branch is picked.
         count: isCount(n) ? n : undefined,
       });
@@ -115,7 +112,7 @@ function createRenderTranslatedChildren({
       const { value } = sourceProps;
       const targetBranches = targetElement.d?.b || {};
       const key = selectBranchKey(value, targetBranches);
-      const target = targetBranches[key] as TranslatedChildren;
+      const target = targetBranches[key];
       return renderTranslatedChildren({
         source: getBranch(
           value,
@@ -124,7 +121,6 @@ function createRenderTranslatedChildren({
         ),
         target,
         locales,
-        enableI18n,
         count,
       });
     }
@@ -134,17 +130,16 @@ function createRenderTranslatedChildren({
       return React.createElement(React.Fragment, {
         key: sourceElement.props.key,
         children: renderTranslatedChildren({
-          source: sourceProps.children as TaggedChildren,
+          source: sourceProps.children,
           target: targetElement.c,
           locales,
-          enableI18n,
           count,
         }) as TaggedChildren,
       });
     }
 
     // other
-    if (sourceProps?.children && targetElement?.c) {
+    if (sourceProps.children && targetElement.c) {
       return React.cloneElement(sourceElement, {
         ...sourceProps,
         ...translatedProps,
@@ -153,7 +148,6 @@ function createRenderTranslatedChildren({
           source: sourceProps.children as TaggedChildren,
           target: targetElement.c,
           locales,
-          enableI18n,
           count,
         }) as TaggedChildren,
       });
@@ -163,15 +157,13 @@ function createRenderTranslatedChildren({
     return renderDefaultChildren({
       children: sourceElement,
       defaultLocale: locales[0],
-      enableI18n,
     });
   }
 
   function renderTranslatedChildren({
     source,
     target,
-    locales = [defaultDefaultLocale],
-    enableI18n,
+    locales,
     count,
   }: RenderTranslatedChildrenArgs): ReactNode {
     // As `#` is in ICU: the source branch a translated branch pairs with may
@@ -183,7 +175,6 @@ function createRenderTranslatedChildren({
         variableValue: value,
         variableOptions: {},
         locales,
-        enableI18n,
         injectionType: 'manual',
       });
 
@@ -192,7 +183,6 @@ function createRenderTranslatedChildren({
       return renderDefaultChildren({
         children: source,
         defaultLocale: locales[0],
-        enableI18n,
       });
     if (typeof target === 'string') return target;
     if (isCountVariable(target) && count !== undefined) {
@@ -281,7 +271,6 @@ function createRenderTranslatedChildren({
                 variableValue: valuesById[targetChild.i],
                 variableOptions: variablesOptions[targetChild.i],
                 locales,
-                enableI18n,
                 injectionType:
                   variableInjectionTypes[targetChild.i] || 'manual',
               })}
@@ -290,9 +279,7 @@ function createRenderTranslatedChildren({
         }
 
         // Render element (targetChild is a TranslatedElement)
-        const matchingSourceElement = findMatchingSourceElement(
-          targetChild as TranslatedElement
-        );
+        const matchingSourceElement = findMatchingSourceElement(targetChild);
         if (!matchingSourceElement) return null;
         return (
           <React.Fragment key={`element_${index}`}>
@@ -300,7 +287,6 @@ function createRenderTranslatedChildren({
               sourceElement: matchingSourceElement,
               targetElement: targetChild,
               locales,
-              enableI18n,
               count,
             })}
           </React.Fragment>
@@ -318,9 +304,8 @@ function createRenderTranslatedChildren({
         if (targetType === 'element') {
           return renderTranslatedElement({
             sourceElement: source,
-            targetElement: target as TranslatedElement,
+            targetElement: target,
             locales,
-            enableI18n,
             count,
           });
         }
@@ -338,7 +323,6 @@ function createRenderTranslatedChildren({
             variableValue,
             variableOptions,
             locales,
-            enableI18n,
             injectionType,
           });
         }
@@ -349,7 +333,6 @@ function createRenderTranslatedChildren({
     return renderDefaultChildren({
       children: source,
       defaultLocale: locales[0],
-      enableI18n,
     });
   }
 

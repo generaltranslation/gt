@@ -85,17 +85,23 @@ function createOffsetMap(
 ): ((offset: number) => number) | undefined {
   const from = getMarkupSegments(content, getBomLength(content));
   const to = getMarkupSegments(original, getBomLength(original));
-  if (
-    from.length !== to.length ||
-    from.some((segment, index) => segment.text !== to[index].text)
-  ) {
-    return undefined;
+  if (from.length !== to.length) return undefined;
+  const pairs: { from: Segment; to: Segment }[] = [];
+  for (const [index, segment] of from.entries()) {
+    const target = to[index];
+    if (target === undefined || target.text !== segment.text) return undefined;
+    pairs.push({ from: segment, to: target });
   }
+  const [firstPair] = pairs;
+  if (firstPair === undefined) return undefined;
   return (offset) => {
-    let index = from.length - 1;
-    while (index > 0 && offset < from[index].start) index--;
-    const delta = Math.max(0, offset - from[index].start);
-    return to[index].start + Math.min(delta, to[index].text.length);
+    let match = firstPair;
+    for (const pair of pairs) {
+      if (offset < pair.from.start) break;
+      match = pair;
+    }
+    const delta = Math.max(0, offset - match.from.start);
+    return match.to.start + Math.min(delta, match.to.text.length);
   };
 }
 

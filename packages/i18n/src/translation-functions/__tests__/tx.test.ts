@@ -9,8 +9,8 @@ import {
   vi,
 } from 'vitest';
 import {
-  getWritableConditionStore,
-  setWritableConditionStore,
+  getConditionStore,
+  setConditionStore,
 } from '../../condition-store/singleton-operations';
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
@@ -26,13 +26,9 @@ vi.mock(
 
 type TestGlobal = typeof globalThis & { __generaltranslation?: unknown };
 
-const tx = createTx(() => {
-  const conditionStore = getWritableConditionStore();
-  return {
-    locale: conditionStore.getLocale(),
-    enableI18n: conditionStore.getEnableI18n(),
-  };
-});
+const tx = createTx(() => ({
+  locale: getConditionStore().getLocale(),
+}));
 
 const saveHash = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
 const greetingTree = ['Hello, ', ['name'], '!'];
@@ -41,7 +37,7 @@ const greetingHash = hashSource({
   dataFormat: 'MESSAGE_TREE',
 });
 
-function setup({ enableI18n = true } = {}) {
+function setup() {
   initializeI18nConfig({
     defaultLocale: 'en',
     locales: ['en', 'fr'],
@@ -53,10 +49,7 @@ function setup({ enableI18n = true } = {}) {
         locale === 'fr' ? { [saveHash]: 'Enregistrer' } : {},
     })
   );
-  setWritableConditionStore({
-    getLocale: () => 'fr',
-    getEnableI18n: () => enableI18n,
-  });
+  setConditionStore({ getLocale: () => 'fr' });
 }
 
 describe('tx', () => {
@@ -122,16 +115,9 @@ describe('tx', () => {
     });
   });
 
-  it('renders the source when i18n is disabled', async () => {
-    setup({ enableI18n: false });
-
-    expect(await tx`Save`).toBe('Save');
-    expect(translateMany).not.toHaveBeenCalled();
-  });
-
   it('renders the source without a request in the default locale', async () => {
     setup();
-    const enTx = createTx(() => ({ locale: 'en', enableI18n: true }));
+    const enTx = createTx(() => ({ locale: 'en' }));
 
     expect(await enTx`Hello, ${{ name: 'Bo' }}!`).toBe('Hello, Bo!');
     expect(translateMany).not.toHaveBeenCalled();
@@ -194,7 +180,7 @@ describe('tx', () => {
 
   it('binds to async conditions', async () => {
     setup();
-    const asyncTx = createTx(async () => ({ locale: 'fr', enableI18n: true }));
+    const asyncTx = createTx(async () => ({ locale: 'fr' }));
 
     expect(await asyncTx`Save`).toBe('Enregistrer');
   });

@@ -14,7 +14,8 @@ export function isMeaningful(node: t.Node): boolean {
   }
   // Handle template literals without expressions
   if (t.isTemplateLiteral(node) && node.expressions.length === 0) {
-    return MEANINGFUL_REGEX.test(node.quasis[0].value.raw);
+    const quasi = node.quasis[0];
+    if (quasi) return MEANINGFUL_REGEX.test(quasi.value.raw);
   }
   if (t.isJSXExpressionContainer(node)) {
     const value = isStaticExpression(node.expression);
@@ -76,10 +77,13 @@ export function isStaticExpression(
 
   // Handle template literals without expressions
   if (t.isTemplateLiteral(expr) && expr.expressions.length === 0) {
-    return {
-      isStatic: true,
-      value: jsxStatic ? expr.quasis[0].value.cooked : expr.quasis[0].value.raw,
-    };
+    const quasi = expr.quasis[0];
+    if (quasi) {
+      return {
+        isStatic: true,
+        value: jsxStatic ? quasi.value.cooked : quasi.value.raw,
+      };
+    }
   }
 
   // Binary expressions are not derivable

@@ -1,16 +1,6 @@
 /* eslint-disable no-console */
 import { LogLevel as LogLevelType } from '../config/pluginConfig';
 
-export const LogLevel = {
-  Silent: 'silent' as const,
-  Error: 'error' as const,
-  Warn: 'warn' as const,
-  Info: 'info' as const,
-  Debug: 'debug' as const,
-} as const;
-
-export type LogLevel = LogLevelType;
-
 /**
  * Logger for the GT Babel plugin
  */

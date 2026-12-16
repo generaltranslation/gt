@@ -18,7 +18,7 @@ vi.mock('generaltranslation/id', async (importOriginal) => {
   return { ...id, hashSource: vi.fn(id.hashSource) };
 });
 
-type CompilerEvent = { kind: string; detail?: { reason?: string } };
+type CompilerEvent = { kind: string };
 
 // A file of this package, which resolves the GT runtime built in this repo.
 const HERE = fileURLToPath(new URL('./App.tsx', import.meta.url));
@@ -63,23 +63,8 @@ export function Files({ name, count, dir }) {
         },
       ],
     ]);
-    return {
-      code,
-      kinds: events.map((event) => event.kind),
-      reasons: events.map((event) => event.detail?.reason),
-    };
+    return { code, kinds: events.map((event) => event.kind) };
   };
-
-  it('skips a component with an interpolated tagged template', () => {
-    const { code, kinds, reasons } = compile(false);
-    expect(new Set(kinds)).toEqual(new Set(['CompileError']));
-    expect(new Set(reasons)).toEqual(
-      new Set([
-        '(BuildHIR::lowerExpression) Handle tagged template with interpolations',
-      ])
-    );
-    expect(code).not.toContain('react/compiler-runtime');
-  });
 
   it('compiles the component once its GT templates are calls', () => {
     const { code, kinds } = compile(true);
@@ -99,6 +84,44 @@ export function Files({ name, count, dir }) {
     );
     expect(code).not.toMatch(/\w`/);
   });
+
+  it.each([
+    ['skips', false, 'CompileError'],
+    ['compiles', true, 'CompileSuccess'],
+  ])(
+    '%s the component the bundler plugin read first (lowerTaggedTemplates: %s)',
+    async (_, lower, kind) => {
+      const built = await transformWithPlugin(
+        { precomputeMessages: true },
+        component
+      );
+      // What the bundler plugin leaves a template, with the hash it gave it.
+      expect(built).toMatch(
+        /msg\(\{\s*\$_hash: "[0-9a-f]{16}"\s*\}\)`Welcome, /
+      );
+      const events: CompilerEvent[] = [];
+      const code = transform(built!, [
+        ...(lower ? [lowerTaggedTemplates] : []),
+        [
+          reactCompiler,
+          {
+            logger: {
+              logEvent: (_: string, event: CompilerEvent) => events.push(event),
+            },
+          },
+        ],
+      ]);
+      expect(new Set(events.map((event) => event.kind))).toEqual(
+        new Set([kind])
+      );
+      if (!lower) return;
+      expect(code).toMatch(
+        /msg\(\{\s*\$_hash: "[0-9a-f]{16}"\s*\}\)\(_templateObject\d*\(\), \{/
+      );
+      expect(code).toMatch(/\$_tree: \["Hello "/);
+      expect(code).not.toMatch(/[\w)]`/);
+    }
+  );
 });
 
 describe('lowerTaggedTemplates', () => {

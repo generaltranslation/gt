@@ -62,10 +62,11 @@ export function callsRouterIntegration(router: SourceFile): boolean {
     const routers = options.properties.filter(
       (property, index) => names[index] === 'router'
     );
+    const [router] = routers;
     return (
       routers.length === 1 &&
-      routers[0].type === 'ObjectProperty' &&
-      t.isIdentifier(routers[0].value, { name: returned }) &&
+      router?.type === 'ObjectProperty' &&
+      t.isIdentifier(router.value, { name: returned }) &&
       // A local binding could hide the import.
       getBindingAt(statements, statement, local)?.kind === 'module'
     );

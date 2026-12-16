@@ -14,7 +14,7 @@ export interface ImportResult {
 }
 
 /** A status that has passed the ready check, so its `fileData` is present. */
-export type ReadyTranslationStatus = TranslationStatus & {
+type ReadyTranslationStatus = TranslationStatus & {
   fileData: FileProperties;
 };
 

@@ -1,0 +1,158 @@
+---
+
+title: GT
+description: Configure inline and dictionary extraction for General Translation SDK projects. API reference for the gt file format.
+
+---
+
+The `files.gt` entry configures how the CLI extracts inline content and dictionaries from General Translation SDK projects and where translated GTJSON files are stored. It supports `gt-react`, `gt-next`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, `gt-i18n`, `gt-flask`, and `gt-fastapi`.
+
+<Callout type="warn">
+  Upgrading an existing v11 inline project? Run `gt migrate` **before** running `gt translate` or `gt stage`. For local-only projects that do not use the General Translation API, run `gt migrate --local` **before** running `gt generate`.
+</Callout>
+
+## Configuration [#config]
+
+Add a `gt` entry under [`files`](/docs/cli/v12/reference/config#files). Set `output` with a `[locale]` placeholder to write one GTJSON translation file per target locale locally, or omit `output` to rely on CDN delivery.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["fr", "es"],
+  "files": {
+    "gt": {
+      "output": "public/i18n/[locale].json"
+    }
+  }
+}
+```
+
+With this configuration, running `gt translate` scans your project for inline SDK content (such as `<T>` components and `t` tagged templates in React/Next.js/Node, or the framework's native translation APIs in Vue and Svelte) plus your configured [`dictionary`](/docs/cli/v12/reference/config#dictionary), and writes sorted JSON files to `public/i18n/fr.json` and `public/i18n/es.json`.
+
+Only one output file per locale can be generated per project. `GTJSON` is the internal API format used for `files.gt` uploads; it cannot be configured as a key under `files`.
+
+### `files.gt` properties
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `output` | Output path template for local GTJSON files; must contain `[locale]`. | `string` | Yes | — |
+| `parsingFlags` | Inline content parsing and compiler options. | [`GTParsingFlags`](#parsing) | Yes | `{}` |
+| `publish` | Publish GTJSON translations to the General Translation CDN. | `boolean` | Yes | `false` when `output` is set; `true` when `output` is omitted |
+| `stage` | Stage GTJSON translations in the dashboard for review. | `boolean` | Yes | Top-level `stage` (`false`) |
+| `requiresReview` | Require manual review before translations are served. | `boolean` | Yes | Top-level `requiresReview` (`false`) |
+| `locales` | Override target locales for `files.gt`. | `string[]` | Yes | Top-level `locales` |
+| `excludeLocales` | Target locales to skip for `files.gt`. | `string[]` | Yes | — |
+| `customMapping` | Custom `[locale]` path substitution values. | `Record<string, string \| { code?: string; name?: string }>` | Yes | Top-level `customMapping` |
+
+`files.gt` does not accept `include`, `exclude`, `transform`, or `transformationFormat`. To control which directories the CLI scans for inline content, set top-level [`src`](/docs/cli/v12/reference/config#src); to include a dictionary file, set top-level [`dictionary`](/docs/cli/v12/reference/config#dictionary).
+
+## Storage and translation [#storage]
+
+Where translations are stored is separate from how they are translated:
+
+- **Where translations are stored:**
+  - **Local files:** Set `files.gt.output` (for example, `"public/i18n/[locale].json"`). Translations live in your repository or build artifacts and are loaded from disk or bundled with your app. By default, setting `output` disables CDN publishing (`publish` defaults to `false`). (See [Local translations](/docs/react/v12/nextjs/local-translations)).
+  - **General Translation CDN:** Omit `files.gt.output` (or set `publish: true` explicitly alongside `output` to both write locally and publish). Translations are served from the CDN at runtime. (See [CDN publishing](/docs/cli/v12/reference/config#cdn-publishing)).
+- **Who translates:**
+  - **General Translation API:** `gt translate` and `gt stage` send extracted source strings to General Translation for machine translation and optional human review.
+  - **Local or external workflow:** `gt generate` extracts source strings locally into your output files without calling the translation API, so you can translate them externally or with your own tooling.
+
+Translated GTJSON files are always written with keys sorted alphabetically for deterministic diffs.
+
+## Inline content parsing [#parsing]
+
+The `files.gt.parsingFlags` object controls how the CLI and framework build plugins parse inline content.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["fr", "es"],
+  "files": {
+    "gt": {
+      "output": "public/i18n/[locale].json",
+      "parsingFlags": {
+        "autoderive": false,
+        "includeSourceCodeContext": true,
+        "enableAutoJsxInjection": false,
+        "devHotReload": {
+          "jsx": false
+        },
+        "viteConfigPath": "vite.config.ts",
+        "vueCompilerOptions": {
+          "whitespace": "condense"
+        }
+      }
+    }
+  }
+}
+```
+
+### `autoderive`
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+When `true`, treats interpolated expressions in inline messages and `<T>` components as if wrapped in `derive()`, generating separate translation entries per possible value.
+
+<Callout type="info">
+  **Changed in v12:** `autoderive` accepts a `boolean` only. Object forms such as `{ "jsx": true, "strings": false }` are no longer accepted by the configuration schema.
+</Callout>
+
+### `includeSourceCodeContext`
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Includes surrounding lines of source code as context for each extracted inline entry so the translation engine can disambiguate short UI strings.
+
+<Callout type="info">
+  **Changed in v12:** The deprecated `files.gt.includeSourceCodeContext` key was removed. Move it under `files.gt.parsingFlags.includeSourceCodeContext`.
+</Callout>
+
+JSON files support a separate flag of the same name for Paraglide JS. (See [Source context](/docs/cli/v12/reference/formats/json-files#source-context)).
+
+### `enableAutoJsxInjection`
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Wraps translatable JSX text in `<T>` components automatically at build time during React and Next.js compilation so you do not have to wrap every element manually.
+
+### `devHotReload`
+
+**Type** `{ jsx?: boolean }` · **Optional** · **Default** —
+
+Enables runtime translation for newly authored `<T>` JSX content during local development before running `gt translate`.
+
+<Callout type="info">
+  **Changed in v12:** `devHotReload` accepts `{ jsx?: boolean }` only. Boolean values and the `strings` property are no longer accepted by the configuration schema.
+</Callout>
+
+### `viteConfigPath`
+
+**Type** `string` (non-empty) · **Optional** · **Default** —
+
+Relative path from the project root to your Vite configuration file (for example, `"vite.config.ts"` or `"apps/web/vite.config.ts"`). Used by the CLI when resolving path aliases and compiler setup in Vite-based projects.
+
+### `vueCompilerOptions`
+
+**Type** `{ whitespace?: 'condense' | 'preserve'; delimiters?: [string, string] }` · **Optional** · **Default** —
+
+Options forwarded to the Vue Single File Component template compiler when scanning `.vue` files in `gt-vue` projects:
+
+- `whitespace` — `'condense'` or `'preserve'`.
+- `delimiters` — custom two-string template interpolation delimiter tuple, such as `["[[", "]]"]`.
+
+## Removed in v12 [#removed]
+
+The following v11 `files.gt` options are rejected by strict schema validation in v12:
+
+- `files.gt.includeSourceCodeContext` — replaced by `files.gt.parsingFlags.includeSourceCodeContext`.
+- `files.gt.parsingFlags.legacyGtReactImportSource` — removed; compiler-injected imports always resolve from `gt-react`.
+- `$`-prefixed metadata props on `<T>` components (`$context`, `$id`, `$maxChars`, `$requiresReview`) — inline `<T>` uses unprefixed props (`context`, `id`, `maxChars`, `requiresReview`).
+
+## Related [#related]
+
+- [Configuration reference](/docs/cli/v12/reference/config#files)
+- [CLI quickstart](/docs/cli/v12/quickstart)
+- [Next.js quickstart](/docs/react/v12/nextjs-quickstart)
+- [React quickstart](/docs/react/v12/react-quickstart)
+- [Vue quickstart](/docs/vue/v12/quickstart)
+- [Svelte quickstart](/docs/svelte/v12/quickstart)

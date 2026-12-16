@@ -9,10 +9,7 @@ import { use } from '../../utils/use';
 /** Loads the request locale's translations, then returns a GT bound to it. */
 export async function getGT(): Promise<GT> {
   const conditions = await getRequestConditions();
-  return getGTForLocale({
-    locale: conditions._locale,
-    enableI18n: conditions._enableI18n,
-  });
+  return getGTForLocale({ locale: conditions._locale });
 }
 
 export function useGT(): GT {
@@ -22,10 +19,7 @@ export function useGT(): GT {
 /** Loads the request locale's translations, then returns an m bound to it. */
 export async function getMessages(): Promise<M> {
   const conditions = await getRequestConditions();
-  return getMessagesForLocale({
-    locale: conditions._locale,
-    enableI18n: conditions._enableI18n,
-  });
+  return getMessagesForLocale({ locale: conditions._locale });
 }
 
 export function useMessages(): M {

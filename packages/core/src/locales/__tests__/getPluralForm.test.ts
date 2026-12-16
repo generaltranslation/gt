@@ -12,7 +12,10 @@ const form = (n: number | bigint, forms: string[], locale: string) =>
 
 describe('getPluralForm', () => {
   it('picks by the rules of a GTIntl, which reads an alias as its code', () => {
-    const intl = new GTIntl({ customMapping: { portal_fr: { code: 'fr' } } });
+    const intl = new GTIntl({
+      defaultLocale: 'en',
+      customMapping: { portal_fr: { code: 'fr' } },
+    });
     const options = { locale: 'portal_fr' };
     // French counts 0 as "one" and has no ordinal "two".
     expect(intl.getPluralForm(0, ['one', 'other'], options)).toBe('one');

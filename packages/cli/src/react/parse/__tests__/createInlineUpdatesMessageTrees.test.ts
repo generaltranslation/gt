@@ -145,6 +145,7 @@ describe('createInlineUpdates: tagged templates', () => {
     "import { useGT } from 'gt-react';\nexport function Component() {\n  const t = useGT();\n  return t`Hello`;\n}\n",
     "import { getGT } from 'gt-next/server';\nexport async function load() {\n  const t = await getGT();\n  return t`Hello`;\n}\n",
     "import { t } from 'gt-react';\nt`Hello`;\n",
+    "import { t } from 'gt-react/spa';\nt`Hello`;\n",
   ])('extracts a message once from a bare stable import', async (code) => {
     const result = await extract(code);
 
@@ -975,9 +976,8 @@ describe('createInlineUpdates: tagged templates', () => {
       '3',
       '4',
     ]);
-    // <GT.T> is not followed either, so the warning names T
     expect(unsupported[0]).toContain(
-      "Could not extract messages that use gt-react through require(), import(), a namespace import, or a re-export because only named imports are followed. Import T, t, msg, useGT, or getGT by name from 'gt-react' in each file that translates."
+      "Could not extract messages that use gt-react through require(), import(), a namespace import, or a re-export because only named imports are followed. Import t, msg, useGT, or getGT by name from 'gt-react' in each file that translates."
     );
   });
 
@@ -1784,7 +1784,9 @@ ${
     (name) => expectInlineEntries(nextHost, cases[name])
   );
 
-  describe.each(hosts)('with %s', (_name, host) => {
+  // nextHost runs every case above.
+  const otherHosts = hosts.filter(([, host]) => host !== nextHost);
+  describe.each(otherHosts)('with %s', (_name, host) => {
     it.each([
       'a function declaration',
       'a named import',
@@ -2247,6 +2249,37 @@ ${
     expect(updates.map((u) => u.source)).toEqual(['Settings']);
     expect(
       Object.values(updates[0].metadata.sourceCode ?? {}).flat()
+    ).toHaveLength(1);
+  });
+
+  it('extracts a nested use once in a helper file that another file already followed', async () => {
+    const { result } = await extractProject(
+      Libraries.GT_NEXT,
+      () => ({
+        'a.tsx': withTag(
+          nextHost,
+          'return warm(t);',
+          "import { warm } from './nav';"
+        ),
+        'b.tsx': withTag(
+          nextHost,
+          'return target(t);',
+          "import { target } from './nav';"
+        ),
+        'nav.ts': nav(
+          nextHost,
+          'export function warm(t: GT) {\n  return t`Warm`;\n}\nexport function target(t: GT) {\n  return (() => t`Nested`)();\n}'
+        ),
+      }),
+      ['a.tsx', 'b.tsx'],
+      { includeSourceCodeContext: true }
+    );
+
+    expect(result.warnings).toEqual([]);
+    const updates = treeUpdates(result);
+    expect(updates.map((u) => u.source)).toEqual(['Warm', 'Nested']);
+    expect(
+      Object.values(updates[1]!.metadata.sourceCode ?? {}).flat()
     ).toHaveLength(1);
   });
 
@@ -2857,8 +2890,9 @@ ${
       Libraries.GT_REACT,
       () => ({
         'types.ts': 'export interface State {\n  ready: boolean;\n}\n',
+        // A file that names no GT package holds no message, and is not read.
         'state.ts':
-          "import type { State } from './types';\nlet State = <State>{ ready: true };\nexport { State };\n",
+          "import { t } from 'gt-react';\nimport type { State } from './types';\nlet State = <State>{ ready: true };\nexport { State };\nexport const ready = t`Ready`;\n",
         'label.ts':
           "import { t } from 'gt-react';\nexport const label = t`Save`;\n",
       }),
@@ -2935,6 +2969,40 @@ ${
       sources: [['Hello ', { t: 'Derive', i: 1, c: 'Ada' }]],
     });
   });
+
+  // The scan does not parse a file that names no GT package, so only the read of the value can name it.
+  it.each([
+    [
+      'an object read in <Derive>',
+      "import { T, Derive } from 'gt-react';\nimport { NAMES } from './lib/names';\nexport function Page({ id }: { id: 'a' | 'b' }) {\n  const name = NAMES[id];\n  return <T>Hello <Derive>{name}</Derive></T>;\n}\n",
+      "export const NAMES = { a: 'Ada', b: 'Bob' } as const;\nconst unfinished =",
+    ],
+    [
+      'a function called for a value read in <Derive>',
+      "import { T, Derive } from 'gt-react';\nimport { getName } from './lib/names';\nexport function Page({ known }: { known: boolean }) {\n  const name = known ? getName() : 'you';\n  return <T>Hello <Derive>{name}</Derive></T>;\n}\n",
+      "export function getName() {\n  return 'Ada';\n}\nconst unfinished =",
+    ],
+    [
+      'a function called in a derived context',
+      "import { T, derive } from 'gt-react';\nimport { getName } from './lib/names';\nexport function Page() {\n  return <T context={derive(getName())}>Close</T>;\n}\n",
+      "export function getName() {\n  return 'menu';\n}\nconst unfinished =",
+    ],
+  ])(
+    'names the file of %s that it could not parse',
+    async (_form, page, names) => {
+      const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      const { dir, skippedFiles } = await extractProject(
+        Libraries.GT_REACT,
+        () => ({ 'page.tsx': page, 'lib/names.ts': names }),
+        ['lib/names.ts', 'page.tsx']
+      );
+
+      expect(skippedFiles).toEqual([
+        path.join(fs.realpathSync(dir), 'lib/names.ts'),
+      ]);
+      logged.mockRestore();
+    }
+  );
 
   it('reads a <Derive> helper from the file its import resolves to now', async () => {
     const page =

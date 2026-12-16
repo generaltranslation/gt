@@ -78,9 +78,10 @@ export function addGTIdentifier(
         const pluralBranches = Object.entries(props).reduce(
           (acc, [branchName, branch]) => {
             if (isAcceptedPluralForm(branchName)) {
-              (acc as Record<string, TaggedChildren>)[
-                getPluralBranchKey(branchName)
-              ] = addGTIdentifier(fill(branch), index);
+              acc[getPluralBranchKey(branchName)] = addGTIdentifier(
+                fill(branch),
+                index
+              );
             }
             return acc;
           },
@@ -103,8 +104,7 @@ export function addGTIdentifier(
         );
         const resultBranches = Object.entries(filteredBranches).reduce(
           (acc, [branchName, branch]) => {
-            (acc as Record<string, TaggedChildren>)[branchName] =
-              addGTIdentifier(branch as ReactNode, index);
+            acc[branchName] = addGTIdentifier(branch as ReactNode, index);
             return acc;
           },
           {} as Record<string, TaggedChildren>

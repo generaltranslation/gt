@@ -49,9 +49,9 @@ export async function checkTranslationStatus(
 
     // Results follow the selector order; keep the completed translations.
     return currentQueryData.flatMap((file, index) => {
-      const { status, completedAt } = results[index];
-      return status === 'found' && completedAt
-        ? [{ ...file, completedAt }]
+      const result = results[index];
+      return result?.status === 'found' && result.completedAt
+        ? [{ ...file, completedAt: result.completedAt }]
         : [];
     });
   } catch (error) {
@@ -71,8 +71,8 @@ export async function getCompletedResults(
   const completed = new Map<string, string>();
   // Results follow the selector order.
   fileQueryData.forEach((file, index) => {
-    const { status, completedAt } = results[index];
-    if (status !== 'found' || !completedAt) return;
+    const result = results[index];
+    if (result?.status !== 'found' || !result.completedAt) return;
     completed.set(
       createTranslationStatusKey(
         file.branchId,
@@ -80,7 +80,7 @@ export async function getCompletedResults(
         file.versionId,
         file.locale
       ),
-      completedAt
+      result.completedAt
     );
   });
   return completed;

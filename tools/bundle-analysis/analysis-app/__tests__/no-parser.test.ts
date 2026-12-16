@@ -24,6 +24,8 @@ async function bundle(
 ): Promise<{ all: string; initial: string }> {
   const result = await build({
     configFile: false,
+    // Library mode leaves NODE_ENV to the consumer, unlike an app build.
+    define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'silent',
     ...(conditions && { resolve: { conditions } }),
     build: {
@@ -57,7 +59,11 @@ describe('gt-i18n bundle', () => {
   it('does not include the ICU string parser', async () => {
     const parser = await bundle(join(packagesDir, 'icu/dist/parser.mjs'));
     expect(parser.all).toContain(PARSER_MARKER);
-    const { all } = await bundle(join(packagesDir, 'i18n/dist/index.mjs'));
+    const { all, initial } = await bundle(
+      join(packagesDir, 'i18n/dist/index.mjs')
+    );
+    expect(all).toContain(API_CLIENT_MARKER);
+    expect(initial).not.toContain(API_CLIENT_MARKER);
     expect(all).toContain('gt-i18n.placeholder');
     expect(all).not.toContain(PARSER_MARKER);
   });
@@ -88,8 +94,6 @@ describe('framework message API bundles', () => {
     }
   );
 
-  // A production browser never holds an API key, so it never translates at
-  // runtime: the client is loaded by the first runtime translation request.
   it.each([
     [
       '@generaltranslation/react-core/pure and /hooks',
@@ -101,16 +105,17 @@ describe('framework message API bundles', () => {
     ['gt-react-native', 'gt-react-native.ts', ['react-native']],
     ['gt-tanstack-start (client)', 'gt-tanstack-start.ts', ['browser']],
   ])(
-    '%s does not include the ICU string parser, and loads the API client on demand',
+    '%s excludes the ICU parser, hot reload and runtime API from production message lookups',
     async (_, fixture, conditions) => {
-      const { all, initial } = await bundle(
-        join(fixturesDir, fixture),
-        conditions
-      );
+      const { all } = await bundle(join(fixturesDir, fixture), conditions);
       expect(all).toContain('gt-i18n.placeholder');
-      expect(all).not.toContain(PARSER_MARKER);
-      expect(all).toContain(API_CLIENT_MARKER);
-      expect(initial).not.toContain(API_CLIENT_MARKER);
+      for (const marker of [
+        PARSER_MARKER,
+        API_CLIENT_MARKER,
+        'subscribeToTranslationEvents',
+      ]) {
+        expect(all.includes(marker), marker).toBe(false);
+      }
     }
   );
 });

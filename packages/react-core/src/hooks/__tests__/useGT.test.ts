@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useEnableI18n } from '../condition-store';
 import { useTrackedTranslationResolver } from '../external-store/useTrackedTranslationResolver';
 import { useTranslationConditions } from '../utils';
 import { initializeI18nConfig } from '../../setup/i18nConfig';
@@ -15,10 +14,6 @@ vi.mock('../external-store/useTrackedTranslationResolver', () => ({
 
 vi.mock('../../i18n-store/useI18nStore', () => ({
   useTranslationsSnapshot: () => ({}),
-}));
-
-vi.mock('../condition-store', () => ({
-  useEnableI18n: vi.fn(),
 }));
 
 vi.mock('../utils', () => ({
@@ -39,7 +34,6 @@ describe('react-core useGT', () => {
       locale: 'fr',
       shouldTranslate: true,
     });
-    vi.mocked(useEnableI18n).mockReturnValue(true);
     resolveTranslation.mockReset();
     vi.mocked(useTrackedTranslationResolver).mockReturnValue(
       resolveTranslation
@@ -81,12 +75,5 @@ describe('react-core useGT', () => {
     expect(useGT()`Hello, ${{ name }}!`).toBe('Hello, Ada!');
     expect(warn.mock.calls[0][0]).toContain('is not a message tree');
     warn.mockRestore();
-  });
-
-  it('skips lookups when i18n is disabled', () => {
-    vi.mocked(useEnableI18n).mockReturnValue(false);
-
-    expect(useGT()`Hello, ${{ name }}!`).toBe('Hello, Ada!');
-    expect(resolveTranslation).not.toHaveBeenCalled();
   });
 });

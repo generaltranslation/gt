@@ -29,7 +29,7 @@ it('skips the GT compiler and warns when it is not installed', () => {
 
   const plugins = gtTanstackStart({
     config,
-    experimentalCompilerOptions: { type: 'babel' },
+    compilerOptions: { type: 'babel' },
   });
 
   expect(plugins.map((plugin) => plugin.name)).toEqual([

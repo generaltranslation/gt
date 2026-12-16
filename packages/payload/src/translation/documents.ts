@@ -20,7 +20,13 @@ import type { Data, TranslateTarget } from '../types/types';
 // A signed-in user whose access rules the reads and writes follow. Without
 // one, access rules are skipped, as for server code. Payload's Local API
 // applies them by default, so skipping them is explicit.
-export type Access = { user?: User | null };
+export type Access = {
+  /**
+   * Payload user whose access rules apply to reads and writes. Omit in trusted
+   * server scripts or job workers to bypass access control (`overrideAccess: true`).
+   */
+  user?: User | null;
+};
 
 const accessOptions = ({ user }: Access) =>
   user ? { user, overrideAccess: false } : { overrideAccess: true };

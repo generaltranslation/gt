@@ -4,8 +4,6 @@ import { NO_PACKAGES, parseSource, type ParseFunction } from '../language.js';
 import { parseSync } from 'oxc-parser';
 import { markdownLanguage } from '../markdown.js';
 import {
-  ADAPTER_FILES,
-  ADAPTER_TARGETS,
   analyzeProject,
   describeUsages,
 } from '../../__tests__/helpers/project.js';
@@ -16,10 +14,9 @@ const parse: ParseFunction = (file, code, lang) =>
 
 async function analyze(lines: string[]) {
   return analyzeProject(
-    { [file]: lines.join('\n'), ...ADAPTER_FILES },
+    { [file]: lines.join('\n') },
     {
       entry: file,
-      targets: ADAPTER_TARGETS,
       languages: [...defaultLanguages, markdownLanguage],
     }
   );
@@ -56,17 +53,13 @@ describe('Markdown (VitePress)', () => {
       'message:label:call 8',
       'message:heading:call 11',
       'message:inline:call 13',
-      'message:title:call 13 <span :title>',
-      'runtime:setLocale:call 15 <button @click>',
-      'adapter:ParaglideMessage:component 19',
-      'message:tos:reference 19 <paraglide-message :message>',
+      'message:title:call 13',
+      'message:tos:reference 19',
     ]);
     expect(usages[2]).toMatchObject({
-      expression: 'm.inline()',
       line: 13,
       column: 14,
-      scope: 'guide',
-      resolution: ['src/paraglide/messages.js'],
+      targetFile: '/app/src/paraglide/messages.js',
     });
   });
 
@@ -158,6 +151,6 @@ describe('Markdown (VitePress)', () => {
       ``,
       `<p :title="m.broken(">{{ m.ok() }}</p>`,
     ]);
-    expect(describeUsages(usages)).toEqual(['message:ok:call 5 <p>']);
+    expect(describeUsages(usages)).toEqual(['message:ok:call 5']);
   });
 });

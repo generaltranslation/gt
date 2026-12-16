@@ -10,5 +10,5 @@ import { getRequestConditions } from '../../request/getRequestConditions';
  */
 export const tx: TX = /* @__PURE__ */ createTx(async () => {
   const conditions = await getRequestConditions();
-  return { locale: conditions._locale, enableI18n: conditions._enableI18n };
+  return { locale: conditions._locale };
 });

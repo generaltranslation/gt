@@ -31,7 +31,12 @@ export type SkippedReason =
   // from the source's, so it was kept rather than replaced.
   | 'unsaved_edit';
 
-export type SkippedString = { key: string; reason: SkippedReason };
+export type SkippedString = {
+  /** Stable field key for the skipped string. */
+  key: string;
+  /** Reason the translated string was not written. */
+  reason: SkippedReason;
+};
 
 export type LocaleResult =
   | {
@@ -42,9 +47,10 @@ export type LocaleResult =
   | { status: 'failed'; error: string };
 
 export type TranslateResult = {
-  // Absent when the document could not be read or uploaded.
+  /** Target-level error message when the document could not be read or uploaded. */
   error?: string;
-  // GT refused the work for billing (HTTP 402), with the API's message and code.
+  /** Billing or quota refusal from General Translation (HTTP 402), with the API message and optional code. */
   billingError?: { message: string; code?: string };
+  /** Translation outcome keyed by Payload locale code. */
   locales: Record<string, LocaleResult>;
 };

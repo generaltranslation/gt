@@ -42,7 +42,7 @@ function capitalizeName(str: string): string {
  *
  * @internal
  */
-export const InternalLocaleSelector = forwardRef<
+export const InternalLocaleSelector = /* @__PURE__ */ forwardRef<
   HTMLSelectElement,
   InternalLocaleSelectorProps
 >(function InternalLocaleSelector(
@@ -60,7 +60,7 @@ export const InternalLocaleSelector = forwardRef<
   };
 
   // If no locales are returned, just render nothing or handle gracefully
-  if (!locales || locales.length === 0 || !setLocale) {
+  if (locales.length === 0) {
     return null;
   }
 

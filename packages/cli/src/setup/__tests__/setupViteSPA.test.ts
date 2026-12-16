@@ -40,7 +40,7 @@ describe('setupViteSPA', () => {
     ).toContain('src="/src/gt-entry.ts"');
     expect(
       fs.readFileSync(path.join(appDirectory, 'src', 'gt-entry.ts'), 'utf8')
-    ).toBe(`import { initializeGTSPA } from 'gt-react';
+    ).toBe(`import { initializeGTSPA } from 'gt-react/spa';
 import gtConfig from '../gt.config.json';
 import loadTranslations from './loadTranslations';
 
@@ -96,23 +96,27 @@ await import('./main');
   });
 
   it.each([
-    `import { initializeGTSPA } from 'gt-react';
+    `import { initializeGTSPA } from 'gt-react/spa';
 import gtConfig from '../gt.config.json';
 import { loadTranslations } from './loadTranslations';
 await initializeGTSPA({ ...gtConfig, loadTranslations });
 await import('./main');
 `,
-    `import * as gt from 'gt-react';
+    `import * as gt from 'gt-react/spa';
 import gtConfig from '../gt.config.json';
 await gt.initializeGTSPA(gtConfig);
 await import('./main');
 `,
-    `import { initializeGTSPA } from 'gt-react';\n`,
+    `import { initializeGTSPA } from 'gt-react/spa';\n`,
+    `import { initializeGTSPA as initialize } from 'gt-react/spa';
+startApp(initialize);
+`,
+    // An app that still imports it from the main entry has its own bootstrap too.
     `import { initializeGTSPA as initialize } from 'gt-react';
 startApp(initialize);
 `,
     // Decorators need a parser plugin the inspector does not enable.
-    `import { initializeGTSPA } from 'gt-react';
+    `import { initializeGTSPA } from 'gt-react/spa';
 import gtConfig from '../gt.config.json';
 @sealed
 class App {}

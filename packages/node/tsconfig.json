@@ -1,15 +1,15 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "types": ["node"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "composite": true,
     "stripInternal": true,
     "outDir": "./dist",
     "rootDir": "./src",
-    "baseUrl": "./",
     "paths": {
-      "gt-node": ["dist/index.d.cts"]
+      "gt-node": ["./dist/index.d.cts"]
     },
     "lib": ["ES2023"]
   },

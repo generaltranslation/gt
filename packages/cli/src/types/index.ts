@@ -27,7 +27,7 @@ import type { GTConfigFile } from '../fs/config/loadConfig.js';
 
 export type Metadata = Updates[number]['metadata'];
 
-export type Options = {
+export type Options = Pick<TranslateFlags, 'extractionCache'> & {
   config: string;
   apiKey?: string;
   projectId?: string;
@@ -44,12 +44,11 @@ export type Options = {
   timeout: number;
   force?: boolean;
   stageTranslations?: boolean;
-  experimentalLocalizeStaticUrls?: boolean;
-  experimentalHideDefaultLocale?: boolean;
+  localizeStaticUrls?: boolean;
+  hideDefaultLocale?: boolean;
   experimentalFlattenJsonFiles?: boolean;
-  experimentalLocalizeStaticImports?: boolean;
-  experimentalLocalizeRelativeAssets?: boolean;
-  experimentalAddHeaderAnchorIds?: AdditionalOptions['experimentalAddHeaderAnchorIds'];
+  localizeStaticImports?: boolean;
+  localizeRelativeAssets?: boolean;
   docsImportRewrites?: AdditionalOptions['docsImportRewrites'];
 };
 
@@ -81,16 +80,17 @@ export type TranslateFlags = SharedFlags & {
   forceDownload?: boolean;
   tag?: string;
   message?: string;
-  experimentalLocalizeStaticUrls?: boolean;
-  experimentalHideDefaultLocale?: boolean;
+  localizeStaticUrls?: boolean;
+  hideDefaultLocale?: boolean;
   experimentalFlattenJsonFiles?: boolean;
-  experimentalLocalizeStaticImports?: boolean;
-  experimentalLocalizeRelativeAssets?: boolean;
-  experimentalAddHeaderAnchorIds?: AdditionalOptions['experimentalAddHeaderAnchorIds'];
+  localizeStaticImports?: boolean;
+  localizeRelativeAssets?: boolean;
   omitConfigIds?: boolean;
   excludeStaticUrls?: string[];
   excludeStaticImports?: string[];
   docsImportRewrites?: AdditionalOptions['docsImportRewrites'];
+  /** True with --extraction-cache. */
+  extractionCache?: boolean;
 };
 
 export type WrapOptions = {
@@ -100,6 +100,11 @@ export type WrapOptions = {
   disableIds: boolean;
   disableFormatting: boolean;
   addGTProvider: boolean;
+};
+
+/** Settings for a command that runs before setup, when there may be no default locale. */
+export type SettingsBeforeSetup = Omit<Settings, 'defaultLocale'> & {
+  defaultLocale?: string;
 };
 
 export type SetupOptions = {
@@ -262,6 +267,7 @@ export type Settings = {
   | 'omitConfigIds'
   | '_versionId'
   | '_branchId'
+  | 'dictionary'
   | 'src'
   | 'framework'
   | 'modelProvider'
@@ -288,6 +294,8 @@ export type BranchOptions = BranchOptionsFile &
   Required<Pick<BranchOptionsFile, 'enabled' | 'remoteName'>>;
 
 export type AdditionalOptions = InferInput<typeof AdditionalOptionsSchema>;
+
+export type HeadingIds = NonNullable<AdditionalOptions['headingIds']>;
 
 export type SharedStaticAssetsConfig = InferInput<
   typeof SharedStaticAssetsConfigSchema

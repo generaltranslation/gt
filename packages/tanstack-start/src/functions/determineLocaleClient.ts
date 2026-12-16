@@ -8,11 +8,10 @@ import { getCookieValue } from 'gt-i18n/internal/cookies';
  * stale cookie have no server state to correct it.
  */
 export function determineLocaleClient(pathLocale: string | undefined): string {
+  if (pathLocale) return pathLocale;
   const i18nConfig = getI18nConfig();
   const localeCookieName = i18nConfig.getLocaleCookieName();
   const candidates: string[] = [];
-
-  if (pathLocale) candidates.push(pathLocale);
 
   const cookie = getCookieValue(document.cookie, localeCookieName);
   if (cookie) candidates.push(cookie);

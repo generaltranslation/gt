@@ -61,14 +61,14 @@ describe('gt-node package exports', () => {
       '-e',
       `
         import assert from 'node:assert/strict';
-        import { derive, getGT, getMessages, isMsg, mFallback, msg, tx } from 'gt-node';
+        import { derive, getGT, getMessages, isMsg, mSource, msg, tx } from 'gt-node';
 
         assert.equal(typeof getGT, 'function');
         assert.equal(typeof tx, 'function');
         assert.equal(typeof derive, 'function');
         assert.equal(typeof getMessages, 'function');
         assert.equal(typeof msg, 'function');
-        assert.equal(typeof mFallback, 'function');
+        assert.equal(typeof mSource, 'function');
         assert.equal(typeof isMsg, 'function');
       `,
     ]);

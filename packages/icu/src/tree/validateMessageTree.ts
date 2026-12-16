@@ -21,12 +21,13 @@ export interface MessageTreeValidationOptions {
   /**
    * Deepest allowed nesting of branches and tag children, whatever they
    * hold: one that is only text, or empty, is a level too, as the parser
-   * counts it. Defaults to 64.
+   * counts it.
+   * @defaultValue 64
    */
   maxDepth?: number;
   /**
    * Most nodes plus select/plural branches allowed in the whole tree.
-   * Defaults to 10,000.
+   * @defaultValue 10000
    */
   maxNodes?: number;
 }
@@ -57,19 +58,68 @@ interface WalkState {
  */
 export function validateMessageTree(
   value: unknown,
-  {
-    maxDepth = MAX_NESTING_DEPTH,
-    maxNodes = 10_000,
-  }: MessageTreeValidationOptions = {}
+  options: MessageTreeValidationOptions = {}
 ): MessageTreeValidationError | undefined {
-  return treeError(value, [], 0, { maxDepth, maxNodes, nodes: 0 }, false);
+  const error = checkTree(value, options);
+  if (!error) return undefined;
+  const [path, reason, detail] = error;
+  switch (reason) {
+    case 'depth':
+      return { path, message: `nesting deeper than ${detail} levels` };
+    case 'budget':
+      return { path, message: `more than ${detail} nodes and branches` };
+    case 'style':
+      return { path, message: detail };
+    default:
+      return { path, message: messages[reason] };
+  }
 }
 
+/**
+ * @param value - Candidate value to validate as a MessageTree.
+ * @param options - Validation limits for nesting depth and total node count.
+ */
 export function isMessageTree(
   value: unknown,
   options?: MessageTreeValidationOptions
 ): value is MessageTree {
-  return validateMessageTree(value, options) === undefined;
+  return checkTree(value, options) === undefined;
+}
+
+// Keep diagnostic text out of the shared walk so isMessageTree can drop it.
+const messages = {
+  tree: 'expected text or an array of nodes',
+  emptyText: 'expected text; leave out empty text',
+  adjacentText: 'expected a placeholder; write adjacent text as one string',
+  text: 'expected a string for text without placeholders',
+  count: 'expected 0, the plural count, only in a plural branch',
+  node: 'expected text, 0, or a placeholder array',
+  name: 'expected a variable name',
+  tagName: 'expected an ICU tag name',
+  variableName: 'expected an ICU variable name',
+  entries: 'expected no more entries',
+  offset: 'expected a safe integer',
+  zeroOffset: 'leave out an offset of 0',
+  exactKey: 'expected = and a safe integer as JavaScript writes it, like =1',
+  kind: 'unknown placeholder kind',
+  branches: 'expected an object',
+  branchKey: 'expected an ICU branch key',
+  other: 'expected an other branch',
+};
+
+type Issue =
+  | [path: Path, reason: keyof typeof messages]
+  | [path: Path, reason: 'depth' | 'budget', limit: number]
+  | [path: Path, reason: 'style', message: string];
+
+function checkTree(
+  value: unknown,
+  {
+    maxDepth = MAX_NESTING_DEPTH,
+    maxNodes = 10_000,
+  }: MessageTreeValidationOptions = {}
+): Issue | undefined {
+  return treeError(value, [], 0, { maxDepth, maxNodes, nodes: 0 }, false);
 }
 
 function treeError(
@@ -78,38 +128,31 @@ function treeError(
   depth: number,
   state: WalkState,
   inPlural: boolean
-): MessageTreeValidationError | undefined {
-  // Before text returns: the parser counts a level that holds only text, so a tree must too to print and read back.
+): Issue | undefined {
+  // The parser counts text-only levels toward the depth limit.
   if (depth > state.maxDepth) {
-    return { path, message: `nesting deeper than ${state.maxDepth} levels` };
+    return [path, 'depth', state.maxDepth];
   }
   if (typeof value === 'string') return undefined;
-  if (!Array.isArray(value)) {
-    return { path, message: 'expected text or an array of nodes' };
-  }
+  if (!Array.isArray(value)) return [path, 'tree'];
   let hasPlaceholder = false;
   for (let index = 0; index < value.length; index++) {
     if (++state.nodes > state.maxNodes) {
-      return { path: [...path, index], message: budgetMessage(state) };
+      return [[...path, index], 'budget', state.maxNodes];
     }
     const node: unknown = value[index];
     if (typeof node === 'string') {
-      const message =
-        node === ''
-          ? 'expected text; leave out empty text'
-          : typeof value[index - 1] === 'string'
-            ? 'expected a placeholder; write adjacent text as one string'
-            : undefined;
-      if (message) return { path: [...path, index], message };
+      if (node === '') return [[...path, index], 'emptyText'];
+      if (typeof value[index - 1] === 'string') {
+        return [[...path, index], 'adjacentText'];
+      }
     } else {
       hasPlaceholder = true;
       const error = nodeError(node, [...path, index], depth, state, inPlural);
       if (error) return error;
     }
   }
-  return hasPlaceholder
-    ? undefined
-    : { path, message: 'expected a string for text without placeholders' };
+  return hasPlaceholder ? undefined : [path, 'text'];
 }
 
 function nodeError(
@@ -118,36 +161,21 @@ function nodeError(
   depth: number,
   state: WalkState,
   inPlural: boolean
-): MessageTreeValidationError | undefined {
+): Issue | undefined {
   if (node === 0) {
     // Outside a plural, ICU reads `#` as text, so the count would not print back.
-    return inPlural
-      ? undefined
-      : {
-          path,
-          message: 'expected 0, the plural count, only in a plural branch',
-        };
+    return inPlural ? undefined : [path, 'count'];
   }
-  if (!Array.isArray(node)) {
-    return { path, message: 'expected text, 0, or a placeholder array' };
-  }
-  if (typeof node[0] !== 'string') {
-    return { path: [...path, 0], message: 'expected a variable name' };
-  }
-  // The tree is printed as ICU for translation, so a name must parse back.
+  if (!Array.isArray(node)) return [path, 'node'];
+  if (typeof node[0] !== 'string') return [[...path, 0], 'name'];
   if (node[1] === 'tag' ? !isTagName(node[0]) : !isArgumentName(node[0])) {
-    return {
-      path: [...path, 0],
-      message: `expected an ICU ${node[1] === 'tag' ? 'tag' : 'variable'} name`,
-    };
+    return [[...path, 0], node[1] === 'tag' ? 'tagName' : 'variableName'];
   }
   if (node.length === 1) return undefined;
   const error = kindError(node, path, depth, state, inPlural);
   if (error) return error;
   const entries = node[1] === 'plural' || node[1] === 'selectordinal' ? 4 : 3;
-  return node.length > entries
-    ? { path: [...path, entries], message: 'expected no more entries' }
-    : undefined;
+  return node.length > entries ? [[...path, entries], 'entries'] : undefined;
 }
 
 function kindError(
@@ -156,7 +184,7 @@ function kindError(
   depth: number,
   state: WalkState,
   inPlural: boolean
-): MessageTreeValidationError | undefined {
+): Issue | undefined {
   switch (node[1]) {
     case 'number':
     case 'date':
@@ -165,7 +193,7 @@ function kindError(
       if (!problem) return undefined;
       const stylePath = [...path, 2];
       if (problem.key !== undefined) stylePath.push(problem.key);
-      return { path: stylePath, message: problem.message };
+      return [stylePath, 'style', problem.message];
     }
     case 'select':
       // Like ICU, a select has no count, even inside a plural.
@@ -173,40 +201,23 @@ function kindError(
     case 'plural':
     case 'selectordinal': {
       const offset: unknown = node[3];
-      // As the parser reads it: ICU's offset is a count of things.
       if (offset !== undefined && !Number.isSafeInteger(offset)) {
-        return { path: [...path, 3], message: 'expected a safe integer' };
+        return [[...path, 3], 'offset'];
       }
       if (offset === 0) {
-        return { path: [...path, 3], message: 'leave out an offset of 0' };
-      }
-      // A plural matches `=N` by number, so `=01` would match nothing.
-      const inexact = isRecord(node[2])
-        ? Object.keys(node[2]).find((key) => key[0] === '=' && !isExactKey(key))
-        : undefined;
-      if (inexact !== undefined) {
-        return {
-          path: [...path, 2, inexact],
-          message:
-            'expected = and a safe integer as JavaScript writes it, like =1',
-        };
+        return [[...path, 3], 'zeroOffset'];
       }
       return branchesError(node[2], [...path, 2], depth, state, true);
     }
     case 'tag':
       return treeError(node[2], [...path, 2], depth + 1, state, inPlural);
     default:
-      return { path: [...path, 1], message: 'unknown placeholder kind' };
+      return [[...path, 1], 'kind'];
   }
 }
 
 type FormattedKind = FormattedNode[1];
 
-/**
- * A number, date or time node from a style that is not checked yet, such as
- * one read from ICU text or from call options. `fail` makes the error from
- * why the style is not one a tree holds.
- */
 export function formattedNode(
   name: string,
   kind: FormattedKind,
@@ -215,17 +226,12 @@ export function formattedNode(
 ): FormattedNode {
   const problem = styleProblem(kind, style);
   if (problem) throw fail(problem.message);
-  // The check above is what makes the style one of its kind.
   return (
     style === undefined ? [name, kind] : [name, kind, style]
   ) as FormattedNode;
 }
 
-/**
- * Why `style` is not a style a tree holds for a `kind` placeholder, and the
- * option at fault, or undefined. A tree holds only what ICU spells, so
- * formatting context such as a currency or `timeZone` is rejected.
- */
+/** A message tree cannot carry formatting context such as currency or timeZone. */
 export function styleProblem(
   kind: FormattedKind,
   style: unknown
@@ -238,11 +244,12 @@ export function styleProblem(
       ? undefined
       : { message: `expected a style name: ${names.join(', ')}` };
   }
-  if (!isRecord(style)) {
+  const keys = objectKeys(style);
+  if (!keys) {
     return { message: 'expected a style name or Intl options' };
   }
   // `{}` would print and read back as no style, which formats differently.
-  if (!Object.keys(style).length) {
+  if (!keys.length) {
     return { message: 'expected options; leave out an empty style' };
   }
   const contextOptions: readonly string[] =
@@ -253,7 +260,7 @@ export function styleProblem(
       : kind === 'date'
         ? DATE_FIELD_OPTIONS
         : TIME_FIELD_OPTIONS;
-  for (const key of Object.keys(style)) {
+  for (const key of keys) {
     if (fields.includes(key)) continue;
     const message = contextOptions.includes(key)
       ? `"${key}" is formatting context, which a message tree does not hold`
@@ -271,7 +278,7 @@ export function styleProblem(
       ? undefined
       : { key: 'unit', message: 'expected a unit such as "kilometer"' };
   }
-  for (const key of Object.keys(style)) {
+  for (const key of keys) {
     const symbols: Record<string, string> =
       DATE_TIME_FIELD_SYMBOLS[key as keyof typeof DATE_TIME_FIELD_SYMBOLS];
     const value = own(style, key);
@@ -295,22 +302,30 @@ function branchesError(
   depth: number,
   state: WalkState,
   isPlural: boolean
-): MessageTreeValidationError | undefined {
-  if (!isRecord(branches)) return { path, message: 'expected an object' };
-  const keys = Object.keys(branches);
+): Issue | undefined {
+  const keys = objectKeys(branches);
+  if (!keys) return [path, 'branches'];
+  if (isPlural) {
+    // A plural matches `=N` by number, so `=01` would match nothing.
+    for (const key of keys) {
+      if (key[0] === '=' && !isExactKey(key)) {
+        return [[...path, key], 'exactKey'];
+      }
+    }
+  }
   // Branches count toward the budget, so empty branches cannot bypass it.
   const remaining = state.maxNodes - state.nodes;
-  if (keys.length > remaining) {
-    return { path: [...path, keys[remaining]], message: budgetMessage(state) };
+  const overBudgetKey = keys[Math.floor(remaining)];
+  if (overBudgetKey !== undefined) {
+    return [[...path, overBudgetKey], 'budget', state.maxNodes];
   }
   state.nodes += keys.length;
   for (const key of keys) {
-    // Like names, keys must parse back; a plural also has exact `=N` keys.
-    if (!isArgumentName(key) && !(isPlural && isExactKey(key))) {
-      return { path: [...path, key], message: 'expected an ICU branch key' };
+    if (key[0] === '=' ? !isPlural : !isArgumentName(key)) {
+      return [[...path, key], 'branchKey'];
     }
     const error = treeError(
-      branches[key],
+      own(branches, key),
       [...path, key],
       depth + 1,
       state,
@@ -318,23 +333,18 @@ function branchesError(
     );
     if (error) return error;
   }
-  // Without it, a value that matches no branch cannot be formatted.
-  return keys.includes(FALLBACK_BRANCH_KEY)
-    ? undefined
-    : { path, message: 'expected an other branch' };
+  return keys.includes(FALLBACK_BRANCH_KEY) ? undefined : [path, 'other'];
 }
 
-function budgetMessage(state: WalkState): string {
-  return `more than ${state.maxNodes} nodes and branches`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function objectKeys(value: unknown): string[] | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.keys(value)
+    : undefined;
 }
 
 // Own properties only, so a polluted Object.prototype cannot fill in fields.
-function own(record: Record<string, unknown>, key: string): unknown {
+function own(record: unknown, key: string): unknown {
   return Object.prototype.hasOwnProperty.call(record, key)
-    ? record[key]
+    ? (record as Record<string, unknown>)[key]
     : undefined;
 }

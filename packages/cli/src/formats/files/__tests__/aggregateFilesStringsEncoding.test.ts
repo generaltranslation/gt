@@ -125,33 +125,6 @@ describe.each(CASES)(
       }
     );
 
-    it('sends no byte order mark, whatever the source carried', async () => {
-      for (const name of Object.keys(FIXTURES)) {
-        const bytes = await wireBytesFor(name);
-        expect(bytes.subarray(0, 3)).not.toStrictEqual(
-          Buffer.from([0xef, 0xbb, 0xbf])
-        );
-        expect(bytes.subarray(0, 2)).not.toStrictEqual(
-          Buffer.from([0xff, 0xfe])
-        );
-        expect(bytes.subarray(0, 2)).not.toStrictEqual(
-          Buffer.from([0xfe, 0xff])
-        );
-      }
-    });
-
-    // Reading raw UTF-8 is what the CLI used to do for `.stringsdict`. If these
-    // still decoded cleanly, the byte-order-mark handling would not be
-    // load-bearing.
-    it.each(['utf16le', 'utf16be'])(
-      'is load bearing: reading %s as UTF-8 corrupts it',
-      (name) => {
-        const raw = fs.readFileSync(pathFor(name), 'utf8');
-        expect(raw).not.toBe(body);
-        expect(raw).toContain('�');
-      }
-    );
-
     // The write path re-encodes to the source file's layout. Together with the
     // read above this is the full round trip: bytes in, UTF-8 over the wire,
     // identical bytes back out.

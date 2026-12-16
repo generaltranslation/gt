@@ -1,4 +1,4 @@
-import { getTranslateListenerKey, Hash, Locale } from 'gt-i18n/internal';
+import { getTranslateListenerKey, Hash, LocaleKey } from 'gt-i18n/internal';
 import type {
   StoreListener,
   TranslateEventListener,
@@ -35,7 +35,7 @@ export class I18nStore {
   // ========== Translation Updates ========== //
 
   updateTranslations = (
-    translations: Record<Locale, Record<Hash, Content>>
+    translations: Record<LocaleKey, Record<Hash, Content>>
   ): void => {
     getReactI18nCache().updateTranslations(translations);
   };
@@ -86,7 +86,7 @@ export class I18nStore {
 
   getTranslateSnapshot = <T extends Content>(
     lookup: TranslateLookup<T>,
-    translationsSnapshot: Record<Locale, Record<Hash, Content>> = {}
+    translationsSnapshot: Record<LocaleKey, Record<Hash, Content>> = {}
   ): TranslateSnapshot<T> => {
     return (
       lookupTranslation(translationsSnapshot, lookup) ??
@@ -113,17 +113,3 @@ export class I18nStore {
 export class LoadedI18nStore extends I18nStore {
   updateTranslations = (): void => undefined;
 }
-
-class SourceOnlyI18nStore extends I18nStore {
-  getTranslateSnapshot = (): undefined => undefined;
-  translate = async (): Promise<void> => undefined;
-}
-
-/**
- * The store of a tree that renders source text on purpose, as a fallback does
- * before any translations have loaded. It finds no translation and asks for
- * none, so a miss never reaches the cache, which a server and a browser fill
- * differently.
- */
-export const sourceOnlyI18nStore: I18nStore =
-  /* @__PURE__ */ new SourceOnlyI18nStore();

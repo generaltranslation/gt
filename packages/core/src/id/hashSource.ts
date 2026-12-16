@@ -18,8 +18,8 @@ import { HashMetadata } from './types';
  *
  * First 16 characters of hash, hex encoded.
  *
- * @param {string} string - The string to be hashed.
- * @returns {string} The resulting hash as a hexadecimal string.
+ * @param string - UTF-8 string to hash.
+ * @returns The resulting 16-character lowercase hexadecimal hash.
  */
 export function hashString(string: string): string {
   return bytesToHex(sha256(utf8ToBytes(string))).slice(0, 16);
@@ -102,7 +102,7 @@ const sanitizeChild = (child: boolean | null | JsxChild): SanitizedChild => {
       newChild.c = sanitizeJsxChildren(child.c);
     }
     if ('d' in child) {
-      const generaltranslation = child?.d;
+      const generaltranslation = child.d;
       if (generaltranslation?.b) {
         // The only thing that prevents sanitizeJsx from being stable is
         // the order of the keys in the branches object.
@@ -110,7 +110,7 @@ const sanitizeChild = (child: boolean | null | JsxChild): SanitizedChild => {
         newChild.b = Object.fromEntries(
           Object.entries(generaltranslation.b).map(([key, value]) => [
             key,
-            sanitizeJsxChildren(value as JsxChildren),
+            sanitizeJsxChildren(value),
           ])
         );
       }

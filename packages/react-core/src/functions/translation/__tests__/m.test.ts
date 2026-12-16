@@ -1,7 +1,7 @@
 import { hashSource } from 'generaltranslation/id';
 import { msg } from 'gt-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setReadonlyConditionStore } from '../../../condition-store/singleton-operations';
+import { setConditionStore } from '../../../condition-store/singleton-operations';
 import type { ReactI18nCache } from '../../../i18n-cache/ReactI18nCache';
 import { setReactI18nCache } from '../../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../../setup/i18nConfig';
@@ -18,14 +18,10 @@ const translations: Record<string, unknown> = {
   [keyOf(msg`Hello, ${{ name }}!`.tree)]: ['Bonjour, ', ['name'], ' !'],
 };
 
-function setConditions(locale: string, enableI18n = true) {
-  setReadonlyConditionStore({
+function setConditions(locale: string) {
+  setConditionStore({
     getLocale: () => locale,
-    getRegion: () => undefined,
-    getEnableI18n: () => enableI18n,
     setLocale: () => {},
-    setRegion: () => {},
-    setEnableI18n: () => {},
   });
 }
 
@@ -48,13 +44,6 @@ describe('react-core m', () => {
     expect(m(greeting)).toBe('Bonjour, Ada !');
     expect(m(greeting, { name: 'Bo' })).toBe('Bonjour, Bo !');
     expect(m(null)).toBeNull();
-  });
-
-  it('renders the source when i18n is disabled', () => {
-    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] }, 'SPA');
-    setConditions('fr', false);
-
-    expect(m(msg('Save'))).toBe('Save');
   });
 
   it('rejects every call in server-rendered apps in development', () => {

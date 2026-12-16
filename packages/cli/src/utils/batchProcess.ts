@@ -22,8 +22,8 @@ export async function batchProcess<T, R>(
   const results = Array.from({ length: items.length }) as R[];
   const executing = new Set<Promise<void>>();
 
-  for (let i = 0; i < items.length; i++) {
-    const promise = processor(items[i], i).then((result) => {
+  for (const [i, item] of items.entries()) {
+    const promise = processor(item, i).then((result) => {
       results[i] = result;
       executing.delete(promise);
     });

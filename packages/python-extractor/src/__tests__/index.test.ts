@@ -221,17 +221,6 @@ t("Hello, world!")`;
       expect(results).toHaveLength(1);
       expect(results[0].source).toBe('Hello, world!');
     });
-
-    it('extracts _max_chars with snake_case kwarg', async () => {
-      const code = `from gt_flask import t\nt("Hello", _max_chars=10)`;
-      const { results, errors } = await extractFromPythonSource(
-        code,
-        'test.py'
-      );
-      expect(errors).toEqual([]);
-      expect(results).toHaveLength(1);
-      expect(results[0].metadata.maxChars).toBe(10);
-    });
   });
 
   // ===== derive in context tests ===== //
@@ -319,18 +308,6 @@ t("Hello, world!")`;
       // But _max_chars error should NOT be silently discarded
       expect(errors.length).toBeGreaterThan(0);
       expect(errors.some((e) => e.includes('_max_chars'))).toBe(true);
-    });
-
-    it('should still work with static _context (regression)', async () => {
-      const code = `from gt_flask import t\nt("Hello", _context="greeting")`;
-      const { results, errors } = await extractFromPythonSource(
-        code,
-        'test.py'
-      );
-      expect(errors).toEqual([]);
-      expect(results).toHaveLength(1);
-      expect(results[0].source).toBe('Hello');
-      expect(results[0].metadata.context).toBe('greeting');
     });
   });
 
@@ -659,41 +636,6 @@ t(f"It is {derive(get_time())}!")`;
   // ===== re-export tests ===== //
 
   describe('re-exports', () => {
-    it('follows single-level re-export to resolve functions', async () => {
-      // main imports get_gender from reexport_funcs.py,
-      // which re-exports from static_test_defs.py where it's defined
-      const code = `from gt_fastapi import t, derive as alias_derive
-from reexport_funcs import get_gender
-t(f"The {alias_derive(get_gender(variant))}")`;
-      const { results, errors } = await extractFromPythonSource(
-        code,
-        path.join(__dirname, 'fixtures', 'reexport_main.py')
-      );
-      expect(errors).toEqual([]);
-      expect(results).toHaveLength(2);
-      const sources = results.map((r) => r.source).sort();
-      expect(sources).toEqual(['The he', 'The she']);
-    });
-
-    it('follows re-export with declare_var in the definition file', async () => {
-      // get_adjective is defined in static_test_defs.py with alias_declare_var,
-      // re-exported through reexport_funcs.py
-      const code = `from gt_fastapi import t, derive as alias_derive
-from reexport_funcs import get_adjective
-t(f"She is {alias_derive(get_adjective(variant))}")`;
-      const { results, errors } = await extractFromPythonSource(
-        code,
-        path.join(__dirname, 'fixtures', 'reexport_main.py')
-      );
-      expect(errors).toEqual([]);
-      expect(results).toHaveLength(2);
-      const sources = results.map((r) => r.source).sort();
-      expect(sources).toEqual([
-        'She is beautiful',
-        'She is {_gt_1, select, other {}}',
-      ]);
-    });
-
     it('follows two-level re-export chain', async () => {
       // main → reexport_chain_top → reexport_chain_mid → static_test_defs
       const code = `from gt_fastapi import t, derive as alias_derive

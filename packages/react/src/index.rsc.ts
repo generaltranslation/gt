@@ -6,9 +6,9 @@ export { parseLocale } from './functions/parseLocale';
 
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { CustomMapping } from '@generaltranslation/format';
-import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
+import { getConditionStore } from '@generaltranslation/react-core/pure';
 import { getGT, getI18nConfig, getMessages } from 'gt-i18n/internal';
-import { getLocale, getRegion, type GT, type M } from 'gt-i18n';
+import { getLocale, type GT, type M } from 'gt-i18n';
 import { use } from 'react';
 
 // ===== Error for client components ===== //
@@ -26,11 +26,12 @@ function failClientComponent(componentName: string) {
 export function GTProvider() {
   return failClientComponent('GTProvider');
 }
+export { GTProvider as GtInternalSnapshotProvider };
 export function LocaleSelector() {
   return failClientComponent('LocaleSelector');
 }
-export function RegionSelector() {
-  return failClientComponent('RegionSelector');
+export function GTSegment() {
+  return failClientComponent('GTSegment');
 }
 
 // ===== Components ===== //
@@ -53,29 +54,14 @@ export {
 
 /** Returns a GT bound to the request locale once its translations load. */
 export function useGT(): GT {
-  const conditionStore = getReadonlyConditionStore();
-  return use(
-    getGT({
-      locale: conditionStore.getLocale(),
-      enableI18n: conditionStore.getEnableI18n(),
-    })
-  );
+  return use(getGT({ locale: getConditionStore().getLocale() }));
 }
 /** Returns an m bound to the request locale once its translations load. */
 export function useMessages(): M {
-  const conditionStore = getReadonlyConditionStore();
-  return use(
-    getMessages({
-      locale: conditionStore.getLocale(),
-      enableI18n: conditionStore.getEnableI18n(),
-    })
-  );
+  return use(getMessages({ locale: getConditionStore().getLocale() }));
 }
 export function useLocale() {
   return getLocale();
-}
-export function useRegion() {
-  return getRegion();
 }
 export function useLocales() {
   return getI18nConfig().getLocales();
@@ -99,21 +85,13 @@ export {
 } from '@generaltranslation/react-core/components-rsc';
 
 // ===== Translation Helpers ===== //
-export {
-  // A server component is under no mounted provider, so this returns undefined there: a module shared with client components can import it.
-  getCurrentMessages,
-  getTranslationsSnapshot,
-} from '@generaltranslation/react-core/pure';
-// No provider mounts on a server, so nothing would ever call the listener: it is not kept.
-export function onCurrentMessagesChange(_listener: () => void): () => void {
-  return () => {};
-}
+export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 
 // ===== Functions ===== //
 export {
   msg,
   isMsg,
-  mFallback,
+  mSource,
   derive,
   plural,
   ordinal,
@@ -160,5 +138,6 @@ export type {
   GTProviderProps,
   SharedGTProviderProps,
 } from './provider/GTProviderProps';
+export type { GTSegmentProps } from '@generaltranslation/react-core/components';
 export { GtInternalRuntimeTranslateJsx } from 'gt-i18n/internal';
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

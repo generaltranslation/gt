@@ -174,7 +174,7 @@ describe('extractJson', () => {
       });
     });
 
-    it('matches the canonical locale when experimentalCanonicalLocaleKeys is set', () => {
+    it('matches the canonical locale when canonicalLocaleKeys is set', () => {
       configureCustomMapping({ 'fr-ca': { code: 'fr-CA' } });
 
       const result = extract(
@@ -186,7 +186,7 @@ describe('extractJson', () => {
         },
         localeArray(['$.title']),
         'fr-ca',
-        { experimentalCanonicalLocaleKeys: true }
+        { canonicalLocaleKeys: true }
       );
       configureCustomMapping(undefined);
 

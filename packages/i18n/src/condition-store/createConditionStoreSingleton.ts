@@ -1,13 +1,11 @@
 import { createGlobalSingleton } from '../globals/createGlobalSingleton';
 import type {
   AsyncReadonlyConditionStoreInterface,
-  ReadonlyConditionStoreInterface,
+  ConditionStoreInterface,
 } from '../i18n-cache/types';
 
 export function createConditionStoreSingleton<
-  T extends
-    | ReadonlyConditionStoreInterface
-    | AsyncReadonlyConditionStoreInterface,
+  T extends ConditionStoreInterface | AsyncReadonlyConditionStoreInterface,
 >(notInitializedMessage: string) {
   const singleton = createGlobalSingleton<T>({
     namespace: 'i18n',

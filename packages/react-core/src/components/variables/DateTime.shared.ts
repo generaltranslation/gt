@@ -7,26 +7,24 @@ import { getFormatLocales } from '../../hooks/utils/getFormatLocales';
 // components-rsc entrypoint.
 
 type DateTimeProps = {
+  /** Date instance or Unix timestamp in milliseconds to format; renders nothing when null or undefined. */
   children: Date | number | null | undefined;
+  /** Intl.DateTimeFormat options overriding locale defaults. */
   options?: Intl.DateTimeFormatOptions;
+  /** Optional variable name used to identify this placeholder in translations. */
   name?: string;
 };
 
 type ResolvedDateTimeProps = DateTimeProps & {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 function computeDateTime({
-  _enableI18n,
   _locale,
   children,
   options,
 }: ResolvedDateTimeProps): string | null {
-  const locales = getFormatLocales({
-    locale: _locale,
-    enableI18n: _enableI18n,
-  });
+  const locales = getFormatLocales(_locale);
   // TODO: theres a world in which we don't need the i18n cache, if user passes their own params
   const i18nConfig = getI18nConfig();
   if (children == null) return null;

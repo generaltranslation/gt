@@ -90,6 +90,29 @@ describe('validateRepository', () => {
     ]);
   });
 
+  test('forbids the literal of a group that has a value and no declaration', async () => {
+    const repositoryRoot = await createRepository({
+      'packages/consumer/src/index.ts':
+        "export const locale = config.defaultLocale ?? 'en';\n",
+    });
+    const groups = [
+      {
+        name: 'an assumed locale',
+        value: 'en',
+        declarations: [],
+        exceptions: [],
+      },
+    ];
+
+    const result = validateRepository({ repositoryRoot, groups });
+
+    expect(result.violations).toEqual([
+      expect.stringContaining(
+        'packages/consumer/src/index.ts:1:47 repeats an assumed locale'
+      ),
+    ]);
+  });
+
   test('detects no-substitution template literals', async () => {
     const repositoryRoot = await createRepository({
       'packages/core/src/settings.ts':
@@ -119,7 +142,7 @@ describe('validateRepository', () => {
       (group) => group.name === 'API_VERSION'
     );
     const repositoryRoot = await createRepository({
-      'packages/api/src/wrappers/client.ts':
+      'packages/api/src/transport/apiVersion.ts':
         "export const API_VERSION = '2026-10-08.v1' satisfies ApiVersion;\n",
       'packages/consumer/src/index.ts':
         "export const pinned = '2026-10-08.v1';\n",

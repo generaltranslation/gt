@@ -15,7 +15,7 @@ const entry = (name, path, limit, options = {}) => ({
 
 const nodeEntry = (name, path, limit, options = {}) =>
   entry(name, path, limit, {
-    modifyEsbuildConfig: nodePlatform,
+    modifyRolldownConfig: nodePlatform,
     ...options,
   });
 
@@ -43,10 +43,9 @@ const reactCore = (name, file) =>
     ignore: ['react'],
   });
 
-const react = (name, file, limit = '50 kB', options = {}) =>
+const react = (name, file, limit = '50 kB') =>
   entry(name, `packages/react/dist/${file}.mjs`, limit, {
     ignore: reactPeerIgnore,
-    ...options,
   });
 
 const vue = (name, file, limit = '15 kB', options = {}) =>
@@ -54,6 +53,17 @@ const vue = (name, file, limit = '15 kB', options = {}) =>
     ignore: ['vue'],
     ...options,
   });
+
+const clientImport = (dir, ignore, name, limit) =>
+  entry(
+    `gt-${dir} { ${name} }`,
+    `packages/${dir}/dist/index.client.mjs`,
+    limit,
+    {
+      ignore,
+      import: `{ ${name} }`,
+    }
+  );
 
 const reactNode = (name, file, limit = '50 kB') =>
   nodeEntry(name, `packages/react/dist/${file}.mjs`, limit, {
@@ -96,7 +106,11 @@ const reactNativeNode = (name, file) =>
 module.exports = [
   core('generaltranslation', 'index'),
   core('generaltranslation/api', 'api'),
-  core('generaltranslation/runtime', 'runtime'),
+  entry(
+    'generaltranslation/runtime',
+    'packages/core/dist/runtime.mjs',
+    '10 kB'
+  ),
   core('generaltranslation/id', 'id'),
   core('generaltranslation/internal', 'internal'),
   entry(
@@ -114,6 +128,12 @@ module.exports = [
   format('@generaltranslation/format', 'index'),
   format('@generaltranslation/format/internal', 'internal'),
 
+  entry(
+    '@generaltranslation/icu { isMessageTree }',
+    'packages/icu/dist/index.mjs',
+    '2.05 kB',
+    { import: '{ isMessageTree }' }
+  ),
   // One named export each, so a check that pulls in more than it needs fails.
   // The tree check prints date fields from the chunk the parser shares, whose
   // table of parser errors a bundler keeps: 0.7 kB of this.
@@ -127,6 +147,11 @@ module.exports = [
   i18n('gt-i18n/internal', 'internal'),
   i18n('gt-i18n/internal/compat', 'internal-compat'),
   i18n('gt-i18n/internal/cookies', 'internal-cookies'),
+  entry(
+    'gt-i18n/internal/request',
+    'packages/i18n/dist/internal-request.mjs',
+    '2 kB'
+  ),
   i18n('gt-i18n/internal/string', 'internal-string'),
 
   reactCore('@generaltranslation/react-core/pure', 'pure'),
@@ -136,21 +161,44 @@ module.exports = [
   reactCore('@generaltranslation/react-core/compat', 'compat'),
 
   react('gt-react (client)', 'index.client', '55 kB'),
-  // A client-rendered app that only calls useGT(), with the API client its
-  // bundler splits out: sized close, so a runtime it never calls fails it.
-  react(
-    'gt-react { initializeGTSPA, GTProvider, useGT }',
-    'index.client',
-    '30.2 kB',
+  clientImport('react', reactPeerIgnore, 'msg', '7.5 kB'),
+  clientImport('react', reactPeerIgnore, 'useLocale', '1.5 kB'),
+  clientImport('react', reactPeerIgnore, 'Num', '1.6 kB'),
+  clientImport('react', reactPeerIgnore, 'useGT', '9 kB'),
+  // Keep the runtime cache out of both the reload-on-switch SPA and the in-place provider.
+  entry(
+    'gt-react/spa { initializeGTSPA } + gt-react { useGT }',
+    ['packages/react/dist/spa.mjs', 'packages/react/dist/index.client.mjs'],
+    '19 kB',
     {
-      import: '{ initializeGTSPA, GTProvider, useGT }',
+      ignore: reactPeerIgnore,
+      import: {
+        'packages/react/dist/spa.mjs': '{ initializeGTSPA }',
+        'packages/react/dist/index.client.mjs': '{ useGT }',
+      },
     }
   ),
+  clientImport('react', reactPeerIgnore, 'GTProvider, useGT', '13 kB'),
   reactNode('gt-react (rsc)', 'index.rsc'),
   reactNode('gt-react (server)', 'index.server', '55 kB'),
   react('gt-react/compat (client)', 'compat.client'),
   reactNode('gt-react/compat (rsc)', 'compat.rsc'),
   reactNode('gt-react/compat (server)', 'compat.server'),
+
+  // The Svelte compiler consumes the components; measure their dev-only warnings directly.
+  entry(
+    'gt-svelte dev warnings (production)',
+    'packages/svelte/dist/runtime/warnings.js',
+    '0.2 kB',
+    {
+      import:
+        '{ warnMissingPreprocessor, warnInvalidTranslation, warnMissingProviderTranslations }',
+      modifyRolldownConfig: (config) => ({
+        ...config,
+        transform: { define: { 'process.env.NODE_ENV': '"production"' } },
+      }),
+    }
+  ),
 
   // Locale matching is loaded only when initializeGTSPA() runs. Track the
   // always-loaded runtime and complete SPA payload independently.
@@ -160,6 +208,7 @@ module.exports = [
   vue('gt-vue (SPA)', 'index', '24 kB'),
 
   next('gt-next (client)', 'index.client', '75 kB'),
+  clientImport('next', nextPeerIgnore, 'useLocale', '11 kB'),
   nextNode('gt-next (rsc)', 'index.rsc', '85 kB'),
   nextNode('gt-next (server)', 'index.server', '85 kB'),
   nextNode('gt-next/config', 'config', '300 kB'),
@@ -168,7 +217,7 @@ module.exports = [
   nextNode('gt-next/compat (rsc)', 'compat.rsc', '85 kB'),
   nextNode('gt-next/compat (server)', 'compat.server', '85 kB'),
   nextNode('gt-next/compat/server', 'compat/server', '85 kB'),
-  nextNode('gt-next/middleware', 'middleware', '57 kB'),
+  nextNode('gt-next/middleware', 'middleware', '35 kB'),
   next('gt-next/link', 'link', '65 kB'),
   nextNode('gt-next/internal/_dictionary', 'internal/_dictionary'),
   nextNode(
@@ -177,13 +226,14 @@ module.exports = [
   ),
   nextNode('gt-next/internal/_load-dictionary', 'internal/_load-dictionary'),
   nextNode('gt-next/internal/_getLocale', 'internal/_getLocale', '60 kB'),
-  nextNode('gt-next/internal/_getRegion', 'internal/_getRegion'),
 
   node('gt-node', 'index', '40 kB'),
   node('gt-node/compat', 'compat'),
   node('gt-node/internal', 'internal'),
 
   tanstack('gt-tanstack-start (client)', 'index.client'),
+  clientImport('tanstack-start', tanstackPeerIgnore, 'getLocale', '1.5 kB'),
+  clientImport('tanstack-start', tanstackPeerIgnore, 'msg', '7.5 kB'),
   tanstackNode('gt-tanstack-start (server)', 'index.server'),
   tanstack('gt-tanstack-start/compat (client)', 'compat.client'),
   tanstackNode('gt-tanstack-start/compat (server)', 'compat.server'),

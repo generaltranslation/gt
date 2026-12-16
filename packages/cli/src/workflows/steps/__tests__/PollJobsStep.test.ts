@@ -125,8 +125,11 @@ describe('PollTranslationJobsStep inline catalog labels', () => {
     );
     expect(result.success).toBe(true);
     expect([...result.fileTracker.completed.values()]).toEqual([files[0]]);
-    expect([...result.fileTracker.failed.values()]).toEqual([files[1]]);
-    expect([...result.fileTracker.skipped.values()]).toEqual([files[2]]);
+    expect([...result.fileTracker.failed.values()]).toEqual([
+      files[1],
+      expect.objectContaining(files[2]),
+    ]);
+    expect(result.fileTracker.skipped.size).toBe(0);
     expect(result.fileTracker.inProgress.size).toBe(0);
   });
 

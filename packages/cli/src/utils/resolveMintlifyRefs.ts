@@ -4,7 +4,7 @@ import { logger } from '../console/logger.js';
 import chalk from 'chalk';
 import micromatch from 'micromatch';
 
-export type RefMapEntry = {
+type RefMapEntry = {
   sourceFile: string;
   refPath: string;
   containingDir: string;

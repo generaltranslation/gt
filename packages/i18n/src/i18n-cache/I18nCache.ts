@@ -1,4 +1,5 @@
-import logger from '../logs/logger';
+import { createGTRuntime } from '../i18n-config/createGTRuntime';
+import { logger } from '../logs/logger';
 import { I18nCacheConfig, I18nCacheConstructorParams } from './types';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { defaultRuntimeApiUrl } from 'generaltranslation/internal';
@@ -16,12 +17,16 @@ import { DEFAULT_CACHE_EXPIRY_TIME } from './translations-manager/utils/constant
 import { TranslationsCache } from './translations-manager/TranslationsCache';
 import type {
   Hash,
-  Locale,
+  LocaleKey,
   TranslationKey,
 } from './translations-manager/TranslationsCache';
 import { guard, guardAsync, handleCacheError } from './utils/handleCacheError';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
+import { isDevHotReloadEnabled } from '../i18n-config/isDevHotReloadEnabled';
+import { getI18nCache, isI18nCacheInitialized } from './singleton-operations';
+import { tellOfLoadedLocale } from '../setup/localeChanges';
 import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
+import { copyJson } from '../utils/copyJson';
 
 /**
  * Default translation timeout in milliseconds for a runtime translation request
@@ -53,7 +58,7 @@ type PrefetchEntriesType<TranslationType extends Content> = (
 export type TranslationsCacheMissEvent<
   TranslationValue extends Content = Content,
 > = {
-  locale: Locale;
+  locale: LocaleKey;
   hash: Hash;
   translation: TranslationValue;
 };
@@ -78,9 +83,24 @@ class I18nCache<TranslationValue extends Content = Content> {
    * Locale-keyed cache for translations
    */
   private translations: ResourceCache<
-    Locale,
+    LocaleKey,
     TranslationsCache<TranslationValue>
   >;
+
+  /**
+   * The table a custom loader last returned for each locale, and the copy of
+   * it that caches built from it share: a loader that returns the same table
+   * again is not copied again.
+   */
+  private lastLoaded = new Map<
+    LocaleKey,
+    {
+      table: Readonly<Record<Hash, TranslationValue>>;
+      base: Readonly<Record<Hash, TranslationValue>>;
+    }
+  >();
+
+  private remembersLoadedTables: boolean;
 
   /**
    * Creates a locale-bound translateMany for runtime translation
@@ -108,13 +128,16 @@ class I18nCache<TranslationValue extends Content = Content> {
           : params.cacheExpiryTime,
       batchConfig: params.batchConfig,
       runtimeTranslation: params.runtimeTranslation,
-      _versionId: params._versionId,
     };
 
     // Create cache miss handlers
+    const loadTranslationsType = getLoadTranslationsType(params);
+    // The remote loaders parse a new table on every load, and a locale that never expires is not loaded again.
+    this.remembersLoadedTables =
+      loadTranslationsType === 'custom' && this.config.cacheExpiryTime !== null;
     const loadTranslations = routeCreateTranslationLoader({
       loadTranslations: params.loadTranslations,
-      type: getLoadTranslationsType(params),
+      type: loadTranslationsType,
       remoteTranslationLoaderParams: {
         cacheUrl: params.cacheUrl,
         projectId: params.projectId,
@@ -125,7 +148,7 @@ class I18nCache<TranslationValue extends Content = Content> {
     // Without a project ID or API key, each runtime translation request rejects.
     const i18nConfig = getI18nConfig();
     this.createTranslateMany = createTranslateManyFactory(
-      () => i18nConfig.getTranslationRuntime(),
+      () => createGTRuntime(i18nConfig),
       this.config.runtimeTranslation?.timeout ?? DEFAULT_TRANSLATION_TIMEOUT,
       {
         ...(this.config.modelProvider && {
@@ -137,25 +160,50 @@ class I18nCache<TranslationValue extends Content = Content> {
 
     // Setup locale-keyed caches
     this.translations = new ResourceCache<
-      Locale,
+      LocaleKey,
       TranslationsCache<TranslationValue>
     >({
       ttl: this.config.cacheExpiryTime,
       load: async (locale) =>
-        this.createTranslationsCache(locale, await loadTranslations(locale)),
+        this.createTranslationsCache(
+          locale,
+          this.copyLoadedTable(locale, await loadTranslations(locale))
+        ),
       // What a snapshot supplied and the loader did not is kept.
       onReplace: (replaced, loaded) => loaded.addMissing(replaced),
+      // A store that rendered the source in this locale until now has listeners to tell.
+      onLoad: (locale) => {
+        // A load from a cache replaced by a later setup must not notify the new store.
+        if (isI18nCacheInitialized() && Object.is(getI18nCache(), this)) {
+          tellOfLoadedLocale(locale);
+        }
+      },
     });
   }
 
   // ========== Cache Factories ========== //
 
+  private copyLoadedTable(
+    locale: LocaleKey,
+    loaded: Readonly<Record<Hash, TranslationValue>> | null | undefined
+  ): Readonly<Record<Hash, TranslationValue>> {
+    const last = this.lastLoaded.get(locale);
+    if (loaded && last?.table === loaded) return last.base;
+    const base = copyJson(loaded ?? {});
+    if (this.remembersLoadedTables && loaded && typeof loaded === 'object') {
+      this.lastLoaded.set(locale, { table: loaded, base });
+    } else {
+      this.lastLoaded.delete(locale);
+    }
+    return base;
+  }
+
   private createTranslationsCache(
-    locale: Locale,
-    init: Record<Hash, TranslationValue>
+    locale: LocaleKey,
+    base: Readonly<Record<Hash, TranslationValue>>
   ): TranslationsCache<TranslationValue> {
     return new TranslationsCache<TranslationValue>({
-      init,
+      base,
       translateMany: this.createTranslateMany(locale),
       batchConfig: this.config.batchConfig,
       onMiss: (hash, translation) =>
@@ -165,31 +213,34 @@ class I18nCache<TranslationValue extends Content = Content> {
 
   // ========== Getters and Setters ========== //
 
-  /**
-   * Get the version ID
-   */
-  getVersionId(): string | undefined {
-    return this.config._versionId;
-  }
-
   /** The translation TTL in milliseconds: `null` never expires. */
   getCacheExpiryTime(): number | null {
     return this.config.cacheExpiryTime;
   }
 
+  /**
+   * Stays the same object while the locale's translations stay cached, and
+   * changes when they are loaded again or replaced: `undefined` while none are.
+   */
+  getCachedTranslationsVersion(locale: string): object | undefined {
+    return this.translations.get(locale);
+  }
+
   // ========== Translation Updates ========== //
 
   updateTranslations(
-    translationsSnapshot: Record<Locale, Record<Hash, TranslationValue>>
+    translationsSnapshot: Record<LocaleKey, Record<Hash, TranslationValue>>
   ): void {
     for (const locale in translationsSnapshot) {
+      // `locale` is one of the snapshot's own keys.
+      const translations = translationsSnapshot[locale]!;
       const txCache = this.translations.get(locale);
       if (txCache) {
-        txCache.update(translationsSnapshot[locale]);
+        txCache.update(translations);
       } else {
         this.translations.set(
           locale,
-          this.createTranslationsCache(locale, translationsSnapshot[locale])
+          this.createTranslationsCache(locale, copyJson(translations))
         );
       }
     }
@@ -310,7 +361,7 @@ class I18nCache<TranslationValue extends Content = Content> {
         ) => {
           if (
             process.env.NODE_ENV !== 'production' &&
-            getI18nConfig().isDevHotReloadEnabled()
+            isDevHotReloadEnabled()
           ) {
             // Invariant: all prefetchEntries must be the same locale
             // TODO: investigate why we have made this an invariant, we may be able to drop this requirement

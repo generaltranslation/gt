@@ -22,6 +22,8 @@ export type WithGTStaticProps<
  * Wraps a Pages Router getStaticProps() function with locale-specific GT props.
  * Next.js Pages Router locale routing must be configured so getStaticProps()
  * runs once for each locale.
+ *
+ * @param getStaticProps - Optional Next.js getStaticProps function to wrap. If omitted, returns an empty props object alongside locale and translations.
  */
 export function withGTStaticProps<
   Props extends Record<string, unknown> = Record<string, unknown>,

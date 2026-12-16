@@ -22,6 +22,7 @@ type SimpleFormatStyle = NonNullable<
   (DateElement | TimeElement | NumberElement)['style']
 >;
 
+/** @param ast - Parsed ICU syntax tree elements to serialize. */
 export function printAST(ast: MessageFormatElement[]): string {
   return printElements(ast, false, false);
 }
@@ -98,7 +99,8 @@ function escapeApostropheRuns(
     const length = index - start;
     const next = value[index];
     const introducesQuote =
-      '{}<>'.includes(next) || (isInPlural && next === '#');
+      (next !== undefined && '{}<>'.includes(next)) ||
+      (isInPlural && next === '#');
     const touchesSyntax =
       (start === 0 && followsQuotedSyntax) ||
       (index === value.length && precedesSyntax) ||
@@ -220,7 +222,7 @@ function isSelfClosingTagLiteral(value: string): boolean {
   if (value[0] !== '<' || value.slice(-2) !== '/>') return false;
   // The parser keeps the space before `/>` as written, like `<br />`.
   let end = value.length - 2;
-  while (end > 1 && GRAMMAR_WHITE_SPACE.test(value[end - 1])) end -= 1;
+  while (end > 1 && GRAMMAR_WHITE_SPACE.test(value[end - 1]!)) end -= 1;
   return isTagName(value.slice(1, end));
 }
 

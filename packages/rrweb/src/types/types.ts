@@ -5,13 +5,17 @@ export type LocaleTextOverlay = Record<string, Record<number, string>>;
 
 /** Passed to `start()` — the locales this recording traces, SOURCE FIRST. */
 export type RecorderConfig = {
+  /** Traced locales with the recorded source locale first (`locales[0]`). */
   readonly locales: readonly string[];
 };
 
 /** The finished recording: the rrweb stream + the harvested per-locale overlay. */
 export type RecorderBundle = {
+  /** rrweb event stream, including embedded `gt-nav`, `gt-locales`, and `gt-i18n` custom events. */
   events: eventWithTime[];
+  /** Traced locales with the recorded source locale first (`locales[0]`). */
   locales: string[];
+  /** Map of locale code to rrweb node ID and translated text pairs. */
   overlay: LocaleTextOverlay;
 };
 
@@ -45,32 +49,23 @@ export type TranslationsLoader = (locale: string) => Promise<unknown>;
 
 export type HarvestOptions = {
   /**
-   * Load a locale's published translations (hash → content) — e.g. GT's `loadTranslations`
-   * or a CDN fetch. This is the ONLY source the harvest reads: it maps the loaded
-   * translations onto the recording by message hash. Without it the overlay is empty and
-   * the replay renders source.
+   * Loads a locale's hash-to-content translation catalog. Without it, the
+   * overlay is empty and replay renders the source locale.
    */
   loadTranslations?: TranslationsLoader;
   /**
-   * Hash a plain SOURCE string to its GT message hash, so the harvest also covers
-   * `t` / `useGT()` messages — which render as bare text with no `data-_gt` marker,
-   * unlike `<T>` components. A GT app passes
-   * `(m) => hashContent(m, { $format: 'MESSAGE_TREE' })` from `gt-i18n/internal`, the
-   * key of a message without values or options, such as `` t`Save` ``. Omit it and
-   * only `<T>` content (which carries a DOM hash) is harvested.
+   * Maps a bare source string (for example, static `` t`Save` `` from `useGT()`
+   * or `getGT()`) to the message hash used in the catalog. Omit it to harvest
+   * only `<T>` content carrying a DOM hash.
    */
   hashSourceText?: (text: string) => string | undefined;
   /**
-   * The locale the recording was captured in (the source render). Defaults to the GT
-   * locale cookie (`localeCookieName`), then `locales[0]`. Set this when the app doesn't
-   * rely on the GT cookie.
+   * Identifies the locale visible on screen during recording. Defaults to the
+   * cookie named by `localeCookieName`, then `locales[0]`.
    */
   sourceLocale?: string;
   /**
-   * Name of the cookie the GT library stores the active locale in. When set, it's read to
-   * detect the source locale (instead of falling back to `locales[0]`). Pass GT's
-   * `defaultLocaleCookieName` (from `@generaltranslation/react-core`) or a custom name;
-   * omitted by default so gt-rrweb doesn't hardcode a framework's cookie.
+   * Cookie name checked for the active locale when `sourceLocale` is omitted.
    */
   localeCookieName?: string;
 };
@@ -81,8 +76,11 @@ export type HarvestOptions = {
  * carries the harvested overlay (spliced in after the FullSnapshot).
  */
 export const GT_EVENT = {
+  /** Records SPA navigation transitions during capture. */
   nav: 'gt-nav',
+  /** Embeds the traced `locales` array and source locale in the stream. */
   locales: 'gt-locales',
+  /** Embeds the harvested `LocaleTextOverlay` after the full snapshot. */
   i18n: 'gt-i18n',
 } as const;
 

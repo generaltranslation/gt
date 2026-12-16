@@ -7,7 +7,7 @@ import * as writeChildrenModule from '../../internal/writeChildrenAsObjects';
 import { usePrepareT } from '../usePrepareT';
 
 const memoKeys = vi.hoisted(() => [] as unknown[][]);
-const hookState = vi.hoisted(() => ({ locale: 'fr', enableI18n: true }));
+const hookState = vi.hoisted(() => ({ locale: 'fr' }));
 
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
@@ -18,7 +18,6 @@ vi.mock('react', async (importOriginal) => ({
 }));
 
 vi.mock('../../../hooks/condition-store', () => ({
-  useEnableI18n: () => hookState.enableI18n,
   useLocale: () => hookState.locale,
 }));
 
@@ -32,7 +31,6 @@ describe('usePrepareT', () => {
   beforeEach(() => {
     Reflect.deleteProperty(globalThis as TestGlobal, '__generaltranslation');
     hookState.locale = 'fr';
-    hookState.enableI18n = true;
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
     memoKeys.length = 0;
     vi.restoreAllMocks();

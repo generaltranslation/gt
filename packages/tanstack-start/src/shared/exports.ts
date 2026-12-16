@@ -22,8 +22,6 @@ export {
   useSetLocale,
   useCustomMapping,
   useDefaultLocale,
-  useEnableI18n,
-  useSetEnableI18n,
   useLocales,
   useFormatLocales,
   useGT,
@@ -33,7 +31,7 @@ export {
 export {
   msg,
   isMsg,
-  mFallback,
+  mSource,
   derive,
   plural,
   ordinal,

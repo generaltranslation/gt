@@ -1,0 +1,78 @@
+---
+
+title: Quickstart
+description: Connect a Webflow site to General Translation and translate your first page from the Webflow Designer.
+related:
+  links:
+    - /docs/integrations/webflow/reference/supported-content
+
+---
+
+Locadex is the General Translation app for Webflow. It translates a Webflow site without leaving the Designer. The app reads the page you are on, translates it with General Translation, and writes each translation into the matching Webflow locale. Nothing is published until you publish the site in Webflow.
+
+## Before you start [#before-start]
+
+You need:
+
+- A [project](/docs/platform/dashboard/get-started) on a Starter or Enterprise plan.
+- `project:write` permission to connect a site to the project.
+- `project:files:write` and `project:translations:enqueue` permissions to translate.
+- A Webflow site with Localization enabled and at least one secondary locale.
+- A Webflow account that can authorize apps for that site.
+
+The site's primary locale must be the same language as your project's source locale.
+
+### Cost [#cost]
+
+Installing Locadex from the Webflow Marketplace is free. Translation is billed through your General Translation plan. (See [Pricing](https://generaltranslation.com/pricing)).
+
+## Quickstart [#quickstart]
+
+### 1. Add locales in Webflow [#add-locales]
+
+In the Webflow Designer, open **Localize panel > Locales**, click **Add new locale**, and add each language you want to translate into as a secondary locale.
+
+General Translation only translates into locales the site already has. It never adds, removes, or changes a Webflow locale.
+
+### 2. Connect the site in the Dashboard [#connect-site]
+
+In the General Translation Dashboard, open **Project > Integrations > Catalog**. Find **Webflow** and click **Connect**.
+
+1. Click **Authorize Webflow**. Webflow opens and lists what the app can read and change.
+2. Select the sites or Workspaces to authorize, then click **Authorize App**.
+3. Back in the Dashboard, under **Select a site**, click **Connect** next to the site.
+
+The Webflow authorization is saved as an Organization connection, so other projects in the same organization can choose it without authorizing again. Authorizing also installs the Locadex app on the sites you selected.
+
+### 3. Open Locadex in the Designer [#open-app]
+
+Open the site in the Webflow Designer. Open the **Apps** panel, find **Locadex**, and launch it.
+
+The first time, the app asks you to link your account. Click **Link account**, confirm in the Dashboard tab that opens, then return to the Designer and click **I've linked it**. This tells the app which General Translation user you are, and you do it once per Webflow account.
+
+### 4. Translate a page [#translate-page]
+
+Go to the page you want to translate.
+
+1. Under **Translate into**, choose the languages. The list shows the site's secondary locales.
+2. Click **Translate this page**.
+
+The app translates the page, the components used on it, and, on a Collection page, the CMS item being shown. When it finishes, it reports how many of them were translated. (See [Supported content](/docs/integrations/webflow/reference/supported-content) for how each kind of content is handled).
+
+To translate every page, component, and CMS item on the site, click **Update all translations** instead.
+
+### 5. Review and publish in Webflow [#review-publish]
+
+Switch the Designer's locale to a language you translated into and review the page. Edit any text directly in Webflow. Your edits are kept the next time the page is translated.
+
+When you are satisfied, publish the site in Webflow. General Translation never publishes for you.
+
+The translated pages, components, and CMS items also appear in the Dashboard under the project's Webflow integration.
+
+## Retranslate from scratch [#retranslate]
+
+**Retranslate from scratch** translates every selected language again. It replaces existing translations and any edits made to them in Webflow, so use it only when you want to discard those edits.
+
+## Support [#support]
+
+For help, email [support@generaltranslation.com](mailto:support@generaltranslation.com).

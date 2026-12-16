@@ -1,5 +1,88 @@
 # @generaltranslation/format
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- @generaltranslation/icu@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- 20222d5: Clarify parameter, option and component prop descriptions and defaults in IntelliSense and the v12 SDK reference. Runtime behavior is unchanged.
+- Updated dependencies [20222d5]
+  - @generaltranslation/icu@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- Updated dependencies [297c199]
+  - @generaltranslation/icu@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- @generaltranslation/icu@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- be8f9b0: React production clients read translation snapshots instead of creating a runtime translation cache and store. The browser loads a locale on demand, shares pending loads and picks up translations that arrive in chunks. Servers, React Native and dictionary integrations still use the cache. No new app configuration is required.
+
+  The ICU, format, core and i18n packages preserve module boundaries in their ESM builds so bundlers can leave out the parser and runtime translation code that an app does not use.
+
+  For callers of `InternalGTProvider`, replace `translations={{}} i18nStore={sourceOnlyI18nStore}` with `translations={null}` and remove the `sourceOnlyI18nStore` import from `@generaltranslation/react-core/pure`. On the public `GTProvider`, omit `translations` and pass a `fallback` as before.
+
+  For callers of `gt-i18n/internal`:
+
+  - Replace `await config.getTranslationRuntime()` with `new GTRuntime(getTranslationRuntimeParams(config))`. Import `GTRuntime` from `generaltranslation/runtime` and `getTranslationRuntimeParams` from `gt-i18n/internal`.
+  - Replace `config.isDevHotReloadEnabled()` with `isDevHotReloadEnabled(config)` and `cache.getVersionId()` with `config.getVersionId()`.
+  - Pass `lookupTranslation` to `createGT` and `createMessages`. Use `lookupCachedTranslation` for the previous cache behavior.
+
+- Updated dependencies [be8f9b0]
+  - @generaltranslation/icu@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- @generaltranslation/icu@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- b6ff9c3: **Breaking:** the library has no default locale any more. `defaultDefaultLocale` is removed from `@generaltranslation/format/internal`, and nothing falls back to English.
+
+  `generaltranslation`:
+
+  - A formatting helper that is given no locale formats in the host's, as the `Intl` formatters do and as it already did for the time zone: `formatNum()`, `formatCurrency()`, `formatDateTime()`, `formatList()`, `formatListToParts()`, `formatRelativeTime()`, `formatRelativeTimeFromDate()`, `formatCutoff()`, `formatIcu()`, `formatMessageTree()` and `getPluralForm()`. A `GTIntl` created without `defaultLocale` has the host's too.
+  - `translate()` and `translateMany()` throw `Cannot translate without a source locale` when neither `sourceLocale` nor the instance's `localeConfig.defaultLocale` names one. They used to send `en`.
+
+  `@generaltranslation/format`:
+
+  - `getLocaleName(locale)` and `getLocaleProperties(locale)` without a display locale name the locale in itself: `getLocaleName('fr-FR')` is `français (France)`, where it was `French (France)`. Pass the display locale for another: `getLocaleName('fr-FR', 'en')`.
+  - When the runtime has display names in none of the locales asked for, each name is its own code: `getLocaleProperties('la-VA')` has the region name `VA` and the script name `Latn`. `Intl.DisplayNames` would pick the language of the host there, which differs between a server and a browser.
+  - `getRegionProperties(region, defaultLocale)` requires the locale to name the region in.
+  - English is no longer a last resort behind the display locale that is given.
+  - `CutoffFormat` without a locale uses the terminators of no language (`und`).
+
+  The `gt` CLI keeps naming locales in English in its prompts and in the `{localeName}` placeholders of file transforms, now as an explicit choice (`LOCALE_NAME_LANGUAGE`).
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- 57f0acb: An invalid display locale, such as `'fr,de'`, now gets the same fallback name whatever locale names were looked up before it.
+- 95bec0c: `isValidLocale('und')` is false on every runtime. On Node 26 `new Intl.Locale('und').language` is `und`, where Node 24 gives none, so the tag of no language was a valid locale there and an invalid one on Node 24.
+- Updated dependencies [67eeb1d]
+- Updated dependencies [d933cfb]
+  - @generaltranslation/icu@12.0.0-samsara.17
+
 ## 1.0.0-samsara.13
 
 ### Patch Changes
@@ -343,6 +426,24 @@
 ### Major Changes
 
 - bb107a8: Remove `typesVersions`. Subpath types such as `gt-next/server` now resolve only through `exports`, which needs `moduleResolution` `bundler` (TypeScript 5.0+) or `node16`/`nodenext` (TypeScript 4.7+). `moduleResolution` `node` (node10) is no longer supported, including its implicit use with `module: commonjs` in TypeScript 5.9 and earlier and in create-next-app projects from Next.js 13.4.10 and earlier.
+
+## 0.1.13
+
+### Patch Changes
+
+- [#3142](https://github.com/generaltranslation/gt/pull/3142) [`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Republish packages whose previous versions failed to publish
+
+## 0.1.12
+
+### Patch Changes
+
+- [#3124](https://github.com/generaltranslation/gt/pull/3124) [`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7) Thanks [@eoinest](https://github.com/eoinest)! - Cap the shared Intl instance cache and the number of Accept-Language entries read per request, so request-supplied locale strings can no longer grow server memory without bound.
+
+## 0.1.11
+
+### Patch Changes
+
+- [#2907](https://github.com/generaltranslation/gt/pull/2907) [`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Fix `formatListToParts` choosing a different connector than `formatList` for string and number items. A Spanish list now reads "Fernando e Isabel" and "7 u 8" instead of "Fernando y Isabel" and "7 o 8", and a Hebrew list attaches "ו" to a Hebrew word without a hyphen.
 
 ## 0.1.10
 

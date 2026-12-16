@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { initializeGTSPA } from 'gt-react';
+import { initializeGTSPA } from 'gt-react/spa';
 import { Frame } from './Frame';
 import { loadTranslations } from './loadTranslations';
 import gtConfig from '../gt.config.json';

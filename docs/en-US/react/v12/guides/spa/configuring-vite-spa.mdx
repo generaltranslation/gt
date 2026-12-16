@@ -1,0 +1,265 @@
+---
+
+title: Configuring a Vite SPA
+description: How to configure gt-react, the Vite plugins, and translation loading in a Vite single-page React app.
+related:
+  links:
+    - /docs/react/v12/guides/spa/internationalizing-react-spa
+    - /docs/react/v12/guides/developing-spa-translations
+    - /docs/react/v12/guides/spa/configuring-webpack-spa
+    - /docs/react/v12/guides/spa/configuring-rolldown-spa
+
+---
+
+Client-rendered React apps built with Vite can initialize `gt-react` once before mounting React so both components and module-level strings resolve immediately. This guide configures the Vite plugins, bootstrap entry, translation loading, and optional per-chunk translation splitting.
+
+## Choose an initialization model [#model]
+
+`gt-react` supports two client-only setups:
+
+- **`initializeGTSPA` from `gt-react/spa` (this guide):** Awaits the initial catalog before importing your app entry, needs no `<GTProvider>`, supports synchronous module-level `t` and `m` from `gt-react/spa`, and reloads the page when the user changes locale.
+- **`initializeGT` with `<GTProvider>` from `gt-react`:** Switches locales in place without reloading the page using React hooks (`useGT`, `useMessages`) and async getters (`getGT`, `getMessages`) outside components. (See the [provider setup](/docs/react/v12/guides/configuring#provider)).
+
+## Set up the runtime and Vite plugins [#setup]
+
+### 1. Install the packages
+
+Install `gt-react@samsara` as a runtime dependency, plus `@generaltranslation/compiler@samsara` and `gt@samsara` as development dependencies:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react@samsara
+    npm install --save-dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react@samsara
+    yarn add --dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react@samsara
+    bun add --dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react@samsara
+    pnpm add --save-dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Add `gt.config.json`
+
+Create `gt.config.json` at the project root. `defaultLocale` is required — `initializeGTSPA` throws if it is missing. Preserve any existing `defaultLocale` and `locales` already configured in your project:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"]
+}
+```
+
+When omitted, the CLI scans these default source globs for inline `<T>` and `t` content:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "src": [
+    "src/**/*.{js,jsx,ts,tsx}",
+    "app/**/*.{js,jsx,ts,tsx}",
+    "pages/**/*.{js,jsx,ts,tsx}",
+    "components/**/*.{js,jsx,ts,tsx}"
+  ]
+}
+```
+
+### 3. Add the Vite plugins
+
+Register `vite as gtCompiler` from `@generaltranslation/compiler` and `gtReact()` from `gt-react/vite` in `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import react from '@vitejs/plugin-react';
+import { vite as gtCompiler } from '@generaltranslation/compiler'; // [!code highlight]
+import { gtReact } from 'gt-react/vite'; // [!code highlight]
+import { defineConfig } from 'vite';
+import gtConfig from './gt.config.json' with { type: 'json' };
+
+export default defineConfig({
+  plugins: [react(), gtCompiler(gtConfig), gtReact()], // [!code highlight]
+});
+```
+
+- `gtCompiler(gtConfig)` precomputes `<T>` and `t` hashes at build time and validates translation syntax. If you omit `gtConfig`, it reads the root `gt.config.json` automatically.
+- `gtReact()` reads `GT_PROJECT_ID` and `GT_API_KEY` from `.env` files and your shell environment, exposing `GT_PROJECT_ID` to client code in both `vite dev` and `vite build`, and exposing `GT_API_KEY` during `vite dev` only. It rejects any Vite `envPrefix` that matches `GT_API_KEY`.
+
+If you use `babel-plugin-react-compiler` through a Babel plugin instead of `@vitejs/plugin-react`'s oxc compiler (`react({ compiler: true })`), see [React Compiler compatibility](/docs/react/v12/guides/developing-spa-translations#compiler).
+
+### 4. Bootstrap before rendering
+
+Create `src/index.ts` to call `initializeGTSPA` before dynamically importing your existing entry (`src/main.tsx`):
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA(gtConfig);
+
+// Import the app only after initialization so module-level t`...` calls resolve.
+await import('./main');
+```
+
+Point `index.html` at the new bootstrap module:
+
+```html title="index.html"
+<!-- <script type="module" src="/src/main.tsx"></script> -->
+<script type="module" src="/src/index.ts"></script>
+```
+
+<Callout type="warn">
+  Do not replace `await import('./main')` with a static `import './main'`. Static imports are hoisted and execute before `initializeGTSPA` resolves, causing module-level `t` calls to run before translations load.
+</Callout>
+
+## Load translations [#translations]
+
+Without a `loadTranslations` callback, `initializeGTSPA` fetches the active locale from the General Translation CDN when `projectId` is set (or from a custom `cacheUrl`; pass `cacheUrl: null` to disable remote loading without logging a missing-loader warning).
+
+To ship translation catalogs directly in your Vite build so production runs offline with no `projectId` or API key, configure local files under `src/_gt/`.
+
+### 1. Set the output path
+
+Add `files.gt.output` to `gt.config.json` while keeping your project's configured `defaultLocale` and `locales`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+### 2. Create locale stubs
+
+Create an empty JSON file for each target locale in `gt.config.json` (excluding `defaultLocale`) so Vite resolves the dynamic import before translations are generated:
+
+<Files>
+  <Folder name="src">
+    <Folder name="_gt">
+      <File name="es.json" />
+      <File name="fr.json" />
+    </Folder>
+  </Folder>
+</Files>
+
+```json title="src/_gt/es.json"
+{}
+```
+
+```json title="src/_gt/fr.json"
+{}
+```
+
+### 3. Add `loadTranslations`
+
+Create `src/loadTranslations.ts` pointing at the same directory configured in `files.gt.output`. Vite analyzes the template import and splits each locale file into its own async chunk:
+
+```ts title="src/loadTranslations.ts"
+export default async function loadTranslations(locale: string) {
+  try {
+    const translations = await import(`./_gt/${locale}.json`);
+    return translations.default;
+  } catch (error) {
+    console.warn(`No translations found for locale "${locale}"`, error);
+    return {};
+  }
+}
+```
+
+### 4. Pass the loader to `initializeGTSPA`
+
+Update `src/index.ts` to pass `loadTranslations`:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+import loadTranslations from './loadTranslations';
+
+await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations,
+});
+
+await import('./main');
+```
+
+Populate `src/_gt/*.json` using either workflow:
+
+- **Translate with General Translation:** run `npx gt login` and `npx gt translate` (see the [CLI Quickstart](/docs/cli/v12/quickstart)), or connect [Locadex](/docs/platform/locadex/quickstart).
+- **Translate locally without an account:** run `npx gt generate` to extract source JSON templates into `src/_gt/`, edit the translated text values while preserving hash keys, and verify in CI with `npx gt generate --check`.
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `npx gt translate` or `npx gt stage` — or run `npx gt migrate --local` before `npx gt generate` for local-only projects.
+</Callout>
+
+## Split translations by chunk (experimental) [#split-translations]
+
+For large Vite SPAs, `experimentalSplitTranslations` splits `<T>` and `t` translations from `files.gt.output` into per-chunk JSON assets during production builds (`vite build`). Each page downloads only the translations for the chunks it loads, the default locale downloads no translation files, and `loadTranslations` is bypassed for split entries.
+
+Enable it on `gtCompiler` in `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import react from '@vitejs/plugin-react';
+import { vite as gtCompiler } from '@generaltranslation/compiler';
+import { gtReact } from 'gt-react/vite';
+import { defineConfig } from 'vite';
+import gtConfig from './gt.config.json' with { type: 'json' };
+
+export default defineConfig({
+  plugins: [
+    react(),
+    gtCompiler({
+      ...gtConfig,
+      experimentalSplitTranslations: {
+        by: 'chunk',
+        naming: 'token',
+      },
+    }),
+    gtReact(),
+  ],
+});
+```
+
+Supported `experimentalSplitTranslations` options (explicit keys override matching environment variables):
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `enabled` | Turns splitting on or off. Falls back to `GT_SPLIT_TRANSLATIONS` (`'true'`/`'false'`). | `boolean` | Yes | `true` when object is provided |
+| `by` | `'chunk'` splits per JS chunk; `'module'` splits by reachable modules (pairs with `build.rolldownOptions.output.strictExecutionOrder: true` on Vite 8). Falls back to `GT_SPLIT_TRANSLATIONS_BY`. | `'chunk' \| 'module'` | Yes | `'chunk'` |
+| `naming` | `'token'` names files with one token per locale so preloaded chunks fetch immediately; `'map'` hashes each file by its own content and loads a small per-locale manifest first for better cache stability across deploys. | `'token' \| 'map'` | Yes | `'token'` (or `'map'` when `by: 'module'`) |
+| `minifyHashes` | Replaces split call-site hashes with compact chunk-scoped IDs. Incompatible with `_tagIds`. Falls back to `GT_MINIFY_HASHES`. | `boolean` | Yes | `false` |
+| `requestCost` | With `by: 'module'`, compressed byte threshold controlling when small files merge to save requests. | `number` | Yes | `8192` |
+| `previous` | With `by: 'module'`, path to the prior build's `gt-chunk-translations.json` to preserve file assignments across deploys. | `string` | Yes | — |
+
+Deployment requirements when `experimentalSplitTranslations` is enabled:
+
+- **Inline startup script and CSP:** The plugin injects a small inline `<script>` into `index.html` to start fetching the entry chunk's translations early. Under a strict Content Security Policy, set Vite's `html.cspNonce` so the script receives your nonce; if blocked, messages fall back to source text.
+- **Caching `gt-current.json`:** Every build emits `gt-current.json` so long-lived tabs can resolve renamed files after a new deploy. Serve `gt-current.json` with the same short-lived cache headers as `index.html`, not immutable asset headers.
+- **Unsplit messages:** Entries that cannot be tied to a chunk (such as `msg` definitions and dictionaries) remain in one unsplit JSON file per locale loaded at startup.
+
+## Development vs. production [#dev-vs-prod]
+
+During `vite dev`, `gtReact()` passes `GT_API_KEY` from `.env.local` so edits to `<T>` and `t` can translate live without re-running `gt translate`. During `vite build`, `gtReact()` omits `GT_API_KEY` and `initializeGTSPA` switches to the production snapshot loader.
+
+For live development credential setup, `devHotReload: { jsx: true }`, and troubleshooting, see [Developing with SPA translations](/docs/react/v12/guides/developing-spa-translations). To mark JSX and strings for translation next, see [Internationalizing a React SPA](/docs/react/v12/guides/spa/internationalizing-react-spa), or inspect the complete [`gt-react` Vite example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/vite-spa).

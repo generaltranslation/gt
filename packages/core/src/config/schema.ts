@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- a config schema module, which only Node loads
 import {
   type BaseIssue,
   type GenericSchema,
@@ -27,7 +28,6 @@ import {
   defaultLocaleMatcher,
   localeMatchers,
 } from '@generaltranslation/format/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { ModelProvider } from '@generaltranslation/api';
 import {
   type DiagnosticMessageInput,
@@ -129,16 +129,13 @@ export const GTFilesConfigSchema = pipe(
  * entries with their own.
  */
 export const GTConfigSchema = looseObject({
-  defaultLocale: optional(
-    pipe(
-      string(),
-      metadata({
-        description:
-          'The default locale for your project. This is the locale that your source content is written in and serves as the fallback locale.',
-        default: defaultDefaultLocale,
-        examples: [defaultDefaultLocale, 'en-US', 'fr', 'es'],
-      })
-    )
+  defaultLocale: pipe(
+    string(),
+    metadata({
+      description:
+        'The default locale for your project. This is the locale that your source content is written in and serves as the fallback locale. It is required: no language is assumed.',
+      examples: ['en-US', 'fr', 'es'],
+    })
   ),
   locales: optional(
     pipe(
@@ -179,10 +176,6 @@ export const GTConfigSchema = looseObject({
         examples: ['America/New_York', 'UTC'],
       })
     )
-  ),
-  enableI18n: optionalDescribed(
-    boolean(),
-    'Set to false to render only the default locale'
   ),
   localeRouting: optionalDescribed(
     boolean(),
@@ -290,14 +283,45 @@ type ConfigDiagnosticFields = Pick<
   'whatHappened' | 'fix' | 'details'
 >;
 
+/** `GTConfigSchema` for a build plugin, which reads the file without needing its default locale. */
+const GTConfigSchemaWithoutDefaultLocale = looseObject({
+  ...GTConfigSchema.entries,
+  defaultLocale: optional(GTConfigSchema.entries.defaultLocale),
+});
+
 /** Checks a gt.config.json value against `GTConfigSchema`. */
+export function validateGTConfig(
+  config: unknown,
+  configName: string,
+  options: { defaultLocaleOptional: true }
+):
+  | {
+      success: true;
+      output: InferOutput<typeof GTConfigSchemaWithoutDefaultLocale>;
+    }
+  | { success: false; diagnostic: ConfigDiagnosticFields };
 export function validateGTConfig(
   config: unknown,
   configName: string
 ):
   | { success: true; output: InferOutput<typeof GTConfigSchema> }
+  | { success: false; diagnostic: ConfigDiagnosticFields };
+export function validateGTConfig(
+  config: unknown,
+  configName: string,
+  options?: { defaultLocaleOptional: true }
+):
+  | {
+      success: true;
+      output: InferOutput<typeof GTConfigSchemaWithoutDefaultLocale>;
+    }
   | { success: false; diagnostic: ConfigDiagnosticFields } {
-  const result = safeParse(GTConfigSchema, config);
+  const result = safeParse(
+    options?.defaultLocaleOptional
+      ? GTConfigSchemaWithoutDefaultLocale
+      : GTConfigSchema,
+    config
+  );
   return result.success
     ? { success: true, output: result.output }
     : {
@@ -332,6 +356,8 @@ function describeIssue(
       )
     );
   }
+  // Valibot words an absent key as an invalid one.
+  if (issue.received === 'undefined') return [`${path}: Required, but missing`];
   const revealsSecret =
     issue.message.includes(issue.received) &&
     path?.split('.').some((key) => secretConfigKeys.has(key));
@@ -365,7 +391,7 @@ function withoutQuotedInput(message: string): string {
   if (quote === -1) return message;
   let end = quote;
   if (message.slice(0, end).endsWith('...')) end -= 3;
-  while (end > 0 && /\s/.test(message[end - 1])) end--;
+  while (end > 0 && /\s/.test(message[end - 1]!)) end--;
   if (message[end - 1] === ',') end--;
   return message.slice(0, end);
 }

@@ -18,19 +18,34 @@ import type {
 } from '../types/types';
 
 export type GTRecorderProps = {
-  /** Gate: when false, nothing is wired and nothing renders. */
+  /**
+   * Enables recorder configuration and rendering. When `false`, nothing is wired and `GTRecorder` renders `null`.
+   * @defaultValue true
+   */
   enabled?: boolean;
-  /** CSS selector for the content region to frame + harvest. */
+  /**
+   * CSS selector for the content region to frame during capture.
+   * @defaultValue DEFAULT_CONTENT_SELECTOR
+   */
   contentSelector?: string;
-  /** Capture framing (see FrameOption). Defaults to no framing. */
+  /**
+   * Reflows the selected region into a centered capture frame.
+   * @defaultValue 'none'
+   */
   frame?: FrameOption;
-  /** Attach a `window.<name>` handle ({ start, stop }) for automated drivers. Off by default. */
+  /**
+   * Attaches a `window[name]` handle (`{ start, stop }`) for browser automation drivers.
+   * @defaultValue false
+   */
   expose?: string | false;
-  /** Called with the finished bundle after every stop (button / overlay / automation). */
+  /** Receives the finished `RecorderBundle` after each successful stop and harvest. */
   onComplete?: (bundle: RecorderBundle) => void;
-  /** Harvest options forwarded to harvestLocales. */
+  /**
+   * Configures locale overlay generation forwarded to `harvestLocales()`.
+   * @defaultValue {}
+   */
   harvest?: HarvestOptions;
-  /** Overlay label overrides. */
+  /** Overrides the recording badge and stop button text in `RecordingOverlay`. */
   labels?: { rec?: string; stop?: string };
 };
 

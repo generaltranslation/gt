@@ -6,7 +6,7 @@ import type {
 import type { GTConfig } from 'generaltranslation';
 import React from 'react';
 
-export type InjectionType = 'automatic' | 'manual';
+type InjectionType = 'automatic' | 'manual';
 
 /** What `addGTIdentifier()` records on an element of a `<T>`'s children. */
 export type GTTag = {
@@ -21,7 +21,8 @@ export type GTTag = {
     }
 );
 export type TaggedElementProps = Record<string, unknown> & {
-  'data-_gt': GTTag;
+  /** Absent below a variable, whose children `addGTIdentifier()` leaves untagged. */
+  'data-_gt'?: GTTag;
   children?: TaggedChildren;
   n?: number;
   key?: React.Key;
@@ -44,11 +45,18 @@ export type TranslatedElement = {
   d?: GTProp;
   c?: TranslatedChildren;
 };
-export type TranslatedChild = TranslatedElement | string | Variable;
-export type TranslatedChildren = TranslatedChild | TranslatedChild[];
+type TranslatedChild = TranslatedElement | string | Variable;
+/** Like `JsxChildren`, a stored translation can hold `null` or a boolean. */
+export type TranslatedChildren =
+  | boolean
+  | null
+  | TranslatedChild
+  | TranslatedChild[];
 
 export type RelativeTimeFormatOptions = Intl.RelativeTimeFormatOptions & {
+  /** Unit for a numeric offset. Dates use automatic unit selection. */
   unit?: Intl.RelativeTimeFormatUnit;
+  /** Reference Date used to compute the relative offset; defaults to the current time. */
   baseDate?: Date;
 };
 export type VariableProps = {
@@ -58,7 +66,8 @@ export type VariableProps = {
   variableOptions:
     | Intl.NumberFormatOptions
     | Intl.DateTimeFormatOptions
-    | RelativeTimeFormatOptions;
+    | RelativeTimeFormatOptions
+    | undefined;
   variableId: number;
   injectionType: InjectionType;
 };
@@ -68,14 +77,9 @@ export type RenderVariable = ({
   variableValue,
   variableOptions,
   locales,
-  enableI18n,
   injectionType,
 }: Omit<VariableProps, 'variableId'> & {
-  locales: string[];
-  enableI18n: boolean;
+  locales: [string, ...string[]];
 }) => React.ReactNode;
 
-export type Translations = {
-  [hash: string]: TranslatedChildren | null;
-};
 export type RenderMethod = NonNullable<GTConfig['renderSettings']>['method'];

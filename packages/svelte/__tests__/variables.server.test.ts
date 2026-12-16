@@ -6,11 +6,12 @@ import DuplicateVariableNames from './fixtures/DuplicateVariableNames.svelte';
 import Harness from './fixtures/Harness.svelte';
 import VariableChildren from './fixtures/VariableChildren.svelte';
 import VariableKeys from './fixtures/VariableKeys.svelte';
-import { hashesOf, setupGT, withoutComments } from './helpers';
+import { hashOf, setupGT, withoutComments } from './helpers';
 
-const [duplicateHash] = hashesOf('DuplicateVariableNames.svelte');
-const [childrenHash] = hashesOf('VariableChildren.svelte');
-const [suffixHash, emptyHash] = hashesOf('VariableKeys.svelte');
+const duplicateHash = hashOf('DuplicateVariableNames.svelte');
+const childrenHash = hashOf('VariableChildren.svelte');
+const suffixHash = hashOf('VariableKeys.svelte');
+const emptyHash = hashOf('VariableKeys.svelte', 1);
 
 /** Rendered body with Svelte's hydration comments removed. */
 function html(props: Record<string, unknown>): string {

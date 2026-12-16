@@ -4,10 +4,6 @@ import { getI18nStore, setI18nStore } from '../singleton-operations';
 
 type TestGlobal = typeof globalThis & {
   __generaltranslation?: {
-    i18n?: {
-      marker?: string;
-      [key: string]: unknown;
-    };
     reactCore?: {
       i18nStore?: unknown;
       [key: string]: unknown;
@@ -46,26 +42,5 @@ describe('react-core i18n store singleton operations', () => {
     expect(reloaded.getI18nStore).not.toBe(getI18nStore);
     expect(reloaded.isI18nStoreInitialized()).toBe(true);
     expect(reloaded.getI18nStore()).toBe(store);
-  });
-
-  it('replaces an existing global i18n store', () => {
-    const store = createI18nStoreStub();
-
-    setI18nStore(createI18nStoreStub());
-    setI18nStore(store);
-
-    expect(getI18nStore()).toBe(store);
-  });
-
-  it('preserves existing package globals when setting the i18n store', () => {
-    const globalObj = globalThis as TestGlobal;
-    globalObj.__generaltranslation ??= {};
-    globalObj.__generaltranslation.i18n = {
-      marker: 'keep',
-    };
-
-    setI18nStore(createI18nStoreStub());
-
-    expect(globalObj.__generaltranslation.i18n.marker).toBe('keep');
   });
 });

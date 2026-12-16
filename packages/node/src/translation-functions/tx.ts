@@ -10,10 +10,6 @@ import { getAsyncConditionStore } from '../async-i18n-cache/singleton-operations
  *   await tx`Hello, ${{ name }}!`;
  * });
  */
-export const tx: TX = /* @__PURE__ */ createTx(() => {
-  const conditionStore = getAsyncConditionStore();
-  return {
-    locale: conditionStore.getLocale(),
-    enableI18n: conditionStore.getEnableI18n(),
-  };
-});
+export const tx: TX = /* @__PURE__ */ createTx(() => ({
+  locale: getAsyncConditionStore().getLocale(),
+}));

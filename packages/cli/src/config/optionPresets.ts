@@ -22,7 +22,7 @@ export function generatePreset(
             '$.navigation.languages': {
               type: 'array',
               key: '$.language',
-              experimentalSort: 'localesAlphabetical',
+              sort: 'localesAlphabetical',
               splitEntries: true,
               include: [
                 '$..group',
@@ -72,7 +72,7 @@ export function generatePreset(
             '$.navigation.languages': {
               type: 'array',
               key: '$.language',
-              experimentalSort: 'localesAlphabetical',
+              sort: 'localesAlphabetical',
               splitEntries: true,
               include: [
                 '$..group',

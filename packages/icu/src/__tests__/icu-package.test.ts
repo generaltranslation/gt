@@ -105,8 +105,6 @@ describe('@generaltranslation/icu package artifacts', () => {
       assert.equal(parser.formatIcu('Hi {name}', 'en', { name: 'Ada' }, { timeZone: 'UTC' }), 'Hi Ada');
       const convert = LOAD('@generaltranslation/icu/convert');
       const internal = LOAD('@generaltranslation/icu/internal');
-      assert.equal(parser.toMessageTree, undefined);
-      assert.equal(root.templateToMessage, undefined);
       assert.equal(root.formatMessageTree(convert.icuToMessage('Hi {name}').tree, 'en', { name: 'Ada' }, { timeZone: 'UTC' }), 'Hi Ada');
       assert.equal(convert.messageTreeToIcu(internal.templateToMessage(['Hi ', ''], [{ kind: 'argument', name: 'name' }]).tree), 'Hi {name}');
     `;

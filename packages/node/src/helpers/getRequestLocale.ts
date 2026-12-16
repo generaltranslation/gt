@@ -1,4 +1,5 @@
-import { getI18nConfig, parseAcceptLanguage } from 'gt-i18n/internal';
+import { getI18nConfig } from 'gt-i18n/internal';
+import { parseAcceptLanguage } from 'gt-i18n/internal/request';
 
 /**
  * A request object like interface

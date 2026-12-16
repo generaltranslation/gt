@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, type ComponentType } from 'react';
-import { LocaleSelector, T, msg, t, useGT, useMessages } from 'gt-react';
+import { LocaleSelector, T, msg, useGT, useMessages } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 export type RouteProps = { name: string; count: number; userRole: string };
 

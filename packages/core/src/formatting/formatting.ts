@@ -19,8 +19,7 @@ import {
   DATE_FIELD_OPTIONS,
   DEFAULT_DATE_TIME_STYLE,
 } from '@generaltranslation/icu/internal';
-import { formatIcu as _formatIcu } from '@generaltranslation/icu/parser';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
+import { hostLocale } from '../utils/hostLocale';
 import { hostTimeZone } from '../utils/hostTimeZone';
 
 // `@generaltranslation/format` and `@generaltranslation/icu` take every
@@ -47,7 +46,7 @@ type MessageTreeOptions<Values> = Partial<FormatMessageTreeOptions> & {
 
 const withLocales = <Given extends { locales?: string | string[] }>(
   options: Given | undefined
-) => ({ ...options, locales: options?.locales ?? defaultDefaultLocale });
+) => ({ ...options, locales: options?.locales ?? hostLocale() });
 
 /**
  * Formats a number according to the specified locales and options.
@@ -222,31 +221,6 @@ export function formatCutoff(
 }
 
 /**
- * Formats an ICU string for the string API, which is all that still renders
- * one. Exported from the internal entry only: a caller with an ICU string
- * imports `formatIcu` from `@generaltranslation/icu/parser`.
- *
- * @example
- * formatIcu('Hello {name}', { values: { name: 'John' } });
- * // Returns: "Hello John"
- */
-export function formatIcu(
-  icu: string,
-  options?: {
-    locales?: string | string[];
-    values?: Readonly<Record<string, MessagePlainValue>>;
-    timeZone?: string;
-  }
-): string {
-  return _formatIcu(
-    icu,
-    options?.locales ?? defaultDefaultLocale,
-    options?.values ?? {},
-    { timeZone: options?.timeZone ?? hostTimeZone() }
-  );
-}
-
-/**
  * Formats a message tree according to the specified locales and options.
  *
  * @param {MessageTree} tree - The message tree to format.
@@ -273,7 +247,7 @@ export function formatMessageTree(
 ): unknown {
   return _formatMessageTree<unknown>(
     tree,
-    options?.locales ?? defaultDefaultLocale,
+    options?.locales ?? hostLocale(),
     options?.values ?? {},
     {
       formats: options?.formats ?? {},

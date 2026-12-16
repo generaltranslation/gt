@@ -44,17 +44,14 @@ export function isGTLibrarySource(
 // Components
 export const T_COMPONENT_NAME = 'T';
 export const VAR_COMPONENT_NAME = 'Var';
-export const NUM_COMPONENT_NAME = 'Num';
-export const CURRENCY_COMPONENT_NAME = 'Currency';
-export const DATE_TIME_COMPONENT_NAME = 'DateTime';
+const NUM_COMPONENT_NAME = 'Num';
+const CURRENCY_COMPONENT_NAME = 'Currency';
+const DATE_TIME_COMPONENT_NAME = 'DateTime';
 export const DERIVE_COMPONENT_NAME = 'Derive';
 export const SELECT_COMPONENT_NAME = 'Select';
-export const PLURAL_COMPONENT_NAME = 'Plural';
-export const ORDINAL_COMPONENT_NAME = 'Ordinal';
+const PLURAL_COMPONENT_NAME = 'Plural';
+const ORDINAL_COMPONENT_NAME = 'Ordinal';
 
-// Functions
-export const USE_MESSAGES_FUNCTION_NAME = 'useMessages';
-export const GET_MESSAGES_FUNCTION_NAME = 'getMessages';
 export const MSG_FUNCTION_NAME = 'msg';
 
 export const GT_COMPONENT_NAMES = [

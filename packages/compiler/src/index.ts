@@ -17,7 +17,7 @@ import { GTConfig, PluginConfig } from './config/pluginConfig';
 
 // Import passes
 import { collectionPass } from './passes/collectionPass';
-import { injectionPass } from './passes/injectionPass';
+import { injectJsxHashes } from './transform/injection/injectTComponentParameters';
 import { handleErrors, InvalidLibraryUsageError } from './passes/handleErrors';
 import { initializeState } from './state/utils/initializeState';
 import {
@@ -112,47 +112,6 @@ import {
   taggedTemplateHashInjectionPass,
 } from './passes/taggedTemplateHashInjectionPass';
 
-/**
- * Architecture:
- *
- * Pass Pipeline:
- * - Pass 1: Collection — collect + calculate all data, check for violations, register + track
- * - Pass 2: Injection — inject the collected hashes
- *
- * Babel functions:
- * - 1-to-1 relationship with processing functions
- * - Handle (1) enter/exit scope (2) invoking processing function
- * - ex) JSXElement()
- *
- * Processing functions:
- * - Are dependent on the pass, so they have three categories: (1) collection, (2) injection, (3) shared/general
- * - Invoke transformation functions and utility functions
- * - ex) processJSXElement()
- * - Has the following file structure:
- * + processing
- * | sharedProcessingFunction.ts
- * | + collection
- * | | collectionProcessingFunction.ts
- * | + injection
- * | | injectionProcessingFunction.ts
- *
- * Transformation functions:
- * - Are AGNOSTIC to pass number
- * - MUST be stateful in some way
- * - ex) trackImportDeclaration()
- *
- * Utility functions:
- * - Are AGNOSTIC to pass number
- * - Are stateless
- * - ex) extractIdentifiersFromLVal()
- *
- * State:
- * - Includes classes for tracking state
- *
- * Currently no support for:
- * - namespaces and and modules
- */
-
 const inlineGTConfigKeys = [
   'defaultLocale',
   'locales',
@@ -240,7 +199,10 @@ function loadGTConfigFromCwd(): GTConfigLoadResult {
       status: 'invalid',
     };
   }
-  const result = validateGTConfig(config, configPath);
+  // Plugin options can name the default locale in place of the file.
+  const result = validateGTConfig(config, configPath, {
+    defaultLocaleOptional: true,
+  });
   if (result.success) return { gtConfig: result.output, status: 'loaded' };
   return { diagnostic: result.diagnostic, status: 'invalid' };
 }
@@ -419,10 +381,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             return null;
           }
 
-          // The passes start from an import of a GT package, so a file that names none is not parsed
+          // A Unicode escape can spell part of the require identifier.
+          const mayRequire = code.includes('require') || code.includes('\\u');
           if (
             !state.settings.enableAutoJsxInjection &&
             !FOLLOWED_SOURCES.some((source) => code.includes(source)) &&
+            !(mayRequire && code.includes('\\')) &&
             !ESCAPED_SPECIFIER.test(code)
           ) {
             return null;
@@ -446,7 +410,7 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           // Without automatic injection the JSX passes act only on translation components, so a file that imports none has nothing for them
           const readsJsx =
             state.settings.enableAutoJsxInjection ||
-            importsComponent(ast.program);
+            importsComponent(ast, mayRequire);
           // A file no JSX transform has run on yet: the passes read a lowered copy, and what they write is written back onto its JSX
           const lowered =
             readsJsx && holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
@@ -496,19 +460,18 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             return null;
           }
 
-          // Pass 3: Injection (<T> hashes), gated on the compileTimeHash setting
-          const hasCollectionContent = state.stringCollector.hasContent();
+          const hasCollectionContent = state.jsxTranslations.length > 0;
           const injectionRan =
             hasCollectionContent && state.settings.compileTimeHash;
 
           if (injectionRan) {
-            traverse(jsxAst, injectionPass(state));
+            injectJsxHashes(state);
           }
           if (lowered && (injectionRan || insertions.length > 0)) {
             writeBack(ast, lowered, insertions);
           }
 
-          // Pass 3b: $_hash injection for tagged templates
+          // Pass 3: $_hash injection for tagged templates
           if (state.settings.compileTimeHash && importsMessageSource(ast)) {
             traverse(
               ast,

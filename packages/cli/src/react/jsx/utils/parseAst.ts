@@ -6,16 +6,9 @@ const traverse = traverseModule.default || traverseModule;
 
 import { ParseResult } from '@babel/parser';
 import * as babel from '@babel/types';
-import { ImportDeclaration, VariableDeclaration } from '@babel/types';
-import { GTLibrary, isGTImportSource } from '../../../types/libraries.js';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 
-type NodeWithParentBody = t.Node & {
-  parent?: {
-    body?: t.Statement[];
-  };
-};
-
-export function determineModuleType(ast: ParseResult<t.File>) {
+function determineModuleType(ast: ParseResult<t.File>) {
   let isESM = false;
   traverse(ast, {
     ImportDeclaration() {
@@ -39,7 +32,7 @@ export type ImportItem =
       source: string;
     };
 
-export function generateImports(
+function generateImports(
   needsImport: ImportItem[],
   isESM: boolean,
   importMap: Record<string, { name: string; source: string }>
@@ -50,6 +43,15 @@ export function generateImports(
       if (typeof imp === 'string') {
         // Handle standard GT component imports
         const importInfo = importMap[imp];
+        if (!importInfo) {
+          throw new Error(
+            createDiagnosticMessage({
+              source: 'gt',
+              severity: 'Error',
+              whatHappened: `No import source is known for ${imp}`,
+            })
+          );
+        }
         const source = importInfo.source;
         if (!acc[source]) acc[source] = [];
         acc[source].push({ local: imp, imported: importInfo.name });
@@ -81,10 +83,11 @@ export function generateImports(
         );
       } else {
         // For CommonJS, handle default imports differently
+        const [firstImport] = imports;
         return babel.variableDeclaration('const', [
           babel.variableDeclarator(
-            imports.some((imp) => imp.imported === 'default')
-              ? babel.identifier(imports[0].local)
+            firstImport && imports.some((imp) => imp.imported === 'default')
+              ? babel.identifier(firstImport.local)
               : babel.objectPattern(
                   imports.map((imp) =>
                     babel.objectProperty(
@@ -244,7 +247,7 @@ export function generateImportMap(ast: ParseResult<t.File>, pkg: string) {
   return { initialImports, importAlias };
 }
 
-export function insertImports(
+function insertImports(
   ast: ParseResult<t.File>,
   importNodes: (t.ImportDeclaration | t.VariableDeclaration)[]
 ) {
@@ -272,108 +275,4 @@ export function createImports(
   const importNodes = generateImports(needsImport, isESM, importMap);
 
   insertImports(ast, importNodes);
-}
-
-export interface ImportNameResult {
-  local: string;
-  original: string;
-}
-
-export function extractImportName(
-  node: ImportDeclaration | VariableDeclaration,
-  pkgs: GTLibrary[],
-  translationFuncs: string[]
-): ImportNameResult[] {
-  const results: ImportNameResult[] = [];
-
-  if (node.type === 'ImportDeclaration') {
-    // Handle ES6 imports
-    if (isGTImportSource(node.source.value, pkgs)) {
-      for (const specifier of node.specifiers) {
-        if (specifier.type !== 'ImportSpecifier') continue;
-        // A quoted name, as in `import { 'T' as T }`, is a string literal.
-        const original =
-          'name' in specifier.imported
-            ? specifier.imported.name
-            : specifier.imported.value;
-        if (translationFuncs.includes(original)) {
-          results.push({ local: specifier.local.name, original });
-        }
-      }
-    }
-  } else if (node.type === 'VariableDeclaration') {
-    // Handle CJS requires
-    for (const declaration of node.declarations) {
-      // Handle direct require with destructuring
-      if (
-        declaration.init?.type === 'CallExpression' &&
-        declaration.init.callee.type === 'Identifier' &&
-        declaration.init.callee.name === 'require' &&
-        declaration.init.arguments[0]?.type === 'StringLiteral' &&
-        isGTImportSource(
-          (
-            (declaration!.init as t.CallExpression)
-              .arguments[0] as t.StringLiteral
-          ).value,
-          pkgs
-        )
-      ) {
-        // Handle destructuring case: const { T } = require('gt-next')
-        if (declaration.id.type === 'ObjectPattern') {
-          for (const prop of declaration.id.properties) {
-            if (
-              prop.type === 'ObjectProperty' &&
-              prop.key.type === 'Identifier' &&
-              translationFuncs.includes(prop.key.name) &&
-              prop.value.type === 'Identifier'
-            ) {
-              results.push({
-                local: prop.value.name,
-                original: prop.key.name,
-              });
-            }
-          }
-        }
-        // Handle intermediate variable case: const temp = require('gt-next')
-        else if (declaration.id.type === 'Identifier') {
-          const requireVarName = declaration.id.name;
-          const parentBody = (node as NodeWithParentBody).parent?.body;
-          if (parentBody) {
-            for (let i = 0; i < parentBody.length; i++) {
-              const stmt = parentBody[i];
-              if (
-                stmt.type === 'VariableDeclaration' &&
-                stmt.declarations[0]?.id.type === 'Identifier' &&
-                stmt.declarations[0]?.init?.type === 'MemberExpression' &&
-                stmt.declarations[0].init.object.type === 'Identifier' &&
-                stmt.declarations[0].init.object.name === requireVarName &&
-                stmt.declarations[0].init.property.type === 'Identifier' &&
-                translationFuncs.includes(
-                  stmt.declarations[0].init.property.name
-                )
-              ) {
-                results.push({
-                  local: stmt.declarations[0].id.name,
-                  original: stmt.declarations[0].init.property.name,
-                });
-              }
-            }
-          }
-        }
-      }
-      // Handle member expression assignment: const TranslateFunc = temp.T
-      if (
-        declaration.init?.type === 'MemberExpression' &&
-        declaration.init.property.type === 'Identifier' &&
-        translationFuncs.includes(declaration.init.property.name) &&
-        declaration.id.type === 'Identifier'
-      ) {
-        results.push({
-          local: declaration.id.name,
-          original: declaration.init.property.name,
-        });
-      }
-    }
-  }
-  return results;
 }

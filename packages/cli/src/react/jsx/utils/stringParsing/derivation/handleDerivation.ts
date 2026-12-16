@@ -2,13 +2,20 @@ import * as t from '@babel/types';
 import { NodePath } from '@babel/traverse';
 import { ParsingConfigOptions } from '../../../../../types/parsing.js';
 import { parseStringExpression, nodeToStrings } from '../../parseString.js';
+import {
+  memoizedRead,
+  recordUnreadFile,
+  type MemoizedRead,
+} from '../../memoizedReads.js';
 import { StringNode } from '../../types.js';
 import { buildImportMap } from '../../buildImportMap.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
+import { readSourceFile } from '../../crossFileReads.js';
+import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import { parse } from '@babel/parser';
-import fs from 'node:fs';
 import {
   warnFunctionNotFoundSync,
+  sourceParseErrorSync,
   warnDeriveFunctionNoResultsSync,
   warnDeriveFunctionNotWrappedSync,
 } from '../../../../../console/index.js';
@@ -32,7 +39,7 @@ const resolveImportPathCache = new Map<string, string | null>();
  * Key: `${filePath}::${functionName}`
  * Value: Node result or null
  */
-const processFunctionCache = new Map<string, StringNode | null>();
+const processFunctionCache = new Map<string, MemoizedRead<StringNode | null>>();
 
 /** For a new scan: see resetScanCaches(). */
 export function resetDerivationCaches(): void {
@@ -90,10 +97,10 @@ export function handleDerivation({
         };
       }
       // derive() had no resolvable results
-      const code =
-        expr.arguments.length > 0
-          ? generate(expr.arguments[0]).code
-          : 'no arguments';
+      const firstArgument = expr.arguments[0];
+      const code = firstArgument
+        ? generate(firstArgument).code
+        : 'no arguments';
       errors.push(
         warnDeriveFunctionNoResultsSync(
           file,
@@ -116,8 +123,7 @@ export function handleDerivation({
   // Handle template literals
   if (t.isTemplateLiteral(expr)) {
     const parts: StringNode[] = [];
-    for (let index = 0; index < expr.quasis.length; index++) {
-      const quasi = expr.quasis[index];
+    for (const [index, quasi] of expr.quasis.entries()) {
       const text = quasi.value.cooked ?? quasi.value.raw ?? '';
       if (text) {
         parts.push({ type: 'text', text });
@@ -156,8 +162,9 @@ export function handleDerivation({
     if (parts.length === 0) {
       return { type: 'text', text: '' };
     }
-    if (parts.length === 1) {
-      return parts[0];
+    const [onlyPart] = parts;
+    if (parts.length === 1 && onlyPart) {
+      return onlyPart;
     }
     return { type: 'sequence', nodes: parts };
   }
@@ -560,8 +567,9 @@ function resolveFunctionCallFromBinding(
     return null;
   }
 
-  if (branches.length === 1) {
-    return branches[0];
+  const [onlyBranch] = branches;
+  if (branches.length === 1 && onlyBranch) {
+    return onlyBranch;
   }
 
   return { type: 'choice', nodes: branches };
@@ -577,19 +585,35 @@ function resolveFunctionInFile(
   errors: string[],
   warnings: Set<string>
 ): StringNode | null {
-  // Check cache first
-  const cacheKey = `${filePath}::${functionName}`;
-  if (processFunctionCache.has(cacheKey)) {
-    return processFunctionCache.get(cacheKey) ?? null;
-  }
+  return memoizedRead(
+    processFunctionCache,
+    `${filePath}::${functionName}`,
+    { errors, warnings },
+    (recorded) =>
+      readFunctionInFile(
+        filePath,
+        functionName,
+        parsingOptions,
+        recorded.errors,
+        recorded.warnings
+      )
+  );
+}
 
+function readFunctionInFile(
+  filePath: string,
+  functionName: string,
+  parsingOptions: ParsingConfigOptions,
+  errors: string[],
+  warnings: Set<string>
+): StringNode | null {
   let result: StringNode | null = null;
 
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     traverse(ast, {
@@ -716,8 +740,9 @@ function resolveFunctionInFile(
             },
           });
 
-          if (branches.length === 1) {
-            result = branches[0];
+          const [onlyBranch] = branches;
+          if (branches.length === 1 && onlyBranch) {
+            result = onlyBranch;
           } else if (branches.length > 1) {
             result = { type: 'choice', nodes: branches };
           }
@@ -798,8 +823,9 @@ function resolveFunctionInFile(
             });
           }
 
-          if (branches.length === 1) {
-            result = branches[0];
+          const [onlyBranch] = branches;
+          if (branches.length === 1 && onlyBranch) {
+            result = onlyBranch;
           } else if (branches.length > 1) {
             result = { type: 'choice', nodes: branches };
           }
@@ -808,17 +834,10 @@ function resolveFunctionInFile(
     });
   } catch (error) {
     // File read or parse error - return null
-    errors.push(
-      warnDeriveFunctionNoResultsSync(
-        filePath,
-        functionName,
-        'file read/parse error: ' + error
-      )
-    );
+    errors.push(sourceParseErrorSync(filePath, error));
+    recordUnreadFile(filePath);
     result = null;
   }
 
-  // Cache the result
-  processFunctionCache.set(cacheKey, result);
   return result;
 }

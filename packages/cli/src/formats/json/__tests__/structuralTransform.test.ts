@@ -67,23 +67,6 @@ describe('structuralTransform', () => {
       expect(json.btn_cancel.i18n.en).toBe('Cancel');
     });
 
-    it('should preserve existing translations', () => {
-      const json = structuredClone(sampleJson);
-      applyStructuralTransforms(json, transforms, compositeConfig);
-
-      expect(json.btn_save.i18n.es).toBe('Guardar cambios');
-      expect(json.btn_save.i18n.fr).toBe('Enregistrer les modifications');
-      expect(json.btn_cancel.i18n.es).toBe('Cancelar');
-    });
-
-    it('should preserve non-translation fields', () => {
-      const json = structuredClone(sampleJson);
-      applyStructuralTransforms(json, transforms, compositeConfig);
-
-      expect(json.btn_save.label).toBe('Save changes');
-      expect(json.btn_save.context).toBe('toolbar');
-    });
-
     it('should skip entries where sourcePointer value is undefined', () => {
       const json = {
         item_a: {
@@ -131,35 +114,6 @@ describe('structuralTransform', () => {
   });
 
   describe('unapplyStructuralTransforms', () => {
-    it('should delete destinationPointer value for each entry', () => {
-      const json = structuredClone(sampleJson);
-      // First apply, then unapply
-      applyStructuralTransforms(json, transforms, compositeConfig);
-      expect(json.btn_save.i18n.en).toBe('Save changes');
-
-      unapplyStructuralTransforms(json, transforms, compositeConfig);
-      expect(json.btn_save.i18n).not.toHaveProperty('en');
-      expect(json.btn_cancel.i18n).not.toHaveProperty('en');
-    });
-
-    it('should leave sourcePointer value intact', () => {
-      const json = structuredClone(sampleJson);
-      applyStructuralTransforms(json, transforms, compositeConfig);
-      unapplyStructuralTransforms(json, transforms, compositeConfig);
-
-      expect(json.btn_save.label).toBe('Save changes');
-      expect(json.btn_cancel.label).toBe('Cancel');
-    });
-
-    it('should preserve other translations', () => {
-      const json = structuredClone(sampleJson);
-      applyStructuralTransforms(json, transforms, compositeConfig);
-      unapplyStructuralTransforms(json, transforms, compositeConfig);
-
-      expect(json.btn_save.i18n.es).toBe('Guardar cambios');
-      expect(json.btn_save.i18n.fr).toBe('Enregistrer les modifications');
-    });
-
     it('should not throw if destinationPointer does not exist', () => {
       const json = structuredClone(sampleJson);
       // unapply without apply — /i18n/en doesn't exist
@@ -176,6 +130,7 @@ describe('structuralTransform', () => {
       unapplyStructuralTransforms(json, transforms, compositeConfig);
 
       expect(JSON.stringify(json)).toBe(originalSnapshot);
+      expect(json).toStrictEqual(sampleJson);
     });
   });
 

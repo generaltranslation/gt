@@ -8,7 +8,7 @@ import {
 import { runStageFilesWorkflow } from '../../workflows/stage.js';
 import { writeStagedEntries } from '../../fs/config/downloadedVersions.js';
 import type { FileTranslationJob } from '../../workflows/steps/EnqueueStep.js';
-import updateConfig from '../../fs/config/updateConfig.js';
+import { updateConfig } from '../../fs/config/updateConfig.js';
 import { FileTranslationData } from '../../workflows/download.js';
 import { BranchData } from '../../types/branch.js';
 import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
@@ -45,6 +45,7 @@ export async function handleStage(
     reactComponents,
     inlineLibrary,
     publishMap,
+    saveExtractionCache,
   } = await collectFiles(options, settings, library);
 
   // Point at dashboard review setup when uploading review-gated content
@@ -124,6 +125,7 @@ export async function handleStage(
       _branchId: null,
     });
   }
+  saveExtractionCache();
 
   return {
     fileVersionData,

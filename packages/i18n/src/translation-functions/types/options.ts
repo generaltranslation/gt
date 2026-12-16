@@ -7,15 +7,21 @@ import type { DataFormat, StringFormat } from '@generaltranslation/format';
 export type TranslationVariables = Record<string, unknown>;
 
 export type TranslationMetadata = {
+  /** Disambiguation context included in extraction and translation lookup hashes. */
   $context?: string;
+  /** Identifier stored as entry metadata. */
   $id?: string;
-  /** The data format for the message (e.g., 'ICU', 'STRING'). Defaults to 'ICU'. */
+  /**
+   * The data format for the message.
+   * @defaultValue 'ICU'
+   */
   $format?: StringFormat;
   /** The locale to use for formatting the message. */
   $locale?: string;
   $_hash?: string;
   /** Whether the translated message requires approval before use. Must be a boolean literal. */
   $requiresReview?: boolean;
+  /** Maximum length hint for the translation. */
   $maxChars?: number;
 };
 

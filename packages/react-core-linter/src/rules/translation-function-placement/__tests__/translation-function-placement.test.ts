@@ -11,6 +11,15 @@ const ruleTester = new RuleTester({
 
 const imports = `import { getGT, getLocale } from 'gt-tanstack-start';\n`;
 const compatImports = `import { getTranslations } from 'gt-tanstack-start/compat';\n`;
+const react = `import { getLocale } from 'gt-react';\n`;
+const inComponent = (source = 'gt-react') => ({
+  messageId: 'inComponent' as const,
+  data: { name: 'getLocale', hook: 'useLocale', source },
+});
+const atModuleScope = {
+  messageId: 'moduleScope' as const,
+  data: { name: 'getLocale' },
+};
 
 // Run at the top level: RuleTester registers its own tests, which vitest
 // never runs when they are registered from inside another test.
@@ -46,14 +55,12 @@ ruleTester.run('translation-function-placement', translationFunctionPlacement, {
     export const Route = createFileRoute('/')({
       loader: async () => (await i18n.getGT())\`Title\`,
     });`,
-    `import * as server from 'gt-next/server';
-    const t = await server.getGT();`,
     `${compatImports}
     export const Route = createFileRoute('/')({
       loader: async () => (await getTranslations())('page.title'),
     });`,
     // Same names from other libraries, or not imported at all
-    `import { getGT } from 'gt-next/server';
+    `import { getGT } from 'gt-node';
     const t = await getGT();`,
     `const t = await getGT();`,
     // An anonymous default export that doesn't render isn't a component
@@ -61,8 +68,230 @@ ruleTester.run('translation-function-placement', translationFunctionPlacement, {
     export default async function () {
       return (await getGT())\`Title\`;
     }`,
+    // The state of useOptimistic is not called by React: a handler kept there runs on an event
+    `${react}
+    function Send() {
+      const [onClick] = useOptimistic(() => track(getLocale()));
+      return <button onClick={onClick} />;
+    }`,
+    // An event handler inside a render prop still runs on an event, wherever the element is made
+    `${react}
+    const makeRows = () => (
+      <Rows renderItem={(item) => <button onClick={() => track(getLocale())} />} />
+    );`,
+    // A hook that keeps its callback for an event: a form action, a click outside
+    `${react}
+    function Form() {
+      const [, submit] = useActionState(async () => track(getLocale()), null);
+      useOnClickOutside(ref, () => track(getLocale()));
+      return <form action={submit} />;
+    }`,
+    // In a row of a list, the handler of an event
+    `import { getLocale } from 'gt-react-native';
+    const List = () => (
+      <FlatList renderItem={({ item }) => <Pressable onPress={() => track(getLocale())} />} />
+    );`,
+    // With a key, getLocale() reads what is saved under it
+    `import { getLocale } from 'gt-react-native';
+    const saved = getLocale({ localeStoreKey: 'saved-language' });
+    const Setting = () => <Text>{getLocale({ localeStoreKey: 'saved-language' })}</Text>;
+    const options = { localeStoreKey: 'saved-language' };
+    const Other = () => (
+      <Text>
+        {getLocale(options)}
+        {getLocale({ ...options })}
+        {getLocale({ 'localeStoreKey': 'profile' } as const)}
+      </Text>
+    );`,
+    // An instance field is set when the class is constructed
+    `${react}
+    class Report {
+      locale = getLocale();
+    }`,
+    // A getter passed on without being called
+    `${react}
+    export const read = (resolve = getLocale) => resolve();`,
+    // gt-next's getters are server-only, and valid in async Server Components
+    `import { getGT } from 'gt-next/server';
+    import { getTranslations } from 'gt-next/compat/server';
+    export default async function Page() {
+      const d = await getTranslations();
+      return <p>{(await getGT())\`Title\`}{d('page.title')}</p>;
+    }`,
+    // An operator that is not a method runs its callback later, when the stream emits
+    `${react}
+    export const locales = events.pipe(map(() => getLocale()));`,
+    // A function that is the starting value of reduce() is stored, not called
+    `${react}
+    export const read = steps.reduce((next, step) => step(next), () => getLocale());`,
+    // useEffectEvent stores its callback for later, like useCallback
+    `${react}
+    function Connection() {
+      const onConnected = useEffectEvent(() => track(getLocale()));
+      useEffect(() => connect(onConnected), []);
+      return null;
+    }`,
   ],
   invalid: [
+    {
+      code: `${react}
+      function Pricing() {
+        return <h1 lang={getLocale()}>Pricing</h1>;
+      }`,
+      errors: [inComponent()],
+    },
+    {
+      code: `${react}
+      function useLanguage() {
+        useEffect(() => { document.documentElement.lang = getLocale(); }, []);
+        return useMemo(() => getLocale(), []);
+      }`,
+      errors: [inComponent(), inComponent()],
+    },
+    {
+      code: `import * as gt from 'gt-react-native';
+      const Title = memo(() => <Text>{gt.getLocale()}</Text>);`,
+      errors: [inComponent('gt-react-native')],
+    },
+    {
+      code: `import { getLocale as readLocale } from 'gt-react';
+      export default function Page() {
+        return <p>{readLocale()}</p>;
+      }`,
+      errors: [inComponent()],
+    },
+    {
+      // An array callback runs as part of the render, or of the module, around it.
+      code: `${react}
+      function Nav({ items }) {
+        return <ul>{items.map((item) => <li key={item.id} lang={getLocale()}>{item.label}</li>)}</ul>;
+      }
+      export const locales = ['home', 'pricing'].map(() => getLocale());`,
+      errors: [inComponent(), atModuleScope],
+    },
+    {
+      // gt-next's getters are valid in an async component, not at module scope.
+      code: `import { getTranslations } from 'gt-next/compat/server';
+      import { getGT } from 'gt-next/server';
+      import * as server from 'gt-next/server';
+      export const d = await getTranslations();
+      export const t = await getGT();
+      export const locale = server.getLocale();`,
+      errors: [
+        { messageId: 'moduleScope', data: { name: 'getTranslations' } },
+        { messageId: 'moduleScope', data: { name: 'getGT' } },
+        { messageId: 'moduleScope', data: { name: 'getLocale' } },
+      ],
+    },
+    {
+      code: `${react}
+      function Nav({ items }) {
+        return items.findIndex((item) => item.locale === getLocale());
+      }`,
+      errors: [inComponent()],
+    },
+    {
+      // A render prop renders with the component that passes it.
+      code: `import { getLocale } from 'gt-react-native';
+      const List = () => (
+        <FlatList renderItem={({ item }) => <Text>{getLocale()}</Text>} />
+      );`,
+      errors: [inComponent('gt-react-native')],
+    },
+    {
+      // An async component renders on a server, where no hook can be called, and the entry a Server Component gets from gt-react has no getter.
+      code: `import { getGT } from 'gt-react';
+      export default async function Page() {
+        const t = await getGT();
+        return <h1>{t\`Pricing\`}</h1>;
+      }`,
+      errors: [
+        {
+          messageId: 'inAsyncComponent',
+          data: { name: 'getGT', hook: 'useGT', source: 'gt-react' },
+        },
+      ],
+    },
+    {
+      // React calls the callback of Children.map(), its second argument, during render.
+      code: `${react}
+      const List = ({ children }) => (
+        <ul>{Children.map(children, (child) => <li lang={getLocale()}>{child}</li>)}</ul>
+      );`,
+      errors: [inComponent()],
+    },
+    {
+      // The child of a context consumer is a render prop, whatever it returns.
+      code: `${react}
+      const Title = () => <Labels.Consumer>{(labels) => labels[getLocale()]}</Labels.Consumer>;`,
+      errors: [inComponent()],
+    },
+    {
+      // A render prop of an element made at module scope still renders, later.
+      code: `${react}
+      const rows = <Rows renderItem={(item) => <span lang={getLocale()}>{item.label}</span>} />;`,
+      errors: [inComponent()],
+    },
+    {
+      // So does one of an element that a helper makes.
+      code: `${react}
+      function makeRows() {
+        return <Rows renderItem={(item) => <span lang={getLocale()}>{item.label}</span>} />;
+      }`,
+      errors: [inComponent()],
+    },
+    {
+      // Children of React under another name, and a consumer given its function as the children prop.
+      code: `import { Children as ReactChildren } from 'react';
+      ${react}
+      const List = ({ children }) => (
+        <ul>{ReactChildren.map(children, (child) => <li lang={getLocale()}>{child}</li>)}</ul>
+      );
+      const Title = () => <Labels.Consumer children={(labels) => labels[getLocale()]} />;
+      // An array method takes its callback first, whatever the array is called.
+      const Tree = ({ node }) => <ul>{node.Children.map((child) => <li lang={getLocale()}>{child.label}</li>)}</ul>;`,
+      errors: [inComponent(), inComponent(), inComponent()],
+    },
+    {
+      // The reducer of useOptimistic makes what the component renders.
+      code: `${react}
+      function Thread() {
+        const [locale] = useOptimistic('', () => getLocale());
+        return <p>{locale}</p>;
+      }`,
+      errors: [inComponent()],
+    },
+    {
+      // Without a key, getLocale() reads the locale on screen, and the name of a field is read with its class.
+      code: `import { getLocale } from 'gt-react-native';
+      const Setting = () => <Text>{getLocale({})}</Text>;
+      export const first = getLocale({ localeStoreKey: undefined });
+      class Model {
+        [getLocale()] = true;
+      }`,
+      errors: [inComponent('gt-react-native'), atModuleScope, atModuleScope],
+    },
+    {
+      // A static field is set when the class is defined.
+      code: `${react}
+      class Report {
+        static locale = getLocale();
+      }`,
+      errors: [atModuleScope],
+    },
+    {
+      code: `import { getGT } from 'gt-react';
+      function Pricing() {
+        useEffect(() => { getGT().then(setGt); }, []);
+        return null;
+      }`,
+      errors: [
+        {
+          messageId: 'inComponent',
+          data: { name: 'getGT', hook: 'useGT', source: 'gt-react' },
+        },
+      ],
+    },
     {
       // An explicitly configured /compat entry matches too.
       code: `${compatImports}const t = await getTranslations();`,

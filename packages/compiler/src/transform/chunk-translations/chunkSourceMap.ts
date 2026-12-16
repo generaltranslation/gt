@@ -1,5 +1,6 @@
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import MagicString, { type SourceMap } from 'magic-string';
+import { valueAt } from './valueAt';
 
 /**
  * `code.replace(pattern, replacer)`: how a rewrite of a chunk's code replaces
@@ -74,9 +75,13 @@ export function trackReplacements(code: string): {
     let grown = 0;
     let earlier = 0;
     for (const range of found) {
-      for (; earlier < replacements.length; earlier++) {
-        const { start, end, content } = replacements[earlier];
-        if (start + grown + content.length > range.start) break;
+      for (
+        let replacement = replacements[earlier];
+        replacement &&
+        replacement.start + grown + replacement.content.length <= range.start;
+        replacement = replacements[++earlier]
+      ) {
+        const { start, end, content } = replacement;
         grown += content.length - (end - start);
       }
       const next = replacements[earlier];
@@ -115,8 +120,8 @@ export function generateReplacementsMap(
   return edited.generateMap({ hires: 'boundary', source: file });
 }
 
-function getLineStarts(code: string): number[] {
-  const starts = [0];
+function getLineStarts(code: string): [number, ...number[]] {
+  const starts: [number, ...number[]] = [0];
   for (
     let at = code.indexOf('\n');
     at !== -1;
@@ -151,29 +156,44 @@ export function moveMappings(
   let grown = 0;
   let next = 0;
   let line = 0;
+  let movedLineStart = movedLineStarts[0];
   lines.forEach((segments, index) => {
+    const lineStart = lineStarts[index];
+    // A line of the map past the end of the code has nothing to move
+    if (lineStart === undefined) return;
     for (const segment of segments) {
-      const at = lineStarts[index] + segment[0];
-      for (; next < replacements.length; next++) {
-        const { start, end, content } = replacements[next];
-        if (end > at) break;
+      const at = lineStart + segment[0];
+      for (
+        let replacement = replacements[next];
+        replacement && replacement.end <= at;
+        replacement = replacements[++next]
+      ) {
+        const { start, end, content } = replacement;
         grown += content.length - (end - start);
       }
       const around = replacements[next];
       const isReplaced = around !== undefined && around.start < at;
       const movedTo = isReplaced ? around.start + grown : at + grown;
-      while (movedLineStarts[line + 1] <= movedTo) line++;
-      const column = movedTo - movedLineStarts[line];
+      for (
+        let nextStart = movedLineStarts[line + 1];
+        nextStart !== undefined && nextStart <= movedTo;
+        nextStart = movedLineStarts[line + 1]
+      ) {
+        line++;
+        movedLineStart = nextStart;
+      }
+      const column = movedTo - movedLineStart;
       const movedSegment = [...segment] as typeof segment;
       movedSegment[0] = column;
-      const last = moved[line].length - 1;
-      if (moved[line][last]?.[0] !== column) moved[line].push(movedSegment);
+      const movedSegments = valueAt(moved, line);
+      const last = movedSegments.length - 1;
+      if (movedSegments[last]?.[0] !== column) movedSegments.push(movedSegment);
       // What follows something deleted is at the column where that started
-      else if (!isReplaced) moved[line][last] = movedSegment;
+      else if (!isReplaced) movedSegments[last] = movedSegment;
     }
   });
   // Lines without a mapping at the end of the code are not written
-  while (moved.length > lines.length && !moved[moved.length - 1].length) {
+  while (moved.length > lines.length && !moved[moved.length - 1]?.length) {
     moved.pop();
   }
   return encode(moved);

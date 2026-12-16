@@ -1,0 +1,192 @@
+---
+title: Cache Components
+description: How to use gt-next with Next.js Cache Components, local translations, use cache, and GTSegment.
+related:
+  links:
+    - /docs/react/v12/nextjs/local-translations
+    - /docs/react/v12/nextjs/server-components
+    - /docs/react/v12/nextjs/app-router-static-site-generation
+    - /docs/react/v12/nextjs/app-router-middleware
+---
+
+Next.js Cache Components (`cacheComponents: true` in `next.config.ts`) enforces strict rules around uncached I/O and dynamic request APIs during prerendering. This guide covers prerendering locale-prefixed routes. For a dynamic page that reads the locale from cookies or headers, follow the [App Router quickstart](/docs/react/v12/nextjs-quickstart#2-configure-your-app) instead.
+
+## Requirements and constraints [#requirements]
+
+When `cacheComponents: true` is enabled in `next.config.ts`, `gt-next` enforces or warns about the following requirements:
+
+1. **Local translations are required**: Remote CDN fetches inside cached renders trigger uncached I/O errors during prerendering. Configure a local [`loadTranslations.ts`](/docs/react/v12/nextjs/local-translations) file so translations load locally without network requests.
+2. **Locale resolution depends on rendering mode.** For static locale routes, read `next/root-params` in `getLocale.ts`. Without it, `withGTConfig` warns and `gt-next` reads request headers and cookies instead. For the dynamic root layout in the quickstart, export `const instant = false` from `app/layout.tsx` on Next.js 16.3 or later.
+3. **In-memory cache TTL and dev hot reload**: When `cacheComponents: true`, `withGTConfig` sets `cacheExpiryTime` to `0` and disables on-demand dev hot reload (logging a warning) so renders remain deterministic under Cache Components.
+
+<Callout type="info">
+  Unlike v11, `gt-next` v12 does not use `getRegion.ts`—only `getLocale.ts` and `loadTranslations.ts` are needed.
+</Callout>
+
+## Step 1: Enable `cacheComponents` and local translations [#configure]
+
+Configure `cacheComponents: true` in `next.config.ts` alongside `withGTConfig()`:
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { withGTConfig } from 'gt-next/config';
+
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+};
+
+export default withGTConfig(nextConfig, {
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+  loadTranslationsPath: './src/loadTranslations.ts',
+});
+```
+
+Create `src/loadTranslations.ts` to dynamically import your local translation JSON files (see [Local translations](/docs/react/v12/nextjs/local-translations) for generating and maintaining these files):
+
+```ts title="src/loadTranslations.ts"
+export default async function loadTranslations(locale: string) {
+  const translations = await import(`../public/_gt/${locale}.json`);
+  return translations.default;
+}
+```
+
+## Step 2: Add `getLocale.ts` [#get-locale]
+
+Add `getLocale.ts` in your project root (or `src/`) so `gt-next` reads the locale from Next.js root params instead of request headers:
+
+```ts title="src/getLocale.ts"
+import { locale } from 'next/root-params';
+
+export default async function getLocale() {
+  return await locale();
+}
+```
+
+## Step 3: Set up `app/[locale]/layout.tsx` [#layout]
+
+Export `generateStaticParams()` from `app/[locale]/layout.tsx` so Next.js knows the valid `[locale]` values during prerendering:
+
+```tsx title="app/[locale]/layout.tsx"
+import { notFound } from 'next/navigation';
+import { GTProvider, isLocaleSupported, getLocales } from 'gt-next';
+import { getLocaleDirection } from 'gt-next/server';
+
+export function generateStaticParams() {
+  return getLocales().map((locale) => ({ locale }));
+}
+
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+
+  if (!isLocaleSupported(locale)) {
+    notFound();
+  }
+
+  return (
+    <html lang={locale} dir={getLocaleDirection(locale)}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+## Using `'use cache'` with translations [#use-cache]
+
+Inside a `'use cache'` component or function, Next.js prohibits reading uncached request data directly. Pass `locale` as an argument so it becomes part of the cache key, register it with [`registerLocale(locale)`](/docs/react/v12/nextjs/reference/functions/register-locale), and translate with `getGT()` or `<T>`:
+
+```tsx title="app/[locale]/components/CachedHero.tsx"
+import { T } from 'gt-next';
+import { registerLocale } from 'gt-next/server';
+
+export async function CachedHero({ locale }: { locale: string }) {
+  'use cache';
+  registerLocale(locale);
+
+  return (
+    <section>
+      <T>
+        <h1>Fast, cached translations</h1>
+        <p>This hero is cached per locale with Next.js Cache Components.</p>
+      </T>
+    </section>
+  );
+}
+```
+
+Pass the resolved locale from your page or layout into `CachedHero`:
+
+```tsx title="app/[locale]/page.tsx"
+import { Suspense } from 'react';
+import { CachedHero } from './components/CachedHero';
+
+export default async function HomePage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+
+  return (
+    <main>
+      <Suspense fallback={null}>
+        <CachedHero locale={locale} />
+      </Suspense>
+    </main>
+  );
+}
+```
+
+## Caching `<GTSegment>` in shared layouts [#caching-gt-segment]
+
+When using `<GTProvider disableProviderStreaming>` together with [`<GTSegment>`](/docs/react/v12/reference/components/gt-segment) and locale routing, you can cache a layout wrapper that supplies a route segment's client translations. Because `locale` is an explicit parameter of the cached function, Next.js caches one entry per locale:
+
+```tsx title="app/[locale]/dashboard/layout.tsx"
+import { GTSegment } from 'gt-next';
+import { registerLocale } from 'gt-next/server';
+
+async function CachedDashboardSegment({
+  locale,
+  children,
+}: {
+  locale: string;
+  children: React.ReactNode;
+}) {
+  'use cache';
+  registerLocale(locale);
+  const { default: translations } = await import(
+    `@/translations/dashboard/${locale}.json`
+  );
+
+  return <GTSegment translations={translations}>{children}</GTSegment>;
+}
+
+export default async function DashboardLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  return (
+    <CachedDashboardSegment locale={locale}>
+      {children}
+    </CachedDashboardSegment>
+  );
+}
+```
+
+## Handling dynamic data next to cached content [#suspense-boundaries]
+
+If a route reads cookies, headers, or live database queries alongside translated content under `cacheComponents: true`:
+- Wrap the dynamic subtree (or `<GTProvider>` if your app does not use `[locale]` routing and relies on headers/cookies) in a `<Suspense>` boundary so Next.js can prerender the static shell.
+- Do not call `tx` or `<Tx>` inside `'use cache'` blocks without configuring a cache life and handling offline/build-time availability, because runtime translation calls the network. Keep runtime translation in dynamic Server Components wrapped in `<Suspense>`.

@@ -4,24 +4,6 @@ import {
   withPackageChecks,
 } from '../../tsdown.preset.mts';
 
-const deps = {
-  neverBundle: [
-    /^react$/,
-    /^react\//,
-    /^react-native$/,
-    /^react-native\//,
-    /^@generaltranslation\/react-core$/,
-    /^@generaltranslation\/react-core\//,
-    /^@generaltranslation\/format$/,
-    /^@generaltranslation\/format\//,
-    /^@generaltranslation\/supported-locales$/,
-    /^generaltranslation$/,
-    /^generaltranslation\//,
-    /^gt-i18n$/,
-    /^gt-i18n\//,
-  ],
-};
-
 export default defineConfig(
   withPackageChecks(
     [
@@ -29,7 +11,6 @@ export default defineConfig(
         format: 'cjs',
         outDir: 'dist/commonjs',
         dts: false,
-        deps,
         outputOptions: {
           exports: 'named',
         },
@@ -39,7 +20,6 @@ export default defineConfig(
         outDir: 'dist/module',
         clean: false,
         dts: true,
-        deps,
       }),
     ],
     {

@@ -1,7 +1,7 @@
 import { Settings } from '../../types/index.js';
 import { preprocessMdx } from './preprocess/mdx.js';
 import { preprocessMintlify } from './preprocess/mintlify.js';
-import sanitizeFileContent from '../../utils/sanitizeFileContent.js';
+import { sanitizeFileContent } from '../../utils/sanitizeFileContent.js';
 
 /**
  * Preprocesses file content before upload. Returns the processed content,
@@ -17,7 +17,7 @@ export function preprocessContent(
 
   // File-type-specific
   if (fileType === 'mdx') {
-    const skipReason = preprocessMdx(result, filePath, settings);
+    const skipReason = preprocessMdx(result, settings);
     if (skipReason) return { skip: skipReason };
   }
 

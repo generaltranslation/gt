@@ -1,0 +1,108 @@
+---
+title: "<Plural>"
+description: Selects and renders localized cardinal plural branches based on a numeric count. API reference for the Plural component.
+---
+
+`<Plural>` chooses a branch based on a numeric count `n` using Unicode CLDR cardinal plural rules (`Intl.PluralRules`) and optional exact-value matches. It works both standalone and inside [`<T>`](/docs/react/v12/reference/components/t), where it extracts as an ICU `plural` expression so translators can add the plural categories required by each target language.
+
+`<Plural>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+<Callout type="info">
+**Changed in v12:** `children` is now required and serves as the `other` fallback branch—the `other`, `singular`, `dual`, and `plural` props have been removed. The `locales` prop has also been removed, `zero`/`one`/`two` match CLDR plural categories (use `_0`/`_1`/`_2` for exact values), `n` supports `bigint`, and [`<N />`](/docs/react/v12/reference/components/n) renders the formatted count inside branches.
+</Callout>
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`n`](#n) | Count used to select the plural branch. | `number \| bigint` | No | — |
+| [`children`](#children) | Fallback (`other`) branch rendered when no exact match or specific category matches. | `ReactNode` | No | — |
+| [`zero`, `one`, `two`, `few`, `many`](#cldr-category-props) | Branches for Unicode CLDR cardinal plural categories. | `ReactNode` | Yes | `undefined` |
+| [`_${number}` (`_0`, `_1`, ...)](#exact-match-props) | Branches matched against exact non-negative integer values before CLDR rules run. | `ReactNode` | Yes | `undefined` |
+
+### `n`
+
+**Type** `number | bigint` · **Required** · **Default** —
+
+The count evaluated against exact-match props first and then against `Intl.PluralRules(locale, { type: 'cardinal' })`. Also supplies the value rendered by [`<N />`](/docs/react/v12/reference/components/n) inside the selected branch.
+
+### `children`
+
+**Type** `ReactNode` · **Required** · **Default** —
+
+The required `other` fallback branch. Rendered whenever `n` matches the CLDR `other` category or when the matched category has no explicit prop. Do not pass an `other` prop—pass the fallback content as `children`.
+
+### CLDR category props
+
+**Type** `ReactNode` · **Optional** · **Default** `undefined`
+
+Optional props named `zero`, `one`, `two`, `few`, and `many` corresponding to [Unicode CLDR plural categories](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html). Write only the categories your source language uses (for example, `one` and `children` in English); translators and General Translation add additional categories such as `few` and `many` for languages like Polish, Russian, or Arabic.
+
+Note that `one` is a grammatical category, not strictly `n === 1`—in Russian, `one` matches `1`, `21`, `31`, and so on. Use [`<N />`](/docs/react/v12/reference/components/n) instead of hardcoding `"1"` in `one` whenever the number should appear in the output.
+
+### Exact-match props
+
+**Type** `ReactNode` · **Optional** · **Default** `undefined`
+
+Props of the form `_0`, `_1`, `_2`, and so on (matching non-negative integers without leading zeros). Exact matches correspond to ICU `=0`, `=1`, `=2` selectors and always take precedence over CLDR categories. Use `_0` for `"No items"` copy so languages with a grammatical `zero` category still receive your exact-zero phrasing.
+
+## Examples [#examples]
+
+### Pluralizing inside `<T>` with exact zero and `<N />`
+
+```tsx title="src/InboxCounter.tsx"
+import { N, Plural, T } from 'gt-react';
+
+export function InboxCounter({ unread }: { unread: number }) {
+  return (
+    <p>
+      <T>
+        <Plural
+          n={unread}
+          _0="You have no unread messages."
+          one={
+            <>
+              You have <N /> unread message.
+            </>
+          }
+        >
+          You have <N /> unread messages.
+        </Plural>
+      </T>
+    </p>
+  );
+}
+// unread = 0 (en-US): "You have no unread messages."
+// unread = 1 (en-US): "You have 1 unread message."
+// unread = 1240 (en-US): "You have 1,240 unread messages."
+```
+
+### Nested `<Plural>` inside `<T>` with `bigint`
+
+```tsx title="src/RowCounter.tsx"
+import { N, Plural, T } from 'gt-react';
+
+export function RowCounter({ rows }: { rows: bigint }) {
+  return (
+    <span>
+      <T>
+        <Plural n={rows} _0="Empty table" one={<><N /> row</>}>
+          <N /> rows
+        </Plural>
+      </T>
+    </span>
+  );
+}
+// rows = 0n (en-US): "Empty table"
+// rows = 1500000n (en-US): "1,500,000 rows"
+```
+
+## Behavior [#behavior]
+
+- **Precedence order:** Exact-match props (`_0`, `_1`, ...) are checked first, followed by the CLDR cardinal category returned by `Intl.PluralRules` for the active render locale, and finally `children` (`other`).
+- **Large `bigint` values:** If an exact-match prop matches `n`, `<Plural>` selects it for any non-negative `bigint`. Otherwise, `Intl.PluralRules` requires converting `n` to a finite number and throws a `RangeError` if the `bigint` exceeds the safe range.
+- **Invalid inputs and error handling:**
+  - If `n` is not a valid number or `bigint` (for example, `NaN` or an untyped runtime string), `<Plural>` throws a diagnostic error in development, and logs an error while rendering `children` in production.
+  - If `children` is missing (`undefined`) and no branch matches, `<Plural>` throws a diagnostic error in development, and logs an error while rendering nothing in production.
+- **Ordinal numbers (`1st`, `2nd`, `3rd`):** Use [`<Ordinal>`](/docs/react/v12/reference/components/ordinal) instead of `<Plural>`.
+- **Tagged templates:** Inside [`useGT`](/docs/react/v12/reference/hooks/use-gt) template literals, use the `plural()` helper function.

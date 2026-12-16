@@ -1,0 +1,16 @@
+{
+  "name": "gt-runtime-bench-app",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "esbuild": "0.27.4",
+    "next": "16.2.9",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/react": "19.2.7",
+    "typescript": "5.9.3"
+  }
+}

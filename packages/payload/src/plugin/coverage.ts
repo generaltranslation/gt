@@ -17,7 +17,7 @@ import type { TranslateTarget } from '../types/types';
 // Every string has text in the language, some do, or none do.
 export type LocaleCoverage = 'complete' | 'partial' | 'empty';
 
-export type DocumentCoverage = {
+type DocumentCoverage = {
   target: TranslateTarget;
   title: string;
   label: string;

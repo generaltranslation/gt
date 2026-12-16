@@ -1,0 +1,84 @@
+---
+
+title: paraglide-context
+description: Write surrounding source code for Paraglide JS message usages to metadata files. API reference for the paraglide-context command.
+
+---
+
+Installed with `@generaltranslation/paraglide-js`, `paraglide-context` analyzes your project, writes companion `.metadata.json` files beside each base-locale message file, and exits.
+
+When `files.json.parsingFlags.includeSourceCodeContext` is `true` in `gt.config.json`, `gt translate`, `gt stage`, `gt upload`, and `gt setup` run this collection automatically with package defaults. Run `paraglide-context` directly before `gt translate` (with `includeSourceCodeContext` unset) whenever you want custom flags such as `--cache`, `--include`, `--alias`, or `--radius`.
+
+## Overview [#overview]
+
+```bash
+npx paraglide-context [root] [options]
+```
+
+`root` is the project directory (or a subdirectory inside it) and defaults to the current working directory. Relative flag paths resolve from the project root — the nearest `package.json` at or above `root`.
+
+- From code, use [`collectContext`](/docs/integrations/paraglide/v12/reference/collect-context).
+- To install missing framework language tools (Vue, Svelte, Astro, MDX, Angular, Marko, Ember), use [`paraglide-context install`](/docs/integrations/paraglide/v12/reference/install).
+
+## How it works [#how-it-works]
+
+- Discovers source files (analyzing in parallel across worker threads on larger codebases), resolves imports without running your bundler, and tracks Paraglide JS message usages. (See [Usage detection](/docs/integrations/paraglide/v12/reference/usage-detection)).
+- Streams companion metadata files beside each base-locale message file (for example, `messages/en.metadata.json`), writing only when content changes. (See [Metadata files](/docs/integrations/paraglide/v12/reference/metadata-files)).
+- Prints warnings to `stderr` for skipped files, missing tools, or unresolved imports without failing the exit code.
+
+## Flags [#flags]
+
+Each flag maps to an option on [`collectContext`](/docs/integrations/paraglide/v12/reference/collect-context#options). Repeat flags marked *repeatable* to pass multiple values.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `[root]` | Project directory or subdirectory inside it. Sets [`root`](/docs/integrations/paraglide/v12/reference/collect-context#root). | `string` | Yes | Working directory |
+| `--include <path>` | Path or glob to analyze. Repeatable. Sets [`include`](/docs/integrations/paraglide/v12/reference/collect-context#include). | `string[]` | Yes | The whole project |
+| `--exclude <path>` | Path or glob to skip. Repeatable. Sets [`exclude`](/docs/integrations/paraglide/v12/reference/collect-context#exclude). | `string[]` | Yes | `DEFAULT_EXCLUDE` |
+| `--outdir <dir>` | Paraglide JS output directory to use without verification. Repeatable. Sets [`outdirs`](/docs/integrations/paraglide/v12/reference/collect-context#outdirs). | `string[]` | Yes | Detected |
+| `--project <dir>` | inlang project directory whose messages receive metadata. Repeatable. Sets [`inlangProjects`](/docs/integrations/paraglide/v12/reference/collect-context#inlang-projects). | `string[]` | Yes | Detected |
+| `--alias <name=path>` | Import alias, such as `~=./src`. Leading `.` resolves from the project root. Repeatable. Sets [`alias`](/docs/integrations/paraglide/v12/reference/collect-context#alias). | `string[]` | Yes | — |
+| `--no-bundler-config` | Skip reading aliases from bundler configs. Sets [`bundlerConfigs`](/docs/integrations/paraglide/v12/reference/collect-context#bundler-configs) to `[]`. | `boolean` | Yes | `false` |
+| `--radius <lines>` | Lines of context kept above and below each usage (non-negative integer). Sets [`radius`](/docs/integrations/paraglide/v12/reference/collect-context#radius). | `number` | Yes | `10` |
+| `--cache` | Cache per-file analysis in `gt-lock.json` (fallback `node_modules/.cache/paraglide-usage-context.json`) so unchanged files are skipped on later runs. Sets [`cache`](/docs/integrations/paraglide/v12/reference/collect-context#cache). | `boolean` | Yes | `false` |
+| `--verbose` | Print a summary to `stdout` (usages found, files analyzed, output directories, and alias config). | `boolean` | Yes | `false` |
+| `-h, --help` | Print usage help and exit. | `boolean` | Yes | `false` |
+
+Options without CLI flags (`targets`, `languages`, `autoImports`, `conditions`, `rootDirectory`) can be configured via [`collectContext`](/docs/integrations/paraglide/v12/reference/collect-context).
+
+## Environment variables [#env-vars]
+
+| Variable | Description | Valid values | Default |
+| --- | --- | --- | --- |
+| `PARAGLIDE_CONTEXT_THREADS` | Number of worker threads for parallel file analysis. Set to `0` to run entirely on the main thread. | Integer `>= 0` | Sized from `availableParallelism() - 1`, container memory, and codebase size (`floor(bytes / 8 MB)`) |
+| `PARAGLIDE_CONTEXT_MEMORY_MB` | Memory budget in megabytes used when sizing the worker pool (useful on shared CI runners whose host RAM exceeds the container quota). | Number `> 0` | Container cgroup limit (`process.constrainedMemory()`), else host RAM |
+
+Invalid values for either variable throw an error and exit with code `1`.
+
+## Examples [#examples]
+
+```bash
+# Analyze the project in the current directory with incremental caching
+npx paraglide-context --cache --verbose
+
+# Analyze one app in a monorepo and include a shared UI package
+npx paraglide-context apps/web --include src --include ../../packages/ui/src --radius 5
+
+# Declare a custom alias and skip bundler config loading
+npx paraglide-context --alias ~=./src --no-bundler-config
+
+# Limit worker sizing for a 4 GB CI container
+PARAGLIDE_CONTEXT_MEMORY_MB=4096 npx paraglide-context --cache
+```
+
+## Exit codes and output [#notes]
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Run finished (with or without warnings). |
+| `1` | Runtime error (for example, invalid environment variable or unwritable metadata file). |
+| `2` | CLI usage error (unknown flag, missing value, multiple `root` arguments, or invalid `--radius`). |
+
+- Warnings print to `stderr` prefixed with `paraglide-context Warning:`; usage errors print to `stderr` prefixed with `paraglide-context Error:`.
+- `--verbose` summaries print to `stdout` prefixed with `[paraglide-context]`.
+- Metadata files are written atomically and only when their content changes.

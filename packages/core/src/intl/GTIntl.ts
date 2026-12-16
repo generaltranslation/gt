@@ -2,16 +2,14 @@ import {
   GTIntl as ResolvedGTIntl,
   type LocaleConfig,
 } from '@generaltranslation/format';
-import {
-  defaultDefaultLocale,
-  defaultLocaleMatcher,
-} from '@generaltranslation/format/internal';
+import { defaultLocaleMatcher } from '@generaltranslation/format/internal';
 import type { WithOptional } from '../formatting/formatting';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from '../logging/diagnostics';
 import { selectPluralForm } from '../locales/getPluralForm';
+import { hostLocale } from '../utils/hostLocale';
 import { hostTimeZone } from '../utils/hostTimeZone';
 
 type LocaleOption = ConstructorParameters<typeof ResolvedGTIntl>[1];
@@ -32,6 +30,7 @@ function checkTimeZone(timeZone: string): string {
   if (knownTimeZones.has(timeZone)) return timeZone;
   try {
     // Intl is the authority on which time zones the host supports.
+    // oxlint-disable-next-line no-restricted-properties -- a validity check with no locale, which the cache does not take
     new Intl.DateTimeFormat(undefined, { timeZone });
   } catch (error) {
     throw new Error(
@@ -57,7 +56,7 @@ export class GTIntl extends ResolvedGTIntl {
     super(
       {
         ...localeConfig,
-        defaultLocale: localeConfig.defaultLocale ?? defaultDefaultLocale,
+        defaultLocale: localeConfig.defaultLocale ?? hostLocale(),
         localeMatcher: localeConfig.localeMatcher ?? defaultLocaleMatcher,
         timeZone:
           localeConfig.timeZone === undefined

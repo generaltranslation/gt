@@ -32,7 +32,7 @@ export function getGTImportDecls(
  * matching `componentName`. Returns the specifier (which carries the local
  * alias) or undefined.
  */
-export function findImportedSpecifier(
+function findImportedSpecifier(
   gtImportDecls: TSESTree.ImportDeclaration[],
   componentName: string
 ): TSESTree.ImportSpecifier | undefined {
@@ -88,10 +88,11 @@ export function addComponentImport(
       (s): s is TSESTree.ImportSpecifier =>
         s.type === TSESTree.AST_NODE_TYPES.ImportSpecifier
     );
-    if (namedSpecs.length > 0) {
+    const lastNamed = namedSpecs[namedSpecs.length - 1];
+    if (lastNamed) {
       fixes.push(
         fixer.insertTextAfter(
-          namedSpecs[namedSpecs.length - 1],
+          lastNamed,
           localName === componentName
             ? `, ${componentName}`
             : `, ${componentName} as ${localName}`

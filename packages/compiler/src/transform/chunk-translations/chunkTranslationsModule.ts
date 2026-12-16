@@ -3,7 +3,6 @@ import generate from '@babel/generator';
 import traverse from '@babel/traverse';
 import * as t from '@babel/types';
 import type { TransformState } from '../../state/types';
-import { GT_IMPORT_SOURCES } from '../../utils/constants/gt/constants';
 import {
   CHUNK_TRANSLATIONS_IMPORTS,
   CHUNK_TRANSLATIONS_LOCAL_PREFIX,
@@ -21,8 +20,9 @@ import { createIdPlaceholder, getMessageTreeShape } from './hashMinification';
 /** What a file imports from the entry; set on files that can import it. */
 export type ChunkTranslationsFile = { imports: Set<ChunkTranslationsImport> };
 
-// The function gt-react starts a single-page app with
+// The function gt-react starts a single-page app with, and the entry that exports it
 const INITIALIZE_SPA = 'initializeGTSPA';
+const SPA_ENTRY = 'gt-react/spa';
 // The option an app gives it the loader of its catalogs in
 const LOAD_TRANSLATIONS = 'loadTranslations';
 const INITIALIZE_SPA_LOCAL = `${CHUNK_TRANSLATIONS_LOCAL_PREFIX}initialize_spa`;
@@ -124,7 +124,7 @@ export function recordRuntimeReader(
 
 /**
  * Finishes a file of a build with chunk translations: `initializeGTSPA`
- * imported from gt-react becomes a function that also waits for the entry's
+ * imported from gt-react/spa becomes a function that also waits for the entry's
  * translations, and the file imports what it uses from the entry. The
  * function is a declaration, so it can be called before the module has run.
  * Its call ends in a placeholder, which the build takes out again once it
@@ -148,7 +148,7 @@ export function finishChunkTranslationsFile(
     if (
       !t.isImportDeclaration(statement) ||
       statement.importKind === 'type' ||
-      statement.source.value !== GT_IMPORT_SOURCES.GT_REACT
+      statement.source.value !== SPA_ENTRY
     ) {
       continue;
     }

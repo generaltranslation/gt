@@ -2,6 +2,7 @@ import type { RuntimeTranslateManyOptions } from 'generaltranslation/internal';
 import type { GTConfig } from 'generaltranslation';
 import type { TranslationsLoader } from './translations-manager/translations-loaders/types';
 import type { TranslationBatchConfig } from './translations-manager/TranslationsCache';
+import type { ConfiguredLocale } from '../i18n-config/I18nConfig';
 
 type RuntimeTranslationConfig = {
   timeout?: number;
@@ -49,45 +50,25 @@ export type I18nCacheConfig = {
   cacheExpiryTime: number | null;
   batchConfig?: TranslationBatchConfig;
   runtimeTranslation?: RuntimeTranslationConfig;
-  _versionId?: string;
 };
 
 /**
- * Minimal runtime condition store contract.
- *
- * Locale is the first condition exposed by this contract; additional runtime
- * conditions can be added here as needed.
+ * What keeps the locale: one store per program in a browser or a native app,
+ * and one per request on a server, where `setLocale()` does nothing.
  */
-export interface ReadonlyConditionStoreInterface {
+export interface ConditionStoreInterface {
   getLocale(): string;
-  getRegion(): string | undefined;
-  getEnableI18n(): boolean;
-
-  // --- no-op methods --- //
-  /**
-   * ReadonlyConditionStore is used in SSR GTProvider
-   * These have to be included to avoid throwing errors during SSR
-   * const setLocale = useSetLocale();
-   * setLocale('es-ES'); // -> cannot invoke undefined function
-   */
-  setLocale(locale: string): void;
-  setRegion(region: string | undefined): void;
-  setEnableI18n(enabled: boolean): void;
-}
-
-/**
- * Condition store contract for runtimes that can persist locale changes.
- */
-export interface WritableConditionStoreInterface extends ReadonlyConditionStoreInterface {
-  setLocale(locale: string): void;
-  setRegion(region: string | undefined): void;
-  setEnableI18n(enabled: boolean): void;
+  setLocale(locale: ConfiguredLocale): void;
+  /** True when a change is made outside this program's memory, by a page reload or by a server that renders again: `setLocale()` then loads nothing and tells nobody. */
+  changesExternally?: boolean;
+  /** Load before switching locale when the host uses snapshots instead of the cache. */
+  ensureTranslations?(locale: ConfiguredLocale): Promise<void>;
 }
 
 /**
  * Condition store contract for runtimes with scoped locale context.
  */
-export interface ScopedConditionStoreInterface extends ReadonlyConditionStoreInterface {
+export interface ScopedConditionStoreInterface extends ConditionStoreInterface {
   run<T>(locale: string, callback: () => T): T;
 }
 
@@ -96,6 +77,4 @@ export interface ScopedConditionStoreInterface extends ReadonlyConditionStoreInt
  */
 export interface AsyncReadonlyConditionStoreInterface {
   getLocale(): Promise<string>;
-  getRegion(): Promise<string | undefined>;
-  getEnableI18n(): Promise<boolean>;
 }

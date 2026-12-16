@@ -1,5 +1,235 @@
 # gt-next
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.23
+  - @generaltranslation/compiler@12.0.0-samsara.23
+  - gt-i18n@12.0.0-samsara.23
+  - gt-react@12.0.0-samsara.23
+  - @generaltranslation/react-core@12.0.0-samsara.23
+  - @generaltranslation/format@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- 20222d5: Clarify parameter, option and component prop descriptions and defaults in IntelliSense and the v12 SDK reference. Runtime behavior is unchanged.
+- Updated dependencies [20222d5]
+  - @generaltranslation/format@12.0.0-samsara.22
+  - @generaltranslation/react-core@12.0.0-samsara.22
+  - generaltranslation@12.0.0-samsara.22
+  - gt-i18n@12.0.0-samsara.22
+  - gt-react@12.0.0-samsara.22
+  - @generaltranslation/compiler@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- 3d868dd: Next.js App Router and TanStack Start now render the translations they supply directly, so bundlers can drop the self-loading provider. The public `GTProvider` still loads translations when none are supplied.
+- Updated dependencies [e1753e2]
+- Updated dependencies [3d868dd]
+  - @generaltranslation/react-core@12.0.0-samsara.21
+  - gt-react@12.0.0-samsara.21
+  - @generaltranslation/compiler@12.0.0-samsara.21
+  - generaltranslation@12.0.0-samsara.21
+  - @generaltranslation/format@12.0.0-samsara.21
+  - gt-i18n@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- Updated dependencies [dd0aed0]
+  - @generaltranslation/compiler@12.0.0-samsara.20
+  - generaltranslation@12.0.0-samsara.20
+  - gt-i18n@12.0.0-samsara.20
+  - gt-react@12.0.0-samsara.20
+  - @generaltranslation/react-core@12.0.0-samsara.20
+  - @generaltranslation/format@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- be8f9b0: React production clients read translation snapshots instead of creating a runtime translation cache and store. The browser loads a locale on demand, shares pending loads and picks up translations that arrive in chunks. Servers, React Native and dictionary integrations still use the cache. No new app configuration is required.
+
+  The ICU, format, core and i18n packages preserve module boundaries in their ESM builds so bundlers can leave out the parser and runtime translation code that an app does not use.
+
+  For callers of `InternalGTProvider`, replace `translations={{}} i18nStore={sourceOnlyI18nStore}` with `translations={null}` and remove the `sourceOnlyI18nStore` import from `@generaltranslation/react-core/pure`. On the public `GTProvider`, omit `translations` and pass a `fallback` as before.
+
+  For callers of `gt-i18n/internal`:
+
+  - Replace `await config.getTranslationRuntime()` with `new GTRuntime(getTranslationRuntimeParams(config))`. Import `GTRuntime` from `generaltranslation/runtime` and `getTranslationRuntimeParams` from `gt-i18n/internal`.
+  - Replace `config.isDevHotReloadEnabled()` with `isDevHotReloadEnabled(config)` and `cache.getVersionId()` with `config.getVersionId()`.
+  - Pass `lookupTranslation` to `createGT` and `createMessages`. Use `lookupCachedTranslation` for the previous cache behavior.
+
+- 2b1a54b: Bundlers can skip creating the unused Link and locale selector wrappers. Importing only `useLocalizeHref` from `gt-next/link` no longer needs the Link component implementation.
+- Updated dependencies [be8f9b0]
+- Updated dependencies [09ee09f]
+- Updated dependencies [d08af73]
+- Updated dependencies [3c2ba91]
+- Updated dependencies [d666481]
+- Updated dependencies [2b1a54b]
+  - gt-react@12.0.0-samsara.19
+  - @generaltranslation/react-core@12.0.0-samsara.19
+  - gt-i18n@12.0.0-samsara.19
+  - generaltranslation@12.0.0-samsara.19
+  - @generaltranslation/format@12.0.0-samsara.19
+  - @generaltranslation/compiler@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- Updated dependencies [8525f79]
+  - generaltranslation@12.0.0-samsara.18
+  - @generaltranslation/compiler@12.0.0-samsara.18
+  - gt-i18n@12.0.0-samsara.18
+  - gt-react@12.0.0-samsara.18
+  - @generaltranslation/react-core@12.0.0-samsara.18
+  - @generaltranslation/format@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- 0f455d5: **Breaking:** an entry exports a function only where it can run. These entries had a placeholder that only threw, and no longer export the name:
+
+  - `gt-react`'s server entry: `createOrUpdateBrowserConditionStore()`, which sets up a browser.
+  - `gt-next`'s browser entry and its `react-server` entry: `parseLocale()`, `withGTServerSideProps()` and `withGTStaticProps()`, which run on the Pages Router's server. The `react-server` entry also drops `getTranslationsSnapshot()`, and `gt-next/compat` drops the same two wrappers from both.
+
+  A Pages Router page keeps importing the three from `gt-next`: Next.js removes `getServerSideProps` and `getStaticProps` from the browser bundle, with the imports only they use. Code that called one of these in the wrong runtime threw GT's error at the call. A static `import` of the name now fails when the module is linked, with the bundler's message, and a `require()` gives `undefined`.
+
+  The declarations of `gt-next`'s browser entries still have the Pages Router's functions, as a page is type-checked for the browser too, and its `react-server` entries keep the `WithGTServerSideProps` and `WithGTStaticProps` types.
+
+- 5854cdd: **Breaking:** translation can no longer be turned off at runtime. The condition store keeps only the locale, and content always renders in it. To show the source text, render the default locale.
+
+  - `enableI18n` in `gt.config.json` and in `withGTConfig()` from `gt-next`: removed. Delete it; translation is always on. It is gone from `GTConfig` and `GTConfigSchema` in `generaltranslation`, from the hosted schema at https://assets.gtx.dev/config-schema.json, and from the `config-schema.json` of `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-vue` and `gt-svelte`, so an editor that validates `gt.config.json` against its `$schema` reports it as an unknown key, and `withGTConfig({ enableI18n })` is a type error. Loading a `gt.config.json` that still has it does not fail: the CLI, `gt-next` and the other loaders accept unknown keys and ignore this one.
+  - `useEnableI18n()` and `useSetEnableI18n()` from `gt-react`, `gt-react-native`, `gt-tanstack-start` and `@generaltranslation/react-core/hooks`: removed.
+  - `getEnableI18n()` from `gt-tanstack-start`: removed.
+  - `setEnableI18n()` from `gt-i18n/internal`: removed. `onLocaleChange()` listeners are no longer told when translation is turned on or off. They still hear each locale change, and once when the starting locale's translations arrive after the store started in source text.
+  - `enableI18n` prop of `<GTProvider>`: removed. `<GTProvider enableI18n={false}>` becomes `<GTProvider locale={defaultLocale}>`, which renders source text unless the provider is given `translations` with entries for the default locale; leave those out to guarantee source text.
+  - `enableI18n` and `_getEnableI18n` options of `initializeGTSPA()` from `gt-react/spa` and of `createOrUpdateBrowserConditionStore()` from `gt-react`: removed. Delete them. A `_reload` callback now receives `{ locale }`, without `enableI18n`.
+  - `enableI18nCookieName` option of `initializeGT()` from `gt-react` and `gt-react-native`, of `initializeGTSPA()` from `gt-react/spa`, of `ReactI18nConfig`, and of the `gt-tanstack-start` plugin: removed. `ReactI18nConfig.getEnableI18nCookieName()` is removed too.
+  - `headersAndCookies.enableI18nCookieName` option of `withGTConfig()` from `gt-next`: removed.
+  - `defaultEnableI18nCookieName` from `gt-i18n/internal/cookies`: removed. The `generaltranslation.enable-i18n` cookie is no longer read or written, and the chunk translations startup script of `@generaltranslation/compiler` no longer reads it.
+  - `withGTServerSideProps()` from `gt-next` no longer returns an `enableI18n` prop.
+  - `gt-i18n/internal`: `getGT({ locale, enableI18n })` → `getGT({ locale })`, and the same for `getMessages()`, `loadCreateGTParams()`, `createTx()` and `getTranslationsInternal()` from `gt-i18n/internal/compat`. `getEnableI18n` is removed from `CreateGTParams`, `renderCachedMessage()` no longer takes `enabled`, and condition stores no longer have `getEnableI18n()` or `setEnableI18n()`, nor take `enableI18n`.
+  - `@generaltranslation/react-core`: `enableI18n` and `setEnableI18n` props of `InternalGTProvider` and the `enableI18n` prop of `SelfLoadingGTProvider`: removed. The RSC `T` and `Tx` and the `Resolved…Props` types no longer take `_enableI18n`. `getFormatLocales({ locale, enableI18n })` from `@generaltranslation/react-core/pure` → `getFormatLocales(locale)`.
+  - gt-node's internal `AsyncConditionStore` no longer has `getEnableI18n()` or `setEnableI18n()`.
+  - `@generaltranslation/react-core-linter`: `translation-function-placement` no longer checks `getEnableI18n()`.
+
+- 5854cdd: **Breaking:** the region condition is removed. The condition store keeps the locale, and nothing reads or saves a region. Keep a region the visitor chooses in your own state.
+
+  - `getRegion()` from `gt-i18n` and `gt-next/server`: removed, with no replacement.
+  - `setRegion()` from `gt-i18n/internal`: removed.
+  - `useRegion()` from `gt-react`, `gt-react-native`, `gt-next` and `@generaltranslation/react-core/hooks`, and `useSetRegion()` from `gt-react`, `gt-react-native` and `@generaltranslation/react-core/hooks`: removed.
+  - `<RegionSelector>` from `gt-react` and `gt-next`, and `useRegionSelector()` from `gt-react` and `gt-react-native`: removed. `<InternalRegionSelector>` and `useInternalRegionSelector()` from `@generaltranslation/react-core`, with the types `InternalRegionSelectorOptions`, `InternalRegionSelectorResult` and `RegionData`: removed. To show region names, use the `getRegionProperties()` method of `GTIntl` from `generaltranslation`.
+  - `region` prop of `<GTProvider>`, and `region` in the conditions of a condition store: removed. `<GTProvider region='US'>` becomes `<GTProvider>`.
+  - `region` and `_getRegion` options of `initializeGTSPA()` from `gt-react/spa` and of `createOrUpdateBrowserConditionStore()` from `gt-react`: removed. Delete them; a region your app keeps lives in its own state. A `_reload` callback now receives `{ locale }`, without `region`: read your app's region from its own state there.
+  - `regionCookieName` option of `initializeGT()` from `gt-react` and `gt-react-native`, of `initializeGTSPA()` from `gt-react/spa`, of `ReactI18nConfig`, and of the `gt-tanstack-start` plugin: removed. `ReactI18nConfig.getRegionCookieName()` is removed too.
+  - `defaultRegionCookieName` from `gt-i18n/internal/cookies`: removed. The `generaltranslation.region` cookie is no longer read or written.
+  - gt-next's custom `getRegion()` request function: `getRegionPath` in `withGTConfig()` and `gt.config.json`, a `getRegion.ts` file, and the `gt-next/internal/_getRegion` subpath are removed. gt-next no longer reads either: delete the file and the option. With `cacheComponents`, gt-next now warns only about a missing `getLocale()`.
+  - gt-node's internal `AsyncConditionStore` no longer has `getRegion()` or `setRegion()`.
+  - `@generaltranslation/react-core-linter`: `translation-function-placement` no longer checks `getRegion()`.
+
+- 1028161: **Breaking:** `mFallback` is renamed `mSource`, after what it is for: rendering the source text of a message on purpose, whatever the current locale. Use it for text that must not follow the user's locale, such as a search index, a log line or an analytics label. It formats in the default locale of the config, so it runs after GT is set up.
+
+  ```ts
+  import { mSource, msg } from 'gt-react';
+
+  const title = msg('Keyboard shortcuts');
+
+  // After initializeGT()
+  const searchText = mSource(title).toLowerCase();
+  ```
+
+  It is not a stand-in for a translated `m`. To render the current locale, use `useMessages()` in a component, `const m = await getMessages()` outside components, which is also what `gt-node` has, and the exported `m` in a `gt-i18n` program and in an `initializeGTSPA()` app.
+
+  Migration: `mFallback` → `mSource`, from the same package. Call it after GT is set up: `mFallback()` fell back to English before that, and `mSource()` throws.
+
+- 9c0ad37: **Breaking:** a config has to name its `defaultLocale`. GT no longer assumes that source text is written in English when the config says nothing.
+
+  - `initializeGT()` of every package, `initializeGTSPA()`, `createGT()` of `gt-vue` and `gtPlugin()` of `gt-sanity` throw an error that says so when the config has no `defaultLocale`. Their types require it, and so does the `GTConfig` type and the schema of `gt.config.json`.
+  - `withGTConfig()` of `gt-next` takes it from its options or from `gt.config.json`, and fails the build when neither names it. A module that imports `gt-next` outside a build that went through `withGTConfig()`, as a unit test does, is no longer set up with English: what needs a locale there says that GT is not initialized.
+  - `mSource()` formats in the config's default locale, so it needs GT set up first. A message can still be written with `msg()` before that.
+  - The `/testing` entries of `gt-react` and `gt-react-native` no longer set themselves up when they are imported. Call their `initializeGT({ defaultLocale })` once, in the setup file of the tests.
+  - The Babel plugin of `gt-react-native` adds no `Intl` polyfill when it finds no locale to add the data of. It used to add them with the data of English.
+  - `gtPlugin()` of `gt-sanity` requires `sourceLocale` or `defaultLocale` in its type too.
+  - A config file that lacks a required key is reported as `key: Required, but missing`.
+
+  To migrate, add `"defaultLocale"`, the locale your source text is written in, to `gt.config.json` or to the config you pass in.
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Minor Changes
+
+- afb09a5: Add `<GTSegment translations>`, which sends client components a chosen set of translations for its subtree, such as one route's, on top of those its `<GTProvider>` holds. In gt-next it reads the current locale itself; render it from a server component, such as a route's `layout.tsx`, so its translations come with the page. gt-next's App Router `<GTProvider disableProviderStreaming>` sends client components no translations, so each `<GTSegment>` sends only its own; server components still read every translation. On the server, client components render only what their provider and segments hold, so the HTML matches what the browser hydrates. Give each route its own `<GTSegment>`; for routes that need the whole catalog, render one in a layout they share, cached with `'use cache'` when `cacheComponents` and locale routing are on, so the browser downloads the catalog once.
+
+### Patch Changes
+
+- 2e3cb1c: A condition store's `setLocale()`, and `updateLocale()` on the browser store, are now typed to take a locale the config has matched. Passing a raw string to the store that `createOrUpdateBrowserConditionStore()` returns is a type error; call `setLocale()` from `gt-react`, which matches it. Inside gt-next and gt-tanstack-start, the locale registered for a request and the locale a link is prefixed with are typed the same way. Everything an app passes in or reads back (`setLocale()`, `getLocale()`, `getDefaultLocale()`, the hooks) is still a plain `string`.
+- 4e78cca: Declare the type packages that the published declarations import. The React packages list `@types/react` as an optional peer dependency, from the oldest version their declarations and client components type-check with: 18.2.8 for `gt-react`, `gt-next`, `gt-tanstack-start` and `@generaltranslation/react-core`, 18.2.6 for `gt-rrweb`, and 19.0.0 for `gt-react-native` and `gt-payload`. In a pnpm workspace with `hoist=false` where only the app, not the workspace root, depends on `@types/react`, TypeScript could not find React's types from inside these packages, and with `skipLibCheck` on, component props silently became `any`. `GTProvider` from `gt-react/testing` and `gt-react-native/testing` returns `ReactElement`, where its inferred type needed `@types/react` 19.1. `gt-react-native` lists `@types/babel__core` as a dependency, for the types of `gt-react-native/plugin`. `gt-remark` lists `unified` and `@types/mdast` as dependencies, like other remark plugins. `gt-react` no longer lists `react-dom` as a peer dependency, because it does not import it. No public API changes.
+- 6482d96: The READMEs say which function to use where: `<T>`, `useGT()` and `useMessages()` in components; `await getGT()` and `await getMessages()` outside them; `onLocaleChange()` for text that was already produced; `msg()` at module level; `t` and `m` from `gt-react/spa` in an app that reloads the page to change locale; and `mSource()` for source text on purpose. They explain the condition store that `initializeGT()` creates and `<GTProvider>` follows, and how to run the linter in oxlint.
+- 568b308: Move `parseAcceptLanguage` from `gt-i18n/internal` to `gt-i18n/internal/request` and update internal callers. `gt-next/middleware` no longer loads `gt-i18n/internal`, `generaltranslation/runtime` or `@generaltranslation/api`, which makes it about 40% smaller.
+- f612925: The `Locale` type exported from `gt-i18n/internal` is renamed `LocaleKey`. It is still a plain `string`: the key a translation cache, a snapshot or a dictionary is stored under.
+- 4906ab9: The App Router now reads the locale routing cookie and writes the referrer locale cookie under the names passed to `withGTConfig()` in `headersAndCookies`, so the browser and the middleware agree on custom `localeRoutingEnabledCookieName` and `referrerLocaleCookieName` values.
+- 4906ab9: `withGTConfig()` no longer changes the `locales` array you pass it, and a second `withGTConfig()` call in the same process no longer includes the default locale of the first. When `gt.config.json` sets no `locales`, `locales: undefined` now behaves like leaving `locales` out.
+- 4906ab9: When `apiKey` or `devApiKey` differs between `gt.config.json` and `withGTConfig()`, the build error now names the setting without printing either value, so the keys do not end up in build logs.
+- 02b8fa2: Where React has the server `cache` function, server components in one render now share the request locale: gt-next reads the headers and cookies, or calls your custom `getLocale`, once per render instead of once per component. A locale set with `registerLocale()` still takes precedence. The locale gt-next detects from the request is no longer matched a second time; a custom `getLocale` result is still checked and falls back to the default locale with a warning when it is not supported.
+- 4906ab9: A variable inside a server-rendered `<T>`, such as `<Num>`, now formats in the language the message renders in. When a translation is missing, `<T>` shows the source text and its numbers, dates and currencies now use the source language's format instead of the visitor's. A standalone `<Num>` still formats in the visitor's locale.
+- 1101b60: Fix the SWC plugin failing to load on Next.js 16.4 and later. gt-next now ships two builds of the plugin, one for Next.js 16.4 and later and one for Next.js 16.1 through 16.3, and picks the build that matches the installed Next.js version.
+- Updated dependencies [03cd970]
+- Updated dependencies [568b308]
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [c2f4c18]
+- Updated dependencies [cfc18b7]
+- Updated dependencies [d6bd05d]
+- Updated dependencies [03cd970]
+- Updated dependencies [fe4db82]
+- Updated dependencies [2e3cb1c]
+- Updated dependencies [4e78cca]
+- Updated dependencies [3bd3ffd]
+- Updated dependencies [6482d96]
+- Updated dependencies [0f455d5]
+- Updated dependencies [57f0acb]
+- Updated dependencies [95bec0c]
+- Updated dependencies [afb09a5]
+- Updated dependencies [fd203cc]
+- Updated dependencies [568b308]
+- Updated dependencies [7bcbcc0]
+- Updated dependencies [02b8fa2]
+- Updated dependencies [1c369b6]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [f612925]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [4353e1b]
+- Updated dependencies [cfc18b7]
+- Updated dependencies [02b8fa2]
+- Updated dependencies [2b28468]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [1a582e0]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [069e81c]
+- Updated dependencies [5854cdd]
+- Updated dependencies [5854cdd]
+- Updated dependencies [1028161]
+- Updated dependencies [9c0ad37]
+- Updated dependencies [03cd970]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+  - generaltranslation@12.0.0-samsara.17
+  - @generaltranslation/compiler@12.0.0-samsara.17
+  - gt-i18n@12.0.0-samsara.17
+  - @generaltranslation/react-core@12.0.0-samsara.17
+  - gt-react@12.0.0-samsara.17
+  - @generaltranslation/format@12.0.0-samsara.17
+
 ## 12.0.0-samsara.15
 
 ### Patch Changes
@@ -745,6 +975,44 @@
   - gt-i18n@2.0.0-samsara.0
   - gt-react@12.0.0-samsara.0
   - @generaltranslation/react-core@12.0.0-samsara.0
+
+## 11.4.26
+
+### Patch Changes
+
+- [#3142](https://github.com/generaltranslation/gt/pull/3142) [`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Republish packages whose previous versions failed to publish
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+  - gt-react@11.4.26
+  - @generaltranslation/compiler@1.3.72
+  - generaltranslation@9.5.15
+  - gt-i18n@1.0.47
+  - @generaltranslation/react-core@11.4.26
+
+## 11.4.25
+
+### Patch Changes
+
+- Updated dependencies [[`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7), [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - @generaltranslation/format@0.1.12
+  - gt-i18n@1.0.46
+  - generaltranslation@9.5.14
+  - @generaltranslation/compiler@1.3.71
+  - @generaltranslation/react-core@11.4.25
+  - gt-react@11.4.25
+
+## 11.4.24
+
+### Patch Changes
+
+- Updated dependencies [[`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b)]:
+  - @generaltranslation/format@0.1.11
+  - @generaltranslation/compiler@1.3.70
+  - generaltranslation@9.5.13
+  - gt-i18n@1.0.45
+  - @generaltranslation/react-core@11.4.24
+  - gt-react@11.4.24
 
 ## 11.4.23
 

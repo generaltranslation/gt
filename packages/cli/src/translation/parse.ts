@@ -6,7 +6,7 @@ import { loadJSON } from '../fs/loadJSON.js';
 import { createDictionaryUpdates } from '../react/parse/createDictionaryUpdates.js';
 import { createInlineUpdates } from '../react/parse/createInlineUpdates.js';
 import { createPythonInlineUpdates } from '../python/parse/createPythonInlineUpdates.js';
-import createESBuildConfig from '../react/config/createESBuildConfig.js';
+import { createESBuildConfig } from '../react/config/createESBuildConfig.js';
 import chalk from 'chalk';
 import type {
   ParsingConfigOptions,
@@ -20,6 +20,46 @@ import {
 } from '../types/libraries.js';
 import { extractInlineFromProject } from './extractInline.js';
 import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
+import {
+  ExtractionCache,
+  type ExtractionCacheOptions,
+} from '../extraction/cache/extractionCache.js';
+
+/** Scans `src` for inline content with the extractor of `pkg`. */
+export function createInlineUpdatesForLibrary(
+  pkg: InlineLibrary,
+  src: string[] | undefined,
+  validate: boolean,
+  parsingFlags: ResolvedGTParsingFlags,
+  parsingOptions: ParsingConfigOptions,
+  tsconfig: string | undefined,
+  skippedFiles: string[],
+  cache: ExtractionCache | undefined
+): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  const extractPrimary: PrimaryInlineExtractor | undefined =
+    pkg === Libraries.GT_VUE
+      ? undefined
+      : (primaryPatterns) =>
+          isPythonLibrary(pkg)
+            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
+            : createInlineUpdates(
+                pkg,
+                validate,
+                primaryPatterns,
+                parsingFlags,
+                parsingOptions,
+                skippedFiles,
+                cache
+              );
+  return extractInlineFromProject(
+    pkg,
+    src,
+    parsingFlags,
+    parsingOptions,
+    extractPrimary,
+    tsconfig
+  );
+}
 
 /**
  * Searches for gt-react or gt-next dictionary files and creates updates for them,
@@ -39,8 +79,27 @@ export async function createUpdates(
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
   /** Receives each file the scan could not fully read. */
-  skippedFiles: string[] = []
-): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  skippedFiles: string[] = [],
+  /** Reuses and saves extraction results in gt-lock.json; without it every file is scanned. */
+  extractionCache?: ExtractionCacheOptions
+): Promise<{
+  updates: Updates;
+  errors: string[];
+  warnings: string[];
+  /** Saves what the run extracted in gt-lock.json, for a command that finished without failing. */
+  saveExtractionCache: () => void;
+}> {
+  // Only the JavaScript extractor below reads and writes the cache.
+  const cache =
+    extractionCache && pkg !== Libraries.GT_VUE && !isPythonLibrary(pkg)
+      ? ExtractionCache.open(
+          extractionCache,
+          pkg,
+          validate,
+          parsingFlags,
+          parsingOptions
+        )
+      : undefined;
   let updates: Updates = [];
   let errors: string[] = [];
   let warnings: string[] = [];
@@ -89,31 +148,19 @@ export async function createUpdates(
     }
   }
   // Scan through project for translatable content
-  const extractPrimary: PrimaryInlineExtractor | undefined =
-    pkg === Libraries.GT_VUE
-      ? undefined
-      : (primaryPatterns) =>
-          isPythonLibrary(pkg)
-            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
-            : createInlineUpdates(
-                pkg,
-                validate,
-                primaryPatterns,
-                parsingFlags,
-                parsingOptions,
-                skippedFiles
-              );
   const {
     updates: newUpdates,
     errors: newErrors,
     warnings: newWarnings,
-  } = await extractInlineFromProject(
+  } = await createInlineUpdatesForLibrary(
     pkg,
     src,
+    validate,
     parsingFlags,
     parsingOptions,
-    extractPrimary,
-    options.tsconfig || undefined
+    options.tsconfig || undefined,
+    skippedFiles,
+    cache
   );
 
   errors = [...errors, ...newErrors];
@@ -173,5 +220,18 @@ export async function createUpdates(
     (update) => !update.metadata.id || !duplicateIds.has(update.metadata.id)
   );
 
-  return { updates, errors, warnings };
+  // A run that exits on its errors saves nothing.
+  const saves =
+    cache &&
+    extractionCache?.write &&
+    (errors.length === 0 || (!validate && options.ignoreErrors));
+  const extracted = updates;
+  return {
+    updates,
+    errors,
+    warnings,
+    saveExtractionCache: () => {
+      if (saves) cache.write(extracted);
+    },
+  };
 }

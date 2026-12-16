@@ -3,14 +3,15 @@ import {
   hashContent,
   lookupSource,
   type CreateGTParams,
-  type Hash,
-  type Locale,
+  type LocaleKey,
 } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
+import type { ProviderTranslations } from '../../context/context';
+import type { TranslationsSnapshot } from '../../translations-snapshot/singleton-operations';
 import type { TranslateLookup, TranslateSnapshot } from '../storeTypes';
 
 export function lookupTranslation<T extends Content>(
-  translationsSnapshot: Record<Locale, Record<Hash, Content>> | undefined,
+  translationsSnapshot: TranslationsSnapshot | undefined,
   lookup: TranslateLookup<T>
 ): TranslateSnapshot<T> {
   const localeTranslations = translationsSnapshot?.[lookup.locale];
@@ -21,22 +22,20 @@ export function lookupTranslation<T extends Content>(
   return localeTranslations[hash] as TranslateSnapshot<T>;
 }
 
-// Whether a catalog has entries. A provider's catalogs are replaced, never changed in place, so each is counted once and not on every render.
-const hasEntries = new WeakMap<object, boolean>();
+// An empty global catalog can receive its first chunk in place. Only a positive result is stable.
+const hasEntries = new WeakSet<object>();
 
 /** Whether a provider holds an entry for `locale`. Ask only for the default locale, whose catalog is empty unless it was given: counting a full one takes time. */
-export function holdsEntries(
-  translationsSnapshot: Record<Locale, Record<Hash, Content>>,
-  locale: Locale
+function holdsEntries(
+  translationsSnapshot: TranslationsSnapshot,
+  locale: LocaleKey
 ): boolean {
   const translations = translationsSnapshot[locale];
   if (!translations) return false;
-  let found = hasEntries.get(translations);
-  if (found === undefined) {
-    found = Object.keys(translations).length > 0;
-    hasEntries.set(translations, found);
-  }
-  return found;
+  if (hasEntries.has(translations)) return true;
+  if (Object.keys(translations).length === 0) return false;
+  hasEntries.add(translations);
+  return true;
 }
 
 /**
@@ -46,12 +45,13 @@ export function holdsEntries(
  * the default locale's catalog is counted, which is empty unless it was given.
  */
 export function lookupUnderProvider(
-  locale: Locale,
-  translationsSnapshot: Record<Locale, Record<Hash, Content>>,
+  locale: LocaleKey,
+  translationsSnapshot: ProviderTranslations,
   lookupTranslation: NonNullable<CreateGTParams['lookupTranslation']>
 ): NonNullable<CreateGTParams['lookupTranslation']> {
-  return locale === getI18nConfig().getDefaultLocale() &&
-    !holdsEntries(translationsSnapshot, locale)
+  return translationsSnapshot === null ||
+    (locale === getI18nConfig().getDefaultLocale() &&
+      !holdsEntries(translationsSnapshot, locale))
     ? lookupSource
     : lookupTranslation;
 }

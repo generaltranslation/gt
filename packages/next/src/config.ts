@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import type { NextConfig } from 'next';
+// oxlint-disable-next-line no-restricted-imports -- a config schema module, which only Node loads
 import { safeParse } from 'valibot';
 import {
   describeConfigIssues,
@@ -27,12 +28,14 @@ import {
   standardizedCanonicalLocalesWarning,
   unresolvedLoadDictionaryBuildError,
   unresolvedLoadTranslationsBuildError,
+  missingDefaultLocaleBuildError,
 } from './errors/createErrors';
 import { compilePathRegex } from './utils/pathRegex';
 import { isValidLocale, standardizeLocale } from '@generaltranslation/format';
 import {
   localeRefreshSupported,
   rootParamStability,
+  swcPluginWasmFileName,
   turboConfigStable,
 } from './plugin/getStableNextVersionInfo';
 import { distDir, nodeRequire } from './plugin/nodeCompat';
@@ -48,7 +51,11 @@ import {
   cacheComponentsMissingLoadTranslationsError,
 } from './errors/cacheComponents';
 import { getRuntimeCredentials } from './setup/runtimeCredentials';
-import { nextLocaleCookieName } from './utils/cookies';
+import {
+  defaultLocaleRoutingEnabledCookieName,
+  defaultReferrerLocaleCookieName,
+  nextLocaleCookieName,
+} from './utils/cookies';
 import { splitMiddlewareConfig } from './middleware-dir/defaultMiddlewareConfig';
 import { createGtNextPluginDiagnostic } from './errors/diagnostics';
 
@@ -66,6 +73,13 @@ type InternalGTConfigProps = BaseWithGTConfigProps &
     _dictionaryFileType?: string;
     _cacheComponentsEnabled?: boolean;
   };
+
+// Next.js before 15.3 reads Turbopack options from experimental.turbo, which Next.js 16 removed from its types.
+type SupportedNextConfig = NextConfig & {
+  experimental?: NonNullable<NextConfig['experimental']> & {
+    turbo?: NextConfig['turbopack'];
+  };
+};
 
 type WithGTConfigValue<T> =
   T extends Promise<infer U>
@@ -194,7 +208,8 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     }) as unknown as WithGTConfigResult<TNextConfig>;
   }
 
-  const internalNextConfig = (nextConfig ?? {}) as unknown as NextConfig;
+  const internalNextConfig = (nextConfig ??
+    {}) as unknown as SupportedNextConfig;
 
   // ---------- LOAD GT CONFIG FILE ---------- //
 
@@ -292,9 +307,10 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
       return false;
     })
-    .map(
-      ([key, value]) =>
-        `- Key: ${key} Next Config: ${JSON.stringify(propsRecord[key])} does not match GT Config: ${JSON.stringify(value)}`
+    .map(([key, value]) =>
+      key === 'apiKey' || key === 'devApiKey'
+        ? `- Key: ${key} Next Config does not match GT Config`
+        : `- Key: ${key} Next Config: ${JSON.stringify(propsRecord[key])} does not match GT Config: ${JSON.stringify(value)}`
     );
 
   if (conflicts.length) {
@@ -320,9 +336,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   };
 
   // Merge compiler options
-  const mergedExperimentalCompilerOptions = {
-    ...defaultWithGTConfigProps.experimentalCompilerOptions,
-    ...props.experimentalCompilerOptions,
+  const mergedCompilerOptions = {
+    ...defaultWithGTConfigProps.compilerOptions,
+    ...props.compilerOptions,
   };
 
   // precedence: input > env > config file > defaults
@@ -332,9 +348,13 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ...envConfig,
     ...props,
     headersAndCookies: mergedHeadersAndCookies,
-    experimentalCompilerOptions: mergedExperimentalCompilerOptions,
+    compilerOptions: mergedCompilerOptions,
     _usingPlugin: true, // flag to indicate plugin usage
   };
+
+  if (!mergedConfig.defaultLocale) {
+    throw new Error(missingDefaultLocaleBuildError);
+  }
 
   compilePathRegex(mergedConfig.pathRegex);
 
@@ -346,14 +366,14 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   // Resolve wasm filepath
   const turboPackEnabled = !!process.env.TURBOPACK;
   let resolvedWasmFilePath = '';
-  if (mergedConfig.experimentalCompilerOptions?.type === 'swc') {
+  if (mergedConfig.compilerOptions?.type === 'swc') {
     try {
       if (turboPackEnabled) {
-        const absolutePath = path.resolve(distDir, './gt_swc_plugin.wasm');
+        const absolutePath = path.resolve(distDir, swcPluginWasmFileName);
         resolvedWasmFilePath =
           './' + path.relative(process.cwd(), absolutePath).replace(/\\/g, '/');
       } else {
-        resolvedWasmFilePath = path.resolve(distDir, './gt_swc_plugin.wasm');
+        resolvedWasmFilePath = path.resolve(distDir, swcPluginWasmFileName);
       }
     } catch (error) {
       console.error(
@@ -362,7 +382,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         error
       );
       resolvedWasmFilePath = '';
-      mergedConfig.experimentalCompilerOptions.type = 'none';
+      mergedConfig.compilerOptions.type = 'none';
     }
   }
 
@@ -455,10 +475,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   );
 
   // Standardize locales
-  if (mergedConfig.locales && mergedConfig.defaultLocale) {
-    mergedConfig.locales.unshift(mergedConfig.defaultLocale);
-  }
-  mergedConfig.locales = Array.from(new Set(mergedConfig.locales));
+  mergedConfig.locales = Array.from(
+    new Set([mergedConfig.defaultLocale, ...(mergedConfig.locales ?? [])])
+  );
 
   // Standardize canonical locales
   const updatedCanonicalLocales: string[] = [];
@@ -625,8 +644,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     },
     headersAndCookies: {
       localeCookieName: mergedConfig.headersAndCookies?.localeCookieName,
-      enableI18nCookieName:
-        mergedConfig.headersAndCookies?.enableI18nCookieName,
     },
     _versionId: mergedConfig._versionId,
     _disableDevHotReload: mergedConfig._disableDevHotReload,
@@ -634,7 +651,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   };
 
   const { type: _type, ...compilerOptions } =
-    mergedConfig.experimentalCompilerOptions || {};
+    mergedConfig.compilerOptions || {};
 
   // The SWC plugin reads autoderive only from gt.config.json parsingFlags.
 
@@ -644,7 +661,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   };
 
   const swcPluginEntry: [string, Record<string, unknown>] | null =
-    mergedConfig.experimentalCompilerOptions?.type === 'swc'
+    mergedConfig.compilerOptions?.type === 'swc'
       ? [resolvedWasmFilePath, swcPluginOptions]
       : null;
 
@@ -696,20 +713,14 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       _GENERALTRANSLATION_LOCAL_TRANSLATION_ENABLED: (
         mergedConfig.loadTranslationsType === 'custom'
       ).toString(),
-      _GENERALTRANSLATION_DEFAULT_LOCALE: (
-        mergedConfig.defaultLocale ||
-        defaultWithGTConfigProps.defaultLocale ||
-        ''
-      ).toString(),
+      _GENERALTRANSLATION_DEFAULT_LOCALE: mergedConfig.defaultLocale,
       _GENERALTRANSLATION_GT_SERVICES_ENABLED: gtServicesEnabled.toString(),
       _GENERALTRANSLATION_IGNORE_BROWSER_LOCALES:
         mergedConfig.ignoreBrowserLocales?.toString() ||
-        defaultWithGTConfigProps.ignoreBrowserLocales?.toString() ||
+        defaultWithGTConfigProps.ignoreBrowserLocales.toString() ||
         'false',
       _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED:
         requestFunctionPaths.getLocale ? 'true' : 'false',
-      _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED:
-        requestFunctionPaths.getRegion ? 'true' : 'false',
       _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING:
         mergedConfig.disableInvalidLocaleWarning?.toString() || 'false',
       // Development only: exposes GT_PROJECT_ID and GT_API_KEY to client code
@@ -720,10 +731,16 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
           [credentialEnvNames.projectId]: mergedConfig.projectId,
           [credentialEnvNames.apiKey]: mergedConfig.apiKey,
         }),
-      // nextConfig.env intentionally makes this available to client-boundary.tsx.
+      // nextConfig.env intentionally makes these available to client-boundary.tsx.
       ...(mergedConfig.pathRegex !== undefined && {
         _GENERALTRANSLATION_PATH_REGEX: mergedConfig.pathRegex,
       }),
+      _GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME:
+        mergedHeadersAndCookies.localeRoutingEnabledCookieName ||
+        defaultLocaleRoutingEnabledCookieName,
+      _GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME:
+        mergedHeadersAndCookies.referrerLocaleCookieName ||
+        defaultReferrerLocaleCookieName,
     },
     ...(turboPackEnabled &&
       !experimentalTurbopack && {
@@ -763,21 +780,21 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       // Only apply webpack aliases if we're using webpack (not Turbopack)
       if (!turboPackEnabled) {
         // Try to load GT compiler if available
-        if (mergedConfig.experimentalCompilerOptions?.type === 'babel') {
+        if (mergedConfig.compilerOptions?.type === 'babel') {
           try {
             const { webpack: gtUnplugin } = nodeRequire(
               '@generaltranslation/compiler'
             );
             webpackConfig.plugins.unshift(
               gtUnplugin({
-                ...mergedConfig.experimentalCompilerOptions,
+                ...mergedConfig.compilerOptions,
                 // Without a file, the compiler warns that there is no config.
                 ...(configFileExists && { gtConfig: loadedConfig }),
                 autoJsxImportSource: 'gt-next',
               })
             );
           } catch (e) {
-            mergedConfig.experimentalCompilerOptions.type = 'none';
+            mergedConfig.compilerOptions.type = 'none';
             console.warn(
               createGTCompilerUnresolvedWarning('babel'),
               'Error message:',
@@ -871,7 +888,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
           });
         }
       }
-      if (typeof internalNextConfig?.webpack === 'function') {
+      if (typeof internalNextConfig.webpack === 'function') {
         return internalNextConfig.webpack(webpackConfig, options);
       }
       return webpackConfig;

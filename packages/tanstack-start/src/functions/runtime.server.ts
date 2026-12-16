@@ -1,24 +1,29 @@
 import { getServerConditionStore } from 'gt-tanstack-start/internal/initializeGT.server';
-import { createRuntime } from './runtime';
-
-const runtime = createRuntime(getServerConditionStore);
+import type { GT, M } from 'gt-i18n';
+import {
+  getGT as getGTForLocale,
+  getMessages as getMessagesForLocale,
+} from 'gt-i18n/internal';
 
 /** Return the locale of the current request or browser. */
-export const getLocale = runtime.getLocale;
-
-/** Return whether internationalization is enabled for the current request or browser. */
-export const getEnableI18n = runtime.getEnableI18n;
+export function getLocale(): string {
+  return getServerConditionStore().getLocale();
+}
 
 /**
  * Return a tagged-template GT for the current locale once its translations
  * load. Use it in loaders, `head` data and server functions; in components,
  * use `useGT()`.
  */
-export const getGT = runtime.getGT;
+export function getGT(): Promise<GT> {
+  return getGTForLocale({ locale: getLocale() });
+}
 
 /**
  * Return an m, which renders messages from msg(), for the current locale once
  * its translations load. Use it in loaders, `head` data and server functions;
  * in components, use `useMessages()`.
  */
-export const getMessages = runtime.getMessages;
+export function getMessages(): Promise<M> {
+  return getMessagesForLocale({ locale: getLocale() });
+}

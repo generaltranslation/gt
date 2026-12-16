@@ -48,8 +48,20 @@ export async function patchI18nDoc(
     sourceDocumentId,
     cleanedSourceDocument,
     cleanedMerge,
+    [...pluginConfig.getIgnoreFields(), ...pluginConfig.getPreserveFields()]
+  );
+  deleteMatchingFields(
+    sourceDocumentId,
+    appliedDocument,
     pluginConfig.getIgnoreFields(),
-    pluginConfig.getSkipFields()
+    existingDocument,
+    cleanedSourceDocument
+  );
+  deleteMatchingFields(
+    sourceDocumentId,
+    appliedDocument,
+    pluginConfig.getSkipFields(),
+    existingDocument
   );
   const dedupeFields = pluginConfig.getDedupeFields();
   deleteMatchingFields(sourceDocumentId, appliedDocument, dedupeFields);

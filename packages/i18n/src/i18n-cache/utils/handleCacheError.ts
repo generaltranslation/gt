@@ -1,4 +1,4 @@
-import logger from '../../logs/logger';
+import { logger } from '../../logs/logger';
 import type { getRuntimeEnvironment } from '../../utils/getRuntimeEnvironment';
 
 /**

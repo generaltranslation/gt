@@ -13,7 +13,7 @@ function getNamespace(namespace: string): Record<string, unknown> {
   globalObj.__generaltranslation ??= {};
   // TODO: Consider checking package versions and using a compatibility matrix before sharing global singletons.
   globalObj.__generaltranslation[namespace] ??= {};
-  return globalObj.__generaltranslation[namespace]!;
+  return globalObj.__generaltranslation[namespace];
 }
 
 export type GlobalSingleton<T> = {

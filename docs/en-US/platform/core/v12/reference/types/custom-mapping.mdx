@@ -1,0 +1,99 @@
+---
+
+title: CustomMapping and CustomRegionMapping
+description: Locale alias and display-property override maps for General Translation clients and formatters. API reference for CustomMapping and CustomRegionMapping.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/locale-properties
+    - /docs/platform/core/v12/reference/types/client-config
+    - /docs/platform/core/v12/reference/types/gt-config
+
+---
+
+Define custom locale display names, override resolved locale metadata, or map custom application locale codes (such as `'cn'` or `'en-custom'`) to standard BCP 47 locales.
+
+Both types are owned by `@generaltranslation/format` and re-exported from `generaltranslation`.
+
+| Type | Summary |
+| --- | --- |
+| [`CustomMapping`](#custom-mapping) | Maps locale tags or custom aliases to a display name or partial `LocaleProperties` override. |
+| [`CustomRegionMapping`](#custom-region-mapping) | Maps region codes to custom region names, emoji, or default locales. |
+
+## `CustomMapping` [#custom-mapping]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+type CustomMapping = Readonly<
+  Record<string, string | Readonly<Partial<LocaleProperties>>>
+>;
+```
+
+Each key is a BCP 47 locale tag or custom application locale identifier. Each value is either:
+
+- A `string`, which overrides the locale's display `name` while keeping all other derived properties.
+- A partial [`LocaleProperties`](/docs/platform/core/v12/reference/types/locale-properties) object. Setting `code` inside the object turns the key into an alias that maps to the target BCP 47 locale when sending requests to General Translation services and restores the application's alias in responses.
+
+```ts title="custom-mapping.ts"
+import type { CustomMapping } from 'generaltranslation';
+
+const customMapping: CustomMapping = {
+  // Override display name only
+  'en-US': 'English (United States)',
+
+  // Alias a custom code ('cn') to a standard BCP 47 locale ('zh-Hans')
+  cn: {
+    code: 'zh-Hans',
+    name: 'Chinese (Simplified)',
+    nativeName: '简体中文',
+    emoji: '🇨🇳',
+  },
+
+  // Override individual properties on a standard locale
+  'es-MX': {
+    name: 'Spanish (Mexico)',
+    emoji: '🇲🇽',
+  },
+};
+```
+
+Pass `customMapping` in [`LocaleConfig`](/docs/platform/core/v12/reference/types/client-config#locale-config) or [`GTConfig`](/docs/platform/core/v12/reference/types/gt-config).
+
+## `CustomRegionMapping` [#custom-region-mapping]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+type CustomRegionMapping = {
+  [region: string]: {
+    name?: string;
+    emoji?: string;
+    locale?: string;
+  };
+};
+```
+
+Maps ISO 3166-1 region codes (or custom region identifiers) to custom region display metadata.
+
+```ts title="custom-region-mapping.ts"
+import type { CustomRegionMapping } from 'generaltranslation';
+
+const customRegionMapping: CustomRegionMapping = {
+  US: {
+    name: 'United States',
+    emoji: '🇺🇸',
+    locale: 'en-US',
+  },
+  EU: {
+    name: 'European Union',
+    emoji: '🇪🇺',
+    locale: 'en-GB',
+  },
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `name` | Custom display name for the region. | `string` | Yes | — |
+| `emoji` | Flag or representative emoji for the region. | `string` | Yes | — |
+| `locale` | Default BCP 47 locale associated with the region. | `string` | Yes | — |

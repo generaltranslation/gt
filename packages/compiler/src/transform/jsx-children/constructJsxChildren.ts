@@ -14,7 +14,7 @@ import { validateIdentifier } from './validation/validateIdentifier';
 import { validateTemplateLiteral } from './validation/validateTemplateLiteral';
 import { validateChildrenElement } from './validation/validateChildrenElement';
 import { getCalleeNameFromJsxExpressionParam } from './utils/getCalleeNameFromJsxExpressionParam';
-import { getTrackedVariable } from '../getTrackedVariable';
+import { getTrackedJsxComponent } from '../getTrackedVariable';
 import { isReactComponent } from '../../utils/constants/react/helpers';
 import { REACT_COMPONENTS } from '../../utils/constants/react/constants';
 import { validateChildrenFromArgs } from './validation/validateChildrenFromArgs';
@@ -111,8 +111,7 @@ export function constructJsxChildren(
       state.settings.autoderive.jsx &&
       errors.every((error) => error.type === 'dynamic-content');
 
-    for (let i = 0; i < children.elements.length; i++) {
-      const child = children.elements[i];
+    for (const [i, child] of children.elements.entries()) {
       // Validate child
       if (!validateChildrenElement(child)) {
         errors.push(
@@ -281,7 +280,7 @@ function constructJsxElement(
   const callExpr = callExprPath.node;
 
   // Validate that this is a jsx call
-  const jsxValidation = validateJsxCall(callExpr, state);
+  const jsxValidation = validateJsxCall(callExprPath, state);
   errors.push(...jsxValidation.map((msg) => dynamicContentError(msg)));
   if (jsxValidation.length > 0) {
     return { errors };
@@ -306,8 +305,7 @@ function constructJsxElement(
   }
 
   // Resolve canonical name
-  const { namespaceName, functionName } =
-    getCalleeNameFromJsxExpressionParam(firstArg);
+  const { functionName } = getCalleeNameFromJsxExpressionParam(firstArg);
   if (!functionName) {
     errors.push(
       structuralError(
@@ -319,11 +317,7 @@ function constructJsxElement(
   }
 
   // Get the canonical function name
-  const { canonicalName, type } = getTrackedVariable(
-    state.scopeTracker,
-    namespaceName,
-    functionName
-  );
+  const { canonicalName, type } = getTrackedJsxComponent(callExprPath, state);
 
   // Handle variable components
   if (

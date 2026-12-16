@@ -31,7 +31,7 @@ export function splitMiddlewareConfig<T extends MiddlewareConfig>(
     delete otherConfig[key];
   }
   return {
-    middlewareConfig: middlewareConfig as MiddlewareConfig,
+    middlewareConfig,
     otherConfig: otherConfig as Omit<T, keyof MiddlewareConfig>,
   };
 }

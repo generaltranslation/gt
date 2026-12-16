@@ -131,7 +131,7 @@ const FAILED_WARNING = createDiagnosticMessage({
   details: '{error}',
 });
 
-export const UNSPLIT_LOADER_ERROR = createDiagnosticMessage({
+const UNSPLIT_LOADER_ERROR = createDiagnosticMessage({
   source: '@generaltranslation/compiler',
   severity: 'Error',
   whatHappened:

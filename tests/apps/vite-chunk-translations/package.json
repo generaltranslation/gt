@@ -20,18 +20,18 @@
   },
   "dependencies": {
     "gt-react": "workspace:*",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@generaltranslation/compiler": "workspace:*",
     "@jridgewell/trace-mapping": "^0.3.31",
     "@types/node": "catalog:",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^6.0.2",
-    "playwright-core": "^1.64.1",
-    "typescript": "^5",
-    "vite": "^8.0.16"
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "playwright-core": "^1.65.2",
+    "typescript": "catalog:",
+    "vite": "^8.4.0"
   }
 }

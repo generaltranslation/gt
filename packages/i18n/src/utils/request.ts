@@ -2,7 +2,7 @@ type HeaderValue = string | string[] | null | undefined;
 
 // RFC 9110 sets no limit; browsers send a handful of entries, so 32 bounds
 // the work an attacker-sized header can cause without dropping real preferences.
-const maxAcceptLanguageEntries = 32;
+export const maxAcceptLanguageEntries = 32;
 
 /**
  * Parse an Accept-Language header into locale candidates by preference.

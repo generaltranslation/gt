@@ -1,3 +1,7 @@
+import { parse } from '@babel/parser';
+import generate from '@babel/generator';
+import { lowerJsx } from '../../transform/jsx-source/lowerJsx';
+import compilerCliParity from '../../../../../test-fixtures/compiler-cli-parity.json';
 /**
  * Collection -> injection pipeline: which hashes are computed and where they
  * are injected.
@@ -12,7 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import type { JsxChildren } from '@generaltranslation/format';
 import { runPasses } from './testHelpers';
-import hashSource from '../../utils/calculateHash';
+import { hashSource } from '../../utils/calculateHash';
 
 function transform(code: string, options: Record<string, unknown> = {}) {
   return runPasses(code, ['collection', 'injection'], options);
@@ -389,9 +393,85 @@ describe('a spread on Select/Plural', () => {
       `${JSX_IMPORTS}jsx(T, { _hash: "0123456789abcdef", children: jsx("b", { ...contentProps }) });`
     );
     expect(errors).toEqual([]);
-    expect(state.stringCollector.getAllTranslationJsx()[0]?.hash).toBe(
-      '0123456789abcdef'
-    );
+    expect(state.jsxTranslations[0]?.hash).toBe('0123456789abcdef');
     expect(code).toContain('_hash: "0123456789abcdef"');
+  });
+});
+
+describe('CommonJS require bindings hash like ESM imports', () => {
+  const injectedHash = (code: string) =>
+    code.match(/_hash: "([0-9a-f]+)"/)?.[1];
+
+  it('tracks a member require binding: const T = require("gt-react").T', () => {
+    const esm = transform(`${JSX_IMPORTS}jsx(T, { children: "Hello world" });`);
+    const cjs = transform(`
+      import { jsx } from 'react/jsx-runtime';
+      const T = require('gt-react').T;
+      jsx(T, { children: "Hello world" });
+    `);
+    expect(esm.errors).toEqual([]);
+    expect(cjs.errors).toEqual([]);
+    expect(injectedHash(cjs.code)).toBeDefined();
+    expect(injectedHash(cjs.code)).toBe(injectedHash(esm.code));
+  });
+
+  it('tracks a destructured require binding: const { T } = require("gt-react")', () => {
+    const esm = transform(`${JSX_IMPORTS}jsx(T, { children: "Hello world" });`);
+    const cjs = transform(`
+      import { jsx } from 'react/jsx-runtime';
+      const { T } = require('gt-react');
+      jsx(T, { children: "Hello world" });
+    `);
+    expect(esm.errors).toEqual([]);
+    expect(cjs.errors).toEqual([]);
+    expect(injectedHash(cjs.code)).toBe(injectedHash(esm.code));
+  });
+
+  it('keeps the variable placeholder of a require-bound Var', () => {
+    const esm = transform(
+      `${JSX_IMPORTS}jsxs(T, { children: ["Hello ", jsx(Var, { children: name })] });`
+    );
+    const cjs = transform(`
+      import { jsx, jsxs } from 'react/jsx-runtime';
+      const T = require('gt-react').T;
+      const Var = require('gt-react').Var;
+      jsxs(T, { children: ["Hello ", jsx(Var, { children: name })] });
+    `);
+    expect(esm.errors).toEqual([]);
+    expect(cjs.errors).toEqual([]);
+    expect(injectedHash(cjs.code)).toBeDefined();
+    expect(injectedHash(cjs.code)).toBe(injectedHash(esm.code));
+  });
+});
+
+describe('compiler-cli-parity fixtures', () => {
+  it.each(compilerCliParity)('$name', (fixture) => {
+    const lowered = generate(
+      lowerJsx(
+        parse(fixture.jsx, {
+          sourceType: 'module',
+          plugins: ['jsx', 'typescript'],
+        })
+      ).ast
+    ).code;
+    for (const code of [fixture.compiled, lowered]) {
+      const result = runPasses(
+        code,
+        fixture.auto
+          ? ['jsxInsertion', 'collection', 'injection']
+          : ['collection', 'injection']
+      );
+      expect(result.errors).toEqual([]);
+      expect(result.manifest).toEqual(
+        Object.fromEntries(
+          fixture.sources.map((entry) => [
+            hashSource({ ...entry, dataFormat: 'JSX' }),
+            entry.source,
+          ])
+        )
+      );
+      for (const hash of Object.keys(result.manifest))
+        expect(result.code).toContain(`_hash: "${hash}"`);
+    }
   });
 });

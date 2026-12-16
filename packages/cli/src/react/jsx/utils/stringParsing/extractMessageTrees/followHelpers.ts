@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import nodePath from 'node:path';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
@@ -8,6 +7,12 @@ import { isGTMessageImportSource } from 'generaltranslation/internal';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
 import type { ParsingConfigOptions } from '../../../../../types/parsing.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
+import {
+  captureReads,
+  readSourceFile,
+  replayReads,
+  type RecordedRead,
+} from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import type { TagContext } from './followTags.js';
 import { getImportedName } from './imports.js';
@@ -17,7 +22,7 @@ import type { TagOptions } from './types.js';
 const traverse = traverseModule.default || traverseModule;
 
 /** A parameter of a function that receives a useGT() or getGT() tag. */
-export type FollowedParameter = {
+type FollowedParameter = {
   binding: Binding;
   /** The property path to the tag in the parameter's value, empty for the tag itself. */
   keys: string[];
@@ -46,20 +51,26 @@ export type HelperFollower = {
   programs: Map<string, NodePath<t.Program> | null>;
   /** Option keys followed per parameter, keyed by file and position. */
   followed: Map<string, Set<string>>;
-  /**
-   * The parameter an imported function receives an argument in, by resolved
-   * export and argument position, so a followed one is not traversed again.
-   */
-  importedParameters: Map<string, { paramKeys: string[]; followable: boolean }>;
+  importedFunctions: Map<string, ImportedFunction>;
   /** Parameters whose uses are extracted once their file's types load. */
   pending: FollowedParameter[];
-  /** Templates extracted, by file, position and options key, since a helper is followed once per call that passes it the tag. */
+  /** Templates extracted by file, position and options key across calls to a helper. */
   extracted: Set<string>;
+  /** What parsing each file read, which every later scan that uses the parse reads again. */
+  fileReads: Map<string, RecordedRead[]>;
   /** Receives each file a function could not be followed into, more than once when it is read again: its messages are missing from the updates. */
   skippedFiles: string[];
 };
 
 type ExportSummary = { names: Set<string>; stars: string[] };
+
+type ImportedFunction = {
+  found: FoundFunction;
+  /** The files finding the function could not read, which every caller names. */
+  skippedFiles: string[];
+  /** What finding the function read, which every caller reads again. */
+  reads: RecordedRead[];
+};
 
 const maxCachedPrograms = 8;
 
@@ -74,9 +85,10 @@ export function createHelperFollower(
     exportSummaries: new Map(),
     programs: new Map(),
     followed: new Map(),
-    importedParameters: new Map(),
+    importedFunctions: new Map(),
     pending: [],
     extracted: new Set(),
+    fileReads: new Map(),
   };
 }
 
@@ -130,20 +142,7 @@ export function followTagArgument(
   const binding = callee.isIdentifier()
     ? call.scope.getBinding(callee.node.name)
     : undefined;
-  const importKey = getImportKey(binding, file, follower);
-  const importedKey =
-    importKey && `${importKey}\0${index}\0${JSON.stringify(keys)}`;
-  const imported = importedKey && follower.importedParameters.get(importedKey);
-  let optionsKey: string | undefined | null = null;
-  const getKey = () => (optionsKey ??= getOptionsKey());
-  if (imported) {
-    const key = getKey();
-    if (key === undefined) return true;
-    if (imported.paramKeys.every((p) => follower.followed.get(p)?.has(key))) {
-      return imported.followable;
-    }
-  }
-  const found = findBindingFunction(binding, file, follower, new Set());
+  const found = findCallee(binding, file, follower);
   const search: Search = { ...context, partial: false };
   const functions: FoundFunction[] = found
     ? [found]
@@ -152,7 +151,7 @@ export function followTagArgument(
       );
   if (!functions.length) return budget.left < 0;
   let followable = !search.partial;
-  const paramKeys: string[] = [];
+  let key: string | undefined;
   for (const { fn, file: fnFile, reassigned } of functions) {
     const param = getParameter(fn, index);
     const bound = param === null ? [] : param && bindPattern(param, keys);
@@ -160,10 +159,9 @@ export function followTagArgument(
     followable &&= !!bound && !reassigned && !readsArguments(fn);
     const site = fnFile === file ? call : undefined;
     for (const [paramBinding, rest] of bound ?? []) {
-      const key = getKey();
+      key ??= getOptionsKey();
       if (key === undefined) return true;
       const paramKey = `${toPathKey(fnFile)}\0${paramBinding.identifier.start}\0${JSON.stringify(rest)}\0${site?.node.start ?? ''}`;
-      paramKeys.push(paramKey);
       const followedOptions = follower.followed.get(paramKey) ?? new Set();
       if (followedOptions.has(key)) continue;
       followedOptions.add(key);
@@ -180,10 +178,34 @@ export function followTagArgument(
       });
     }
   }
-  if (importedKey) {
-    follower.importedParameters.set(importedKey, { paramKeys, followable });
-  }
   return followable;
+}
+
+function findCallee(
+  binding: Binding | undefined,
+  file: string,
+  follower: HelperFollower
+): FoundFunction | undefined {
+  const key = getImportKey(binding, file, follower);
+  const find = () =>
+    findBindingFunction(binding, file, follower, new Set<string>());
+  if (!key) return find();
+  const imported = follower.importedFunctions.get(key);
+  if (imported) {
+    replayReads(imported.reads);
+    follower.skippedFiles.push(...imported.skippedFiles);
+    return imported.found;
+  }
+  const skippedBefore = follower.skippedFiles.length;
+  const { value: found, reads } = captureReads(find);
+  if (found) {
+    follower.importedFunctions.set(key, {
+      found,
+      skippedFiles: follower.skippedFiles.slice(skippedBefore),
+      reads,
+    });
+  }
+  return found;
 }
 
 /**
@@ -830,7 +852,9 @@ function findExport(
 
 function parseFile(file: string, follower: HelperFollower): t.File | undefined {
   try {
-    return parse(fs.readFileSync(file, 'utf8'), {
+    const { value: code, reads } = captureReads(() => readSourceFile(file));
+    follower.fileReads.set(file, reads);
+    return parse(code, {
       sourceType: 'module',
       plugins: getSourceParserPlugins(file),
     });
@@ -884,8 +908,13 @@ function loadExportSummary(
       }
     }
     follower.exportSummaries.set(file, summary);
+    return summary ?? undefined;
   }
-  return follower.exportSummaries.get(file) ?? undefined;
+  replayReads(follower.fileReads.get(file) ?? []);
+  const summary = follower.exportSummaries.get(file);
+  // Every caller names the file it cannot follow into, not only the first.
+  if (!summary) follower.skippedFiles.push(file);
+  return summary ?? undefined;
 }
 
 /** The traversed program of a file that exports a followed function. */
@@ -898,6 +927,8 @@ function loadProgram(
     const cached = programs.get(file)!;
     programs.delete(file);
     programs.set(file, cached);
+    replayReads(follower.fileReads.get(file) ?? []);
+    if (!cached) follower.skippedFiles.push(file);
     return cached ?? undefined;
   }
   let program: NodePath<t.Program> | null = null;

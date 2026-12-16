@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import createESBuildConfig from '../../config/createESBuildConfig.js';
+import { createESBuildConfig } from '../../config/createESBuildConfig.js';
 import { createDictionaryUpdates } from '../createDictionaryUpdates.js';
 
 vi.mock('../../../console/logging.js', async (importOriginal) => ({

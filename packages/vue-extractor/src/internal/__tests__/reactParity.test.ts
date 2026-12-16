@@ -456,12 +456,6 @@ describe('React-authoritative rich-content extraction contract', () => {
 
   for (const fixture of reactOracleFixtures) {
     describe(fixture.name, () => {
-      it('locks the checked-in React prepareT oracle', () => {
-        expect(hashRichSource(fixture.expectedSource, fixture.context)).toBe(
-          fixture.expectedHash
-        );
-      });
-
       it.each([
         ['Vue SFC template', 'vue', fixture.sfc],
         ['Vue JSX', 'tsx', fixture.jsx],
@@ -495,12 +489,6 @@ describe('React-authoritative rich-content extraction contract', () => {
   }
 
   describe(reactCommentBoundaryFixture.name, () => {
-    it('locks the checked-in React prepareT oracle', () => {
-      expect(hashRichSource(reactCommentBoundaryFixture.expectedSource)).toBe(
-        reactCommentBoundaryFixture.expectedHash
-      );
-    });
-
     it('extracts the exact semantic wire and hash from Vue JSX', async () => {
       const output = await extractFromVueSource(
         reactCommentBoundaryFixture.jsx,

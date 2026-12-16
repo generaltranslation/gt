@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Content } from '@generaltranslation/format';
 import Harness from './fixtures/Harness.svelte';
 import LocaleButtons from './fixtures/LocaleButtons.svelte';
-import { hashesOf, setupGT } from './helpers';
+import { hashOf, setupGT } from './helpers';
 
-const [greetingHash] = hashesOf('Greeting.svelte');
+const greetingHash = hashOf('Greeting.svelte');
 
 const greeting = (hello: string, dear: string): Content => [
   `${hello} `,
@@ -29,7 +29,12 @@ function gatedLoader(gated: string[]) {
     await gates[locale];
     return catalog[locale] ?? {};
   };
-  return { load, release: (locale: string) => releases[locale]() };
+  const release = (locale: string) => {
+    const releaseLocale = releases[locale];
+    if (!releaseLocale) throw new Error(`${locale} is not gated`);
+    releaseLocale();
+  };
+  return { load, release };
 }
 
 let cleanup: (() => void) | undefined;

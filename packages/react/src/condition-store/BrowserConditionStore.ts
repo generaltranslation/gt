@@ -1,21 +1,19 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import {
-  LocaleCandidates,
-  WritableConditionStoreInterface,
-  type WritableConditionStoreParams,
+  ConditionStoreInterface,
+  type ConditionStoreParams,
+  type ConfiguredLocale,
 } from 'gt-i18n/internal';
 import { getCookieValue, setCookieValue } from './cookies';
 import {
   getTaskNavigatorLocales,
   readBrowserLocale,
 } from './readBrowserLocale';
-import { GetEnableI18n, GetLocale, GetRegion } from '../i18n-cache/types';
+import { GetLocale } from '../i18n-cache/types';
 
 type SerializedBrowserConditionStoreState = {
   locale: string;
-  region: string | undefined;
-  enableI18n: boolean;
 };
 export type ReloadType = (state: SerializedBrowserConditionStoreState) => void;
 
@@ -23,50 +21,36 @@ export type ReloadType = (state: SerializedBrowserConditionStoreState) => void;
  * The configuration for the BrowserConditionStore
  * @param {GetLocale} getLocale - The function to get the locale
  */
-export type BrowserConditionStoreParams = WritableConditionStoreParams & {
+export type BrowserConditionStoreParams = ConditionStoreParams & {
+  /** @internal Custom locale reader used by framework integrations. */
   _getLocale?: GetLocale;
-  _getRegion?: GetRegion;
-  _getEnableI18n?: GetEnableI18n;
+  /** @internal Custom reload handler invoked after writing the locale cookie. */
   _reload?: ReloadType;
 };
 
 /**
  * Condition store implementation for Browser.
  */
-export class BrowserConditionStore implements WritableConditionStoreInterface {
+export class BrowserConditionStore implements ConditionStoreInterface {
+  readonly changesExternally = true;
   private customReload: ReloadType;
   private customGetLocale?: GetLocale;
-  private customGetRegion?: GetRegion;
-  private customGetEnableI18n?: GetEnableI18n;
 
   constructor(config: BrowserConditionStoreParams) {
-    const i18nConfig = getI18nConfig();
     this.customReload =
       config._reload ??
       (() =>
         typeof window !== 'undefined' ? window.location.reload() : undefined);
     this.customGetLocale = config._getLocale;
-    this.customGetRegion = config._getRegion;
-    this.customGetEnableI18n = config._getEnableI18n;
-    setCookieValue({
-      cookieName: i18nConfig.getLocaleCookieName(),
-      value: i18nConfig.resolveSupportedLocale(config.locale),
-    });
-    if (config.region !== undefined) {
-      setCookieValue({
-        cookieName: i18nConfig.getRegionCookieName(),
-        value: config.region,
-      });
-    }
-    this.updateEnableI18n(config.enableI18n ?? true);
+    writeLocale(config.locale);
   }
 
   getLocale = (): string => {
     return getBrowserLocale(this.customGetLocale);
   };
 
-  setLocale = (locale: LocaleCandidates): void => {
-    this.updateLocale(locale);
+  setLocale = (locale: ConfiguredLocale): void => {
+    writeLocale(locale);
     setCookieValue({
       cookieName: defaultResetLocaleCookieName,
       value: 'true',
@@ -74,65 +58,11 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
     this.reload();
   };
 
-  getRegion = (): string | undefined => {
-    const cookieRegion = getCookieValue({
-      cookieName: getI18nConfig().getRegionCookieName(),
-    });
-    if (cookieRegion) return cookieRegion;
-    return this.customGetRegion?.();
-  };
-
-  setRegion = (region: string | undefined): void => {
-    this.updateRegion(region);
-    this.reload();
-  };
-
-  getEnableI18n = (): boolean => {
-    // App Router does not resolve this preference on the server yet, so retain
-    // its existing client behavior rather than accepting the server's true.
-    const cookieEnableI18n = getCookieValue({
-      cookieName: getI18nConfig().getEnableI18nCookieName(),
-    });
-    if (cookieEnableI18n === undefined) {
-      return this.customGetEnableI18n?.() ?? true;
-    }
-    return cookieEnableI18n === 'true';
-  };
-
-  setEnableI18n = (enableI18n: boolean): void => {
-    this.updateEnableI18n(enableI18n);
-    this.reload();
-  };
-
   /**
    * Soft locale update
    */
-  updateLocale = (locale: LocaleCandidates): void => {
-    const i18nConfig = getI18nConfig();
-    setCookieValue({
-      cookieName: i18nConfig.getLocaleCookieName(),
-      value: i18nConfig.resolveSupportedLocale(locale),
-    });
-  };
-
-  /**
-   * Soft region update
-   */
-  updateRegion = (region: string | undefined): void => {
-    setCookieValue({
-      cookieName: getI18nConfig().getRegionCookieName(),
-      value: region ?? '',
-    });
-  };
-
-  /**
-   * Soft enableI18n update
-   */
-  updateEnableI18n = (enableI18n: boolean): void => {
-    setCookieValue({
-      cookieName: getI18nConfig().getEnableI18nCookieName(),
-      value: enableI18n ? 'true' : 'false',
-    });
+  updateLocale = (locale: ConfiguredLocale): void => {
+    writeLocale(locale);
   };
 
   /**
@@ -141,13 +71,15 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
    * the client.
    */
   reload = (): void => {
-    const state = {
-      locale: this.getLocale(),
-      region: this.getRegion(),
-      enableI18n: this.getEnableI18n(),
-    };
-    this.customReload(state);
+    this.customReload({ locale: this.getLocale() });
   };
+}
+
+function writeLocale(locale: ConfiguredLocale): void {
+  setCookieValue({
+    cookieName: getI18nConfig().getLocaleCookieName(),
+    value: locale,
+  });
 }
 
 // Matching the candidates to a configured locale costs more than rendering a

@@ -162,35 +162,38 @@ function getCleanedMarkup(
   whitespace: FragmentWhitespace
 ): Map<SvelteNode, string> {
   const markup = new Map<SvelteNode, string>();
-  let start = 0;
-  let end = regular.length;
-  while (start < end && isWhitespaceText(regular[start])) start++;
-  while (end > start && isWhitespaceText(regular[end - 1])) end--;
-  if (start === end) return markup;
+  let start = -1;
+  let end = 0;
+  for (const [index, node] of regular.entries()) {
+    if (isWhitespaceText(node)) continue;
+    if (start === -1) start = index;
+    end = index + 1;
+  }
+  if (start === -1) return markup;
+  const trimmed = regular.slice(start, end);
 
   const texts = new Map<SvelteNode, string>();
-  for (let i = start; i < end; i++) {
-    if (regular[i].type === 'Text') {
-      texts.set(regular[i], regular[i].data as string);
+  for (const node of trimmed) {
+    if (node.type === 'Text') {
+      texts.set(node, node.data as string);
     }
   }
-  const first = regular[start];
-  if (first.type === 'Text') {
+  const first = trimmed[0];
+  if (first?.type === 'Text') {
     texts.set(first, texts.get(first)!.replace(STARTS_WITH_WHITESPACE, ''));
   }
-  const last = regular[end - 1];
-  if (last.type === 'Text') {
+  const last = trimmed.at(-1);
+  if (last?.type === 'Text') {
     texts.set(last, texts.get(last)!.replace(ENDS_WITH_WHITESPACE, ''));
   }
 
   const dropsSpaces =
     (whitespace.svg && !whitespace.svgText) ||
     SPACE_DROPPING_ELEMENTS.has(whitespace.element ?? '');
-  for (let i = start; i < end; i++) {
-    const node = regular[i];
+  for (const [index, node] of trimmed.entries()) {
     if (node.type !== 'Text') continue;
-    const previous = i > start ? regular[i - 1] : undefined;
-    const next = i < end - 1 ? regular[i + 1] : undefined;
+    const previous = trimmed[index - 1];
+    const next = trimmed[index + 1];
     let text = texts.get(node)!;
     if (previous?.type !== 'ExpressionTag') {
       const previousEndsWithWhitespace =

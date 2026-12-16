@@ -1,0 +1,89 @@
+---
+
+title: Using auto-derived translations
+description: How to automatically treat interpolated JSX expressions in T components as derived values with autoderive.
+related:
+  links:
+    - /docs/cli/v12/guides/controlling-inline-extraction
+    - /docs/cli/v12/guides/using-auto-jsx
+    - /docs/cli/v12/guides/generating-translations
+    - /docs/cli/v12/guides/configuring
+
+---
+
+`autoderive` parses interpolated JSX expressions inside `<T>` components as if they were wrapped in `<Derive>` / `derive()`, generating a separate translation entry for each statically known value. This preserves grammatical gender, agreement, and conjugation across languages when a sentence includes a bounded choice.
+
+`autoderive` is disabled by default (`false`). In v12, `autoderive` is a boolean flag that applies **only to JSX expressions inside `<T>` components**.
+
+## Enable `autoderive` [#enable]
+
+Set `files.gt.parsingFlags.autoderive` to `true` in `gt.config.json`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json",
+      "parsingFlags": {
+        "autoderive": true
+      }
+    }
+  }
+}
+```
+
+<Callout type="info">
+In v12, `autoderive` is strictly a boolean (`true` or `false`), not an object. If an older config used `autoderive: { "jsx": true, "strings": true }`, replace it with `"autoderive": true` and use `derive()` explicitly in tagged templates.
+</Callout>
+
+## Derive JSX expressions in `<T>` [#jsx]
+
+With `autoderive: true`, the CLI resolves `const` declarations referenced inside `<T>` and extracts one translation entry per possible value:
+
+```tsx title="src/components/Greeting.tsx"
+import { T } from 'gt-next';
+
+export function Greeting({ isAdmin }: { isAdmin: boolean }) {
+  const role = isAdmin ? 'administrator' : 'member';
+
+  // Extracts two entries:
+  //   "Welcome back, administrator!" -> "¡Bienvenido de nuevo, administrador!"
+  //   "Welcome back, member!"        -> "¡Bienvenido de nuevo, miembro!"
+  return <T>Welcome back, {role}!</T>;
+}
+```
+
+Supported static expression forms inside `<T>`:
+
+- Ternary and nested ternary expressions
+- String, number, and boolean literals
+- String concatenation and template literals composed of statically known values
+- Chained `const` references in the same scope
+
+## Derive values in tagged templates [#tagged-templates]
+
+`autoderive` does not apply to `t` or `msg` tagged template strings. When a tagged template interpolates a bounded choice that affects grammar, wrap that expression with `derive()` directly inside the template hole:
+
+```tsx title="src/components/RoleBadge.tsx"
+import { derive, useGT } from 'gt-next';
+
+export function RoleBadge({ isAdmin }: { isAdmin: boolean }) {
+  const t = useGT();
+  const role = isAdmin ? 'administrator' : 'member';
+
+  // Explicitly derives one translation per possible value of `role`
+  const label = t`Signed in as ${derive(role)}`;
+
+  return <span>{label}</span>;
+}
+```
+
+Unbounded runtime values (such as a user's name or order ID) should never be derived; interpolate them directly as `{ userName }` in tagged templates or wrap them in `<Var>` inside `<T>` so they stay dynamic placeholders and are never sent as translation source.
+
+## Know the limitations [#limitations]
+
+- **Only `const` declarations are resolved**: `let` and `var` variables can be reassigned and emit an extraction warning instead of being derived.
+- **Destructured bindings are not resolved**: expressions such as `const { label } = item` cannot be statically enumerated.
+- **Keep cardinality small**: deriving an expression with many branches multiplies the number of extracted entries. Prefer explicit `<Derive>` or `derive()` on specific expressions if only a few sentences need static expansion.

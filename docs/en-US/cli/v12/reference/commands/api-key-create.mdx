@@ -1,0 +1,132 @@
+---
+
+title: gt api-key create
+description: Create a project or Organization API key with explicit permissions and print its secret once. API reference for the gt api-key create command.
+
+---
+
+Creates a scoped project API key or Organization API key with explicit canonical permissions and prints the secret once to stdout without modifying local config or `.env*` files.
+
+For a project key, authenticate with a saved [`gt login`](/docs/cli/v12/reference/commands/login) session or an explicit Organization API key holding `project:api_keys:write` and every requested grant. Creating an Organization key always requires [`gt login`](/docs/cli/v12/reference/commands/login).
+
+## Overview [#overview]
+
+```bash
+npx gt api-key create --name <name> --permission <permissions...> [options]
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--name <name>` | Nonempty display name for the new key. | `string` | No | — |
+| `--permission <permissions...>` | One or more canonical permissions to grant. | `string[]` | No | — |
+| `--org-id <orgId>` | Create an Organization API key for this Organization instead of a project key. | `string` | Yes | — |
+| `-c, --config <path>` | Path to `gt.config.json` (`.json` extension may be omitted). | `string` | Yes | Auto-resolved `gt.config.json` |
+| `--api-key <key>` | Explicit authentication override when creating a project key. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID when creating a project key. | `string` | Yes | Config or `GT_PROJECT_ID` |
+
+## How it works [#how-it-works]
+
+- **Project keys (default):** Require a resolved project ID (`--project-id`, `gt.config.json`, or `GT_PROJECT_ID`). The caller must hold `project:api_keys:write` and be authorized to delegate every requested grant. Project keys cannot hold `project:api_keys:write` and therefore cannot create other keys.
+- **Organization keys (`--org-id`):** Require a saved [`gt login`](/docs/cli/v12/reference/commands/login) session; `--api-key` and `GT_API_KEY` are ignored. Your account needs **Create & delete Organization API keys** in that Organization and permission to grant every requested scope. See [Roles and permissions](/docs/platform/dashboard/reference/roles-and-permissions).
+- **All-or-nothing validation:** Missing or unauthorized grants fail the entire request; the CLI never silently narrows permissions. Requesting an Organization-only permission without `--org-id` fails locally before sending a request.
+- **Secret output:** On success, only the secret string followed by a newline is written to stdout. All diagnostics go to stderr. The secret bypasses the logger and `GT_LOG_FILE`, even under `--quiet` or `GT_LOG_FORMAT=json`.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+### `--name <name>`
+
+**Type** `string` · **Required** · **Default** —
+
+Display name for the API key. Leading and trailing whitespace is trimmed; an empty name is rejected before any API request.
+
+### `--permission <permissions...>`
+
+**Type** `string[]` · **Required** · **Default** —
+
+Space-separated or repeated canonical permission identifiers. Wildcards and presets are not supported; omitting permissions is an error. Grant every required read and write permission explicitly—write grants do not imply read access.
+
+**Project permissions** (valid for both project keys and Organization keys):
+
+- `project:write`
+- `project:context:read`
+- `project:context:write`
+- `project:files:read`
+- `project:files:write`
+- `project:translations:generate`
+- `project:translations:enqueue`
+
+**Organization-only permissions** (require `--org-id`; can be combined with project permissions above):
+
+- `org:projects:create`
+- `project:api_keys:read`
+- `project:api_keys:write`
+- `org:context:read`
+- `org:context:write`
+- `org:assets:write`
+
+### `--org-id <orgId>`
+
+**Type** `string` · **Optional** · **Default** —
+
+Creates an Organization-scoped API key for `<orgId>` instead of a project key. Requires [`gt login`](/docs/cli/v12/reference/commands/login); `--api-key` and `GT_API_KEY` are not used.
+
+### `-c, --config <path>`
+
+**Type** `string` · **Optional** · **Default** Auto-resolved `gt.config.json`
+
+Reads `projectId` and `baseUrl` from this JSON configuration file (`.json` extension optional).
+
+### `--api-key <key>`
+
+**Type** `string` · **Optional** · **Default** `GT_API_KEY`, otherwise saved login
+
+Explicit key override when creating a project key. An invalid or insufficiently scoped key fails without falling back to your saved login. Ignored when `--org-id` is set. Prefer `GT_API_KEY` over passing secrets directly on the command line.
+
+### `--project-id <id>`
+
+**Type** `string` · **Optional** · **Default** Config or `GT_PROJECT_ID`
+
+Target project ID for a project key. Fails validation if `gt.config.json` specifies a different `projectId`. When `gt.config.json` has no `projectId`, `--project-id` overrides `GT_PROJECT_ID`. Unused for Organization keys.
+
+## Example [#example]
+
+```bash
+# Create a runtime-only development key after signing in with gt login
+npx gt api-key create \
+  --project-id your-project-id \
+  --name "Local runtime translations" \
+  --permission project:translations:generate
+
+# Create a CI project key for gt translate
+npx gt api-key create \
+  --project-id your-project-id \
+  --name "CI translate" \
+  --permission \
+    project:files:read \
+    project:files:write \
+    project:translations:enqueue \
+    project:context:write
+
+# Create an Organization key that can create projects
+npx gt api-key create \
+  --org-id your-organization-id \
+  --name "Project provisioning" \
+  --permission org:projects:create
+```
+
+<Callout type="warn">
+  Treat stdout as secret material. Do not merge stderr into stdout, send stdout to shared logs, or embed even a `project:translations:generate` key in deployed browser or mobile bundles. Repeating `gt api-key create` creates an additional key—there is no idempotent retry or automatic rollback.
+</Callout>
+
+## Other notes [#notes]
+
+- See [API keys](/docs/platform/dashboard/reference/api-keys) for scope definitions and key management in the Dashboard.
+- See [Global options](/docs/cli/v12/reference/global-options#credentials) for `GT_API_KEY` and `GT_PROJECT_ID` precedence.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Standardized project ID environment resolution to `GT_PROJECT_ID` (removed framework-prefixed project ID environment variables). |

@@ -1,47 +1,53 @@
-import { defaultDefaultLocale } from '../settings/settings';
 import { defaultEmoji } from './getLocaleEmoji';
 import { _isValidLocale, _standardizeLocale } from './isValidLocale';
 import { _getLocaleEmoji } from './getLocaleEmoji';
 import { intlCache } from '../cache/IntlCache';
+import { displayNamesIn } from './displayNames';
 import { CustomMapping } from './customLocaleMapping';
 import { _resolveCanonicalLocale } from './resolveCanonicalLocale';
 
 export type LocaleProperties = {
-  // assume code = "de-AT", defaultLocale = "en-US"
-
-  code: string; // "de-AT"
-  name: string; // "Austrian German"
-  nativeName: string; // "Österreichisches Deutsch"
-
-  languageCode: string; // "de"
-  languageName: string; // "German"
-  nativeLanguageName: string; // "Deutsch"
-
-  // note that maximize() is NOT called here!
-
-  nameWithRegionCode: string; // "German (AT)"
-  nativeNameWithRegionCode: string; // "Deutsch (AT)"
-
-  // for most likely script and region, maximize() is called
-
-  regionCode: string; // "AT"
-  regionName: string; // "Austria"
-  nativeRegionName: string; // Österreich
-
-  scriptCode: string; // "Latn"
-  scriptName: string; // "Latin"
-  nativeScriptName: string; // "Lateinisch"
-
-  maximizedCode: string; // "de-Latn-AT"
-  maximizedName: string; // "Austrian German (Latin)"
-  nativeMaximizedName: string; // Österreichisches Deutsch (Lateinisch)
-
-  minimizedCode: string; // "de-AT", but for "de-DE" it would just be "de"
-  minimizedName: string; // ""Austrian German";
-  nativeMinimizedName: string; // "Österreichisches Deutsch"
-
-  // Emoji depending on region code
-  // In order not to accidentally spark international conflict, some emojis are hard-coded
+  /** Standardized BCP 47 locale tag (for example, 'de-AT' or 'es'). */
+  code: string;
+  /** Full locale display name formatted in the configured defaultLocale. */
+  name: string;
+  /** Full locale display name formatted in the locale itself. */
+  nativeName: string;
+  /** Primary ISO 639 language subtag (for example, 'de'). */
+  languageCode: string;
+  /** Language display name in defaultLocale without region or script qualifiers. */
+  languageName: string;
+  /** Language display name in the locale itself without region or script qualifiers. */
+  nativeLanguageName: string;
+  /** Language display name in defaultLocale paired with the input region code when present. */
+  nameWithRegionCode: string;
+  /** Language display name in the locale itself paired with the input region code when present. */
+  nativeNameWithRegionCode: string;
+  /** Region subtag, maximized via Intl.Locale when omitted from the input tag. */
+  regionCode: string;
+  /** Region display name in defaultLocale. */
+  regionName: string;
+  /** Region display name in the locale itself. */
+  nativeRegionName: string;
+  /** ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag. */
+  scriptCode: string;
+  /** Script display name in defaultLocale. */
+  scriptName: string;
+  /** Script display name in the locale itself. */
+  nativeScriptName: string;
+  /** Locale tag with likely script and region subtags added (for example, 'de-Latn-AT'). */
+  maximizedCode: string;
+  /** Display name for maximizedCode in defaultLocale. */
+  maximizedName: string;
+  /** Display name for maximizedCode in the locale itself. */
+  nativeMaximizedName: string;
+  /** Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT'). */
+  minimizedCode: string;
+  /** Display name for minimizedCode in defaultLocale. */
+  minimizedName: string;
+  /** Display name for minimizedCode in the locale itself. */
+  nativeMinimizedName: string;
+  /** Emoji for the locale, with overrides for some regions. */
   emoji: string;
 };
 
@@ -77,7 +83,7 @@ export function createCustomLocaleProperties(
  */
 export function _getLocaleProperties(
   locale: string,
-  defaultLocale: string,
+  defaultLocale: string | undefined,
   customMapping?: CustomMapping
 ): LocaleProperties {
   // Check for canonical locale
@@ -116,17 +122,11 @@ export function _getLocaleProperties(
 
     // Language names (default and native)
 
-    const defaultLanguageOrder = [defaultLocale, locale, defaultDefaultLocale];
-    const nativeLanguageOrder = [locale, defaultLocale, defaultDefaultLocale];
+    const defaultLanguageOrder = [defaultLocale, locale];
+    const nativeLanguageOrder = [locale, defaultLocale];
 
-    const languageNames = intlCache.get('DisplayNames', defaultLanguageOrder, {
-      type: 'language',
-    });
-    const nativeLanguageNames = intlCache.get(
-      'DisplayNames',
-      nativeLanguageOrder,
-      { type: 'language' }
-    );
+    const languageNames = displayNamesIn(defaultLanguageOrder, 'language');
+    const nativeLanguageNames = displayNamesIn(nativeLanguageOrder, 'language');
 
     const customName = customLocaleProperties?.name;
     const customNativeName =
@@ -179,14 +179,8 @@ export function _getLocaleProperties(
 
     // Region names (default and native)
 
-    const regionNames = intlCache.get('DisplayNames', defaultLanguageOrder, {
-      type: 'region',
-    });
-    const nativeRegionNames = intlCache.get(
-      'DisplayNames',
-      nativeLanguageOrder,
-      { type: 'region' }
-    );
+    const regionNames = displayNamesIn(defaultLanguageOrder, 'region');
+    const nativeRegionNames = displayNamesIn(nativeLanguageOrder, 'region');
 
     const regionName =
       customLocaleProperties?.regionName ||
@@ -199,14 +193,8 @@ export function _getLocaleProperties(
 
     // Script names (default and native)
 
-    const scriptNames = intlCache.get('DisplayNames', defaultLanguageOrder, {
-      type: 'script',
-    });
-    const nativeScriptNames = intlCache.get(
-      'DisplayNames',
-      nativeLanguageOrder,
-      { type: 'script' }
-    );
+    const scriptNames = displayNamesIn(defaultLanguageOrder, 'script');
+    const nativeScriptNames = displayNamesIn(nativeLanguageOrder, 'script');
 
     const scriptName =
       customLocaleProperties?.scriptName ||
@@ -250,7 +238,7 @@ export function _getLocaleProperties(
     let code = _isValidLocale(locale) ? _standardizeLocale(locale) : locale;
     const codeParts = code.split('-');
     let languageCode = codeParts[0] || code;
-    let regionCode = codeParts.length > 2 ? codeParts[2] : codeParts[1] || '';
+    let regionCode = codeParts.length > 2 ? codeParts[2]! : codeParts[1] || '';
     let scriptCode = codeParts[3] || '';
 
     const customLocaleProperties = createCustomLocaleProperties(

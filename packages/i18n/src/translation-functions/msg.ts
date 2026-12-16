@@ -105,7 +105,8 @@ function fromTemplate(
     maxChars == null &&
     requiresReview !== true
   ) {
-    return strings[0];
+    // A template has one more string than it has holes.
+    return strings[0]!;
   }
   const { tree, values, formats, site } = buildSiteMessage(strings, holes);
   const metadata = { context, maxChars, requiresReview };
@@ -134,6 +135,8 @@ function fromTemplate(
  *
  * `msg('Save')` returns a string, which is not a Msg; to accept anything
  * `msg()` returns, check `typeof value === 'string' || isMsg(value)`.
+ *
+ * @param value - Unknown value to check against the Msg shape.
  */
 export function isMsg(value: unknown): value is Msg {
   if (typeof value !== 'object' || value === null) return false;

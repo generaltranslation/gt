@@ -47,78 +47,84 @@ function handleSingleChildElement(
   if (marker) {
     const { kind, automatic } = marker;
 
-    // (1) If the element is a variable component, hands off
-    if (kind === 'variable') {
-      return child;
-    }
+    switch (kind) {
+      // (1) If the element is a variable component, hands off
+      case 'variable':
+        return child;
 
-    // (2) If the element is a branching component, explore respective branches
-    else if (kind === 'select') {
-      // Traverse into each branch
-      const newProps = Object.entries(elementProps).reduce<
-        Record<string, unknown>
-      >((acc, [branchName, branch]) => {
-        if (branchName !== 'value' && !branchName.startsWith('data-')) {
-          acc[branchName] = handleChildren(
-            branch as ReactNode,
-            derivationDepth
-          );
-        } else {
-          // Skip recursion on non-translated branches
-          acc[branchName] = branch;
+      // (2) If the element is a branching component, explore respective branches
+      case 'select': {
+        // Traverse into each branch
+        const newProps = Object.entries(elementProps).reduce<
+          Record<string, unknown>
+        >((acc, [branchName, branch]) => {
+          if (branchName !== 'value' && !branchName.startsWith('data-')) {
+            acc[branchName] = handleChildren(
+              branch as ReactNode,
+              derivationDepth
+            );
+          } else {
+            // Skip recursion on non-translated branches
+            acc[branchName] = branch;
+          }
+          return acc;
+        }, {});
+
+        return cloneElement(child, {
+          ...newProps,
+        });
+      }
+      case 'plural':
+      case 'ordinal': {
+        // Traverse into each branch
+        const newProps = Object.entries(elementProps).reduce<
+          Record<string, unknown>
+        >((acc, [branchName, branch]) => {
+          // The children are the fallback branch.
+          if (isAcceptedPluralForm(branchName) || branchName === 'children') {
+            acc[branchName] = handleChildren(
+              branch as ReactNode,
+              derivationDepth
+            );
+          } else {
+            // Skip Recursion on non-translated branches
+            acc[branchName] = branch;
+          }
+          return acc;
+        }, {});
+
+        return cloneElement(child, {
+          ...newProps,
+        });
+      }
+
+      // (3) If the element is a derivation component, add/remove derivation depth
+      case 'derive':
+        return cloneElement(child, {
+          ...elementProps,
+          ...('children' in elementProps && {
+            children: handleChildren(
+              elementProps.children as ReactNode,
+              derivationDepth + 1
+            ),
+          }),
+        });
+
+      // (4) If the element is a translation component, remove _T if within a derivation context, just return the children
+      case 'translate':
+        if (automatic && derivationDepth > 0) {
+          return 'children' in elementProps
+            ? handleChildren(
+                elementProps.children as ReactNode,
+                derivationDepth
+              )
+            : undefined;
         }
-        return acc;
-      }, {});
-
-      return cloneElement(child, {
-        ...newProps,
-      });
-    } else if (kind === 'plural' || kind === 'ordinal') {
-      // Traverse into each branch
-      const newProps = Object.entries(elementProps).reduce<
-        Record<string, unknown>
-      >((acc, [branchName, branch]) => {
-        // The children are the fallback branch.
-        if (isAcceptedPluralForm(branchName) || branchName === 'children') {
-          acc[branchName] = handleChildren(
-            branch as ReactNode,
-            derivationDepth
-          );
-        } else {
-          // Skip Recursion on non-translated branches
-          acc[branchName] = branch;
+        // A <_T> inside of a <T>/<_T>
+        if (automatic) {
+          console.warn(warnNestedInternalTComponent);
         }
-        return acc;
-      }, {});
-
-      return cloneElement(child, {
-        ...newProps,
-      });
-    }
-
-    // (3) If the element is a derivation component, add/remove derivation depth
-    else if (kind === 'derive') {
-      return cloneElement(child, {
-        ...elementProps,
-        ...('children' in elementProps && {
-          children: handleChildren(
-            elementProps.children as ReactNode,
-            derivationDepth + 1
-          ),
-        }),
-      });
-    }
-
-    // (4) If the element is a translation component, remove _T if within a derivation context, just return the children
-    else if (kind === 'translate' && automatic && derivationDepth > 0) {
-      return 'children' in elementProps
-        ? handleChildren(elementProps.children as ReactNode, derivationDepth)
-        : undefined;
-    }
-
-    // Note: kind === 'translate': means that there is a <_T> inside of a <T>/<_T>
-    else if (kind === 'translate' && automatic) {
-      console.warn(warnNestedInternalTComponent);
+        break;
     }
   }
 

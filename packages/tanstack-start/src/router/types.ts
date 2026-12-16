@@ -4,9 +4,8 @@ import type { SharedGTProviderProps } from 'gt-react';
 /** GT state shuttled from the server render to client hydration. */
 export type GTRouterState = Pick<
   SharedGTProviderProps,
-  'locale' | 'region' | 'translations'
-> &
-  Required<Pick<SharedGTProviderProps, 'enableI18n'>>;
+  'locale' | 'translations'
+>;
 
 export type GTDehydratedRouterData<
   State extends GTRouterState = GTRouterState,

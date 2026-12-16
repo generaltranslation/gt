@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
+  "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
   "changelog": [
     "@changesets/changelog-github",
     {
@@ -8,19 +8,41 @@
   ],
   "commit": false,
   "fixed": [
-    ["gt", "gtx-cli"],
     [
-      "@generaltranslation/react-core",
+      "@generaltranslation/api",
+      "@generaltranslation/auth",
+      "gt",
+      "@generaltranslation/compiler",
+      "generaltranslation",
+      "@generaltranslation/format",
+      "gtx-cli",
+      "gt-i18n",
+      "@generaltranslation/icu",
       "gt-next",
-      "gt-react",
+      "gt-node",
+      "@generaltranslation/paraglide-js",
+      "gt-payload",
+      "@generaltranslation/python-extractor",
+      "@generaltranslation/react-core-linter",
+      "@generaltranslation/react-core",
       "gt-react-native",
-      "gt-tanstack-start"
+      "gt-react",
+      "gt-remark",
+      "gt-rrweb",
+      "gt-sanity",
+      "@generaltranslation/supported-locales",
+      "@generaltranslation/svelte-extractor",
+      "gt-svelte",
+      "gt-tanstack-start",
+      "@generaltranslation/vue-extractor",
+      "gt-vue"
     ]
   ],
   "linked": [],
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "minor",
+  "privatePackages": { "version": true, "tag": false },
   "ignore": [
     "base",
     "general-cases",
@@ -63,6 +85,9 @@
     "gt-bundle-example-next",
     "gt-bundle-example-tanstack-start",
     "gt-bundle-example-vite-react",
-    "gt-bundle-example-vite-vue"
+    "gt-bundle-example-vite-vue",
+    "gt-test-vite-chunk-translations",
+    "electron-example",
+    "gt-docs"
   ]
 }

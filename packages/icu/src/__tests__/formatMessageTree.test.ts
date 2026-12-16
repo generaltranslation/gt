@@ -17,9 +17,8 @@ describe('formatMessageTree', () => {
     ).toEqual(formatIcu('{n, number, ::currency/EUR}', 'de', { n: 1234.5 }));
   });
 
-  it('defaults to the library locale and empty variables', () => {
-    expect(formatMessageTree('Hi')).toBe('Hi');
-    expect(formatMessageTree('')).toBe('');
+  it('returns empty text as an empty string', () => {
+    expect(formatMessageTree('', 'en', {})).toBe('');
   });
 
   it('returns a message without placeholders as its text, never as ICU', () => {
@@ -575,10 +574,5 @@ describe('values', () => {
       })
     ).toEqual([42, 43]);
     expect(outer).toHaveBeenCalledWith([42, 43]);
-  });
-
-  it('formats ICU strings through formatIcu with the same value rules', () => {
-    expect(formatIcu('a {x} b', 'en', { x: true })).toBe('a true b');
-    expect(formatIcu('a {x} b', 'en', { x: false })).toBe('a false b');
   });
 });

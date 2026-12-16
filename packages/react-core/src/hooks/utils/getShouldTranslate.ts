@@ -1,4 +1,4 @@
-import { getReadonlyConditionStore } from '../../condition-store/singleton-operations';
+import { getConditionStore } from '../../condition-store/singleton-operations';
 import { getI18nConfig } from 'gt-i18n/internal';
 
 // Pure helper shared by hook-based and RSC code paths. This module must stay
@@ -6,13 +6,9 @@ import { getI18nConfig } from 'gt-i18n/internal';
 // entrypoint.
 
 /**
- * Returns true if (1) i18n enabled and (2) translation is required
+ * Returns true if the current locale requires translation
  */
 export function getShouldTranslate(): boolean {
-  const conditionStore = getReadonlyConditionStore();
-  const i18nConfig = getI18nConfig();
-
-  const enableI18n = conditionStore.getEnableI18n();
-  const locale = conditionStore.getLocale();
-  return enableI18n && i18nConfig.requiresTranslation({ locale });
+  const locale = getConditionStore().getLocale();
+  return getI18nConfig().requiresTranslation({ locale });
 }

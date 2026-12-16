@@ -34,11 +34,11 @@ export default {
 };
 ```
 
-The plugin reads each file before the other transforms of the build do, wherever it is listed in the `plugins` of a Vite or Rollup config, and as a pre-loader in webpack and rspack. It writes the hash of each `<T>` onto your JSX and leaves the JSX for the plugins that follow, so it works with React Compiler, whichever plugin runs it.
+The plugin reads each file before the other transforms of the build do, wherever it is listed in the `plugins` of a Vite or Rollup config, and as a pre-loader in webpack and rspack. The one exception is another plugin whose `transform` hook also sets `order: 'pre'`: list this plugin before it. It writes the hash of each `<T>` onto your JSX and leaves the JSX for the plugins that follow, so it works with React Compiler, whichever plugin runs it.
 
 ## React Compiler
 
-React Compiler skips a component or hook that contains a tagged template with values, such as `` t`Hello, ${{ name }}!` ``. The Babel plugin `lowerTaggedTemplates` rewrites each GT tagged template with values into a call that passes the same strings array, so React Compiler compiles it. List it in `plugins`, which run before presets, such as Expo's:
+React Compiler's Babel plugin, `babel-plugin-react-compiler`, skips a component or hook that contains a tagged template with values, such as `` t`Hello, ${{ name }}!` ``. The Babel plugin `lowerTaggedTemplates` rewrites each GT tagged template with values into a call that passes the same strings array, so React Compiler compiles it. List it before React Compiler's plugin. In a config like Expo's, where a preset adds React Compiler, list it in `plugins`, which run before presets:
 
 ```js
 // babel.config.js
@@ -57,7 +57,17 @@ It rewrites a tag imported from a GT package, a tag from `useGT()` or `getGT()`,
 
 React Compiler memoizes each rewritten call by its arguments, as it already memoizes a template without values, so a component whose locale changes in place takes `t` from `useGT()`, which changes with the locale, not from an import.
 
-`lowerTaggedTemplates` is for a build that Babel compiles and this package's bundler plugin does not, such as Metro. Do not run it in a build that uses the bundler plugin: that plugin compiles tagged templates, not the calls `lowerTaggedTemplates` writes, so a template rewritten before it is hashed when the app runs and, with `experimentalSplitTranslations`, can lose its translation.
+A build that uses this package's bundler plugin and runs React Compiler through Babel needs `lowerTaggedTemplates` too. List it with the Babel plugins that run React Compiler:
+
+```js
+plugins: [lowerTaggedTemplates, 'babel-plugin-react-compiler'],
+```
+
+The order matters: the bundler plugin has to read each file before Babel does. It hashes the templates as they are written and replaces most `t` templates with a call, and `lowerTaggedTemplates` then rewrites the ones that are still templates: a `msg` or `part` template, and a `t` template the bundler plugin cannot read as written. Each keeps the hash it was given. Lowered first, a template can no longer be hashed at build time, and the app hashes it when it runs.
+
+In Vite, give the Babel plugin `enforce: 'pre'` and an ordinary `transform` hook. The bundler plugin still runs before it, wherever the two are listed, and Babel gets the file before Vite compiles its JSX. Without `enforce: 'pre'` Babel gets the file after that, and React Compiler no longer recognizes a component that calls no hook. In Rollup the bundler plugin runs before a Babel plugin with an ordinary `transform` hook, wherever the two are listed. If the Babel plugin's `transform` hook sets `order: 'pre'` itself, the two run in the order they are listed, so list the bundler plugin first, and in Vite leave `enforce: 'pre'` off the Babel plugin, since Vite moves a plugin with it ahead of the others. In esbuild, where one `onLoad` callback handles a file, have one callback run both.
+
+A build that runs oxc's port of React Compiler, as `react({ compiler: true })` of `@vitejs/plugin-react` does, needs none of this: that port compiles a component that holds such a template.
 
 ## Hashing messages in a Babel build
 

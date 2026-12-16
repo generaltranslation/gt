@@ -5,6 +5,7 @@ import {
   customBlockDeserializers,
   fallbackBlockDeserializers,
 } from '../BaseSerializationConfig';
+import type { PortableTextTextBlock } from 'sanity';
 import { CustomDeserializers, Deserializer } from '../types';
 import { blockContentType, preprocess } from './helpers';
 import {
@@ -74,15 +75,20 @@ export const deserializeArray = (
           (deserializedObject as Record<string, unknown>)._key = child.id;
         }
       } else {
-        const blocks = htmlToBlocks(child.outerHTML, blockContentType, {
-          rules: blockDeserializers as NonNullable<
-            Parameters<typeof htmlToBlocks>[2]
-          >['rules'],
-        });
+        const [firstBlock, ...otherBlocks] = htmlToBlocks(
+          child.outerHTML,
+          blockContentType,
+          {
+            rules: blockDeserializers as NonNullable<
+              Parameters<typeof htmlToBlocks>[2]
+            >['rules'],
+          }
+        ) as unknown as PortableTextTextBlock[];
+        if (!firstBlock) {
+          throw new Error('no block content');
+        }
         deserializedObject = restoreMarkedLineBreaks(
-          restoreInlineObjectKeys(
-            mergeBlocks(blocks as unknown as Parameters<typeof mergeBlocks>[0])
-          )
+          restoreInlineObjectKeys(mergeBlocks([firstBlock, ...otherBlocks]))
         );
         (deserializedObject as Record<string, unknown>)._key = child.id;
       }
@@ -97,7 +103,7 @@ export const deserializeArray = (
   return output;
 };
 
-export const deserializeObject = (
+const deserializeObject = (
   objectHTML: Element,
   deserializers: CustomDeserializers = customDeserializers,
   blockDeserializers: Array<unknown> = defaultBlockDeserializers
@@ -146,7 +152,7 @@ export const deserializeObject = (
   return output;
 };
 
-export const deserializeHTML = (
+const deserializeHTML = (
   html: string,
   deserializers: CustomDeserializers,
   blockDeserializers: Array<unknown>
@@ -185,7 +191,7 @@ export const deserializeHTML = (
   return output;
 };
 
-export const deserializeDocument = <
+const deserializeDocument = <
   TDocument extends Record<string, unknown> = Record<string, unknown>,
 >(
   serializedDoc: string,

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { t } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 // The entry imports this module statically, so its message is in the entry's
 // translations file. The application root reads the same message as its

@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import type { GTMarker } from '../../utils/marker';
 
 type VarProps<T extends ReactNode> = {
+  /** Dynamic value or JSX element to render without translating. */
   children: T;
+  /** Explicit placeholder name exposed in the extracted message. */
   name?: string;
 };
 
@@ -35,4 +37,4 @@ GtInternalVar._gtt = {
 
 // ===== Exports ===== //
 
-export { GtInternalVar, Var, computeVar };
+export { GtInternalVar, Var };

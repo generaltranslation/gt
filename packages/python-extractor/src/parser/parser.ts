@@ -46,6 +46,7 @@ export function getParser(): Promise<Parser> {
   return parserPromise;
 }
 
+/** @internal Exported for tests. */
 export async function disposeParser(): Promise<void> {
   const parser = parserPromise;
   parserPromise = null;

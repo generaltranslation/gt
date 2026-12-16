@@ -7,6 +7,7 @@ import { afterAll, afterEach, describe, expect, test, vi } from 'vitest';
 import { build } from 'vite';
 import { main } from '../cli/index.js';
 import { createCollector } from '../collector/create.js';
+import { FALLBACK_FILE } from '../collector/usage-cache.js';
 import { runCommand } from '../project/package-manager.js';
 import { nodeResolver } from '../resolver/node-resolver.js';
 import {
@@ -116,38 +117,50 @@ describe('collectContext', () => {
     ]);
   });
 
-  test('a dynamic name gives its usage to every message it matches', async () => {
-    const ids = ['error_404', 'error_500', 'greeting'];
-    const root = await writeProject('context-dynamic', {
-      ...filesIn('src/paraglide', await compileMessages(ids)),
-      'messages/en.json': JSON.stringify(
-        Object.fromEntries(ids.map((id) => [id, 'Hi']))
-      ),
-      'src/main.ts': [
-        `import { m } from "./paraglide/messages.js";`,
-        'export const error = (code: number) => m[`error_${code}`]();',
-        'export const hint = (kind: string) => m[`hint_${kind}`]();',
-      ].join('\n'),
-    });
-    const { warnings } = await collect(root);
-    const snippet =
-      'src/main.ts: export const error = (code: number) => m[`error_${code}`]();';
-    expect(await readSnippets(root, { message: 'error_404' })).toEqual([
-      snippet,
-    ]);
-    expect(await readSnippets(root, { message: 'error_500' })).toEqual([
-      snippet,
-    ]);
-    expect(Object.keys(await readMetadata(root))).toEqual([
-      'error_404',
-      'error_500',
-    ]);
-    expect(warnings).toEqual([
-      expect.stringContaining(
-        '1 usage(s) of messages not in the catalog get no metadata. Details: hint_* (src/main.ts:3:'
-      ),
-    ]);
-  });
+  test.each([
+    ['no module calls it', 'context-dynamic', {}],
+    // error_500 gets the usage only if the key stays error_*.
+    [
+      'another module calls it with 404',
+      'context-dynamic-imported',
+      { 'src/page.ts': `import { error } from "./main.js";\nerror(404);\n` },
+    ],
+  ])(
+    'a dynamic name gives its usage to every message it matches: %s',
+    async (_name, project, caller) => {
+      const ids = ['error_404', 'error_500', 'greeting'];
+      const root = await writeProject(project, {
+        ...filesIn('src/paraglide', await compileMessages(ids)),
+        'messages/en.json': JSON.stringify(
+          Object.fromEntries(ids.map((id) => [id, 'Hi']))
+        ),
+        'src/main.ts': [
+          `import { m } from "./paraglide/messages.js";`,
+          'export const error = (code: number) => m[`error_${code}`]();',
+          'export const hint = (kind: string) => m[`hint_${kind}`]();',
+        ].join('\n'),
+        ...caller,
+      });
+      const { warnings } = await collect(root);
+      const snippet =
+        'src/main.ts: export const error = (code: number) => m[`error_${code}`]();';
+      expect(await readSnippets(root, { message: 'error_404' })).toEqual([
+        snippet,
+      ]);
+      expect(await readSnippets(root, { message: 'error_500' })).toEqual([
+        snippet,
+      ]);
+      expect(Object.keys(await readMetadata(root))).toEqual([
+        'error_404',
+        'error_500',
+      ]);
+      expect(warnings).toEqual([
+        expect.stringContaining(
+          '1 usage(s) of messages not in the catalog get no metadata. Details: hint_* (src/main.ts:3:'
+        ),
+      ]);
+    }
+  );
 
   test('a long list of unknown messages is cut', async () => {
     const root = await writeProject('context-catalog-many', {
@@ -164,18 +177,22 @@ describe('collectContext', () => {
     ]);
   });
 
-  test('a format whose tools are not installed: one warning with the install command', async () => {
+  test('a format whose tools are not installed: one warning with the install command, in each run', async () => {
     const root = await writeOutsideProject({
       'src/main.ts': 'export {};\n',
       'src/App.vue': `<template><p>{{ m.greeting() }}</p></template>\n`,
       'src/Card.vue': `<template><p>{{ m.card() }}</p></template>\n`,
     });
-    const { warnings } = await collect(root);
-    expect(warnings.filter((warning) => warning.includes('.vue'))).toEqual([
+    const runs = [await collect(root), await collect(root)];
+    const vueWarning =
       'paraglide-context Warning: 2 .vue file(s) were not analyzed (e.g. src/App.vue): they need ' +
-        '@vue/language-core and typescript, which are not installed. ' +
-        'Install them: `pnpm add -D vue-tsc typescript` (vue-tsc includes @vue/language-core)',
-    ]);
+      '@vue/language-core and typescript, which are not installed. ' +
+      'Install them: `pnpm add -D vue-tsc typescript` (vue-tsc includes @vue/language-core)';
+    expect(
+      runs.map(({ warnings }) =>
+        warnings.filter((warning) => warning.includes('.vue'))
+      )
+    ).toEqual([[vueWarning], [vueWarning]]);
   });
 
   test('Markdown without the Vue tools: only a page with a script is reported', async () => {
@@ -551,6 +568,19 @@ describe('the CLI', () => {
 
     expect(await main([path.join(root, 'app'), '--alias', '@=./src'])).toBe(0);
     expect(await readSnippets(root)).toEqual([greetingIn('app/main.ts')]);
+  });
+
+  test('--cache keeps what a run found, for the next run', async () => {
+    const root = await writeProject('context-cli-cache', {
+      'src/main.ts': useGreeting('./paraglide/messages.js'),
+    });
+    const cacheFile = path.join(root, FALLBACK_FILE);
+
+    expect(await main([root])).toBe(0);
+    await expect(fs.access(cacheFile)).rejects.toThrow();
+
+    expect(await main([root, '--cache'])).toBe(0);
+    await expect(fs.access(cacheFile)).resolves.toBeUndefined();
   });
 
   test('wrong arguments print the usage and exit with 2; --help prints it', async () => {

@@ -1,0 +1,9 @@
+{
+  "title": "Google Drive",
+  "description": "Translate Google Docs, Google Sheets, and Google Slides files with General Translation.",
+  "pages": [
+    "./quickstart",
+    "./guides",
+    "./reference"
+  ]
+}

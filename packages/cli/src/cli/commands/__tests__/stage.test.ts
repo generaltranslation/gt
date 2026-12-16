@@ -9,7 +9,7 @@ import {
 import { handleStage } from '../stage.js';
 import { collectFiles } from '../../../formats/files/collectFiles.js';
 import { runStageFilesWorkflow } from '../../../workflows/stage.js';
-import updateConfig from '../../../fs/config/updateConfig.js';
+import { updateConfig } from '../../../fs/config/updateConfig.js';
 import { collectParaglideContext } from '../../../paraglide/collectParaglideContext.js';
 
 vi.mock('../../../formats/files/collectFiles.js', () => ({
@@ -29,7 +29,7 @@ vi.mock('../../../fs/config/downloadedVersions.js', () => ({
 }));
 
 vi.mock('../../../fs/config/updateConfig.js', () => ({
-  default: vi.fn(),
+  updateConfig: vi.fn(),
 }));
 
 vi.mock('../utils/validation.js', () => ({
@@ -94,6 +94,7 @@ describe('handleStage config ids', () => {
       files: [templateFile],
       reactComponents: 1,
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
     vi.mocked(runStageFilesWorkflow).mockResolvedValue({
       branchData,
@@ -122,6 +123,7 @@ describe('handleStage config ids', () => {
       files: [templateFile, failedFile],
       reactComponents: 1,
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
     vi.mocked(runStageFilesWorkflow).mockResolvedValue({
       branchData,
@@ -142,6 +144,7 @@ describe('handleStage config ids', () => {
       reactComponents: 1,
       inlineLibrary: 'gt-vue',
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
 
     const result = await handleStage(options, settings(), 'gt-vue', false);
@@ -176,6 +179,7 @@ describe('handleStage config ids', () => {
       files: [],
       reactComponents: 0,
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
 
     await handleStage(
@@ -226,6 +230,7 @@ describe('handleStage config ids', () => {
         files: [templateFile, otherFile],
         reactComponents: 1,
         publishMap: new Map(),
+        saveExtractionCache: () => {},
       });
     });
 

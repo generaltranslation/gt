@@ -2,18 +2,26 @@ import fs from 'node:fs';
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { configJsonSchemaPath } from '../../../scripts/generate-config-schema.js';
+import { IMAGE_FILE_TYPES } from '../../formats/files/supportedFiles.js';
 import { GT_CONFIG_SCHEMA_URL } from '../../utils/constants.js';
 
 const compileSchema = (path: string | URL) =>
   new Ajv({ strict: false, validateFormats: false }).compile(
     JSON.parse(fs.readFileSync(path, 'utf8'))
   );
-const validate = compileSchema(configJsonSchemaPath);
+const validateFile = compileSchema(configJsonSchemaPath);
+/** Every config names its default locale, so each case here is checked with one. */
+const withDefaultLocale =
+  (check: (config: unknown) => boolean) => (config: object) =>
+    check({ defaultLocale: 'en', ...config });
+const validate = withDefaultLocale(validateFile);
 const validateFor = (packageDirectory: string) =>
-  compileSchema(
-    new URL(
-      `../../../../${packageDirectory}/config-schema.json`,
-      import.meta.url
+  withDefaultLocale(
+    compileSchema(
+      new URL(
+        `../../../../${packageDirectory}/config-schema.json`,
+        import.meta.url
+      )
     )
   );
 
@@ -25,10 +33,26 @@ describe('GT config JSON Schema', () => {
   });
 
   it.each([
-    ['an empty config', {}],
+    ['a config with only its default locale', {}],
     ['files.html', { files: { html: { include: ['[locale]/*.html'] } } }],
     ['an uppercase file type alias', { files: { POT: { include: ['a'] } } }],
     ['files.gt.publish', { files: { gt: { publish: true } } }],
+    [
+      'preserve Mintlify IDs',
+      { options: { headingIds: { format: 'mintlify', mode: 'preserve' } } },
+    ],
+    [
+      'generate Mintlify IDs',
+      { options: { headingIds: { format: 'mintlify', mode: 'generate' } } },
+    ],
+    [
+      'Fumadocs heading IDs',
+      { options: { headingIds: { format: 'fumadocs', mode: 'generate' } } },
+    ],
+    [
+      'Fumadocs preserve-only',
+      { options: { headingIds: { format: 'fumadocs', mode: 'preserve' } } },
+    ],
     ['options.excludeStaticUrls', { options: { excludeStaticUrls: ['a'] } }],
     ['runtimeUrl null', { runtimeUrl: null }],
     ['framework mintlify', { framework: 'mintlify' }],
@@ -71,10 +95,40 @@ describe('GT config JSON Schema', () => {
       { files: { json: { include: ['a'], transformationFormat: 'po' } } },
     ],
   ])('accepts %s', (_name, config) => {
-    expect(validate(config), JSON.stringify(validate.errors)).toBe(true);
+    expect(validate(config), JSON.stringify(validateFile.errors)).toBe(true);
+  });
+
+  it('rejects a config that names no default locale', () => {
+    expect(validateFile({ locales: ['fr'] })).toBe(false);
+    expect(validateFile.errors?.[0]).toMatchObject({
+      keyword: 'required',
+      params: { missingProperty: 'defaultLocale' },
+    });
   });
 
   it.each([
+    [
+      'the removed heading option',
+      { options: { experimentalAddHeaderAnchorIds: 'mintlify' } },
+    ],
+    ['heading ID shorthand', { options: { headingIds: 'mintlify' } }],
+    ['a boolean heading option', { options: { headingIds: false } }],
+    [
+      'heading IDs without a format',
+      { options: { headingIds: { mode: 'generate' } } },
+    ],
+    [
+      'heading IDs without a mode',
+      { options: { headingIds: { format: 'mintlify' } } },
+    ],
+    [
+      'a generic heading format',
+      { options: { headingIds: { format: 'default', mode: 'generate' } } },
+    ],
+    [
+      'unknown heading mode',
+      { options: { headingIds: { format: 'mintlify', mode: 'auto' } } },
+    ],
     ['an unknown key', { unknownKey: true }],
     ['an apiKey', { apiKey: 'secret' }],
     ['a lowercase model provider', { modelProvider: 'openai' }],
@@ -133,9 +187,9 @@ describe('GT config schema parsing flags', () => {
 });
 
 describe('GT config schema static url options', () => {
-  it('accepts the boolean and object forms of experimentalLocalizeStaticUrls', () => {
-    const withOption = (experimentalLocalizeStaticUrls: unknown) => ({
-      options: { experimentalLocalizeStaticUrls },
+  it('accepts the boolean and object forms of localizeStaticUrls', () => {
+    const withOption = (localizeStaticUrls: unknown) => ({
+      options: { localizeStaticUrls },
     });
 
     expect(validate(withOption(true))).toBe(true);
@@ -176,5 +230,18 @@ describe('library config JSON Schemas', () => {
     for (const directory of ['next', 'react', 'tanstack-start', 'vue']) {
       expect(validateFor(directory)(config)).toBe(true);
     }
+  });
+});
+
+describe('GT config schema image file types', () => {
+  it.each(IMAGE_FILE_TYPES)('accepts files.%s', (fileType) => {
+    const withFiles = (files: unknown) => ({ files });
+
+    expect(
+      validate(withFiles({ [fileType]: { include: ['public/[locale]/**/*'] } }))
+    ).toBe(true);
+    expect(validate(withFiles({ [fileType]: { unknownOption: true } }))).toBe(
+      false
+    );
   });
 });

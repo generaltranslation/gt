@@ -145,8 +145,9 @@ async function parseFString(
     // Skip string_start, string_end, etc.
   }
 
-  if (parts.length === 0) return { type: 'text', text: '' };
-  if (parts.length === 1) return parts[0];
+  const [firstPart, secondPart] = parts;
+  if (!firstPart) return { type: 'text', text: '' };
+  if (!secondPart) return firstPart;
   return { type: 'sequence', nodes: parts };
 }
 
@@ -1111,14 +1112,15 @@ async function resolveSubscript(
     }
   }
 
-  if (branches.length === 0) {
+  const [firstBranch, secondBranch] = branches;
+  if (!firstBranch) {
     ctx.errors.push(
       `${locationStr(node)}: collection has no resolvable values`
     );
     return null;
   }
 
-  if (branches.length === 1) return branches[0];
+  if (!secondBranch) return firstBranch;
   return { type: 'choice', nodes: branches };
 }
 
@@ -1169,14 +1171,15 @@ async function resolveAttribute(
     }
   }
 
-  if (branches.length === 0) {
+  const [firstBranch, secondBranch] = branches;
+  if (!firstBranch) {
     ctx.errors.push(
       `${locationStr(node)}: could not find key "${attrName}" in dictionary or list`
     );
     return null;
   }
 
-  if (branches.length === 1) return branches[0];
+  if (!secondBranch) return firstBranch;
   return { type: 'choice', nodes: branches };
 }
 

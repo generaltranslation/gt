@@ -16,8 +16,6 @@ const {
   },
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getRegion: vi.fn(() => undefined),
-    getEnableI18n: vi.fn(() => true),
   },
   mockInitializeDictionaryManager: vi.fn(),
   mockIsDictionaryManagerInitialized: vi.fn(() => false),
@@ -34,6 +32,10 @@ vi.mock('gt-tanstack-start/internal/localeRouting', () => ({
   getRouterLocaleRewrite: () => undefined,
   replaceWithLocaleURL: vi.fn(),
 }));
+vi.mock('../../setup/translations.client', () => ({
+  hydrateClientTranslations: vi.fn(),
+  loadClientTranslations: async (locale: string) => ({ hello: locale }),
+}));
 vi.mock('../../setup/initializeGT.client', () => ({
   ensureInitialized: vi.fn(),
   getClientReload: vi.fn(),
@@ -42,12 +44,9 @@ vi.mock('gt-react', () => ({
   createOrUpdateBrowserConditionStore: vi.fn(),
 }));
 vi.mock('@generaltranslation/react-core/pure', () => ({
-  getReadonlyConditionStore: () => mockConditionStore,
-  getTranslationsSnapshot: async (locale: string) => ({ hello: locale }),
+  getConditionStore: () => mockConditionStore,
 }));
 vi.mock('gt-i18n/internal', () => ({
-  // The browser translations cache never expires unless configured.
-  getI18nCache: () => ({ getCacheExpiryTime: () => null }),
   getI18nConfig: () => ({ getDefaultLocale: () => 'en' }),
 }));
 vi.mock('gt-i18n/internal/compat', () => ({
@@ -91,7 +90,7 @@ function renderOrSuspend(options: GTRouterOptions): unknown {
   }
 }
 
-describe.sequential('compat setupRouterGTIntegration client', () => {
+describe('compat setupRouterGTIntegration client', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockConditionStore.getLocale.mockReturnValue('fr');
@@ -104,7 +103,6 @@ describe.sequential('compat setupRouterGTIntegration client', () => {
     await router.options.hydrate?.({
       gt: {
         locale: 'fr',
-        enableI18n: true,
         translations: {},
         dictionaries: { fr: { greeting: 'Bonjour SSR' } },
       },
@@ -145,7 +143,6 @@ describe.sequential('compat setupRouterGTIntegration client', () => {
     await router.options.hydrate?.({
       gt: {
         locale: 'de',
-        enableI18n: true,
         translations: {},
         dictionaries: { de: { greeting: 'Hallo' } },
         shell: true,

@@ -24,7 +24,7 @@ function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-export function localeDisplayFromProperties(
+function localeDisplayFromProperties(
   code: string,
   properties: LocaleProperties,
   mapping?: CustomMappingEntry

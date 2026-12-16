@@ -1,0 +1,211 @@
+---
+
+title: Configuring recordings
+description: How to configure gt-rrweb capture, localized overlays, controls, automation, and bundle handling.
+related:
+  links:
+    - /docs/integrations/rrweb/v12/guides/recording-walkthroughs
+    - /docs/integrations/rrweb/v12/guides/replaying-recordings
+
+---
+
+Configure how product walkthroughs are captured, localized from your existing translation catalogs, and saved as self-contained bundles.
+
+This guide assumes you installed `gt-rrweb` and enabled `_tagIds` in the [rrweb Quickstart](/docs/integrations/rrweb/v12/quickstart), and that your `tsconfig.json` uses TypeScript `moduleResolution` `"bundler"`, `"node16"`, or `"nodenext"` for subpath exports (`gt-rrweb/replay`, `gt-rrweb/harvest`).
+
+## Mount the recorder [#mount]
+
+Mount [`GTRecorder`](/docs/integrations/rrweb/v12/reference/recorder#gt-recorder) once near your application root (inside your translation provider or app shell). Controls elsewhere in the tree call [`useRecorder()`](/docs/integrations/rrweb/v12/reference/recorder#use-recorder) to start and stop the same module-level session.
+
+```tsx title="src/RecordingTools.tsx"
+'use client';
+
+import { GTRecorder, type RecorderBundle } from 'gt-rrweb';
+import loadTranslations from './loadTranslations';
+
+function saveBundle(bundle: RecorderBundle) {
+  // Store or download the JSON-serializable bundle.
+  console.log('Recorded events:', bundle.events.length);
+}
+
+export function RecordingTools() {
+  return (
+    <GTRecorder
+      harvest={{
+        loadTranslations,
+        sourceLocale: 'en',
+      }}
+      onComplete={saveBundle}
+    />
+  );
+}
+```
+
+Set `enabled={false}` when the recorder should not wire capture configuration or render its recording overlay (for example, in production builds where only internal environments record walkthroughs).
+
+Recorder configuration is snapshotted when `start()` runs. Updating `frame`, `harvest`, `contentSelector`, or `onComplete` mid-recording does not change the active session.
+
+## Set the capture region and frame [#capture-region]
+
+`gt-rrweb` records the entire document. `contentSelector` identifies the product region to frame during playback and defaults to [`DEFAULT_CONTENT_SELECTOR`](/docs/integrations/rrweb/v12/reference/recorder#content-selector) (`main, [data-gt-content]`).
+
+```tsx title="src/RecordingTools.tsx"
+import { GTRecorder } from 'gt-rrweb';
+
+export function FramedRecorder() {
+  return <GTRecorder contentSelector="main" frame="16:9" />;
+}
+```
+
+Choose a [`FrameOption`](/docs/integrations/rrweb/v12/reference/recorder#frame-option) based on where you plan to embed the walkthrough:
+
+- `frame="none"` (default) leaves the document layout unchanged and replays the full recorded viewport; `contentSelector` does not crop an unframed recording.
+- `frame="16:9"` reflows the selected region into a centered 16:9 presentation frame while recording.
+- `frame={{ aspect: 4 / 3 }}` reflows the selected region into a custom width-to-height aspect ratio.
+
+Always pass a finite positive number for `frame.aspect`. Zero, negative numbers, and `NaN` behave like `frame="none"`.
+
+<Callout type="warn">
+  **Framed capture requires fixed positioning:** When `frame` is `"16:9"` or `{ aspect }`, the element matched by `contentSelector` must use `position: fixed` before recording starts. Framing statically positioned content can push it outside the viewport. Use `frame="none"` if your layout cannot apply `position: fixed`.
+</Callout>
+
+## Configure localized replay [#localized-replay]
+
+`gt-rrweb` does not generate or fetch machine translations at record or replay time. Generate or author your translation catalogs first — either with `npx gt translate` (General Translation platform) or `npx gt generate` plus manual edits (see the [CLI Quickstart](/docs/cli/v12/quickstart)) — then pass your app's loader to `harvest`.
+
+### Load translation catalogs
+
+Pass `loadTranslations` in [`HarvestOptions`](/docs/integrations/rrweb/v12/reference/harvest#types). The loader receives a locale code and returns that locale's hash-to-content catalog object:
+
+```tsx title="src/RecordingTools.tsx"
+import { GTRecorder } from 'gt-rrweb';
+import loadTranslations from './loadTranslations';
+
+export function LocalizedRecorder() {
+  return (
+    <GTRecorder
+      harvest={{
+        loadTranslations,
+        sourceLocale: 'en',
+      }}
+    />
+  );
+}
+```
+
+`loadTranslations` can import local JSON bundles, fetch from a CDN, or reuse the exact loader configured in your React or Next.js app.
+
+Set `sourceLocale` to the locale rendered on screen during capture. If you omit `sourceLocale`, harvesting checks the cookie named by `localeCookieName` (when configured) and then falls back to `locales[0]` from `start()`. Ensure the resolved source locale matches `locales[0]`, because the recorder embeds `locales[0]` as the replay's source locale.
+
+### Choose locales
+
+Pass the recorded source locale first in [`RecorderConfig`](/docs/integrations/rrweb/v12/reference/recorder#recorder-config), followed by every target locale to harvest:
+
+```tsx title="src/RecordButton.tsx"
+import { useRecorder } from 'gt-rrweb';
+
+export function RecordButton() {
+  const { start, status } = useRecorder();
+
+  return (
+    <button
+      type="button"
+      disabled={status !== 'idle'}
+      onClick={() => void start({ locales: ['en', 'es', 'fr', 'ja'] })}
+    >
+      Start recording
+    </button>
+  );
+}
+```
+
+Harvesting only runs when `locales` contains at least two entries. Passing a single locale still produces a valid source-only recording with an empty `overlay`.
+
+### Match translated content
+
+Enable `_tagIds: true` in `gt.config.json` (or your framework config) so every `<T>` emits its translation hash on the DOM (`data-_gt-hash` at build time, or `data-_gt` at runtime). Variable values and value-rendering components keep the values captured during the source recording.
+
+Bare strings rendered by `useGT()` or `getGT()` (`t` tagged templates) do not emit DOM hash attributes. To cover static bare strings, pass an optional `hashSourceText` callback (`(text: string) => string | undefined`) in `harvest` that maps a source string to its catalog hash. `gt-rrweb` does not export a hasher, so standard setups rely on `<T>` components with `_tagIds: true`.
+
+*Changed in v12:* `HarvestOptions.hashSourceText` replaces `hashMessage`, and `<Select>` replaces `<Branch>`.
+
+Content stays in the source locale during localized playback whenever:
+
+- A hash is missing or `null` in the target locale catalog.
+- The entry uses `<Plural>` or `<Select>` branches (no single static rendered form).
+- The translated catalog entry has a different leaf count than the recorded DOM text nodes (structure drift).
+- A bare string rendered by ``t`...` `` contains runtime interpolated values that do not match the source template hash.
+
+If `loadTranslations` fails for one target locale, that locale is skipped while overlays for other locales still succeed. A broader harvest failure is non-fatal and produces a valid source-only bundle.
+
+## Customize the recording controls [#controls]
+
+While recording, `GTRecorder` renders [`RecordingOverlay`](/docs/integrations/rrweb/v12/reference/recorder#recording-overlay) in a portal on `document.body` (marked with `rr-block` so it is excluded from capture). Override its badge and stop button text with `labels`:
+
+```tsx title="src/RecordingTools.tsx"
+import { GTRecorder } from 'gt-rrweb';
+
+export function LabeledRecorder() {
+  return (
+    <GTRecorder
+      labels={{
+        rec: 'Capturing walkthrough',
+        stop: 'Finish recording',
+      }}
+    />
+  );
+}
+```
+
+By default, `labels.rec` displays `'REC · 16:9'` when framed or `'REC'` when unframed, and `labels.stop` displays `'Stop recording'`. You can also build custom controls anywhere in the app using [`useRecorder()`](/docs/integrations/rrweb/v12/reference/recorder#use-recorder).
+
+## Expose controls to automation [#automation]
+
+Set `expose` to a string property name when Playwright, Cypress, or another browser driver needs to start and stop recordings programmatically. `GTRecorder` attaches a `{ start, stop }` handle at `window[expose]`:
+
+```tsx title="src/RecordingTools.tsx"
+import { GTRecorder } from 'gt-rrweb';
+import loadTranslations from './loadTranslations';
+
+export function AutomatedRecorder() {
+  return (
+    <GTRecorder
+      expose="gtRecorder"
+      harvest={{ loadTranslations, sourceLocale: 'en' }}
+    />
+  );
+}
+```
+
+```ts title="tests/record.spec.ts"
+import type { RecorderBundle, RecorderConfig } from 'gt-rrweb';
+
+interface ExposedRecorder {
+  start: (config: RecorderConfig) => Promise<void>;
+  stop: () => Promise<RecorderBundle | null>;
+}
+
+declare global {
+  interface Window {
+    gtRecorder?: ExposedRecorder;
+  }
+}
+
+await page.evaluate(() =>
+  window.gtRecorder?.start({ locales: ['en', 'es'] })
+);
+// Drive the product flow...
+const bundle = await page.evaluate(() => window.gtRecorder?.stop());
+```
+
+`expose` defaults to `false`. Leave it disabled outside local or test environments where automation drives capture.
+
+## Handle completed bundles [#bundles]
+
+Pass `onComplete` to save, download, or persist each finished recording. `onComplete` runs after locale overlays finish harvesting and receives the same [`RecorderBundle`](/docs/integrations/rrweb/v12/reference/recorder#recorder-bundle) resolved by `stop()`.
+
+`gt-rrweb` never uploads or persists recordings on its own. Store the JSON-serializable bundle alongside your app assets or in storage you control.
+
+<Callout type="warn">
+  Review every recording bundle before committing or publishing it. Although `gt-rrweb` masks form input values (`maskAllInputs: true`) and omits mouse-move telemetry, the event stream still records visible page text, URLs, and rendered application state.
+</Callout>

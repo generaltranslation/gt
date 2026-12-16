@@ -9,6 +9,12 @@ export const createUnsupportedLocalesWarning = (locales: string[]) =>
     })
     .join(', ')}`;
 
+export const middlewareWithoutConfigError = createGtNextDiagnostic({
+  severity: 'Error',
+  whatHappened: 'createNextMiddleware() found no gt-next config',
+  fix: 'Wrap your Next.js config in withGTConfig()',
+});
+
 export const createInvalidMiddlewareDefaultLocaleError = (
   defaultLocale: string
 ) =>

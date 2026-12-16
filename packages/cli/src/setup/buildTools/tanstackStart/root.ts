@@ -178,13 +178,14 @@ export function configureRootLang(
       if (isJsxElementNamed(node, 'html')) htmlElements.push(node);
     });
   }
-  if (htmlElements.length === 0) return null;
+  const [firstHtml] = htmlElements;
+  if (!firstHtml) return null;
   // A computed lang is the app's own locale logic.
   if (htmlElements.every(hasComputedLang)) {
     return undefined;
   }
   return (
-    (htmlElements.length === 1 && setLang(root, statements, htmlElements[0])) ||
+    (htmlElements.length === 1 && setLang(root, statements, firstHtml)) ||
     getRootLangAction(root.path)
   );
 }
@@ -269,9 +270,8 @@ export function rendersRootUI(root: SourceFile): boolean {
   // A spread or computed key could be either component.
   if (names.includes(undefined)) return true;
   return ['shellComponent', 'component'].some((option) => {
-    const index = names.lastIndexOf(option);
-    if (index === -1) return false;
-    const property = options.properties[index];
+    const property = options.properties[names.lastIndexOf(option)];
+    if (!property) return false;
     if (property.type !== 'ObjectProperty') return true;
     const { value } = property;
     const fn =

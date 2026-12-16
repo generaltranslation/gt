@@ -15,12 +15,6 @@
 
 Automatic i18n for TanStack Start.
 
-**EXPERIMENTAL**
-
-This package is experimental and may be subject to breaking changes.
-
-It is not yet recommended for production use.
-
 ## Installation
 
 ```bash
@@ -120,7 +114,7 @@ gtTanstackStart({
 
 `cacheExpiryTime` applies on the server; translations in the browser never expire. Changes to `gt.config.json` or these options apply after the dev server restarts.
 
-To run the experimental GT compiler, which adds build-time hashes and build checks, pass `gtTanstackStart({ experimentalCompilerOptions: { type: 'babel' } })`. It is off by default, as in gt-next.
+To run the GT compiler, which adds build-time hashes and build checks, pass `gtTanstackStart({ compilerOptions: { type: 'babel' } })`. It is off by default, as in gt-next.
 
 When `localeRouting` is enabled, the integration also rewrites URLs so non-default locales are prefixed (`/fr/about`) while your routes and links stay locale-free. Pass `setupRouterGTIntegration({ router, localeRewrite: false })` if your app handles locale prefixes itself. With the rewrite, don't start a route with a locale code: in the default locale, a link to `/fr/about` reads back as the `fr` locale and `/about`.
 
@@ -158,6 +152,8 @@ export const Route = createFileRoute('/pricing')({
 ```
 
 Don't call them in components, which should use hooks, or at module scope, where the server would reuse one visitor's locale for every later request. The `translation-function-placement` rule in [`@generaltranslation/react-core-linter`](https://www.npmjs.com/package/@generaltranslation/react-core-linter) reports both.
+
+This package has no exported `t` or `m`: a route's files load on the server too, where the locale belongs to a request. Browser code outside components, such as an event handler or a store, calls `await getGT()` or `await getMessages()` when it runs. A message written with `msg()` can also be rendered with `m` from `useMessages()` in the component that shows it.
 
 ## Dictionaries
 

@@ -1,18 +1,19 @@
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  getI18nConfig,
+  initializeI18nConfig,
+} from '@generaltranslation/react-core/pure';
 
 const { mockConditionStore } = vi.hoisted(() => ({
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getRegion: vi.fn(() => undefined),
-    getEnableI18n: vi.fn(() => true),
     isLocaleRoutingEnabled: vi.fn(() => true),
   },
 }));
 
 vi.mock('gt-react', () => ({
-  GTProvider: () => null,
+  GtInternalSnapshotProvider: () => null,
   initializeGT: vi.fn(),
 }));
 
@@ -53,7 +54,7 @@ function output(options: GTRouterOptions, pathname: string) {
   return result instanceof URL ? result.pathname : url.pathname;
 }
 
-describe.sequential('setupRouterGTIntegration server', () => {
+describe('setupRouterGTIntegration server', () => {
   beforeEach(() => {
     Reflect.deleteProperty(globalThis, '__generaltranslation');
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
@@ -78,13 +79,18 @@ describe.sequential('setupRouterGTIntegration server', () => {
     expect(output(router.options, '/about')).toBe('/fr/about');
   });
 
-  it('reads the request locale each time output runs', () => {
+  it('reads the request locale each time output runs, without matching it again', () => {
     const router = createRouter();
     setupRouterGTIntegration({ router });
+    const resolveSupportedLocale = vi.spyOn(
+      getI18nConfig(),
+      'resolveSupportedLocale'
+    );
 
     expect(output(router.options, '/about')).toBe('/fr/about');
     mockConditionStore.getLocale.mockReturnValue('en');
     expect(output(router.options, '/about')).toBe('/about');
+    expect(resolveSupportedLocale).not.toHaveBeenCalled();
   });
 
   it('reads locale routing and the request locale from the condition store', () => {
@@ -155,8 +161,6 @@ describe.sequential('setupRouterGTIntegration server', () => {
       app: true,
       gt: {
         locale: 'fr',
-        region: undefined,
-        enableI18n: true,
         translations: { hello: 'bonjour' },
       },
     });
@@ -180,8 +184,6 @@ describe.sequential('setupRouterGTIntegration server', () => {
 
     expect(Wrap({ children: 'app' }).props.children.props).toEqual({
       locale: 'fr',
-      region: undefined,
-      enableI18n: true,
       translations: { hello: 'bonjour' },
       children: 'app',
     });
@@ -202,8 +204,6 @@ describe.sequential('setupRouterGTIntegration server', () => {
       app: true,
       gt: {
         locale: 'fr',
-        region: undefined,
-        enableI18n: true,
         translations: { hello: 'bonjour' },
         shell: true,
       },

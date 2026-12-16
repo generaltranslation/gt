@@ -4,8 +4,8 @@ import { builtinModules } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseAst } from 'vite';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { build, parseAst } from 'vite';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
@@ -106,12 +106,11 @@ const rootExportNames = [
   'Var',
   'date',
   'derive',
-  'getEnableI18n',
   'getGT',
   'getLocale',
   'getMessages',
   'isMsg',
-  'mFallback',
+  'mSource',
   'msg',
   'n',
   'num',
@@ -123,20 +122,18 @@ const rootExportNames = [
   'time',
   'useCustomMapping',
   'useDefaultLocale',
-  'useEnableI18n',
   'useFormatLocales',
   'useGT',
   'useLocale',
   'useLocaleSelector',
   'useLocales',
   'useMessages',
-  'useSetEnableI18n',
   'useSetLocale',
 ];
 
 // Each test blocks on child processes, so concurrent tests only queue and every
 // timeout would also count the time spent waiting for the others.
-describe.sequential('gt-tanstack-start package exports', () => {
+describe('gt-tanstack-start package exports', () => {
   beforeAll(() => {
     // Turbo guarantees this package's build task completes before its test
     // task. Standalone package tests rebuild so they cannot use stale output.
@@ -185,6 +182,41 @@ describe.sequential('gt-tanstack-start package exports', () => {
       );
     }
   });
+
+  it.each([
+    ['msg', []],
+    ['getLocale', []],
+    ['getGT', ['createGT']],
+    ['getMessages', ['createMessages']],
+    ['setupRouterGTIntegration, getGT', ['createGT']],
+  ] as const)(
+    'only bundles the renderers needed by %s',
+    async (names, expected) => {
+      const result = await build({
+        configFile: false,
+        root: packageRoot,
+        logLevel: 'silent',
+        build: {
+          write: false,
+          rollupOptions: {
+            input: `data:text/javascript,export { ${names} } from "/dist/index.client.mjs"`,
+            preserveEntrySignatures: 'strict',
+            // Keep dependencies external to inspect the bindings the consumer retains.
+            external: /^(?:@|gt-|react)/,
+          },
+        },
+      });
+      assert('output' in result);
+      const [chunk] = result.output;
+      assert.isDefined(chunk);
+      const imports = chunk.importedBindings['gt-i18n/internal'] ?? [];
+      expect(
+        imports.filter(
+          (name) => name === 'createGT' || name === 'createMessages'
+        )
+      ).toEqual(expected);
+    }
+  );
 
   it('leaves locale routing to the plugin in the browser entrypoint', () => {
     // The plugin resolves this import to localeRouting.enabled only when
@@ -276,42 +308,9 @@ describe.sequential('gt-tanstack-start package exports', () => {
 
           // TanStack Start renders on the server, so no SPA-only t or m.
           assert.deepEqual(Object.keys(start).sort(), ${JSON.stringify(rootExportNames)});
-        `,
-      ]);
-    }
-  });
-
-  it('loads isomorphic helpers from the main ESM entrypoint', () => {
-    node([
-      '--input-type=module',
-      '-e',
-      `
-        import assert from 'node:assert/strict';
-        import { getGT, getLocale, setupRouterGTIntegration } from 'gt-tanstack-start';
-
-        assert.equal(typeof setupRouterGTIntegration, 'function');
-        assert.equal(typeof getGT, 'function');
-        assert.equal(typeof getLocale, 'function');
-        await assert.rejects(import('gt-tanstack-start/server'), {
-          code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
-        });
-      `,
-    ]);
-  });
-
-  it('exports the components injected by the compiler, and not the SPA-only t, from both entrypoints', () => {
-    for (const conditions of [[], ['--conditions=browser']]) {
-      node([
-        ...conditions,
-        '--input-type=module',
-        '-e',
-        `
-          import assert from 'node:assert/strict';
-          import * as start from 'gt-tanstack-start';
-
-          assert.equal(typeof start.GtInternalTranslateJsx, 'function');
-          assert.equal(typeof start.GtInternalVar, 'function');
-          assert.equal('t' in start, false);
+          for (const name of ['getGT', 'getLocale', 'getMessages', 'setupRouterGTIntegration', 'GtInternalTranslateJsx', 'GtInternalVar']) {
+            assert.equal(typeof start[name], 'function', name);
+          }
         `,
       ]);
     }
@@ -330,28 +329,12 @@ describe.sequential('gt-tanstack-start package exports', () => {
           ['gt-tanstack-start', 'gt-react']
         );
         const plugins = gtTanstackStart({
-          experimentalCompilerOptions: { type: 'babel', logLevel: 'silent' },
+          compilerOptions: { type: 'babel', logLevel: 'silent' },
         });
         assert.deepEqual(
           plugins.map((plugin) => plugin.name),
           ['gt-tanstack-start', 'gt-react', '@generaltranslation/GT_PLUGIN']
         );
-      `,
-    ]);
-  });
-
-  it('loads isomorphic helpers from the browser ESM entrypoint', () => {
-    node([
-      '--conditions=browser',
-      '--input-type=module',
-      '-e',
-      `
-        import assert from 'node:assert/strict';
-        import { getGT, getLocale, setupRouterGTIntegration } from 'gt-tanstack-start';
-
-        assert.equal(typeof getGT, 'function');
-        assert.equal(typeof getLocale, 'function');
-        assert.equal(typeof setupRouterGTIntegration, 'function');
       `,
     ]);
   });

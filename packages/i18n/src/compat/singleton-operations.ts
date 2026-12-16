@@ -1,5 +1,5 @@
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 import { createGlobalSingleton } from '../globals/createGlobalSingleton';
 import { DEFAULT_CACHE_EXPIRY_TIME } from '../i18n-cache/translations-manager/utils/constants';
 import {
@@ -54,6 +54,10 @@ export function isDictionaryManagerInitialized(): boolean {
  * @throws {Error} If `loadDictionary` is set without `dictionary`.
  */
 export function initializeDictionaryManager(
+  /**
+   * Source dictionary, async loader, and cache expiry time.
+   * @defaultValue {}
+   */
   params: DictionaryManagerParams = {}
 ): void {
   // loadDictionary requires dictionary so the default locale always has a

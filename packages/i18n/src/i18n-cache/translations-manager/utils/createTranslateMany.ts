@@ -1,5 +1,5 @@
 import type { RuntimeTranslateManyOptions } from 'generaltranslation/internal';
-import type { Locale } from '../TranslationsCache';
+import type { LocaleKey } from '../TranslationsCache';
 import type { TranslateMany } from '../TranslationsCache';
 
 type TranslateManyClient = {
@@ -13,7 +13,7 @@ type TranslateManyClient = {
 /**
  * CreateTranslateMany function type
  */
-export type CreateTranslateMany = (locale: Locale) => TranslateMany;
+export type CreateTranslateMany = (locale: LocaleKey) => TranslateMany;
 
 /**
  * Create a translate many function

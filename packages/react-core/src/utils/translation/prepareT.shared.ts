@@ -60,7 +60,6 @@ type TProps = {
 
 type ResolvedTProps = TProps & {
   _locale: string;
-  _enableI18n: boolean;
   _renderPreparedT?: RenderPreparedT;
 };
 
@@ -163,7 +162,6 @@ function normalizeParameters(
 export { prepareT };
 export type {
   JsxTranslationOptions,
-  PreparedSourceT,
   PreparedT,
   RenderPreparedT,
   ResolvedTProps,

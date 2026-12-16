@@ -32,6 +32,7 @@ declare const customMapping: CustomMapping;
 customMapping.fr = 'French';
 
 const validConfig = {
+  defaultLocale: 'en',
   files: {
     gt: {
       parsingFlags: {
@@ -46,6 +47,7 @@ const validConfig = {
 } satisfies GTConfig;
 
 const invalidWhitespace: GTConfig = {
+  defaultLocale: 'en',
   files: {
     gt: {
       parsingFlags: {
@@ -59,6 +61,7 @@ const invalidWhitespace: GTConfig = {
 };
 
 const invalidViteConfigPath: GTConfig = {
+  defaultLocale: 'en',
   files: {
     gt: {
       parsingFlags: {
@@ -70,6 +73,7 @@ const invalidViteConfigPath: GTConfig = {
 };
 
 const invalidDelimiters: GTConfig = {
+  defaultLocale: 'en',
   files: {
     gt: {
       parsingFlags: {
@@ -84,20 +88,29 @@ const invalidDelimiters: GTConfig = {
 
 // Model providers are the API's values. `satisfies` narrows an object literal,
 // but not a JSON import, whose values are already widened to string.
-const validModelProvider = { modelProvider: 'OPENAI' } satisfies GTConfig;
-const fromJson: { modelProvider: string } = { modelProvider: 'OPENAI' };
+const validModelProvider = {
+  defaultLocale: 'en',
+  modelProvider: 'OPENAI',
+} satisfies GTConfig;
+const fromJson: { defaultLocale: string; modelProvider: string } = {
+  defaultLocale: 'en',
+  modelProvider: 'OPENAI',
+};
 // @ts-expect-error A JSON import's string is not a ModelProvider.
 void (fromJson satisfies GTConfig);
 const invalidModelProvider: GTConfig = {
+  defaultLocale: 'en',
   // @ts-expect-error Lowercase providers are not API values.
   modelProvider: 'openai',
 };
 
 // customMapping objects are locale properties, as in the format package.
 const validCustomMapping = {
+  defaultLocale: 'en',
   customMapping: { cn: { code: 'zh', name: undefined } },
 } satisfies GTConfig;
 const invalidCustomMapping: GTConfig = {
+  defaultLocale: 'en',
   // @ts-expect-error `cdoe` is not a locale property.
   customMapping: { cn: { cdoe: 'zh' } },
 };

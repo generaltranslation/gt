@@ -8,7 +8,7 @@ import Greeting from './fixtures/Greeting.svelte';
 import Harness from './fixtures/Harness.svelte';
 import Inbox from './fixtures/Inbox.svelte';
 import Strings from './fixtures/Strings.svelte';
-import { hashesOf, setupGT, stringsOf, withoutComments } from './helpers';
+import { hashOf, setupGT, stringsOf, withoutComments } from './helpers';
 
 /** Rendered body with Svelte's hydration comments removed. */
 function html(props: Record<string, unknown>): string {
@@ -17,8 +17,9 @@ function html(props: Record<string, unknown>): string {
   ).trim();
 }
 
-const [greetingHash] = hashesOf('Greeting.svelte');
-const [pluralHash, branchHash] = hashesOf('Inbox.svelte');
+const greetingHash = hashOf('Greeting.svelte');
+const pluralHash = hashOf('Inbox.svelte');
+const branchHash = hashOf('Inbox.svelte', 1);
 
 describe('<T> server rendering', () => {
   beforeEach(() => setupGT());
@@ -83,7 +84,7 @@ describe('<T> server rendering', () => {
   });
 
   it('renders a component saved with a UTF-8 byte order mark', async () => {
-    const [hash] = hashesOf('ByteOrderMark.svelte');
+    const hash = hashOf('ByteOrderMark.svelte');
     expect(html({ component: ByteOrderMark, locale: 'en' })).toBe(
       'Hello <b>dear</b> Ada!'
     );

@@ -6,27 +6,6 @@ import {
 } from './diagnostics';
 import { BABEL_PLUGIN_SUPPORT, SWC_PLUGIN_SUPPORT } from '../plugin/constants';
 
-export const remoteTranslationsError = createGtNextDiagnostic({
-  severity: 'Error',
-  whatHappened: 'Remote translations could not be loaded',
-  fix: 'Check your project ID, API key, and network connection, then try again',
-  wayOut: 'Source content will render as a fallback',
-});
-
-export const customLoadTranslationsError = (locale: string = '') =>
-  createGtNextDiagnostic({
-    severity: 'Error',
-    whatHappened: `Locally stored translations could not be loaded${locale ? ` for "${locale}"` : ''}`,
-    fix: 'If you use loadTranslations(), make sure it returns translations for the requested locale',
-  });
-
-export const customLoadDictionaryWarning = (locale: string = '') =>
-  createGtNextDiagnostic({
-    severity: 'Warning',
-    whatHappened: `The local dictionary could not be loaded${locale ? ` for "${locale}"` : ''}`,
-    fix: 'If you use loadDictionary(), make sure it returns a dictionary for the requested locale',
-  });
-
 export const createUnresolvedNextVersionError = (error: Error) =>
   createGtNextDiagnostic({
     severity: 'Error',
@@ -43,13 +22,6 @@ export const createUnresolvedReactVersionError = (error: Error) =>
     details: error.message,
   });
 
-export const createDictionarySubsetError = (id: string, functionName: string) =>
-  createGtNextDiagnostic({
-    severity: 'Error',
-    whatHappened: `${functionName} with id "${id}" could not read a valid dictionary subtree`,
-    fix: 'Make sure the id maps to the correct subroute of the dictionary',
-  });
-
 export const unresolvedLoadDictionaryBuildError = (path: string) =>
   createGtNextDiagnostic({
     severity: 'Error',
@@ -64,6 +36,13 @@ export const unresolvedLoadTranslationsBuildError = (path: string) =>
     fix: 'Check the configured path and try again',
   });
 
+export const missingDefaultLocaleBuildError = createGtNextPluginDiagnostic({
+  severity: 'Error',
+  whatHappened: 'The config has no defaultLocale',
+  why: 'GT assumes no language for your source text',
+  fix: 'Add defaultLocale, the locale your source text is written in, to gt.config.json or to the options of withGTConfig()',
+});
+
 export const conflictingConfigurationBuildError = (conflicts: string[]) =>
   `gt-next Error: Conflicting configuration${
     conflicts.length > 1 ? 's' : ''
@@ -75,21 +54,6 @@ export const typesFileError = createGtNextDiagnostic({
   severity: 'Error',
   whatHappened: 'A types-only entry point was executed at runtime',
   fix: 'Import from the appropriate gt-next runtime entry point instead',
-});
-
-export const getTranslationsSnapshotRscError = createGtNextDiagnostic({
-  severity: 'Error',
-  whatHappened:
-    'getTranslationsSnapshot() is not available for React Server Components',
-  fix: 'Use gt-next build-time translation helpers in the App Router, or call getTranslationsSnapshot() from a Pages Router entry point',
-});
-
-export const withGTStaticPropsRscError = createGtNextDiagnostic({
-  severity: 'Error',
-  whatHappened:
-    'withGTStaticProps() is not available for React Server Components',
-  why: 'this helper supports the Pages Router, not the App Router',
-  fix: 'Use gt-next build-time translation helpers in the App Router, or export withGTStaticProps() from a Pages Router page module',
 });
 
 export const invalidLocalesError = (locales: string[]) =>
@@ -164,7 +128,7 @@ export const autoJsxInjectionCompilerWarning = createGtNextPluginDiagnostic({
   severity: 'Warning',
   whatHappened: 'Automatic JSX injection requires the GT webpack compiler',
   wayOut: 'Automatic JSX injection will be skipped',
-  fix: "Set experimentalCompilerOptions.type to 'babel' in withGTConfig() and build with webpack",
+  fix: "Set compilerOptions.type to 'babel' in withGTConfig() and build with webpack",
 });
 
 export const customGetLocaleUnresolvedWarning = createGtNextDiagnostic({
@@ -173,19 +137,19 @@ export const customGetLocaleUnresolvedWarning = createGtNextDiagnostic({
   fix: 'Export a getLocale() function from the configured request file',
 });
 
-export const customGetRegionUnresolvedWarning = createGtNextDiagnostic({
-  whatHappened: 'Custom getRegion() could not be resolved',
-  wayOut: 'gt-next will fall back to default region detection',
-  fix: 'Export a getRegion() function from the configured request file',
-});
-
 export const createGTCompilerUnavailableWarning = (type: 'babel' | 'swc') =>
   type === 'swc'
-    ? `gt-next (plugin): The GT swc compiler is compatible with < next@${SWC_PLUGIN_SUPPORT}. Skipping compiler optimizations.`
+    ? createGtNextPluginDiagnostic({
+        severity: 'Warning',
+        whatHappened: `The GT SWC compiler requires next@${SWC_PLUGIN_SUPPORT} or newer`,
+        wayOut: 'Compiler optimizations are skipped for this build',
+        fix: `Update Next.js to ${SWC_PLUGIN_SUPPORT} or newer, or set compilerOptions: { type: 'babel' }`,
+      })
     : `gt-next (plugin): The GT babel compiler requires react@${BABEL_PLUGIN_SUPPORT} or newer. Skipping compiler optimizations.`;
 
 export const babelCompilerTurbopackUnavailableWarning =
-  `gt-next (plugin): The GT babel compiler is not compatible with Turbopack. ` +
-  `To use compiler optimizations with Turbopack, set experimentalCompilerOptions: { type: 'swc' }.`;
-
-export const swcPluginCompatibilityChangeWarning = `gt-next (plugin): The GT swc compiler requires next@${SWC_PLUGIN_SUPPORT} or newer. Update to the latest version of Next.js.`;
+  createGtNextPluginDiagnostic({
+    severity: 'Warning',
+    whatHappened: 'The GT babel compiler is not compatible with Turbopack',
+    fix: "To use compiler optimizations with Turbopack, set compilerOptions: { type: 'swc' }",
+  });

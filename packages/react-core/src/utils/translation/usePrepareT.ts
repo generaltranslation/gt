@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useLocale } from '../../hooks/condition-store';
 import { useDefaultLocale } from '../../hooks/i18n-config';
 import { getI18nConfig, resolveDerivableText } from 'gt-i18n/internal';
 import type { JsxChildren } from '@generaltranslation/format';
@@ -14,7 +14,6 @@ type UsePrepareTResult = {
   hash: string | undefined;
   defaultLocale: string;
   locale: string;
-  enableI18n: boolean;
   shouldTranslate: boolean;
 };
 
@@ -26,10 +25,8 @@ function usePrepareT({
   params: JsxTranslationOptions;
 }): UsePrepareTResult {
   const locale = useLocale();
-  const enableI18n = useEnableI18n();
   const defaultLocale = useDefaultLocale();
-  const shouldTranslate =
-    enableI18n && getI18nConfig().requiresTranslation({ locale });
+  const shouldTranslate = getI18nConfig().requiresTranslation({ locale });
   // The component passes a new params object on every render, and derive() a
   // new placeholder.
   const { id, _hash, format, maxChars, requiresReview } = params;
@@ -57,7 +54,6 @@ function usePrepareT({
 
   return {
     defaultLocale,
-    enableI18n,
     locale,
     shouldTranslate,
     ...prepared,

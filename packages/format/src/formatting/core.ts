@@ -27,10 +27,7 @@ import { _requiresTranslation } from '../locales/requiresTranslation';
 import { _resolveAliasLocale } from '../locales/resolveAliasLocale';
 import { _resolveCanonicalLocale } from '../locales/resolveCanonicalLocale';
 import type { CustomMapping } from '../locales/customLocaleMapping';
-import {
-  defaultLocaleMatcher,
-  defaultDefaultLocale,
-} from '../settings/settings';
+import { defaultLocaleMatcher } from '../settings/settings';
 
 // Every argument is passed in: these functions apply no defaults of their own
 // to them. `generaltranslation` resolves what a caller leaves out.
@@ -246,8 +243,8 @@ export function formatRelativeTimeFromDate(
 /**
  * Checks if a given BCP 47 locale code is valid.
  *
- * @param {string} locale - The BCP 47 locale code to validate.
- * @param {CustomMapping} [customMapping] - The custom mapping to use for validation.
+ * @param locale - Candidate BCP 47 locale tag or alias to validate.
+ * @param customMapping - Custom locale mapping used to resolve aliases before validation.
  * @returns {boolean} True if the BCP 47 code is valid, false otherwise.
  *
  * @example
@@ -265,8 +262,8 @@ export function isValidLocale(locale: string, customMapping?: CustomMapping) {
 /**
  * Resolves the canonical locale for a given locale.
  *
- * @param {string} locale - The locale to resolve the canonical locale for.
- * @param {CustomMapping} [customMapping] - The custom mapping to use for resolving the canonical locale.
+ * @param locale - Custom alias or BCP 47 locale tag to resolve.
+ * @param customMapping - Custom locale mapping containing alias entries with `code`.
  * @returns {string} The canonical locale, or the input locale when no canonical mapping exists.
  *
  * @example
@@ -287,7 +284,7 @@ export function resolveCanonicalLocale(
 /**
  * Standardizes a BCP 47 locale code to ensure correct formatting.
  *
- * @param {string} locale - The BCP 47 locale code to standardize.
+ * @param locale - BCP 47 locale tag to normalize.
  * @returns {string} The standardized BCP 47 locale code, or the input string if it cannot be standardized.
  *
  * @example
@@ -307,9 +304,9 @@ export function standardizeLocale(locale: string) {
 /**
  * Retrieves the display name of locale code using Intl.DisplayNames.
  *
- * @param {string} locale - A BCP-47 locale code.
- * @param {string} [defaultLocale] - The default locale to use for formatting.
- * @param {CustomMapping} [customMapping] - A custom mapping of locale codes to their names.
+ * @param locale - BCP 47 locale tag or custom alias to name.
+ * @param defaultLocale - Display locale used to localize the returned name. When omitted, `locale` is named in itself.
+ * @param customMapping - Custom locale aliases and display name overrides.
  * @returns {string} The display name corresponding to the code.
  */
 export function getLocaleName(
@@ -317,11 +314,7 @@ export function getLocaleName(
   defaultLocale?: string,
   customMapping?: CustomMapping
 ): string {
-  return _getLocaleName(
-    locale,
-    defaultLocale || defaultDefaultLocale,
-    customMapping
-  );
+  return _getLocaleName(locale, defaultLocale, customMapping);
 }
 
 /**
@@ -329,8 +322,8 @@ export function getLocaleName(
  *
  * This function uses the locale's region (if present) to select an emoji or falls back on default emojis for certain languages.
  *
- * @param locale - A string representing the locale code (e.g., 'en-US', 'fr-CA').
- * @param {CustomMapping} [customMapping] - A custom mapping of locale codes to their names.
+ * @param locale - BCP 47 locale tag or custom alias.
+ * @param customMapping - Custom locale mapping with `emoji` or `code` overrides.
  * @returns The emoji representing the locale or its region, or a default emoji if no specific match is found.
  */
 export function getLocaleEmoji(
@@ -347,9 +340,9 @@ export function getLocaleEmoji(
  * script, and region of a given language code both in a standard form and in a maximized form (with likely script and region).
  * The function provides these names in both your default language and native forms, and an associated emoji.
  *
- * @param {string} locale - The locale code to get properties for (e.g., "de-AT").
- * @param {string} [defaultLocale] - The default locale to use for formatting.
- * @param {CustomMapping} [customMapping] - A custom mapping of locale codes to their names.
+ * @param locale - BCP 47 locale tag or custom alias to inspect.
+ * @param defaultLocale - Display locale used to localize non-native names. When omitted, names fall back to `locale` itself.
+ * @param customMapping - Custom locale aliases and `LocaleProperties` overrides.
  * @returns {LocaleProperties} - An object containing detailed information about the locale.
  *
  * @property {string} code - The full locale code, e.g., "de-AT".
@@ -379,11 +372,7 @@ export function getLocaleProperties(
   defaultLocale?: string,
   customMapping?: CustomMapping
 ): LocaleProperties {
-  return _getLocaleProperties(
-    locale,
-    defaultLocale || defaultDefaultLocale,
-    customMapping
-  );
+  return _getLocaleProperties(locale, defaultLocale, customMapping);
 }
 
 /**
@@ -394,9 +383,10 @@ export function getLocaleProperties(
  * - If the `approvedLocales` array is provided, and the target locale is not within that array, the function also returns `false`.
  * - Otherwise, it returns `true`, meaning that a translation is required.
  *
- * @param {string} sourceLocale - The locale code for the original content (BCP 47 locale code).
- * @param {string} targetLocale - The locale code of the language to translate the content into (BCP 47 locale code).
- * @param {string[]} [approvedLocale] - An optional array of approved target locales.
+ * @param sourceLocale - BCP 47 locale tag of the source content.
+ * @param targetLocale - BCP 47 locale tag of the requested output.
+ * @param approvedLocales - Optional list of approved target locales. Omitted means unrestricted; `[]` approves none.
+ * @param customMapping - Custom locale aliases applied during validation.
  *
  * @returns {boolean} - Returns `true` if translation is required, otherwise `false`.
  */
@@ -416,18 +406,20 @@ export function requiresTranslation(
 
 /**
  * Determines the best matching locale from the provided approved locales list.
- * @param {string | string[]} locales - A single locale or an array of locales sorted in preference order.
- * @param {string[]} [approvedLocales=this.locales] - An array of approved locales, also sorted by preference.
- * @returns {string | undefined} - The best matching locale from the approvedLocales list, or undefined if no match is found.
+ * @param locales - Single BCP 47 locale tag or preference-ordered array.
+ * @param approvedLocales - Approved locales eligible for matching, in fallback order.
+ * @param customMapping - Custom locale aliases and metadata applied during validation and canonicalization.
+ * @returns The best matching locale from `approvedLocales`, or `undefined` if no match is found.
  */
 export function determineLocale(
   locales: string | string[],
+  /** @defaultValue [] */
   approvedLocales: string[] | undefined = [],
   customMapping: CustomMapping | undefined = undefined
 ): string | undefined {
-  // Matching reads neither the default locale nor the time zone.
+  // Matching reads neither the default locale nor the time zone, so any will do.
   return new GTIntl({
-    defaultLocale: defaultDefaultLocale,
+    defaultLocale: 'und',
     timeZone: 'UTC',
     localeMatcher: defaultLocaleMatcher,
     locales: approvedLocales,
@@ -438,7 +430,7 @@ export function determineLocale(
 /**
  * Get the text direction for a given locale code using the Intl.Locale API.
  *
- * @param {string} locale - A BCP-47 locale code.
+ * @param locale - BCP 47 locale tag to inspect.
  * @returns {string} 'rtl' if the locale is right-to-left; otherwise 'ltr'.
  */
 export function getLocaleDirection(locale: string): 'ltr' | 'rtl' {
@@ -447,8 +439,8 @@ export function getLocaleDirection(locale: string): 'ltr' | 'rtl' {
 
 /**
  * Resolves the alias locale for a given locale.
- * @param {string} locale - The locale to resolve the alias locale for
- * @param {CustomMapping} [customMapping] - The custom mapping to use for resolving the alias locale
+ * @param locale - Canonical BCP 47 locale tag to map back to an alias.
+ * @param customMapping - Custom locale mapping containing alias entries with `code`.
  * @returns {string} The alias locale
  */
 export function resolveAliasLocale(
@@ -460,7 +452,7 @@ export function resolveAliasLocale(
 
 /**
  * Checks if multiple BCP 47 locale codes represent the same dialect.
- * @param {string[]} locales - The BCP 47 locale codes to compare.
+ * @param locales - Locale codes (individual strings or string arrays) to compare.
  * @returns {boolean} True if all BCP 47 codes represent the same dialect, false otherwise.
  */
 export function isSameDialect(...locales: (string | string[])[]): boolean {
@@ -469,7 +461,7 @@ export function isSameDialect(...locales: (string | string[])[]): boolean {
 
 /**
  * Checks if multiple BCP 47 locale codes represent the same language.
- * @param {string[]} locales - The BCP 47 locale codes to compare.
+ * @param locales - Locale codes (individual strings or string arrays) to compare.
  * @returns {boolean} True if all BCP 47 codes represent the same language, false otherwise.
  */
 export function isSameLanguage(...locales: (string | string[])[]): boolean {
@@ -480,8 +472,8 @@ export function isSameLanguage(...locales: (string | string[])[]): boolean {
  * Checks if a locale is a superset of another locale.
  * A subLocale is a subset of superLocale if it is an extension of superLocale or are otherwise identical.
  *
- * @param {string} superLocale - The locale to check if it is a superset of the other locale.
- * @param {string} subLocale - The locale to check if it is a subset of the other locale.
+ * @param superLocale - Candidate broader (or identical) BCP 47 locale tag.
+ * @param subLocale - Candidate more specific (or identical) BCP 47 locale tag.
  * @returns {boolean} True if the first locale is a superset of the second locale, false otherwise.
  */
 export function isSupersetLocale(

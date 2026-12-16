@@ -316,28 +316,6 @@ describe('React-authoritative rich-content runtime contract', () => {
     expect(jsxHash(vueWire)).toBe(jsxHash(reactWire));
   });
 
-  it('documents HTML source-comment boundaries as non-portable', async () => {
-    const fixture: ContractFixture = {
-      name: 'source comment boundary',
-      react: () => createElement('p', null, 'Before', 'After'),
-      vue: {
-        template: '<T><p>Before<!-- source boundary -->After</p></T>',
-      },
-    };
-    const reactWire = prepareReactWire(fixture);
-    const developmentWire = await prepareVueWire(fixture, true);
-    const productionWire = await prepareVueWire(fixture, false);
-
-    expect(normalizeSemanticWire(developmentWire)).toEqual(
-      normalizeSemanticWire(reactWire)
-    );
-    expect(normalizeSemanticWire(productionWire)).toEqual({
-      i: 1,
-      c: 'BeforeAfter',
-    });
-    expect(jsxHash(productionWire)).not.toBe(jsxHash(developmentWire));
-  });
-
   it('renders React-keyed translations inside a custom component', async () => {
     const fixture = fixtures.find(
       ({ name }) => name === 'static custom-component children'
@@ -351,6 +329,7 @@ describe('React-authoritative rich-content runtime contract', () => {
       c: 'Accéder à la documentation',
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       locale: 'fr',
       loadTranslations: async () => ({ [reactHash]: target }),
     });
@@ -377,10 +356,7 @@ function prepareReactWire(fixture: ContractFixture): JsxChildren {
   }).sourceJsxChildren;
 }
 
-async function prepareVueWire(
-  fixture: ContractFixture,
-  comments = true
-): Promise<JsxChildren> {
+async function prepareVueWire(fixture: ContractFixture): Promise<JsxChildren> {
   let sourceChildren: VNode[] | undefined;
   const ProbeT = defineComponent({
     name: 'T',
@@ -402,7 +378,7 @@ async function prepareVueWire(
       Var,
       ...fixture.vue.components,
     },
-    render: compileSfcTemplate(fixture.vue.template, comments),
+    render: compileSfcTemplate(fixture.vue.template),
     setup: fixture.vue.setup,
   });
 
@@ -550,11 +526,14 @@ describe('React-authoritative rich runtime shape', () => {
       },
     });
 
-    expect(stripFragmentMarkers(await renderWithPlugin(Root, createGT()))).toBe(
-      '<span>One</span><span>One</span><span>Two</span>'
-    );
+    expect(
+      stripFragmentMarkers(
+        await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+      )
+    ).toBe('<span>One</span><span>One</span><span>Two</span>');
 
     const translated = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         bdb7cc7686d0e468: ['Translated empty'],
         db8f4cf2c0cbdeea: [{ t: 'span', i: 1, c: 'Un' }],
@@ -613,6 +592,7 @@ describe('React-authoritative rich runtime shape', () => {
   it('looks up scalar boolean and null T slots by their React hashes', async () => {
     const sources = [true, false, null] as const;
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () =>
         Object.fromEntries(
           sources.map((source, index) => [
@@ -636,6 +616,7 @@ describe('React-authoritative rich runtime shape', () => {
 
   it('looks up missing and explicit-empty T slots with distinct hashes', async () => {
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         '309dc626c8db3d4c': 'Missing slot',
         bdb7cc7686d0e468: 'Empty array',
@@ -657,15 +638,6 @@ describe('React-authoritative rich runtime shape', () => {
     );
   });
 
-  it('documents Vue normalization of outer arrays and Fragments', async () => {
-    expect(await normalizeSlot([['x']])).toStrictEqual(
-      await normalizeSlot([h(Fragment, null, ['x'])])
-    );
-    expect(await normalizeSlot([[]])).not.toStrictEqual(
-      await normalizeSlot([h(Fragment)])
-    );
-  });
-
   it('reads the raw T slot before Vue erases root JSX shape', async () => {
     expectParity('x', ['x'], '05fe82bcca221d7f');
     expectParity(['x'], [['x']], '18d8d88a83f23215');
@@ -676,6 +648,7 @@ describe('React-authoritative rich runtime shape', () => {
     );
 
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         '05fe82bcca221d7f': 'Scalar',
         '18d8d88a83f23215': 'Array',
@@ -702,6 +675,7 @@ describe('React-authoritative rich runtime shape', () => {
 
   it('preserves programmatic non-slot array cardinality', async () => {
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         '05fe82bcca221d7f': 'Scalar',
         '18d8d88a83f23215': 'Array',
@@ -853,6 +827,7 @@ describe('React-authoritative rich runtime shape', () => {
     ).toBe(getReactLookupHash(documentedSource));
 
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         [aliasHash]: 'Alias runtime target',
         [documentedHash]: 'Documented runtime target',
@@ -915,6 +890,7 @@ describe('React-authoritative rich runtime shape', () => {
       $requiresReview: true,
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         [getReactLookupHash(aliasSource, aliasParams)]: 'Alias SFC target',
         [getReactLookupHash(bareCamelReviewSource, {
@@ -999,6 +975,7 @@ async function renderOrdinaryTarget(
   sourceChild = 'Source child'
 ): Promise<string> {
   const plugin = createGT({
+    defaultLocale: 'en',
     loadTranslations: async () => ({ truthiness: target }),
   });
   await plugin.setLocale('fr');
@@ -1016,31 +993,6 @@ async function renderOrdinaryTarget(
   });
 
   return stripFragmentMarkers(await renderWithPlugin(Root, plugin));
-}
-
-async function normalizeSlot(rawChildren: unknown[]): Promise<unknown> {
-  let normalized: unknown;
-  const Probe = defineComponent({
-    setup(_props, { slots }) {
-      return () => {
-        normalized = slots.default?.().map((child) => ({
-          children: child.children,
-          patchFlag: child.patchFlag,
-          shapeFlag: child.shapeFlag,
-          type: child.type === Fragment ? 'Fragment' : String(child.type),
-        }));
-        return null;
-      };
-    },
-  });
-  const Root = defineComponent({
-    setup() {
-      return () => h(Probe, null, { default: () => rawChildren });
-    },
-  });
-
-  await renderToString(createSSRApp(Root));
-  return normalized;
 }
 
 type CatalogInteropCase = {
@@ -1223,6 +1175,7 @@ describe('React-canonical rich catalog interoperability', () => {
       expect(jsxHash(serialized)).toBe(fixture.hash);
 
       const gt = createGT({
+        defaultLocale: 'en',
         locale: 'fr',
         loadTranslations: async () => ({ [fixture.hash]: testCase.target }),
       });

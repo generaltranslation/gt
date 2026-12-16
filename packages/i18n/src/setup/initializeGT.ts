@@ -1,6 +1,6 @@
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
-import { setWritableConditionStore } from '../condition-store/singleton-operations';
-import { WritableConditionStore } from '../condition-store/WritableConditionStore';
+import { setConditionStore } from '../condition-store/singleton-operations';
+import { ConditionStore } from '../condition-store/ConditionStore';
 import { I18nCache } from '../i18n-cache/I18nCache';
 import { setI18nCache } from '../i18n-cache/singleton-operations';
 import type { I18nCacheConstructorParams } from '../i18n-cache/types';
@@ -10,8 +10,8 @@ import type {
 } from '../i18n-config/I18nConfig';
 import { initializeI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
-import logger from '../logs/logger';
-import { markStartedInSource } from './setLocale';
+import { logger } from '../logs/logger';
+import { markStartedInSource } from './localeChanges';
 
 export type InitializeGTParams = I18nConfigParams &
   I18nCacheConstructorParams & {
@@ -37,16 +37,16 @@ export async function initializeGT({
   locale,
   ...config
 }: InitializeGTParams): Promise<void> {
-  initializeI18nConfig(config);
+  const i18nConfig = initializeI18nConfig(config);
   const i18nCache = new I18nCache({
     ...config,
     // t and m look translations up synchronously, so an expired locale would render untranslated.
     cacheExpiryTime: null,
   });
   setI18nCache(i18nCache);
-  const conditionStore = new WritableConditionStore({ locale });
-  setWritableConditionStore(conditionStore);
-  const startingLocale = conditionStore.getLocale();
+  const startingLocale = i18nConfig.resolveSupportedLocale(locale);
+  const conditionStore = new ConditionStore({ locale: startingLocale });
+  setConditionStore(conditionStore);
   try {
     await i18nCache.ensureTranslations(startingLocale);
   } catch (error) {

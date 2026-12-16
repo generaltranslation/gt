@@ -41,11 +41,11 @@ export function holdsSourceJsx(ast: t.File): boolean {
     REACT_FUNCTION_VALUES
   );
   if (callsRuntime) return false;
-  let found = false;
-  t.traverseFast(ast, (node) => {
-    if (t.isJSXElement(node) || t.isJSXFragment(node)) found = true;
+  return t.traverseFast(ast, (node) => {
+    if (t.isJSXElement(node) || t.isJSXFragment(node)) {
+      return t.traverseFast.stop;
+    }
   });
-  return found;
 }
 
 /**
@@ -90,11 +90,12 @@ export function lowerJsx(source: t.File): LoweredJsx {
       }
     }
     if (children.length > 0) {
+      const [only] = children;
       props.push(
         t.objectProperty(
           t.identifier('children'),
-          children.length === 1 && !t.isSpreadElement(children[0])
-            ? children[0]
+          only && children.length === 1 && !t.isSpreadElement(only)
+            ? only
             : t.arrayExpression(children)
         )
       );
@@ -116,6 +117,8 @@ export function lowerJsx(source: t.File): LoweredJsx {
     path.replaceWith(
       path.parentPath.isJSXAttribute() ? t.jsxExpressionContainer(call) : call
     );
+    // Babel requeues replacements, but on exit every descendant has already been lowered.
+    path.skip();
   };
 
   // What TypeScript compiles away, so the passes read `'Hello' as const` as the string it is
@@ -131,6 +134,7 @@ export function lowerJsx(source: t.File): LoweredJsx {
     const origin = written.get(path.node);
     if (origin) written.set(path.node.expression, origin);
     path.replaceWith(path.node.expression);
+    path.skip();
   };
   traverse(ast, {
     TSAsExpression: { exit: dropType },
@@ -184,7 +188,7 @@ function lowerElementName(name: t.JSXOpeningElement['name']): t.Expression {
   // A lowercase name is a host element, as the JSX transform has it
   return /^[a-z]/.test(name.name) || name.name.includes('-')
     ? t.stringLiteral(name.name)
-    : t.identifier(name.name);
+    : t.inherits(t.identifier(name.name), name);
 }
 
 function lowerAttributeName(
@@ -226,6 +230,8 @@ function pairNodes(copy: t.Node, original: t.Node): Map<t.Node, t.Node> {
   const pairs = new Map<t.Node, t.Node>();
   const walk = (a: t.Node, b: t.Node) => {
     pairs.set(a, b);
+    a.start = b.start;
+    a.end = b.end;
     for (const key of t.VISITOR_KEYS[a.type] ?? []) {
       const left = (a as unknown as Record<string, unknown>)[key];
       const right = (b as unknown as Record<string, unknown>)[key];

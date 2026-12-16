@@ -1,0 +1,90 @@
+---
+title: getRegionProperties
+description: Return the region code, localized display name, and flag emoji for an ISO 3166-1 or UN M.49 region code. API reference for getRegionProperties.
+---
+
+`getRegionProperties` looks up the localized display name (via `Intl.DisplayNames`) and flag or regional emoji for a region code such as `'US'`, `'GB'`, `'EU'`, or `'419'`, applying optional custom overrides.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.getRegionProperties` to [`GTIntl.getRegionProperties`](/docs/platform/core/v12/reference/gt-intl). Standalone `getRegionProperties` moved from `generaltranslation` to `@generaltranslation/format`, and its `defaultLocale` parameter is required.
+</Callout>
+
+## Overview [#overview]
+
+Use `getRegionProperties` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (localizing names in the instance target locale and reading region overrides from `intl.customMapping`) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/region-properties.ts"
+import { GTIntl } from 'generaltranslation';
+import { getRegionProperties } from '@generaltranslation/format';
+
+console.log(getRegionProperties('US', 'en'));
+// { code: 'US', name: 'United States', emoji: '🇺🇸' }
+
+console.log(getRegionProperties('US', 'fr'));
+// { code: 'US', name: 'États-Unis', emoji: '🇺🇸' }
+
+console.log(getRegionProperties('419', 'en'));
+// { code: '419', name: 'Latin America', emoji: '🌎' }
+
+const intl = new GTIntl({ defaultLocale: 'de-DE' });
+console.log(intl.getRegionProperties('AT'));
+// { code: 'AT', name: 'Österreich', emoji: '🇦🇹' }
+```
+
+## How it works [#how-it-works]
+
+- **Region lookup.** Accepts ISO 3166-1 alpha-2 country codes (`'US'`, `'JP'`, `'DE'`) and UN M.49 numeric codes (`'419'`), as well as `'EU'`.
+- **Custom region overrides.**
+  - In the standalone function, pass `CustomRegionMapping` (`Record<string, { name?: string; emoji?: string; locale?: string }>`). Matching own keys override `name` and `emoji` (and attach `locale` when present).
+  - On [`GTIntl`](/docs/platform/core/v12/reference/gt-intl), custom region overrides are derived lazily from object entries in `intl.customMapping` that define `regionCode` (taking the first entry per `regionCode`, using its `regionName` as `name`, its `emoji`, and its key as `locale`).
+- **Safe fallback.** Never throws; if `Intl.DisplayNames` fails for `region` or `defaultLocale`, `name` falls back to `region` and `emoji` falls back to `'🌍'`.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+{/* sdk:parameters @generaltranslation/format#getRegionProperties */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `region` | `string` | ISO 3166-1 alpha-2 or UN M.49 region code. |
+| `defaultLocale` | `string` | BCP 47 locale tag used to localize `name`. |
+| `customMapping?` | `CustomRegionMapping` | Optional custom region overrides mapping region codes to custom names, emojis, or locales. |
+
+{/* /sdk */}
+
+### `GTIntl.getRegionProperties`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `region` | ISO 3166-1 alpha-2 or UN M.49 region code. | `string` | No | — |
+| `options.locale` | Overrides the display locale used to localize `name`. | `string` | Yes | Instance `locale` or `defaultLocale` |
+
+## Returns [#returns]
+
+{/* sdk:returns @generaltranslation/format#getRegionProperties */}
+
+**Returns:** `{ code: string; name: string; emoji: string; locale?: string; }`
+
+{/* /sdk */}
+
+- `code`: the input `region` string.
+- `name`: localized or overridden region name, or `region` if resolution fails.
+- `emoji`: regional flag or special emoji (`🇪🇺` for `EU`, `🌎` for `419`), custom override, or `'🌍'`.
+- `locale`: optional associated locale key when provided by a custom region mapping.
+
+## Examples [#examples]
+
+```ts title="src/region-override.ts"
+import { getRegionProperties } from '@generaltranslation/format';
+
+const customRegions = {
+  US: { name: 'USA', emoji: '🗽' },
+};
+
+console.log(getRegionProperties('US', 'en', customRegions));
+// { code: 'US', name: 'USA', emoji: '🗽' }
+
+console.log(getRegionProperties('EU', 'es'));
+// { code: 'EU', name: 'Unión Europea', emoji: '🇪🇺' }
+```

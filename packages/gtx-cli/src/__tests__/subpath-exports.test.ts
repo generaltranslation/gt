@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 
 describe('gtx-cli subpath exports', () => {
@@ -56,12 +55,5 @@ describe('gtx-cli subpath exports', () => {
   it('re-exports utils/installPackage', async () => {
     const mod = await import('../utils/installPackage');
     expect(typeof mod.installPackage).toBe('function');
-  });
-
-  it('exposes the root once (no ./index alias)', () => {
-    const { exports } = JSON.parse(
-      readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
-    );
-    expect(exports).not.toHaveProperty('./index');
   });
 });

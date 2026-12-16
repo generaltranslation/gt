@@ -18,7 +18,7 @@ type LocaleMatch<R extends MatchLocale, A extends MatchLocale> = {
 function truncateTag(tag: string): string | undefined {
   const subtags = tag.split('-');
   subtags.pop();
-  if (subtags.length > 1 && subtags[subtags.length - 1].length === 1) {
+  if (subtags.length > 1 && subtags[subtags.length - 1]!.length === 1) {
     subtags.pop();
   }
   return subtags.length ? subtags.join('-') : undefined;
@@ -91,7 +91,8 @@ export function _determineLocale<R extends MatchLocale, A extends MatchLocale>(
         (locale) => locale.script === script
       );
       if (scriptMatch) {
-        return { requested: requestedScript[0], available: scriptMatch };
+        // `script` is the script of at least one of the requested locales.
+        return { requested: requestedScript[0]!, available: scriptMatch };
       }
     }
     const truncated = lookupLocale(requestedLanguage, availableLanguage, false);

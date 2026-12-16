@@ -9,21 +9,21 @@ import { useGTState } from '../runtime/state';
 import { asFragmentRoot, getFormatLocales, withGTMetadata } from './utils';
 
 type NumberFormatProps = {
-  /** Options forwarded to `Intl.NumberFormat`. */
+  /** Formatting options forwarded to `Intl.NumberFormat`. */
   options?: Intl.NumberFormatOptions;
-  /** Runtime value to format. */
+  /** Numeric value to format, or `null` to render empty. */
   value: number | bigint | null;
 };
 
 type DateTimeProps = {
-  /** Options forwarded to `Intl.DateTimeFormat`. */
+  /** Formatting options forwarded to `Intl.DateTimeFormat`. */
   options?: Intl.DateTimeFormatOptions;
-  /** Runtime value to format. */
+  /** `Date` instance, Unix timestamp in milliseconds, or `null` to render empty. */
   value: Date | number | null;
 };
 
 type CurrencyProps = NumberFormatProps & {
-  /** ISO 4217 currency code. */
+  /** ISO 4217 three-letter currency code such as `"USD"`, `"EUR"`, or `"JPY"`. */
   currency: string;
 };
 

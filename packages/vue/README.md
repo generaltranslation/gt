@@ -15,11 +15,6 @@
 
 A lightweight General Translation runtime for Vue 3.
 
-> [!WARNING]
-> `gt-vue` is currently unstable. Its API and behavior may change between
-> releases while the package is under active development. Its 0.x releases
-> are versioned independently from the stable React framework packages.
-
 ## Installation
 
 ```bash

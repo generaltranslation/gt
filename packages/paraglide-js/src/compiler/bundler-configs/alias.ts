@@ -1,9 +1,10 @@
 /** An entry of a bundler's `resolve.alias`. */
 export type ImportAlias = {
-  /** A string matches `find` and `find/…`. */
+  /** Pattern or prefix to match. A string matches `find` and `find/…`. */
   find: string | RegExp;
+  /** Absolute replacement path for matched specifiers. */
   replacement: string;
-  /** A string matches only `find` itself (webpack's `name$`). */
+  /** When `true`, a string `find` matches only `find` itself (webpack's `name$`). */
   exact?: boolean;
 };
 

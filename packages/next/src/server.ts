@@ -15,9 +15,6 @@ export { registerLocale } from './request/registerLocale';
 // Link localization
 export { getLocalizeHref } from './link/getLocalizeHref';
 
-// Region management
-export { getRegion } from './request/getRegion';
-
 // Translation
 export { tx } from './server-dir/runtime/tx';
 export { Tx } from './server-dir/runtime/_Tx';

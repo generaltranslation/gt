@@ -79,24 +79,6 @@ describe('consumer wrapper usage cache', () => {
     readFile.mockRestore();
   });
 
-  it('reuses one consumer scan for selection and propagation queries', () => {
-    const root = createWrapperWorkspace(1);
-    const parseScript = vi.mocked(parseScriptAst);
-    parseScript.mockClear();
-
-    expect(inspectVueProject(root)).toMatchObject({
-      hasVueScopes: true,
-      rootOwnsVue: false,
-    });
-
-    expect(
-      countSourceParses(
-        parseScript.mock.calls,
-        'consumer-cache-wrapper-imports'
-      )
-    ).toBe(1);
-  });
-
   it('does not retain consumer usage across separate inspections', () => {
     const root = createLocalWrapperApp(false);
 

@@ -4,10 +4,16 @@ import { ParsingConfigOptions } from '../../../types/parsing.js';
 import { StringNode } from './types.js';
 import { buildImportMap } from './buildImportMap.js';
 import { resolveImportPath } from './resolveImportPath.js';
-import { parse } from '@babel/parser';
-import fs from 'node:fs';
+import { readSourceFile } from './crossFileReads.js';
 import {
-  warnDeriveFunctionNoResultsSync,
+  memoizedRead,
+  recordUnreadFile,
+  type MemoizedRead,
+} from './memoizedReads.js';
+import { getSourceParserPlugins } from './sourceParserPlugins.js';
+import { parse } from '@babel/parser';
+import {
+  sourceParseErrorSync,
   warnFunctionNotFoundSync,
   warnDeriveNonConstVariableSync,
   warnDeriveUnresolvableValueSync,
@@ -30,12 +36,15 @@ const resolveImportPathCache = new Map<string, string | null>();
 /**
  * Cache for processed functions to avoid re-parsing the same files.
  */
-const processFunctionCache = new Map<string, StringNode | null>();
+const processFunctionCache = new Map<string, MemoizedRead<StringNode | null>>();
 
 /**
  * Cache for resolved object nodes to avoid re-parsing the same files.
  */
-const resolveObjectNodeCache = new Map<string, ResolvedObject[]>();
+const resolveObjectNodeCache = new Map<
+  string,
+  MemoizedRead<ResolvedObject[]>
+>();
 
 /** For a new scan: see resetScanCaches(). */
 export function resetStringCaches(): void {
@@ -543,16 +552,21 @@ function resolveObjectNodesInFile(
   name: string,
   parsingOptions: ParsingConfigOptions
 ): ResolvedObject[] {
-  const cacheKey = `${filePath}::${name}`;
-  if (resolveObjectNodeCache.has(cacheKey)) {
-    return resolveObjectNodeCache.get(cacheKey)!;
-  }
+  return memoizedRead(resolveObjectNodeCache, `${filePath}::${name}`, {}, () =>
+    readObjectNodesInFile(filePath, name, parsingOptions)
+  );
+}
 
+function readObjectNodesInFile(
+  filePath: string,
+  name: string,
+  parsingOptions: ParsingConfigOptions
+): ResolvedObject[] {
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     const results: ResolvedObject[] = [];
@@ -653,10 +667,9 @@ function resolveObjectNodesInFile(
       },
     });
 
-    resolveObjectNodeCache.set(cacheKey, results);
     return results;
   } catch {
-    resolveObjectNodeCache.set(cacheKey, []);
+    recordUnreadFile(filePath);
     return [];
   }
 }
@@ -725,8 +738,7 @@ export function parseStringExpression(
   if (t.isTemplateLiteral(node)) {
     const parts: StringNode[] = [];
 
-    for (let index = 0; index < node.quasis.length; index++) {
-      const quasi = node.quasis[index];
+    for (const [index, quasi] of node.quasis.entries()) {
       const text = quasi.value.cooked ?? quasi.value.raw ?? '';
       if (text) {
         parts.push({ type: 'text', text });
@@ -751,8 +763,9 @@ export function parseStringExpression(
     if (parts.length === 0) {
       return { type: 'text', text: '' };
     }
-    if (parts.length === 1) {
-      return parts[0];
+    const [onlyPart] = parts;
+    if (parts.length === 1 && onlyPart) {
+      return onlyPart;
     }
     return { type: 'sequence', nodes: parts };
   }
@@ -1028,7 +1041,8 @@ export function parseStringExpression(
     }
 
     if (branches.length === 0) return null;
-    if (branches.length === 1) return branches[0];
+    const [onlyBranch] = branches;
+    if (branches.length === 1 && onlyBranch) return onlyBranch;
     return { type: 'choice', nodes: branches };
   }
 
@@ -1243,8 +1257,9 @@ function resolveFunctionCall(
     return null;
   }
 
-  if (branches.length === 1) {
-    return branches[0];
+  const [onlyBranch] = branches;
+  if (branches.length === 1 && onlyBranch) {
+    return onlyBranch;
   }
 
   return { type: 'choice', nodes: branches };
@@ -1260,19 +1275,35 @@ function resolveFunctionInFile(
   warnings: Set<string>,
   errors: string[]
 ): StringNode | null {
-  // Check cache first
-  const cacheKey = `${filePath}::${functionName}`;
-  if (processFunctionCache.has(cacheKey)) {
-    return processFunctionCache.get(cacheKey) ?? null;
-  }
+  return memoizedRead(
+    processFunctionCache,
+    `${filePath}::${functionName}`,
+    { warnings, errors },
+    (recorded) =>
+      readFunctionInFile(
+        filePath,
+        functionName,
+        parsingOptions,
+        recorded.warnings,
+        recorded.errors
+      )
+  );
+}
 
+function readFunctionInFile(
+  filePath: string,
+  functionName: string,
+  parsingOptions: ParsingConfigOptions,
+  warnings: Set<string>,
+  errors: string[]
+): StringNode | null {
   let result: StringNode | null = null;
 
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     traverse(ast, {
@@ -1399,8 +1430,9 @@ function resolveFunctionInFile(
             },
           });
 
-          if (branches.length === 1) {
-            result = branches[0];
+          const [onlyBranch] = branches;
+          if (branches.length === 1 && onlyBranch) {
+            result = onlyBranch;
           } else if (branches.length > 1) {
             result = { type: 'choice', nodes: branches };
           }
@@ -1486,8 +1518,9 @@ function resolveFunctionInFile(
               });
             }
 
-            if (branches.length === 1) {
-              result = branches[0];
+            const [onlyBranch] = branches;
+            if (branches.length === 1 && onlyBranch) {
+              result = onlyBranch;
             } else if (branches.length > 1) {
               result = { type: 'choice', nodes: branches };
             }
@@ -1504,8 +1537,7 @@ function resolveFunctionInFile(
           else if (t.isTemplateLiteral(init)) {
             const parts: StringNode[] = [];
             let failed = false;
-            for (let index = 0; index < init.quasis.length; index++) {
-              const quasi = init.quasis[index];
+            for (const [index, quasi] of init.quasis.entries()) {
               const text = quasi.value.cooked ?? quasi.value.raw ?? '';
               if (text) {
                 parts.push({ type: 'text', text });
@@ -1528,10 +1560,11 @@ function resolveFunctionInFile(
               }
             }
             if (!failed) {
+              const [onlyPart] = parts;
               if (parts.length === 0) {
                 result = { type: 'text', text: '' };
-              } else if (parts.length === 1) {
-                result = parts[0];
+              } else if (parts.length === 1 && onlyPart) {
+                result = onlyPart;
               } else {
                 result = { type: 'sequence', nodes: parts };
               }
@@ -1557,7 +1590,8 @@ function resolveFunctionInFile(
               );
               if (resolved) branches.push(resolved);
             }
-            if (branches.length === 1) result = branches[0];
+            const [onlyBranch] = branches;
+            if (branches.length === 1 && onlyBranch) result = onlyBranch;
             else if (branches.length > 1)
               result = { type: 'choice', nodes: branches };
           }
@@ -1566,18 +1600,11 @@ function resolveFunctionInFile(
     });
   } catch (error) {
     // File read or parse error - return null
-    warnings.add(
-      warnDeriveFunctionNoResultsSync(
-        filePath,
-        functionName,
-        'file read/parse error: ' + error
-      )
-    );
+    warnings.add(sourceParseErrorSync(filePath, error));
+    recordUnreadFile(filePath);
     result = null;
   }
 
-  // Cache the result
-  processFunctionCache.set(cacheKey, result);
   return result;
 }
 
@@ -1633,22 +1660,17 @@ export function nodeToStrings(node: StringNode | null): string[] {
  * @example cartesianProduct([["Hello "], ["day", "night"]]) → ["Hello day", "Hello night"]
  */
 function cartesianProduct(arrays: string[][]): string[] {
-  if (arrays.length === 0) {
+  const [first, ...rest] = arrays;
+  if (!first) {
     return [];
   }
 
-  if (arrays.length === 1) {
-    return arrays[0];
-  }
+  let result = first;
 
-  // Start with first array
-  let result = arrays[0];
-
-  // Combine with each subsequent array
-  for (let i = 1; i < arrays.length; i++) {
+  for (const array of rest) {
     const newResult: string[] = [];
     for (const prev of result) {
-      for (const curr of arrays[i]) {
+      for (const curr of array) {
         newResult.push(prev + curr);
       }
     }

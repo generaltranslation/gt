@@ -8,8 +8,10 @@ const SHADOW: Rgb = [20, 70, 120];
 const BASE: Rgb = [60, 190, 215];
 const HIGHLIGHT: Rgb = [215, 252, 255];
 
-const mix = (from: Rgb, to: Rgb, t: number): Rgb =>
-  from.map((c, i) => Math.round(c + (to[i] - c) * t)) as Rgb;
+const mix = (from: Rgb, to: Rgb, t: number): Rgb => {
+  const lerp = (a: number, b: number) => Math.round(a + (b - a) * t);
+  return [lerp(from[0], to[0]), lerp(from[1], to[1]), lerp(from[2], to[2])];
+};
 
 // A cell is 0 when empty, otherwise 1 + char * SUBLEVELS + sub: char indexes
 // RAMP exactly, and sub places the brightness within that character's band
@@ -17,7 +19,7 @@ const mix = (from: Rgb, to: Rgb, t: number): Rgb =>
 const SUBLEVELS = 21;
 
 function charOf(cell: number): string {
-  return RAMP[Math.floor((cell - 1) / SUBLEVELS)];
+  return RAMP.charAt(Math.floor((cell - 1) / SUBLEVELS));
 }
 
 function levelOf(cell: number): number {
@@ -53,8 +55,7 @@ export function paintFrame(
       line += color && runCell > 0 ? chalk.rgb(...colorOf(runCell))(run) : run;
       run = '';
     };
-    for (let i = start; i < start + columns; i++) {
-      const cell = frame[i];
+    for (const cell of frame.subarray(start, start + columns)) {
       if (cell !== runCell) {
         flush();
         runCell = cell;

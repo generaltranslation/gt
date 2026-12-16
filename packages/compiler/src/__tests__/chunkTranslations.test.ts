@@ -203,7 +203,8 @@ function readAsPage(
 }
 
 const MODULE = `import { jsx } from 'react/jsx-runtime';
-import { initializeGTSPA, T, t } from 'gt-react';
+import { T } from 'gt-react';
+import { initializeGTSPA, t } from 'gt-react/spa';
 export const ready = initializeGTSPA({ defaultLocale: 'en', locales: ['fr'] });
 export const save = () => t\`Save\`;
 export const hello = (name) => t\`Hello, \${{ name }}!\`;
@@ -396,7 +397,8 @@ describe('experimentalSplitTranslations', () => {
       expect(await transform(MODULE, { ...ON, precomputeMessages: true }))
         .toMatchInlineSnapshot(`
         "import { initializeChunkTranslations as __gt_chunk_initialize } from "gt-react/chunk-translations";import { jsx } from 'react/jsx-runtime';
-        import { initializeGTSPA as __gt_chunk_initialize_spa, T, t } from 'gt-react';
+        import { T } from 'gt-react';
+        import { initializeGTSPA as __gt_chunk_initialize_spa, t } from 'gt-react/spa';
         export const ready = initializeGTSPA({ defaultLocale: 'en', locales: ['fr'] });
         export const save = () => t({ $_hash: "ab72d114d0d156a9", $_tree: "Save" });
         export const hello = (name) => t({ $_hash: "b785eb9d5af50191", $_tree: ["Hello, ", ["name"], "!"] }, { name });
@@ -409,7 +411,8 @@ describe('experimentalSplitTranslations', () => {
       expect(await transform(MODULE, { ...ON, precomputeMessages: false }))
         .toMatchInlineSnapshot(`
         "import { initializeChunkTranslations as __gt_chunk_initialize } from "gt-react/chunk-translations";import { jsx } from 'react/jsx-runtime';
-        import { initializeGTSPA as __gt_chunk_initialize_spa, T, t } from 'gt-react';
+        import { T } from 'gt-react';
+        import { initializeGTSPA as __gt_chunk_initialize_spa, t } from 'gt-react/spa';
         export const ready = initializeGTSPA({ defaultLocale: 'en', locales: ['fr'] });
         export const save = () => t({ $_hash: "ab72d114d0d156a9" })\`Save\`;
         export const hello = (name) => t({ $_hash: "b785eb9d5af50191" })\`Hello, \${{ name }}!\`;
@@ -429,7 +432,7 @@ describe('experimentalSplitTranslations', () => {
       "takes the app's loadTranslations out when it is %s, so the bundler drops the catalogs it imports",
       async (_name, options) => {
         const output = await transform(
-          `import { initializeGTSPA } from 'gt-react';
+          `import { initializeGTSPA } from 'gt-react/spa';
 const loadTranslations = (locale) => import(\`./_gt/\${locale}.json\`);
 export const start = (config) => initializeGTSPA(${options});`
         );
@@ -444,7 +447,7 @@ export const start = (config) => initializeGTSPA(${options});`
       "leaves the app's loadTranslations where it is %s",
       async (_name, options) => {
         const output = await transform(
-          `import { initializeGTSPA } from 'gt-react';
+          `import { initializeGTSPA } from 'gt-react/spa';
 const config = { loadTranslations: () => ({}) };
 export const start = (createLoader) => initializeGTSPA(${options});`
         );
@@ -454,7 +457,7 @@ export const start = (createLoader) => initializeGTSPA(${options});`
 
     it('leaves the options of another function of the same name', async () => {
       const output = await transform(
-        `import { initializeGTSPA } from 'gt-react';
+        `import { initializeGTSPA } from 'gt-react/spa';
 export const ready = initializeGTSPA({});
 export const other = (initializeGTSPA, loadTranslations) => initializeGTSPA({ loadTranslations });`
       );
@@ -1040,6 +1043,11 @@ export const { a } = await import(\`./a.js\`);`,
         `lazy(() => loadChunk(() => import("./Home-!~{001}~.js"), "${P}", __vitePreload, __VITE_PRELOAD__))`,
       ],
       [
+        'as Rolldown 1.3 prints it, with a marker of its own per import',
+        `lazy(() => loadChunk(() => __vitePreload(() => import("./Home-!~{001}~.js"), __VITE_PRELOAD__1baffa130949f9ee88e5e4d4037fcb0a), "${P}"))`,
+        `lazy(() => loadChunk(() => import("./Home-!~{001}~.js"), "${P}", __vitePreload, __VITE_PRELOAD__1baffa130949f9ee88e5e4d4037fcb0a))`,
+      ],
+      [
         "as Vite's own transform writes it, with the importer's URL",
         `__gt_chunk_load(() => __vitePreload$1(() => import('./Home.js'),__VITE_PRELOAD__,import.meta.url), "${P}")`,
         `__gt_chunk_load(() => import('./Home.js'), "${P}", __vitePreload$1, __VITE_PRELOAD__,import.meta.url)`,
@@ -1481,7 +1489,7 @@ export const { a } = await import(\`./a.js\`);`,
         'translations/de.json': JSON.stringify({ [SAVED]: 'Speichern' }),
       });
       await transform(
-        `import { initializeGTSPA, t } from 'gt-react';\nexport const ready = initializeGTSPA({});\nexport const save = () => t\`Save\`;`,
+        `import { initializeGTSPA, t } from 'gt-react/spa';\nexport const ready = initializeGTSPA({});\nexport const save = () => t\`Save\`;`,
         ON,
         created
       );
@@ -2175,7 +2183,7 @@ export const { a } = await import(\`./a.js\`);`,
           'translations/fr.json': JSON.stringify(translations),
         });
         const compiled = await transform(
-          `import { initializeGTSPA, t } from 'gt-react';
+          `import { initializeGTSPA, t } from 'gt-react/spa';
 export const ready = initializeGTSPA({});
 export const save = () => t\`Save\`;
 export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
@@ -2230,7 +2238,8 @@ export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
         }),
       });
       const compiled = await transform(
-        `import { initializeGTSPA, msg, t } from 'gt-react';
+        `import { msg } from 'gt-react';
+import { initializeGTSPA, t } from 'gt-react/spa';
 export const ready = initializeGTSPA({});
 export const save = () => t\`Save\`;
 export const saved = msg\`Save\`;
@@ -2296,10 +2305,10 @@ export const unused = (name) => t\`Hello, \${{ name }}!\`;`,
     it.each([
       [
         'a namespace import',
-        `import * as gt from 'gt-react';
+        `import * as gt from 'gt-react/spa';
 export const ready = gt.initializeGTSPA({});`,
       ],
-      ['a re-export', `export { initializeGTSPA } from 'gt-react';`],
+      ['a re-export', `export { initializeGTSPA } from 'gt-react/spa';`],
       [
         "an import through the app's own module",
         `import { initializeGTSPA } from './i18n';
@@ -2484,7 +2493,6 @@ export const ready = initializeGTSPA({});`,
       ['the default locale', '', ['en-GB', 'fr']],
       ['a locale without a file', '', ['ja']],
       ['no known language', '', ['sv']],
-      ['i18n turned off', 'generaltranslation.enable-i18n=false', ['fr']],
       [
         'a cookie for the default locale',
         'generaltranslation.locale=en',
@@ -3322,7 +3330,8 @@ export const ready = initializeGTSPA({});`,
     });
 
     const SOURCE = `import { jsx } from 'react/jsx-runtime';
-import { initializeGTSPA, T, msg, t } from 'gt-react';
+import { T, msg } from 'gt-react';
+import { initializeGTSPA, t } from 'gt-react/spa';
 export const ready = initializeGTSPA({});
 export const save = () => t\`Save\`;
 export const hello = (name) => t\`Hello, \${{ name }}!\`;
@@ -3406,7 +3415,7 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
 
     it('writes a placeholder at a template that stays tagged in a build that precomputes messages', async () => {
       // One name for two values: the call could not pass both
-      const source = `import { t } from 'gt-react';
+      const source = `import { t } from 'gt-react/spa';
 export const save = () => t\`Save\`;
 export const pair = (a, b) => t\`\${{ name: a }} and \${{ name: b }}\`;`;
       const off = (await transform(source, {
@@ -3447,7 +3456,8 @@ export const pair = (a, b) => t\`\${{ name: a }} and \${{ name: b }}\`;`;
         'translations/fr.json': JSON.stringify(translations),
       });
       const compiled = (await transform(
-        `import { derive, t } from 'gt-react';
+        `import { derive } from 'gt-react';
+import { t } from 'gt-react/spa';
 export const helloTo = (who) => t\`Hello, \${who}!\`;
 export const save = () => t\`Save\`;
 export const saveButton = () => t({ context: 'button' })\`Save\`;
@@ -3834,7 +3844,7 @@ export function Locale({ children }) {
         });
         // A msg is rendered away from its chunk, so its translation is unsplit
         await transform(
-          `import { ${unsplit ? 'msg' : 't'} } from 'gt-react';\nexport const saved = ${unsplit ? 'msg' : 't'}\`Save\`;`,
+          `import { ${unsplit ? 'msg' : 't'} } from '${unsplit ? 'gt-react' : 'gt-react/spa'}';\nexport const saved = ${unsplit ? 'msg' : 't'}\`Save\`;`,
           MINIFIED,
           created
         );
@@ -3852,7 +3862,7 @@ export function Locale({ children }) {
         const mapped = vite.renderChunk(RENDERED, chunk, { sourcemap: true });
         expect(mapped).toEqual({ code, map: expect.anything() });
         const { map } = mapped as { map: unknown };
-        for (const token of ['report', 'mount', 'start', 'Print']) {
+        for (const token of ['report', 'mount', 'start()', 'Print']) {
           expect(trace(map, code as string, token), token).toEqual({
             source: 'assets/index.js',
             ...locate(RENDERED, token),
@@ -3964,7 +3974,7 @@ export function Locale({ children }) {
           }),
         });
         await transform(
-          `import { t } from 'gt-react';\nexport const save = () => t\`Save\`;`,
+          `import { t } from 'gt-react/spa';\nexport const save = () => t\`Save\`;`,
           ON,
           created
         );

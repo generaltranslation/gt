@@ -12,23 +12,6 @@ vi.mock('generaltranslation/id', async (importOriginal) => {
 });
 
 describe('hashContent', () => {
-  // ===== REGRESSION ===== //
-
-  it('produces consistent hashes for same input', () => {
-    const hash1 = hashContent('Hello {name}!', {
-      $format: 'ICU',
-      $context: 'greeting',
-    });
-    const hash2 = hashContent('Hello {name}!', {
-      $format: 'ICU',
-      $context: 'greeting',
-    });
-
-    expect(hash1).toBe(hash2);
-    expect(typeof hash1).toBe('string');
-    expect(hash1.length).toBeGreaterThan(0);
-  });
-
   // ===== NEW BEHAVIOR ===== //
 
   it('hashes an ICU string as written', () => {

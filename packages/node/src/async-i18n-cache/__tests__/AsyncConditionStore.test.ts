@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  getI18nConfig,
   I18nCache,
   initializeI18nConfig,
   setI18nCache,
@@ -73,11 +74,24 @@ describe('AsyncConditionStore', () => {
     expect(store.run('fr', () => store.getLocale())).toBe('fr');
   });
 
-  it('resolves locales written by an injected AsyncLocalStorage', () => {
+  it('resolves the locale once when run() enters the scope', () => {
+    setTestCache();
+    const resolveSpy = vi.spyOn(getI18nConfig(), 'resolveSupportedLocale');
+    const store = new AsyncConditionStore();
+
+    expect(
+      store.run('FR', () => [store.getLocale(), store.getLocale()])
+    ).toEqual(['fr', 'fr']);
+    expect(resolveSpy).toHaveBeenCalledTimes(1);
+    expect(resolveSpy).toHaveBeenCalledWith('FR');
+  });
+
+  it('returns the locale an injected AsyncLocalStorage holds as written', () => {
     setTestCache();
     const storage = new AsyncLocalStorage<{ locale: string }>();
     const store = new AsyncConditionStore({ store: storage });
 
-    expect(storage.run({ locale: 'FR' }, () => store.getLocale())).toBe('fr');
+    expect(storage.run({ locale: 'fr' }, () => store.getLocale())).toBe('fr');
+    expect(storage.run({ locale: 'FR' }, () => store.getLocale())).toBe('FR');
   });
 });

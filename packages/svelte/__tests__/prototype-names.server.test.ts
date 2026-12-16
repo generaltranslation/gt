@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Content } from '@generaltranslation/format';
 import Harness from './fixtures/Harness.svelte';
 import PrototypeNames from './fixtures/PrototypeNames.svelte';
-import { hashesOf, setupGT, withoutComments } from './helpers';
+import { hashOf, setupGT, withoutComments } from './helpers';
 
-const [varHash, branchHash] = hashesOf('PrototypeNames.svelte');
+const varHash = hashOf('PrototypeNames.svelte');
+const branchHash = hashOf('PrototypeNames.svelte', 1);
 
 /** Rendered body with Svelte's hydration comments removed. */
 function html(props: Record<string, unknown>): string {

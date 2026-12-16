@@ -1,7 +1,15 @@
-import { I18nStore, getI18nConfig } from '@generaltranslation/react-core/pure';
-import { InternalGTProvider } from '@generaltranslation/react-core/components';
+import {
+  I18nStore,
+  getI18nConfig,
+  updateGlobalTranslationsSnapshot,
+} from '@generaltranslation/react-core/pure';
+import {
+  InternalGTProvider,
+  useProvidedConditionStore,
+} from '@generaltranslation/react-core/components';
+import type { ConfiguredLocale } from 'gt-i18n/internal';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';
 
@@ -10,8 +18,7 @@ type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
 /** Client-side provider for server-rendered applications. */
 export function BrowserGTProvider(props: SharedGTProviderProps) {
   const i18nConfig = getI18nConfig();
-  const { locale, region } = props;
-  const enableI18n = props.enableI18n ?? true;
+  const { locale } = props;
   const syncConditions = props._syncConditions ?? true;
   const reload = useCallback(
     (next: Conditions) => {
@@ -20,9 +27,8 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     },
     [props._reload]
   );
-  const setLocale = useCallback(
-    (nextLocale: string) => {
-      const resolvedLocale = i18nConfig.resolveSupportedLocale(nextLocale);
+  const writeLocale = useCallback(
+    (resolvedLocale: ConfiguredLocale) => {
       setCookieValue({
         cookieName: i18nConfig.getLocaleCookieName(),
         value: resolvedLocale,
@@ -31,30 +37,17 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
         cookieName: defaultResetLocaleCookieName,
         value: 'true',
       });
-      reload({ locale: resolvedLocale, region, enableI18n });
+      reload({ locale: resolvedLocale });
     },
-    [i18nConfig, region, enableI18n, reload]
+    [i18nConfig, reload]
   );
-  const setRegion = useCallback(
-    (nextRegion: string | undefined) => {
-      setCookieValue({
-        cookieName: i18nConfig.getRegionCookieName(),
-        value: nextRegion ?? '',
-      });
-      reload({ locale, region: nextRegion, enableI18n });
-    },
-    [i18nConfig, locale, enableI18n, reload]
+  const setLocale = useCallback(
+    (nextLocale: string) =>
+      writeLocale(i18nConfig.resolveSupportedLocale(nextLocale)),
+    [i18nConfig, writeLocale]
   );
-  const setEnableI18n = useCallback(
-    (nextEnableI18n: boolean) => {
-      setCookieValue({
-        cookieName: i18nConfig.getEnableI18nCookieName(),
-        value: nextEnableI18n ? 'true' : 'false',
-      });
-      reload({ locale, region, enableI18n: nextEnableI18n });
-    },
-    [i18nConfig, locale, region, reload]
-  );
+
+  useProvidedConditionStore({ locale, setLocale: writeLocale }, syncConditions);
 
   useEffect(() => {
     if (!syncConditions) return;
@@ -62,45 +55,28 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       cookieName: i18nConfig.getLocaleCookieName(),
       value: locale,
     });
-    if (region !== undefined) {
-      setCookieValue({
-        cookieName: i18nConfig.getRegionCookieName(),
-        value: region,
-      });
-    }
-    setCookieValue({
-      cookieName: i18nConfig.getEnableI18nCookieName(),
-      value: enableI18n ? 'true' : 'false',
-    });
-  }, [
-    i18nConfig,
-    locale,
-    region,
-    enableI18n,
-    props.translations,
-    syncConditions,
-  ]);
+  }, [i18nConfig, locale, props.translations, syncConditions]);
 
-  const i18nStore = useI18nStore();
+  // A child's effect can ask for the page's translations before the provider's passive effects run.
+  useLayoutEffect(() => {
+    if (process.env.NODE_ENV === 'production' && syncConditions) {
+      updateGlobalTranslationsSnapshot(props.translations);
+    }
+  }, [props.translations, syncConditions]);
+
+  // Turbopack keeps the shared import if the constructor is in a helper outside the production guard.
+  const i18nStoreRef = useRef<I18nStore | undefined>(undefined);
+  if (process.env.NODE_ENV !== 'production' && !i18nStoreRef.current) {
+    i18nStoreRef.current = new I18nStore();
+  }
+  const i18nStore = i18nStoreRef.current;
 
   return (
     <InternalGTProvider
       {...props}
       locale={locale}
-      region={region}
-      enableI18n={enableI18n}
       setLocale={setLocale}
-      setRegion={setRegion}
-      setEnableI18n={setEnableI18n}
       i18nStore={i18nStore}
     />
   );
-}
-
-function useI18nStore(): I18nStore {
-  const i18nStoreRef = useRef<I18nStore | null>(null);
-  if (i18nStoreRef.current == null) {
-    i18nStoreRef.current = new I18nStore();
-  }
-  return i18nStoreRef.current;
 }

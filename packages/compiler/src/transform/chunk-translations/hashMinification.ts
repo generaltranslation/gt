@@ -47,13 +47,13 @@ import type { TranslationsTable } from './loadTranslationFiles';
  * Written before the hash at a call site the build splits, in a module's
  * code, and replaced with the id once the module's chunk is rendered.
  */
-export const MINIFIED_ID_PLACEHOLDER = '__GT_CHUNK_TRANSLATIONS_ID__';
+const MINIFIED_ID_PLACEHOLDER = '__GT_CHUNK_TRANSLATIONS_ID__';
 
 /** The characters that name a chunk's list of messages: 48 bits of its digest. */
-export const MINIFIED_ID_LIST_LENGTH = 8;
+const MINIFIED_ID_LIST_LENGTH = 8;
 
 /** Between the name of a list and the place in it: a character no hash has. */
-export const MINIFIED_ID_SEPARATOR = '.';
+const MINIFIED_ID_SEPARATOR = '.';
 
 /** The ids of a build with hash minification: the hash of each id a chunk was given. */
 export type MinifiedIds = { hashes: Map<string, string> };
@@ -174,10 +174,7 @@ export const createRuntimeHashesWarning = (files: string[]) =>
     details: nameSome(files),
   });
 
-export const createSharedListNameError = (
-  id: string,
-  hashes: [string, string]
-) =>
+const createSharedListNameError = (id: string, hashes: [string, string]) =>
   createDiagnosticMessage({
     source: '@generaltranslation/compiler',
     severity: 'Error',
@@ -187,7 +184,7 @@ export const createSharedListNameError = (
     details: `${hashes[0]} and ${hashes[1]}`,
   });
 
-export const createTakenIdError = (ids: string[]) =>
+const createTakenIdError = (ids: string[]) =>
   createDiagnosticMessage({
     source: '@generaltranslation/compiler',
     severity: 'Error',
@@ -197,7 +194,7 @@ export const createTakenIdError = (ids: string[]) =>
     details: nameSome(ids),
   });
 
-export const createUnminifiedChunksError = (files: string[]) =>
+const createUnminifiedChunksError = (files: string[]) =>
   createDiagnosticMessage({
     source: '@generaltranslation/compiler',
     severity: 'Error',
@@ -249,7 +246,9 @@ export function minifyChunk(
 ): string | undefined {
   if (!code.includes(MINIFIED_ID_PLACEHOLDER)) return undefined;
   const ids = minifyHashes(
-    [...code.matchAll(PLACEHOLDER)].map((match) => match[2])
+    [...code.matchAll(PLACEHOLDER)].flatMap(({ 2: hash }) =>
+      hash === undefined ? [] : [hash]
+    )
   );
   if (!ids.size) return undefined;
   for (const [hash, id] of ids) {
@@ -314,8 +313,8 @@ export function readPlaceholders(
  */
 export function findChunkIds(code: string, ids: MinifiedIdReader): string[] {
   const found = new Set<string>();
-  for (const match of code.matchAll(ids.argument)) {
-    if (ids.hashes.has(match[2])) found.add(match[2]);
+  for (const { 2: id } of code.matchAll(ids.argument)) {
+    if (id !== undefined && ids.hashes.has(id)) found.add(id);
   }
   return sortIds([...found]);
 }
@@ -327,7 +326,7 @@ function readId(id: string): [name: string, place: number] {
 }
 
 /** Ids by their list, then by their number, as a file holds them. */
-export function sortIds(ids: string[]): string[] {
+function sortIds(ids: string[]): string[] {
   return ids.sort((a, b) => {
     const [first, place] = readId(a);
     const [second, otherPlace] = readId(b);
@@ -367,12 +366,17 @@ export function pickMinifiedTranslations(
     const [name, number] = readId(id);
     const runs = (lists[name] ??= []);
     const last = runs.length - 3;
+    const lastNumber = runs[last];
+    const lastPlace = runs[last + 1];
+    const lastCount = runs[last + 2];
     if (
-      last >= 0 &&
-      runs[last] + runs[last + 2] === number &&
-      runs[last + 1] + runs[last + 2] === place
+      lastNumber !== undefined &&
+      lastPlace !== undefined &&
+      lastCount !== undefined &&
+      lastNumber + lastCount === number &&
+      lastPlace + lastCount === place
     ) {
-      runs[last + 2]++;
+      runs[last + 2] = lastCount + 1;
     } else {
       runs.push(number, place, 1);
     }

@@ -60,10 +60,6 @@
     {
       "name": "Integrations",
       "description": "Internal Figma and Google Drive plugin operations."
-    },
-    {
-      "name": "CLI Wizard",
-      "description": "Create and manage internal CLI wizard sessions."
     }
   ],
   "components": {
@@ -85,6 +81,12 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "Google identity token for the Workspace plugin."
+      },
+      "WebflowIdentityToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Webflow Designer ID token for the Webflow panel."
       }
     },
     "schemas": {
@@ -110,6 +112,7 @@
           "api_key_invalid",
           "api_version_too_old",
           "api_version_unsupported",
+          "billing_unavailable",
           "branch_not_found",
           "cdn_not_enabled",
           "content_empty",
@@ -144,6 +147,7 @@
           "unsupported_content_encoding",
           "upload_incomplete",
           "usage_limit_reached",
+          "usage_unpriced",
           "user_ip_missing"
         ],
         "description": "A stable, machine-readable cause of the error. New values may be added; fall back to the HTTP status for values you do not recognize."
@@ -170,6 +174,80 @@
           "2026-10-08.v1"
         ]
       },
+      "TranslationReview": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Review task ID."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["open", "completed"],
+            "description": "Whether the review task is open or completed."
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewUser"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Assigned reviewer, or null when unassigned."
+          },
+          "approvedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewUser"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User who approved the translation, or null when unapproved or auto-approved."
+          },
+          "completedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When this review task was completed in ISO 8601 format, or null while open."
+          },
+          "dueAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Review deadline in ISO 8601 format, or null when none is set."
+          },
+          "url": {
+            "type": ["string", "null"],
+            "description": "Web URL to open this language review task in the GT dashboard, or null when unavailable."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "assignee",
+          "approvedBy",
+          "completedAt",
+          "dueAt",
+          "url"
+        ]
+      },
+      "ReviewUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": ["string", "null"]
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "email"]
+      },
       "FileFormat": {
         "type": "string",
         "enum": [
@@ -195,7 +273,16 @@
           "RESX",
           "PNG",
           "JPEG",
-          "MP4"
+          "MP4",
+          "WEBP",
+          "TIFF",
+          "BMP",
+          "AVIF",
+          "HEIC",
+          "GIF",
+          "MP3",
+          "WEBM",
+          "PDF"
         ]
       },
       "DataFormat": {
@@ -545,92 +632,6 @@
           }
         },
         "required": ["id", "name", "autoUpdate"]
-      },
-      "CreateCliWizardSessionResponse": {
-        "type": "object",
-        "properties": {
-          "sessionId": {
-            "type": "string"
-          }
-        },
-        "required": ["sessionId"]
-      },
-      "CreateCliWizardSessionRequest": {
-        "type": "object",
-        "properties": {
-          "keyType": {
-            "$ref": "#/components/schemas/CliKeyType"
-          }
-        }
-      },
-      "CliKeyType": {
-        "type": "string",
-        "enum": ["development", "production", "all"],
-        "default": "production",
-        "deprecated": true,
-        "description": "Deprecated: the wizard creates one project API key and returns it in each requested slot."
-      },
-      "CliWizardSessionReadyResponse": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "apiKeys": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "key": {
-                      "type": "string"
-                    },
-                    "type": {
-                      "$ref": "#/components/schemas/ApiKeyType"
-                    }
-                  },
-                  "required": ["key", "type"]
-                }
-              },
-              "projectId": {
-                "type": "string"
-              }
-            },
-            "required": ["apiKeys", "projectId"]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "apiKey": {
-                "type": "string"
-              },
-              "projectId": {
-                "type": "string"
-              }
-            },
-            "required": ["apiKey", "projectId"]
-          }
-        ]
-      },
-      "ApiKeyType": {
-        "type": "string",
-        "enum": ["development", "production"]
-      },
-      "CliWizardSessionWaitingResponse": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": ["message"]
-      },
-      "DeleteCliWizardSessionResponse": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": ["message"]
       }
     },
     "parameters": {}
@@ -919,13 +920,6 @@
                       "code": "payment_required"
                     }
                   },
-                  "usage_limit_reached": {
-                    "summary": "usage_limit_reached",
-                    "value": {
-                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
-                      "code": "usage_limit_reached"
-                    }
-                  },
                   "spend_limit_reached": {
                     "summary": "spend_limit_reached",
                     "value": {
@@ -938,6 +932,20 @@
                     "value": {
                       "error": "The organization's credit balance does not cover this request. Add credits or enable auto-reload.",
                       "code": "credits_insufficient"
+                    }
+                  },
+                  "usage_unpriced": {
+                    "summary": "usage_unpriced",
+                    "value": {
+                      "error": "The organization's contract has no rate for this usage, so it cannot be billed. Contact support.",
+                      "code": "usage_unpriced"
+                    }
+                  },
+                  "usage_limit_reached": {
+                    "summary": "usage_limit_reached",
+                    "value": {
+                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
+                      "code": "usage_limit_reached"
                     }
                   }
                 },
@@ -953,9 +961,10 @@
                           "type": "string",
                           "enum": [
                             "payment_required",
-                            "usage_limit_reached",
                             "spend_limit_reached",
-                            "credits_insufficient"
+                            "credits_insufficient",
+                            "usage_unpriced",
+                            "usage_limit_reached"
                           ]
                         }
                       }
@@ -992,7 +1001,7 @@
                   "drive_access_insufficient": {
                     "summary": "drive_access_insufficient",
                     "value": {
-                      "error": "The Google Drive connection cannot see this file. Reconnect Google Drive with full access.",
+                      "error": "The Google Drive connection cannot see this file. Grant the connection access to the file.",
                       "code": "drive_access_insufficient"
                     }
                   },
@@ -1283,6 +1292,54 @@
                         "code": {
                           "type": "string",
                           "enum": ["upstream_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "description": "Seconds to wait before retrying the request.",
+                  "example": "30"
+                },
+                "required": true,
+                "description": "Seconds to wait before retrying the request."
+              }
+            },
+            "content": {
+              "application/json": {
+                "examples": {
+                  "billing_unavailable": {
+                    "summary": "billing_unavailable",
+                    "value": {
+                      "error": "The organization's billing account could not be checked. Retry the request in a moment.",
+                      "code": "billing_unavailable"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["billing_unavailable"]
                         }
                       }
                     }
@@ -5735,13 +5792,6 @@
                       "code": "payment_required"
                     }
                   },
-                  "usage_limit_reached": {
-                    "summary": "usage_limit_reached",
-                    "value": {
-                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
-                      "code": "usage_limit_reached"
-                    }
-                  },
                   "spend_limit_reached": {
                     "summary": "spend_limit_reached",
                     "value": {
@@ -5754,6 +5804,20 @@
                     "value": {
                       "error": "The organization's credit balance does not cover this request. Add credits or enable auto-reload.",
                       "code": "credits_insufficient"
+                    }
+                  },
+                  "usage_unpriced": {
+                    "summary": "usage_unpriced",
+                    "value": {
+                      "error": "The organization's contract has no rate for this usage, so it cannot be billed. Contact support.",
+                      "code": "usage_unpriced"
+                    }
+                  },
+                  "usage_limit_reached": {
+                    "summary": "usage_limit_reached",
+                    "value": {
+                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
+                      "code": "usage_limit_reached"
                     }
                   }
                 },
@@ -5769,9 +5833,10 @@
                           "type": "string",
                           "enum": [
                             "payment_required",
-                            "usage_limit_reached",
                             "spend_limit_reached",
-                            "credits_insufficient"
+                            "credits_insufficient",
+                            "usage_unpriced",
+                            "usage_limit_reached"
                           ]
                         }
                       }
@@ -6110,6 +6175,54 @@
                         "code": {
                           "type": "string",
                           "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "description": "Seconds to wait before retrying the request.",
+                  "example": "30"
+                },
+                "required": true,
+                "description": "Seconds to wait before retrying the request."
+              }
+            },
+            "content": {
+              "application/json": {
+                "examples": {
+                  "billing_unavailable": {
+                    "summary": "billing_unavailable",
+                    "value": {
+                      "error": "The organization's billing account could not be checked. Retry the request in a moment.",
+                      "code": "billing_unavailable"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["billing_unavailable"]
                         }
                       }
                     }
@@ -8211,11 +8324,3012 @@
         }
       }
     },
+    "/v1/integrations/webflow-panel/info": {
+      "post": {
+        "operationId": "webflowPanelInfo",
+        "x-internal": true,
+        "summary": "Webflow panel info",
+        "description": "The GT projects a Webflow site is linked to or could be.",
+        "tags": ["Integrations"],
+        "security": [
+          {
+            "WebflowIdentityToken": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webflow panel info",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "linked": {
+                      "type": "boolean",
+                      "enum": [true]
+                    },
+                    "user": {
+                      "type": "object",
+                      "properties": {
+                        "email": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["email"]
+                    },
+                    "siteId": {
+                      "type": "string"
+                    },
+                    "siteLocales": {
+                      "type": "object",
+                      "properties": {
+                        "primary": {
+                          "type": ["object", "null"],
+                          "properties": {
+                            "tag": {
+                              "type": "string"
+                            },
+                            "displayName": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["tag", "displayName"]
+                        },
+                        "secondary": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "tag": {
+                                "type": "string"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["tag", "displayName"]
+                          }
+                        }
+                      },
+                      "required": ["primary", "secondary"]
+                    },
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "orgName": {
+                            "type": "string"
+                          },
+                          "integrationId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["id", "name", "orgName", "integrationId"]
+                      }
+                    },
+                    "linkableProjects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "orgName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["id", "name", "orgName"]
+                      }
+                    }
+                  },
+                  "required": [
+                    "linked",
+                    "user",
+                    "siteId",
+                    "siteLocales",
+                    "projects",
+                    "linkableProjects"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "invalid_request",
+                    "value": {
+                      "error": "The request is malformed or failed validation.",
+                      "code": "invalid_request"
+                    }
+                  },
+                  "invalid_content_encoding": {
+                    "summary": "invalid_content_encoding",
+                    "value": {
+                      "error": "The gzip-encoded request body is corrupt or truncated. Send it again uncompressed.",
+                      "code": "invalid_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request",
+                            "invalid_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+                      "code": "unauthenticated"
+                    }
+                  },
+                  "super_user_grant_revoked": {
+                    "summary": "super_user_grant_revoked",
+                    "value": {
+                      "error": "The super-user access grant behind this token is no longer active.",
+                      "code": "super_user_grant_revoked"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "error": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+                      "code": "permission_denied"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["permission_denied"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "not_found": {
+                    "summary": "not_found",
+                    "value": {
+                      "error": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+                      "code": "not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with existing data or the current state of the project or organization.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "conflict": {
+                    "summary": "conflict",
+                    "value": {
+                      "error": "The request conflicts with existing data or the current state of the project or organization.",
+                      "code": "conflict"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["conflict"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request, or the data it would return, exceeds a size or item limit.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "payload_too_large": {
+                    "summary": "payload_too_large",
+                    "value": {
+                      "error": "The request, or the data it would return, exceeds a size or item limit.",
+                      "code": "payload_too_large"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["payload_too_large"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unsupported_media_type": {
+                    "summary": "unsupported_media_type",
+                    "value": {
+                      "error": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+                      "code": "unsupported_media_type"
+                    }
+                  },
+                  "unsupported_content_encoding": {
+                    "summary": "unsupported_content_encoding",
+                    "value": {
+                      "error": "The request body's Content-Encoding is not supported. Send it uncompressed or gzip-encoded.",
+                      "code": "unsupported_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "unsupported_media_type",
+                            "unsupported_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. The rate limit was exceeded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rate_limited": {
+                    "summary": "rate_limited",
+                    "value": {
+                      "error": "Too many requests. The rate limit was exceeded.",
+                      "code": "rate_limited"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["rate_limited"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected server error occurred.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "internal_error",
+                    "value": {
+                      "error": "An unexpected server error occurred.",
+                      "code": "internal_error"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An upstream service failed to complete the request.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "upstream_error": {
+                    "summary": "upstream_error",
+                    "value": {
+                      "error": "An upstream service failed to complete the request.",
+                      "code": "upstream_error"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["upstream_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/webflow-panel/link-site": {
+      "post": {
+        "operationId": "webflowPanelLinkSite",
+        "x-internal": true,
+        "summary": "Link a Webflow site",
+        "description": "Link the site the panel is open on to a GT project.",
+        "tags": ["Integrations"],
+        "security": [
+          {
+            "WebflowIdentityToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["projectId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The linked project integration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "integrationId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["integrationId"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "invalid_request",
+                    "value": {
+                      "error": "The request is malformed or failed validation.",
+                      "code": "invalid_request"
+                    }
+                  },
+                  "invalid_content_encoding": {
+                    "summary": "invalid_content_encoding",
+                    "value": {
+                      "error": "The gzip-encoded request body is corrupt or truncated. Send it again uncompressed.",
+                      "code": "invalid_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request",
+                            "invalid_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+                      "code": "unauthenticated"
+                    }
+                  },
+                  "super_user_grant_revoked": {
+                    "summary": "super_user_grant_revoked",
+                    "value": {
+                      "error": "The super-user access grant behind this token is no longer active.",
+                      "code": "super_user_grant_revoked"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "error": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+                      "code": "permission_denied"
+                    }
+                  },
+                  "permission_missing": {
+                    "summary": "permission_missing",
+                    "value": {
+                      "error": "The credential lacks a permission this operation requires. The error names the permission.",
+                      "code": "permission_missing"
+                    }
+                  },
+                  "scope_missing": {
+                    "summary": "scope_missing",
+                    "value": {
+                      "error": "The user token lacks an OAuth scope this operation requires. The error names the scope.",
+                      "code": "scope_missing"
+                    }
+                  },
+                  "target_inaccessible": {
+                    "summary": "target_inaccessible",
+                    "value": {
+                      "error": "The target project or organization does not exist, or the credential cannot access it.",
+                      "code": "target_inaccessible"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "permission_denied",
+                            "permission_missing",
+                            "scope_missing",
+                            "target_inaccessible"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "not_found": {
+                    "summary": "not_found",
+                    "value": {
+                      "error": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+                      "code": "not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with existing data or the current state of the project or organization.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "conflict": {
+                    "summary": "conflict",
+                    "value": {
+                      "error": "The request conflicts with existing data or the current state of the project or organization.",
+                      "code": "conflict"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["conflict"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request, or the data it would return, exceeds a size or item limit.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "payload_too_large": {
+                    "summary": "payload_too_large",
+                    "value": {
+                      "error": "The request, or the data it would return, exceeds a size or item limit.",
+                      "code": "payload_too_large"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["payload_too_large"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unsupported_media_type": {
+                    "summary": "unsupported_media_type",
+                    "value": {
+                      "error": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+                      "code": "unsupported_media_type"
+                    }
+                  },
+                  "unsupported_content_encoding": {
+                    "summary": "unsupported_content_encoding",
+                    "value": {
+                      "error": "The request body's Content-Encoding is not supported. Send it uncompressed or gzip-encoded.",
+                      "code": "unsupported_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "unsupported_media_type",
+                            "unsupported_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. The rate limit was exceeded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rate_limited": {
+                    "summary": "rate_limited",
+                    "value": {
+                      "error": "Too many requests. The rate limit was exceeded.",
+                      "code": "rate_limited"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["rate_limited"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected server error occurred.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "internal_error",
+                    "value": {
+                      "error": "An unexpected server error occurred.",
+                      "code": "internal_error"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/webflow-panel/translate": {
+      "post": {
+        "operationId": "webflowPanelTranslate",
+        "x-internal": true,
+        "summary": "Translate Webflow content",
+        "description": "Queue translations of pages, components and CMS items.",
+        "tags": ["Integrations"],
+        "security": [
+          {
+            "WebflowIdentityToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "resources": {
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["page"]
+                            },
+                            "pageId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            }
+                          },
+                          "required": ["kind", "pageId"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["component"]
+                            },
+                            "componentId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            }
+                          },
+                          "required": ["kind", "componentId"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["item"]
+                            },
+                            "collectionId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            "itemId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            }
+                          },
+                          "required": ["kind", "collectionId", "itemId"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  },
+                  "targetLocales": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "propertyKinds": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "force": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "projectId",
+                  "resources",
+                  "targetLocales",
+                  "propertyKinds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was queued and what failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enqueued": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "resource": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["page"]
+                                  },
+                                  "pageId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "pageId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["component"]
+                                  },
+                                  "componentId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "componentId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["item"]
+                                  },
+                                  "collectionId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  },
+                                  "itemId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "collectionId", "itemId"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "locale": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["resource", "locale"]
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "resource": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["page"]
+                                  },
+                                  "pageId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "pageId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["component"]
+                                  },
+                                  "componentId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "componentId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["item"]
+                                  },
+                                  "collectionId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  },
+                                  "itemId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "collectionId", "itemId"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "locale": {
+                            "type": "string"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["resource", "locale", "error"]
+                      }
+                    }
+                  },
+                  "required": ["enqueued", "failed"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "invalid_request",
+                    "value": {
+                      "error": "The request is malformed or failed validation.",
+                      "code": "invalid_request"
+                    }
+                  },
+                  "invalid_content_encoding": {
+                    "summary": "invalid_content_encoding",
+                    "value": {
+                      "error": "The gzip-encoded request body is corrupt or truncated. Send it again uncompressed.",
+                      "code": "invalid_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request",
+                            "invalid_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+                      "code": "unauthenticated"
+                    }
+                  },
+                  "super_user_grant_revoked": {
+                    "summary": "super_user_grant_revoked",
+                    "value": {
+                      "error": "The super-user access grant behind this token is no longer active.",
+                      "code": "super_user_grant_revoked"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "error": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+                      "code": "permission_denied"
+                    }
+                  },
+                  "permission_missing": {
+                    "summary": "permission_missing",
+                    "value": {
+                      "error": "The credential lacks a permission this operation requires. The error names the permission.",
+                      "code": "permission_missing"
+                    }
+                  },
+                  "scope_missing": {
+                    "summary": "scope_missing",
+                    "value": {
+                      "error": "The user token lacks an OAuth scope this operation requires. The error names the scope.",
+                      "code": "scope_missing"
+                    }
+                  },
+                  "target_inaccessible": {
+                    "summary": "target_inaccessible",
+                    "value": {
+                      "error": "The target project or organization does not exist, or the credential cannot access it.",
+                      "code": "target_inaccessible"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "permission_denied",
+                            "permission_missing",
+                            "scope_missing",
+                            "target_inaccessible"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "not_found": {
+                    "summary": "not_found",
+                    "value": {
+                      "error": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+                      "code": "not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with existing data or the current state of the project or organization.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "conflict": {
+                    "summary": "conflict",
+                    "value": {
+                      "error": "The request conflicts with existing data or the current state of the project or organization.",
+                      "code": "conflict"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["conflict"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request, or the data it would return, exceeds a size or item limit.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "payload_too_large": {
+                    "summary": "payload_too_large",
+                    "value": {
+                      "error": "The request, or the data it would return, exceeds a size or item limit.",
+                      "code": "payload_too_large"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["payload_too_large"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unsupported_media_type": {
+                    "summary": "unsupported_media_type",
+                    "value": {
+                      "error": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+                      "code": "unsupported_media_type"
+                    }
+                  },
+                  "unsupported_content_encoding": {
+                    "summary": "unsupported_content_encoding",
+                    "value": {
+                      "error": "The request body's Content-Encoding is not supported. Send it uncompressed or gzip-encoded.",
+                      "code": "unsupported_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "unsupported_media_type",
+                            "unsupported_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. The rate limit was exceeded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rate_limited": {
+                    "summary": "rate_limited",
+                    "value": {
+                      "error": "Too many requests. The rate limit was exceeded.",
+                      "code": "rate_limited"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["rate_limited"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected server error occurred.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "internal_error",
+                    "value": {
+                      "error": "An unexpected server error occurred.",
+                      "code": "internal_error"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/webflow-panel/status": {
+      "post": {
+        "operationId": "webflowPanelStatus",
+        "x-internal": true,
+        "summary": "Webflow translation status",
+        "description": "Per-locale translation status of pages, components and CMS items.",
+        "tags": ["Integrations"],
+        "security": [
+          {
+            "WebflowIdentityToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "resources": {
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["page"]
+                            },
+                            "pageId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            }
+                          },
+                          "required": ["kind", "pageId"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["component"]
+                            },
+                            "componentId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            }
+                          },
+                          "required": ["kind", "componentId"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["item"]
+                            },
+                            "collectionId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            },
+                            "itemId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9_-]+$"
+                            }
+                          },
+                          "required": ["kind", "collectionId", "itemId"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 50
+                  }
+                },
+                "required": ["projectId", "resources"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Per-locale status of each resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "resource": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["page"]
+                                  },
+                                  "pageId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "pageId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["component"]
+                                  },
+                                  "componentId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "componentId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["item"]
+                                  },
+                                  "collectionId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  },
+                                  "itemId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "collectionId", "itemId"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "locales": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "locale": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": ["in_progress", "done", "failed"]
+                                },
+                                "progress": {
+                                  "type": ["number", "null"]
+                                },
+                                "error": {
+                                  "type": ["string", "null"]
+                                }
+                              },
+                              "required": [
+                                "locale",
+                                "status",
+                                "progress",
+                                "error"
+                              ]
+                            }
+                          }
+                        },
+                        "required": ["resource", "locales"]
+                      }
+                    }
+                  },
+                  "required": ["resources"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "invalid_request",
+                    "value": {
+                      "error": "The request is malformed or failed validation.",
+                      "code": "invalid_request"
+                    }
+                  },
+                  "invalid_content_encoding": {
+                    "summary": "invalid_content_encoding",
+                    "value": {
+                      "error": "The gzip-encoded request body is corrupt or truncated. Send it again uncompressed.",
+                      "code": "invalid_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request",
+                            "invalid_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+                      "code": "unauthenticated"
+                    }
+                  },
+                  "super_user_grant_revoked": {
+                    "summary": "super_user_grant_revoked",
+                    "value": {
+                      "error": "The super-user access grant behind this token is no longer active.",
+                      "code": "super_user_grant_revoked"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "error": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+                      "code": "permission_denied"
+                    }
+                  },
+                  "permission_missing": {
+                    "summary": "permission_missing",
+                    "value": {
+                      "error": "The credential lacks a permission this operation requires. The error names the permission.",
+                      "code": "permission_missing"
+                    }
+                  },
+                  "scope_missing": {
+                    "summary": "scope_missing",
+                    "value": {
+                      "error": "The user token lacks an OAuth scope this operation requires. The error names the scope.",
+                      "code": "scope_missing"
+                    }
+                  },
+                  "target_inaccessible": {
+                    "summary": "target_inaccessible",
+                    "value": {
+                      "error": "The target project or organization does not exist, or the credential cannot access it.",
+                      "code": "target_inaccessible"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "permission_denied",
+                            "permission_missing",
+                            "scope_missing",
+                            "target_inaccessible"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "not_found": {
+                    "summary": "not_found",
+                    "value": {
+                      "error": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+                      "code": "not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with existing data or the current state of the project or organization.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "conflict": {
+                    "summary": "conflict",
+                    "value": {
+                      "error": "The request conflicts with existing data or the current state of the project or organization.",
+                      "code": "conflict"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["conflict"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request, or the data it would return, exceeds a size or item limit.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "payload_too_large": {
+                    "summary": "payload_too_large",
+                    "value": {
+                      "error": "The request, or the data it would return, exceeds a size or item limit.",
+                      "code": "payload_too_large"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["payload_too_large"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unsupported_media_type": {
+                    "summary": "unsupported_media_type",
+                    "value": {
+                      "error": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+                      "code": "unsupported_media_type"
+                    }
+                  },
+                  "unsupported_content_encoding": {
+                    "summary": "unsupported_content_encoding",
+                    "value": {
+                      "error": "The request body's Content-Encoding is not supported. Send it uncompressed or gzip-encoded.",
+                      "code": "unsupported_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "unsupported_media_type",
+                            "unsupported_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. The rate limit was exceeded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rate_limited": {
+                    "summary": "rate_limited",
+                    "value": {
+                      "error": "Too many requests. The rate limit was exceeded.",
+                      "code": "rate_limited"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["rate_limited"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected server error occurred.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "internal_error",
+                    "value": {
+                      "error": "An unexpected server error occurred.",
+                      "code": "internal_error"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/webflow-panel/site-resources": {
+      "post": {
+        "operationId": "webflowPanelSiteResources",
+        "x-internal": true,
+        "summary": "List Webflow site resources",
+        "description": "Every page, component and CMS item GT can translate on the site.",
+        "tags": ["Integrations"],
+        "security": [
+          {
+            "WebflowIdentityToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["projectId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The site resources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "resource": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["page"]
+                                  },
+                                  "pageId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "pageId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["component"]
+                                  },
+                                  "componentId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "componentId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["item"]
+                                  },
+                                  "collectionId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  },
+                                  "itemId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9_-]+$"
+                                  }
+                                },
+                                "required": ["kind", "collectionId", "itemId"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["resource", "label"]
+                      }
+                    }
+                  },
+                  "required": ["resources"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "invalid_request",
+                    "value": {
+                      "error": "The request is malformed or failed validation.",
+                      "code": "invalid_request"
+                    }
+                  },
+                  "invalid_content_encoding": {
+                    "summary": "invalid_content_encoding",
+                    "value": {
+                      "error": "The gzip-encoded request body is corrupt or truncated. Send it again uncompressed.",
+                      "code": "invalid_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request",
+                            "invalid_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": "Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.",
+                      "code": "unauthenticated"
+                    }
+                  },
+                  "super_user_grant_revoked": {
+                    "summary": "super_user_grant_revoked",
+                    "value": {
+                      "error": "The super-user access grant behind this token is no longer active.",
+                      "code": "super_user_grant_revoked"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "permission_denied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "error": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+                      "code": "permission_denied"
+                    }
+                  },
+                  "permission_missing": {
+                    "summary": "permission_missing",
+                    "value": {
+                      "error": "The credential lacks a permission this operation requires. The error names the permission.",
+                      "code": "permission_missing"
+                    }
+                  },
+                  "scope_missing": {
+                    "summary": "scope_missing",
+                    "value": {
+                      "error": "The user token lacks an OAuth scope this operation requires. The error names the scope.",
+                      "code": "scope_missing"
+                    }
+                  },
+                  "target_inaccessible": {
+                    "summary": "target_inaccessible",
+                    "value": {
+                      "error": "The target project or organization does not exist, or the credential cannot access it.",
+                      "code": "target_inaccessible"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "permission_denied",
+                            "permission_missing",
+                            "scope_missing",
+                            "target_inaccessible"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "not_found": {
+                    "summary": "not_found",
+                    "value": {
+                      "error": "The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.",
+                      "code": "not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with existing data or the current state of the project or organization.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "conflict": {
+                    "summary": "conflict",
+                    "value": {
+                      "error": "The request conflicts with existing data or the current state of the project or organization.",
+                      "code": "conflict"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["conflict"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request, or the data it would return, exceeds a size or item limit.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "payload_too_large": {
+                    "summary": "payload_too_large",
+                    "value": {
+                      "error": "The request, or the data it would return, exceeds a size or item limit.",
+                      "code": "payload_too_large"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["payload_too_large"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unsupported_media_type": {
+                    "summary": "unsupported_media_type",
+                    "value": {
+                      "error": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
+                      "code": "unsupported_media_type"
+                    }
+                  },
+                  "unsupported_content_encoding": {
+                    "summary": "unsupported_content_encoding",
+                    "value": {
+                      "error": "The request body's Content-Encoding is not supported. Send it uncompressed or gzip-encoded.",
+                      "code": "unsupported_content_encoding"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "unsupported_media_type",
+                            "unsupported_content_encoding"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. The rate limit was exceeded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rate_limited": {
+                    "summary": "rate_limited",
+                    "value": {
+                      "error": "Too many requests. The rate limit was exceeded.",
+                      "code": "rate_limited"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["rate_limited"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected server error occurred.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "internal_error",
+                    "value": {
+                      "error": "An unexpected server error occurred.",
+                      "code": "internal_error"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/projects/{projectId}/files/{fileId}/status": {
       "get": {
         "operationId": "getFileStatus",
         "summary": "Get file status",
-        "description": "Get a source file's metadata and the translation state of each locale. Requires `project:files:read`.",
+        "description": "Get a source file's metadata and the translation and review state of each locale. Requires `project:files:read`.",
         "security": [
           {
             "BearerAuth": []
@@ -8312,6 +11426,13 @@
                           "updatedAt": {
                             "type": ["string", "null"],
                             "format": "date-time"
+                          },
+                          "reviews": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/TranslationReview"
+                            },
+                            "description": "Review tasks for this translation (assignee, approver, completion time, due date, and dashboard link); empty when none exist."
                           }
                         },
                         "required": [
@@ -8320,7 +11441,8 @@
                           "approvedAt",
                           "publishedAt",
                           "createdAt",
-                          "updatedAt"
+                          "updatedAt",
+                          "reviews"
                         ]
                       }
                     },
@@ -8812,7 +11934,7 @@
         },
         "responses": {
           "200": {
-            "description": "Overwrite result for each translation, in request order, even when every translation fails; a translation fails when its source file or translation does not exist, its content is empty or not base64, its upload is missing or too large (`file_too_large`), the content does not apply to its format, or the save fails. Retrying with the same content is safe.",
+            "description": "Overwrite result for each translation, in request order, even when every translation fails; a translation fails when its source file or translation does not exist, its content is empty or not base64, its upload is missing or too large (`file_too_large`), the content does not apply to its format or changes too many lines to be applied, or the save fails. Retrying with the same content is safe.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10006,6 +13128,13 @@
                           "locale": {
                             "type": "string",
                             "description": "The selector's locale, as requested; present only for translations."
+                          },
+                          "reviews": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/TranslationReview"
+                            },
+                            "description": "Present when `status` is `found` for a translation. Review tasks for this translation (assignee, approver, completion time, due date, and dashboard link); empty when none exist."
                           }
                         },
                         "required": ["status", "fileId"]
@@ -10498,7 +13627,7 @@
                           },
                           "downloadUrl": {
                             "type": "string",
-                            "description": "Signed URL that serves the raw file for 15 minutes; present when `status` is `ready` and `data` is `null`, and for media files."
+                            "description": "Signed URL that serves the raw file for 15 minutes; present when `status` is `ready` and `data` is `null`, and for some formats beside their `data`."
                           },
                           "metadata": {
                             "$ref": "#/components/schemas/JsonObject"
@@ -10995,7 +14124,7 @@
                     },
                     "downloadUrl": {
                       "type": "string",
-                      "description": "Signed URL that serves the raw file for 15 minutes; present when `status` is `ready` and `data` is `null`, and for media files."
+                      "description": "Signed URL that serves the raw file for 15 minutes; present when `status` is `ready` and `data` is `null`, and for some formats beside their `data`."
                     },
                     "metadata": {
                       "$ref": "#/components/schemas/JsonObject"
@@ -14164,7 +17293,7 @@
                               "$ref": "#/components/schemas/FileFormat"
                             },
                             {
-                              "description": "Needed only for PNG, JPEG and MP4, which may be larger than other files."
+                              "description": "Needed only for a file over 150000000 bytes, which some formats allow."
                             }
                           ]
                         },
@@ -14172,7 +17301,7 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 2000000000,
-                          "description": "File size in bytes: at most 2000000000 for PNG, JPEG and MP4, and 150000000 for other formats."
+                          "description": "File size in bytes, within its format's limit: 150000000 for most formats."
                         },
                         "sha256": {
                           "type": "string",
@@ -17272,13 +20401,6 @@
                       "code": "payment_required"
                     }
                   },
-                  "usage_limit_reached": {
-                    "summary": "usage_limit_reached",
-                    "value": {
-                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
-                      "code": "usage_limit_reached"
-                    }
-                  },
                   "spend_limit_reached": {
                     "summary": "spend_limit_reached",
                     "value": {
@@ -17291,6 +20413,20 @@
                     "value": {
                       "error": "The organization's credit balance does not cover this request. Add credits or enable auto-reload.",
                       "code": "credits_insufficient"
+                    }
+                  },
+                  "usage_unpriced": {
+                    "summary": "usage_unpriced",
+                    "value": {
+                      "error": "The organization's contract has no rate for this usage, so it cannot be billed. Contact support.",
+                      "code": "usage_unpriced"
+                    }
+                  },
+                  "usage_limit_reached": {
+                    "summary": "usage_limit_reached",
+                    "value": {
+                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
+                      "code": "usage_limit_reached"
                     }
                   }
                 },
@@ -17306,9 +20442,10 @@
                           "type": "string",
                           "enum": [
                             "payment_required",
-                            "usage_limit_reached",
                             "spend_limit_reached",
-                            "credits_insufficient"
+                            "credits_insufficient",
+                            "usage_unpriced",
+                            "usage_limit_reached"
                           ]
                         }
                       }
@@ -17599,6 +20736,54 @@
                         "code": {
                           "type": "string",
                           "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "description": "Seconds to wait before retrying the request.",
+                  "example": "30"
+                },
+                "required": true,
+                "description": "Seconds to wait before retrying the request."
+              }
+            },
+            "content": {
+              "application/json": {
+                "examples": {
+                  "billing_unavailable": {
+                    "summary": "billing_unavailable",
+                    "value": {
+                      "error": "The organization's billing account could not be checked. Retry the request in a moment.",
+                      "code": "billing_unavailable"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["billing_unavailable"]
                         }
                       }
                     }
@@ -18481,13 +21666,6 @@
                       "code": "payment_required"
                     }
                   },
-                  "usage_limit_reached": {
-                    "summary": "usage_limit_reached",
-                    "value": {
-                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
-                      "code": "usage_limit_reached"
-                    }
-                  },
                   "spend_limit_reached": {
                     "summary": "spend_limit_reached",
                     "value": {
@@ -18500,6 +21678,20 @@
                     "value": {
                       "error": "The organization's credit balance does not cover this request. Add credits or enable auto-reload.",
                       "code": "credits_insufficient"
+                    }
+                  },
+                  "usage_unpriced": {
+                    "summary": "usage_unpriced",
+                    "value": {
+                      "error": "The organization's contract has no rate for this usage, so it cannot be billed. Contact support.",
+                      "code": "usage_unpriced"
+                    }
+                  },
+                  "usage_limit_reached": {
+                    "summary": "usage_limit_reached",
+                    "value": {
+                      "error": "The organization has reached its free plan's monthly usage limit. Upgrade to continue.",
+                      "code": "usage_limit_reached"
                     }
                   }
                 },
@@ -18515,9 +21707,10 @@
                           "type": "string",
                           "enum": [
                             "payment_required",
-                            "usage_limit_reached",
                             "spend_limit_reached",
-                            "credits_insufficient"
+                            "credits_insufficient",
+                            "usage_unpriced",
+                            "usage_limit_reached"
                           ]
                         }
                       }
@@ -18801,6 +21994,54 @@
                         "code": {
                           "type": "string",
                           "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable. Retry later.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "description": "Seconds to wait before retrying the request.",
+                  "example": "30"
+                },
+                "required": true,
+                "description": "Seconds to wait before retrying the request."
+              }
+            },
+            "content": {
+              "application/json": {
+                "examples": {
+                  "billing_unavailable": {
+                    "summary": "billing_unavailable",
+                    "value": {
+                      "error": "The organization's billing account could not be checked. Retry the request in a moment.",
+                      "code": "billing_unavailable"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["billing_unavailable"]
                         }
                       }
                     }
@@ -35699,642 +38940,6 @@
           }
         },
         "tags": ["Organizations"]
-      }
-    },
-    "/cli/wizard/session": {
-      "post": {
-        "operationId": "createCliWizardSession",
-        "x-internal": true,
-        "deprecated": true,
-        "summary": "Create a CLI wizard session",
-        "description": "Create a temporary session for CLI browser authentication.",
-        "tags": ["CLI Wizard"],
-        "parameters": [
-          {
-            "schema": {
-              "$ref": "#/components/schemas/ApiVersion"
-            },
-            "required": false,
-            "description": "API contract version. Defaults to the oldest supported version.",
-            "name": "gt-api-version",
-            "in": "header"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCliWizardSessionRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "CLI wizard session created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateCliWizardSessionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request is malformed or failed validation.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "invalid_request": {
-                    "summary": "invalid_request",
-                    "value": {
-                      "error": "The request is malformed or failed validation.",
-                      "code": "invalid_request"
-                    }
-                  },
-                  "invalid_content_encoding": {
-                    "summary": "invalid_content_encoding",
-                    "value": {
-                      "error": "The gzip-encoded request body is corrupt or truncated. Send it again uncompressed.",
-                      "code": "invalid_content_encoding"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": [
-                            "invalid_request",
-                            "invalid_content_encoding"
-                          ]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "The request, or the data it would return, exceeds a size or item limit.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "payload_too_large": {
-                    "summary": "payload_too_large",
-                    "value": {
-                      "error": "The request, or the data it would return, exceeds a size or item limit.",
-                      "code": "payload_too_large"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["payload_too_large"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "unsupported_media_type": {
-                    "summary": "unsupported_media_type",
-                    "value": {
-                      "error": "The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.",
-                      "code": "unsupported_media_type"
-                    }
-                  },
-                  "unsupported_content_encoding": {
-                    "summary": "unsupported_content_encoding",
-                    "value": {
-                      "error": "The request body's Content-Encoding is not supported. Send it uncompressed or gzip-encoded.",
-                      "code": "unsupported_content_encoding"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": [
-                            "unsupported_media_type",
-                            "unsupported_content_encoding"
-                          ]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. The rate limit was exceeded.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "rate_limited": {
-                    "summary": "rate_limited",
-                    "value": {
-                      "error": "Too many requests. The rate limit was exceeded.",
-                      "code": "rate_limited"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["rate_limited"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "An unexpected server error occurred.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "internal_error": {
-                    "summary": "internal_error",
-                    "value": {
-                      "error": "An unexpected server error occurred.",
-                      "code": "internal_error"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["internal_error"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/cli/wizard/{sessionId}": {
-      "get": {
-        "operationId": "getCliWizardSession",
-        "x-internal": true,
-        "deprecated": true,
-        "summary": "Get a CLI wizard session",
-        "description": "Get credentials for a completed CLI wizard session or its current waiting status.",
-        "tags": ["CLI Wizard"],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": true,
-            "name": "sessionId",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/ApiVersion"
-            },
-            "required": false,
-            "description": "API contract version. Defaults to the oldest supported version.",
-            "name": "gt-api-version",
-            "in": "header"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "CLI wizard session credentials",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CliWizardSessionReadyResponse"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "CLI wizard session is waiting for sign-in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CliWizardSessionWaitingResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request is malformed or failed validation.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "invalid_request": {
-                    "summary": "invalid_request",
-                    "value": {
-                      "error": "The request is malformed or failed validation.",
-                      "code": "invalid_request"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["invalid_request"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The requested resource was not found.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "not_found": {
-                    "summary": "not_found",
-                    "value": {
-                      "error": "The requested resource was not found.",
-                      "code": "not_found"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["not_found"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. The rate limit was exceeded.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "rate_limited": {
-                    "summary": "rate_limited",
-                    "value": {
-                      "error": "Too many requests. The rate limit was exceeded.",
-                      "code": "rate_limited"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["rate_limited"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "An unexpected server error occurred.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "internal_error": {
-                    "summary": "internal_error",
-                    "value": {
-                      "error": "An unexpected server error occurred.",
-                      "code": "internal_error"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["internal_error"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "operationId": "deleteCliWizardSession",
-        "x-internal": true,
-        "deprecated": true,
-        "summary": "Delete a CLI wizard session",
-        "description": "Delete a completed or abandoned CLI wizard session.",
-        "tags": ["CLI Wizard"],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": true,
-            "name": "sessionId",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/ApiVersion"
-            },
-            "required": false,
-            "description": "API contract version. Defaults to the oldest supported version.",
-            "name": "gt-api-version",
-            "in": "header"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "CLI wizard session deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeleteCliWizardSessionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request is malformed or failed validation.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "invalid_request": {
-                    "summary": "invalid_request",
-                    "value": {
-                      "error": "The request is malformed or failed validation.",
-                      "code": "invalid_request"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["invalid_request"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The requested resource was not found.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "not_found": {
-                    "summary": "not_found",
-                    "value": {
-                      "error": "The requested resource was not found.",
-                      "code": "not_found"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["not_found"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. The rate limit was exceeded.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "rate_limited": {
-                    "summary": "rate_limited",
-                    "value": {
-                      "error": "Too many requests. The rate limit was exceeded.",
-                      "code": "rate_limited"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["rate_limited"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "An unexpected server error occurred.",
-            "content": {
-              "application/json": {
-                "examples": {
-                  "internal_error": {
-                    "summary": "internal_error",
-                    "value": {
-                      "error": "An unexpected server error occurred.",
-                      "code": "internal_error"
-                    }
-                  }
-                },
-                "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorResponse"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["internal_error"]
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
       }
     }
   },

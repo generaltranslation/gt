@@ -4,7 +4,6 @@ import {
   invalidLocalesWarning,
   resolveLocalesFailedWarning,
 } from '../../errors-dir/warnings';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { getSupportedLocale } from '@generaltranslation/supported-locales';
 import path from 'path';
 import {
@@ -48,10 +47,8 @@ export function resolveLocales({
     result = result.filter((locale) => !invalidLocales.includes(locale));
   }
 
-  // Fallback to default locale if no locales were found
   if (result.length === 0) {
     console.warn(resolveLocalesFailedWarning);
-    result = [defaultDefaultLocale];
   }
 
   return result;

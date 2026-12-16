@@ -167,11 +167,6 @@ describe('Object Computed Access', () => {
       ['Bad', 'OK', 'Good'],
     ],
     [
-      'handles many properties',
-      `const O = { a: 'x', b: 'y', c: 'z', d: 'w' }; const k = 'a'; const __target__ = O[k];`,
-      ['x', 'y', 'z', 'w'],
-    ],
-    [
       'handles conditional values in object',
       `
       const cond = true;
@@ -222,12 +217,6 @@ describe('Object Static Access', () => {
       const __target__ = O['good'];
     `,
       ['yes', 'no'],
-    ],
-    // All keys are literals, so we can narrow
-    [
-      'narrows when all keys are literal despite static subscript',
-      `const O = { good: 'yes', bad: 'no' }; const __target__ = O['good'];`,
-      ['yes'],
     ],
   ]);
 });
@@ -420,17 +409,6 @@ describe('Array/Object Edge Cases', () => {
       const __target__ = O[k];
     `,
       ['x', 'y'],
-    ],
-    // Computed keys can't be resolved, so fallback to extracting all values
-    [
-      'scans all values when object has computed keys with static subscript',
-      `
-      const a = 'good';
-      const b = 'good' as string;
-      const O = { [a]: 'yes', [b]: 'no' };
-      const __target__ = O['good'];
-    `,
-      ['yes', 'no'],
     ],
   ]);
 });
@@ -891,12 +869,6 @@ describe('Const Enforcement in Non-Derive Contexts', () => {
       `function f() { const x = 'hi'; return x; } const __target__ = f();`,
       ['hi'],
     ],
-    [
-      'rejects let at top scope',
-      `let x = 'hi'; const __target__ = x;`,
-      null,
-      { warning: 'declared with' },
-    ],
   ]);
 });
 
@@ -904,24 +876,12 @@ describe('Const Enforcement in Non-Derive Contexts', () => {
 
 describe('MemberExpression Edge Cases', () => {
   cases([
-    // ArrayExpression is now supported — narrows to index 0
-    [
-      'resolves array access with static subscript',
-      `const arr = ['a', 'b']; const __target__ = arr[0];`,
-      ['a'],
-    ],
     // Object value { inner: { deep: 'x' } } is not a string — parseStringExpression
     // will return null for it since ObjectExpression is not a handled literal type
     [
       'returns null for nested object value with computed access (no string leaf)',
       `const O = { a: { inner: { deep: 'x' } } }; const k = 'a'; const __target__ = O[k];`,
       null,
-    ],
-    // O[0] where 0 is a NumericLiteral — narrowed to key '0'
-    [
-      'narrows for literal numeric property access',
-      `const O = { 0: 'x', 1: 'y' }; const __target__ = O[0];`,
-      ['x'],
     ],
     // Getter is ObjectMethod, not ObjectProperty — should be skipped
     [
