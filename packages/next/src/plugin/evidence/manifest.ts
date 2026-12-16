@@ -146,7 +146,7 @@ export function readManifest(root: string, manifestPath: string) {
 export function checkSource(
   source: string,
   file: SourceFile,
-  allowStrippedBom = false
+  allowStrippedBom: boolean
 ) {
   if (source.includes('GTE1_'))
     fail('Reserved translation evidence prefix in source', file.path);
@@ -171,7 +171,7 @@ export function readSource(root: string, file: SourceFile) {
   const path = join(root, file.path);
   checkRealPath(path);
   const source = readText(path);
-  checkSource(source, file);
+  checkSource(source, file, false);
   return source;
 }
 

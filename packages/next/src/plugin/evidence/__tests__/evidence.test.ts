@@ -172,8 +172,12 @@ it('scans the files inside route directories ending in .js', async () => {
   mkdirSync(join(distDir, route), { recursive: true });
   writeFileSync(join(distDir, route, 'route.js'), load());
   await finish();
-  expect(onReport.mock.calls[0]![0].server).toEqual(
-    new Map([['server/app/sw.js/route.js', [{ kind: 'direct', hash: one }]]])
+  expect(onReport).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      server: new Map([
+        ['server/app/sw.js/route.js', [{ kind: 'direct', hash: one }]],
+      ]),
+    })
   );
 });
 
