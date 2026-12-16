@@ -46,6 +46,7 @@ describe('planSvelteExtraction', () => {
     ['{src,../../packages}/**'],
     ['../../packages/**', '!**/node_modules/**'],
     ['././../../packages/././**', '!././**/node_modules/**'],
+    ['{src,./../../packages}/**/*.svelte', '!**/node_modules/**'],
   ])('prunes linked dependencies for %s', async (...patterns) => {
     const component = (label: string) =>
       `<script>import { T } from 'gt-svelte';</script><T>${label}</T>`;
@@ -143,6 +144,27 @@ describe('planSvelteExtraction', () => {
       [path.join('src', 'components', 'Page.svelte')],
       [path.join('src', 'pages', 'Link.svelte')],
     ]);
+  });
+
+  it.each([
+    [
+      ['src/**/*.svelte', '!src/!(components)/**/*'],
+      ['App', 'Page'],
+    ],
+    [['src/@(components|.generated)/**/*.svelte'], ['Page', 'Panel']],
+  ])('respects directory alternatives in %j', async (patterns, expected) => {
+    const component = (text: string) =>
+      `<script>import { T } from 'gt-svelte';</script><T>${text}</T>`;
+    const app = createProject({
+      'src/App.svelte': component('App'),
+      'src/components/Page.svelte': component('Page'),
+      'src/.generated/Panel.svelte': component('Panel'),
+      'src/test/Other.svelte': component('Other'),
+    });
+    const { updates } = await extractFromSvelteProject(app, patterns);
+    expect(new Set(updates.map(({ source }) => source))).toEqual(
+      new Set(expected)
+    );
   });
 
   it('extracts .svelte files and merges them with the primary extractor', async () => {

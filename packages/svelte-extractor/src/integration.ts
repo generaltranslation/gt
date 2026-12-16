@@ -271,25 +271,35 @@ async function findSvelteFiles(
 ): Promise<string[]> {
   const { default: fg } = await import('fast-glob');
   const patterns = filePatterns ?? DEFAULT_SVELTE_SRC_PATTERNS;
-  const tasks = fg.generateTasks(
-    patterns.map((pattern) => pattern.replace(/(?<=^!?|\/)\.\/(?=.)/g, ''))
-  );
+  const normalize = (pattern: string) =>
+    pattern.replace(/(?<=^!?|\/)\.\/(?=.)/g, '');
+  const tasks = fg.generateTasks(patterns);
   const matches = await Promise.all(
     tasks.flatMap(({ base, positive, negative, dynamic }) => {
-      const parent = `${base}/`.match(/^(?:\.\.\/)+/)?.[0];
+      const parent = normalize(`${base}/`).match(/^(?:\.\.\/)+/)?.[0];
       const excludes = dynamic
         ? [...negative, ...IGNORED_PATTERNS]
         : [...negative];
-      if (!positive.some((p) => /(^|\/)\.[^./]/.test(p)))
+      if (!positive.some((p) => /(^|[/(|])\.[^./]/.test(p)))
         excludes.push('**/.*/**');
       const ignore = excludes.flatMap((pattern) => {
-        const glob = pattern.replace(/\/\*\*\/\*$/, '/**');
+        const glob = normalize(pattern);
         return parent && (glob === '**' || glob.startsWith('**/'))
           ? [glob, parent + glob]
           : [glob];
       });
-      const groups = base === '.' ? positive.map((p) => [p]) : [positive];
-      return groups.map(async (group) => {
+      const groups = new Map<string, string[]>();
+      for (const raw of positive) {
+        const pattern = normalize(raw);
+        const root =
+          dynamic && base === '.' && positive.length > 1
+            ? (fg.generateTasks(pattern)[0]?.base ?? base)
+            : base;
+        const group = groups.get(root);
+        if (group) group.push(pattern);
+        else groups.set(root, [pattern]);
+      }
+      return [...groups.values()].map(async (group) => {
         const { readdir, aliases } = sourceFileSystem();
         const files = await fg(group, {
           cwd: projectRoot,

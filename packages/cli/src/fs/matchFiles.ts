@@ -1,8 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import fg from 'fast-glob';
+import micromatch from 'micromatch';
 
-function sourceFileSystem() {
+function sourceFileSystem(cwd: string, ignore: string[]) {
+  // A trailing /**/* excludes the contents of a directory, but not a file with its name.
+  const pruned = ignore
+    .filter((glob) => glob.endsWith('/**/*'))
+    .map((glob) => micromatch.matcher(glob.slice(0, -5)));
   const directories = new Map<string, fs.Dirent[]>();
   const aliases = new Map<string, string>();
   let root: { dir: string; target: string } | undefined;
@@ -12,6 +17,10 @@ function sourceFileSystem() {
   ): fs.Dirent[];
   function readdirSync(dir: string): string[];
   function readdirSync(dir: string, options?: { withFileTypes: true }) {
+    if (pruned.length) {
+      const relative = path.relative(cwd, dir).split(path.sep).join('/');
+      if (pruned.some((matches) => matches(relative))) return [];
+    }
     const target = fs.realpathSync.native(dir);
     root ??= { dir, target };
     if (dir !== target) {
@@ -36,26 +45,36 @@ function sourceFileSystem() {
 }
 
 export function matchFiles(cwd: string, patterns: string[]): string[] {
-  const tasks = fg.generateTasks(
-    patterns.map((pattern) => pattern.replace(/(?<=^!?|\/)\.\/(?=.)/g, ''))
-  );
+  const normalize = (pattern: string) =>
+    pattern.replace(/(?<=^!?|\/)\.\/(?=.)/g, '');
+  const tasks = fg.generateTasks(patterns);
   const files = new Map<string, string>();
-  for (const { base, positive, negative } of tasks) {
+  for (const { base, positive, negative, dynamic } of tasks) {
     // A globstar cannot match the leading .. segments of a parent workspace.
-    const parent = `${base}/`.match(/^(?:\.\.\/)+/)?.[0];
+    const parent = normalize(`${base}/`).match(/^(?:\.\.\/)+/)?.[0];
     const excludes = [...negative];
-    if (!positive.some((p) => /(^|\/)\.[^./]/.test(p)))
+    if (!positive.some((p) => /(^|[/(|])\.[^./]/.test(p)))
       excludes.push('**/.*/**');
     const ignore = excludes.flatMap((pattern) => {
-      const glob = pattern.replace(/\/\*\*\/\*$/, '/**');
+      const glob = normalize(pattern);
       return parent && (glob === '**' || glob.startsWith('**/'))
         ? [glob, parent + glob]
         : [glob];
     });
     // Different glob roots can select different files from the same physical directory.
-    const groups = base === '.' ? positive.map((p) => [p]) : [positive];
-    for (const group of groups) {
-      const { readdirSync, aliases } = sourceFileSystem();
+    const groups = new Map<string, string[]>();
+    for (const raw of positive) {
+      const pattern = normalize(raw);
+      const root =
+        dynamic && base === '.' && positive.length > 1
+          ? (fg.generateTasks(pattern)[0]?.base ?? base)
+          : base;
+      const group = groups.get(root);
+      if (group) group.push(pattern);
+      else groups.set(root, [pattern]);
+    }
+    for (const group of groups.values()) {
+      const { readdirSync, aliases } = sourceFileSystem(cwd, ignore);
       const matches = fg.sync(group, {
         cwd,
         absolute: true,

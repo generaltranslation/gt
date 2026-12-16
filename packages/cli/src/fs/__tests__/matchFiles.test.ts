@@ -361,3 +361,36 @@ it('checks the glob against both external aliases before choosing a path', () =>
     path.join(cwd, 'src/pages/Page.jsx'),
   ]);
 });
+
+it('keeps top-level files when excluding only directory contents', () => {
+  const app = write('projects/web/src/App.tsx', '');
+  const page = write('projects/web/src/components/Page.tsx', '');
+  write('projects/web/src/ignored/Other.tsx', '');
+  expect(
+    matchFiles(cwd, ['src/**/*.tsx', '!src/!(components)/**/*']).sort()
+  ).toEqual([app, page]);
+});
+
+it('applies exclusions to parent paths expanded from braces', () => {
+  const page = write('projects/admin/Page.ts', '');
+  write('projects/admin/node_modules/lib/Vendor.ts', '');
+  expect(
+    matchFiles(cwd, ['{src,./../admin}/**/*.ts', '!**/node_modules/**'])
+  ).toEqual([page]);
+});
+
+it('keeps hidden directories selected through an extglob', () => {
+  const panel = write('projects/web/src/.generated/Panel.ts', '');
+  const page = write('projects/web/src/components/Page.ts', '');
+  expect(
+    matchFiles(cwd, ['src/@(components|.generated)/**/*.ts']).sort()
+  ).toEqual([panel, page]);
+});
+
+it('walks a shared root once for a project-wide extension list', () => {
+  const a = write('projects/web/src/a.js', '');
+  const b = write('projects/web/src/b.tsx', '');
+  reads.mockClear();
+  expect(matchFiles(cwd, ['**/*.{js,jsx,ts,tsx}']).sort()).toEqual([a, b]);
+  expect(reads).toHaveBeenCalledTimes(2);
+});
