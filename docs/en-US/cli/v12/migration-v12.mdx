@@ -8,7 +8,7 @@ description: How to keep existing translations and links to Markdown and MDX hea
 If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI.
 Tagged templates can change message hashes. Once you upload the new version, you can't migrate existing translations into it.
 
-File-only, `gt-vue`, and `gt-svelte` projects can skip `gt migrate`. Check the [file option names](#file-options) before running the v12 CLI. If you translate Markdown or MDX, [check your heading IDs](#heading-ids) before the next download.
+File-only, `gt-vue`, and `gt-svelte` projects can skip `gt migrate`. Before running the v12 CLI, check the [file option names](#file-options) and, for Markdown or MDX, the [heading ID settings](#heading-ids).
 
 <Callout type="warn">
   **Use [`gt migrate --local`](#local) ONLY if you do not use the General Translation platform.**
@@ -26,6 +26,8 @@ Before running any v12 command, including `gt migrate`, rename these keys in `gt
 | `experimentalLocalizeStaticImports` | `localizeStaticImports` | `--experimental-localize-static-imports` | `--localize-static-imports` |
 | `experimentalLocalizeRelativeAssets` | `localizeRelativeAssets` | `--experimental-localize-relative-assets` | `--localize-relative-assets` |
 | `experimentalCanonicalLocaleKeys` | `canonicalLocaleKeys` | — | — |
+
+Remove `options.experimentalAddHeaderAnchorIds` before your first v12 command, including `gt migrate`. To keep heading links working, [configure `options.headingIds` for your renderer](#heading-ids).
 
 In each `options.jsonSchema` [composite entry](/docs/cli/v12/reference/config#options), rename `experimentalSort` to `sort`. Leave `experimentalFlattenJsonFiles` and `experimentalClearLocaleDirs` unchanged.
 
