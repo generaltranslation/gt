@@ -1,5 +1,14 @@
 # gt-sanity
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- Updated dependencies [268d9d4]
+  - @generaltranslation/api@12.0.0-samsara.23
+  - generaltranslation@12.0.0-samsara.23
+  - @generaltranslation/format@12.0.0-samsara.23
+
 ## 12.0.0-samsara.22
 
 ### Patch Changes

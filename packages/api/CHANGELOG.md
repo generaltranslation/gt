@@ -1,5 +1,11 @@
 # @generaltranslation/api
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- 268d9d4: Sync the GT API OpenAPI contract and regenerate the SDK.
+
 ## 12.0.0-samsara.22
 
 ### Patch Changes
