@@ -1,4 +1,4 @@
-import type { OnSourceEntry } from './sourceMetadata.js';
+import type { SourceMetadata } from './sourceMetadata.js';
 import { logErrorAndExit } from '../console/logging.js';
 import chalk from 'chalk';
 
@@ -19,7 +19,7 @@ export async function aggregateInlineTranslations(
   skippedFiles?: string[],
   /** The source locale's translation file `gt generate` writes, which gives the content of cached entries. */
   translationFile?: string,
-  onSourceEntry?: OnSourceEntry
+  sourceMetadata?: SourceMetadata
 ): Promise<{
   updates: Updates;
   /** Saves what was extracted in gt-lock.json, once the command has not failed. */
@@ -51,7 +51,7 @@ export async function aggregateInlineTranslations(
       settings.parsingOptions,
       skippedFiles,
       resolveExtractionCacheOptions(options, settings, true, translationFile),
-      onSourceEntry
+      sourceMetadata
     );
 
   if (warnings.length > 0) {

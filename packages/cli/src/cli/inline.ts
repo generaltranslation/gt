@@ -274,7 +274,7 @@ export class InlineCLI extends BaseCLI {
       this.getInlineLibrary(),
       skippedFiles,
       sourceFile,
-      sourceMetadata?.record
+      sourceMetadata
     );
     // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
     const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;

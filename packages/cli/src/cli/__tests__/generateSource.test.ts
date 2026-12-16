@@ -187,4 +187,36 @@ describe('gt generate with real source files', () => {
       process.chdir(original);
     }
   });
+
+  it.each([
+    ['a', 'b'],
+    ['b', 'a'],
+  ])('checks all IDs on a shared hash (%s then %s)', async (first, second) => {
+    const original = process.cwd();
+    try {
+      useReactProject(false);
+      fs.writeFileSync(
+        'src/App.tsx',
+        `import { T } from 'gt-react';
+        export const Page = () => <>
+          <T id="${first}">Save</T><T id="${second}">Save</T>
+          <T id="b">Cancel</T>
+        </>;`
+      );
+      const generate = (...flags: string[]) =>
+        run('--source-only', '--metadata', ...flags);
+      await expect(generate()).rejects.toThrow('same id');
+      expect(fs.existsSync('translations/en.json')).toBe(false);
+      await generate('--ignore-errors');
+      expect(read('translations/en.metadata.json')).toEqual({
+        [hashSource({ dataFormat: 'JSX', source: 'Save' })]: {
+          id: 'a',
+          dataFormat: 'JSX',
+          filePaths: ['src/App.tsx'],
+        },
+      });
+    } finally {
+      process.chdir(original);
+    }
+  });
 });

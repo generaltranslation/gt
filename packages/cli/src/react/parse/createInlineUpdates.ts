@@ -64,7 +64,8 @@ export async function createInlineUpdates(
   const { skippedFiles: skipped, ...scanned } = await collectScanResults(
     results,
     !!cache,
-    onSourceEntry
+    onSourceEntry,
+    pkg
   );
   skippedFiles.push(...skipped);
 
@@ -84,7 +85,8 @@ export async function collectScanResults(
   results: readonly ScanResult[],
   /** The updates already carry their hashes, as the extraction cache gives them. */
   hashed = false,
-  onSourceEntry?: OnSourceEntry
+  onSourceEntry?: OnSourceEntry,
+  pkg?: GTLibrary
 ): Promise<{
   updates: Updates;
   errors: string[];
@@ -106,7 +108,7 @@ export async function collectScanResults(
 
   // Post processing steps:
   if (!hashed) await calculateHashes(updates);
-  dedupeUpdates(updates, onSourceEntry);
+  dedupeUpdates(updates, onSourceEntry, pkg);
   linkDeriveUpdates(updates);
 
   return {

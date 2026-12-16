@@ -1,4 +1,5 @@
 import { Updates } from 'generaltranslation';
+import { Libraries, type GTLibrary } from '../types/libraries.js';
 import type { OnSourceEntry } from '../translation/sourceMetadata.js';
 import { hashSource, hashString } from 'generaltranslation/id';
 import type { SourceCode } from '../react/jsx/utils/extractSourceCode.js';
@@ -37,7 +38,8 @@ export async function calculateHashes(updates: Updates): Promise<void> {
  */
 export function dedupeUpdates(
   updates: Updates,
-  onSourceEntry?: OnSourceEntry
+  onSourceEntry?: OnSourceEntry,
+  pkg?: GTLibrary
 ): void {
   const mergedByHash = new Map<string, (typeof updates)[number]>();
   const noHashUpdates: (typeof updates)[number][] = [];
@@ -54,6 +56,14 @@ export function dedupeUpdates(
     if (!existing) {
       mergedByHash.set(hash, update);
       continue;
+    }
+
+    if (
+      pkg === Libraries.GT_SVELTE &&
+      existing.metadata.requiresReview === false &&
+      update.metadata.requiresReview === undefined
+    ) {
+      delete existing.metadata.requiresReview;
     }
 
     const existingPaths = Array.isArray(existing.metadata.filePaths)

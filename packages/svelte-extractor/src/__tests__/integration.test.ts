@@ -71,10 +71,34 @@ describe('planSvelteExtraction', () => {
         metadata.requiresReview,
       ])
     ).toEqual([
-      [hash, false],
+      [hash, undefined],
       [hashSource({ dataFormat: 'ICU', source: 'Note' }), false],
     ]);
   });
+
+  it.each([
+    [false, true],
+    [true, false],
+    [false, false],
+  ])(
+    'requires unanimous review opt-outs for components and strings (%s, %s inherit)',
+    async (first, second) => {
+      const site = (inherit: boolean) => `<script>
+        import { T, msg } from 'gt-svelte';
+        const note = msg('Note'${inherit ? '' : ', { $requiresReview: false }'});
+      </script>
+      <T ${inherit ? '' : 'requiresReview={false}'}>Save</T>`;
+      const projectRoot = createProject({
+        'src/A.svelte': site(first),
+        'src/B.svelte': site(second),
+      });
+      const output = await extractFromSvelteProject(projectRoot);
+      const review = first || second ? undefined : false;
+      expect(
+        output.updates.map(({ metadata }) => metadata.requiresReview)
+      ).toEqual([review, review]);
+    }
+  );
 
   it('extracts .svelte files and merges them with the primary extractor', async () => {
     const projectRoot = createProject({

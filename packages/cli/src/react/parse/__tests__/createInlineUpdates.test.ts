@@ -288,6 +288,21 @@ export const close = msg('Close', { $context: 'button', $id: 'close' });
     ]);
   });
 
+  test('inherit review when a module mixes explicit and inherited settings', async () => {
+    const file = path.join(projectDir, 'shared.ts');
+    fs.writeFileSync(
+      file,
+      `import { msg } from 'gt-svelte';
+      msg('Save', { $requiresReview: false }); msg('Save');
+      msg('Open'); msg('Open', { $requiresReview: false });
+      msg('Close', { $requiresReview: false }); msg('Close', { $requiresReview: false });`
+    );
+    const result = await scan(Libraries.GT_SVELTE, [file]);
+    expect(
+      result.updates.map(({ metadata }) => metadata.requiresReview)
+    ).toEqual([undefined, undefined, false]);
+  });
+
   test('match the same calls in a .svelte file', async () => {
     const fromModule = await scan(Libraries.GT_SVELTE, [moduleFile]);
     const fromComponent = await extractFromSvelteProject(projectDir, [

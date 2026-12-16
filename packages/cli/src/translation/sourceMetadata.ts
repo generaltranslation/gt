@@ -17,23 +17,47 @@ type SourceEntryMetadata = MetadataLeaf &
 export class SourceMetadata {
   private readonly sites = new Map<
     string,
-    { ids: Set<string>; requiresReview: boolean | undefined }
+    Map<string | undefined, boolean | undefined>
   >();
+  private invalidIds?: ReadonlySet<string>;
 
   /** The extractors merge equal hashes before returning their updates. */
   readonly record: OnSourceEntry = ({ hash, id, requiresReview }) => {
-    if (!hash) return;
-    let site = this.sites.get(hash);
-    if (!site) {
-      site = { ids: new Set(), requiresReview };
-      this.sites.set(hash, site);
-    } else if (site.requiresReview !== requiresReview) {
-      // A single opt-out cannot override another site's inherited review setting.
-      site.requiresReview =
-        site.requiresReview || requiresReview ? true : undefined;
+    if (!hash || (id && this.invalidIds?.has(id))) return;
+    let sites = this.sites.get(hash);
+    if (!sites) {
+      sites = new Map();
+      this.sites.set(hash, sites);
     }
-    if (id) site.ids.add(id);
+    sites.set(
+      id,
+      sites.has(id)
+        ? mergeReview(sites.get(id), requiresReview)
+        : requiresReview
+    );
   };
+
+  validateAdditionalIds(
+    validate: (id: string, hash: string) => void,
+    invalidIds: ReadonlySet<string>
+  ) {
+    for (const [hash, sites] of this.sites) {
+      for (const id of sites.keys()) {
+        if (id && !invalidIds.has(id)) validate(id, hash);
+      }
+    }
+    if (!invalidIds.size) return;
+    this.invalidIds = invalidIds;
+    for (const sites of this.sites.values()) {
+      for (const id of sites.keys()) {
+        if (id && invalidIds.has(id)) sites.delete(id);
+      }
+    }
+  }
+
+  hasValidSite(hash: string): boolean {
+    return Boolean(this.sites.get(hash)?.size);
+  }
 
   collect(
     updates: Updates,
@@ -81,16 +105,23 @@ export class SourceMetadata {
         }
       }
     }
-    for (const [hash, { ids, requiresReview }] of this.sites) {
+    for (const [hash, sites] of this.sites) {
       const entry = result[hash];
-      if (!entry) continue;
-      const sorted = [...ids].sort();
+      if (!entry || !sites.size) continue;
+      const sorted = [...sites.keys()].filter((id) => id !== undefined).sort();
+      const requiresReview = [...sites.values()].reduce(mergeReview);
       if (sorted[0]) entry.id = sorted[0];
       if (sorted.length > 1) entry.ids = sorted;
       if (requiresReview !== undefined) entry.requiresReview = requiresReview;
     }
     return result;
   }
+}
+
+// A single opt-out cannot override another site's inherited review setting.
+function mergeReview(left: boolean | undefined, right: boolean | undefined) {
+  if (left === right) return left;
+  return left || right ? true : undefined;
 }
 
 function mergePaths(

@@ -311,6 +311,12 @@ function mergeUpdates(primary: Updates, incoming: Updates): Updates {
         ...(sourceCode && { sourceCode }),
       },
     };
+    if (
+      existing.metadata.requiresReview === false &&
+      update.metadata.requiresReview === undefined
+    ) {
+      delete entry.update.metadata.requiresReview;
+    }
     updates[entry.index] = entry.update;
   }
   return updates;

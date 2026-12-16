@@ -1,4 +1,4 @@
-import type { OnSourceEntry } from './sourceMetadata.js';
+import type { OnSourceEntry, SourceMetadata } from './sourceMetadata.js';
 import { Updates } from 'generaltranslation';
 import { TranslateFlags } from '../types/index.js';
 import fs from 'fs';
@@ -90,7 +90,7 @@ export async function createUpdates(
   skippedFiles: string[] = [],
   /** Reuses and saves extraction results in gt-lock.json; without it every file is scanned. */
   extractionCache?: ExtractionCacheOptions,
-  onSourceEntry?: OnSourceEntry
+  sourceMetadata?: SourceMetadata
 ): Promise<{
   updates: Updates;
   errors: string[];
@@ -170,7 +170,7 @@ export async function createUpdates(
     options.tsconfig || undefined,
     skippedFiles,
     cache,
-    onSourceEntry
+    sourceMetadata?.record
   );
 
   errors = [...errors, ...newErrors];
@@ -193,15 +193,14 @@ export async function createUpdates(
     warnedHashlessDuplicateIds.add(id);
   };
 
-  updates = updates.map((update) => {
-    const { id, hash } = update.metadata;
-    if (!id) return update;
+  const validateId = (id: string | undefined, hash: string | undefined) => {
+    if (!id) return;
     if (!hash) {
       if (hashlessIds.has(id) || idHashMap.has(id)) {
         warnHashlessDuplicateId(id);
       }
       hashlessIds.add(id);
-      return update;
+      return;
     }
 
     if (hashlessIds.has(id)) {
@@ -223,11 +222,15 @@ export async function createUpdates(
     } else {
       idHashMap.set(id, hash);
     }
-    return update;
-  });
+  };
 
+  for (const { metadata } of updates) validateId(metadata.id, metadata.hash);
+  sourceMetadata?.validateAdditionalIds(validateId, duplicateIds);
   updates = updates.filter(
-    (update) => !update.metadata.id || !duplicateIds.has(update.metadata.id)
+    ({ metadata: { id, hash } }) =>
+      !id ||
+      !duplicateIds.has(id) ||
+      (hash && sourceMetadata?.hasValidSite(hash))
   );
 
   // A run that exits on its errors saves nothing.

@@ -348,6 +348,21 @@ const t = useGT();
     expect(output.updates).toHaveLength(1);
   });
 
+  it('omits metadata from a discarded Vue scan', async () => {
+    const root = createVueFixture({
+      'src/Good.vue': translatableSfc('Save'),
+      'src/Bad.vue': `<script setup>import { T } from 'gt-vue';</script>
+        <template><T :context="dynamic">Cancel</T></template>`,
+    });
+    const onSourceEntry = vi.fn();
+    const output = await extractFromVueProject({ cwd: root, onSourceEntry });
+    expect(output.errors).toEqual([
+      expect.stringContaining('invalid or dynamic context'),
+    ]);
+    expect(output.updates).toEqual([]);
+    expect(onSourceEntry).not.toHaveBeenCalled();
+  });
+
   it('deduplicates hashes while merging unique file and source metadata', async () => {
     const root = createVueFixture({
       'src/first.ts': `
