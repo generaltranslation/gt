@@ -333,3 +333,31 @@ it('preserves an explicit linked root alongside a project-wide glob', () => {
     page,
   ]);
 });
+
+it('matches visible aliases of hidden or differently named source directories', () => {
+  const hidden = write('projects/web/src/.generated/components/Page.jsx', '');
+  const sibling = write('packages/shared/components/Page.jsx', '');
+  const visible = path.join(cwd, 'src/components');
+  const linked = path.join(root, 'packages/ui/src');
+  fs.mkdirSync(path.dirname(linked), { recursive: true });
+  fs.symlinkSync(path.dirname(hidden), visible, 'junction');
+  fs.symlinkSync(path.dirname(sibling), linked, 'junction');
+
+  expect(matchFiles(cwd, ['src/**/*.jsx'])).toEqual([
+    path.join(visible, 'Page.jsx'),
+  ]);
+  expect(matchFiles(cwd, ['../../packages/*/src/**/*.jsx'])).toEqual([
+    path.join(linked, 'Page.jsx'),
+  ]);
+});
+
+it('checks the glob against both external aliases before choosing a path', () => {
+  const external = path.dirname(write('external/Page.jsx', ''));
+  fs.mkdirSync(path.join(cwd, 'src'));
+  for (const name of ['a', 'pages']) {
+    fs.symlinkSync(external, path.join(cwd, 'src', name), 'junction');
+  }
+  expect(matchFiles(cwd, ['src/**/pages/*.jsx'])).toEqual([
+    path.join(cwd, 'src/pages/Page.jsx'),
+  ]);
+});

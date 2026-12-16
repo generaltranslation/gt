@@ -221,7 +221,8 @@ type DirectoryCallback<T> = (
 ) => void;
 
 function sourceFileSystem() {
-  const visited = new Set<string>();
+  const directories = new Map<string, Promise<fs.Dirent[]>>();
+  const aliases = new Map<string, string>();
   let root: { dir: string; target: string } | undefined;
   function readdir(
     dir: string,
@@ -233,19 +234,35 @@ function sourceFileSystem() {
       const callback = args.length === 2 ? args[1] : args[0];
       if (error) return callback(error, []);
       root ??= { dir, target };
-      if (
-        visited.has(target) ||
-        (target.startsWith(root.target + path.sep) &&
-          path.relative(root.dir, dir) !== path.relative(root.target, target))
-      ) {
-        return callback(null, []);
+      if (dir !== target) {
+        const original = path.resolve(
+          root.dir,
+          path.relative(root.target, target)
+        );
+        if (dir !== original) aliases.set(path.normalize(dir), original);
       }
-      visited.add(target);
-      if (args.length === 2) fs.readdir(dir, args[0], args[1]);
-      else fs.readdir(dir, args[0]);
+      const previous = directories.get(target);
+      const listing =
+        previous ?? fs.promises.readdir(dir, { withFileTypes: true });
+      if (!previous) directories.set(target, listing);
+      void listing.then(
+        (entries) => {
+          // Let glob filters see each alias, but expand links from a physical directory only once.
+          const visible = previous
+            ? entries.filter((entry) => !entry.isSymbolicLink())
+            : entries;
+          if (args.length === 2) args[1](null, visible);
+          else
+            args[0](
+              null,
+              visible.map((entry) => entry.name)
+            );
+        },
+        (error: NodeJS.ErrnoException) => callback(error, [])
+      );
     });
   }
-  return { readdir };
+  return { readdir, aliases };
 }
 
 async function findSvelteFiles(
@@ -272,20 +289,30 @@ async function findSvelteFiles(
           : [glob];
       });
       const groups = base === '.' ? positive.map((p) => [p]) : [positive];
-      return groups.map((group) =>
-        fg(group, {
+      return groups.map(async (group) => {
+        const { readdir, aliases } = sourceFileSystem();
+        const files = await fg(group, {
           cwd: projectRoot,
           absolute: true,
           onlyFiles: true,
           ignore,
-          fs: sourceFileSystem(),
-        })
-      );
+          fs: { readdir },
+        });
+        return { files, aliases };
+      });
     })
   );
-  return [...new Set(matches.flat())]
-    .filter((file) => file.endsWith('.svelte'))
-    .sort();
+  const selected = new Map<string, string>();
+  for (const { files, aliases } of matches) {
+    for (const file of files) {
+      if (!file.endsWith('.svelte')) continue;
+      const normalized = path.normalize(file);
+      const target = aliases.get(path.dirname(normalized));
+      const key = target ? path.join(target, path.basename(file)) : normalized;
+      if (!target || !selected.has(key)) selected.set(key, file);
+    }
+  }
+  return [...selected.values()].sort();
 }
 
 /** Loads `parse` from the project's own Svelte compiler. */

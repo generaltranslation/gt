@@ -66,7 +66,7 @@ describe('planSvelteExtraction', () => {
       );
     }
     const app = path.join(workspace, 'projects/web');
-    const reads = vi.spyOn(fs, 'readdir');
+    const reads = vi.spyOn(fs.promises, 'readdir');
     const output = await extractFromSvelteProject(app, [
       ...patterns,
       '!././**/test/**',
@@ -104,7 +104,7 @@ describe('planSvelteExtraction', () => {
       fs.symlinkSync(external, path.join(src, name), 'junction');
     }
     fs.symlinkSync(external, path.join(external, 'back'), 'junction');
-    const reads = vi.spyOn(fs, 'readdir');
+    const reads = vi.spyOn(fs.promises, 'readdir');
     const { updates } = await extractFromSvelteProject(app, [
       'src/**/*.svelte',
     ]);
@@ -115,6 +115,34 @@ describe('planSvelteExtraction', () => {
       updates.find(({ source }) => source === 'Page')?.metadata.filePaths
     ).toEqual([path.join('src', 'ui', 'Page.svelte')]);
     expect(reads).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps components selected only through a directory alias', async () => {
+    const workspace = createProject({
+      'app/src/.generated/ui/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+      'external/Link.svelte': `<script>import { T } from 'gt-svelte';</script><T>Link</T>`,
+    });
+    const app = path.join(workspace, 'app');
+    const src = path.join(app, 'src');
+    fs.symlinkSync(
+      path.join(src, '.generated/ui'),
+      path.join(src, 'components'),
+      'junction'
+    );
+    for (const name of ['a', 'pages']) {
+      fs.symlinkSync(
+        path.join(workspace, 'external'),
+        path.join(src, name),
+        'junction'
+      );
+    }
+    const output = await extractFromSvelteProject(app, [
+      'src/**/@(components|pages)/*.svelte',
+    ]);
+    expect(output.updates.map(({ metadata }) => metadata.filePaths)).toEqual([
+      [path.join('src', 'components', 'Page.svelte')],
+      [path.join('src', 'pages', 'Link.svelte')],
+    ]);
   });
 
   it('extracts .svelte files and merges them with the primary extractor', async () => {
