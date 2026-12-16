@@ -1433,6 +1433,24 @@ ${
       }),
       inline: ['t`Default`', 't({ context: "nav" })`Named`'],
     },
+    'named imports of CommonJS helpers': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return [getLabel(t), other(t)];',
+          "import { getLabel } from './labels.cjs';\nimport { second as other } from './more.js';"
+        ),
+        'labels.cjs': [
+          'function getLabel(t) { return t`Decoy`; }',
+          'function label(t) { return t`Label`; }',
+          'exports.getLabel = label;',
+          'exports.version = 1;',
+        ].join('\n'),
+        'more.js':
+          'const label = t => t`Other`;\nmodule.exports.second = label;',
+      }),
+      inline: ['t`Label`', 't`Other`'],
+    },
     'a tsconfig path': {
       files: (host, dir) => ({
         'page.tsx': withTag(
@@ -2726,6 +2744,29 @@ ${
     }));
     expect(treeUpdates(result)).toEqual([]);
     expect(result.warnings).toHaveLength(3);
+  });
+
+  it.each([
+    'const exports = {}; exports.label = label;',
+    'const module = { exports: {} }; module.exports.label = label;',
+    'exports.label = label; exports.label = other;',
+    'exports.label = label; module.exports = {};',
+    'exports.label = label; exports[key] = other;',
+    'module[exports].label = label;',
+    'exports.label = label; if (flag) exports.label = other;',
+  ])('does not guess a CommonJS export for %s', async (assignment) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        'return label(t);',
+        "import { label } from './labels.cjs';"
+      ),
+      'labels.cjs': 'function label(t) { return t`Wrong`; }\n' + assignment,
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
   });
 
   it('warns about a function it cannot find, and extracts the rest', async () => {

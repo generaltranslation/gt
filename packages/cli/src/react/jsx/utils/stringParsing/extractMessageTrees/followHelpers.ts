@@ -57,7 +57,11 @@ export type HelperFollower = {
   skippedFiles: string[];
 };
 
-type ExportSummary = { names: Set<string>; stars: string[] };
+type ExportSummary = {
+  names: Set<string>;
+  stars: string[];
+  commonJs?: Map<string, string | undefined>;
+};
 
 type ImportedParameter = {
   param: Binding;
@@ -416,7 +420,8 @@ function findExport(
   seen.add(key);
   const summary = loadExportSummary(file, follower);
   if (!summary) return;
-  if (!summary.names.has(name)) {
+  const local = summary.commonJs?.get(name);
+  if (!local && !summary.names.has(name)) {
     // export * never re-exports a default.
     if (name === 'default') return;
     for (const starSource of summary.stars) {
@@ -427,6 +432,8 @@ function findExport(
   }
   const program = loadProgram(file, follower);
   if (!program) return;
+  if (local)
+    return findLocalFunction(program.scope, local, file, follower, seen);
   const starSources: string[] = [];
   for (const statement of program.get('body')) {
     if (statement.isExportDefaultDeclaration()) {
@@ -526,6 +533,51 @@ function parseFile(file: string, follower: HelperFollower): t.File | undefined {
   }
 }
 
+/** Top-level named CommonJS exports whose assignments identify a local binding. */
+function commonJsExports(
+  program: t.Program
+): Map<string, string | undefined> | undefined {
+  const names = new Map<string, string | undefined>();
+  const writes = new Set<t.Node>();
+  for (const statement of program.body) {
+    if (
+      !t.isExpressionStatement(statement) ||
+      !t.isAssignmentExpression(statement.expression, { operator: '=' })
+    )
+      continue;
+    const { left, right } = statement.expression;
+    if (
+      !t.isMemberExpression(left, { computed: false }) ||
+      !t.isIdentifier(left.property) ||
+      !(
+        t.isIdentifier(left.object, { name: 'exports' }) ||
+        (t.isMemberExpression(left.object, { computed: false }) &&
+          t.isIdentifier(left.object.object, { name: 'module' }) &&
+          t.isIdentifier(left.object.property, { name: 'exports' }))
+      )
+    )
+      continue;
+    const name = left.property.name;
+    if (name === '__proto__' || names.has(name)) return;
+    if (name !== 'default')
+      names.set(name, t.isIdentifier(right) ? right.name : undefined);
+    writes.add(left);
+  }
+  if (!names.size) return;
+
+  // Other uses can shadow, replace or mutate the exports object.
+  const ambiguous = t.traverseFast(program, (node) => {
+    if (writes.has(node)) return t.traverseFast.skip;
+    if (
+      t.isIdentifier(node) &&
+      (node.name === 'exports' || node.name === 'module')
+    ) {
+      return t.traverseFast.stop;
+    }
+  });
+  return ambiguous ? undefined : names;
+}
+
 /** The value names a file exports and the sources it re-exports with `export *`. */
 function loadExportSummary(
   file: string,
@@ -567,6 +619,9 @@ function loadExportSummary(
             }
           }
         }
+      }
+      if (!summary.names.size && !summary.stars.length) {
+        summary.commonJs = commonJsExports(ast.program);
       }
     }
     follower.exportSummaries.set(file, summary);
