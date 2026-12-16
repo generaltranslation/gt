@@ -961,11 +961,28 @@ describe('gt generate with --source-only and --metadata', () => {
         },
       },
     } as unknown as Settings);
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
-      updates: structuredClone(updates),
-      saveExtractionCache: vi.fn(),
-    });
+    mockEntries(updates);
   });
+
+  function mockEntries(entries: Updates, skipped: string[] = []) {
+    vi.mocked(aggregateInlineTranslations).mockImplementation(
+      async (
+        _options,
+        _settings,
+        _library,
+        skippedFiles,
+        _source,
+        sourceMetadata
+      ) => {
+        skippedFiles?.push(...skipped);
+        for (const { metadata } of entries) sourceMetadata?.record(metadata);
+        return {
+          updates: structuredClone(entries),
+          saveExtractionCache: vi.fn(),
+        };
+      }
+    );
+  }
 
   it('fills target locale files with source entries by default', async () => {
     await generate();
@@ -1054,12 +1071,7 @@ describe('gt generate with --source-only and --metadata', () => {
       'welcome-hash': 'Bon retour',
     });
     const saved = read('translations/en.metadata.json');
-    vi.mocked(aggregateInlineTranslations).mockImplementation(
-      async (_options, _settings, _library, skipped) => {
-        skipped?.push('src/a.tsx');
-        return { updates: updates.slice(1), saveExtractionCache: vi.fn() };
-      }
-    );
+    mockEntries(updates.slice(1), ['src/a.tsx']);
 
     await generate('--source-only', '--metadata');
     expect(read('translations/en.metadata.json')).toEqual(saved);

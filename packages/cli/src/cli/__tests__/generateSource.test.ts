@@ -20,15 +20,19 @@ vi.mock('../../console/logger.js', () => ({
 }));
 
 import { InlineCLI } from '../inline.js';
+import type { InlineLibrary } from '../../types/libraries.js';
 
 describe('gt generate with real source files', () => {
   let projectRoot: string;
   const read = (file: string) =>
     JSON.parse(fs.readFileSync(path.join(projectRoot, file), 'utf8'));
-  const run = (...args: string[]) => {
+  const run = (library: InlineLibrary, ...args: string[]) => {
     const program = new Command().exitOverride();
-    new InlineCLI(program, 'gt-react').init();
-    return program.parseAsync(['generate', ...args], { from: 'user' });
+    new InlineCLI(program, library).init();
+    return program.parseAsync(
+      ['generate', '--source-only', '--metadata', ...args],
+      { from: 'user' }
+    );
   };
   beforeEach(() => {
     projectRoot = fs.mkdtempSync(path.join(tmpdir(), 'gt-generate-'));
@@ -37,7 +41,7 @@ describe('gt generate with real source files', () => {
     fs.rmSync(projectRoot, { recursive: true, force: true });
   });
 
-  function useReactProject(includeSourceCodeContext: boolean) {
+  function useProject(includeSourceCodeContext: boolean) {
     process.chdir(projectRoot);
     fs.mkdirSync('src');
     fs.writeFileSync(
@@ -59,9 +63,9 @@ describe('gt generate with real source files', () => {
   it('combines dictionary and JSX IDs and respects inherited review across cached scans', async () => {
     const original = process.cwd();
     try {
-      useReactProject(false);
+      useProject(false);
       const generate = (...args: string[]) =>
-        run('--source-only', '--metadata', '--extraction-cache', ...args);
+        run('gt-react', '--extraction-cache', ...args);
       const site = (id: string, optOut: boolean) =>
         `import { T } from 'gt-react'; export const App = () => <T id="${id}" ${optOut ? 'requiresReview={false}' : ''}>Save</T>;`;
       const save = hashSource({ dataFormat: 'JSX', source: 'Save' });
@@ -118,9 +122,8 @@ describe('gt generate with real source files', () => {
   it('preserves shared locations and review settings from a skipped file until a full scan', async () => {
     const original = process.cwd();
     try {
-      useReactProject(true);
-      const generate = (...args: string[]) =>
-        run('--source-only', '--metadata', ...args);
+      useProject(true);
+      const generate = (...args: string[]) => run('gt-react', ...args);
       const save = hashSource({ dataFormat: 'JSX', source: 'Save' });
       const entry = () => read('translations/en.metadata.json')[save];
       const page = `import { T } from 'gt-react'; export const Page = () => `;
@@ -167,12 +170,7 @@ describe('gt generate with real source files', () => {
     );
     const generate = async (cwd: string, ...flags: string[]) => {
       process.chdir(cwd);
-      const program = new Command().exitOverride();
-      new InlineCLI(program, 'gt-flask').init();
-      await program.parseAsync(
-        ['generate', '--source-only', '--metadata', ...flags],
-        { from: 'user' }
-      );
+      await run('gt-flask', ...flags);
     };
     try {
       await generate(first);
@@ -188,13 +186,81 @@ describe('gt generate with real source files', () => {
     }
   });
 
+  it('counts an empty ID as an unnamed use when merging review settings', async () => {
+    const original = process.cwd();
+    try {
+      useProject(false);
+      const unnamed = '<T id="">Save</T>';
+      const named = '<T id="save" requiresReview={false}>Save</T>';
+      for (const sites of [unnamed + named, named + unnamed]) {
+        fs.writeFileSync(
+          'src/App.tsx',
+          `import { T } from 'gt-react';
+          export const Page = () => <>${sites}</>;`
+        );
+        await run('gt-react');
+        expect(Object.values(read('translations/en.metadata.json'))).toEqual([
+          { id: 'save', dataFormat: 'JSX', filePaths: ['src/App.tsx'] },
+        ]);
+      }
+    } finally {
+      process.chdir(original);
+    }
+  });
+
+  it('keeps a Svelte opt-out after discarding the other ID in either order', async () => {
+    const original = process.cwd();
+    try {
+      useProject(false);
+      const components = [
+        '<T id="a" requiresReview={false}>Save</T>',
+        '<T id="b">Save</T>',
+      ];
+      const messages = [
+        `msg('Note', { $id: 'note', $requiresReview: false });`,
+        `msg('Note', { $id: 'discard' });`,
+      ];
+      for (let order = 0; order < 2; order++) {
+        fs.writeFileSync(
+          'src/App.svelte',
+          `<script>import { T } from 'gt-svelte';</script>
+          ${components.join('')}<T id="b">Cancel</T>`
+        );
+        fs.writeFileSync(
+          'src/messages.ts',
+          `import { msg } from 'gt-svelte';
+          ${messages.join('')}msg('Cancel', { $id: 'discard' });`
+        );
+        await run('gt-svelte', '--ignore-errors');
+        expect(read('translations/en.metadata.json')).toEqual({
+          [hashSource({ dataFormat: 'JSX', source: 'Save' })]: {
+            id: 'a',
+            requiresReview: false,
+            dataFormat: 'JSX',
+            filePaths: ['src/App.svelte'],
+          },
+          [hashSource({ dataFormat: 'ICU', source: 'Note' })]: {
+            id: 'note',
+            requiresReview: false,
+            dataFormat: 'ICU',
+            filePaths: ['src/messages.ts'],
+          },
+        });
+        components.reverse();
+        messages.reverse();
+      }
+    } finally {
+      process.chdir(original);
+    }
+  });
+
   it.each([
     ['a', 'b'],
     ['b', 'a'],
   ])('checks all IDs on a shared hash (%s then %s)', async (first, second) => {
     const original = process.cwd();
     try {
-      useReactProject(false);
+      useProject(false);
       fs.writeFileSync(
         'src/App.tsx',
         `import { T } from 'gt-react';
@@ -203,8 +269,7 @@ describe('gt generate with real source files', () => {
           <T id="b">Cancel</T>
         </>;`
       );
-      const generate = (...flags: string[]) =>
-        run('--source-only', '--metadata', ...flags);
+      const generate = (...flags: string[]) => run('gt-react', ...flags);
       await expect(generate()).rejects.toThrow('same id');
       expect(fs.existsSync('translations/en.json')).toBe(false);
       await generate('--ignore-errors');

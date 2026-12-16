@@ -155,6 +155,9 @@ export async function createUpdates(
         )),
       ];
     }
+    if (sourceMetadata) {
+      for (const { metadata } of updates) sourceMetadata.record(metadata);
+    }
   }
   // Scan through project for translatable content
   const {

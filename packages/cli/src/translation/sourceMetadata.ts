@@ -29,10 +29,11 @@ export class SourceMetadata {
       sites = new Map();
       this.sites.set(hash, sites);
     }
+    const key = id || undefined;
     sites.set(
-      id,
-      sites.has(id)
-        ? mergeReview(sites.get(id), requiresReview)
+      key,
+      sites.has(key)
+        ? mergeReview(sites.get(key), requiresReview)
         : requiresReview
     );
   };
@@ -68,8 +69,6 @@ export class SourceMetadata {
     for (const { dataFormat, metadata } of updates) {
       const { hash, context, maxChars, filePaths } = metadata;
       if (!hash) continue;
-      // Dictionaries reach this step without going through an inline extractor.
-      this.record(metadata);
       const entry = (result[hash] ??= {
         dataFormat,
         ...(context && { context }),
