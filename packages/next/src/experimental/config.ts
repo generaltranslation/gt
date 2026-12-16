@@ -25,6 +25,13 @@ import {
 } from '../plugin/chunks/associate';
 import { readOutputs } from '../plugin/chunks/outputs';
 
+function writeJson(directory: string, data: object): string {
+  const json = JSON.stringify(data);
+  const digest = createHash('sha256').update(json).digest('base64url');
+  writeFileSync(join(directory, digest + '.json'), json);
+  return digest;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object') return false;
   const prototype = Object.getPrototypeOf(value);
@@ -151,6 +158,8 @@ export function withTranslationChunks(
         );
         const out = join(dist, 'static/gt');
         mkdirSync(out, { recursive: true });
+        const server = join(dist, 'server/gt-chunks');
+        mkdirSync(server, { recursive: true });
         const locales = Object.fromEntries(
           Object.entries(catalogs).map(([locale, table]) => {
             const pick = (keys: string[]) =>
@@ -163,16 +172,12 @@ export function withTranslationChunks(
               [...groups].map(([id, keys]) => [id, pick(keys)])
             );
             const imports = Object.fromEntries(
-              [...packs].map(([site, keys]) => {
-                const json = JSON.stringify(pick(keys));
-                const digest = createHash('sha256')
-                  .update(json)
-                  .digest('base64url');
-                writeFileSync(join(out, digest + '.json'), json);
-                return [site, digest];
-              })
+              [...packs].map(([site, keys]) => [
+                site,
+                writeJson(out, pick(keys)),
+              ])
             );
-            return [locale, { tables, imports }];
+            return [locale, writeJson(server, { tables, imports })];
           })
         );
         writeFileSync(

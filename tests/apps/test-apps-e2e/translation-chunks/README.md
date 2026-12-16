@@ -16,7 +16,7 @@ The extraction input is synthetic. The runner hashes the fixture messages, inclu
 
 The fixture opts in with `withTranslationChunks` around `withGTConfig`. Give it the same immutable catalogs as the local server loader, the inventory and a list of authored page and layout IDs relative to the project without extensions. Render the experimental server `GTSegment` with those same IDs and an explicit `HOISTED` segment under `GTProvider disableProviderStreaming`. Production uses the App Router client reference manifests and Turbopack import loaders to assign groups. Development serves the full catalog at the root.
 
-The build writes the server index to `.next/server/gt-chunks.json` and public packs to `.next/static/gt/`. The browser receives the active locale's import index with the root. The SSR client tree gets the complete local table in memory. The browser adds each verified pack to its snapshot before the associated import resolves. Segment overrides still take precedence.
+The build writes a locale index to `.next/server/gt-chunks.json`, one content-addressed table per locale under `.next/server/gt-chunks/` and public packs under `.next/static/gt/`. Each server render reads only the active locale’s table and shares it across segments. The browser receives the active locale's import index with the root. The SSR client tree gets the complete local table in memory. The browser adds each verified pack to its snapshot before the associated import resolves. Segment overrides still take precedence.
 
 ## Limits
 

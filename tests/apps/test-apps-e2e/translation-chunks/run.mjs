@@ -198,9 +198,18 @@ try {
       env,
       stdio: 'inherit',
     });
-    return json('.next/server/gt-chunks.json');
+    const index = json('.next/server/gt-chunks.json');
+    assert.deepEqual(Object.keys(index).sort(), ['fr', 'ja']);
+    assert.notEqual(index.fr, index.ja);
+    return Object.fromEntries(
+      Object.entries(index).map(([locale, digest]) => {
+        assert.match(digest, /^[A-Za-z0-9_-]{43}$/);
+        return [locale, json('.next/server/gt-chunks/' + digest + '.json')];
+      })
+    );
   };
   const manifest = build();
+  const original = json('.next/server/gt-chunks.json');
   // pnpm's global store can sit outside the workspace inferred from the lockfile.
   delete env.FIXTURE_ROOT;
   env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT = root;
@@ -209,6 +218,9 @@ try {
   updated.catalogs.fr[hash('Gardenia')] = 'fr_Edited';
   writeFileSync(join(cwd, 'inventory.json'), JSON.stringify(updated));
   const rebuilt = build();
+  const edited = json('.next/server/gt-chunks.json');
+  assert.equal(edited.ja, original.ja);
+  assert.notEqual(edited.fr, original.fr);
   const newFiles = Object.values(rebuilt.fr.imports).filter(
     (file) => !Object.values(manifest.fr.imports).includes(file)
   );
@@ -236,6 +248,13 @@ try {
     assert(
       !JSON.stringify(json('.next/static/gt/' + file)).includes('Juniper')
     );
+  // A missing unused locale must not break SSR for any active locale.
+  const index = json('.next/server/gt-chunks.json');
+  index.de = 'missing';
+  writeFileSync(
+    join(cwd, '.next/server/gt-chunks.json'),
+    JSON.stringify(index)
+  );
   const server = spawn(
     process.execPath,
     [next, 'start', '-p', '0', '-H', '127.0.0.1', cwd],
