@@ -148,5 +148,8 @@ export const createGTCompilerUnavailableWarning = (type: 'babel' | 'swc') =>
     : `gt-next (plugin): The GT babel compiler requires react@${BABEL_PLUGIN_SUPPORT} or newer. Skipping compiler optimizations.`;
 
 export const babelCompilerTurbopackUnavailableWarning =
-  `gt-next (plugin): The GT babel compiler is not compatible with Turbopack. ` +
-  `To use compiler optimizations with Turbopack, set compilerOptions: { type: 'swc' }.`;
+  createGtNextPluginDiagnostic({
+    severity: 'Warning',
+    whatHappened: 'The GT babel compiler is not compatible with Turbopack',
+    fix: "To use compiler optimizations with Turbopack, set compilerOptions: { type: 'swc' }",
+  });
