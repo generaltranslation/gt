@@ -4,7 +4,7 @@ import type {
   TranslateLookup,
   TranslateSnapshot,
 } from '../i18n-store/storeTypes';
-import type { ProviderTranslations } from '../context/context';
+import { useGTContext, type ProviderTranslations } from '../context/context';
 import { useTranslationsSnapshot } from '../i18n-store/useI18nStore';
 import { lookupTranslation } from '../i18n-store/utils/translations';
 import {
@@ -20,25 +20,29 @@ export function useLookup<T extends Content>(
   lookup: TranslateLookup<T> | undefined
 ): TranslateSnapshot<T> {
   const snapshot = useTranslationsSnapshot();
-  return lookup && lookupSnapshots(snapshot, lookup);
+  const lazy = useGTContext()?.lazyTranslations;
+  return lookup && lookupSnapshots(snapshot, lookup, lazy?.snapshot);
 }
 
 function useSnapshotTranslationResolver(): TrackedTranslationResolver {
   const translationsSnapshot = useTranslationsSnapshot();
+  const lazy = useGTContext()?.lazyTranslations;
   return useCallback(
     <T extends Content>(lookup: TranslateLookup<T>) =>
-      lookupSnapshots(translationsSnapshot, lookup),
-    [translationsSnapshot]
+      lookupSnapshots(translationsSnapshot, lookup, lazy?.snapshot),
+    [translationsSnapshot, lazy]
   );
 }
 
-/** Reads the provider's translations, then the browser's global snapshot. */
+/** Reads the provider's translations, then its scoped fallback or the browser's global snapshot. */
 function lookupSnapshots<T extends Content>(
   translationsSnapshot: ProviderTranslations,
-  lookup: TranslateLookup<T>
+  lookup: TranslateLookup<T>,
+  lazy: ProviderTranslations | undefined
 ): TranslateSnapshot<T> {
   if (translationsSnapshot === null) return undefined;
   const translation = lookupTranslation(translationsSnapshot, lookup);
+  if (lazy) return translation ?? lookupTranslation(lazy, lookup);
   if (translation != null || !isGlobalTranslationsSnapshotInitialized()) {
     return translation;
   }

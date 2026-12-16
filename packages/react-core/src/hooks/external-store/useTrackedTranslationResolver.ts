@@ -1,3 +1,5 @@
+import { useGTContext } from '../../context/context';
+import { lookupTranslation } from '../../i18n-store/utils/translations';
 import { useCallback, useRef } from 'react';
 import {
   getTranslateListenerKey,
@@ -41,6 +43,7 @@ export function useTrackedTranslationResolver(
 ): TrackedTranslationResolver {
   const translationsSnapshot = useTranslationsSnapshot();
   const i18nStore = useI18nStore();
+  const lazy = useGTContext()?.lazyTranslations;
   const devHotReloadEnabled =
     process.env.NODE_ENV !== 'production' && isDevHotReloadEnabled();
   const onMissingTranslation =
@@ -68,7 +71,13 @@ export function useTrackedTranslationResolver(
    */
   return useCallback(
     <T extends Content>(lookup: TranslateLookup<T>): TranslateSnapshot<T> => {
-      if (!i18nStore || translationsSnapshot === null) return undefined;
+      if (translationsSnapshot === null) return undefined;
+      if (lazy)
+        return (
+          lookupTranslation(translationsSnapshot, lookup) ??
+          lookupTranslation(lazy.snapshot, lookup)
+        );
+      if (!i18nStore) return undefined;
       // Track the lookup for dev hot reload; the key reads the lookup's hash
       if (devHotReloadEnabled) {
         trackedKeysRef.current!.add(getTranslateListenerKey(lookup));
@@ -89,6 +98,7 @@ export function useTrackedTranslationResolver(
     // trackedLookupsVersion: change identity when a tracked translation arrives
     [
       i18nStore,
+      lazy,
       translationsSnapshot,
       onMissingTranslation,
       devHotReloadEnabled,

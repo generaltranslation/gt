@@ -18,6 +18,7 @@ const storeMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react', () => reactMocks);
+vi.mock('../../context/context', () => ({ useGTContext: () => undefined }));
 vi.mock('../../i18n-store/useI18nStore', () => ({
   useI18nStore: () => ({
     subscribeToTranslate: storeMocks.subscribeToTranslate,

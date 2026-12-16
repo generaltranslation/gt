@@ -583,3 +583,6 @@ export {
   resolveCanonicalLocale,
   getVersionId,
 };
+
+export { useGTImport } from './provider/GTLazyTranslations';
+export { ServerLazyTranslations as GTLazyTranslations } from './provider/ServerLazyTranslations';

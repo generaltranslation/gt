@@ -76,3 +76,6 @@ export { isLocaleSupported } from './request/localeValidation';
 
 // ===== Types ===== //
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
+
+export { useGTImport } from './provider/GTLazyTranslations';
+export { ServerLazyTranslations as GTLazyTranslations } from './provider/ServerLazyTranslations';

@@ -1,3 +1,5 @@
+import { useGTContext } from '../context/context';
+import { lookupTranslation } from '../i18n-store/utils/translations';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { Content } from '@generaltranslation/format';
 import type {
@@ -17,6 +19,7 @@ export function useTranslate<T extends Content>(
   lookup: TranslateLookup<T> | undefined
 ): TranslateSnapshot<T> {
   const i18nStore = useI18nStore();
+  const lazy = useGTContext()?.lazyTranslations;
   const translationsSnapshot = useTranslationsSnapshot();
   const onMissingTranslation = useHandleMissingTranslation();
 
@@ -53,6 +56,11 @@ export function useTranslate<T extends Content>(
     getSnapshot
   );
 
+  if (lazy && lookup && translationsSnapshot)
+    return (
+      lookupTranslation(translationsSnapshot, lookup) ??
+      lookupTranslation(lazy.snapshot, lookup)
+    );
   if (hasLookup && storeTranslation == null && isDevHotReloadEnabled()) {
     onMissingTranslation(lookup);
   }

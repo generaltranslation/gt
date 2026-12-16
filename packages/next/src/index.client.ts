@@ -74,3 +74,6 @@ export type { WithGTStaticProps } from './pages-dir/withGTStaticProps';
 export declare const parseLocale: typeof _parseLocale;
 export declare const withGTServerSideProps: typeof _withGTServerSideProps;
 export declare const withGTStaticProps: typeof _withGTStaticProps;
+
+export { useGTImport } from './provider/GTLazyTranslations';
+export { GTLazyTranslations } from './provider/GTLazyTranslations';

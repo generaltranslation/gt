@@ -24,3 +24,4 @@ export type { SelfLoadingGTProviderProps } from './context/SelfLoadingGTProvider
 export { GTSegment } from './context/GTSegment';
 export type { GTSegmentProps } from './context/GTSegment';
 export { StoredConditionStore } from './condition-store/StoredConditionStore';
+export { getGTContext } from './context/context';

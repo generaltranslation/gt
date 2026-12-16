@@ -254,6 +254,7 @@ describe('gt-next package exports', () => {
     'Currency',
     'DateTime',
     'Derive',
+    'GTLazyTranslations',
     'GTProvider',
     'GTSegment',
     'GtInternalTranslateJsx',
@@ -289,6 +290,7 @@ describe('gt-next package exports', () => {
     'time',
     'useDefaultLocale',
     'useGT',
+    'useGTImport',
     'useLocale',
     'useLocaleDirection',
     'useLocaleProperties',
@@ -312,6 +314,8 @@ describe('gt-next package exports', () => {
   // Server Components cannot set the locale, and are not the Pages Router.
   const rscExports = clientExports.filter(
     (name) =>
+      name !== 'GTLazyTranslations' &&
+      name !== 'useGTImport' &&
       name !== 'useLocaleSelector' &&
       name !== 'useSetLocale' &&
       name !== 'getTranslationsSnapshot'
