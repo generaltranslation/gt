@@ -133,6 +133,7 @@ export function scanFiles(
             pkgs,
             file,
             includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
+            enableAutoJsxInjection: parsingFlags.enableAutoJsxInjection,
             autoderive: autoderive.jsx,
           },
           output: {

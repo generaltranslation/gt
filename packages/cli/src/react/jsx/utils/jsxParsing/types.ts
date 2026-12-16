@@ -13,6 +13,7 @@ type ExpressionNode = {
 type ElementNode = {
   nodeType: 'element';
   type: string;
+  gtVariable?: boolean;
   props?: {
     children?: JsxTree | MultiplicationNode | (JsxTree | MultiplicationNode)[];
     [key: string]: unknown;
@@ -68,6 +69,7 @@ type WhitespaceMultiplicationNode = {
 type WhitespaceJsxTree = {
   nodeType?: 'element';
   type: string;
+  gtVariable?: boolean;
   props?: {
     children?: (WhitespaceJsxTreeResult | WhitespaceMultiplicationNode)[];
     // Other attributess
@@ -119,6 +121,7 @@ export { isWhitespaceJsxTree, isWhitespaceMultiplicationNode };
 type MultipliedTree = {
   nodeType?: 'element';
   type: string;
+  gtVariable?: boolean;
   props?: {
     children?: MultipliedTreeNode;
   };
