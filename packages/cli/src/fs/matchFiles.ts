@@ -3,14 +3,62 @@ import path from 'node:path';
 import fg from 'fast-glob';
 import micromatch from 'micromatch';
 
-function sourceFileSystem(cwd: string, ignore: string[]) {
+function sourceFileSystem(cwd: string, patterns: string[], ignore: string[]) {
   // A trailing /**/* excludes the contents of a directory, but not a file with its name.
   const pruned = ignore
     .filter((glob) => glob.endsWith('/**/*'))
     .map((glob) => micromatch.matcher(glob.slice(0, -5)));
   const directories = new Map<string, fs.Dirent[]>();
-  const aliases = new Map<string, string>();
-  let root: { dir: string; target: string } | undefined;
+  const paths = new Map<string, string>();
+  const visits = new Map<string, { first: string; states?: Set<string> }>();
+  let matchers: Array<(dir: string) => boolean> | undefined;
+  // Only repeated targets need to distinguish paths with different remaining glob requirements.
+  function state(dir: string) {
+    if (!matchers) {
+      const prefixes = new Set<string>();
+      for (const glob of [...patterns, ...ignore]) {
+        for (let i = glob.indexOf('/'); i >= 0; i = glob.indexOf('/', i + 1)) {
+          if (i) prefixes.add(glob.slice(0, i));
+        }
+      }
+      matchers = [...prefixes].map((prefix) => {
+        const matches = micromatch.matcher(prefix);
+        return path.isAbsolute(prefix)
+          ? (dir: string) => matches(dir.split(path.sep).join('/'))
+          : (dir: string) =>
+              matches(path.relative(cwd, dir).split(path.sep).join('/'));
+      });
+    }
+    return matchers.map((matches) => Number(matches(dir))).join('');
+  }
+
+  let physicalCwd: string | undefined;
+  function original(dir: string, target: string) {
+    if (dir === target) return true;
+    physicalCwd ??= fs.realpathSync.native(cwd);
+    return path.relative(cwd, dir) === path.relative(physicalCwd, target);
+  }
+
+  function enter(dir: string, target: string) {
+    const seen = visits.get(target);
+    if (seen) {
+      let parent = path.dirname(dir);
+      while (paths.has(parent)) {
+        if (paths.get(parent) === target) return false;
+        const next = path.dirname(parent);
+        if (next === parent) break;
+        parent = next;
+      }
+      seen.states ??= new Set([state(seen.first)]);
+      const current = state(dir);
+      if (seen.states.has(current) && !original(dir, target)) return false;
+      seen.states.add(current);
+    } else {
+      visits.set(target, { first: dir });
+    }
+    paths.set(path.normalize(dir), target);
+    return true;
+  }
   function readdirSync(
     dir: string,
     options: { withFileTypes: true }
@@ -22,26 +70,15 @@ function sourceFileSystem(cwd: string, ignore: string[]) {
       if (pruned.some((matches) => matches(relative))) return [];
     }
     const target = fs.realpathSync.native(dir);
-    root ??= { dir, target };
-    if (dir !== target) {
-      const original = path.resolve(
-        root.dir,
-        path.relative(root.target, target)
-      );
-      if (dir !== original) aliases.set(path.normalize(dir), original);
-    }
+    if (!enter(dir, target)) return [];
     let entries = directories.get(target);
     if (!entries) {
       entries = fs.readdirSync(dir, { withFileTypes: true });
-      // Let glob filters see each alias, but expand links from a physical directory only once.
-      directories.set(
-        target,
-        entries.filter((entry) => !entry.isSymbolicLink())
-      );
+      directories.set(target, entries);
     }
     return options ? entries : entries.map((entry) => entry.name);
   }
-  return { readdirSync, aliases };
+  return { readdirSync, paths, original };
 }
 
 export function matchFiles(cwd: string, patterns: string[]): string[] {
@@ -74,7 +111,11 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
       else groups.set(root, [pattern]);
     }
     for (const group of groups.values()) {
-      const { readdirSync, aliases } = sourceFileSystem(cwd, ignore);
+      const { readdirSync, paths, original } = sourceFileSystem(
+        cwd,
+        group,
+        ignore
+      );
       const matches = fg.sync(group, {
         cwd,
         absolute: true,
@@ -84,11 +125,15 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
       });
       for (const file of matches) {
         const normalized = path.normalize(file);
-        const target = aliases.get(path.dirname(normalized));
-        const key = target
-          ? path.join(target, path.basename(file))
-          : normalized;
-        if (!target || !files.has(key)) files.set(key, file);
+        const dir = path.dirname(normalized);
+        let target = paths.get(dir);
+        // Explicit files bypass fast-glob's directory walk.
+        if (!target) {
+          target = fs.realpathSync.native(dir);
+          paths.set(dir, target);
+        }
+        const key = path.join(target, path.basename(file));
+        if (!files.has(key) || original(dir, target)) files.set(key, file);
       }
     }
   }

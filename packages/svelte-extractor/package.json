@@ -59,6 +59,7 @@
     "@babel/core": "catalog:",
     "@babel/preset-react": "^7.29.7",
     "@generaltranslation/react-core": "workspace:*",
+    "@types/micromatch": "^4.0.10",
     "@types/node": "catalog:",
     "@types/react": "19.3.3",
     "react": "19.3.1",
@@ -72,6 +73,7 @@
     "@generaltranslation/icu": "workspace:*",
     "fast-glob": "^3.3.3",
     "generaltranslation": "workspace:*",
-    "magic-string": "^1.4.5"
+    "magic-string": "^1.4.5",
+    "micromatch": "^4.0.8"
   }
 }

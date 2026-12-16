@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import micromatch from 'micromatch';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -220,10 +221,58 @@ type DirectoryCallback<T> = (
   files: T[]
 ) => void;
 
-function sourceFileSystem() {
+function sourceFileSystem(cwd: string, patterns: string[], ignore: string[]) {
   const directories = new Map<string, Promise<fs.Dirent[]>>();
-  const aliases = new Map<string, string>();
-  let root: { dir: string; target: string } | undefined;
+  const paths = new Map<string, string>();
+  const visits = new Map<string, { first: string; states?: Set<string> }>();
+  let matchers: Array<(dir: string) => boolean> | undefined;
+  // Only repeated targets need to distinguish paths with different remaining glob requirements.
+  function state(dir: string) {
+    if (!matchers) {
+      const prefixes = new Set<string>();
+      for (const glob of [...patterns, ...ignore]) {
+        for (let i = glob.indexOf('/'); i >= 0; i = glob.indexOf('/', i + 1)) {
+          if (i) prefixes.add(glob.slice(0, i));
+        }
+      }
+      matchers = [...prefixes].map((prefix) => {
+        const matches = micromatch.matcher(prefix);
+        return path.isAbsolute(prefix)
+          ? (dir: string) => matches(dir.split(path.sep).join('/'))
+          : (dir: string) =>
+              matches(path.relative(cwd, dir).split(path.sep).join('/'));
+      });
+    }
+    return matchers.map((matches) => Number(matches(dir))).join('');
+  }
+
+  let physicalCwd: string | undefined;
+  function original(dir: string, target: string) {
+    if (dir === target) return true;
+    physicalCwd ??= fs.realpathSync.native(cwd);
+    return path.relative(cwd, dir) === path.relative(physicalCwd, target);
+  }
+
+  function enter(dir: string, target: string) {
+    const seen = visits.get(target);
+    if (seen) {
+      let parent = path.dirname(dir);
+      while (paths.has(parent)) {
+        if (paths.get(parent) === target) return false;
+        const next = path.dirname(parent);
+        if (next === parent) break;
+        parent = next;
+      }
+      seen.states ??= new Set([state(seen.first)]);
+      const current = state(dir);
+      if (seen.states.has(current) && !original(dir, target)) return false;
+      seen.states.add(current);
+    } else {
+      visits.set(target, { first: dir });
+    }
+    paths.set(path.normalize(dir), target);
+    return true;
+  }
   function readdir(
     dir: string,
     ...args:
@@ -233,36 +282,26 @@ function sourceFileSystem() {
     fs.realpath.native(dir, (error, target) => {
       const callback = args.length === 2 ? args[1] : args[0];
       if (error) return callback(error, []);
-      root ??= { dir, target };
-      if (dir !== target) {
-        const original = path.resolve(
-          root.dir,
-          path.relative(root.target, target)
-        );
-        if (dir !== original) aliases.set(path.normalize(dir), original);
+      if (!enter(dir, target)) return callback(null, []);
+      let listing = directories.get(target);
+      if (!listing) {
+        listing = fs.promises.readdir(dir, { withFileTypes: true });
+        directories.set(target, listing);
       }
-      const previous = directories.get(target);
-      const listing =
-        previous ?? fs.promises.readdir(dir, { withFileTypes: true });
-      if (!previous) directories.set(target, listing);
       void listing.then(
         (entries) => {
-          // Let glob filters see each alias, but expand links from a physical directory only once.
-          const visible = previous
-            ? entries.filter((entry) => !entry.isSymbolicLink())
-            : entries;
-          if (args.length === 2) args[1](null, visible);
+          if (args.length === 2) args[1](null, entries);
           else
             args[0](
               null,
-              visible.map((entry) => entry.name)
+              entries.map((entry) => entry.name)
             );
         },
         (error: NodeJS.ErrnoException) => callback(error, [])
       );
     });
   }
-  return { readdir, aliases };
+  return { readdir, paths, original };
 }
 
 async function findSvelteFiles(
@@ -300,7 +339,11 @@ async function findSvelteFiles(
         else groups.set(root, [pattern]);
       }
       return [...groups.values()].map(async (group) => {
-        const { readdir, aliases } = sourceFileSystem();
+        const { readdir, paths, original } = sourceFileSystem(
+          projectRoot,
+          group,
+          ignore
+        );
         const files = await fg(group, {
           cwd: projectRoot,
           absolute: true,
@@ -308,18 +351,24 @@ async function findSvelteFiles(
           ignore,
           fs: { readdir },
         });
-        return { files, aliases };
+        return { files, paths, original };
       });
     })
   );
   const selected = new Map<string, string>();
-  for (const { files, aliases } of matches) {
+  for (const { files, paths, original } of matches) {
     for (const file of files) {
       if (!file.endsWith('.svelte')) continue;
       const normalized = path.normalize(file);
-      const target = aliases.get(path.dirname(normalized));
-      const key = target ? path.join(target, path.basename(file)) : normalized;
-      if (!target || !selected.has(key)) selected.set(key, file);
+      const dir = path.dirname(normalized);
+      let target = paths.get(dir);
+      // Explicit files bypass fast-glob's directory walk.
+      if (!target) {
+        target = await fs.promises.realpath(dir);
+        paths.set(dir, target);
+      }
+      const key = path.join(target, path.basename(file));
+      if (!selected.has(key) || original(dir, target)) selected.set(key, file);
     }
   }
   return [...selected.values()].sort();

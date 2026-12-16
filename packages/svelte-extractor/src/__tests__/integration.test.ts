@@ -167,6 +167,72 @@ describe('planSvelteExtraction', () => {
     );
   });
 
+  it('prefers a real component path across linked roots and explicitly named files', async () => {
+    const app = createProject({
+      'real/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+    });
+    fs.symlinkSync(path.join(app, 'real'), path.join(app, 'alias'), 'junction');
+    const { updates } = await extractFromSvelteProject(app, [
+      'real/**',
+      'alias/**',
+      'alias/Page.svelte',
+    ]);
+    expect(updates.map(({ metadata }) => metadata.filePaths)).toEqual([
+      [path.join('real', 'Page.svelte')],
+    ]);
+  });
+
+  it('keeps same-named components under different physical roots', async () => {
+    const workspace = createProject({
+      'app/components/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Local</T>`,
+      'shared/components/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Shared</T>`,
+    });
+    fs.mkdirSync(path.join(workspace, 'shared/src'));
+    fs.symlinkSync(
+      path.join(workspace, 'shared/components'),
+      path.join(workspace, 'shared/src/ui'),
+      'junction'
+    );
+    fs.symlinkSync(
+      path.join(workspace, 'shared/src'),
+      path.join(workspace, 'app/src'),
+      'junction'
+    );
+    const { updates } = await extractFromSvelteProject(
+      path.join(workspace, 'app')
+    );
+    expect(updates.map(({ source }) => source)).toEqual(['Local', 'Shared']);
+  });
+
+  it.each(['directory', 'file'])(
+    'keeps a nested %s link when only the second path matches',
+    async (kind) => {
+      if (kind === 'file' && process.platform === 'win32') return;
+      const workspace = createProject({
+        'packages/team/ui/src/Home.svelte': `<script>import { T } from 'gt-svelte';</script><T>Home</T>`,
+        'external/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+      });
+      const dir = path.join(workspace, 'packages/team/ui/src');
+      fs.symlinkSync(dir, path.join(workspace, 'packages/alias'), 'junction');
+      if (kind === 'file')
+        fs.symlinkSync(
+          path.join(workspace, 'external/Page.svelte'),
+          path.join(dir, 'Page.svelte'),
+          'file'
+        );
+      else
+        fs.symlinkSync(
+          path.join(workspace, 'external'),
+          path.join(dir, 'components'),
+          'junction'
+        );
+      const { updates } = await extractFromSvelteProject(workspace, [
+        'packages/**/src/**/*.svelte',
+      ]);
+      expect(updates.map(({ source }) => source)).toEqual(['Home', 'Page']);
+    }
+  );
+
   it('extracts .svelte files and merges them with the primary extractor', async () => {
     const projectRoot = createProject({
       'src/routes/+page.svelte': GREETING,

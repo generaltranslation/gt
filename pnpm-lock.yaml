@@ -2026,6 +2026,9 @@ importers:
       magic-string:
         specifier: ^1.4.5
         version: 1.4.5
+      micromatch:
+        specifier: ^4.0.8
+        version: 4.0.8
     devDependencies:
       '@babel/core':
         specifier: 'catalog:'
@@ -2036,6 +2039,9 @@ importers:
       '@generaltranslation/react-core':
         specifier: workspace:*
         version: link:../react-core
+      '@types/micromatch':
+        specifier: ^4.0.10
+        version: 4.0.10
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7

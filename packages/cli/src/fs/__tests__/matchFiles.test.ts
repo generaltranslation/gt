@@ -394,3 +394,74 @@ it('walks a shared root once for a project-wide extension list', () => {
   expect(matchFiles(cwd, ['**/*.{js,jsx,ts,tsx}']).sort()).toEqual([a, b]);
   expect(reads).toHaveBeenCalledTimes(2);
 });
+
+it.each(['alias/**', 'alias/Page.ts'])(
+  'prefers the real path when a second root selects %s',
+  (alias) => {
+    const page = write('projects/web/real/Page.ts', '');
+    fs.symlinkSync(path.dirname(page), path.join(cwd, 'alias'), 'junction');
+    expect(matchFiles(cwd, ['real/**', alias])).toEqual([page]);
+    expect(matchFiles(cwd, [alias, 'real/**'])).toEqual([page]);
+  }
+);
+
+it('distinguishes matching basenames across a linked root and a local directory', () => {
+  const local = write('projects/web/components/Page.ts', '');
+  const shared = write('shared/components/Page.ts', '');
+  fs.mkdirSync(path.join(root, 'shared/src'));
+  fs.symlinkSync(
+    path.dirname(shared),
+    path.join(root, 'shared/src/ui'),
+    'junction'
+  );
+  fs.symlinkSync(
+    path.join(root, 'shared/src'),
+    path.join(cwd, 'src'),
+    'junction'
+  );
+  expect(matchFiles(cwd, ['src/**/*.ts', 'components/**/*.ts']).sort()).toEqual(
+    [local, path.join(cwd, 'src/ui/Page.ts')]
+  );
+});
+
+it.each(['directory', 'file'])(
+  'keeps a nested %s link after an earlier alias misses the glob',
+  (kind) => {
+    if (kind === 'file' && process.platform === 'win32') return;
+    const home = write('packages/team/ui/src/Home.ts', '');
+    const page = write('external/Page.ts', '');
+    const dir = path.dirname(home);
+    fs.symlinkSync(dir, path.join(root, 'packages/alias'), 'junction');
+    if (kind === 'file')
+      fs.symlinkSync(page, path.join(dir, 'Page.ts'), 'file');
+    else
+      fs.symlinkSync(
+        path.dirname(page),
+        path.join(dir, 'components'),
+        'junction'
+      );
+    const files = matchFiles(cwd, ['../../packages/**/src/**/*.ts']);
+    expect(files.sort()).toEqual([
+      home,
+      path.join(dir, kind === 'file' ? 'Page.ts' : 'components/Page.ts'),
+    ]);
+  }
+);
+
+it('stops a link back to the workspace before expanding its children', () => {
+  for (const name of ['a', 'b', 'c']) {
+    const file = write(`packages/${name}/Page.ts`, '');
+    fs.symlinkSync(
+      path.join(root, 'packages'),
+      path.join(path.dirname(file), 'back'),
+      'junction'
+    );
+  }
+  const resolve = vi.spyOn(fs.realpathSync, 'native');
+  try {
+    expect(matchFiles(cwd, ['../../packages/**/*.ts'])).toHaveLength(3);
+    expect(resolve).toHaveBeenCalledTimes(7);
+  } finally {
+    resolve.mockRestore();
+  }
+});
