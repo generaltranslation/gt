@@ -34,6 +34,7 @@
   ],
   "dependencies": {
     "@babel/parser": "^7.29.15",
+    "@babel/traverse": "^7.29.16",
     "@babel/types": "^7.29.15",
     "@generaltranslation/compiler": "workspace:*",
     "@generaltranslation/format": "workspace:*",
@@ -75,6 +76,7 @@
   "homepage": "https://generaltranslation.com/",
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
+    "@types/babel__traverse": "^7.20.6",
     "@types/node": "catalog:",
     "@types/react": ">=18.0.0 <20.0.0",
     "@types/react-dom": ">=18.0.0 <20.0.0",
@@ -157,6 +159,16 @@
       "default": {
         "types": "./dist/config.d.ts",
         "default": "./dist/config.js"
+      }
+    },
+    "./experimental/evidence": {
+      "import": {
+        "types": "./dist/experimental/evidence.d.mts",
+        "default": "./dist/experimental/evidence.mjs"
+      },
+      "default": {
+        "types": "./dist/experimental/evidence.d.ts",
+        "default": "./dist/experimental/evidence.js"
       }
     },
     "./server": {

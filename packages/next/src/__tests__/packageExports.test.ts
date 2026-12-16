@@ -238,6 +238,7 @@ describe('gt-next package exports', () => {
       '.',
       './compat',
       './config',
+      './experimental/evidence',
       './server',
       './compat/server',
       './middleware',

@@ -1298,6 +1298,9 @@ importers:
       '@babel/parser':
         specifier: ^7.29.15
         version: 7.29.15
+      '@babel/traverse':
+        specifier: ^7.29.16
+        version: 7.29.16
       '@babel/types':
         specifier: ^7.29.15
         version: 7.29.15
@@ -1332,6 +1335,9 @@ importers:
       '@edge-runtime/vm':
         specifier: ^5.0.0
         version: 5.0.0
+      '@types/babel__traverse':
+        specifier: ^7.20.6
+        version: 7.28.0
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7
