@@ -39,7 +39,7 @@
     "check:config-schema": "turbo run build --filter=gt --filter=gt-next --output-logs=errors-only && node packages/cli/scripts/generate-config-schema.js --check",
     "generate:config-schema": "turbo run build --filter=gt --filter=gt-next --output-logs=errors-only && node packages/cli/scripts/generate-config-schema.js && oxfmt assets/config-schema.json packages/*/config-schema.json",
     "test:prerelease-label": "vitest run scripts/__tests__/check-prerelease-label.test.mjs",
-    "test:size-report": "vitest run scripts/__tests__/size-report.test.mjs",
+    "test:size-report": "vitest run scripts/__tests__/size-report.test.mjs scripts/__tests__/bundle-report-target.test.mjs",
     "test:release-versions": "vitest run scripts/__tests__/check-release-versions.test.mjs",
     "test:bench-runtime": "vitest run benchmarks/runtime",
     "check:release-versions": "node scripts/check-release-versions.mjs",
