@@ -222,13 +222,35 @@ async function findSvelteFiles(
   const { default: fg } = await import('fast-glob');
   const patterns = filePatterns ?? DEFAULT_SVELTE_SRC_PATTERNS;
   const options = { cwd: projectRoot, absolute: true, onlyFiles: true };
-  const negated = patterns.filter((pattern) => pattern.startsWith('!'));
-  const listed = patterns.filter(
-    (pattern) => !pattern.startsWith('!') && !fg.isDynamicPattern(pattern)
-  );
+  const tasks = fg.generateTasks(patterns);
+  const globs: string[] = [];
+  const listed: string[] = [];
+  const parents = new Set<string>();
+  for (const task of tasks) {
+    for (const pattern of task.positive) {
+      (task.dynamic ? globs : listed).push(pattern);
+      const parent = pattern.match(/^(?:\.\/)?((?:\.\.\/)+)/)?.[1];
+      if (parent) parents.add(parent);
+    }
+  }
+
+  // A globstar cannot span the leading .. segments of a parent workspace.
+  function atEachDepth(exclusions: string[]) {
+    const recursive = exclusions.filter(
+      (p) => p === '**' || p.startsWith('**/')
+    );
+    return [
+      ...exclusions,
+      ...[...parents].flatMap((parent) => recursive.map((p) => parent + p)),
+    ];
+  }
+  const excluded = atEachDepth(tasks[0]?.negative ?? []);
   const [matched, listedFiles] = await Promise.all([
-    fg(patterns, { ...options, ignore: IGNORED_PATTERNS }),
-    listed.length > 0 ? fg([...listed, ...negated], options) : [],
+    fg(globs, {
+      ...options,
+      ignore: [...atEachDepth(IGNORED_PATTERNS), ...excluded],
+    }),
+    listed.length > 0 ? fg(listed, { ...options, ignore: excluded }) : [],
   ]);
   return [...new Set([...matched, ...listedFiles])]
     .filter((file) => file.endsWith('.svelte'))

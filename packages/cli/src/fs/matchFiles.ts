@@ -17,13 +17,10 @@ function readSourceDirectory(dir: string, options?: { withFileTypes: true }) {
 export function matchFiles(cwd: string, patterns: string[]): string[] {
   const sources: string[] = [];
   const dependencies: string[] = [];
-  const excludes: string[] = [];
+  const tasks = fg.generateTasks(patterns);
+  const excludes = [...(tasks[0]?.negative ?? [])];
   const parents = new Set<string>();
-  for (const pattern of patterns) {
-    if (pattern.startsWith('!') && !pattern.startsWith('!(')) {
-      excludes.push(pattern.slice(1));
-      continue;
-    }
+  for (const pattern of tasks.flatMap((task) => task.positive)) {
     const parent = pattern.match(/^(?:\.\/)?((?:\.\.\/)+)/)?.[1];
     if (parent) parents.add(parent);
     if (pattern.split('/').includes('node_modules')) dependencies.push(pattern);

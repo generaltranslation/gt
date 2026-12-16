@@ -127,3 +127,18 @@ it('keeps explicit paths, linked source roots and similarly named directories', 
     ]).sort()
   ).toEqual([file, named, other, path.join(linked, 'page.ts')].sort());
 });
+
+it('handles each parent and explicit dependency in brace alternatives', () => {
+  const page = write('projects/admin/page.ts', '');
+  const shared = write('packages/ui/src/button.ts', '');
+  const explicit = write('packages/ui/node_modules/pkg/index.ts', '');
+  write('projects/admin/page.test.ts', '');
+  write('packages/ui/node_modules/other/index.ts', '');
+  expect(
+    matchFiles(cwd, [
+      '{src,../admin}/**/*.ts',
+      '../../packages/*/{src,node_modules/pkg}/**/*.ts',
+      '!**/*.test.ts',
+    ]).sort()
+  ).toEqual([page, shared, explicit].sort());
+});
