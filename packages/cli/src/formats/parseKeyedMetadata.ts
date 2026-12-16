@@ -73,6 +73,14 @@ export function companionMetadataPath(sourceFilePath: string): string {
   return `${sourceFilePath.replace(/\.json$/i, '')}.metadata.json`;
 }
 
+export function keyedMetadataPaths(sourceFilePath: string): string[] {
+  const ext = path.extname(sourceFilePath);
+  if (ext === '.json') return [companionMetadataPath(sourceFilePath)];
+  if (ext !== '.yaml' && ext !== '.yml') return [];
+  const base = sourceFilePath.slice(0, -ext.length);
+  return [`${base}.metadata.yaml`, `${base}.metadata.yml`];
+}
+
 /**
  * Detects and parses a companion metadata file for a given source file.
  *
@@ -87,34 +95,15 @@ export function parseKeyedMetadata(
   sourceFilePath: string,
   sourceContent: JSONObject | JSONObject[]
 ): KeyedMetadata | undefined {
-  const ext = path.extname(sourceFilePath);
-  const baseName = sourceFilePath.slice(0, -ext.length);
-
-  // Determine companion file path and parser
-  let metadataFilePath: string | undefined;
-  let parse: ((content: string) => JSONObject) | undefined;
-
-  if (ext === '.json') {
-    metadataFilePath = companionMetadataPath(sourceFilePath);
-    parse = JSON.parse;
-  } else if (ext === '.yaml' || ext === '.yml') {
-    const yamlPath = `${baseName}.metadata.yaml`;
-    const ymlPath = `${baseName}.metadata.yml`;
-    if (fs.existsSync(yamlPath)) {
-      metadataFilePath = yamlPath;
-    } else if (fs.existsSync(ymlPath)) {
-      metadataFilePath = ymlPath;
-    }
-    parse = YAML.parse;
-  }
-
-  if (!metadataFilePath || !parse) {
-    return undefined;
-  }
-
-  if (!fs.existsSync(metadataFilePath)) {
-    return undefined;
-  }
+  const metadataFilePath = keyedMetadataPaths(sourceFilePath).find((file) =>
+    fs.existsSync(file)
+  );
+  if (!metadataFilePath) return undefined;
+  const parse: (content: string) => JSONObject = metadataFilePath.endsWith(
+    '.json'
+  )
+    ? JSON.parse
+    : YAML.parse;
 
   // Read and parse
   let metadataContent: KeyedMetadata;

@@ -1,5 +1,6 @@
 import { logErrorAndExit, stripAnsi } from '../console/logging.js';
 import chalk from 'chalk';
+import { DEFAULT_DICTIONARY_PATHS } from '../config/defaults.js';
 import { findFilepath } from '../fs/findFilepath.js';
 import { Options, Settings } from '../types/index.js';
 import { Updates } from 'generaltranslation';
@@ -82,15 +83,7 @@ function scanForValidation(
   // Full project validation
   // Use local variable to avoid mutating caller's settings object
   const dictionary =
-    settings.dictionary ||
-    findFilepath([
-      './dictionary.js',
-      './src/dictionary.js',
-      './dictionary.json',
-      './src/dictionary.json',
-      './dictionary.ts',
-      './src/dictionary.ts',
-    ]);
+    settings.dictionary || findFilepath(DEFAULT_DICTIONARY_PATHS);
 
   return createUpdates(
     settings,

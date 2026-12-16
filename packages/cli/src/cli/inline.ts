@@ -34,6 +34,7 @@ import { validateProject } from '../translation/validate.js';
 import { SourceMetadata } from '../translation/sourceMetadata.js';
 import {
   checkSourceOnlyPath,
+  mappedTranslationPaths,
   resolveMetadataPath,
 } from '../translation/metadataPath.js';
 import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
@@ -254,8 +255,12 @@ export class InlineCLI extends BaseCLI {
           )
           .filter((file): file is string => Boolean(file))
       : [];
+    const protectedTargets =
+      initOptions.sourceOnly || initOptions.metadata
+        ? [...targetFiles, ...mappedTranslationPaths(settings)]
+        : [];
     if (initOptions.sourceOnly && sourceFile) {
-      checkSourceOnlyPath(sourceFile, targetFiles);
+      checkSourceOnlyPath(sourceFile, protectedTargets);
     }
     const sourceMetadata =
       initOptions.metadata && sourceFile
@@ -263,7 +268,7 @@ export class InlineCLI extends BaseCLI {
             resolveMetadataPath(
               initOptions.metadata,
               sourceFile,
-              targetFiles,
+              protectedTargets,
               settings
             )
           )

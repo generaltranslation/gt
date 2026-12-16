@@ -5,7 +5,10 @@ import { logErrorAndExit } from '../console/logging.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
 import type { Settings } from '../types/index.js';
 import { GT_LOCK_FILE } from '../fs/config/downloadedVersions.js';
-import { companionMetadataPath } from '../formats/parseKeyedMetadata.js';
+import {
+  companionMetadataPath,
+  keyedMetadataPaths,
+} from '../formats/parseKeyedMetadata.js';
 
 const MAX_SYMLINK_DEPTH = 40;
 
@@ -38,6 +41,20 @@ const metadataLockfileError = createDiagnosticMessage({
   whatHappened: `The --metadata path conflicts with the project lockfile ${GT_LOCK_FILE}`,
   fix: 'Choose a separate file for entry metadata',
 });
+
+export function mappedTranslationPaths(settings: Settings): string[] {
+  const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
+    settings.files;
+  const mapping = createFileMapping(
+    resolvedPaths,
+    { ...placeholderPaths, gt: undefined },
+    transformPaths,
+    transformFormats,
+    settings.locales,
+    settings.defaultLocale
+  );
+  return Object.values(mapping).flatMap((files) => Object.values(files));
+}
 
 export function checkSourceOnlyPath(
   sourceFile: string,
@@ -78,20 +95,15 @@ export function resolveMetadataPath(
   }
   const resolved = physicalPath(metadataPath);
   const collides = conflictsWith(resolved);
-  const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
-    settings.files;
-  const mapping = createFileMapping(
-    resolvedPaths,
-    placeholderPaths,
-    transformPaths,
-    transformFormats,
-    settings.locales,
-    settings.defaultLocale
-  );
+  const { resolvedPaths } = settings.files;
+  const keyedSources = [
+    ...(resolvedPaths.json ?? []),
+    ...(resolvedPaths.yaml ?? []),
+  ];
   if (
     [sourceFile, ...targetFiles].some(collides) ||
     Object.values(resolvedPaths).flat().some(collides) ||
-    Object.values(mapping).some((files) => Object.values(files).some(collides))
+    keyedSources.some((file) => keyedMetadataPaths(file).some(collides))
   ) {
     logErrorAndExit(metadataPathCollisionError(resolved));
   }

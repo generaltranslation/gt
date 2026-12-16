@@ -20,6 +20,10 @@ vi.mock('../../console/logger.js', () => ({
 }));
 
 import { InlineCLI } from '../inline.js';
+import { generateSettings } from '../../config/generateSettings.js';
+import { collectFiles } from '../../formats/files/collectFiles.js';
+import { EXTRACTION_CACHE_KEY } from '../../fs/config/downloadedVersions.js';
+import type { TranslateFlags } from '../../types/index.js';
 import type { InlineLibrary } from '../../types/libraries.js';
 
 describe('gt generate with real source files', () => {
@@ -215,6 +219,49 @@ describe('gt generate with real source files', () => {
     }
   );
 
+  it('protects the JSON dictionary that loadJSON resolves through a parent segment', async () => {
+    const original = process.cwd();
+    try {
+      useProject(false);
+      fs.mkdirSync('other/dir', { recursive: true });
+      fs.symlinkSync(path.resolve('other/dir'), 'linked', 'junction');
+      fs.writeFileSync('messages.json', '{"save":"Save"}');
+      fs.writeFileSync('other/messages.json', '{"other":"Other"}');
+      const dictionary = 'linked/../messages.json';
+      await expect(
+        run('gt-react', 'messages.json', '--dictionary', dictionary)
+      ).rejects.toThrow('conflicts with a project input');
+      expect(fs.readFileSync('messages.json', 'utf8')).toBe('{"save":"Save"}');
+      expect(fs.readFileSync('other/messages.json', 'utf8')).toBe(
+        '{"other":"Other"}'
+      );
+      expect(fs.existsSync('translations/en.json')).toBe(false);
+      await run('gt-react', 'tooling/meta.json', '--dictionary', dictionary);
+      expect(Object.values(read('tooling/meta.json'))).toEqual([
+        { dataFormat: 'ICU', id: 'save', filePaths: ['messages.json'] },
+      ]);
+    } finally {
+      process.chdir(original);
+    }
+  });
+
+  it.each(['dictionary.json', 'src/dictionary.json'])(
+    'refuses to create a dictionary through --metadata %s',
+    async (file) => {
+      const original = process.cwd();
+      try {
+        useProject(false);
+        await expect(run('gt-react', file)).rejects.toThrow(
+          'conflicts with a project input'
+        );
+        expect(fs.existsSync(file)).toBe(false);
+        expect(fs.existsSync('translations/en.json')).toBe(false);
+      } finally {
+        process.chdir(original);
+      }
+    }
+  );
+
   it('uses a separate metadata path alongside the selected dictionary', async () => {
     const original = process.cwd();
     try {
@@ -242,6 +289,7 @@ describe('gt generate with real source files', () => {
 
   it.each([
     ['messages/en.json', undefined],
+    ['messages/en.metadata.json', undefined],
     ['messages/fr.json', undefined],
     ['messages/bundle-fr.json', 'bundle-[locale].json'],
   ])(
@@ -270,6 +318,58 @@ describe('gt generate with real source files', () => {
       }
     }
   );
+
+  it.each(['en.metadata.yaml', 'en.metadata.yml'])(
+    'protects the YAML companion %s',
+    async (file) => {
+      const original = process.cwd();
+      try {
+        useProject(false);
+        const config = read('gt.config.json');
+        config.files.yaml = { include: ['[locale].yaml'] };
+        fs.writeFileSync('gt.config.json', JSON.stringify(config));
+        fs.writeFileSync('en.yaml', 'save: Save');
+        const saved = '{"save":{"context":"button"}}';
+        fs.writeFileSync(file, saved);
+        await expect(run('gt-react', file)).rejects.toThrow(
+          'conflicts with a locale file'
+        );
+        expect(fs.readFileSync(file, 'utf8')).toBe(saved);
+        expect(fs.existsSync('translations/en.json')).toBe(false);
+      } finally {
+        process.chdir(original);
+      }
+    }
+  );
+
+  it('protects a mapped target from a linked source even without --metadata', async () => {
+    const original = process.cwd();
+    try {
+      useProject(false);
+      const config = read('gt.config.json');
+      config.files.json = {
+        include: ['messages/[locale].json'],
+        transform: 'bundle-[locale].json',
+      };
+      fs.writeFileSync('gt.config.json', JSON.stringify(config));
+      fs.mkdirSync('messages');
+      fs.mkdirSync('translations');
+      fs.writeFileSync('messages/en.json', '{"save":"Save"}');
+      const target = 'messages/bundle-fr.json';
+      const saved = '{"save":"Garder"}';
+      fs.writeFileSync(target, saved);
+      fs.linkSync(target, 'translations/en.json');
+      const program = new Command().exitOverride();
+      new InlineCLI(program, 'gt-react').init();
+      await expect(
+        program.parseAsync(['generate', '--source-only'], { from: 'user' })
+      ).rejects.toThrow('without changing a target locale file');
+      expect(fs.readFileSync(target, 'utf8')).toBe(saved);
+      expect(fs.existsSync('translations/fr.json')).toBe(false);
+    } finally {
+      process.chdir(original);
+    }
+  });
 
   it.each([false, true])(
     'keeps only current ID assignments and source hashes on a partial scan (cache %s)',
@@ -410,6 +510,39 @@ describe('gt generate with real source files', () => {
       process.chdir(original);
     }
   });
+
+  it.each([false, true])(
+    'matches uploaded and cached Svelte review versions (dictionary %s)',
+    async (shared) => {
+      const original = process.cwd();
+      try {
+        useProject(false);
+        fs.writeFileSync(
+          'src/App.ts',
+          `import { msg } from 'gt-svelte'; export const save = msg('Save', { $requiresReview: false });`
+        );
+        if (shared) fs.writeFileSync('dictionary.json', '{"dict":"Save"}');
+        const flags = { extractionCache: true } as TranslateFlags;
+        const settings = await generateSettings(flags);
+        const { files, saveExtractionCache } = await collectFiles(
+          flags,
+          settings,
+          'gt-svelte'
+        );
+        const gt = files.find((file) => file.fileFormat === 'GTJSON');
+        expect(gt?.formatMetadata).toEqual({
+          [hashSource({ dataFormat: 'ICU', source: 'Save' })]:
+            expect.objectContaining({ requires_review: shared }),
+        });
+        saveExtractionCache();
+        expect(read('gt-lock.json')[EXTRACTION_CACHE_KEY].sourceVersionId).toBe(
+          gt?.versionId
+        );
+      } finally {
+        process.chdir(original);
+      }
+    }
+  );
 
   it('keeps a Svelte opt-out after discarding the other ID in either order', async () => {
     const original = process.cwd();

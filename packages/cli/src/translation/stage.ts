@@ -1,8 +1,10 @@
+import path from 'node:path';
 import { checkMetadataInputs } from './metadataPath.js';
 import type { SourceMetadata } from './sourceMetadata.js';
 import { logErrorAndExit } from '../console/logging.js';
 import chalk from 'chalk';
 
+import { DEFAULT_DICTIONARY_PATHS } from '../config/defaults.js';
 import { findFilepath } from '../fs/findFilepath.js';
 import { Settings, TranslateFlags } from '../types/index.js';
 import { Updates } from 'generaltranslation';
@@ -26,25 +28,20 @@ export async function aggregateInlineTranslations(
   /** Saves what was extracted in gt-lock.json, once the command has not failed. */
   saveExtractionCache: () => void;
 }> {
-  // Resolve the dictionary path: --dictionary flag, then the `dictionary`
-  // key from gt.config.json, then auto-detection (mirrors `gt validate`).
+  const configured = options.dictionary || settings.dictionary;
+  const selected = configured || findFilepath(DEFAULT_DICTIONARY_PATHS);
+  // loadJSON resolves ".." before following symlinks.
   const dictionary =
-    options.dictionary ||
-    settings.dictionary ||
-    findFilepath([
-      './dictionary.js',
-      './src/dictionary.js',
-      './dictionary.json',
-      './src/dictionary.json',
-      './dictionary.ts',
-      './src/dictionary.ts',
-    ]);
+    sourceMetadata && selected.endsWith('.json')
+      ? path.resolve(selected)
+      : selected;
 
   if (sourceMetadata) {
     checkMetadataInputs(sourceMetadata.path, [
       dictionary,
+      ...(!configured ? DEFAULT_DICTIONARY_PATHS : []),
       settings.config,
-      options.tsconfig,
+      options.tsconfig && path.resolve(options.tsconfig),
       'package.json',
     ]);
   }

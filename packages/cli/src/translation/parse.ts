@@ -236,6 +236,24 @@ export async function createUpdates(
       (hash && sourceMetadata?.hasValidSite(hash))
   );
 
+  if (pkg === Libraries.GT_SVELTE && sourceDictionary) {
+    // A Svelte msg() and a dictionary entry can share an ICU hash.
+    const inherited = new Set(
+      updates
+        .filter(({ metadata }) => metadata.requiresReview === undefined)
+        .map(({ metadata }) => metadata.hash)
+    );
+    for (const { metadata } of updates) {
+      if (
+        metadata.requiresReview === false &&
+        metadata.hash &&
+        inherited.has(metadata.hash)
+      ) {
+        delete metadata.requiresReview;
+      }
+    }
+  }
+
   // A run that exits on its errors saves nothing.
   const saves =
     cache &&
