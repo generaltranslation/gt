@@ -1327,7 +1327,7 @@ ${
         'page.tsx': withTag(
           host,
           "const navTag = t({ context: 'nav' });\n  return [getInfo(navTag), getInfo(t({ context: 'menu' }))];",
-          'function getInfo(t: GT) {\n  return t`Home`;\n}'
+          'function getInfo(t: ReturnType<GT>) {\n  return t`Home`;\n}'
         ),
       }),
       inline: ["t({ context: 'nav' })`Home`", "t({ context: 'menu' })`Home`"],
@@ -1612,7 +1612,7 @@ ${
         'page.tsx': withTag(
           host,
           "const first = { t }; const overrides = { t: t({ context: 'new' }) }; return header({ ...first, ...overrides });",
-          'function header({ t }: { t: GT }) { return t`Heading`; }'
+          'function header({ t }: { t: ReturnType<GT> }) { return t`Heading`; }'
         ),
       }),
       inline: ["t({ context: 'new' })`Heading`"],
@@ -1626,12 +1626,95 @@ ${
       }),
       inline: ['t`Member`', 't`Binding`'],
     },
+    'a literal key paired with the tag from the same positional or object argument':
+      {
+        files: (host) => ({
+          'page.tsx': withTag(
+            host,
+            "return [render('a', t({ context: 'a' })), render('b', t({ context: 'b' })), fromProps({ kind: 'b', t: t({ context: 'right' }) }), fromProps({ kind: 'a', t: t({ context: 'left' }) })];",
+            `type Tag = ReturnType<GT>;
+          const labels = { a: (t: Tag) => t\`A\`, b: (t: Tag) => t\`B\` };
+          function render(kind: keyof typeof labels, t: Tag) { return labels[kind](t); }
+          function fromProps({kind, t}: {kind: keyof typeof labels; t: Tag}) { return labels[kind](t); }`
+          ),
+        }),
+        inline: [
+          "t({ context: 'a' })`A`",
+          "t({ context: 'b' })`B`",
+          "t({ context: 'left' })`A`",
+          "t({ context: 'right' })`B`",
+        ],
+      },
+    'one JSX element with an explicit translator and literal callback key': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return <Field kind="a" t={t({context: \'one\'})} />;',
+          `type Tag = ReturnType<GT>;
+          const labels = { a: (t: Tag) => t\`A\`, b: (t: Tag) => t\`B\` };
+          function Field({ t, kind }: {t: Tag; kind: keyof typeof labels}) { return labels[kind](t); }`
+        ),
+      }),
+      inline: ["t({context: 'one'})`A`"],
+    },
+    'only callbacks in the finite key union': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "declare const kind: 'a' | 'b'; const labels = { a: (t: GT) => t`A`, b: (t: GT) => t`B`, c: (t: GT) => t`Excluded` };"
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'a tag alongside an unrelated destructured array': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return header({ t, values: ['one'] });",
+          'function header({ t, values: [first] }: { t: GT; values: string[] }) { return [first, t`Header`]; }'
+        ),
+      }),
+      inline: ['t`Header`'],
+    },
+    'the original tag through a helper return alongside a type query': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [useForm().t`Local`, withT({t: t({context: 'a'})}).t`A`, withT({t: t({context: 'b'})}).t`B`, withT({t: format}).t`Unrelated`];",
+          `function useForm() {const t = useGT(); return {t};}
+          type Form = ReturnType<typeof useForm>;
+          declare const format: GT;
+          function withT({ t }: { t: ReturnType<GT> }) {return {t};}`
+        ),
+      }),
+      inline: ['t`Local`', "t({ context: 'a' })`A`", "t({ context: 'b' })`B`"],
+    },
+    'a destructuring default tag only when omitted or explicitly undefined': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [useLabel({label: t => t`Missing`}), useLabel({t: undefined, label: t => t`Undefined`}), useLabel({t: t({context:'other'}),label: t => t`Override`})];",
+          `type Tag = ReturnType<GT>;
+          function useLabel(options: { t?: Tag; label: (t: Tag) => string }) {
+            const t = useGT();
+            const {label, t: tag = t({context: 'default'})} = options;
+            return label(tag);
+          }`
+        ),
+      }),
+      inline: [
+        "t({ context: 'default' })`Missing`",
+        "t({ context: 'default' })`Undefined`",
+        "t({ context: 'other' })`Override`",
+      ],
+    },
     'distinct callbacks and tag contexts forwarded through local helpers': {
       files: (host) => ({
         'page.tsx': withTag(
           host,
           "return [wrap(t({ context: 'a' }), t => t`A`), wrap(t({ context: 'b' }), t => t`B`), wrap(t, t => t`C`), wrap(t, t => t`D`)];",
-          'type Label = (t: GT) => string;\nfunction render(t: GT, label: Label) { return label(t); }\nfunction outer(t: GT, label: Label) { return render(t, label); }\nfunction wrap(t: GT, label: Label) { return outer(t, label); }'
+          'type Tag = ReturnType<GT>;\ntype Label = (t: Tag) => string;\nfunction render(t: Tag, label: Label) { return label(t); }\nfunction outer(t: Tag, label: Label) { return render(t, label); }\nfunction wrap(t: Tag, label: Label) { return outer(t, label); }'
         ),
       }),
       inline: [
@@ -1663,7 +1746,7 @@ ${
         'page.tsx': withTag(
           host,
           "const overrides = { t: t({ context: 'new' }) }; const key = 't'; return [header({ t, ...overrides }), footer({ ...overrides, [key]: t })];",
-          'function header({ t }: { t: GT }) { return t`Heading`; }\nfunction footer({ t }: { t: GT }) { return t`Footer`; }'
+          'function header({ t }: { t: ReturnType<GT> }) { return t`Heading`; }\nfunction footer({ t }: { t: GT }) { return t`Footer`; }'
         ),
       }),
       inline: ["t({ context: 'new' })`Heading`", 't`Footer`'],
@@ -1683,7 +1766,7 @@ ${
         'page.tsx': withTag(
           host,
           "return [renderHeader({ t }), renderHeader({ t: t({ context: 'page' }) })];",
-          'function renderHeader(options: { t: GT }) {\n  return options.t`Header`;\n}'
+          'function renderHeader(options: { t: ReturnType<GT> }) {\n  return options.t`Header`;\n}'
         ),
       }),
       inline: ['t`Header`', "t({ context: 'page' })`Header`"],
@@ -1841,7 +1924,7 @@ ${
         'page.tsx': withTag(
           host,
           "return [render(t({ context: 'a' }), (t) => t`A`), render(t({ context: 'b' }), (t) => t`B`)];",
-          'function render(t: GT, label: (t: GT) => string) {\n  return label(t);\n}'
+          'type Tag = ReturnType<GT>;\nfunction render(t: Tag, label: (t: Tag) => string) {\n  return label(t);\n}'
         ),
       }),
       inline: ["t({ context: 'a' })`A`", "t({ context: 'b' })`B`"],
@@ -1945,7 +2028,7 @@ ${
   it.each([
     [
       'a local function named t',
-      "import { useGT } from 'gt-next';\nfunction t(strings: TemplateStringsArray) {\n  return strings.join('');\n}\nt`Not translated`;\nexport function Page() {\n  const translate = useGT();\n  return translate`Translated`;\n}\n",
+      "import { useGT } from 'gt-next';\nfunction t(strings: TemplateStringsArray) {\n  return strings.join('');\n}\nt`Not translated`;\nexport function Page() {\n  const t = useGT();\n  return t`Translated`;\n}\n",
     ],
     [
       'a callback parameter named t that receives something else',
@@ -2090,7 +2173,7 @@ ${
       'page.tsx': withTag(
         nextHost,
         "return [render(t({ context: 'a' }), external), render(t({ context: 'b' }), (t) => t`B`)];",
-        'declare const external: (t: GT) => string;\nfunction render(t: GT, label: (t: GT) => string) {\n  return label(t);\n}'
+        'type Tag = ReturnType<GT>;\ndeclare const external: (t: Tag) => string;\nfunction render(t: Tag, label: (t: Tag) => string) {\n  return label(t);\n}'
       ),
     }));
 
@@ -2261,6 +2344,58 @@ export function Component() { return ${call}; }`,
     const skipped = [...result.warnings, ...result.errors];
     expect(skipped).toHaveLength(1);
     expect(skipped[0]).toContain(`page.tsx (${configuredLine}:`);
+  });
+
+  it.each([
+    [
+      'default then explicit',
+      '<Field label={t => t`A`} /><Field t={t({context: "b"})} label={t => t`B`} />',
+    ],
+    [
+      'explicit then default',
+      '<Field t={t({context: "b"})} label={t => t`B`} /><Field label={t => t`A`} />',
+    ],
+    [
+      'a final spread',
+      '<Field label={t => t`A`} /><Field t={t({context: "old"})} {...overrides} />',
+    ],
+    [
+      'a final explicit prop',
+      '<Field label={t => t`A`} /><Field {...previous} t={t({context: "b"})} />',
+    ],
+  ])(
+    'uses the translator and callback of the same JSX element with %s',
+    async (_, elements) => {
+      await expectInlineEntries(nextHost, {
+        files: (host) => ({
+          'page.tsx': withTag(
+            host,
+            `const overrides: Options = { t: t({context: 'b'}), label: t => t\`B\` };
+          const previous: Options = { t: t({context: 'old'}), label: t => t\`B\` };
+          return <>${elements}</>;`,
+            `type Tag = ReturnType<GT>;
+          type Options = {t?: Tag; label: (t: Tag) => string};
+          function Field(options: Options) {
+            const t = useGT();
+            const props = { t: t({context: 'default'}), ...options };
+            return props.label(props.t);
+          }`
+          ),
+        }),
+        inline: ["t({ context: 'default' })`A`", "t({ context: 'b' })`B`"],
+      });
+    }
+  );
+
+  it('follows a known call even when the returning hook is exported', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx':
+        "import { useGT } from 'gt-next';\nexport function useForm() { return { t: useGT() }; }\nexport function Page() { return useForm().t`Local`; }",
+    }));
+    expect(treeUpdates(result).map((u) => u.source)).toEqual(['Local']);
+    expect(
+      result.warnings.filter((w) => w.includes('Could not follow this use'))
+    ).toHaveLength(1);
   });
 
   it('warns about a tag returned from a function whose calls it cannot follow', async () => {

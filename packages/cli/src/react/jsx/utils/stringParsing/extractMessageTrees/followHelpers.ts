@@ -113,16 +113,21 @@ export function getConfiguredTagKey(metadata: MessageTreeHashMetadata): string {
 /** A known miss records the keys left to read and whether the field was absent, since spreading an explicit undefined still overwrites it. */
 type Candidate = NodePath | { remaining: number; absent?: true } | undefined;
 
+export type HelperCall =
+  | NodePath<t.CallExpression | t.OptionalCallExpression>
+  | NodePath<t.JSXOpeningElement>;
+
 type Resolve = (value: NodePath, keys: (string | undefined)[]) => Candidate[];
 
 /** A lookup of the values a callee can be, which sets `partial` when this file may not show them all. */
 type Search = TagContext & {
+  readKey?: boolean;
   partial: boolean;
   presenceOnly?: boolean;
   split?:
     | {
         fn: t.Function;
-        calls: NodePath<t.CallExpression | t.OptionalCallExpression>[];
+        calls: HelperCall[];
       }
     | { lookup: t.Node; rows: (string | null)[] };
 };
@@ -140,18 +145,29 @@ export function followTagArgument(
   /** Parses `options` into a key, or reports them and returns undefined. */
   getOptionsKey: () => string | undefined
 ): boolean {
-  if (!call.isCallExpression() && !call.isOptionalCallExpression()) {
+  if (
+    !call.isCallExpression() &&
+    !call.isOptionalCallExpression() &&
+    !call.isJSXOpeningElement()
+  ) {
     return false;
   }
   const { follower, budget } = context;
   const file = context.config.file;
   const optionsFile = context.optionsFile ?? file;
-  const index = getArgumentIndex(call, arg, budget);
+  const jsx = call.isJSXOpeningElement();
+  const index = jsx ? 0 : getArgumentIndex(call, arg, budget);
   if (index === undefined) return budget.left < 0;
-  const callee = call.get('callee') as NodePath;
-  const binding = callee.isIdentifier()
-    ? call.scope.getBinding(callee.node.name)
-    : undefined;
+  const callee = (jsx ? call.get('name') : call.get('callee')) as NodePath;
+  if (
+    jsx &&
+    (!callee.isJSXIdentifier() || t.react.isCompatTag(callee.node.name))
+  )
+    return false;
+  const binding =
+    callee.isIdentifier() || callee.isJSXIdentifier()
+      ? call.scope.getBinding(callee.node.name)
+      : undefined;
   const found = findCallee(binding, file, follower);
   const search: Search = { ...context, partial: false };
   const functions: FoundFunction[] = found
@@ -405,6 +421,15 @@ function getPatternKeys(
     const value = property.isObjectProperty()
       ? property.get('value')
       : property;
+    if (Array.isArray(read) && property.isObjectProperty()) {
+      const key = getFieldName(property);
+      if (
+        key != null &&
+        key !== read[0] &&
+        t.getBindingIdentifiers(value.node)[name]
+      )
+        return null;
+    }
     const keys = getPatternKeys(
       value,
       name,
@@ -495,6 +520,20 @@ function resolveLocalValues(
     if (selected === null) return [{ remaining: keys.length }];
     const name = selected ?? getKeyName(property, path.node.computed);
     if (name !== undefined) return resolve(object, [name, ...keys]);
+    if (search.calls && !search.readKey) {
+      const lookup = {
+        ...search,
+        partial: false,
+        presenceOnly: false,
+        readKey: true,
+      };
+      const values = resolveLocalValues(property, [], lookup, seen);
+      const [value] = values;
+      if (!lookup.partial && values.length === 1 && value && 'node' in value) {
+        const key = getKeyName(value, true);
+        if (key !== undefined) return resolve(object, [key, ...keys]);
+      }
+    }
     const table = localLiteral(object, search.budget);
     let mayMiss = true;
     if (table?.isObjectExpression()) {
@@ -507,19 +546,26 @@ function resolveLocalValues(
         property.node.end!,
         { undefinedAsEmpty: false }
       );
-      if ('variants' in type && type.variants.length) {
-        const present = new Set(names);
-        mayMiss = type.variants.some((key) => !present.has(key));
-      }
-      if (
-        search.presenceOnly &&
-        !search.split &&
-        names.every((key) => key != null)
-      ) {
-        search.split = {
-          lookup: path.node,
-          rows: mayMiss ? [...names, null] : names,
-        };
+      if (names.every((key) => key != null)) {
+        const variants =
+          'variants' in type && type.variants.length
+            ? new Set(type.variants)
+            : undefined;
+        const rows = variants
+          ? names.filter((key) => variants.has(key))
+          : names;
+        mayMiss = !variants || variants.size > rows.length;
+        if (search.presenceOnly && !search.split) {
+          search.split = {
+            lookup: path.node,
+            rows: mayMiss ? [...rows, null] : rows,
+          };
+        }
+        if (rows.length < names.length) {
+          const values = rows.flatMap((key) => resolve(object, [key, ...keys]));
+          if (mayMiss) values.push({ remaining: keys.length });
+          return values;
+        }
       }
     }
     const values = resolve(object, [undefined, ...keys]);
@@ -558,7 +604,8 @@ function resolveLocalValues(
         : unknown(search);
     return addDefaults([...values, ...resolved], binding, keys, resolve);
   }
-  if (!keys.length) return path.isFunction() ? [path] : unknown(search);
+  if (!keys.length)
+    return search.readKey || path.isFunction() ? [path] : unknown(search);
   if (path.isArrayExpression()) {
     return resolvePosition(
       path.get('elements') as NodePath[],
@@ -581,23 +628,48 @@ function resolveLocalValues(
   return resolveFields(fields, keys, search, resolve);
 }
 
-/** A default tag survives only at calls whose later spreads can omit its key. */
+/** A destructuring default also runs for explicit undefined, which overwrites a spread. */
+function writesUndefined(field: NodePath): boolean {
+  const value =
+    field.isObjectProperty() || field.isJSXAttribute()
+      ? (field.get('value') as NodePath)
+      : field;
+  const expression = value.isJSXExpressionContainer()
+    ? value.get('expression')
+    : value;
+  return (
+    expression.isIdentifier({ name: 'undefined' }) &&
+    !expression.scope.getBinding('undefined')
+  );
+}
+
 export function survivingTagContexts(
   field: NodePath,
   key: string,
   context: TagContext
 ): { contexts: TagContext[]; partial: boolean } {
-  const later = field.getAllNextSiblings();
-  if (!later.length) return { contexts: [context], partial: false };
+  const source = field.isVariableDeclarator()
+    ? (field.get('init') as NodePath)
+    : undefined;
+  const later = source ? [] : field.getAllNextSiblings();
+  if (!source && !later.length) return { contexts: [context], partial: false };
   const contexts: TagContext[] = [];
   const pending = [context];
   let partial = false;
   for (let current = pending.pop(); current; current = pending.pop()) {
     const search: Search = { ...current, partial: false, presenceOnly: true };
-    const writes = resolveFields([...later], [key], search, (value, keys) =>
-      resolveLocalValues(value, keys, search)
-    );
-    if (!writes.some((value) => value && 'remaining' in value && value.absent))
+    const writes = source
+      ? resolveLocalValues(source, [key], search)
+      : resolveFields([...later], [key], search, (value, keys) =>
+          resolveLocalValues(value, keys, search)
+        );
+    if (
+      !writes.some((value) => {
+        if (!value) return !!source;
+        if ('remaining' in value) return !!source || !!value.absent;
+        return !!source && writesUndefined(value);
+      })
+    )
       continue;
     const split = search.split;
     if (!split || writes.length === 1) {
@@ -694,7 +766,9 @@ function resolveFields(
       const value = field.isJSXAttribute()
         ? (field.get('value') as NodePath)
         : field;
-      if (value.isJSXExpressionContainer() || value.isObjectProperty()) {
+      if (search.readKey && !rest.length && value.isStringLiteral())
+        values.push(value);
+      else if (value.isJSXExpressionContainer() || value.isObjectProperty()) {
         const written = value.isObjectProperty()
           ? value.get('value')
           : value.get('expression');
@@ -730,7 +804,7 @@ function unknown(search: Search): [undefined] {
 }
 
 /** The name of a field, or null for a computed key whose value is unknown. */
-function getFieldName(field: NodePath): string | null | undefined {
+export function getFieldName(field: NodePath): string | null | undefined {
   if (field.isJSXAttribute() && t.isJSXIdentifier(field.node.name)) {
     return field.node.name.name;
   }
@@ -795,7 +869,8 @@ function resolveParameterValues(
       resolve
     );
   const entered = search.calls?.get(fn.node);
-  if (entered) {
+  if (entered?.isJSXOpeningElement()) return resolve(entered, valueKeys);
+  if (entered?.isCallExpression() || entered?.isOptionalCallExpression()) {
     // A recursive call that passes on this parameter falls back to every call.
     const forwarded = (entered.get('arguments') as NodePath[]).some(
       (arg) =>
@@ -810,8 +885,14 @@ function resolveParameterValues(
   if (!refs) return unknown(search);
   if (search.presenceOnly && !entered && !search.split && refs.length > 1) {
     const calls = refs
-      .filter((ref) => !ref.parentPath?.isTSTypeQuery())
-      .map(getCallOf);
+      .filter(
+        (ref) =>
+          !ref.parentPath?.isTSTypeQuery() &&
+          !ref.parentPath?.isJSXClosingElement()
+      )
+      .map((ref) =>
+        ref.parentPath?.isJSXOpeningElement() ? ref.parentPath : getCallOf(ref)
+      );
     if (calls.length > 1 && calls.every((call) => call !== undefined))
       search.split = { fn: fn.node, calls };
   }

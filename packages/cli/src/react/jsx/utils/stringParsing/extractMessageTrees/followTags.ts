@@ -12,10 +12,12 @@ import {
   followTagArgument,
   getCallOf,
   getConfiguredTagKey,
+  getFieldName,
   getFunctionBinding,
   getKeyName,
   survivingTagContexts,
   unconfiguredTagKey,
+  type HelperCall,
   type HelperFollower,
 } from './followHelpers.js';
 import { parseHashMetadata } from './parseHashMetadata.js';
@@ -44,10 +46,7 @@ export type TagContext = {
   /** The function the tag entered through a parameter, whose returns go back only to the calls that passed it. */
   enteredThrough?: t.Function;
   /** Forwarded callbacks must stay paired with the tag passed at the same outer call. */
-  calls?: ReadonlyMap<
-    t.Function,
-    NodePath<t.CallExpression | t.OptionalCallExpression>
-  >;
+  calls?: ReadonlyMap<t.Function, HelperCall>;
   /** The selected row of each indexed expression, or null for a missing row. */
   rows?: ReadonlyMap<t.Node, string | null>;
   /** Steps left for following one useGT() or getGT() tag, shared by everything it reaches, so a recursive helper stops. */
@@ -219,6 +218,37 @@ function followTag(
   const value = unwrapTypeExpressions(ref, true);
   const holder = value.parentPath;
   if (!holder) return false;
+  if (
+    follower &&
+    holder.isAssignmentPattern() &&
+    holder.node.right === value.node
+  ) {
+    const property = holder.parentPath;
+    const pattern = property.parentPath;
+    const declaration = pattern?.parentPath;
+    if (
+      !property.isObjectProperty() ||
+      !pattern?.isObjectPattern() ||
+      !declaration?.isVariableDeclarator() ||
+      !declaration.node.init
+    )
+      return false;
+    const key = getFieldName(property);
+    const bound = bindPattern(holder.get('left'), keys);
+    if (key == null || !bound) return false;
+    const { contexts, partial } = survivingTagContexts(
+      declaration,
+      key,
+      context
+    );
+    if (partial) warnUntrackedTag(holder.node, config, output);
+    for (const current of contexts) {
+      for (const [binding, rest] of bound) {
+        processTagBinding(binding, rest, configuredOptions, current);
+      }
+    }
+    return true;
+  }
   if (holder.isVariableDeclarator() && holder.node.init === value.node) {
     // const translate = t, const { t } = useForm()
     const bound = bindPattern(holder.get('id'), keys);
@@ -248,23 +278,28 @@ function followTag(
     const rows = new Map(context.rows).set(holder.node, key);
     return followTag(holder, rest, configuredOptions, { ...context, rows });
   }
+  const field = holder.isJSXExpressionContainer() ? holder.parentPath : holder;
   if (
     follower &&
-    holder.parentPath?.isObjectExpression() &&
-    ((holder.isObjectProperty() && holder.node.value === value.node) ||
-      holder.isSpreadElement())
+    field &&
+    ((field.parentPath?.isObjectExpression() &&
+      ((field.isObjectProperty() && field.node.value === value.node) ||
+        field.isSpreadElement())) ||
+      (field.parentPath?.isJSXOpeningElement() &&
+        (field.isJSXAttribute() || field.isJSXSpreadAttribute())))
   ) {
-    const spread = holder.isSpreadElement();
-    const key = holder.isObjectProperty()
-      ? getKeyName(holder.get('key'), holder.node.computed)
-      : keys[0];
-    if (key === undefined) return false;
-    const { contexts, partial } = survivingTagContexts(holder, key, context);
-    if (partial) warnUntrackedTag(holder.node, config, output);
+    const spread = field.isSpreadElement() || field.isJSXSpreadAttribute();
+    const key = spread ? keys[0] : getFieldName(field);
+    if (key == null) return false;
+    const { contexts, partial } = survivingTagContexts(field, key, context);
+    if (partial) warnUntrackedTag(field.node, config, output);
     const path = spread ? keys : [key, ...keys];
+    const target = field.parentPath.isJSXOpeningElement()
+      ? field
+      : field.parentPath;
     let followed = true;
     for (const current of contexts) {
-      if (!followTag(holder.parentPath, path, configuredOptions, current)) {
+      if (!followTag(target, path, configuredOptions, current)) {
         followed = false;
       }
     }
@@ -307,17 +342,25 @@ function followReturn(
   options: TagOptions | undefined,
   context: TagContext
 ): boolean {
-  if (fn.node === context.enteredThrough) return false;
+  if (!fn.isFunction()) return false;
   if (context.aliasPath?.has(fn.node)) return true;
-  const calls = getFunctionBinding(fn)?.referencePaths.map(getCallOf);
-  if (!calls?.every(Boolean)) return false;
   const aliasPath = new Set(context.aliasPath).add(fn.node);
-  for (const call of calls) {
-    if (!followTag(call!, keys, options, { ...context, aliasPath })) {
-      warnUntrackedTag(call!.node, context.config, context.output);
+  const entered = context.calls?.get(fn.node);
+  if (entered && !entered.isJSXOpeningElement())
+    return followTag(entered, keys, options, { ...context, aliasPath });
+  if (fn.node === context.enteredThrough) return false;
+  const refs = getFunctionBinding(fn)?.referencePaths;
+  if (!refs) return false;
+  let followed = true;
+  for (const ref of refs) {
+    if (ref.parentPath?.isTSTypeQuery()) continue;
+    const call = getCallOf(ref);
+    if (!call) followed = false;
+    else if (!followTag(call, keys, options, { ...context, aliasPath })) {
+      warnUntrackedTag(call.node, context.config, context.output);
     }
   }
-  return true;
+  return followed;
 }
 
 /** The argument position of each React hook's dependency array. */
