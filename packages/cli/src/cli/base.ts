@@ -133,7 +133,12 @@ import {
 } from '../utils/sharedStaticAssets.js';
 import { setupLocadex } from '../locadex/setupFlow.js';
 import { detectFramework } from '../setup/detectFramework.js';
-import { INLINE_LIBRARIES, Libraries } from '../types/libraries.js';
+import {
+  INLINE_LIBRARIES,
+  Libraries,
+  NODE_LIBRARIES,
+  REACT_LIBRARIES,
+} from '../types/libraries.js';
 import { handleEnqueue } from './commands/enqueue.js';
 import { splitMintlifyLanguageRefs } from '../utils/splitMintlifyLanguageRefs.js';
 import { localizeMintlifyRedirects } from '../formats/files/postprocess/localizeMintlifyRedirects.js';
@@ -167,6 +172,7 @@ import {
 } from '../setup/buildTools/index.js';
 import { manifestDirectlyDeclaresGTVue } from '@generaltranslation/vue-extractor/integration';
 import { createClients, requireProject } from '../utils/api.js';
+import { registerExtractManifest } from './commands/extractManifest.js';
 import { handleApiCommand, type ApiCommandOptions } from './commands/api.js';
 
 const ID_COMPATIBILITY_WARNING_COMMANDS = new Set([
@@ -301,12 +307,14 @@ export class BaseCLI {
     // Select console routing for this command before anything else logs:
     // root hooks run before subclass hooks (version checks) and the action's
     // settings resolution. `gt api-key create` prints the new secret on
-    // stdout, so its diagnostics go to stderr, as do setup commands writing
-    // JSON events; every other command gets the historical default back
+    // stdout, so its diagnostics go to stderr, as do commands writing JSON.
+    // Every other command gets the historical default back
     // (main() routes startup output to stderr).
     this.program.hook('preAction', (thisCommand, actionCommand) => {
       logger.setConsoleOutput(
-        actionCommand.parent?.name() === 'api-key' || actionCommand.opts().json
+        actionCommand.parent?.name() === 'api-key' ||
+          actionCommand.name() === 'extract-manifest' ||
+          actionCommand.opts().json
           ? 'stderr'
           : 'stdout'
       );
@@ -345,6 +353,12 @@ export class BaseCLI {
     this.setupProjectCommands();
     this.setupApiKeyCommands();
     this.setupGitCommand();
+    if (
+      library === 'base' ||
+      [...NODE_LIBRARIES, ...REACT_LIBRARIES].some((pkg) => pkg === library)
+    ) {
+      registerExtractManifest(this.program);
+    }
   }
   // Init is never called in a child class
   public init() {
