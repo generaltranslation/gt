@@ -157,6 +157,7 @@ describe('planSvelteExtraction', () => {
       ['App', 'Page'],
     ],
     [['src/@(components|.generated)/**/*.svelte'], ['Page', 'Panel']],
+    [['src/[.]generated/**/*.svelte'], ['Panel']],
   ])('respects directory alternatives in %j', async (patterns, expected) => {
     const component = (text: string) =>
       `<script>import { T } from 'gt-svelte';</script><T>${text}</T>`;
@@ -349,6 +350,42 @@ describe('planSvelteExtraction', () => {
       path.join(workspace, 'projects/web'),
       ['Home.svelte', '././../admin/test/Page.svelte', '!**/test/**']
     );
+    expect(updates.map(({ source }) => source)).toEqual(['Home']);
+  });
+
+  it('does not discard a cycle-free path to a component after a cyclic visit', async () => {
+    const workspace = createProject({
+      'packages/ui/src/Home.svelte': `<script>import { T } from 'gt-svelte';</script><T>Home</T>`,
+      'packages/app/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+    });
+    fs.mkdirSync(path.join(workspace, 'shared'));
+    fs.symlinkSync(
+      path.join(workspace, 'packages/app'),
+      path.join(workspace, 'shared/components'),
+      'junction'
+    );
+    for (const dir of ['packages/app/src', 'packages/ui/src/lib']) {
+      fs.mkdirSync(path.join(workspace, dir), { recursive: true });
+      fs.symlinkSync(
+        path.join(workspace, 'shared'),
+        path.join(workspace, dir, 'shared'),
+        'junction'
+      );
+    }
+    const { updates } = await extractFromSvelteProject(workspace, [
+      'packages/**/src/**/*.svelte',
+    ]);
+    expect(updates.map(({ source }) => source)).toEqual(['Home', 'Page']);
+  });
+
+  it('distinguishes literal Svelte files from brace-expanded globs', async () => {
+    const workspace = createProject({
+      'src/Home.svelte': `<script>import { T } from 'gt-svelte';</script><T>Home</T>`,
+      'node_modules/lib/Page.svelte': `<script>import { T } from 'gt-svelte';</script><T>Page</T>`,
+    });
+    const { updates } = await extractFromSvelteProject(workspace, [
+      '{src/Home,node_modules/lib/Page}.svelte',
+    ]);
     expect(updates.map(({ source }) => source)).toEqual(['Home']);
   });
 

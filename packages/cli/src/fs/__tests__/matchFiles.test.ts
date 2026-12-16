@@ -540,3 +540,70 @@ it('applies recursive exclusions to explicit parent files mixed with local files
     matchFiles(cwd, ['Home.ts', '././../admin/test/Page.ts', '!**/test/**'])
   ).toEqual([home]);
 });
+
+it('keeps a route to a linked page that is cyclic only through a different workspace', () => {
+  const home = write('packages/ui/src/Home.ts', '');
+  write('packages/app/Page.ts', '');
+  fs.mkdirSync(path.join(root, 'shared'));
+  fs.symlinkSync(
+    path.join(root, 'packages/app'),
+    path.join(root, 'shared/components'),
+    'junction'
+  );
+  for (const dir of ['packages/app/src', 'packages/ui/src/lib']) {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    fs.symlinkSync(
+      path.join(root, 'shared'),
+      path.join(root, dir, 'shared'),
+      'junction'
+    );
+  }
+  expect(matchFiles(cwd, ['../../packages/**/src/**/*.ts']).sort()).toEqual([
+    home,
+    path.join(root, 'packages/ui/src/lib/shared/components/Page.ts'),
+  ]);
+});
+
+it('keeps an included alias of an excluded path below a hidden root', () => {
+  const page = write('shared/Page.ts', '');
+  for (const dir of ['node_modules', 'workspaces']) {
+    const parent = path.join(cwd, 'src/.generated', dir);
+    fs.mkdirSync(parent, { recursive: true });
+    fs.symlinkSync(path.dirname(page), path.join(parent, 'ui'), 'junction');
+  }
+  expect(
+    matchFiles(cwd, ['src/.generated/**/*.ts', '!**/node_modules/**'])
+  ).toEqual([path.join(cwd, 'src/.generated/workspaces/ui/Page.ts')]);
+});
+
+it('keeps the uncollapsed workspace prefix for linked directories', () => {
+  const page = write('packages/shared/Page.ts', '');
+  const src = path.join(root, 'packages/ui/src');
+  fs.mkdirSync(src, { recursive: true });
+  fs.symlinkSync(path.dirname(page), path.join(src, 'alias'), 'junction');
+  expect(matchFiles(cwd, ['../../packages/ui/../**/src/**/*.ts'])).toEqual([
+    path.join(src, 'alias/Page.ts'),
+  ]);
+});
+
+it('preserves explicit character classes that match hidden directories', () => {
+  const page = write('projects/web/.generated/Page.ts', '');
+  expect(matchFiles(cwd, ['[.]generated/**/*.ts'])).toEqual([page]);
+});
+
+it.each(['web|admin|web/landing', 'web/landing|admin|web'])(
+  'keeps the partial branch in @(%s)',
+  (branches) => {
+    write('shared/landing/Page.ts', '');
+    fs.mkdirSync(path.join(cwd, 'src'));
+    for (const name of ['admin', 'web'])
+      fs.symlinkSync(
+        path.join(root, 'shared'),
+        path.join(cwd, 'src', name),
+        'junction'
+      );
+    expect(matchFiles(cwd, [`src/**/@(${branches})/*.ts`])).toEqual([
+      path.join(cwd, 'src/web/landing/Page.ts'),
+    ]);
+  }
+);

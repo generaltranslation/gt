@@ -11,8 +11,11 @@ function sourceFileSystem(
 ) {
   // Resolving from cwd would shorten a logical root like ../../packages to .. inside packages/web.
   const start = path.resolve(cwd, root);
-  const logicalPath = (dir: string) =>
-    path.posix.join(root, path.relative(start, dir).split(path.sep).join('/'));
+  const logicalPath = (dir: string) => {
+    const suffix = path.relative(start, dir).split(path.sep).join('/');
+    if (!suffix) return root;
+    return root === '.' ? suffix : `${root}/${suffix}`;
+  };
   // Shortening a glob ending in a dynamic directory can make it match the parent too.
   const pruned = ignore
     .filter((glob) => glob.endsWith('/**/*'))
@@ -21,27 +24,44 @@ function sourceFileSystem(
     .map((prefix) => micromatch.matcher(prefix));
   const directories = new Map<string, fs.Dirent[]>();
   const paths = new Map<string, string>();
-  const visits = new Map<string, { first: string; states?: Set<string> }>();
+  const visits = new Map<
+    string,
+    { first: string; states?: Map<string, Set<string>> }
+  >();
   let matchers: Array<(dir: string) => boolean> | undefined;
   // Only repeated targets need to distinguish paths with different remaining glob requirements.
   function state(dir: string) {
     if (!matchers) {
-      const prefixes = new Set<string>();
+      const prefixes = new Map<string, boolean>();
       for (const glob of [...patterns, ...ignore]) {
-        let depth = 0;
+        const dot = ignore.includes(glob);
+        const branches: number[] = [];
+        let prefix = '';
         for (let i = 0; i < glob.length; i++) {
-          if (glob[i] === '\\') i++;
-          else if (glob[i] === '(') depth++;
-          else if (glob[i] === ')' && depth) depth--;
-          else if (glob[i] === '/' && i) {
-            // A slash can fall inside an extglob such as @(web/landing|admin/settings).
-            prefixes.add(glob.slice(0, i) + ')'.repeat(depth));
+          const char = glob.charAt(i);
+          if (char === '\\') {
+            prefix += glob.slice(i, i + 2);
+            i++;
+            continue;
           }
+          if (char === '(') branches.push(prefix.length + 1);
+          if (char === ')' && branches.length) {
+            branches.pop();
+            if (!branches.length) prefix = glob.slice(0, i);
+          }
+          const branch = branches.at(-1);
+          if (char === '|' && branch !== undefined) {
+            prefix = prefix.slice(0, branch);
+            continue;
+          }
+          if (char === '/' && i)
+            prefixes.set(prefix + ')'.repeat(branches.length), dot);
+          prefix += char;
         }
-        if (glob.endsWith('/**')) prefixes.add(glob);
+        if (glob.endsWith('/**')) prefixes.set(glob, dot);
       }
-      matchers = [...prefixes].map((prefix) => {
-        const matches = micromatch.matcher(prefix);
+      matchers = [...prefixes].map(([prefix, dot]) => {
+        const matches = micromatch.matcher(prefix, { dot });
         return path.isAbsolute(prefix)
           ? (dir: string) => matches(dir.split(path.sep).join('/'))
           : (dir: string) => matches(logicalPath(dir));
@@ -57,20 +77,37 @@ function sourceFileSystem(
     return path.relative(cwd, dir) === path.relative(physicalCwd, target);
   }
 
+  function ancestors(dir: string) {
+    const result = new Set<string>();
+    let parent = path.dirname(dir);
+    for (;;) {
+      const target = paths.get(parent);
+      if (!target) break;
+      result.add(target);
+      const next = path.dirname(parent);
+      if (next === parent) break;
+      parent = next;
+    }
+    return result;
+  }
+
   function enter(dir: string, target: string) {
     const seen = visits.get(target);
     if (seen) {
-      let parent = path.dirname(dir);
-      while (paths.has(parent)) {
-        if (paths.get(parent) === target) return false;
-        const next = path.dirname(parent);
-        if (next === parent) break;
-        parent = next;
-      }
-      seen.states ??= new Set([state(seen.first)]);
+      const blocked = ancestors(dir);
+      if (blocked.has(target)) return false;
+      seen.states ??= new Map([[state(seen.first), ancestors(seen.first)]]);
       const current = state(dir);
-      if (seen.states.has(current) && !original(dir, target)) return false;
-      seen.states.add(current);
+      const previous = seen.states.get(current);
+      if (previous) {
+        // A previously blocked ancestor may be reachable through this alias.
+        const count = previous.size;
+        for (const entry of previous)
+          if (!blocked.has(entry)) previous.delete(entry);
+        if (previous.size === count && !original(dir, target)) return false;
+      } else {
+        seen.states.set(current, blocked);
+      }
     } else {
       visits.set(target, { first: dir });
     }
@@ -120,14 +157,15 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
     }
     for (const [root, group] of groups) {
       // A globstar cannot match the leading .. segments of a parent workspace.
-      const parent = normalize(`${root}/`).match(/^(?:\.\.\/)+/)?.[0];
+      const parts = root.split('/');
+      const parent = parts.slice(0, parts.lastIndexOf('..') + 1).join('/');
       const excludes = [...negative];
-      if (!group.some((p) => /(^|[/(|])\.[^./]/.test(p)))
+      if (!group.some((p) => /(^|[/(|])\.[^./]/.test(p) || p.includes('[.]')))
         excludes.push('**/.*/**');
       const ignore = excludes.flatMap((pattern) => {
         const glob = normalize(pattern);
         return parent && (glob === '**' || glob.startsWith('**/'))
-          ? [glob, parent + glob]
+          ? [glob, `${parent}/${glob}`]
           : [glob];
       });
 
@@ -154,7 +192,13 @@ export function matchFiles(cwd: string, patterns: string[]): string[] {
           paths.set(dir, target);
         }
         const key = path.join(target, path.basename(file));
-        if (!files.has(key) || original(dir, target)) files.set(key, file);
+        const prior = files.get(key);
+        if (
+          !prior ||
+          original(dir, target) ||
+          (file < prior && !original(path.dirname(prior), target))
+        )
+          files.set(key, file);
       }
     }
   }
