@@ -36,7 +36,7 @@ export function createInlineUpdatesForLibrary(
   tsconfig: string | undefined,
   skippedFiles: string[],
   cache: ExtractionCache | undefined,
-  onSourceEntry?: OnSourceEntry
+  onSourceEntry: OnSourceEntry | undefined
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const extractPrimary: PrimaryInlineExtractor | undefined =
     pkg === Libraries.GT_VUE
@@ -89,8 +89,8 @@ export async function createUpdates(
   /** Receives each file the scan could not fully read. */
   skippedFiles: string[] = [],
   /** Reuses and saves extraction results in gt-lock.json; without it every file is scanned. */
-  extractionCache?: ExtractionCacheOptions,
-  sourceMetadata?: SourceMetadata
+  extractionCache: ExtractionCacheOptions | undefined,
+  sourceMetadata: SourceMetadata | undefined
 ): Promise<{
   updates: Updates;
   errors: string[];

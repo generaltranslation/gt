@@ -62,7 +62,9 @@ function scan(pkg: GTLibrary, files: string[]) {
     undefined,
     {} as ResolvedGTParsingFlags,
     parsingOptions,
-    []
+    [],
+    undefined,
+    undefined
   );
 }
 
@@ -356,7 +358,9 @@ describe('skipping files with no translation entry points', () => {
       undefined,
       {} as ResolvedGTParsingFlags,
       parsingOptions,
-      skippedFiles
+      skippedFiles,
+      undefined,
+      undefined
     );
   };
 
@@ -459,7 +463,9 @@ describe('skipping files with no translation entry points', () => {
       undefined,
       { enableAutoJsxInjection: true } as ResolvedGTParsingFlags,
       parsingOptions,
-      []
+      [],
+      undefined,
+      undefined
     );
     const skipped = await scan(Libraries.GT_NEXT, [fixture('global-tag.ts')]);
 
@@ -625,7 +631,9 @@ describe('skipping files with no translation entry points', () => {
       undefined,
       { enableAutoJsxInjection: true } as ResolvedGTParsingFlags,
       parsingOptions,
-      []
+      [],
+      undefined,
+      undefined
     );
 
     expect(result.updates.map((update) => update.source)).toEqual([
@@ -793,7 +801,9 @@ export const Page = ({ kind }: { kind: 'a' | 'b' }) => (
         undefined,
         { enableAutoJsxInjection: true } as ResolvedGTParsingFlags,
         parsingOptions,
-        skippedFiles
+        skippedFiles,
+        undefined,
+        undefined
       );
 
       expect(skippedFiles).toEqual([file]);
@@ -839,7 +849,9 @@ describe('choosing threads', () => {
       undefined,
       parsingFlags as ResolvedGTParsingFlags,
       parsingOptions,
-      []
+      [],
+      undefined,
+      undefined
     );
   };
 

@@ -16,10 +16,10 @@ export async function aggregateInlineTranslations(
   settings: Settings,
   library: InlineLibrary,
   /** Receives each source file that could not be parsed. */
-  skippedFiles?: string[],
+  skippedFiles: string[] | undefined,
   /** The source locale's translation file `gt generate` writes, which gives the content of cached entries. */
-  translationFile?: string,
-  sourceMetadata?: SourceMetadata
+  translationFile: string | undefined,
+  sourceMetadata: SourceMetadata | undefined
 ): Promise<{
   updates: Updates;
   /** Saves what was extracted in gt-lock.json, once the command has not failed. */

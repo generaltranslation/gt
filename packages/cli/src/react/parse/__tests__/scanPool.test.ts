@@ -13,7 +13,12 @@ import {
 } from 'vitest';
 import { parse } from '@babel/parser';
 import { collectScanResults } from '../createInlineUpdates.js';
-import { resetScan, scanFiles, type ScanContext } from '../scanFiles.js';
+import {
+  resetScan,
+  scanFiles,
+  type ScanContext,
+  type ScanResult,
+} from '../scanFiles.js';
 import {
   scanFilesInMainThread,
   scanFilesInThreads,
@@ -130,10 +135,12 @@ describe('scanThreads', () => {
 });
 
 describe('scanning in threads', () => {
+  const collectResults = (results: ScanResult[]) =>
+    collectScanResults(results, false, undefined, context.pkg);
   // A function in another file is extracted once per thread, then skipped from a cache.
   const serialScan = async () => {
     resetScan();
-    return collectScanResults([await scanFiles(files, context)]);
+    return collectResults([await scanFiles(files, context)]);
   };
   // Each unparsed file is logged when results are collected.
   const logged = vi.spyOn(logger, 'error');
@@ -153,7 +160,7 @@ describe('scanning in threads', () => {
       const results = await scanFilesInThreads(files, context, 2, workerUrl);
 
       expect(vi.mocked(scanFiles).mock.calls.length).toBe(results.length);
-      expect(await collectScanResults(results)).toEqual(await serialScan());
+      expect(await collectResults(results)).toEqual(await serialScan());
     }
   );
 
@@ -174,7 +181,7 @@ describe('scanning in threads', () => {
     const results = await scanFilesInMainThread(files, context);
 
     expect(results).toHaveLength(files.length);
-    expect(await collectScanResults(results)).toEqual(await serialScan());
+    expect(await collectResults(results)).toEqual(await serialScan());
   });
 
   test('a scan returns to the event loop before it parses each file', async () => {
@@ -215,7 +222,7 @@ describe('scanning in threads', () => {
     });
 
     expect(
-      await collectScanResults([
+      await collectResults([
         result(['b', 'a', 'b'], ['w'], ['y.ts', 'x.ts']),
         result(['a', 'c'], ['w', 'v'], ['x.ts', 'z.ts']),
       ])
@@ -243,11 +250,9 @@ describe('scanning in threads', () => {
       // Every chunk came from a thread, none from the fallback.
       expect(scanFiles).not.toHaveBeenCalled();
 
-      const threaded = await collectScanResults(results);
+      const threaded = await collectResults(results);
       resetScan();
-      const serial = await collectScanResults([
-        await scanFiles(untyped, context),
-      ]);
+      const serial = await collectResults([await scanFiles(untyped, context)]);
 
       expect(results.length).toBeGreaterThan(1);
       expect(serial.updates.length).toBeGreaterThan(5);
@@ -273,7 +278,7 @@ describe('scanning in threads', () => {
         vi.mocked(scanFiles).mock.calls.map(([scanned]) => scanned)
       ).toEqual([[TYPED_FILE]]);
 
-      const threaded = await collectScanResults(results);
+      const threaded = await collectResults(results);
       const serial = await serialScan();
 
       expect(

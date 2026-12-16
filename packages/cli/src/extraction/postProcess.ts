@@ -38,8 +38,8 @@ export async function calculateHashes(updates: Updates): Promise<void> {
  */
 export function dedupeUpdates(
   updates: Updates,
-  onSourceEntry?: OnSourceEntry,
-  pkg?: GTLibrary
+  onSourceEntry: OnSourceEntry | undefined,
+  pkg: GTLibrary | undefined
 ): void {
   const mergedByHash = new Map<string, (typeof updates)[number]>();
   const noHashUpdates: (typeof updates)[number][] = [];

@@ -74,6 +74,7 @@ function scanForValidation(
       settings.parsingOptions,
       settings.tsconfig || undefined,
       skippedFiles,
+      undefined,
       undefined
     );
   }
@@ -102,7 +103,8 @@ function scanForValidation(
     skippedFiles,
     useExtractionCache
       ? resolveExtractionCacheOptions(settings, settings, false)
-      : undefined
+      : undefined,
+    undefined
   );
 }
 

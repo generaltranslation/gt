@@ -65,7 +65,10 @@ describe('collectFiles Vue adapter', () => {
       expect(aggregateInlineTranslations).toHaveBeenCalledWith(
         options,
         settings,
-        Libraries.GT_VUE
+        Libraries.GT_VUE,
+        undefined,
+        undefined,
+        undefined
       );
     }
   );
@@ -85,7 +88,10 @@ describe('collectFiles Vue adapter', () => {
       expect(aggregateInlineTranslations).toHaveBeenCalledWith(
         options,
         settings,
-        primaryLibrary
+        primaryLibrary,
+        undefined,
+        undefined,
+        undefined
       );
     }
   );

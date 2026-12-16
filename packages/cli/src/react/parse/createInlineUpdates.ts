@@ -30,8 +30,8 @@ export async function createInlineUpdates(
   parsingOptions: ParsingConfigOptions,
   /** Receives each file that could not be parsed: its messages are missing from the updates. */
   skippedFiles: string[],
-  cache?: ExtractionCache,
-  onSourceEntry?: OnSourceEntry
+  cache: ExtractionCache | undefined,
+  onSourceEntry: OnSourceEntry | undefined
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   resetScan();
 
@@ -84,9 +84,9 @@ export async function createInlineUpdates(
 export async function collectScanResults(
   results: readonly ScanResult[],
   /** The updates already carry their hashes, as the extraction cache gives them. */
-  hashed = false,
-  onSourceEntry?: OnSourceEntry,
-  pkg?: GTLibrary
+  hashed: boolean,
+  onSourceEntry: OnSourceEntry | undefined,
+  pkg: GTLibrary
 ): Promise<{
   updates: Updates;
   errors: string[];

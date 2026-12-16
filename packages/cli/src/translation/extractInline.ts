@@ -31,9 +31,9 @@ export function extractInlineFromProject(
   filePatterns: string[] | undefined,
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
-  extractPrimary?: PrimaryInlineExtractor,
-  tsconfigPath?: string,
-  onSourceEntry?: OnSourceEntry
+  extractPrimary: PrimaryInlineExtractor | undefined,
+  tsconfigPath: string | undefined,
+  onSourceEntry: OnSourceEntry | undefined
 ): Promise<InlineExtractionOutput> {
   const sveltePlan = planSvelteExtraction({
     library,

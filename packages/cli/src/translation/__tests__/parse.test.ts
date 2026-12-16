@@ -49,7 +49,10 @@ describe('createUpdates', () => {
       Libraries.GT_REACT,
       false,
       {},
-      {} as ParsingConfigOptions
+      {} as ParsingConfigOptions,
+      undefined,
+      undefined,
+      undefined
     );
 
     expect(result.errors).toHaveLength(1);
@@ -83,7 +86,10 @@ describe('createUpdates', () => {
       Libraries.GT_REACT,
       false,
       {},
-      {} as ParsingConfigOptions
+      {} as ParsingConfigOptions,
+      undefined,
+      undefined,
+      undefined
     );
 
     expect(result.errors).toEqual([]);
@@ -123,7 +129,9 @@ describe('createUpdates', () => {
       true,
       parsingFlags,
       parsingOptions,
-      skippedFiles
+      skippedFiles,
+      undefined,
+      undefined
     );
 
     expect(createInlineUpdates).toHaveBeenCalledOnce();
@@ -164,7 +172,9 @@ describe('createUpdates', () => {
         true,
         {},
         {} as ParsingConfigOptions,
-        skippedFiles
+        skippedFiles,
+        undefined,
+        undefined
       );
 
       expect(createPythonInlineUpdates).toHaveBeenCalledOnce();

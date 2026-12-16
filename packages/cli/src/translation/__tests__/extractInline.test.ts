@@ -70,7 +70,8 @@ describe('extractInlineFromProject', () => {
         parsingFlags,
         parsingOptions,
         extractPrimary,
-        tsconfigPath
+        tsconfigPath,
+        undefined
       );
 
       expect(extractPrimary).toHaveBeenCalledOnce();
@@ -130,7 +131,9 @@ describe('extractInlineFromProject', () => {
       undefined,
       parsingFlags,
       parsingOptions,
-      extractPrimary
+      extractPrimary,
+      undefined,
+      undefined
     );
 
     expect(run).toHaveBeenCalledOnce();
@@ -160,7 +163,9 @@ describe('extractInlineFromProject', () => {
       requestedPatterns,
       parsingFlags,
       parsingOptions,
-      extractPrimary
+      extractPrimary,
+      undefined,
+      undefined
     );
 
     expect(mocks.planVueExtraction).toHaveBeenCalledWith(
@@ -181,7 +186,9 @@ describe('extractInlineFromProject', () => {
         parsingOptions,
         () => {
           throw primaryError;
-        }
+        },
+        undefined,
+        undefined
       )
     ).toThrow(primaryError);
   });
@@ -197,7 +204,9 @@ describe('extractInlineFromProject', () => {
       undefined,
       parsingFlags,
       parsingOptions,
-      vi.fn()
+      vi.fn(),
+      undefined,
+      undefined
     );
 
     expect(result).toBe(rejection);
@@ -215,7 +224,9 @@ describe('extractInlineFromProject', () => {
       patterns,
       parsingFlags,
       parsingOptions,
-      extractPrimary
+      extractPrimary,
+      undefined,
+      undefined
     );
 
     expect(mocks.planSvelteExtraction).toHaveBeenCalledWith({

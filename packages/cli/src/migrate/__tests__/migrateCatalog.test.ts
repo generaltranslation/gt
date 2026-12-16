@@ -1646,7 +1646,9 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
       undefined,
       {} as GTParsingFlags,
       { conditionNames: [] },
-      []
+      [],
+      undefined,
+      undefined
     );
     expect(inline.errors).toEqual([]);
     const dictionary = await createDictionaryUpdates(

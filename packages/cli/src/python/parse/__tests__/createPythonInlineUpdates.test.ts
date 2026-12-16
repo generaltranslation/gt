@@ -40,7 +40,7 @@ describe('createPythonInlineUpdates', () => {
   it('returns empty updates when no files match', async () => {
     mockMatchFiles.mockReturnValue([]);
 
-    const result = await createPythonInlineUpdates(undefined, []);
+    const result = await createPythonInlineUpdates(undefined, [], undefined);
 
     expect(result.updates).toEqual([]);
     expect(result.errors).toEqual([]);
@@ -56,7 +56,7 @@ describe('createPythonInlineUpdates', () => {
       warnings: [],
     });
 
-    await createPythonInlineUpdates(undefined, []);
+    await createPythonInlineUpdates(undefined, [], undefined);
 
     expect(mockExtract).toHaveBeenCalledTimes(2);
     expect(mockExtract).toHaveBeenCalledWith('# python code', '/app/routes.py');
@@ -78,7 +78,7 @@ describe('createPythonInlineUpdates', () => {
       warnings: [],
     });
 
-    const result = await createPythonInlineUpdates(undefined, []);
+    const result = await createPythonInlineUpdates(undefined, [], undefined);
 
     expect(result.updates).toHaveLength(1);
     expect(result.updates[0].source).toBe('Hello');
@@ -97,7 +97,11 @@ describe('createPythonInlineUpdates', () => {
     vi.mocked(getIncompleteFiles).mockReturnValue(['/app/labels.py']);
     const skippedFiles: string[] = [];
 
-    const result = await createPythonInlineUpdates(undefined, skippedFiles);
+    const result = await createPythonInlineUpdates(
+      undefined,
+      skippedFiles,
+      undefined
+    );
 
     expect(result.errors).toContain('Parse error in line 5');
     expect(result.warnings).toContain('Unused import');
@@ -124,7 +128,8 @@ describe('createPythonInlineUpdates', () => {
         'lib/**/*.py',
         '!generated/**',
       ],
-      []
+      [],
+      undefined
     );
 
     // The caller's own exclude still applies to the files named exactly.
@@ -148,7 +153,7 @@ describe('createPythonInlineUpdates', () => {
       );
     });
 
-    const result = await createPythonInlineUpdates(undefined, []);
+    const result = await createPythonInlineUpdates(undefined, [], undefined);
 
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toContain('Error extracting from /app/routes.py');

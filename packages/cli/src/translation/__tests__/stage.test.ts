@@ -49,7 +49,10 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
     await aggregateInlineTranslations(
       options,
       makeSettings('./config/messages.json'),
-      library
+      library,
+      undefined,
+      undefined,
+      undefined
     );
     expect(createUpdates).toHaveBeenCalledWith(
       options,
@@ -74,7 +77,10 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
     await aggregateInlineTranslations(
       options,
       makeSettings('./messages/en.json'),
-      library
+      library,
+      undefined,
+      undefined,
+      undefined
     );
     expect(createUpdates).toHaveBeenCalledWith(
       options,
@@ -96,7 +102,14 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
 
   it('auto-detects when neither flag nor config sets a dictionary', async () => {
     const options = {} as TranslateFlags;
-    await aggregateInlineTranslations(options, makeSettings(), library);
+    await aggregateInlineTranslations(
+      options,
+      makeSettings(),
+      library,
+      undefined,
+      undefined,
+      undefined
+    );
     expect(findFilepath).toHaveBeenCalledOnce();
     expect(createUpdates).toHaveBeenCalledWith(
       options,

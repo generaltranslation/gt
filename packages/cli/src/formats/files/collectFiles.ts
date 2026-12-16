@@ -56,7 +56,10 @@ export async function collectFiles(
     const extracted = await aggregateInlineTranslations(
       options,
       settings,
-      extractionLibrary
+      extractionLibrary,
+      undefined,
+      undefined,
+      undefined
     );
     const { updates } = extracted;
     saveExtractionCache = extracted.saveExtractionCache;
