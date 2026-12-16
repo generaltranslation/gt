@@ -254,10 +254,14 @@ function unwrapExpression(node: t.Expression): t.Expression {
   return node;
 }
 
+const reassignedBindings = new WeakMap<Binding, boolean>();
+
 function isReassigned(binding: Binding | undefined): boolean {
   if (!binding?.constant) return true;
+  const cached = reassignedBindings.get(binding);
+  if (cached !== undefined) return cached;
   // Babel counts an assignment through a type assertion as a reference.
-  return binding.referencePaths.some((ref) => {
+  const reassigned = binding.referencePaths.some((ref) => {
     let target = ref;
     while (target.parentPath && isTypeWrapper(target.parentPath.node)) {
       target = target.parentPath;
@@ -265,6 +269,8 @@ function isReassigned(binding: Binding | undefined): boolean {
     const parent = target.parentPath;
     return parent?.isAssignmentExpression() && parent.node.left === target.node;
   });
+  reassignedBindings.set(binding, reassigned);
+  return reassigned;
 }
 
 /** Resolve local aliases before looking up the parameter of a cached import. */

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { NodePath } from '@babel/traverse';
 import { templateToMessage } from '@generaltranslation/icu/internal';
 import { hashSource } from 'generaltranslation/id';
 import { createInlineUpdates } from '../createInlineUpdates.js';
@@ -1963,6 +1964,35 @@ ${
     expect(
       result.warnings.filter((w) => w.includes('Could not follow this use'))
     ).toHaveLength(1);
+  });
+
+  it('checks each reference for a disguised assignment at most once per binding', async () => {
+    const calls = 20;
+    const checks = vi.spyOn(NodePath.prototype, 'isAssignmentExpression');
+    try {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': withTag(
+          nextHost,
+          'const fn = imported;\n' + 'local(t); fn(t);\n'.repeat(calls),
+          "import { imported } from './labels';\nfunction local(t: GT) { return t`Local`; }"
+        ),
+        'labels.ts': nav(
+          nextHost,
+          'export function imported(t: GT) { return t`Imported`; }'
+        ),
+      }));
+      expect(result.warnings).toEqual([]);
+      expect(treeUpdates(result).map((u) => u.source)).toEqual([
+        'Local',
+        'Imported',
+      ]);
+      const checkedCalls = checks.mock.contexts.filter((path) =>
+        path.isCallExpression()
+      );
+      expect(checkedCalls.length).toBeLessThanOrEqual(2 * calls);
+    } finally {
+      checks.mockRestore();
+    }
   });
 
   it('reads a followed helper file at most twice across many callers', async () => {
