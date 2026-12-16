@@ -7,6 +7,8 @@ description: Review the gt.config.json generated for a Mintlify project. Referen
 
 General Translation generates a `gt.config.json` for your Mintlify project during setup — you do not write it by hand. This page documents what that file contains so you can review or fine-tune it after the setup pull request lands.
 
+*Note:* For CLI v12, use `localizeStaticImports`, `localizeStaticUrls`, `localizeRelativeAssets`, and `hideDefaultLocale` in place of their `experimental` names. Keep `experimentalClearLocaleDirs` unchanged.
+
 The configuration is a standard General Translation CLI config. Each shared key is documented once in the [CLI configuration reference](/docs/cli/reference/config); this page covers only the Mintlify-specific choices and the two modes the integration generates.
 
 ## Modes [#modes]
@@ -71,7 +73,7 @@ This option requires [`options.docsUrlPattern`](/docs/cli/reference/config#docs-
 
 ## Example [#example]
 
-The example below uses CLI v12. For v11, use the heading ID setting described in [Options](#options).
+The example below uses CLI v12. For v11, use the experimental option names and heading ID setting described in [Options](#options).
 
 The following example shows a project configured to hide the source locale (English source, Spanish and French targets):
 
@@ -106,14 +108,14 @@ The following example shows a project configured to hide the source locale (Engl
     "jsonSchema": { "./docs.json": { "preset": "mintlify-hide-default" } },
     "docsUrlPattern": "/[locale]",
     "docsImportPattern": "/snippets/[locale]",
-    "experimentalLocalizeStaticImports": true,
-    "experimentalLocalizeStaticUrls": {
+    "localizeStaticImports": true,
+    "localizeStaticUrls": {
       "skipUntranslatedPages": true
     },
-    "experimentalLocalizeRelativeAssets": true,
+    "localizeRelativeAssets": true,
     "experimentalClearLocaleDirs": true,
     "docsHideDefaultLocaleImport": true,
-    "experimentalHideDefaultLocale": true,
+    "hideDefaultLocale": true,
     "headingIds": { "format": "mintlify", "mode": "generate" }
   }
 }

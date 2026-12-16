@@ -88,7 +88,7 @@ describe('postProcessTranslations', () => {
       await postProcessTranslations({
         ...makeSettings(),
         options: {
-          experimentalLocalizeStaticUrls: urls,
+          localizeStaticUrls: urls,
           headingIds: ids,
         },
       });

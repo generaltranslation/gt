@@ -80,7 +80,7 @@ export function localizeMintlifyRedirects(
       urlPatternHead,
       locale,
       settings.defaultLocale,
-      settings.options?.experimentalHideDefaultLocale ?? false
+      settings.options?.hideDefaultLocale ?? false
     );
     return localized === null ? null : normalizeUrl(localized);
   };

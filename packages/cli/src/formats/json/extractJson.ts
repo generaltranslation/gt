@@ -45,8 +45,7 @@ export function extractJson(
     return null;
   }
 
-  const useCanonicalLocaleKeys =
-    options?.experimentalCanonicalLocaleKeys ?? false;
+  const useCanonicalLocaleKeys = options?.canonicalLocaleKeys ?? false;
   const canonicalTargetLocale = useCanonicalLocaleKeys
     ? resolveCanonicalLocale(targetLocale)
     : targetLocale;

@@ -8,12 +8,28 @@ description: How to keep existing translations and links to Markdown and MDX hea
 If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI.
 Tagged templates can change message hashes. Once you upload the new version, you can't migrate existing translations into it.
 
-File-only, `gt-vue`, and `gt-svelte` projects can skip `gt migrate`. If you translate Markdown or MDX, [check your heading IDs](#heading-ids) before the next download.
+File-only, `gt-vue`, and `gt-svelte` projects can skip `gt migrate`. Before running the v12 CLI, check the [file option names](#file-options) and, for Markdown or MDX, the [heading ID settings](#heading-ids).
 
 <Callout type="warn">
   **Use [`gt migrate --local`](#local) ONLY if you do not use the General Translation platform.**
   It updates files on disk and uploads nothing. If you use the platform, your next `gt translate` or `gt stage` could **retranslate everything**.
 </Callout>
+
+## Rename file options [#file-options]
+
+Before running any v12 command, including `gt migrate`, rename these keys in `gt.config.json` and the corresponding flags in scripts and CI. Keep their values unchanged. The CLI validates the configuration before it runs the migration.
+
+| Previous key under `options` | v12 key | Previous flag | v12 flag |
+| --- | --- | --- | --- |
+| `experimentalLocalizeStaticUrls` | `localizeStaticUrls` | `--experimental-localize-static-urls` | `--localize-static-urls` |
+| `experimentalHideDefaultLocale` | `hideDefaultLocale` | `--experimental-hide-default-locale` | `--hide-default-locale` |
+| `experimentalLocalizeStaticImports` | `localizeStaticImports` | `--experimental-localize-static-imports` | `--localize-static-imports` |
+| `experimentalLocalizeRelativeAssets` | `localizeRelativeAssets` | `--experimental-localize-relative-assets` | `--localize-relative-assets` |
+| `experimentalCanonicalLocaleKeys` | `canonicalLocaleKeys` | — | — |
+
+Remove `options.experimentalAddHeaderAnchorIds` before your first v12 command, including `gt migrate`. To keep heading links working, [configure `options.headingIds` for your renderer](#heading-ids).
+
+In each `options.jsonSchema` [composite entry](/docs/cli/v12/reference/config#options), rename `experimentalSort` to `sort`. Leave `experimentalFlattenJsonFiles` and `experimentalClearLocaleDirs` unchanged.
 
 ## Migrate the syntax [#syntax]
 
@@ -166,7 +182,7 @@ Remove `options.experimentalAddHeaderAnchorIds` from `gt.config.json`. Choose th
 ```json title="gt.config.json"
 {
   "options": {
-    "experimentalLocalizeStaticUrls": true,
+    "localizeStaticUrls": true,
     "headingIds": { "format": "fumadocs", "mode": "generate" }
   }
 }
@@ -182,8 +198,8 @@ If you used `"default"` or relied on URL localization alone, check your renderer
 
 **Back up local edits before downloading.** To apply the new settings:
 
-- **Standard workflow:** Run [`npx gt download --force-download`](/docs/cli/v12/reference/commands/download#flags) to overwrite existing files without requesting new translations. If you localize URLs by flag, run `npx gt download --force-download --experimental-localize-static-urls` instead.
-- **Staged workflow (`stageTranslations: true`):** Set the options before your next staged download. Repeat `--experimental-localize-static-urls` if you use it. Even with `--force-download`, the CLI only downloads files still marked as staged in `gt-lock.json`.
+- **Standard workflow:** Run [`npx gt download --force-download`](/docs/cli/v12/reference/commands/download#flags) to overwrite existing files without requesting new translations. If you localize URLs by flag, run `npx gt download --force-download --localize-static-urls` instead.
+- **Staged workflow (`stageTranslations: true`):** Set the options before your next staged download. Repeat `--localize-static-urls` if you use it. Even with `--force-download`, the CLI only downloads files still marked as staged in `gt-lock.json`.
 
 Build your site and check that existing fragment links open the same section in each language.
 

@@ -33,7 +33,7 @@ const traverse = traverseModule.default || traverseModule;
  * to link attributes (`href`) — NOT asset attributes like `src`, which usually
  * point at shared, locale-agnostic assets (e.g. `/docs/images/...`) that would
  * 404 if a locale prefix were added. Projects add their own link attributes
- * with `experimentalLocalizeStaticUrls.attributes`.
+ * with `localizeStaticUrls.attributes`.
  */
 const DEFAULT_URL_ATTRIBUTES = ['href'];
 
@@ -332,19 +332,6 @@ function localizeUrlsInExpressionSource(
 
 export type StaticUrlSettings = StaticLocalizationSettings;
 
-/**
- * Localizes static urls in content files.
- * Currently only supported for md and mdx files. (/docs/ -> /[locale]/docs/)
- * @param settings - The settings object containing the project configuration.
- * @returns void
- *
- * @TODO This is an experimental feature, and only works in very specific cases. This needs to be improved before
- * it can be enabled by default.
- *
- * Before this becomes a non-experimental feature, we need to:
- * - Support more file types
- * - Support more complex paths
- */
 export async function localizeStaticUrls(
   settings: StaticUrlSettings,
   targetLocales?: string[],
@@ -358,7 +345,7 @@ export async function localizeStaticUrls(
     return;
   }
   const { resolvedPaths: sourceFiles } = settings.files;
-  const localizeOptions = settings.options?.experimentalLocalizeStaticUrls;
+  const localizeOptions = settings.options?.localizeStaticUrls;
   const skipUntranslatedPages =
     typeof localizeOptions === 'object' &&
     localizeOptions.skipUntranslatedPages === true;
@@ -649,7 +636,7 @@ function transformMdxUrls(
     docsUrlPattern: pattern = '/[locale]',
     excludeStaticUrls: exclude = [],
     baseDomain = '',
-    experimentalHideDefaultLocale: hideDefaultLocale = false,
+    hideDefaultLocale = false,
     headingIds,
   } = options ?? {};
   const patternHeads = getPatternHeads(pattern);

@@ -634,7 +634,7 @@
             },
             "localizeRedirects": {
               "type": "boolean",
-              "description": "Add localized copies of English redirects for pages renamed or removed in a translate run. Uses docsUrlPattern and experimentalHideDefaultLocale to place the locale.",
+              "description": "Add localized copies of English redirects for pages renamed or removed in a translate run. Uses docsUrlPattern and hideDefaultLocale to place the locale.",
               "default": false
             }
           },
@@ -713,12 +713,12 @@
           "description": "Array of files to copy to the target locale",
           "examples": [["static/images/**/*.png", "public/assets/**/*.pdf"]]
         },
-        "experimentalLocalizeStaticImports": {
+        "localizeStaticImports": {
           "type": "boolean",
           "description": "Inserts locale in static import paths in md/mdx files",
           "default": false
         },
-        "experimentalLocalizeStaticUrls": {
+        "localizeStaticUrls": {
           "anyOf": [
             {
               "type": "boolean"
@@ -746,7 +746,7 @@
           "description": "Inserts the locale in static URL paths in Markdown and MDX files. Use the object form to enable it with extra behavior.",
           "default": false
         },
-        "experimentalLocalizeRelativeAssets": {
+        "localizeRelativeAssets": {
           "type": "boolean",
           "description": "Rewrites relative image asset URLs in translated md/mdx files to valid paths",
           "default": false
@@ -767,9 +767,9 @@
           "additionalProperties": false,
           "description": "Read and write heading IDs using the selected renderer. Preserve restores explicit source IDs. Generate also assigns IDs from source headings. Omit to disable."
         },
-        "experimentalHideDefaultLocale": {
+        "hideDefaultLocale": {
           "type": "boolean",
-          "description": "Hides the default locale in the import path",
+          "description": "Omit the default locale prefix from localized URLs and redirects",
           "default": false
         },
         "experimentalFlattenJsonFiles": {
@@ -777,7 +777,7 @@
           "description": "Flattens JSON files into a single file",
           "default": false
         },
-        "experimentalCanonicalLocaleKeys": {
+        "canonicalLocaleKeys": {
           "type": "boolean",
           "description": "For composite JSON schemas with locale keys, use the canonical locale even when an alias is provided",
           "default": false
@@ -2432,7 +2432,7 @@
                     },
                     "description": "Top-level properties to remove from generated non-default-locale entries"
                   },
-                  "experimentalSort": {
+                  "sort": {
                     "enum": ["locales", "localesAlphabetical"],
                     "type": "string",
                     "description": "Optional sorting behavior for array type. When set to 'locales', items are ordered to match your locales array. When set to 'localesAlphabetical', the default locale stays first and the remaining locales are sorted alphabetically by locale code."

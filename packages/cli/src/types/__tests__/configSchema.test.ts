@@ -187,9 +187,9 @@ describe('GT config schema parsing flags', () => {
 });
 
 describe('GT config schema static url options', () => {
-  it('accepts the boolean and object forms of experimentalLocalizeStaticUrls', () => {
-    const withOption = (experimentalLocalizeStaticUrls: unknown) => ({
-      options: { experimentalLocalizeStaticUrls },
+  it('accepts the boolean and object forms of localizeStaticUrls', () => {
+    const withOption = (localizeStaticUrls: unknown) => ({
+      options: { localizeStaticUrls },
     });
 
     expect(validate(withOption(true))).toBe(true);
