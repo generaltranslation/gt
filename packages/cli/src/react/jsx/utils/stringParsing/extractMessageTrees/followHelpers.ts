@@ -533,52 +533,121 @@ function parseFile(file: string, follower: HelperFollower): t.File | undefined {
   }
 }
 
+function commonJsWrite(statement: t.Statement) {
+  if (
+    !t.isExpressionStatement(statement) ||
+    !t.isAssignmentExpression(statement.expression, { operator: '=' })
+  )
+    return;
+  const { left, right } = statement.expression;
+  if (
+    !t.isMemberExpression(left, { computed: false }) ||
+    !t.isIdentifier(left.property)
+  )
+    return;
+  const target = left.object;
+  if (
+    t.isIdentifier(target, { name: 'exports' }) ||
+    (t.isMemberExpression(target, { computed: false }) &&
+      t.isIdentifier(target.object, { name: 'module' }) &&
+      t.isIdentifier(target.property, { name: 'exports' }))
+  ) {
+    return { left, name: left.property.name, right };
+  }
+}
+
+function isModuleMarker(node: t.CallExpression): boolean {
+  const { callee, arguments: args } = node;
+  const [target, key, descriptor] = args;
+  if (
+    !t.isMemberExpression(callee, { computed: false }) ||
+    !t.isIdentifier(callee.object, { name: 'Object' }) ||
+    !t.isIdentifier(callee.property, { name: 'defineProperty' }) ||
+    args.length !== 3 ||
+    !t.isIdentifier(target, { name: 'exports' }) ||
+    !t.isStringLiteral(key, { value: '__esModule' }) ||
+    !t.isObjectExpression(descriptor) ||
+    descriptor.properties.length !== 1
+  )
+    return false;
+  const [prop] = descriptor.properties;
+  return (
+    t.isObjectProperty(prop, { computed: false }) &&
+    t.isIdentifier(prop.key, { name: 'value' }) &&
+    t.isBooleanLiteral(prop.value, { value: true })
+  );
+}
+
 /** Top-level named CommonJS exports whose assignments identify a local binding. */
 function commonJsExports(
-  program: t.Program
+  program: NodePath<t.Program>
 ): Map<string, string | undefined> | undefined {
+  if (
+    program.scope.hasOwnBinding('module') ||
+    program.scope.hasOwnBinding('exports')
+  )
+    return;
   const names = new Map<string, string | undefined>();
   const writes = new Set<t.Node>();
-  for (const statement of program.body) {
-    if (
-      !t.isExpressionStatement(statement) ||
-      !t.isAssignmentExpression(statement.expression, { operator: '=' })
-    )
-      continue;
-    const { left, right } = statement.expression;
-    if (
-      !t.isMemberExpression(left, { computed: false }) ||
-      !t.isIdentifier(left.property) ||
-      !(
-        t.isIdentifier(left.object, { name: 'exports' }) ||
-        (t.isMemberExpression(left.object, { computed: false }) &&
-          t.isIdentifier(left.object.object, { name: 'module' }) &&
-          t.isIdentifier(left.object.property, { name: 'exports' }))
-      )
-    )
-      continue;
-    const name = left.property.name;
-    if (name === '__proto__' || names.has(name)) return;
+  for (const statement of program.node.body) {
+    const write = commonJsWrite(statement);
+    if (!write) continue;
+    const { left, name, right } = write;
+    if (name === '__proto__') return;
     if (name !== 'default')
-      names.set(name, t.isIdentifier(right) ? right.name : undefined);
+      names.set(
+        name,
+        !names.has(name) && t.isIdentifier(right) ? right.name : undefined
+      );
     writes.add(left);
   }
-  if (!names.size) return;
 
-  // The CommonJS wrapper also exposes exports through this and arguments[0].
-  const ambiguous = t.traverseFast(program, (node) => {
-    if (writes.has(node)) return t.traverseFast.skip;
-    if (
-      t.isThisExpression(node) ||
-      (t.isIdentifier(node) &&
-        (node.name === 'exports' ||
-          node.name === 'module' ||
-          node.name === 'arguments'))
-    ) {
-      return t.traverseFast.stop;
+  // Only arrows inherit this and arguments from the CommonJS wrapper.
+  function checkWrapper(path: NodePath) {
+    for (let child = path; child.parentPath; child = child.parentPath) {
+      const parent = child.parentPath;
+      if (
+        parent.isFunction() &&
+        !parent.isArrowFunctionExpression() &&
+        (child.key === 'body' || child.listKey === 'params')
+      )
+        return;
+      if (
+        path.isThisExpression() &&
+        (parent.isStaticBlock() ||
+          (child.key === 'value' &&
+            (parent.isClassProperty() || parent.isClassPrivateProperty())))
+      )
+        return;
     }
+    names.clear();
+    path.stop();
+  }
+
+  program.traverse({
+    MemberExpression(path) {
+      if (writes.has(path.node)) path.skip();
+    },
+    CallExpression(path) {
+      if (isModuleMarker(path.node) && !path.scope.getBinding('Object'))
+        path.skip();
+    },
+    ThisExpression: checkWrapper,
+    Identifier(path) {
+      const { name } = path.node;
+      if (name !== 'module' && name !== 'exports' && name !== 'arguments')
+        return;
+      if (
+        (!path.isReferenced() && !path.isBindingIdentifier()) ||
+        path.scope.getBinding(name)
+      )
+        return;
+      if (name === 'arguments') return checkWrapper(path);
+      names.clear();
+      path.stop();
+    },
   });
-  return ambiguous ? undefined : names;
+  return names;
 }
 
 /** The value names a file exports and the sources it re-exports with `export *`. */
@@ -623,8 +692,14 @@ function loadExportSummary(
           }
         }
       }
-      if (!summary.names.size && !summary.stars.length) {
-        summary.commonJs = commonJsExports(ast.program);
+      if (
+        !summary.names.size &&
+        !summary.stars.length &&
+        ast.program.body.some(commonJsWrite)
+      ) {
+        const program = loadProgram(file, follower);
+        if (program) summary.commonJs = commonJsExports(program);
+        else summary = null;
       }
     }
     follower.exportSummaries.set(file, summary);
