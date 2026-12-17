@@ -81,7 +81,9 @@ export function findSources(
     const name = sourcePath(root, absolute, true);
     checkBase(root, name);
     const stat = fs.statSync(absolute, { throwIfNoEntry: false });
-    const literal = name ? fg.posix.escapePath(name) : '';
+    // A second escape on + or @ before an escaped parenthesis breaks fast-glob’s walk base.
+    const literal =
+      name && fg.posix.escapePath(name).replace(/\\([+@])(?=\\\()/g, '$1');
     const directory =
       stat?.isDirectory() ||
       (!stat && !fg.isDynamicPattern(name) && !path.extname(name));

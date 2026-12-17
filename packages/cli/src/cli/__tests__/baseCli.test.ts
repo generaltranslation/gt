@@ -689,6 +689,20 @@ describe('gt extract-manifest', () => {
     expect(stdout).toBe(first);
   });
 
+  it.each(['+(foo)', '@(foo)'])(
+    'scans a literal directory named %s without a broader glob',
+    async (dir) => {
+      const file = 'src/' + dir + '/Title.jsx';
+      fs.mkdirSync('src/' + dir);
+      fs.writeFileSync(file, "import {T} from 'gt-next'; <T>Title</T>;");
+      await run('src/' + dir);
+      expect(JSON.parse(stdout)).toMatchObject({
+        incomplete: false,
+        files: [{ path: file, sites: [{ resolution: 'exact' }] }],
+      });
+    }
+  );
+
   it('refuses traversal and linked directory prefixes', async () => {
     fs.writeFileSync('src/a.ts', '');
     fs.symlinkSync(path.resolve('src'), 'link', 'junction');
