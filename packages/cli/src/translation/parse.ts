@@ -14,7 +14,6 @@ import type {
 } from '../types/parsing.js';
 import { exitSync } from '../console/logging.js';
 import {
-  GT_LIBRARIES_UPSTREAM,
   type InlineLibrary,
   isPythonLibrary,
   Libraries,
@@ -44,7 +43,7 @@ export async function createInlineUpdatesForLibrary(
     src,
     parsingFlags,
     parsingOptions,
-    (patterns, includesVue) => {
+    (patterns, messageLibraries) => {
       if (isPythonLibrary(pkg)) {
         return createPythonInlineUpdates(
           patterns,
@@ -52,11 +51,6 @@ export async function createInlineUpdatesForLibrary(
           preserveOccurrences
         );
       }
-      const upstream = GT_LIBRARIES_UPSTREAM[pkg];
-      const messageLibraries =
-        includesVue && pkg !== Libraries.GT_VUE
-          ? [...upstream, Libraries.GT_VUE]
-          : upstream;
       if (extractionCache) {
         cache = ExtractionCache.open(
           extractionCache,
@@ -71,7 +65,9 @@ export async function createInlineUpdatesForLibrary(
         pkg,
         validate,
         patterns ??
-          (includesVue ? [...DEFAULT_VUE_MODULE_PATTERNS] : undefined),
+          (messageLibraries.includes(Libraries.GT_VUE)
+            ? [...DEFAULT_VUE_MODULE_PATTERNS]
+            : undefined),
         parsingFlags,
         parsingOptions,
         skippedFiles,

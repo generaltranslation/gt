@@ -79,15 +79,36 @@ export type SvelteExtractionPlan =
       }): Promise<InlineExtractionOutput>;
     };
 
-/**
- * Plans extraction for gt-svelte projects. Only an explicitly selected
- * `gt-svelte` runtime is handled; every other project is left untouched.
- */
+function rootDirectlyDeclaresGTSvelte(projectRoot: string): boolean {
+  const declaresSvelte = (dependencies: unknown) =>
+    dependencies !== null &&
+    typeof dependencies === 'object' &&
+    Object.hasOwn(dependencies, GT_SVELTE_PACKAGE);
+  try {
+    const manifest: Record<string, unknown> = JSON.parse(
+      fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8')
+    );
+    return (
+      !declaresSvelte(manifest.optionalDependencies) &&
+      (declaresSvelte(manifest.dependencies) ||
+        declaresSvelte(manifest.devDependencies))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Handles an explicitly selected runtime or a direct, non-optional gt-svelte dependency. */
 export function planSvelteExtraction(
   options: SvelteExtractionPlannerOptions
 ): SvelteExtractionPlan {
-  if (options.library !== GT_SVELTE_PACKAGE) return { handled: false };
   const projectRoot = path.resolve(options.projectRoot);
+  if (
+    options.library !== GT_SVELTE_PACKAGE &&
+    !rootDirectlyDeclaresGTSvelte(projectRoot)
+  ) {
+    return { handled: false };
+  }
   return {
     handled: true,
     run: async ({ extractPrimary } = {}) => {

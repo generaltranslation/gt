@@ -35,10 +35,25 @@ const GREETING = `<script>
 <p>{t({ context: 'farewell' })\`Bye\`}</p>`;
 
 describe('planSvelteExtraction', () => {
-  it('ignores projects that do not select gt-svelte', () => {
+  it.each([
+    [{}, false],
+    [{ dependencies: { 'gt-svelte': '*' } }, true],
+    [{ devDependencies: { 'gt-svelte': '*' } }, true],
+    [{ peerDependencies: { 'gt-svelte': '*' } }, false],
+    [
+      {
+        dependencies: { 'gt-svelte': '*' },
+        optionalDependencies: { 'gt-svelte': '*' },
+      },
+      false,
+    ],
+  ])('checks direct ownership in %j', (manifest, handled) => {
+    const projectRoot = createProject({
+      'package.json': JSON.stringify(manifest),
+    });
     expect(
-      planSvelteExtraction({ library: 'gt-react', projectRoot: '.' }).handled
-    ).toBe(false);
+      planSvelteExtraction({ library: 'gt-react', projectRoot }).handled
+    ).toBe(handled);
   });
 
   it('extracts .svelte files and merges them with the primary extractor', async () => {

@@ -638,36 +638,85 @@ describe('scanFiles with isolated files', () => {
 });
 
 describe('extraction with and without the cache', () => {
-  it('rescans a mixed module when Vue joins a Next project', async () => {
-    await inProject(
-      {
-        'src/messages.ts': `import { msg } from 'gt-next';
-import { t } from 'gt-vue/spa';
-export const labels = [msg\`Next\`, t\`Vue\`];`,
-      },
-      async (dir) => {
-        const first = await run({ cache: { write: true } });
-        expect(first.result.updates.map(({ source }) => source)).toEqual([
-          'Next',
-        ]);
-        fs.writeFileSync(
-          path.join(dir, 'package.json'),
-          JSON.stringify({ dependencies: { 'gt-vue': '*' } })
-        );
-        const mixed = await run({
-          cache: {
-            write: true,
-            loadSourceContent: servedContent(first.result.updates),
-          },
-        });
-        expect(mixed.scanned).toEqual(['src/messages.ts']);
-        expect(mixed.result.updates.map(({ source }) => source)).toEqual([
-          'Next',
-          'Vue',
-        ]);
-      }
-    );
-  });
+  it.each([
+    [Libraries.GT_NODE, Libraries.GT_NODE, undefined],
+    [Libraries.GT_VUE, Libraries.GT_SVELTE, ['src/**/*']],
+  ] as const)(
+    'scans %s and Svelte together once',
+    async (library, primary, patterns) => {
+      await inProject(
+        {
+          'package.json': JSON.stringify({
+            dependencies: { [library]: '*', 'gt-svelte': '*' },
+          }),
+          'src/messages.ts': `import { msg } from '${library}';
+import { t } from 'gt-svelte/spa';
+export const labels = [msg\`Primary\`, t\`Module\`];`,
+          'src/Page.svelte': `<script>import { useGT } from 'gt-svelte'; const t = useGT();</script>
+<p>{t\`Module\`} {t\`Component\`}</p>`,
+        },
+        async (dir) => {
+          const result = await createUpdates(
+            {} as TranslateFlags,
+            patterns && [...patterns],
+            undefined,
+            primary,
+            true,
+            parsingFlags,
+            parsingOptions
+          );
+          expect(result.errors).toEqual([]);
+          expect(result.updates.map(({ source }) => source)).toEqual([
+            'Primary',
+            'Module',
+            'Component',
+          ]);
+          expect(result.updates[1]?.metadata.filePaths).toEqual([
+            path.join('src', 'messages.ts'),
+            path.join('src', 'Page.svelte'),
+          ]);
+          expect(scanned).toEqual([path.join(dir, 'src/messages.ts')]);
+        }
+      );
+    }
+  );
+
+  it.each([
+    ['gt-vue', 'dependencies'],
+    ['gt-svelte', 'devDependencies'],
+  ])(
+    'rescans a mixed module when %s joins a Next project',
+    async (library, field) => {
+      await inProject(
+        {
+          'src/messages.ts': `import { msg } from 'gt-next';
+import { t } from '${library}/spa';
+export const labels = [msg\`Next\`, t\`Added\`];`,
+        },
+        async (dir) => {
+          const first = await run({ cache: { write: true } });
+          expect(first.result.updates.map(({ source }) => source)).toEqual([
+            'Next',
+          ]);
+          fs.writeFileSync(
+            path.join(dir, 'package.json'),
+            JSON.stringify({ [field]: { [library]: '*' } })
+          );
+          const mixed = await run({
+            cache: {
+              write: true,
+              loadSourceContent: servedContent(first.result.updates),
+            },
+          });
+          expect(mixed.scanned).toEqual(['src/messages.ts']);
+          expect(mixed.result.updates.map(({ source }) => source)).toEqual([
+            'Next',
+            'Added',
+          ]);
+        }
+      );
+    }
+  );
 
   const derivePage = (text: string) =>
     page(
