@@ -56,15 +56,11 @@ npx gt@samsara translate --omit-config-ids || npx gt@samsara download --omit-con
 
 ## Publish to the CDN in CD [#publish-cdn]
 
-To serve translations from the General Translation CDN instead of bundling local JSON files, pass `--publish` (or set `"publish": true` in `gt.config.json`):
+To serve translations from the General Translation CDN instead of bundling local JSON files, set [`files.gt.publish`](/docs/cli/v12/reference/config#cdn-publishing) to `true` in `gt.config.json`. Keep the same `gt translate` build step.
 
-```json title="package.json"
-{
-  "scripts": {
-    "build": "npx gt@samsara translate --publish && next build"
-  }
-}
-```
+<Callout type="warn">
+  `--publish` and top-level `publish: true` also publish standalone files unless a pattern opts them out.
+</Callout>
 
 Ensure your CI `GT_API_KEY` includes `project:files:read`, `project:files:write`, `project:translations:enqueue`, and `project:context:write`.
 

@@ -19,7 +19,7 @@ If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-
 
 ## Translate with the platform [#platform-translate]
 
-Run `gt translate` to scan your inline content and configured files, send new or changed strings to the General Translation platform, wait for translations to complete, and write the output to `files.gt.output` (or publish to the CDN with `--publish`).
+Run `gt translate` to scan your inline content and configured files, send new or changed strings to the General Translation platform, wait for translations to complete, and write the output to `files.gt.output` (or publish the inline catalog to the CDN with [`files.gt.publish: true`](/docs/cli/v12/reference/config#cdn-publishing)).
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
 <Tab value="npm">
@@ -77,7 +77,7 @@ Narrow or customize what the CLI scans with these flags:
 | `--force` | Invalidate cached translations on the platform and retranslate all content. |
 | `--force-download` | Bypass `gt-lock.json` checks and overwrite local translation files from the platform. |
 | `--save-local` / `--no-save-local` | Detect and upload local edits to existing translation files before enqueueing new translations (defaults to `false`; configurable via `options.saveLocal` in `gt.config.json`). |
-| `--publish` | Publish translations to the General Translation CDN (or set `publish: true` in `gt.config.json`). |
+| `--publish` | Set CDN publishing as the global default, including standalone files unless explicitly opted out. |
 | `--tag [value]` | Tag this translation run (auto-resolves from Git when no value is provided). Pair with `-m, --message <message>`. |
 | `--timeout <seconds>` | Maximum seconds to wait for platform translation jobs before exiting. |
 | `--omit-config-ids` | Skip writing `_versionId` and `_branchId` to `gt.config.json` (useful with Git branching). |

@@ -178,7 +178,7 @@ GT_API_KEY="gtx-api-..."
 - `GT_PROJECT_ID` is exposed to both server code and client code.
 - `GT_API_KEY` is exposed to client code **only** during `vite dev` so newly edited strings translate on demand. `vite build` never embeds `GT_API_KEY` into client bundles.
 - Do not add `GT_` to Vite's `envPrefix` — the plugin throws an error to prevent Vite from inlining `GT_API_KEY` into production client bundles.
-- TanStack Start only loads `.env` files into `process.env` while Vite runs. If your production server uses CDN loading or server-side runtime translation, set `GT_PROJECT_ID` (and `GT_API_KEY` if needed, with the required permissions from [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys)) in your production server's environment.
+- The plugin defines credentials per Vite server for modules Vite transforms. It doesn't copy `.env` credentials into `process.env`. For external server modules or production servers that use CDN loading or server-side runtime translation, set `GT_PROJECT_ID` (and `GT_API_KEY` if needed, with the required permissions from [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys)) in your production server's environment.
 
 ## Enable locale routing [#locale-routing]
 

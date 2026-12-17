@@ -23,7 +23,7 @@ npm install gt --save-dev
 
 ## Quick Start
 
-Set up your project:
+In Vue or Svelte projects, install the matching `gt-vue` or `gt-svelte` SDK first. Then set up your project:
 
 ```bash
 npx gt init
@@ -31,7 +31,7 @@ npx gt init
 
 In Vue and Svelte Vite projects, `gt init` and `gt configure` leave application source unchanged. To pass development credentials to your app, add `gtVue()` from `gt-vue/vite` or `gtSvelte()` from `gt-svelte/vite` to Vite's plugins.
 
-Pass a local `loadTranslations` function to `initializeGT()` from the main package or `initializeGTSPA()` from its `/spa` entry. For CDN storage, run `npx gt configure --storage cdn` and remove that option. In Vue, install the plugin with `app.use(createGT({ locale }))`. Import standalone `t` and `m` only from `/spa` in an app initialized with `initializeGTSPA()`.
+Pass a local `loadTranslations` function to `initializeGT()` from the main package or `initializeGTSPA()` from its `/spa` entry. For CDN storage, run `npx gt configure --storage cdn`, supply a project ID and remove that option. Check that `cacheUrl` is not `null`. Run `npx gt translate` without `--publish` to avoid opting standalone files into CDN delivery. In Vue, install the plugin with `app.use(createGT({ locale }))`. Import standalone `t` and `m` only from `/spa` in an app initialized with `initializeGTSPA()`.
 
 Generate translations:
 

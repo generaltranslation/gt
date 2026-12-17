@@ -73,4 +73,4 @@ npx gt configure \
 
 - In a monorepo, run `gt configure` from the specific app directory rather than the workspace root.
 - Automatic configuration is not available for Electron applications.
-- In `gt-vue` and `gt-svelte` projects, [`gt init`](/docs/cli/v12/reference/commands/init) behaves identically to `gt configure`. Add [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) from `gt-vue/vite` or [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) from `gt-svelte/vite` to your Vite config manually.
+- After you install `gt-vue` or `gt-svelte`, [`gt init`](/docs/cli/v12/reference/commands/init) runs `gt configure` without editing application source. Add [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) from `gt-vue/vite` or [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) from `gt-svelte/vite` to your Vite config manually.

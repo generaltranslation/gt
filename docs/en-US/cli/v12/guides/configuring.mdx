@@ -50,7 +50,7 @@ pnpm dlx gt@samsara init
 </Tab>
 </Tabs>
 
-On React and Next.js projects, `gt init` also offers to wire up your framework entry point and install the matching SDK. On `gt-vue` and `gt-svelte` projects, `gt init` runs the configuration flow without modifying application source files.
+On React and Next.js projects, `gt init` also offers to wire up your framework entry point and install the matching SDK. For Vue and Svelte, install [`gt-vue@samsara`](/docs/vue/v12/quickstart) or [`gt-svelte@samsara`](/docs/svelte/v12/quickstart) first. `gt init` configures these projects without installing the adapter or modifying application source files.
 
 To update `gt.config.json` later without re-running framework scaffolding, run `gt configure`:
 
@@ -180,7 +180,7 @@ Enable CDN delivery in your [project settings](/docs/platform/dashboard/referenc
 
 Keep your framework's loader path aligned with `files.gt.output`. For example, Next.js apps commonly read from `public/_gt/[locale].json` via `src/loadTranslations.ts` (see [Local translations](/docs/react/v12/nextjs/local-translations)), while Vite SPAs import translation files from inside `src/`.
 
-For [Vue](/docs/vue/v12/guides/storing-translations) and [Svelte](/docs/svelte/v12/guides/loading-and-storing-translations), pass the local loader to `initializeGT()` or, for browser-only module translations, `initializeGTSPA()`. When switching to `--storage cdn`, remove the loader from that initializer and supply the project ID. A custom loader takes precedence over CDN delivery.
+For [Vue](/docs/vue/v12/guides/storing-translations) and [Svelte](/docs/svelte/v12/guides/loading-and-storing-translations), pass the local loader to `initializeGT()` or, for browser-only module translations, `initializeGTSPA()`. When switching to `--storage cdn`, remove the loader from that initializer and supply the project ID. A custom loader takes precedence over CDN delivery. If you set `cacheUrl` to `null`, remote loading is disabled. Remove that setting to use the General Translation CDN.
 
 ## Configure source paths and file formats [#files]
 
