@@ -4,6 +4,8 @@ Manually triggered benchmarks of gt-next on generated Next.js App Router apps th
 
 Everything here is generated: copy, component names and translations are invented. Generated apps, worktrees and results are gitignored (`.generated/`, `.work/`, `results/`).
 
+[Measure Next.js translation payloads](segments.md) to compare the full v12 provider, automatic route splitting and manually supplied segments on the release fixtures.
+
 ## Profiles
 
 | Parameter              | small | medium | large  | Meaning                                                     |

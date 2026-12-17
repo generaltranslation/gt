@@ -2,6 +2,8 @@
 
 Reproducible cross-major benchmark suite comparing published **v11** (`latest`) against **v12** (`samsara`) across the runtime, bundle-size, and CLI metrics that are not covered by the single-dialect PR regression suites (`benchmarks/runtime`, `benchmarks/scale`, and `tools/bundle-analysis`).
 
+For Next.js App Router payloads, [run the v12 segment benchmark](../scale/segments.md). It compares three delivery strategies on the same release fixtures using the current checkout.
+
 ## Why a separate suite?
 
 - `benchmarks/runtime/` and `benchmarks/scale/` run in CI against the `samsara` merge base using v12 syntax only, and do not measure browser re-renders, plain-literal controls, or CLI memory/caching.
