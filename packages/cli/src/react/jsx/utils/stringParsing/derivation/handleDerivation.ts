@@ -623,7 +623,8 @@ function readFunctionInFile(
             filePath,
             parsingOptions,
             warnings,
-            errors
+            errors,
+            false
           );
         }
       },
@@ -650,7 +651,8 @@ function readFunctionInFile(
             filePath,
             parsingOptions,
             warnings,
-            errors
+            errors,
+            false
           );
         }
       },

@@ -795,3 +795,71 @@ it('keeps numeric and string zero distinct through helper branches', async () =>
     '4eaeed8c8543b088',
   ]);
 });
+
+it.each(['0', '+0', '-0', 'zero', 'getZero()'])(
+  'keeps a numeric zero at the root with autoderive for %s',
+  async (expression) => {
+    const file = write(
+      'zero.tsx',
+      "import {T} from 'gt-next'; const zero=0;function getZero(){return 0;} <T>{" +
+        expression +
+        '}</T>;'
+    );
+    const result = (
+      await extractSites(
+        [file],
+        { conditionNames: [] },
+        { ...GT_PARSING_FLAGS_DEFAULT, autoderive: true }
+      )
+    ).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(result?.sites[0]?.hashes).toEqual(['44badb52978bb812']);
+  }
+);
+
+it.each([
+  'pending',
+  'copy',
+  'forward()',
+  'asyncForward()',
+  'flag ? pending : word()',
+  'pending as Promise<string>',
+])(
+  'keeps an explicit await through value-preserving expressions (%s)',
+  async (expression) => {
+    const helper = write(
+      'word.ts',
+      "export async function word() {return 'menu' as const} export function forward() {return word()} export async function asyncForward(){return forward()}"
+    );
+    const file = write(
+      'page.tsx',
+      "import {T,derive} from 'gt-next';import {word,forward,asyncForward} from './word';async function Page(){const pending=word();const copy=pending;return <T context={derive(await (" +
+        expression +
+        '))}>Open</T>}'
+    );
+    const result = (await scan(file, helper)).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(result?.sites[0]?.hashes).toEqual(['aaad45ecdd346699']);
+  }
+);
+
+it.each([
+  "'prefix-' + pending",
+  '`${pending}`',
+  'unawaitedInside()',
+  'iterator()',
+])(
+  'does not pass an outer await through string coercion or generators (%s)',
+  async (expression) => {
+    const file = write(
+      'page.tsx',
+      "import {T,derive} from 'gt-next';async function word(){return 'menu'} function unawaitedInside(){return `${word()}`;} function* iterator(){return 'menu'} async function Page(){const pending=word();return <T context={derive(await (" +
+        expression +
+        '))}>Open</T>}'
+    );
+    const result = (await scan(file)).get(file);
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'unresolved-reader' })
+    );
+  }
+);
