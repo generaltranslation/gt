@@ -26,7 +26,7 @@ The fixture covers tagged templates, finite variants, JSX, a server-only message
 
 Navigating from `/plain` to `/other/missing` calls `notFound()`. The fixture checks the translated fallback on navigation and reload and verifies that its translation ships with `app/other/layout`, alongside the loading, error and summary slot translations.
 
-The build writes a locale index to `.next/server/gt-chunks.json`, one content-addressed table per locale under `.next/server/gt-chunks/` and public packs under `.next/static/gt/`. Each server render reads only the active locale’s table and shares it across segments. The browser receives the active locale's import index with the root. The SSR client tree gets the complete local table in memory. The browser adds each verified pack to its snapshot before the associated import resolves. Segment overrides still take precedence.
+The build writes a locale index to `.next/server/gt-chunks.json`, one content-addressed table per locale under `.next/server/gt-chunks/` and public packs under `.next/static/gt/`. Each translated server render reads the index asynchronously once and shares the active locale’s table across segments. The server module keeps the four most recently used tables by file path, checks each file against its digest on a cache miss, and drops failed reads so the next request can retry. The browser receives the active locale's import index with the root. The SSR client tree gets the complete local table in memory. The browser adds each verified pack to its snapshot before the associated import resolves. Segment overrides still take precedence.
 
 ## Limits
 
