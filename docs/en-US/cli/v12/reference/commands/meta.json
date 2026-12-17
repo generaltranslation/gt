@@ -20,6 +20,7 @@
     "./upload",
     "./save-local",
     "./generate",
+    "./extract-manifest",
     "./validate"
   ]
 }

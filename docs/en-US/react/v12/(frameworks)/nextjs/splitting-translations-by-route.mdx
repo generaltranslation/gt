@@ -1,0 +1,167 @@
+---
+
+title: Splitting translations by route
+description: How to send fewer translations to the browser by loading them with App Router pages, layouts, and lazy imports.
+related:
+  links:
+    - /docs/react/v12/nextjs/local-translations
+    - /docs/react/v12/nextjs/server-components
+    - /docs/react/v12/nextjs/cache-components
+    - /docs/react/v12/nextjs/app-router-middleware
+
+---
+
+A visitor to your home page can skip messages used only in settings. You mark the route boundaries in Server Components. The production build decides which translations each boundary needs.
+
+<Callout type="info">
+  This experiment requires builds of `gt` and `gt-next` that provide `gt extract-manifest`, `gt-next/experimental/config`, and `gt-next/experimental/chunks`. The example uses Next.js 16.5.1 with Turbopack, the Node.js runtime, and default output and URL paths.
+</Callout>
+
+## Before you start [#requirements]
+
+Start with a working [local translation setup](/docs/react/v12/nextjs/local-translations) and one locale per document. Use a single root layout at `app/layout.tsx` or `src/app/layout.tsx`. Keep your existing locale routing. The experiment does not support the Edge runtime or standalone output tracing.
+
+Use only catalogs that are safe to send to the browser. The server and browser must use the same translations for the life of the build. Changing locales requires a full document load.
+
+## Set up the build [#setup]
+
+### 1. Include the routes and their dependencies
+
+In [`src`](/docs/cli/v12/reference/config#src), include the App Router files, components, and any shared workspace sources that read translations. Set [`files.gt.output`](/docs/cli/v12/reference/formats/gt-jsx-files#config) to the same JSON files your local loader reads.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["fr"],
+  "src": ["app/**/*.{js,jsx,ts,tsx}", "components/**/*.{js,jsx,ts,tsx}"],
+  "files": {
+    "gt": { "output": "translations/[locale].json" }
+  }
+}
+```
+
+```js title="loadTranslations.js"
+export async function loadTranslations(locale) {
+  return (await import(`./translations/${locale}.json`)).default;
+}
+```
+
+### 2. Enable splitting for production builds
+
+Apply `withTranslationChunks` after [`withGTConfig`](/docs/react/v12/nextjs/config). The wrapper collects the translation report automatically. The only option you supply is the manifest path. Keep the phase check so development and `next start` can load the configuration without reading the manifest.
+
+```js title="next.config.mjs"
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
+import { withGTConfig } from 'gt-next/config';
+import { withTranslationChunks } from 'gt-next/experimental/config';
+
+export default function nextConfig(phase) {
+  const config = withGTConfig({});
+  if (phase !== PHASE_PRODUCTION_BUILD) return config;
+  return withTranslationChunks(config, { manifestPath: '.gt/manifest.json' });
+}
+```
+
+### 3. Provide shared translations at the root
+
+On [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider), set [`disableProviderStreaming`](/docs/react/v12/reference/components/gt-provider#disableproviderstreaming) and give the provider a single child with the literal ID `HOISTED`. This segment carries translations that must be available on every route. In development it supplies the full catalog.
+
+```tsx title="app/layout.tsx"
+import type { ReactNode } from 'react';
+import { GTProvider } from 'gt-next';
+import { GTSegment } from 'gt-next/experimental/chunks';
+import { getLocale } from 'gt-next/server';
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang={await getLocale()}>
+      <body>
+        <GTProvider disableProviderStreaming>
+          <GTSegment id="HOISTED">{children}</GTSegment>
+        </GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+### 4. Mark a layout and a page
+
+Import the experimental component directly. Its `id` is the file path from the app root without the extension, including `src/`, route groups, and dynamic folders where present. The [regular `<GTSegment>`](/docs/react/v12/reference/components/gt-segment) from `gt-next` takes a translations map and keeps its existing behavior.
+
+Return the segment unconditionally from the default function export. In a layout, destructure `children` and render it once as a direct child of the segment.
+
+```tsx title="app/settings/layout.tsx"
+import type { ReactNode } from 'react';
+import { GTSegment } from 'gt-next/experimental/chunks';
+
+export default function SettingsLayout({ children }: { children: ReactNode }) {
+  return <GTSegment id="app/settings/layout">{children}</GTSegment>;
+}
+```
+
+```tsx title="app/settings/page.tsx"
+import { GTSegment } from 'gt-next/experimental/chunks';
+import { SaveButton } from './SaveButton';
+
+export default function SettingsPage() {
+  return (
+    <GTSegment id="app/settings/page">
+      <SaveButton />
+    </GTSegment>
+  );
+}
+```
+
+```tsx title="app/settings/SaveButton.tsx"
+'use client';
+
+import { useGT } from 'gt-next';
+
+export function SaveButton() {
+  const t = useGT();
+  return <button>{t`Save changes`}</button>;
+}
+```
+
+### 5. Generate the manifest and build
+
+Update the local catalogs through your existing workflow, such as [`gt translate`](/docs/cli/v12/reference/commands/translate) or [local generation](/docs/react/v12/nextjs/local-translations#generate). Make sure `translations/fr.json` contains the French translation for the button.
+
+Run [`gt extract-manifest`](/docs/cli/v12/reference/commands/extract-manifest) from the app directory after the last source edit and before every production build. It records where code reads translations, leaving the catalogs untouched.
+
+```bash
+npx gt extract-manifest -o .gt/manifest.json && npx next build --turbopack && npx next start
+```
+
+Open `/settings` in French. Check the translated button on reload and after client navigation. Compare the home page and settings responses in the browser's network panel. A translation used only by the settings page can stay out of the initial home page response.
+
+## Choose boundaries [#boundaries]
+
+- **Shared layouts.** An unwrapped page inherits its closest verified layout. A page without a verified ancestor uses the root. Use a layout for messages shared by routes that people visit together. Separate pages can receive copies of the same translation.
+- **Fallback screens.** Loading and error messages can travel with the closest verified enclosing layout. A nested `not-found` can use a verified non-root layout. Keep these boundaries in the layout because the page may never render.
+- **Parallel routes.** A named slot can use its own segment. To cover the slot with its host layout, destructure the slot and render it directly beside `{children}` inside the segment. Otherwise the build looks for a verified outer layout.
+- **Lazy imports.** When the build can associate messages with a browser import, it loads a translation pack before the import resolves. Trigger lazy imports after the root initializes. Direct module-level imports keep their messages at the root. Avoid translating during module evaluation.
+- **Always available.** Deferred [`msg`](/docs/react/v12/reference/functions/msg) messages can be read elsewhere. They stay in `HOISTED`, along with translations whose uses the build cannot fully place, including intercepted routes and root or named-slot 404s.
+
+The build can omit a direct server-only lookup from the browser catalog when no client or fallback needs that key. To check the result, inspect the locale index at `.next/server/gt-chunks.json`, its tables under `.next/server/gt-chunks/`, and any public lazy packs under `.next/static/gt/`.
+
+## Troubleshoot a rejected build [#troubleshooting]
+
+The manifest command rejects [Autoderive](/docs/cli/v12/reference/formats/gt-jsx-files#autoderive). Set `files.gt.parsingFlags.autoderive` to `false` and use [explicit variants](/docs/react/v12/guides/deriving-variants).
+
+A successful translation run can still report warnings. If the manifest contains `incomplete: true`, check the diagnostics in each file. For example, passing `t` to a callback selected by a dynamic key can prevent the scanner from following it. In this component excerpt, `action` is either `add` or `remove`, and `t` comes from [`useGT()`](/docs/react/v12/reference/hooks/use-gt). Tag each label directly so extraction can see both branches.
+
+```jsx
+// Before
+const labels = {
+  add: (t) => t`Add condition`,
+  remove: (t) => t`Remove condition`,
+};
+return labels[action](t);
+
+// After
+return action === 'add' ? t`Add condition` : t`Remove condition`;
+```
+
+If the source files or their contents changed, regenerate the manifest. If the build cannot verify a segment, check the import, literal ID, and layout children. To opt out, restore the original provider and configuration together and remove the experimental segments.

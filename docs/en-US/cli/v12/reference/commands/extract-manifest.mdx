@@ -1,0 +1,54 @@
+---
+
+title: gt extract-manifest
+description: Record where JavaScript and TypeScript code reads translations for use during a build. API reference for the gt extract-manifest command.
+
+---
+
+This experimental command works offline without an API key. It keeps separate locations for repeated uses of the same translation. It leaves locale files and `gt-lock.json` unchanged.
+
+## Options [#options]
+
+```bash
+npx gt extract-manifest [paths...] [-c <path>] [-o <path>]
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `[paths...]` | Files, directories, or quoted globs relative to the working directory. These replace the configured patterns. | `string[]` | Yes | [`src`](/docs/cli/v12/reference/config#src) or the default React patterns |
+| `-c, --config <path>` | Configuration file to read. Configured patterns resolve from the project containing the config. | `string` | Yes | Automatic discovery |
+| `-o, --output <path>` | Dedicated JSON file relative to the working directory. Use `-` for standard output. | `string` | Yes | Standard output |
+
+## Examples [#examples]
+
+Run from the app directory before [splitting translations by route](/docs/react/v12/nextjs/splitting-translations-by-route).
+
+```bash
+npx gt extract-manifest -o .gt/manifest.json
+```
+
+From the workspace root, specify both the app config and the output path. Include shared source packages in the app's `src` patterns.
+
+```bash
+npx gt extract-manifest -c apps/web/gt.config.json -o apps/web/.gt/manifest.json
+```
+
+You can also pass a narrower selection for inspection. Each explicit include must match a source file. Keep the full application scope for a production build.
+
+```bash
+npx gt extract-manifest 'app/**/*.tsx' '!app/**/*.test.tsx'
+```
+
+## Read the result [#result]
+
+The JSON document has `format: "gt-extract-manifest"` and `version: 1`. Keep it private because file paths and diagnostics can reveal details of your source code.
+
+- `scope` records the project and the include and exclude patterns relative to the scan root. Shared packages can move that root up to the workspace.
+- `files` includes paths, source digests, translation sites, and diagnostics. A site identifies a source expression by its `id` and UTF-16 offsets. Use `source.slice(start, end)` on the unchanged source.
+- Each site's `hashes` lists lookup keys. Its `resolution` is `exact` for one known key, `finite` for several known variants, or `unknown` for an unresolved lookup. Its `kind` distinguishes direct reads, deferred [`msg`](/docs/react/v12/reference/functions/msg) declarations, and unknown uses.
+
+## Handle failures [#failures]
+
+If a file fails to parse or a lookup cannot be verified, the command can write a partial manifest with `incomplete: true` and exit with status `1`. Fix the reported expressions and rerun extraction. A configuration error can leave an older file in place, so check the exit status before starting your build.
+
+The command rejects [Autoderive](/docs/cli/v12/reference/formats/gt-jsx-files#autoderive) before writing a manifest. Use [explicit variants](/docs/react/v12/guides/deriving-variants) for this workflow. Dictionary evaluation and non-JavaScript templates are outside the scan. A complete result covers recognized expressions in the selected files and cannot establish which code survives compilation.
