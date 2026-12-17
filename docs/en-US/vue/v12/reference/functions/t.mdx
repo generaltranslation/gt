@@ -20,24 +20,28 @@ export const routeTitles = {
 };
 ```
 
-## Signature [#signature]
+## Parameters [#parameters]
 
-```ts
-const t: GTFunction;
-```
+{/* sdk:parameters gt-vue#t */}
 
-`t` implements [`GTFunction`](/docs/vue/v12/reference/types/string-types#gt-function):
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `string` | Static source string to translate. Braces remain literal. |
+| `options?` | `GTStringOptions` | Optional static context metadata used to disambiguate identical strings. Default: `{}` |
 
-```ts
-type GTFunction = (message: string, options?: GTStringOptions) => string;
-```
+{/* /sdk */}
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `message` | Static source string to translate. Braces remain literal. | `string` | No | — |
-| `options` | Static context metadata used to disambiguate identical strings. | [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options) | Yes | `{}` |
+`t` implements [`GTFunction`](/docs/vue/v12/reference/types/string-types#gt-function) and accepts [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options).
 
-Returns the translated string from the preloaded SPA catalog, or `message` unchanged when the active locale is `defaultLocale`, when no matching catalog entry exists, or when the hash points to rich-content data instead of a plain string.
+## Returns [#returns]
+
+{/* sdk:returns gt-vue#t */}
+
+**Returns:** `string`
+
+{/* /sdk */}
+
+The translated string from the preloaded SPA catalog, or `message` unchanged when the active locale is `defaultLocale`, when no matching catalog entry exists, or when the hash points to rich-content data instead of a plain string.
 
 ## Behavior and constraints [#behavior]
 

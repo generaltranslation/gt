@@ -23,12 +23,6 @@ const versionId = getVersionId();
 console.log(versionId); // undefined when no version ID is configured
 ```
 
-Signature:
-
-```ts
-declare function getVersionId(): string | undefined;
-```
-
 ## How it works [#how-it-works]
 
 - **Synchronous read:** reads the version identifier stored on the active `gt-i18n` configuration.
@@ -40,7 +34,11 @@ declare function getVersionId(): string | undefined;
 
 ## Returns [#returns]
 
-**Type** `string | undefined`
+{/* sdk:returns gt-i18n#getVersionId */}
+
+**Returns:** `string | undefined`
+
+{/* /sdk */}
 
 The configured version ID string if present, or `undefined` when none is set.
 

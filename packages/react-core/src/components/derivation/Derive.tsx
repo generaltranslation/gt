@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { GTMarker } from '../../utils/marker';
 
 type DeriveProps<T extends ReactNode> = {
+  /** Statically analyzable expression whose finite string variants should be extracted. */
   children: T;
 };
 

@@ -23,7 +23,7 @@ npx gt download [options]
 2. Reads staged version metadata when `stageTranslations: true` is configured; otherwise collects and hashes configured files to determine which translations to fetch.
 3. Queries the General Translation API once for completed translations.
 4. Saves ready translation files to their configured output paths and updates `gt-lock.json`.
-5. Runs postprocessing on downloaded files—including Mintlify docs updates when applicable and any configured Markdown, MDX, or JSON rewrites (such as static URL localization or JSON flattening).
+5. Applies configured rewrites such as JSON flattening and [static URL localization](/docs/cli/v12/reference/config#localize-static-urls). The CLI [restores or generates heading IDs](/docs/cli/v12/reference/formats/mdx-md-files#heading-ids) only in translations downloaded in this run. Mintlify OpenAPI processing can also update source frontmatter.
 6. Publishes translations to the CDN when `--publish` or `publish: true` is configured.
 
 ## Flags [#flags]
@@ -36,7 +36,7 @@ npx gt download [options]
 | `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
 | `--version-id <id>` | Accepted by the shared parser; has no effect. | `string` | Yes | — |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
-| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | [`defaultLocale`](/docs/cli/v12/reference/config#default-locale) from `gt.config.json` |
 | `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
 | `--timeout <seconds>` | Accepted by the shared parser; has no effect because `download` does not wait. | `number` | Yes | `900` |
 | `--dry-run` | Accepted by the shared parser, but still contacts the API and downloads available translations. | `boolean` | Yes | `false` |
@@ -52,7 +52,7 @@ npx gt download [options]
 | `--tag [value]` | Tag the run (auto-resolves from git when omitted). | `string \| boolean` | Yes | — |
 | `-m, --message <message>` | Message attached to the translation tag. | `string` | Yes | — |
 
-`gt download` also accepts the experimental flags listed under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), such as `--experimental-extraction-cache` and `--experimental-clear-locale-dirs`.
+`gt download` also accepts the shared flags listed under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), such as `--extraction-cache` and `--experimental-clear-locale-dirs`.
 
 ## Example [#example]
 
@@ -77,4 +77,4 @@ npx gt download --publish
 
 | Version | Changes |
 | --- | --- |
-| `12.0.0` | Removed legacy flag aliases `--default-language` and `--new`. Added `--experimental-extraction-cache`. |
+| `12.0.0` | Removed legacy flag aliases `--default-language` and `--new`. Added `--extraction-cache`. |

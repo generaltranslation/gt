@@ -376,6 +376,12 @@ description: A test
     'Allows a generated OpenAPI operation page'
   );
   assert(
+    !isGeneratedDocPage(
+      '/es/docs/platform/openapi/reference/organizations/list-orgs-typo'
+    ),
+    'Rejects a well-formed operation URL missing from the public OpenAPI navigation'
+  );
+  assert(
     isGeneratedDocPage(
       '/en-US/docs/platform/openapi/reference/versions/2026-03-06.v1/projects/create-project'
     ),

@@ -9,13 +9,15 @@ description: Marks a statically analyzable dynamic expression inside T for build
 
 ## Reference [#reference]
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | Statically analyzable expression whose finite string variants should be extracted. | `T` (`T extends ReactNode`) | No | — |
+{/* sdk:properties gt-react#Derive */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`children`](#children) | `T extends ReactNode` | Statically analyzable expression whose finite string variants should be extracted. |
+
+{/* /sdk */}
 
 ### `children`
-
-**Type** `T` (`T extends ReactNode`) · **Required** · **Default** —
 
 An expression whose possible values can be determined at build time—such as a prop typed as a string literal union, a lookup in a `const` object or array, or a conditional expression returning string literals.
 

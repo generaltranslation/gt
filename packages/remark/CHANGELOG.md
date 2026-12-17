@@ -1,5 +1,13 @@
 # gt-remark
 
+## 12.0.0-samsara.23
+
+No changes in this release.
+
+## 12.0.0-samsara.22
+
+No changes in this release.
+
 ## 12.0.0-samsara.21
 
 No changes in this release.

@@ -1,11 +1,11 @@
 import type { GTCompilerOptions } from 'generaltranslation';
 import type { InitializeGTParams } from '../types/InitializeGTParams';
 
-/** Mirrors gt-next's withGTConfig experimentalCompilerOptions. */
+/** Mirrors gt-next's withGTConfig compilerOptions. */
 export type GTTanstackStartCompilerOptions = GTCompilerOptions & {
   /**
    * Which compiler plugin to use: babel or none.
-   * @default 'none'
+   * @defaultValue 'none'
    */
   type?: 'babel' | 'none';
 };
@@ -20,7 +20,10 @@ export type GTTanstackStartRuntimeOptions = Pick<
 >;
 
 export type GTTanstackStartPluginOptions = GTTanstackStartRuntimeOptions & {
-  /** Path to gt.config.json, relative to the current working directory. */
+  /**
+   * Path to gt.config.json, relative to the current working directory.
+   * @defaultValue 'gt.config.json'
+   */
   config?: string;
   /**
    * Path to a dictionary file with a default or named `dictionary` export,
@@ -41,10 +44,11 @@ export type GTTanstackStartPluginOptions = GTTanstackStartRuntimeOptions & {
    * gt.config.json.
    */
   loadTranslationsPath?: string;
-  experimentalCompilerOptions?: GTTanstackStartCompilerOptions;
+  /** Build-time compiler plugin options. */
+  compilerOptions?: GTTanstackStartCompilerOptions;
 };
 
 export type ConfigModuleOptions = Omit<
   GTTanstackStartPluginOptions,
-  'config' | 'experimentalCompilerOptions'
+  'config' | 'compilerOptions'
 >;

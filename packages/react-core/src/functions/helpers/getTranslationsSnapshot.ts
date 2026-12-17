@@ -15,6 +15,8 @@ import { loadGlobalTranslationsSnapshot } from '../../translations-snapshot/load
  * Serializable cached translations for provider hydration; a failed load
  * yields a snapshot with no entry for the locale, so hydration caches nothing
  * and a later lookup retries. TODO: perhaps move to /i18n for type generics
+ *
+ * @param locale - The BCP 47 locale code whose translations should be loaded.
  */
 export async function getTranslationsSnapshot(
   locale: LocaleKey

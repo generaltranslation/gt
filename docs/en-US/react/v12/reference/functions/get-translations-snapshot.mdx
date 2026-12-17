@@ -15,25 +15,27 @@ related:
 
 *Available in `gt-react` (across browser, server, and RSC entries), `gt-next` (client and server Pages Router; not RSC), and `gt-react-native`.*
 
-## Signature [#signature]
+## Parameters [#parameters]
 
-```ts
-import { getTranslationsSnapshot } from 'gt-react';
+{/* sdk:parameters gt-react#getTranslationsSnapshot */}
 
-function getTranslationsSnapshot(
-  locale: string
-): Promise<Record<string, Record<string, unknown>>>;
-```
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | The BCP 47 locale code whose translations should be loaded. |
 
-### Parameters
+{/* /sdk */}
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `locale` | `string` | Yes | The locale code to load translations for (typically returned by [`parseLocale`](/docs/react/v12/reference/functions/parse-locale)) |
+Typically pass the locale string returned by [`parseLocale`](/docs/react/v12/reference/functions/parse-locale).
 
-### Returns
+## Returns [#returns]
 
-`Promise<TranslationsSnapshot>` — resolves to `{ [locale]: { [hash]: content } }` on success, or `{}` if loading fails.
+{/* sdk:returns gt-react#getTranslationsSnapshot */}
+
+**Returns:** `Promise<Record<string, Record<string, Content>>>`
+
+{/* /sdk */}
+
+Resolves to `{ [locale]: { [hash]: content } }` on success, or `{}` if loading fails.
 
 ## Behavior and error handling [#behavior]
 

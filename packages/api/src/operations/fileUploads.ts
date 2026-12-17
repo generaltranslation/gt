@@ -16,6 +16,10 @@ type PresignedFileUpload = NonNullable<
  * authorizes the request, so `fetch` must not add API credentials. The whole
  * PUT, retries and their backoff included, times out when the URL expires, or
  * after `timeoutMs` when that is sooner.
+ *
+ * @param upload - Presigned upload target returned by `createFileUploads` or `createAssetUploads`.
+ * @param bytes - Raw file bytes (not base64-encoded) to upload.
+ * @param options - Optional transport overrides (`fetch`, `retryPolicy`, and `timeoutMs`).
  */
 export async function putFileUpload(
   upload: PresignedFileUpload,

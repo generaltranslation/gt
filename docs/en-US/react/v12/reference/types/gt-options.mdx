@@ -34,23 +34,17 @@ These TypeScript types describe tagged-template translation functions (`GT`), th
 
 ## `GTOptions` [#gt-options]
 
-```ts
-import type { GTOptions } from 'gt-react';
-
-type GTOptions = {
-  context?: string;
-  maxChars?: number;
-  requiresReview?: boolean;
-};
-```
-
 Metadata options that affect message hashing, translator guidance, or output truncation when calling ``t(options)`...` `` or ``msg(options)`...` ``.
 
-| Property | Type | Required | Description |
-| --- | --- | --- | --- |
-| `context` | `string` | No | Disambiguates identical source text (for example, `'button'` vs `'noun'`) and produces a distinct translation hash |
-| `maxChars` | `number` | No | Maximum character length for the rendered output. A negative number keeps the trailing characters from the end of the text |
-| `requiresReview` | `boolean` | No | Marks the translation entry as requiring human review before publication |
+{/* sdk:properties gt-react#GTOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `context?` | `string` | Disambiguates identical source strings and gives translators extra guidance. |
+| `maxChars?` | `number` | Target and maximum character length for the rendered translation. |
+| `requiresReview?` | `boolean` | Marks the message as requiring human review before publication. |
+
+{/* /sdk */}
 
 ```ts title="src/labels.ts"
 import { msg, type GTOptions } from 'gt-react';
@@ -66,9 +60,7 @@ export const SAVE_ACTION = msg(compactButton)`Save`;
 
 ## `GT` [#gt]
 
-```ts
-import type { GT } from 'gt-react';
-
+```text
 type GTTag = <const H extends readonly unknown[]>(
   strings: TemplateStringsArray,
   ...holes: CheckHoles<H>
@@ -89,9 +81,7 @@ export function formatTrialBanner(t: GT, daysLeft: number): string {
 
 ## `M` [#m]
 
-```ts
-import type { M } from 'gt-react';
-
+```text
 type M = <T extends string | Msg | null | undefined>(
   message: T,
   values?: Record<string, unknown>
@@ -102,9 +92,7 @@ Type of the `m` renderer returned by `useMessages()`, [`getMessages()`](/docs/re
 
 ## `Msg` [#msg]
 
-```ts
-import type { Msg } from 'gt-react';
-
+```text
 type Msg = {
   tree: MessageTree;
   values: Record<string, unknown>;

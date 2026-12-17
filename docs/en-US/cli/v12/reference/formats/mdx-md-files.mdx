@@ -48,16 +48,62 @@ With this configuration, the CLI translates every `.mdx` file under `content/doc
 
 ## Custom heading IDs [#heading-ids]
 
-Explicit heading ID suffixes such as Mintlify-style `{#id}` stay attached to their headings across translation:
+To keep source links working after translation, configure [`options.headingIds`](/docs/cli/v12/reference/config#heading-ids) in `gt.config.json`. The CLI skips ID changes for the whole file if heading counts or levels differ. Keep the same heading order across languages.
 
-```markdown title="content/docs/en/setup.mdx"
-## Configure the client {#configure-client}
+### Mintlify [#mintlify-ids]
+
+Only `format: "mintlify"` allows raw `{#id}` in MDX headings during validation and link or asset rewrites. Setting `framework` alone does not enable it.
+
+Mintlify uses native `{#id}` markers on headings written with `#` through `######`. Escaped braces and bracketed issue numbers are heading text, not Mintlify IDs. The CLI moves deeply indented headings inside JSX to the left margin so Mintlify can read their IDs.
+
+For example, both modes restore `#setup`. Only `"generate"` adds `#install` to the second heading:
+
+```markdown title="Source"
+## Configure the client {#setup}
+## Install
 ```
 
-To generate stable anchors automatically on translated headings, configure [`options.experimentalAddHeaderAnchorIds`](/docs/cli/v12/reference/config#options):
+```markdown title="Spanish with generate"
+## Configurar el cliente {#setup}
+## Instalar {#install}
+```
 
-- `"default"` — adds `[#id]` anchor syntax derived from the source heading.
-- `"mintlify"` — writes Mintlify-native `{#id}` syntax on every translated heading, reusing the source heading's ID. Headings indented inside JSX blocks are adjusted to the left margin when needed because Mintlify recognizes `{#id}` only on headings with up to three leading spaces.
+### Fumadocs [#fumadocs-ids]
+
+Set `format` to `"fumadocs"` to read and write `[#id]` markers. In `"preserve"` mode, `## Installation [#setup]` keeps `[#setup]`, and `## Installation` gets no marker. Escaped braces such as `\{#setup\}` are literal heading text, not an ID.
+
+In `"generate"` mode, the CLI also uses `github-slugger` to assign IDs in source order. This preserves non-Latin letters and hyphens. For example, two headings named `--paginate` get the IDs `--paginate` and `--paginate-1`.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": { "mdx": { "include": ["content/docs/[locale]/**/*.mdx"] } },
+  "options": {
+    "headingIds": { "format": "fumadocs", "mode": "generate" }
+  }
+}
+```
+
+The Spanish translation keeps the original link targets, including the leading hyphens in flag names:
+
+```markdown title="content/docs/en/commands.mdx"
+## Installation
+
+### `--paginate`
+
+### `--paginate`
+```
+
+```markdown title="content/docs/es/commands.mdx"
+## Instalación [#installation]
+
+### `--paginate` [#--paginate]
+
+### `--paginate` [#--paginate-1]
+```
+
+If a translated heading ends with text containing a literal issue reference such as `See [#123] for details`, the CLI skips adding a Fumadocs marker to avoid hiding part of the title. Use a Markdown link for the issue instead.
 
 ## Static data exports [#data-exports]
 
@@ -88,8 +134,8 @@ For `content/docs/intro.mdx`, this writes `content/docs/intro.ja.mdx`. (See [Fil
 
 Configure URL, import, and asset localization in `gt.config.json` (or pass the matching CLI flags to `gt translate` and `gt download`):
 
-- **Static URL localization:** Configure [`options.experimentalLocalizeStaticUrls`](/docs/cli/v12/reference/config#localize-static-urls) (boolean or `{ fallbackToSource: boolean }`) together with [`options.docsUrlPattern`](/docs/cli/v12/reference/config#docs-url-pattern) and [`options.excludeStaticUrls`](/docs/cli/v12/reference/config#options) to rewrite internal Markdown/MDX links to target-locale routes.
-- **Static import localization:** Set [`options.experimentalLocalizeStaticImports`](/docs/cli/v12/reference/config#options) to `true` and optionally configure `options.docsImportPattern`, `options.docsImportRewrites`, and `options.excludeStaticImports` to rewrite MDX `import` statements to translated snippet or component paths.
-- **Relative asset localization:** Set [`options.experimentalLocalizeRelativeAssets`](/docs/cli/v12/reference/config#options) to `true` to rewrite relative image and asset paths in translated files, including links to translated images configured under [`files.<image>`](/docs/cli/v12/reference/formats/image-files).
-- **Default locale hiding:** Set [`options.experimentalHideDefaultLocale`](/docs/cli/v12/reference/config#options) to `true` when your site serves the default locale without a locale URL prefix.
+- **Static URL localization:** Configure [`options.localizeStaticUrls`](/docs/cli/v12/reference/config#localize-static-urls) together with [`options.docsUrlPattern`](/docs/cli/v12/reference/config#docs-url-pattern) and [`options.excludeStaticUrls`](/docs/cli/v12/reference/config#options) to rewrite internal Markdown/MDX links to target-locale routes.
+- **Static import localization:** Set [`options.localizeStaticImports`](/docs/cli/v12/reference/config#options) to `true` and optionally configure `options.docsImportPattern`, `options.docsImportRewrites`, and `options.excludeStaticImports` to rewrite MDX `import` statements to translated snippet or component paths.
+- **Relative asset localization:** Set [`options.localizeRelativeAssets`](/docs/cli/v12/reference/config#options) to `true` to repair relative Markdown image paths and `<img src>` paths that no longer resolve from the translated file.
+- **Default locale hiding:** Set [`options.hideDefaultLocale`](/docs/cli/v12/reference/config#options) to `true` when your site serves the default locale without a locale URL prefix.
 - **Shared static assets:** Use top-level [`sharedStaticAssets`](/docs/cli/v12/reference/config#shared-static-assets) to copy non-translated assets (such as screenshots or diagrams) alongside translated documentation directories.

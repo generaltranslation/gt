@@ -27,22 +27,18 @@ defineProps<{ downloads: number; growthRate: number }>();
 
 `<Num>` ignores slot children and fallthrough attributes (`inheritAttrs: false`). Always pass the number through the `value` prop.
 
-| Name | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`value`](#value) | Numeric value to format, or `null` to render empty. | `number \| bigint \| null` | No | — |
-| [`options`](#options) | Formatting options forwarded to `Intl.NumberFormat`. | `Intl.NumberFormatOptions` | Yes | `{ numberingSystem: 'latn' }` |
+{/* sdk:properties gt-vue#Num */}
 
-### `value`
+| Property | Type | Description |
+| - | - | - |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Formatting options forwarded to `Intl.NumberFormat`. |
+| [`value`](#value) | `number \| bigint \| null` | Numeric value to format, or `null` to render empty. |
 
-**Type** `number | bigint | null` · **Required**
-
-The numeric value to format. Passing `null` renders empty output without Vue prop warnings. Strings are not accepted; convert numeric strings with `Number()` or `BigInt()` before passing them.
+{/* /sdk */}
 
 ### `options`
 
-**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{ numberingSystem: 'latn' }`
-
-Standard `Intl.NumberFormat` options. By default, `<Num>` sets `numberingSystem: 'latn'` so digits render as Western Arabic numerals (`0`–`9`) across locales unless you explicitly override `numberingSystem`.
+Standard `Intl.NumberFormat` options. By default, `<Num>` sets `{ numberingSystem: 'latn' }` so digits render as Western Arabic numerals (`0`–`9`) across locales unless you explicitly override `numberingSystem`.
 
 | Option | Common values | Description |
 | --- | --- | --- |
@@ -55,6 +51,10 @@ Standard `Intl.NumberFormat` options. By default, `<Num>` sets `numberingSystem:
 | `signDisplay` | `"auto"`, `"always"`, `"exceptZero"`, `"never"` | Controls displaying `+` / `-` signs. |
 | `unit` | `"kilometer"`, `"megabyte"`, `"second"`, etc. | Unit identifier when `style: "unit"`. |
 | `numberingSystem` | `"latn"`, `"arab"`, `"hanidec"`, etc. | Overrides the default `"latn"` digit system. |
+
+### `value`
+
+The numeric value to format. Passing `null` renders empty output without Vue prop warnings. Strings are not accepted; convert numeric strings with `Number()` or `BigInt()` before passing them.
 
 ## Locale resolution [#locale-resolution]
 

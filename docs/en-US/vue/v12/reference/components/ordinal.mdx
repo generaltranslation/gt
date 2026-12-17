@@ -34,26 +34,33 @@ For cardinal quantities (such as `"1 item"` vs. `"2 items"`), use [`<Plural>`](/
 
 `<Ordinal>` sets `inheritAttrs: false` and renders a Vue Fragment boundary.
 
+{/* sdk:properties gt-vue#Ordinal */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`n`](#n) | `number \| bigint` | Numeric value used to select an exact or CLDR plural branch. |
+
+{/* /sdk */}
+
+### `n`
+
+The number evaluated against exact branches first and then `Intl.PluralRules(locale, { type: 'ordinal' }).select(n)`. Values of `bigint` that do not hit an exact branch and exceed `Intl.PluralRules`'s range throw a `RangeError`.
+
+### Branch slots and attributes
+
 | Name | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| [`n`](#n) | Numeric rank used to select an ordinal branch. | `number \| bigint` | No | — |
 | [`_0`, `_1`, `_2`, ...](#exact-branches) | Exact numeric match branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
 | [`zero`, `one`, `two`, `few`, `many`](#cldr-ordinal-categories) | CLDR ordinal category branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
 | [`default`](#default-slot) | Fallback branch (equivalent to ICU `other`). | `VNodeChild` | Yes | Empty |
 
-### `n`
-
-**Type** `number | bigint` · **Required**
-
-The number evaluated against exact branches first and then `Intl.PluralRules(locale, { type: 'ordinal' }).select(n)`. Values of `bigint` that do not hit an exact branch and exceed `Intl.PluralRules`'s range throw a `RangeError`.
-
-### Exact branches
+#### Exact branches
 
 **Names** `_0`, `_1`, `_2`, ...
 
 Exact numeric matches take priority over CLDR ordinal categories. For example, `_1` can render `"First"` while `one` handles `21st`, `31st`, and other numbers in the English `one` ordinal category.
 
-### CLDR ordinal categories
+#### CLDR ordinal categories
 
 **Names** `zero`, `one`, `two`, `few`, `many`
 
@@ -61,7 +68,7 @@ Selected using the active locale's CLDR ordinal rules (after applying any [`cust
 
 Named slots take precedence over attributes with the same name. Primitive attribute values (`string`, `number`, `bigint`, `boolean`, `null`) are valid branches (`boolean` and `null` render empty).
 
-### Default slot
+#### Default slot
 
 **Type** `VNodeChild` · **Optional** · **Default** empty
 
@@ -75,9 +82,3 @@ When used inside [`<T>`](/docs/vue/v12/reference/components/t), `<Ordinal>` lets
 
 - **Missing plugin:** Rendering `<Ordinal>` without an installed [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) throws a diagnostic error.
 - **No `locales` prop:** Always resolves ordinal rules from the active locale (or `defaultLocale` for source fallback inside [`<T>`](/docs/vue/v12/reference/components/t)).
-
-## Version history [#version-history]
-
-| Version | Changes |
-| --- | --- |
-| v12 | Added `<Ordinal>` to `gt-vue`. |

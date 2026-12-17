@@ -27,7 +27,7 @@ type GlobalWithGTRegistry = typeof globalThis & {
  * module-level `t()` calls execute again for the new locale. Ordinary
  * {@link createGT} plugins retain reactive, no-reload switching.
  *
- * @param options - SPA locale, cookie, and translation loader configuration.
+ * @param options - SPA plugin configuration, including the required `defaultLocale` and optional `locales`, `localeMatcher`, `customMapping`, cookie name, and async catalog loader.
  * @returns The preloaded singleton plugin to install in the Vue application.
  *
  * @example

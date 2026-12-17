@@ -25,12 +25,6 @@ await setLocale('fr-FR');
 console.log(getLocale()); // "fr-FR"
 ```
 
-Signature:
-
-```ts
-declare function getLocale(): string;
-```
-
 ## How it works [#how-it-works]
 
 - **Synchronous read:** returns the resolved locale code currently stored by `gt-i18n`.
@@ -43,7 +37,11 @@ declare function getLocale(): string;
 
 ## Returns [#returns]
 
-**Type** `string`
+{/* sdk:returns gt-i18n#getLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The currently active locale code (for example, `'en-US'` or `'fr-FR'`).
 

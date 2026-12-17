@@ -22,39 +22,49 @@ Import these opt-in workflow helpers from `generaltranslation/api` (or `@general
 
 ## `awaitJobs` [#await-jobs]
 
-**Signature**
-
-```ts
-function awaitJobs(
-  client: Client,
-  projectId: string,
-  jobIds: readonly string[],
-  options?: AwaitJobsOptions
-): Promise<AwaitJobsResult>;
-```
-
 Polls [`queryJobs`](/docs/platform/openapi/reference/jobs/query-jobs) in batches of up to 100 pending job IDs until every job reaches a terminal state (`completed`, `failed`, or `not_found`) or the overall timeout expires. Passing an empty `jobIds` array resolves immediately with `{ complete: true, jobs: [] }`.
+
+{/* sdk:parameters generaltranslation/api#awaitJobs */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `client` | `Client` | Client returned by `createApiClient`. |
+| `projectId` | `string` | Project identifier that owns the jobs. |
+| `jobIds` | `readonly string[]` | Job IDs to poll until terminal or timeout. |
+| `options?` | `AwaitJobsOptions` | Polling interval, overall deadline, and per-poll callback. |
+
+{/* /sdk */}
 
 ### Options (`AwaitJobsOptions`)
 
-| Option | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `pollingIntervalSeconds` | Base delay in seconds between polls. | `number` | Yes | `5` |
-| `timeoutSeconds` | Overall polling deadline in seconds. | `number` | Yes | `600` |
-| `onPoll` | Callback invoked on each poll with the `JobResult[]` returned by that poll's succeeded batches. | `(statuses: JobResult[]) => void` | Yes | — |
+{/* sdk:properties generaltranslation/api#AwaitJobsOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `pollingIntervalSeconds?` | `number` | Base delay in seconds between polls. Default: `5` |
+| `timeoutSeconds?` | `number` | Overall polling deadline in seconds. Default: `600` |
+| `onPoll?` | `(statuses: JobResult[]) => void` | Callback invoked on each poll with the `JobResult[]` returned by that poll's succeeded batches. |
+
+{/* /sdk */}
 
 ### Return value (`AwaitJobsResult`)
 
-```ts
-type JobResult = QueryJobsResponse['results'][number];
-type UnpolledJobResult = { id: string; status: 'unknown' };
+{/* sdk:returns generaltranslation/api#awaitJobs */}
 
-type AwaitJobsResult = {
-  complete: boolean;
-  jobs: Array<JobResult | UnpolledJobResult>;
-};
-```
+**Returns:** `Promise<AwaitJobsResult>`
 
+{/* /sdk */}
+
+{/* sdk:properties generaltranslation/api#AwaitJobsResult */}
+
+| Property | Type | Description |
+| - | - | - |
+| `complete` | `boolean` | `true` when no pending jobs remain. Does not guarantee every job succeeded; inspect each job's `status`. |
+| `jobs` | `Array<JobResult \| UnpolledJobResult>` | Final known status for each requested job in input order, or `{ id, status: 'unknown' }` if never polled before the deadline. |
+
+{/* /sdk */}
+
+- `JobResult` is `QueryJobsResponse['results'][number]`.
 - `complete` is `true` when no pending jobs remain; it does **not** guarantee every job succeeded — inspect each job's `status` (`completed`, `failed`, or `not_found`).
 - Jobs that never received a status before the deadline keep the client-side `UnpolledJobResult` shape `{ id, status: 'unknown' }`.
 - Transient failures ([`isTransientApiError`](/docs/platform/core/v12/reference/api/errors-and-types#is-transient-api-error) or a per-poll 60-second abort) back off exponentially (`pollingInterval * 2 ** failedPolls`, capped at 60 seconds, or longer when a `429` sets `retryAfterMs`) and retry on subsequent polls.
@@ -109,32 +119,36 @@ for (const job of result.jobs) {
 
 ## `queryJobsInBatches` [#query-jobs-in-batches]
 
-**Signature**
-
-```ts
-function queryJobsInBatches(
-  client: Client,
-  projectId: string,
-  jobIds: readonly string[],
-  signal?: AbortSignal
-): Promise<JobResult[]>;
-```
-
 Reads job statuses once through [`queryJobs`](/docs/platform/openapi/reference/jobs/query-jobs), splitting `jobIds` into batches of up to 100 IDs and returning results in the input order. Repeated job IDs in a single batch are rejected by the server.
+
+{/* sdk:call generaltranslation/api#queryJobsInBatches */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `client` | `Client` | Client returned by `createApiClient`. |
+| `projectId` | `string` | Project identifier that owns the jobs. |
+| `jobIds` | `readonly string[]` | Job IDs to query in batches of up to 100. |
+| `signal?` | `AbortSignal` | Optional `AbortSignal` to cancel the request. |
+
+**Returns:** `Promise<JobResult[]>`
+
+{/* /sdk */}
 
 ## `putFileUpload` [#put-file-upload]
 
-**Signature**
-
-```ts
-function putFileUpload(
-  upload: NonNullable<CreateFileUploadsResponse['files'][number]['upload']>,
-  bytes: Uint8Array<ArrayBuffer>,
-  options?: Pick<ApiClientConfig, 'fetch' | 'retryPolicy' | 'timeoutMs'>
-): Promise<void>;
-```
-
 Uploads raw file bytes (`Uint8Array<ArrayBuffer>`, not base64) to a presigned storage URL returned by [`createFileUploads`](/docs/platform/openapi/reference/files/create-file-uploads) or [`createAssetUploads`](/docs/platform/openapi/reference/organizations/create-asset-uploads). Use presigned uploads whenever a request body would exceed the 4MB (`4_000_000` bytes) API limit.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `upload` | Presigned upload target returned by `createFileUploads` or `createAssetUploads`. | `NonNullable<CreateFileUploadsResponse['files'][number]['upload']>` | No | — |
+| `bytes` | Raw file bytes (not base64-encoded) to upload. | `Uint8Array<ArrayBuffer>` | No | — |
+| `options` | Optional transport overrides (`fetch`, `retryPolicy`, and `timeoutMs`). | `Pick<ApiClientConfig, 'fetch' \| 'retryPolicy' \| 'timeoutMs'>` | Yes | `{}` |
+
+{/* sdk:returns generaltranslation/api#putFileUpload */}
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
 
 - The presigned URL authorizes the `PUT` request directly, so `putFileUpload` does not attach `Authorization` headers.
 - The entire `PUT` — including retries and backoff — is bounded by `Math.min(expiresAt - Date.now(), options.timeoutMs ?? Infinity)`.
@@ -199,9 +213,17 @@ console.log(uploaded.data.summary, uploaded.data.results[0]?.status);
 
 ## `fetchFileDownload` [#fetch-file-download]
 
-**Signature** `(downloadUrl: string) => Promise<ReadableStream<Uint8Array>>`
-
 Opens a signed `downloadUrl` returned by [`queryFilesContent`](/docs/platform/openapi/reference/files/query-files-content) or [`getFileContent`](/docs/platform/openapi/reference/files/get-file-content) (for files too large to inline in JSON) and returns a `ReadableStream<Uint8Array>` so you can stream the file to disk without buffering it in memory.
+
+{/* sdk:call generaltranslation/api#fetchFileDownload */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `downloadUrl` | `string` | Signed download URL returned by `queryFilesContent` or `getFileContent`. |
+
+**Returns:** `Promise<ReadableStream<Uint8Array>>`
+
+{/* /sdk */}
 
 - Carries no API credentials; the signed URL authorizes the request for 15 minutes (re-query the file content to obtain a fresh URL if it expires).
 - Uses default exponential retries and a 60-second request timeout for headers.
@@ -223,31 +245,70 @@ export async function saveSignedDownload(downloadUrl: string, destPath: string) 
 
 ### `processBatches`
 
-**Signature**
-
-```ts
-function processBatches<TInput, TOutput>(
-  items: readonly TInput[],
-  processBatch: (batch: TInput[]) => Promise<TOutput[]>,
-  options?: BatchOptions<TInput>
-): Promise<TOutput[]>;
-```
-
 Splits `items` with [`createBatches`](#batch-processing), calls `processBatch` for each chunk, and flattens the returned arrays in input batch order. If any batch processor rejects, `processBatches` rejects; when `parallel` is `true`, already-started batches continue independently.
 
-| Option | Description | Type | Optional | Default |
+| Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| `batchSize` | Maximum number of items per batch (must be greater than zero). | `number` | Yes | `DEFAULT_BATCH_SIZE` (`100`) |
-| `maxBytes` | Maximum serialized JSON byte size for each batch array. | `number` | Yes | `MAX_REQUEST_BODY_BYTES - 64` (`3_999_936`) |
-| `byteLength` | Custom byte-size calculator for each item when the request wraps or transforms items. | `(item: T) => number` | Yes | `jsonByteLength` |
-| `parallel` | Process all batches concurrently with `Promise.all` instead of sequentially. | `boolean` | Yes | `true` |
+| `items` | Items to partition and process in batches. | `readonly TInput[]` | No | — |
+| `processBatch` | Async handler called once per chunk, returning results for that batch. | `(batch: TInput[]) => Promise<TOutput[]>` | No | — |
+| `options` | Batch size, byte budget, custom item size calculator, and concurrency mode. | `BatchOptions<TInput>` | Yes | `{}` |
+
+{/* sdk:returns generaltranslation/api#processBatches */}
+
+**Returns:** `Promise<TOutput[]>`
+
+{/* /sdk */}
+
+`BatchOptions<T>` fields:
+
+{/* sdk:properties generaltranslation/api#BatchOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `batchSize?` | `number` | Maximum number of items per batch. Must be greater than zero. Default: `100` |
+| `maxBytes?` | `number` | The most bytes a batch takes as a JSON array: by default the request body limit, less the key the request wraps the batch in. |
+| `byteLength?` | `(item: T) => number` | Custom byte-size calculator for each item when the request wraps or transforms items. Default: `jsonByteLength` |
+| `parallel?` | `boolean` | Run batches concurrently instead of sequentially. Default: `true` |
+
+{/* /sdk */}
 
 ### `createBatches`, `jsonByteLength`, and constants
 
-- `createBatches<T>(items: readonly T[], batchSize: number, maxBytes?: number, byteLength?: (item: T) => number): T[][]` partitions `items` into arrays respecting both item count and JSON byte budget (accounting for `[]` brackets and commas). An individual item larger than `maxBytes` is placed in its own single-item batch (which the API will reject with `413`).
-- `jsonByteLength(value: unknown): number` returns the UTF-8 byte length of `JSON.stringify(value)`.
-- `DEFAULT_BATCH_SIZE` is `100`.
-- `MAX_REQUEST_BODY_BYTES` is `4_000_000` (4MB, the `2026-10-08.v1` decompressed request body limit).
+#### `createBatches`
+
+{/* sdk:call generaltranslation/api#createBatches */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `items` | `readonly T[]` | Input items to partition into batches. |
+| `batchSize` | `number` | Maximum number of items per batch. |
+| `maxBytes?` | `number` | Serialized byte cap per batch as a JSON array. |
+| `byteLength?` | `(item: T) => number` | Per-item byte-size estimator. Default: `jsonByteLength` |
+
+**Returns:** `T[][]`
+
+{/* /sdk */}
+
+The byte budget includes the JSON array brackets and commas. A single item larger than `maxBytes` gets its own batch, which the API rejects with `413`.
+
+#### `jsonByteLength`
+
+{/* sdk:call generaltranslation/api#jsonByteLength */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `value` | `unknown` | Value to measure as UTF-8 encoded JSON bytes. |
+
+**Returns:** `number`
+
+{/* /sdk */}
+
+Returns the UTF-8 byte length of `JSON.stringify(value)`.
+
+#### Constants
+
+- **`DEFAULT_BATCH_SIZE`** is `100`.
+- **`MAX_REQUEST_BODY_BYTES`** is the SDK’s request body limit in bytes before compression (`4_000_000`).
 
 ```ts title="src/batch-upload.ts"
 import {

@@ -9,26 +9,13 @@ import micromatch from 'micromatch';
 import { visit } from 'unist-util-visit';
 import type { Root } from 'mdast';
 import type { MdxjsEsm } from 'mdast-util-mdxjs-esm';
-import { parseMdxTolerantly } from './mdxAnchorSyntax.js';
+import { parseMdx } from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 
 const { isMatch } = micromatch;
 
 export type StaticImportSettings = StaticLocalizationSettings;
 
-/**
- * Localizes static imports in content files.
- * Currently only supported for md and mdx files. (/docs/ -> /[locale]/docs/)
- * @param settings - The settings object containing the project configuration.
- * @returns void
- *
- * @TODO This is an experimental feature, and only works in very specific cases. This needs to be improved before
- * it can be enabled by default.
- *
- * Before this becomes a non-experimental feature, we need to:
- * - Support more file types
- * - Support more complex paths
- */
 export async function localizeStaticImports(
   settings: StaticImportSettings,
   includeFiles?: Set<string>
@@ -438,7 +425,7 @@ function transformMdxImports(
   try {
     // Parsed only to locate import nodes; edits below are applied to the
     // original string, so a neutralized parse cannot leak into the output.
-    processedAst = parseMdxTolerantly(mdxContent);
+    processedAst = parseMdx(mdxContent, options?.headingIds?.format);
   } catch {
     return transformImportsStringFallback(
       mdxContent,

@@ -31,6 +31,8 @@ export type InitializeGTSPAParams = I18nConfigParams &
  *
  * Call once per page load. Changing locale reloads the page.
  * Translations never expire in the browser, so `cacheExpiryTime` is ignored.
+ *
+ * @param config - Runtime configuration, locale options, and translation loader for SPA initialization.
  */
 export async function initializeGTSPA(config: InitializeGTSPAParams) {
   const runtimeConfig = addRuntimeCredentials(config);

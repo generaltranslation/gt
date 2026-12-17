@@ -11,12 +11,6 @@ description: Translate dynamic JSX content at runtime in Next.js App Router Serv
 
 ## Reference [#reference]
 
-```tsx
-import { Tx } from 'gt-next/server';
-
-async function Tx(props: TxProps): Promise<React.ReactNode>;
-```
-
 ### Props [#props]
 
 | Prop | Type | Required | Description |
@@ -29,7 +23,13 @@ async function Tx(props: TxProps): Promise<React.ReactNode>;
 
 ### Returns [#returns]
 
-Returns a `Promise<React.ReactNode>` resolving to the translated JSX tree. If the active locale matches `defaultLocale` (no translation needed) or if runtime translation is unavailable, `<Tx>` falls back to rendering `children`.
+{/* sdk:returns gt-next/server#Tx */}
+
+**Returns:** `Promise<React.ReactNode>`
+
+{/* /sdk */}
+
+Resolves to the translated JSX tree. If the active locale matches `defaultLocale` (no translation needed) or if runtime translation is unavailable, `<Tx>` falls back to rendering `children`.
 
 ## Examples [#examples]
 

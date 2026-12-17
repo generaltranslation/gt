@@ -31,13 +31,15 @@ async function onChange(event: Event) {
 </template>
 ```
 
-## Signature [#signature]
+## Returns [#returns]
 
-```ts
-function useSetLocale(): (locale: string) => Promise<void>;
-```
+{/* sdk:returns gt-vue#useSetLocale */}
 
-`useSetLocale()` takes no parameters and returns `(locale: string) => Promise<void>`.
+**Returns:** `(locale: string) => Promise<void>`
+
+{/* /sdk */}
+
+`useSetLocale()` takes no parameters and returns an async locale setter:
 
 | Parameter (returned function) | Description | Type | Optional |
 | --- | --- | --- | --- |

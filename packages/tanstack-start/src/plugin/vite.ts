@@ -46,15 +46,14 @@ const configModules = ((
 /**
  * Supplies gt-tanstack-start with the app's gt.config.json and translation
  * loader, so the app does not write a loader, and runs
- * the experimental GT compiler on the app's source when enabled. Like
+ * the GT compiler on the app's source when enabled. Like
  * gtReact(), it exposes GT_PROJECT_ID, and GT_API_KEY in the dev server only,
  * to client code.
  *
- * TanStack Start already processes gt-tanstack-start through Vite (it is
- * ssr.noExternal and excluded from dep optimization because it peer-depends on
- * @tanstack/react-start), so its internal config import resolves here.
+ * @param options - Optional plugin configuration overriding gt.config.json and compiler settings.
  */
 export function gtTanstackStart(
+  /** @defaultValue {} */
   options: GTTanstackStartPluginOptions = {}
 ): Plugin[] {
   // Resolved at factory time because the compiler needs the parsed config
@@ -64,12 +63,12 @@ export function gtTanstackStart(
   const cwd = process.cwd();
   const {
     config,
-    experimentalCompilerOptions,
+    compilerOptions,
     ...configModuleOptions
   }: GTTanstackStartPluginOptions = options;
   const configFile = path.resolve(cwd, config ?? 'gt.config.json');
   const { compilerPlugin, warnings } = createCompilerPlugin(
-    experimentalCompilerOptions,
+    compilerOptions,
     configFile
   );
   const moduleOptions = JSON.stringify(configModuleOptions);
@@ -110,6 +109,10 @@ export function gtTanstackStart(
   const configPlugin: Plugin = {
     name: 'gt-tanstack-start',
     enforce: 'pre',
+    configEnvironment() {
+      // Prebundling inlines the empty config before resolveId can replace it, including in Worker SSR.
+      return { optimizeDeps: { exclude: ['gt-tanstack-start'] } };
+    },
     configResolved(config) {
       root = config.root;
       logger = config.logger;

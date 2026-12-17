@@ -31,7 +31,7 @@ import { resolveConfig } from './resolveConfig.js';
 import { configureCustomMapping } from '../utils/api.js';
 import { resolveApiBaseUrl } from '../utils/apiBaseUrl.js';
 import { generatePreset } from './optionPresets.js';
-import { GT_PARSING_FLAGS_DEFAULT } from './defaults.js';
+import { defaultConditionNames, GT_PARSING_FLAGS_DEFAULT } from './defaults.js';
 import { normalizeFilesOptions } from '../formats/files/transformFormat.js';
 import { logger } from '../console/logger.js';
 
@@ -68,10 +68,10 @@ type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
   enableBranching?: boolean;
   disableBranchDetection?: boolean;
   remoteName?: string;
-  experimentalLocalizeStaticImports?: boolean;
-  experimentalLocalizeStaticUrls?: boolean;
-  experimentalLocalizeRelativeAssets?: boolean;
-  experimentalHideDefaultLocale?: boolean;
+  localizeStaticImports?: boolean;
+  localizeStaticUrls?: boolean;
+  localizeRelativeAssets?: boolean;
+  hideDefaultLocale?: boolean;
   experimentalFlattenJsonFiles?: boolean;
   experimentalClearLocaleDirs?: boolean;
   clearLocaleDirsExclude?: string[];
@@ -319,18 +319,14 @@ export async function generateSettings(
         gtConfig.options?.mintlify?.inferTitleFromFilename ||
         mergedOptions.options?.mintlify?.inferTitleFromFilename,
     },
-    experimentalLocalizeStaticImports:
-      gtConfig.options?.experimentalLocalizeStaticImports ||
-      flags.experimentalLocalizeStaticImports,
-    experimentalLocalizeStaticUrls:
-      gtConfig.options?.experimentalLocalizeStaticUrls ||
-      flags.experimentalLocalizeStaticUrls,
-    experimentalLocalizeRelativeAssets:
-      gtConfig.options?.experimentalLocalizeRelativeAssets ||
-      flags.experimentalLocalizeRelativeAssets,
-    experimentalHideDefaultLocale:
-      gtConfig.options?.experimentalHideDefaultLocale ||
-      flags.experimentalHideDefaultLocale,
+    localizeStaticImports:
+      gtConfig.options?.localizeStaticImports || flags.localizeStaticImports,
+    localizeStaticUrls:
+      gtConfig.options?.localizeStaticUrls || flags.localizeStaticUrls,
+    localizeRelativeAssets:
+      gtConfig.options?.localizeRelativeAssets || flags.localizeRelativeAssets,
+    hideDefaultLocale:
+      gtConfig.options?.hideDefaultLocale || flags.hideDefaultLocale,
     experimentalFlattenJsonFiles:
       gtConfig.options?.experimentalFlattenJsonFiles ||
       flags.experimentalFlattenJsonFiles,
@@ -386,15 +382,8 @@ export async function generateSettings(
 
   // Add parsing options if not provided
   mergedOptions.parsingOptions = mergedOptions.parsingOptions || {};
-  mergedOptions.parsingOptions.conditionNames = mergedOptions.parsingOptions
-    .conditionNames || [
-    'development',
-    'browser',
-    'module',
-    'import',
-    'require',
-    'default',
-  ];
+  mergedOptions.parsingOptions.conditionNames =
+    mergedOptions.parsingOptions.conditionNames || defaultConditionNames();
 
   // Add branch options if not provided
   const branchOptions = mergedOptions.branchOptions || {};

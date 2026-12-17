@@ -25,10 +25,6 @@ export function getRouter() {
 }
 ```
 
-```ts
-declare function setupRouterGTIntegration(options: SetupRouterGTIntegrationOptions): void;
-```
-
 ## Parameters [#parameters]
 
 | Parameter | Description | Type | Optional | Default |
@@ -50,6 +46,14 @@ Controls whether `setupRouterGTIntegration` installs TanStack Router's `rewrite`
 
 - **Omitted (default):** strips a leading configured locale segment on URL input and prepends the active non-default locale on URL output so route files and `<Link>` targets stay locale-free. Composes with any existing `router.options.rewrite` (GT's rewrite runs before the app's `input` rewrite and after the app's `output` rewrite).
 - **`false`:** leaves `router.options.rewrite` untouched so you can handle locale prefixes yourself with optional `{-$locale}` route parameters or a custom rewrite.
+
+## Returns [#returns]
+
+{/* sdk:returns gt-tanstack-start#setupRouterGTIntegration */}
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 

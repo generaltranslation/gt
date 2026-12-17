@@ -35,11 +35,19 @@ General Translation splits React configuration into two parts: a shared `gt.conf
 
 ### `initializeGT`
 
-```ts
-function initializeGT(config: InitializeGTParams): void
-```
+Configures the SDK singleton before rendering. Accepts a `config` object containing the [runtime options](#runtime-options) below.
 
-Configures the SDK singleton before rendering. In `gt-react`, the exact runtime behavior depends on the active package condition:
+{/* sdk:call gt-react#initializeGT */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `config` | `InitializeGTParams` | Runtime configuration, locale options, and translation loader for server rendering. |
+
+**Returns:** `void`
+
+{/* /sdk */}
+
+In `gt-react`, the exact runtime behavior depends on the active package condition:
 
 - **Server (`node`, `worker`, `workerd`, `react-server`):** Uses the `'server-render'` strategy and initializes the translation cache with no browser condition store. Call `initializeGT()` at module load, resolve each request's locale with [`parseLocale`](/docs/react/v12/reference/functions/parse-locale), load a snapshot with [`getTranslationsSnapshot`](/docs/react/v12/reference/functions/get-translations-snapshot), and pass both to `<GTProvider>`.
 - **Browser (`browser` condition):** Initializes the browser translation cache and installs a cookie-backed condition store so [`getLocale`](/docs/react/v12/reference/functions/locale-functions#get-locale), [`setLocale`](/docs/react/v12/reference/functions/locale-functions#set-locale), [`onLocaleChange`](/docs/react/v12/reference/functions/locale-functions#on-locale-change), [`getGT`](/docs/react/v12/reference/functions/get-gt#get-gt), and [`getMessages`](/docs/react/v12/reference/functions/get-gt#get-messages) work outside components. `cacheExpiryTime` is ignored in the browser because client translations do not expire.
@@ -66,11 +74,17 @@ export async function loadPageData(request: Request) {
 
 ### `initializeGTSPA` [#initialize-gt-spa]
 
-```ts
-function initializeGTSPA(config: InitializeGTSPAParams): Promise<void>
-```
-
 Imported from `gt-react/spa`. Sets up a single-page application using the `'SPA'` render strategy with no `<GTProvider>`. It resolves the active locale from the configured `locale` option, cookie (`generaltranslation.locale` by default), or `navigator.languages`, waits for that locale's translations to load, and enables synchronous [`t`](/docs/react/v12/reference/functions/t-function) and [`m`](/docs/react/v12/reference/functions/m-function) calls anywhere in the app.
+
+{/* sdk:call gt-react/spa#initializeGTSPA */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `config` | `InitializeGTSPAParams` | Runtime configuration, locale options, and translation loader for SPA initialization. |
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
 
 Call and `await initializeGTSPA()` **before** dynamically importing your application entry module. A static `import App from './App'` evaluates before top-level `await`, which causes module-scope `t` or `m` calls to run before translations load.
 
@@ -180,10 +194,13 @@ Credentials for General Translation services. Where your translations are **stor
 
 ## Vite plugin (`gt-react/vite`) [#vite-plugin]
 
-```ts
-import { gtReact } from 'gt-react/vite';
-function gtReact(): Plugin
-```
+`gtReact()` takes no parameters.
+
+{/* sdk:returns gt-react/vite#gtReact */}
+
+**Returns:** `Plugin`
+
+{/* /sdk */}
 
 Vite only injects `VITE_`-prefixed environment variables into client bundles. The `gtReact()` plugin reads `GT_PROJECT_ID` and `GT_API_KEY` from your process environment and Vite's `.env` files, then defines:
 
@@ -192,7 +209,7 @@ Vite only injects `VITE_`-prefixed environment variables into client bundles. Th
 
 `gtReact()` throws a build error if Vite's `envPrefix` matches `GT_API_KEY` (for example, `envPrefix: ['VITE_', 'GT_']`), preventing accidental secret leakage into production client bundles.
 
-```ts title="vite.config.ts"
+```ts title="vite.config.ts" no-check
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { gtReact } from 'gt-react/vite';

@@ -20,12 +20,16 @@ description: Format numbers, percentages, and units for the active locale inside
 <p><Num value={ratio} options={{ style: 'percent', maximumFractionDigits: 1 }} /></p>
 ```
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`value`](#value) | Numeric value to format. | `number \| bigint \| null \| undefined` | Yes | — |
-| [`children`](#children) | Single `{expression}` child shorthand rewritten to `value` by [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess). | `Snippet` | Yes | — |
-| [`options`](#options) | `Intl.NumberFormat` formatting options. | `Intl.NumberFormatOptions` | Yes | `{}` |
-| [`name`](#name) | Static placeholder name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). | `string` | Yes | — |
+{/* sdk:properties gt-svelte#Num */}
+
+| Property | Type | Description |
+| - | - | - |
+| [`value?`](#value) | `number \| bigint \| null \| undefined` | Numeric value to format. |
+| [`children?`](#children) | `Snippet` | The value as a single `{expression}` child, as in gt-react. The gt-svelte preprocessor passes it as `value`. |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Intl.NumberFormat formatting options. Default: `{}` |
+| [`name?`](#name) | `string` | Name shown to translators. Must be a static string. |
+
+{/* /sdk */}
 
 ## How it works [#how-it-works]
 
@@ -37,19 +41,13 @@ description: Format numbers, percentages, and units for the active locale inside
 
 ### `value`
 
-**Type** `number | bigint | null | undefined` · **Optional**
-
 The number to format. Renders nothing when `null` or `undefined`.
 
 ### `children`
 
-**Type** `Snippet` · **Optional**
-
 Alternative shorthand for `value` accepting a single `{expression}` child (`<Num>{count}</Num>`). Requires [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess); without the preprocessor, pass `value` directly.
 
 ### `options`
-
-**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{}`
 
 Standard [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) options passed to the formatter. Commonly used fields include:
 
@@ -66,8 +64,6 @@ Standard [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/Java
 | `signDisplay` | `'auto'` (default), `'always'`, `'exceptZero'`, `'never'` | Controls `+` / `-` sign display. |
 
 ### `name`
-
-**Type** `string` · **Optional**
 
 Static string name shown to translators when `<Num>` appears inside [`<T>`](/docs/svelte/v12/reference/components/t). Must be a static string literal inside [`<T>`](/docs/svelte/v12/reference/components/t).
 

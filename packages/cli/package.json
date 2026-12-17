@@ -1,6 +1,6 @@
 {
   "name": "gt",
-  "version": "12.0.0-samsara.21",
+  "version": "12.0.0-samsara.23",
   "main": "dist/index.js",
   "bin": "bin/main.js",
   "files": [
@@ -138,6 +138,7 @@
     "fast-json-stable-stringify": "^2.1.0",
     "fflate": "^0.8.2",
     "generaltranslation": "workspace:*",
+    "github-slugger": "^2.0.0",
     "gt-remark": "workspace:*",
     "json5": "^2.2.3",
     "jsonpath-plus": "^10.4.0",

@@ -25,7 +25,12 @@ export function readLocale(context: GetServerSidePropsContext): string {
 
 ### Returns [#returns]
 
-Returns `string`:
+{/* sdk:returns gt-next#parseLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
+
 - Reads `context.locale ?? context.defaultLocale`.
 - If the candidate is supported by your `gt-next` configuration (`isLocaleSupported`), returns the configured locale spelling unchanged.
 - Otherwise resolves and falls back via your configured locales / `defaultLocale`.
@@ -69,7 +74,7 @@ export default function NewsPage({
 
 ### Reading locale in `getStaticProps` [#example-gsp]
 
-```ts title="pages/catalog.tsx"
+```ts title="pages/catalog.tsx" no-check
 import { withGTStaticProps } from 'gt-next';
 import { loadCatalog } from '@/lib/catalog';
 

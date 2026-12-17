@@ -18,9 +18,9 @@ export type CustomRegionMapping = {
  * - Falls back to the region code as `name` if display name resolution fails.
  * - Falls back to `defaultEmoji` if no emoji can be computed or found in `customMapping`.
  *
- * @param {string} region - The region code to look up (e.g., `"US"`, `"GB"`, `"DE"`).
- * @param {string} defaultLocale - The locale to use when localizing the region name.
- * @param {CustomRegionMapping} [customMapping] - Optional mapping of region codes to custom names and/or emojis.
+ * @param region - ISO 3166-1 alpha-2 or UN M.49 region code.
+ * @param defaultLocale - BCP 47 locale tag used to localize `name`.
+ * @param customMapping - Optional custom region overrides mapping region codes to custom names, emojis, or locales.
  * @returns {{ code: string, name: string, emoji: string, locale?: string }} An object containing:
  *  - `code`: the input region code
  *  - `name`: the localized or custom region name

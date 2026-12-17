@@ -17,12 +17,6 @@ export function listSupportedLocales(): string[] {
 }
 ```
 
-Signature:
-
-```ts
-function getLocales(): string[]
-```
-
 ## How it works [#how-it-works]
 
 - Returns a deduplicated array of all locales passed to [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) via [`locales`](/docs/node/v12/reference/config#locales), always including [`defaultLocale`](/docs/node/v12/reference/config#default-locale).
@@ -35,7 +29,11 @@ function getLocales(): string[]
 
 ## Returns [#returns]
 
-**Type:** `string[]`
+{/* sdk:returns gt-node#getLocales */}
+
+**Returns:** `string[]`
+
+{/* /sdk */}
 
 A shallow copy of the configured locale codes (for example, `['en', 'fr', 'es']`).
 

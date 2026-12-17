@@ -15,10 +15,6 @@ import { getLocale } from 'gt-tanstack-start';
 const locale = getLocale(); // e.g. 'en' or 'es'
 ```
 
-```ts
-declare function getLocale(): string;
-```
-
 ## How it works [#how-it-works]
 
 `getLocale` is synchronous and isomorphic:
@@ -33,7 +29,11 @@ Inside React components, use `useLocale()` instead of `getLocale()`.
 
 ## Returns [#returns]
 
-**Type** `string`
+{/* sdk:returns gt-tanstack-start#getLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The resolved BCP 47 locale code for the current request or browser session.
 

@@ -57,8 +57,7 @@ export function mergeJson(
     return exitSync(1);
   }
 
-  const useCanonicalLocaleKeys =
-    options?.experimentalCanonicalLocaleKeys ?? false;
+  const useCanonicalLocaleKeys = options?.canonicalLocaleKeys ?? false;
   const canonicalDefaultLocale = useCanonicalLocaleKeys
     ? resolveCanonicalLocale(defaultLocale)
     : defaultLocale;
@@ -451,7 +450,7 @@ function sortByLocaleOrder(
   sourceObjectPointer: string,
   defaultLocale: string
 ): JSONValue[] {
-  const sortMode = sourceObjectOptions.experimentalSort;
+  const sortMode = sourceObjectOptions.sort;
   if (!sortMode || !sourceObjectOptions.key) {
     return items;
   }

@@ -19,13 +19,17 @@ import { nodeResolver, type NodeResolverOptions } from './node-resolver.js';
 import { mayBeAlias, unresolvedWarning } from './unresolved-imports.js';
 
 export type ProjectResolverOptions = NodeResolverOptions & {
-  /** Configs to read aliases from. Default: `defaultBundlerConfigs`; `[]` reads none. */
+  /**
+   * Bundler config loaders read for import aliases. Pass `[]` to skip bundler config loading.
+   * @defaultValue defaultBundlerConfigs
+   */
   bundlerConfigs?: readonly BundlerConfig[];
 };
 
 export type ProjectResolverEnvironment = {
-  /** Config files are looked for here and in the project root. */
+  /** Directory searched alongside the project root for bundler config files. */
   root: string;
+  /** Logger that receives config loading and unresolved import warnings. */
   logger: CollectorLogger;
 };
 

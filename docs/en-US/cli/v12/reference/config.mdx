@@ -9,6 +9,8 @@ Place `gt.config.json` at the root of your project to configure locales, source 
 
 ## Schema and validation [#schema-validation]
 
+*Changed in v12:* [Rename file processing options and flags](/docs/cli/v12/migration-v12#file-options) before running the CLI. The old names inside `options` fail validation.
+
 Add a `$schema` key for editor autocompletion and validation:
 
 - **CLI-only projects:** `"$schema": "https://assets.gtx.dev/config-schema.json"`
@@ -49,7 +51,8 @@ The CLI validates `gt.config.json` once on load against its schema and reports e
 | [`branchOptions`](#branch-options) | Branch-based translation tracking settings. | `object` | Yes | — |
 | [`customMapping`](#custom-mapping) | Locale aliases and display-property overrides. | `object` | Yes | — |
 | [`options.docsUrlPattern`](#docs-url-pattern) | URL pattern(s) for localizing static documentation links. | `string \| string[]` | Yes | `/[locale]` |
-| [`options.experimentalLocalizeStaticUrls`](#localize-static-urls) | Localize static URLs and image paths in Markdown and MDX. | `boolean \| object` | Yes | `false` |
+| [`options.localizeStaticUrls`](#localize-static-urls) | Localize static URLs and image paths in Markdown and MDX. | `boolean \| object` | Yes | `false` |
+| [`options.headingIds`](#heading-ids) | Preserve or generate Markdown and MDX heading IDs. | `object` | Yes | — |
 | [`options.saveLocal`](#save-local) | Detect and upload local translation edits before enqueueing. | `boolean` | Yes | `false` |
 | [`options`](#options) | JSON/YAML schemas, validation overrides, Mintlify, and docs post-processing. | `object` | Yes | — |
 | [`skipVersionCheck`](#skip-version-check) | Skip the monorepo package-version consistency check. | `boolean` | Yes | `false` |
@@ -59,7 +62,7 @@ The CLI validates `gt.config.json` once on load against its schema and reports e
 
 **Type** `string` · **Required** · **Default** —
 
-The locale your source content is written in. The CLI translates from this locale, and framework runtimes use it as the fallback locale.
+The locale your source content is written in. The CLI translates from this locale, and framework runtimes use it as the fallback locale. `gt translate --default-locale` overrides the source locale for one run. `gt init` and `gt configure` save the resolved locale in `gt.config.json`. For non-interactive setup, pass `--default-locale` if the project has no source locale. `--defaults` does not choose a language.
 
 `defaultLocale` must be a valid BCP 47 locale code (see [supported locales](/docs/platform/dashboard/reference/supported-locales)) or an alias defined in [`customMapping`](#custom-mapping). It cannot be a broader superset of any entry in [`locales`](#locales) — for example, setting `"defaultLocale": "en"` when `"locales"` includes `"en-GB"` fails validation; use a specific tag such as `"en-US"` instead.
 
@@ -517,7 +520,7 @@ Provide an array when one site serves docs under multiple URL prefixes. The CLI 
 {
   "options": {
     "docsUrlPattern": ["/docs/[locale]", "/ai/docs/[locale]"],
-    "experimentalLocalizeStaticUrls": true
+    "localizeStaticUrls": true
   }
 }
 ```
@@ -526,11 +529,15 @@ With this configuration, `/docs/guide` becomes `/docs/es/guide`, `/ai/docs/guide
 
 While static URL localization defaults to `/[locale]`, `options.mintlify.localizeRedirects` requires `docsUrlPattern` to be set explicitly (see [Mintlify configuration](/docs/integrations/mintlify/reference/config)).
 
-## `options.experimentalLocalizeStaticUrls` [#localize-static-urls]
+## `options.localizeStaticUrls` [#localize-static-urls]
 
 **Type** `boolean | { skipUntranslatedPages?: boolean; attributes?: string[] }` · **Optional** · **Default** `false`
 
-Localizes static URLs and adds heading anchor IDs in translated Markdown and MDX files. Can also be enabled for a single run with `--experimental-localize-static-urls` on `gt translate` or `gt download`. Use [`options.docsUrlPattern`](#docs-url-pattern) to set the URL prefix pattern.
+Localizes static URLs in translated Markdown and MDX files. Can also be enabled for a single run with `--localize-static-urls` on `gt translate` or `gt download`. Use [`options.docsUrlPattern`](#docs-url-pattern) to set the URL prefix pattern.
+
+<Callout type="info">
+  **Changed in v12:** Localizing URLs no longer adds heading IDs. Configure [`options.headingIds`](#heading-ids) separately.
+</Callout>
 
 - `true` localizes every matching static URL.
 - `{ "skipUntranslatedPages": true }` keeps links on the default locale when a source page exists on disk with no translated counterpart (use this on platforms like Mintlify where missing localized pages return 404; leave off on platforms like Docusaurus that fall back automatically). Links to generated pages without a source Markdown/MDX file (such as OpenAPI pages) are still localized.
@@ -541,13 +548,27 @@ Configured [image files](/docs/cli/v12/reference/formats/image-files) are handle
 ```json title="gt.config.json"
 {
   "options": {
-    "experimentalLocalizeStaticUrls": {
+    "localizeStaticUrls": {
       "skipUntranslatedPages": true,
       "attributes": ["href*"]
     }
   }
 }
 ```
+
+## `options.headingIds` [#heading-ids]
+
+**Type** `object` · **Optional** · **Default** off
+
+Choose how to keep [links to headings](/docs/cli/v12/reference/formats/mdx-md-files#heading-ids) working in translated Markdown and MDX. Both fields are required. This option does not rewrite URLs.
+
+| Field | Values | Behavior |
+| --- | --- | --- |
+| `format` | `"mintlify"` or `"fumadocs"` | Recognize and write only the selected renderer’s markers: `{#id}` for Mintlify or `[#id]` for Fumadocs. |
+| `mode` | `"preserve"` | Restore explicit source IDs on matching translated headings. Leave other headings alone. |
+| `mode` | `"generate"` | Also derive missing IDs from source headings using the selected renderer's rules. |
+
+Only newly downloaded files are processed. See [how to refresh existing translations](/docs/cli/v12/migration-v12#heading-ids) before overwriting local files.
 
 ## `options.saveLocal` [#save-local]
 
@@ -593,7 +614,7 @@ Each `composite` entry (`SourceObjectOptions`) accepts:
 | `localeProperty` | `LocaleProperties` key used to match and write locale identifiers. | `string` | Yes | `'code'` |
 | `transform` | Per-field regex/locale-placeholder transforms (`Record<string, TransformOption>`). | `object` | Yes | — |
 | `omitProperties` | Top-level keys stripped from generated non-default-locale entries. | `string[]` | Yes | — |
-| `experimentalSort` | Array item ordering: `'locales'` matches your `locales` array; `'localesAlphabetical'` keeps `defaultLocale` first and sorts remaining locales alphabetically. | `'locales' \| 'localesAlphabetical'` | Yes | — |
+| `sort` | Array item ordering: `'locales'` matches your `locales` array; `'localesAlphabetical'` keeps `defaultLocale` first and sorts remaining locales alphabetically. | `'locales' \| 'localesAlphabetical'` | Yes | — |
 | `splitEntries` | Extract non-default keyed entries into separate files replaced by `$ref` pointers. | `boolean` | Yes | `false` |
 
 ```json title="gt.config.json"
@@ -638,7 +659,7 @@ Mintlify documentation localization settings (see the [Mintlify configuration re
 
 - `openapi` — `{ files: string[]; translateFields?: string[] }`: ordered list of JSON OpenAPI specs (earlier entries win on ambiguity) and optional JSONPaths to translate.
 - `inferTitleFromFilename` (`boolean`, default `false`) — inserts a frontmatter `title` derived from the filename on MDX pages that lack one.
-- `localizeRedirects` (`boolean`, default `false`) — generates localized redirect entries using [`options.docsUrlPattern`](#docs-url-pattern) and `experimentalHideDefaultLocale`.
+- `localizeRedirects` (`boolean`, default `false`) — generates localized redirect entries using [`options.docsUrlPattern`](#docs-url-pattern) and `hideDefaultLocale`.
 
 ### Docs, asset, and experimental options
 
@@ -651,12 +672,11 @@ Mintlify documentation localization settings (see the [Mintlify configuration re
 | `options.excludeStaticImports` | Glob patterns of import paths to leave unlocalized (`[locale]` matches `defaultLocale`). | `string[]` | — |
 | `options.copyFiles` | File path templates containing `[locale]` copied verbatim from `defaultLocale` to each target locale without translation (no wildcards). | `string[]` | — |
 | `options.baseDomain` | Base `http://` or `https://` URL where the site is hosted. | `string` (URL) | — |
-| `options.experimentalLocalizeStaticImports` | Localize static import paths in translated Markdown/MDX files. | `boolean` | `false` |
-| `options.experimentalLocalizeRelativeAssets` | Rewrite relative image asset URLs in translated Markdown/MDX files to valid paths. | `boolean` | `false` |
-| `options.experimentalAddHeaderAnchorIds` | Heading anchor ID syntax added to translated Markdown/MDX headings: `'mintlify'` writes native `{#id}`; `'default'` writes escaped `\{#id\}`. Runs independently of static URL localization. | `'mintlify' \| 'default'` | — |
-| `options.experimentalHideDefaultLocale` | Omit the default locale prefix from localized paths. | `boolean` | `false` |
+| `options.localizeStaticImports` | Localize static import paths in translated Markdown/MDX files. | `boolean` | `false` |
+| `options.localizeRelativeAssets` | Rewrite relative image asset URLs in translated Markdown/MDX files to valid paths. | `boolean` | `false` |
+| `options.hideDefaultLocale` | Omit the default locale prefix from localized URLs and redirects. Use `docsHideDefaultLocaleImport` for imports. | `boolean` | `false` |
 | `options.experimentalFlattenJsonFiles` | Flatten nested keys in downloaded JSON translation files. | `boolean` | `false` |
-| `options.experimentalCanonicalLocaleKeys` | In composite JSON schemas, write canonical BCP 47 locale keys even when a [`customMapping`](#custom-mapping) alias is configured. | `boolean` | `false` |
+| `options.canonicalLocaleKeys` | In composite JSON schemas, write canonical BCP 47 locale keys even when a [`customMapping`](#custom-mapping) alias is configured. | `boolean` | `false` |
 | `options.experimentalClearLocaleDirs` | Delete existing target locale directories before writing newly downloaded translations. | `boolean` | `false` |
 | `options.clearLocaleDirsExclude` | Globs (supporting `[locale]` and `[locales]`) preserved when `experimentalClearLocaleDirs` is enabled. | `string[]` | — |
 

@@ -73,6 +73,21 @@ describe('localizeRelativeAssets', () => {
     cwdSpy.mockRestore();
   });
 
+  it('keeps escaped examples inside headings when rewriting an asset', () => {
+    vi.mocked(fs.existsSync).mockImplementation(
+      (p) => p === '/proj/picture.png'
+    );
+    const title = '## Using \\{#id\\} in **headings** [#custom]';
+    const result = localizeRelativeAssetsForContent(
+      title + '\n\n![image](picture.png)',
+      '/proj/demo.mdx',
+      '/proj/es/demo.mdx',
+      '/proj',
+      undefined
+    );
+    expect(result.content).toBe(title + '\n\n![image](/picture.png)');
+  });
+
   it('does not rewrite if target-relative asset exists', () => {
     vi.mocked(fs.existsSync).mockImplementation((p) => {
       if (p === '/proj/es/whatsapp-clawd.jpg') return true;
@@ -83,7 +98,8 @@ describe('localizeRelativeAssets', () => {
       "<img src='whatsapp-clawd.jpg' />",
       '/proj/demoIndex.mdx',
       '/proj/es/demoIndex.mdx',
-      '/proj'
+      '/proj',
+      undefined
     );
 
     expect(result.hasChanges).toBe(false);
@@ -96,7 +112,8 @@ describe('localizeRelativeAssets', () => {
       "<img src='https://example.com/a.jpg' />\\n<img src='/a.jpg' />",
       '/proj/demoIndex.mdx',
       '/proj/es/demoIndex.mdx',
-      '/proj'
+      '/proj',
+      undefined
     );
 
     expect(result.hasChanges).toBe(false);
@@ -114,7 +131,8 @@ describe('localizeRelativeAssets', () => {
       '![img](whatsapp-clawd.jpg) and [doc](whatsapp-clawd.jpg)',
       '/proj/demoIndex.mdx',
       '/proj/es/demoIndex.mdx',
-      '/proj'
+      '/proj',
+      undefined
     );
 
     expect(result.hasChanges).toBe(true);

@@ -33,25 +33,6 @@ export function Greeting({ name }: { name: string }) {
 }
 ```
 
-Signature:
-
-```ts
-function useTranslations(rootId?: string): TFunctionType;
-
-type TFunctionType = ((
-  id: string,
-  options?: Record<string, unknown>
-) => string) & {
-  obj: (id: string) => DictionaryObjectTranslation;
-};
-```
-
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`rootId`](#rootid) | Dot-delimited prefix prepended to every key passed to `t()` and `t.obj()`. | `string` | Yes | — |
-| [`id`](#id) | Dictionary key path passed to `t(id, options?)` or `t.obj(id)`. | `string` | No | — |
-| [`options`](#options) | Interpolation values passed to `t(id, options?)`. | `Record<string, unknown>` | Yes | `{}` |
-
 ## How it works [#how-it-works]
 
 ### Runtime resolution
@@ -75,11 +56,19 @@ type TFunctionType = ((
 
 ## Parameters [#parameters]
 
+{/* sdk:parameters gt-react/compat#useTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`rootId?`](#rootid) | `string` | Dot-delimited key prefix prepended to every lookup on the returned translation function. |
+
+{/* /sdk */}
+
 ### `rootId`
 
-**Type** `string` · **Optional**
-
 Prefix prepended to every `id` passed to `t()` and `t.obj()` with a dot separator (`${rootId}.${id}`). For example, `useTranslations('nav.footer')` followed by `t('privacy')` looks up `'nav.footer.privacy'`.
+
+The returned `t(id, options?)` function accepts:
 
 ### `id`
 
@@ -95,9 +84,13 @@ Variable values interpolated into the resolved entry's ICU placeholders. Values 
 
 ## Returns [#returns]
 
-**Type** [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype)
+{/* sdk:returns gt-react/compat#useTranslations */}
 
-A memoized callable function `(id: string, options?: Record<string, unknown>) => string` with an attached `.obj(id: string): DictionaryObjectTranslation` method.
+**Returns:** `TFunctionType`
+
+{/* /sdk */}
+
+A memoized [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype) callable function `(id: string, options?: Record<string, unknown>) => string` with an attached `.obj(id: string): DictionaryObjectTranslation` method.
 
 ## Examples [#examples]
 

@@ -4,13 +4,11 @@ export type { Options } from './sdk.gen';
 export { assignContextGroup } from './sdk/assignContextGroup.gen';
 export { createAssetUploads } from './sdk/createAssetUploads.gen';
 export { createBranch } from './sdk/createBranch.gen';
-export { createCliWizardSession } from './sdk/createCliWizardSession.gen';
 export { createContextGroup } from './sdk/createContextGroup.gen';
 export { createFileUploads } from './sdk/createFileUploads.gen';
 export { createOrgApiKey } from './sdk/createOrgApiKey.gen';
 export { createProject } from './sdk/createProject.gen';
 export { createProjectApiKey } from './sdk/createProjectApiKey.gen';
-export { deleteCliWizardSession } from './sdk/deleteCliWizardSession.gen';
 export { deleteContextCustomPrompt } from './sdk/deleteContextCustomPrompt.gen';
 export { deleteContextGlossaryEntry } from './sdk/deleteContextGlossaryEntry.gen';
 export { deleteContextGlossaryTranslation } from './sdk/deleteContextGlossaryTranslation.gen';
@@ -18,7 +16,6 @@ export { deleteContextGroup } from './sdk/deleteContextGroup.gen';
 export { deleteProjectApiKey } from './sdk/deleteProjectApiKey.gen';
 export { exportContextContent } from './sdk/exportContextContent.gen';
 export { generateProjectContext } from './sdk/generateProjectContext.gen';
-export { getCliWizardSession } from './sdk/getCliWizardSession.gen';
 export { getContextGlossaryEntry } from './sdk/getContextGlossaryEntry.gen';
 export { getContextGroup } from './sdk/getContextGroup.gen';
 export { getFileContent } from './sdk/getFileContent.gen';
@@ -77,7 +74,6 @@ export { workspacePluginInfo } from './sdk/workspacePluginInfo.gen';
 export { workspacePluginStatus } from './sdk/workspacePluginStatus.gen';
 export { workspacePluginTranslate } from './sdk/workspacePluginTranslate.gen';
 export {
-  ApiKeyType,
   ApiVersion,
   type AssignContextGroupData,
   type AssignContextGroupError,
@@ -87,9 +83,6 @@ export {
   type BatchWriteSummary,
   type Branch,
   type ClientOptions,
-  CliKeyType,
-  type CliWizardSessionReadyResponse,
-  type CliWizardSessionWaitingResponse,
   type ContextGroup,
   type CreateAssetUploadsData,
   type CreateAssetUploadsError,
@@ -101,13 +94,6 @@ export {
   type CreateBranchErrors,
   type CreateBranchResponse,
   type CreateBranchResponses,
-  type CreateCliWizardSessionData,
-  type CreateCliWizardSessionError,
-  type CreateCliWizardSessionErrors,
-  type CreateCliWizardSessionRequest,
-  type CreateCliWizardSessionResponse,
-  type CreateCliWizardSessionResponse2,
-  type CreateCliWizardSessionResponses,
   type CreateContextGroupData,
   type CreateContextGroupError,
   type CreateContextGroupErrors,
@@ -134,12 +120,6 @@ export {
   type CreateProjectResponse,
   type CreateProjectResponses,
   DataFormat,
-  type DeleteCliWizardSessionData,
-  type DeleteCliWizardSessionError,
-  type DeleteCliWizardSessionErrors,
-  type DeleteCliWizardSessionResponse,
-  type DeleteCliWizardSessionResponse2,
-  type DeleteCliWizardSessionResponses,
   type DeleteContextCustomPromptData,
   type DeleteContextCustomPromptError,
   type DeleteContextCustomPromptErrors,
@@ -179,11 +159,6 @@ export {
   type GenerateProjectContextErrors,
   type GenerateProjectContextResponse,
   type GenerateProjectContextResponses,
-  type GetCliWizardSessionData,
-  type GetCliWizardSessionError,
-  type GetCliWizardSessionErrors,
-  type GetCliWizardSessionResponse,
-  type GetCliWizardSessionResponses,
   type GetContextGlossaryEntryData,
   type GetContextGlossaryEntryError,
   type GetContextGlossaryEntryErrors,

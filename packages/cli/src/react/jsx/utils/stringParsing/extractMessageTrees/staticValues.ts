@@ -7,6 +7,15 @@ import { warnIgnoredProtoPropertySync } from '../../../../../console/index.js';
 import { NonStaticMessageError, formatLocation } from './diagnostics.js';
 import type { TreeContext } from './types.js';
 
+export function isTypeWrapper(node: t.Node) {
+  return (
+    t.isTSAsExpression(node) ||
+    t.isTSSatisfiesExpression(node) ||
+    t.isTSNonNullExpression(node) ||
+    t.isTSTypeAssertion(node)
+  );
+}
+
 /** Name of an object property whose key is known statically. */
 function getStaticPropertyKey(property: t.ObjectProperty): string | undefined {
   const key = property.key;

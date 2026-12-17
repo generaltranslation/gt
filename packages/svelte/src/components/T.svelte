@@ -26,6 +26,7 @@
   import { warnInvalidTranslation, warnMissingPreprocessor } from '../runtime/warnings';
 
   type Props = {
+    /** Static Svelte markup, variables, and branches to translate. */
     children?: Snippet;
     /** Disambiguates identical content for translators. */
     context?: string;

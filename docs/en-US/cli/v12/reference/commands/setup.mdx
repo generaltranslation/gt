@@ -27,7 +27,7 @@ npx gt setup [options]
 
 ## Flags [#flags]
 
-`gt setup` registers the same shared translation flags as [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), including `--experimental-extraction-cache`. React-family, `gt-vue`, and `gt-svelte` projects also register the inline source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`). The [global options](/docs/cli/v12/reference/global-options) also apply.
+`gt setup` registers the same shared translation flags as [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), including `--extraction-cache`. React-family, `gt-vue`, and `gt-svelte` projects also register the inline source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`). The [global options](/docs/cli/v12/reference/global-options) also apply.
 
 The flags most relevant to `gt setup` are listed below:
 
@@ -36,10 +36,10 @@ The flags most relevant to `gt setup` are listed below:
 | `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
 | `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
-| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | [`defaultLocale`](/docs/cli/v12/reference/config#default-locale) from `gt.config.json` |
 | `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
 | `--dry-run` | Collect and report source files without uploading them. | `boolean` | Yes | `false` |
-| `--experimental-extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+| `--extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
 | `--branch <branch>` | Custom branch name for tracking. | `string` | Yes | — |
 | `--enable-branching` | Enable branch-based tracking. | `boolean` | Yes | — |
 | `--disable-branch-detection` | Use only the specified branch without relationship detection. | `boolean` | Yes | `false` |
@@ -69,4 +69,4 @@ npx gt setup --dry-run
 
 | Version | Changes |
 | --- | --- |
-| `12.0.0` | Removed legacy flag aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added `--experimental-extraction-cache`. Added support for `gt-svelte` and `gt-i18n` projects. |
+| `12.0.0` | Removed legacy flag aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added `--extraction-cache`. Added support for `gt-svelte` and `gt-i18n` projects. |

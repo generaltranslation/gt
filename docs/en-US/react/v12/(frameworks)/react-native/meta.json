@@ -3,6 +3,7 @@
   "pages": [
     "./index",
     "./setup",
+    "./updating-over-the-air",
     "./testing",
     "./troubleshooting",
     "./plugin",

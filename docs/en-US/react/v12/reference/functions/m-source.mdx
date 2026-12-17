@@ -1,7 +1,7 @@
 ---
 
 title: mSource
-description: Render the source-locale text of a msg() message regardless of the active locale for logs, analytics, or search indexes. API reference for mSource.
+description: Render a msg() message in the configured defaultLocale without reading translations. API reference for mSource.
 related:
   links:
     - /docs/react/v12/reference/functions/msg
@@ -15,31 +15,29 @@ related:
 
 *Available in `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native` (across browser, server, and RSC entries).*
 
-## Signature [#signature]
+## Parameters [#parameters]
 
-```ts
-import { mSource } from 'gt-react';
+`mSource` has type [`M`](/docs/react/v12/reference/types/gt-options#m), where `T extends string | Msg | null | undefined`.
 
-declare const mSource: M;
-// <T extends string | Msg | null | undefined>(
-//   message: T,
-//   values?: Record<string, unknown>
-// ) => T extends string | Msg ? string : T
-```
+{/* sdk:parameters gt-react#mSource */}
 
-`mSource` has type [`M`](/docs/react/v12/reference/types/gt-options#m).
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| `values?` | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
 
-### Parameters
+{/* /sdk */}
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `message` | `string \| Msg \| null \| undefined` | Yes | A plain string or [`Msg`](/docs/react/v12/reference/types/gt-options#msg) created by [`msg()`](/docs/react/v12/reference/functions/msg), or `null` / `undefined` |
-| `values` | `Record<string, unknown>` | No | Optional named variable overrides merged on top of the values captured when `msg()` was called |
+## Returns [#returns]
 
-### Returns
+{/* sdk:returns gt-react#mSource */}
 
-- `string` formatted in `defaultLocale` (applying `maxChars` truncation if set on the `Msg`) when `message` is a `string` or `Msg`.
-- `null` when `message` is `null`; `undefined` when `message` is `undefined`.
+**Returns:** `T extends string | Msg ? string : T`
+
+{/* /sdk */}
+
+- Formats a `string` or [`Msg`](/docs/react/v12/reference/types/gt-options#msg) in `defaultLocale` (applying `maxChars` truncation if set on the `Msg`).
+- Passes `null` and `undefined` through unchanged.
 
 ## Behavior and errors [#behavior]
 

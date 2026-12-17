@@ -13,28 +13,22 @@ description: Formats monetary values for a specified ISO 4217 currency in the ac
 
 ## Reference [#reference]
 
-| Prop | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`children`](#children) | Monetary amount to format. Renders `null` when `null` or `undefined`. | `number \| bigint \| null \| undefined` | No | — |
-| [`currency`](#currency) | Three-letter ISO 4217 currency code (for example, `'USD'`, `'EUR'`, `'JPY'`). | `string` | No | — |
-| [`options`](#options) | Additional `Intl.NumberFormatOptions` for currency display and precision. | `Intl.NumberFormatOptions` | Yes | `{}` |
-| [`name`](#name) | Explicit placeholder name when used inside [`<T>`](/docs/react/v12/reference/components/t). | `string` | Yes | Inferred or positional |
+{/* sdk:properties gt-react#CurrencyProps */}
 
-### `children`
+| Property | Type | Description |
+| - | - | - |
+| `children` | `number \| bigint \| null \| undefined` | Monetary amount to format; renders nothing when null or undefined. |
+| [`currency`](#currency) | `string` | ISO 4217 currency code (for example, 'USD' or 'EUR'). |
+| [`options?`](#options) | `Intl.NumberFormatOptions` | Additional Intl.NumberFormat options. Default: `{}` |
+| [`name?`](#name) | `string` | Optional variable name used to identify this placeholder in translations. |
 
-**Type** `number | bigint | null | undefined` · **Required** · **Default** —
-
-The numeric amount to format. When `children` is `null` or `undefined`, `<Currency>` renders `null`.
+{/* /sdk */}
 
 ### `currency`
-
-**Type** `string` · **Required** · **Default** —
 
 An [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) three-letter currency code such as `'USD'`, `'EUR'`, `'GBP'`, `'JPY'`, or `'CAD'`. Always specify the actual currency of the amount; `<Currency>` formats how the amount is written in the user's locale and does not perform currency conversion.
 
 ### `options`
-
-**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{}`
 
 Additional [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) options merged with `{ style: 'currency', currency }`. Common currency-specific options include:
 
@@ -47,9 +41,7 @@ Additional [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/Ja
 
 ### `name`
 
-**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
-
-Sets the placeholder name when `<Currency>` is used inside [`<T>`](/docs/react/v12/reference/components/t). Ignored when rendered standalone.
+Sets the placeholder name when `<Currency>` is used inside [`<T>`](/docs/react/v12/reference/components/t) (otherwise inferred from the expression or assigned by position). Ignored when rendered standalone.
 
 ## Examples [#examples]
 

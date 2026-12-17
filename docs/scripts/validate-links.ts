@@ -17,6 +17,7 @@
 import { readFileSync, existsSync, readdirSync } from 'fs';
 import { join, relative, extname, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
+import type { Root } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
@@ -24,6 +25,7 @@ import { visit } from 'unist-util-visit';
 import GithubSlugger from 'github-slugger';
 import { LineCounter, isScalar, isSeq, parseDocument } from 'yaml';
 import { isRecord, isStringArray } from './json.ts';
+import publicSpec from '@generaltranslation/api/spec/openapi.json' with { type: 'json' };
 import { docsVersions } from './versions.ts';
 
 // ─── Configuration ──────────────────────────────────────────────────────────
@@ -70,12 +72,14 @@ const GENERATED_ROOT_ROUTES = new Set([
   '/sitemap.md',
   '/sitemap.xml',
 ]);
-/**
- * Operation pages the site build generates from the public OpenAPI spec:
- * reference/<group>/<page> and reference/versions/<version>/<group>/<page>.
- */
-const GENERATED_DOC_PAGE_PATTERN =
-  /^\/docs\/platform\/openapi\/reference\/(?:versions\/\d{4}-\d{2}-\d{2}\.v\d+\/)?(?!versions\/)[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const OPENAPI_PAGES = new Set(
+  publicSpec['x-docs-nav'].flatMap(({ pages }) =>
+    pages.map((slug) => '/docs/platform/openapi/reference/' + slug)
+  )
+);
+// Historical specs live only in gt-cloud, so only their URL shape can be checked here.
+const VERSIONED_OPENAPI_PAGE =
+  /^\/docs\/platform\/openapi\/reference\/versions\/\d{4}-\d{2}-\d{2}\.v\d+\/(?!versions\/)[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -164,7 +168,8 @@ export function filePathToUrlPath(relPath: string): string {
 }
 
 // The closing delimiter is a line of its own, so `---` inside a value does not end the frontmatter.
-const FRONTMATTER_PATTERN = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?=\r?\n|$)/;
+export const FRONTMATTER_PATTERN =
+  /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?=\r?\n|$)/;
 
 /**
  * Blank out the YAML frontmatter of MDX content, keeping its line count so positions stay correct.
@@ -178,35 +183,24 @@ export function stripFrontmatter(content: string): string {
   );
 }
 
-/**
- * Extract heading slugs from MDX content using GitHub-style slugging.
- * Supports custom heading IDs via [#id] syntax (e.g. ## My Heading [#custom-id]).
- */
-export function extractHeadings(content: string): Set<string> {
+export function headingTargets(tree: Root) {
   const slugger = new GithubSlugger();
-  const headings = new Set<string>();
-
-  const addHeading = (headingText: string): void => {
-    // Check for custom ID: ## Heading text [#custom-id]
-    const customIdMatch = headingText.match(/\[#([^\]]+)\]\s*$/);
-    if (customIdMatch?.[1]) {
-      headings.add(customIdMatch[1]);
-      // Also add the github-slugged version of the full text (some links might use it)
-      headings.add(slugger.slug(headingText.replace(/\s*\[#[^\]]+\]\s*$/, '')));
-    } else {
-      headings.add(slugger.slug(headingText));
-    }
-  };
-
-  // Headings inside code examples are code nodes, so they are not anchors.
-  visit(parseBody(content), 'heading', (node) => {
+  const headings = new Map<string, string>();
+  visit(tree, 'heading', (node) => {
     let text = '';
     visit(node, ['text', 'inlineCode'] as const, (child) => {
       text += child.value;
     });
-    addHeading(text.trim());
+    const explicit = text.match(/\[#([^\]]+)\]\s*$/);
+    // Fumadocs reserves an explicit ID instead of emitting a second anchor for the title.
+    const slug = slugger.slug(explicit?.[1] ?? text.trim());
+    const id = explicit?.[1] ?? slug;
+    headings.set(id, id);
+    if (explicit) {
+      const title = text.slice(0, explicit.index).trim().toLowerCase();
+      if (!headings.has(title)) headings.set(title, id);
+    }
   });
-
   return headings;
 }
 
@@ -235,7 +229,7 @@ function buildFileIndex(root: string): FileIndex {
       let headings = new Set<string>();
       let parseError: string | undefined;
       try {
-        headings = extractHeadings(content);
+        headings = new Set(headingTargets(parseBody(content)).values());
       } catch (error) {
         parseError = error instanceof Error ? error.message : String(error);
       }
@@ -290,7 +284,10 @@ export function isGeneratedMachineRoute(path: string): boolean {
 }
 
 export function isGeneratedDocPage(path: string): boolean {
-  return GENERATED_DOC_PAGE_PATTERN.test(stripLocale(path));
+  const normalized = stripLocale(path);
+  return (
+    OPENAPI_PAGES.has(normalized) || VERSIONED_OPENAPI_PAGE.test(normalized)
+  );
 }
 
 export function isMachineRouteCandidate(path: string): boolean {

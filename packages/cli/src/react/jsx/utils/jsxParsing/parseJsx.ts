@@ -41,7 +41,7 @@ import {
   type JsxChildren,
 } from '@generaltranslation/format';
 import { NodePath } from '@babel/traverse';
-import { ParsingConfigOptions } from '../../../../types/parsing.js';
+import { findBindingFunction } from '../stringParsing/extractMessageTrees/followHelpers.js';
 import { resolveImportPath } from '../resolveImportPath.js';
 import { resolveJsxTag } from './resolveJsxTag.js';
 
@@ -70,10 +70,13 @@ import {
   resetDerivationCaches,
 } from '../stringParsing/derivation/handleDerivation.js';
 import {
+  type DerivationOptions,
+  visitReturns,
   parseStringExpression,
   nodeToStrings,
   resetStringCaches,
 } from '../parseString.js';
+import type { StringNode } from '../types.js';
 import { readSourceFile } from '../crossFileReads.js';
 import {
   memoizedRead,
@@ -109,7 +112,7 @@ type JSXProps = {
  * Immutable configuration options for parsing.
  */
 type ConfigOptions = {
-  parsingOptions: ParsingConfigOptions;
+  parsingOptions: DerivationOptions;
   importAliases: Record<string, string>;
   pkgs: GTLibrary[];
   file: string;
@@ -132,6 +135,11 @@ type StateTracker = {
  * Collectors for errors, warnings, and unwrapped expressions.
  */
 type OutputCollector = {
+  onComponent?: (
+    path: NodePath<t.JSXElement>,
+    updates: Updates,
+    complete: boolean
+  ) => void;
   errors: string[];
   warnings: Set<string>;
   unwrappedExpressions: string[];
@@ -207,7 +215,8 @@ export function parseTranslationComponent({
       continue;
 
     // Parse <T> component
-    parseJSXElement({
+    const start = updates.length;
+    const complete = parseJSXElement({
       scopeNode: jsxElementPath,
       node: jsxElementPath.node,
       updates,
@@ -220,12 +229,13 @@ export function parseTranslationComponent({
       },
       output,
     });
+    output.onComponent?.(jsxElementPath, updates.slice(start), complete);
   }
 }
 
-function isStaticStringExpression(
+function unwrapExpression(
   expression: t.Expression | t.JSXEmptyExpression
-): boolean {
+): t.Expression | t.JSXEmptyExpression {
   if (
     t.isTSAsExpression(expression) ||
     t.isTSSatisfiesExpression(expression) ||
@@ -233,11 +243,33 @@ function isStaticStringExpression(
     t.isTSTypeAssertion(expression) ||
     t.isParenthesizedExpression(expression)
   )
-    return isStaticStringExpression(expression.expression);
+    return unwrapExpression(expression.expression);
+  return expression;
+}
+
+function isStaticStringExpression(node: t.Expression | t.JSXEmptyExpression) {
+  const expression = unwrapExpression(node);
   return (
     t.isStringLiteral(expression) ||
     (t.isTemplateLiteral(expression) && expression.expressions.length === 0)
   );
+}
+
+// React treats a lone numeric zero differently from the string "0" inside an element.
+function numericChild(
+  node: t.Expression | t.JSXEmptyExpression,
+  output: OutputCollector
+) {
+  const value = unwrapExpression(node);
+  if (t.isNumericLiteral(value)) return value.value;
+  if (!t.isUnaryExpression(value)) return;
+  const argument = unwrapExpression(value.argument);
+  if (t.isNumericLiteral(argument)) {
+    if (value.operator === '-') return -argument.value;
+    if (value.operator === '+') return argument.value;
+  }
+  output.unwrappedExpressions.push(generate(value).code);
+  return null;
 }
 
 /**
@@ -303,6 +335,10 @@ function buildJSXTree({
       });
     }
 
+    if (config.parsingOptions.manifestHelpers) {
+      const numeric = numericChild(expr, output);
+      if (numeric !== undefined) return numeric;
+    }
     const staticAnalysis = isStaticExpression(expr, true);
     if (staticAnalysis.isStatic && staticAnalysis.value !== undefined) {
       // Preserve the exact whitespace for static string expressions
@@ -412,6 +448,9 @@ function buildJSXTree({
     const elementIsSelect = branching === SELECT_COMPONENT;
     const elementIsPlural = branching !== undefined && !elementIsSelect;
 
+    const variableType = componentType && VARIABLE_TYPES[componentType];
+    const manifest = config.parsingOptions.manifestHelpers;
+    let childPaths: NodePath[] = helperPath.get('children');
     const helperAttributes = helperPath.get('openingElement').get('attributes');
     helperAttributes.forEach((helperAttribute) => {
       const attr = helperAttribute.node;
@@ -420,6 +459,25 @@ function buildJSXTree({
           typeof attr.name.name === 'string'
             ? attr.name.name
             : attr.name.name.name;
+        if (manifest && variableType && attrName === 'name') {
+          const value = attr.value;
+          if (t.isStringLiteral(value)) props.name = value.value;
+          else if (
+            t.isJSXExpressionContainer(value) &&
+            isStaticStringExpression(value.expression)
+          ) {
+            props.name = isStaticExpression(value.expression, true).value;
+          } else output.unwrappedExpressions.push(generate(attr).code);
+          return;
+        }
+        if (manifest && !variableType && attrName === 'children') {
+          // React uses the children prop only when no JSX child survives whitespace and comment removal.
+          if (t.react.buildChildren(element).length) return;
+          if (attr.value)
+            childPaths = [helperAttribute.get('value') as NodePath];
+          else output.unwrappedExpressions.push(generate(attr).code);
+          return;
+        }
         let attrValue = null;
         if (elementIsSelect && attrName.startsWith(DATA_ATTR_PREFIX)) {
           const location = `${attr.loc?.start?.line}:${attr.loc?.start?.column}`;
@@ -514,8 +572,14 @@ function buildJSXTree({
                     : isStaticStringExpression(attr.value.expression)
                       ? staticAnalysis.value
                       : null;
+              } else if (
+                manifest &&
+                insideT &&
+                isHtmlContentProp &&
+                !variableType
+              ) {
+                output.unwrappedExpressions.push(generate(attr).code);
               }
-              // Otherwise attrValue stays null and won't be included
             }
           }
         }
@@ -528,6 +592,8 @@ function buildJSXTree({
             `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
           )
         );
+      } else if (manifest && insideT) {
+        output.unwrappedExpressions.push(generate(attr).code);
       }
     });
 
@@ -542,7 +608,7 @@ function buildJSXTree({
       if (state.visited === null) {
         state.visited = new Set();
       }
-      for (const helperChild of helperPath.get('children')) {
+      for (const helperChild of childPaths) {
         const result = buildJSXTree({
           node: helperChild.node,
           insideT: true,
@@ -566,19 +632,15 @@ function buildJSXTree({
       return results;
     }
 
-    if (componentType) {
-      const variableType = VARIABLE_TYPES[componentType];
-      if (variableType)
-        return {
-          nodeType: 'element',
-          type: componentType,
-          variableType,
-          props,
-        };
-    }
+    if (componentType && variableType)
+      return {
+        nodeType: 'element',
+        type: componentType,
+        variableType,
+        props,
+      };
 
-    const children: (JsxTree | MultiplicationNode)[] = helperPath
-      .get('children')
+    const children: (JsxTree | MultiplicationNode)[] = childPaths
       .flatMap((helperChild) => {
         const result = buildJSXTree({
           node: helperChild.node,
@@ -656,6 +718,12 @@ function buildJSXTree({
   }
   // If it's a string literal (standalone)
   else if (t.isStringLiteral(node)) {
+    // A quoted children prop already holds its value and isn't JSX text.
+    if (
+      config.parsingOptions.manifestHelpers &&
+      helperPath.parentPath?.isJSXAttribute()
+    )
+      return { nodeType: 'expression', result: node.value };
     return node.value;
   }
   // If it's a template literal
@@ -663,6 +731,8 @@ function buildJSXTree({
     // We've already checked that it's derivable, and and added a warning if it's not, this check is just for fallback behavior
     const cooked = node.quasis[0]?.value.cooked;
     if (!isStaticExpression(node, true).isStatic || cooked === undefined) {
+      if (config.parsingOptions.manifestHelpers)
+        output.unwrappedExpressions.push(generate(node).code);
       return generate(node).code;
     }
     return cooked;
@@ -793,6 +863,7 @@ function parseJSXElement({
   // Gather <T>'s props
   parseTProps({
     openingElement: scopeNode.get('openingElement'),
+    cookedContext: Boolean(output.onComponent),
     metadata,
     componentErrors,
     file: config.file,
@@ -814,6 +885,8 @@ function parseJSXElement({
     });
     if (contextNode) {
       contextVariants = nodeToStrings(contextNode);
+    } else if (output.onComponent) {
+      return false;
     }
   }
 
@@ -844,12 +917,14 @@ function parseJSXElement({
     },
   }) as JsxTree;
 
-  // Strip the outer <T> component if necessary
-  const jsxTree =
-    isElementNode(treeResult) && treeResult.props?.children
-      ? // We know this b/c the direct children of <T> will never be a multiplication node
-        (treeResult.props.children as JsxTree | JsxTree[])
-      : treeResult;
+  // Preserve existing catalog hashes for falsy children while the manifest tracks runtime values.
+  const children = isElementNode(treeResult)
+    ? treeResult.props?.children
+    : undefined;
+  const unwrap = output.onComponent
+    ? children !== undefined
+    : Boolean(children);
+  const jsxTree = unwrap ? (children as JsxTree | JsxTree[]) : treeResult;
 
   // Update warnings
   if (componentWarnings.size > 0) {
@@ -859,7 +934,7 @@ function parseJSXElement({
   // Update errors
   if (componentErrors.length > 0) {
     output.errors.push(...componentErrors);
-    return;
+    return false;
   }
 
   // Handle whitespace in children
@@ -873,8 +948,11 @@ function parseJSXElement({
   const minifiedTress: JsxChildren[] = [];
   for (const multipliedTree of multipliedTrees) {
     const minifiedTree = addGTIdentifierToSyntaxTree(multipliedTree);
+    // Filtering null and boolean siblings must preserve React's array shape.
     const onlyChild =
-      Array.isArray(minifiedTree) && minifiedTree.length === 1
+      !output.onComponent &&
+      Array.isArray(minifiedTree) &&
+      minifiedTree.length === 1
         ? minifiedTree[0]
         : undefined;
     minifiedTress.push(onlyChild !== undefined ? onlyChild : minifiedTree);
@@ -890,7 +968,7 @@ function parseJSXElement({
         `${node.loc?.start?.line}:${node.loc?.start?.column}`
       )
     );
-    return;
+    return false;
   }
 
   // Create a temporary unique flag for derivable content
@@ -924,6 +1002,7 @@ function parseJSXElement({
       });
     }
   }
+  return componentWarnings.size === 0;
 }
 
 function resolveDeriveFunctionInvocationFromBinding({
@@ -940,10 +1019,7 @@ function resolveDeriveFunctionInvocationFromBinding({
   output: OutputCollector;
 }): MultiplicationNode | null {
   // Stop recursive calls
-  type RecursiveGuardCallback = () =>
-    | ReturnType<typeof processFunctionDeclarationNodePath>
-    | ReturnType<typeof processVariableDeclarationNodePath>
-    | ReturnType<typeof processFunctionInFile>;
+  type RecursiveGuardCallback = () => MultiplicationNode | null;
   function withRecusionGuard({
     cb,
     filename,
@@ -967,6 +1043,36 @@ function resolveDeriveFunctionInvocationFromBinding({
     return result;
   }
 
+  if (config.parsingOptions.manifestHelpers) {
+    const found = findBindingFunction(
+      calleeBinding,
+      config.file,
+      config.parsingOptions.manifestHelpers,
+      new Set()
+    );
+    if (!found || found.reassigned) {
+      output.warnings.add(
+        warnFunctionNotFoundSync(
+          config.file,
+          callee.name,
+          `${callee.loc?.start?.line}:${callee.loc?.start?.column}`
+        )
+      );
+      return null;
+    }
+    return withRecusionGuard({
+      filename: found.file,
+      functionName: String(found.fn.node.start),
+      cb: () =>
+        processFunctionReturns({
+          config: { ...config, file: found.file },
+          state,
+          output,
+          path: found.fn,
+        }),
+    });
+  }
+
   // check for recursive calls
   if (calleeBinding.path.isFunctionDeclaration()) {
     // Handle function declarations: function getSubject() { ... }
@@ -976,7 +1082,7 @@ function resolveDeriveFunctionInvocationFromBinding({
       filename: config.file,
       functionName,
       cb: () =>
-        processFunctionDeclarationNodePath({
+        processFunctionReturns({
           config,
           state,
           output,
@@ -1163,7 +1269,7 @@ function readFunctionInFile({
       FunctionDeclaration(path) {
         if (path.node.id?.name === functionName) {
           if (result !== undefined) return warnDuplicateFuncDef(path);
-          result = processFunctionDeclarationNodePath({
+          result = processFunctionReturns({
             config: {
               importAliases,
               parsingOptions: config.parsingOptions,
@@ -1275,11 +1381,7 @@ function readFunctionInFile({
   return result !== undefined ? result : null;
 }
 
-/**
- * Process a function declaration
- * function getInfo() { ... }
- */
-function processFunctionDeclarationNodePath({
+function processFunctionReturns({
   config,
   state,
   output,
@@ -1288,39 +1390,22 @@ function processFunctionDeclarationNodePath({
   config: ConfigOptions;
   state: StateTracker;
   output: OutputCollector;
-  path: NodePath<t.FunctionDeclaration>;
+  path: NodePath<t.Function>;
 }): MultiplicationNode | null {
-  const result: MultiplicationNode = {
-    nodeType: 'multiplication',
-    branches: [],
-  };
-  path.traverse({
-    Function(path) {
-      path.skip();
-    },
-    ReturnStatement(returnPath) {
-      const returnNodePath = returnPath.get('argument');
-      if (!returnNodePath.isExpression()) {
-        return;
-      }
-      const deriveResult = processDeriveExpression({
-        config,
-        state,
-        output,
-        expressionNodePath: returnNodePath,
-        scopeNode: returnPath,
-      });
-      if (Array.isArray(deriveResult)) {
-        result.branches.push(...deriveResult);
-      } else {
-        result.branches.push(deriveResult);
-      }
-    },
+  const branches: MultiplicationNode['branches'] = [];
+  visitReturns(path, config.parsingOptions, output.warnings, (value) => {
+    const result = processDeriveExpression({
+      config,
+      state,
+      output,
+      expressionNodePath: value,
+      scopeNode: value,
+    });
+    if (Array.isArray(result)) branches.push(...result);
+    else branches.push(result);
+    return result !== null || value.isNullLiteral();
   });
-  if (result.branches.length === 0) {
-    return null;
-  }
-  return result;
+  return branches.length ? { nodeType: 'multiplication', branches } : null;
 }
 
 /**
@@ -1342,11 +1427,6 @@ function processVariableDeclarationNodePath({
   functionName: string;
   path: NodePath<t.VariableDeclarator>;
 }): MultiplicationNode | null {
-  const result: MultiplicationNode = {
-    nodeType: 'multiplication',
-    branches: [],
-  };
-
   // Enforce the Rhand is a function definition
   const arrowFunctionPath = path.get('init');
   if (!arrowFunctionPath.isArrowFunctionExpression()) {
@@ -1360,49 +1440,13 @@ function processVariableDeclarationNodePath({
     return null;
   }
 
-  const bodyNodePath = arrowFunctionPath.get('body');
-  if (bodyNodePath.isExpression()) {
-    // process expression return
-    const deriveResult = processDeriveExpression({
-      config,
-      state,
-      output,
-      expressionNodePath: bodyNodePath,
-      scopeNode: arrowFunctionPath,
-    });
-    if (Array.isArray(deriveResult)) {
-      result.branches.push(...deriveResult);
-    } else {
-      result.branches.push(deriveResult);
-    }
-  } else {
-    // search for a return statement
-    bodyNodePath.traverse({
-      Function(path) {
-        path.skip();
-      },
-      ReturnStatement(returnPath) {
-        const returnNodePath = returnPath.get('argument');
-        if (!returnNodePath.isExpression()) {
-          return;
-        }
-        const deriveResult = processDeriveExpression({
-          config,
-          state,
-          output,
-          expressionNodePath: returnNodePath,
-          scopeNode: returnPath,
-        });
-        if (Array.isArray(deriveResult)) {
-          result.branches.push(...deriveResult);
-        } else {
-          result.branches.push(deriveResult);
-        }
-      },
-    });
-  }
-
-  if (result.branches.length === 0) {
+  const result = processFunctionReturns({
+    config,
+    state,
+    output,
+    path: arrowFunctionPath,
+  });
+  if (!result) {
     output.errors.push(
       warnMissingReturnSync(
         config.file,
@@ -1413,6 +1457,20 @@ function processVariableDeclarationNodePath({
     return null;
   }
   return result;
+}
+
+function stringBranches(
+  value: StringNode,
+  mode: 'expression' | 'text'
+): JsxTree | MultiplicationNode {
+  // JSX folds whitespace only in source text, never in evaluated child strings.
+  const strings = nodeToStrings(value).map((result) =>
+    mode === 'expression' ? { nodeType: 'expression' as const, result } : result
+  );
+  if (!strings.length) return null;
+  const [only] = strings;
+  if (strings.length === 1 && only !== undefined) return only;
+  return { nodeType: 'multiplication', branches: strings };
 }
 
 /**
@@ -1433,6 +1491,39 @@ function processDeriveExpression({
 }): JsxTree | MultiplicationNode | (JsxTree | MultiplicationNode)[] {
   // Mark the derivable tracker as true
   state.derivableTracker.isDerivable = true;
+
+  if (config.parsingOptions.manifestHelpers) {
+    while (
+      expressionNodePath.isTSAsExpression() ||
+      expressionNodePath.isTSSatisfiesExpression() ||
+      expressionNodePath.isTSNonNullExpression() ||
+      expressionNodePath.isTSTypeAssertion()
+    )
+      expressionNodePath = expressionNodePath.get(
+        'expression'
+      ) as NodePath<t.Expression>;
+
+    const numeric = numericChild(expressionNodePath.node, output);
+    if (numeric !== undefined) return numeric;
+
+    if (
+      expressionNodePath.isStringLiteral() ||
+      expressionNodePath.isTemplateLiteral() ||
+      expressionNodePath.isBinaryExpression()
+    ) {
+      const node = parseStringExpression(
+        expressionNodePath.node,
+        expressionNodePath,
+        config.file,
+        config.parsingOptions,
+        output.warnings,
+        output.errors
+      );
+      if (node) return stringBranches(node, 'expression');
+      output.unwrappedExpressions.push(generate(expressionNodePath.node).code);
+      return null;
+    }
+  }
 
   // Remove parentheses if they exist
   if (t.isParenthesizedExpression(expressionNodePath.node)) {
@@ -1573,6 +1664,27 @@ function processDeriveExpression({
         return null;
       }
 
+      // JSX children keep null, booleans and elements when a helper result passes through a const.
+      if (config.parsingOptions.manifestHelpers) {
+        const init = binding.path.get('init');
+        if (init.isExpression()) {
+          const key = `${config.file}::binding:${binding.identifier.start}`;
+          if (state.callStack.includes(key)) {
+            output.errors.push(
+              warnRecursiveFunctionCallSync(config.file, name)
+            );
+            return null;
+          }
+          return processDeriveExpression({
+            config,
+            state: { ...state, callStack: [...state.callStack, key] },
+            output,
+            expressionNodePath: init,
+            scopeNode: init,
+          });
+        }
+      }
+
       // Resolve via parseStringExpression (handles all derivable expression types)
       const errorsBefore = output.errors.length;
       const stringNode = parseStringExpression(
@@ -1583,20 +1695,7 @@ function processDeriveExpression({
         output.warnings,
         output.errors
       );
-      if (stringNode) {
-        const strings = nodeToStrings(stringNode);
-        if (strings.length === 0) {
-          return null;
-        }
-        const [onlyString] = strings;
-        if (strings.length === 1 && onlyString !== undefined) {
-          return onlyString;
-        }
-        return {
-          nodeType: 'multiplication' as const,
-          branches: strings.map((s) => s),
-        };
-      }
+      if (stringNode) return stringBranches(stringNode, 'text');
       // parseStringExpression returned null — if it already pushed errors,
       // avoid double-reporting by skipping the buildJSXTree fallthrough.
       if (output.errors.length > errorsBefore) {

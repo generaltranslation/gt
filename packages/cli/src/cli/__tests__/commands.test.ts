@@ -10,6 +10,7 @@ import type { Settings } from '../../types/index.js';
 // API client, sign-in and console output are mocked.
 vi.mock('../../config/generateSettings.js', () => ({
   generateSettings: vi.fn(),
+  DEFAULT_PYTHON_SRC_EXCLUDES: [],
 }));
 vi.mock('../../config/resolveConfig.js', () => ({
   resolveConfig: vi.fn(),
@@ -644,15 +645,294 @@ describe('gt generate', () => {
   });
 
   it("scans with the source locale's translation file, which gives the content of cached entries", async () => {
-    await generate('--experimental-extraction-cache');
+    await generate('--extraction-cache');
 
     expect(aggregateInlineTranslations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ experimentalExtractionCache: true }),
+      expect.objectContaining({ extractionCache: true }),
       expect.anything(),
       'gt-react',
       [],
       file('en')
     );
+  });
+
+  it('generates and checks only the source, leaving absent and unreadable targets alone', async () => {
+    setSource({ b: 'Cancel' });
+    fs.rmSync(file('de'));
+    await generate('--source-only');
+    expect(read('en')).toEqual({ b: 'Cancel' });
+    expect(fs.readdirSync(root)).toEqual(['en.json']);
+
+    fs.writeFileSync(file('de'), 'unreadable');
+    await generate('--source-only', '--check');
+    expect(fs.readFileSync(file('de'), 'utf8')).toBe('unreadable');
+  });
+
+  it('requires --source-only for --metadata before scanning', async () => {
+    vi.mocked(aggregateInlineTranslations).mockClear();
+    await expect(generate('--metadata')).rejects.toThrow('--source-only');
+    expect(aggregateInlineTranslations).not.toHaveBeenCalled();
+  });
+
+  it('checks the companion independently and previews both outputs without writing', async () => {
+    const flags = ['--source-only', '--metadata'];
+    await expect(generate(...flags, '--check')).rejects.toThrow('exit 1');
+    expect(logger.error).toHaveBeenCalledWith(
+      outdatedTranslationFilesError(
+        [path.relative(process.cwd(), file('en.metadata'))],
+        'gt generate --source-only --metadata'
+      )
+    );
+    setSource({ a: 'New' });
+    await generate(...flags, '--dry-run');
+    expect(logger.step).toHaveBeenCalledWith(
+      'Dry run. Would write: ' +
+        ['en', 'en.metadata']
+          .map((locale) => path.relative(process.cwd(), file(locale)))
+          .join(', ')
+    );
+    expect(read('en')).toEqual({ a: 'Save' });
+    expect(fs.existsSync(file('en.metadata'))).toBe(false);
+  });
+
+  it.each(['skipped', 'shared', 'linked', 'malformed'])(
+    'writes neither source output with a %s file',
+    async (problem) => {
+      const companion = file('en.metadata');
+      fs.writeFileSync(companion, problem === 'malformed' ? '[' : '{}');
+      setSource({ changed: 'New' }, problem === 'skipped' ? ['src/b.ts'] : []);
+      if (problem === 'shared') useOutput('en.json');
+      if (problem === 'linked') {
+        fs.rmSync(companion);
+        fs.symlinkSync(file('de'), companion);
+      }
+      const before = fs.readFileSync(companion, 'utf8');
+      await expect(
+        generate('--source-only', '--metadata', '--ignore-errors')
+      ).rejects.toThrow('Nothing was written');
+      expect(read('en')).toEqual({ a: 'Save' });
+      expect(fs.readFileSync(companion, 'utf8')).toBe(before);
+    }
+  );
+
+  it('leaves a target hard-linked to the source untouched with --source-only', async () => {
+    fs.rmSync(file('en'));
+    fs.linkSync(file('de'), file('en'));
+    const before = fs.readFileSync(file('de'), 'utf8');
+    await expect(generate('--source-only')).rejects.toThrow(
+      'Nothing was written'
+    );
+    expect(fs.readFileSync(file('de'), 'utf8')).toBe(before);
+  });
+
+  it('protects mapped locale files from the companion output', async () => {
+    for (const locale of ['en', 'de']) fs.mkdirSync(path.join(root, locale));
+    const target = file('de/en.metadata');
+    const saved = '{"hello":"Hallo"}';
+    fs.writeFileSync(target, saved);
+    vi.mocked(generateSettings).mockResolvedValue({
+      defaultLocale: 'en',
+      locales: ['de'],
+      files: {
+        resolvedPaths: { json: [file('en/en.metadata')] },
+        placeholderPaths: {
+          gt: file('de/[locale]'),
+          json: [file('[locale]/en.metadata')],
+        },
+        transformPaths: {},
+        transformFormats: {},
+      },
+    } as Settings);
+    await expect(generate('--source-only', '--metadata')).rejects.toThrow(
+      'Nothing was written'
+    );
+    expect(fs.readFileSync(target, 'utf8')).toBe(saved);
+    expect(fs.existsSync(file('de/en'))).toBe(false);
+  });
+
+  it('detects linked locales before creating a missing output directory', async () => {
+    fs.mkdirSync(path.join(root, 'en'));
+    fs.symlinkSync(path.join(root, 'en'), path.join(root, 'de'), 'junction');
+    useOutput('[locale]/nested/lang.json');
+    await expect(generate('--source-only')).rejects.toThrow(
+      'Nothing was written'
+    );
+    expect(fs.existsSync(path.join(root, 'en/nested'))).toBe(false);
+  });
+
+  async function useInlineFiles(src: string[]) {
+    const stage = await vi.importActual<
+      typeof import('../../translation/stage.js')
+    >('../../translation/stage.js');
+    vi.mocked(aggregateInlineTranslations).mockImplementation(
+      stage.aggregateInlineTranslations
+    );
+    vi.mocked(generateSettings).mockResolvedValue({
+      defaultLocale: 'en',
+      locales: ['de'],
+      src,
+      files: {
+        placeholderPaths: { gt: file('[locale]') },
+        gtJson: { parsingFlags: { includeSourceCodeContext: true } },
+      },
+      parsingOptions: { conditionNames: [] },
+    } as Settings);
+  }
+
+  it.each([
+    ['strong', 'em'],
+    ['em', 'strong'],
+  ])(
+    'uses the same rich JSX as ordinary generation when %s precedes %s',
+    async (first, second) => {
+      const page = path.join(root, 'page.tsx');
+      const button = (tag: string) =>
+        `<T id="press.${tag}">Press <${tag}>Now</${tag}></T>`;
+      fs.writeFileSync(
+        page,
+        `import { T } from 'gt-react'; const page = <>${button(first)}${button(second)}</>;`
+      );
+      await useInlineFiles([page]);
+      await generate();
+      const source = read('en');
+      expect(Object.values(source)).toEqual([
+        ['Press ', { t: first, i: 1, c: 'Now' }],
+      ]);
+      for (const flags of [[], ['--metadata']]) {
+        fs.rmSync(file('en'));
+        await generate('--source-only', ...flags);
+        expect(read('en')).toEqual(source);
+      }
+      const filePaths = [
+        path.relative(process.cwd(), page).split(path.sep).join('/'),
+      ];
+      expect(Object.keys(read('en.metadata'))).toEqual(Object.keys(source));
+      expect(Object.values(read('en.metadata'))).toEqual([
+        [
+          { dataFormat: 'JSX', id: 'press.em', filePaths },
+          { dataFormat: 'JSX', id: 'press.strong', filePaths },
+        ],
+      ]);
+    }
+  );
+
+  it('rejects scan warnings before writing or accepting a partial source catalog', async () => {
+    const page = path.join(root, 'page.ts');
+    const write = (extra: string) =>
+      fs.writeFileSync(
+        page,
+        `import { msg } from 'gt-react'; msg('Hello'); ${extra}`
+      );
+    const flags = ['--source-only', '--metadata'];
+    await useInlineFiles([page]);
+    write("msg('World');");
+    await generate(...flags);
+    const full = [read('en'), read('en.metadata')];
+    write('msg(label);');
+    await expect(generate('--source-only')).rejects.toThrow('scan warnings');
+    await expect(generate(...flags, '--ignore-errors')).rejects.toThrow(
+      'scan warnings'
+    );
+    expect([read('en'), read('en.metadata')]).toEqual(full);
+
+    write('');
+    await generate(...flags);
+    write('msg(label);');
+    await expect(generate(...flags, '--check')).rejects.toThrow(
+      'scan warnings'
+    );
+    await generate();
+    expect(Object.values(read('en'))).toEqual(['Hello']);
+  });
+
+  it('writes Python occurrence paths relative to the working directory', async () => {
+    const original = process.cwd();
+    try {
+      process.chdir(root);
+      fs.writeFileSync(
+        'app.py',
+        'from gt_flask import t\nt("Save", _id="nav")\n'
+      );
+      await useInlineFiles(['app.py']);
+      const program = new Command();
+      new InlineCLI(program, 'gt-flask').init();
+      await program.parseAsync(['generate', '--source-only', '--metadata'], {
+        from: 'user',
+      });
+      expect(Object.values(read('en.metadata'))).toEqual([
+        { dataFormat: 'ICU', id: 'nav', filePaths: ['app.py'] },
+      ]);
+    } finally {
+      process.chdir(original);
+    }
+  });
+
+  it('keeps every JSX occurrence with its own paths and exports only translator metadata', async () => {
+    const first = path.join(root, 'first.tsx');
+    const second = path.join(root, 'second.tsx');
+    fs.writeFileSync(
+      first,
+      `
+      import { T, useGT, msg } from 'gt-react';
+      const label = msg({ maxChars: 16 })\`Hello\`;
+      function Page() {
+        const t = useGT();
+        const title = t({ context: 'Heading' })\`Dashboard\`;
+        return <><T id="z">Save</T><T id="close" requiresReview context="Menu" maxChars={8}>Close</T></>;
+      }
+    `
+    );
+    fs.writeFileSync(
+      second,
+      'import { T } from "gt-react"; const button = <><T id="a">Save</T><T id="z">Save</T></>;'
+    );
+    const src = [first, second];
+    await useInlineFiles(src);
+    await generate();
+    const source = read('en');
+    const hashes = Object.fromEntries(
+      Object.entries(source).map(([hash, text]) => [String(text), hash])
+    );
+    const paths = (name: string) => [
+      path.relative(process.cwd(), name).split(path.sep).join('/'),
+    ];
+    const flags = ['--source-only', '--metadata'];
+    await generate(...flags);
+    expect(read('en')).toEqual(source);
+    expect(read('en.metadata')).toEqual({
+      [hashes.Save!]: [
+        { dataFormat: 'JSX', id: 'a', filePaths: paths(second) },
+        { dataFormat: 'JSX', id: 'z', filePaths: paths(first) },
+        { dataFormat: 'JSX', id: 'z', filePaths: paths(second) },
+      ],
+      [hashes.Close!]: {
+        dataFormat: 'JSX',
+        id: 'close',
+        context: 'Menu',
+        maxChars: 8,
+        filePaths: paths(first),
+      },
+      [hashes.Dashboard!]: {
+        dataFormat: 'MESSAGE_TREE',
+        context: 'Heading',
+        filePaths: paths(first),
+      },
+      [hashes.Hello!]: {
+        dataFormat: 'MESSAGE_TREE',
+        maxChars: 16,
+        filePaths: paths(first),
+      },
+    });
+    src.reverse();
+    await generate(...flags, '--check');
+    fs.writeFileSync(
+      second,
+      'import { T } from "gt-react"; const broken = <T>'
+    );
+    await expect(generate(...flags, '--ignore-errors')).rejects.toThrow(
+      'source scan failed'
+    );
+    expect(read('en')).toEqual(source);
   });
 
   it('passes --check when no translation file would change', async () => {

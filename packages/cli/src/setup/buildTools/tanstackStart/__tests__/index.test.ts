@@ -512,7 +512,7 @@ export function getRouter() {
 
   it.each([
     ['gtTanstackStart()', 'gt.config.json'],
-    ['gtTanstackStart({ experimentalCompilerOptions: {} })', 'gt.config.json'],
+    ['gtTanstackStart({ compilerOptions: {} })', 'gt.config.json'],
     [
       "gtTanstackStart({ config: 'other/gt.config.json' })",
       'other/gt.config.json',
@@ -549,7 +549,7 @@ export function getRouter() {
   it.each([
     ["gtTanstackStart({ config: './config/gt.config.json' })"],
     [
-      "gtTanstackStart({ experimentalCompilerOptions: {}, 'config': 'config/gt.config.json' })",
+      "gtTanstackStart({ compilerOptions: {}, 'config': 'config/gt.config.json' })",
     ],
     // The path is only known at runtime, so GT cannot tell it is stale.
     ["gtTanstackStart({ config: process.env.GT_CONFIG ?? 'gt.config.json' })"],

@@ -28,12 +28,6 @@ export function formatItems(count: number): string {
 console.log(formatItems(1250)); // "1,250 items" (in en-US)
 ```
 
-Signature:
-
-```ts
-export declare const n: unique symbol;
-```
-
 ## How it works [#how-it-works]
 
 - **Nearest enclosing count:** `n` refers to the value passed to the nearest enclosing [`plural`](/docs/i18n/v12/reference/functions/plural) or [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) call and formats it with the locale's decimal number format (equivalent to `#` in ICU MessageFormat).

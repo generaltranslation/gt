@@ -15,50 +15,40 @@ Inspect normalized codes, localized display names, native names, subtag breakdow
 
 | Section | Summary |
 | --- | --- |
-| [`LocaleProperties`](#locale-properties) | All 21 string fields describing a locale's identity, subtags, and display strings. |
+| [`LocaleProperties`](#locale-properties) | The fields describing a locale's identity, subtags, and display strings. |
 | [Example](#example) | Using `LocaleProperties` to render a locale switcher label and override fields via `CustomMapping`. |
 
 ## `LocaleProperties` [#locale-properties]
 
 **Exported from** `generaltranslation` and `@generaltranslation/format`
 
-Every property on `LocaleProperties` is a required `string`. When a subtag such as region or script is absent from a locale tag, its corresponding fields are empty strings (`''`) unless overridden through [`CustomMapping`](/docs/platform/core/v12/reference/types/custom-mapping).
+{/* sdk:properties generaltranslation#LocaleProperties */}
 
-### Core identity
+| Property | Type | Description |
+| - | - | - |
+| `code` | `string` | Standardized BCP 47 locale tag (for example, 'de-AT' or 'es'). |
+| `name` | `string` | Full locale display name formatted in the configured defaultLocale. |
+| `nativeName` | `string` | Full locale display name formatted in the locale itself. |
+| `languageCode` | `string` | Primary ISO 639 language subtag (for example, 'de'). |
+| `languageName` | `string` | Language display name in defaultLocale without region or script qualifiers. |
+| `nativeLanguageName` | `string` | Language display name in the locale itself without region or script qualifiers. |
+| `nameWithRegionCode` | `string` | Language display name in defaultLocale paired with the input region code when present. |
+| `nativeNameWithRegionCode` | `string` | Language display name in the locale itself paired with the input region code when present. |
+| `regionCode` | `string` | Region subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `regionName` | `string` | Region display name in defaultLocale. |
+| `nativeRegionName` | `string` | Region display name in the locale itself. |
+| `scriptCode` | `string` | ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `scriptName` | `string` | Script display name in defaultLocale. |
+| `nativeScriptName` | `string` | Script display name in the locale itself. |
+| `maximizedCode` | `string` | Locale tag with likely script and region subtags added (for example, 'de-Latn-AT'). |
+| `maximizedName` | `string` | Display name for maximizedCode in defaultLocale. |
+| `nativeMaximizedName` | `string` | Display name for maximizedCode in the locale itself. |
+| `minimizedCode` | `string` | Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT'). |
+| `minimizedName` | `string` | Display name for minimizedCode in defaultLocale. |
+| `nativeMinimizedName` | `string` | Display name for minimizedCode in the locale itself. |
+| `emoji` | `string` | Emoji for the locale, with overrides for some regions. |
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `code` | Canonical BCP 47 locale tag or mapped target code (for example, `'zh-Hans-CN'`). | `string` | No | — |
-| `name` | Full display name of the locale in the active display locale (for example, `'Chinese (Simplified, China)'`). | `string` | No | — |
-| `nativeName` | Full display name of the locale in its own language (for example, `'中文（简体，中国）'`). | `string` | No | — |
-| `nameWithRegionCode` | Display name formatted with an abbreviated region code (for example, `'English (US)'`). | `string` | No | — |
-| `nativeNameWithRegionCode` | Native display name formatted with an abbreviated region code (for example, `'Español (MX)'`). | `string` | No | — |
-| `emoji` | Flag or representative emoji for the locale (for example, `'🇺🇸'`), or `''` if none applies. | `string` | No | — |
-
-### Language, region, and script subtags
-
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `languageCode` | ISO 639 language subtag (for example, `'zh'`). | `string` | No | — |
-| `languageName` | Display name of the language subtag (for example, `'Chinese'`). | `string` | No | — |
-| `nativeLanguageName` | Native display name of the language subtag (for example, `'中文'`). | `string` | No | — |
-| `regionCode` | ISO 3166-1 / UN M.49 region subtag (for example, `'CN'`), or `''` when omitted. | `string` | No | — |
-| `regionName` | Display name of the region subtag (for example, `'China'`), or `''` when omitted. | `string` | No | — |
-| `nativeRegionName` | Native display name of the region subtag (for example, `'中国'`), or `''` when omitted. | `string` | No | — |
-| `scriptCode` | ISO 15924 script subtag (for example, `'Hans'`), or `''` when omitted. | `string` | No | — |
-| `scriptName` | Display name of the script subtag (for example, `'Simplified'`), or `''` when omitted. | `string` | No | — |
-| `nativeScriptName` | Native display name of the script subtag (for example, `'简体'`), or `''` when omitted. | `string` | No | — |
-
-### Maximized and minimized tags
-
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `maximizedCode` | Maximized BCP 47 tag with likely script and region subtags added (for example, `'zh-Hans-CN'`). | `string` | No | — |
-| `maximizedName` | Display name for `maximizedCode`. | `string` | No | — |
-| `nativeMaximizedName` | Native display name for `maximizedCode`. | `string` | No | — |
-| `minimizedCode` | Minimized BCP 47 tag with redundant subtags stripped (for example, `'zh'`). | `string` | No | — |
-| `minimizedName` | Display name for `minimizedCode`. | `string` | No | — |
-| `nativeMinimizedName` | Native display name for `minimizedCode`. | `string` | No | — |
+{/* /sdk */}
 
 ## Example [#example]
 

@@ -25,9 +25,9 @@ const SOURCE = 'test.mdx';
 const TARGET = 'ja/test.mdx';
 
 const DOCS: Options = { docsUrlPattern: '/docs/[locale]' };
-const DOCS_HIDDEN: Options = { ...DOCS, experimentalHideDefaultLocale: true };
+const DOCS_HIDDEN: Options = { ...DOCS, hideDefaultLocale: true };
 const ROOT: Options = { docsUrlPattern: '/[locale]' };
-const ROOT_HIDDEN: Options = { ...ROOT, experimentalHideDefaultLocale: true };
+const ROOT_HIDDEN: Options = { ...ROOT, hideDefaultLocale: true };
 
 /**
  * Localizes one page and returns what was written, or null when the page was
@@ -174,6 +174,60 @@ describe('localizeStaticUrls', () => {
   });
 
   describe('link syntaxes', () => {
+    const mintlify: Options = {
+      ...DOCS,
+      headingIds: { format: 'mintlify', mode: 'preserve' },
+    };
+
+    it('encodes HTML punctuation once without dropping Markdown escapes', async () => {
+      const input =
+        '## The \\<T\\> \\*component\\*    {#intro}\n\n[Link](/docs/en/page)';
+      expect(await localize(input, mintlify)).toBe(
+        '## The &lt;T&gt; \\*component\\*    {#intro}\n\n[Link](/docs/ja/page)'
+      );
+    });
+
+    it('preserves escaped braces in multiline Setext headings', async () => {
+      const input =
+        'A long\nheading \\{#intro\\}\n---\n\n[Link](/docs/en/page)';
+      const output = await localize(input, DOCS);
+      expect(output).toContain('A long\nheading \\{#intro\\}\n');
+      expect(output).toContain('/docs/ja/page');
+    });
+
+    it('rewrites links without interpreting braces in plain Markdown', async () => {
+      const page = '## Example {#text}\n\n[Link](/docs/en/page)';
+      vi.mocked(createFileMapping).mockReturnValue({
+        ja: { 'page.md': 'ja/page.md' },
+      });
+      vi.mocked(fs.promises.readFile).mockResolvedValue(page);
+      await localizeStaticUrls(
+        {
+          files: {
+            placeholderPaths: { md: ['[locale]/page.md'] },
+            resolvedPaths: { md: ['page.md'] },
+          },
+          defaultLocale: 'en',
+          locales: ['ja'],
+          options: DOCS,
+        },
+        ['ja']
+      );
+      expect(fs.promises.writeFile).toHaveBeenCalledWith(
+        'ja/page.md',
+        page.replace('/en/', '/ja/')
+      );
+    });
+
+    it('leaves mixed heading marker styles intact while rewriting links', async () => {
+      const input =
+        '## A {#a}\n\n## B \\{#b\\}\n\n## C [#c]\n\n[Link](/docs/en/page#c)';
+      expect(await localize(input, DOCS)).toBeNull();
+      expect(await localize(input, mintlify)).toBe(
+        input.replace('/en/', '/ja/')
+      );
+    });
+
     it.each([
       [
         'markdown links',
@@ -525,7 +579,7 @@ title: "Introducción"
       expect(
         await localize(content, {
           docsUrlPattern,
-          experimentalHideDefaultLocale: true,
+          hideDefaultLocale: true,
         })
       ).toBe(expected);
     });
@@ -603,7 +657,7 @@ title: "Introducción"
   describe('skipUntranslatedPages', () => {
     const skip: Options = {
       ...ROOT_HIDDEN,
-      experimentalLocalizeStaticUrls: { skipUntranslatedPages: true },
+      localizeStaticUrls: { skipUntranslatedPages: true },
     };
 
     it.each<
@@ -619,7 +673,7 @@ title: "Introducción"
       ],
       [
         'keeps links to untranslated pages on the default locale when it is shown',
-        { ...skip, experimentalHideDefaultLocale: false },
+        { ...skip, hideDefaultLocale: false },
         '[Sandbox](/en/products/sandbox) and [Guide](/en/guide)',
         ['en/products/sandbox.mdx', 'en/guide.mdx', 'ja/guide.md'],
         { 'en/guide.mdx': 'ja/guide.md' },
@@ -627,7 +681,7 @@ title: "Introducción"
       ],
       [
         'still prefixes links to untranslated pages when the option is off',
-        { ...skip, experimentalLocalizeStaticUrls: true },
+        { ...skip, localizeStaticUrls: true },
         '[Sandbox](/products/sandbox)',
         ['products/sandbox.mdx'],
         {},
@@ -716,7 +770,7 @@ title: "Introducción"
     ];
     const options: Options = {
       ...ROOT_HIDDEN,
-      experimentalLocalizeStaticUrls: true,
+      localizeStaticUrls: true,
     };
     const localizeImages = (content: string, opts: Options = options) =>
       localize(content, opts, { images, mapping, existingFiles: onDisk });
@@ -812,7 +866,7 @@ title: "Introducción"
       expect(
         await localizeImages('![A](/images/a.png)', {
           ...DOCS,
-          experimentalLocalizeStaticUrls: true,
+          localizeStaticUrls: true,
         })
       ).toBe('![A](/images/ja/a.png)');
     });
@@ -840,7 +894,7 @@ title: "Introducción"
       expect(
         await localize(content, {
           ...ROOT_HIDDEN,
-          experimentalLocalizeStaticUrls: true,
+          localizeStaticUrls: true,
         })
       ).toBe(content.replace('href="/guide"', 'href="/ja/guide"'));
     });
@@ -849,7 +903,7 @@ title: "Introducción"
       expect(
         await localize(content, {
           ...ROOT_HIDDEN,
-          experimentalLocalizeStaticUrls: { attributes: ['href*'] },
+          localizeStaticUrls: { attributes: ['href*'] },
         })
       ).toBe(content.replaceAll('"/guide"', '"/ja/guide"'));
     });

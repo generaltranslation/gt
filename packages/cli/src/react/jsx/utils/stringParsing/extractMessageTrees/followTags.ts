@@ -147,7 +147,14 @@ function processTagReference(
   if (parent?.isTSTypeQuery()) return;
   if (parent?.isTaggedTemplateExpression() && parent.node.tag === ref.node) {
     // t`...`
+    const start = output.updates.length;
     processMessage(parent, configuredOptions, optionsFile, config, output);
+    output.onMessage?.(
+      config.file,
+      parent.node,
+      output.updates.slice(start),
+      isMsg
+    );
     return;
   }
   // t('Hello')
@@ -160,13 +167,28 @@ function processTagReference(
     parent.node.callee === ref.node
   ) {
     const outer = parent.parentPath;
+    const start = output.updates.length;
     if (outer?.isTaggedTemplateExpression() && outer.node.tag === parent.node) {
       // t({ ...options })`...`
       processMessage(outer, parent.node.arguments, config.file, config, output);
+      output.onMessage?.(
+        config.file,
+        outer.node,
+        output.updates.slice(start),
+        isMsg
+      );
       return;
     }
     // msg('Save')
-    if (isMsg && processMsgCall(parent, config, output)) return;
+    if (isMsg && processMsgCall(parent, config, output)) {
+      output.onMessage?.(
+        config.file,
+        parent.node,
+        output.updates.slice(start),
+        isMsg
+      );
+      return;
+    }
     // const save = t({ ...options }), const save = t({ ...options })!
     const configured = unwrapTypeExpressions(parent);
     const alias = getAliasBinding(configured.parentPath, configured.node);
@@ -301,6 +323,8 @@ function getOptionsKey(
   } catch (error) {
     if (!(error instanceof NonStaticMessageError)) throw error;
     reportSkippedMessage(error, file, config, output);
+    // Follow invalid options in manifest scans so the helper cannot appear exact from other callers.
+    if (output.onMessage) return 'unresolved';
   }
 }
 

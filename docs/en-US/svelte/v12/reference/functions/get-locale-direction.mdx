@@ -9,13 +9,9 @@ description: Return the text direction ('ltr' or 'rtl') for any locale code on t
 
 ## Overview [#overview]
 
-```ts
+```ts title="src/lib/direction.ts"
 import { getLocaleDirection } from 'gt-svelte';
 
-function getLocaleDirection(locale: string): 'ltr' | 'rtl';
-```
-
-```ts
 getLocaleDirection('ar'); // 'rtl'
 getLocaleDirection('he-IL'); // 'rtl'
 getLocaleDirection('fr'); // 'ltr'
@@ -29,19 +25,21 @@ getLocaleDirection('fr'); // 'ltr'
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`locale`](#locale) | BCP 47 locale code or configured custom alias. | `string` | No | — |
+{/* sdk:parameters gt-svelte#getLocaleDirection */}
 
-### `locale`
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | BCP 47 locale code or configured custom alias. |
 
-**Type** `string` · **Required**
-
-The locale code whose text direction you want to determine (for example, `'ar-EG'`, `'he'`, or `'en-US'`).
+{/* /sdk */}
 
 ## Returns [#returns]
 
-**Type** `'ltr' | 'rtl'`
+{/* sdk:returns gt-svelte#getLocaleDirection */}
+
+**Returns:** `'ltr' | 'rtl'`
+
+{/* /sdk */}
 
 The script writing direction for `locale`.
 
@@ -62,7 +60,7 @@ Inject `lang` and `dir` into `src/app.html` from `src/hooks.server.ts`:
 </html>
 ```
 
-```ts title="src/hooks.server.ts"
+```ts title="src/hooks.server.ts" no-check
 import type { Handle } from '@sveltejs/kit/hooks';
 import '#lib/gt.ts';
 import { getLocaleDirection, resolveLocale } from 'gt-svelte';

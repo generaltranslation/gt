@@ -24,14 +24,24 @@ console.log(renderHeading(m, pageTitle));
 console.log(renderHeading(mSource, pageTitle));
 ```
 
-Definition:
+## Parameters [#parameters]
 
-```ts
-export type M = <T extends string | Msg | null | undefined>(
-  message: T,
-  values?: Record<string, unknown>
-) => T extends string | Msg ? string : T;
-```
+{/* sdk:parameters gt-i18n#M */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| `values?` | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+{/* /sdk */}
+
+## Returns [#returns]
+
+{/* sdk:returns gt-i18n#M */}
+
+**Returns:** `T extends string | Msg ? string : T`
+
+{/* /sdk */}
 
 ## Type behavior [#type-behavior]
 

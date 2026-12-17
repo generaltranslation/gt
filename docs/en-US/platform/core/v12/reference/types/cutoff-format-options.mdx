@@ -23,21 +23,23 @@ Configure character limits, truncation direction, and locale-aware ellipsis term
 
 **Exported from** `generaltranslation` and `@generaltranslation/format`
 
-```ts title="definition.d.ts"
-interface CutoffFormatOptions {
-  maxChars?: number;
-  style?: 'none' | 'ellipsis';
-  terminator?: string;
-  separator?: string;
-}
-```
+{/* sdk:properties generaltranslation#CutoffFormatOptions */}
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `maxChars` | Maximum length of the returned string, including `terminator` and `separator`. Positive values keep the start of the string and append the terminator; negative values keep the end and prepend the terminator. `0` returns `''`. Omitting `maxChars` disables truncation. | `number` | Yes | `undefined` (no truncation) |
-| `style` | Preset terminator style. `'ellipsis'` applies a locale-aware ellipsis; `'none'` truncates without a terminator. Passing an unsupported runtime string throws an `Error`. | `'none' \| 'ellipsis'` | Yes | `'ellipsis'` |
-| `terminator` | Custom terminator string overriding the preset for `style` (for example, `'...'`). | `string` | Yes | Locale preset for `style` |
-| `separator` | String inserted between the truncated text and `terminator`. Ignored when no terminator is active. | `string` | Yes | Locale preset for `style` |
+| Property | Type | Description |
+| - | - | - |
+| `maxChars?` | `number` | Cutoff length. |
+| `style?` | `'ellipsis' \| 'none'` | Type of terminator. Default: `'ellipsis'` |
+| `terminator?` | `string` | The terminator to use. |
+| `separator?` | `string` | An optional separator between the terminator and the value |
+
+{/* /sdk */}
+
+Option behavior:
+
+- **`maxChars`** — maximum length of the returned string, including `terminator` and `separator`. Positive values keep the start of the string and append the terminator; negative values keep the end and prepend the terminator. `0` returns `''`. Omitting `maxChars` (`undefined`) disables truncation.
+- **`style`** — defaults to `'ellipsis'` (applies a locale-aware ellipsis); `'none'` truncates without a terminator. Passing an unsupported runtime string throws an `Error`.
+- **`terminator`** — overrides the locale preset for `style` (for example, `'...'`).
+- **`separator`** — inserted between the truncated text and `terminator`; ignored when no terminator is active.
 
 ## Locale defaults and length rules [#locale-defaults]
 

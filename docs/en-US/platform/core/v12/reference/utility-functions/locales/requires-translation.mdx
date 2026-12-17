@@ -32,24 +32,6 @@ console.log(intl.requiresTranslation()); // true
 console.log(intl.requiresTranslation({ locale: 'de-DE' })); // false
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-requiresTranslation(
-  sourceLocale: string,
-  targetLocale: string,
-  approvedLocales?: string[],
-  customMapping?: CustomMapping
-): boolean
-
-// Method on `GTIntl`
-intl.requiresTranslation(options?: {
-  locale?: string;
-  sourceLocale?: string;
-}): boolean
-```
-
 ## How it works [#how-it-works]
 
 1. **Validation.** Returns `false` if `sourceLocale`, `targetLocale`, or any entry in `approvedLocales` fails [`isValidLocale`](/docs/platform/core/v12/reference/utility-functions/locales/is-valid-locale).
@@ -64,12 +46,16 @@ intl.requiresTranslation(options?: {
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `sourceLocale` | BCP 47 locale tag of the source content. | `string` | No | — |
-| `targetLocale` | BCP 47 locale tag of the requested output. | `string` | No | — |
-| `approvedLocales` | Optional list of approved target locales. Omitted means unrestricted; `[]` approves none. | `string[]` | Yes | `undefined` |
-| `customMapping` | Custom locale aliases applied during validation. | `CustomMapping` | Yes | `undefined` |
+{/* sdk:parameters @generaltranslation/format#requiresTranslation */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `sourceLocale` | `string` | BCP 47 locale tag of the source content. |
+| `targetLocale` | `string` | BCP 47 locale tag of the requested output. |
+| `approvedLocales?` | `string[]` | Optional list of approved target locales. Omitted means unrestricted; `[]` approves none. |
+| `customMapping?` | `CustomMapping` | Custom locale aliases applied during validation. |
+
+{/* /sdk */}
 
 ### `GTIntl.requiresTranslation`
 
@@ -80,7 +66,11 @@ intl.requiresTranslation(options?: {
 
 ## Returns [#returns]
 
-**Type** `boolean`
+{/* sdk:returns @generaltranslation/format#requiresTranslation */}
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 `true` if translation is needed and permitted by the approved-locales scope, otherwise `false`.
 

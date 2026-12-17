@@ -37,6 +37,22 @@ describe('GT config JSON Schema', () => {
     ['files.html', { files: { html: { include: ['[locale]/*.html'] } } }],
     ['an uppercase file type alias', { files: { POT: { include: ['a'] } } }],
     ['files.gt.publish', { files: { gt: { publish: true } } }],
+    [
+      'preserve Mintlify IDs',
+      { options: { headingIds: { format: 'mintlify', mode: 'preserve' } } },
+    ],
+    [
+      'generate Mintlify IDs',
+      { options: { headingIds: { format: 'mintlify', mode: 'generate' } } },
+    ],
+    [
+      'Fumadocs heading IDs',
+      { options: { headingIds: { format: 'fumadocs', mode: 'generate' } } },
+    ],
+    [
+      'Fumadocs preserve-only',
+      { options: { headingIds: { format: 'fumadocs', mode: 'preserve' } } },
+    ],
     ['options.excludeStaticUrls', { options: { excludeStaticUrls: ['a'] } }],
     ['runtimeUrl null', { runtimeUrl: null }],
     ['framework mintlify', { framework: 'mintlify' }],
@@ -91,6 +107,28 @@ describe('GT config JSON Schema', () => {
   });
 
   it.each([
+    [
+      'the removed heading option',
+      { options: { experimentalAddHeaderAnchorIds: 'mintlify' } },
+    ],
+    ['heading ID shorthand', { options: { headingIds: 'mintlify' } }],
+    ['a boolean heading option', { options: { headingIds: false } }],
+    [
+      'heading IDs without a format',
+      { options: { headingIds: { mode: 'generate' } } },
+    ],
+    [
+      'heading IDs without a mode',
+      { options: { headingIds: { format: 'mintlify' } } },
+    ],
+    [
+      'a generic heading format',
+      { options: { headingIds: { format: 'default', mode: 'generate' } } },
+    ],
+    [
+      'unknown heading mode',
+      { options: { headingIds: { format: 'mintlify', mode: 'auto' } } },
+    ],
     ['an unknown key', { unknownKey: true }],
     ['an apiKey', { apiKey: 'secret' }],
     ['a lowercase model provider', { modelProvider: 'openai' }],
@@ -149,9 +187,9 @@ describe('GT config schema parsing flags', () => {
 });
 
 describe('GT config schema static url options', () => {
-  it('accepts the boolean and object forms of experimentalLocalizeStaticUrls', () => {
-    const withOption = (experimentalLocalizeStaticUrls: unknown) => ({
-      options: { experimentalLocalizeStaticUrls },
+  it('accepts the boolean and object forms of localizeStaticUrls', () => {
+    const withOption = (localizeStaticUrls: unknown) => ({
+      options: { localizeStaticUrls },
     });
 
     expect(validate(withOption(true))).toBe(true);

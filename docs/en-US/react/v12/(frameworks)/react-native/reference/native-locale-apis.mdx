@@ -17,21 +17,25 @@ related:
 
 Returns the resolved active locale for the app, or resolves the saved locale for an explicit storage key.
 
-### Signature
-
-```ts
-type GetLocaleParams = {
-  localeStoreKey?: string;
-};
-
-function getLocale(params?: GetLocaleParams): string
-```
-
 ### Parameters
 
-| Parameter | Type | Optional | Default | Description |
-| --- | --- | --- | --- | --- |
-| `params.localeStoreKey` | `string` | Yes | `undefined` | Custom native storage key to inspect instead of reading the active condition store. |
+Accepts an optional `GetLocaleParams` object:
+
+{/* sdk:properties gt-react-native#GetLocaleParams */}
+
+| Property | Type | Description |
+| - | - | - |
+| `localeStoreKey?` | `string` | Native storage key to read before falling back to device locales. When omitted, reads the active in-memory locale from the condition store. |
+
+{/* /sdk */}
+
+### Returns
+
+{/* sdk:returns gt-react-native#getLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 ### Behavior
 
@@ -56,11 +60,15 @@ export async function fetchFeed() {
 
 Returns the user's preferred device locales in OS preference order.
 
-### Signature
+### Returns
 
-```ts
-function getNativeLocales(): string[]
-```
+{/* sdk:returns gt-react-native#getNativeLocales */}
+
+**Returns:** `string[]`
+
+{/* /sdk */}
+
+Returns `[]` on any error or if the platform does not expose language preferences.
 
 ### Platform behavior
 
@@ -69,8 +77,6 @@ function getNativeLocales(): string[]
 | iOS | `NSLocale.preferredLanguages` | Returns BCP 47 language tags in user preference order (not `currentLocale`). |
 | Android | `LocaleList.getDefault()` | Converts each entry via `toLanguageTag()` and deduplicates results while preserving order. |
 | Web | `navigator.languages` (fallback: `[navigator.language]`) | Returns `[]` if `navigator` is undefined. |
-
-Returns `[]` on any error or if the platform does not expose language preferences.
 
 ### Example
 
@@ -87,17 +93,25 @@ export function getDeviceLanguageSummary(): string {
 
 Reads the raw persisted locale string directly from native storage.
 
-### Signature
-
-```ts
-function getLocaleFromNativeStore(key?: string): string | null
-```
-
 ### Parameters
 
-| Parameter | Type | Optional | Default | Description |
-| --- | --- | --- | --- | --- |
-| `key` | `string` | Yes | Configured `localeCookieName` (`'generaltranslation.locale'`) | Storage key to read. |
+{/* sdk:parameters gt-react-native#getLocaleFromNativeStore */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `key?` | `string` | Native storage key to read. Defaults to the localeCookieName configured in initializeGT(). |
+
+{/* /sdk */}
+
+### Returns
+
+{/* sdk:returns gt-react-native#getLocaleFromNativeStore */}
+
+**Returns:** `string | null`
+
+{/* /sdk */}
+
+Returns `null` when no value has been saved for `key`.
 
 ### Platform behavior
 
@@ -106,8 +120,6 @@ function getLocaleFromNativeStore(key?: string): string | null
 | iOS | `NSUserDefaults.standardUserDefaults` |
 | Android | `SharedPreferences("gt_store", Context.MODE_PRIVATE)` |
 | Web | `localStorage` |
-
-Returns `null` when no value has been saved for `key`.
 
 <Callout type="info">
   `getLocaleFromNativeStore()` reads persisted storage directly rather than React state. On Android, `SharedPreferences.Editor.apply()` writes asynchronously, so calling `getLocaleFromNativeStore()` immediately after `setLocale()` can briefly return the previous value. Use `useLocale()` inside components or [`getLocale()`](#get-locale) outside components for the live in-memory locale.
@@ -129,22 +141,15 @@ export function hasSavedLocalePreference(): boolean {
 
 Hook for building custom React Native locale pickers. Because React Native has no DOM, `gt-react-native` exports `useLocaleSelector()` instead of a `<LocaleSelector />` component.
 
-### Signature
-
-```ts
-function useLocaleSelector(locales?: string[]): {
-  locale: string;
-  locales: string[];
-  setLocale: (locale: string) => void;
-  getLocaleProperties: (locale: string) => LocaleProperties;
-}
-```
-
 ### Parameters
 
-| Parameter | Type | Optional | Default | Description |
-| --- | --- | --- | --- | --- |
-| `locales` | `string[]` | Yes | Configured locales sorted by `nativeNameWithRegionCode` | Explicit subset or ordering of locales to expose in your picker. |
+{/* sdk:parameters gt-react-native#useLocaleSelector */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locales?` | `string[]` | Optional subset of configured BCP 47 locale codes to expose. Defaults to all configured locales. |
+
+{/* /sdk */}
 
 ### Return value
 

@@ -179,7 +179,10 @@ export class ProjectHandle extends GTRuntime {
   private readonly clientSettings: ApiClientSettings;
   private readonly client: ReturnType<typeof createApiClient>;
 
-  /** @throws {Error} If `projectId` is empty or blank. */
+  /**
+   * @param params - Credentials, the project, and optionally the locale configuration and base URL.
+   * @throws {Error} If `projectId` is empty or blank.
+   */
   constructor(params: GTProjectConfig) {
     super(params);
     this.clientSettings = resolveApiClientSettings(params);
@@ -333,8 +336,13 @@ export class ProjectHandle extends GTRuntime {
 
   /**
    * Fetches the project: name, organization, locales, review and CDN settings.
+   *
+   * @param options - Request options, including `timeout` in milliseconds.
    */
-  async get(options: { timeout?: number } = {}): Promise<GetProjectResponse> {
+  async get(
+    /** @defaultValue {} */
+    options: { timeout?: number } = {}
+  ): Promise<GetProjectResponse> {
     return this.restoreProjectLocales(
       unwrapApiResult(await getProject(this.request(options.timeout)))
     );
@@ -344,9 +352,11 @@ export class ProjectHandle extends GTRuntime {
    * Updates the project's settings. Omitted settings stay unchanged.
    *
    * @param body - The settings to change.
+   * @param options - Request options, including `timeout` in milliseconds.
    */
   async update(
     body: UpdateProjectData['body'],
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<UpdateProjectResponse> {
     return this.restoreProjectLocales(
@@ -370,6 +380,7 @@ export class ProjectHandle extends GTRuntime {
    * it. A key without `project:write` cannot update it but can still upload
    * and translate files, so that `ApiError` is returned rather than thrown.
    *
+   * @param defaultLocale - Target default locale code for the project.
    * @returns Whether the locale changed, the locale the project had, and the permission error.
    */
   async syncDefaultLocale(defaultLocale: string): Promise<
@@ -428,9 +439,12 @@ export class ProjectHandle extends GTRuntime {
    * when it is created.
    *
    * @param query - Paging (`cursor`, `limit`).
+   * @param options - Request options, including `timeout` in milliseconds.
    */
   async listApiKeys(
+    /** @defaultValue {} */
     query: ListProjectApiKeysData['query'] = {},
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<ListProjectApiKeysResponse> {
     return unwrapApiResult(
@@ -442,9 +456,11 @@ export class ProjectHandle extends GTRuntime {
    * Gets a project API key, without its secret.
    *
    * @param apiKeyId - The key to read.
+   * @param options - Request options, including `timeout` in milliseconds.
    */
   async getApiKey(
     apiKeyId: string,
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<GetProjectApiKeyResponse> {
     const request = this.request(options.timeout);
@@ -462,9 +478,11 @@ export class ProjectHandle extends GTRuntime {
    * with code `not_found`.
    *
    * @param apiKeyId - The key to delete.
+   * @param options - Request options, including `timeout` in milliseconds.
    */
   async deleteApiKey(
     apiKeyId: string,
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<DeleteProjectApiKeyResponse> {
     const request = this.request(options.timeout);
@@ -482,9 +500,12 @@ export class ProjectHandle extends GTRuntime {
    * Lists one page of the project's branches.
    *
    * @param query - Filters (`name`, `isDefault`) and paging (`cursor`, `limit`).
+   * @param options - Request options, including `timeout` in milliseconds.
    */
   async listBranches(
+    /** @defaultValue {} */
     query: ListBranchesData['query'] = {},
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<ListBranchesResponse> {
     return unwrapApiResult(
@@ -543,10 +564,12 @@ export class ProjectHandle extends GTRuntime {
    *
    * @param branchId - The branch to update.
    * @param body - The new `name` and/or `isDefault: true`.
+   * @param options - Request options, including `timeout` in milliseconds.
    */
   async updateBranch(
     branchId: string,
     body: UpdateBranchData['body'],
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<UpdateBranchResponse> {
     const request = this.request(options.timeout);
@@ -564,10 +587,13 @@ export class ProjectHandle extends GTRuntime {
    *
    * @param branchId - The branch to list.
    * @param query - Paging (`cursor`, `limit`).
+   * @param options - Request options, including `timeout` in milliseconds.
    */
   async listBranchFiles(
     branchId: string,
+    /** @defaultValue {} */
     query: ListBranchFilesData['query'] = {},
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<ListBranchFilesResponse> {
     const request = this.request(options.timeout);
@@ -591,6 +617,7 @@ export class ProjectHandle extends GTRuntime {
    */
   async moveFiles(
     moves: MoveMapping[],
+    /** @defaultValue {} */
     options: { branchId?: string; timeout?: number } = {}
   ): Promise<BatchWriteResponse<MoveFilesResponse>> {
     // The server checks this per request; a list split into batches must hold it
@@ -639,6 +666,7 @@ export class ProjectHandle extends GTRuntime {
    */
   async generateProjectContext(
     files: GenerateProjectContextData['body']['files'],
+    /** @defaultValue {} */
     options: Omit<GenerateProjectContextData['body'], 'files'> & {
       timeout?: number;
     } = {}
@@ -671,6 +699,7 @@ export class ProjectHandle extends GTRuntime {
    */
   async queryJobs(
     jobIds: string[],
+    /** @defaultValue {} */
     options: { signal?: AbortSignal; timeout?: number } = {}
   ): Promise<QueryJobsResponse> {
     const results = await queryJobsInBatches(
@@ -686,9 +715,11 @@ export class ProjectHandle extends GTRuntime {
    * Reads one project job.
    *
    * @param jobId - The job to read.
+   * @param options - Request options, including `timeout` in milliseconds.
    */
   async getJob(
     jobId: string,
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<GetJobResponse> {
     const request = this.request(options.timeout);
@@ -710,6 +741,7 @@ export class ProjectHandle extends GTRuntime {
    */
   async awaitJobs(
     jobIds: string[],
+    /** @defaultValue {} */
     options: AwaitJobsOptions = {}
   ): Promise<AwaitJobsResult> {
     const { onPoll } = options;
@@ -738,6 +770,7 @@ export class ProjectHandle extends GTRuntime {
    */
   async translateFiles(
     files: TranslateFilesData['body']['files'],
+    /** @defaultValue {} */
     options: Omit<TranslateFilesData['body'], 'files'> & {
       timeout?: number;
     } = {}
@@ -870,10 +903,12 @@ export class ProjectHandle extends GTRuntime {
    * on its own; check `summary.failed` and each result's `status`.
    *
    * @param translations - One entry per translation with its full content, as text.
+   * @param options - Request options, including `timeout` in milliseconds.
    * @returns The summary and one result per translation, in request order.
    */
   async overwriteTranslations(
     translations: TranslationOverwrite[],
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<BatchWriteResponse<OverwriteTranslationsResponse>> {
     const target = ({
@@ -947,10 +982,12 @@ export class ProjectHandle extends GTRuntime {
    * accepts. A selector without `locale` reads the source file.
    *
    * @param files - Selectors sharing a file ID, branch ID, version ID, and resolved locale share one request result.
+   * @param options - Request options, including `timeout` in milliseconds.
    * @returns One result per selector, in selector order: `found`, `pending`, or `not_found`.
    */
   async queryFiles(
     files: QueryFilesData['body']['files'],
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<QueryFilesResponse> {
     const results = await this.queryEachSelector(files, (distinct) =>
@@ -982,11 +1019,14 @@ export class ProjectHandle extends GTRuntime {
    *
    * @param fileId - The source file.
    * @param query - Branch and source version; default to the default branch and its head.
+   * @param options - Request options, including `timeout` in milliseconds.
    * @returns The source file and its translations.
    */
   async getFileStatus(
     fileId: string,
+    /** @defaultValue {} */
     query: GetFileStatusData['query'] = {},
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<GetFileStatusResponse> {
     const request = this.request(options.timeout);
@@ -1020,6 +1060,7 @@ export class ProjectHandle extends GTRuntime {
    *
    * @param fileId - The source file.
    * @param query - Branch, source version, and translation locale.
+   * @param options - Request options, including `timeout` in milliseconds.
    * @returns The content, or `status: 'pending'` with `data: null` when the translation is stored but not
    * completed yet (for example during a layout pass). Until its translation job stores the translation
    * the read is a 404, so wait for the job with `awaitJobs` or `getJob` first. A ready media file over
@@ -1027,7 +1068,9 @@ export class ProjectHandle extends GTRuntime {
    */
   async getFileContent(
     fileId: string,
+    /** @defaultValue {} */
     query: GetFileContentData['query'] = {},
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<GetFileContentResponse> {
     const request = this.request(options.timeout);
@@ -1056,11 +1099,13 @@ export class ProjectHandle extends GTRuntime {
    * server accepts. A selector without `locale` reads the source file.
    *
    * @param files - Selectors sharing a file ID, branch ID, version ID, and resolved locale share one request result.
+   * @param options - Request options, including `timeout` in milliseconds.
    * @returns One result per selector, in selector order: `ready`, `pending`, or `not_found`. A ready
    * media file over 20MB has `data: null` and a `downloadUrl` to pass to `fetchFileDownload()`.
    */
   async queryFilesContent(
     files: QueryFilesContentData['body']['files'],
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<QueryFilesContentResponse> {
     const results = await this.queryEachSelector(files, (distinct) =>
@@ -1090,6 +1135,7 @@ export class ProjectHandle extends GTRuntime {
    * return inline. The URL works for 15 minutes; read the content again for a
    * new one.
    *
+   * @param downloadUrl - Signed download URL returned by `getFileContent()` or `queryFilesContent()`.
    * @returns The file as a stream, so it can be saved without holding it in memory. Cancel a stream you do not read.
    * Reading it fails when the download sends nothing for 60 seconds.
    * @throws {ApiError} If the URL is rejected, with the HTTP status.
@@ -1106,10 +1152,12 @@ export class ProjectHandle extends GTRuntime {
    * or nothing; a failed request throws.
    *
    * @param files - The file versions and translations to update; each branch, file, version, and locale may appear once.
+   * @param options - Request options, including `timeout` in milliseconds.
    * @returns The updated files, in request order.
    */
   async updateFiles(
     files: UpdateFilesData['body']['files'],
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<UpdateFilesResponse> {
     const updates = files.map((file) =>
@@ -1160,6 +1208,7 @@ export class ProjectHandle extends GTRuntime {
    */
   async uploadSourceFiles(
     files: { source: FileUpload }[],
+    /** @defaultValue {} */
     options: { sourceLocale?: string; timeout?: number } = {}
   ): Promise<BatchWriteResponse<UploadSourceFilesResponse>> {
     const sourceLocale =
@@ -1245,6 +1294,7 @@ export class ProjectHandle extends GTRuntime {
    * `summary.failed` and each result's `status`.
    *
    * @param files - Each source file, with its content, and its translations.
+   * @param options - Request options, including `timeout` in milliseconds.
    * @returns The summary and one result per translation, in request order.
    */
   async uploadTranslations(
@@ -1252,6 +1302,7 @@ export class ProjectHandle extends GTRuntime {
       source: TranslationSourceUpload;
       translations: TranslationUpload[];
     }[],
+    /** @defaultValue {} */
     options: { timeout?: number } = {}
   ): Promise<BatchWriteResponse<UploadTranslationsResponse>> {
     // The API refuses a file and locale named twice, which it cannot see once they are in different requests.

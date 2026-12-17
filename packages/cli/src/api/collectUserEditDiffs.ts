@@ -96,7 +96,7 @@ const unreadableRefsForLocale = (
   const json = parseJson(resolvedContent) as JSONValue | undefined;
   if (!composite || json === undefined) return unreadableRefs;
 
-  const localeKey = settings.options?.experimentalCanonicalLocaleKeys
+  const localeKey = settings.options?.canonicalLocaleKeys
     ? resolveCanonicalLocale(locale)
     : locale;
   const otherLocalePointers: string[] = [];

@@ -236,7 +236,7 @@ export function Welcome({ name, count }: { name: string; count: number }) {
 ## Inline extraction controls (`files.gt.parsingFlags`)
 
 - `autoderive`: boolean (default `false`), applies **only** to JSX expressions inside `<T>`. For tagged templates, call `derive(value)` explicitly inside the hole.
-- `enableAutoJsxInjection`: boolean (default `false`), requires `@generaltranslation/compiler@samsara` (or `experimentalCompilerOptions: { type: 'babel', enableAutoJsxInjection: true }` with `next build --webpack` in Next.js).
+- `enableAutoJsxInjection`: boolean (default `false`), requires `@generaltranslation/compiler@samsara` (or `compilerOptions: { type: 'babel', enableAutoJsxInjection: true }` with `next build --webpack` in Next.js).
 - `includeSourceCodeContext`: boolean (default `false`), sends surrounding source lines as context—do not enable if scanned files contain sensitive literals.
 - `devHotReload`: `{ jsx?: boolean }` (default `{ jsx: false }`).
 - `vueCompilerOptions` (`whitespace`, `delimiters`) and `viteConfigPath` for Vue extraction.

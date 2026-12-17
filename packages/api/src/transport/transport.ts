@@ -8,8 +8,20 @@ export type RetryPolicy = 'exponential' | 'linear' | 'none';
 
 /** How a request is sent, with every default filled in. */
 export type TransportOptions = {
+  /**
+   * Fetch implementation. It must honor the AbortSignal on init.signal and request.signal.
+   * @defaultValue globalThis.fetch
+   */
   fetch: typeof fetch;
+  /**
+   * Retry delay strategy for eligible requests. Use 'none' to disable transport retries.
+   * @defaultValue 'exponential'
+   */
   retryPolicy: RetryPolicy;
+  /**
+   * Timeout in milliseconds for each request attempt, including retries.
+   * @defaultValue DEFAULT_TIMEOUT_MS
+   */
   timeoutMs: number;
 };
 

@@ -19,9 +19,15 @@ description: Run runtime translation, file translation pipelines, job polling, b
 
 ## Constructor [#constructor]
 
-**Signature** `new ProjectHandle(params: GTProjectConfig)`
+{/* sdk:parameters generaltranslation#ProjectHandle */}
 
-Constructs a frozen `ProjectHandle` for one project. Equivalent to `new GeneralTranslation(params)` when `projectId` is present. (See [`GeneralTranslation` parameters](/docs/platform/core/v12/reference/gt-class/constructor#parameters) for `GTProjectConfig` fields and credential rules).
+| Parameter | Type | Description |
+| - | - | - |
+| `params` | `GTProjectConfig` | Credentials, the project, and optionally the locale configuration and base URL. |
+
+{/* /sdk */}
+
+Call `new ProjectHandle(params)` with a `GTProjectConfig` object to construct a frozen `ProjectHandle` for one project. Equivalent to `new GeneralTranslation(params)` when `projectId` is present. (See [`GeneralTranslation` parameters](/docs/platform/core/v12/reference/gt-class/constructor#parameters) for `GTProjectConfig` fields and credential rules).
 
 - Throws an `Error` if `projectId` is empty or whitespace-only.
 - Accepts either a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) (`gtx-api-`) for that project or an [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`) for the project's Organization.
@@ -81,7 +87,7 @@ Inherited from [`GTRuntime`](/docs/platform/core/v12/reference/runtime). Require
 
 Batch write methods ([`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files), [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations), [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations), [`moveFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#move-files), [`publishFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#publish-files), and [`upsertAssets`](/docs/platform/core/v12/reference/gt-class/org-handle#upsert-assets)) split large inputs into server-sized batches and return a `BatchWriteResponse`:
 
-```ts
+```text
 type BatchWriteSummary = {
   total: number;
   succeeded: number;

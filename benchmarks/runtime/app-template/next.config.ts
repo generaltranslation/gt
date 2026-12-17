@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   typescript: { ignoreBuildErrors: true },
 };
 
-export default withGTConfig(nextConfig, {
-  experimentalCompilerOptions: { type: 'babel' },
-});
+// Both refs use this template, even when the base predates the compilerOptions rename.
+const babel = { type: 'babel' } as const;
+const options = { compilerOptions: babel, experimentalCompilerOptions: babel };
+
+export default withGTConfig(nextConfig, options);

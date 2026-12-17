@@ -22,16 +22,6 @@ const server = createServer((req, res) => {
 });
 ```
 
-Signature:
-
-```ts
-interface RequestLike {
-  headers: Record<string, string | string[] | undefined>;
-}
-
-function getRequestLocale(request: RequestLike): string
-```
-
 ## How it works [#how-it-works]
 
 - **Header parsing:** reads `request.headers['accept-language']` (either a single string or an array of header values) and parses language tags ordered by descending `q` quality weight, preserving original order on ties.
@@ -42,14 +32,11 @@ function getRequestLocale(request: RequestLike): string
 
 ## Parameters [#parameters]
 
-| Name | Type | Description |
-| --- | --- | --- |
-| [`request`](#request) | `RequestLike` | Incoming request object exposing a lowercase `headers` map. Required. |
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`request`](#request) | Incoming request object exposing a lowercase `headers` map. | `{ headers: Record<string, string \| string[] \| undefined> }` | No | — |
 
-### request
-
-- **Type:** `{ headers: Record<string, string | string[] | undefined> }`
-- **Required:** Yes
+### `request` [#request]
 
 An HTTP request object such as Node's `IncomingMessage`, an Express or Fastify `req`, or a plain `{ headers }` object. Header keys are expected in lowercase (`'accept-language'`), matching Node.js `http.IncomingMessage.headers`.
 
@@ -69,7 +56,11 @@ export function detectLocale(request: Request): string {
 
 ## Returns [#returns]
 
-**Type:** `string`
+{/* sdk:returns gt-node#getRequestLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
 
 The matched configured locale code, or [`defaultLocale`](/docs/node/v12/reference/config#default-locale) if no header preference matches.
 
@@ -79,7 +70,7 @@ The matched configured locale code, or [`defaultLocale`](/docs/node/v12/referenc
 
 Check a user's saved preference first, and fall back to `getRequestLocale` when no cookie is set:
 
-```ts title="src/middleware/locale.ts"
+```ts title="src/middleware/locale.ts" no-check
 import type { NextFunction, Request, Response } from 'express';
 import { getRequestLocale, withGT } from 'gt-node';
 

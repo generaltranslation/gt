@@ -34,7 +34,7 @@ export function attachSharedFlags(command: Command) {
 /** Lets a command that extracts from source files use the cache in gt-lock.json. */
 function attachExtractionCacheFlag(command: Command) {
   return command.option(
-    '--experimental-extraction-cache',
+    '--extraction-cache',
     'Save extraction results in gt-lock.json and rescan only the source files that changed'
   );
 }
@@ -136,13 +136,13 @@ export function attachTranslateFlags(command: Command) {
       )
       .option('--publish', 'Publish translations to the CDN', false)
       .option(
-        '--experimental-localize-static-urls',
-        'Triggering this will run a script after the cli tool that localizes all urls in content files. Currently only supported for md and mdx files.',
+        '--localize-static-urls',
+        'Localize static URLs in translated Markdown and MDX files',
         false
       )
       .option(
-        '--experimental-hide-default-locale',
-        'When localizing static locales, hide the default locale from the path',
+        '--hide-default-locale',
+        'Omit the default locale prefix from localized URLs and redirects',
         false
       )
       .option(
@@ -151,13 +151,13 @@ export function attachTranslateFlags(command: Command) {
         false
       )
       .option(
-        '--experimental-localize-static-imports',
-        'Triggering this will run a script after the cli tool that localizes all static imports in content files. Currently only supported for md and mdx files.',
+        '--localize-static-imports',
+        'Localize static import paths in translated Markdown and MDX files',
         false
       )
       .option(
-        '--experimental-localize-relative-assets',
-        'Triggering this will rewrite relative image asset URLs in translated md/mdx files to valid paths.',
+        '--localize-relative-assets',
+        'Rewrite relative image paths in translated Markdown and MDX files',
         false
       )
       .option(

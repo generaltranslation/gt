@@ -13,6 +13,8 @@ type RequestWithHeaders = Pick<Request, 'headers'>;
  *
  * This is intended for incoming server requests. A Request created in the
  * browser does not automatically include document cookies or Accept-Language.
+ *
+ * @param request - An incoming Web Request or any object exposing a Fetch `Headers` instance.
  */
 export function parseLocale(request: RequestWithHeaders): string {
   const i18nConfig = getI18nConfig();

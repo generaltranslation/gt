@@ -20,12 +20,16 @@
     value,
     options = {},
   }: {
+    /** Numeric value to format. */
     value?: number | bigint | null | undefined;
     /**
      * The value as a single `{expression}` child, as in gt-react. The
      * gt-svelte preprocessor passes it as `value`.
      */
     children?: Snippet;
+    /** Intl.NumberFormat formatting options.
+     * @defaultValue {}
+     */
     options?: Intl.NumberFormatOptions;
     /** Name shown to translators. Must be a static string. */
     name?: string;

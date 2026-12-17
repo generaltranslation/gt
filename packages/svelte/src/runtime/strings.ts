@@ -95,6 +95,8 @@ export function useLocale(): { readonly current: string } {
  * during component initialization; `current` updates when the locale
  * changes.
  *
+ * @param locale - Fixed BCP 47 locale tag or configured alias to inspect instead of the active locale.
+ *
  * @example
  * ```svelte
  * <script>
@@ -120,6 +122,8 @@ export function useLocaleDirection(locale?: string): {
  * such as its `name` and `nativeName`, as a reactive `current` property.
  * Call it during component initialization; `current` updates when the
  * locale changes.
+ *
+ * @param locale - Fixed BCP 47 locale tag or configured alias to inspect instead of the active locale.
  *
  * @example
  * ```svelte

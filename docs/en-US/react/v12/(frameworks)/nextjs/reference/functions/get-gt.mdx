@@ -13,28 +13,29 @@ Use `getGT()` in async App Router Server Components, `generateMetadata`, Route H
 
 ## Reference [#reference]
 
-```ts
-import { getGT } from 'gt-next/server';
-import type { GT, GTOptions } from 'gt-next';
-
-function getGT(): Promise<GT>;
-```
-
 ### Parameters [#parameters]
 
 `getGT()` takes no parameters.
 
 ### Returns [#returns]
 
-Returns `Promise<GT>`, where `GT` is a tagged-template function (`t`) that also accepts an optional options object before the template literal:
+{/* sdk:returns gt-next/server#getGT */}
 
-```ts
-type GTOptions = {
-  context?: string;
-  maxChars?: number;
-  requiresReview?: boolean;
-};
-```
+**Returns:** `Promise<GT>`
+
+{/* /sdk */}
+
+Resolves to a `GT` tagged-template function (`t`) that also accepts an optional `GTOptions` object before the template literal:
+
+{/* sdk:properties gt-next#GTOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `context?` | `string` | Disambiguates identical source strings and gives translators extra guidance. |
+| `maxChars?` | `number` | Target and maximum character length for the rendered translation. |
+| `requiresReview?` | `boolean` | Marks the message as requiring human review before publication. |
+
+{/* /sdk */}
 
 | Call form | Return type | Description |
 | --- | --- | --- |

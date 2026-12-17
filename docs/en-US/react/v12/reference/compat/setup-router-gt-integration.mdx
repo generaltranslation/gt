@@ -16,21 +16,20 @@ related:
 
 Call `setupRouterGTIntegration()` from `gt-tanstack-start/compat` **instead of** the native `setupRouterGTIntegration()` from `gt-tanstack-start`.
 
-## Signature [#signature]
-
-```ts
-function setupRouterGTIntegration(options: {
-  router: GTIntegrableRouter;
-  localeRewrite?: false;
-}): void;
-```
-
 ## Parameters [#parameters]
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `options.router` | `GTIntegrableRouter` | Required | The TanStack Router instance returned by `createRouter()`. Accepts any structurally compatible TanStack Router instance. |
 | `options.localeRewrite` | `false` | `undefined` (enabled when `localeRouting` is enabled in `gt.config.json`) | Pass `false` to disable automatic locale prefix URL rewriting when your app declares explicit locale route segments or installs its own rewrite. |
+
+## Returns [#returns]
+
+{/* sdk:returns gt-tanstack-start/compat#setupRouterGTIntegration */}
+
+**Returns:** `void`
+
+{/* /sdk */}
 
 ## Behavior [#behavior]
 
@@ -45,7 +44,7 @@ function setupRouterGTIntegration(options: {
 
 ### Router setup
 
-```ts title="src/router.tsx"
+```ts title="src/router.tsx" no-check
 import { createRouter } from '@tanstack/react-router';
 import { setupRouterGTIntegration } from 'gt-tanstack-start/compat';
 import { routeTree } from './routeTree.gen';
@@ -82,7 +81,7 @@ export default defineConfig({
 
 ### Disabling automatic locale prefix rewriting
 
-```ts title="src/router.tsx"
+```ts title="src/router.tsx" no-check
 import { createRouter } from '@tanstack/react-router';
 import { setupRouterGTIntegration } from 'gt-tanstack-start/compat';
 import { routeTree } from './routeTree.gen';

@@ -29,31 +29,6 @@ const intl = new GTIntl({ defaultLocale: 'ja-JP' });
 console.log(intl.formatList(['東京', '大阪', '京都'])); // "東京、大阪、京都"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `generaltranslation` (`locales` defaults to host locale)
-formatList(
-  array: Array<string | number>,
-  options?: Intl.ListFormatOptions & { locales?: string | string[] }
-): string
-
-// Standalone from `@generaltranslation/format` (`locales` is required)
-formatList(
-  array: Array<string | number>,
-  options: Intl.ListFormatOptions & { locales: string | string[] }
-): string
-
-// Method on `GTIntl`
-intl.formatList(
-  array: Array<string | number>,
-  options?: Intl.ListFormatOptions & {
-    locale?: string;
-    locales?: string | string[];
-  }
-): string
-```
-
 ## How it works [#how-it-works]
 
 - **String conversion.** Converts numeric elements with `String()` before calling `Intl.ListFormat.prototype.format`.
@@ -90,7 +65,13 @@ All options supported by [`Intl.ListFormat`](https://developer.mozilla.org/en-US
 
 ## Returns and errors [#returns]
 
-Returns a formatted list `string`. Throws a `RangeError` if an `Intl.ListFormat` option value is invalid.
+{/* sdk:returns generaltranslation#formatList */}
+
+**Returns:** `string`
+
+{/* /sdk */}
+
+Returns the formatted list string. Throws a `RangeError` if an `Intl.ListFormat` option value is invalid.
 
 <Callout type="info">
   **Changed in v12:** The instance method moved from `GT.formatList` to [`GTIntl.formatList`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatList` remains exported from both `generaltranslation` and `@generaltranslation/format`.

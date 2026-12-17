@@ -30,16 +30,6 @@ const intl = new GTIntl({
 console.log(intl.isValidLocale('cn')); // true
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `@generaltranslation/format`
-isValidLocale(locale: string, customMapping?: CustomMapping): boolean
-
-// Method on `GTIntl` (uses `intl.customMapping`)
-intl.isValidLocale(locale: string): boolean
-```
-
 ## How it works [#how-it-works]
 
 - **Custom alias resolution.** If `customMapping` maps `locale` to an object with a `code` string, validates that canonical `code`.
@@ -51,20 +41,32 @@ intl.isValidLocale(locale: string): boolean
 
 ### Standalone (`@generaltranslation/format`)
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | Candidate BCP 47 locale tag or alias to validate. | `string` | No | — |
-| `customMapping` | Optional custom locale mapping used to resolve aliases before validation. | `CustomMapping` | Yes | `undefined` |
+{/* sdk:parameters @generaltranslation/format#isValidLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Candidate BCP 47 locale tag or alias to validate. |
+| `customMapping?` | `CustomMapping` | Custom locale mapping used to resolve aliases before validation. |
+
+{/* /sdk */}
 
 ### `GTIntl.isValidLocale`
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `locale` | Candidate BCP 47 locale tag or configured alias to validate against `intl.customMapping`. | `string` | No | — |
+{/* sdk:parameters generaltranslation#GTIntl.isValidLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Candidate BCP 47 locale tag or configured alias to validate against `this.customMapping`. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-**Type** `boolean`
+{/* sdk:returns @generaltranslation/format#isValidLocale */}
+
+**Returns:** `boolean`
+
+{/* /sdk */}
 
 `true` if `locale` is a valid BCP 47 tag (or resolves through `customMapping` to one), otherwise `false`.
 

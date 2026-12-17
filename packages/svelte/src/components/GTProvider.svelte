@@ -37,6 +37,7 @@
     locale?: string;
     /** Preloaded translations for `locale`, from `loadTranslations()`. */
     translations?: Record<string, Content>;
+    /** Application subtree to render within the provider context. */
     children?: Snippet;
   } = $props();
 

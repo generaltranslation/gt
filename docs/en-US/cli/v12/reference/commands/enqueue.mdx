@@ -26,7 +26,7 @@ Run [`gt download`](/docs/cli/v12/reference/commands/download) in a later step o
 
 ## Flags [#flags]
 
-`gt enqueue` registers the shared non-inline translation flags from [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), including `--experimental-extraction-cache`. It does not register inline source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`) in any framework context. The [global options](/docs/cli/v12/reference/global-options) also apply.
+`gt enqueue` registers the shared non-inline translation flags from [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), including `--extraction-cache`. It does not register inline source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`) in any framework context. The [global options](/docs/cli/v12/reference/global-options) also apply.
 
 The flags most relevant to `gt enqueue` are listed below:
 
@@ -35,7 +35,7 @@ The flags most relevant to `gt enqueue` are listed below:
 | `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
 | `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
-| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | [`defaultLocale`](/docs/cli/v12/reference/config#default-locale) from `gt.config.json` |
 | `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
 | `--timeout <seconds>` | Request timeout in seconds. | `number` | Yes | `900` |
 | `--force` | Force retranslation, invalidating cached translations. | `boolean` | Yes | `false` |
@@ -45,7 +45,7 @@ The flags most relevant to `gt enqueue` are listed below:
 | `--remote-name <name>` | Git remote used for branch detection. | `string` | Yes | `origin` |
 | `--tag [value]` | Tag the enqueued run (auto-resolves from git when omitted). | `string \| boolean` | Yes | — |
 | `-m, --message <message>` | Message attached to the translation tag. | `string` | Yes | — |
-| `--experimental-extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+| `--extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
 
 <Callout type="warn">
   `gt enqueue` accepts `--dry-run` through the shared flag parser, but still submits eligible files for translation. To inspect collected files without queuing translation jobs, use [`gt stage --dry-run`](/docs/cli/v12/reference/commands/stage) or [`gt setup --dry-run`](/docs/cli/v12/reference/commands/setup).
@@ -73,4 +73,4 @@ npx gt download
 
 | Version | Changes |
 | --- | --- |
-| `12.0.0` | Removed legacy flag aliases `--default-language` and `--new`. Added `--experimental-extraction-cache`. |
+| `12.0.0` | Removed legacy flag aliases `--default-language` and `--new`. Added `--extraction-cache`. |

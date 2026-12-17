@@ -81,7 +81,7 @@ Narrow or customize what the CLI scans with these flags:
 | `--tag [value]` | Tag this translation run (auto-resolves from Git when no value is provided). Pair with `-m, --message <message>`. |
 | `--timeout <seconds>` | Maximum seconds to wait for platform translation jobs before exiting. |
 | `--omit-config-ids` | Skip writing `_versionId` and `_branchId` to `gt.config.json` (useful with Git branching). |
-| `--experimental-extraction-cache` | Cache parsed inline extractions inside `gt-lock.json` (version 2) so unchanged source files are not re-parsed on subsequent runs. |
+| `--extraction-cache` | Cache parsed inline extractions inside `gt-lock.json` (version 2) so unchanged source files are not re-parsed on subsequent runs. |
 
 In non-interactive terminals and CI environments, the CLI automatically switches log formatting to `agent` mode (`GT_LOG_FORMAT=agent`). Pass `-q` / `--quiet` to suppress informational output or `--no-animation` to disable banner animation.
 

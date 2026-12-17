@@ -14,11 +14,11 @@ import { swcPluginCompatible } from '../../plugin/getStableNextVersionInfo';
  */
 export function validateCompiler(mergedConfig: BaseWithGTConfigProps) {
   const turboPackEnabled = !!process.env.TURBOPACK;
-  if (!mergedConfig.experimentalCompilerOptions) return;
-  const type = mergedConfig.experimentalCompilerOptions.type;
+  if (!mergedConfig.compilerOptions) return;
+  const type = mergedConfig.compilerOptions.type;
   if (type === 'swc' && !swcPluginCompatible) {
     console.warn(createGTCompilerUnavailableWarning('swc'));
-    mergedConfig.experimentalCompilerOptions.type = 'none';
+    mergedConfig.compilerOptions.type = 'none';
   } else if (type === 'babel') {
     if (turboPackEnabled) {
       console.warn(babelCompilerTurbopackUnavailableWarning);
@@ -27,12 +27,12 @@ export function validateCompiler(mergedConfig: BaseWithGTConfigProps) {
       console.warn(createGTCompilerUnavailableWarning('babel'));
     }
     if (turboPackEnabled || !babelPluginCompatible) {
-      mergedConfig.experimentalCompilerOptions.type = 'none';
+      mergedConfig.compilerOptions.type = 'none';
     }
   }
   if (
-    mergedConfig.experimentalCompilerOptions.enableAutoJsxInjection &&
-    mergedConfig.experimentalCompilerOptions.type !== 'babel'
+    mergedConfig.compilerOptions.enableAutoJsxInjection &&
+    mergedConfig.compilerOptions.type !== 'babel'
   ) {
     console.warn(autoJsxInjectionCompilerWarning);
   }

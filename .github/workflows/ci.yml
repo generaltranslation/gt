@@ -148,6 +148,12 @@ jobs:
       - name: Check export owners
         run: pnpm check:export-owners
 
+      - name: Check SDK reference against public declarations
+        run: pnpm check:sdk-docs
+
+      - name: Typecheck SDK examples against the same build
+        run: node docs/scripts/sdk/check-examples.ts
+
       # The build does not type-check source: tsdown emits declarations without semantic checks.
       - name: Typecheck and run tests
         run: pnpm exec turbo run typecheck test --filter="...[$CHANGE_BASE]" --filter='!gt-next-middleware-e2e' --filter='!./examples/*'
@@ -456,13 +462,22 @@ jobs:
             pnpm --filter gt-bundle-analysis test
           fi
 
-      - name: Capture production example bundles on the PR merge
-        id: head_snapshot
+      - name: Check the bundle report target
+        id: bundle_target
         if: >-
           github.event_name == 'pull_request' &&
-          github.base_ref == 'main' &&
           vars.BUNDLE_REPORTS_ENABLED == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          eligible=$(node scripts/bundle-report-target.mjs "$GITHUB_BASE_REF")
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+
+      - name: Capture production example bundles on the PR merge
+        id: head_snapshot
+        if: steps.bundle_target.outputs.eligible == 'true'
         continue-on-error: true
         timeout-minutes: 8
         run: |
@@ -534,7 +549,9 @@ jobs:
         run: |
           set -o pipefail
           report="$RUNNER_TEMP/size/report.md"
-          [[ $(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha') == "$HEAD_SHA" ]] || exit 0
+          pr=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
+          jq -e --arg head "$HEAD_SHA" --arg target "$GITHUB_BASE_REF" \
+            '.head.sha == $head and .base.ref == $target' <<< "$pr" >/dev/null || exit 0
           if [[ "$HAS_REPORT" == true ]]; then
             printf '\n<!-- bundle-report:%s:%s:%s -->\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" >> "$report"
           fi

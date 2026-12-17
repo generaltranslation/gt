@@ -135,6 +135,8 @@ function fromTemplate(
  *
  * `msg('Save')` returns a string, which is not a Msg; to accept anything
  * `msg()` returns, check `typeof value === 'string' || isMsg(value)`.
+ *
+ * @param value - Unknown value to check against the Msg shape.
  */
 export function isMsg(value: unknown): value is Msg {
   if (typeof value !== 'object' || value === null) return false;

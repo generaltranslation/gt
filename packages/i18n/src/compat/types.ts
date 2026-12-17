@@ -33,10 +33,21 @@ export type DictionaryPath = string;
 
 export type DictionaryKey = DictionaryPath;
 
-export type DictionaryLoader = (locale: string) => Promise<Dictionary>;
+export type DictionaryLoader = (
+  /** Target locale code requested by the plugin. */
+  locale: string
+) => Promise<Dictionary>;
 
 export type DictionaryConfig = {
+  /**
+   * Source dictionary for the default locale. Required whenever loadDictionary is provided.
+   * @defaultValue {}
+   */
   dictionary?: Dictionary;
+  /**
+   * Async loader returning a translated dictionary for non-default locales.
+   * @defaultValue () => Promise.resolve({})
+   */
   loadDictionary?: DictionaryLoader;
 };
 
@@ -46,16 +57,15 @@ export type DictionaryObjectTranslation =
       [key: string]: DictionaryObjectTranslation;
     };
 
-/**
- * Type for the t() function
- * @param {string} id - The id of the translation to translate.
- * @param {TranslationVariables} options - The variables for interpolation.
- * @returns {string} The translated message.
- * TODO: next major version, remove the "...type" suffix, it's redundant
- */
+/** Looks up a dictionary leaf or a nested subtree. */
 export type TFunctionType = ((
+  /** Dot-separated key of the dictionary entry. */
   id: string,
+  /** Interpolation variables that override defaults on the source leaf. */
   options?: TranslationVariables
 ) => string) & {
-  obj: (id: string) => DictionaryObjectTranslation;
+  obj: (
+    /** Dot-separated key of the leaf or nested subtree. */
+    id: string
+  ) => DictionaryObjectTranslation;
 };

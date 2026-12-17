@@ -13,21 +13,24 @@ Use `resolveCanonicalLocale()` when emitting `<html lang>`, `hreflang` metadata 
 
 ## Reference [#reference]
 
-```ts
-import { resolveCanonicalLocale } from 'gt-next';
-
-function resolveCanonicalLocale(locale: string): string;
-```
-
 ### Parameters [#parameters]
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `locale` | `string` | Yes | A locale code or custom alias defined in `customMapping`. |
+{/* sdk:parameters gt-next#resolveCanonicalLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | The locale to resolve. |
+
+{/* /sdk */}
 
 ### Returns [#returns]
 
-Returns `string`:
+{/* sdk:returns gt-next#resolveCanonicalLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
+
 - If `locale` matches an entry in `customMapping` with a `canonicalLocaleCode`, returns that canonical BCP 47 code (for example, `'zh-CN'`).
 - Otherwise returns the standardized locale string as-is (for example, `'fr-CA'`).
 

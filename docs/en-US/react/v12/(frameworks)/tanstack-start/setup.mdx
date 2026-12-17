@@ -259,7 +259,7 @@ function AppLayout() {
 
 Put your page routes under `src/routes/_app/` (for example, `src/routes/_app/index.tsx`). Any translated content rendered directly in `__root.tsx`, a route's `pendingComponent` under root, or `defaultPendingComponent` is baked into the build-time shell in the default locale until client translations finish loading.
 
-## Enable the experimental compiler [#compiler]
+## Enable the compiler [#compiler]
 
 The GT compiler computes translation hashes at build time and runs static checks for dynamic content. It is disabled by default (`type: 'none'`). Enable it in `vite.config.ts`:
 
@@ -274,7 +274,7 @@ export default defineConfig({
     tanstackStart(),
     react(),
     gtTanstackStart({
-      experimentalCompilerOptions: {
+      compilerOptions: {
         type: 'babel',
       },
     }),
@@ -282,7 +282,7 @@ export default defineConfig({
 });
 ```
 
-The compiler skips `node_modules` and automatically handles TanStack Router's code-splitting virtual modules (`?tsr-split=...` and `?tsr-shared=...`). For all compiler flags — including `compileTimeHash`, `disableBuildChecks`, `enableAutoJsxInjection`, and `logLevel` — see [`experimentalCompilerOptions`](/docs/react/v12/tanstack-start/reference/vite-plugin#experimentalcompileroptions).
+The compiler skips `node_modules` and automatically handles TanStack Router's code-splitting virtual modules (`?tsr-split=...` and `?tsr-shared=...`). For all compiler flags — including `compileTimeHash`, `disableBuildChecks`, `enableAutoJsxInjection`, and `logLevel` — see [`compilerOptions`](/docs/react/v12/tanstack-start/reference/vite-plugin#compileroptions).
 
 <Callout type="info">
   **Changed in v12:** `gt-tanstack-start` no longer uses `gtMiddleware` in `src/start.ts` or `initializeGT` in `src/router.tsx`. Remove `gtMiddleware` from `createStart()` and replace `initializeGT`, the root-route `getTranslationsSnapshot` loader, and manual `<GTProvider>` with [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) and [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration).

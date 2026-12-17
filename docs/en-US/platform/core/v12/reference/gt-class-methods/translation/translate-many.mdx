@@ -1,5 +1,4 @@
 ---
-
 title: translateMany
 description: Translate an array or hash-keyed record of strings, structured content, or documents in one batched call. API reference for translateMany.
 
@@ -7,30 +6,43 @@ description: Translate an array or hash-keyed record of strings, structured cont
 
 Translates multiple entries into a target locale at runtime, automatically splitting payloads larger than 4 MB across concurrent requests and merging the results back into your input shape. Available on [`GTRuntime`](/docs/platform/core/v12/reference/runtime) and [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`sources`](#parameters) | Array of entries or record keyed by hash. | `TranslateManyEntry[] \| Record<string, TranslateManyEntry>` | No | — |
-| [`options`](#parameters) | Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`. | `string \| TranslateOptions` | No | — |
-| [`timeout`](#parameters) | Per-request timeout in milliseconds (`0` is passed literally). | `number` | Yes | `60000` |
+## Parameters [#parameters]
+
+{/* sdk:parameters generaltranslation/runtime#GTRuntime.translateMany */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `sources` | `TranslateManyEntry[] \| Record<string, TranslateManyEntry>` | Non-empty array or hash-keyed record of strings or objects with source content and optional metadata. |
+| `options` | `string \| TranslateOptions` | Target locale string or translation options applied to the entire batch. |
+| `timeout?` | `number` | Timeout in milliseconds for each batched HTTP request. A value of 0 is passed literally. Default: `60000` |
+
+{/* /sdk */}
+
+For each entry, use a string or an object with `source` and optional [metadata](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#source). The [translation options](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#options) apply to the entire batch.
 
 ## Overview [#overview]
 
 Call `translateMany()` with an API key that holds **Runtime translation** (`project:translations:generate`). Pass an array to receive an array in input order, or pass a record keyed by hash to receive a record with the same keys.
 
-```text title="Signature"
-// Array overload
-translateMany(
-  sources: TranslateManyEntry[],
-  options: string | TranslateOptions,
-  timeout?: number
-): Promise<TranslateManyResult>
+```ts title="src/translate-many.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
 
-// Record overload
-translateMany(
-  sources: Record<string, TranslateManyEntry>,
-  options: string | TranslateOptions,
-  timeout?: number
-): Promise<Record<string, TranslationResult>>
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const list = await runtime.translateMany(['Sign in', 'Create account'], 'es');
+for (const item of list) {
+  if (item.success) console.log(item.translation);
+}
+
+const keyed = await runtime.translateMany(
+  { title: 'Order confirmed', cta: 'Track package' },
+  { sourceLocale: 'en', targetLocale: 'fr' }
+);
+if (keyed.title?.success) console.log(keyed.title.translation);
 ```
 
 For a single entry, see [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate).
@@ -42,29 +54,13 @@ For a single entry, see [`translate`](/docs/platform/core/v12/reference/gt-class
 - **Independent entry results.** One entry failing with `{ success: false, error, code }` does not stop other entries in the batch. A missing result for an array position synthesizes `{ success: false, error: 'No translation returned', code: 'internal_error' }`.
 - **Locale and transport rules.** Requires `targetLocale` and a source locale (`options.sourceLocale` or `localeConfig.defaultLocale`); missing either throws an `Error` before fetch. Locales resolve through `localeConfig.customMapping` and standardize to canonical BCP 47, and returned `locale` values reflect the service locale. Requests are not retried automatically.
 
-## Parameters [#parameters]
-
-### `sources`
-
-**Type** `TranslateManyEntry[] | Record<string, TranslateManyEntry>` · **Required**
-
-Each `TranslateManyEntry` is either a plain `string` or `{ source: Content; metadata?: EntryMetadata }`. (See [`translate` parameters](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#parameters) for every `EntryMetadata` field, including `dataFormat`, `fileFormat`, `context`, `maxChars`, and `actionType`).
-
-### `options`
-
-**Type** `string | TranslateOptions` · **Required**
-
-Target locale string (such as `'es'`) or `{ targetLocale: string; sourceLocale?: string; modelProvider?: ModelProvider }`.
-
-### `timeout`
-
-**Type** `number` · **Optional** · **Default** `60000`
-
-Timeout in milliseconds applied to each batched HTTP request. `0` is passed literally.
-
 ## Returns [#returns]
 
-**Type** `Promise<TranslateManyResult>` (for array input) | `Promise<Record<string, TranslationResult>>` (for record input)
+{/* sdk:returns generaltranslation/runtime#GTRuntime.translateMany */}
+
+**Returns:** `Promise<TranslateManyResult>` or `Promise<Record<string, TranslationResult>>`
+
+{/* /sdk */}
 
 `TranslateManyResult` is `TranslationResult[]`, aligned by position with the input array. Record inputs return a `Record<string, TranslationResult>` with the same keys. Each `TranslationResult` is either `{ success: true, translation, dataFormat, locale }` or `{ success: false, error, code }`.
 
@@ -123,7 +119,7 @@ const translated = await runtime.translateMany(
   { sourceLocale: 'en', targetLocale: 'pt-BR' }
 );
 
-if (translated.hero_title.success && translated.hero_cta.success) {
+if (translated.hero_title?.success && translated.hero_cta?.success) {
   console.log(translated.hero_title.translation, '|', translated.hero_cta.translation);
 }
 ```

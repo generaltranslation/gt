@@ -15,23 +15,25 @@ related:
 
 *Available in `gt-react` (across all entry points) and `gt-next` (server / Pages Router).*
 
-## Signature [#signature]
+## Parameters [#parameters]
 
-```ts
-import { parseLocale } from 'gt-react';
+{/* sdk:parameters gt-react#parseLocale */}
 
-function parseLocale(request: Pick<Request, 'headers'>): string;
-```
+| Parameter | Type | Description |
+| - | - | - |
+| `request` | `Pick<Request, 'headers'>` | An incoming Web Request or any object exposing a Fetch `Headers` instance. |
 
-### Parameters
+{/* /sdk */}
 
-| Parameter | Type | Required | Description |
-| --- | --- | --- | --- |
-| `request` | `Pick<Request, 'headers'>` | Yes | An incoming Web `Request` or any object exposing a standard `Headers` instance with `.get()` |
+## Returns [#returns]
 
-### Returns
+{/* sdk:returns gt-react#parseLocale */}
 
-`string` — the resolved supported locale from your initialized GT config, or `defaultLocale` if neither the cookie nor `Accept-Language` matches a configured locale.
+**Returns:** `string`
+
+{/* /sdk */}
+
+The resolved supported locale from your initialized GT config, or `defaultLocale` if neither the cookie nor `Accept-Language` matches a configured locale.
 
 ## Resolution order [#resolution-order]
 
@@ -53,10 +55,10 @@ function parseLocale(request: Pick<Request, 'headers'>): string;
 
 ```ts title="app/root.tsx"
 import { initializeGT, parseLocale, getTranslationsSnapshot } from 'gt-react';
-import gtConfig from '../gt.config.json';
 
 initializeGT({
-  ...gtConfig,
+  defaultLocale: 'en-US',
+  locales: ['es', 'fr'],
   loadTranslations: (locale) =>
     import(`../public/_gt/${locale}.json`).then((mod) => mod.default),
 });

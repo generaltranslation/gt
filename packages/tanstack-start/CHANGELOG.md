@@ -1,5 +1,28 @@
 # gt-tanstack-start
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.23
+  - @generaltranslation/compiler@12.0.0-samsara.23
+  - gt-i18n@12.0.0-samsara.23
+  - gt-react@12.0.0-samsara.23
+  - @generaltranslation/react-core@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- 20222d5: Clarify parameter, option and component prop descriptions and defaults in IntelliSense and the v12 SDK reference. Runtime behavior is unchanged.
+- 9f80f30: Fix missing GT configuration in Vite dev servers that prebundle server dependencies, including TanStack Start apps using the Cloudflare Vite plugin.
+- Updated dependencies [20222d5]
+  - @generaltranslation/react-core@12.0.0-samsara.22
+  - generaltranslation@12.0.0-samsara.22
+  - gt-i18n@12.0.0-samsara.22
+  - gt-react@12.0.0-samsara.22
+  - @generaltranslation/compiler@12.0.0-samsara.22
+
 ## 12.0.0-samsara.21
 
 ### Patch Changes

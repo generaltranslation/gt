@@ -11,23 +11,18 @@ Polls project jobs in batches until every job reaches a terminal status (`'compl
   **Changed in v12:** `awaitJobs()` now accepts `jobIds: string[]` directly—pass `jobs.map((j) => j.id)` from [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or `[job.id]` from [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context). Jobs the project does not recognize terminate as `'not_found'`, and jobs never polled before the deadline return `'unknown'`.
 </Callout>
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`jobIds`](#parameters) | Job IDs to poll. | `string[]` | No | — |
-| [`options`](#parameters) | Polling interval, deadline timeout, and per-poll callback. | `AwaitJobsOptions` | Yes | `{}` |
+{/* sdk:parameters generaltranslation#ProjectHandle.awaitJobs */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`jobIds`](#jobids) | `string[]` | The jobs to poll. |
+| [`options?`](#options) | `AwaitJobsOptions` | Polling interval, timeout, and an `onPoll` callback. Default: `{}` |
+
+{/* /sdk */}
 
 ## Overview [#overview]
 
-Call `awaitJobs()` with an API key that holds **Files > Read** (`project:files:read`).
-
-```text title="Signature"
-awaitJobs(
-  jobIds: string[],
-  options?: AwaitJobsOptions
-): Promise<AwaitJobsResult>
-```
-
-For a single non-polling check, use [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) or [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job).
+Call `awaitJobs()` with an API key that holds **Files > Read** (`project:files:read`). For a single non-polling check, use [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) or [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job).
 
 ## How it works [#how-it-works]
 
@@ -39,52 +34,40 @@ For a single non-polling check, use [`queryJobs`](/docs/platform/core/v12/refere
 
 ## Parameters [#parameters]
 
-### `jobIds`
-
-**Type** `string[]` · **Required**
+### `jobIds` [#jobids]
 
 Array of job IDs returned by [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context). Passing `[]` resolves immediately to `{ complete: true, jobs: [] }` without sending a request. Duplicate IDs are deduplicated internally while polling.
 
-### `options`
+### `options` [#options]
 
-**Type** `AwaitJobsOptions` · **Optional** · **Default** `{}`
+Fields on `AwaitJobsOptions`:
 
-| Field | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `pollingIntervalSeconds` | Base delay in seconds between polls. | `number` | Yes | `5` |
-| `timeoutSeconds` | Overall deadline in seconds before polling stops and returns partial results. | `number` | Yes | `600` |
-| `onPoll` | Callback invoked after each poll with the statuses returned in that cycle. | `(statuses: JobResult[]) => void` | Yes | — |
+{/* sdk:properties generaltranslation/api#AwaitJobsOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `pollingIntervalSeconds?` | `number` | Base delay in seconds between polls. Default: `5` |
+| `timeoutSeconds?` | `number` | Overall polling deadline in seconds. Default: `600` |
+| `onPoll?` | `(statuses: JobResult[]) => void` | Callback invoked on each poll with the `JobResult[]` returned by that poll's succeeded batches. |
+
+{/* /sdk */}
 
 ## Returns [#returns]
 
-**Type** `Promise<AwaitJobsResult>`
+{/* sdk:returns generaltranslation#ProjectHandle.awaitJobs */}
 
-```ts
-type AwaitJobsResult = {
-  complete: boolean;
-  jobs: Array<
-    | {
-        id: string;
-        status: 'queued' | 'processing' | 'completed' | 'failed' | 'not_found';
-        subject?:
-          | {
-              type: 'file_translation';
-              branchId: string;
-              fileId: string;
-              versionId: string;
-              locale: string;
-            }
-          | { type: 'context_generation' }
-          | { type: 'search_index' };
-        error?: string | null;
-      }
-    | {
-        id: string;
-        status: 'unknown';
-      }
-  >;
-};
-```
+**Returns:** `Promise<AwaitJobsResult>`
+
+{/* /sdk */}
+
+{/* sdk:properties generaltranslation/api#AwaitJobsResult */}
+
+| Property | Type | Description |
+| - | - | - |
+| `complete` | `boolean` | `true` when no pending jobs remain. Does not guarantee every job succeeded; inspect each job's `status`. |
+| `jobs` | `Array<JobResult \| UnpolledJobResult>` | Final known status for each requested job in input order, or `{ id, status: 'unknown' }` if never polled before the deadline. |
+
+{/* /sdk */}
 
 ## Examples [#examples]
 

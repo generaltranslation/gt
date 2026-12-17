@@ -1,0 +1,8 @@
+{
+  "defaultLocale": "en",
+  "locales": ["fr"],
+  "src": ["app/**/*.{js,jsx,ts,tsx}"],
+  "files": {
+    "gt": { "output": "translations/[locale].json" }
+  }
+}

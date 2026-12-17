@@ -20,38 +20,6 @@ const intl = new GTIntl({ defaultLocale: 'ja-JP' });
 console.log(intl.formatCurrency(1500, 'JPY')); // "￥1,500"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `generaltranslation` (`locales` defaults to host locale)
-formatCurrency(
-  value: number | bigint,
-  currency: string,
-  options?: Omit<Intl.NumberFormatOptions, 'style' | 'currency'> & {
-    locales?: string | string[];
-  }
-): string
-
-// Standalone from `@generaltranslation/format` (`locales` is required)
-formatCurrency(
-  value: number | bigint,
-  currency: string,
-  options: Omit<Intl.NumberFormatOptions, 'style' | 'currency'> & {
-    locales: string | string[];
-  }
-): string
-
-// Method on `GTIntl`
-intl.formatCurrency(
-  value: number | bigint,
-  currency: string,
-  options?: Omit<Intl.NumberFormatOptions, 'style' | 'currency'> & {
-    locale?: string;
-    locales?: string | string[];
-  }
-): string
-```
-
 ## How it works [#how-it-works]
 
 - **Enforced currency style.** Always sets `style: 'currency'` and `currency` from the second argument, overriding any `style` or `currency` field passed in `options`.
@@ -99,7 +67,13 @@ All additional options from [`Intl.NumberFormat`](https://developer.mozilla.org/
 
 ## Returns and errors [#returns]
 
-Returns a formatted currency `string`. Throws a `RangeError` if `currency` is not a well-formed three-letter ISO 4217 code or if an `Intl.NumberFormat` option is invalid.
+{/* sdk:returns generaltranslation#formatCurrency */}
+
+**Returns:** `string`
+
+{/* /sdk */}
+
+Returns the formatted currency string. Throws a `RangeError` if `currency` is not a well-formed three-letter ISO 4217 code or if an `Intl.NumberFormat` option is invalid.
 
 <Callout type="info">
   **Changed in v12:** The instance method moved from `GT.formatCurrency` to [`GTIntl.formatCurrency`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatCurrency` remains exported from both `generaltranslation` and `@generaltranslation/format`.

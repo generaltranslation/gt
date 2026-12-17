@@ -23,11 +23,17 @@ Import `GTRuntime` from `generaltranslation/runtime` when your service or worker
 
 ## Constructor [#constructor]
 
-**Signature** `new GTRuntime(params: GTProjectConfig)`
+Creates a frozen runtime translation client bound to one project with `new GTRuntime(params)`, where `params` is a [`GTProjectConfig`](/docs/platform/core/v12/reference/types/client-config#gt-project-config) object. Does not include the management API client or retry transport.
 
-Creates a frozen runtime translation client bound to one project. Does not include the management API client or retry transport.
+{/* sdk:parameters generaltranslation/runtime#GTRuntime */}
 
-| Parameter | Description | Type | Optional | Default |
+| Parameter | Type | Description |
+| - | - | - |
+| `params` | `GTProjectConfig` | Credentials, the project, and optionally the locale configuration and base URL. |
+
+{/* /sdk */}
+
+| Property | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `apiKey` | Project (`gtx-api-`) or Organization (`gtx-org-`) API key with **Runtime translation** (`project:translations:generate`) permission. | `string` | No | — |
 | `projectId` | Non-empty project identifier. | `string` | No | — |
@@ -63,11 +69,9 @@ Both methods:
 
 ## Configuration types [#configuration]
 
-`generaltranslation/runtime` exports `GTProjectConfig` and `GTCredentials`:
+`generaltranslation/runtime` exports [`GTProjectConfig`](/docs/platform/core/v12/reference/types/client-config#gt-project-config) and [`GTCredentials`](/docs/platform/core/v12/reference/types/client-config#gt-credentials):
 
-```ts
-import type { GTCredentials, GTProjectConfig } from 'generaltranslation/runtime';
-
+```text
 type GTCredentials = {
   apiKey: string;
 };

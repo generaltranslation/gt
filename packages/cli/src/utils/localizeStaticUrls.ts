@@ -18,7 +18,10 @@ import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
 import { parse as parseBabel, type ParseResult } from '@babel/parser';
 import traverseModule from '@babel/traverse';
 import type * as t from '@babel/types';
-import { parseMdxForRoundTrip, restoreAnchorIds } from './mdxAnchorSyntax.js';
+import {
+  alignNativeHeadings,
+  parseMdxForRoundTrip,
+} from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 import { STATIC_ASSET_FILE_TYPES } from '../formats/files/supportedFiles.js';
 
@@ -30,7 +33,7 @@ const traverse = traverseModule.default || traverseModule;
  * to link attributes (`href`) — NOT asset attributes like `src`, which usually
  * point at shared, locale-agnostic assets (e.g. `/docs/images/...`) that would
  * 404 if a locale prefix were added. Projects add their own link attributes
- * with `experimentalLocalizeStaticUrls.attributes`.
+ * with `localizeStaticUrls.attributes`.
  */
 const DEFAULT_URL_ATTRIBUTES = ['href'];
 
@@ -329,19 +332,6 @@ function localizeUrlsInExpressionSource(
 
 export type StaticUrlSettings = StaticLocalizationSettings;
 
-/**
- * Localizes static urls in content files.
- * Currently only supported for md and mdx files. (/docs/ -> /[locale]/docs/)
- * @param settings - The settings object containing the project configuration.
- * @returns void
- *
- * @TODO This is an experimental feature, and only works in very specific cases. This needs to be improved before
- * it can be enabled by default.
- *
- * Before this becomes a non-experimental feature, we need to:
- * - Support more file types
- * - Support more complex paths
- */
 export async function localizeStaticUrls(
   settings: StaticUrlSettings,
   targetLocales?: string[],
@@ -355,7 +345,7 @@ export async function localizeStaticUrls(
     return;
   }
   const { resolvedPaths: sourceFiles } = settings.files;
-  const localizeOptions = settings.options?.experimentalLocalizeStaticUrls;
+  const localizeOptions = settings.options?.localizeStaticUrls;
   const skipUntranslatedPages =
     typeof localizeOptions === 'object' &&
     localizeOptions.skipUntranslatedPages === true;
@@ -406,14 +396,12 @@ export async function localizeStaticUrls(
           // Get file content
           const fileContent = await fs.promises.readFile(filePath, 'utf8');
           // Localize the file using default locale
-          const result = localizeStaticUrlsForFile(
+          const result = transformMdxUrls(
             fileContent,
+            filePath,
             settings.defaultLocale,
-            settings.defaultLocale, // Process as default locale
-            settings.options?.experimentalHideDefaultLocale || false,
-            settings.options?.docsUrlPattern,
-            settings.options?.excludeStaticUrls,
-            settings.options?.baseDomain,
+            settings.defaultLocale,
+            settings.options,
             undefined,
             urlAttributes
           );
@@ -453,14 +441,12 @@ export async function localizeStaticUrls(
         // Get file content
         const fileContent = await fs.promises.readFile(filePath, 'utf8');
         // Localize the file (handles both URLs and hrefs in single AST pass)
-        const result = localizeStaticUrlsForFile(
+        const result = transformMdxUrls(
           fileContent,
+          filePath,
           settings.defaultLocale,
           locale,
-          settings.options?.experimentalHideDefaultLocale || false,
-          settings.options?.docsUrlPattern,
-          settings.options?.excludeStaticUrls,
-          settings.options?.baseDomain,
+          settings.options,
           skipUntranslatedPages ? filesMap : undefined,
           urlAttributes,
           localizeAsset
@@ -636,18 +622,23 @@ export function transformUrlPath(
  */
 function transformMdxUrls(
   mdxContent: string,
+  filePath: string,
   defaultLocale: string,
   targetLocale: string,
-  hideDefaultLocale: boolean,
-  pattern: string | string[] = '/[locale]',
-  exclude: string[] = [],
-  baseDomain: string | undefined,
+  options: StaticUrlSettings['options'],
   localizedFiles: Record<string, string> | undefined,
   urlAttributes: string[],
   localizeAsset?: AssetLocalizer
 ): UrlTransformResult {
   const transformedUrls: UrlTransformResult['transformedUrls'] = [];
 
+  const {
+    docsUrlPattern: pattern = '/[locale]',
+    excludeStaticUrls: exclude = [],
+    baseDomain = '',
+    hideDefaultLocale = false,
+    headingIds,
+  } = options ?? {};
   const patternHeads = getPatternHeads(pattern);
 
   // Quick check: if the file doesn't contain any pattern, skip expensive AST parsing
@@ -666,11 +657,12 @@ function transformMdxUrls(
 
   // Parse the MDX content into an AST
   let processedAst: Root;
-  let neutralizedAnchors: boolean;
   try {
-    const parsed = parseMdxForRoundTrip(mdxContent);
-    processedAst = parsed.ast;
-    neutralizedAnchors = parsed.neutralized;
+    processedAst = parseMdxForRoundTrip(
+      mdxContent,
+      headingIds?.format,
+      filePath
+    );
   } catch {
     return {
       content: mdxContent,
@@ -957,10 +949,10 @@ function transformMdxUrls(
       });
 
     const outTree = stringifyProcessor.runSync(processedAst) as Root;
-    content = stringifyProcessor.stringify(outTree);
-    if (neutralizedAnchors) {
-      content = restoreAnchorIds(content);
-    }
+    content = alignNativeHeadings(
+      stringifyProcessor.stringify(outTree),
+      headingIds?.format
+    );
   } catch (error) {
     console.warn(
       `Failed to stringify MDX content: ${error instanceof Error ? error.message : String(error)}`
@@ -990,34 +982,6 @@ function transformMdxUrls(
     hasChanges: transformedUrls.length > 0,
     transformedUrls,
   };
-}
-
-// AST-based transformation for MDX files using remark
-function localizeStaticUrlsForFile(
-  file: string,
-  defaultLocale: string,
-  targetLocale: string,
-  hideDefaultLocale: boolean,
-  pattern: string | string[] = '/[locale]', // eg /docs/[locale] or /[locale]
-  exclude: string[] = [],
-  baseDomain: string | undefined,
-  localizedFiles: Record<string, string> | undefined,
-  urlAttributes: string[],
-  localizeAsset?: AssetLocalizer
-): UrlTransformResult {
-  // Use AST-based transformation for MDX files
-  return transformMdxUrls(
-    file,
-    defaultLocale,
-    targetLocale,
-    hideDefaultLocale,
-    pattern,
-    exclude,
-    baseDomain || '',
-    localizedFiles,
-    urlAttributes,
-    localizeAsset
-  );
 }
 
 /**

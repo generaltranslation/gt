@@ -6,39 +6,48 @@ import type { AutoImportOptions } from './project/auto-imports.js';
 export type ParaglideContextOptions = {
   /**
    * Paths or globs analyzed for usages, relative to the project root (the
-   * nearest package.json at or above `root`). Default: the whole project.
+   * nearest `package.json` at or above `root`). Defaults to the whole project.
    */
   include?: string[];
-  /** Paths or globs that are not analyzed. Default: `DEFAULT_EXCLUDE` (tests). */
+  /**
+   * Paths or globs to skip. Passing `exclude` replaces the default list.
+   * @defaultValue DEFAULT_EXCLUDE
+   */
   exclude?: string[];
-  /** Default: `defaultTargets`. */
+  /**
+   * Controls which resolved files count as Paraglide JS message modules.
+   * @defaultValue defaultTargets
+   */
   targets?: readonly ParaglideTarget[];
-  /** Non-JavaScript formats. Default: `defaultLanguages`. */
+  /**
+   * Component file format adapters analyzed alongside JavaScript, TypeScript, and JSX.
+   * @defaultValue defaultLanguages
+   */
   languages?: readonly SourceLanguage[];
   /**
-   * inlang project directories, relative to the project root. Each message
-   * file of their base locale gets a metadata file next to it. Default: the
-   * project each outdir's README names, else `*.inlang` directories in the
-   * project root and above it, up to the monorepo root.
+   * inlang project directories, relative to the project root, whose base-locale
+   * message files receive metadata files. Detected automatically when omitted.
    */
   inlangProjects?: string[];
-  /** Lines of context above and below each usage. Default: `10`. */
+  /**
+   * Number of source lines captured above and below each usage.
+   * @defaultValue 10
+   */
   radius?: number;
   /**
-   * Paraglide outdirs to use without verifying them, relative to the project root.
-   * Outdirs are detected without this; set it when detection rejects one.
+   * Paraglide JS output directories to trust without verification, relative to
+   * the project root. Detected automatically when omitted.
    */
   outdirs?: string[];
   /**
-   * Names used without an import, e.g. `{ m: "./src/paraglide/messages.js" }`.
-   * unplugin-auto-import and Nuxt auto-imports are detected; `false` disables both.
+   * Identifiers used without an explicit import (for example, `{ m: './src/paraglide/messages.js' }`).
+   * Generated auto-imports are detected automatically; pass `false` to disable detection.
    */
   autoImports?: false | AutoImportOptions;
   /**
-   * Keep what a run found of each file for the next run, which then skips
-   * the files that did not change: in the `paraglide-usage-context` section
-   * of the project's `gt-lock.json`, else in
-   * `node_modules/.cache/paraglide-usage-context.json`. Default: `false`.
+   * Persist per-file analysis results across runs in `gt-lock.json` or
+   * `node_modules/.cache/paraglide-usage-context.json`.
+   * @defaultValue false
    */
   cache?: boolean;
 };

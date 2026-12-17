@@ -22,7 +22,7 @@ Locadex translates the human-readable content in your docs.
 
 ### Pages
 
-All `.mdx` and `.md` files matched by the configured globs are translated. Translation happens at the Markdown/MDX syntax level, so headings, paragraphs, lists, tables, callouts, links, and custom components keep their structure. General Translation also writes Mintlify-native `{#id}` syntax on every translated heading (`experimentalAddHeaderAnchorIds: 'mintlify'`), reusing the source heading's ID so in-page links keep the same target across languages.
+All `.mdx` and `.md` files matched by the configured globs are translated. Translation happens at the Markdown/MDX syntax level, so headings, paragraphs, lists, tables, callouts, links, and custom components keep their structure. The [generated configuration](/docs/integrations/mintlify/reference/config#options) enables `{#id}` markers on headings written with `#` through `######`. Underlined headings do not get generated IDs.
 
 ### Frontmatter
 

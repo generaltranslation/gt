@@ -41,12 +41,18 @@ import {
 } from '../types/types';
 
 export type TranslateDocumentInput = {
+  /** Initialized Payload instance. */
   payload: Payload;
+  /** Client used for uploads, jobs, downloads, and shorter retries. */
   gt: GtClient;
+  /** Collection document or global identity. */
   target: TranslateTarget;
+  /** Payload locale codes to process. Duplicates and the source locale are removed. */
   locales: string[];
-  // Runs saveTranslations first for documents GT has, so edits made in
-  // Payload are kept and used as context.
+  /**
+   * Save known Payload locale edits before translating and keep edits that cannot be sent.
+   * @defaultValue false
+   */
   saveLocalEdits?: boolean;
 } & Access;
 
@@ -54,16 +60,24 @@ export type TranslateSiteInput = Omit<TranslateDocumentInput, 'target'>;
 
 export type TargetsInput = TranslateSiteInput & { targets: TranslateTarget[] };
 
-export type DocumentResult<T> = { target: TranslateTarget; result: T };
+export type DocumentResult<T> = {
+  /** Collection document or global identity. */
+  target: TranslateTarget;
+  /** Operation result for this target. */
+  result: T;
+};
 
 export type SiteResult = {
+  /** Site-level error message when the batch could not run. */
   error?: string;
+  /** Per-document translation results for targets with translated locales or errors. */
   documents: DocumentResult<TranslateResult>[];
 };
 
 export type SaveTranslationsResult = {
-  // Absent when GT could not be reached.
+  /** Target-level error message when General Translation could not be reached or the document could not be read. */
   error?: string;
+  /** Save outcome keyed by Payload locale code. */
   locales: Record<
     string,
     // unsaved counts text that could not be sent, as its links differ from
@@ -815,8 +829,10 @@ async function translateTargets(input: TargetsInput) {
   ];
 }
 
-// Sends a document's readable text to GT, waits, and saves the translations
-// into each locale's slots.
+/**
+ * Sends a document's readable text to GT, waits, and saves the translations
+ * into each locale's slots.
+ */
 export async function translateDocument({
   target,
   ...input
@@ -830,9 +846,13 @@ export async function translateDocument({
   );
 }
 
-// Translates every document in every collection and global with localized
-// fields, each as its own file, in one batch. Documents with nothing to
-// translate are left out.
+/**
+ * Translates every document in every collection and global with localized
+ * fields, each as its own file, in one batch. Documents with nothing to
+ * translate are left out.
+ *
+ * @param input - Payload instance, GT client, target locales, and optional access control settings.
+ */
 export async function translateSite(
   input: TranslateSiteInput
 ): Promise<SiteResult> {
@@ -889,9 +909,11 @@ export async function saveDocuments(input: TargetsInput) {
   return results;
 }
 
-// Saves each locale's current text in Payload to GT, so later runs keep it:
-// edits made in Payload, or translations made before GT. Nothing is
-// translated and nothing is written to Payload.
+/**
+ * Saves each locale's current text in Payload to GT, so later runs keep it:
+ * edits made in Payload, or translations made before GT. Nothing is
+ * translated and nothing is written to Payload.
+ */
 export async function saveTranslations({
   target,
   ...input
@@ -904,7 +926,11 @@ export async function saveTranslations({
   );
 }
 
-// saveTranslations for every document translateSite covers, in one batch.
+/**
+ * Runs `saveTranslations()` for every document `translateSite()` covers, in one batch.
+ *
+ * @param input - Payload instance, GT client, target locales, and optional access control settings.
+ */
 export async function saveSiteTranslations(input: TranslateSiteInput) {
   const targets = await listSiteTargets(input.payload, { user: input.user });
   return { documents: await saveDocuments({ ...input, targets }) };

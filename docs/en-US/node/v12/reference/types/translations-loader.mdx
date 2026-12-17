@@ -20,27 +20,27 @@ export const loadTranslations: TranslationsLoader = async (locale) => {
 };
 ```
 
-## Definition [#definition]
-
-```ts
-export type TranslationsLoader = (locale: string) => Promise<unknown>;
-```
-
 ## Parameters [#parameters]
 
-| Name | Type | Description |
-| --- | --- | --- |
+{/* sdk:parameters gt-node#TranslationsLoader */}
+
+| Parameter | Type | Description |
+| - | - | - |
 | [`locale`](#locale) | `string` | The resolved locale code whose catalog is being loaded. |
 
-### locale
+{/* /sdk */}
 
-- **Type:** `string`
+### locale
 
 A supported locale code from your configured [`locales`](/docs/node/v12/reference/config#locales) (never [`defaultLocale`](/docs/node/v12/reference/config#default-locale), which uses source strings directly). When [`customMapping`](/docs/node/v12/reference/config#custom-mapping) aliases are configured, `locale` is the configured alias key.
 
 ## Returns [#returns]
 
-**Type:** `Promise<unknown>`
+{/* sdk:returns gt-node#TranslationsLoader */}
+
+**Returns:** `Promise<unknown>`
+
+{/* /sdk */}
 
 A promise resolving to the parsed JSON object produced by `npx gt translate` (or `npx gt generate`) for that locale. Returning an empty object (`{}`) or `undefined` when a locale file does not exist yet causes `gt-node` to fall back to source strings for missing entries.
 

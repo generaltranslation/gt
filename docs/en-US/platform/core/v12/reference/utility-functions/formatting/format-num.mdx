@@ -20,31 +20,6 @@ const intl = new GTIntl({ defaultLocale: 'fr-FR' });
 console.log(intl.formatNum(1234.56)); // "1 234,56"
 ```
 
-Signatures:
-
-```text title="Signature"
-// Standalone from `generaltranslation` (`locales` defaults to host locale)
-formatNum(
-  number: number | bigint,
-  options?: Intl.NumberFormatOptions & { locales?: string | string[] }
-): string
-
-// Standalone from `@generaltranslation/format` (`locales` is required)
-formatNum(
-  number: number | bigint,
-  options: Intl.NumberFormatOptions & { locales: string | string[] }
-): string
-
-// Method on `GTIntl`
-intl.formatNum(
-  value: number | bigint,
-  options?: Intl.NumberFormatOptions & {
-    locale?: string;
-    locales?: string | string[];
-  }
-): string
-```
-
 ## How it works [#how-it-works]
 
 - **Latin digit default.** Sets `numberingSystem: 'latn'` before merging your `options`, so Arabic, Hindi, or other locales format with Western Arabic numerals (`0`–`9`) unless you explicitly pass another `numberingSystem`.
@@ -90,7 +65,13 @@ All additional options supported by [`Intl.NumberFormat`](https://developer.mozi
 
 ## Returns and errors [#returns]
 
-Returns a formatted `string`. Throws a `RangeError` if an `Intl.NumberFormat` option is invalid (for example, `style: 'unit'` without `unit`, or out-of-range digit counts).
+{/* sdk:returns generaltranslation#formatNum */}
+
+**Returns:** `string`
+
+{/* /sdk */}
+
+Returns the formatted number. Throws a `RangeError` if an `Intl.NumberFormat` option is invalid (for example, `style: 'unit'` without `unit`, or out-of-range digit counts).
 
 <Callout type="info">
   **Changed in v12:** The instance method moved from `GT.formatNum` to [`GTIntl.formatNum`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatNum` remains exported from both `generaltranslation` and `@generaltranslation/format`.

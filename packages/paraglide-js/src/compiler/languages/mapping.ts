@@ -16,10 +16,13 @@ import {
  * by character; otherwise the whole generated range stands for the whole source range.
  */
 export type Mapping = {
+  /** Character offset in the generated module code. */
   generated: number;
+  /** Character offset in the original source file. */
   source: number;
+  /** Length of the mapped span in the generated module code. */
   length: number;
-  /** Default: `length`. */
+  /** Length of the mapped span in the original source file. Defaults to `length`. */
   sourceLength?: number;
 };
 
@@ -42,7 +45,11 @@ type SourceMapTexts = {
 /** The source position of generated-only text. */
 export const UNMAPPED = -1;
 
-/** Mappings of Volar's virtual code: `@vue/language-core`, `@mdx-js/language-service`, Glint. */
+/**
+ * Mappings of Volar's virtual code: `@vue/language-core`, `@mdx-js/language-service`, Glint.
+ *
+ * @param mappings - Volar virtual code mapping entries.
+ */
 export function mappingsFromVolar(
   mappings: readonly VolarMapping[]
 ): Mapping[] {
@@ -52,6 +59,10 @@ export function mappingsFromVolar(
 /**
  * Mappings of a source map (v3), e.g. from `svelte2tsx`. Each segment is a copy
  * that runs to the next one on its line, as far as the generated text equals the source.
+ *
+ * @param map - Source map v3 object or JSON string.
+ * @param generatedCode - Compiled JavaScript or TypeScript module source.
+ * @param sourceCode - Original component file source.
  */
 export function mappingsFromSourceMap(
   map: EncodedSourceMap | string,

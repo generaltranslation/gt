@@ -22,12 +22,6 @@ export async function renderQueuePayload(raw: string): Promise<string> {
 }
 ```
 
-Signature:
-
-```ts
-function isMsg(value: unknown): value is Msg
-```
-
 ## How it works [#how-it-works]
 
 - **Structural validation:** `isMsg` is the same check `m()` uses internally. It verifies that `value` is a non-null plain object whose `tree` is a valid message tree, `values` and `formats` are non-array records, `$_hash` is a `string`, optional `context` is a `string`, optional `requiresReview` is a `boolean`, and optional `maxChars` is a finite `number` (not `null` or `NaN`).
@@ -37,19 +31,21 @@ function isMsg(value: unknown): value is Msg
 
 ## Parameters [#parameters]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| [`value`](#value) | Unknown value to check against the [`Msg`](/docs/node/v12/reference/types/msg) shape. | `unknown` | No | — |
+{/* sdk:parameters gt-node#isMsg */}
 
-### `value`
+| Parameter | Type | Description |
+| - | - | - |
+| `value` | `unknown` | Unknown value to check against the Msg shape. |
 
-**Type** `unknown` · **Required**
-
-Any runtime value to test.
+{/* /sdk */}
 
 ## Returns [#returns]
 
-**Type** `value is Msg`
+{/* sdk:returns gt-node#isMsg */}
+
+**Returns:** `value is Msg`
+
+{/* /sdk */}
 
 Returns `true` if `value` conforms to the [`Msg`](/docs/node/v12/reference/types/msg) structure, and `false` otherwise.
 

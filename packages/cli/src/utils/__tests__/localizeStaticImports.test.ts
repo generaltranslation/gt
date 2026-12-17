@@ -314,7 +314,7 @@ import Done from '/components/ja/done.mdx'
         await localize(
           `import SystemTableCloud from '@site/docs/_snippets/_system_table_cloud.md';`,
           {
-            experimentalLocalizeStaticImports: true,
+            localizeStaticImports: true,
             docsImportRewrites: [
               {
                 match: '@site/docs',

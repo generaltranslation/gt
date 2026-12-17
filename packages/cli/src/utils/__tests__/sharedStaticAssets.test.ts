@@ -306,6 +306,21 @@ describe('processSharedStaticAssets', () => {
     const mdxFile = '/project/docs/api/index.mdx';
     const mdFile = '/project/docs/api/guide.md';
 
+    it('keeps native heading IDs readable inside nested Mintlify tabs', async () => {
+      vi.mocked(fg.sync).mockReturnValue([ASSET]);
+      existing(mdxFile);
+      vi.mocked(fs.promises.readFile).mockResolvedValue(
+        '<Tabs>\n  <Tab>\n\n## Variables {#css}\n\n  </Tab>\n</Tabs>\n\n![Image](img/picture1.png)'
+      );
+      await processSharedStaticAssets({
+        ...settingsWith(sharedConfig(), { mdx: [mdxFile], md: [] }),
+        options: { headingIds: { format: 'mintlify', mode: 'preserve' } },
+      });
+      const output = vi.mocked(fs.promises.writeFile).mock.calls[0][1];
+      expect(output).toContain('\n## Variables {#css}\n');
+      expect(output).toContain('/shared/docs/api/img/picture1.png');
+    });
+
     it('points the MDX and MD files that exist at the moved asset', async () => {
       vi.mocked(fg.sync).mockReturnValue([ASSET]);
       existing(mdxFile, mdFile);
@@ -313,7 +328,7 @@ describe('processSharedStaticAssets', () => {
         file: string
       ) => {
         if (file === mdxFile)
-          return '# Reference\n\n![Image](img/picture1.png)';
+          return '# Reference \\{#prod\\}\n\n![Image](img/picture1.png)';
         if (file === mdFile) return '# Guide\n\n![Image](img/picture1.png)';
         throw new Error(`Unexpected read: ${file}`);
       }) as never);
@@ -326,7 +341,7 @@ describe('processSharedStaticAssets', () => {
         expect.arrayContaining([
           [
             mdxFile,
-            '# Reference\n\n![Image](/shared/docs/api/img/picture1.png)',
+            '# Reference \\{#prod\\}\n\n![Image](/shared/docs/api/img/picture1.png)',
             'utf8',
           ],
           [

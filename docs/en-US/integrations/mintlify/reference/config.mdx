@@ -7,6 +7,8 @@ description: Review the gt.config.json generated for a Mintlify project. Referen
 
 General Translation generates a `gt.config.json` for your Mintlify project during setup — you do not write it by hand. This page documents what that file contains so you can review or fine-tune it after the setup pull request lands.
 
+*Note:* For CLI v12, use `localizeStaticImports`, `localizeStaticUrls`, `localizeRelativeAssets`, and `hideDefaultLocale` in place of their `experimental` names. Keep `experimentalClearLocaleDirs` unchanged.
+
 The configuration is a standard General Translation CLI config. Each shared key is documented once in the [CLI configuration reference](/docs/cli/reference/config); this page covers only the Mintlify-specific choices and the two modes the integration generates.
 
 ## Modes [#modes]
@@ -50,7 +52,7 @@ The `options` block configures Mintlify-specific behavior. These keys are set fo
 - `experimentalLocalizeStaticUrls` — `{ "skipUntranslatedPages": true }`. Localizes internal static URLs so links and navigation entries stay within the reader's language, but keeps them on the source URL when the target page has no translation. An empty navigation root, or one ending in `/`, refers to that folder's `index.md` or `index.mdx`.
 - `experimentalLocalizeRelativeAssets` — `true`. Localizes relative asset references.
 - `experimentalClearLocaleDirs` — `true`. Clears generated locale directories before writing translations so removed source pages do not leave stale translated pages behind.
-- `experimentalAddHeaderAnchorIds` — `'mintlify'`. Writes Mintlify-native `{#id}` syntax on every translated heading, using the source heading's ID so in-page links keep the same target across languages. Headings nested deeply in JSX are moved to the margin because Mintlify only recognizes this syntax with up to three leading spaces.
+- Heading IDs — CLI v11 uses `experimentalAddHeaderAnchorIds: "mintlify"`. For CLI v12, replace that key with `"headingIds": { "format": "mintlify", "mode": "generate" }` to keep in-page links working. Choose `"preserve"` to restore only IDs authored in the source.
 - `docsHideDefaultLocaleImport` — `true` *(hide-default-locale mode only)*. Hides the default locale in generated imports.
 - `experimentalHideDefaultLocale` — `true` *(hide-default-locale mode only)*. Serves the default locale without a locale prefix.
 
@@ -70,6 +72,8 @@ This option requires [`options.docsUrlPattern`](/docs/cli/reference/config#docs-
 | `2.26.2` | Stopped adding a second locale segment to redirects that are already localized. |
 
 ## Example [#example]
+
+The example below uses CLI v12. For v11, use the experimental option names and heading ID setting described in [Options](#options).
 
 The following example shows a project configured to hide the source locale (English source, Spanish and French targets):
 
@@ -104,15 +108,15 @@ The following example shows a project configured to hide the source locale (Engl
     "jsonSchema": { "./docs.json": { "preset": "mintlify-hide-default" } },
     "docsUrlPattern": "/[locale]",
     "docsImportPattern": "/snippets/[locale]",
-    "experimentalLocalizeStaticImports": true,
-    "experimentalLocalizeStaticUrls": {
+    "localizeStaticImports": true,
+    "localizeStaticUrls": {
       "skipUntranslatedPages": true
     },
-    "experimentalLocalizeRelativeAssets": true,
+    "localizeRelativeAssets": true,
     "experimentalClearLocaleDirs": true,
     "docsHideDefaultLocaleImport": true,
-    "experimentalHideDefaultLocale": true,
-    "experimentalAddHeaderAnchorIds": "mintlify"
+    "hideDefaultLocale": true,
+    "headingIds": { "format": "mintlify", "mode": "generate" }
   }
 }
 ```

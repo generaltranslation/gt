@@ -41,6 +41,7 @@ const transientStatuses = new Set([408, 423, 425, 429, 500, 502, 503, 504]);
 /**
  * Whether an API failure may clear if the same read is tried again later.
  * It does not mean the request is safe to replay: never retry a write on this alone.
+ * @param error - Caught value to inspect.
  */
 export function isTransientApiError(error: unknown): boolean {
   return error instanceof ApiError && transientStatuses.has(error.status);

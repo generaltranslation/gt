@@ -12,6 +12,8 @@ import { defineConfig } from 'sanity';
 import { gtPlugin } from 'gt-sanity';
 
 export default defineConfig({
+  projectId: 'your-project-id',
+  dataset: 'production',
   plugins: [
     gtPlugin({
       sourceLocale: 'en',
@@ -75,7 +77,7 @@ The source language code, such as `'en'`. If both `sourceLocale` and `defaultLoc
 
 Alias for `sourceLocale`, accepted so you can spread a `gt.config.json` directly into `gtPlugin`.
 
-```ts title="sanity.config.ts"
+```ts title="sanity.config.ts" no-check
 import { gtPlugin } from 'gt-sanity';
 import gtConfig from './gt.config.json';
 
@@ -126,7 +128,7 @@ Document field storing each document-level translation's locale. Re-importing pr
 
 Filters which documents can be translated. String entries such as `'article'` normalize to `{ type: 'article' }`; entries lacking both `documentId` and `type` are dropped.
 
-```ts
+```text
 type TranslateDocumentFilter = {
   documentId?: string;
   type?: string;
@@ -165,20 +167,25 @@ Field-level localization stores every locale inside one document using [`sanity-
 
 Configures `sanity-plugin-internationalized-array`. Leave unset if you register `internationalizedArray()` yourself so schema types are registered only once.
 
-```ts
-type GTFieldLevelLocalizationConfig = {
-  enabled?: boolean; // default: false
-  fieldTypes?: FieldLevelFieldType[]; // default: ['string', 'text']
-  languageTitles?: Record<string, string>;
-  getLanguageTitle?: (locale: string) => string;
-  defaultLanguages?: string[]; // default: [sourceLocale]
-  // Passed through to sanity-plugin-internationalized-array
-  apiVersion?: string;
-  buttonLocations?: ('field' | 'unstable__fieldAction' | 'document')[];
-  buttonAddAll?: boolean;
-  languageDisplay?: 'titleOnly' | 'codeOnly' | 'titleAndCode';
-};
+{/* sdk:properties gt-sanity#GTFieldLevelLocalizationConfig */}
 
+| Property | Type | Description |
+| - | - | - |
+| `enabled?` | `boolean` | Register `internationalizedArray*` schema types and Studio UI. Default: `false` |
+| `fieldTypes?` | `FieldLevelFieldType[]` | Sanity field types to wrap with internationalized arrays. Default: `['string', 'text']` |
+| `languageTitles?` | `Record<string, string>` | Per-locale display labels shown in the Studio input. |
+| `getLanguageTitle?` | `(locale: string) => string` | Compute a display label for a locale (overrides `languageTitles`). |
+| `defaultLanguages?` | `string[]` | Locales pre-populated on empty localized fields. Defaults to `[sourceLocale]`. |
+| `apiVersion?` | `InternationalizedArrayPluginConfig['apiVersion']` | API version passed through to `sanity-plugin-internationalized-array`. |
+| `buttonLocations?` | `InternationalizedArrayPluginConfig['buttonLocations']` | Button placement passed through to `sanity-plugin-internationalized-array`. |
+| `buttonAddAll?` | `InternationalizedArrayPluginConfig['buttonAddAll']` | Whether to show the add-all button, passed through to `sanity-plugin-internationalized-array`. |
+| `languageDisplay?` | `InternationalizedArrayPluginConfig['languageDisplay']` | Language display format passed through to `sanity-plugin-internationalized-array`. |
+
+{/* /sdk */}
+
+Passed-through `sanity-plugin-internationalized-array` option types: `apiVersion` (`string`), `buttonLocations` (`('field' | 'unstable__fieldAction' | 'document')[]`), `buttonAddAll` (`boolean`), and `languageDisplay` (`'titleOnly' | 'codeOnly' | 'titleAndCode'`).
+
+```text
 type FieldLevelFieldType =
   | string
   | {
@@ -247,7 +254,7 @@ Initial state of the **Save local edits** toggle. When enabled, each translation
 
 Maps document types to site URLs so reviewers can jump from the General Translation Dashboard straight to the page showing each string.
 
-```ts
+```text
 type PreviewUrlConfig = {
   origin: string;
   locations: Record<string, PreviewUrlResolver | DocumentLocationsState>;
@@ -275,7 +282,7 @@ type DocumentLocationsState = {
 
 `ignoreFields`, `preserveFields`, `dedupeFields`, and `skipFields` accept arrays of `FieldMatcher` objects. Matched fields are never sent for translation.
 
-```ts
+```text
 type FieldMatcher = {
   documentId?: string | null;
   fields?: {
@@ -338,7 +345,7 @@ Extra schema types preserved without translating, appended to `defaultStopTypes`
 
 ### Default stop types [#stop-types]
 
-```ts
+```text
 const defaultStopTypes = [
   'reference',
   'date',
@@ -362,14 +369,14 @@ Slug fields are not in `defaultStopTypes`; control them with `dedupeFields` or `
 
 **Type** `Partial<PortableTextHtmlComponents>` · **Optional** · **Default** `{}`
 
-Custom `@portabletext/to-html` serializers merged with defaults. Wrap custom annotation or inline object output with `attachGTData` so metadata survives translation:
+Custom `@portabletext/to-html` serializers merged with defaults. Wrap custom annotation or inline object output with `attachGTData(html, data, type)` (`type`: `'markDef' | 'inlineObject'`) so metadata survives translation:
 
 ```ts
-function attachGTData(
-  html: string,
-  data: Record<string, unknown>,
-  type: 'markDef' | 'inlineObject'
-): string;
+import { attachGTData } from 'gt-sanity';
+
+export function serializeLink(html: string, markDef: Record<string, unknown>) {
+  return attachGTData(html, markDef, 'markDef');
+}
 ```
 
 ### `additionalDeserializers` [#additional-deserializers]
@@ -378,7 +385,7 @@ function attachGTData(
 
 Custom HTML deserializers keyed by Sanity type:
 
-```ts
+```text
 type CustomDeserializers = {
   types?: Record<
     string,
@@ -397,28 +404,65 @@ Extra `@portabletext/block-tools` deserializer rules (`{ deserialize(node, next)
 
 ### Studio structure helpers
 
-| Helper | Description | Returns |
-| --- | --- | --- |
-| `gtStructureItems` | Build locale-grouped list items to compose into a custom structure. | `ListItemBuilder[]` |
-| `gtStructure` | Build a complete **Content** structure containing locale-grouped items. | `StructureResolver` |
-
-```ts
-type GTStructureOptions = {
-  types?: string[];
-  sourceTitle?: string;
-  localeTitle?: (typeTitle: string, locale: string, label: string) => string;
-};
-
-function gtStructureItems(
-  S: StructureBuilder,
-  context?: StructureResolverContext,
-  options?: GTStructureOptions
-): ListItemBuilder[];
-
-function gtStructure(options?: GTStructureOptions): StructureResolver;
-```
-
 By default, both helpers group document-level types from `translateDocuments` (skipping field-level types). When no types resolve, they log a warning and return no items.
+
+#### `GTStructureOptions`
+
+{/* sdk:properties gt-sanity#GTStructureOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `types?` | `string[]` | Document types to group by locale. Defaults to the types in `translateDocuments` that are translated into per-locale documents. |
+| `sourceTitle?` | `string` | Title of the pane holding the source-locale documents. |
+| `localeTitle?` | `(typeTitle: string, locale: string, label: string) => string` | Title of a locale's pane. Defaults to `<Type> in <Locale>`. |
+
+{/* /sdk */}
+
+#### `gtStructureItems`
+
+Builds locale-grouped list items to compose into a custom structure.
+
+##### Parameters
+
+{/* sdk:parameters gt-sanity#gtStructureItems */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `S` | `StructureBuilder` | Sanity Studio structure builder. |
+| `context?` | `StructureResolverContext` | Optional structure resolver context used to look up schema titles. |
+| [`options?`](#gtstructureoptions) | `GTStructureOptions` | Optional document type list and pane title overrides. Default: `{}` |
+
+{/* /sdk */}
+
+##### Returns
+
+{/* sdk:returns gt-sanity#gtStructureItems */}
+
+**Returns:** `ListItemBuilder[]`
+
+{/* /sdk */}
+
+#### `gtStructure`
+
+Builds a complete **Content** structure containing locale-grouped items.
+
+##### Parameters
+
+{/* sdk:parameters gt-sanity#gtStructure */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`options?`](#gtstructureoptions) | `GTStructureOptions` | Optional document type list and pane title overrides. Default: `{}` |
+
+{/* /sdk */}
+
+##### Returns
+
+{/* sdk:returns gt-sanity#gtStructure */}
+
+**Returns:** `StructureResolver`
+
+{/* /sdk */}
 
 ### Additional exports
 

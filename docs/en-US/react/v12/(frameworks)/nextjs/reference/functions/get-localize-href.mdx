@@ -11,13 +11,6 @@ description: Localize internal URLs in async Server Components, Route Handlers, 
 
 ## Reference [#reference]
 
-```ts
-import { getLocalizeHref } from 'gt-next/server';
-import type { LinkLocale } from 'gt-next/link';
-
-function getLocalizeHref(): Promise<(href: string, locale?: LinkLocale) => string>;
-```
-
 ### Parameters [#parameters]
 
 `getLocalizeHref()` takes no parameters. The returned function accepts:
@@ -29,7 +22,11 @@ function getLocalizeHref(): Promise<(href: string, locale?: LinkLocale) => strin
 
 ### Returns [#returns]
 
-Returns `Promise<(href: string, locale?: LinkLocale) => string>`.
+{/* sdk:returns gt-next/server#getLocalizeHref */}
+
+**Returns:** `Promise<(href: string, locale?: LinkLocale) => string>`
+
+{/* /sdk */}
 
 ## Localization rules [#rules]
 

@@ -556,6 +556,8 @@ export function resolveDerivableText(
  * t and msg render from the catalog, which has no translation for such text,
  * so their types reject it. Each distinct text is its own message, and
  * it is sent for translation.
+ *
+ * @param text - Runtime string to translate as part of the enclosing tx message.
  */
 export function dyn(text: string): DynPlaceholder {
   return { [PLACEHOLDER]: 'dyn', value: text };

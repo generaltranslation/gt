@@ -26,21 +26,18 @@ Inspect and construct serialized JSX element nodes, branching definitions (`<Sel
 
 **Exported from** `generaltranslation` and `@generaltranslation/format`
 
-```ts title="definition.d.ts"
-type JsxElement = {
-  t?: string;
-  i?: number;
-  d?: GTProp;
-  c?: JsxChildren;
-};
-```
+See [`GTProp`](#gt-prop) for `d` metadata fields and [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children) for nested `c` child shapes.
 
-| Property | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `t` | Element or component tag name (for example, `'strong'`, `'a'`, `'input'`, or `'Plural'`). | `string` | Yes | — |
-| `i` | Numeric position index used to match translated elements back to original React elements and preserve non-translatable props. | `number` | Yes | — |
-| `d` | Additional translatable data on the element, including branch maps and translatable HTML attributes. | [`GTProp`](#gt-prop) | Yes | — |
-| `c` | Nested child content inside the element. | [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children) | Yes | — |
+{/* sdk:properties generaltranslation#JsxElement */}
+
+| Property | Type | Description |
+| - | - | - |
+| `t?` | `string` | Element or component tag name (for example, `'strong'`, `'a'`, `'input'`, or `'Plural'`). |
+| `i?` | `number` | Numeric position index matching translated elements back to original React elements. |
+| `d?` | `GTProp` | Additional translatable data on the element, including branch maps and compact HTML attributes. |
+| `c?` | `JsxChildren` | Nested child content inside the element. |
+
+{/* /sdk */}
 
 ```ts title="jsx-element.ts"
 import type { JsxElement } from 'generaltranslation';
@@ -66,7 +63,7 @@ const link: JsxElement = {
 
 **Exported from** `generaltranslation` and `@generaltranslation/format`
 
-```ts title="definition.d.ts"
+```text
 type GTProp = {
   b?: Record<string, JsxChildren>;
   t?: 's' | 'p' | 'o';
@@ -107,7 +104,7 @@ console.log(HTML_CONTENT_PROPS.arl); // 'aria-label'
 
 **Exported from** `generaltranslation` and `@generaltranslation/format`
 
-```ts title="definition.d.ts"
+```text
 type HtmlContentPropKeysRecord = Partial<
   Record<keyof typeof HTML_CONTENT_PROPS, string>
 >;

@@ -9,12 +9,6 @@ description: Read the active locale reactively inside a Svelte component. API re
 
 ## Overview [#overview]
 
-```ts
-import { useLocale } from 'gt-svelte';
-
-function useLocale(): { readonly current: string };
-```
-
 ```svelte title="src/lib/CurrentLocale.svelte"
 <script lang="ts">
   import { useLocale } from 'gt-svelte';
@@ -37,7 +31,11 @@ function useLocale(): { readonly current: string };
 
 ## Returns [#returns]
 
-**Type** `{ readonly current: string }`
+{/* sdk:returns gt-svelte#useLocale */}
+
+**Returns:** `{ readonly current: string; }`
+
+{/* /sdk */}
 
 An object with a read-only reactive `current` getter containing the active BCP 47 locale tag (or configured alias from [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping)).
 

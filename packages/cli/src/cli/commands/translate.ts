@@ -94,9 +94,7 @@ export async function postProcessTranslations(
 
   await postprocessMintlify(settings, postProcessIncludes);
 
-  // Localize static urls (/docs -> /[locale]/docs) and preserve anchor IDs for non-default locales
-  // Default locale is processed earlier in the flow in base.ts
-  if (settings.options?.experimentalLocalizeStaticUrls) {
+  if (settings.options?.localizeStaticUrls) {
     const nonDefaultLocales = settings.locales.filter(
       (locale) => locale !== settings.defaultLocale
     );
@@ -114,7 +112,7 @@ export async function postProcessTranslations(
   keepUntranslatedPagePaths(settings, postProcessIncludes);
 
   // Rewrite relative asset URLs in translated md/mdx files
-  if (settings.options?.experimentalLocalizeRelativeAssets) {
+  if (settings.options?.localizeRelativeAssets) {
     const nonDefaultLocales = settings.locales.filter(
       (locale) => locale !== settings.defaultLocale
     );
@@ -128,23 +126,17 @@ export async function postProcessTranslations(
   }
 
   // Localize static imports (import Snippet from /snippets/file.mdx -> import Snippet from /snippets/[locale]/file.mdx)
-  if (settings.options?.experimentalLocalizeStaticImports) {
+  if (settings.options?.localizeStaticImports) {
     await localizeStaticImports(settings, postProcessIncludes);
   }
 
-  const shouldProcessAnchorIds =
-    settings.options?.experimentalLocalizeStaticUrls ||
-    settings.options?.experimentalAddHeaderAnchorIds;
-
-  // Add explicit anchor IDs to translated MDX/MD files to preserve navigation.
-  // Uses escaped inline \{#id\} by default, or Mintlify's native {#id} if
-  // experimentalAddHeaderAnchorIds is 'mintlify'.
-  //
-  // Runs last of the md/mdx passes: the others re-stringify the document, which
-  // re-indents headings nested in JSX and would otherwise move them out from
-  // under the anchors placed here.
-  if (shouldProcessAnchorIds) {
-    await processAnchorIds(settings, postProcessIncludes);
+  // Run after the passes that re-stringify MDX so JSX indentation is final.
+  if (settings.options?.headingIds) {
+    await processAnchorIds(
+      settings,
+      settings.options.headingIds,
+      postProcessIncludes
+    );
   }
 
   // Flatten json files into a single file
