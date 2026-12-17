@@ -3,7 +3,9 @@
 import { lazy, Suspense, useState } from 'react';
 import { useGT } from 'gt-next';
 
-const Preview = lazy(() => import('./Preview'));
+const Preview = lazy(() =>
+  import('./Preview').then(({ Preview }) => ({ default: Preview }))
+);
 
 export function Preferences() {
   const t = useGT();

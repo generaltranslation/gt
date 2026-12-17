@@ -2,7 +2,7 @@
 
 import { useGT } from 'gt-next';
 
-export default function Preview({ large }: { large: boolean }) {
+export function Preview({ large }: { large: boolean }) {
   const t = useGT();
   return (
     <blockquote className={large ? 'large' : undefined}>
