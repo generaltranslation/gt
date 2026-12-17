@@ -13,6 +13,7 @@ import {
 } from './flags.js';
 import { displayHeader, exitSync } from '../console/logging.js';
 import { logger } from '../console/logger.js';
+import { createFileMapping } from '../formats/files/fileMapping.js';
 import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
 import {
   noFilesError,
@@ -24,8 +25,14 @@ import {
 import { saveJSON } from '../fs/saveJSON.js';
 import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
+import { dedupeUpdates } from '../extraction/postProcess.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
+import {
+  checkSourceOutputs,
+  sourceCatalogError,
+  sourceMetadata,
+} from '../translation/sourceCatalog.js';
 import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
 import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
 import {
@@ -38,7 +45,11 @@ import {
   isInlineLibrary,
 } from '../types/libraries.js';
 
-type GenerateFlags = TranslateFlags & { check?: boolean };
+type GenerateFlags = TranslateFlags & {
+  check?: boolean;
+  sourceOnly?: boolean;
+  metadata?: boolean;
+};
 
 /**
  * The scan's file order differs between operating systems, so `data` takes the saved file's key order, and a run changes only the lines of messages that changed.
@@ -183,7 +194,15 @@ export class InlineCLI extends BaseCLI {
         this.program
           .command('generate')
           .description(
-            'Generate a translation file for the source locale. This command should be used if you are handling your own translations.'
+            'Generate local translation templates for the source and target locales.'
+          )
+          .option(
+            '--source-only',
+            'Generate only the source catalog, leaving targets untouched. Scan errors and warnings stop the export'
+          )
+          .option(
+            '--metadata',
+            'Write metadata beside the source catalog (requires --source-only)'
           )
           .option(
             '--check',
@@ -202,6 +221,9 @@ export class InlineCLI extends BaseCLI {
   protected async handleGenerateSourceCommand(
     initOptions: GenerateFlags
   ): Promise<void> {
+    if (initOptions.metadata && !initOptions.sourceOnly) {
+      sourceCatalogError('--metadata requires --source-only');
+    }
     const settings = await generateSettings(initOptions, undefined, {
       requireConfig: true,
     });
@@ -212,14 +234,23 @@ export class InlineCLI extends BaseCLI {
           settings.defaultLocale
         ).gt
       : undefined;
+    if (initOptions.sourceOnly && !sourceFile) {
+      sourceCatalogError('Set files.gt.output to generate a source catalog');
+    }
     const skippedFiles: string[] = [];
-    const { updates, saveExtractionCache } = await aggregateInlineTranslations(
-      initOptions,
-      settings,
-      this.getInlineLibrary(),
-      skippedFiles,
-      sourceFile
-    );
+    const { updates, dictionary, saveExtractionCache } =
+      await aggregateInlineTranslations(
+        initOptions,
+        settings,
+        this.getInlineLibrary(),
+        skippedFiles,
+        sourceFile
+      );
+    if (initOptions.sourceOnly && skippedFiles.length) {
+      sourceCatalogError('The source scan could not read every file', [
+        ...new Set(skippedFiles),
+      ]);
+    }
     // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
     const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
     if (keepSaved) {
@@ -234,13 +265,20 @@ export class InlineCLI extends BaseCLI {
       logger.warn(skippedSourceFilesWarning(skippedPaths));
     }
 
-    // Convert updates to the proper data format
+    // Capture each occurrence before the normal catalog deduplication merges its paths.
+    const entryMetadata = initOptions.metadata
+      ? sourceMetadata(updates)
+      : undefined;
+    if (initOptions.sourceOnly) dedupeUpdates(updates);
+
     const newData: Record<string, Content> = {};
     for (const update of updates) {
       const { source, metadata } = update;
       const { hash } = metadata;
       if (hash) {
         newData[hash] = source;
+      } else if (initOptions.sourceOnly) {
+        sourceCatalogError('A source entry has no hash', metadata.filePaths);
       }
     }
 
@@ -250,14 +288,44 @@ export class InlineCLI extends BaseCLI {
         logger.error(noFilesError);
         exitSync(1);
       }
-      // A set, since without [locale] in the output path every locale resolves to the source's file.
+      const targets = settings.locales.map(
+        (locale) =>
+          resolveLocaleFiles(settings.files.placeholderPaths, locale).gt
+      );
+      const metadataFile = initOptions.metadata
+        ? sourceFile.replace(/(?:\.json)?$/i, '.metadata.json')
+        : undefined;
       const files = new Set([
         sourceFile,
-        ...settings.locales.map(
-          (locale) =>
-            resolveLocaleFiles(settings.files.placeholderPaths, locale).gt
-        ),
+        ...(initOptions.sourceOnly ? [metadataFile] : targets),
       ]);
+      if (initOptions.sourceOnly) {
+        const {
+          resolvedPaths,
+          placeholderPaths,
+          transformPaths,
+          transformFormats,
+        } = settings.files;
+        const mapped = createFileMapping(
+          resolvedPaths ?? {},
+          placeholderPaths,
+          transformPaths,
+          transformFormats,
+          settings.locales,
+          settings.defaultLocale
+        );
+        checkSourceOutputs(files, [
+          ...Object.values(mapped).flatMap((paths) => Object.values(paths)),
+          settings.config,
+          dictionary,
+          initOptions.tsconfig,
+          'package.json',
+          'gt-lock.json',
+          'tsconfig.json',
+          'jsconfig.json',
+          ...Object.values(resolvedPaths ?? {}).flat(),
+        ]);
+      }
       const savedSource = loadJSON(sourceFile);
       // The messages each file holds after this run: those found, and with them, when a file was skipped, those the source file had.
       const source = { ...(keepSaved && savedSource), ...newData };
@@ -265,6 +333,15 @@ export class InlineCLI extends BaseCLI {
       for (const file of files) {
         if (!file) continue;
         const saved = file === sourceFile ? savedSource : loadJSON(file);
+        if (
+          initOptions.sourceOnly &&
+          (!saved || typeof saved !== 'object' || Array.isArray(saved)) &&
+          fs.existsSync(file)
+        ) {
+          sourceCatalogError('Expected a JSON object at the output path', [
+            file,
+          ]);
+        }
         if (
           (keepSaved || file !== sourceFile) &&
           saved === null &&
@@ -278,8 +355,10 @@ export class InlineCLI extends BaseCLI {
         }
         // A locale file keeps its translations of the messages still in the source.
         const data =
-          file === sourceFile
-            ? source
+          initOptions.sourceOnly || file === sourceFile
+            ? file === metadataFile && entryMetadata
+              ? entryMetadata
+              : source
             : {
                 ...(keepSaved && saved),
                 ...Object.fromEntries(
@@ -293,9 +372,10 @@ export class InlineCLI extends BaseCLI {
               };
         // Compared as the JSON that would be saved: an extractor's objects can differ from a parsed file in ways saving removes.
         if (!isDeepStrictEqual(saved, JSON.parse(JSON.stringify(data)))) {
+          const order = file === metadataFile ? savedSource : saved;
           outdated.push([
             file,
-            saved ? keepKeyOrder(saved, data, newData) : data,
+            order ? keepKeyOrder(order, data, newData) : data,
           ]);
         }
       }
@@ -308,7 +388,12 @@ export class InlineCLI extends BaseCLI {
         return;
       }
       if (initOptions.check) {
-        logger.error(outdatedTranslationFilesError(outdatedPaths));
+        const command = initOptions.metadata
+          ? 'gt generate --source-only --metadata'
+          : initOptions.sourceOnly
+            ? 'gt generate --source-only'
+            : undefined;
+        logger.error(outdatedTranslationFilesError(outdatedPaths, command));
         exitSync(1);
       }
       if (initOptions.dryRun) {

@@ -1,0 +1,10 @@
+{
+  "name": "gt-v12-release-benchmarks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node run.mjs",
+    "test": "vitest run --config=./vitest.config.ts"
+  }
+}

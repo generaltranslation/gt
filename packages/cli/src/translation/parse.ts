@@ -34,14 +34,19 @@ export function createInlineUpdatesForLibrary(
   parsingOptions: ParsingConfigOptions,
   tsconfig: string | undefined,
   skippedFiles: string[],
-  cache: ExtractionCache | undefined
+  cache: ExtractionCache | undefined,
+  preserveOccurrences = false
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const extractPrimary: PrimaryInlineExtractor | undefined =
     pkg === Libraries.GT_VUE
       ? undefined
       : (primaryPatterns) =>
           isPythonLibrary(pkg)
-            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
+            ? createPythonInlineUpdates(
+                primaryPatterns,
+                skippedFiles,
+                preserveOccurrences
+              )
             : createInlineUpdates(
                 pkg,
                 validate,
@@ -49,7 +54,8 @@ export function createInlineUpdatesForLibrary(
                 parsingFlags,
                 parsingOptions,
                 skippedFiles,
-                cache
+                cache,
+                preserveOccurrences
               );
   return extractInlineFromProject(
     pkg,
@@ -71,7 +77,7 @@ export function createInlineUpdatesForLibrary(
  * @returns An object containing the updates and errors
  */
 export async function createUpdates(
-  options: TranslateFlags,
+  options: TranslateFlags & { sourceOnly?: boolean },
   src: string[] | undefined,
   sourceDictionary: string | undefined,
   pkg: InlineLibrary,
@@ -146,6 +152,8 @@ export async function createUpdates(
         )),
       ];
     }
+  } else if (options.sourceOnly && sourceDictionary) {
+    skippedFiles.push(sourceDictionary);
   }
   // Scan through project for translatable content
   const {
@@ -160,7 +168,8 @@ export async function createUpdates(
     parsingOptions,
     options.tsconfig || undefined,
     skippedFiles,
-    cache
+    cache,
+    options.sourceOnly
   );
 
   errors = [...errors, ...newErrors];
