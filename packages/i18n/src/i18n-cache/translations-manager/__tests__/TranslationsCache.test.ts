@@ -186,16 +186,16 @@ describe('TranslationsCache', () => {
         translateMany: mockTranslateMany,
       });
       cache.update({ [held.hash]: null });
-      cache.addMissing(other);
+      other.mergeLoaded(cache);
 
-      expect(cache.get(held)).toBeNull();
-      expect(cache.get(missing)).toBe('Merci');
+      expect(other.get(held)).toBeNull();
+      expect(other.get(missing)).toBe('Merci');
     } finally {
       Object.defineProperty(Object, 'hasOwn', hasOwn);
     }
   });
 
-  it('addMissing() adds only the entries the cache lacks, so a snapshot copies its table once', () => {
+  it('mergeLoaded() keeps only missing snapshot entries and copies each value once', () => {
     const shared = makeKey('Hello', { $format: 'JSX' });
     const written = makeKey('Goodbye', { $format: 'JSX' });
     const missing = makeKey('Thanks', { $format: 'JSX' });
@@ -220,9 +220,9 @@ describe('TranslationsCache', () => {
     });
     cache.update({ [written.hash]: 'Au revoir' });
 
-    cache.addMissing(other);
+    other.mergeLoaded(cache);
 
-    expect(cache.getInternalCache()).toEqual({
+    expect(other.getInternalCache()).toEqual({
       [shared.hash]: { t: 'p', c: 'Bonjour' },
       [written.hash]: 'Au revoir',
       [missing.hash]: 'Merci bien',

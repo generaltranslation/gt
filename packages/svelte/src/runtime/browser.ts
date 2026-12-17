@@ -45,6 +45,7 @@ export function registerRoot(state: GTState): () => void {
     const index = roots.indexOf(state);
     if (index === -1) return;
     roots.splice(index, 1);
+    state.release(roots.slice(index));
     if (index === roots.length) activeRoot()?.restore();
   };
 }

@@ -20,6 +20,7 @@ export class GTState {
   #request = 0;
   #ready = false;
   #translations: Record<string, Content> | undefined;
+  #displaced = new Map<string, () => void>();
   mounted = false;
 
   constructor(locale: string, readonly = false, parent?: GTState) {
@@ -39,6 +40,14 @@ export class GTState {
   restore(): void {
     if (this.#translations) this.hydrate(this.locale, this.#translations);
     syncBrowser(this, this.#ready ? 'ready' : 'fallback');
+  }
+
+  release(newerRoots: readonly GTState[]): void {
+    for (const [locale, restore] of this.#displaced) {
+      const next = newerRoots.find((root) => root.#displaced.has(locale));
+      if (next) next.#displaced.set(locale, restore);
+      else restore();
+    }
   }
 
   invalidate(): void {
@@ -85,13 +94,14 @@ export class GTState {
     ) {
       return;
     }
-    getI18nCache().replaceTranslations(
+    const restore = getI18nCache().replaceTranslations(
       locale,
       $state.snapshot<Record<string, unknown>>(translations) as Record<
         string,
         Content
       >
     );
+    if (!this.#displaced.has(locale)) this.#displaced.set(locale, restore);
   }
 
   lookupTranslation(

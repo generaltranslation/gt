@@ -12,7 +12,7 @@ import Greeting from './fixtures/Greeting.svelte';
 import Harness from './fixtures/Harness.svelte';
 import LocaleSwitcher from './fixtures/LocaleSwitcher.svelte';
 import Strings from './fixtures/Strings.svelte';
-import { getGT, initializeGT, loadTranslations } from '../src';
+import { getGT, initializeGT, loadTranslations, setLocale } from '../src';
 import {
   hashOf,
   setupGT,
@@ -123,6 +123,71 @@ describe('translations passed to <GTProvider>', () => {
       expect((await loadTranslations('fr')).translations).toEqual({});
     }
   );
+
+  it('drops hydrated entries after switching away and loading the locale again', async () => {
+    setupGT();
+    const props = $state<Record<string, unknown>>({
+      component: Strings,
+      locale: 'fr',
+      translations: { [stringHash]: 'Ancien' },
+    });
+    const target = mountHarness(props);
+    const t = await getGT('fr');
+    await setLocale('en');
+    await setLocale('fr');
+    flushSync();
+    expect(target.querySelector('.msg')?.textContent).toBe('Ancien');
+
+    props.translations = {};
+    flushSync();
+    expect(target.querySelector('.msg')?.textContent).toBe('Saved');
+    expect(t`Saved`).toBe('Saved');
+    expect((await getGT('fr'))`Saved`).toBe('Saved');
+  });
+
+  it.each([true, false])(
+    'restores another locale after a temporary root (previously loaded: %s)',
+    async (loaded) => {
+      setupGT({ fr: { [stringHash]: 'Enregistré' } });
+      const target = mountHarness({ component: Strings, locale: 'en' });
+      if (loaded) await setLocale('fr');
+      await setLocale('de');
+      const overlay = mount(Harness, {
+        target: document.body,
+        props: {
+          component: Strings,
+          locale: 'fr',
+          translations: { [stringHash]: 'Temporaire' },
+        },
+      });
+      flushSync();
+      try {
+        expect((await getGT())`Saved`).toBe('Temporaire');
+      } finally {
+        await unmount(overlay);
+      }
+      expect((await getGT('fr'))`Saved`).toBe('Enregistré');
+      await setLocale('fr');
+      flushSync();
+      expect(target.querySelector('.msg')?.textContent).toBe('Enregistré');
+    }
+  );
+
+  it('releases the unmounted catalog while a different locale is active', async () => {
+    setupGT({ fr: { [stringHash]: 'Enregistré' } });
+    const temporary = mount(Harness, {
+      target: document.body,
+      props: {
+        component: Strings,
+        locale: 'fr',
+        translations: { [stringHash]: 'Temporaire' },
+      },
+    });
+    flushSync();
+    mountHarness({ component: Strings, locale: 'de', translations: {} });
+    await unmount(temporary);
+    expect((await getGT('fr'))`Saved`).toBe('Enregistré');
+  });
 
   it('restores the active catalog when two roots share a locale', async () => {
     setupGT();

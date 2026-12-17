@@ -90,6 +90,22 @@ describe('<T> source content in a translated locale', () => {
     ).toContain('<p class="plural">un</p>');
   });
 
+  it('formats regional translations in their own locale and source in the default', () => {
+    initializeGT({ defaultLocale: 'de', locales: ['de-CH'] });
+    const props = { component: SourceFallback, locale: 'de-CH' };
+    expect(html({ ...props, translations: {} })).toContain(
+      '<p class="num">Total: 1.234,5</p>'
+    );
+    expect(
+      html({
+        ...props,
+        translations: { [numHash]: ['Preis: ', { i: 1, v: 'n' }] },
+      })
+    ).toContain(
+      `<p class="num">Preis: ${new Intl.NumberFormat('de-CH').format(1234.5)}</p>`
+    );
+  });
+
   it('formats translated variables in the active locale', () => {
     const translated = html({
       component: SourceFallback,

@@ -11,7 +11,6 @@ import type { LocaleProperties } from '@generaltranslation/format';
 import { getLocale } from './browser.js';
 import { getLocaleDirection, resolveLocale } from './config.js';
 import { requestMissingTranslation } from './devHotReload.js';
-import { getFormatLocales } from './format.js';
 import { requiresTranslation } from './lookup.js';
 import { getGTState, type GTState } from './state.svelte.js';
 
@@ -67,9 +66,7 @@ export function useFormatLocales(): { readonly current: string[] } {
   const state = getGTState();
   return {
     get current() {
-      return getFormatLocales(state.locale).map((locale) =>
-        getI18nConfig().resolveCanonicalLocale(locale)
-      );
+      return [getI18nConfig().resolveCanonicalLocale(state.locale)];
     },
   };
 }
