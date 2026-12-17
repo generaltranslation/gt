@@ -333,17 +333,21 @@ describe('translation delivery', () => {
 
   it('accepts only workspace prefixes matching the nested project directory', () => {
     const project = '/repo/apps/store';
-    expect(projectEntry('[project]/apps/store/app/page', project)).toBe(
-      'app/page'
+    expect(
+      projectEntry('[project]/apps/store/app/page', project, undefined)
+    ).toBe('app/page');
+    expect(
+      projectEntry('[project]/store/src/app/shop/page', project, undefined)
+    ).toBe('src/app/shop/page');
+    expect(projectEntry('[project]/app/layout', project, undefined)).toBe(
+      'app/layout'
     );
-    expect(projectEntry('[project]/store/src/app/shop/page', project)).toBe(
-      'src/app/shop/page'
+    expect(
+      projectEntry('[project]/apps/app/app/page', '/repo/apps/app', undefined)
+    ).toBe('app/page');
+    expect(projectEntry('[project]/other/app/page', project, undefined)).toBe(
+      ''
     );
-    expect(projectEntry('[project]/app/layout', project)).toBe('app/layout');
-    expect(projectEntry('[project]/apps/app/app/page', '/repo/apps/app')).toBe(
-      'app/page'
-    );
-    expect(projectEntry('[project]/other/app/page', project)).toBe('');
     expect(
       projectEntry('[project]/apps/store/app/page', project, '/repo')
     ).toBe('app/page');

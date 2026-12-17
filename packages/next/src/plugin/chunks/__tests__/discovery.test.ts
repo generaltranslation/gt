@@ -77,7 +77,8 @@ const layout = `${imports}
   }`;
 
 function discover(files: Record<string, string>) {
-  return discoverSegments(fixture(files), Object.keys(files)).segments;
+  return discoverSegments(fixture(files), Object.keys(files), undefined)
+    .segments;
 }
 
 it('only enrolls unconditional, import-bound boundaries and leaves unwrapped entries to a proven ancestor', () => {
@@ -269,7 +270,8 @@ it.each([
     };
     const { segments, hosts } = discoverSegments(
       fixture(files),
-      Object.keys(files)
+      Object.keys(files),
+      undefined
     );
     expect(segments).toEqual(new Set(['app/hub/layout']));
     expect(hosts).toEqual(
@@ -303,7 +305,7 @@ it('requires both the exact slot entry and its host in the extracted source tree
       'globalThis.__RSC_MANIFEST.page = ' + JSON.stringify({ entryJSFiles }),
     'static/chunks/other.js': '',
   });
-  const routes = discoverSegments(root, Object.keys(files));
+  const routes = discoverSegments(root, Object.keys(files), undefined);
   const owned = { ...delivery(), segments: new Set([host]) };
   expect(readOutputs(root, root, undefined, routes)).toEqual(
     new Map([
