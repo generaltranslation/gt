@@ -23,11 +23,13 @@ function ancestor(parent: string, entry: string, hosts: SlotHosts) {
 }
 
 function knownRoute(entry: string, hosts: SlotHosts) {
-  if (/\/(?:\(\.|_|\.{0,2}\/)|[\\%]/.test(entry)) return false;
+  if (/\/(?:\(\.|_|\.{0,2}\/)|\\/.test(entry)) return false;
   const [base, slot, nested] = entry.split('/@');
-  if (slot === undefined) return true;
+  // Next uses a leading %5F for public folders whose URL begins with an underscore.
+  if (slot === undefined) return !entry.replaceAll('/%5F', '/').includes('%');
   const name = slot.slice(0, slot.indexOf('/'));
   return (
+    !entry.includes('%') &&
     nested === undefined &&
     /^[a-zA-Z_$][\w$]*$/.test(name) &&
     !Object.hasOwn(Object.prototype, name) &&
@@ -48,7 +50,7 @@ export function addEntry(
   target: Delivery,
   entry: string,
   segments: Set<string>,
-  hosts: SlotHosts = new Map()
+  hosts: SlotHosts
 ) {
   if (
     /^(src\/)?app\/.+/.test(entry) &&
@@ -74,7 +76,7 @@ export function associate(
   paths: Map<string, Delivery>,
   hashes: Set<string>,
   segments: Set<string>,
-  hosts: SlotHosts = new Map()
+  hosts: SlotHosts
 ) {
   const usage = new Map<string, Delivery>();
   const omit = new Set<string>();

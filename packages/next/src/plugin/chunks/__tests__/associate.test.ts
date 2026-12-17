@@ -6,6 +6,7 @@ import { projectEntry, recordImports } from '../outputs';
 
 type Reader = TranslationEvidenceReport['fallback'][number];
 const segments = new Set(['app/layout', 'app/a/page', 'app/b/page']);
+const noHosts = new Map<string, Set<string>>();
 const direct = (...hashes: string[]): Reader[] =>
   hashes.map((hash) => ({ hash, kind: 'direct' }));
 
@@ -15,10 +16,10 @@ describe('translation delivery', () => {
       a = delivery(),
       both = delivery(),
       lazy = delivery();
-    addEntry(root, 'app/layout', segments);
-    addEntry(a, 'app/a/page', segments);
-    addEntry(both, 'app/a/page', segments);
-    addEntry(both, 'app/b/page', segments);
+    addEntry(root, 'app/layout', segments, noHosts);
+    addEntry(a, 'app/a/page', segments, noHosts);
+    addEntry(both, 'app/a/page', segments, noHosts);
+    addEntry(both, 'app/b/page', segments, noHosts);
     lazy.sites.add('open');
     const { groups, packs } = associate(
       {
@@ -41,7 +42,8 @@ describe('translation delivery', () => {
         ['lazy', lazy],
       ]),
       new Set(['shell', 'shared', 'mixed', 'child', 'server']),
-      segments
+      segments,
+      noHosts
     );
     expect(Object.fromEntries(groups)).toEqual({
       HOISTED: [],
@@ -59,20 +61,31 @@ describe('translation delivery', () => {
       const nested = 'src/app/(shop)/items/layout';
       const ids = new Set([parent, nested, 'src/app/(shop)/items/page']);
       const path = delivery();
-      addEntry(path, 'src/app/(shop)/items/' + kind, ids);
-      addEntry(path, 'src/app/(shop)/items/[id]/' + kind, ids);
+      addEntry(path, 'src/app/(shop)/items/' + kind, ids, noHosts);
+      addEntry(path, 'src/app/(shop)/items/[id]/' + kind, ids, noHosts);
       expect(path).toEqual({ ...delivery(), segments: new Set([nested]) });
-      addEntry(path, 'src/app/(shop)/items-old/' + kind, ids);
+      addEntry(path, 'src/app/(shop)/items-old/' + kind, ids, noHosts);
       expect(path.segments).toEqual(new Set([parent, nested]));
 
       const unowned = delivery();
-      addEntry(unowned, 'app/a/' + kind, new Set(['app/a/page']));
+      addEntry(unowned, 'app/a/' + kind, new Set(['app/a/page']), noHosts);
       expect(unowned.uncovered).toBe(true);
     }
   );
 
+  it('keeps a public escaped underscore under its verified layout', () => {
+    const path = delivery();
+    const layout = 'app/other/layout';
+    addEntry(path, 'app/other/%5Fdetails/page', new Set([layout]), noHosts);
+    expect(path).toEqual({ ...delivery(), segments: new Set([layout]) });
+  });
+
   it.each([
     'app/global-error',
+    'app/_private/page',
+    'app/%40slot/page',
+    'app/a%5Fdetails/page',
+    'app/%5Fdetails%2Fother/page',
     'app/a/template',
     'app/a/not-found',
     'app/a/@aside/loading',
@@ -82,8 +95,8 @@ describe('translation delivery', () => {
     'app/a/unknown',
   ])('hoists a covered fallback chunk shared with %s', (entry) => {
     const path = delivery();
-    addEntry(path, entry, segments);
-    addEntry(path, 'app/loading', segments);
+    addEntry(path, entry, segments, noHosts);
+    addEntry(path, 'app/loading', segments, noHosts);
     expect(path).toEqual({
       ...delivery(),
       segments: new Set(['app/layout']),
@@ -96,8 +109,8 @@ describe('translation delivery', () => {
     const file = 'static/chunks/view.js';
     const path = delivery();
     paths.set(file, path);
-    addEntry(path, 'app/a/error', segments);
-    addEntry(path, 'app/a/page', segments);
+    addEntry(path, 'app/a/error', segments, noHosts);
+    addEntry(path, 'app/a/page', segments, noHosts);
     recordImports(
       'other("static/chunks/view.js")',
       new Map(),
@@ -112,7 +125,8 @@ describe('translation delivery', () => {
       },
       paths,
       new Set(['shared']),
-      segments
+      segments,
+      noHosts
     );
     expect(groups.get('HOISTED')).toEqual(['shared']);
   });
@@ -120,9 +134,9 @@ describe('translation delivery', () => {
   it('hoists only the uncertain hashes and every deferred message', () => {
     const a = delivery(),
       ambiguous = delivery();
-    addEntry(a, 'app/a/page', segments);
-    addEntry(ambiguous, 'app/b/page', segments);
-    addEntry(ambiguous, 'app/@slot/page', segments);
+    addEntry(a, 'app/a/page', segments, noHosts);
+    addEntry(ambiguous, 'app/b/page', segments, noHosts);
+    addEntry(ambiguous, 'app/@slot/page', segments, noHosts);
     const inputs = new Map<string, Reader[]>([
       [
         'one',
@@ -158,7 +172,8 @@ describe('translation delivery', () => {
         'conflict',
         'absent',
       ]),
-      segments
+      segments,
+      noHosts
     );
     expect(groups.get('HOISTED')).toEqual([
       'clientNote',
@@ -380,6 +395,7 @@ describe('named slot ownership', () => {
     'hub/@__proto__/page',
     'hub/@then/page',
     'hub/@header%2Fother/page',
+    'hub/@header/%5Fdetails/page',
     'hub/@header//page',
     'hub/@/page',
     'hub/@header/../page',
