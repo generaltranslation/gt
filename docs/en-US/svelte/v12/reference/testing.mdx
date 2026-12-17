@@ -48,4 +48,6 @@ initializeGT({
 });
 ```
 
+To test a request for a different language, set `locales: ['fr', 'de']` and supply both catalogs in `translations`. `await getGT('de')` and `tx({ locale: 'de' })` then use the German catalog without changing the active French locale.
+
 `setLocale()` is a no-op in tests. Reinitialize with another locale before the next render. To test [live locale changes](/docs/svelte/v12/guides/managing-locales), use the real runtime without these aliases.

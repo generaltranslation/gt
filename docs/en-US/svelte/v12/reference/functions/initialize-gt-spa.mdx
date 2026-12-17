@@ -14,7 +14,8 @@ import gtConfig from '../gt.config.json';
 
 async function start() {
   await initializeGTSPA({
-    ...gtConfig,
+    defaultLocale: gtConfig.defaultLocale,
+    locales: gtConfig.locales,
     loadTranslations: async (locale) => (await import(`./_gt/${locale}.json`)).default,
   });
   const { default: App } = await import('./App.svelte');
@@ -23,6 +24,8 @@ async function start() {
 
 void start();
 ```
+
+If your JSON includes `localeMatcher`, [narrow its value](/docs/svelte/v12/guides/configuring#cli-and-runtime) and pass it alongside `locales`.
 
 ## Initialization [#initialization]
 

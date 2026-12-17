@@ -136,6 +136,16 @@ async function testVueSpa(page: Page) {
 }
 
 async function testSvelteKitApp(page: Page, request: APIRequestContext) {
+  for (const [languages, text] of [
+    ['fr;q=0, en;q=1', 'A string translated with useGT.'],
+    ['en;q=0.5, fr;q=1', 'Une chaîne traduite à l’aide de useGT.'],
+  ] as const) {
+    const response = await request.get('/', {
+      headers: { 'Accept-Language': languages },
+    });
+    expect(await response.text()).toContain(text);
+  }
+
   // Server rendering is translated before any client code runs.
   const frenchHtml = await (
     await request.get('/', {
@@ -160,6 +170,30 @@ async function testSvelteKitApp(page: Page, request: APIRequestContext) {
   );
   await expect(page.getByTestId('plural')).toHaveText('You have one message');
 
+  const localeCookie = async () =>
+    (await page.context().cookies()).find(
+      ({ name }) => name === 'generaltranslation.locale'
+    )?.value;
+  await expect.poll(localeCookie).toBe('en');
+
+  // Reject the first dynamic catalog import without failing the network request.
+  await page.route(
+    '**/_app/immutable/chunks/*.js',
+    (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: 'throw new Error("Catalog unavailable");',
+      }),
+    { times: 1 }
+  );
+  await selectLocale(page, 'fr');
+  await expect(page.getByRole('alert')).toHaveText('Could not change language');
+  await expect(page.getByRole('combobox')).toHaveValue('en');
+  expect(await localeCookie()).toBe('en');
+  await expect(page.getByText('Locale: en')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Locale: en')).toBeVisible();
+
   // The client loads French and reorders the link and name.
   await selectLocale(page, 'fr');
   await expect(page.getByText('Locale: fr')).toBeVisible();
@@ -175,7 +209,11 @@ async function testSvelteKitApp(page: Page, request: APIRequestContext) {
   await expect(page.getByTestId('plural')).toHaveText('Vous avez 2 messages');
 
   // A reload server-renders French from the cookie and hydrates cleanly.
-  await page.reload();
+  expect(await localeCookie()).toBe('fr');
+  const reload = await page.reload();
+  expect(await reload?.text()).toContain(
+    'Une chaîne traduite à l’aide de useGT.'
+  );
   await expect(page.getByText('Locale: fr')).toBeVisible();
   await expect(page.getByTestId('string')).toHaveText(
     'Une chaîne traduite à l’aide de useGT.'
@@ -194,7 +232,7 @@ async function testSvelteKit3App(page: Page, request: APIRequestContext) {
   // hooks.server.ts sets <html lang dir> from the request locale.
   const frenchHtml = await (
     await request.get('/', {
-      headers: { cookie: 'generaltranslation.locale=fr' },
+      headers: { 'Accept-Language': 'en;q=0.5, fr;q=1' },
     })
   ).text();
   expect(frenchHtml).toContain('<html lang="fr" dir="ltr">');

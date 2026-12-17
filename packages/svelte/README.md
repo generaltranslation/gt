@@ -18,14 +18,26 @@ General Translation for Svelte 5 and SvelteKit.
 ## Installation
 
 ```bash
-npm install gt-svelte
-npm install --save-dev gt
+npm install gt-svelte@samsara
+npm install --save-dev gt@samsara
 ```
 
 ## Quick Start
 
-These steps are for SvelteKit 3. On SvelteKit 2, see
-[SvelteKit 2](#sveltekit-2).
+These steps are for SvelteKit 3. The `gtSvelte()` plugin requires Vite 6 or
+later. SvelteKit 3.4.1 requires Node.js 22.17 or later, Vite `^8.0.12`, and
+Svelte `^5.57.1`. On SvelteKit 2, see [SvelteKit 2](#sveltekit-2).
+
+After installing `gt-svelte`, run `npx gt init` or create `gt.config.json`
+at the project root for local catalogs:
+
+```json
+{
+  "defaultLocale": "en",
+  "locales": ["fr"],
+  "files": { "gt": { "output": "src/_gt/[locale].json" } }
+}
+```
 
 Add the preprocessor to the `sveltekit()` plugin in `vite.config.ts`, and
 `gtSvelte()`, which passes your project ID to the browser. `<T>` is prepared
@@ -44,6 +56,7 @@ export default defineConfig({
     sveltekit({ preprocess: [gtPreprocess()], adapter: adapter() }),
     gtSvelte(),
   ],
+  server: { fs: { allow: ['gt.config.json'] } },
 });
 ```
 
@@ -59,7 +72,7 @@ import gtConfig from '../../gt.config.json';
 
 initializeGT({
   defaultLocale: gtConfig.defaultLocale,
-  locales: [gtConfig.defaultLocale, ...gtConfig.locales],
+  locales: gtConfig.locales,
   loadTranslations: async (locale) =>
     (await import(`../_gt/${locale}.json`)).default,
 });
@@ -71,8 +84,9 @@ Load translations in a `load` function and pass them to `<GTProvider>`:
 // src/routes/+layout.server.ts
 import '#lib/gt.ts';
 import { loadTranslations, parseLocale } from 'gt-svelte';
+import type { LayoutServerLoad } from './$types';
 
-export const load = async ({ request }) => ({
+export const load: LayoutServerLoad = async ({ request }) => ({
   gt: await loadTranslations(parseLocale(request)),
 });
 ```
@@ -112,7 +126,7 @@ export const handle: Handle = ({ event, resolve }) => {
 };
 ```
 
-Translate content with `<T>`, then generate translations with the CLI:
+Mark content with `<T>`, then generate local catalogs with the CLI:
 
 ```svelte
 <script lang="ts">
@@ -126,6 +140,9 @@ Translate content with `<T>`, then generate translations with the CLI:
 ```bash
 npx gt generate
 ```
+
+`gt generate` copies source text. Translate the values in `src/_gt/fr.json`
+yourself, or sign in and run `npx gt translate` instead.
 
 Whitespace inside `<T>` renders as it does anywhere else in Svelte: content
 wrapped across lines keeps a space between words, and the extracted source
@@ -195,7 +212,8 @@ Alias both `gt-svelte` and `gt-svelte/spa` to `gt-svelte/testing` in your test r
 
 ## Runtime translation
 
-Put your credentials in `.env.local`:
+For development, use a project key restricted to **Runtime translation**
+in a git-ignored `.env.local` and keep the dev server private:
 
 ```bash
 GT_PROJECT_ID=your-project-id
@@ -205,7 +223,9 @@ GT_API_KEY=your-api-key
 In development, `<T>` content and `useGT()` and `useMessages()` messages that
 have no translation yet are translated as you add them. `gtSvelte()` passes
 the API key to the browser only while the dev server runs; builds never
-contain it.
+contain it. The plugin defines credentials per Vite server without copying
+them into `process.env`. For server modules Vite doesn't transform, pass
+credentials in server-only configuration or set them in the server environment.
 
 To translate a string at runtime in production, call `tx()` from server code,
 such as a `load` function in `+page.server.ts` or an endpoint. It reads
@@ -246,7 +266,10 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { gtSvelte } from 'gt-svelte/vite';
 import { defineConfig } from 'vite';
 
-export default defineConfig({ plugins: [sveltekit(), gtSvelte()] });
+export default defineConfig({
+  plugins: [sveltekit(), gtSvelte()],
+  server: { fs: { allow: ['gt.config.json'] } },
+});
 ```
 
 Import `src/lib/gt.ts` as `$lib/gt` instead of `#lib/gt.ts`, and import hook

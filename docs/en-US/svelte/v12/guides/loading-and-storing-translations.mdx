@@ -101,7 +101,13 @@ initializeGT({
 
 ## General Translation remote storage [#remote-storage]
 
-Choose `--storage cdn` during [`gt configure`](/docs/cli/v12/reference/commands/configure) and run `npx gt translate --publish`. Use [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) with `GT_PROJECT_ID`, then omit the loader from [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/svelte/v12/reference/functions/initialize-gt-spa):
+Enable CDN delivery in your [project settings](/docs/platform/dashboard/reference/project-settings). Run [`gt configure`](/docs/cli/v12/reference/commands/configure) with `--storage cdn` to set [`files.gt.publish`](/docs/cli/v12/reference/config#cdn-publishing) to `true`, then run `npx gt translate`.
+
+<Callout type="warn">
+  `--publish` and top-level `publish: true` set a global default. They can also publish standalone files, such as internal JSON, unless you explicitly opt them out with `publish: false`.
+</Callout>
+
+Use [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) with `GT_PROJECT_ID`, then omit the loader from [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/svelte/v12/reference/functions/initialize-gt-spa):
 
 ```ts title="src/lib/gt.ts"
 import { initializeGT } from 'gt-svelte';
@@ -111,7 +117,7 @@ initializeGT({ defaultLocale: 'en-US', locales: ['es', 'fr'] });
 
 - **Credentials.** Published catalogs need only the project ID. Never expose `GT_API_KEY` in production client code or prefix it with `PUBLIC_` or `VITE_`.
 - **Precedence.** If both `loadTranslations` and `projectId` are configured, `loadTranslations` takes precedence and the remote store is not fetched.
-- **Custom proxy or cache endpoint.** Pass [`cacheUrl`](/docs/svelte/v12/reference/types/gt-svelte-config#cacheurl) alongside `projectId` if your infrastructure proxies remote translation requests through your own domain.
+- **Custom proxy or cache endpoint.** Pass [`cacheUrl`](/docs/svelte/v12/reference/types/gt-svelte-config#cacheurl) alongside `projectId` if your infrastructure proxies remote translation requests through your own domain. Setting it to `null` disables remote loading.
 
 ## Preloading for SSR and client hydration [#ssr-and-hydration]
 

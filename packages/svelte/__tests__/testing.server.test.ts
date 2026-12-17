@@ -48,7 +48,8 @@ it('resolves tx locale overrides from the test catalogs only', async ({
   const hash = hashSource({ source: 'Saved', dataFormat: 'MESSAGE_TREE' });
   testing.initializeGT({
     defaultLocale: 'en',
-    locale: ['fr', 'de'],
+    locale: 'fr',
+    locales: ['fr', 'de'],
     translations: {
       fr: { [hash]: 'Enregistré' },
       de: { [hash]: 'Gespeichert' },
@@ -56,6 +57,8 @@ it('resolves tx locale overrides from the test catalogs only', async ({
     loadTranslations,
   });
 
+  const t = await testing.getGT('de');
+  expect(t`Saved`).toBe('Gespeichert');
   expect(await testing.tx({ locale: 'en' })`Saved`).toBe('Saved');
   expect(await testing.tx({ locale: 'fr' })`Saved`).toBe('Enregistré');
   expect(await testing.tx({ locale: 'es' })`Saved`).toBe('Saved');
