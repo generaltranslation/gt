@@ -20,6 +20,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { hashStringSync } from '../utils/hash.js';
 import { extractJson } from '../formats/json/extractJson.js';
+import { sortJsonString } from '../formats/json/sortJsonString.js';
 import {
   emptyLocaleContent,
   localeContent,
@@ -370,6 +371,10 @@ export async function collectAndSendUserEditDiffs(
         serverContent =
           localeContent(payload.data, payload.fileFormat, c.locale) ??
           emptyLocaleContent(payload.data, payload.fileFormat);
+        // A download writes GT JSON with sorted keys, so the stored copy is
+        // compared in that order and only real edits show up as differences.
+        if (c.fileFormat === 'GTJSON')
+          serverContent = sortJsonString(serverContent);
       } catch (error) {
         const relativePath = getRelative(c.outputPath);
         const reason = `The downloaded ${c.locale} translation could not be read (${
@@ -511,8 +516,13 @@ export async function collectAndSendUserEditDiffs(
             localContent,
           } satisfies SubmitUserEditDiff);
         }
-      } catch {
-        // Ignore failures for this file
+      } catch (error) {
+        const relativePath = getRelative(c.outputPath);
+        const reason = `the edit could not be compared with the stored translation (${
+          error instanceof Error ? error.message : String(error)
+        })`;
+        logger.warn(unsavedJsonEditsWarning(relativePath, c.locale, reason));
+        recordWarning('skipped_file', relativePath, reason);
       }
     }
   }
