@@ -41,7 +41,7 @@ import {
   type JsxChildren,
 } from '@generaltranslation/format';
 import { NodePath } from '@babel/traverse';
-import { ParsingConfigOptions } from '../../../../types/parsing.js';
+import { findBindingFunction } from '../stringParsing/extractMessageTrees/followHelpers.js';
 import { resolveImportPath } from '../resolveImportPath.js';
 import { resolveJsxTag } from './resolveJsxTag.js';
 
@@ -70,6 +70,8 @@ import {
   resetDerivationCaches,
 } from '../stringParsing/derivation/handleDerivation.js';
 import {
+  type DerivationOptions,
+  visitReturns,
   parseStringExpression,
   nodeToStrings,
   resetStringCaches,
@@ -109,7 +111,7 @@ type JSXProps = {
  * Immutable configuration options for parsing.
  */
 type ConfigOptions = {
-  parsingOptions: ParsingConfigOptions;
+  parsingOptions: DerivationOptions;
   importAliases: Record<string, string>;
   pkgs: GTLibrary[];
   file: string;
@@ -419,6 +421,9 @@ function buildJSXTree({
     const elementIsSelect = branching === SELECT_COMPONENT;
     const elementIsPlural = branching !== undefined && !elementIsSelect;
 
+    const variableType = componentType && VARIABLE_TYPES[componentType];
+    const manifest = config.parsingOptions.manifestHelpers;
+    let childPaths: NodePath[] = helperPath.get('children');
     const helperAttributes = helperPath.get('openingElement').get('attributes');
     helperAttributes.forEach((helperAttribute) => {
       const attr = helperAttribute.node;
@@ -427,6 +432,25 @@ function buildJSXTree({
           typeof attr.name.name === 'string'
             ? attr.name.name
             : attr.name.name.name;
+        if (manifest && variableType && attrName === 'name') {
+          const value = attr.value;
+          if (t.isStringLiteral(value)) props.name = value.value;
+          else if (
+            t.isJSXExpressionContainer(value) &&
+            isStaticStringExpression(value.expression)
+          ) {
+            props.name = isStaticExpression(value.expression, true).value;
+          } else output.unwrappedExpressions.push(generate(attr).code);
+          return;
+        }
+        if (manifest && !variableType && attrName === 'children') {
+          // React uses the children prop only when no JSX child survives whitespace and comment removal.
+          if (t.react.buildChildren(element).length) return;
+          if (attr.value)
+            childPaths = [helperAttribute.get('value') as NodePath];
+          else output.unwrappedExpressions.push(generate(attr).code);
+          return;
+        }
         let attrValue = null;
         if (elementIsSelect && attrName.startsWith(DATA_ATTR_PREFIX)) {
           const location = `${attr.loc?.start?.line}:${attr.loc?.start?.column}`;
@@ -521,8 +545,14 @@ function buildJSXTree({
                     : isStaticStringExpression(attr.value.expression)
                       ? staticAnalysis.value
                       : null;
+              } else if (
+                manifest &&
+                insideT &&
+                isHtmlContentProp &&
+                !variableType
+              ) {
+                output.unwrappedExpressions.push(generate(attr).code);
               }
-              // Otherwise attrValue stays null and won't be included
             }
           }
         }
@@ -535,6 +565,8 @@ function buildJSXTree({
             `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
           )
         );
+      } else if (manifest && insideT) {
+        output.unwrappedExpressions.push(generate(attr).code);
       }
     });
 
@@ -549,7 +581,7 @@ function buildJSXTree({
       if (state.visited === null) {
         state.visited = new Set();
       }
-      for (const helperChild of helperPath.get('children')) {
+      for (const helperChild of childPaths) {
         const result = buildJSXTree({
           node: helperChild.node,
           insideT: true,
@@ -573,19 +605,15 @@ function buildJSXTree({
       return results;
     }
 
-    if (componentType) {
-      const variableType = VARIABLE_TYPES[componentType];
-      if (variableType)
-        return {
-          nodeType: 'element',
-          type: componentType,
-          variableType,
-          props,
-        };
-    }
+    if (componentType && variableType)
+      return {
+        nodeType: 'element',
+        type: componentType,
+        variableType,
+        props,
+      };
 
-    const children: (JsxTree | MultiplicationNode)[] = helperPath
-      .get('children')
+    const children: (JsxTree | MultiplicationNode)[] = childPaths
       .flatMap((helperChild) => {
         const result = buildJSXTree({
           node: helperChild.node,
@@ -670,6 +698,8 @@ function buildJSXTree({
     // We've already checked that it's derivable, and and added a warning if it's not, this check is just for fallback behavior
     const cooked = node.quasis[0]?.value.cooked;
     if (!isStaticExpression(node, true).isStatic || cooked === undefined) {
+      if (config.parsingOptions.manifestHelpers)
+        output.unwrappedExpressions.push(generate(node).code);
       return generate(node).code;
     }
     return cooked;
@@ -951,10 +981,7 @@ function resolveDeriveFunctionInvocationFromBinding({
   output: OutputCollector;
 }): MultiplicationNode | null {
   // Stop recursive calls
-  type RecursiveGuardCallback = () =>
-    | ReturnType<typeof processFunctionDeclarationNodePath>
-    | ReturnType<typeof processVariableDeclarationNodePath>
-    | ReturnType<typeof processFunctionInFile>;
+  type RecursiveGuardCallback = () => MultiplicationNode | null;
   function withRecusionGuard({
     cb,
     filename,
@@ -978,6 +1005,36 @@ function resolveDeriveFunctionInvocationFromBinding({
     return result;
   }
 
+  if (config.parsingOptions.manifestHelpers) {
+    const found = findBindingFunction(
+      calleeBinding,
+      config.file,
+      config.parsingOptions.manifestHelpers,
+      new Set()
+    );
+    if (!found || found.reassigned) {
+      output.warnings.add(
+        warnFunctionNotFoundSync(
+          config.file,
+          callee.name,
+          `${callee.loc?.start?.line}:${callee.loc?.start?.column}`
+        )
+      );
+      return null;
+    }
+    return withRecusionGuard({
+      filename: found.file,
+      functionName: String(found.fn.node.start),
+      cb: () =>
+        processFunctionReturns({
+          config: { ...config, file: found.file },
+          state,
+          output,
+          path: found.fn,
+        }),
+    });
+  }
+
   // check for recursive calls
   if (calleeBinding.path.isFunctionDeclaration()) {
     // Handle function declarations: function getSubject() { ... }
@@ -987,7 +1044,7 @@ function resolveDeriveFunctionInvocationFromBinding({
       filename: config.file,
       functionName,
       cb: () =>
-        processFunctionDeclarationNodePath({
+        processFunctionReturns({
           config,
           state,
           output,
@@ -1174,7 +1231,7 @@ function readFunctionInFile({
       FunctionDeclaration(path) {
         if (path.node.id?.name === functionName) {
           if (result !== undefined) return warnDuplicateFuncDef(path);
-          result = processFunctionDeclarationNodePath({
+          result = processFunctionReturns({
             config: {
               importAliases,
               parsingOptions: config.parsingOptions,
@@ -1286,11 +1343,7 @@ function readFunctionInFile({
   return result !== undefined ? result : null;
 }
 
-/**
- * Process a function declaration
- * function getInfo() { ... }
- */
-function processFunctionDeclarationNodePath({
+function processFunctionReturns({
   config,
   state,
   output,
@@ -1299,39 +1352,22 @@ function processFunctionDeclarationNodePath({
   config: ConfigOptions;
   state: StateTracker;
   output: OutputCollector;
-  path: NodePath<t.FunctionDeclaration>;
+  path: NodePath<t.Function>;
 }): MultiplicationNode | null {
-  const result: MultiplicationNode = {
-    nodeType: 'multiplication',
-    branches: [],
-  };
-  path.traverse({
-    Function(path) {
-      path.skip();
-    },
-    ReturnStatement(returnPath) {
-      const returnNodePath = returnPath.get('argument');
-      if (!returnNodePath.isExpression()) {
-        return;
-      }
-      const deriveResult = processDeriveExpression({
-        config,
-        state,
-        output,
-        expressionNodePath: returnNodePath,
-        scopeNode: returnPath,
-      });
-      if (Array.isArray(deriveResult)) {
-        result.branches.push(...deriveResult);
-      } else {
-        result.branches.push(deriveResult);
-      }
-    },
+  const branches: MultiplicationNode['branches'] = [];
+  visitReturns(path, config.parsingOptions, output.warnings, (value) => {
+    const result = processDeriveExpression({
+      config,
+      state,
+      output,
+      expressionNodePath: value,
+      scopeNode: value,
+    });
+    if (Array.isArray(result)) branches.push(...result);
+    else branches.push(result);
+    return result !== null || value.isNullLiteral();
   });
-  if (result.branches.length === 0) {
-    return null;
-  }
-  return result;
+  return branches.length ? { nodeType: 'multiplication', branches } : null;
 }
 
 /**
@@ -1353,11 +1389,6 @@ function processVariableDeclarationNodePath({
   functionName: string;
   path: NodePath<t.VariableDeclarator>;
 }): MultiplicationNode | null {
-  const result: MultiplicationNode = {
-    nodeType: 'multiplication',
-    branches: [],
-  };
-
   // Enforce the Rhand is a function definition
   const arrowFunctionPath = path.get('init');
   if (!arrowFunctionPath.isArrowFunctionExpression()) {
@@ -1371,49 +1402,13 @@ function processVariableDeclarationNodePath({
     return null;
   }
 
-  const bodyNodePath = arrowFunctionPath.get('body');
-  if (bodyNodePath.isExpression()) {
-    // process expression return
-    const deriveResult = processDeriveExpression({
-      config,
-      state,
-      output,
-      expressionNodePath: bodyNodePath,
-      scopeNode: arrowFunctionPath,
-    });
-    if (Array.isArray(deriveResult)) {
-      result.branches.push(...deriveResult);
-    } else {
-      result.branches.push(deriveResult);
-    }
-  } else {
-    // search for a return statement
-    bodyNodePath.traverse({
-      Function(path) {
-        path.skip();
-      },
-      ReturnStatement(returnPath) {
-        const returnNodePath = returnPath.get('argument');
-        if (!returnNodePath.isExpression()) {
-          return;
-        }
-        const deriveResult = processDeriveExpression({
-          config,
-          state,
-          output,
-          expressionNodePath: returnNodePath,
-          scopeNode: returnPath,
-        });
-        if (Array.isArray(deriveResult)) {
-          result.branches.push(...deriveResult);
-        } else {
-          result.branches.push(deriveResult);
-        }
-      },
-    });
-  }
-
-  if (result.branches.length === 0) {
+  const result = processFunctionReturns({
+    config,
+    state,
+    output,
+    path: arrowFunctionPath,
+  });
+  if (!result) {
     output.errors.push(
       warnMissingReturnSync(
         config.file,

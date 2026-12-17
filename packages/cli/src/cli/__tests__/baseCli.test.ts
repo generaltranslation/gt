@@ -533,11 +533,12 @@ describe('gt extract-manifest', () => {
     ]);
   });
 
-  it('returns an incomplete manifest for partly resolved JSX context helpers', async () => {
-    fs.writeFileSync(
-      'src/view.tsx',
-      "import {T,derive} from 'gt-next'; export function Header({menu,fallback}:{menu:boolean;fallback:'heading'|'title'}) { function label(){ if(menu) return 'menu'; return fallback; } return <T context={derive(label())}>Open</T>; }"
-    );
+  it.each([
+    "import {T} from 'gt-next'; <T children={text}/>;",
+    "import {T,Derive} from 'gt-next'; function label(){if(flag)return 'menu';} <T>Open <Derive>{label()}</Derive></T>;",
+    "import {T,derive} from 'gt-next'; export function Header({menu,fallback}:{menu:boolean;fallback:'heading'|'title'}) { function label(){ if(menu) return 'menu'; return fallback; } return <T context={derive(label())}>Open</T>; }",
+  ])('returns an incomplete manifest for %s', async (source) => {
+    fs.writeFileSync('src/view.tsx', source);
     await run('src');
     expect(process.exitCode).toBe(1);
     expect(JSON.parse(stdout)).toMatchObject({
