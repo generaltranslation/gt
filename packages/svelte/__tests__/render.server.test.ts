@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadTranslations } from '../src/runtime/config';
+import { getGT, initializeGT, loadTranslations } from '../src';
 import ByteOrderMark from './fixtures/ByteOrderMark.svelte';
 import ExtractedStrings from './fixtures/ExtractedStrings.svelte';
 import Formats from './fixtures/Formats.svelte';
@@ -196,6 +196,27 @@ describe('<T> server rendering', () => {
 });
 
 describe('strings and formatting', () => {
+  it('uses the configured catalog even when its alias formats like the default locale', async () => {
+    const { hashSource } = await import('generaltranslation/id');
+    const hash = hashSource({ source: 'Saved', dataFormat: 'MESSAGE_TREE' });
+    initializeGT({
+      defaultLocale: 'en',
+      locales: ['pirate'],
+      customMapping: { pirate: { code: 'en-US' } },
+      loadTranslations: async () => ({
+        [hash]: 'Stashed',
+        [greetingHash]: 'Ahoy!',
+      }),
+    });
+    const gt = await loadTranslations('pirate');
+    const t = await getGT('pirate');
+    expect(t`Saved`).toBe('Stashed');
+    expect(html({ component: Strings, ...gt })).toContain(
+      '<p class="msg">Stashed</p>'
+    );
+    expect(html({ component: Greeting, ...gt })).toBe('Ahoy!');
+  });
+
   it('translates strings and messages', async () => {
     const { hashSource } = await import('generaltranslation/id');
     setupGT({

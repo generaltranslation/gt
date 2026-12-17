@@ -6,8 +6,8 @@ import {
   type LookupOptions,
 } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
-import { resolveLocale } from './config';
-import { spa, syncBrowser } from './browser';
+import { resolveLocale } from './config.js';
+import { activeRoot, readLocaleCookie, spa, syncBrowser } from './browser.js';
 
 const GT_CONTEXT = Symbol.for('gt-svelte.context');
 
@@ -18,6 +18,7 @@ export class GTState {
   readonly #readonly: boolean;
   readonly #parent: GTState | undefined;
   #request = 0;
+  #ready = false;
   #translations: Record<string, Content> | undefined;
   mounted = false;
 
@@ -28,18 +29,23 @@ export class GTState {
   }
 
   /** Returns whether the initial locale still needs loading after child onMount callbacks. */
-  mount(requestedLocale: string): boolean {
+  mount(requestedLocale: string, persist = true): boolean {
     this.mounted = true;
-    const ready = this.locale === requestedLocale;
-    syncBrowser(this, ready ? 'ready' : 'fallback');
-    return !ready && this.#request === 0;
+    this.#ready = this.locale === requestedLocale;
+    syncBrowser(this, this.#ready ? 'ready' : 'fallback', persist);
+    return !this.#ready && this.#request === 0;
+  }
+
+  restore(): void {
+    if (this.#translations) this.hydrate(this.locale, this.#translations);
+    syncBrowser(this, this.#ready ? 'ready' : 'fallback');
   }
 
   invalidate(): void {
     this.revision += 1;
   }
 
-  async setLocale(locale: string | string[]): Promise<void> {
+  async setLocale(locale: string | string[], startup = false): Promise<void> {
     if (this.#readonly) {
       throw new Error(
         createDiagnosticMessage({
@@ -52,29 +58,40 @@ export class GTState {
     }
     const resolved = resolveLocale(locale);
     const request = ++this.#request;
-    const snapshot = await getI18nCache().loadTranslationsOrThrow(resolved);
-    if (request !== this.#request) return;
+    const cache = getI18nCache();
+    const cookie = startup ? readLocaleCookie() : undefined;
+    const snapshot = await cache.loadTranslationsOrThrow(resolved);
+    if (request !== this.#request || cache !== getI18nCache()) return;
     this.#translations = snapshot;
-    this.showLocale(resolved);
+    this.showLocale(resolved, !startup || cookie === readLocaleCookie());
   }
 
-  showLocale(locale: string): void {
+  showLocale(locale: string, persist = true): void {
     this.#request += 1;
+    this.#ready = true;
     const changed = locale !== this.locale;
     this.locale = locale;
     this.invalidate();
-    syncBrowser(this, changed ? 'changed' : 'ready');
+    syncBrowser(this, changed ? 'changed' : 'ready', persist);
   }
 
   hydrate(locale: string, translations: Record<string, Content>): void {
     this.#translations = translations;
     // Only the browser root's snapshot belongs in the shared catalog.
-    if (this.#parent || typeof window === 'undefined') return;
-    getI18nCache().updateTranslations({
-      [locale]: $state.snapshot<Record<string, unknown>>(
-        translations
-      ) as Record<string, Content>,
-    });
+    if (
+      this.#parent ||
+      typeof window === 'undefined' ||
+      (this.mounted && activeRoot() !== this)
+    ) {
+      return;
+    }
+    getI18nCache().replaceTranslations(
+      locale,
+      $state.snapshot<Record<string, unknown>>(translations) as Record<
+        string,
+        Content
+      >
+    );
   }
 
   lookupTranslation(

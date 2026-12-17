@@ -20,7 +20,12 @@
   import { getI18nConfig } from 'gt-i18n/internal';
   import type { Snippet } from 'svelte';
   import { onMount, untrack } from 'svelte';
-  import { detectLocale, registerRoot, spa } from '../runtime/browser';
+  import {
+    detectLocale,
+    readLocaleCookie,
+    registerRoot,
+    spa,
+  } from '../runtime/browser';
   import { resolveLocale } from '../runtime/config';
   import { requiresTranslation } from '../runtime/lookup';
   import {
@@ -67,9 +72,9 @@
   });
   setGTState(state);
 
-  function load(nextLocale: string): void {
+  function load(nextLocale: string, startup = false): void {
     state
-      .setLocale(nextLocale)
+      .setLocale(nextLocale, startup)
       .catch((error: unknown) => warnLocaleLoadFailed(nextLocale, error));
   }
 
@@ -81,10 +86,10 @@
   onMount(() => {
     if (state === spa) return;
     const next = !parent && previous.locale === undefined && !previous.translations
-      ? detectLocale(undefined)
+      ? detectLocale(undefined, readLocaleCookie())
       : requestedLocale;
     const needsLoad = state.mount(next);
-    if (needsLoad) load(next);
+    if (needsLoad) load(next, !parent);
   });
 
   // Follow later prop changes, such as a navigation that reran `load`.

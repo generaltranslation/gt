@@ -5,7 +5,7 @@ import {
 } from 'generaltranslation/diagnostics';
 import { getI18nCache, isDevHotReloadEnabled } from 'gt-i18n/internal';
 import type { LookupOptions } from 'gt-i18n/internal';
-import type { GTState } from './state.svelte';
+import type { GTState } from './state.svelte.js';
 
 let lastError: string | undefined;
 

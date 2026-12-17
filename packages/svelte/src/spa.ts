@@ -3,17 +3,23 @@ import type { GT, M } from 'gt-i18n';
 import {
   createGT,
   createMessages,
+  getI18nConfig,
   type LocaleCandidates,
 } from 'gt-i18n/internal';
-import { detectLocale, setBrowserState, spa } from './runtime/browser';
+import {
+  detectLocale,
+  readLocaleCookie,
+  setBrowserState,
+  spa,
+} from './runtime/browser.js';
 import {
   initializeGT,
   resolveLocale,
   type GTSvelteConfig,
 } from './runtime/config.js';
-import { GTState } from './runtime/state.svelte';
-import { messageParams } from './runtime/strings';
-import { warnLocaleLoadFailed } from './runtime/warnings';
+import { GTState } from './runtime/state.svelte.js';
+import { messageParams } from './runtime/strings.js';
+import { warnLocaleLoadFailed } from './runtime/warnings.js';
 
 export type InitializeGTSPAParams = GTSvelteConfig & {
   locale?: LocaleCandidates;
@@ -37,15 +43,19 @@ export async function initializeGTSPA(
     );
   }
   initializeGT(config);
-  const next = detectLocale(config.locale);
+  const runtime = getI18nConfig();
+  const cookie = readLocaleCookie();
+  const next = detectLocale(config.locale, cookie);
   const state = new GTState(resolveLocale());
   try {
     await state.setLocale(next);
   } catch (error) {
+    if (runtime !== getI18nConfig()) return;
     warnLocaleLoadFailed(next, error);
   }
+  if (runtime !== getI18nConfig()) return;
   setBrowserState(state);
-  state.mount(next);
+  state.mount(next, cookie === readLocaleCookie());
 }
 
 const params = /* @__PURE__ */ messageParams(() => {

@@ -14,10 +14,14 @@ export {
   loadTranslations,
   parseLocale,
   resolveLocale,
-} from './runtime/config';
-export type { GTSvelteConfig, GTTranslationsData } from './runtime/config';
-export { tx, type TxOptions } from './runtime/tx';
-export { getLocale, getLocaleProperties, setLocale } from './runtime/browser';
+} from './runtime/config.js';
+export type { GTSvelteConfig, GTTranslationsData } from './runtime/config.js';
+export { tx, type TxOptions } from './runtime/tx.js';
+export {
+  getLocale,
+  getLocaleProperties,
+  setLocale,
+} from './runtime/browser.js';
 export {
   getGT,
   getMessages,
@@ -31,7 +35,7 @@ export {
   useLocales,
   useMessages,
   useSetLocale,
-} from './runtime/strings';
+} from './runtime/strings.js';
 export {
   msg,
   isMsg,

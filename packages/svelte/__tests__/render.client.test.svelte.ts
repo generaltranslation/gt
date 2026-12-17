@@ -12,7 +12,7 @@ import Greeting from './fixtures/Greeting.svelte';
 import Harness from './fixtures/Harness.svelte';
 import LocaleSwitcher from './fixtures/LocaleSwitcher.svelte';
 import Strings from './fixtures/Strings.svelte';
-import { getGT, initializeGT } from '../src';
+import { getGT, initializeGT, loadTranslations } from '../src';
 import {
   hashOf,
   setupGT,
@@ -99,6 +99,53 @@ describe('translations passed to <GTProvider>', () => {
   const stringHash = hashSource({
     source: 'Saved',
     dataFormat: 'MESSAGE_TREE',
+  });
+
+  it.each(['prop', 'loader'])(
+    'drops removed entries when navigation replaces a same-locale snapshot from the %s',
+    async (source) => {
+      const translations = { [stringHash]: 'Enregistré' };
+      setupGT({ fr: translations });
+      const props = $state<Record<string, unknown>>({
+        component: Strings,
+        locale: 'fr',
+        translations: source === 'prop' ? translations : undefined,
+      });
+      const target = mountHarness(props);
+      await vi.waitFor(() =>
+        expect(target.querySelector('.msg')?.textContent).toBe('Enregistré')
+      );
+      props.translations = {};
+      flushSync();
+      expect(target.querySelector('.msg')?.textContent).toBe('Saved');
+      const t = await getGT('fr');
+      expect(t`Saved`).toBe('Saved');
+      expect((await loadTranslations('fr')).translations).toEqual({});
+    }
+  );
+
+  it('restores the active catalog when two roots share a locale', async () => {
+    setupGT();
+    const props = $state({
+      component: Strings,
+      locale: 'fr',
+      translations: { [stringHash]: 'Enregistré' },
+    });
+    const target = mountHarness(props);
+    const overlay = mount(Harness, {
+      target: document.body,
+      props: { component: Strings, locale: 'fr', translations: {} },
+    });
+    flushSync();
+    try {
+      props.translations = { [stringHash]: 'Sauvegardé' };
+      flushSync();
+      expect(target.querySelector('.msg')?.textContent).toBe('Sauvegardé');
+      expect((await getGT())`Saved`).toBe('Saved');
+    } finally {
+      await unmount(overlay);
+    }
+    expect((await getGT())`Saved`).toBe('Sauvegardé');
   });
 
   // Client-side navigation does not rerun the layout load function, so the
@@ -226,13 +273,13 @@ describe('dev hot reload in the browser', () => {
   });
 
   it('re-renders strings when a missing translation arrives', async () => {
-    setupRuntimeTranslation(translateMessage);
-
-    const target = mountHarness({
+    const requests = setupRuntimeTranslation(translateMessage);
+    const props = $state<Record<string, unknown>>({
       component: Strings,
       locale: 'fr',
       translations: {},
     });
+    const target = mountHarness(props);
     expect(target.querySelector('.gt')?.textContent).toBe('Hello, Ada!');
 
     await vi.waitFor(() => {
@@ -240,6 +287,10 @@ describe('dev hot reload in the browser', () => {
       expect(target.querySelector('.gt')?.textContent).toBe('[fr] Hello, Ada!');
       expect(target.querySelector('.msg')?.textContent).toBe('[fr] Saved');
     });
+    props.translations = {};
+    flushSync();
+    expect(target.querySelector('.msg')?.textContent).toBe('[fr] Saved');
+    expect(requests).toHaveLength(2);
   });
 
   it('requests a translation once when the cache cannot keep it', async () => {

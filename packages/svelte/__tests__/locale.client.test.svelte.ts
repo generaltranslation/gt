@@ -183,6 +183,94 @@ describe('browser locale', () => {
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
+  it('ignores a pending SPA startup after reinitialization', async () => {
+    const loader = gatedLoader(['fr']);
+    const config = {
+      defaultLocale: 'en',
+      locales: ['fr', 'de'],
+      loadTranslations: loader.load,
+    };
+    const pending = initializeGTSPA({ ...config, locale: 'fr' });
+    await initializeGTSPA({
+      ...config,
+      locale: 'de',
+      localeCookieName: 'custom-locale',
+    });
+    loader.release('fr');
+    await pending;
+    expect(getLocale()).toBe('de');
+    expect(document.documentElement.lang).toBe('de');
+    expect(document.cookie).toContain('custom-locale=de');
+  });
+
+  it('does not commit a provider load from a replaced configuration', async () => {
+    const loader = gatedLoader(['fr']);
+    setupGT({}, loader.load);
+    const target = mountHarness({ component: LocaleButtons, locale: 'fr' });
+    initializeGT({ defaultLocale: 'de' });
+    loader.release('fr');
+    await settle();
+    expect(shown(target).locale).toBe('en');
+    expect(getLocale()).toBe('de');
+  });
+
+  it.each(['provider', 'SPA'])(
+    'preserves a newer cookie during %s startup',
+    async (runtime) => {
+      const loader = gatedLoader(['fr']);
+      const config = {
+        defaultLocale: 'en',
+        locales: ['fr', 'de'],
+        localeCookieName: 'custom-locale',
+        loadTranslations: loader.load,
+      };
+      document.cookie = 'custom-locale=fr; path=/';
+      let pending: Promise<void> | undefined;
+      if (runtime === 'SPA') pending = initializeGTSPA(config);
+      else {
+        initializeGT(config);
+        mountHarness({ component: LocaleButtons });
+      }
+      document.cookie = 'custom-locale=de; path=/';
+      loader.release('fr');
+      await pending;
+      await vi.waitFor(() => expect(getLocale()).toBe('fr'));
+      expect(document.documentElement.lang).toBe('fr');
+      expect(document.cookie).toContain('custom-locale=de');
+      await setLocale('fr');
+      expect(document.cookie).toContain('custom-locale=fr');
+    }
+  );
+
+  it.each([true, false])(
+    'keeps the remaining browser root when newest unmounts first: %s',
+    async (newestFirst) => {
+      setupGT(catalog);
+      const root = (locale: string) =>
+        mount(Harness, {
+          target: document.body,
+          props: { component: LocaleButtons, locale, translations: {} },
+        });
+      const first = root('fr');
+      flushSync();
+      const second = root('ar');
+      flushSync();
+      expect(getLocale()).toBe('ar');
+      await unmount(newestFirst ? second : first);
+      try {
+        expect(getLocale()).toBe(newestFirst ? 'fr' : 'ar');
+        expect(document.documentElement.lang).toBe(getLocale());
+        expect(document.documentElement.dir).toBe(newestFirst ? 'ltr' : 'rtl');
+        await setLocale('de');
+        flushSync();
+        expect(shown(document.body).text).toBe('Hallo lieber Ada');
+      } finally {
+        await unmount(newestFirst ? first : second);
+      }
+      expect(getLocale()).toBe('en');
+    }
+  );
+
   it('shares SPA tags and reactive component state, preferring the cookie to navigator', async () => {
     setupGT();
     const reload = vi.fn();
@@ -203,6 +291,15 @@ describe('browser locale', () => {
     expect(t`Saved`).toBe('Enregistré');
     expect(m(saved)).toBe('Enregistré');
     expect(target.querySelector('.msg')?.textContent).toBe('Enregistré');
+    const overlay = mount(Harness, {
+      target,
+      props: { component: Strings, locale: 'en' },
+    });
+    flushSync();
+    expect(getLocale()).toBe('en');
+    await unmount(overlay);
+    expect(getLocale()).toBe('fr');
+    expect(document.cookie).toContain('custom-locale=fr');
     await setLocale('fr');
     expect(reload).not.toHaveBeenCalled();
     await setLocale('en');

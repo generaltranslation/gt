@@ -228,6 +228,18 @@ class I18nCache<TranslationValue extends Content = Content> {
 
   // ========== Translation Updates ========== //
 
+  /** Replace a full locale snapshot; partial updates still use updateTranslations. */
+  replaceTranslations(
+    locale: LocaleKey,
+    translations: Record<Hash, TranslationValue>
+  ): void {
+    const existing = this.translations.get(locale);
+    const base = copyJson(translations);
+    if (existing) existing.replaceBase(base);
+    else
+      this.translations.set(locale, this.createTranslationsCache(locale, base));
+  }
+
   updateTranslations(
     translationsSnapshot: Record<LocaleKey, Record<Hash, TranslationValue>>
   ): void {

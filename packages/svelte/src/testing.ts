@@ -3,9 +3,9 @@ import {
   initializeTestCatalog,
   lookupCachedTranslation,
 } from 'gt-i18n/internal';
-import { resolveLocale, localeCookie } from './runtime/config';
-import { setBrowserState } from './runtime/browser';
-import { GTState } from './runtime/state.svelte';
+import { resolveLocale, localeCookie } from './runtime/config.js';
+import { setBrowserState } from './runtime/browser.js';
+import { GTState } from './runtime/state.svelte.js';
 import type { tx as runtimeTx, TxOptions } from './runtime/tx.js';
 import { t, type InitializeGTSPAParams } from './spa.js';
 

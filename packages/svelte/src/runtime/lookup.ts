@@ -1,8 +1,8 @@
 import type { JsxChildren } from '@generaltranslation/format';
 import { getI18nConfig } from 'gt-i18n/internal';
 import type { LookupOptions } from 'gt-i18n/internal';
-import { requestMissingTranslation } from './devHotReload';
-import type { GTState } from './state.svelte';
+import { requestMissingTranslation } from './devHotReload.js';
+import type { GTState } from './state.svelte.js';
 
 /** Static `<T>` props forwarded to translation lookups. */
 export type TranslationProps = {
@@ -17,7 +17,7 @@ export type TranslationProps = {
 
 /** Whether content in this locale is translated rather than shown as source. */
 export function requiresTranslation(locale: string): boolean {
-  return getI18nConfig().requiresTranslation({ locale });
+  return locale !== getI18nConfig().getDefaultLocale();
 }
 
 /** Looks up a `<T>` translation by its precomputed hash. */

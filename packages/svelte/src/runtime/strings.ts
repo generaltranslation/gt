@@ -8,18 +8,19 @@ import {
   type CreateGTParams,
 } from 'gt-i18n/internal';
 import type { LocaleProperties } from '@generaltranslation/format';
-import { getLocale } from './browser';
-import { getLocaleDirection, resolveLocale } from './config';
-import { requestMissingTranslation } from './devHotReload';
-import { getFormatLocales } from './format';
-import { getGTState, type GTState } from './state.svelte';
+import { getLocale } from './browser.js';
+import { getLocaleDirection, resolveLocale } from './config.js';
+import { requestMissingTranslation } from './devHotReload.js';
+import { getFormatLocales } from './format.js';
+import { requiresTranslation } from './lookup.js';
+import { getGTState, type GTState } from './state.svelte.js';
 
 export function messageParams(getState: () => GTState): CreateGTParams {
   return {
     getLocale: () => getState().locale,
     lookupTranslation(tree, options) {
       const locale = options.$locale;
-      if (!getI18nConfig().requiresTranslation({ locale })) return;
+      if (!requiresTranslation(locale)) return;
       const state = getState();
       const translation = state.lookupTranslation(locale, tree, options);
       if (process.env.NODE_ENV !== 'production' && translation == null) {

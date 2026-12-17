@@ -213,6 +213,14 @@ export class TranslationsCache<TranslationValue extends Content> {
     }
   }
 
+  /** Keep the live cache for bound translators, but let published entries supersede runtime additions. */
+  public replaceBase(base: Readonly<Record<Hash, TranslationValue>>): void {
+    this.base = base;
+    for (const hash of Object.keys(this.cache)) {
+      if (owns(base, hash)) delete this.cache[hash];
+    }
+  }
+
   public update(translations: Record<Hash, TranslationValue>): void {
     this.cache = Object.assign(this.cache, translations);
   }

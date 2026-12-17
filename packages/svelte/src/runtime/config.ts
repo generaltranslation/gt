@@ -16,7 +16,7 @@ import type {
   I18nConfigParams,
 } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
-import { getLocale, setBrowserState } from './browser';
+import { getLocale, setBrowserState } from './browser.js';
 
 /** Configuration for {@link initializeGT}. */
 export type GTSvelteConfig = I18nConfigParams &

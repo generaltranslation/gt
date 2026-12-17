@@ -8,19 +8,30 @@ import {
   getBrowserCookieValue,
   setBrowserCookieValue,
 } from '@generaltranslation/web/client';
-import { localeCookie } from './config';
-import type { GTState } from './state.svelte';
+import { localeCookie } from './config.js';
+import type { GTState } from './state.svelte.js';
 
-let root: GTState | undefined;
+const roots: GTState[] = [];
 export let spa: GTState | undefined;
 
-export function setBrowserState(state: GTState | undefined): void {
-  root = spa = state;
+export function activeRoot() {
+  return roots.at(-1) ?? spa;
 }
 
-export function detectLocale(locale: LocaleCandidates): string {
+export function setBrowserState(state: GTState | undefined): void {
+  roots.length = 0;
+  spa = state;
+}
+
+export function readLocaleCookie() {
+  return getBrowserCookieValue(localeCookie.getName());
+}
+
+export function detectLocale(
+  locale: LocaleCandidates,
+  cookie: string | undefined
+): string {
   const config = getI18nConfig();
-  const cookie = getBrowserCookieValue(localeCookie.getName());
   return config.resolveSupportedLocale([
     ...(Array.isArray(locale) ? locale : locale ? [locale] : []),
     ...(cookie ? [cookie] : []),
@@ -29,23 +40,27 @@ export function detectLocale(locale: LocaleCandidates): string {
 }
 
 export function registerRoot(state: GTState): () => void {
-  root = state;
+  roots.push(state);
   return () => {
-    if (root === state) root = undefined;
+    const index = roots.indexOf(state);
+    if (index === -1) return;
+    roots.splice(index, 1);
+    if (index === roots.length) activeRoot()?.restore();
   };
 }
 
 export function syncBrowser(
   state: GTState,
-  status: 'fallback' | 'ready' | 'changed'
+  status: 'fallback' | 'ready' | 'changed',
+  persist = true
 ): void {
-  if (root !== state || !state.mounted) return;
+  if (activeRoot() !== state || !state.mounted) return;
   const locale = state.locale;
   const config = getI18nConfig();
   document.documentElement.lang = config.resolveCanonicalLocale(locale);
   document.documentElement.dir = config.getLocaleDirection(locale);
   if (status === 'fallback') return;
-  setBrowserCookieValue(localeCookie.getName(), locale);
+  if (persist) setBrowserCookieValue(localeCookie.getName(), locale);
   if (status !== 'changed') return;
   tellListeners(locale);
   // Module-level SPA messages cannot be recomputed by a reactive render.
@@ -54,7 +69,7 @@ export function syncBrowser(
 
 /** The active browser locale, or the configured default outside the browser. */
 export function getLocale(): string {
-  return root?.locale ?? getI18nConfig().getDefaultLocale();
+  return activeRoot()?.locale ?? getI18nConfig().getDefaultLocale();
 }
 
 /**
@@ -72,6 +87,7 @@ export function getLocaleProperties(locale = getLocale()) {
 export async function setLocale(
   locale: NonNullable<LocaleCandidates>
 ): Promise<void> {
+  const root = activeRoot();
   if (!root) {
     throw new Error(
       createDiagnosticMessage({

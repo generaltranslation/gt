@@ -462,6 +462,25 @@ describe('I18nCache', () => {
       );
     });
 
+    it('replaces a full catalog without merging removed entries or losing runtime additions', async () => {
+      const cache = createCache();
+      const lookup = await cache.getLookupTranslation('fr');
+      const extra = 'Runtime {name}';
+      const hash = icuHash(extra);
+      translateMany.mockResolvedValue(translated({ [hash]: 'Ajout' }));
+      await settle(cache.lookupTranslationWithFallback('fr', extra, icu));
+
+      cache.replaceTranslations('fr', {});
+      expect(lookup(message, lookupOptions)).toBeUndefined();
+      expect(lookup(extra, icu)).toBe('Ajout');
+      expect(await cache.loadTranslations('fr')).toEqual({ [hash]: 'Ajout' });
+
+      cache.replaceTranslations('fr', { [hash]: 'Publié' });
+      expect(lookup(extra, icu)).toBe('Publié');
+      cache.replaceTranslations('fr', {});
+      expect(lookup(extra, icu)).toBeUndefined();
+    });
+
     it('updateTranslations() keeps runtime translations and reaches every lookup path', async () => {
       const [runtimeMessage, laterMessage, updatedMessage] = [
         'Runtime {name}',

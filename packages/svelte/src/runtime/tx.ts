@@ -1,7 +1,7 @@
 import type { GTOptions } from 'gt-i18n';
 import { createTx, type TX } from 'gt-i18n/internal';
-import { getLocale } from './browser';
-import { resolveLocale } from './config';
+import { getLocale } from './browser.js';
+import { resolveLocale } from './config.js';
 
 export type TxOptions = GTOptions & {
   /** Pass the request locale on the server, which has no global active locale. */
