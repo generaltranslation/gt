@@ -161,6 +161,27 @@
       "diagnostics": []
     },
     {
+      "path": "app/other/@summary/default.jsx",
+      "digest": "99ba056b57f1c5f645c52c0a00dde413a2f158f93cc13236dc0c3bfd047e38aa",
+      "sites": [],
+      "diagnostics": []
+    },
+    {
+      "path": "app/other/@summary/page.jsx",
+      "digest": "7a70a8a0d453b00fdda1db3a08bcc28832c674b6a3222ed2bddb400d7512ae9b",
+      "sites": [
+        {
+          "id": "b86f6e7094f135a7",
+          "start": 123,
+          "end": 135,
+          "kind": "direct",
+          "hashes": ["aafef23dd992f8c4"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
       "path": "app/other/Other.jsx",
       "digest": "67d9477a270ebdce869825e7635de820b8c46f5e41516f3df100b24e81c988d8",
       "sites": [
@@ -192,7 +213,7 @@
     },
     {
       "path": "app/other/layout.jsx",
-      "digest": "15f976c1c22672cc4697a73ca9d004a73bf1c077a485813408a009a07e20e2e3",
+      "digest": "16a22ecaf5c332bcbff10a968430d077dbc8321ba6179f2520777e9934fdb8bf",
       "sites": [],
       "diagnostics": []
     },

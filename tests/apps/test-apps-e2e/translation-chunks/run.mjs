@@ -124,6 +124,14 @@ async function check(origin, browser, locale) {
     await page.click('a[href="/other"]');
     await page.waitForSelector('aside');
     assert.equal(
+      await page.locator('footer').innerText(),
+      prefix + 'Carnation'
+    );
+    const other = await ctx.request.get(origin + '/other');
+    assert(
+      (await other.text()).includes('<footer>' + prefix + 'Carnation</footer>')
+    );
+    assert.equal(
       await page.locator('aside').innerText(),
       ['Carnation', 'Jasmine', 'Poppy'].map((word) => prefix + word).join(' ')
     );
@@ -256,11 +264,11 @@ try {
   );
   assert.deepEqual(
     new Set(Object.values(tables['app/other/page'])),
-    new Set(['fr_Carnation', 'fr_Jasmine', 'fr_Poppy'])
+    new Set(['fr_Jasmine', 'fr_Poppy'])
   );
   assert.deepEqual(
     new Set(Object.values(tables['app/other/layout'])),
-    new Set(['fr_Loading', 'fr_Retry'])
+    new Set(['fr_Loading', 'fr_Retry', 'fr_Carnation'])
   );
   assert.deepEqual(Object.values(tables['app/layout']), ['fr_Iris']);
   assert(!Object.hasOwn(tables, 'app/plain/page'));

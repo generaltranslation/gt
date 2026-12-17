@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { addEntry, delivery, type Delivery } from './associate';
+import type { discoverSegments } from './segments';
 
 function getPath(map: Map<string, Delivery>, key: string) {
   const result = map.get(key) ?? delivery();
@@ -79,7 +80,7 @@ export function readOutputs(
   dist: string,
   project: string,
   root: string | undefined,
-  segments: Set<string>
+  { segments, hosts, entries }: ReturnType<typeof discoverSegments>
 ) {
   const paths = new Map<string, Delivery>();
   const calls = new Map<string, Delivery>();
@@ -97,14 +98,16 @@ export function readOutputs(
     for (const { entryJSFiles } of Object.values(context.__RSC_MANIFEST)) {
       for (const [key, files] of Object.entries(entryJSFiles)) {
         const entry = projectEntry(key, project, root);
+        const known = !entry.includes('/@') || entries.has(entry);
         for (const file of files)
           addEntry(
             getPath(
               paths,
               file.replaceAll('\\', '/').replace(/^\/?_next\//, '')
             ),
-            entry,
-            segments
+            known ? entry : '',
+            segments,
+            hosts
           );
       }
     }

@@ -8,7 +8,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { expect, it, onTestFinished } from 'vitest';
+import { assert, expect, it, onTestFinished } from 'vitest';
 import { readCatalogs } from '../catalogs';
 import { discoverSegments } from '../segments';
 import { readOutputs } from '../outputs';
@@ -62,10 +62,8 @@ it('resolves the injected join helper from the app even for a sibling without gt
   const aliases = config.turbopack?.resolveAlias;
   expect(aliases?.existing).toBe('./local.js');
   const helper = aliases?.['gt-next/internal/_join'];
-  expect(typeof helper).toBe('string');
-  expect(resolve(app, String(helper))).toBe(
-    join(distDir, 'internal/_join.mjs')
-  );
+  assert.isString(helper);
+  expect(resolve(app, helper)).toBe(join(distDir, 'internal/_join.mjs'));
 });
 
 const imports =
@@ -79,7 +77,7 @@ const layout = `${imports}
   }`;
 
 function discover(files: Record<string, string>) {
-  return discoverSegments(fixture(files), Object.keys(files));
+  return discoverSegments(fixture(files), Object.keys(files)).segments;
 }
 
 it('only enrolls unconditional, import-bound boundaries and leaves unwrapped entries to a proven ancestor', () => {
@@ -141,7 +139,7 @@ it('does not infer owners from entries excluded by pageExtensions', () => {
     'app/page.jsx': `${imports} export default () => <Segment id="app/page" />`,
   };
   const root = fixture(files);
-  expect(discoverSegments(root, Object.keys(files), ['tsx'])).toEqual(
+  expect(discoverSegments(root, Object.keys(files), ['tsx']).segments).toEqual(
     new Set()
   );
   expect(() => discoverSegments(root, Object.keys(files), ['mdx'])).toThrow(
@@ -228,12 +226,90 @@ it('normalizes Windows manifest paths and skips directories with JavaScript file
       'globalThis.__RSC_MANIFEST.page = ' + JSON.stringify({ entryJSFiles }),
     'static/chunks/sw.js/bundle.js': '',
   });
-  expect(readOutputs(root, root, undefined, new Set(['app/page']))).toEqual(
+  expect(
+    readOutputs(root, root, undefined, {
+      segments: new Set(['app/page']),
+      hosts: new Map(),
+      entries: new Set(),
+    })
+  ).toEqual(
     new Map([
       [
         'static/chunks/sw.js/bundle.js',
         { ...delivery(), segments: new Set(['app/page']) },
       ],
+    ])
+  );
+});
+
+it.each([
+  ['header, panel', '{header}{panel}', ['header', 'panel']],
+  ['header, panel', '{header}<Shell panel={panel}/>', ['header']],
+  ['header, panel', '{header}{panel && panel}', ['header']],
+  ['panel', '{panel}{panel}', []],
+  ['panel', '{panel}<Shell {...arguments[0]} />', []],
+  ['panel', '{panel}{eval("panel")}', []],
+  ['panel', '{panel}{() => panel}', []],
+  ['panel', '{panel}{panel = replacement}', []],
+  ['panel, ["panel"]: other', '{panel}', []],
+  ['panel: other', '{other}', []],
+  ['panel, ...rest', '{panel}', []],
+  ['panel, panel: other', '{panel}', []],
+  ['panel', '{panel as ReactNode}', []],
+  ['panel', '{<View>{panel}</View>}', []],
+] as const)(
+  'records direct single-use slot bindings for %s %s',
+  (props, body, expected) => {
+    const files = {
+      'app/layout.tsx': layout,
+      'app/hub/layout.tsx': `${imports} export default function Hub({children,${props}}) {
+      return <Segment id="app/hub/layout">{children}${body}</Segment>;
+    }`,
+      'app/other/layout.jsx': 'export default ({children}) => children',
+    };
+    const { segments, hosts } = discoverSegments(
+      fixture(files),
+      Object.keys(files)
+    );
+    expect(segments).toEqual(new Set(['app/hub/layout']));
+    expect(hosts).toEqual(
+      new Map([
+        ['app/layout', new Set()],
+        ['app/hub/layout', new Set(expected)],
+        ['app/other/layout', new Set()],
+      ])
+    );
+  }
+);
+
+it('requires both the exact slot entry and its host in the extracted source tree', () => {
+  const host = 'app/(group)/layout';
+  const files = {
+    'app/layout.tsx': layout,
+    'app/(group)/layout.tsx': `${imports} export default ({children, panel}) =>
+      <Segment id="app/(group)/layout">{children}{panel}</Segment>`,
+    'app/(group)/@panel/loading.tsx': 'export default () => null',
+    'app/(group)/sub/@panel/page.tsx': `${imports} export default () =>
+      <Segment id="app/(group)/sub/@panel/page"/>`,
+  };
+  const entryJSFiles = {
+    '[project]/app/(group)/@panel/loading': ['known.js', 'shared.js'],
+    '[project]/app/(group)/@panel/error': ['shared.js'],
+    '[project]/app/(group)/sub/@panel/page': ['missing-host.js'],
+  };
+  const root = fixture({
+    ...files,
+    'server/app/page_client-reference-manifest.js':
+      'globalThis.__RSC_MANIFEST.page = ' + JSON.stringify({ entryJSFiles }),
+    'static/chunks/other.js': '',
+  });
+  const routes = discoverSegments(root, Object.keys(files));
+  const owned = { ...delivery(), segments: new Set([host]) };
+  expect(readOutputs(root, root, undefined, routes)).toEqual(
+    new Map([
+      ['known.js', owned],
+      ['shared.js', { ...owned, uncovered: true }],
+      ['missing-host.js', { ...delivery(), uncovered: true }],
     ])
   );
 });

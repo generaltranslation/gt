@@ -297,3 +297,97 @@ describe('translation delivery', () => {
     });
   });
 });
+
+describe('named slot ownership', () => {
+  const host = 'app/hub/layout',
+    outer = 'app/layout';
+  const hosts = new Map([[host, new Set(['header'])]]);
+  const local = 'app/hub/@panel/a/layout',
+    page = 'app/hub/@panel/a/page';
+  const ids = new Set([host, local, page]);
+  it.each([
+    ['@panel/a/page', page],
+    ['@panel/a/layout', local],
+    ['@panel/a/loading', local],
+    ['@panel/a/error', local],
+    ['@panel/a/[id]/page', local],
+    ['@header/page', host],
+    ['@header/loading', host],
+    ['@header/(group)/[id]/error', host],
+  ])('chooses the closest proven owner of %s', (entry, owner) => {
+    const path = delivery();
+    addEntry(path, 'app/hub/' + entry, ids, hosts);
+    expect(path).toEqual({ ...delivery(), segments: new Set([owner]) });
+  });
+
+  it('skips an unproven host and uses only a strict outer layout when present', () => {
+    const miss = delivery(),
+      hit = delivery();
+    addEntry(miss, 'app/hub/@panel/loading', ids, hosts);
+    addEntry(hit, 'app/hub/@panel/loading', new Set([...ids, outer]), hosts);
+    expect(miss.uncovered).toBe(true);
+    expect(hit).toEqual({ ...delivery(), segments: new Set([outer]) });
+  });
+
+  it('retains a slot-local copy beside an unproven host and hoists a mixed reader', () => {
+    const shared = delivery(),
+      other = delivery();
+    const provenPage = 'app/hub/@header/page';
+    const enrolled = new Set([...ids, provenPage]);
+    const paths = new Map([
+      ['shared', shared],
+      ['other', other],
+    ]);
+    addEntry(shared, host, enrolled, hosts);
+    addEntry(shared, page, enrolled, hosts);
+    addEntry(shared, provenPage, enrolled, hosts);
+    addEntry(other, 'app/hub/@panel/default', ids, hosts);
+    const { groups } = associate(
+      {
+        client: new Map([
+          ['shared', direct('covered', 'mixed')],
+          ['other', direct('mixed')],
+        ]),
+        server: new Map(),
+        fallback: [],
+      },
+      paths,
+      new Set(['covered', 'mixed']),
+      enrolled,
+      hosts
+    );
+    expect(Object.fromEntries(groups)).toEqual({
+      HOISTED: ['mixed'],
+      [host]: ['covered'],
+      [page]: ['covered'],
+      [local]: [],
+      [provenPage]: [],
+    });
+  });
+
+  it.each([
+    'hub/@header/(.)photo/page',
+    'hub/@header/(..)photo/error',
+    'hub/@header/(...)/loading',
+    'hub/@header/default',
+    'hub/@header/not-found',
+    'hub/@header/a/@sub/page',
+    'hub/@header/global-error',
+    'hub/@header/template',
+    'hub/@header/_not-found/page',
+    'hub/@children/page',
+    'hub/@params/page',
+    'hub/@__proto__/page',
+    'hub/@then/page',
+    'hub/@header%2Fother/page',
+    'hub/@header//page',
+    'hub/@/page',
+    'hub/@header/../page',
+    'unknown/@header/page',
+  ])('vetoes a shared chunk for %s even with an outer layout', (entry) => {
+    const path = delivery();
+    addEntry(path, page, ids, hosts);
+    addEntry(path, 'app/' + entry, new Set([...ids, outer]), hosts);
+    expect(path.uncovered).toBe(true);
+  });
+});

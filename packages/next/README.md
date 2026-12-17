@@ -107,6 +107,8 @@ Set `files.gt.output` in `gt.config.json` to the same public JSON files your loc
 
 Write the boundaries in the app. Import `GTProvider` from `gt-next` and `GTSegment` from `gt-next/experimental/chunks`. In the root layout, put `<GTSegment id="HOISTED">{children}</GTSegment>` inside `<GTProvider disableProviderStreaming>`. For finer delivery, return a segment wrapping the page or layout content with its literal project-relative entry ID, such as `app/shop/page`. Unwrapped pages inherit the nearest verified layout or the root. Ambiguous wrappers fail the build.
 
-Next renders `loading` and `error` inside the layout and outside the page. Their client translations inherit the closest verified layout segment, including one in the same directory. With no such segment, or for parallel or intercepted routes, they stay in `HOISTED`.
+Next renders `loading` and `error` inside the layout and outside the page. Their client translations inherit the closest verified layout segment, including one in the same directory. With no such segment they stay in `HOISTED`.
+
+For a parallel route such as `shop/@cart/page`, include the slot entries and `shop/layout` in extraction. The closest verified segment inside the slot takes precedence. The host layout can supply translations when it destructures `cart` by name and renders `{cart}` once directly inside its segment alongside `{children}`. Otherwise the build looks above the host for a verified layout. Missing hosts, nested slots, intercepted routes, `default` and `not-found` stay in `HOISTED`.
 
 Uncertain and deferred reads stay at the root. Supported literal imports load a locale pack before their promise resolves. See the [production fixture and limits](../../tests/apps/test-apps-e2e/translation-chunks/README.md).

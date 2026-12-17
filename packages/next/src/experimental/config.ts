@@ -56,7 +56,7 @@ export function withTranslationChunks(
       ...options,
       onReport(report, { projectDir, distDir: dist, sourceFiles }) {
         const catalogs = readCatalogs(config, projectDir);
-        const ids = discoverSegments(
+        const routes = discoverSegments(
           projectDir,
           sourceFiles,
           config.pageExtensions
@@ -65,12 +65,18 @@ export function withTranslationChunks(
           dist,
           projectDir,
           config.outputFileTracingRoot ?? turbopack?.root,
-          ids
+          routes
         );
         const hashes = new Set(
           Object.values(catalogs).flatMap((table) => Object.keys(table))
         );
-        const { groups, packs } = associate(report, paths, hashes, ids);
+        const { groups, packs } = associate(
+          report,
+          paths,
+          hashes,
+          routes.segments,
+          routes.hosts
+        );
         const out = join(dist, 'static/gt');
         mkdirSync(out, { recursive: true });
         const server = join(dist, 'server/gt-chunks');

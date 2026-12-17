@@ -10,25 +10,56 @@ export function delivery(): Delivery {
   return { segments: new Set(), sites: new Set(), uncovered: false };
 }
 
-function ancestor(parent: string, entry: string) {
-  return parent.endsWith('/layout') && entry.startsWith(parent.slice(0, -6));
+type SlotHosts = ReadonlyMap<string, ReadonlySet<string>>;
+
+function ancestor(parent: string, entry: string, hosts: SlotHosts) {
+  if (!parent.endsWith('/layout')) return false;
+  const prefix = parent.slice(0, -6);
+  if (!entry.startsWith(prefix)) return false;
+  // A host receives named slots beside children, but a strict outer layout receives the host through children.
+  const suffix = entry.slice(prefix.length);
+  if (!suffix.startsWith('@')) return true;
+  return hosts.get(parent)?.has(suffix.slice(1, suffix.indexOf('/'))) === true;
+}
+
+function knownRoute(entry: string, hosts: SlotHosts) {
+  if (/\/(?:\(\.|_|\.{0,2}\/)|[\\%]/.test(entry)) return false;
+  const [base, slot, nested] = entry.split('/@');
+  if (slot === undefined) return true;
+  const name = slot.slice(0, slot.indexOf('/'));
+  return (
+    nested === undefined &&
+    /^[a-zA-Z_$][\w$]*$/.test(name) &&
+    !Object.hasOwn(Object.prototype, name) &&
+    ![
+      'children',
+      'params',
+      'searchParams',
+      'key',
+      'ref',
+      'then',
+      '$$typeof',
+    ].includes(name) &&
+    hosts.has(base + '/layout')
+  );
 }
 
 export function addEntry(
   target: Delivery,
   entry: string,
-  segments: Set<string>
+  segments: Set<string>,
+  hosts: SlotHosts = new Map()
 ) {
   if (
     /^(src\/)?app\/.+/.test(entry) &&
     // Next renders loading and error inside the layout's children router, outside the page.
     /\/(layout|page|loading|error)$/.test(entry) &&
-    !/\/(?:@|\(\.)/.test(entry)
+    knownRoute(entry, hosts)
   ) {
     const owner = segments.has(entry)
       ? entry
       : [...segments]
-          .filter((id) => ancestor(id, entry))
+          .filter((id) => ancestor(id, entry, hosts))
           .sort((a, b) => b.length - a.length)[0];
     if (owner) {
       target.segments.add(owner);
@@ -42,7 +73,8 @@ export function associate(
   { client, server, fallback }: TranslationEvidenceReport,
   paths: Map<string, Delivery>,
   hashes: Set<string>,
-  segments: Set<string>
+  segments: Set<string>,
+  hosts: SlotHosts = new Map()
 ) {
   const usage = new Map<string, Delivery>();
   const omit = new Set<string>();
@@ -88,7 +120,7 @@ export function associate(
       // Each owner is an enrolled segment.
       if (
         ![...item.segments].some(
-          (parent) => parent !== id && ancestor(parent, id)
+          (parent) => parent !== id && ancestor(parent, id, hosts)
         )
       )
         groups.get(id)!.push(hash);

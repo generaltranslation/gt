@@ -80,9 +80,36 @@ function attribute(element: t.JSXElement, name: string) {
   if (matching.length === 1 && t.isJSXAttribute(attr)) return attr.value;
 }
 
+function slotReferences(
+  props: t.ObjectPattern,
+  component: NodePath,
+  references: Map<t.Node, string>
+) {
+  const names = new Set<string>();
+  for (const prop of props.properties) {
+    if (
+      !t.isObjectProperty(prop) ||
+      prop.computed ||
+      !t.isIdentifier(prop.key) ||
+      !t.isIdentifier(prop.value, { name: prop.key.name }) ||
+      names.has(prop.key.name)
+    )
+      return;
+    names.add(prop.key.name);
+  }
+  names.delete('children');
+  for (const name of names) {
+    const binding = component.scope.getBinding(name);
+    const [ref] = binding?.referencePaths ?? [];
+    if (binding?.constant && binding.references === 1 && ref)
+      references.set(ref.node, name);
+  }
+}
+
 function returnedElement(
   path: NodePath<t.ExportDefaultDeclaration>,
-  entry: string
+  entry: string,
+  references: Map<t.Node, string>
 ) {
   const component = path.get('declaration');
   if (
@@ -105,6 +132,8 @@ function returnedElement(
       return;
     const children = component.scope.getBinding('children');
     if (!children?.constant || children.references !== 1) return;
+    if (component.node.params.length === 1)
+      slotReferences(props, component, references);
   }
   const body = component.node.body;
   if (t.isJSXElement(body)) return body;
@@ -122,7 +151,12 @@ function returnedElement(
   return last.argument;
 }
 
-function inspectEntry(source: string, entry: string, extension: string) {
+function inspectEntry(
+  source: string,
+  entry: string,
+  extension: string,
+  slots: Set<string>
+) {
   const root = rootLayout.test(entry);
   let ast;
   try {
@@ -147,10 +181,18 @@ function inspectEntry(source: string, entry: string, extension: string) {
     return false;
   const boundaries = new Set<t.JSXElement>();
   const providers = new Set<t.JSXElement>();
+  const references = new Map<t.Node, string>();
+  // TypeScript cannot see the assignment inside the Babel visitor.
+  let indirectProps = false as boolean;
   let returned: t.JSXElement | undefined;
   traverse(ast, {
     ExportDefaultDeclaration(path) {
-      returned = returnedElement(path, entry);
+      returned = returnedElement(path, entry, references);
+    },
+    // arguments[0] and direct eval can read a second copy without referencing the destructured binding.
+    ReferencedIdentifier({ node }) {
+      if (node.name === 'arguments' || node.name === 'eval')
+        indirectProps = true;
     },
     JSXElement(path) {
       const name = path.get('openingElement').get('name');
@@ -199,6 +241,13 @@ function inspectEntry(source: string, entry: string, extension: string) {
     )
   )
     unsupported(entry);
+  if (enrolled && !indirectProps) {
+    for (const child of wrapper.children) {
+      if (!t.isJSXExpressionContainer(child)) continue;
+      const name = references.get(child.expression);
+      if (name) slots.add(name);
+    }
+  }
   return enrolled;
 }
 
@@ -211,25 +260,40 @@ export function discoverSegments(
     unsupported('pageExtensions');
   const segments = new Set<string>();
   const entries = new Set<string>();
+  const hosts = new Map<string, Set<string>>();
   let root = false;
   for (const file of sourceFiles) {
-    if (!/^(?:src\/)?app\/(?:.*\/)?(?:layout|page)\.[jt]sx?$/.test(file))
+    if (
+      !/^(?:src\/)?app\/(?:.*\/)?(?:layout|page|loading|error)\.[jt]sx?$/.test(
+        file
+      )
+    )
       continue;
     const dot = file.lastIndexOf('.');
     const extension = file.slice(dot + 1);
     if (pageExtensions && !pageExtensions.includes(extension)) continue;
     const entry = file.slice(0, dot);
+    const fallback = /\/(loading|error)$/.test(entry);
+    if (fallback && !entry.includes('/@')) continue;
     if (entries.has(entry)) unsupported(entry);
     entries.add(entry);
+    if (fallback) continue;
     if (rootLayout.test(entry)) {
       if (root) unsupported(entry);
       root = true;
     }
+    const slots = new Set<string>();
+    if (entry.endsWith('/layout')) hosts.set(entry, slots);
     if (
-      inspectEntry(readFileSync(join(project, file), 'utf8'), entry, extension)
+      inspectEntry(
+        readFileSync(join(project, file), 'utf8'),
+        entry,
+        extension,
+        slots
+      )
     )
       segments.add(entry);
   }
   if (!root) unsupported('app/layout or src/app/layout');
-  return segments;
+  return { segments, hosts, entries };
 }
