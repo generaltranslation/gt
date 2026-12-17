@@ -1,3 +1,4 @@
+import type { ObjectExpression } from '@babel/types';
 import type { VueExtractionResult } from '../types/types.js';
 import type { KnownValue } from './script/model.js';
 import type { componentNames } from './script/runtimeModules.js';
@@ -31,6 +32,7 @@ export type TemplateBindings = {
   /** Vue builtin identities registered through an Options API object. */
   registeredVueBuiltins: Map<string, VueBuiltinName>;
   staticValues: Map<string, StaticPrimitive>;
+  messageVariables: Map<string, ObjectExpression | null>;
   /** Vue identity helpers such as `markRaw`. */
   identityFunctions: Set<string>;
   /** Statically visible string alternatives for non-singleton expressions. */

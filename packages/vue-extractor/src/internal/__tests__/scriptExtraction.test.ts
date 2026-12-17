@@ -38,6 +38,60 @@ describe('Vue script extraction', () => {
     }
   });
 
+  it('matches runtime hashes for stored named values and gt-i18n helpers', async () => {
+    const result = await extractInlineScript({
+      script: `import { msg } from 'gt-vue';
+        import { num as fmt, msg as other } from 'gt-i18n';
+        const cost = { cost: 3 };
+        const saved = cost;
+        msg\`Total: \${cost}\`;
+        msg\`Total: \${fmt({ cost: 3 })}\`;
+        other\`Not a Vue message\`;`,
+      template: '{{ msg`Total: ${fmt(saved)}` }}',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.results.map(({ metadata }) => metadata.hash)).toEqual([
+      'b70945b595d89c80',
+      '858935f2e71f9a93',
+      '858935f2e71f9a93',
+    ]);
+  });
+
+  it('keeps unrelated and shadowed helpers ordinary', async () => {
+    const result = await extractInlineScript({
+      script: `import { msg } from 'gt-vue';
+        import { num as fmt } from 'gt-i18n';
+        import { num as ordinary } from 'other';
+        const cost = { cost: 3 };
+        function local(cost, fmt) { return msg\`Total: \${fmt(cost)}\`; }
+        msg\`Total: \${ordinary(3)}\`;`,
+      template: '<p v-for="cost in values">{{ msg`Total: ${cost}` }}</p>',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.results.map(({ source }) => source)).toEqual(
+      Array(3).fill(['Total: ', ['_gt_1']])
+    );
+  });
+
+  it.each([
+    'const cost = { ...data };',
+    "import { num as fmt } from 'gt-i18n'; const cost = fmt({ cost: 3 });",
+    'const cost = { cost: 3 }; cost.tax = 1;',
+    'const cost = { cost: 3 }; change(cost);',
+    'let cost = { cost: 3 }; cost = { tax: 1 };',
+  ])(
+    'rejects ambiguous stored objects without guessing a hash: %s',
+    async (declaration) => {
+      const result = await extractInlineScript({
+        script: `import { msg } from 'gt-vue';
+        ${declaration}
+        msg\`Total: \${cost}\`;`,
+      });
+      expect(result.results).toEqual([]);
+      expect(result.errors).toEqual([expect.stringContaining('inline')]);
+    }
+  );
+
   it('diagnoses a dynamic configuration once per tag without registering the options as content', async () => {
     const output = await extractInlineScript({
       script:

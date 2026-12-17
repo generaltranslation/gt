@@ -906,6 +906,7 @@ function createScopedComponentBindings(
       ])
     ),
     staticValues: new Map(bindings.staticValues),
+    messageVariables: new Map(bindings.messageVariables),
     stringFunctions: new Map(bindings.stringFunctions),
     uncertainComponents: new Set(bindings.uncertainComponents),
     uncertainGTComponents: new Set(bindings.uncertainGTComponents),
@@ -913,6 +914,7 @@ function createScopedComponentBindings(
     vueBuiltins: new Map(bindings.vueBuiltins),
   };
   for (const alias of aliases) {
+    scoped.messageVariables.delete(alias);
     clearScopedPath(scoped.arrayLengths, alias);
     clearScopedPath(scoped.componentFactories, alias);
     clearScopedPath(scoped.components, alias);
@@ -943,6 +945,7 @@ function createScopedContainerBindings(
 ): TemplateBindings {
   const scoped = createScopedComponentBindings(bindings, new Set());
   for (const [alias, values] of aliases) {
+    scoped.messageVariables.delete(alias);
     clearScopedPath(scoped.arrayLengths, alias);
     clearScopedPath(scoped.componentFactories, alias);
     clearScopedPath(scoped.components, alias);
@@ -1073,13 +1076,23 @@ function processTemplateExpressionNode(
         : tag?.type === 'CallExpression'
           ? { ...value, config: tag }
           : value;
-    processVueMessage(node, binding, location, context, (local) => {
-      const root = local.split('.')[0];
-      if (!root || shadowed.has(root) || scope.getBinding(root))
-        return undefined;
-      const helper = bindings.stringFunctions.get(local);
-      return helper?.type === 'helper' ? helper.name : undefined;
-    });
+    processVueMessage(
+      node,
+      binding,
+      location,
+      context,
+      (local) => {
+        const root = local.split('.')[0];
+        if (!root || shadowed.has(root) || scope.getBinding(root))
+          return undefined;
+        const helper = bindings.stringFunctions.get(local);
+        return helper?.type === 'helper' ? helper.name : undefined;
+      },
+      (local) =>
+        shadowed.has(local) || scope.getBinding(local)
+          ? undefined
+          : bindings.messageVariables.get(local)
+    );
   }
   traverse(file, {
     CallExpression: visit,

@@ -930,6 +930,7 @@ function createTemplateBindings(): TemplateBindings {
     staticValues: new Map(),
     identityFunctions: new Set(),
     possibleStaticStrings: new Map(),
+    messageVariables: new Map(),
     stringFunctions: new Map(),
     uncertainStringFunctions: new Set(),
     uncertainComponents: new Set(),

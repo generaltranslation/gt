@@ -20,7 +20,8 @@ export function processVueMessage(
   binding: Extract<KnownValue, { type: 'string' }>,
   location: ExtractionLocation | undefined,
   context: VueExtractionContext,
-  resolveHelper: (local: string) => string | undefined
+  resolveHelper: (local: string) => string | undefined,
+  resolveVariable: Parameters<typeof extractMessageTemplates>[2]
 ): void {
   if (binding.kind === 'messages') return;
   if (node.type !== 'TaggedTemplateExpression') {
@@ -72,7 +73,8 @@ export function processVueMessage(
         ...node,
         tag: binding.config ? { ...binding.config, callee: tag } : tag,
       },
-      resolveHelper
+      resolveHelper,
+      resolveVariable
     );
     for (const { source, metadata, hash } of messages) {
       context.results.push({

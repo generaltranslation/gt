@@ -93,6 +93,7 @@ export type VueScriptAnalysis = {
   /** Normal-script callables returning containers that may directly contain T. */
   gtContainerFactories: Set<string>;
   staticValues: Map<string, StaticPrimitive>;
+  messageVariables: Map<string, t.ObjectExpression | null>;
   /** Values exposed to templates after Vue's top-level ref unwrapping. */
   templateValues: Map<string, KnownValue>;
   /** Cross-block component bindings whose runtime identity is not provable. */

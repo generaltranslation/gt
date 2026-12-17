@@ -118,6 +118,7 @@ export function createVueScriptAnalysis(
     hasGTSourceReference: false,
     possibleGTContainers: new Set(),
     possibleStaticStrings: new Map(),
+    messageVariables: new Map(),
     staticValues: new Map(),
     templateValues: new Map(),
     uncertainComponents: new Set(),
@@ -143,6 +144,9 @@ export function exposeVueScriptImportsToTemplate(
   for (const [localName, value] of analysis.templateValues) {
     templateBindings.directBindings.add(localName);
     exposeKnownValue(localName, value, templateBindings, analysis);
+  }
+  for (const [localName, object] of analysis.messageVariables) {
+    templateBindings.messageVariables.set(localName, object);
   }
   for (const [localName, value] of analysis.staticValues) {
     templateBindings.directBindings.add(localName);
@@ -433,20 +437,32 @@ export function parseVueScript(
       if (!needsVue) return;
     }
     state.analysis.hasGTSourceReference = true;
-    processVueMessage(path.node, value, consumerLocation, context, (local) => {
-      const [root, property] = local.split('.');
-      if (!root) return undefined;
-      const expression = property
-        ? memberExpression(identifier(root), identifier(property))
-        : identifier(root);
-      const helper = resolveKnownExpression(
-        expression,
-        path.scope,
-        state,
-        new Set()
-      );
-      return helper?.type === 'helper' ? helper.name : undefined;
-    });
+    processVueMessage(
+      path.node,
+      value,
+      consumerLocation,
+      context,
+      (local) => {
+        const [root, property] = local.split('.');
+        if (!root) return undefined;
+        const expression = property
+          ? memberExpression(identifier(root), identifier(property))
+          : identifier(root);
+        const helper = resolveKnownExpression(
+          expression,
+          path.scope,
+          state,
+          new Set()
+        );
+        return helper?.type === 'helper' ? helper.name : undefined;
+      },
+      (local) => {
+        const binding = path.scope.getBinding(local);
+        return binding
+          ? readMessageVariable(binding, state)
+          : state.analysis.messageVariables.get(local);
+      }
+    );
   };
 
   const processForwardedTranslationCalls = (
@@ -718,7 +734,7 @@ function collectImports(
       ) {
         state.analysis.hasGTSourceReference = true;
       }
-      if (!isGTVueModule(source) && source !== 'vue') {
+      if (!isGTVueModule(source) && source !== 'vue' && source !== 'gt-i18n') {
         registerLocalImportDeclaration(
           path.node,
           path.scope,
@@ -731,6 +747,7 @@ function collectImports(
       for (const specifierPath of path.get('specifiers')) {
         const specifier = specifierPath.node;
         if (specifier.type === 'ImportNamespaceSpecifier') {
+          if (source === 'gt-i18n') continue;
           registerImport(
             specifier.local.name,
             { type: 'namespace', source, mutable: false },
@@ -749,7 +766,11 @@ function collectImports(
           specifier.imported.type === 'Identifier'
             ? specifier.imported.name
             : specifier.imported.value;
-        const value = knownExport(source, importedName);
+        const value = knownExport(
+          source === 'gt-i18n' ? 'gt-vue' : source,
+          importedName
+        );
+        if (source === 'gt-i18n' && value?.type !== 'helper') continue;
         if (
           state.analysis.primaryExtractsModuleMessages &&
           importerFile === state.analysis.entryFile &&
@@ -1942,6 +1963,9 @@ function exposeProgramBindings(
     Program(path) {
       for (const [name, binding] of Object.entries(path.scope.bindings)) {
         clearTemplateBinding(name, templateBindings);
+        const variable = readMessageVariable(binding, state);
+        if (variable !== undefined)
+          templateBindings.messageVariables.set(name, variable);
         templateBindings.directBindings.add(name);
         if (state.analysis.uncertainComponents.has(name)) {
           templateBindings.uncertainComponents.add(name);
@@ -2059,6 +2083,11 @@ function recordCrossBlockWrites(
         setHasPath(state.analysis.uncertainStringFunctions, path);
       invalidateAnalysisPath(path, state.analysis);
       clearTemplateBinding(path, templateBindings);
+      const [root] = path.split('.');
+      if (root && state.analysis.messageVariables.has(root)) {
+        state.analysis.messageVariables.set(root, null);
+        templateBindings.messageVariables.set(root, null);
+      }
 
       const valueHasComponent = Boolean(
         value &&
@@ -2279,6 +2308,7 @@ function clearTemplateBinding(
       }
     }
   }
+  templateBindings.messageVariables.delete(localName);
   templateBindings.uncertainComponents.delete(localName);
   templateBindings.uncertainGTComponents.delete(localName);
   templateBindings.uncertainStringFunctions.delete(localName);
@@ -2329,6 +2359,9 @@ function recordProgramAnalysis(ast: t.File, state: ScriptState): void {
     Program(path) {
       for (const [name, binding] of Object.entries(path.scope.bindings)) {
         state.analysis.directBindings.add(name);
+        const variable = readMessageVariable(binding, state);
+        if (variable !== undefined)
+          state.analysis.messageVariables.set(name, variable);
         const replayLeaf = readReplayLeafState(binding, state);
         const exactReplayLeaf = readSafeReplayLeafOverride(
           binding,
@@ -6632,6 +6665,71 @@ function resolveKnownPatternDefault(
         atPosition
       )
     : undefined;
+}
+
+function readMessageVariable(
+  binding: Binding,
+  state: ScriptState
+): t.ObjectExpression | null | undefined {
+  const seen = new Set<Binding>();
+  while (!seen.has(binding)) {
+    seen.add(binding);
+    const declaration = binding.path.node;
+    if (
+      declaration.type !== 'VariableDeclarator' ||
+      declaration.id.type !== 'Identifier'
+    )
+      return;
+    const init = unwrapExpression(declaration.init);
+    if (init?.type === 'Identifier') {
+      const source = binding.path.scope.getBinding(init.name);
+      if (!source) return state.analysis.messageVariables.get(init.name);
+      binding = source;
+      continue;
+    }
+    if (
+      init?.type === 'CallExpression' ||
+      init?.type === 'TaggedTemplateExpression'
+    ) {
+      const helper = init.type === 'CallExpression' ? init.callee : init.tag;
+      if (
+        resolveKnownExpression(helper, binding.path.scope, state, new Set())
+          ?.type === 'helper'
+      )
+        return null;
+    }
+    if (init?.type !== 'ObjectExpression') return;
+    return hasSafeVariableUses(binding, state) ? init : null;
+  }
+}
+
+// A constant binding still permits adding or deleting keys through an alias.
+function hasSafeVariableUses(binding: Binding, state: ScriptState): boolean {
+  if (!isNeverReassigned(binding)) return false;
+  return binding.referencePaths.every((reference) => {
+    let parent = reference.parentPath;
+    while (
+      parent?.isTSAsExpression() ||
+      parent?.isTSNonNullExpression() ||
+      parent?.isTSSatisfiesExpression()
+    )
+      parent = parent.parentPath;
+    if (parent?.isTemplateLiteral()) return true;
+    if (parent?.isMemberExpression())
+      return !memberChainCanMutate(parent, false);
+    if (
+      parent?.isVariableDeclarator() &&
+      parent.node.id.type === 'Identifier'
+    ) {
+      const alias = parent.scope.getBinding(parent.node.id.name);
+      return !!alias && hasSafeVariableUses(alias, state);
+    }
+    return (
+      !!parent?.isCallExpression() &&
+      resolveKnownExpression(parent.node.callee, parent.scope, state, new Set())
+        ?.type === 'helper'
+    );
+  });
 }
 
 function getBindingSource(
