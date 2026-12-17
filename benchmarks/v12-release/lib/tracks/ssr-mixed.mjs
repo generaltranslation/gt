@@ -97,6 +97,14 @@ export async function runSsrMixedTrack(ctx) {
     },
   });
 
+  const stableImportMedian = round(median(imports.stable), 2);
+  const v12ImportMedian = round(median(imports.v12), 2);
+  const importDeltaMs = round(v12ImportMedian - stableImportMedian, 2);
+  const importDeltaLabel =
+    importDeltaMs >= 0
+      ? `+${importDeltaMs} ms longer`
+      : `${Math.abs(importDeltaMs)} ms faster`;
+
   return {
     track: 'ssr-mixed',
     title:
@@ -137,16 +145,15 @@ export async function runSsrMixedTrack(ctx) {
         rows: [
           {
             label: "import('gt-react') server entry",
-            stable: round(median(imports.stable), 2),
-            v12: round(median(imports.v12), 2),
+            stable: stableImportMedian,
+            v12: v12ImportMedian,
             p90: {
               stable: round(percentile(imports.stable, 90), 2),
               v12: round(percentile(imports.v12, 90), 2),
             },
           },
         ],
-        notes:
-          'Known v12 trade-off: v12 ships unbundled ESM for tree-shaking, so initial Node module linking takes ~10–15 ms longer once per process.',
+        notes: `Known v12 trade-off: v12 ships unbundled ESM for tree-shaking, so initial Node module linking measured ${importDeltaLabel} once per process in this run.`,
       },
     ],
     caveats: [

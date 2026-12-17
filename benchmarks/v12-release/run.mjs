@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { parseRunnerArgs } from './lib/args.mjs';
 import { ensureInstalls } from './lib/install.mjs';
 import { renderMarkdownReport } from './lib/stats.mjs';
 import { runUseGtTrack } from './lib/tracks/usegt-t.mjs';
@@ -23,53 +23,28 @@ const ALL_TRACKS = {
   cli: { run: runCliTrack, needsBrowser: false },
 };
 
-const { values } = parseArgs({
-  options: {
-    only: { type: 'string' },
-    stable: { type: 'string' },
-    v12: { type: 'string' },
-    rounds: { type: 'string', default: '6' },
-    'browser-rounds': { type: 'string', default: '8' },
-    'cli-rounds': { type: 'string', default: '5' },
-    'cli-sizes': { type: 'string', default: '1500,6000' },
-    'no-browser': { type: 'boolean', default: false },
-    'work-dir': { type: 'string' },
-    out: { type: 'string' },
-  },
-});
+const args = parseRunnerArgs(process.argv.slice(2), Object.keys(ALL_TRACKS));
+const selectedNames = args.selectedNames;
 
-const selectedNames = values.only
-  ? values.only
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-  : Object.keys(ALL_TRACKS);
-
-for (const name of selectedNames) {
-  if (!(name in ALL_TRACKS)) {
-    throw new Error(
-      `Unknown track "${name}". Valid tracks: ${Object.keys(ALL_TRACKS).join(', ')}`
-    );
-  }
-}
-
-const workDir = path.resolve(
-  values['work-dir'] || path.join(BENCH_ROOT, '.work')
-);
-const outDir = path.resolve(values.out || path.join(BENCH_ROOT, 'results'));
+const workDir = path.resolve(args.workDir || path.join(BENCH_ROOT, '.work'));
+const outDir = path.resolve(args.out || path.join(BENCH_ROOT, 'results'));
 fs.mkdirSync(workDir, { recursive: true });
 fs.mkdirSync(outDir, { recursive: true });
 
 const needBrowser =
-  !values['no-browser'] &&
+  !args.noBrowser &&
   selectedNames.some((name) => ALL_TRACKS[name].needsBrowser);
 
 const log = (msg) => process.stdout.write(`${msg}\n`);
 
 log(`[v12-release] tracks=${selectedNames.join(',')} workDir=${workDir}`);
 const installs = ensureInstalls(workDir, {
-  stableVersion: values.stable,
-  v12Version: values.v12,
+  stableVersion: args.stableVersion,
+  stableCompilerVersion: args.stableCompilerVersion,
+  stableCliVersion: args.stableCliVersion,
+  v12Version: args.v12Version,
+  v12CompilerVersion: args.v12CompilerVersion,
+  v12CliVersion: args.v12CliVersion,
   needBrowser,
 });
 
@@ -79,13 +54,10 @@ const ctx = {
   v12Dir: installs.v12Dir,
   playwrightDir: installs.playwrightDir,
   versions: installs.versions,
-  rounds: Number(values.rounds),
-  browserRounds: Number(values['browser-rounds']),
-  cliRounds: Number(values['cli-rounds']),
-  cliSizes: values['cli-sizes']
-    .split(',')
-    .map((s) => Number(s.trim()))
-    .filter((n) => Number.isFinite(n) && n > 0),
+  rounds: args.rounds,
+  browserRounds: args.browserRounds,
+  cliRounds: args.cliRounds,
+  cliSizes: args.cliSizes,
 };
 
 const tracks = [];

@@ -250,6 +250,9 @@ export function generateMixedSsrPage(side) {
 
 // 4. Browser SPA 1,000-row app (1,000 plain <T>, 200 rich <T>, 1,000 useGT)
 export const CLIENT_SPA_ROWS = 1000;
+export const CLIENT_SPA_RICH_ROWS = CLIENT_SPA_ROWS / 5;
+export const CLIENT_SPA_EXPECTED_KEYS =
+  CLIENT_SPA_ROWS * 2 + CLIENT_SPA_RICH_ROWS;
 
 export function generateClientSpaRows(side) {
   const isV12 = side === 'v12';
@@ -268,8 +271,8 @@ export function generateClientSpaRows(side) {
     const rich =
       i % 5 === 0
         ? isV12
-          ? `\n      <T><span>Count <Var>{count + ${i}}</Var> (<Num>{count + ${i}}</Num>): <Plural n={count} one={<>one item</>}>many items</Plural></span></T>`
-          : `\n      <T><span>Count <Var>{count + ${i}}</Var> (<Num>{count + ${i}}</Num>): <Plural n={count} one={<>one item</>} other={<>many items</>} /></span></T>`
+          ? `\n      <T><span data-rich="">Row ${i} count <Var>{count + ${i}}</Var> (<Num>{count + ${i}}</Num>): <Plural n={count} one={<>one item</>}>many items</Plural></span></T>`
+          : `\n      <T><span data-rich="">Row ${i} count <Var>{count + ${i}}</Var> (<Num>{count + ${i}}</Num>): <Plural n={count} one={<>one item</>} other={<>many items</>} /></span></T>`
         : '';
     out += `function Row${i}({ count }: { count: number }) {\n  const t = useGT();\n  return (\n    <div className="row"${i === 0 ? ' data-canary=""' : ''}>\n      <T><span>${plainText}</span></T>${rich}\n      <button type="button">{${hookExpr}}</button>\n    </div>\n  );\n}\n`;
   }
@@ -447,7 +450,7 @@ ${compUse}    </section>
     } else if (r < 0.87) {
       const name = `Form${i}`;
       const rel = `src/components/${feature}/${name}.tsx`;
-      const fn = isV12 ? 't' : 'gt';
+      const fn = 't';
       const calls = Array.from({ length: between(2, 5) }, (_, k) =>
         stringCall(fn, `${tag}-${k}`)
       );
@@ -477,7 +480,7 @@ ${calls.map((c) => `    ${c},`).join('\n')}
       compFiles.push({ rel, name });
     } else if (r < 0.94) {
       const rel = `src/app/${feature}/page${i}/page.tsx`;
-      const fn = isV12 ? 't' : 'gt';
+      const fn = 't';
       const calls = Array.from({ length: between(1, 3) }, (_, k) =>
         stringCall(fn, `${tag}-s${k}`)
       );
@@ -511,7 +514,7 @@ ${compUse}    </main>
     } else {
       const name = `Card${i}`;
       const rel = `src/components/${feature}/${name}.tsx`;
-      const fn = isV12 ? 't' : 'gt';
+      const fn = 't';
       const block = tBlock(`${tag}-m`);
       const call = stringCall(fn, `${tag}-m`);
       const usesLink = block.includes('<Link');

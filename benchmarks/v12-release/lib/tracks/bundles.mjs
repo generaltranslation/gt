@@ -195,7 +195,26 @@ function buildTypicalViteSpa(appDir, side, sidePkgDir, isControl) {
   }
   w(
     'vite.config.ts',
-    `${imports.join('\n')}\nexport default defineConfig({ plugins: [${plugins.join(', ')}], build: { manifest: true, modulePreload: { polyfill: false } } });\n`
+    `${imports.join('\n')}
+const recordChunkModules = {
+  name: 'bench-chunk-modules',
+  generateBundle(_opts: unknown, bundle: Record<string, { type: string; modules?: Record<string, { renderedLength?: number }> }>) {
+    const out: Record<string, Array<{ id: string; bytes: number }>> = {};
+    for (const [fileName, item] of Object.entries(bundle)) {
+      if (item.type !== 'chunk') continue;
+      out[fileName] = Object.entries(item.modules || {})
+        .filter(([, m]) => (m.renderedLength || 0) > 0)
+        .map(([id, m]) => ({ id, bytes: m.renderedLength || 0 }));
+    }
+    this.emitFile({
+      type: 'asset',
+      fileName: '.vite/chunk-modules.json',
+      source: JSON.stringify(out),
+    });
+  },
+};
+export default defineConfig({ plugins: [${plugins.join(', ')}, recordChunkModules], build: { manifest: true, modulePreload: { polyfill: false } } });
+`
   );
   w(
     'index.html',
@@ -279,6 +298,18 @@ export default function App() {
   };
   collect('index.html', true);
 
+  const chunkModules = JSON.parse(
+    fs.readFileSync(
+      path.join(appDir, 'dist', '.vite', 'chunk-modules.json'),
+      'utf8'
+    )
+  );
+  const eagerModules = [];
+  for (const rel of jsFiles) {
+    for (const mod of chunkModules[rel] || []) eagerModules.push(mod);
+  }
+  const allModules = Object.values(chunkModules).flat();
+
   let total = { raw: 0, gzip: 0, brotli: 0 };
   let allJs = '';
   for (const rel of jsFiles) {
@@ -286,7 +317,7 @@ export default function App() {
     total = addBytes(total, measureBytes(content));
     allJs += content + '\n';
   }
-  return { ...total, allJs };
+  return { ...total, allJs, eagerModules, allModules };
 }
 
 async function buildMinimalNextApp(
@@ -382,11 +413,27 @@ async function buildMinimalNextApp(
       stdio: 'ignore',
     }
   );
+  let exitInfo = null;
+  const exitPromise = new Promise((resolve) => {
+    proc.once('exit', (code, signal) => {
+      exitInfo = { code, signal };
+      resolve(exitInfo);
+    });
+    proc.once('error', (err) => {
+      exitInfo = { err };
+      resolve(exitInfo);
+    });
+  });
 
   let html = '';
   try {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
+      if (exitInfo) {
+        throw new Error(
+          `Next.js server exited early during bundle probe (${appDir}): ${JSON.stringify(exitInfo)}`
+        );
+      }
       try {
         const res = await fetch(`http://127.0.0.1:${port}/`);
         if (res.ok) {
@@ -402,8 +449,8 @@ async function buildMinimalNextApp(
       throw new Error(`Next.js bundle probe failed to fetch / (${appDir})`);
     }
   } finally {
-    proc.kill('SIGTERM');
-    await new Promise((r) => proc.once('exit', r));
+    if (!exitInfo) proc.kill('SIGTERM');
+    await exitPromise;
   }
 
   let total = { raw: 0, gzip: 0, brotli: 0 };
@@ -525,31 +572,74 @@ export async function runBundlesTrack(ctx) {
     false
   );
 
-  // 5. Production tree-shaking marker check on v12 Vite SPA & Next.js client bundles
-  const forbiddenMarkers = [
+  // 5. Production dependency presence checks:
+  // - Vite SPA: inspect contributing input modules (renderedLength > 0) in eager first-load chunks vs all emitted chunks.
+  // - Next.js (Turbopack): string probes on emitted first-load <script> chunks (labeled explicitly as string probes).
+  const sumModuleBytes = (mods, re) =>
+    mods.reduce((acc, m) => (re.test(m.id) ? acc + m.bytes : acc), 0);
+
+  const viteModuleProbes = [
     {
-      name: 'ICU string parser (UNMATCHED_CLOSING_TAG)',
+      name: 'Runtime API client (@generaltranslation/api)',
+      re: /@generaltranslation\/api\//,
+    },
+    {
+      name: 'Runtime translation client (generaltranslation/runtime)',
+      re: /generaltranslation\/dist\/(runtime|runtimeTranslate)/,
+    },
+    {
+      name: 'ICU string parser module',
+      re: /@generaltranslation\/icu\/dist\/(index\.mjs|parser\/)/,
+    },
+    {
+      name: 'I18nStore (@generaltranslation/react-core)',
+      re: /\/I18nStore\.m?js$/,
+    },
+    {
+      name: 'Dev localStorage cache (LocalStorageTranslationCache)',
+      re: /LocalStorageTranslationCache/i,
+    },
+  ];
+  const viteFirstLoadModules = viteModuleProbes.map((p) => {
+    const stableEagerBytes = sumModuleBytes(viteStable.eagerModules, p.re);
+    const stableAllBytes = sumModuleBytes(viteStable.allModules, p.re);
+    const v12EagerBytes = sumModuleBytes(viteV12.eagerModules, p.re);
+    const v12AllBytes = sumModuleBytes(viteV12.allModules, p.re);
+    return {
+      dependency: p.name,
+      stableViteEager: stableEagerBytes > 0,
+      stableViteAnyChunk: stableAllBytes > 0,
+      v12ViteEager: v12EagerBytes > 0,
+      v12ViteAnyChunk: v12AllBytes > 0,
+    };
+  });
+
+  const nextStringProbeDefs = [
+    {
+      name: 'ICU string parser string (UNMATCHED_CLOSING_TAG)',
       pattern: 'UNMATCHED_CLOSING_TAG',
     },
     {
-      name: 'Runtime API client header (gt-api-version)',
+      name: 'Runtime API client header string (gt-api-version)',
       pattern: 'gt-api-version',
     },
-    { name: 'Dev localStorage cache', pattern: 'LocalStorageTranslationCache' },
+    {
+      name: 'Dev localStorage cache string (LocalStorageTranslationCache)',
+      pattern: 'LocalStorageTranslationCache',
+    },
   ];
-  const markerResults = forbiddenMarkers.map((m) => ({
-    marker: m.name,
-    stableVite: viteStable.allJs.includes(m.pattern),
-    v12Vite: viteV12.allJs.includes(m.pattern),
-    stableNext: nextStable.allJs.includes(m.pattern),
-    v12Next: nextV12.allJs.includes(m.pattern),
+  const nextFirstLoadStringProbes = nextStringProbeDefs.map((m) => ({
+    probe: m.name,
+    stableNextStringMatch: nextStable.allJs.includes(m.pattern),
+    v12NextStringMatch: nextV12.allJs.includes(m.pattern),
   }));
 
   return {
     track: 'bundles',
     title:
       'Client JS and middleware bundle sizes (validating Cyan’s tree-shaking stack)',
-    markerResults,
+    viteFirstLoadModules,
+    nextFirstLoadStringProbes,
     metrics: [
       {
         id: 'real-app-gt-js',
@@ -614,7 +704,8 @@ export async function runBundlesTrack(ctx) {
       },
     ],
     caveats: [
-      `Production client bundle marker check: ${JSON.stringify(markerResults)}`,
+      `Vite production contributing-module check (bytes > 0 in eager first-load chunks vs any emitted chunk): ${JSON.stringify(viteFirstLoadModules)}`,
+      `Next.js first-load <script> string probes (minified text match, not module-graph proof): ${JSON.stringify(nextFirstLoadStringProbes)}`,
       'esbuild retains more dev-only code in gt-react/spa than Vite/Rolldown due to statements after an early NODE_ENV === "production" return.',
     ],
   };

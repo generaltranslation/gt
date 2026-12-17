@@ -17,8 +17,8 @@ function detectCacheFlag(gtBin, cwd) {
   return null;
 }
 
-function parseTimeOutput(stderr) {
-  const isMac = process.platform === 'darwin';
+export function parseTimeOutput(stderr, platform = process.platform) {
+  const isMac = platform === 'darwin';
   if (isMac) {
     const realMatch = stderr.match(/([\d.]+)\s+real/);
     const userMatch = stderr.match(/([\d.]+)\s+user/);
@@ -34,7 +34,9 @@ function parseTimeOutput(stderr) {
       footprintMB: fpMatch ? Number(fpMatch[1]) / (1024 * 1024) : Number.NaN,
     };
   }
-  const wallMatch = stderr.match(/Elapsed \(wall clock\) time.*?:\s*(.+)/);
+  const wallMatch = stderr.match(
+    /Elapsed \(wall clock\) time \([^)]*\):\s*([^\r\n]+)/
+  );
   const userMatch = stderr.match(/User time \(seconds\):\s*([\d.]+)/);
   const sysMatch = stderr.match(/System time \(seconds\):\s*([\d.]+)/);
   const rssMatch = stderr.match(
@@ -43,7 +45,15 @@ function parseTimeOutput(stderr) {
   let wallS = Number.NaN;
   if (wallMatch) {
     const parts = wallMatch[1].trim().split(':').map(Number);
-    wallS = parts.length === 2 ? parts[0] * 60 + parts[1] : Number(parts[0]);
+    if (parts.every(Number.isFinite)) {
+      if (parts.length === 3) {
+        wallS = parts[0] * 3600 + parts[1] * 60 + parts[2];
+      } else if (parts.length === 2) {
+        wallS = parts[0] * 60 + parts[1];
+      } else if (parts.length === 1) {
+        wallS = parts[0];
+      }
+    }
   }
   return {
     wallS,
@@ -121,6 +131,11 @@ export async function runCliTrack(ctx) {
     writeCodebase(v12Dir, v12Gen.files);
     if (!cacheFlag) cacheFlag = detectCacheFlag(v12Bin, v12Dir);
 
+    if (!v12Gen.editableFile) {
+      throw new Error(
+        `CLI fixture size ${size} produced no editable <h2> panel; pass a larger size via --cli-sizes.`
+      );
+    }
     const editablePath = path.join(v12Dir, v12Gen.editableFile);
     const origEditable = fs.readFileSync(editablePath, 'utf8');
 
@@ -152,7 +167,6 @@ export async function runCliTrack(ctx) {
           runTimedCli(v12Dir, v12Bin, ['validate', cacheFlag])
         );
 
-        // Edit one <T> heading, verify cached validate & cached generate parity
         const edited = origEditable.replace(
           /<h2>([^<]+)<\/h2>/,
           `<h2>Updated heading round ${r}</h2>`
@@ -162,28 +176,6 @@ export async function runCliTrack(ctx) {
           runTimedCli(v12Dir, v12Bin, ['validate', cacheFlag])
         );
 
-        if (r === 0) {
-          // Verify cached `gt generate` produces byte-identical en.json vs full uncached generate
-          execFileSync(v12Bin, ['generate', cacheFlag], {
-            cwd: v12Dir,
-            stdio: 'ignore',
-          });
-          const cachedEn = fs.readFileSync(
-            path.join(v12Dir, 'public/_gt/en.json'),
-            'utf8'
-          );
-          execFileSync(v12Bin, ['generate'], { cwd: v12Dir, stdio: 'ignore' });
-          const fullEn = fs.readFileSync(
-            path.join(v12Dir, 'public/_gt/en.json'),
-            'utf8'
-          );
-          if (cachedEn !== fullEn) {
-            throw new Error(
-              `Cached gt generate output diverged from uncached output on ${size}-file app`
-            );
-          }
-          cachedByteIdenticalChecks++;
-        }
         fs.writeFileSync(editablePath, origEditable);
         fs.rmSync(lockFile, { force: true });
       };
@@ -197,6 +189,65 @@ export async function runCliTrack(ctx) {
         runV12();
         runStable();
       }
+    }
+
+    if (cacheFlag) {
+      // Seed en.json + gt-lock.json on the original fixture so the warm generate replays cached entries.
+      const lockFile = path.join(v12Dir, 'gt-lock.json');
+      const gtOutDir = path.join(v12Dir, 'public', '_gt');
+      const enPath = path.join(gtOutDir, 'en.json');
+      fs.writeFileSync(editablePath, origEditable);
+      fs.rmSync(lockFile, { force: true });
+      fs.rmSync(gtOutDir, { recursive: true, force: true });
+
+      execFileSync(v12Bin, ['generate', cacheFlag], {
+        cwd: v12Dir,
+        stdio: 'ignore',
+      });
+      if (!fs.existsSync(enPath) || !fs.existsSync(lockFile)) {
+        throw new Error(
+          `Expected seed gt generate ${cacheFlag} to write public/_gt/en.json and gt-lock.json on ${size}-file app`
+        );
+      }
+      const seedEn = fs.readFileSync(enPath, 'utf8');
+
+      const parityHeading = `Parity edited heading ${size}`;
+      const edited = origEditable.replace(
+        /<h2>([^<]+)<\/h2>/,
+        `<h2>${parityHeading}</h2>`
+      );
+      if (edited === origEditable) {
+        throw new Error(
+          `Failed to edit <h2> heading in ${v12Gen.editableFile}`
+        );
+      }
+      fs.writeFileSync(editablePath, edited);
+
+      execFileSync(v12Bin, ['generate', cacheFlag], {
+        cwd: v12Dir,
+        stdio: 'ignore',
+      });
+      const cachedEn = fs.readFileSync(enPath, 'utf8');
+      if (!cachedEn.includes(parityHeading) || cachedEn === seedEn) {
+        throw new Error(
+          `Warm cached gt generate did not include edited heading "${parityHeading}" on ${size}-file app`
+        );
+      }
+
+      fs.rmSync(lockFile, { force: true });
+      fs.rmSync(enPath, { force: true });
+      execFileSync(v12Bin, ['generate'], { cwd: v12Dir, stdio: 'ignore' });
+      const fullEn = fs.readFileSync(enPath, 'utf8');
+      if (cachedEn !== fullEn) {
+        throw new Error(
+          `Warm cached gt generate output diverged from full uncached output on ${size}-file app`
+        );
+      }
+      cachedByteIdenticalChecks++;
+
+      fs.writeFileSync(editablePath, origEditable);
+      fs.rmSync(lockFile, { force: true });
+      fs.rmSync(gtOutDir, { recursive: true, force: true });
     }
 
     const mk = (field, digits = 2) => ({

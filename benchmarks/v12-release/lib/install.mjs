@@ -25,6 +25,46 @@ const SHARED_RUNTIME_DEPS = {
   esbuild: '^0.28.0',
 };
 
+const EXACT_SEMVER_RE =
+  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+export function isExactVersion(spec) {
+  return typeof spec === 'string' && EXACT_SEMVER_RE.test(spec.trim());
+}
+
+function defaultResolveVersion(pkg, spec) {
+  const out = execFileSync('npm', ['view', `${pkg}@${spec}`, 'version'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+  // npm view can print multiple lines if a range matches several versions; pick the last (highest) line.
+  const lines = out
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const last = lines[lines.length - 1] || '';
+  const match = last.match(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/);
+  if (!match) {
+    throw new Error(
+      `Failed to resolve concrete npm version for ${pkg}@${spec} (got "${out}")`
+    );
+  }
+  return match[1];
+}
+
+export function resolveConcreteSpecs(
+  specs,
+  resolveVersion = defaultResolveVersion
+) {
+  const resolved = {};
+  for (const [pkg, spec] of Object.entries(specs)) {
+    resolved[pkg] = isExactVersion(spec)
+      ? spec.trim()
+      : resolveVersion(pkg, spec);
+  }
+  return resolved;
+}
+
 function readInstalledVersion(root, pkg) {
   try {
     const pkgPath = path.join(root, 'node_modules', pkg, 'package.json');
@@ -34,16 +74,26 @@ function readInstalledVersion(root, pkg) {
   }
 }
 
-function npmInstall(dir, spec) {
+function installedExactSpecsMatch(dir, spec) {
+  for (const [pkg, ver] of Object.entries(spec)) {
+    if (isExactVersion(ver) && readInstalledVersion(dir, pkg) !== ver) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function npmInstall(dir, spec, runInstall) {
   fs.mkdirSync(dir, { recursive: true });
   const markerPath = path.join(dir, '.bench-install.json');
   const expected = JSON.stringify(spec);
   if (
     fs.existsSync(markerPath) &&
     fs.existsSync(path.join(dir, 'node_modules')) &&
-    fs.readFileSync(markerPath, 'utf8') === expected
+    fs.readFileSync(markerPath, 'utf8') === expected &&
+    installedExactSpecsMatch(dir, spec)
   ) {
-    return;
+    return false;
   }
   const pkgJson = {
     name: `gt-v12-bench-${path.basename(dir)}`,
@@ -55,45 +105,78 @@ function npmInstall(dir, spec) {
     path.join(dir, 'package.json'),
     JSON.stringify(pkgJson, null, 2) + '\n'
   );
-  execFileSync(
-    'npm',
-    ['install', '--no-audit', '--no-fund', '--loglevel=error'],
-    { cwd: dir, stdio: 'inherit' }
-  );
+  // Drop stale lockfile so a moved dist-tag resolves cleanly to the new concrete version.
+  fs.rmSync(path.join(dir, 'package-lock.json'), { force: true });
+  if (runInstall) {
+    runInstall(dir, spec);
+  } else {
+    execFileSync(
+      'npm',
+      ['install', '--no-audit', '--no-fund', '--loglevel=error'],
+      { cwd: dir, stdio: 'inherit' }
+    );
+  }
   fs.writeFileSync(markerPath, expected);
+  return true;
 }
 
-export function resolveSideSpecs({ stableVersion, v12Version }) {
-  const stable = stableVersion
-    ? {
-        'gt-react': stableVersion,
-        'gt-next': stableVersion,
-        '@generaltranslation/compiler': 'latest',
-        gt: 'latest',
-      }
-    : { ...DEFAULT_STABLE };
-  const v12 = v12Version
-    ? {
-        'gt-react': v12Version,
-        'gt-next': v12Version,
-        '@generaltranslation/compiler': v12Version,
-        gt: v12Version,
-      }
-    : { ...DEFAULT_V12 };
+export function resolveSideSpecs({
+  stableVersion,
+  stableCompilerVersion,
+  stableCliVersion,
+  v12Version,
+  v12CompilerVersion,
+  v12CliVersion,
+} = {}) {
+  const stable = {
+    'gt-react': stableVersion || DEFAULT_STABLE['gt-react'],
+    'gt-next': stableVersion || DEFAULT_STABLE['gt-next'],
+    '@generaltranslation/compiler':
+      stableCompilerVersion || DEFAULT_STABLE['@generaltranslation/compiler'],
+    gt: stableCliVersion || DEFAULT_STABLE.gt,
+  };
+  const v12 = {
+    'gt-react': v12Version || DEFAULT_V12['gt-react'],
+    'gt-next': v12Version || DEFAULT_V12['gt-next'],
+    '@generaltranslation/compiler':
+      v12CompilerVersion ||
+      v12Version ||
+      DEFAULT_V12['@generaltranslation/compiler'],
+    gt: v12CliVersion || v12Version || DEFAULT_V12.gt,
+  };
   return { stable, v12 };
 }
 
 export function ensureInstalls(
   workDir,
-  { stableVersion, v12Version, needBrowser }
+  {
+    stableVersion,
+    stableCompilerVersion,
+    stableCliVersion,
+    v12Version,
+    v12CompilerVersion,
+    v12CliVersion,
+    needBrowser,
+    resolveVersion = defaultResolveVersion,
+    runInstall,
+  }
 ) {
   const pkgsDir = path.join(workDir, 'pkgs');
-  const { stable, v12 } = resolveSideSpecs({ stableVersion, v12Version });
+  const rawSpecs = resolveSideSpecs({
+    stableVersion,
+    stableCompilerVersion,
+    stableCliVersion,
+    v12Version,
+    v12CompilerVersion,
+    v12CliVersion,
+  });
+  const stable = resolveConcreteSpecs(rawSpecs.stable, resolveVersion);
+  const v12 = resolveConcreteSpecs(rawSpecs.v12, resolveVersion);
 
   const stableDir = path.join(pkgsDir, 'stable');
   const v12Dir = path.join(pkgsDir, 'v12');
-  npmInstall(stableDir, { ...SHARED_RUNTIME_DEPS, ...stable });
-  npmInstall(v12Dir, { ...SHARED_RUNTIME_DEPS, ...v12 });
+  npmInstall(stableDir, { ...SHARED_RUNTIME_DEPS, ...stable }, runInstall);
+  npmInstall(v12Dir, { ...SHARED_RUNTIME_DEPS, ...v12 }, runInstall);
 
   let playwrightDir = null;
   if (needBrowser) {

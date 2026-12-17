@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { CLIENT_SPA_ROWS, generateClientSpaRows } from '../generators.mjs';
+import {
+  CLIENT_SPA_EXPECTED_KEYS,
+  CLIENT_SPA_RICH_ROWS,
+  CLIENT_SPA_ROWS,
+  generateClientSpaRows,
+} from '../generators.mjs';
 import { MARKER, accentText, writePseudoFr } from '../pseudo.mjs';
 import { launchChromium, startStaticServer } from '../browser.mjs';
 import { median, percentile, round } from '../stats.mjs';
@@ -93,12 +98,19 @@ export default function App() {
     cwd: appDir,
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  writePseudoFr(path.join(appDir, 'src', '_gt'));
+  const { entries: catalogKeys } = writePseudoFr(
+    path.join(appDir, 'src', '_gt')
+  );
+  if (catalogKeys !== CLIENT_SPA_EXPECTED_KEYS) {
+    throw new Error(
+      `client-spa (${side}) extracted ${catalogKeys} unique catalog keys, expected ${CLIENT_SPA_EXPECTED_KEYS}`
+    );
+  }
   execFileSync(bin('vite'), ['build', '--logLevel', 'warn'], {
     cwd: appDir,
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  return path.join(appDir, 'dist');
+  return { distDir: path.join(appDir, 'dist'), catalogKeys };
 }
 
 async function measureColdSpaLoad(browser, distDir, rate) {
@@ -163,11 +175,16 @@ async function measureColdSpaLoad(browser, distDir, rate) {
       ({ marker, expectedRows }) => {
         const rows = document.querySelectorAll('.row');
         let plainMarked = 0;
+        let richMarked = 0;
         let btnMarked = 0;
         for (const r of rows) {
-          const span = r.querySelector('span');
+          const span = r.querySelector('span:not([data-rich])');
+          const richSpan = r.querySelector('span[data-rich]');
           const btn = r.querySelector('button');
           if (span && (span.textContent || '').includes(marker)) plainMarked++;
+          if (richSpan && (richSpan.textContent || '').includes(marker)) {
+            richMarked++;
+          }
           if (btn && (btn.textContent || '').includes(marker)) btnMarked++;
         }
         const ff = window.__bench.firstFrFrame;
@@ -180,6 +197,7 @@ async function measureColdSpaLoad(browser, distDir, rate) {
           tbt,
           rowCount: rows.length,
           plainMarked,
+          richMarked,
           btnMarked,
           expectedRows,
         };
@@ -190,10 +208,11 @@ async function measureColdSpaLoad(browser, distDir, rate) {
     if (
       metrics.rowCount !== CLIENT_SPA_ROWS ||
       metrics.plainMarked !== CLIENT_SPA_ROWS ||
+      metrics.richMarked !== CLIENT_SPA_RICH_ROWS ||
       metrics.btnMarked !== CLIENT_SPA_ROWS
     ) {
       throw new Error(
-        `client-spa check failed: rows=${metrics.rowCount} plain=${metrics.plainMarked} btn=${metrics.btnMarked}`
+        `client-spa check failed: rows=${metrics.rowCount} plain=${metrics.plainMarked} rich=${metrics.richMarked}/${CLIENT_SPA_RICH_ROWS} btn=${metrics.btnMarked}`
       );
     }
 
@@ -224,7 +243,7 @@ export async function runClientSpaTrack(ctx) {
   }
 
   const trackDir = path.join(ctx.workDir, 'client-spa');
-  const dists = {
+  const built = {
     stable: buildSpaApp({
       appDir: path.join(trackDir, 'stable'),
       side: 'stable',
@@ -251,14 +270,18 @@ export async function runClientSpaTrack(ctx) {
   const browser = await launchChromium(ctx.playwrightDir);
   try {
     for (const side of ['stable', 'v12']) {
-      await measureColdSpaLoad(browser, dists[side], 1);
+      await measureColdSpaLoad(browser, built[side].distDir, 1);
     }
     for (let r = 0; r < ctx.browserRounds; r++) {
       const rates = r % 2 === 0 ? [1, 4] : [4, 1];
       const sides = r % 2 === 0 ? ['stable', 'v12'] : ['v12', 'stable'];
       for (const rate of rates) {
         for (const side of sides) {
-          const sample = await measureColdSpaLoad(browser, dists[side], rate);
+          const sample = await measureColdSpaLoad(
+            browser,
+            built[side].distDir,
+            rate
+          );
           data[rate][side].ff.push(sample.firstFrFrame);
           data[rate][side].tbt.push(sample.tbt);
           data[rate][side].heap.push(sample.heapMB);
@@ -312,7 +335,7 @@ export async function runClientSpaTrack(ctx) {
       },
     ],
     caveats: [
-      'Synthetic 1,000-row Vite SPA (2,200 catalog entries) served over localhost with CDP CPU throttling.',
+      `Synthetic 1,000-row Vite SPA (${built.stable.catalogKeys.toLocaleString('en-US')} stable / ${built.v12.catalogKeys.toLocaleString('en-US')} v12 unique catalog keys across 1,000 plain <T>, 200 rich <T>, and 1,000 useGT calls) served over localhost with CDP CPU throttling.`,
       'Full list re-render under initializeGTSPA is intentionally excluded from headline claims because ~79% of v11 cost there comes from repeated document.cookie reads; use t-component (<GTProvider>) and usegt-t for apples-to-apples re-render speed.',
     ],
   };
