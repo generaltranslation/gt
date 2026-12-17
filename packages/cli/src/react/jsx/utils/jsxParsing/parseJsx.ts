@@ -885,12 +885,14 @@ function parseJSXElement({
     },
   }) as JsxTree;
 
-  // Strip the outer <T> component if necessary
-  const jsxTree =
-    isElementNode(treeResult) && treeResult.props?.children !== undefined
-      ? // We know this b/c the direct children of <T> will never be a multiplication node
-        (treeResult.props.children as JsxTree | JsxTree[])
-      : treeResult;
+  // Preserve existing catalog hashes for falsy children while the manifest tracks runtime values.
+  const children = isElementNode(treeResult)
+    ? treeResult.props?.children
+    : undefined;
+  const unwrap = output.onComponent
+    ? children !== undefined
+    : Boolean(children);
+  const jsxTree = unwrap ? (children as JsxTree | JsxTree[]) : treeResult;
 
   // Update warnings
   if (componentWarnings.size > 0) {

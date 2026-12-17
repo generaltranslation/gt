@@ -54,6 +54,8 @@ Run from the app directory to use `src` in `gt.config.json`. With `-c`, source p
 
 Positional files, directories or quoted globs replace the config's `src` and use the working directory, as does the output path. With neither, the command uses the same default patterns as `gt generate` for React. A directory includes JS, JSX, TS, TSX, MJS, CJS, MTS and CTS files. Discovery skips declarations, hidden directories and nested symlinks. Name a library explicitly to include it under `node_modules`. Include both sides of re-exports and all possible callers of a shared helper. The command reads `files.gt.parsingFlags` and `parsingOptions.conditionNames` from the selected config.
 
+`gt extract-manifest` does not support `files.gt.parsingFlags.autoderive: true`. It exits before writing a manifest when that option is enabled. Other CLI commands still support autoderive.
+
 JSON goes to stdout by default. `-o` or `--output` writes a dedicated file and refuses to replace other data. Use `-` for stdout. A failed read, parse or unresolved reader can yield partial evidence. The command emits those diagnostics in the manifest, sets `incomplete` and exits with status 1. An invalid config, unmatched explicit source or I/O failure can fail before producing a new manifest. Always check the exit status before consuming output.
 
 ### Manifest version 1
