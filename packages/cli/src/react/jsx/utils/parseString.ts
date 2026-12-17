@@ -1286,6 +1286,19 @@ function terminates(statement: t.Statement): boolean {
   if (t.isReturnStatement(statement) || t.isThrowStatement(statement))
     return true;
   if (t.isBlockStatement(statement)) return statement.body.some(terminates);
+  if (t.isSwitchStatement(statement)) {
+    if (!statement.cases.some((arm) => arm.test === null)) return false;
+    // A conditional break can bypass a later return in the same case.
+    let canBreak = false;
+    t.traverseFast(statement, (node) => {
+      if (t.isBreakStatement(node)) canBreak = true;
+      if (t.isFunction(node)) return t.traverseFast.skip;
+    });
+    return (
+      !canBreak &&
+      statement.cases.every((arm) => arm.consequent.some(terminates))
+    );
+  }
   return (
     t.isIfStatement(statement) &&
     !!statement.alternate &&
