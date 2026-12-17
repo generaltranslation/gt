@@ -59,7 +59,11 @@ export type HelperFollower = {
   skippedFiles: string[];
 };
 
-type ExportSummary = { names: Set<string>; stars: string[] };
+type ExportSummary = {
+  names: Set<string>;
+  stars: string[];
+  commonJs?: Map<string, string | undefined>;
+};
 
 type ImportedParameter = {
   param: Binding;
@@ -432,7 +436,8 @@ function findExport(
   seen.add(key);
   const summary = loadExportSummary(file, follower);
   if (!summary) return;
-  if (!summary.names.has(name)) {
+  const local = summary.commonJs?.get(name);
+  if (!local && !summary.names.has(name)) {
     // export * never re-exports a default.
     if (name === 'default') return;
     for (const starSource of summary.stars) {
@@ -443,6 +448,8 @@ function findExport(
   }
   const program = loadProgram(file, follower);
   if (!program) return;
+  if (local)
+    return findLocalFunction(program.scope, local, file, follower, seen);
   const starSources: string[] = [];
   for (const statement of program.get('body')) {
     if (statement.isExportDefaultDeclaration()) {
@@ -542,6 +549,135 @@ function parseFile(file: string, follower: HelperFollower): t.File | undefined {
   }
 }
 
+function commonJsWrite(statement: t.Statement) {
+  if (!t.isExpressionStatement(statement)) return;
+  let value = statement.expression;
+  const targets = [];
+  while (t.isAssignmentExpression(value, { operator: '=' })) {
+    const { left, right } = value;
+    if (
+      !t.isMemberExpression(left, { computed: false }) ||
+      !t.isIdentifier(left.property)
+    )
+      break;
+    const target = left.object;
+    if (
+      !t.isIdentifier(target, { name: 'exports' }) &&
+      !(
+        t.isMemberExpression(target, { computed: false }) &&
+        t.isIdentifier(target.object, { name: 'module' }) &&
+        t.isIdentifier(target.property, { name: 'exports' })
+      )
+    )
+      break;
+    targets.push({ left, name: left.property.name });
+    value = right;
+  }
+  if (targets.length) return { targets, value };
+}
+
+function isModuleMarker(node: t.CallExpression): boolean {
+  const { callee, arguments: args } = node;
+  const [target, key, descriptor] = args;
+  if (
+    !t.isMemberExpression(callee, { computed: false }) ||
+    !t.isIdentifier(callee.object, { name: 'Object' }) ||
+    !t.isIdentifier(callee.property, { name: 'defineProperty' }) ||
+    args.length !== 3 ||
+    !t.isIdentifier(target, { name: 'exports' }) ||
+    !t.isStringLiteral(key, { value: '__esModule' }) ||
+    !t.isObjectExpression(descriptor) ||
+    descriptor.properties.length !== 1
+  )
+    return false;
+  const [prop] = descriptor.properties;
+  return (
+    t.isObjectProperty(prop, { computed: false }) &&
+    t.isIdentifier(prop.key, { name: 'value' }) &&
+    t.isBooleanLiteral(prop.value, { value: true })
+  );
+}
+
+/** Top-level named CommonJS exports whose assignments identify a local binding. */
+function commonJsExports(
+  program: NodePath<t.Program>
+): Map<string, string | undefined> | undefined {
+  if (
+    program.scope.hasOwnBinding('module') ||
+    program.scope.hasOwnBinding('exports')
+  )
+    return;
+  const names = new Map<string, string | undefined>();
+  const writes = new Set<t.Node>();
+  for (const statement of program.node.body) {
+    const write = commonJsWrite(statement);
+    if (!write) continue;
+    const local = t.isIdentifier(write.value) ? write.value.name : undefined;
+    // TypeScript predeclares named exports with void 0 before assigning the helper.
+    const placeholder =
+      t.isUnaryExpression(write.value, { operator: 'void' }) &&
+      t.isNumericLiteral(write.value.argument, { value: 0 });
+    for (const { left, name } of write.targets) {
+      if (name === '__proto__') return;
+      if (name !== 'default' && (!placeholder || names.has(name)))
+        names.set(name, names.has(name) ? undefined : local);
+      writes.add(left);
+    }
+  }
+
+  // Only arrows inherit this and arguments from the CommonJS wrapper.
+  function checkWrapper(path: NodePath) {
+    for (let child = path; child.parentPath; child = child.parentPath) {
+      const parent = child.parentPath;
+      if (
+        parent.isFunction() &&
+        !parent.isArrowFunctionExpression() &&
+        (child.key === 'body' || child.listKey === 'params')
+      )
+        return;
+      if (
+        path.isThisExpression() &&
+        (parent.isStaticBlock() ||
+          (child.key === 'value' &&
+            (parent.isClassProperty() || parent.isClassPrivateProperty())))
+      )
+        return;
+    }
+    names.clear();
+    path.stop();
+  }
+
+  program.traverse({
+    MemberExpression(path) {
+      if (writes.has(path.node)) path.skip();
+    },
+    CallExpression(path) {
+      // Object.defineProperty returns the exports object, so its result must be discarded.
+      if (
+        path.parentPath.isExpressionStatement() &&
+        isModuleMarker(path.node) &&
+        !path.scope.getBinding('Object')
+      )
+        path.skip();
+    },
+    ThisExpression: checkWrapper,
+    Identifier(path) {
+      const { name } = path.node;
+      if (name !== 'module' && name !== 'exports' && name !== 'arguments')
+        return;
+      if (
+        (!path.isReferenced() && !path.isBindingIdentifier()) ||
+        path.scope.getBinding(name)
+      )
+        return;
+      if (name === 'arguments') return checkWrapper(path);
+      names.clear();
+      path.stop();
+    },
+  });
+  return names;
+}
+
 /** The value names a file exports and the sources it re-exports with `export *`. */
 function loadExportSummary(
   file: string,
@@ -584,6 +720,15 @@ function loadExportSummary(
           }
         }
       }
+      if (
+        !summary.names.size &&
+        !summary.stars.length &&
+        ast.program.body.some(commonJsWrite)
+      ) {
+        const program = loadProgram(file, follower, ast);
+        if (program) summary.commonJs = commonJsExports(program);
+        else summary = null;
+      }
     }
     follower.exportSummaries.set(file, summary);
     return summary ?? undefined;
@@ -598,7 +743,8 @@ function loadExportSummary(
 /** The traversed program of a file that exports a followed function. */
 function loadProgram(
   file: string,
-  follower: HelperFollower
+  follower: HelperFollower,
+  parsed?: t.File
 ): NodePath<t.Program> | undefined {
   const { programs } = follower;
   if (programs.has(file)) {
@@ -610,7 +756,7 @@ function loadProgram(
     return cached ?? undefined;
   }
   let program: NodePath<t.Program> | null = null;
-  const ast = parseFile(file, follower);
+  const ast = parsed ?? parseFile(file, follower);
   if (ast) {
     try {
       follower.normalizeImports?.(file, ast);

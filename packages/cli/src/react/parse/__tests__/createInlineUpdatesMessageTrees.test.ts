@@ -1434,6 +1434,24 @@ ${
       }),
       inline: ['t`Default`', 't({ context: "nav" })`Named`'],
     },
+    'named imports of CommonJS helpers': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return [getLabel(t), other(t)];',
+          "import { getLabel } from './labels.cjs';\nimport { second as other } from './more.js';"
+        ),
+        'labels.cjs': [
+          'function getLabel(t) { return t`Decoy`; }',
+          'function label(t) { return t`Label`; }',
+          'exports.getLabel = module.exports.alsoLabel = label;',
+          'exports.version = 1;',
+        ].join('\n'),
+        'more.js':
+          'const label = t => t`Other`;\nmodule.exports.second = label;',
+      }),
+      inline: ['t`Label`', 't`Other`'],
+    },
     'a tsconfig path': {
       files: (host, dir) => ({
         'page.tsx': withTag(
@@ -2738,6 +2756,71 @@ ${
     }));
     expect(treeUpdates(result)).toEqual([]);
     expect(result.warnings).toHaveLength(3);
+  });
+
+  it.each([
+    'Object.defineProperty(exports, "__esModule", { value: true });',
+    'class View { name = this.getName(); constructor(name) { this.name = name; } }',
+    'const info = { module: "labels", exports: true };',
+    'function unrelated(module, exports) { return [module, exports, arguments[0]]; }',
+    'exports.version = void 0; exports.version = 1;',
+    'exports.meta = exports.version = 1;',
+    'let version; exports.version = version = 1;',
+    'const info = {}; exports.version = info.version = 1;',
+    'exports.meta = exports.version = void 0; exports.version = 1; exports.meta = 2;',
+    'Object.defineProperty(exports, "__esModule", { value: true }); exports.label = exports.meta = void 0;',
+  ])('keeps a CommonJS helper beside %s', async (other) => {
+    await expectInlineEntries(nextHost, {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return label(t);',
+          "import { label } from './labels.cjs';"
+        ),
+        'labels.cjs': [
+          other,
+          'function first(t) { return t`First`; }',
+          'exports.label = first;',
+        ].join('\n'),
+      }),
+      inline: ['t`First`'],
+    });
+  });
+
+  it.each([
+    'exports.label = label; (() => { this.label = other; })();',
+    'exports.label = label; (() => { arguments[0].label = other; })();',
+    'exports.label = label; Object.defineProperty(exports, "label", { value: other });',
+    'exports.label = label; Object.defineProperty(exports, "__esModule", { value: mutate(exports) });',
+    'const exports = {}; exports.label = label;',
+    'const module = { exports: {} }; module.exports.label = label;',
+    'exports.label = label; exports.label = other;',
+    'exports.label = void 0; exports.label = label; exports.label = void 0;',
+    'exports.label = void 0; exports.label = label; exports.label = other;',
+    'exports.label = label; const api = Object.defineProperty(exports, "__esModule", { value: true }); api.label = other;',
+    'exports.label = label; exports.meta = exports.version = exports; exports.meta.label = other;',
+    'exports.label = label; exports.meta = exports.label = other;',
+    'let api; exports.label = label; exports.meta = api = exports; api.label = other;',
+    'exports.label = label; module.exports = {};',
+    'exports.label = label; this.label = other;',
+    'exports.label = label; const x = { [this.label = other]() {} };',
+    'exports.label = label; arguments[0].label = other;',
+    'exports.label = label; exports[key] = other;',
+    'module[exports].label = label;',
+    'exports.label = label; if (flag) exports.label = other;',
+  ])('does not guess a CommonJS export for %s', async (assignment) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        'return label(t);',
+        "import { label } from './labels.cjs';"
+      ),
+      'labels.cjs': 'function label(t) { return t`Wrong`; }\n' + assignment,
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
   });
 
   it('warns about a function it cannot find, and extracts the rest', async () => {
