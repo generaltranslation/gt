@@ -239,13 +239,24 @@ it.each(["later('Read later')", 'later(`Read later`)'])(
   }
 );
 
-it('follows constant aliases of the imported msg binding', () => {
-  const { configure, site } = fixture(
-    "import {msg} from 'gt-next'; const later = msg; later('Alias');"
-  );
-  const { load } = configure([{ ...site("later('Alias')"), kind: 'deferred' }]);
-  expect(load()).toContain('globalThis.GTE1_');
-});
+it.each([
+  'const later = msg;',
+  'let later = msg;',
+  'var later = msg;',
+  'const later = msg as typeof msg;',
+  'let alias = msg as typeof msg; const later = alias! satisfies typeof msg;',
+])(
+  'follows an unmodified alias of the imported msg binding (%s)',
+  (declaration) => {
+    const { configure, site } = fixture(
+      `import {msg} from 'gt-next'; ${declaration} later('Alias');`
+    );
+    const { load } = configure([
+      { ...site("later('Alias')"), kind: 'deferred' },
+    ]);
+    expect(load()).toContain('globalThis.GTE1_');
+  }
+);
 
 it('supports TypeScript auto-accessors with deferred tags', () => {
   const { configure, site } = fixture(
@@ -261,6 +272,18 @@ it.each([
   ["import { msg } from 'gt-next';", "msg('Read')", 'direct'],
   ["import { msg } from 'gt-next';", 'msg(runtime)', 'deferred'],
   ["import { msg } from 'gt-next';", "msg('one', 'two')", 'deferred'],
+  [
+    "import { msg } from 'gt-next'; let later = msg; later = other;",
+    "later('Read')",
+    'deferred',
+  ],
+  [
+    "import { msg } from 'gt-next'; var later = msg; later = other;",
+    "later('Read')",
+    'deferred',
+  ],
+  ['const later = other as typeof msg;', "later('Read')", 'deferred'],
+  ['const later = next; const next = later;', "later('Read')", 'deferred'],
   ["import { msg } from 'other';", "msg('Read')", 'deferred'],
   ["import { jsx } from 'react/jsx-runtime';", "jsx('div')", 'deferred'],
   [
