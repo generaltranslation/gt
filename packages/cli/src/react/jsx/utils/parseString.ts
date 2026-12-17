@@ -1076,8 +1076,10 @@ export function parseStringExpression(
   }
 
   // Handle function calls (e.g., getName())
-  if (t.isCallExpression(node) && t.isIdentifier(node.callee)) {
-    const functionName = node.callee.name;
+  const awaited = !!parsingOptions.manifestHelpers && t.isAwaitExpression(node);
+  const call = awaited ? node.argument : node;
+  if (t.isCallExpression(call) && t.isIdentifier(call.callee)) {
+    const functionName = call.callee.name;
     const calleeBinding = tPath.scope.getBinding(functionName);
 
     if (!calleeBinding) {
@@ -1086,7 +1088,7 @@ export function parseStringExpression(
         warnFunctionNotFoundSync(
           file,
           functionName,
-          `${node.callee.loc?.start?.line}:${node.callee.loc?.start?.column}`
+          `${call.callee.loc?.start?.line}:${call.callee.loc?.start?.column}`
         )
       );
       return null;
@@ -1099,7 +1101,13 @@ export function parseStringExpression(
         parsingOptions.manifestHelpers,
         new Set()
       );
-      if (!found || found.reassigned || resolvingIdentifiers.has(found.fn.node))
+      if (
+        !found ||
+        found.reassigned ||
+        found.fn.node.generator ||
+        (found.fn.node.async && !awaited) ||
+        resolvingIdentifiers.has(found.fn.node)
+      )
         return null;
       resolvingIdentifiers.add(found.fn.node);
       try {

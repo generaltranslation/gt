@@ -1422,8 +1422,14 @@ function processVariableDeclarationNodePath({
   return result;
 }
 
-function stringBranches(value: StringNode): string | MultiplicationNode | null {
-  const strings = nodeToStrings(value);
+function stringBranches(
+  value: StringNode,
+  mode: 'expression' | 'text'
+): JsxTree | MultiplicationNode {
+  // JSX folds whitespace only in source text, never in evaluated child strings.
+  const strings = nodeToStrings(value).map((result) =>
+    mode === 'expression' ? { nodeType: 'expression' as const, result } : result
+  );
   if (!strings.length) return null;
   const [only] = strings;
   if (strings.length === 1 && only !== undefined) return only;
@@ -1462,6 +1468,7 @@ function processDeriveExpression({
 
     // Only convert to strings where JavaScript itself produces a string or a signed number.
     if (
+      expressionNodePath.isStringLiteral() ||
       expressionNodePath.isTemplateLiteral() ||
       expressionNodePath.isBinaryExpression() ||
       expressionNodePath.isUnaryExpression()
@@ -1474,7 +1481,7 @@ function processDeriveExpression({
         output.warnings,
         output.errors
       );
-      if (node) return stringBranches(node);
+      if (node) return stringBranches(node, 'expression');
       output.unwrappedExpressions.push(generate(expressionNodePath.node).code);
       return null;
     }
@@ -1650,7 +1657,7 @@ function processDeriveExpression({
         output.warnings,
         output.errors
       );
-      if (stringNode) return stringBranches(stringNode);
+      if (stringNode) return stringBranches(stringNode, 'text');
       // parseStringExpression returned null — if it already pushed errors,
       // avoid double-reporting by skipping the buildJSXTree fallthrough.
       if (output.errors.length > errorsBefore) {
