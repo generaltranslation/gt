@@ -36,29 +36,29 @@
     },
     {
       "path": "src/app/Card.jsx",
-      "digest": "dac988ecb642b16995ed4ce841397ad803a2c0f07041e9d3f1640b6acb40458d",
+      "digest": "6dc8239f459655df7e348a990db69e1f21f45e33a6b4d1bc17c5d2e285ffc81f",
       "sites": [
         {
-          "id": "20ada00f3f8b575c",
+          "id": "606bc2e5ad268040",
           "start": 135,
-          "end": 150,
+          "end": 152,
           "kind": "deferred",
           "hashes": ["cbd812d2eb50ab00"],
           "resolution": "exact"
         },
         {
-          "id": "7aae12fbf6a5cd06",
-          "start": 277,
-          "end": 291,
+          "id": "dfae5e75ecc36733",
+          "start": 279,
+          "end": 293,
           "kind": "direct",
           "hashes": ["7b128caa8c479436"],
           "jsxChild": true,
           "resolution": "exact"
         },
         {
-          "id": "b2391b8fe063d867",
-          "start": 302,
-          "end": 346,
+          "id": "b8e1b270ec799da2",
+          "start": 304,
+          "end": 348,
           "kind": "direct",
           "hashes": ["2b433bcc9e72f75a", "67490eab878cbc92"],
           "resolution": "finite"

@@ -74,7 +74,7 @@ A relative `manifestPath` resolves from the working directory. For `next build a
 
 The plugin checks every selected JavaScript and TypeScript file, including files with no sites. It also handles listed helpers outside the selection. Exclusions allow files to stay on disk, but compiling an excluded source that matches an include pattern fails the build. Foreign packages, symlinks, compiled JSX and automatic JSX insertion are outside the supported scope. Apply the wrapper last so its production rule runs before other source transforms.
 
-The build checks the manifest, file digests and UTF-16 spans against the original tags and JSX elements. It rejects incomplete extraction, unexpected files in scope, shadowed `globalThis`, stale sources and unrecognized markers. Each expression becomes `(globalThis.GTE1_<token>, expression)` before compilation. Reserve the `GTE1_` prefix and avoid global getters or proxies that could make reads observable. Emitted assets are only read.
+The build checks the manifest, file digests and UTF-16 spans against the original tags, literal `msg('text')` calls and JSX elements. It rejects incomplete extraction, unexpected files in scope, shadowed `globalThis`, stale sources and unrecognized markers. Each expression becomes `(globalThis.GTE1_<token>, expression)` before compilation. Reserve the `GTE1_` prefix and avoid global getters or proxies that could make reads observable. Emitted assets are only read. With browser source maps enabled on Next.js 16.5.1, columns after an inserted read can refer to the instrumented line. Account for that shift when matching production traces to the original source.
 
 After the existing production compile hook, `onReport` receives one report and may return a promise.
 

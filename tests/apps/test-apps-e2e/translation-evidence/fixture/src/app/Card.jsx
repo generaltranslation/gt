@@ -2,7 +2,7 @@
 
 import { T, msg, useGT, useMessages, derive } from 'gt-next';
 import { label } from '../../shared/labels';
-const note = msg`Read later`;
+const note = msg('Read later');
 export function Card({ compact = false }) {
   const t = useGT();
   const m = useMessages();

@@ -209,6 +209,65 @@ it('keeps configured tag evaluation, receiver and semicolonless statement bounda
   expect(runInNewContext(load(), { before: () => 0, obj })).toBe('Title1');
 });
 
+it.each(["later('Read later')", 'later(`Read later`)'])(
+  'tracks deferred literal calls through an aliased msg import (%s)',
+  async (expression) => {
+    const source =
+      "import { msg as later } from 'gt-next'; before()\n" + expression;
+    const { configure, site, onReport, distDir } = fixture(source);
+    const { load, finish } = configure([
+      { ...site(expression), kind: 'deferred' },
+    ]);
+    const output = load();
+    expect(output).toContain('before()\n;(globalThis.GTE1_');
+    const file = 'static/chunks/a.js';
+    writeFileSync(join(distDir, file), output);
+    await finish();
+    const expected = [{ kind: 'deferred', hash: one }];
+    expect(onReport).toHaveBeenCalledExactlyOnceWith({
+      client: new Map([[file, expected]]),
+      server: new Map(),
+      fallback: expected,
+    });
+  }
+);
+
+it('follows constant aliases of the imported msg binding', () => {
+  const { configure, site } = fixture(
+    "import {msg} from 'gt-next'; const later = msg; later('Alias');"
+  );
+  const { load } = configure([{ ...site("later('Alias')"), kind: 'deferred' }]);
+  expect(load()).toContain('globalThis.GTE1_');
+});
+
+it('supports TypeScript auto-accessors with deferred tags', () => {
+  const { configure, site } = fixture(
+    "import { msg } from 'gt-next'; class Labels { accessor title = msg`Read later`; }"
+  );
+  const { load } = configure([
+    { ...site('msg`Read later`'), kind: 'deferred' },
+  ]);
+  expect(load()).toContain('accessor title = (globalThis.GTE1_');
+});
+
+it.each([
+  ["import { msg } from 'gt-next';", "msg('Read')", 'direct'],
+  ["import { msg } from 'gt-next';", 'msg(runtime)', 'deferred'],
+  ["import { msg } from 'gt-next';", "msg('one', 'two')", 'deferred'],
+  ["import { msg } from 'other';", "msg('Read')", 'deferred'],
+  ["import { jsx } from 'react/jsx-runtime';", "jsx('div')", 'deferred'],
+  [
+    "import { msg } from 'gt-next'; const globalThis = {};",
+    "msg('Read')",
+    'deferred',
+  ],
+])('rejects unsafe call spans for %s %s', (setup, expression, kind) => {
+  const { configure, site } = fixture(setup + expression);
+  expect(() => configure([{ ...site(expression), kind }])).toThrow(
+    /offsets|unshadowed/
+  );
+});
+
 it('protects deferred and missing sites independently of shared hashes and SSR copies', async () => {
   const { configure, site, distDir, onReport } = fixture(
     "import { getGT as read } from 'gt-next/server'; async function page(){const t=await read();return t`Page`} function helper(t){return t`Title`} const x = msg`Later`"
@@ -221,20 +280,30 @@ it('protects deferred and missing sites independently of shared hashes and SSR c
   const output = load();
   writeFileSync(join(distDir, 'server/a.js'), output);
   await finish();
-  expect(onReport.mock.calls[0]![0].fallback).toEqual([
-    { hash: one, kind: 'unknown' },
-    { hash: one, kind: 'deferred' },
-  ]);
+  expect(onReport).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      fallback: [
+        { hash: one, kind: 'unknown' },
+        { hash: one, kind: 'deferred' },
+      ],
+    })
+  );
   writeFileSync(join(distDir, 'server/a.js'), '');
   writeFileSync(
     join(distDir, 'static/chunks/a.js'),
     output.split('function helper')[1]!
   );
   await finish();
-  expect(onReport.mock.calls[1]![0].fallback).toEqual([
-    { hash: two, kind: 'unknown' },
-    { hash: one, kind: 'deferred' },
-  ]);
+  expect(onReport).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({
+      fallback: [
+        { hash: two, kind: 'unknown' },
+        { hash: one, kind: 'deferred' },
+      ],
+    })
+  );
 });
 
 it.each([
@@ -338,9 +407,10 @@ it('keeps a lost copy at a different site unknown even when the hash survives in
   writeFileSync(join(distDir, 'static/chunks/a.js'), client!);
   writeFileSync(join(distDir, 'server/b.js'), server!);
   await finish();
-  expect(onReport.mock.calls[0]![0].fallback).toEqual([
-    { kind: 'unknown', hash: one },
-  ]);
+  expect(onReport).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ fallback: [{ kind: 'unknown', hash: one }] })
+  );
 });
 
 it('rejects a known token that no longer appears as a global property read', async () => {
