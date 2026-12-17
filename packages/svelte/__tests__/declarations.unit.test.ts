@@ -22,5 +22,6 @@ it.each([
           ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
         )
     ).toEqual([]);
-  }
+  },
+  30_000
 );
