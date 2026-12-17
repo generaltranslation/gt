@@ -489,6 +489,27 @@ it.each([
   );
 });
 
+// These lookup hashes come from React's prepareT and hashContent with the same JSX.
+it.each([
+  ['<T>Open {false}</T>', '56285aea72393a20'],
+  ['<T>Open {null}</T>', '56285aea72393a20'],
+  ['<T>{true}Open </T>', '56285aea72393a20'],
+  ['<T>Open {/* comment */}</T>', '5b79eaa7f68c554c'],
+  ['<T>Open <b>{0}</b></T>', '1be5be09518bf835'],
+  ['<T>Open <b>{-0}</b></T>', '1be5be09518bf835'],
+  ['<T>Open <b>{0 as const}</b></T>', '1be5be09518bf835'],
+  ['<T>Open <b>{"0"}</b></T>', '4eaeed8c8543b088'],
+  ['<T>Open <b>{0}pt</b></T>', 'f543b3a329374367'],
+  ['<T children=""/>', '5a72d4120af78654'],
+  ['<T children="hello&#10;world"/>', '6948b2275c98b2f4'],
+  ['<T><b children="hello&#10;world"/></T>', '06e81699aad8ca15'],
+])('preserves React child values and array shape in %s', async (jsx, hash) => {
+  const file = write('view.tsx', "import {T} from 'gt-next'; " + jsx);
+  const result = (await scan(file)).get(file);
+  expect(result?.diagnostics).toEqual([]);
+  expect(result?.sites.map((site) => site.hashes)).toEqual([[hash]]);
+});
+
 it('reads JSX children props as child nodes', async () => {
   const file = write(
     'view.tsx',

@@ -233,9 +233,9 @@ export function parseTranslationComponent({
   }
 }
 
-function isStaticStringExpression(
+function unwrapExpression(
   expression: t.Expression | t.JSXEmptyExpression
-): boolean {
+): t.Expression | t.JSXEmptyExpression {
   if (
     t.isTSAsExpression(expression) ||
     t.isTSSatisfiesExpression(expression) ||
@@ -243,11 +243,33 @@ function isStaticStringExpression(
     t.isTSTypeAssertion(expression) ||
     t.isParenthesizedExpression(expression)
   )
-    return isStaticStringExpression(expression.expression);
+    return unwrapExpression(expression.expression);
+  return expression;
+}
+
+function isStaticStringExpression(node: t.Expression | t.JSXEmptyExpression) {
+  const expression = unwrapExpression(node);
   return (
     t.isStringLiteral(expression) ||
     (t.isTemplateLiteral(expression) && expression.expressions.length === 0)
   );
+}
+
+// React treats a lone numeric zero differently from the string "0" inside an element.
+function numericChild(
+  node: t.Expression | t.JSXEmptyExpression,
+  output: OutputCollector
+) {
+  const value = unwrapExpression(node);
+  if (t.isNumericLiteral(value)) return value.value;
+  if (!t.isUnaryExpression(value)) return;
+  const argument = unwrapExpression(value.argument);
+  if (t.isNumericLiteral(argument)) {
+    if (value.operator === '-') return -argument.value;
+    if (value.operator === '+') return argument.value;
+  }
+  output.unwrappedExpressions.push(generate(value).code);
+  return null;
 }
 
 /**
@@ -313,6 +335,10 @@ function buildJSXTree({
       });
     }
 
+    if (config.parsingOptions.manifestHelpers) {
+      const numeric = numericChild(expr, output);
+      if (numeric !== undefined) return numeric;
+    }
     const staticAnalysis = isStaticExpression(expr, true);
     if (staticAnalysis.isStatic && staticAnalysis.value !== undefined) {
       // Preserve the exact whitespace for static string expressions
@@ -692,6 +718,12 @@ function buildJSXTree({
   }
   // If it's a string literal (standalone)
   else if (t.isStringLiteral(node)) {
+    // A quoted children prop already holds its value and isn't JSX text.
+    if (
+      config.parsingOptions.manifestHelpers &&
+      helperPath.parentPath?.isJSXAttribute()
+    )
+      return { nodeType: 'expression', result: node.value };
     return node.value;
   }
   // If it's a template literal
@@ -916,8 +948,11 @@ function parseJSXElement({
   const minifiedTress: JsxChildren[] = [];
   for (const multipliedTree of multipliedTrees) {
     const minifiedTree = addGTIdentifierToSyntaxTree(multipliedTree);
+    // Filtering null and boolean siblings must preserve React's array shape.
     const onlyChild =
-      Array.isArray(minifiedTree) && minifiedTree.length === 1
+      !output.onComponent &&
+      Array.isArray(minifiedTree) &&
+      minifiedTree.length === 1
         ? minifiedTree[0]
         : undefined;
     minifiedTress.push(onlyChild !== undefined ? onlyChild : minifiedTree);
@@ -1468,16 +1503,8 @@ function processDeriveExpression({
         'expression'
       ) as NodePath<t.Expression>;
 
-    const value = expressionNodePath.node;
-    if (t.isNumericLiteral(value)) return value.value;
-    if (t.isUnaryExpression(value)) {
-      if (t.isNumericLiteral(value.argument)) {
-        if (value.operator === '-') return -value.argument.value;
-        if (value.operator === '+') return value.argument.value;
-      }
-      output.unwrappedExpressions.push(generate(value).code);
-      return null;
-    }
+    const numeric = numericChild(expressionNodePath.node, output);
+    if (numeric !== undefined) return numeric;
 
     if (
       expressionNodePath.isStringLiteral() ||
