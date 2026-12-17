@@ -1484,6 +1484,27 @@ describe('isVueSfcSource', () => {
 <script setup>import { T } from 'gt-vue';</script>
 <template><T>Message</T></template>`,
     ],
+    [
+      'an unmatched custom block before another block',
+      `<i18n lang="json" src="./locale.json" >
+<script setup>import { T } from 'gt-vue';</script>
+<template><!-- screen heading --><T>Message</T></template>`,
+    ],
+    [
+      'an unmatched custom closing tag before another block',
+      `<i18n lang="json" src="./locale.json">
+</i18n
+<script setup>import { T } from 'gt-vue';</script>
+<template><T>Message</T></template>`,
+    ],
+    [
+      'an orphaned standard closing tag after a comment',
+      `Copyright 2026
+<!--
+<script setup>import { T } from 'gt-vue';</script>
+<template><T>Continue -->
+</T></template>`,
+    ],
   ])('reads %s as an SFC that cannot be parsed', (_name, source) => {
     expect(isVueSfcSource(source)).toBe(true);
     expect(classifyVueSource(source)).toBe('broken-sfc');
@@ -1501,6 +1522,15 @@ describe('isVueSfcSource', () => {
         "<template title={`It's ready`}><T>Hello</T></template>;"
       )
     ).toBe('ambiguous-standard-tag-jsx');
+  });
+
+  it('finds a Vue block after a closed HTML comment and a line comment', () => {
+    expect(
+      classifyVueSource(
+        `Copyright 2026
+<!-- license --> // <script setup>import { T } from 'gt-vue';</script><template><T>Message</T></template>`
+      )
+    ).toBe('definitive-sfc');
   });
 
   it('reads a complete legacy module behind a closed comment as a module', () => {

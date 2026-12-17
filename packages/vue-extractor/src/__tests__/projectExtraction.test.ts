@@ -145,6 +145,20 @@ ${translatableSfc('Message after custom block')}`,
     ]);
   });
 
+  it('finds a Vue block after a closed HTML comment and a line comment', async () => {
+    const root = createVueFixture({
+      'src/Commented.vue': `Copyright 2026
+<!-- license --> // <script setup>import { T } from 'gt-vue';</script><template><T>Message after comment</T></template>`,
+    });
+
+    const output = await extractFromVueProject({ cwd: root });
+
+    expect(output.errors).toEqual([]);
+    expect(output.updates.map(({ source }) => source)).toEqual([
+      'Message after comment',
+    ]);
+  });
+
   it.each([
     ['block comment', '/* Copyright Fixture */'],
     ['line comment', '// Copyright Fixture'],
@@ -1429,6 +1443,27 @@ describe('project extraction orchestration parity', () => {
       `<i18n lang="json" src="./locale.json" /
 <script setup>import { T } from 'gt-vue';</script>
 <template><T>Broken message</T></template>`,
+    ],
+    [
+      'an unmatched custom block before another block',
+      `<i18n lang="json" src="./locale.json" >
+<script setup>import { T } from 'gt-vue';</script>
+<template><!-- screen heading --><T>Broken message</T></template>`,
+    ],
+    [
+      'an unmatched custom closing tag before another block',
+      `<i18n lang="json" src="./locale.json">
+</i18n
+<script setup>import { T } from 'gt-vue';</script>
+<template><T>Broken message</T></template>`,
+    ],
+    [
+      'an orphaned standard closing tag after a comment',
+      `Copyright 2026
+<!--
+<script setup>import { T } from 'gt-vue';</script>
+<template><T>Continue -->
+</T></template>`,
     ],
     ['an unterminated template start tag', '<template class="app"'],
     ['a standard block tag name at the end of the file', '<template'],

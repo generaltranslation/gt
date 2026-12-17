@@ -59,6 +59,13 @@ export function classifyVueSource(source: string): VueSourceClassification {
       ) {
         return 'broken-sfc';
       }
+      if (
+        /^(?:<\/[A-Za-z][A-Za-z0-9._-]*\s*>\s*)*<\/(?:template|script|style)\s*>/i.test(
+          remainder
+        )
+      ) {
+        return 'broken-sfc';
+      }
       const nextBlock = findNextBlockStart(remainder, 1);
       if (nextBlock < 0) return 'non-sfc';
       remainder = remainder.slice(nextBlock);
@@ -80,7 +87,13 @@ export function classifyVueSource(source: string): VueSourceClassification {
       `</${escapeRegularExpression(openingTag.name)}\\s*>`,
       'i'
     ).exec(remainder.slice(openingTag.end));
-    if (!closingTag) return 'non-sfc';
+    if (!closingTag) {
+      const nextBlock = findNextBlockStart(remainder, openingTag.end);
+      if (nextBlock >= 0 && readJavaScriptClassification() !== 'module') {
+        return 'broken-sfc';
+      }
+      return 'non-sfc';
+    }
     remainder = remainder
       .slice(openingTag.end + closingTag.index + closingTag[0].length)
       .trimStart();
@@ -91,6 +104,7 @@ export function classifyVueSource(source: string): VueSourceClassification {
 /** Removes common top-level prelude forms accepted by Vue's SFC compiler. */
 function stripLeadingSfcPrelude(source: string): string | undefined {
   let remainder = source.trimStart();
+  let strippedHtmlComment = false;
   while (remainder) {
     if (remainder.startsWith('<!--')) {
       const end = remainder.indexOf('-->');
@@ -98,6 +112,7 @@ function stripLeadingSfcPrelude(source: string): string | undefined {
       if (end < 0 || (nestedStart >= 0 && nestedStart < end)) {
         return undefined;
       }
+      strippedHtmlComment = true;
       remainder = remainder.slice(end + 3).trimStart();
       continue;
     }
@@ -108,6 +123,13 @@ function stripLeadingSfcPrelude(source: string): string | undefined {
       continue;
     }
     if (remainder.startsWith('//')) {
+      const nextBlock = strippedHtmlComment
+        ? findNextBlockStart(remainder, 2)
+        : -1;
+      if (nextBlock >= 0) {
+        remainder = remainder.slice(nextBlock);
+        continue;
+      }
       const end = remainder.search(/[\r\n]/);
       remainder = end < 0 ? '' : remainder.slice(end + 1).trimStart();
       continue;
