@@ -706,6 +706,38 @@ export function parseStringExpression(
   warnings: Set<string>,
   errors: string[]
 ): StringNode | null {
+  return parseStringValue(
+    node,
+    tPath,
+    file,
+    parsingOptions,
+    warnings,
+    errors,
+    false
+  );
+}
+
+// Await follows the value through aliases and returns, but operands are evaluated before string coercion.
+function parseStringValue(
+  node: t.Node,
+  tPath: NodePath,
+  file: string,
+  parsingOptions: DerivationOptions,
+  warnings: Set<string>,
+  errors: string[],
+  awaited: boolean
+): StringNode | null {
+  if (parsingOptions.manifestHelpers && t.isAwaitExpression(node))
+    return parseStringValue(
+      node.argument,
+      tPath,
+      file,
+      parsingOptions,
+      warnings,
+      errors,
+      true
+    );
+
   // Unwrap TypeScript type annotations (as, satisfies, !, <Type>)
   if (
     t.isTSAsExpression(node) ||
@@ -713,13 +745,14 @@ export function parseStringExpression(
     t.isTSNonNullExpression(node) ||
     t.isTSTypeAssertion(node)
   ) {
-    return parseStringExpression(
+    return parseStringValue(
       (node as t.TSAsExpression).expression,
       tPath,
       file,
       parsingOptions,
       warnings,
-      errors
+      errors,
+      awaited
     );
   }
 
@@ -824,21 +857,23 @@ export function parseStringExpression(
       return null;
     }
 
-    const consequentResult = parseStringExpression(
+    const consequentResult = parseStringValue(
       node.consequent,
       tPath,
       file,
       parsingOptions,
       warnings,
-      errors
+      errors,
+      awaited
     );
-    const alternateResult = parseStringExpression(
+    const alternateResult = parseStringValue(
       node.alternate,
       tPath,
       file,
       parsingOptions,
       warnings,
-      errors
+      errors,
+      awaited
     );
 
     if (consequentResult === null || alternateResult === null) {
@@ -907,13 +942,14 @@ export function parseStringExpression(
         // Recursively resolve the initializer with recursion guard
         resolvingIdentifiers.add(init);
         try {
-          return parseStringExpression(
+          return parseStringValue(
             unwrapped,
             binding.path,
             file,
             parsingOptions,
             warnings,
-            errors
+            errors,
+            awaited
           );
         } finally {
           resolvingIdentifiers.delete(init);
@@ -1076,10 +1112,8 @@ export function parseStringExpression(
   }
 
   // Handle function calls (e.g., getName())
-  const awaited = !!parsingOptions.manifestHelpers && t.isAwaitExpression(node);
-  const call = awaited ? node.argument : node;
-  if (t.isCallExpression(call) && t.isIdentifier(call.callee)) {
-    const functionName = call.callee.name;
+  if (t.isCallExpression(node) && t.isIdentifier(node.callee)) {
+    const functionName = node.callee.name;
     const calleeBinding = tPath.scope.getBinding(functionName);
 
     if (!calleeBinding) {
@@ -1088,7 +1122,7 @@ export function parseStringExpression(
         warnFunctionNotFoundSync(
           file,
           functionName,
-          `${call.callee.loc?.start?.line}:${call.callee.loc?.start?.column}`
+          `${node.callee.loc?.start?.line}:${node.callee.loc?.start?.column}`
         )
       );
       return null;
@@ -1116,7 +1150,8 @@ export function parseStringExpression(
           found.file,
           parsingOptions,
           warnings,
-          errors
+          errors,
+          awaited
         );
       } finally {
         resolvingIdentifiers.delete(found.fn.node);
@@ -1173,13 +1208,14 @@ export function parseStringExpression(
 
   // Handle parenthesized expressions
   if (t.isParenthesizedExpression(node)) {
-    return parseStringExpression(
+    return parseStringValue(
       node.expression,
       tPath,
       file,
       parsingOptions,
       warnings,
-      errors
+      errors,
+      awaited
     );
   }
 
@@ -1228,12 +1264,19 @@ export function resolveFunctionCall(
 
   const bindingPath = calleeBinding.path;
   if (bindingPath.isFunctionDeclaration()) {
-    return readReturns(bindingPath, file, parsingOptions, warnings, errors);
+    return readReturns(
+      bindingPath,
+      file,
+      parsingOptions,
+      warnings,
+      errors,
+      false
+    );
   }
   if (bindingPath.isVariableDeclarator()) {
     const init = bindingPath.get('init');
     if (init.isArrowFunctionExpression()) {
-      return readReturns(init, file, parsingOptions, warnings, errors);
+      return readReturns(init, file, parsingOptions, warnings, errors, false);
     }
   }
   return null;
@@ -1287,17 +1330,19 @@ export function readReturns(
   file: string,
   parsingOptions: DerivationOptions,
   warnings: Set<string>,
-  errors: string[]
+  errors: string[],
+  awaited: boolean
 ): StringNode | null {
   const branches: StringNode[] = [];
   visitReturns(fn, parsingOptions, warnings, (value) => {
-    const result = parseStringExpression(
+    const result = parseStringValue(
       value.node,
       value,
       file,
       parsingOptions,
       warnings,
-      errors
+      errors,
+      awaited
     );
     if (result) branches.push(result);
     return result !== null;
@@ -1450,7 +1495,8 @@ function readFunctionInFile(
             filePath,
             parsingOptions,
             warnings,
-            errors
+            errors,
+            false
           );
         }
       },
@@ -1482,7 +1528,8 @@ function readFunctionInFile(
               filePath,
               parsingOptions,
               warnings,
-              errors
+              errors,
+              false
             );
           }
           // Handle string/numeric/boolean/null constants
