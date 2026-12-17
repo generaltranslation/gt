@@ -35,6 +35,8 @@ type FollowedParameter = {
  * the functions it is passed to, also in other files.
  */
 export type HelperFollower = {
+  /** Manifest scans resolve GT re-exports in separately parsed helper bodies too. */
+  normalizeImports?: (file: string, ast: t.File) => void;
   parsingOptions: ParsingConfigOptions;
   resolvedImports: Map<string, string | null>;
   /** The names each file exports, which decide whether to traverse it. */
@@ -555,6 +557,7 @@ function loadProgram(
   const ast = parseFile(file, follower);
   if (ast) {
     try {
+      follower.normalizeImports?.(file, ast);
       traverse(ast, {
         Program(path) {
           program = path;
