@@ -1505,6 +1505,17 @@ describe('isVueSfcSource', () => {
 <template><T>Continue -->
 </T></template>`,
     ],
+    [
+      'an orphaned standard closing tag after script text',
+      `<!-- <script> -->
+import { t } from 'gt-vue';
+export default {
+  render() {
+    return t("Broken message");
+  },
+};
+</script>`,
+    ],
   ])('reads %s as an SFC that cannot be parsed', (_name, source) => {
     expect(isVueSfcSource(source)).toBe(true);
     expect(classifyVueSource(source)).toBe('broken-sfc');

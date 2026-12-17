@@ -1465,6 +1465,17 @@ describe('project extraction orchestration parity', () => {
 <template><T>Continue -->
 </T></template>`,
     ],
+    [
+      'an orphaned standard closing tag after script text',
+      `<!-- <script> -->
+import { t } from 'gt-vue';
+export default {
+  render() {
+    return t("Broken message");
+  },
+};
+</script>`,
+    ],
     ['an unterminated template start tag', '<template class="app"'],
     ['a standard block tag name at the end of the file', '<template'],
     [

@@ -8,6 +8,7 @@ export type VueSourceClassification =
   | 'non-sfc';
 
 const STANDARD_SFC_BLOCKS = new Set(['template', 'script', 'style']);
+const STANDARD_SFC_CLOSING_TAG = `</(?:${[...STANDARD_SFC_BLOCKS].join('|')})\\s*>`;
 
 /**
  * Distinguishes a conventional SFC from a script module named with `.vue`.
@@ -59,16 +60,12 @@ export function classifyVueSource(source: string): VueSourceClassification {
       ) {
         return 'broken-sfc';
       }
-      if (
-        /^(?:<\/[A-Za-z][A-Za-z0-9._-]*\s*>\s*)*<\/(?:template|script|style)\s*>/i.test(
-          remainder
-        )
-      ) {
-        return 'broken-sfc';
-      }
       const nextBlock = findNextBlockStart(remainder, 1);
       if (nextBlock < 0) return 'non-sfc';
       remainder = remainder.slice(nextBlock);
+      if (new RegExp(`^${STANDARD_SFC_CLOSING_TAG}`, 'i').test(remainder)) {
+        return 'broken-sfc';
+      }
       continue;
     }
     if (STANDARD_SFC_BLOCKS.has(openingTag.name.toLowerCase())) {
@@ -202,7 +199,10 @@ function readLeadingTagName(source: string): string | undefined {
 
 /** Finds the next possible top-level block at or after `from`, if any. */
 function findNextBlockStart(source: string, from: number): number {
-  const match = new RegExp(`<!--|${BLOCK_TAG_START}`).exec(source.slice(from));
+  const match = new RegExp(
+    `<!--|${BLOCK_TAG_START}|${STANDARD_SFC_CLOSING_TAG}`,
+    'i'
+  ).exec(source.slice(from));
   return match ? match.index + from : -1;
 }
 
