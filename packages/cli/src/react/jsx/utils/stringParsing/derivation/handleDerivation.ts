@@ -322,7 +322,7 @@ function getDeriveVariants<T extends t.CallExpression = t.CallExpression>({
   // Manifest contexts use the same binding and operator checks as nested derivations.
   if (parsingOptions.manifestHelpers) {
     const result = parseStringExpression(
-      t.isAwaitExpression(arg) ? arg.argument : arg,
+      arg,
       tPath,
       file,
       parsingOptions,
