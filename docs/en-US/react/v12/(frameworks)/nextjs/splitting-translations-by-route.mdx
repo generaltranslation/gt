@@ -17,6 +17,14 @@ A visitor to your home page can skip messages used only in settings. You mark th
   This experimental feature requires builds of `gt` and `gt-next` that provide `gt extract`, `gt-next/experimental/config`, and `gt-next/experimental/chunks`. The example uses Next.js 16.5.1 with Turbopack, the Node.js runtime, and default output and URL paths.
 </Callout>
 
+## Run the example [#example]
+
+Follow the [Next.js example's setup instructions](https://github.com/generaltranslation/gt/tree/e1ade6a49fcacda7fc1a5b1ebe423ad2c0384c0f/examples/next-translation-chunks#quick-start) to run a production build with the included English and French catalogs. You don't need an API key.
+
+1. Select **Français**, then **Ouvrir les réglages** to load the settings page.
+2. Open the **Network** panel in your browser's developer tools and filter requests by `/_next/static/gt/`.
+3. Select **Afficher l’aperçu**. The browser fetches a JSON file containing the French preview text. Hide and reopen the preview to see the browser reuse the translation without another request.
+
 ## Before you start [#requirements]
 
 Start with a working [local translation setup](/docs/react/v12/nextjs/local-translations) and one locale per document. Use a single root layout at `app/layout.tsx` or `src/app/layout.tsx`. Keep your existing locale routing. This feature does not support the Edge runtime or standalone output tracing.
