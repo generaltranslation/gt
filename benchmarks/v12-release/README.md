@@ -46,3 +46,7 @@ Outputs are written to `benchmarks/v12-release/results/results.json` and `report
 - **Zero network translation:** each side runs its own `gt generate`. The [split SPA fixture](split-spa.md) accents vowels to preserve the release workload. Other tracks use `lib/pseudo.mjs`, which writes a deterministic `fr.json` with a `«fr» ` marker on every entry's first text leaf (preserving `{placeholder}` tokens).
 - **Canary & parity checks:** the split SPA checks exact text in all four regions. Each other SSR and browser sample asserts the exact expected marker count and canary string; the CLI track verifies cached `gt generate` produces byte-identical `en.json` to an uncached run.
 - **Interleaving:** rounds alternate `stable → v12` and `v12 → stable` (and reverse config/CPU-rate order on odd rounds) to spread background contention evenly.
+
+## Maintaining the suite
+
+The standalone release benchmark uses `.mjs` for its runners and helpers so Node can run them without compiling the workspace first. Keep its Vitest tests in `lib/__tests__/**/*.test.mjs` to match the [suite's test configuration](vitest.config.ts). This convention applies only to this benchmark suite.

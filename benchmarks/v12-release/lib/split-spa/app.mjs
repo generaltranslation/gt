@@ -165,7 +165,7 @@ export function translate(node) {
 }
 
 export function buildEnvironment(environment) {
-  const env = { ...environment };
+  const env = { ...environment, NODE_ENV: 'production' };
   for (const flag of [
     'GT_API_KEY',
     'GT_PROJECT_ID',

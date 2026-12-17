@@ -46,16 +46,21 @@ it('preserves interpolation keys and translates both plural branches', () => {
   });
 });
 
-it('isolates compiler modes from inherited split settings', () => {
+it('isolates production builds from inherited development and split settings', () => {
   const original = {
     PATH: '/bin',
+    NODE_ENV: 'development',
     GT_API_KEY: 'unused',
     GT_PROJECT_ID: 'unused',
     GT_MINIFY_HASHES: 'true',
     GT_SPLIT_TRANSLATIONS: 'false',
     GT_SPLIT_TRANSLATIONS_BY: 'module',
   };
-  expect(buildEnvironment(original)).toEqual({ PATH: '/bin' });
+  expect(buildEnvironment(original)).toEqual({
+    PATH: '/bin',
+    NODE_ENV: 'production',
+  });
+  expect(original.NODE_ENV).toBe('development');
   expect(original.GT_SPLIT_TRANSLATIONS).toBe('false');
 });
 
