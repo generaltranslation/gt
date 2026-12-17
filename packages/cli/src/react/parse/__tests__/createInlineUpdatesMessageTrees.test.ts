@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { NodePath } from '@babel/traverse';
 import { templateToMessage } from '@generaltranslation/icu/internal';
 import { hashSource } from 'generaltranslation/id';
 import { createInlineUpdates } from '../createInlineUpdates.js';
@@ -1412,6 +1413,27 @@ ${
       }),
       inline: ['t`Renamed`', 't`Star`', 't`Local`'],
     },
+    'const aliases of imported and exported helpers': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'const fn = named satisfies typeof named; return [label(t), fn(t)];',
+          "import label, { named } from './labels';"
+        ),
+        'labels.ts': nav(
+          host,
+          [
+            'function getLabel(t: GT) { return t`Default`; }',
+            'const alias = getLabel as typeof getLabel;',
+            'const reads = [getLabel!, { label: getLabel! }];',
+            'export default alias;',
+            'const other = (t: GT) => t({ context: "nav" })`Named`;',
+            'export const named = other!;',
+          ].join('\n')
+        ),
+      }),
+      inline: ['t`Default`', 't({ context: "nav" })`Named`'],
+    },
     'a tsconfig path': {
       files: (host, dir) => ({
         'page.tsx': withTag(
@@ -1945,6 +1967,35 @@ ${
     ).toHaveLength(1);
   });
 
+  it('checks each reference for a disguised assignment at most once per binding', async () => {
+    const calls = 20;
+    const checks = vi.spyOn(NodePath.prototype, 'isAssignmentExpression');
+    try {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': withTag(
+          nextHost,
+          'const fn = imported;\n' + 'local(t); fn(t);\n'.repeat(calls),
+          "import { imported } from './labels';\nfunction local(t: GT) { return t`Local`; }"
+        ),
+        'labels.ts': nav(
+          nextHost,
+          'export function imported(t: GT) { return t`Imported`; }'
+        ),
+      }));
+      expect(result.warnings).toEqual([]);
+      expect(treeUpdates(result).map((u) => u.source)).toEqual([
+        'Local',
+        'Imported',
+      ]);
+      const checkedCalls = checks.mock.contexts.filter((path) =>
+        path.isCallExpression()
+      );
+      expect(checkedCalls.length).toBeLessThanOrEqual(2 * calls);
+    } finally {
+      checks.mockRestore();
+    }
+  });
+
   it('reads a followed helper file at most twice across many callers', async () => {
     const helpers = Array.from({ length: 12 }, (_, i) => `h${i}`);
     const pages = Array.from({ length: 6 }, (_, i) => `page${i}.tsx`);
@@ -1958,7 +2009,12 @@ ${
             files[page] = withTag(
               nextHost,
               `return [${helpers.map((h) => `${h}(t)`).join(', ')}];`,
-              helpers.map((h) => `import { ${h} } from './${h}';`).join('\n')
+              helpers
+                .map(
+                  (h) =>
+                    `import { ${h} as imported_${h} } from './${h}'; const ${h} = imported_${h};`
+                )
+                .join('\n')
             );
           }
           for (const h of helpers) {
@@ -2636,6 +2692,52 @@ ${
       '22',
       '23',
     ]);
+  });
+
+  it.each([
+    '(helper as typeof helper) = replacement;',
+    '[helper!] = [replacement];',
+    '[helper! = replacement] = [];',
+    '({ fn: helper! } = { fn: replacement });',
+    'for (helper! of [replacement]);',
+  ])('warns when a type assertion hides the write %s', async (write) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        'return fn(t);',
+        "import { fn } from './labels';"
+      ),
+      'labels.ts': nav(
+        nextHost,
+        [
+          'let helper = (t: GT) => t`Old`;',
+          'const replacement = (t: GT) => t`New`;',
+          write,
+          'export const fn = helper;',
+        ].join('\n')
+      ),
+    }));
+    expect(treeUpdates(result).map((u) => u.source)).toEqual(['Old']);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
+  });
+
+  it('stops at cyclic, destructured and reassigned helper aliases', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        [
+          'const a = b, b = a;',
+          'a(t);',
+          'let fn = label; fn = other; fn(t);',
+          'const { nested } = label; nested(t);',
+        ].join('\n  '),
+        'function label(t: GT) { return t`Wrong`; }'
+      ),
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toHaveLength(3);
   });
 
   it('warns about a function it cannot find, and extracts the rest', async () => {
