@@ -67,6 +67,21 @@ describe('getGitUnifiedDiff', () => {
     expect(diff).toContain('@@ -0,0 +1,2 @@\n+New content\n+Second line\n');
   });
 
+  it('returns a diff larger than the default process output limit', async () => {
+    const lines = (prefix: string) =>
+      Array.from({ length: 40_000 }, (_, i) => `${prefix} line ${i}`).join(
+        '\n'
+      );
+
+    const diff = await getGitUnifiedDiff(
+      write('large-old.txt', lines('old')),
+      write('large-new.txt', lines('new'))
+    );
+
+    expect(diff.length).toBeGreaterThan(1024 * 1024);
+    expect(diff).toContain('+new line 39999');
+  });
+
   it('returns an empty string when a file does not exist', async () => {
     // git reports the missing path on stderr and exits with 1, like a diff.
     expect(

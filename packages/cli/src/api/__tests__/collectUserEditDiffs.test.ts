@@ -12,6 +12,7 @@ import {
   DownloadedVersionsV1,
 } from '../../fs/config/downloadedVersions.js';
 import { createFileMapping } from '../../formats/files/fileMapping.js';
+import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import { clearWarnings, getWarnings } from '../../state/translateWarnings.js';
 import {
   parseXcstringsCatalog,
@@ -266,6 +267,154 @@ describe('collectAndSendUserEditDiffs', () => {
     ).toBe('version1');
     expect(api.downloadFileBatch).toHaveBeenCalledTimes(1);
     expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an edit whose diff could not be computed', async () => {
+    const settings = buildSettings();
+    const translatedPath = path.join(tempDir, 'docs', 'ja', 'doc.md');
+    fs.mkdirSync(path.dirname(translatedPath), { recursive: true });
+    fs.writeFileSync(translatedPath, 'changed content');
+    writeLockFile({
+      version: 1,
+      entries: {
+        branch1: {
+          file1: { version1: { ja: { updatedAt: new Date().toISOString() } } },
+        },
+      },
+    });
+    vi.mocked(api.queryFileData).mockResolvedValue({
+      translatedFiles: [
+        {
+          branchId: 'branch1',
+          fileId: 'file1',
+          versionId: 'version1',
+          locale: 'ja',
+          completedAt: new Date().toISOString(),
+        },
+      ],
+    });
+    vi.mocked(api.downloadFileBatch).mockResolvedValue({
+      files: [
+        {
+          branchId: 'branch1',
+          fileId: 'file1',
+          versionId: 'version1',
+          locale: 'ja',
+          data: 'server content',
+        },
+      ],
+    });
+    vi.mocked(getGitUnifiedDiff).mockRejectedValue(new Error('git failed'));
+
+    const hadDiffs = await collectAndSendUserEditDiffs(
+      [
+        {
+          fileName: 'docs/doc.md',
+          fileFormat: 'MD',
+          branchId: 'branch1',
+          fileId: 'file1',
+          versionId: 'version1',
+        },
+      ],
+      settings
+    );
+
+    expect(hadDiffs).toBe(false);
+    expect(api.submitUserEditDiffs).not.toHaveBeenCalled();
+    expect(getWarnings()).toEqual([
+      {
+        category: 'skipped_file',
+        fileName: 'docs/ja/doc.md',
+        reason:
+          'the edit could not be compared with the stored translation (git failed)',
+      },
+    ]);
+  });
+
+  describe('GT JSON translations', () => {
+    // The platform stores keys in its own order and a download writes them
+    // sorted, so the two sides differ in order on every file.
+    const STORED = JSON.stringify({ b: 'B', a: 'A', c: { e: 'E', d: 'D' } });
+    const sorted = (a: string) =>
+      JSON.stringify({ a, b: 'B', c: { d: 'D', e: 'E' } }, null, 2);
+
+    const runWithLocal = async (local: string) => {
+      const settings = createMockSettings({
+        configDirectory: tempDir,
+        config: path.join(tempDir, 'gt.config.json'),
+        defaultLocale: 'en',
+        locales: ['en', 'ja'],
+        _branchId: 'branch1',
+        files: {
+          resolvedPaths: {},
+          placeholderPaths: { gt: path.join(tempDir, '[locale].json') },
+          transformPaths: {},
+        },
+      });
+      fs.writeFileSync(path.join(tempDir, 'ja.json'), local);
+      writeLockFile({
+        version: 1,
+        entries: {
+          branch1: {
+            file1: {
+              version1: { ja: { updatedAt: new Date().toISOString() } },
+            },
+          },
+        },
+      });
+      vi.mocked(api.queryFileData).mockResolvedValue({
+        translatedFiles: [
+          {
+            branchId: 'branch1',
+            fileId: 'file1',
+            versionId: 'version1',
+            locale: 'ja',
+            completedAt: new Date().toISOString(),
+          },
+        ],
+      });
+      vi.mocked(api.downloadFileBatch).mockResolvedValue({
+        files: [
+          {
+            branchId: 'branch1',
+            fileId: 'file1',
+            versionId: 'version1',
+            locale: 'ja',
+            fileFormat: 'GTJSON',
+            data: STORED,
+          },
+        ],
+      } as Awaited<ReturnType<typeof api.downloadFileBatch>>);
+      let comparedBaseline: string | undefined;
+      vi.mocked(getGitUnifiedDiff).mockImplementation(async (serverPath) => {
+        comparedBaseline = fs.readFileSync(serverPath, 'utf8');
+        return 'mock-diff';
+      });
+
+      await collectAndSendUserEditDiffs(
+        [
+          {
+            fileName: TEMPLATE_FILE_NAME,
+            fileFormat: 'GTJSON',
+            branchId: 'branch1',
+            fileId: 'file1',
+            versionId: 'version1',
+          },
+        ],
+        settings
+      );
+      return comparedBaseline;
+    };
+
+    it('diffs an edit against the stored translation in the order a download writes', async () => {
+      expect(await runWithLocal(sorted('A edited'))).toBe(sorted('A'));
+      expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
+    });
+
+    it('submits nothing when only the key order differs from the stored translation', async () => {
+      expect(await runWithLocal(sorted('A'))).toBeUndefined();
+      expect(api.submitUserEditDiffs).not.toHaveBeenCalled();
+    });
   });
 
   describe('Apple .xcstrings catalogs', () => {
