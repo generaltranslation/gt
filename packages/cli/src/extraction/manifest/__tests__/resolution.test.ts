@@ -241,7 +241,7 @@ describe('manifest resolution', () => {
     write('node_modules/@local/i18n/index.js', '');
     const client = write(
       'client.js',
-      "import { useGT } from '@local/i18n'; const label = useGT(); label`Sunflower`;"
+      "import { useGT } from '@local/i18n'; const t = useGT(); const label=t; label`Sunflower`;"
     );
     const server = write(
       'server.js',
@@ -250,7 +250,7 @@ describe('manifest resolution', () => {
     write('app/package.json', JSON.stringify({ type: 'module' }));
     const nested = write(
       'app/client.js',
-      "import {useGT} from '@local/i18n';const label=useGT();label`Sunflower`;"
+      "import {useGT} from '@local/i18n';const t=useGT();const label=t;label`Sunflower`;"
     );
     expect(
       (await scan(nested)).get(nested)?.sites.map((s) => s.hashes)
@@ -286,7 +286,7 @@ describe('manifest resolution', () => {
     const barrel = write('barrel.js', "export {useGT} from 'gt-next';");
     const client = write(
       'client.js',
-      "import {useGT} from './barrel'; import * as ui from './barrel'; const a = useGT(), b = ui.useGT(); [a`Poppy`,b`Sunflower`];"
+      "import {useGT} from './barrel'; import * as ui from './barrel'; const t = useGT(); t`Poppy`; {const t = ui.useGT(); t`Sunflower`;}"
     );
     const server = write(
       'server.js',
@@ -307,7 +307,7 @@ describe('manifest resolution', () => {
     expect(results.get(barrel)?.diagnostics).toEqual([]);
     write(
       'client.js',
-      "import {useGT} from './barrel'; import * as ui from './barrel'; const a = useGT(), b = ui[key](), c = ui[other](); [a`Poppy`, b`Sunflower`, c`Hidden`];"
+      "import {useGT} from './barrel'; import * as ui from './barrel'; const t = useGT(), b = ui[key](), c = ui[other](); [t`Poppy`, b`Sunflower`, c`Hidden`];"
     );
     expect(
       (await scan(barrel, client)).get(client)?.diagnostics.map((d) => d.code)
@@ -347,9 +347,9 @@ it.each([
     const home = write(
       'home.jsx',
       imports +
-        'const label = ' +
+        'const t = ' +
         object +
-        '.useGT(); label`Sunflower`; <' +
+        '.useGT(); t`Sunflower`; <' +
         object +
         '.Label>Archive</' +
         object +
@@ -372,7 +372,7 @@ it('diagnoses a hook import from an unselected barrel', async () => {
   write('shared.js', "export {useGT} from 'gt-next';");
   const client = write(
     'app/client.js',
-    "import {useGT} from '../shared'; const label=useGT(); label`Sunflower`;"
+    "import {useGT} from '../shared'; const t=useGT();const label=t; label`Sunflower`;"
   );
   expect((await scan(client)).get(client)).toMatchObject({
     sites: [],
@@ -382,11 +382,11 @@ it('diagnoses a hook import from an unselected barrel', async () => {
 
 it.each([
   [
-    'const {useGT}=require(`gt-next`); const label=useGT();',
+    'const {useGT}=require(`gt-next`); const t=useGT();const label=t;',
     'extraction-warning',
   ],
   [
-    'const ui=require(`./barrel`); const label=ui.useGT();',
+    'const ui=require(`./barrel`); const t=ui.useGT();const label=t;',
     'unresolved-consumer',
   ],
 ])('diagnoses static template require sources in %s', async (setup, code) => {
@@ -422,7 +422,7 @@ it.each(["'gt-' + 'next'", 'pkg'])(
       'view.js',
       'const {useGT} = require(' +
         argument +
-        '); const label=useGT();label`Sunflower`;'
+        '); const t=useGT();const label=t;label`Sunflower`;'
     );
     expect(
       (await scan(file)).get(file)?.diagnostics.map((d) => d.code)
@@ -449,3 +449,42 @@ it('keeps a computed lazy consumer diagnostic even with an eager named import', 
     expect.objectContaining({ code: 'unresolved-consumer' })
   );
 });
+
+it.each(["'gt-next'", '`gt-next`', "'gt-' + 'next'", 'pkg'])(
+  'reports opaque renamed readers from import(%s)',
+  async (source) => {
+    const file = write(
+      'lazy.tsx',
+      'const {T:Label}=await import(' + source + '); <Label>Save</Label>;'
+    );
+    const result = (await scan(file)).get(file);
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'unresolved-consumer' })
+    );
+  }
+);
+
+it.each([true, false])(
+  'propagates opaque consumers through namespace barrels (lazy first: %s)',
+  async (lazyFirst) => {
+    const leaf = write('ui.ts', "export {T as Label} from 'gt-react';");
+    const barrel = write('index.ts', "export * as UI from './ui';");
+    const eager = write(
+      'eager.tsx',
+      "import {UI} from './index'; <UI.Label>Save</UI.Label>;"
+    );
+    const lazy = write(
+      'lazy.tsx',
+      "const {UI}=await import('./index'); <UI.Label>Save</UI.Label>;"
+    );
+    const files = [leaf, barrel, eager, lazy];
+    const result = await scan(...(lazyFirst ? files.reverse() : files));
+    expect(result.get(eager)?.sites).toHaveLength(1);
+    expect(result.get(lazy)?.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'unresolved-consumer' })
+    );
+    expect(result.get(leaf)?.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'unresolved-export' })
+    );
+  }
+);

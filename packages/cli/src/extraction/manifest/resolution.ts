@@ -8,6 +8,7 @@ import {
   type ResolutionMemo,
 } from '../../react/jsx/utils/resolveImportPath.js';
 import {
+  TRANSLATION_COMPONENT,
   INLINE_TRANSLATION_HOOK,
   INLINE_TRANSLATION_HOOK_ASYNC,
 } from '../../react/jsx/utils/constants.js';
@@ -225,14 +226,50 @@ export function createResolution(
             : t.isTemplateLiteral(first) && !first.expressions.length
               ? first.quasis[0]?.value.cooked
               : undefined;
-          if (value != null) {
-            const source = packageSource(file, value, diagnostics);
+          const source =
+            value != null
+              ? packageSource(file, value, diagnostics)
+              : first && t.isImport(callee)
+                ? singleModule(file, first, selected)
+                : undefined;
+          if (source !== undefined && value != null)
             path.node.arguments[0] = t.stringLiteral(source);
+          if (source !== undefined)
             normalizeImports.markOpaque(file, source, path.node);
-          } else if (t.isImport(callee) && first) {
-            const source = singleModule(file, first, selected);
-            if (source) normalizeImports.markOpaque(file, source, path.node);
-          } else if (t.isIdentifier(callee, { name: 'require' })) {
+          if (t.isImport(callee)) {
+            const parent = path.parentPath.isAwaitExpression()
+              ? path.parentPath.parentPath
+              : path.parentPath;
+            const destructuresT =
+              parent.isVariableDeclarator() &&
+              t.isObjectPattern(parent.node.id) &&
+              parent.node.id.properties.some(
+                (property) =>
+                  t.isObjectProperty(property) &&
+                  (t.isIdentifier(property.key, {
+                    name: TRANSLATION_COMPONENT,
+                  }) ||
+                    t.isStringLiteral(property.key, {
+                      value: TRANSLATION_COMPONENT,
+                    }))
+              );
+            if (
+              (source !== undefined &&
+                isGTImportSource(source, GT_LIBRARIES)) ||
+              (source === undefined && destructuresT)
+            ) {
+              diagnostics.push({
+                code: 'unresolved-consumer',
+                start: path.node.start ?? undefined,
+                end: path.node.end ?? undefined,
+                message: createDiagnosticMessage({
+                  whatHappened:
+                    'Could not verify translation readers from a dynamic import',
+                  fix: 'Use a static import for GT bindings',
+                }),
+              });
+            }
+          } else if (source === undefined) {
             diagnostics.push({
               code: 'unresolved-module',
               start: path.node.start ?? undefined,

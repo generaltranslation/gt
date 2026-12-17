@@ -1,4 +1,5 @@
 import { parse } from '@babel/parser';
+import { isGTMessageImportSource } from 'generaltranslation/internal';
 import traverseModule, { type NodePath } from '@babel/traverse';
 import type { SourceFile } from './manifest';
 import { fail } from './scope';
@@ -7,6 +8,53 @@ import { fail } from './scope';
 const traverse = (
   'default' in traverseModule ? traverseModule.default : traverseModule
 ) as typeof traverseModule;
+
+function isMessageCall(path: NodePath) {
+  if (!path.isCallExpression()) return false;
+  const args = path.get('arguments');
+  const [arg] = args;
+  if (
+    args.length !== 1 ||
+    !arg ||
+    !(
+      arg.isStringLiteral() ||
+      (arg.isTemplateLiteral() && !arg.node.expressions.length)
+    )
+  )
+    return false;
+  let ref: NodePath = path.get('callee');
+  const seen = new Set<NodePath>();
+  while (ref.isIdentifier()) {
+    const binding = ref.scope.getBinding(ref.node.name);
+    if (!binding || binding.constantViolations.length || seen.has(binding.path))
+      return false;
+    const declaration = binding.path;
+    if (declaration.isImportSpecifier()) {
+      const imported = declaration.node.imported;
+      const name =
+        imported.type === 'Identifier' ? imported.name : imported.value;
+      const parent = declaration.parentPath;
+      return (
+        name === 'msg' &&
+        declaration.node.importKind !== 'type' &&
+        parent.isImportDeclaration() &&
+        parent.node.importKind !== 'type' &&
+        isGTMessageImportSource(parent.node.source.value)
+      );
+    }
+    if (
+      binding.kind !== 'const' ||
+      !declaration.isVariableDeclarator() ||
+      !declaration.get('id').isIdentifier()
+    )
+      return false;
+    seen.add(declaration);
+    const init = declaration.get('init');
+    if (!init.isIdentifier()) return false;
+    ref = init;
+  }
+  return false;
+}
 
 // SSR can contain client components, so a server chunk alone cannot establish this.
 function usesServerTag(path: NodePath) {
@@ -58,6 +106,7 @@ export function inspectSource(
       sourceType: 'unambiguous',
       plugins: [
         'decorators-legacy',
+        'decoratorAutoAccessors',
         'typescript',
         ...(/\.[cm]?ts$/.test(file.path) ? [] : ['jsx' as const]),
       ],
@@ -72,6 +121,11 @@ export function inspectSource(
     const key = path.node.start + ':' + path.node.end;
     const site = remaining.get(key);
     if (!site) return;
+    if (
+      path.isCallExpression() &&
+      (site.kind !== 'deferred' || !isMessageCall(path))
+    )
+      return;
     remaining.delete(key);
     const parent = path.parentPath;
     const braces =
@@ -92,6 +146,7 @@ export function inspectSource(
       statements.push(site.id);
   }
   traverse(ast, {
+    CallExpression: inspect,
     TaggedTemplateExpression: inspect,
     JSXElement: inspect,
     // Babel's lexical scope omits TypeScript enums and namespaces with runtime bindings.
@@ -109,7 +164,7 @@ export function inspectSource(
   });
   if (remaining.size)
     fail(
-      'Translation offsets must cover a complete tag or JSX element',
+      'Translation offsets must cover a complete tag, literal msg call or JSX element',
       file.path
     );
 }

@@ -2,6 +2,7 @@ import * as t from '@babel/types';
 import { NodePath } from '@babel/traverse';
 import { ParsingConfigOptions } from '../../../../../types/parsing.js';
 import {
+  type DerivationOptions,
   parseStringExpression,
   nodeToStrings,
   readReturns,
@@ -75,7 +76,7 @@ export function handleDerivation({
   expr: t.Expression;
   tPath: NodePath;
   file: string;
-  parsingOptions: ParsingConfigOptions;
+  parsingOptions: DerivationOptions;
   errors: string[];
   warnings: Set<string>;
   skipDeriveInvocation?: boolean;
@@ -299,7 +300,7 @@ function getDeriveVariants<T extends t.CallExpression = t.CallExpression>({
   call: T;
   tPath: NodePath;
   file: string;
-  parsingOptions: ParsingConfigOptions;
+  parsingOptions: DerivationOptions;
   errors: string[];
   warnings: Set<string>;
 }): string[] | null {
@@ -317,6 +318,19 @@ function getDeriveVariants<T extends t.CallExpression = t.CallExpression>({
 
   const arg = call.arguments[0];
   if (!t.isExpression(arg)) return null;
+
+  // Manifest contexts use the same binding and operator checks as nested derivations.
+  if (parsingOptions.manifestHelpers) {
+    const result = parseStringExpression(
+      t.isAwaitExpression(arg) ? arg.argument : arg,
+      tPath,
+      file,
+      parsingOptions,
+      warnings,
+      errors
+    );
+    return result && nodeToStrings(result);
+  }
 
   // Handle await expression: derive(await time())
   if (t.isAwaitExpression(arg)) {
