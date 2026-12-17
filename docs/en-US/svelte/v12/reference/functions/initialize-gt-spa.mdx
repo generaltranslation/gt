@@ -1,0 +1,53 @@
+---
+
+title: initializeGTSPA, t, and m
+description: Preload translations for module-level use in a browser-only app. API reference for initializeGTSPA, t, and m.
+
+---
+
+Use `gt-svelte/spa` when you need synchronous translations during module evaluation and a page reload on locale changes is acceptable. For server rendering or in-place switching, use [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) with [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) instead.
+
+```ts title="src/main.ts" no-check
+import { mount } from 'svelte';
+import { initializeGTSPA } from 'gt-svelte/spa';
+import gtConfig from '../gt.config.json';
+
+async function start() {
+  await initializeGTSPA({
+    ...gtConfig,
+    loadTranslations: async (locale) => (await import(`./_gt/${locale}.json`)).default,
+  });
+  const { default: App } = await import('./App.svelte');
+  mount(App, { target: document.body });
+}
+
+void start();
+```
+
+## Initialization [#initialization]
+
+{/* sdk:call gt-svelte/spa#initializeGTSPA */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `config` | `InitializeGTSPAParams` | Runtime settings and optional starting locale, before the cookie and browser languages. |
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
+
+Call once in the browser. Pass [runtime configuration](/docs/svelte/v12/reference/types/gt-svelte-config) with an explicit `defaultLocale`. The optional `locale` is a code or preference list, tried before the cookie and browser languages. For [CDN loading](/docs/svelte/v12/guides/loading-and-storing-translations#remote-storage), provide a project ID instead of a loader. No provider is required.
+
+## Module-level translations [#translations]
+
+Dynamically import modules that translate at the top level **after** initialization. Import [`msg`](/docs/svelte/v12/reference/functions/msg) and [message helpers](/docs/svelte/v12/reference/functions/message-helpers) from the main entry.
+
+```ts title="src/navigation.ts"
+import { msg } from 'gt-svelte';
+import { m, t } from 'gt-svelte/spa';
+
+const settings = msg`Settings`;
+export const titles = [t`Home`, m(settings)];
+```
+
+`t` uses the [component tag syntax](/docs/svelte/v12/reference/functions/use-gt#options), and `m` takes the [message renderer arguments](/docs/svelte/v12/reference/functions/use-messages#render). Calling them before initialization throws. Changing the [browser locale](/docs/svelte/v12/reference/functions/locale#browser) persists the choice and reloads the document to recompute constants.

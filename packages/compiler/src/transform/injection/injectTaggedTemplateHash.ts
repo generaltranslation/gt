@@ -3,6 +3,8 @@ import * as t from '@babel/types';
 import type { MessageTree } from '@generaltranslation/icu';
 import {
   templateToMessage,
+  FALLBACK_BRANCH_KEY,
+  PLURAL_CATEGORIES,
   DATE_TIME_CONTEXT_OPTIONS,
   NUMBER_CONTEXT_OPTIONS,
   type TemplateBranch,
@@ -23,13 +25,13 @@ import { buildPrecomputedCall, type Binding } from './precomputeMessage';
 
 type OptionKey = keyof MessageTreeHashMetadata;
 
-// Derive-free mirror of the CLI walker in
+// Mirror of the CLI walker in
 // packages/cli/src/react/jsx/utils/stringParsing/extractMessageTrees/templateVariants.ts;
 // test-fixtures/message-tree-wire-format.json keeps both on the same hashes.
 
 /** Thrown when a template is not plainly static; the runtime hashes it. */
-function nonStatic(): never {
-  throw new Error('Non-static tagged template');
+function nonStatic(reason = 'Non-static tagged template'): never {
+  throw new Error(reason);
 }
 
 /**
@@ -70,8 +72,10 @@ export function injectTaggedTemplateHash(
   let metadata: MessageTreeHashMetadata;
   let template: StaticTemplate;
   try {
-    metadata = t.isCallExpression(tag) ? parseHashMetadata(tag.arguments) : {};
-    template = buildStaticTemplate(quasi, path.scope);
+    metadata = t.isCallExpression(tag)
+      ? parseHashMetadata(tag.arguments, 'inject')
+      : {};
+    template = buildStaticTemplate(quasi, path.scope, false);
     hash = hashSource({
       source: template.tree,
       dataFormat: 'MESSAGE_TREE',
@@ -110,9 +114,6 @@ export function injectTaggedTemplateHash(
   return true;
 }
 
-// Set while a template is read as the runtime most likely reads it.
-let assumesPrimitives = false;
-
 /**
  * The tree the runtime builds for a template the compiler does not hash,
  * when each value it cannot prove a primitive is one. Undefined when the
@@ -121,13 +122,10 @@ let assumesPrimitives = false;
 function getLikelyRuntimeTree(
   path: NodePath<t.TaggedTemplateExpression>
 ): MessageTree | undefined {
-  assumesPrimitives = true;
   try {
-    return buildStaticTemplate(path.node.quasi, path.scope).tree;
+    return buildStaticTemplate(path.node.quasi, path.scope, true).tree;
   } catch {
     return undefined;
-  } finally {
-    assumesPrimitives = false;
   }
 }
 
@@ -179,29 +177,33 @@ function getHelperName(
 }
 
 function parseHashMetadata(
-  args: t.CallExpression['arguments']
+  args: t.CallExpression['arguments'],
+  mode: 'inject' | 'extract'
 ): MessageTreeHashMetadata {
-  const [options] = args;
-  if (args.length !== 1 || !t.isObjectExpression(options)) nonStatic();
+  const [argument] = args;
+  const options =
+    argument && mode === 'extract' ? unwrapTypeScript(argument) : argument;
+  if (args.length !== 1 || !t.isObjectExpression(options)) {
+    nonStatic('Expected one message options object literal');
+  }
   const metadata: MessageTreeHashMetadata = {};
   for (const property of options.properties) {
-    // Only plain identifier keys; anything else is left to the runtime.
     if (
       !t.isObjectProperty(property) ||
-      property.computed ||
-      !t.isIdentifier(property.key)
+      (mode === 'inject' && !t.isIdentifier(property.key))
     ) {
       nonStatic();
     }
-    const { value } = property;
-    switch (property.key.name) {
+    const value =
+      mode === 'extract' ? unwrapTypeScript(property.value) : property.value;
+    switch (getPropertyKey(property)) {
       case 'context' satisfies OptionKey:
         metadata.context = getStaticText(value);
         break;
       case 'maxChars' satisfies OptionKey: {
         const maxChars = getNumber(value);
         if (maxChars == null || !Number.isInteger(maxChars)) nonStatic();
-        metadata.maxChars = maxChars;
+        metadata.maxChars = mode === 'extract' ? Math.abs(maxChars) : maxChars;
         break;
       }
       case 'requiresReview' satisfies OptionKey:
@@ -215,6 +217,59 @@ function parseHashMetadata(
   return metadata;
 }
 
+type Extraction = {
+  resolveHelper: (local: string) => string | undefined;
+  derive: (argument: t.Node) => TemplateHole;
+};
+
+type TemplateContext = { bindings: Binding[] } & (
+  | { scope: Scope; assumesPrimitives: boolean }
+  | Extraction
+);
+
+export function readMessageTemplate(
+  { tag, quasi }: t.TaggedTemplateExpression,
+  extraction: Extraction
+) {
+  const target = unwrapTypeScript(tag);
+  const callee = t.isCallExpression(target) ? target.callee : target;
+  if (!t.isIdentifier(callee) && !t.isMemberExpression(callee)) {
+    nonStatic('Expected a native message tag');
+  }
+  const metadata = t.isCallExpression(target)
+    ? parseHashMetadata(target.arguments, 'extract')
+    : {};
+  return {
+    metadata,
+    fragment: templateFragment(quasi, { ...extraction, bindings: [] }),
+  };
+}
+
+function helperName(
+  expression: t.Node,
+  context: TemplateContext
+): GTMessageHelperName | undefined {
+  if ('scope' in context) {
+    return t.isIdentifier(expression)
+      ? getHelperName(expression.name, context.scope)
+      : undefined;
+  }
+  const node = unwrapTypeScript(expression);
+  let local: string;
+  if (t.isIdentifier(node)) local = node.name;
+  else if (
+    t.isMemberExpression(node) &&
+    !node.computed &&
+    t.isIdentifier(node.object) &&
+    t.isIdentifier(node.property)
+  ) {
+    local = `${node.object.name}.${node.property.name}`;
+  } else return;
+  const name = context.resolveHelper(local);
+  if (name === 'dyn' || name === 'tx') nonStatic();
+  return name && isGTMessageHelperName(name) ? name : undefined;
+}
+
 type StaticTemplate = TemplateFragment & {
   tree: MessageTree;
   /** The values the template binds, in the order it evaluates them. */
@@ -224,10 +279,15 @@ type StaticTemplate = TemplateFragment & {
 /** A static template's tree, with the expression of each of its variables. */
 function buildStaticTemplate(
   quasi: t.TemplateLiteral,
-  scope: Scope
+  scope: Scope,
+  assumesPrimitives: boolean
 ): StaticTemplate {
   const bindings: Binding[] = [];
-  const fragment = templateFragment(quasi, scope, bindings);
+  const fragment = templateFragment(quasi, {
+    scope,
+    assumesPrimitives,
+    bindings,
+  });
   const built = templateToMessage(fragment.strings, fragment.holes);
   // The builder numbers each value without a name, in tree order.
   for (const [name, binding] of built.values) (binding as Binding).name = name;
@@ -236,60 +296,57 @@ function buildStaticTemplate(
 
 function templateFragment(
   quasi: t.TemplateLiteral,
-  scope: Scope,
-  bindings: Binding[]
+  context: TemplateContext
 ): TemplateFragment {
   return {
     strings: quasi.quasis.map(({ value }) => value.cooked ?? nonStatic()),
-    holes: quasi.expressions.map((expression) =>
-      getHole(expression, scope, bindings)
-    ),
+    holes: quasi.expressions.map((expression) => getHole(expression, context)),
   };
 }
 
 function getHole(
   hole: t.Expression | t.TSType,
-  scope: Scope,
-  bindings: Binding[]
+  context: TemplateContext
 ): TemplateHole {
   const expression = unwrapTypeScript(hole);
-  if (t.isObjectExpression(expression)) {
-    const name = getVariableName(expression);
-    bindings.push({ name, value: getVariableValue(expression) });
-    return { kind: 'argument', name };
-  }
-  if (
-    t.isIdentifier(expression) &&
-    getHelperName(expression.name, scope) === 'n'
-  ) {
-    return { kind: 'pound' };
-  }
-  const fragment = getFragment(expression, scope, bindings);
+  if (helperName(expression, context) === 'n') return { kind: 'pound' };
+  const fragment = getFragment(expression, context);
   if (fragment) return { kind: 'fragment', ...fragment };
-  if (!t.isCallExpression(expression) || !t.isIdentifier(expression.callee)) {
-    if (!assumesPrimitives && !isPrimitive(expression, scope, newWalk())) {
-      nonStatic();
-    }
-    const binding: Binding = { value: hole as t.Expression };
-    bindings.push(binding);
-    return { kind: 'anonymous', value: binding };
-  }
-  const helper = getHelperName(expression.callee.name, scope);
-  const args = expression.arguments;
+  const call = t.isCallExpression(expression) ? expression : undefined;
+  const helper = call && helperName(call.callee, context);
+  const args = call?.arguments ?? [];
   switch (helper) {
+    case 'derive': {
+      const [argument] = args;
+      if (
+        !('derive' in context) ||
+        args.length !== 1 ||
+        !t.isExpression(argument)
+      ) {
+        nonStatic('derive() needs one finite string expression');
+      }
+      return context.derive(argument);
+    }
     case 'plural':
     case 'ordinal':
     case 'select': {
       const [variable, branchesArg] = args;
       if (args.length !== 2 || !t.isObjectExpression(branchesArg)) nonStatic();
-      const binding = getHoleVariable(variable, scope, bindings);
+      const binding = getHoleVariable(variable, context);
       const branches: Record<string, TemplateBranch> = {};
+      const checkPlural = 'resolveHelper' in context && helper !== 'select';
       for (const property of branchesArg.properties) {
-        branches[getPropertyKey(property)] = getBranch(
+        const key = getPropertyKey(property);
+        if (checkPlural && key[0] !== '=' && !PLURAL_CATEGORIES.has(key)) {
+          nonStatic(`Invalid ${helper}() branch: ${key}`);
+        }
+        branches[key] = getBranch(
           (property as t.ObjectProperty).value,
-          scope,
-          bindings
+          context
         );
+      }
+      if (checkPlural && !(FALLBACK_BRANCH_KEY in branches)) {
+        nonStatic(`${helper}() needs an other branch`);
       }
       // ordinal() builds the tree node named after ICU's keyword.
       const kind = helper === 'ordinal' ? 'selectordinal' : helper;
@@ -299,7 +356,7 @@ function getHole(
     case 'date':
     case 'time': {
       if (args.length < 1 || args.length > 2) nonStatic();
-      const binding = getHoleVariable(args[0], scope, bindings);
+      const binding = getHoleVariable(args[0], context);
       // num() builds the tree node named after ICU's keyword.
       const kind = helper === 'num' ? 'number' : helper;
       const options = args[1] && getIntlOptions(args[1], kind, binding);
@@ -311,12 +368,11 @@ function getHole(
       } as TemplateHole;
     }
     default: {
-      // derive(), other helpers and other calls: the runtime computes the
-      // hash, since a call may return an object or a placeholder.
-      if (!assumesPrimitives || helper !== undefined) nonStatic();
-      const binding: Binding = { value: hole as t.Expression };
-      bindings.push(binding);
-      return { kind: 'anonymous', value: binding };
+      if (helper !== undefined) nonStatic();
+      const binding = getHoleVariable(hole, context);
+      return binding.name === undefined
+        ? { kind: 'anonymous', value: binding }
+        : { kind: 'argument', name: binding.name };
     }
   }
 }
@@ -337,7 +393,7 @@ function newWalk(): Walk {
 }
 
 /** Strips TypeScript-only wrappers (as, satisfies, !, <Type>) and parentheses. */
-function unwrapTypeScript(node: t.Node): t.Node {
+export function unwrapTypeScript(node: t.Node): t.Node {
   while (
     t.isTSAsExpression(node) ||
     t.isTSSatisfiesExpression(node) ||
@@ -455,15 +511,12 @@ function everyAssignedValue(
   return proven;
 }
 
-function getBranch(
-  value: t.Node,
-  scope: Scope,
-  bindings: Binding[]
-): TemplateBranch {
+function getBranch(node: t.Node, context: TemplateContext): TemplateBranch {
+  const value = 'scope' in context ? node : unwrapTypeScript(node);
   if (t.isStringLiteral(value) || t.isTemplateLiteral(value)) {
     return getStaticText(value);
   }
-  return getFragment(value, scope, bindings) ?? nonStatic();
+  return getFragment(value, context) ?? nonStatic();
 }
 
 /**
@@ -472,28 +525,24 @@ function getBranch(
  */
 function getFragment(
   node: t.Node,
-  scope: Scope,
-  bindings: Binding[]
+  context: TemplateContext
 ): TemplateFragment | undefined {
   if (
     !t.isTaggedTemplateExpression(node) ||
-    !t.isIdentifier(node.tag) ||
-    getHelperName(node.tag.name, scope) !== 'part'
+    helperName(node.tag, context) !== 'part'
   ) {
     return;
   }
-  return templateFragment(node.quasi, scope, bindings);
+  return templateFragment(node.quasi, context);
 }
 
-/** Name of `{ name }` / `{ name: value }`: an object literal with one key. */
 /**
  * The value a helper formats: named, like plural({ count }, ...), or passed
  * directly, like plural(count, ...), which the builder numbers as `_gt_N`.
  */
 function getHoleVariable(
   node: t.Node | undefined,
-  scope: Scope,
-  bindings: Binding[]
+  context: TemplateContext
 ): Binding {
   const value = node && unwrapTypeScript(node);
   let binding: Binding;
@@ -502,13 +551,46 @@ function getHoleVariable(
     binding = { name, value: getVariableValue(value as t.ObjectExpression) };
   } else {
     // An object here is a { name: value } binding at runtime.
-    if (!assumesPrimitives && !isPrimitive(value, scope, newWalk())) {
+    if (
+      'scope' in context &&
+      !context.assumesPrimitives &&
+      !isPrimitive(value, context.scope, newWalk())
+    ) {
       nonStatic();
     }
     binding = { value: node as t.Expression };
   }
-  bindings.push(binding);
+  if ('resolveHelper' in context) assertPlainValue(binding.value, context);
+  context.bindings.push(binding);
   return binding;
+}
+
+// SFC values have no type checker, so reject only shapes visible in the expression.
+function assertPlainValue(node: t.Node, context: TemplateContext): void {
+  const value = unwrapTypeScript(node);
+  if (t.isConditionalExpression(value)) {
+    assertPlainValue(value.consequent, context);
+    assertPlainValue(value.alternate, context);
+  } else if (t.isLogicalExpression(value)) {
+    assertPlainValue(value.left, context);
+    assertPlainValue(value.right, context);
+  } else if (
+    t.isObjectExpression(value) ||
+    t.isArrayExpression(value) ||
+    t.isRegExpLiteral(value) ||
+    t.isFunction(value) ||
+    t.isTaggedTemplateExpression(value) ||
+    (t.isNewExpression(value) &&
+      !t.isIdentifier(value.callee, { name: 'Date' })) ||
+    helperName(
+      t.isCallExpression(value) || t.isOptionalCallExpression(value)
+        ? value.callee
+        : value,
+      context
+    ) !== undefined
+  ) {
+    nonStatic('Expected a plain value, not an object or a message helper');
+  }
 }
 
 /** The value of `{ name }` / `{ name: value }`, once getVariableName accepts it. */
@@ -540,7 +622,7 @@ function getPropertyKey(
   return name;
 }
 
-function getStaticText(node: t.Node): string {
+export function getStaticText(node: t.Node): string {
   if (t.isStringLiteral(node)) return node.value;
   if (t.isTemplateLiteral(node) && node.expressions.length === 0) {
     const cooked = node.quasis[0]?.value.cooked;

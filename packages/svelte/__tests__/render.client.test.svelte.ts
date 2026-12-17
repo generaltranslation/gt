@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashSource } from 'generaltranslation/id';
 import { getI18nCache } from 'gt-i18n/internal';
 import type {
@@ -12,8 +12,13 @@ import Greeting from './fixtures/Greeting.svelte';
 import Harness from './fixtures/Harness.svelte';
 import LocaleSwitcher from './fixtures/LocaleSwitcher.svelte';
 import Strings from './fixtures/Strings.svelte';
-import { initializeGT } from '../src/runtime/config';
-import { hashOf, setupGT } from './helpers';
+import { getGT, initializeGT } from '../src';
+import {
+  hashOf,
+  setupGT,
+  setupRuntimeTranslation,
+  translateMessage,
+} from './helpers';
 
 const greetingHash = hashOf('Greeting.svelte');
 
@@ -91,34 +96,40 @@ describe('<T> in the browser', () => {
 });
 
 describe('translations passed to <GTProvider>', () => {
-  const stringHash = hashSource({ source: 'Saved', dataFormat: 'ICU' });
+  const stringHash = hashSource({
+    source: 'Saved',
+    dataFormat: 'MESSAGE_TREE',
+  });
 
   // Client-side navigation does not rerun the layout load function, so the
   // provider's translations are never passed again.
-  it('still translate content mounted more than 60 seconds later', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    setupGT();
-    const props = $state<Record<string, unknown>>({
-      component: Greeting,
-      props: { name: 'Ada' },
-      locale: 'fr',
-      translations: {
-        [greetingHash]: ['Bonjour ', bold([name])],
-        [stringHash]: 'Enregistré',
-      } satisfies Record<string, Content>,
-    });
-    const target = mountHarness(props);
-    expect(target.textContent).toBe('Bonjour Ada');
+  it.each([undefined, 1000])(
+    'retains snapshots with cacheExpiryTime=%s',
+    (cacheExpiryTime) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      initializeGT({ defaultLocale: 'en', locales: ['fr'], cacheExpiryTime });
+      const props = $state<Record<string, unknown>>({
+        component: Greeting,
+        props: { name: 'Ada' },
+        locale: 'fr',
+        translations: {
+          [greetingHash]: ['Bonjour ', bold([name])],
+          [stringHash]: 'Enregistré',
+        } satisfies Record<string, Content>,
+      });
+      const target = mountHarness(props);
+      expect(target.textContent).toBe('Bonjour Ada');
 
-    vi.advanceTimersByTime(61_000);
-    props.component = Strings;
-    flushSync();
-    expect(target.querySelector('.msg')?.textContent).toBe('Enregistré');
-    expect(target.querySelector('.locale')?.textContent).toBe('fr');
-    props.component = Greeting;
-    flushSync();
-    expect(target.textContent).toBe('Bonjour Ada');
-  });
+      vi.advanceTimersByTime(61_000);
+      props.component = Strings;
+      flushSync();
+      expect(target.querySelector('.msg')?.textContent).toBe('Enregistré');
+      expect(target.querySelector('.locale')?.textContent).toBe('fr');
+      props.component = Greeting;
+      flushSync();
+      expect(target.textContent).toBe('Bonjour Ada');
+    }
+  );
 
   it('expire after an explicit cacheExpiryTime', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -132,11 +143,115 @@ describe('translations passed to <GTProvider>', () => {
     getI18nCache().updateTranslations({ fr: { [stringHash]: 'Enregistré' } });
     const lookup = () =>
       getI18nCache().lookupTranslation('fr', 'Saved', {
-        $format: 'ICU',
+        $format: 'MESSAGE_TREE',
         $_hash: stringHash,
       } as never);
     expect(lookup()).toBe('Enregistré');
     vi.advanceTimersByTime(2000);
     expect(lookup()).toBeUndefined();
+  });
+});
+
+describe('nested <GTProvider>s', () => {
+  it('keeps an override out of the browser root catalog', async () => {
+    setupGT();
+    const hash = hashSource({ source: 'Saved', dataFormat: 'MESSAGE_TREE' });
+    const target = mountHarness({
+      component: Harness,
+      props: {
+        component: Strings,
+        locale: 'fr',
+        translations: { [hash]: 'Sauvegardé' },
+      },
+      locale: 'fr',
+      translations: { [hash]: 'Enregistré' },
+    });
+    expect(target.querySelector('.msg')?.textContent).toBe('Sauvegardé');
+    const t = await getGT();
+    expect(t`Saved`).toBe('Enregistré');
+  });
+
+  it('follows updates to an inherited snapshot without remounting', () => {
+    setupGT();
+    const hash = hashSource({ source: 'Saved', dataFormat: 'MESSAGE_TREE' });
+    const outer = $state<Record<string, unknown>>({
+      component: Harness,
+      props: { component: Strings, locale: 'fr', translations: {} },
+      locale: 'fr',
+      translations: { [hash]: 'Enregistré' },
+    });
+    const target = mountHarness(outer);
+    expect(target.querySelector('.msg')?.textContent).toBe('Enregistré');
+    outer.translations = { [hash]: 'Sauvegardé' };
+    flushSync();
+    expect(target.querySelector('.msg')?.textContent).toBe('Sauvegardé');
+  });
+});
+
+describe('translations loaded by setLocale()', () => {
+  it('still translate when the cache cannot keep them', async () => {
+    initializeGT({
+      defaultLocale: 'en',
+      locales: ['en', 'fr'],
+      cacheExpiryTime: 0,
+      loadTranslations: async () => ({
+        [greetingHash]: ['Salut ', bold([name])],
+      }),
+    });
+    const target = mountHarness({ component: LocaleSwitcher, locale: 'en' });
+
+    target.querySelector('button')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flushSync();
+    expect(target.textContent).toContain('Salut Ada');
+  });
+});
+
+describe('dev hot reload in the browser', () => {
+  beforeEach(() => {
+    vi.stubEnv('NODE_ENV', 'development');
+    // Node's Request rejects jsdom's AbortSignal, which the API client passes.
+    vi.stubGlobal(
+      'Request',
+      class extends Request {
+        constructor(input: RequestInfo, init?: RequestInit) {
+          super(input, { ...init, signal: undefined });
+        }
+      }
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('re-renders strings when a missing translation arrives', async () => {
+    setupRuntimeTranslation(translateMessage);
+
+    const target = mountHarness({
+      component: Strings,
+      locale: 'fr',
+      translations: {},
+    });
+    expect(target.querySelector('.gt')?.textContent).toBe('Hello, Ada!');
+
+    await vi.waitFor(() => {
+      flushSync();
+      expect(target.querySelector('.gt')?.textContent).toBe('[fr] Hello, Ada!');
+      expect(target.querySelector('.msg')?.textContent).toBe('[fr] Saved');
+    });
+  });
+
+  it('requests a translation once when the cache cannot keep it', async () => {
+    const requests = setupRuntimeTranslation(translateMessage, {
+      cacheExpiryTime: 0,
+    });
+
+    vi.useFakeTimers();
+    mountHarness({ component: Strings, locale: 'fr', translations: {} });
+    await vi.advanceTimersByTimeAsync(500);
+    flushSync();
+
+    expect(requests).toHaveLength(2);
   });
 });

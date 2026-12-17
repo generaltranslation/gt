@@ -1,0 +1,51 @@
+---
+
+title: Testing
+description: Render Svelte components in a fixed locale without loading catalogs at runtime. Reference for gt-svelte/testing.
+
+---
+
+Alias both `gt-svelte` and `gt-svelte/spa` to `gt-svelte/testing` in your test runner. Keep application imports unchanged. You don't need a [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) in tests.
+
+## Configure Vitest [#vitest]
+
+Add these settings to your existing Vitest configuration. Exact matches leave the test entry and build tools alone. Keep [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) enabled when compiling [`<T>`](/docs/svelte/v12/reference/components/t) markup.
+
+```ts title="vitest.config.ts"
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: {
+    alias: [
+      { find: /^gt-svelte$/, replacement: 'gt-svelte/testing' },
+      { find: /^gt-svelte\/spa$/, replacement: 'gt-svelte/testing' },
+    ],
+  },
+  test: { setupFiles: ['./src/test/setup.ts'] },
+});
+```
+
+## Choose the test locale [#locale]
+
+Initialize before importing code that translates at module scope. For source text, supply just the required source locale:
+
+```ts title="src/test/setup.ts"
+import { initializeGT } from 'gt-svelte/testing';
+
+initializeGT({ defaultLocale: 'en' });
+```
+
+For a translated render, use the target locale and a map of catalogs keyed by locale instead:
+
+```ts title="src/test/setup.ts"
+import { initializeGT } from 'gt-svelte/testing';
+import catalog from '../_gt/fr.json';
+
+initializeGT({
+  defaultLocale: 'en',
+  locale: 'fr',
+  translations: { fr: catalog },
+});
+```
+
+`setLocale()` is a no-op in tests. Reinitialize with another locale before the next render. To test [live locale changes](/docs/svelte/v12/guides/managing-locales), use the real runtime without these aliases.

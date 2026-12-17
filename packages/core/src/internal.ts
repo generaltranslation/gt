@@ -36,6 +36,10 @@ export {
   GT_MESSAGE_HELPER_NAMES,
   type GTMessageHelperName,
 } from './settings/messageImportSources';
+export {
+  hashMessageVariants,
+  MAX_MESSAGE_VARIANTS,
+} from './id/messageVariants';
 
 export { getPluralForm } from './locales/getPluralForm';
 export { isVariable } from './utils/isVariable';

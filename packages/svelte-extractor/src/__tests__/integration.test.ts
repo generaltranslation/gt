@@ -32,7 +32,7 @@ const GREETING = `<script>
   let { name } = $props();
 </script>
 <T context="greeting">Hello <Var>{name}</Var></T>
-<p>{t('Bye', { $context: 'farewell' })}</p>`;
+<p>{t({ context: 'farewell' })\`Bye\`}</p>`;
 
 describe('planSvelteExtraction', () => {
   it('ignores projects that do not select gt-svelte', () => {
@@ -59,7 +59,7 @@ describe('planSvelteExtraction', () => {
         return {
           updates: [
             {
-              dataFormat: 'ICU',
+              dataFormat: 'MESSAGE_TREE',
               source: 'From TypeScript',
               metadata: { hash: 'primary', filePaths: ['src/lib/a.ts'] },
             },
@@ -84,7 +84,7 @@ describe('planSvelteExtraction', () => {
       }))
     ).toEqual([
       {
-        dataFormat: 'ICU',
+        dataFormat: 'MESSAGE_TREE',
         source: 'From TypeScript',
         context: undefined,
         filePaths: ['src/lib/a.ts'],
@@ -96,7 +96,7 @@ describe('planSvelteExtraction', () => {
         filePaths: ['src/lib/Other.svelte', 'src/routes/+page.svelte'],
       },
       {
-        dataFormat: 'ICU',
+        dataFormat: 'MESSAGE_TREE',
         source: 'Bye',
         context: 'farewell',
         filePaths: ['src/lib/Other.svelte', 'src/routes/+page.svelte'],
@@ -152,45 +152,28 @@ describe('planSvelteExtraction', () => {
     }
   );
 
-  it('reports invalid ICU messages as warnings and leaves them out', async () => {
+  it('locates dynamic metadata and skipped msg calls, and keeps valid tags', async () => {
     const projectRoot = createProject({
       'src/A.svelte': `<script>
-  import { useGT } from 'gt-svelte';
+  import { useGT, msg } from 'gt-svelte';
   const t = useGT();
 </script>
-<p>{t('Hello {name', { name: 'x' })}</p>`,
+<p>{t({ context: dynamic })\`Missing\`}</p>
+{msg(dynamic)}
+{t\`Literal {braces}\`}`,
     });
-    const plan = planSvelteExtraction({ library: 'gt-svelte', projectRoot });
-    if (!plan.handled) throw new Error('expected a plan');
-    const output = await plan.run();
-    expect(output.errors).toEqual([]);
-    expect(output.warnings).toEqual([
+    const output = await extractFromSvelteProject(projectRoot);
+    expect(output.errors).toEqual([
       expect.stringMatching(
-        /^src\/A\.svelte \(5:7\): Found invalid ICU string "Hello \{name"/
+        /^src\/A\.svelte \(5:5\): Could not extract the message\..*Details: .+/
       ),
     ]);
-    expect(output.updates).toEqual([]);
-  });
-
-  it('reports the $format of each string as its data format', async () => {
-    const projectRoot = createProject({
-      'src/A.svelte': `<script>
-  import { useGT } from 'gt-svelte';
-  const t = useGT();
-</script>
-<p>{t('Literal {braces}', { $format: 'STRING' })}</p>
-<p>{t('Hello')}</p>`,
-    });
-    const plan = planSvelteExtraction({ library: 'gt-svelte', projectRoot });
-    if (!plan.handled) throw new Error('expected a plan');
-    const output = await plan.run();
-    expect(output.errors).toEqual([]);
+    expect(output.warnings).toEqual([
+      expect.stringMatching(/^src\/A\.svelte \(6:2\): .*msg/),
+    ]);
     expect(
       output.updates.map(({ source, dataFormat }) => ({ source, dataFormat }))
-    ).toEqual([
-      { source: 'Literal {braces}', dataFormat: 'STRING' },
-      { source: 'Hello', dataFormat: 'ICU' },
-    ]);
+    ).toEqual([{ source: 'Literal {braces}', dataFormat: 'MESSAGE_TREE' }]);
   });
 
   it('includes source code context when asked', async () => {
@@ -224,6 +207,33 @@ describe('planSvelteExtraction', () => {
     }
   });
 
+  it('links derived variants at the same multiline template site', async () => {
+    const target =
+      "{msg({ context: 'welcome' })`Good ${\n  choose(morning ? 'morning' : 'evening')\n}`}";
+    const file = 'src/Greeting.svelte';
+    const projectRoot = createProject({
+      [file]: `<script>import { msg, derive as choose } from 'gt-svelte';</script>\n${target}`,
+    });
+    const { updates, errors, warnings } = await extractFromSvelteProject(
+      projectRoot,
+      undefined,
+      { includeSourceCodeContext: true }
+    );
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(updates.map(({ source }) => source)).toEqual([
+      'Good morning',
+      'Good evening',
+    ]);
+    for (const { metadata } of updates) {
+      expect(metadata).toMatchObject({
+        context: 'welcome',
+        staticId: '7845fb8a14fa81b4',
+        sourceCode: { [file]: [{ target }] },
+      });
+    }
+  });
+
   it('extracts files in dist directories and explicitly listed files', async () => {
     const page = (text: string) => `<script>
   import { T } from 'gt-svelte';
@@ -253,7 +263,7 @@ describe('planSvelteExtraction', () => {
 });
 
 describe('extractFromSvelteModule', () => {
-  // The ESTree output the host CLI passes for JavaScript and TypeScript.
+  // Match the ESTree shape of Svelte's script parser.
   const parse = (source: string) =>
     parseSync(source, {
       configFile: false,
@@ -263,54 +273,52 @@ describe('extractFromSvelteModule', () => {
     })!.program;
   const relativePath = 'src/lib/messages.ts';
 
-  it('extracts the string calls a component script supports', () => {
+  it('extracts native tags and literal msg calls in TypeScript scopes', () => {
     const output = extractFromSvelteModule(
       `import * as GT from 'gt-svelte';
-import { msg as register, type GTFunctionType } from 'gt-svelte';
-export const labels = register(['Save', 'Close' as string], { $id: 'labels' });
-export function greet(name: string): string {
-  const t: GTFunctionType = GT.useGT();
-  return t('Hello, ' + '{name}!', { name, $context: 'greeting', $maxChars: 20 });
+import { msg as register, getGT as get } from 'gt-svelte';
+export const save = register('Save');
+export async function greet(name: string) {
+  const t = await get();
+  const translate = t;
+  return translate({ context: 'greeting', maxChars: 20 })\`Hello, \${{ name }}!\`;
 }
-export const raw = register('{braces}', { $format: 'STRING' });
+export const raw = GT.msg\`{braces}\`;
+export function other(translate: Function) { return translate\`Ignored\`; }
 `,
       { relativePath, parse }
     );
-
     expect(output.warnings).toEqual([]);
-    expect(output.errors).toEqual([
-      'src/lib/messages.ts (3:41): Translated strings must be string literals. Pass a string literal and supply dynamic values as ICU variables in the options.',
-    ]);
+    expect(output.errors).toEqual([]);
     expect(output.updates).toEqual([
       {
-        dataFormat: 'ICU',
+        dataFormat: 'MESSAGE_TREE',
         source: 'Save',
         metadata: {
-          id: 'labels.0',
-          hash: hashSource({ source: 'Save', dataFormat: 'ICU' }),
+          hash: hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' }),
           filePaths: [relativePath],
         },
       },
       {
-        dataFormat: 'ICU',
-        source: 'Hello, {name}!',
+        dataFormat: 'MESSAGE_TREE',
+        source: ['Hello, ', ['name'], '!'],
         metadata: {
           context: 'greeting',
           maxChars: 20,
           hash: hashSource({
-            source: 'Hello, {name}!',
+            source: ['Hello, ', ['name'], '!'],
             context: 'greeting',
             maxChars: 20,
-            dataFormat: 'ICU',
+            dataFormat: 'MESSAGE_TREE',
           }),
           filePaths: [relativePath],
         },
       },
       {
-        dataFormat: 'STRING',
+        dataFormat: 'MESSAGE_TREE',
         source: '{braces}',
         metadata: {
-          hash: hashSource({ source: '{braces}', dataFormat: 'STRING' }),
+          hash: hashSource({ source: '{braces}', dataFormat: 'MESSAGE_TREE' }),
           filePaths: [relativePath],
         },
       },

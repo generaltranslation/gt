@@ -1,3 +1,4 @@
+import { isGTMessageHelperName } from 'generaltranslation/internal';
 import type { SvelteNode, SvelteRoot } from './types.js';
 
 export const GT_SVELTE_PACKAGE = 'gt-svelte';
@@ -14,9 +15,6 @@ export type GTComponentKind =
   | 'Plural'
   | 'Ordinal';
 
-/** gt-svelte function exports the string extractor understands. */
-type GTFunctionKind = 'useGT' | 'msg';
-
 const COMPONENT_EXPORTS = new Set<string>([
   'T',
   'Var',
@@ -29,14 +27,23 @@ const COMPONENT_EXPORTS = new Set<string>([
   'Ordinal',
 ]);
 
-const FUNCTION_EXPORTS = new Set<string>(['useGT', 'msg']);
+const SPA_PACKAGE = 'gt-svelte/spa';
+
+export function messageHelper(
+  source: string,
+  name: string
+): string | undefined {
+  if (source === SPA_PACKAGE) return name === 't' ? name : undefined;
+  if (source !== GT_SVELTE_PACKAGE || name === 't') return;
+  return isGTMessageHelperName(name) ? name : undefined;
+}
 
 /** Local names bound to gt-svelte exports in a component's scripts. */
 export type GTBindings = {
   /** Local component tag name -> gt-svelte export. */
   components: Map<string, GTComponentKind>;
-  /** Local function name -> gt-svelte export. */
-  functions: Map<string, GTFunctionKind>;
+  /** Import specifier -> helper name or namespace source, distinct across scripts. */
+  messageImports: Map<SvelteNode, string>;
   /** Local names of `import * as ns from 'gt-svelte'`. */
   namespaces: Set<string>;
 };
@@ -48,29 +55,30 @@ export type GTBindings = {
 export function collectGTBindings(root: SvelteRoot): GTBindings {
   const bindings: GTBindings = {
     components: new Map(),
-    functions: new Map(),
+    messageImports: new Map(),
     namespaces: new Set(),
   };
   for (const script of [root.module, root.instance]) {
     for (const statement of script?.content.body ?? []) {
       if (statement.type !== 'ImportDeclaration') continue;
-      const source = statement.source as { value?: unknown };
-      if (source.value !== GT_SVELTE_PACKAGE) continue;
+      const { value: source } = statement.source as { value: string };
+      if (source !== GT_SVELTE_PACKAGE && source !== SPA_PACKAGE) continue;
       if (statement.importKind === 'type') continue;
       for (const specifier of statement.specifiers as SvelteNode[]) {
         const local = (specifier.local as { name: string }).name;
         if (specifier.type === 'ImportNamespaceSpecifier') {
-          bindings.namespaces.add(local);
+          if (source === GT_SVELTE_PACKAGE) bindings.namespaces.add(local);
+          bindings.messageImports.set(specifier, source);
           continue;
         }
         if (specifier.type !== 'ImportSpecifier') continue;
         if (specifier.importKind === 'type') continue;
         const imported = getImportedName(specifier);
-        if (COMPONENT_EXPORTS.has(imported)) {
+        if (source === GT_SVELTE_PACKAGE && COMPONENT_EXPORTS.has(imported)) {
           bindings.components.set(local, imported as GTComponentKind);
-        } else if (FUNCTION_EXPORTS.has(imported)) {
-          bindings.functions.set(local, imported as GTFunctionKind);
         }
+        const helper = messageHelper(source, imported);
+        if (helper) bindings.messageImports.set(specifier, helper);
       }
     }
   }
@@ -97,7 +105,7 @@ export function resolveComponent(
 export function hasGTBindings(bindings: GTBindings): boolean {
   return (
     bindings.components.size > 0 ||
-    bindings.functions.size > 0 ||
+    bindings.messageImports.size > 0 ||
     bindings.namespaces.size > 0
   );
 }

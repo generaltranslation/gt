@@ -1,0 +1,27 @@
+---
+
+title: gtSvelte
+description: Supply project credentials to Vite builds and development servers. API reference for gtSvelte.
+
+---
+
+Import `gtSvelte` from `gt-svelte/vite` in your Vite config, not in application code. Keep [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) in your Svelte config to prepare component markup.
+
+```ts title="vite.config.ts"
+import { defineConfig } from 'vite';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { gtSvelte } from 'gt-svelte/vite';
+
+export default defineConfig({ plugins: [sveltekit(), gtSvelte()] });
+```
+
+## Credential handling [#credentials]
+
+`gtSvelte()` takes no arguments and returns a Vite plugin. It reads the environment and Vite's env files. Explicit runtime configuration takes precedence over environment values.
+
+- **Development server:** Supplies `GT_PROJECT_ID` and `GT_API_KEY` to browser and server code. With both set, missing entries can translate on demand. Reactive consumers update when the translations arrive. Run [`gt translate`](/docs/cli/v12/reference/commands/translate) to persist translations for deployment.
+- **Build:** Only the project ID is exposed to browser code. Preview doesn't inject development credentials.
+
+<Callout type="warn">
+  Anyone who can access the development server can read its key. Use a project key restricted to **Runtime translation** and keep the server private. Don't prefix keys with `VITE_` or add `GT_` to `envPrefix`. The plugin rejects prefixes that would expose `GT_API_KEY` in a build.
+</Callout>

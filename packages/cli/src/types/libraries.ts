@@ -30,7 +30,7 @@ export const GT_LIBRARIES = [
   Libraries.GT_FLASK,
   Libraries.GT_FASTAPI,
 ] as const;
-export type GTLibrary = (typeof GT_LIBRARIES)[number];
+export type GTLibrary = (typeof GT_LIBRARIES)[number] | typeof Libraries.GT_VUE;
 
 /** Whether an import source is one of `pkgs` or a subpath of one. */
 export function isGTImportSource(
@@ -134,6 +134,7 @@ export const GT_LIBRARIES_UPSTREAM: Record<GTLibrary, GTLibrary[]> = {
     Libraries.GT_TANSTACK_START,
     Libraries.GT_NODE, // server code in the same app, such as emails
   ],
+  [Libraries.GT_VUE]: [Libraries.GT_I18N, Libraries.GT_VUE],
   [Libraries.GT_SVELTE]: [Libraries.GT_I18N, Libraries.GT_SVELTE],
   [Libraries.GT_I18N]: [Libraries.GT_I18N],
   [Libraries.GT_FLASK]: [Libraries.GT_FLASK],

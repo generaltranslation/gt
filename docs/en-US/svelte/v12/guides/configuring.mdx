@@ -11,7 +11,7 @@ related:
 
 ---
 
-Configuring `gt-svelte` connects four pieces: the build-time preprocessor ([`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess)), the shared runtime configuration ([`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt)), the root [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), and `gt.config.json` for the General Translation CLI.
+Use [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) for markup and [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) for Vite credentials. Configure locales and catalog loading once, then pass the request’s translations to the root [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider).
 
 ## Supported versions [#supported-versions]
 
@@ -70,6 +70,7 @@ If your runtime config module imports `gt.config.json` from the project root, al
     import adapter from '@sveltejs/adapter-auto';
     import { sveltekit } from '@sveltejs/kit/vite';
     import { gtPreprocess } from 'gt-svelte/preprocess';
+    import { gtSvelte } from 'gt-svelte/vite';
     import { defineConfig } from 'vite';
 
     export default defineConfig({
@@ -78,6 +79,7 @@ If your runtime config module imports `gt.config.json` from the project root, al
           adapter: adapter(),
           preprocess: [gtPreprocess()],
         }),
+        gtSvelte(),
       ],
       server: { fs: { allow: ['gt.config.json'] } },
     });
@@ -105,10 +107,11 @@ If your runtime config module imports `gt.config.json` from the project root, al
 
     ```ts title="vite.config.ts"
     import { sveltekit } from '@sveltejs/kit/vite';
+    import { gtSvelte } from 'gt-svelte/vite';
     import { defineConfig } from 'vite';
 
     export default defineConfig({
-      plugins: [sveltekit()],
+      plugins: [sveltekit(), gtSvelte()],
       server: { fs: { allow: ['gt.config.json'] } },
     });
     ```
@@ -120,6 +123,7 @@ If your runtime config module imports `gt.config.json` from the project root, al
     ```ts title="vite.config.ts"
     import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
     import { gtPreprocess } from 'gt-svelte/preprocess';
+    import { gtSvelte } from 'gt-svelte/vite';
     import { defineConfig } from 'vite';
 
     export default defineConfig({
@@ -127,6 +131,7 @@ If your runtime config module imports `gt.config.json` from the project root, al
         svelte({
           preprocess: [vitePreprocess(), gtPreprocess()],
         }),
+        gtSvelte(),
       ],
       server: { fs: { allow: ['gt.config.json'] } },
     });
@@ -156,11 +161,9 @@ Then create a single module that calls [`initializeGT()`](/docs/svelte/v12/refer
 import { initializeGT } from 'gt-svelte';
 import gtConfig from '../../gt.config.json';
 
-export const LOCALE_COOKIE = 'locale';
-
 initializeGT({
   defaultLocale: gtConfig.defaultLocale,
-  locales: [gtConfig.defaultLocale, ...gtConfig.locales],
+  locales: gtConfig.locales,
   loadTranslations: async (locale) =>
     (await import(`../_gt/${locale}.json`)).default,
 });
@@ -177,24 +180,13 @@ SvelteKit runs load functions and hooks on the server and mounts components in b
     SvelteKit 3 maps `#lib/*` to `./src/lib/*` in `package.json` `imports` and imports hook types from `@sveltejs/kit/hooks`:
 
     ```ts title="src/routes/+layout.server.ts"
-    import { loadTranslations } from 'gt-svelte';
     import '#lib/gt.ts';
-    import { LOCALE_COOKIE } from '#lib/gt.ts';
+    import { loadTranslations, parseLocale } from 'gt-svelte';
     import type { LayoutServerLoad } from './$types';
 
-    export const load: LayoutServerLoad = async ({ cookies, request }) => {
-      const acceptLanguage = (request.headers.get('accept-language') ?? '')
-        .split(',')
-        .map((part) => part.split(';')[0].trim())
-        .filter(Boolean);
-      const cookieLocale = cookies.get(LOCALE_COOKIE);
-
-      return {
-        gt: await loadTranslations(
-          cookieLocale ? [cookieLocale, ...acceptLanguage] : acceptLanguage
-        ),
-      };
-    };
+    export const load: LayoutServerLoad = async ({ request }) => ({
+      gt: await loadTranslations(parseLocale(request)),
+    });
     ```
 
     ```svelte title="src/routes/+layout.svelte"
@@ -217,23 +209,13 @@ SvelteKit runs load functions and hooks on the server and mounts components in b
     SvelteKit 2 uses the `$lib` alias and imports hook types from `@sveltejs/kit`:
 
     ```ts title="src/routes/+layout.server.ts"
-    import { LOCALE_COOKIE } from '$lib/gt';
-    import { loadTranslations } from 'gt-svelte';
+    import '$lib/gt';
+    import { loadTranslations, parseLocale } from 'gt-svelte';
     import type { LayoutServerLoad } from './$types';
 
-    export const load: LayoutServerLoad = async ({ cookies, request }) => {
-      const acceptLanguage = (request.headers.get('accept-language') ?? '')
-        .split(',')
-        .map((part) => part.split(';')[0].trim())
-        .filter(Boolean);
-      const cookieLocale = cookies.get(LOCALE_COOKIE);
-
-      return {
-        gt: await loadTranslations(
-          cookieLocale ? [cookieLocale, ...acceptLanguage] : acceptLanguage
-        ),
-      };
-    };
+    export const load: LayoutServerLoad = async ({ request }) => ({
+      gt: await loadTranslations(parseLocale(request)),
+    });
     ```
 
     ```svelte title="src/routes/+layout.svelte"
@@ -253,19 +235,15 @@ SvelteKit runs load functions and hooks on the server and mounts components in b
   </Tab>
 
   <Tab value="Standalone Vite">
-    Without SSR, pass the resolved browser locale to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) and let it load the catalog asynchronously on mount:
+    Without SSR, the root [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) checks the cookie and browser languages after mount. For module-level translations, use [`initializeGTSPA()`](/docs/svelte/v12/reference/functions/initialize-gt-spa) instead.
 
     ```svelte title="src/App.svelte"
     <script lang="ts">
       import './lib/gt.ts';
-      import { GTProvider, T, resolveLocale } from 'gt-svelte';
-
-      const initialLocale = resolveLocale(
-        typeof navigator !== 'undefined' ? navigator.languages : []
-      );
+      import { GTProvider, T } from 'gt-svelte';
     </script>
 
-    <GTProvider locale={initialLocale}>
+    <GTProvider>
       <main>
         <h1><T>Welcome</T></h1>
       </main>
@@ -278,7 +256,7 @@ SvelteKit runs load functions and hooks on the server and mounts components in b
 
 | API category | Examples | Server modules & hooks | Component initialization |
 | --- | --- | --- | --- |
-| Configuration & helpers | [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt), [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations), [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction), [`msg()`](/docs/svelte/v12/reference/functions/msg), [`useDefaultLocale()`](/docs/svelte/v12/reference/functions/use-default-locale), [`useLocales()`](/docs/svelte/v12/reference/functions/use-locales) | Yes | Yes |
+| Configuration & helpers | [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt), [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations), [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction), [`msg`](/docs/svelte/v12/reference/functions/msg), [`useDefaultLocale()`](/docs/svelte/v12/reference/functions/use-default-locale), [`useLocales()`](/docs/svelte/v12/reference/functions/use-locales) | Yes | Yes |
 | Reactive hooks | [`useGT()`](/docs/svelte/v12/reference/functions/use-gt), [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages), [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale), [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale), [`useLocaleDirection()`](/docs/svelte/v12/reference/functions/use-locale-direction), [`useLocaleProperties()`](/docs/svelte/v12/reference/functions/use-locale-properties) | No (requires Svelte component context) | Yes (SSR and browser) |
 
-`gt-svelte` does not translate strings at runtime on demand; generate your catalogs ahead of time with `npx gt translate` or `npx gt generate`. (See [Loading and storing translations](/docs/svelte/v12/guides/loading-and-storing-translations) and the [SvelteKit Quickstart](/docs/svelte/v12/quickstart)).
+Use [`getGT()` and `getMessages()`](/docs/svelte/v12/reference/functions/get-gt) outside components. On the server, pass the locale from [`parseLocale()`](/docs/svelte/v12/reference/functions/locale#parse-locale). Use [`tx`](/docs/svelte/v12/reference/functions/tx) when translation must happen at runtime.

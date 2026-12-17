@@ -34,6 +34,6 @@
       recipes
     </T>
   </p>
-  <button onclick={() => (count += 1)}>{t('Add a message')}</button>
-  <p data-testid="string">{t('A string translated with useGT.')}</p>
+  <button onclick={() => (count += 1)}>{t`Add a message`}</button>
+  <p data-testid="string">{t`A string translated with useGT.`}</p>
 </main>

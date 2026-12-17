@@ -27,18 +27,23 @@ npm install --save-dev gt
 These steps are for SvelteKit 3. On SvelteKit 2, see
 [SvelteKit 2](#sveltekit-2).
 
-Add the preprocessor to the `sveltekit()` plugin in `vite.config.ts`. `<T>`
-is prepared at build time:
+Add the preprocessor to the `sveltekit()` plugin in `vite.config.ts`, and
+`gtSvelte()`, which passes your project ID to the browser. `<T>` is prepared
+at build time:
 
 ```ts
 // vite.config.ts
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { gtPreprocess } from 'gt-svelte/preprocess';
+import { gtSvelte } from 'gt-svelte/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [sveltekit({ preprocess: [gtPreprocess()], adapter: adapter() })],
+  plugins: [
+    sveltekit({ preprocess: [gtPreprocess()], adapter: adapter() }),
+    gtSvelte(),
+  ],
 });
 ```
 
@@ -65,10 +70,10 @@ Load translations in a `load` function and pass them to `<GTProvider>`:
 ```ts
 // src/routes/+layout.server.ts
 import '#lib/gt.ts';
-import { loadTranslations } from 'gt-svelte';
+import { loadTranslations, parseLocale } from 'gt-svelte';
 
-export const load = async ({ cookies }) => ({
-  gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+export const load = async ({ request }) => ({
+  gt: await loadTranslations(parseLocale(request)),
 });
 ```
 
@@ -94,10 +99,10 @@ To set `<html lang dir>`, write `<html lang="%lang%" dir="%dir%">` in
 // src/hooks.server.ts
 import type { Handle } from '@sveltejs/kit/hooks';
 import '#lib/gt.ts';
-import { getLocaleDirection, resolveLocale } from 'gt-svelte';
+import { getLocaleDirection, parseLocale } from 'gt-svelte';
 
 export const handle: Handle = ({ event, resolve }) => {
-  const locale = resolveLocale(event.cookies.get('generaltranslation.locale'));
+  const locale = parseLocale(event.request);
   return resolve(event, {
     transformPageChunk: ({ html }) =>
       html
@@ -126,6 +131,96 @@ Whitespace inside `<T>` renders as it does anywhere else in Svelte: content
 wrapped across lines keeps a space between words, and the extracted source
 matches what Svelte renders.
 
+## Messages and locale changes
+
+Call the hooks during component initialization. Use the tags in markup or
+`$derived` so the text updates when the locale changes:
+
+```svelte
+<script lang="ts">
+  import { msg, useGT, useMessages, useSetLocale } from 'gt-svelte';
+  let { name } = $props();
+  const t = useGT();
+  const m = useMessages();
+  const save = msg({ context: 'button' })`Save`;
+  const setLocale = useSetLocale();
+</script>
+
+<p>{t`Hello, ${{ name }}!`}</p>
+<button>{m(save)}</button>
+<button onclick={() => setLocale('fr')}>Français</button>
+```
+
+`useLocale().current` follows the nearest provider. Outside components,
+`await getGT(locale)` and `await getMessages(locale)` return functions bound
+to one locale. Pass the request locale on the server; `getLocale()` returns
+the configured default there, not another request's locale.
+
+The root provider updates `<html lang dir>` and the locale cookie
+(`localeCookieName`) in the browser. Without a locale or snapshot it checks
+the cookie, then browser languages, after hydration. `await setLocale('fr')`
+loads translations before switching. If loading fails, the promise rejects
+and the current locale stays active. `onLocaleChange(listener)` runs after a
+change and returns an unsubscribe function.
+
+## Browser-only apps
+
+For an SPA without server rendering, initialize before mounting. Only
+`gt-svelte/spa` exports the standalone `t` and `m`. Components can use the
+same hooks without a provider.
+
+```ts
+import { initializeGTSPA, t, m } from 'gt-svelte/spa';
+import { msg } from 'gt-svelte';
+
+await initializeGTSPA({
+  defaultLocale: 'en',
+  locales: ['fr'],
+  loadTranslations: async (locale) =>
+    (await import(`./_gt/${locale}.json`)).default,
+});
+
+document.title = t`Home`;
+const save = m(msg`Save`);
+```
+
+An explicit `locale` takes precedence over the cookie and browser languages.
+In an SPA, changing locale reloads the page after persisting the new locale,
+so messages evaluated at module scope also update. A regular provider switches
+in place.
+
+## Testing
+
+Alias both `gt-svelte` and `gt-svelte/spa` to `gt-svelte/testing` in your test runner. Call `initializeGT({ defaultLocale: 'en' })` to render the source without a provider or loader. To render a fixed catalog, pass `locale: 'fr'` and `translations: { fr: catalog }` too. A locale change does nothing; initialize again to test another locale.
+
+## Runtime translation
+
+Put your credentials in `.env.local`:
+
+```bash
+GT_PROJECT_ID=your-project-id
+GT_API_KEY=your-api-key
+```
+
+In development, `<T>` content and `useGT()` and `useMessages()` messages that
+have no translation yet are translated as you add them. `gtSvelte()` passes
+the API key to the browser only while the dev server runs; builds never
+contain it.
+
+To translate a string at runtime in production, call `tx()` from server code,
+such as a `load` function in `+page.server.ts` or an endpoint. It reads
+`GT_API_KEY` from the server's environment:
+
+```ts
+// src/routes/[lang]/+page.server.ts
+import '#lib/gt.ts';
+import { tx } from 'gt-svelte';
+
+export const load = async ({ params }) => ({
+  status: await tx({ locale: params.lang })`Your order has shipped`,
+});
+```
+
 ### SvelteKit 2
 
 SvelteKit 2 reads Svelte options from `svelte.config.js`. Add the
@@ -141,6 +236,17 @@ export default {
   preprocess: [vitePreprocess(), gtPreprocess()],
   kit: { adapter: adapter() },
 };
+```
+
+Add `gtSvelte()` after `sveltekit()` in `vite.config.ts`:
+
+```ts
+// vite.config.ts
+import { sveltekit } from '@sveltejs/kit/vite';
+import { gtSvelte } from 'gt-svelte/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({ plugins: [sveltekit(), gtSvelte()] });
 ```
 
 Import `src/lib/gt.ts` as `$lib/gt` instead of `#lib/gt.ts`, and import hook

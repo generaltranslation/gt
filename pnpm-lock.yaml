@@ -2043,6 +2043,9 @@ importers:
       '@generaltranslation/svelte-extractor':
         specifier: workspace:*
         version: link:../svelte-extractor
+      '@generaltranslation/web':
+        specifier: workspace:*
+        version: link:../web
       generaltranslation:
         specifier: workspace:*
         version: link:../core
@@ -2086,6 +2089,9 @@ importers:
 
   packages/svelte-extractor:
     dependencies:
+      '@generaltranslation/compiler':
+        specifier: workspace:*
+        version: link:../compiler
       '@generaltranslation/format':
         specifier: workspace:*
         version: link:../format

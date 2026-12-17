@@ -6,7 +6,7 @@ import {
   resolveComponent,
 } from './imports.js';
 import type { GTBindings } from './imports.js';
-import { collectStringCalls, type StringProblem } from './strings.js';
+import { collectMessages, type MessageProblem } from './messages.js';
 import { findSvelteTags } from './tags.js';
 import {
   analyzeTranslation,
@@ -48,7 +48,13 @@ export type AnalyzeModuleSourceOptions = {
   surroundingLineCount?: number;
 };
 
-export type TransformSvelteSourceOptions = AnalyzeSvelteSourceOptions;
+export type TransformSvelteSourceOptions = AnalyzeSvelteSourceOptions & {
+  /**
+   * Pass each `<T>`'s serialized children as `_source`, so the runtime can
+   * request a translation that is missing. Only development needs it.
+   */
+  includeSource?: boolean;
+};
 
 export type TransformSvelteSourceResult = {
   code: string;
@@ -68,7 +74,7 @@ type ParsedSource = {
 };
 
 /**
- * Extracts every translatable `<T>` and string call from a Svelte component.
+ * Extracts every translatable `<T>` and message from a Svelte component.
  * `<T>` components with problems are reported in `errors` and skipped.
  */
 export function analyzeSvelteSource(
@@ -114,7 +120,7 @@ export function analyzeSvelteSource(
 }
 
 /**
- * Extracts every string call from a JavaScript or TypeScript module, by the
+ * Extracts every message from a JavaScript or TypeScript module, by the
  * rules that apply to a component's scripts.
  */
 export function analyzeModuleSource(
@@ -147,32 +153,28 @@ function addStringSites(
   parsed: ParsedSource,
   surroundingLineCount: number | undefined
 ): void {
-  const { calls, problems, warnings } = collectStringCalls(
+  const { messages, problems, warnings } = collectMessages(
+    parsed.source,
     parsed.root,
     parsed.bindings
   );
-  calls.sort((a, b) => a.offset - b.offset);
-  for (const call of calls) {
+  messages.sort((a, b) => a.offset - b.offset);
+  for (const { offset, end, ...message } of messages) {
     analysis.strings.push({
-      source: call.source,
-      hash: call.hash,
-      dataFormat: call.dataFormat,
-      metadata: call.metadata,
-      location: toLocation(parsed, call.offset),
+      ...message,
+      dataFormat: 'MESSAGE_TREE',
+      location: toLocation(parsed, offset),
       ...(surroundingLineCount !== undefined && {
-        sourceCode: getSourceCode(
-          parsed,
-          call.offset,
-          call.end,
-          surroundingLineCount
-        ),
+        sourceCode: getSourceCode(parsed, offset, end, surroundingLineCount),
       }),
     });
   }
-  const toError = (problem: StringProblem): SvelteExtractionError => ({
-    whatHappened: problem.whatHappened,
-    ...(problem.fix && { fix: problem.fix }),
-    location: toLocation(parsed, problem.offset),
+  const toError = ({
+    offset,
+    ...problem
+  }: MessageProblem): SvelteExtractionError => ({
+    ...problem,
+    location: toLocation(parsed, offset),
   });
   analysis.errors.push(...problems.map(toError));
   analysis.warnings.push(...warnings.map(toError));
@@ -210,7 +212,7 @@ export function transformSvelteSource(
     magic.overwrite(edit.start, edit.end, edit.text);
   }
   for (const plan of plans) {
-    applyPlan(parsed.source, magic, plan);
+    applyPlan(parsed.source, magic, plan, options.includeSource === true);
   }
 
   return {
@@ -433,14 +435,16 @@ function findTranslationComponents(
 function applyPlan(
   source: string,
   magic: MagicString,
-  plan: TranslationPlan
+  plan: TranslationPlan,
+  includeSource: boolean
 ): void {
   const { node } = plan;
   const nameEnd = node.start + 1 + node.name.length;
   let props = ` _hash=${JSON.stringify(plan.hash)}`;
   if (plan.runtimeMetadata.b) {
-    props += ` _gtm={${JSON.stringify(plan.runtimeMetadata)}}`;
+    props += ` _gtm={${toExpression(plan.runtimeMetadata)}}`;
   }
+  if (includeSource) props += ` _source={${toExpression(plan.source)}}`;
   magic.appendLeft(nameEnd, props);
 
   for (const edit of plan.edits) {
@@ -453,6 +457,16 @@ function applyPlan(
 
   const closeStart = source.lastIndexOf('</', node.end - 1);
   magic.appendRight(closeStart, plan.snippets.join(''));
+}
+
+/** Writes JSON-compatible data as a JavaScript expression. */
+function toExpression(data: unknown): string {
+  const json = JSON.stringify(data);
+  // A "__proto__" key in an object literal sets the prototype instead, so
+  // data with that key, such as a variable named "__proto__", is parsed from JSON.
+  return json.includes('"__proto__"')
+    ? `JSON.parse(${JSON.stringify(json)})`
+    : json;
 }
 
 /** Offsets where lines start, after `\r\n`, `\n`, or a lone `\r`. */

@@ -8,7 +8,7 @@ import Greeting from './fixtures/Greeting.svelte';
 import Harness from './fixtures/Harness.svelte';
 import Inbox from './fixtures/Inbox.svelte';
 import Strings from './fixtures/Strings.svelte';
-import { hashOf, setupGT, stringsOf, withoutComments } from './helpers';
+import { hashOf, hello, setupGT, stringsOf, withoutComments } from './helpers';
 
 /** Rendered body with Svelte's hydration comments removed. */
 function html(props: Record<string, unknown>): string {
@@ -198,11 +198,15 @@ describe('<T> server rendering', () => {
 describe('strings and formatting', () => {
   it('translates strings and messages', async () => {
     const { hashSource } = await import('generaltranslation/id');
-    const hash = (source: string) => hashSource({ source, dataFormat: 'ICU' });
     setupGT({
       fr: {
-        [hash('Hello, {name}!')]: 'Bonjour, {name} !',
-        [hash('Saved')]: 'Enregistré',
+        [hashSource({ source: hello, dataFormat: 'MESSAGE_TREE' })]: [
+          'Bonjour, ',
+          ['name'],
+          ' !',
+        ],
+        [hashSource({ source: 'Saved', dataFormat: 'MESSAGE_TREE' })]:
+          'Enregistré',
       },
     });
     const gt = await loadTranslations('fr');
@@ -227,7 +231,11 @@ describe('strings and formatting', () => {
     ]);
     setupGT({
       fr: Object.fromEntries(
-        strings.map(({ source, hash }) => [hash, `«${source}»`])
+        strings.map(({ source, hash }) => {
+          if (typeof source !== 'string')
+            throw new Error('Expected a text-only message');
+          return [hash, `«${source}»`];
+        })
       ),
     });
     const gt = await loadTranslations('fr');

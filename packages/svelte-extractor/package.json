@@ -68,6 +68,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@generaltranslation/compiler": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "@generaltranslation/icu": "workspace:*",
     "fast-glob": "^3.3.3",

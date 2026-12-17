@@ -41,7 +41,7 @@ When rendered in Spanish, [`<T>`](/docs/svelte/v12/reference/components/t) keeps
 
 ## Adding metadata and context [#adding-metadata]
 
-Pass static metadata props to [`<T>`](/docs/svelte/v12/reference/components/t) to guide translators, pin a custom key, enforce length limits, or override the rendered locale:
+Pass static metadata props to [`<T>`](/docs/svelte/v12/reference/components/t) to guide translators or request review:
 
 ```svelte title="src/lib/PublishBanner.svelte"
 <script lang="ts">
@@ -49,29 +49,28 @@ Pass static metadata props to [`<T>`](/docs/svelte/v12/reference/components/t) t
 </script>
 
 <T
-  $context="Heading on the workspace publish confirmation dialog"
-  $id="publish.dialog.heading"
-  $maxChars={48}
-  $requiresReview
+  context="Heading on the workspace publish confirmation dialog"
+  id="publish.dialog.heading"
+  maxChars={48}
+  requiresReview
 >
   Publish <strong>changes</strong> to production?
 </T>
 ```
 
-- `$context`: Disambiguates short phrases (for example, `"Post"` as a verb vs. noun) and changes the translation hash so two identical strings with different `$context` values are translated separately.
-- `$id`: Assigns a stable custom key in the translation catalog instead of relying only on the content hash.
-- `$maxChars`: Sets a character budget hint for translators (positive integer).
-- `$requiresReview`: Flags the entry for human review in General Translation.
-- `$locale`: Forces a single [`<T>`](/docs/svelte/v12/reference/components/t) block to render in a specific locale (for example, `$locale="fr"`), ignoring the active [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) locale. Unlike the extraction props above, `$locale` may be a dynamic expression.
+- [`context`](/docs/svelte/v12/reference/components/t#context) distinguishes identical text with different meanings.
+- [`id`](/docs/svelte/v12/reference/components/t#id) identifies the entry for tooling. Catalog lookup still uses the content hash.
+- [`maxChars`](/docs/svelte/v12/reference/components/t#maxchars) requests a character budget.
+- [`requiresReview`](/docs/svelte/v12/reference/components/t#requiresreview) flags the entry for human review.
 
-All extraction metadata props (`$context`, `$id`, `$maxChars`, `$requiresReview`) must be static literals so [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) and the CLI see the exact same values at build time.
+All extraction metadata props (`context`, `id`, `maxChars`, `requiresReview`) must be static literals so [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) and the CLI see the exact same values at build time.
 
 ## How build-time preprocessing works [#build-time-preprocessing]
 
 [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) inspects every [`<T>`](/docs/svelte/v12/reference/components/t) block during compilation, hashes its normalized structure, and lifts each inline element, component, and variable into keyed Svelte 5 snippets. At runtime:
 
 - Keyed rendering moves existing DOM nodes rather than destroying and recreating them when a translation reorders elements, preserving focus and component state.
-- If a translation is missing, invalid, or references an unknown element, [`<T>`](/docs/svelte/v12/reference/components/t) falls back to its original source markup and logs a development warning.
+- If a translation is missing, invalid, or references an unknown element, [`<T>`](/docs/svelte/v12/reference/components/t) falls back to its original source markup. With [development credentials](/docs/svelte/v12/reference/functions/gt-svelte#credentials), missing translations can load on demand.
 - If [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) was not registered in your Vite or Svelte config, [`<T>`](/docs/svelte/v12/reference/components/t) renders untranslated source content and warns once in development. (See [Configuring Svelte and SvelteKit](/docs/svelte/v12/guides/configuring#adding-preprocessor)).
 
 ## What is allowed inside `<T>` [#allowed-inside-t]
@@ -110,7 +109,7 @@ When rendering lists or independent conditional sections, place `{#each}` or `{#
 
 ## Nesting and fallback behavior [#nesting-and-fallback]
 
-- **Avoid unnecessary nesting.** A [`<T>`](/docs/svelte/v12/reference/components/t) inside another [`<T>`](/docs/svelte/v12/reference/components/t) is treated as an opaque nested element rather than merged into the outer sentence. Use one [`<T>`](/docs/svelte/v12/reference/components/t) per complete sentence or block.
+- **No nesting.** [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) rejects nested [`<T>`](/docs/svelte/v12/reference/components/t) blocks. Use siblings for independent sentences.
 - **Component boundaries.** If a child component inside [`<T>`](/docs/svelte/v12/reference/components/t) renders its own text, wrap that text in [`<T>`](/docs/svelte/v12/reference/components/t) inside the child component so the CLI extracts both files cleanly.
 - **Source-locale fallback.** Whenever [`<T>`](/docs/svelte/v12/reference/components/t) falls back to untranslated source content (for example, before a catalog is generated for a newly added sentence), nested [`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time), [`<Plural>`](/docs/svelte/v12/reference/components/plural), and [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal) components automatically format using `defaultLocale` so numbers, dates, and plural grammar match the source text.
 - **Attributes and plain strings.** [`<T>`](/docs/svelte/v12/reference/components/t) translates static text attributes such as `placeholder` and `aria-label` on elements inside it. Use [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) for attributes outside `<T>` and for plain strings. (See [Translating strings](/docs/svelte/v12/guides/translating-strings)).

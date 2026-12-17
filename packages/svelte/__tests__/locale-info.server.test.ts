@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadTranslations } from '../src/runtime/config';
+import { initializeGT, loadTranslations } from '../src/runtime/config';
 import Harness from './fixtures/Harness.svelte';
 import LocaleInfo from './fixtures/LocaleInfo.svelte';
 import { setupGT, withoutComments } from './helpers';
@@ -27,6 +27,16 @@ describe('locale helpers on the server', () => {
       default: 'en',
       locales: 'en,fr,de,ar,he,fa',
     });
+  });
+
+  it('resolve formatting aliases for Intl in source and translated locales', () => {
+    initializeGT({
+      defaultLocale: 'portal_en',
+      locales: ['portal_fr'],
+      customMapping: { portal_en: { code: 'en' }, portal_fr: { code: 'fr' } },
+    });
+    expect(shown({}).format).toBe('en');
+    expect(shown({ locale: 'portal_fr', translations: {} }).format).toBe('fr');
   });
 
   it('render the active locale properties', async () => {

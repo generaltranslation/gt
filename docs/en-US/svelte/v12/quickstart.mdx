@@ -72,9 +72,9 @@ npx gt init
 When prompted:
 
 - Set `en` as the default locale and `es` as the target locale.
-- Select local storage and accept `./src/_gt` as the translation directory.
+- Choose local storage and set the translation directory to `./src/_gt`. For CDN delivery instead, follow [Loading and storing translations](/docs/svelte/v12/guides/loading-and-storing-translations#remote-storage).
 - Skip additional file formats unless you have separate resource files to translate.
-- Optionally sign in and save `GT_PROJECT_ID` to `.env.local`, or decline credentials (or pass `--no-dev-credentials`) and sign in during [step 4](#4-generate-translations).
+- To translate missing entries during development, sign in and save development credentials to `.env.local`. Otherwise, decline live translations (`--no-live-translations` for local Vite storage) and sign in during [step 4](#4-generate-translations).
 
 #### b) Manual configuration
 
@@ -110,12 +110,13 @@ For both setup paths, add or update these files while keeping your existing adap
   </Folder>
 </Files>
 
-Add `gtPreprocess()` last in the `sveltekit()` plugin's `preprocess` array in `vite.config.ts` so it sees the final Svelte markup:
+Add [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) to the Vite plugins for credentials. Put [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) last in the `sveltekit()` plugin's `preprocess` array in `vite.config.ts` so it sees the final Svelte markup:
 
 ```ts title="vite.config.ts"
 import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { gtPreprocess } from 'gt-svelte/preprocess'; // [!code ++]
+import { gtSvelte } from 'gt-svelte/vite'; // [!code ++]
 import { defineConfig } from 'vite';
 
 export default defineConfig({
@@ -124,13 +125,18 @@ export default defineConfig({
       adapter: adapter(),
       preprocess: [gtPreprocess()], // [!code ++]
     }),
+    gtSvelte(), // [!code ++]
   ],
 });
 ```
 
 *Keep your existing SvelteKit adapter (for example `@sveltejs/adapter-node` or `@sveltejs/adapter-auto`) and any earlier preprocessors before `gtPreprocess()`.*
 
-Initialize `gt-svelte` in `src/lib/gt.ts`, a module imported by both the server and the browser:
+<Callout type="warn">
+  Vite exposes `GT_API_KEY` to clients of the development server for translation hot reload. Use a project key restricted to **Runtime translation**, not your CI key, and keep the server private. The plugin doesn't inject the key into production builds.
+</Callout>
+
+Call [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) once in `src/lib/gt.ts`, a module imported by both the server and the browser:
 
 ```ts title="src/lib/gt.ts"
 import { initializeGT } from 'gt-svelte';
@@ -148,15 +154,15 @@ initializeGT({
 });
 ```
 
-Load the active locale's translations in `src/routes/+layout.server.ts` so SSR and client hydration receive the same catalog:
+Use [`parseLocale()`](/docs/svelte/v12/reference/functions/locale#parse-locale) to match the locale cookie and `Accept-Language` header. Load the translations in `src/routes/+layout.server.ts` so SSR and client hydration receive the same catalog:
 
 ```ts title="src/routes/+layout.server.ts"
 import '#lib/gt.ts';
-import { loadTranslations } from 'gt-svelte';
+import { loadTranslations, parseLocale } from 'gt-svelte';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ cookies }) => ({
-  gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+export const load: LayoutServerLoad = async ({ request }) => ({
+  gt: await loadTranslations(parseLocale(request)),
 });
 ```
 
@@ -191,7 +197,6 @@ Create `src/routes/search/+page.svelte` with `<T>`, `useGT()`, `useLocale()`, an
   async function onLocaleChange(event: Event) {
     const nextLocale = (event.currentTarget as HTMLSelectElement).value;
     await setLocale(nextLocale);
-    document.cookie = `generaltranslation.locale=${encodeURIComponent(nextLocale)}; path=/; SameSite=Lax`;
   }
 </script>
 
@@ -207,13 +212,13 @@ Create `src/routes/search/+page.svelte` with `<T>`, `useGT()`, `useLocale()`, an
     <p>Find guides and examples.</p>
   </T>
 
-  <input type="search" placeholder={t('Search guides...')} />
+  <input type="search" aria-label={t`Search`} placeholder={t`Search guides...`} />
 </main>
 ```
 
 - `<T>` translates Svelte markup — including nested `<h1>` and `<p>` elements — as one unit.
-- `useGT()` returns Svelte's string API `t('...')` for plain-text attributes and ICU strings (not a tagged template).
-- `useLocale()` exposes a reactive `locale.current` property, and `useSetLocale()` loads the target catalog before switching the rendered locale. Setting the `generaltranslation.locale` cookie persists the selection for future server renders.
+- [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) returns a tag for attributes and other strings. Use it in markup or `$derived` to follow locale changes.
+- `useLocale()` exposes a reactive `locale.current` property, and `useSetLocale()` loads the target catalog before switching the rendered locale. The root provider saves the choice in the `generaltranslation.locale` cookie and updates the document language and direction.
 
 ### 4. Generate translations
 
@@ -334,7 +339,7 @@ Choose how `src/_gt/` is updated for deployments:
   </Accordion>
 
   <Accordion title="The locale resets to English after reloading the page">
-    `useSetLocale()` updates reactive client state without writing cookies. Make sure your switcher writes the `generaltranslation.locale` cookie and `src/routes/+layout.server.ts` passes `cookies.get('generaltranslation.locale')` to `loadTranslations()`.
+    Check that the root [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) is mounted, cookies are enabled, and the server uses the same [`localeCookieName`](/docs/svelte/v12/reference/types/gt-svelte-config#localecookiename) as the browser.
   </Accordion>
 
   <Accordion title="loadTranslations cannot find src/_gt/es.json">

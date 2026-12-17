@@ -13,6 +13,10 @@ import {
   vi,
 } from 'vitest';
 import type { Content } from '@generaltranslation/format';
+import { hashSource } from 'generaltranslation/id';
+import { getGT, getLocale, setLocale } from '../src';
+import MountLocale from './fixtures/MountLocale.svelte';
+import SiblingProviders from './fixtures/SiblingProviders.svelte';
 import Harness from './fixtures/Harness.svelte';
 import Whitespace from './fixtures/Whitespace.svelte';
 import { setupGT, withoutComments } from './helpers';
@@ -62,6 +66,59 @@ afterEach(() => {
   cleanup = undefined;
   document.body.innerHTML = '';
   vi.restoreAllMocks();
+});
+
+it('exposes the hydrated root to child onMount callbacks until teardown', async () => {
+  setupGT();
+  const hash = hashSource({ source: 'Saved', dataFormat: 'MESSAGE_TREE' });
+  const props = { locale: 'fr', translations: { [hash]: 'Enregistré' } };
+  const target = parseHtml(await server.render('MountLocale.svelte', props));
+  const report = vi.fn(async (local: string) => {
+    const global = getLocale();
+    const [t] = await Promise.all([getGT(), setLocale('fr')]);
+    return { local, global, text: t`Saved` };
+  });
+  const component = hydrate(Harness, {
+    target,
+    props: { component: MountLocale, ...props, props: { report } },
+  });
+  try {
+    flushSync();
+    await expect(report.mock.results[0]?.value).resolves.toEqual({
+      local: 'fr',
+      global: 'fr',
+      text: 'Enregistré',
+    });
+  } finally {
+    await unmount(component);
+  }
+  expect(getLocale()).toBe('en');
+});
+
+it('hydrates each sibling from its own snapshot even when the cache is warm', async () => {
+  setupGT();
+  const hash = hashSource({ source: 'Saved', dataFormat: 'MESSAGE_TREE' });
+  const props = {
+    locale: 'en',
+    props: { translations: { [hash]: 'Enregistré' } },
+  };
+  const html = await server.render('SiblingProviders.svelte', props);
+  const target = parseHtml(html);
+  const labels = () =>
+    Array.from(
+      target.querySelectorAll('.msg'),
+      (element) => element.textContent
+    );
+  expect(labels()).toEqual(['Enregistré', 'Saved']);
+  const warn = vi.spyOn(console, 'warn');
+  const component = hydrate(Harness, {
+    target,
+    props: { component: SiblingProviders, ...props },
+  });
+  cleanup = () => unmount(component);
+  flushSync();
+  expect(warn).not.toHaveBeenCalled();
+  expect(labels()).toEqual(['Enregistré', 'Saved']);
 });
 
 describe.each([

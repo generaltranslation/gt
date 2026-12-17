@@ -1,71 +1,76 @@
+import type { GT, M } from 'gt-i18n';
 import {
-  createLookupOptions,
-  getI18nCache,
+  createGT,
+  createMessages,
+  getGT as loadGT,
+  getMessages as loadMessages,
   getI18nConfig,
+  type CreateGTParams,
 } from 'gt-i18n/internal';
-import {
-  decodeOptions,
-  interpolateMessage,
-  isEncodedTranslationOptions,
-} from 'gt-i18n/internal/string';
-import type {
-  GTFunctionType,
-  GTTranslationOptions,
-  MFunctionType,
-} from 'gt-i18n/internal/string';
-import type {
-  LocaleProperties,
-  StringFormat,
-} from '@generaltranslation/format';
-import { getLocaleDirection } from './config';
+import type { LocaleProperties } from '@generaltranslation/format';
+import { getLocale } from './browser';
+import { getLocaleDirection, resolveLocale } from './config';
+import { requestMissingTranslation } from './devHotReload';
+import { getFormatLocales } from './format';
 import { getGTState, type GTState } from './state.svelte';
 
-/**
- * Returns a function that translates strings in the active locale. Call it
- * during component initialization; calls in the template update when the
- * locale changes.
- *
- * @example
- * ```svelte
- * <script>
- *   import { useGT } from 'gt-svelte';
- *   const t = useGT();
- * </script>
- *
- * <input placeholder={t('Search {count} items', { count })} />
- * ```
- */
-export function useGT(): GTFunctionType {
-  return createGT(getGTState());
+export function messageParams(getState: () => GTState): CreateGTParams {
+  return {
+    getLocale: () => getState().locale,
+    lookupTranslation(tree, options) {
+      const locale = options.$locale;
+      if (!getI18nConfig().requiresTranslation({ locale })) return;
+      const state = getState();
+      const translation = state.lookupTranslation(locale, tree, options);
+      if (process.env.NODE_ENV !== 'production' && translation == null) {
+        requestMissingTranslation(state, locale, tree, options);
+      }
+      return translation;
+    },
+  };
+}
+
+/** Returns a template tag that follows the nearest provider's locale. */
+export function useGT(): GT {
+  const state = getGTState();
+  return createGT(messageParams(() => state));
+}
+
+/** Renders messages with the nearest provider's translations. */
+export function useMessages(): M {
+  const state = getGTState();
+  return createMessages(messageParams(() => state));
 }
 
 /**
- * Returns a function that resolves messages encoded with `msg()`.
- *
- * @example
- * ```svelte
- * <script>
- *   import { msg, useMessages } from 'gt-svelte';
- *   const label = msg('Save');
- *   const m = useMessages();
- * </script>
- *
- * <button>{m(label)}</button>
- * ```
+ * Loads a tag bound to one locale.
+ * @param locale - The request locale on the server. Defaults to the active locale in the browser.
  */
-export function useMessages(): MFunctionType {
-  const t = createGT(getGTState());
-  return (<T extends string | null | undefined>(
-    encodedMsg: T,
-    options: GTTranslationOptions = {}
-  ) => {
-    if (encodedMsg == null) return encodedMsg;
-    const decodedOptions = decodeOptions(encodedMsg) ?? {};
-    if (isEncodedTranslationOptions(decodedOptions)) {
-      return t(decodedOptions.$_source, decodedOptions);
-    }
-    return t(encodedMsg, options);
-  }) as MFunctionType;
+export function getGT(locale = getLocale()): Promise<GT> {
+  return loadGT({ locale: resolveLocale(locale) });
+}
+
+/**
+ * Loads a message renderer bound to one locale.
+ * @param locale - The request locale on the server. Defaults to the active locale in the browser.
+ */
+export function getMessages(locale = getLocale()): Promise<M> {
+  return loadMessages({ locale: resolveLocale(locale) });
+}
+
+export function useCustomMapping() {
+  return getI18nConfig().getCustomMapping();
+}
+
+export function useFormatLocales(): { readonly current: string[] } {
+  const state = getGTState();
+  return {
+    get current() {
+      return getFormatLocales(state.locale).map((locale) =>
+        getI18nConfig().resolveCanonicalLocale(locale)
+      );
+    },
+  };
 }
 
 /**
@@ -185,37 +190,7 @@ export function useLocales(): readonly string[] {
  * Returns a function that switches the locale. The current content stays
  * on screen until the new locale's translations have loaded.
  */
-export function useSetLocale(): (locale: string) => Promise<void> {
+export function useSetLocale(): (locale: string | string[]) => Promise<void> {
   const state = getGTState();
   return (locale) => state.setLocale(locale);
-}
-
-function createGT(state: GTState): GTFunctionType {
-  return (message, options = {}) => {
-    // Read the revision so template calls re-run after async cache updates.
-    void state.revision;
-    const config = getI18nConfig();
-    const sourceLocale = config.getDefaultLocale();
-    const locale = (options.$locale as string | undefined) ?? state.locale;
-    const lookupOptions = createLookupOptions<StringFormat>(
-      locale,
-      options,
-      'ICU'
-    );
-
-    let translation: string | undefined;
-    if (config.requiresTranslation({ locale })) {
-      const cache = getI18nCache();
-      translation = cache.lookupTranslation(locale, message, lookupOptions) as
-        | string
-        | undefined;
-    }
-
-    return interpolateMessage({
-      source: message,
-      target: translation,
-      options: lookupOptions,
-      sourceLocale,
-    });
-  };
 }
