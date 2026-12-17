@@ -1466,12 +1466,21 @@ function processDeriveExpression({
         'expression'
       ) as NodePath<t.Expression>;
 
-    // Only convert to strings where JavaScript itself produces a string or a signed number.
+    const value = expressionNodePath.node;
+    if (t.isNumericLiteral(value)) return value.value;
+    if (t.isUnaryExpression(value)) {
+      if (t.isNumericLiteral(value.argument)) {
+        if (value.operator === '-') return -value.argument.value;
+        if (value.operator === '+') return value.argument.value;
+      }
+      output.unwrappedExpressions.push(generate(value).code);
+      return null;
+    }
+
     if (
       expressionNodePath.isStringLiteral() ||
       expressionNodePath.isTemplateLiteral() ||
-      expressionNodePath.isBinaryExpression() ||
-      expressionNodePath.isUnaryExpression()
+      expressionNodePath.isBinaryExpression()
     ) {
       const node = parseStringExpression(
         expressionNodePath.node,
