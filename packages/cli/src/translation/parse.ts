@@ -34,23 +34,37 @@ export function createInlineUpdatesForLibrary(
   parsingOptions: ParsingConfigOptions,
   tsconfig: string | undefined,
   skippedFiles: string[],
-  cache: ExtractionCache | undefined
+  cache: ExtractionCache | undefined,
+  preserveDuplicates = false
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const extractPrimary: PrimaryInlineExtractor | undefined =
     pkg === Libraries.GT_VUE
       ? undefined
       : (primaryPatterns) =>
           isPythonLibrary(pkg)
-            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
-            : createInlineUpdates(
-                pkg,
-                validate,
-                primaryPatterns,
-                parsingFlags,
-                parsingOptions,
-                skippedFiles,
-                cache
-              );
+            ? preserveDuplicates
+              ? createPythonInlineUpdates(primaryPatterns, skippedFiles, true)
+              : createPythonInlineUpdates(primaryPatterns, skippedFiles)
+            : preserveDuplicates
+              ? createInlineUpdates(
+                  pkg,
+                  validate,
+                  primaryPatterns,
+                  parsingFlags,
+                  parsingOptions,
+                  skippedFiles,
+                  cache,
+                  true
+                )
+              : createInlineUpdates(
+                  pkg,
+                  validate,
+                  primaryPatterns,
+                  parsingFlags,
+                  parsingOptions,
+                  skippedFiles,
+                  cache
+                );
   return extractInlineFromProject(
     pkg,
     src,
@@ -71,7 +85,7 @@ export function createInlineUpdatesForLibrary(
  * @returns An object containing the updates and errors
  */
 export async function createUpdates(
-  options: TranslateFlags,
+  options: TranslateFlags & { sourceOnly?: boolean; metadata?: boolean },
   src: string[] | undefined,
   sourceDictionary: string | undefined,
   pkg: InlineLibrary,
@@ -160,7 +174,8 @@ export async function createUpdates(
     parsingOptions,
     options.tsconfig || undefined,
     skippedFiles,
-    cache
+    cache,
+    Boolean(options.sourceOnly && options.metadata)
   );
 
   errors = [...errors, ...newErrors];

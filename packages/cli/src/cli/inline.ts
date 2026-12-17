@@ -15,12 +15,21 @@ import { displayHeader, exitSync } from '../console/logging.js';
 import { logger } from '../console/logger.js';
 import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
 import {
+  incompleteSourceOnlyScanError,
+  metadataRequiresSourceOnlyError,
   noFilesError,
   outdatedTranslationFilesError,
   skippedSourceFilesCheckError,
   skippedSourceFilesWarning,
   unreadableTranslationFileError,
+  unsafeSourceOnlyOutputError,
 } from '../console/index.js';
+import {
+  buildSourceMetadata,
+  deriveMetadataPath,
+  findSourceOnlyOutputConflict,
+  resolveDictionaryPath,
+} from './generateMetadata.js';
 import { saveJSON } from '../fs/saveJSON.js';
 import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
@@ -38,7 +47,15 @@ import {
   isInlineLibrary,
 } from '../types/libraries.js';
 
-type GenerateFlags = TranslateFlags & { check?: boolean };
+type GenerateFlags = TranslateFlags & {
+  check?: boolean;
+  sourceOnly?: boolean;
+  metadata?: boolean;
+};
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 /**
  * The scan's file order differs between operating systems, so `data` takes the saved file's key order, and a run changes only the lines of messages that changed.
@@ -190,6 +207,16 @@ export class InlineCLI extends BaseCLI {
             'Write nothing, and exit with code 1 if a translation file is out of date or a source file could not be parsed (with --ignore-errors, check against the messages the scan returned)',
             false
           )
+          .option(
+            '--source-only',
+            'Write only the source locale translation file, without creating or updating target locale files',
+            false
+          )
+          .option(
+            '--metadata',
+            'Write an adjacent <source>.metadata.json companion file alongside the source locale file (requires --source-only)',
+            false
+          )
       ),
       this.getInlineSourceHelp()
     ).action(async (initOptions: GenerateFlags) => {
@@ -202,6 +229,11 @@ export class InlineCLI extends BaseCLI {
   protected async handleGenerateSourceCommand(
     initOptions: GenerateFlags
   ): Promise<void> {
+    if (initOptions.metadata && !initOptions.sourceOnly) {
+      logger.error(metadataRequiresSourceOnlyError);
+      exitSync(1);
+    }
+
     const settings = await generateSettings(initOptions, undefined, {
       requireConfig: true,
     });
@@ -212,6 +244,34 @@ export class InlineCLI extends BaseCLI {
           settings.defaultLocale
         ).gt
       : undefined;
+
+    if (initOptions.sourceOnly) {
+      if (!sourceFile) {
+        logger.error(noFilesError);
+        exitSync(1);
+      }
+      const metadataFile = initOptions.metadata
+        ? deriveMetadataPath(sourceFile)
+        : undefined;
+      const outputFiles = metadataFile
+        ? [sourceFile, metadataFile]
+        : [sourceFile];
+      const conflict = findSourceOnlyOutputConflict(
+        outputFiles,
+        settings,
+        resolveDictionaryPath(initOptions.dictionary, settings.dictionary)
+      );
+      if (conflict) {
+        logger.error(
+          unsafeSourceOnlyOutputError(
+            path.relative(process.cwd(), conflict.outputPath),
+            conflict.reason
+          )
+        );
+        exitSync(1);
+      }
+    }
+
     const skippedFiles: string[] = [];
     const { updates, saveExtractionCache } = await aggregateInlineTranslations(
       initOptions,
@@ -220,6 +280,95 @@ export class InlineCLI extends BaseCLI {
       skippedFiles,
       sourceFile
     );
+
+    if (initOptions.sourceOnly) {
+      if (skippedFiles.length > 0) {
+        const skippedPaths = Array.from(new Set(skippedFiles), (file) =>
+          path.relative(process.cwd(), file)
+        );
+        logger.error(incompleteSourceOnlyScanError(skippedPaths));
+        exitSync(1);
+      }
+
+      const newData: Record<string, Content> = {};
+      for (const update of updates) {
+        const { source, metadata } = update;
+        const { hash } = metadata;
+        if (hash) {
+          newData[hash] = source;
+        }
+      }
+
+      const loadValidatedJson = (
+        file: string
+      ): Record<string, unknown> | null => {
+        const saved = loadJSON(file);
+        if (!isJsonObject(saved)) {
+          if (fs.existsSync(file)) {
+            logger.error(
+              unreadableTranslationFileError(path.relative(process.cwd(), file))
+            );
+            exitSync(1);
+          }
+          return null;
+        }
+        return saved;
+      };
+
+      // `sourceFile` was verified above when `initOptions.sourceOnly` is true.
+      const savedSource = loadValidatedJson(sourceFile!);
+      const orderedSource = savedSource
+        ? keepKeyOrder(savedSource, newData, newData)
+        : newData;
+
+      const outdated: [string, Record<string, unknown>][] = [];
+      if (
+        !isDeepStrictEqual(savedSource, JSON.parse(JSON.stringify(newData)))
+      ) {
+        outdated.push([sourceFile!, orderedSource]);
+      }
+
+      if (initOptions.metadata) {
+        const metadataFile = deriveMetadataPath(sourceFile!);
+        const savedMetadata = loadValidatedJson(metadataFile);
+        const metadataData = buildSourceMetadata(
+          updates,
+          Object.keys(orderedSource)
+        );
+        if (
+          !isDeepStrictEqual(
+            savedMetadata,
+            JSON.parse(JSON.stringify(metadataData))
+          )
+        ) {
+          outdated.push([metadataFile, metadataData]);
+        }
+      }
+
+      const outdatedPaths = outdated.map(([file]) =>
+        path.relative(process.cwd(), file)
+      );
+      if (outdated.length === 0) {
+        logger.step('Translation files are up to date.');
+        saveExtractionCache();
+        return;
+      }
+      if (initOptions.check) {
+        logger.error(outdatedTranslationFilesError(outdatedPaths));
+        exitSync(1);
+      }
+      if (initOptions.dryRun) {
+        logger.step(`Dry run. Would write: ${outdatedPaths.join(', ')}`);
+        return;
+      }
+
+      for (const [file, data] of outdated) {
+        await saveJSON(file, data);
+      }
+      logger.step(`Saved: ${outdatedPaths.join(', ')}`);
+      saveExtractionCache();
+      return;
+    }
     // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
     const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
     if (keepSaved) {

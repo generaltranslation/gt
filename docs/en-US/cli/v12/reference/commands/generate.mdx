@@ -22,6 +22,9 @@ npx gt generate [options]
 
 # Verify in CI that templates are up to date without writing files
 npx gt generate --check
+
+# Export only the source catalog and adjacent hash-keyed metadata
+npx gt generate --source-only --metadata
 ```
 
 ## How it works [#how-it-works]
@@ -45,6 +48,8 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `--check` | Write nothing; exit with code 1 if any translation file is out of date, `files.gt.output` is missing, or a source file fails to parse. | `boolean` | Yes | `false` |
+| `--source-only` | Write only the configured default-locale catalog (`files.gt.output`) without creating or modifying target-locale files. Fails before writing on scan errors, skipped files, unreadable existing JSON, or output collisions with target locales or input files. | `boolean` | Yes | `false` |
+| `--metadata` | Write an adjacent `<source>.metadata.json` companion file alongside the source catalog (for example, `en.json` and `en.metadata.json`). Only valid with `--source-only`. | `boolean` | Yes | `false` |
 | `--dry-run` | Report which template files would be written without modifying files on disk. | `boolean` | Yes | `false` |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
 | `--default-locale <locale>` | Source locale used for the default template. | `string` | Yes | Configured default locale |
@@ -68,11 +73,55 @@ Default `--src` globs match the framework defaults documented under [`gt transla
 - `--tag [value]`, `-m, --message <message>`
 - `--localize-static-urls`, `--hide-default-locale`, `--experimental-flatten-json-files`, `--localize-static-imports`, `--localize-relative-assets`, `--experimental-clear-locale-dirs`
 
+## Source metadata companion (`--source-only --metadata`) [#metadata]
+
+When `--metadata` is passed with `--source-only`, `gt generate` writes an adjacent `<source>.metadata.json` file alongside the standard source catalog (replacing a trailing `.json` extension with `.metadata.json`, e.g. `en.json` -> `en.metadata.json`). The standard source catalog format is unchanged.
+
+Each top-level key in `<source>.metadata.json` is the same content hash used in `<source>.json` (in the same key order) and contains:
+
+- `dataFormat`: The extracted format (`JSX`, `MESSAGE_TREE`, `ICU`, `STRING`, or `I18NEXT`).
+- `id`: User-supplied `id` when available and unique for that hash.
+- `context`: Context string when available.
+- `maxChars`: Maximum character limit when available.
+- `filePaths`: Sorted POSIX-normalized relative source file paths when available.
+
+When the same hash repeats across distinct `id` values (or mixes named and anonymous occurrences), the ambiguous top-level `id` is omitted and an `occurrences` array is added with `{ id?, filePaths? }` entries sorted deterministically by `id` (named entries first in code-unit order, anonymous last).
+
+```json
+{
+  "a1b2c3": {
+    "dataFormat": "MESSAGE_TREE",
+    "context": "greeting",
+    "maxChars": 40,
+    "filePaths": ["src/header.tsx"]
+  },
+  "d4e5f6": {
+    "dataFormat": "JSX",
+    "context": "nav button",
+    "maxChars": 20,
+    "filePaths": ["src/footer.tsx", "src/header.tsx"],
+    "occurrences": [
+      { "id": "footer.save", "filePaths": ["src/footer.tsx"] },
+      { "id": "header.save", "filePaths": ["src/header.tsx"] }
+    ]
+  }
+}
+```
+
 ## Example [#example]
 
 ```bash
 # Generate or update local templates for configured locales
 npx gt generate
+
+# Export only the source catalog without touching target locale files
+npx gt generate --source-only
+
+# Export the source catalog and adjacent <source>.metadata.json companion
+npx gt generate --source-only --metadata
+
+# Verify source catalog and metadata are up to date in CI
+npx gt generate --source-only --metadata --check
 
 # Preview file updates without writing to disk
 npx gt generate --dry-run

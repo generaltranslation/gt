@@ -11,7 +11,11 @@ import { InlineLibrary } from '../types/libraries.js';
 import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 
 export async function aggregateInlineTranslations(
-  options: TranslateFlags & { check?: boolean },
+  options: TranslateFlags & {
+    check?: boolean;
+    sourceOnly?: boolean;
+    metadata?: boolean;
+  },
   settings: Settings,
   library: InlineLibrary,
   /** Receives each source file that could not be parsed. */
@@ -65,7 +69,7 @@ export async function aggregateInlineTranslations(
   }
 
   if (errors.length > 0) {
-    if (options.ignoreErrors) {
+    if (options.ignoreErrors && !options.sourceOnly) {
       logger.warn(
         chalk.yellow(
           `Warning: CLI tool encountered ${errors.length} syntax errors while scanning for translatable content. These components will not be translated.\n` +

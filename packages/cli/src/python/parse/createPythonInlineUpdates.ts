@@ -21,7 +21,8 @@ import {
 export async function createPythonInlineUpdates(
   filePatterns: string[] | undefined,
   /** Receives each file that could not be fully parsed, a matched one or a module read for it: messages of its are missing from the updates. */
-  skippedFiles: string[]
+  skippedFiles: string[],
+  preserveDuplicates = false
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const updates: Updates = [];
   const errors: string[] = [];
@@ -67,7 +68,7 @@ export async function createPythonInlineUpdates(
 
   // Post processing steps
   await calculateHashes(updates);
-  dedupeUpdates(updates);
+  if (!preserveDuplicates) dedupeUpdates(updates);
   linkDeriveUpdates(updates);
 
   return { updates, errors, warnings };

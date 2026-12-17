@@ -89,6 +89,8 @@ import { generateSettings } from '../../config/generateSettings.js';
 import { resolveConfig } from '../../config/resolveConfig.js';
 import { displayTranslateSummary } from '../../console/displayTranslateSummary.js';
 import {
+  incompleteSourceOnlyScanError,
+  metadataRequiresSourceOnlyError,
   noFilesError,
   outdatedTranslationFilesError,
   skippedSourceFilesCheckError,
@@ -882,5 +884,173 @@ describe('gt generate', () => {
     vi.mocked(logger.step).mockClear();
     await generate('--check');
     expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
+  });
+
+  it('rejects --metadata without --source-only before loading settings or scanning', async () => {
+    vi.mocked(generateSettings).mockClear();
+    vi.mocked(aggregateInlineTranslations).mockClear();
+
+    await expect(generate('--metadata')).rejects.toThrow('exit 1');
+
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      metadataRequiresSourceOnlyError
+    );
+    expect(generateSettings).not.toHaveBeenCalled();
+    expect(aggregateInlineTranslations).not.toHaveBeenCalled();
+  });
+
+  it('writes only the source catalog with --source-only and never touches target locales', async () => {
+    fs.rmSync(file('de'));
+    setSource({ a: 'Save', b: 'Cancel' });
+
+    await generate('--source-only');
+
+    expect(read('en')).toEqual({ a: 'Save', b: 'Cancel' });
+    expect(fs.existsSync(file('de'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'en.metadata.json'))).toBe(false);
+    expect(saveExtractionCache).toHaveBeenCalledOnce();
+  });
+
+  it('writes adjacent <source>.metadata.json with --source-only --metadata and honors --check and --dry-run', async () => {
+    const metadataPath = path.join(root, 'en.metadata.json');
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: [
+        {
+          dataFormat: 'JSX',
+          source: 'Save',
+          metadata: {
+            hash: 'a',
+            id: 'header.save',
+            context: 'top bar',
+            maxChars: 12,
+            requiresReview: true,
+            sourceCode: { 'src/header.tsx': [] },
+            filePaths: ['src/header.tsx'],
+          },
+        },
+        {
+          dataFormat: 'JSX',
+          source: 'Save',
+          metadata: {
+            hash: 'a',
+            id: 'footer.save',
+            context: 'top bar',
+            maxChars: 12,
+            filePaths: ['src/footer.tsx'],
+          },
+        },
+        {
+          dataFormat: 'MESSAGE_TREE',
+          source: 'Cancel',
+          metadata: {
+            hash: 'b',
+            filePaths: ['src/form.tsx'],
+          },
+        },
+      ] as never,
+      saveExtractionCache,
+    });
+
+    const expectedPaths = [file('en'), metadataPath].map((p) =>
+      path.relative(process.cwd(), p)
+    );
+
+    await generate('--source-only', '--metadata', '--dry-run');
+    expect(logger.step).toHaveBeenCalledExactlyOnceWith(
+      `Dry run. Would write: ${expectedPaths.join(', ')}`
+    );
+    expect(read('en')).toEqual({ a: 'Save' });
+    expect(fs.existsSync(metadataPath)).toBe(false);
+    expect(read('de')).toEqual({ a: 'Speichern' });
+
+    await expect(
+      generate('--source-only', '--metadata', '--check')
+    ).rejects.toThrow('exit 1');
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      outdatedTranslationFilesError(expectedPaths)
+    );
+
+    vi.mocked(logger.step).mockClear();
+    await generate('--source-only', '--metadata');
+
+    expect(read('en')).toEqual({ a: 'Save', b: 'Cancel' });
+    expect(read('de')).toEqual({ a: 'Speichern' });
+    expect(JSON.parse(fs.readFileSync(metadataPath, 'utf8'))).toEqual({
+      a: {
+        dataFormat: 'JSX',
+        context: 'top bar',
+        maxChars: 12,
+        filePaths: ['src/footer.tsx', 'src/header.tsx'],
+        occurrences: [
+          { id: 'footer.save', filePaths: ['src/footer.tsx'] },
+          { id: 'header.save', filePaths: ['src/header.tsx'] },
+        ],
+      },
+      b: {
+        dataFormat: 'MESSAGE_TREE',
+        filePaths: ['src/form.tsx'],
+      },
+    });
+    expect(
+      Object.keys(JSON.parse(fs.readFileSync(metadataPath, 'utf8')))
+    ).toEqual(Object.keys(read('en')));
+
+    vi.mocked(logger.step).mockClear();
+    await generate('--source-only', '--metadata', '--check');
+    expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
+  });
+
+  it.each([[[]], [['--ignore-errors']]])(
+    'fails before writing on incomplete scans in --source-only mode (%j)',
+    async (extraFlags) => {
+      setSource({ a: 'Save', b: 'Cancel' }, ['src/broken.tsx']);
+
+      await expect(
+        generate('--source-only', '--metadata', ...extraFlags)
+      ).rejects.toThrow('exit 1');
+
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        incompleteSourceOnlyScanError([path.join('src', 'broken.tsx')])
+      );
+      expect(read('en')).toEqual({ a: 'Save' });
+      expect(fs.existsSync(path.join(root, 'en.metadata.json'))).toBe(false);
+      expect(saveExtractionCache).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refuses --source-only when files.gt.output collides with a target locale or input file', async () => {
+    vi.mocked(aggregateInlineTranslations).mockClear();
+    useOutput('shared.json');
+
+    await expect(generate('--source-only')).rejects.toThrow('exit 1');
+    expect(fs.existsSync(path.join(root, 'shared.json'))).toBe(false);
+    expect(aggregateInlineTranslations).not.toHaveBeenCalled();
+
+    vi.mocked(generateSettings).mockResolvedValue({
+      defaultLocale: 'en',
+      locales: ['de'],
+      config: file('en'),
+      files: { placeholderPaths: { gt: path.join(root, '[locale].json') } },
+    } as never);
+
+    await expect(generate('--source-only')).rejects.toThrow('exit 1');
+    expect(aggregateInlineTranslations).not.toHaveBeenCalled();
+  });
+
+  it('refuses --source-only when an existing source or metadata file holds invalid JSON', async () => {
+    const broken = '[1, 2, 3]';
+    fs.writeFileSync(file('en'), broken);
+
+    await expect(generate('--source-only')).rejects.toThrow('exit 1');
+    expect(fs.readFileSync(file('en'), 'utf8')).toBe(broken);
+
+    fs.writeFileSync(file('en'), JSON.stringify({ a: 'Save' }));
+    const metadataPath = path.join(root, 'en.metadata.json');
+    fs.writeFileSync(metadataPath, '{ invalid');
+
+    await expect(generate('--source-only', '--metadata')).rejects.toThrow(
+      'exit 1'
+    );
+    expect(fs.readFileSync(metadataPath, 'utf8')).toBe('{ invalid');
   });
 });

@@ -496,6 +496,34 @@ export const unreadableTranslationFileError = (file: string): string =>
     reassurance: 'Nothing was written',
     fix: 'Check that the file can be read and holds valid JSON, then run `gt generate` again',
   });
+export const metadataRequiresSourceOnlyError = createDiagnosticMessage({
+  source: 'gt',
+  severity: 'Error',
+  whatHappened: '`--metadata` can only be used with `--source-only`',
+  fix: 'Run `gt generate --source-only --metadata` or remove `--metadata`',
+});
+export const incompleteSourceOnlyScanError = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened:
+      'Some source files could not be parsed, so `gt generate --source-only` cannot write a complete source catalog',
+    reassurance: 'Nothing was written',
+    fix: 'Fix the source files and run `gt generate --source-only` again',
+    details: files,
+  });
+export const unsafeSourceOnlyOutputError = (
+  file: string,
+  reason: string
+): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened: `Refused to write ${file}`,
+    why: reason,
+    reassurance: 'Nothing was written',
+    fix: 'Configure `files.gt.output` with a `[locale]` path distinct from target locales and input files, then run `gt generate --source-only` again',
+  });
 // TODO: add a CLI command that finds or creates a project for the signed-in
 // user and prints its ID (e.g. `gt project list`), and name it in this error.
 export const noProjectIdError = (dashboardUrl: string): string =>
