@@ -91,13 +91,20 @@ function relativeModule(
   file: string,
   source: string
 ) {
-  if (!source.startsWith('./') && !source.startsWith('../')) return;
+  const [first] = source.split('/', 1);
+  if (first !== '.' && first !== '..') return;
   const target = posix.join(posix.dirname(file), source);
-  const exact = files.get(target);
+  const directory =
+    source.endsWith('/') || ['.', '..'].includes(posix.basename(source));
+  const exact = !directory && files.get(target);
   if (exact) return exact;
-  // Don't guess which file a bundler would pick when several extensions exist.
-  const candidates = [target, target + '/index'].flatMap((base) =>
-    ['.tsx', '.ts', '.jsx', '.js'].map((extension) => base + extension)
+  // Turbopack can resolve a sibling .mjs before the index chosen by the CLI.
+  const index = posix.join(target, 'index');
+  const bases = directory ? [index] : [target, index];
+  const candidates = bases.flatMap((base) =>
+    ['.tsx', '.ts', '.jsx', '.js', '.mjs', '.cjs', '.mts', '.cts', '.json'].map(
+      (extension) => base + extension
+    )
   );
   const match = candidates.find((path) => files.has(path));
   if (

@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { parse } from '@babel/parser';
 import { assert, expect, it, onTestFinished, vi } from 'vitest';
@@ -273,19 +273,28 @@ it.each([
   }
 );
 
-function messageFixture(setup: string, expression: string, barrel: string) {
+function messageFixture(
+  setup: string,
+  expression: string,
+  barrel: string,
+  path = 'src/app/messages.js'
+) {
   const { root, manifest, site, configure } = fixture(setup + expression);
-  const path = 'src/app/messages.js';
-  writeFileSync(join(root, path), barrel);
-  manifest.files.push({
-    path,
-    digest: sha(barrel),
-    sites: [],
-    diagnostics: [],
-  });
+  function addModule(file: string, source: string) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), source);
+    manifest.files.push({
+      path: file,
+      digest: sha(source),
+      sites: [],
+      diagnostics: [],
+    });
+  }
+  addModule(path, barrel);
   return {
     root,
     manifest,
+    addModule,
     configure: () => configure([{ ...site(expression), kind: 'deferred' }]),
   };
 }
@@ -336,6 +345,32 @@ it.each([
     "msg('Save')",
     barrel
   );
+  expect(configure).toThrow(/offsets/);
+});
+
+it.each([
+  ['./messages/', 'src/app/messages/index.js'],
+  ['.', 'src/app/index.js'],
+  ['..', 'src/index.js'],
+])('follows a relative directory import from %s', (source, path) => {
+  const { configure, manifest } = messageFixture(
+    `import {msg} from '${source}';`,
+    "msg('Save')",
+    "export {msg} from 'gt-next'",
+    path
+  );
+  manifest.scope.include.push(path);
+  expect(configure().load()).toContain(",msg('Save'))");
+});
+
+it('rejects competing .mjs and directory modules for an extensionless import', () => {
+  const { configure, addModule } = messageFixture(
+    "import {msg} from './messages';",
+    "msg('Save')",
+    "export {msg} from 'gt-next'",
+    'src/app/messages/index.js'
+  );
+  addModule('src/app/messages.mjs', 'export const msg = other');
   expect(configure).toThrow(/offsets/);
 });
 
