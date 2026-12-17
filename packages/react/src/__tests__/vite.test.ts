@@ -2,7 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, createServer, resolveConfig, type InlineConfig } from 'vite';
+import {
+  build,
+  createServer,
+  preview,
+  resolveConfig,
+  type InlineConfig,
+} from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gtReact } from '../vite';
 
@@ -47,8 +53,8 @@ function installedApp(env: string) {
     'entry.mjs': `
       import { initializeGT } from 'gt-react';
       import { getI18nConfig } from 'gt-i18n/internal';
-      export function credentials() {
-        initializeGT({ defaultLocale: 'en', loadTranslations: async () => ({}) });
+      export function credentials(config) {
+        initializeGT({ defaultLocale: 'en', loadTranslations: async () => ({}), ...config });
         return getI18nConfig().getRuntimeConfig();
       }
     `,
@@ -101,30 +107,34 @@ describe('gtReact', () => {
     expect(process.env.GT_API_KEY).toBeUndefined();
   });
 
-  it('refreshes external SSR credentials on restart and removes only its own copies on close', async () => {
+  it('reloads transformed SSR credentials on restart without changing process.env', async () => {
     const app = installedApp(ENV_FILE);
     const server = await createServer(app);
     try {
-      expect(process.env.GT_PROJECT_ID).toBe('project-id');
-      expect(process.env.GT_API_KEY).toBe('SENTINEL_KEY');
+      const before = await server.ssrLoadModule('/entry.mjs');
+      expect(before.credentials()).toMatchObject({
+        projectId: 'project-id',
+        apiKey: 'SENTINEL_KEY',
+      });
+      expect(process.env.GT_PROJECT_ID).toBeUndefined();
+      expect(process.env.GT_API_KEY).toBeUndefined();
       fs.writeFileSync(
         path.join(app.root, '.env'),
         'GT_PROJECT_ID=new-project\n'
       );
       await server.restart();
-      expect(server.config.define?.['import.meta.env.GT_PROJECT_ID']).toBe(
-        JSON.stringify('new-project')
-      );
-      expect(
-        server.config.define?.['import.meta.env.GT_API_KEY']
-      ).toBeUndefined();
-      expect(process.env.GT_PROJECT_ID).toBe('new-project');
+      const after = await server.ssrLoadModule('/entry.mjs');
+      expect(after.credentials()).toMatchObject({
+        projectId: 'new-project',
+        apiKey: undefined,
+      });
+      expect(process.env.GT_PROJECT_ID).toBeUndefined();
       expect(process.env.GT_API_KEY).toBeUndefined();
-      vi.stubEnv('GT_PROJECT_ID', 'shell-project');
     } finally {
       await server.close();
     }
-    expect(process.env.GT_PROJECT_ID).toBe('shell-project');
+    expect(process.env.GT_PROJECT_ID).toBeUndefined();
+    expect(process.env.GT_API_KEY).toBeUndefined();
   });
 
   it('isolates SSR credentials across live roots', async ({
@@ -150,66 +160,65 @@ describe('gtReact', () => {
       apiKey: undefined,
     });
     await second.close();
-    expect(process.env.GT_PROJECT_ID).toBe('project-id');
-    expect(process.env.GT_API_KEY).toBe('SENTINEL_KEY');
+    expect(process.env.GT_PROJECT_ID).toBeUndefined();
+    expect(process.env.GT_API_KEY).toBeUndefined();
   });
 
-  it('retains the build project ID without shipping the key when SSR bundles only gt-react', async () => {
+  it('uses only config or shell credentials outside the dev server transforms', async () => {
     const app = installedApp(ENV_FILE);
+    const server = await createServer(app);
+    try {
+      const { credentials } = await import(path.join(app.root, 'entry.mjs'));
+      expect(credentials({ projectId: 'other' })).toMatchObject({
+        projectId: 'other',
+        apiKey: undefined,
+      });
+      vi.stubEnv('GT_PROJECT_ID', 'shell-project');
+      vi.stubEnv('GT_API_KEY', 'shell-key');
+      expect(credentials()).toMatchObject({
+        projectId: 'shell-project',
+        apiKey: 'shell-key',
+      });
+      const explicit = { projectId: 'other', apiKey: 'explicit-key' };
+      expect(credentials(explicit)).toMatchObject(explicit);
+    } finally {
+      await server.close();
+    }
+    expect(process.env.GT_PROJECT_ID).toBe('shell-project');
+    expect(process.env.GT_API_KEY).toBe('shell-key');
+  });
+
+  it('keeps the build project ID without inheriting a live dev key during preview', async ({
+    onTestFinished,
+  }) => {
+    const server = await createServer(installedApp(ENV_FILE));
+    onTestFinished(() => server.close());
+    const app = installedApp('GT_PROJECT_ID=other\nGT_API_KEY=BUILD_KEY\n');
     await build({
       ...app,
       ssr: { noExternal: ['gt-react'] },
       build: { ssr: path.join(app.root, 'entry.mjs') },
     });
     const entry = path.join(app.root, 'dist/entry.mjs');
-    expect(fs.readFileSync(entry, 'utf8')).not.toContain('SENTINEL_KEY');
+    expect(fs.readFileSync(entry, 'utf8')).not.toMatch(
+      /SENTINEL_KEY|BUILD_KEY/
+    );
+
+    const production = await preview({
+      ...app,
+      preview: { host: '127.0.0.1', port: 0 },
+    });
+    onTestFinished(() => production.close());
+    expect(
+      production.config.define?.['import.meta.env.GT_API_KEY']
+    ).toBeUndefined();
     const { credentials } = await import(entry);
-    expect(credentials().projectId).toBe('project-id');
-  });
-
-  it('leaves a dev server its credentials even when a build fails to load its config', async ({
-    onTestFinished,
-  }) => {
-    const server = await createServer(installedApp(ENV_FILE));
-    onTestFinished(() => server.close());
-    const buildRoot = createRoot({ '.env': 'GT_PROJECT_ID=build-project\n' });
-
-    expect(await resolveCredentialDefines(buildRoot, 'build')).toEqual({
-      projectId: JSON.stringify('build-project'),
+    expect(credentials()).toMatchObject({
+      projectId: 'other',
       apiKey: undefined,
     });
-    expect(process.env.GT_PROJECT_ID).toBe('project-id');
-    expect(process.env.GT_API_KEY).toBe('SENTINEL_KEY');
-    await expect(
-      resolveConfig(
-        {
-          root: buildRoot,
-          mode: 'local',
-          configFile: false,
-          plugins: [gtReact()],
-        },
-        'build'
-      )
-    ).rejects.toThrow('cannot be used as a mode');
-    expect(process.env.GT_PROJECT_ID).toBe('project-id');
-    expect(process.env.GT_API_KEY).toBe('SENTINEL_KEY');
-  });
-
-  it('keeps the dev key out of Vite preview after dev server shutdown', async () => {
-    const app = installedApp(ENV_FILE);
-    const server = await createServer(app);
-    await server.close();
-    fs.unlinkSync(path.join(app.root, '.env'));
-    const { define } = await resolveConfig(
-      app,
-      'serve',
-      'production',
-      'production',
-      true
-    );
-    expect(define?.['import.meta.env.GT_API_KEY']).toBeUndefined();
-    expect(process.env.GT_API_KEY).toBeUndefined();
     expect(process.env.GT_PROJECT_ID).toBeUndefined();
+    expect(process.env.GT_API_KEY).toBeUndefined();
   });
 
   it('leaves process.env alone for a build', async () => {

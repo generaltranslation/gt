@@ -15,13 +15,16 @@ export function initializeTestCatalog(config: TestCatalogParams) {
     customMapping,
     timeZone,
     locale,
+    locales,
+    localeMatcher,
     translations = {},
   } = config;
   const settings = initializeI18nConfig({
     defaultLocale,
     customMapping,
     timeZone,
-    locales: typeof locale === 'string' ? [locale] : locale,
+    localeMatcher,
+    locales: locales ?? (typeof locale === 'string' ? [locale] : locale),
   });
   const cache = new I18nCache({ cacheExpiryTime: null, cacheUrl: null });
   const snapshot = translations as Record<string, Record<string, Content>>;

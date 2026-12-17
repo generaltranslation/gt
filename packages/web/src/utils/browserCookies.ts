@@ -1,9 +1,5 @@
 import { getCookieValue } from './request';
 
-type CookieDocument = {
-  cookie: string;
-};
-
 /**
  * Reads and decodes a browser cookie without accessing `document` during SSR.
  *
@@ -12,10 +8,15 @@ type CookieDocument = {
  * the cookie is absent.
  */
 export function getBrowserCookieValue(cookieName: string): string | undefined {
-  const cookieDocument = getCookieDocument();
-  return cookieDocument
-    ? getCookieValue(cookieDocument.cookie, cookieName)
-    : undefined;
+  if (typeof document === 'undefined') return undefined;
+  let cookies: string;
+  try {
+    cookies = document.cookie;
+  } catch {
+    // Sandboxed documents can deny cookie access even when document exists.
+    return undefined;
+  }
+  return getCookieValue(cookies, cookieName);
 }
 
 /**
@@ -29,16 +30,10 @@ export function getBrowserCookieValue(cookieName: string): string | undefined {
  * @param value - Raw cookie value to persist.
  */
 export function setBrowserCookieValue(cookieName: string, value: string): void {
-  const cookieDocument = getCookieDocument();
-  if (cookieDocument) {
-    cookieDocument.cookie = `${cookieName}=${value};path=/`;
+  if (typeof document === 'undefined') return;
+  try {
+    document.cookie = `${cookieName}=${value};path=/`;
+  } catch {
+    // A blocked cookie must not interrupt an in-memory locale change.
   }
-}
-
-function getCookieDocument(): CookieDocument | undefined {
-  return (
-    globalThis as typeof globalThis & {
-      document?: CookieDocument;
-    }
-  ).document;
 }

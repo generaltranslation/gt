@@ -38,7 +38,7 @@ export function parseAcceptLanguage(header: HeaderValue): string[] {
 
 /** Cookies take priority, but the caller decides which candidates are supported. */
 export function getRequestLocaleCandidates(
-  headers: Pick<Headers, 'get'>,
+  headers: { get(name: string): string | null },
   cookieName: string
 ): string[] {
   const cookie = getCookieValue(headers.get('cookie'), cookieName);

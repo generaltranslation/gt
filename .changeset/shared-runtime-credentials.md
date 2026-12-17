@@ -13,7 +13,7 @@
 
 The web SDKs share credential resolution, request negotiation, browser cookies and Vite integration through `@generaltranslation/web`. `gtReact()` still exposes `GT_PROJECT_ID` to client code, and `GT_API_KEY` only while the dev server runs, and production browser code still drops an API key with a warning. Vite preview no longer receives development credentials.
 
-Each Vite dev server uses its own `.env` credentials for SSR. When only one server is running, it also copies `GT_PROJECT_ID` and `GT_API_KEY` into `process.env` for code Vite does not transform, without overriding shell values. It refreshes those copies on restart and removes them on shutdown. With multiple servers in one process, code that Vite does not transform needs explicit credentials or shell variables.
+Each Vite dev server supplies its own `.env` credentials to the code it transforms without writing them to `process.env`. Server code that Vite leaves external needs explicit credentials or shell environment variables.
 
 Vite SSR builds using the framework plugin retain the build's `GT_PROJECT_ID` without embedding `GT_API_KEY`.
 

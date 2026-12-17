@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest';
+import ts from 'typescript';
 import {
   getCookieValue,
   maxAcceptLanguageEntries,
   parseAcceptLanguage,
 } from '../request';
+
+it('can be consumed without ambient DOM or Node types', () => {
+  const program = ts.createProgram(
+    ['dist/request.d.mts', 'dist/request.d.cts'],
+    {
+      lib: ['lib.es2022.d.ts'],
+      types: [],
+      strict: true,
+      noEmit: true,
+      module: ts.ModuleKind.NodeNext,
+    }
+  );
+  expect(
+    ts.getPreEmitDiagnostics(program).map((issue) => issue.messageText)
+  ).toEqual([]);
+}, 30_000);
 
 describe('parseAcceptLanguage', () => {
   it('sorts locale candidates by quality', () => {
