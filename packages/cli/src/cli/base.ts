@@ -132,13 +132,15 @@ import {
   mirrorAssetsToLocales,
 } from '../utils/sharedStaticAssets.js';
 import { setupLocadex } from '../locadex/setupFlow.js';
-import { detectFramework } from '../setup/detectFramework.js';
 import {
-  INLINE_LIBRARIES,
+  detectFramework,
+  getInlineRuntimes,
+} from '../setup/detectFramework.js';
+import {
   Libraries,
   NODE_LIBRARIES,
   REACT_LIBRARIES,
-  type ViteCredentialsRuntime,
+  type InlineLibrary,
 } from '../types/libraries.js';
 import { handleEnqueue } from './commands/enqueue.js';
 import { splitMintlifyLanguageRefs } from '../utils/splitMintlifyLanguageRefs.js';
@@ -172,7 +174,6 @@ import {
   type SetupResult,
 } from '../setup/buildTools/index.js';
 import { getLoaderUpdateActions } from '../setup/buildTools/shared/loader.js';
-import { manifestDirectlyDeclaresGTVue } from '@generaltranslation/vue-extractor/integration';
 import { createClients, requireProject } from '../utils/api.js';
 import { registerExtract } from './commands/extract.js';
 import { handleApiCommand, type ApiCommandOptions } from './commands/api.js';
@@ -271,8 +272,7 @@ type LocalTranslationGuidanceOptions = {
 };
 
 type InlineRuntimeSetup = {
-  hasOtherInlineRuntime: boolean;
-  hasVueRuntime: boolean;
+  runtimes: InlineLibrary[];
   ranReactSetup: boolean;
 };
 
@@ -1118,20 +1118,22 @@ export class BaseCLI {
       const nextSteps = await this.handleInitCommand(session, options, {
         configFilepath,
         framework,
+        missingRuntime:
+          'missingRuntime' in detected ? detected.missingRuntime : undefined,
         saveFramework: Boolean(resolvedSetup || options.framework),
         reactSetup,
         skippedReactSetup: Boolean(resolvedSetup && !reactSetup),
         keepAppSource: !reactSetup,
       });
 
-      if (nextSteps) {
+      if (reactSetup && nextSteps) {
         logger.endCommand(formatInitNextSteps(nextSteps));
         return { outcome: 'success', nextSteps };
       }
       logger.endCommand(
         'Done! Check out our docs for more information on how to use General Translation: https://generaltranslation.com/docs'
       );
-      return { outcome: 'success' };
+      return { outcome: 'success', nextSteps };
     });
   }
 
@@ -1169,16 +1171,18 @@ export class BaseCLI {
       const framework =
         getConfiguredFramework(readSetupConfig(configFilepath)) ??
         (detected.type === 'react-native' ? 'react' : detected.name);
-      await this.handleInitCommand(session, options, {
+      const nextSteps = await this.handleInitCommand(session, options, {
         configFilepath,
         framework,
+        missingRuntime:
+          'missingRuntime' in detected ? detected.missingRuntime : undefined,
         keepAppSource: command === 'init',
       });
 
       logger.endCommand(
         'Done! Make sure you have an API key and project ID to use General Translation. Get them on the dashboard: https://generaltranslation.com/dashboard'
       );
-      return { outcome: 'success' };
+      return { outcome: 'success', nextSteps };
     });
   }
 
@@ -1201,48 +1205,28 @@ export class BaseCLI {
     packageJson: Record<string, unknown>,
     ranReactSetup: boolean = false
   ): InlineRuntimeSetup {
-    return {
-      hasOtherInlineRuntime: INLINE_LIBRARIES.some(
-        (lib) =>
-          lib !== Libraries.GT_VUE &&
-          isPackageInstalled(
-            lib,
-            packageJson,
-            false,
-            lib === Libraries.GT_SVELTE
-          )
-      ),
-      hasVueRuntime: manifestDirectlyDeclaresGTVue(packageJson),
-      ranReactSetup,
-    };
+    return { runtimes: getInlineRuntimes(packageJson), ranReactSetup };
   }
 
-  /** Returns whether any inline runtime is installed for setup. */
   protected isInlineRuntimeInstalled(
     packageJson: Record<string, unknown>
   ): boolean {
-    const { hasOtherInlineRuntime, hasVueRuntime } =
-      this.getInlineRuntimeSetup(packageJson);
-    return hasOtherInlineRuntime || hasVueRuntime;
-  }
-
-  /** The runtime whose Vite plugin passes saved credentials to the app. */
-  protected getViteCredentialsRuntime(): ViteCredentialsRuntime {
-    return Libraries.GT_REACT;
+    return getInlineRuntimes(packageJson).length > 0;
   }
 
   protected usesAppLoader(runtimeSetup: InlineRuntimeSetup): boolean {
-    if (this.library === Libraries.GT_SVELTE) return false;
-    if (!runtimeSetup.hasVueRuntime) return true;
-    return runtimeSetup.hasOtherInlineRuntime || runtimeSetup.ranReactSetup;
+    return (
+      runtimeSetup.ranReactSetup ||
+      REACT_LIBRARIES.some((lib) => runtimeSetup.runtimes.includes(lib)) ||
+      this.initializerRuntimes(runtimeSetup).length === 0
+    );
   }
 
-  private initializerRuntimes(runtimeSetup: InlineRuntimeSetup) {
-    const runtimes = [];
-    if (runtimeSetup.hasVueRuntime) runtimes.push(Libraries.GT_VUE);
-    if (this.library === Libraries.GT_SVELTE)
-      runtimes.push(Libraries.GT_SVELTE);
-    return runtimes;
+  private initializerRuntimes({ runtimes }: InlineRuntimeSetup) {
+    return runtimes.filter(
+      (runtime) =>
+        runtime === Libraries.GT_VUE || runtime === Libraries.GT_SVELTE
+    );
   }
 
   /** Returns framework guidance after selecting local translation storage. */
@@ -1259,7 +1243,7 @@ See https://generaltranslation.com/en/docs/next/guides/local-tx`);
     }
     for (const runtime of this.initializerRuntimes(runtimeSetup)) {
       guidance.push(`GT will write local translation files to ${translationsDir}.
-Pass loadTranslations to initializeGT() or initializeGTSPA() to load files from that directory.
+Pass loadTranslations to initializeGT() or initializeGTSPA() to load ${path.join(translationsDir, '[locale].json')}.
 See https://www.npmjs.com/package/${runtime}`);
     }
     return guidance.length > 0 ? guidance.join('\n') : undefined;
@@ -1278,6 +1262,7 @@ See https://www.npmjs.com/package/${runtime}`);
       configFilepath: string;
       /** Resolved framework; drives storage, env names and build-tool setup. */
       framework?: SupportedFrameworks;
+      missingRuntime?: InlineLibrary;
       /** Write the framework even when no build-tool setup saves it. */
       saveFramework?: boolean;
       reactSetup?: ReactSetupPlan;
@@ -1291,6 +1276,30 @@ See https://www.npmjs.com/package/${runtime}`);
     const buildTool = getBuildToolSetup(setup.framework);
     const cwd = process.cwd();
     const existingConfig = readSetupConfig(configFilepath);
+    const packageJson =
+      reactSetup?.packageJson ?? (await searchForPackageJson());
+    const runtimeSetup: InlineRuntimeSetup = packageJson
+      ? this.getInlineRuntimeSetup(
+          packageJson,
+          Boolean(reactSetup || setup.skippedReactSetup)
+        )
+      : { runtimes: [], ranReactSetup: false };
+    const isUsingGT =
+      runtimeSetup.ranReactSetup || runtimeSetup.runtimes.length > 0;
+    if (
+      setup.missingRuntime &&
+      (session.command === 'init' || isUsingGT || options.storage)
+    ) {
+      throw new OnboardingError(
+        createDiagnosticMessage({
+          source: 'gt',
+          severity: 'Error',
+          whatHappened: `This project does not declare ${setup.missingRuntime} in package.json`,
+          reassurance: 'Nothing was changed',
+          fix: `Install ${setup.missingRuntime}, then rerun \`npx gt ${session.command}\``,
+        })
+      );
+    }
     const desiredLocales = await getDesiredLocales(
       session,
       existingConfig,
@@ -1307,22 +1316,6 @@ See https://www.npmjs.com/package/${runtime}`);
         ? [defaultLocale, ...desiredLocales.locales]
         : desiredLocales.locales;
 
-    const packageJson =
-      reactSetup?.packageJson ?? (await searchForPackageJson());
-    const runtimeSetup: InlineRuntimeSetup = packageJson
-      ? this.getInlineRuntimeSetup(
-          packageJson,
-          Boolean(reactSetup || setup.skippedReactSetup)
-        )
-      : {
-          hasOtherInlineRuntime: false,
-          hasVueRuntime: false,
-          ranReactSetup: false,
-        };
-    const isUsingGT =
-      runtimeSetup.ranReactSetup ||
-      runtimeSetup.hasOtherInlineRuntime ||
-      runtimeSetup.hasVueRuntime;
     const existingFiles = asRecord(existingConfig.files) ?? {};
     const existingGt = asRecord(existingFiles.gt);
     const configuredOutput =
@@ -1675,6 +1668,24 @@ See https://www.npmjs.com/package/${runtime}`);
     };
 
     const usesAppLoader = this.usesAppLoader(runtimeSetup);
+    let loaderGuidance: string | undefined;
+    const cacheDisabled =
+      effectiveConfig.cacheUrl === null || effectiveConfig.cacheUrl === '';
+    const missingProject = !settings.projectId && !project;
+    const cdnReady = storage === 'cdn' && !cacheDisabled && !missingProject;
+    if (storage === 'cdn' && cacheDisabled) {
+      reportManualAction({
+        whatHappened: `cacheUrl in ${configFilepath} disables CDN loading`,
+        fix: `Remove cacheUrl from ${configFilepath} to enable CDN loading, or keep the opt-out and use --storage local`,
+      });
+    }
+    if (storage === 'cdn' && missingProject) {
+      reportManualAction({
+        whatHappened:
+          'No project ID was provided for the General Translation CDN',
+        fix: `Set projectId in ${configFilepath} or rerun with --project-id <id> before switching to CDN loading`,
+      });
+    }
     if (storage === 'local' && translationsDir) {
       if (usesAppLoader && buildTool && !reactSetup) {
         reportSetupResult(
@@ -1715,13 +1726,13 @@ See https://www.npmjs.com/package/${runtime}`);
           ).forEach(reportManualAction);
         }
       }
-      const guidance = this.getLocalTranslationGuidance({
+      loaderGuidance = this.getLocalTranslationGuidance({
         generatedLoader: generatedLoader && loader !== 'custom',
         runtimeSetup,
         translationsDir,
       });
-      if (guidance) logger.message(guidance);
-    } else if (storage === 'cdn' && usesAppLoader && buildTool && !reactSetup) {
+      if (loaderGuidance) logger.message(loaderGuidance);
+    } else if (cdnReady && usesAppLoader && buildTool && !reactSetup) {
       // Only the application setup rewrites the initializer; a loader passed
       // to it takes precedence over CDN loading. A setup can name that loader
       // without a previous output path, which the generic step needs.
@@ -1738,7 +1749,7 @@ See https://www.npmjs.com/package/${runtime}`);
         });
       }
     } else if (
-      storage === 'cdn' &&
+      cdnReady &&
       usesAppLoader &&
       !buildTool &&
       configuredTranslationsDir !== undefined
@@ -1759,7 +1770,7 @@ See https://www.npmjs.com/package/${runtime}`);
         });
       }
     }
-    if (storage === 'cdn' && configuredOutput !== undefined) {
+    if (cdnReady && configuredOutput !== undefined) {
       for (const runtime of this.initializerRuntimes(runtimeSetup)) {
         reportManualAction({
           whatHappened: `Translations now load from the CDN, but ${runtime} may still receive a local loader for ${configuredOutput}`,
@@ -1806,12 +1817,12 @@ See https://www.npmjs.com/package/${runtime}`);
       !reactSetup &&
       buildTool?.checkCredentialsPlugin
     ) {
-      reportSetupResult(
-        await buildTool.checkCredentialsPlugin(
-          cwd,
-          this.getViteCredentialsRuntime()
-        )
-      );
+      const runtimes = usesAppLoader
+        ? ([Libraries.GT_REACT] as const)
+        : this.initializerRuntimes(runtimeSetup);
+      for (const runtime of runtimes) {
+        reportSetupResult(await buildTool.checkCredentialsPlugin(cwd, runtime));
+      }
     }
     if (project) {
       const guidance = manualCredentialsGuidance(envFramework);
@@ -1819,7 +1830,8 @@ See https://www.npmjs.com/package/${runtime}`);
       logger.message(productionRuntimeKeyGuidance(settings.dashboardUrl));
     }
 
-    if (!reactSetup) return undefined;
+    if (!reactSetup)
+      return !usesAppLoader && loaderGuidance ? [loaderGuidance] : undefined;
     // The React setup configures the app entry but never marks content for
     // translation, so what is left is reported as next steps.
     const devPackageManager =

@@ -23,7 +23,8 @@ vi.mock('@generaltranslation/auth', async (importOriginal) => ({
   logout: vi.fn(),
   whoAmI: vi.fn(),
 }));
-vi.mock('../../setup/detectFramework.js', () => ({
+vi.mock('../../setup/detectFramework.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../setup/detectFramework.js')>()),
   detectFramework: vi.fn(),
 }));
 vi.mock('../../utils/installPackage.js', () => ({
@@ -82,8 +83,7 @@ import { OnboardingSession } from '../../setup/onboarding.js';
 import type { Settings } from '../../types/index.js';
 import { installPackage } from '../../utils/installPackage.js';
 import { BaseCLI } from '../base.js';
-import { SvelteCLI } from '../svelte.js';
-import { VueCLI } from '../vue.js';
+import { main } from '../../index.js';
 
 const prompts = [
   logging.promptConfirm,
@@ -400,14 +400,14 @@ describe('init and configure onboarding', () => {
   });
 
   describe.each([
-    ['gt-vue', VueCLI, 'gtVue'],
-    ['gt-svelte', SvelteCLI, 'gtSvelte'],
-  ] as const)('%s Vite setup', (runtime, CLI, plugin) => {
-    beforeEach(() => {
-      vi.mocked(detectFramework).mockResolvedValue({
-        name: 'vite',
-        type: 'react',
-      });
+    ['gt-vue', 'vue', 'gtVue'],
+    ['gt-svelte', 'svelte', 'gtSvelte'],
+  ] as const)('%s Vite setup', (runtime, frontend, plugin) => {
+    beforeEach(async () => {
+      const actual = await vi.importActual<
+        typeof import('../../setup/detectFramework.js')
+      >('../../setup/detectFramework.js');
+      vi.mocked(detectFramework).mockImplementation(actual.detectFramework);
       useFreshApp({
         dependencies: { [runtime]: '*', vite: '*' },
         devDependencies: { gt: '*' },
@@ -416,9 +416,10 @@ describe('init and configure onboarding', () => {
 
     async function setup(command: string, ...args: string[]) {
       const program = new Command();
-      new CLI(program);
+      main(program);
       await program.parseAsync(
         [
+          '--skip-version-check',
           command,
           '--json',
           '--defaults',
@@ -434,24 +435,118 @@ describe('init and configure onboarding', () => {
       return events().at(-1);
     }
 
-    it('checks for the plugin with only an environment project ID', async () => {
-      vi.stubEnv('GT_PROJECT_ID', 'project');
-      const config = file('vite.config.ts');
-      const original =
-        "import { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [] });";
-      fs.writeFileSync(config, original);
+    it.each(['init', 'configure'])(
+      'stops %s before React setup when the frontend SDK is missing',
+      async (command) => {
+        useFreshApp({
+          dependencies: { [frontend]: '*' },
+          devDependencies: { vite: '*' },
+        });
+        fs.writeFileSync(
+          file('index.html'),
+          '<script type="module" src="/src/main.ts"></script>'
+        );
+        await expect(
+          setup(command, '--storage', 'local', '--package-manager', 'npm')
+        ).rejects.toThrow(`Install ${runtime}`);
+        expect(events().at(-1)).toMatchObject({
+          outcome: 'failed',
+          completedSteps: [],
+        });
+        expect(installPackage).not.toHaveBeenCalled();
+        expect(fs.readdirSync(appDirectory).sort()).toEqual([
+          'index.html',
+          'package.json',
+        ]);
+      }
+    );
+
+    it.each(['init', 'configure'])(
+      'reports the chosen loader path in %s JSON',
+      async (command) => {
+        expect(
+          await setup(command, '--translations-dir', 'src/locales')
+        ).toMatchObject({
+          outcome: 'success',
+          nextSteps: [
+            expect.stringMatching(
+              /loadTranslations.*initializeGT\(\).*initializeGTSPA\(\).*src\/locales/
+            ),
+          ],
+        });
+        expect(fs.existsSync(file('src'))).toBe(false);
+      }
+    );
+
+    it('keeps the cache opt-out and reports both unmet CDN prerequisites before removing a loader', async () => {
+      fs.writeFileSync(
+        file('gt.config.json'),
+        JSON.stringify({
+          cacheUrl: null,
+          files: { gt: { output: 'src/locales/[locale].json' } },
+        })
+      );
+      expect(await setup('configure', '--storage', 'cdn')).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [
+          expect.stringContaining('cacheUrl'),
+          expect.stringContaining('--project-id'),
+        ],
+      });
+      expect(readConfig().cacheUrl).toBeNull();
+      expect(await setup('init', '--project-id', 'project')).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [expect.stringContaining('cacheUrl')],
+      });
+    });
+
+    it('reports a missing CDN project without provisioning credentials', async () => {
       expect(await setup('init', '--storage', 'cdn')).toMatchObject({
         outcome: 'needs_human_action',
-        actions: [expect.stringContaining(`${plugin}()`)],
+        actions: [expect.stringContaining('--project-id')],
       });
-      expect(fs.readFileSync(config, 'utf8')).toBe(original);
-      expect(readConfig().projectId).toBeUndefined();
-      const installed = `import { ${plugin} } from '${runtime}/vite';\n${original.replace('[]', `[${plugin}()]`)}`;
-      fs.writeFileSync(config, installed);
-      expect(await setup('init')).toMatchObject({ outcome: 'success' });
-      expect(fs.readFileSync(config, 'utf8')).toBe(installed);
       expect(api.createProjectApiKey).not.toHaveBeenCalled();
     });
+
+    it.each([false, true])(
+      'checks the frontend plugin with only an environment project ID (gt-node: %s)',
+      async (withNode) => {
+        if (withNode) {
+          useFreshApp({
+            dependencies: { 'gt-node': '*', [runtime]: '*' },
+            devDependencies: { vite: '*', gt: '*' },
+          });
+        }
+        vi.stubEnv('GT_PROJECT_ID', 'project');
+        const config = file('vite.config.ts');
+        const original =
+          "import { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [] });";
+        fs.writeFileSync(config, original);
+        expect(await setup('init', '--storage', 'cdn')).toMatchObject({
+          outcome: 'needs_human_action',
+          actions: [expect.stringContaining(`${plugin}()`)],
+        });
+        expect(fs.readFileSync(config, 'utf8')).toBe(original);
+        expect(readConfig().projectId).toBeUndefined();
+        const installed = `import { ${plugin} } from '${runtime}/vite';\n${original.replace('[]', `[${plugin}()]`)}`;
+        fs.writeFileSync(config, installed);
+        expect(await setup('configure')).toMatchObject({ outcome: 'success' });
+        const local = await setup(
+          'configure',
+          '--storage',
+          'local',
+          '--translations-dir',
+          'src/locales'
+        );
+        expect(local.nextSteps).toEqual([
+          expect.stringContaining('loadTranslations'),
+        ]);
+        expect(JSON.stringify(events())).not.toMatch(/react/i);
+        expect(fs.existsSync(file('src'))).toBe(false);
+        expect(fs.readFileSync(config, 'utf8')).toBe(installed);
+        expect(api.createProjectApiKey).not.toHaveBeenCalled();
+      }
+    );
 
     it('reports a changed directory without editing the app loader', async () => {
       const loader =
@@ -627,6 +722,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           'GT_PROJECT_ID=p1'
         );
         vi.mocked(logger.warn).mockClear();
+        vi.stubEnv('GT_PROJECT_ID', 'p1');
 
         await run(
           ...command,
@@ -855,6 +951,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         '--json',
         '--defaults',
         '--no-dev-credentials',
+        '--project-id',
+        'p1',
         '--storage',
         'cdn'
       );
@@ -887,6 +985,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         '--json',
         '--defaults',
         '--no-dev-credentials',
+        '--project-id',
+        'p1',
         '--storage',
         'cdn',
       ];
@@ -2052,7 +2152,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       await configure('--locales', 'fr', '--translations-dir', 'old-tx');
       stdoutEvents = [];
 
-      await configure('--storage', 'cdn');
+      await configure('--storage', 'cdn', '--project-id', 'p1');
 
       expect(readConfig().files.gt).toEqual({ publish: true });
       expect(fs.existsSync(file('loadTranslations.js'))).toBe(true);
@@ -2070,7 +2170,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       fs.writeFileSync(file('src/loadTranslations.js'), 'export default {};\n');
       stdoutEvents = [];
 
-      await configure('--storage', 'cdn');
+      await configure('--storage', 'cdn', '--project-id', 'p1');
 
       const [action] = events().at(-1).actions;
       for (const loader of [
@@ -2348,7 +2448,7 @@ await import('./main');
       it('reports the local loader left in the bootstrap after switching to the CDN', async () => {
         const bootstrap = fs.readFileSync(file('src/gt-entry.ts'), 'utf8');
 
-        await configure('--storage', 'cdn');
+        await configure('--storage', 'cdn', '--project-id', 'p1');
 
         expect(readConfig().files.gt).toEqual({ publish: true });
         expect(fs.readFileSync(file('src/gt-entry.ts'), 'utf8')).toBe(

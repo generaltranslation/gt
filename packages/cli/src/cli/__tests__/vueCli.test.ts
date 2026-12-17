@@ -74,7 +74,7 @@ type CliClass = new (...args: any[]) => BaseCLI;
 
 const VUE_GUIDANCE =
   'GT will write local translation files to public/_gt.\n' +
-  'Pass loadTranslations to initializeGT() or initializeGTSPA() to load files from that directory.\n' +
+  `Pass loadTranslations to initializeGT() or initializeGTSPA() to load ${path.join('public/_gt', '[locale].json')}.\n` +
   'See https://www.npmjs.com/package/gt-vue';
 const LOADER_GUIDANCE =
   `Created ${chalk.cyan('loadTranslations.js')} file for local translations.\n` +
@@ -96,7 +96,6 @@ function probe<T extends CliClass>(CLI: T) {
           translationsDir: 'public/_gt',
         }),
         installed: this.isInlineRuntimeInstalled(manifest),
-        runtimeSetup,
       };
     }
 
@@ -485,15 +484,7 @@ describe('Vue CLI', () => {
   describe('runtime setup', () => {
     const existingConfig = (extra: Record<string, unknown> = {}) =>
       JSON.stringify({ defaultLocale: 'en', locales: ['fr'], ...extra });
-    const vueOnly = {
-      hasOtherInlineRuntime: false,
-      hasVueRuntime: true,
-      ranReactSetup: false,
-    };
-    const mixed = { ...vueOnly, hasOtherInlineRuntime: true };
-
-    // gt-vue owns its loader, so setup only generates one for another runtime
-    // sharing the catalog.
+    // A Node command adapter does not own the frontend's loader.
     it.each<
       [
         string,
@@ -501,7 +492,6 @@ describe('Vue CLI', () => {
         unknown[],
         Manifest,
         Record<string, string>,
-        Record<string, boolean>,
         string | false,
       ]
     >([
@@ -514,7 +504,6 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*', 'gt-vue': '*' },
         },
         {},
-        vueOnly,
         false,
       ],
       [
@@ -526,7 +515,6 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*' },
         },
         {},
-        vueOnly,
         false,
       ],
       [
@@ -538,7 +526,6 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*', 'gt-vue': '*' },
         },
         {},
-        vueOnly,
         false,
       ],
       [
@@ -547,7 +534,6 @@ describe('Vue CLI', () => {
         ['gt-fastapi'],
         { dependencies: { 'gt-vue': '*' }, devDependencies: { gt: '*' } },
         { 'requirements.txt': 'gt-fastapi>=1.0.0\n' },
-        vueOnly,
         false,
       ],
       [
@@ -559,7 +545,6 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*' },
         },
         { 'src/.gitkeep': '' },
-        mixed,
         path.join('src', 'loadTranslations.js'),
       ],
       [
@@ -571,12 +556,11 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*' },
         },
         { 'src/.gitkeep': '' },
-        mixed,
-        path.join('src', 'loadTranslations.js'),
+        false,
       ],
     ])(
       'configures local storage for %s',
-      async (_case, CLI, args, manifest, files, runtimeSetup, loaderPath) => {
+      async (_case, CLI, args, manifest, files, loaderPath) => {
         useProject(manifest, {
           'gt.config.json': existingConfig(),
           ...files,
@@ -589,7 +573,6 @@ describe('Vue CLI', () => {
             ? `${LOADER_GUIDANCE}\n${VUE_GUIDANCE}`
             : VUE_GUIDANCE,
           installed: true,
-          runtimeSetup,
         });
 
         await cli.configureWithDefaults();
@@ -689,11 +672,6 @@ describe('Vue CLI', () => {
         generatedLoader: true,
         guidance: LOADER_GUIDANCE,
         installed: true,
-        runtimeSetup: {
-          hasOtherInlineRuntime: true,
-          hasVueRuntime: false,
-          ranReactSetup: false,
-        },
       });
       // A development-only gt-react is not an installed runtime.
       expect(
@@ -831,11 +809,6 @@ describe('Vue CLI', () => {
         generatedLoader: true,
         guidance: LOADER_GUIDANCE,
         installed: false,
-        runtimeSetup: {
-          hasOtherInlineRuntime: false,
-          hasVueRuntime: false,
-          ranReactSetup: false,
-        },
       });
     });
   });

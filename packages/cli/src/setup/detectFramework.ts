@@ -1,29 +1,30 @@
 import { FrameworkObject, ReactNativeFrameworkObject } from '../types/index.js';
-import { isPackageInstalled } from '../utils/packageJson.js';
-import { searchForPackageJson } from '../utils/packageJson.js';
+import {
+  isPackageInstalled,
+  searchForPackageJson,
+} from '../utils/packageJson.js';
+import { manifestDirectlyDeclaresGTVue } from '@generaltranslation/vue-extractor/integration';
+import { INLINE_LIBRARIES, Libraries } from '../types/libraries.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/* ----- MAIN ----- */
+export function getInlineRuntimes(packageJson: Record<string, unknown>) {
+  return INLINE_LIBRARIES.filter((lib) =>
+    lib === Libraries.GT_VUE
+      ? manifestDirectlyDeclaresGTVue(packageJson)
+      : isPackageInstalled(lib, packageJson, false, lib === Libraries.GT_SVELTE)
+  );
+}
 
-/**
- * Detects the frontend framework used in the current project.
- *
- * Analyzes the project structure and dependencies to identify the framework.
- * Detection order: Mintlify → Next.js (App/Pages Router) → Gatsby → RedwoodJS → TanStack Start → React Router → React Native (Expo or bare) → Vite → React.
- *
- * For Next.js projects, further determines whether it uses App Router or Pages Router
- * by checking for the presence of `app/` or `pages/` directories.
- *
- * @returns A promise resolving to a FrameworkObject containing:
- *   - `name`: The detected framework identifier (e.g., 'next-app', 'gatsby', 'react')
- *             or undefined if no framework is detected
- *   - `type`: The framework category: 'react' for React-based web frameworks,
- *             or 'react-native' for Expo and bare React Native apps
- */
+/** Vite identifies the build tool, not the frontend or its GT adapter. */
 export async function detectFramework(): Promise<
   | FrameworkObject
   | ReactNativeFrameworkObject
+  | {
+      name: 'vite' | undefined;
+      type: 'vue' | 'svelte';
+      missingRuntime?: typeof Libraries.GT_VUE | typeof Libraries.GT_SVELTE;
+    }
   | { name: undefined; type?: undefined }
 > {
   const packageJson = await searchForPackageJson();
@@ -88,15 +89,45 @@ export async function detectFramework(): Promise<
     return { name: 'react-native', type: 'react-native' };
   }
 
-  // Check for Vite
-  if (isPackageInstalled('vite', packageJson, false, true)) {
+  const declares = (name: string) =>
+    isPackageInstalled(name, packageJson, false, true);
+  const vite = declares('vite');
+  const runtimes = getInlineRuntimes(packageJson);
+  if (!runtimes.includes(Libraries.GT_REACT)) {
+    for (const [type, runtime, plugin, framework] of [
+      [
+        'svelte',
+        Libraries.GT_SVELTE,
+        '@sveltejs/vite-plugin-svelte',
+        '@sveltejs/kit',
+      ],
+      ['vue', Libraries.GT_VUE, '@vitejs/plugin-vue', 'nuxt'],
+    ] as const) {
+      const installed = runtimes.includes(runtime);
+      if (
+        installed ||
+        declares(type) ||
+        declares(plugin) ||
+        declares(framework)
+      ) {
+        return {
+          name: vite ? 'vite' : undefined,
+          type,
+          ...(!installed && { missingRuntime: runtime }),
+        };
+      }
+    }
+  }
+  if (
+    vite &&
+    (declares('react') ||
+      declares(Libraries.GT_REACT) ||
+      declares('@vitejs/plugin-react') ||
+      declares('@vitejs/plugin-react-swc'))
+  ) {
     return { name: 'vite', type: 'react' };
   }
-
-  // Check for React (generic)
-  if (isPackageInstalled('react', packageJson, false, true)) {
-    return { name: 'react', type: 'react' };
-  }
+  if (declares('react')) return { name: 'react', type: 'react' };
 
   return { name: undefined };
 }
