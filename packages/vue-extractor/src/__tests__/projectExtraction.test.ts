@@ -1476,6 +1476,19 @@ export default {
 };
 </script>`,
     ],
+    [
+      'an orphaned standard closing tag immediately after a comment',
+      `<!--
+<script setup>import { T } from 'gt-vue';</script>
+<template><T>Broken message</T> --></template>`,
+    ],
+    [
+      'a lone orphaned standard closing tag after a commented script',
+      `<!-- <script setup>
+const count = 1;
+-->
+</script>`,
+    ],
     ['an unterminated template start tag', '<template class="app"'],
     ['a standard block tag name at the end of the file', '<template'],
     [

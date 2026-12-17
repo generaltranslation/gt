@@ -1516,6 +1516,19 @@ export default {
 };
 </script>`,
     ],
+    [
+      'an orphaned standard closing tag immediately after a comment',
+      `<!--
+<script setup>import { T } from 'gt-vue';</script>
+<template><T>Saved message</T> --></template>`,
+    ],
+    [
+      'a lone orphaned standard closing tag after a commented script',
+      `<!-- <script setup>
+const count = 1;
+-->
+</script>`,
+    ],
   ])('reads %s as an SFC that cannot be parsed', (_name, source) => {
     expect(isVueSfcSource(source)).toBe(true);
     expect(classifyVueSource(source)).toBe('broken-sfc');

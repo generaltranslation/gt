@@ -9,6 +9,10 @@ export type VueSourceClassification =
 
 const STANDARD_SFC_BLOCKS = new Set(['template', 'script', 'style']);
 const STANDARD_SFC_CLOSING_TAG = `</(?:${[...STANDARD_SFC_BLOCKS].join('|')})\\s*>`;
+const LEADING_STANDARD_SFC_CLOSING_TAG = new RegExp(
+  `^${STANDARD_SFC_CLOSING_TAG}`,
+  'i'
+);
 
 /**
  * Distinguishes a conventional SFC from a script module named with `.vue`.
@@ -56,16 +60,14 @@ export function classifyVueSource(source: string): VueSourceClassification {
       // cannot be read, while compiler-tolerated text keeps looking for a block.
       if (
         startsWithStandardBlockTag(remainder) ||
-        startsWithUnterminatedBlockTag(remainder)
+        startsWithUnterminatedBlockTag(remainder) ||
+        LEADING_STANDARD_SFC_CLOSING_TAG.test(remainder)
       ) {
         return 'broken-sfc';
       }
       const nextBlock = findNextBlockStart(remainder, 1);
       if (nextBlock < 0) return 'non-sfc';
       remainder = remainder.slice(nextBlock);
-      if (new RegExp(`^${STANDARD_SFC_CLOSING_TAG}`, 'i').test(remainder)) {
-        return 'broken-sfc';
-      }
       continue;
     }
     if (STANDARD_SFC_BLOCKS.has(openingTag.name.toLowerCase())) {
