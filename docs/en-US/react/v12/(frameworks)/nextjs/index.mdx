@@ -15,7 +15,7 @@ description: Overview of gt-next v12 for Next.js App Router and Pages Router, in
 
 ## Package entry points and export conditions [#entry-points]
 
-`gt-next` splits its public API across five entry points and resolves the main `gt-next` entry point using package export conditions (`react-server`, `browser`, and server/Node runtimes):
+The main `gt-next` entry point uses package export conditions (`react-server`, `browser`, and server/Node runtimes).
 
 | Entry point | Runtime environment | Exports |
 | --- | --- | --- |
@@ -24,6 +24,9 @@ description: Overview of gt-next v12 for Next.js App Router and Pages Router, in
 | `gt-next` (Node / `workerd`) | Pages Router data fetching and server rendering | Client exports plus Pages Router helpers `withGTServerSideProps`, `withGTStaticProps`, and `parseLocale` |
 | `gt-next/server` | App Router server-only code (`import 'server-only'`) | `getGT`, `getMessages`, `getLocale`, `getLocaleDirection`, `registerLocale`, `getLocalizeHref`, `tx`, `<Tx>`, `dyn` |
 | `gt-next/config` | `next.config.ts` / `next.config.js` | `withGTConfig` |
+| `gt-next/experimental/config` | Turbopack production build | [`withTranslationChunks`](/docs/react/v12/nextjs/splitting-translations-by-route#setup) |
+| `gt-next/experimental/chunks` | App Router Server Components | [`<GTSegment>` with a route ID](/docs/react/v12/nextjs/splitting-translations-by-route#setup) |
+| `gt-next/experimental/evidence` | Turbopack production build | `withTranslationEvidence`, `TranslationEvidenceReport` |
 | `gt-next/middleware` | `proxy.ts` / `middleware.ts` | `createNextMiddleware`, `type RouteOverrides`, `type LocaleRoutes` |
 | `gt-next/link` | Client and Server Components (`'use client'`) | Default export `<Link>`, `useLocalizeHref`, `type LinkProps`, `type LinkLocale` |
 
@@ -56,6 +59,7 @@ Choose the guides and helpers that match your Next.js router:
 
 - [Server Components](/docs/react/v12/nextjs/server-components): Server vs. client APIs, `<GTProvider>`, `<GTSegment>`, tagged templates, and runtime translation with `tx`, `<Tx>`, and `dyn`.
 - [Local translations](/docs/react/v12/nextjs/local-translations): Store and load translation files locally with `loadTranslations.ts`.
+- [Splitting translations by route](/docs/react/v12/nextjs/splitting-translations-by-route) (experimental) assigns local translations to layouts, pages, and lazy imports at build time.
 - [App Router middleware](/docs/react/v12/nextjs/app-router-middleware): Configure `proxy.ts` or `middleware.ts`, `app/[locale]/`, `getLocale.ts`, and locale routing.
 - [Registering request locales](/docs/react/v12/nextjs/registering-request-locales): Set request locales in Route Handlers, metadata image routes, and metadata functions with `registerLocale`.
 - [Cache Components](/docs/react/v12/nextjs/cache-components): Use `gt-next` with Next.js `cacheComponents: true`, `'use cache'`, and `<GTSegment>`.

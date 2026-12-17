@@ -5,6 +5,7 @@
     "./server-components",
     "./config",
     "./local-translations",
+    "./splitting-translations-by-route",
     "./link",
     "./app-router-middleware",
     "./pages-router-middleware",
