@@ -458,12 +458,15 @@ export const warnDeriveOptionalChainingSync = (
 export const noLocalesError = `No target locales were found. Add locales to gt.config.json or pass them with the --locales flag.`;
 export const noDefaultLocaleError = `No default locale was found. Add defaultLocale to gt.config.json or pass it with --default-locale.`;
 export const noFilesError = `The files configuration is missing or invalid. Check the files section in gt.config.json and try again.`;
-export const outdatedTranslationFilesError = (files: string[]): string =>
+export const outdatedTranslationFilesError = (
+  files: string[],
+  command = 'gt generate'
+): string =>
   createDiagnosticMessage({
     source: 'gt',
     severity: 'Error',
     whatHappened: 'Translation files are out of date with the source code',
-    fix: 'Run `gt generate` and commit the changes',
+    fix: `Run \`${command}\` and commit the changes`,
     details: files,
   });
 export const skippedSourceFilesWarning = (files: string[]): string =>

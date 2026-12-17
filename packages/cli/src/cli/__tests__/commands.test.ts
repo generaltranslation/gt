@@ -655,6 +655,147 @@ describe('gt generate', () => {
     );
   });
 
+  it('generates and checks only the source, leaving absent and unreadable targets alone', async () => {
+    setSource({ b: 'Cancel' });
+    fs.rmSync(file('de'));
+    await generate('--source-only');
+    expect(read('en')).toEqual({ b: 'Cancel' });
+    expect(fs.readdirSync(root)).toEqual(['en.json']);
+
+    fs.writeFileSync(file('de'), 'unreadable');
+    await generate('--source-only', '--check');
+    expect(fs.readFileSync(file('de'), 'utf8')).toBe('unreadable');
+  });
+
+  it('requires --source-only for --metadata before scanning', async () => {
+    vi.mocked(aggregateInlineTranslations).mockClear();
+    await expect(generate('--metadata')).rejects.toThrow('--source-only');
+    expect(aggregateInlineTranslations).not.toHaveBeenCalled();
+  });
+
+  it('checks the companion independently and previews both outputs without writing', async () => {
+    const flags = ['--source-only', '--metadata'];
+    await expect(generate(...flags, '--check')).rejects.toThrow('exit 1');
+    expect(logger.error).toHaveBeenCalledWith(
+      outdatedTranslationFilesError(
+        [path.relative(process.cwd(), file('en.metadata'))],
+        'gt generate --source-only --metadata'
+      )
+    );
+    setSource({ a: 'New' });
+    await generate(...flags, '--dry-run');
+    expect(logger.step).toHaveBeenCalledWith(
+      'Dry run. Would write: ' +
+        ['en', 'en.metadata']
+          .map((locale) => path.relative(process.cwd(), file(locale)))
+          .join(', ')
+    );
+    expect(read('en')).toEqual({ a: 'Save' });
+    expect(fs.existsSync(file('en.metadata'))).toBe(false);
+  });
+
+  it.each(['skipped', 'shared', 'linked', 'malformed'])(
+    'writes neither source output with a %s file',
+    async (problem) => {
+      const companion = file('en.metadata');
+      fs.writeFileSync(companion, problem === 'malformed' ? '[' : '{}');
+      setSource({ changed: 'New' }, problem === 'skipped' ? ['src/b.ts'] : []);
+      if (problem === 'shared') useOutput('en.json');
+      if (problem === 'linked') {
+        fs.rmSync(companion);
+        fs.symlinkSync(file('de'), companion);
+      }
+      const before = fs.readFileSync(companion, 'utf8');
+      await expect(
+        generate('--source-only', '--metadata', '--ignore-errors')
+      ).rejects.toThrow('Nothing was written');
+      expect(read('en')).toEqual({ a: 'Save' });
+      expect(fs.readFileSync(companion, 'utf8')).toBe(before);
+    }
+  );
+
+  it('keeps every JSX occurrence with its own paths and exports only translator metadata', async () => {
+    const stage = await vi.importActual<
+      typeof import('../../translation/stage.js')
+    >('../../translation/stage.js');
+    vi.mocked(aggregateInlineTranslations).mockImplementation(
+      stage.aggregateInlineTranslations
+    );
+    const first = path.join(root, 'first.tsx');
+    const second = path.join(root, 'second.tsx');
+    fs.writeFileSync(
+      first,
+      `
+      import { T, useGT, msg } from 'gt-react';
+      const label = msg({ maxChars: 16 })\`Hello\`;
+      function Page() {
+        const t = useGT();
+        const title = t({ context: 'Heading' })\`Dashboard\`;
+        return <><T id="z">Save</T><T id="close" requiresReview context="Menu" maxChars={8}>Close</T></>;
+      }
+    `
+    );
+    fs.writeFileSync(
+      second,
+      'import { T } from "gt-react"; const button = <T id="a">Save</T>;'
+    );
+    const src = [first, second];
+    vi.mocked(generateSettings).mockResolvedValue({
+      defaultLocale: 'en',
+      locales: ['de'],
+      src,
+      files: {
+        placeholderPaths: { gt: file('[locale]') },
+        gtJson: { parsingFlags: { includeSourceCodeContext: true } },
+      },
+      parsingOptions: { conditionNames: [] },
+    } as Settings);
+    await generate();
+    const source = read('en');
+    const hashes = Object.fromEntries(
+      Object.entries(source).map(([hash, text]) => [String(text), hash])
+    );
+    const paths = (name: string) => [
+      path.relative(process.cwd(), name).split(path.sep).join('/'),
+    ];
+    const flags = ['--source-only', '--metadata'];
+    await generate(...flags);
+    expect(read('en')).toEqual(source);
+    expect(read('en.metadata')).toEqual({
+      [hashes.Save!]: [
+        { dataFormat: 'JSX', id: 'a', filePaths: paths(second) },
+        { dataFormat: 'JSX', id: 'z', filePaths: paths(first) },
+      ],
+      [hashes.Close!]: {
+        dataFormat: 'JSX',
+        id: 'close',
+        context: 'Menu',
+        maxChars: 8,
+        filePaths: paths(first),
+      },
+      [hashes.Dashboard!]: {
+        dataFormat: 'MESSAGE_TREE',
+        context: 'Heading',
+        filePaths: paths(first),
+      },
+      [hashes.Hello!]: {
+        dataFormat: 'MESSAGE_TREE',
+        maxChars: 16,
+        filePaths: paths(first),
+      },
+    });
+    src.reverse();
+    await generate(...flags, '--check');
+    fs.writeFileSync(
+      second,
+      'import { T } from "gt-react"; const broken = <T>'
+    );
+    await expect(generate(...flags, '--ignore-errors')).rejects.toThrow(
+      'source scan failed'
+    );
+    expect(read('en')).toEqual(source);
+  });
+
   it('passes --check when no translation file would change', async () => {
     await generate('--check');
 
