@@ -352,6 +352,26 @@ describe('gt extract-manifest', () => {
     });
   }
 
+  it.each([
+    { args: [] },
+    { args: ['-c', 'gt.config.json', 'src', '-o', 'manifest.json'] },
+  ])(
+    'rejects autoderive before writing a manifest for $args',
+    async ({ args }) => {
+      fs.writeFileSync(
+        'gt.config.json',
+        json({ files: { gt: { parsingFlags: { autoderive: true } } } })
+      );
+      fs.writeFileSync(
+        'src/view.tsx',
+        "import {T} from 'gt-next'; <T>{false}</T>;"
+      );
+      await expect(run(...args)).rejects.toThrow(/autoderive/);
+      expect(stdout).toBe('');
+      expect(fs.existsSync('manifest.json')).toBe(false);
+    }
+  );
+
   it('prints reproducible JSON without credentials, configuration or writes', async () => {
     const code = "import { t } from 'gt-i18n';\r\nt`Read`; t`Read`;";
     fs.writeFileSync('src/view.ts', code);
