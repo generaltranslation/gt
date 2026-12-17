@@ -254,7 +254,7 @@ function inspectEntry(
 export function discoverSegments(
   project: string,
   sourceFiles: string[],
-  pageExtensions?: string[]
+  pageExtensions: string[] | undefined
 ) {
   if (pageExtensions?.some((extension) => !/^[jt]sx?$/.test(extension)))
     unsupported('pageExtensions');

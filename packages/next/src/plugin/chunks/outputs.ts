@@ -56,7 +56,11 @@ export function recordImports(
 type Manifest = { entryJSFiles: Record<string, string[]> };
 
 // Next can infer a workspace root above projectDir without exposing it in the original config.
-export function projectEntry(key: string, project: string, root?: string) {
+export function projectEntry(
+  key: string,
+  project: string,
+  root: string | undefined
+) {
   key = key.replaceAll('\\', '/');
   if (!key.startsWith('[project]/')) return '';
   const file = key.slice('[project]/'.length);

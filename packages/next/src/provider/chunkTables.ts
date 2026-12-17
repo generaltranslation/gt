@@ -11,11 +11,11 @@ const recent = new Map<string, Tables>();
 const maxTables = 4;
 
 // An asynchronous index read can suspend even a warm render and stream the loading fallback.
-function readJson(file: string, digest?: string) {
+function readJson(file: string, digest: string | undefined) {
   try {
     const bytes = readFileSync(file);
     if (
-      !digest ||
+      digest === undefined ||
       createHash('sha256').update(bytes).digest('base64url') === digest
     )
       return JSON.parse(bytes.toString('utf8'));
@@ -36,7 +36,7 @@ export function readChunkTables(
   index: string,
   locale: string
 ): Tables | undefined {
-  const locales: Record<string, string> = readJson(index);
+  const locales: Record<string, string> = readJson(index, undefined);
   if (!Object.hasOwn(locales, locale)) return;
   const digest = locales[locale];
   if (typeof digest !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(digest)) return;
