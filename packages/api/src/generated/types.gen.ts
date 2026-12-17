@@ -2808,6 +2808,13 @@ export type EnqueueFileTranslationsData = {
         | 'BMP'
         | 'AVIF'
         | 'HEIC';
+      /**
+       * Former file and version on this branch. Unchanged JSON entries may reuse completed translations if the former branch head still matches.
+       */
+      renamedFrom?: {
+        fileId: string;
+        versionId: string;
+      };
     }>;
     targetLocales?: Array<string>;
     sourceLocale?: string;
@@ -2905,6 +2912,10 @@ export type EnqueueFileTranslationsResponses = {
             onComplete?: {
               kind: 'google_drive_apply';
               userId?: string;
+            };
+            renamedFrom?: {
+              fileId: string;
+              versionId: string;
             };
           };
         };

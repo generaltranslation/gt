@@ -46,6 +46,112 @@ describe('UploadSourcesStep', () => {
   });
 
   describe('move detection', () => {
+    it.each([
+      ['catalog_api.spec.yml', 'catalog-api.spec.yml', false],
+      ['items-api_api.spec.yml', 'items-api.spec.yml', true],
+    ])(
+      'keeps the edited version when %s becomes %s',
+      async (oldName, newName, uploaded) => {
+        const local: FileToUpload = {
+          fileId: 'new',
+          versionId: 'edited',
+          fileName: 'specs/' + newName,
+          fileFormat: 'JSON',
+          content: '{}',
+          locale: 'en',
+        };
+        const previous = { fileId: 'old', versionId: 'original' };
+        const reference = {
+          ...local,
+          branchId: mockBranchData.currentBranch.id,
+        };
+        mockGt.queryFileData.mockResolvedValue({
+          sourceFiles: uploaded ? [reference] : [],
+        });
+        mockGt.getOrphanedFiles.mockResolvedValue({
+          orphanedFiles: [{ ...previous, fileName: 'specs/' + oldName }],
+        });
+        mockGt.uploadSourceFiles.mockResolvedValue({
+          uploadedFiles: uploaded ? [] : [reference],
+        });
+
+        const result = await new UploadSourcesStep(mockGt, mockSettings).run({
+          files: [local],
+          branchData: mockBranchData,
+        });
+
+        expect(mockGt.processFileMoves).not.toHaveBeenCalled();
+        expect(mockGt.uploadSourceFiles.mock.calls[0][0]).toHaveLength(
+          uploaded ? 0 : 1
+        );
+        expect(result).toMatchObject([
+          { fileId: 'new', versionId: 'edited', renamedFrom: previous },
+        ]);
+      }
+    );
+
+    it.each([
+      {
+        reason: 'two former paths',
+        sources: ['a_b.json', 'A_b.json'],
+        destinations: ['a-b.json'],
+      },
+      {
+        reason: 'two new paths',
+        sources: ['a_b.json'],
+        destinations: ['A-B.json', 'a-b.json'],
+      },
+      {
+        reason: 'different directories',
+        sources: ['old/a_b.json'],
+        destinations: ['new/a-b.json'],
+      },
+      {
+        reason: 'different names',
+        sources: ['other.json'],
+        destinations: ['a-b.json'],
+      },
+      {
+        reason: 'a different branch',
+        sources: ['a_b.json'],
+        destinations: ['a-b.json'],
+        branchId: 'other',
+      },
+    ])(
+      'ignores an edited rename with $reason',
+      async ({ sources, destinations, branchId }) => {
+        const files = destinations.map(
+          (fileName): FileToUpload => ({
+            fileName,
+            fileId: fileName,
+            versionId: 'edited',
+            fileFormat: 'JSON',
+            content: '{}',
+            locale: 'en',
+            branchId: branchId ?? mockBranchData.currentBranch.id,
+          })
+        );
+        mockGt.queryFileData.mockResolvedValue({ sourceFiles: files });
+        mockGt.getOrphanedFiles.mockResolvedValue({
+          orphanedFiles: sources.map((fileName) => ({
+            fileId: fileName,
+            versionId: 'old',
+            fileName,
+          })),
+        });
+        mockGt.uploadSourceFiles.mockResolvedValue({ uploadedFiles: [] });
+
+        const result = await new UploadSourcesStep(mockGt, mockSettings).run({
+          files,
+          branchData: mockBranchData,
+        });
+        expect(result.map((file) => file.renamedFrom)).toEqual(
+          files.map(() => undefined)
+        );
+        expect(mockGt.processFileMoves).not.toHaveBeenCalled();
+      }
+    );
+
     it('should detect a file move when versionId matches but fileId differs', async () => {
       const localFiles: FileToUpload[] = [
         {

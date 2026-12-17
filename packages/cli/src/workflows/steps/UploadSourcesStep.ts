@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import type { GetFileInfoResponse } from 'generaltranslation/api';
 import type { FileToUpload } from 'generaltranslation/types';
 import { logger } from '../../console/logger.js';
@@ -26,6 +27,55 @@ type UploadSourcesClient = Pick<
   | 'uploadSourceFiles'
 >;
 type UploadSourcesSettings = Pick<Settings, 'defaultLocale'>;
+
+function uniqueByName<T extends { fileName: string }>(files: T[]) {
+  const byName = new Map<string, T | null>();
+  for (const file of files) {
+    const { dir, name, ext } = posix.parse(file.fileName);
+    const parts = name
+      .toLowerCase()
+      .split('.')
+      .map((part) =>
+        part.split(/[-_]+/).filter((word, i, words) => word !== words[i - 1])
+      );
+    const key = JSON.stringify([dir, parts, ext]);
+    byName.set(key, byName.has(key) ? null : file);
+  }
+  return byName;
+}
+
+// An edited rename is only a reuse hint. Moving its head would overwrite any history already uploaded at the new path.
+function detectEditedRenames(
+  files: FileToUpload[],
+  orphans: OrphanedFile[],
+  moves: MoveMapping[],
+  branchId: string
+) {
+  const hints = new Map<string, NonNullable<FileReference['renamedFrom']>>();
+  if (orphans.length === 0) return hints;
+  const claimed = new Set(
+    moves.flatMap((move) => [move.oldFileId, move.newFileId])
+  );
+  const previous = uniqueByName(orphans);
+  for (const [key, file] of uniqueByName(
+    files.filter((file) => (file.branchId ?? branchId) === branchId)
+  )) {
+    const old = previous.get(key);
+    if (
+      !file ||
+      !old ||
+      file.fileFormat !== 'JSON' ||
+      file.fileId === old.fileId ||
+      file.versionId === old.versionId ||
+      claimed.has(file.fileId) ||
+      claimed.has(old.fileId)
+    ) {
+      continue;
+    }
+    hints.set(file.fileId, { fileId: old.fileId, versionId: old.versionId });
+  }
+  return hints;
+}
 
 export class UploadSourcesStep {
   private spinner = logger.createSpinner('dots');
@@ -219,6 +269,18 @@ export class UploadSourcesStep {
         locale: f.locale,
       }))
     );
+
+    const renames = detectEditedRenames(
+      files,
+      orphanedFilesResult.orphanedFiles,
+      moves,
+      currentBranchId
+    );
+    for (const file of result) {
+      const renamedFrom = renames.get(file.fileId);
+      if (renamedFrom && file.branchId === currentBranchId)
+        file.renamedFrom = renamedFrom;
+    }
 
     const moveMsg = moves.length > 0 ? ` (${moves.length} moved)` : '';
     this.spinner.stop(chalk.green(`Files uploaded successfully${moveMsg}`));
