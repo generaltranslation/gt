@@ -32,6 +32,12 @@ export const GT_LIBRARIES = [
 ] as const;
 export type GTLibrary = (typeof GT_LIBRARIES)[number] | typeof Libraries.GT_VUE;
 
+/** The GT runtimes whose `/vite` plugin passes credentials to the app. */
+export type ViteCredentialsRuntime =
+  | typeof Libraries.GT_REACT
+  | typeof Libraries.GT_VUE
+  | typeof Libraries.GT_SVELTE;
+
 /** Whether an import source is one of `pkgs` or a subpath of one. */
 export function isGTImportSource(
   source: string,

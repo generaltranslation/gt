@@ -11,7 +11,7 @@ import {
 } from '../setup/onboarding.js';
 
 const SVELTE_SOURCE_HELP =
-  "Space-separated list of glob patterns containing the app's source code; defaults cover .svelte files and JavaScript/TypeScript modules in src";
+  "Space-separated list of glob patterns containing the app's source code; defaults cover .svelte files and JavaScript/TypeScript modules in src, app and components, plus modules in pages";
 
 /** CLI commands for an application whose inline runtime is gt-svelte. */
 export class SvelteCLI extends InlineCLI {
@@ -25,6 +25,7 @@ export class SvelteCLI extends InlineCLI {
   public override init(): void {
     this.setupSetupProjectCommand();
     super.init();
+    this.setupMigrateCommand();
   }
 
   protected override getInlineSourceHelp(): string {
@@ -32,6 +33,10 @@ export class SvelteCLI extends InlineCLI {
   }
 
   protected override getInlineLibrary(): typeof Libraries.GT_SVELTE {
+    return Libraries.GT_SVELTE;
+  }
+
+  protected override getViteCredentialsRuntime(): typeof Libraries.GT_SVELTE {
     return Libraries.GT_SVELTE;
   }
 

@@ -29,6 +29,10 @@ Set up your project:
 npx gt init
 ```
 
+In Vue and Svelte Vite projects, `gt init` and `gt configure` leave application source unchanged. To pass development credentials to your app, add `gtVue()` from `gt-vue/vite` or `gtSvelte()` from `gt-svelte/vite` to Vite's plugins.
+
+Pass a local `loadTranslations` function to `initializeGT()` from the main package or `initializeGTSPA()` from its `/spa` entry. For CDN storage, run `npx gt configure --storage cdn` and remove that option. In Vue, install the plugin with `app.use(createGT({ locale }))`. Import standalone `t` and `m` only from `/spa` in an app initialized with `initializeGTSPA()`.
+
 Generate translations:
 
 ```bash

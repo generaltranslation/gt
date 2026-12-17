@@ -38,7 +38,7 @@ import {
 } from '../utils/packageManager.js';
 import { installPackage } from '../utils/installPackage.js';
 
-/** Answers accepted by `gt configure` (and the gt-vue `gt init`). */
+/** Answers accepted by `gt configure` and the Vue and Svelte `gt init` commands. */
 export type ConfigureOptions = {
   config: string;
   src?: string[];

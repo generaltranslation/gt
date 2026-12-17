@@ -26,6 +26,7 @@ export class VueCLI extends InlineCLI {
   public override init(): void {
     this.setupSetupProjectCommand();
     super.init();
+    this.setupMigrateCommand();
   }
 
   /** Uses Vue-specific default source guidance on inherited inline commands. */
@@ -36,6 +37,14 @@ export class VueCLI extends InlineCLI {
   /** Mixed file projects still use Vue for generate and validation. */
   protected override getInlineLibrary(): typeof Libraries.GT_VUE {
     return Libraries.GT_VUE;
+  }
+
+  protected override getViteCredentialsRuntime(): typeof Libraries.GT_VUE {
+    return Libraries.GT_VUE;
+  }
+
+  protected override usesAppLoader(): boolean {
+    return false;
   }
 
   /** Configure Vue without entering the React application setup wizard. */

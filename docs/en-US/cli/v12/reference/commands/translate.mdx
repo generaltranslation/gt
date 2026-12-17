@@ -8,7 +8,7 @@ description: Translate a project through the General Translation API. API refere
 Translates your project through the General Translation API. It reads `gt.config.json` to find configured content files, scans your source code for inline content when a framework or inline library is installed, includes your dictionary, and writes translations to local files, the CDN, or both.
 
 <Callout type="warn">
-  If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`), run [`gt migrate`](/docs/cli/v12/reference/commands/migrate) **before** running `gt translate` so existing translations carry over to v12 hashes instead of being retranslated.
+  If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), run [`gt migrate`](/docs/cli/v12/reference/commands/migrate) **before** running `gt translate` so existing translations carry over to v12 hashes instead of being retranslated.
 </Callout>
 
 `gt translate` runs staging and downloading in a single step. To split those steps across CI jobs or human-review gates, use [`gt stage`](/docs/cli/v12/reference/commands/stage), [`gt upload`](/docs/cli/v12/reference/commands/upload), [`gt enqueue`](/docs/cli/v12/reference/commands/enqueue), and [`gt download`](/docs/cli/v12/reference/commands/download). Lottie animations must use the split flow (`gt stage` followed by `gt download`) because layout processing is asynchronous.
@@ -26,7 +26,7 @@ Run `gt translate` locally or in CI before a production build. It translates con
 ## How it works [#how-it-works]
 
 1. Reads `gt.config.json` to resolve the default locale, target locales, configured content files, and output paths.
-2. When an inline library is detected (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`), scans source globs for inline content—such as `<T>` components and tagged-template `t` messages in React-family, `gt-node`, and `gt-i18n` apps, Vue templates and `t()` calls, Svelte components and modules, or Python sources—and collects any configured dictionary file.
+2. When an inline library is detected (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`), scans source globs for inline content—such as `<T>` markup in React, Vue, and Svelte, `t` and `msg` tagged templates in components and JavaScript or TypeScript modules, or Python sources—and collects any configured dictionary file.
 3. Auto-detects supported third-party i18n libraries from `package.json` (`next-intl`, `i18next`, `react-i18next`, `next-i18next`, `i18next-icu`) and translates their JSON files while preserving library syntax.
 4. When `includeSourceCodeContext` is enabled on JSON files, collects Paraglide JS message context before reading those files.
 5. Stages collected sources with [`gt stage`](/docs/cli/v12/reference/commands/stage): uploads new or changed source files, optionally syncs local translation edits when `--save-local` or `options.saveLocal: true` is set, and enqueues translation jobs. If `.lottie` files are configured and `stageTranslations` is `false`, `gt translate` exits before uploading or enqueuing and directs you to `gt stage` and `gt download`.
@@ -80,7 +80,7 @@ Default `--src` globs vary by detected library:
 
 - **React-family, `gt-node`, and `gt-i18n`:** `'src/**/*.{js,jsx,ts,tsx}'`, `'app/**/*.{js,jsx,ts,tsx}'`, `'pages/**/*.{js,jsx,ts,tsx}'`, `'components/**/*.{js,jsx,ts,tsx}'`.
 - **`gt-vue`:** `'*.vue'`, `'src/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, `'app/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, `'pages/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, `'components/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, and conventional Vue/Nuxt folders (`composables`, `layers`, `layouts`, `middleware`, `modules`, `plugins`, `server`, `shared`, `stores`, `utils`, `views`).
-- **`gt-svelte`:** `.svelte` files (`src/**/*.svelte`, `app/**/*.svelte`, `components/**/*.svelte`) and JavaScript/TypeScript modules in `src`.
+- **`gt-svelte`:** `.svelte` files (`src/**/*.svelte`, `app/**/*.svelte`, `components/**/*.svelte`) and JavaScript/TypeScript modules in `src`, `app`, `pages`, and `components`.
 - **Python (`gt-flask`, `gt-fastapi`):** `**/*.py` excluding `venv/**`, `.venv/**`, `__pycache__/**`, `**/migrations/**`, `**/tests/**`, `**/test_*.py`, and `**/*_test.py`.
 
 ### Markdown and MDX flags

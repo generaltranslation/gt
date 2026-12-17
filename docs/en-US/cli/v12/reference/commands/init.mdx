@@ -52,7 +52,7 @@ Flags answer individual wizard questions. Unanswered questions are prompted inte
 
 1. **Framework detection:** Detects the project framework and installed General Translation libraries.
    - In an Expo or React Native project, `gt init` exits without modifying files and directs you to the [React Native Quickstart](/docs/react/v12/react-native-quickstart).
-   - In a `gt-vue` or `gt-svelte` project, `gt init` skips React framework setup and runs configuration only (accepting the [`gt configure`](/docs/cli/v12/reference/commands/configure) flag set).
+   - In a `gt-vue` or `gt-svelte` project, `gt init` skips React framework setup and runs configuration only (accepting the [`gt configure`](/docs/cli/v12/reference/commands/configure) flag set). Add [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) from `gt-vue/vite` or [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) from `gt-svelte/vite` to your Vite config manually.
    - In a Next.js App Router or Mintlify project, `gt init` offers to hand setup to the [Locadex](/docs/platform/locadex/quickstart) AI agent through GitHub instead of running local setup.
 2. **React framework setup (optional, experimental):** When enabled in React-family projects, installs the matching runtime and wires up the integration:
    - **Next.js App Router (`next-app`):** Configures `GTProvider` and `withGTConfig`. See the [Next.js Quickstart](/docs/react/v12/nextjs-quickstart).
@@ -99,7 +99,7 @@ The [global options](/docs/cli/v12/reference/global-options) also apply. In `gt-
 | `--src <paths...>` | Space-separated glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
 | `--default-locale <locale>` | Source locale, such as `en`. Required without prompts if the project has no source locale. | `string` | Yes | Configured [`defaultLocale`](/docs/cli/v12/reference/config#default-locale), otherwise prompted in interactive mode |
 | `--locales <locales...>` | Target locales, such as `fr es`. Replaces the configured list. | `string[]` | Yes | — |
-| `--storage <storage>` | Where GT translations are stored for GT runtimes: `local` or `cdn`. `gt-vue` supports only `local`. | `string` | Yes | `local` with `--defaults` |
+| `--storage <storage>` | Where GT translations are stored for GT runtimes: `local` or `cdn`. | `string` | Yes | `local` with `--defaults` |
 | `--translations-dir <path>` | Directory for local GT translation files. | `string` | Yes | Framework-specific with `--defaults` |
 | `--file-formats <formats...>` | Additional file formats to translate: `json`, `md`, `mdx`, `ts`, `js`, `yaml`, or `none`. | `string[]` | Yes | `none` with `--defaults` in framework projects |
 | `--file-patterns <patterns...>` | Glob patterns formatted as `<format>=<glob>` containing `[locale]`, such as `json=./locales/[locale]/*.json`. Automatically selects `<format>`. | `string[]` | Yes | `./**/[locale]/*.<format>` with `--defaults` |
@@ -109,7 +109,7 @@ Default `--src` globs by detected library:
 
 - **React-family, `gt-node`, `gt-i18n`, and base:** `'src/**/*.{js,jsx,ts,tsx}'`, `'app/**/*.{js,jsx,ts,tsx}'`, `'pages/**/*.{js,jsx,ts,tsx}'`, `'components/**/*.{js,jsx,ts,tsx}'`.
 - **`gt-vue`:** `'*.vue'`, `'src/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, `'app/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, `'pages/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, `'components/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, and conventional Nuxt/Vue folders (`composables`, `layers`, `layouts`, `middleware`, `modules`, `plugins`, `server`, `shared`, `stores`, `utils`, `views`).
-- **`gt-svelte`:** `.svelte` files (`src/**/*.svelte`, `app/**/*.svelte`, `components/**/*.svelte`) and JavaScript/TypeScript modules in `src`.
+- **`gt-svelte`:** `.svelte` files (`src/**/*.svelte`, `app/**/*.svelte`, `components/**/*.svelte`) and JavaScript/TypeScript modules in `src`, `app`, `pages`, and `components`.
 
 ### Project and development credentials
 

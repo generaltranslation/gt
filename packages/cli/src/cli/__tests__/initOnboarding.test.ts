@@ -82,6 +82,8 @@ import { OnboardingSession } from '../../setup/onboarding.js';
 import type { Settings } from '../../types/index.js';
 import { installPackage } from '../../utils/installPackage.js';
 import { BaseCLI } from '../base.js';
+import { SvelteCLI } from '../svelte.js';
+import { VueCLI } from '../vue.js';
 
 const prompts = [
   logging.promptConfirm,
@@ -350,38 +352,124 @@ describe('init and configure onboarding', () => {
     });
   });
 
+  const localOutput = path.join('public/_gt', '[locale].json');
   it.each([
     [
       'keeps configured CDN storage under --defaults',
       { publish: true },
-      ['--defaults'],
-      true,
+      [],
+      undefined,
     ],
     [
-      'drops stale CDN intent for explicit local storage',
+      'overrides global publishing only for explicit local storage',
       { publish: true },
-      ['--defaults', '--storage', 'local'],
-      false,
+      ['--storage', 'local'],
+      { output: localOutput, publish: false },
+    ],
+    [
+      'respects an inline opt-out over global publishing',
+      { publish: true, files: { gt: { publish: false } } },
+      [],
+      { output: localOutput, publish: false },
     ],
     [
       'selects CDN storage explicitly',
       {},
-      ['--defaults', '--storage', 'cdn'],
-      true,
+      ['--storage', 'cdn'],
+      { publish: true },
     ],
-  ])('%s', async (_case, existing, args, publish) => {
+  ] as const)('%s', async (_case, existing, args, gt) => {
     fs.writeFileSync(
       file('gt.config.json'),
       JSON.stringify({ defaultLocale: 'en', locales: ['fr'], ...existing })
     );
 
-    await run('configure', '--no-interactive', '--no-dev-credentials', ...args);
+    await run(
+      'configure',
+      '--defaults',
+      '--no-interactive',
+      '--no-dev-credentials',
+      ...args
+    );
 
     const config = readConfig();
-    expect(config.publish).toBe(publish ? true : undefined);
-    expect(config.files?.gt?.output).toBe(
-      publish ? undefined : path.join('public/_gt', '[locale].json')
+    expect(config.publish).toBe(
+      'publish' in existing ? existing.publish : undefined
     );
+    expect(config.files?.gt).toEqual(gt);
+  });
+
+  describe.each([
+    ['gt-vue', VueCLI, 'gtVue'],
+    ['gt-svelte', SvelteCLI, 'gtSvelte'],
+  ] as const)('%s Vite setup', (runtime, CLI, plugin) => {
+    beforeEach(() => {
+      vi.mocked(detectFramework).mockResolvedValue({
+        name: 'vite',
+        type: 'react',
+      });
+      useFreshApp({
+        dependencies: { [runtime]: '*', vite: '*' },
+        devDependencies: { gt: '*' },
+      });
+    });
+
+    async function setup(command: string, ...args: string[]) {
+      const program = new Command();
+      new CLI(program);
+      await program.parseAsync(
+        [
+          command,
+          '--json',
+          '--defaults',
+          '--default-locale',
+          'en',
+          '--locales',
+          'fr',
+          '--no-dev-credentials',
+          ...args,
+        ],
+        { from: 'user' }
+      );
+      return events().at(-1);
+    }
+
+    it('checks for the plugin with only an environment project ID', async () => {
+      vi.stubEnv('GT_PROJECT_ID', 'project');
+      const config = file('vite.config.ts');
+      const original =
+        "import { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [] });";
+      fs.writeFileSync(config, original);
+      expect(await setup('init', '--storage', 'cdn')).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [expect.stringContaining(`${plugin}()`)],
+      });
+      expect(fs.readFileSync(config, 'utf8')).toBe(original);
+      expect(readConfig().projectId).toBeUndefined();
+      const installed = `import { ${plugin} } from '${runtime}/vite';\n${original.replace('[]', `[${plugin}()]`)}`;
+      fs.writeFileSync(config, installed);
+      expect(await setup('init')).toMatchObject({ outcome: 'success' });
+      expect(fs.readFileSync(config, 'utf8')).toBe(installed);
+      expect(api.createProjectApiKey).not.toHaveBeenCalled();
+    });
+
+    it('reports a changed directory without editing the app loader', async () => {
+      const loader =
+        'export default (locale) => import(`./locales/${locale}.json`);';
+      fs.mkdirSync(file('src'));
+      fs.writeFileSync(file('src/loadTranslations.ts'), loader);
+      await setup('configure', '--translations-dir', 'src/locales');
+      expect(
+        await setup('configure', '--translations-dir', 'src/new')
+      ).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [expect.stringMatching(/src\/loadTranslations\.ts.*src\/new/)],
+      });
+      expect(fs.readFileSync(file('src/loadTranslations.ts'), 'utf8')).toBe(
+        loader
+      );
+      expect(await setup('configure')).toMatchObject({ outcome: 'success' });
+    });
   });
 
   it('propagates a framework override to the config, storage and runtime env names', async () => {
@@ -549,7 +637,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           '--no-dev-credentials'
         );
 
-        expect(readConfig()).toMatchObject({ publish: true });
+        expect(readConfig().files.gt).toEqual({ publish: true });
         expect(readConfig().projectId).toBeUndefined();
         expect(fs.readFileSync(file('app/root.tsx'), 'utf8')).toBe(root);
         expect(fs.readFileSync(file('app/loadTranslations.ts'), 'utf8')).toBe(
@@ -771,7 +859,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         'cdn'
       );
 
-      expect(readConfig().files?.gt).toBeUndefined();
+      expect(readConfig().files.gt).toEqual({ publish: true });
       expect(events().at(-1)).toMatchObject({
         outcome: 'needs_human_action',
         actions: [
@@ -803,8 +891,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         'cdn',
       ];
       await run(...configureCdn);
-      // gt.config.json no longer names a translations directory.
-      expect(readConfig().files?.gt).toBeUndefined();
+      expect(readConfig().files.gt).toEqual({ publish: true });
       fs.writeFileSync(
         file('src/loadTranslations.ts'),
         'export default async () => ({});\n'
@@ -1640,8 +1727,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       await run(...args);
 
       expect(readConfig()).toMatchObject({
-        publish: true,
-        files: { gt: { parsingFlags: { a: 1 } } },
+        files: { gt: { publish: true, parsingFlags: { a: 1 } } },
       });
       expect(readConfig().files.gt.output).toBeUndefined();
 
@@ -1968,7 +2054,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       await configure('--storage', 'cdn');
 
-      expect(readConfig().files?.gt).toBeUndefined();
+      expect(readConfig().files.gt).toEqual({ publish: true });
       expect(fs.existsSync(file('loadTranslations.js'))).toBe(true);
       expect(events().at(-1)).toMatchObject({
         outcome: 'needs_human_action',
@@ -2264,7 +2350,7 @@ await import('./main');
 
         await configure('--storage', 'cdn');
 
-        expect(readConfig().files?.gt).toBeUndefined();
+        expect(readConfig().files.gt).toEqual({ publish: true });
         expect(fs.readFileSync(file('src/gt-entry.ts'), 'utf8')).toBe(
           bootstrap
         );

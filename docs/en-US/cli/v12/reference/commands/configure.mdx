@@ -38,7 +38,7 @@ To authenticate without changing project files, use [`gt login`](/docs/cli/v12/r
 | `--src <paths...>` | Glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
 | `--default-locale <locale>` | Source locale, such as `en`. Required without prompts if the project has no source locale. | `string` | Yes | Configured [`defaultLocale`](/docs/cli/v12/reference/config#default-locale), otherwise prompted in interactive mode |
 | `--locales <locales...>` | Target locales, such as `fr es`. Replaces the configured list. | `string[]` | Yes | — |
-| `--storage <storage>` | Where GT translations are stored: `local` or `cdn`. `gt-vue` supports only `local`. | `string` | Yes | `local` with `--defaults` |
+| `--storage <storage>` | Where GT translations are stored: `local` or `cdn`. | `string` | Yes | `local` with `--defaults` |
 | `--translations-dir <path>` | Directory for local GT translation files. | `string` | Yes | Framework-specific with `--defaults` |
 | `--file-formats <formats...>` | Additional file formats to translate: `json`, `md`, `mdx`, `ts`, `js`, `yaml`, or `none`. | `string[]` | Yes | `none` with `--defaults` in framework projects |
 | `--file-patterns <patterns...>` | `<format>=<glob>` patterns containing `[locale]`, such as `json=./locales/[locale]/*.json`. | `string[]` | Yes | `./**/[locale]/*.<format>` with `--defaults` |
@@ -73,4 +73,4 @@ npx gt configure \
 
 - In a monorepo, run `gt configure` from the specific app directory rather than the workspace root.
 - Automatic configuration is not available for Electron applications.
-- In `gt-vue` and `gt-svelte` projects, [`gt init`](/docs/cli/v12/reference/commands/init) behaves identically to `gt configure`.
+- In `gt-vue` and `gt-svelte` projects, [`gt init`](/docs/cli/v12/reference/commands/init) behaves identically to `gt configure`. Add [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) from `gt-vue/vite` or [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) from `gt-svelte/vite` to your Vite config manually.

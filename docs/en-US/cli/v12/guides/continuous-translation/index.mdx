@@ -73,6 +73,6 @@ Before wiring up CI, decide how your build accesses translated files:
 
 - **Committed local files** — run `gt translate` in GitHub Actions (or locally) and commit `files.gt.output`, `gt-lock.json`, and `gt.config.json`. Your deployment build does not need `GT_API_KEY`.
 - **Build-time local files** — add the translation output directory (for example, `public/_gt/`) to `.gitignore` and run `gt translate` right before your production build command in CD.
-- **CDN delivery** — run `gt translate --publish` in CD so translations are served from the General Translation CDN without bundling every locale into your app build. (Not supported for `gt-vue`.)
+- **CDN delivery** — run `gt translate --publish` in CD so translations are served from the General Translation CDN without bundling every locale into your app build.
 
 If you manage translations locally without the General Translation platform, run `npx gt@samsara generate --check` in CI instead to fail builds when template files drift from source code. (See [Generating translations](/docs/cli/v12/guides/generating-translations#check-drift).)
