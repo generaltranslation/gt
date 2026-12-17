@@ -35,6 +35,10 @@ export class BrowserConditionStore implements ConditionStoreInterface {
   readonly changesExternally = true;
   private customReload: ReloadType;
   private customGetLocale?: GetLocale;
+  private unpersisted?: {
+    locale: ConfiguredLocale;
+    cookie: string | undefined;
+  };
 
   constructor(config: BrowserConditionStoreParams) {
     this.customReload =
@@ -42,15 +46,21 @@ export class BrowserConditionStore implements ConditionStoreInterface {
       (() =>
         typeof window !== 'undefined' ? window.location.reload() : undefined);
     this.customGetLocale = config._getLocale;
-    writeLocale(config.locale);
+    this.updateLocale(config.locale);
   }
 
   getLocale = (): string => {
+    if (this.unpersisted) {
+      const cookieName = getI18nConfig().getLocaleCookieName();
+      if (getCookieValue({ cookieName }) === this.unpersisted.cookie)
+        return this.unpersisted.locale;
+      this.unpersisted = undefined;
+    }
     return getBrowserLocale(this.customGetLocale);
   };
 
   setLocale = (locale: ConfiguredLocale): void => {
-    writeLocale(locale);
+    this.updateLocale(locale);
     setCookieValue({
       cookieName: defaultResetLocaleCookieName,
       value: 'true',
@@ -62,7 +72,11 @@ export class BrowserConditionStore implements ConditionStoreInterface {
    * Soft locale update
    */
   updateLocale = (locale: ConfiguredLocale): void => {
-    writeLocale(locale);
+    const cookieName = getI18nConfig().getLocaleCookieName();
+    setCookieValue({ cookieName, value: locale });
+    // Browsers can silently ignore a write; only a later cookie change overrides the selection.
+    const cookie = getCookieValue({ cookieName });
+    this.unpersisted = cookie === locale ? undefined : { locale, cookie };
   };
 
   /**
@@ -73,13 +87,6 @@ export class BrowserConditionStore implements ConditionStoreInterface {
   reload = (): void => {
     this.customReload({ locale: this.getLocale() });
   };
-}
-
-function writeLocale(locale: ConfiguredLocale): void {
-  setCookieValue({
-    cookieName: getI18nConfig().getLocaleCookieName(),
-    value: locale,
-  });
 }
 
 // Matching the candidates to a configured locale costs more than rendering a
