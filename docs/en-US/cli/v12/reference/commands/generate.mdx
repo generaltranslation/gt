@@ -62,6 +62,7 @@ For repeated hashes, the value is a deterministically sorted array of those obje
 
 Source-only generation requires a separate output path and runs a fresh scan even with `--extraction-cache`.
 A scan error, skipped file, or empty result stops the command before it writes either file, even with `--ignore-errors`.
+Warnings alone do not stop generation. For example, a nonliteral `msg(text)` call produces a warning and contributes no entry.
 Both `--check` and `--dry-run` cover only the requested outputs.
 
 ## Flags [#flags]

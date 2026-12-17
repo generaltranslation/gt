@@ -714,13 +714,73 @@ describe('gt generate', () => {
     }
   );
 
-  it('keeps every JSX occurrence with its own paths and exports only translator metadata', async () => {
+  it('leaves a target hard-linked to the source untouched with --source-only', async () => {
+    fs.rmSync(file('en'));
+    fs.linkSync(file('de'), file('en'));
+    const before = fs.readFileSync(file('de'), 'utf8');
+    await expect(generate('--source-only')).rejects.toThrow(
+      'Nothing was written'
+    );
+    expect(fs.readFileSync(file('de'), 'utf8')).toBe(before);
+  });
+
+  async function useInlineFiles(src: string[]) {
     const stage = await vi.importActual<
       typeof import('../../translation/stage.js')
     >('../../translation/stage.js');
     vi.mocked(aggregateInlineTranslations).mockImplementation(
       stage.aggregateInlineTranslations
     );
+    vi.mocked(generateSettings).mockResolvedValue({
+      defaultLocale: 'en',
+      locales: ['de'],
+      src,
+      files: {
+        placeholderPaths: { gt: file('[locale]') },
+        gtJson: { parsingFlags: { includeSourceCodeContext: true } },
+      },
+      parsingOptions: { conditionNames: [] },
+    } as Settings);
+  }
+
+  it.each([
+    ['strong', 'em'],
+    ['em', 'strong'],
+  ])(
+    'uses the same rich JSX as ordinary generation when %s precedes %s',
+    async (first, second) => {
+      const page = path.join(root, 'page.tsx');
+      const button = (tag: string) =>
+        `<T id="press.${tag}">Press <${tag}>Now</${tag}></T>`;
+      fs.writeFileSync(
+        page,
+        `import { T } from 'gt-react'; const page = <>${button(first)}${button(second)}</>;`
+      );
+      await useInlineFiles([page]);
+      await generate();
+      const source = read('en');
+      expect(Object.values(source)).toEqual([
+        ['Press ', { t: first, i: 1, c: 'Now' }],
+      ]);
+      for (const flags of [[], ['--metadata']]) {
+        fs.rmSync(file('en'));
+        await generate('--source-only', ...flags);
+        expect(read('en')).toEqual(source);
+      }
+      const filePaths = [
+        path.relative(process.cwd(), page).split(path.sep).join('/'),
+      ];
+      expect(Object.keys(read('en.metadata'))).toEqual(Object.keys(source));
+      expect(Object.values(read('en.metadata'))).toEqual([
+        [
+          { dataFormat: 'JSX', id: 'press.em', filePaths },
+          { dataFormat: 'JSX', id: 'press.strong', filePaths },
+        ],
+      ]);
+    }
+  );
+
+  it('keeps every JSX occurrence with its own paths and exports only translator metadata', async () => {
     const first = path.join(root, 'first.tsx');
     const second = path.join(root, 'second.tsx');
     fs.writeFileSync(
@@ -737,19 +797,10 @@ describe('gt generate', () => {
     );
     fs.writeFileSync(
       second,
-      'import { T } from "gt-react"; const button = <T id="a">Save</T>;'
+      'import { T } from "gt-react"; const button = <><T id="a">Save</T><T id="z">Save</T></>;'
     );
     const src = [first, second];
-    vi.mocked(generateSettings).mockResolvedValue({
-      defaultLocale: 'en',
-      locales: ['de'],
-      src,
-      files: {
-        placeholderPaths: { gt: file('[locale]') },
-        gtJson: { parsingFlags: { includeSourceCodeContext: true } },
-      },
-      parsingOptions: { conditionNames: [] },
-    } as Settings);
+    await useInlineFiles(src);
     await generate();
     const source = read('en');
     const hashes = Object.fromEntries(
@@ -765,6 +816,7 @@ describe('gt generate', () => {
       [hashes.Save!]: [
         { dataFormat: 'JSX', id: 'a', filePaths: paths(second) },
         { dataFormat: 'JSX', id: 'z', filePaths: paths(first) },
+        { dataFormat: 'JSX', id: 'z', filePaths: paths(second) },
       ],
       [hashes.Close!]: {
         dataFormat: 'JSX',

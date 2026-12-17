@@ -24,6 +24,7 @@ import {
 import { saveJSON } from '../fs/saveJSON.js';
 import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
+import { dedupeUpdates } from '../extraction/postProcess.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
 import {
@@ -263,7 +264,12 @@ export class InlineCLI extends BaseCLI {
       logger.warn(skippedSourceFilesWarning(skippedPaths));
     }
 
-    // Convert updates to the proper data format
+    // Capture each occurrence before the normal catalog deduplication merges its paths.
+    const entryMetadata = initOptions.metadata
+      ? sourceMetadata(updates)
+      : undefined;
+    if (initOptions.sourceOnly) dedupeUpdates(updates);
+
     const newData: Record<string, Content> = {};
     for (const update of updates) {
       const { source, metadata } = update;
@@ -335,8 +341,8 @@ export class InlineCLI extends BaseCLI {
         // A locale file keeps its translations of the messages still in the source.
         const data =
           initOptions.sourceOnly || file === sourceFile
-            ? file === metadataFile
-              ? sourceMetadata(updates)
+            ? file === metadataFile && entryMetadata
+              ? entryMetadata
               : source
             : {
                 ...(keepSaved && saved),
