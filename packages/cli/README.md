@@ -39,22 +39,22 @@ See the [full documentation](https://generaltranslation.com/docs/cli) for guides
 
 ## Inspect translation hashes (experimental)
 
-Run `gt extract-manifest` from the project root or a workspace root to find the JavaScript and TypeScript expressions that read translations. The command works offline without a default locale or API key. It leaves your GT configuration, lockfile and translations untouched.
+Run `gt extract` from the project root or a workspace root to find the JavaScript and TypeScript expressions that read translations. The command works offline without a default locale or API key. It leaves your GT configuration, lockfile and translations untouched.
 
-Use the manifest when a build tool needs to locate each occurrence of a message, including repeated uses of the same hash. Use `gt generate` to produce locale files. The manifest provides source locations and lookup hashes and omits message text for translators. Keep it private because paths and diagnostics can reveal details of your source code.
+The default output format is `manifest`. Use the manifest when a build tool needs to locate each occurrence of a message, including repeated uses of the same hash. Use `gt generate` to produce locale files. The manifest provides source locations and lookup hashes and omits message text for translators. Keep it private because paths and diagnostics can reveal details of your source code.
 
 ```sh
-gt extract-manifest -o .gt/manifest.json
-gt extract-manifest -c apps/web/gt.config.json -o apps/web/.gt/manifest.json
-gt extract-manifest app packages/ui -o .gt/readers.json
-gt extract-manifest --config configs/site.json 'src/**/*.tsx' '!src/**/*.test.tsx'
+gt extract -o .gt/manifest.json
+gt extract -c apps/web/gt.config.json -o apps/web/.gt/manifest.json
+gt extract --format manifest app packages/ui -o .gt/readers.json
+gt extract --config configs/site.json 'src/**/*.tsx' '!src/**/*.test.tsx'
 ```
 
 Run from the app directory to use `src` in `gt.config.json`. With `-c`, source patterns are relative to the config directory. GT's hidden config locations still use the enclosing project. Prefix exclusions with `!`. Config globs may match nothing as long as at least one source is selected.
 
 Positional files, directories or quoted globs replace the config's `src` and use the working directory, as does the output path. With neither, the command uses the same default patterns as `gt generate` for React. A directory includes JS, JSX, TS, TSX, MJS, CJS, MTS and CTS files. Discovery skips declarations, hidden directories and nested symlinks. Name a library explicitly to include it under `node_modules`. Include both sides of re-exports and all possible callers of a shared helper. The command reads `files.gt.parsingFlags` and `parsingOptions.conditionNames` from the selected config.
 
-`gt extract-manifest` does not support `files.gt.parsingFlags.autoderive: true`. It exits before writing a manifest when that option is enabled. Other CLI commands still support autoderive.
+`gt extract` does not support `files.gt.parsingFlags.autoderive: true`. It exits before writing a manifest when that option is enabled. Other CLI commands still support autoderive.
 
 JSON goes to stdout by default. `-o` or `--output` writes a dedicated file and refuses to replace other data. Use `-` for stdout. A failed read, parse or unresolved reader can yield partial evidence. The command emits those diagnostics in the manifest, sets `incomplete` and exits with status 1. An invalid config, unmatched explicit source or I/O failure can fail before producing a new manifest. Always check the exit status before consuming output.
 
