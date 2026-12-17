@@ -16,7 +16,8 @@ import { initializeGTSPA } from 'gt-vue/spa';
 import gtConfig from '../gt.config.json';
 
 const gt = await initializeGTSPA({
-  ...gtConfig,
+  defaultLocale: gtConfig.defaultLocale,
+  locales: gtConfig.locales,
   loadTranslations: async (locale) =>
     (await import(`./_gt/${locale}.json`)).default,
 });
@@ -24,6 +25,8 @@ const gt = await initializeGTSPA({
 const { mount } = await import('./main');
 mount(gt);
 ```
+
+If your JSON includes `localeMatcher`, [narrow its value](/docs/vue/v12/guides/configuring#register-plugin) and pass it alongside `locales`.
 
 ```ts title="src/main.ts" no-check
 import { createApp } from 'vue';

@@ -49,7 +49,8 @@ import loadTranslations from './loadTranslations';
 
 async function bootstrap() {
   const gt = await initializeGTSPA({
-    ...gtConfig,
+    defaultLocale: gtConfig.defaultLocale,
+    locales: gtConfig.locales,
     loadTranslations,
   });
 
@@ -62,7 +63,7 @@ void bootstrap().catch((error: unknown) => {
 });
 ```
 
-Passing `{ ...gtConfig, loadTranslations }` forwards `defaultLocale`, `locales`, `localeMatcher`, and `customMapping` while ignoring CLI-only fields such as `files` and `src`. `defaultLocale` is required; omitting it throws an error.
+Pass the required `defaultLocale`, `locales`, and any other runtime options you use, such as [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping). If your JSON includes `localeMatcher`, [check its value](/docs/vue/v12/guides/configuring#register-plugin) and pass the narrowed value here. Spreading the JSON directly passes a `string` where TypeScript expects `'lookup'` or `'best fit'`.
 
 The first call owns the page-wide singleton runtime. Concurrent calls share its promise, and later calls return the same [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin). Never install a separate [`createGT()`](/docs/vue/v12/reference/functions/create-gt) instance alongside it, or component lookups and module-level [`t`](/docs/vue/v12/reference/functions/t) lookups will diverge.
 

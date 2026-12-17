@@ -15,8 +15,8 @@ By the end of this quickstart, your app switches between English and Spanish —
 
 ## Before you start [#before-you-start]
 
-- An existing TypeScript Vue 3 app (Vue 3.3 or later, Vite toolchain)
-- Node.js 20 or later
+- An existing TypeScript Vue 3 app (Vue 3.3 or later, Vite 6 or later)
+- Node.js 20 or later, subject to your Vite version's requirements
 - A General Translation account for running `gt translate` (or see the account-free `gt generate` note in [step 4](#4-generate-translations))
 
 ## Quickstart [#quickstart]
@@ -143,7 +143,12 @@ import gtConfig from '../gt.config.json'; // [!code ++]
 import App from './App.vue';
 import loadTranslations from './loadTranslations'; // [!code ++]
 
-initializeGT({ ...gtConfig, loadTranslations }); // [!code ++]
+// [!code ++:5]
+initializeGT({
+  defaultLocale: gtConfig.defaultLocale,
+  locales: gtConfig.locales,
+  loadTranslations,
+});
 
 createApp(App).use(createGT()).mount('#app'); // [!code ++]
 ```

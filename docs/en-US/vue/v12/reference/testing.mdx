@@ -48,4 +48,6 @@ initializeGT({
 });
 ```
 
+To test requests for a different language, set `locales: ['fr', 'de']` and supply both catalogs in `translations`. `parseLocale(request)` and `getTranslationsSnapshot('de')` then use the configured locales without changing the active French locale.
+
 `setLocale()` is a no-op in tests. Reinitialize with another locale before the next render. To test [live locale changes](/docs/vue/v12/guides/managing-locales), use the real runtime without these aliases.

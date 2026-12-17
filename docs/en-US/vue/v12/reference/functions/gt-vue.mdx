@@ -17,10 +17,11 @@ export default defineConfig({ plugins: [vue(), gtVue()] });
 
 ## Credential handling [#credentials]
 
-`gtVue()` takes no arguments and returns a Vite plugin. It reads the environment and Vite's env files. Explicit runtime configuration takes precedence over environment values.
+`gtVue()` takes no arguments and returns a plugin for Vite 6 or later. It reads the environment and Vite's `.env` files without copying credentials into `process.env`. Explicit runtime configuration takes precedence over environment values.
 
-- **Development server:** Supplies `GT_PROJECT_ID` and `GT_API_KEY` to browser and server code. With both set, missing entries can translate on demand. Reactive consumers update when the translations arrive. Run [`gt translate`](/docs/cli/v12/reference/commands/translate) to persist translations for deployment.
+- **Development server:** Each server defines `import.meta.env.GT_PROJECT_ID` and `import.meta.env.GT_API_KEY` for browser and server modules that Vite transforms. With both set, missing entries can translate on demand. Reactive consumers update when the translations arrive. Run [`gt translate`](/docs/cli/v12/reference/commands/translate) to persist translations for deployment.
 - **Build:** Only the project ID is exposed to browser code. Preview doesn't inject development credentials.
+- **External server modules:** If Vite doesn't transform the SDK for server-side rendering, pass `projectId` and, if needed, `apiKey` in server-only configuration or set `GT_PROJECT_ID` and `GT_API_KEY` in the server process environment.
 
 <Callout type="warn">
   Anyone who can access the development server can read its key. Use a project key restricted to **Runtime translation** and keep the server private. Don't prefix keys with `VITE_` or add `GT_` to `envPrefix`. The plugin rejects prefixes that would expose `GT_API_KEY` in a build.

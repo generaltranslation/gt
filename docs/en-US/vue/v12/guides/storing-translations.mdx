@@ -58,7 +58,13 @@ npx gt generate
 
 ## Publish to the General Translation CDN [#cdn]
 
-Choose `--storage cdn` during [`gt configure`](/docs/cli/v12/reference/commands/configure), then run `npx gt translate --publish`. Provide `GT_PROJECT_ID` through [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) or set `projectId` in the runtime configuration. Remove `loadTranslations` from [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa): a custom loader takes precedence over the CDN. Published catalogs don't require a browser API key.
+Enable CDN delivery in your [project settings](/docs/platform/dashboard/reference/project-settings). Run [`gt configure`](/docs/cli/v12/reference/commands/configure) with `--storage cdn` to set [`files.gt.publish`](/docs/cli/v12/reference/config#cdn-publishing) to `true`, then run `npx gt translate`.
+
+<Callout type="warn">
+  `--publish` and top-level `publish: true` set a global default. They can also publish standalone files, such as internal JSON, unless you explicitly opt them out with `publish: false`.
+</Callout>
+
+Provide `GT_PROJECT_ID` through [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) or set `projectId` in the runtime configuration. Remove `loadTranslations` from [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa): a custom loader takes precedence over the CDN. Check that [`cacheUrl`](/docs/vue/v12/reference/types/plugin-options#loadtranslations) isn't `null`, which disables remote loading. Published catalogs don't require a browser API key.
 
 ## Load catalogs in your app [#load]
 

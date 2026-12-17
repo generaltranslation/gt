@@ -13,12 +13,12 @@
 
 # gt-vue
 
-A lightweight General Translation runtime for Vue 3.
+A lightweight General Translation runtime for Vue 3.3 or later in the 3.x line.
 
 ## Installation
 
 ```bash
-npm install gt-vue
+npm install gt-vue@samsara
 ```
 
 ## Quick Start
@@ -47,11 +47,16 @@ createApp(App).use(createGT()).mount('#app');
 
 ## Development translations with Vite
 
-Add `gtVue()` to your Vite config. It passes `GT_PROJECT_ID` to client code,
+Add `gtVue()` to your Vite config (Vite 6 or later). It passes `GT_PROJECT_ID` to client code,
 and `GT_API_KEY` only while the dev server runs, both read from the
 environment or Vite's `.env` files. In development, content without a
 translation yet is translated on demand and rerenders when it arrives. Never
-put an API key in client code or in a public environment variable.
+put an API key in client code or in a public environment variable. Keep
+the dev server private and use a key restricted to **Runtime translation**.
+
+The plugin defines credentials per Vite server without copying them into
+`process.env`. For server modules Vite doesn't transform, pass credentials
+in server-only configuration or set them in the server environment.
 
 ```ts
 // vite.config.ts
@@ -120,7 +125,11 @@ import gtConfig from '../gt.config.json';
 import loadTranslations from './loadTranslations';
 
 async function bootstrap() {
-  const gt = await initializeGTSPA({ ...gtConfig, loadTranslations });
+  const gt = await initializeGTSPA({
+    defaultLocale: gtConfig.defaultLocale,
+    locales: gtConfig.locales,
+    loadTranslations,
+  });
   const { mount } = await import('./main');
   mount(gt);
 }

@@ -18,13 +18,25 @@ it('replaces both application entries and renders a fixed catalog without a plug
   testing.initializeGT({
     defaultLocale: 'en',
     locale: 'fr',
+    locales: ['fr', 'de', 'es-ES'],
+    localeMatcher: 'lookup',
     localeCookieName: 'app-locale',
-    translations: { fr: { [message]: 'Enregistré', [rich]: 'Enregistrer' } },
+    translations: {
+      fr: { [message]: 'Enregistré', [rich]: 'Enregistrer' },
+      de: { [message]: 'Gespeichert' },
+    },
     loadTranslations,
   });
   expect(
     testing.parseLocale({ headers: new Headers({ cookie: 'app-locale=fr' }) })
   ).toBe('fr');
+  expect(testing.getLocales()).toEqual(['en', 'fr', 'de', 'es-ES']);
+  expect(
+    testing.parseLocale({ headers: new Headers({ 'accept-language': 'es' }) })
+  ).toBe('en');
+  expect(await testing.getTranslationsSnapshot('de')).toEqual({
+    de: { [message]: 'Gespeichert' },
+  });
   await testing.setLocale('en');
   const App = () => [
     testing.useGT()`Saved`,

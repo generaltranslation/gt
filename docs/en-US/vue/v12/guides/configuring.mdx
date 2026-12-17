@@ -21,6 +21,7 @@ Create `gt.config.json` at your project root so the CLI knows your source locale
 {
   "defaultLocale": "en",
   "locales": ["es", "fr"],
+  "localeMatcher": "lookup",
   "files": {
     "gt": {
       "output": "src/_gt/[locale].json"
@@ -43,11 +44,20 @@ Call [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) at modu
 import { initializeGT } from 'gt-vue';
 import gtConfig from '../gt.config.json';
 
+const { defaultLocale, locales, localeMatcher } = gtConfig;
+if (localeMatcher !== 'lookup' && localeMatcher !== 'best fit') {
+  throw new Error('Invalid localeMatcher in gt.config.json');
+}
+
 initializeGT({
-  ...gtConfig,
+  defaultLocale,
+  locales,
+  localeMatcher,
   loadTranslations: async (locale) => (await import(`./_gt/${locale}.json`)).default,
 });
 ```
+
+This example uses strict [locale matching](/docs/vue/v12/reference/types/plugin-options#localematcher). TypeScript infers `localeMatcher` from JSON as `string`. Check the value before passing it to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa). To use the default, omit `localeMatcher` from both the JSON and the initializer and skip the check.
 
 Import this module before calling [`createGT()`](/docs/vue/v12/reference/functions/create-gt). The plugin owns the app's locale, not the shared configuration:
 

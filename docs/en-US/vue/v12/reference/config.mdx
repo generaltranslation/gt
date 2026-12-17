@@ -45,7 +45,7 @@ The BCP 47 locale code (or custom alias key) that your source templates and stri
 
 **Type** `string[]` · **Required**
 
-Array of target locale codes to generate catalogs for, such as `["es", "fr", "ja"]`. You can spread `gt.config.json` into [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) to share the supported locale list at runtime. (See [Supported locales](/docs/platform/dashboard/reference/supported-locales)).
+Array of target locale codes to generate catalogs for, such as `["es", "fr", "ja"]`. Pass `defaultLocale` and `locales` from `gt.config.json` to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) to share the supported locale list at runtime. (See [Supported locales](/docs/platform/dashboard/reference/supported-locales)).
 
 ### `customMapping`
 
@@ -57,7 +57,7 @@ Defines custom locale display names or aliases. Mapping a custom key to an objec
 
 **Type** `"best fit" | "lookup"` · **Optional** · **Default** `"best fit"`
 
-Controls how requested or cookie locales match entries in `locales` when passed to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa). `"best fit"` runs RFC 4647 Lookup within each requested language and then accepts a locale with the same language and script; `"lookup"` enforces strict RFC 4647 Lookup.
+Controls how requested or cookie locales match entries in `locales` when passed to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa). `"best fit"` runs RFC 4647 Lookup within each requested language and then accepts a locale with the same language and script; `"lookup"` enforces strict RFC 4647 Lookup. In TypeScript, [narrow the imported JSON value](/docs/vue/v12/guides/configuring#register-plugin) before passing it to the runtime.
 
 ### `src`
 
@@ -71,7 +71,7 @@ Use globs to override the [default Vue and Nuxt source paths](/docs/cli/v12/refe
 
 Path template where `gt translate` writes each locale's JSON catalog. Must contain the `[locale]` placeholder, for example `src/_gt/[locale].json` for Vite-bundled imports or `public/_gt/[locale].json` for static fetching. (See [Storing translations](/docs/vue/v12/guides/storing-translations)).
 
-For [CDN delivery](/docs/vue/v12/guides/storing-translations#cdn), publish with `files.gt.publish` or `gt translate --publish` and omit the runtime loader.
+For [CDN delivery](/docs/vue/v12/guides/storing-translations#cdn), set `files.gt.publish` to `true`, run `gt translate`, and omit the runtime loader. The `--publish` flag sets a [global default](/docs/cli/v12/reference/config#cdn-publishing) for standalone files too.
 
 ### `files.gt.parsingFlags`
 
