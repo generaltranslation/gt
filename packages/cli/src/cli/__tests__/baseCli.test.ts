@@ -318,7 +318,7 @@ describe('workspace root setup guard', () => {
   );
 });
 
-describe('gt extract-manifest', () => {
+describe('gt extract', () => {
   const cwd = process.cwd();
   const exitCode = process.exitCode;
   let root: string;
@@ -347,7 +347,7 @@ describe('gt extract-manifest', () => {
   });
 
   function run(...args: string[]) {
-    return createProgram().parseAsync(['extract-manifest', ...args], {
+    return createProgram().parseAsync(['extract', ...args], {
       from: 'user',
     });
   }
@@ -371,6 +371,14 @@ describe('gt extract-manifest', () => {
       expect(fs.existsSync('manifest.json')).toBe(false);
     }
   );
+
+  it('rejects unsupported output formats before writing a file', async () => {
+    await expect(
+      run('--format', 'invalid', '-o', 'output.json')
+    ).rejects.toThrow(/--format/);
+    expect(stdout).toBe('');
+    expect(fs.existsSync('output.json')).toBe(false);
+  });
 
   it('prints reproducible JSON without credentials, configuration or writes', async () => {
     const code = "import { t } from 'gt-i18n';\r\nt`Read`; t`Read`;";
@@ -411,6 +419,9 @@ describe('gt extract-manifest', () => {
     const [a, b] = manifest.files[1].sites;
     expect(a.id).not.toEqual(b.id);
     expect(a.hashes).toEqual(b.hashes);
+    stdout = '';
+    await run('--format', 'manifest');
+    expect(stdout).toBe(first);
     stdout = '';
     await run('src/view.ts', 'src', '-o', '-');
     expect(JSON.parse(stdout).files).toEqual(manifest.files);

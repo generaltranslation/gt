@@ -12,7 +12,7 @@ The runner uses the Next App Router test app's dependencies in a temporary direc
 
 ## Contract
 
-The [fixture](fixture/next.config.mjs) includes a complete [v1 manifest](fixture/.gt/manifest.json) and [catalogs](fixture/translations). CI needs no manifest generator. After editing the sources, format them first, then regenerate from the fixture directory with a manifest-capable CLI using `gt extract-manifest -o .gt/manifest.json`. Keep the catalog hashes in sync. The extra Cactus entry covers a catalog hash absent from extraction.
+The [fixture](fixture/next.config.mjs) includes a complete [v1 manifest](fixture/.gt/manifest.json) and [catalogs](fixture/translations). CI needs no manifest generator. After editing the sources, format them first, then regenerate from the fixture directory with a manifest-capable CLI using `gt extract -o .gt/manifest.json`. Keep the catalog hashes in sync. The extra Cactus entry covers a catalog hash absent from extraction.
 
 For production builds call `withTranslationChunks(withGTConfig(nextConfig), { manifestPath: '.gt/manifest.json' })`. The fixture uses an absolute manifest path when Next launches from the parent directory. The wrapper installs `withTranslationEvidence` and consumes the production report after existing compiler hooks. A separate browser loader joins dynamic imports to packs. App Router client reference manifests and Turbopack import loaders determine which segments and packs need each hash. Deferred messages, missing evidence and uncovered consumers go to `HOISTED`. A direct server read alone can be omitted when evidence rules out client use.
 

@@ -172,7 +172,7 @@ import {
 } from '../setup/buildTools/index.js';
 import { manifestDirectlyDeclaresGTVue } from '@generaltranslation/vue-extractor/integration';
 import { createClients, requireProject } from '../utils/api.js';
-import { registerExtractManifest } from './commands/extractManifest.js';
+import { registerExtract } from './commands/extract.js';
 import { handleApiCommand, type ApiCommandOptions } from './commands/api.js';
 
 const ID_COMPATIBILITY_WARNING_COMMANDS = new Set([
@@ -313,7 +313,7 @@ export class BaseCLI {
     this.program.hook('preAction', (thisCommand, actionCommand) => {
       logger.setConsoleOutput(
         actionCommand.parent?.name() === 'api-key' ||
-          actionCommand.name() === 'extract-manifest' ||
+          actionCommand.name() === 'extract' ||
           actionCommand.opts().json
           ? 'stderr'
           : 'stdout'
@@ -357,7 +357,7 @@ export class BaseCLI {
       library === 'base' ||
       [...NODE_LIBRARIES, ...REACT_LIBRARIES].some((pkg) => pkg === library)
     ) {
-      registerExtractManifest(this.program);
+      registerExtract(this.program);
     }
   }
   // Init is never called in a child class
