@@ -1,5 +1,8 @@
-import { getI18nCache } from '../../i18n-cache/singleton-operations';
-import { getI18nConfig } from '../../i18n-config/singleton-operations';
+import {
+  getActiveTranslationState,
+  getGlobalTranslationState,
+  type TranslationState,
+} from './state';
 import { TranslationVariables } from '../types/options';
 import { TFunctionType } from '../types/functions';
 import { renderDictionaryEntry } from './renderDictionaryEntry';
@@ -21,23 +24,28 @@ export async function getTranslations(rootId?: string): Promise<TFunctionType> {
   const conditionStore = getWritableConditionStore();
   const locale = conditionStore.getLocale();
   const enableI18n = conditionStore.getEnableI18n();
-  return getTranslationsInternal({ locale, enableI18n, rootId });
+  return getTranslationsInternal(
+    { locale, enableI18n, rootId },
+    getActiveTranslationState()
+  );
 }
 
 /**
  * Condition store agnostic getTranslations function
  */
-export async function getTranslationsInternal({
-  locale,
-  enableI18n,
-  rootId,
-}: {
-  locale: string;
-  enableI18n: boolean;
-  rootId?: string;
-}): Promise<TFunctionType> {
-  const i18nCache = getI18nCache();
-  const sourceLocale = getI18nConfig().getDefaultLocale();
+export async function getTranslationsInternal(
+  {
+    locale,
+    enableI18n,
+    rootId,
+  }: {
+    locale: string;
+    enableI18n: boolean;
+    rootId?: string;
+  },
+  { i18nCache, i18nConfig }: TranslationState = getGlobalTranslationState()
+): Promise<TFunctionType> {
+  const sourceLocale = i18nConfig.getDefaultLocale();
   const targetLocale = enableI18n ? locale : sourceLocale;
   const [sourceDictionary, targetDictionary, lookupTranslation] =
     await Promise.all([
@@ -90,6 +98,7 @@ export async function getTranslationsInternal({
       target,
       dictionaryOptions,
       options,
+      i18nConfig,
     });
   }) as TFunctionType;
 

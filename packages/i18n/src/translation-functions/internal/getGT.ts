@@ -1,5 +1,8 @@
-import { getI18nCache } from '../../i18n-cache/singleton-operations';
-import { getI18nConfig } from '../../i18n-config/singleton-operations';
+import {
+  getActiveTranslationState,
+  getGlobalTranslationState,
+  type TranslationState,
+} from './state';
 import { GTTranslationOptions, TranslationMetadata } from '../types/options';
 import { GTFunctionType } from '../types/functions';
 import { interpolateMessage } from '../utils/interpolation/interpolateMessage';
@@ -23,7 +26,11 @@ export async function getGT(_messages?: Message[]): Promise<GTFunctionType> {
   const conditionStore = getWritableConditionStore();
   const locale = conditionStore.getLocale();
   const enableI18n = conditionStore.getEnableI18n();
-  return getGTInternal({ locale, enableI18n }, _messages);
+  return getGTInternal(
+    { locale, enableI18n },
+    _messages,
+    getActiveTranslationState()
+  );
 }
 
 /**
@@ -37,16 +44,15 @@ export async function getGTInternal(
     locale: string;
     enableI18n: boolean;
   },
-  _messages?: Message[]
+  _messages?: Message[],
+  { i18nCache, i18nConfig }: TranslationState = getGlobalTranslationState()
 ): Promise<GTFunctionType> {
   // Get the translation resolver
-  const i18nCache = getI18nCache();
-  const sourceLocale = getI18nConfig().getDefaultLocale();
+  const sourceLocale = i18nConfig.getDefaultLocale();
   // Statically gated so bundlers can drop dev hot-reload work from
   // production builds.
   const devHotReloadEnabled =
-    process.env.NODE_ENV !== 'production' &&
-    getI18nConfig().isDevHotReloadEnabled();
+    process.env.NODE_ENV !== 'production' && i18nConfig.isDevHotReloadEnabled();
   const lookupTranslation = await i18nCache.getLookupTranslation(
     enableI18n ? locale : sourceLocale
   );
@@ -86,7 +92,7 @@ export async function getGTInternal(
   ) => {
     const targetLocale = enableI18n
       ? (options.$locale ?? locale)
-      : getI18nConfig().getDefaultLocale();
+      : i18nConfig.getDefaultLocale();
     const lookupOptions = createLookupOptions<StringFormat>(
       targetLocale,
       options,
@@ -113,6 +119,7 @@ export async function getGTInternal(
       target: translation,
       options: lookupOptions,
       sourceLocale,
+      i18nConfig,
     });
   };
 

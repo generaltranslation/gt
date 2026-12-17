@@ -2,7 +2,7 @@ import { TranslationsLoader } from './types';
 import { LoadTranslationsType } from '../../utils/getLoadTranslationsType';
 import logger from '../../../logs/logger';
 import { createRemoteTranslationLoader } from './createRemoteTranslationLoader';
-import { getI18nConfig } from '../../../i18n-config/singleton-operations';
+import type { CustomMapping } from '@generaltranslation/format/types';
 import { createDiagnosticMessage } from 'generaltranslation/internal';
 
 /**
@@ -11,14 +11,17 @@ import { createDiagnosticMessage } from 'generaltranslation/internal';
  * @param params.type - The type of translation loader to create
  * @param params.remoteTranslationLoaderParams - The parameters for the remote translation loader
  * @param params.loadTranslations - The custom translations loader function
+ * @param params.customMapping - The locale mapping of the config the loader serves
  * @returns A translation loader function
  */
 export function routeCreateTranslationLoader({
   type,
   remoteTranslationLoaderParams,
   loadTranslations,
+  customMapping,
 }: {
   type: LoadTranslationsType;
+  customMapping: CustomMapping;
   remoteTranslationLoaderParams: {
     cacheUrl?: string | null;
     projectId?: string;
@@ -51,7 +54,7 @@ export function routeCreateTranslationLoader({
         projectId,
         _versionId,
         _branchId,
-        customMapping: getI18nConfig().getCustomMapping(),
+        customMapping,
       });
     case LoadTranslationsType.CUSTOM:
       return loadTranslations!;

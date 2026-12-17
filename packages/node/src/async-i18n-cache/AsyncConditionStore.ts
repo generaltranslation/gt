@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ScopedConditionStoreInterface } from 'gt-i18n/internal/types';
-import { getI18nConfig } from 'gt-i18n/internal';
+import { getActiveI18nConfig } from 'gt-i18n/internal';
 
 type Store = {
   locale: string;
@@ -85,5 +85,5 @@ export class AsyncConditionStore implements ScopedConditionStoreInterface {
 }
 
 function resolveLocale(locale?: string): string {
-  return getI18nConfig().resolveSupportedLocale(locale);
+  return getActiveI18nConfig().resolveSupportedLocale(locale);
 }

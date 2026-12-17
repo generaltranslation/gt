@@ -1,5 +1,5 @@
 import { getWritableConditionStore } from '../condition-store/singleton-operations';
-import { getI18nConfig } from '../i18n-config/singleton-operations';
+import { getActiveI18nConfig } from '../i18n-config/singleton-operations';
 
 /**
  * Get the current locale
@@ -34,7 +34,7 @@ export function getRegion() {
  * console.log(locales); // ['en-US', 'es-ES']
  */
 export function getLocales() {
-  return getI18nConfig().getLocales();
+  return getActiveI18nConfig().getLocales();
 }
 
 /**
@@ -46,7 +46,7 @@ export function getLocales() {
  * console.log(defaultLocale); // 'en-US'
  */
 export function getDefaultLocale() {
-  return getI18nConfig().getDefaultLocale();
+  return getActiveI18nConfig().getDefaultLocale();
 }
 
 /**
@@ -61,7 +61,7 @@ export function getDefaultLocale() {
  * const localeProperties = getLocaleProperties('en-US');
  */
 export function getLocaleProperties(locale = getLocale()) {
-  return getI18nConfig().getLocaleProperties(locale);
+  return getActiveI18nConfig().getLocaleProperties(locale);
 }
 
 /**
@@ -74,5 +74,5 @@ export function getLocaleProperties(locale = getLocale()) {
  * console.log(canonicalLocale); // 'fr-FR'
  */
 export function resolveCanonicalLocale(locale: string) {
-  return getI18nConfig().resolveCanonicalLocale(locale);
+  return getActiveI18nConfig().resolveCanonicalLocale(locale);
 }

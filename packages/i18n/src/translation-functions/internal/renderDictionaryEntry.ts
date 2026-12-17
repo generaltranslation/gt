@@ -7,6 +7,7 @@ import type {
 } from '../types/options';
 import type { DictionaryEntry } from '../../i18n-cache/translations-manager/DictionaryCache';
 import type { StringFormat } from '@generaltranslation/format/types';
+import type { I18nConfig } from '../../i18n-config/I18nConfig';
 
 export function renderDictionaryEntry({
   sourceLocale,
@@ -15,6 +16,7 @@ export function renderDictionaryEntry({
   target,
   dictionaryOptions,
   options = {},
+  i18nConfig,
 }: {
   sourceLocale: string;
   targetLocale: string;
@@ -22,6 +24,7 @@ export function renderDictionaryEntry({
   target: string | undefined;
   dictionaryOptions: DictionaryLookupOptions;
   options?: TranslationVariables;
+  i18nConfig?: I18nConfig;
 }): string {
   const lookupOptions = createLookupOptions<StringFormat>(
     targetLocale,
@@ -37,5 +40,6 @@ export function renderDictionaryEntry({
     target,
     options: lookupOptions,
     sourceLocale,
+    i18nConfig,
   });
 }

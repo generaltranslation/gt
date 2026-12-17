@@ -4,6 +4,7 @@ import { MFunctionType } from '../types/functions';
 import { decodeOptions } from '../msg/decodeOptions';
 import { isEncodedTranslationOptions } from '../utils/isEncodedTranslationOptions';
 import { interpolateIcuMessage } from '../utils/interpolation/interpolateIcuMessage';
+import { getFallbackI18nConfig } from './getFallbackI18nConfig';
 
 /**
  * A fallback function for the m() function that decodes and interpolates.
@@ -47,5 +48,5 @@ export const mFallback: MFunctionType = <T extends string | null | undefined>(
   }
 
   // Not using decoded options to match behavior in @gt/react-core
-  return interpolateIcuMessage(encodedMsg, options);
+  return interpolateIcuMessage(encodedMsg, options, getFallbackI18nConfig());
 };
