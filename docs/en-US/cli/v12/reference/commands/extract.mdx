@@ -34,6 +34,8 @@ From the workspace root, specify both the app config and the output path. Includ
 npx gt extract --format manifest -c apps/web/gt.config.json -o apps/web/.gt/manifest.json
 ```
 
+The CLI chooses its commands based on the framework it detects in the working directory before it reads `-c`. If it detects `gt-vue`, `gt-svelte`, or `i18next` at the workspace root, it reports `unknown command 'extract'`. Run the first example from the Next.js app directory instead.
+
 You can also pass a narrower selection for inspection. Each explicit include must match a source file. Keep the full application scope for a production build.
 
 ```bash

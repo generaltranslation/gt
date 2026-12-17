@@ -21,6 +21,8 @@ A visitor to your home page can skip messages used only in settings. You mark th
 
 Start with a working [local translation setup](/docs/react/v12/nextjs/local-translations) and one locale per document. Use a single root layout at `app/layout.tsx` or `src/app/layout.tsx`. Keep your existing locale routing. This feature does not support the Edge runtime or standalone output tracing.
 
+If you set `pageExtensions` in your Next.js config, use only `js`, `jsx`, `ts`, and `tsx`. Adding another extension such as `mdx` fails the production build even when all routes use TSX.
+
 Use only catalogs that are safe to send to the browser. The server and browser must use the same translations for the life of the build. Changing locales requires a full document load.
 
 ## Set up the build [#setup]
