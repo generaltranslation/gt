@@ -52,7 +52,7 @@ const unsavedJsonEditsWarning = (
   relativePath: string,
   locale: string,
   reason: string,
-  details?: string
+  details: string | undefined
 ) =>
   createDiagnosticMessage({
     source: 'gt',
@@ -363,7 +363,9 @@ export async function collectAndSendUserEditDiffs(
         if (c.knownEdited) {
           const relativePath = getRelative(c.outputPath);
           const reason = `the ${c.locale} baseline recorded in the lockfile could not be retrieved, so the edit could not be compared`;
-          logger.warn(unsavedJsonEditsWarning(relativePath, c.locale, reason));
+          logger.warn(
+            unsavedJsonEditsWarning(relativePath, c.locale, reason, undefined)
+          );
           recordWarning('skipped_file', relativePath, reason);
         }
         continue;
@@ -468,7 +470,12 @@ export async function collectAndSendUserEditDiffs(
             if (reason) {
               const relativePath = getRelative(c.outputPath);
               logger.warn(
-                unsavedJsonEditsWarning(relativePath, c.locale, reason)
+                unsavedJsonEditsWarning(
+                  relativePath,
+                  c.locale,
+                  reason,
+                  undefined
+                )
               );
               recordWarning('skipped_file', relativePath, reason);
               continue;
