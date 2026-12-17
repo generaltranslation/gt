@@ -5,6 +5,8 @@ import type { Binding, NodePath, Scope } from '@babel/traverse';
 import * as t from '@babel/types';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
+import { forwards } from '../../../../../extraction/manifest/reexports.js';
+import { Libraries } from '../../../../../types/libraries.js';
 import type { ParsingConfigOptions } from '../../../../../types/parsing.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
 import {
@@ -62,6 +64,7 @@ export type HelperFollower = {
 type ExportSummary = {
   names: Set<string>;
   stars: string[];
+  forwards: ReturnType<typeof forwards>;
   commonJs?: Map<string, string | undefined>;
 };
 
@@ -468,14 +471,11 @@ export function findBindingFunction(
   }
 }
 
-/** The function `source`, imported from `fromFile`, exports as `name`. */
-function findExport(
-  source: string,
-  name: string,
+function resolveLocalImport(
   fromFile: string,
-  follower: HelperFollower,
-  seen: Set<string>
-): FoundFunction | undefined {
+  source: string,
+  follower: HelperFollower
+): string | undefined {
   if (isGTMessageImportSource(source)) return;
   let file: string | null;
   try {
@@ -489,7 +489,40 @@ function findExport(
     // A malformed tsconfig.json leaves the import unresolved.
     return;
   }
-  if (!file || file.split(nodePath.sep).includes('node_modules')) return;
+  if (file && !file.split(nodePath.sep).includes('node_modules')) return file;
+}
+
+/** Follow only explicit forwards: a star export can be ambiguous. */
+export function resolveVueHelper(
+  file: string,
+  source: string,
+  name: string,
+  follower: HelperFollower
+): string | undefined {
+  const seen = new Set<string>();
+  while (source !== Libraries.GT_VUE) {
+    const target = resolveLocalImport(file, source, follower);
+    if (!target || seen.has(target)) return;
+    seen.add(target);
+    const next = loadExportSummary(target, follower)?.forwards.get(name);
+    if (!next) return;
+    file = target;
+    source = next.source;
+    name = next.name;
+  }
+  return name;
+}
+
+/** The function `source`, imported from `fromFile`, exports as `name`. */
+function findExport(
+  source: string,
+  name: string,
+  fromFile: string,
+  follower: HelperFollower,
+  seen: Set<string>
+): FoundFunction | undefined {
+  const file = resolveLocalImport(fromFile, source, follower);
+  if (!file) return;
   const key = `${file}\0${name}`;
   if (seen.has(key)) return;
   seen.add(key);
@@ -747,7 +780,7 @@ function loadExportSummary(
     const ast = parseFile(file, follower);
     let summary: ExportSummary | null = null;
     if (ast) {
-      summary = { names: new Set(), stars: [] };
+      summary = { names: new Set(), stars: [], forwards: forwards(ast) };
       for (const statement of ast.program.body) {
         if (t.isExportDefaultDeclaration(statement)) {
           summary.names.add('default');

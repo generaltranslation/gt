@@ -57,6 +57,88 @@ describe('Vue script extraction', () => {
     ]);
   });
 
+  it('keeps a named variable after reading its primitive value', async () => {
+    const result = await extractInlineScript({
+      script: `import { msg, num } from 'gt-vue';
+        const cost = { cost: 3 };
+        const amount = cost.cost;`,
+      template: '{{ msg`Total: ${num(cost)}` }}',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.results.map(({ metadata }) => metadata.hash)).toEqual([
+      '858935f2e71f9a93',
+    ]);
+  });
+
+  it('recognizes gt-i18n namespace helpers but not its message tags', async () => {
+    const result = await extractInlineScript({
+      script: `import { msg } from 'gt-vue';
+        import * as fmt from 'gt-i18n';
+        const cost = { cost: 3 };
+        msg\`Total: \${fmt.num(cost)}\`;
+        fmt.msg\`Not a Vue message\`;`,
+      template: '{{ msg`Total: ${fmt.num(cost)}` }} {{ fmt.t`Not a Vue tag` }}',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.results.map(({ metadata }) => metadata.hash)).toEqual([
+      '858935f2e71f9a93',
+      '858935f2e71f9a93',
+    ]);
+  });
+
+  it.each([
+    `<script setup>
+       import { ref } from 'vue';
+       import { useGT, num } from 'gt-vue';
+       const t = useGT();
+       const cost = ref({ cost: 3 });
+     </script>`,
+    `<script>
+       import { useGT, num } from 'gt-vue';
+       export default { setup() {
+         const t = useGT();
+         const cost = { cost: 3 };
+         if (discount) return { t, num, cost: { cost: 2 } };
+         return { t, num, cost };
+       } };
+     </script>`,
+  ])(
+    'preserves the named value exposed to the template: %s',
+    async (script) => {
+      const result = await extractFromVueSource(
+        script + '<template>{{ t`Total: ${num(cost)}` }}</template>',
+        fixturePath('inline-script-matrix.vue')
+      );
+      expect(result.errors).toEqual([]);
+      expect(result.results.map(({ metadata }) => metadata.hash)).toEqual([
+        '858935f2e71f9a93',
+      ]);
+    }
+  );
+
+  it.each([
+    `<script setup>
+       import { ref } from 'vue';
+       import { msg, num } from 'gt-vue';
+       const cost = ref({ cost: 3 });
+       cost.value = { tax: 1 };
+     </script>`,
+    `<script>
+       import { msg, num } from 'gt-vue';
+       export default { setup() {
+         if (discount) return { msg, num, cost: { tax: 1 } };
+         return { msg, num, cost: { cost: 3 } };
+       } };
+     </script>`,
+  ])('rejects uncertain template variable names: %s', async (script) => {
+    const result = await extractFromVueSource(
+      script + '<template>{{ msg`Total: ${num(cost)}` }}</template>',
+      fixturePath('inline-script-matrix.vue')
+    );
+    expect(result.results).toEqual([]);
+    expect(result.errors).toEqual([expect.stringContaining('inline')]);
+  });
+
   it('keeps unrelated and shadowed helpers ordinary', async () => {
     const result = await extractInlineScript({
       script: `import { msg } from 'gt-vue';
@@ -77,6 +159,8 @@ describe('Vue script extraction', () => {
     'const cost = { ...data };',
     "import { num as fmt } from 'gt-i18n'; const cost = fmt({ cost: 3 });",
     'const cost = { cost: 3 }; cost.tax = 1;',
+    'const cost = { cost: 3 }; delete cost.cost;',
+    'const cost = { cost: 3 }; [cost.cost] = values;',
     'const cost = { cost: 3 }; change(cost);',
     'let cost = { cost: 3 }; cost = { tax: 1 };',
   ])(

@@ -67,6 +67,10 @@ export function knownExport(
   source: VueRuntimeModule,
   name: string
 ): KnownValue | undefined {
+  if (source === 'gt-i18n') {
+    const value = knownExport('gt-vue', name);
+    return value?.type === 'helper' ? value : undefined;
+  }
   if (source === 'vue') {
     if (
       name === 'createVNode' ||

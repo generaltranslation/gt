@@ -421,8 +421,11 @@ export function parseVueScript(
         CallExpression(call) {
           const { callee } = call.node;
           if (
-            callee.type === 'Identifier' &&
-            readImportedFunctionName(callee, call.scope, 'gt-vue', state)
+            (callee.type === 'Identifier' &&
+              readImportedFunctionName(callee, call.scope, 'gt-vue', state)) ||
+            ((callee.type === 'Identifier' ||
+              (callee.type === 'MemberExpression' && !callee.computed)) &&
+              readImportedFunctionName(callee, call.scope, 'gt-i18n', state))
           )
             return;
           if (
@@ -747,7 +750,6 @@ function collectImports(
       for (const specifierPath of path.get('specifiers')) {
         const specifier = specifierPath.node;
         if (specifier.type === 'ImportNamespaceSpecifier') {
-          if (source === 'gt-i18n') continue;
           registerImport(
             specifier.local.name,
             { type: 'namespace', source, mutable: false },
@@ -766,11 +768,7 @@ function collectImports(
           specifier.imported.type === 'Identifier'
             ? specifier.imported.name
             : specifier.imported.value;
-        const value = knownExport(
-          source === 'gt-i18n' ? 'gt-vue' : source,
-          importedName
-        );
-        if (source === 'gt-i18n' && value?.type !== 'helper') continue;
+        const value = knownExport(source, importedName);
         if (
           state.analysis.primaryExtractsModuleMessages &&
           importerFile === state.analysis.entryFile &&
@@ -1830,7 +1828,7 @@ function recordAmbiguousLocalBinding(
 function readImportedFunctionName(
   node: t.Node,
   scope: Scope,
-  source: 'gt-vue' | 'vue',
+  source: 'gt-vue' | 'gt-i18n' | 'vue',
   state: ScriptState
 ): string | undefined {
   const known = resolveKnownExpression(node, scope, state, new Set());
@@ -1963,7 +1961,7 @@ function exposeProgramBindings(
     Program(path) {
       for (const [name, binding] of Object.entries(path.scope.bindings)) {
         clearTemplateBinding(name, templateBindings);
-        const variable = readMessageVariable(binding, state);
+        const variable = readMessageVariable(binding, state, 'script-setup');
         if (variable !== undefined)
           templateBindings.messageVariables.set(name, variable);
         templateBindings.directBindings.add(name);
@@ -2469,7 +2467,7 @@ function exposeKnownValue(
     value.type === 'hook'
   ) {
     templateBindings.stringFunctions.set(localName, value);
-  } else if (value.type === 'namespace' && isGTVueModule(value.source)) {
+  } else if (value.type === 'namespace' && value.source !== 'vue') {
     for (const name of value.source === 'gt-vue/spa'
       ? GT_SPA_EXPORT_NAMES
       : GT_EXPORT_NAMES) {
@@ -6669,7 +6667,8 @@ function resolveKnownPatternDefault(
 
 function readMessageVariable(
   binding: Binding,
-  state: ScriptState
+  state: ScriptState,
+  template?: 'script-setup' | ReadonlySet<t.Node>
 ): t.ObjectExpression | null | undefined {
   const seen = new Set<Binding>();
   while (!seen.has(binding)) {
@@ -6687,26 +6686,58 @@ function readMessageVariable(
       binding = source;
       continue;
     }
-    if (
-      init?.type === 'CallExpression' ||
-      init?.type === 'TaggedTemplateExpression'
-    ) {
-      const helper = init.type === 'CallExpression' ? init.callee : init.tag;
-      if (
-        resolveKnownExpression(helper, binding.path.scope, state, new Set())
-          ?.type === 'helper'
-      )
-        return null;
-    }
-    if (init?.type !== 'ObjectExpression') return;
-    return hasSafeVariableUses(binding, state) ? init : null;
+    const object = readVariableObject(
+      init,
+      binding.path.scope,
+      state,
+      !!template
+    );
+    if (!object) return object;
+    return hasSafeVariableUses(
+      binding,
+      state,
+      template === 'script-setup' ? undefined : template
+    )
+      ? object
+      : null;
+  }
+}
+
+function readVariableObject(
+  node: t.Node | undefined,
+  scope: Scope,
+  state: ScriptState,
+  template: boolean
+): t.ObjectExpression | null | undefined {
+  if (node?.type === 'ObjectExpression') return node;
+  if (
+    node?.type !== 'CallExpression' &&
+    node?.type !== 'TaggedTemplateExpression'
+  )
+    return;
+  const callee = node.type === 'CallExpression' ? node.callee : node.tag;
+  const value = resolveKnownExpression(callee, scope, state, new Set());
+  if (value?.type === 'helper') return null;
+  if (
+    template &&
+    node.type === 'CallExpression' &&
+    value?.type === 'vue-wrapper' &&
+    value.kind === 'ref'
+  ) {
+    const inner = unwrapExpression(node.arguments[0]);
+    if (inner?.type === 'ObjectExpression') return inner;
   }
 }
 
 // A constant binding still permits adding or deleting keys through an alias.
-function hasSafeVariableUses(binding: Binding, state: ScriptState): boolean {
+function hasSafeVariableUses(
+  binding: Binding,
+  state: ScriptState,
+  setupValues: ReadonlySet<t.Node> | undefined
+): boolean {
   if (!isNeverReassigned(binding)) return false;
   return binding.referencePaths.every((reference) => {
+    if (setupValues?.has(reference.node)) return true;
     let parent = reference.parentPath;
     while (
       parent?.isTSAsExpression() ||
@@ -6715,14 +6746,14 @@ function hasSafeVariableUses(binding: Binding, state: ScriptState): boolean {
     )
       parent = parent.parentPath;
     if (parent?.isTemplateLiteral()) return true;
-    if (parent?.isMemberExpression())
-      return !memberChainCanMutate(parent, false);
+    if (parent?.isMemberExpression() || parent?.isOptionalMemberExpression())
+      return isSafeMemberRead(binding, parent, false);
     if (
       parent?.isVariableDeclarator() &&
       parent.node.id.type === 'Identifier'
     ) {
       const alias = parent.scope.getBinding(parent.node.id.name);
-      return !!alias && hasSafeVariableUses(alias, state);
+      return !!alias && hasSafeVariableUses(alias, state, setupValues);
     }
     return (
       !!parent?.isCallExpression() &&
@@ -7223,13 +7254,16 @@ function exposeConsistentSetupReturns(
   hasFallthrough: boolean,
   source: 'data' | 'setup'
 ): void {
-  const returnValues = returns.map((entry) => {
+  const returnEntries = returns.map((entry) => {
     if (!entry || (source === 'setup' && isSetupRenderReturn(entry))) {
-      return new Map<string, TemplateExposure | undefined>();
+      return new Map<string, ScopedExpression>();
     }
-    return collectTemplateExposures(entry, state, context);
+    return collectSetupReturnEntries(entry, state, context);
   });
-  if (hasFallthrough) returnValues.push(new Map());
+  if (hasFallthrough) returnEntries.push(new Map());
+  const returnValues = returnEntries.map((entries) =>
+    collectTemplateExposures(entries, state)
+  );
   const first = returnValues[0];
   if (!first) return;
 
@@ -7259,6 +7293,48 @@ function exposeConsistentSetupReturns(
     clearTemplateBinding(name, templateBindings);
     exposeTemplateExposure(name, exposure, templateBindings);
   }
+  if (source !== 'setup') return;
+  const setupValues = new Set<t.Node>();
+  for (const entries of returnEntries) {
+    for (const entry of entries.values()) {
+      const node = unwrapExpression(entry.node);
+      if (node) setupValues.add(node);
+    }
+  }
+  for (const name of names) {
+    const variables = returnEntries.map((entries) => {
+      const entry = entries.get(name);
+      if (!entry) return;
+      const node = unwrapExpression(entry.node);
+      if (node?.type === 'Identifier') {
+        const binding = entry.scope.getBinding(node.name);
+        return binding && readMessageVariable(binding, state, setupValues);
+      }
+      return readVariableObject(node, entry.scope, state, true);
+    });
+    if (variables.every((variable) => variable === undefined)) continue;
+    const first = variables[0];
+    const key = messageVariableKey(first);
+    templateBindings.messageVariables.set(
+      name,
+      first &&
+        key !== undefined &&
+        variables.every((variable) => messageVariableKey(variable) === key)
+        ? first
+        : null
+    );
+  }
+}
+
+function messageVariableKey(
+  object: t.ObjectExpression | null | undefined
+): string | undefined {
+  const property = object?.properties[0];
+  return object?.properties.length === 1 &&
+    property?.type === 'ObjectProperty' &&
+    !property.computed
+    ? readPropertyKey(property)
+    : undefined;
 }
 
 /** Recognizes the render-function form of an Options API setup return. */
@@ -7293,12 +7369,11 @@ function isTemplateRelevantExposure(
   );
 }
 
-function collectTemplateExposures(
+function collectSetupReturnEntries(
   object: ScopedExpression,
   state: ScriptState,
   context: VueExtractionContext
-): Map<string, TemplateExposure | undefined> {
-  const result = new Map<string, TemplateExposure | undefined>();
+): Map<string, ScopedExpression> {
   const entries = collectObjectEntries(
     object.node,
     object.scope,
@@ -7317,7 +7392,15 @@ function collectTemplateExposures(
       'Return an immutable object without dynamic spreads or escaped aliases'
     );
   }
-  for (const [name, entry] of entries.entries) {
+  return entries.entries;
+}
+
+function collectTemplateExposures(
+  entries: Map<string, ScopedExpression>,
+  state: ScriptState
+): Map<string, TemplateExposure | undefined> {
+  const result = new Map<string, TemplateExposure | undefined>();
+  for (const [name, entry] of entries) {
     const known = resolveTemplateKnownExpression(
       entry.node,
       entry.scope,
@@ -11654,7 +11737,7 @@ function hasTemplateRelevantBindings(state: ScriptState): boolean {
       value.type === 'component' ||
       value.type === 'hook' ||
       value.type === 'vue-builtin' ||
-      value.type === 'namespace' ||
+      (value.type === 'namespace' && value.source !== 'gt-i18n') ||
       value.type === 'local-namespace' ||
       value.type === 'string'
   );
@@ -12767,9 +12850,7 @@ function isSafelyReadContainerBinding(
       if (literalObjectMemberIsGetter(binding, parent.node)) return false;
       return (
         memberChainCallsKnownStringLeaf(binding, parent, state) ||
-        !memberChainCanMutate(parent, allowMemberCalls) ||
-        (memberChainIsReadOnly(parent) &&
-          literalObjectMemberIsPrimitive(binding, parent.node))
+        isSafeMemberRead(binding, parent, allowMemberCalls)
       );
     }
     if (parent.isSpreadElement()) {
@@ -12905,6 +12986,18 @@ function literalObjectMemberIsPrimitive(
   );
 }
 
+function isSafeMemberRead(
+  binding: Binding,
+  member: NodePath<t.MemberExpression | t.OptionalMemberExpression>,
+  allowCalls: boolean
+): boolean {
+  return (
+    !memberChainCanMutate(member, allowCalls) ||
+    (memberChainIsReadOnly(member) &&
+      literalObjectMemberIsPrimitive(binding, member.node))
+  );
+}
+
 /** Distinguishes a harmless value read from a write or method invocation. */
 function memberChainIsReadOnly(
   memberPath: NodePath<t.MemberExpression | t.OptionalMemberExpression>
@@ -12919,7 +13012,7 @@ function memberChainIsReadOnly(
     current = current.parentPath;
   }
   const parent = current.parentPath;
-  if (!parent) return false;
+  if (!parent || isAssignmentTargetWrapper(parent, current)) return false;
   if (
     (parent.isAssignmentExpression() && parent.node.left === current.node) ||
     (parent.isUpdateExpression() && parent.node.argument === current.node) ||

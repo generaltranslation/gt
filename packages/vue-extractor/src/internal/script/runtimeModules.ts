@@ -51,10 +51,10 @@ export function isKnownNonVueGTRuntime(source: string): boolean {
   );
 }
 
-export type VueRuntimeModule = 'gt-vue' | 'gt-vue/spa' | 'vue';
+export type VueRuntimeModule = 'gt-vue' | 'gt-vue/spa' | 'vue' | 'gt-i18n';
 
 export function isGTVueModule(
   source: string | undefined
-): source is Exclude<VueRuntimeModule, 'vue'> {
+): source is Exclude<VueRuntimeModule, 'vue' | 'gt-i18n'> {
   return source === 'gt-vue' || source === 'gt-vue/spa';
 }
