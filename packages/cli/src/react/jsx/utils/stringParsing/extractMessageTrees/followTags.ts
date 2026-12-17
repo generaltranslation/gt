@@ -169,7 +169,14 @@ function followTag(
     const key = `${config.file}\0${tagged.node.start}\0${tagKey}`;
     if (follower?.extracted.has(key)) return;
     follower?.extracted.add(key);
+    const start = output.updates.length;
     processMessage(tagged, options, file, config, output);
+    output.onMessage?.(
+      config.file,
+      tagged.node,
+      output.updates.slice(start),
+      isMsg
+    );
   };
   // `typeof t` in a type has no runtime use.
   if (
@@ -205,7 +212,16 @@ function followTag(
         return true;
       }
       // msg('Save')
-      if (isMsg && processMsgCall(parent, config, output)) return true;
+      const start = output.updates.length;
+      if (isMsg && processMsgCall(parent, config, output)) {
+        output.onMessage?.(
+          config.file,
+          parent.node,
+          output.updates.slice(start),
+          isMsg
+        );
+        return true;
+      }
       // A configured tag is never configured again, so its aliases start a new path.
       return followTag(parent, [], parent.node.arguments, {
         ...context,
@@ -430,6 +446,8 @@ function getOptionsKey(
   } catch (error) {
     if (!(error instanceof NonStaticMessageError)) throw error;
     reportSkippedMessage(error, file, config, output);
+    // Follow invalid options in manifest scans so the helper cannot appear exact from other callers.
+    if (output.onMessage) return 'unresolved';
   }
 }
 

@@ -7,6 +7,7 @@ let readOtherFiles = false;
 
 /** Whether extraction records what it reads, for the extraction cache. */
 let tracing = false;
+let normalizeSource: ((file: string, source: string) => string) | undefined;
 
 /** The hashes of the text extraction read of each file since the last take. */
 const readHashes = new Map<string, Set<string>>();
@@ -56,8 +57,12 @@ export function takeCrossFileRead(): boolean {
 }
 
 /** Makes extraction record what it reads, which takeFileReads() gives. */
-export function traceReads(on: boolean): void {
+export function traceReads(
+  on: boolean,
+  normalize?: typeof normalizeSource
+): void {
   tracing = on;
+  normalizeSource = normalize;
 }
 
 export function isTracingReads(): boolean {
@@ -66,7 +71,10 @@ export function isTracingReads(): boolean {
 
 /** Reads a source file that extraction takes messages, functions or values from. */
 export function readSourceFile(file: string): string {
-  const text = fs.readFileSync(file, 'utf8');
+  const source = fs.readFileSync(file, 'utf8');
+  const text = normalizeSource
+    ? normalizeSource(path.resolve(file), source)
+    : source;
   noteSourceText(file, text);
   return text;
 }

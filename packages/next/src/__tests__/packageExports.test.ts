@@ -238,6 +238,7 @@ describe('gt-next package exports', () => {
       '.',
       './compat',
       './config',
+      './experimental/evidence',
       './server',
       './compat/server',
       './middleware',
@@ -246,6 +247,9 @@ describe('gt-next package exports', () => {
       './internal/_load-translations',
       './internal/_load-dictionary',
       './internal/_getLocale',
+      './experimental/chunks',
+      './experimental/config',
+      './internal/_join',
     ]);
   });
 

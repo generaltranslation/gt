@@ -1,3 +1,4 @@
+import type { CallExpression, TaggedTemplateExpression } from '@babel/types';
 import { Updates } from 'generaltranslation';
 
 /**
@@ -21,6 +22,12 @@ export type ParsingConfig = {
  */
 export type ParsingOutput = {
   updates: Updates;
+  onMessage?: (
+    file: string,
+    node: TaggedTemplateExpression | CallExpression,
+    updates: Updates,
+    isMsg: boolean
+  ) => void;
   errors: string[];
   warnings: Set<string>;
 };
