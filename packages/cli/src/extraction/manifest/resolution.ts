@@ -357,7 +357,8 @@ export function createResolution(
       if (t.isImportDeclaration(node))
         node.source.value = packageSource(file, node.source.value);
     }
-    normalizeImports.bindings(file, ast);
+    // Helper programs retain export syntax that the primary scan already classified.
+    normalizeImports.bindings(file, ast, false);
   };
 
   normalize.finish = (results: Map<string, SiteResult>) => {

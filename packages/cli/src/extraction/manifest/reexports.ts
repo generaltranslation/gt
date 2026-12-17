@@ -193,10 +193,14 @@ export function createReexports(
       return true;
     });
 
-    normalizeBindings(file, ast);
+    normalizeBindings(file, ast, true);
   }
 
-  function normalizeBindings(file: string, ast: t.File) {
+  function normalizeBindings(
+    file: string,
+    ast: t.File,
+    trackConsumers: boolean
+  ) {
     const additions: t.ImportDeclaration[] = [];
     for (const node of ast.program.body) {
       if (
@@ -209,7 +213,8 @@ export function createReexports(
         if (t.isImportNamespaceSpecifier(specifier)) return true;
         const name = importedName(specifier);
         const entry =
-          name && origin(file, { source: node.source.value, name }, true);
+          name &&
+          origin(file, { source: node.source.value, name }, trackConsumers);
         if (!entry) return true;
         additions.push(
           t.importDeclaration(
@@ -245,7 +250,10 @@ export function createReexports(
           if (!isGTImportSource(source, GT_LIBRARIES) && !resolve(file, source))
             return;
           const binding = path.scope.getBinding(path.node.local.name);
-          if (!binding?.constant) return markOpaque(file, source, path.node);
+          if (!binding?.constant) {
+            if (trackConsumers) markOpaque(file, source, path.node);
+            return;
+          }
           const locals = new Map<string, string>();
           for (const ref of binding.referencePaths) {
             let current = ref;
@@ -261,7 +269,7 @@ export function createReexports(
                   ? member.node.property.name
                   : undefined;
               if (!member || !name) {
-                markOpaque(file, from, current.node);
+                if (trackConsumers) markOpaque(file, from, current.node);
                 break;
               }
               // Direct namespace JSX and compiled factory calls are handled by the canonical scanner.
@@ -271,7 +279,11 @@ export function createReexports(
                 GT_TRANSLATION_FUNCS.includes(name)
               )
                 break;
-              const entry = origin(file, { source: from, name }, true);
+              const entry = origin(
+                file,
+                { source: from, name },
+                trackConsumers
+              );
               if (!entry) break;
               if (entry.name === '*') {
                 from = entry.source;
