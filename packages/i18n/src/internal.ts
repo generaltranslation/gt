@@ -55,6 +55,7 @@ export { isDevHotReloadEnabled } from './i18n-config/isDevHotReloadEnabled';
 export type { I18nConfigParams } from './i18n-config/I18nConfig';
 export { createConditionStoreSingleton } from './condition-store/createConditionStoreSingleton';
 export { createGlobalSingleton } from './globals/createGlobalSingleton';
+export { initializeTestCatalog } from './setup/initializeTestCatalog';
 export { getRuntimeEnvironment } from './utils/getRuntimeEnvironment';
 export { hashContent } from './utils/hashContent';
 

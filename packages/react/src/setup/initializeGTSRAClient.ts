@@ -4,7 +4,7 @@ import {
   type ReactInitializeGTParams,
 } from '@generaltranslation/react-core/pure';
 import { CookieConditionStore } from '../condition-store/CookieConditionStore';
-import { addRuntimeCredentials } from './runtimeCredentials';
+import { addRuntimeCredentials } from '@generaltranslation/web';
 
 /**
  * Initialize GT for client-side rendering, with a condition store that keeps
@@ -13,12 +13,15 @@ import { addRuntimeCredentials } from './runtimeCredentials';
  */
 export function initializeGTSRAClient(config: ReactInitializeGTParams): void {
   initializeBrowserI18n(
-    addRuntimeCredentials({
-      ...config,
-      // Translations arrive through updateTranslations(), and an expired
-      // locale would drop them.
-      cacheExpiryTime: null,
-    })
+    addRuntimeCredentials(
+      {
+        ...config,
+        // Translations arrive through updateTranslations(), and an expired
+        // locale would drop them.
+        cacheExpiryTime: null,
+      },
+      'gt-react'
+    )
   );
   setConditionStore(new CookieConditionStore());
 }

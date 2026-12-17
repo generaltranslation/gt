@@ -1,5 +1,5 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
-import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
+import { defaultResetLocaleCookieName } from '@generaltranslation/web/request';
 import {
   ConditionStoreInterface,
   type ConditionStoreParams,

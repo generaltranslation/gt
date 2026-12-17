@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server';
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
-} from 'gt-i18n/internal/cookies';
+} from '@generaltranslation/web/request';
 import { defaultLocaleHeaderName } from '../../utils/headers';
 import { createNextMiddleware } from '../createNextMiddleware';
 import type { PathConfig } from '../createPathMatcher';

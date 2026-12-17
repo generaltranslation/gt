@@ -1,5 +1,5 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
-import { getCookieValue } from 'gt-i18n/internal/cookies';
+import { getCookieValue } from '@generaltranslation/web/request';
 
 /**
  * Read the locale cookie during client initialization, then the browser's

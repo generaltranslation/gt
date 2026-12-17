@@ -6,4 +6,8 @@ export {
   getBrowserCookieValue,
   setBrowserCookieValue,
 } from './utils/browserCookies';
-export { getCookieValue } from './utils/request';
+export {
+  getCookieValue,
+  getRequestLocaleCandidates,
+  parseAcceptLanguage,
+} from './utils/request';

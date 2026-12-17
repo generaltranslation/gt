@@ -36,6 +36,16 @@ export function parseAcceptLanguage(header: HeaderValue): string[] {
     .map(({ locale }) => locale);
 }
 
+/** Cookies take priority, but the caller decides which candidates are supported. */
+export function getRequestLocaleCandidates(
+  headers: Pick<Headers, 'get'>,
+  cookieName: string
+): string[] {
+  const cookie = getCookieValue(headers.get('cookie'), cookieName);
+  const languages = parseAcceptLanguage(headers.get('accept-language'));
+  return cookie ? [cookie, ...languages] : languages;
+}
+
 /**
  * Read and decode a value from a Cookie header or document.cookie string.
  */

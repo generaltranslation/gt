@@ -41,6 +41,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 | Package                                 | Path                         | Description                                                       |
 | --------------------------------------- | ---------------------------- | ----------------------------------------------------------------- |
 | `generaltranslation`                    | `packages/core`              | Pure JS, i18n helpers and API client                              |
+| `@generaltranslation/web`               | `packages/web`               | Request locales, cookies, credentials and Vite plugin             |
 | `gt-i18n`                               | `packages/i18n`              | Pure JS i18n runtime                                              |
 | `gt-react`                              | `packages/react`             | React i18n with `<T>` component, hooks, providers                 |
 | `@generaltranslation/react-core`        | `packages/react-core`        | Pure React i18n primitives (no framework deps)                    |
@@ -98,8 +99,8 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 ### Credentials and the environment
 
 - `GT_PROJECT_ID` and `GT_API_KEY` are named once, in `credentialEnvNames` (`packages/core/src/config/credentials.ts`, exported from `generaltranslation/internal`). `resolveCredentials(config, env)` there owns the precedence (config, then environment; an empty string is unset) and takes the environment as an argument.
-- Each entry point reads its environment once, when it is initialized, and passes it to `resolveCredentials()`: gt-node's `initializeGT()`, gt-react's `addRuntimeCredentials()`, gt-next's `getRuntimeCredentials()`, gt-payload's `gtPlugin()`, and the CLI's `generateSettings()` and `gt api`. Everything below takes credentials as values; gt-i18n reads no credential variable.
-- gt-react and gt-next keep the literal `import.meta.env.GT_*` and `process.env.GT_*` member expressions, because Vite's and Next.js's `define` replace only that form.
+- Each entry point reads its environment once, when it is initialized, and passes it to `resolveCredentials()`: gt-node's `initializeGT()`, the `addRuntimeCredentials()` shared by gt-react, gt-vue and gt-svelte through `@generaltranslation/web`, gt-next's `getRuntimeCredentials()`, gt-payload's `gtPlugin()`, and the CLI's `generateSettings()` and `gt api`. Everything below takes credentials as values.
+- The shared reader and gt-next keep the literal `import.meta.env.GT_*` and `process.env.GT_*` member expressions, because Vite's and Next.js's `define` replace only that form.
 
 ### Library tree shaking
 
@@ -137,7 +138,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 - Never repeat a library fallback as a literal in production source. Import the canonical constant so a default change propagates across every package. Before adding a fallback, search the owning package's settings and constants modules for an existing default.
 - There is no default locale. A config names its `defaultLocale`, and code that has none to read does not assume one: a setup function refuses the config, a translation request refuses to guess its source locale, and a formatting helper of `packages/core` that is given no locale formats in the host's (`hostLocale()` in `packages/core/src/utils/hostLocale.ts`), as it does for the time zone. `packages/format` takes its locales as arguments. `pnpm check:library-defaults` fails on a literal `'en'` in production source.
 - The canonical request timeout is `DEFAULT_TIMEOUT_MS` in `packages/api/src/transport/transport.ts`. Core's service endpoints are `defaultBaseUrl`, `defaultCacheUrl`, `defaultRuntimeApiUrl`, and `defaultDashboardUrl` in `packages/core/src/settings/settingsUrls.ts`; other packages consume the endpoint defaults from `generaltranslation/internal`. The translation cache TTL is `DEFAULT_CACHE_EXPIRY_TIME` in `packages/i18n/src/i18n-cache/translations-manager/utils/constants.ts`; leave `cacheExpiryTime` unset to use it.
-- The canonical locale, feature-flag, and reset cookie names live in `packages/i18n/src/utils/cookieNames.ts` and are available from `gt-i18n/internal/cookies`; import them from there, not through another package. The Next.js routing cookie and locale header defaults live in `packages/next/src/utils/cookies.ts` and `packages/next/src/utils/headers.ts`; gt-next source should import those constants instead of repeating their values.
+- The canonical locale and reset cookie names live in `packages/web/src/utils/cookieNames.ts` and are available from `@generaltranslation/web/request`; import them from there, not through another package. The Next.js routing cookie and locale header defaults live in `packages/next/src/utils/cookies.ts` and `packages/next/src/utils/headers.ts`; gt-next source should import those constants instead of repeating their values.
 - Tests, fixtures, examples, and documentation may use explicit values when the value itself matters to the scenario. Prefer canonical constants when testing default behavior.
 - Run `pnpm check:library-defaults` after changing a canonical default or adding fallback behavior. If a literal matches a canonical value but has a distinct meaning, add only a narrow, documented exception to `scripts/check-library-defaults.mjs`.
 

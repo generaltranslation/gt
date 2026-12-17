@@ -15,7 +15,7 @@ import {
   createOrUpdateBrowserConditionStore,
   CreateBrowserConditionStoreParams,
 } from '../condition-store/createBrowserConditionStore';
-import { addRuntimeCredentials } from './runtimeCredentials';
+import { addRuntimeCredentials } from '@generaltranslation/web';
 
 export type InitializeGTSPAParams = I18nConfigParams &
   BrowserI18nCacheParams &
@@ -35,7 +35,7 @@ export type InitializeGTSPAParams = I18nConfigParams &
  * @param config - Runtime configuration, locale options, and translation loader for SPA initialization.
  */
 export async function initializeGTSPA(config: InitializeGTSPAParams) {
-  const runtimeConfig = addRuntimeCredentials(config);
+  const runtimeConfig = addRuntimeCredentials(config, 'gt-react');
   initializeI18nConfig(runtimeConfig, 'SPA');
 
   createOrUpdateBrowserConditionStore(runtimeConfig);

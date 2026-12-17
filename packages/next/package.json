@@ -39,6 +39,7 @@
     "@generaltranslation/compiler": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "@generaltranslation/react-core": "workspace:*",
+    "@generaltranslation/web": "workspace:*",
     "fast-glob": "^3.3.3",
     "generaltranslation": "workspace:*",
     "gt-react": "workspace:*",
