@@ -12,7 +12,7 @@ The runner uses the Next App Router test app's dependencies in a temporary direc
 
 ## Contract
 
-The [fixture](fixture/next.config.mjs) includes a complete [v1 manifest](fixture/.gt/manifest.json) and [catalogs](fixture/translations). CI needs no manifest generator. After editing the sources, format them first, then regenerate from the fixture directory with a manifest-capable CLI using `gt extract-manifest -o .gt/manifest.json`. Keep the catalog hashes in sync. The extra Cactus entry covers a catalog hash absent from extraction.
+The [fixture](fixture/next.config.mjs) includes a complete [v1 manifest](fixture/.gt/manifest.json) and [catalogs](fixture/translations). CI needs no manifest generator. After editing the sources, format them first, then regenerate from the fixture directory with a manifest-capable CLI using `gt extract -o .gt/manifest.json`. Keep the catalog hashes in sync. The extra Cactus entry covers a catalog hash absent from extraction.
 
 For production builds call `withTranslationChunks(withGTConfig(nextConfig), { manifestPath: '.gt/manifest.json' })`. The fixture uses an absolute manifest path when Next launches from the parent directory. The wrapper installs `withTranslationEvidence` and consumes the production report after existing compiler hooks. A separate browser loader joins dynamic imports to packs. App Router client reference manifests and Turbopack import loaders determine which segments and packs need each hash. Deferred messages, missing evidence and uncovered consumers go to `HOISTED`. A direct server read alone can be omitted when evidence rules out client use.
 
@@ -26,7 +26,7 @@ The fixture covers tagged templates, finite variants, JSX, a server-only message
 
 Navigating from `/plain` to `/other/missing` calls `notFound()`. The fixture checks the translated fallback on navigation and reload and verifies that its translation ships with `app/other/layout`, alongside the loading, error and summary slot translations.
 
-The build writes a locale index to `.next/server/gt-chunks.json`, one content-addressed table per locale under `.next/server/gt-chunks/` and public packs under `.next/static/gt/`. Each server render reads only the active locale’s table and shares it across segments. The browser receives the active locale's import index with the root. The SSR client tree gets the complete local table in memory. The browser adds each verified pack to its snapshot before the associated import resolves. Segment overrides still take precedence.
+The build writes a locale index to `.next/server/gt-chunks.json`, one content-addressed table per locale under `.next/server/gt-chunks/` and public packs under `.next/static/gt/`. Each translated server render reads the index asynchronously once and shares the active locale’s table across segments. The server module keeps the four most recently used tables by file path, checks each file against its digest on a cache miss, and drops failed reads so the next request can retry. The browser receives the active locale's import index with the root. The SSR client tree gets the complete local table in memory. The browser adds each verified pack to its snapshot before the associated import resolves. Segment overrides still take precedence.
 
 ## Limits
 

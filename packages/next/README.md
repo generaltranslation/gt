@@ -48,7 +48,7 @@ See the [full documentation](https://generaltranslation.com/docs/next) for guide
 
 ## Experimental translation evidence
 
-To inspect which translation expressions survive a Next.js 16.5.1 Turbopack production build, supply a fresh [v1 extraction manifest](../../tests/apps/test-apps-e2e/translation-evidence/fixture/manifest.json). With a compatible experimental CLI, run `gt extract-manifest -o .gt/manifest.json` in the app directory before each build. This package does not ship the manifest producer. The regular `gt-next/config` entry leaves the build unchanged.
+To inspect which translation expressions survive a Next.js 16.5.1 Turbopack production build, supply a fresh [v1 extraction manifest](../../tests/apps/test-apps-e2e/translation-evidence/fixture/manifest.json). With a compatible experimental CLI, run `gt extract -o .gt/manifest.json` in the app directory before each build. This package does not ship the manifest producer. The regular `gt-next/config` entry leaves the build unchanged.
 
 ```js
 // next.config.mjs

@@ -1,30 +1,19 @@
 import 'server-only';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { cache, type ReactNode } from 'react';
 import { getI18nConfig } from 'gt-i18n/internal';
-import {
-  getReactI18nCache,
-  type TranslationsSnapshot,
-} from '@generaltranslation/react-core/pure';
+import { getReactI18nCache } from '@generaltranslation/react-core/pure';
 import { createGtNextDiagnostic } from '../errors/diagnostics';
 import { getLocale } from '../request/getLocale';
+import { readChunkTables } from '../provider/chunkTables';
 import { ChunkRoot } from '../provider/ChunkRoot';
 import { Client_GTSegment } from '../utils/client-boundary';
 
-type Tables = { tables: TranslationsSnapshot; imports: Record<string, string> };
-
-const readTables = cache((locale: string): Tables | undefined => {
+const readTables = cache((locale: string) => {
   // Turbopack runs this module in server/chunks/ssr, and the index exists only after compilation.
   const index = require.resolve(
     /* turbopackIgnore: true */ '../../gt-chunks.json'
   );
-  const locales: Record<string, string> = JSON.parse(
-    readFileSync(index, 'utf8')
-  );
-  if (!Object.hasOwn(locales, locale)) return;
-  const file = join(dirname(index), 'gt-chunks', locales[locale] + '.json');
-  return JSON.parse(readFileSync(file, 'utf8'));
+  return readChunkTables(index, locale);
 });
 
 export async function GTSegment({
@@ -47,7 +36,7 @@ export async function GTSegment({
       </Client_GTSegment>
     );
   }
-  const data = required ? readTables(locale) : undefined;
+  const data = required ? await readTables(locale) : undefined;
   const translations = data?.tables[id];
   if (required && !translations)
     throw new Error(
