@@ -7,6 +7,10 @@ import {
   getOrphanedFileNames,
 } from '../../../state/orphanedFileNames.js';
 
+vi.mock('../../../git/renames.js', () => ({
+  readPreviousPaths: async () => new Map(),
+}));
+
 // Mock the GT class
 const mockGt = {
   queryFileData: vi.fn(),

@@ -1,4 +1,4 @@
-import { posix } from 'node:path';
+import { attachRenames, planFileMoves } from '../utils/fileRenames.js';
 import type { GetFileInfoResponse } from 'generaltranslation/api';
 import type { FileToUpload } from 'generaltranslation/types';
 import { logger } from '../../console/logger.js';
@@ -11,13 +11,7 @@ import type { ApiClient } from '../../utils/api.js';
 import type { Settings } from '../../types/index.js';
 import chalk from 'chalk';
 import { BranchData } from '../../types/branch.js';
-import type { FileReference, OrphanedFile } from 'generaltranslation/types';
-
-type MoveMapping = {
-  oldFileId: string;
-  newFileId: string;
-  newFileName: string;
-};
+import type { FileReference } from 'generaltranslation/types';
 
 type UploadSourcesClient = Pick<
   ApiClient,
@@ -28,55 +22,6 @@ type UploadSourcesClient = Pick<
 >;
 type UploadSourcesSettings = Pick<Settings, 'defaultLocale'>;
 
-function uniqueByName<T extends { fileName: string }>(files: T[]) {
-  const byName = new Map<string, T | null>();
-  for (const file of files) {
-    const { dir, name, ext } = posix.parse(file.fileName);
-    const parts = name
-      .toLowerCase()
-      .split('.')
-      .map((part) =>
-        part.split(/[-_]+/).filter((word, i, words) => word !== words[i - 1])
-      );
-    const key = JSON.stringify([dir, parts, ext]);
-    byName.set(key, byName.has(key) ? null : file);
-  }
-  return byName;
-}
-
-// An edited rename is only a reuse hint. Moving its head would overwrite any history already uploaded at the new path.
-function detectEditedRenames(
-  files: FileToUpload[],
-  orphans: OrphanedFile[],
-  moves: MoveMapping[],
-  branchId: string
-) {
-  const hints = new Map<string, NonNullable<FileReference['renamedFrom']>>();
-  if (orphans.length === 0) return hints;
-  const claimed = new Set(
-    moves.flatMap((move) => [move.oldFileId, move.newFileId])
-  );
-  const previous = uniqueByName(orphans);
-  for (const [key, file] of uniqueByName(
-    files.filter((file) => (file.branchId ?? branchId) === branchId)
-  )) {
-    const old = previous.get(key);
-    if (
-      !file ||
-      !old ||
-      file.fileFormat !== 'JSON' ||
-      file.fileId === old.fileId ||
-      file.versionId === old.versionId ||
-      claimed.has(file.fileId) ||
-      claimed.has(old.fileId)
-    ) {
-      continue;
-    }
-    hints.set(file.fileId, { fileId: old.fileId, versionId: old.versionId });
-  }
-  return hints;
-}
-
 export class UploadSourcesStep {
   private spinner = logger.createSpinner('dots');
 
@@ -84,41 +29,6 @@ export class UploadSourcesStep {
     private gt: UploadSourcesClient,
     private settings: UploadSourcesSettings
   ) {}
-
-  /**
-   * Detects file moves by comparing local files against orphaned files.
-   * A move is detected when a local file has the same versionId (content hash)
-   * as an orphaned file but a different fileId (path hash).
-   */
-  private detectMoves(
-    localFiles: FileToUpload[],
-    orphanedFiles: OrphanedFile[]
-  ): MoveMapping[] {
-    const moves: MoveMapping[] = [];
-
-    // Build a map of versionId -> orphaned file
-    const orphansByVersionId = new Map<string, OrphanedFile>();
-    for (const orphan of orphanedFiles) {
-      orphansByVersionId.set(orphan.versionId, orphan);
-    }
-
-    // Check each local file against orphaned files
-    for (const local of localFiles) {
-      const orphan = orphansByVersionId.get(local.versionId);
-      if (orphan && orphan.fileId !== local.fileId) {
-        // Same content, different path = move detected
-        moves.push({
-          oldFileId: orphan.fileId,
-          newFileId: local.fileId,
-          newFileName: local.fileName,
-        });
-        // Remove from map to avoid matching same orphan twice
-        orphansByVersionId.delete(local.versionId);
-      }
-    }
-
-    return moves;
-  }
 
   async run({
     files,
@@ -140,7 +50,7 @@ export class UploadSourcesStep {
     );
 
     // Query file data and orphaned files in parallel
-    const [fileData, orphanedFilesResult] = await Promise.all([
+    const [fileData, heads] = await Promise.all([
       this.gt.queryFileData({
         sourceFiles: files.map((f) => ({
           fileId: f.fileId,
@@ -148,19 +58,15 @@ export class UploadSourcesStep {
           branchId: f.branchId ?? currentBranchId,
         })),
       }),
-      this.gt.getOrphanedFiles(
-        currentBranchId,
-        files.map((f) => f.fileId)
-      ),
+      this.gt.getOrphanedFiles(currentBranchId, []),
     ]);
 
-    // Renamed and removed files, for localizing Mintlify redirects later
-    recordOrphanedFileNames(
-      orphanedFilesResult.orphanedFiles.map((orphan) => orphan.fileName)
+    const { moves, orphans } = planFileMoves(
+      files,
+      heads.orphanedFiles,
+      currentBranchId
     );
-
-    // Detect file moves
-    const moves = this.detectMoves(files, orphanedFilesResult.orphanedFiles);
+    recordOrphanedFileNames(orphans.map((file) => file.fileName));
 
     // Track successfully moved files
     let successfullyMovedFileIds = new Set<string>();
@@ -213,7 +119,11 @@ export class UploadSourcesStep {
     const filesToSkipUpload: FileToUpload[] = [];
     files.forEach((f) => {
       const key = `${f.branchId ?? currentBranchId}:${f.fileId}:${f.versionId}`;
-      if (fileDataMap.has(key) || successfullyMovedFileIds.has(f.fileId)) {
+      if (
+        fileDataMap.has(key) ||
+        ((f.branchId ?? currentBranchId) === currentBranchId &&
+          successfullyMovedFileIds.has(f.fileId))
+      ) {
         filesToSkipUpload.push(f);
       } else {
         filesToUpload.push(f);
@@ -270,17 +180,12 @@ export class UploadSourcesStep {
       }))
     );
 
-    const renames = detectEditedRenames(
-      files,
-      orphanedFilesResult.orphanedFiles,
-      moves,
-      currentBranchId
+    await attachRenames(
+      result,
+      orphans,
+      currentBranchId,
+      moves.filter((move) => successfullyMovedFileIds.has(move.newFileId))
     );
-    for (const file of result) {
-      const renamedFrom = renames.get(file.fileId);
-      if (renamedFrom && file.branchId === currentBranchId)
-        file.renamedFrom = renamedFrom;
-    }
 
     const moveMsg = moves.length > 0 ? ` (${moves.length} moved)` : '';
     this.spinner.stop(chalk.green(`Files uploaded successfully${moveMsg}`));
