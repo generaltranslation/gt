@@ -1,4 +1,5 @@
 import { logErrorAndExit } from '../console/logging.js';
+import { sourceCatalogError } from './sourceCatalog.js';
 import chalk from 'chalk';
 
 import { findFilepath } from '../fs/findFilepath.js';
@@ -11,7 +12,7 @@ import { InlineLibrary } from '../types/libraries.js';
 import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 
 export async function aggregateInlineTranslations(
-  options: TranslateFlags & { check?: boolean },
+  options: TranslateFlags & { check?: boolean; sourceOnly?: boolean },
   settings: Settings,
   library: InlineLibrary,
   /** Receives each source file that could not be parsed. */
@@ -20,6 +21,7 @@ export async function aggregateInlineTranslations(
   translationFile?: string
 ): Promise<{
   updates: Updates;
+  dictionary?: string;
   /** Saves what was extracted in gt-lock.json, once the command has not failed. */
   saveExtractionCache: () => void;
 }> {
@@ -37,19 +39,36 @@ export async function aggregateInlineTranslations(
       './src/dictionary.ts',
     ]);
 
-  // ---- CREATING UPDATES ---- //
+  // Validation cache hits contain hashes without source content.
+  const cache = options.sourceOnly
+    ? undefined
+    : resolveExtractionCacheOptions(options, settings, true, translationFile);
   const { updates, errors, warnings, saveExtractionCache } =
     await createUpdates(
       options,
       settings.src,
       dictionary,
       library,
-      false,
+      !!options.sourceOnly,
       settings.files.gtJson.parsingFlags,
       settings.parsingOptions,
       skippedFiles,
-      resolveExtractionCacheOptions(options, settings, true, translationFile)
+      cache
     );
+
+  if (options.sourceOnly) {
+    if (errors.length) sourceCatalogError('The source scan failed', errors);
+    // Extractors report some omitted messages only as warnings.
+    if (warnings.length)
+      sourceCatalogError(
+        'Source-only generation stops on scan warnings',
+        warnings
+      );
+    if (!updates.length)
+      sourceCatalogError(
+        'The scan found no inline content or dictionary entries'
+      );
+  }
 
   if (warnings.length > 0) {
     logger.warn(
@@ -96,5 +115,5 @@ export async function aggregateInlineTranslations(
     );
   }
 
-  return { updates, saveExtractionCache };
+  return { updates, dictionary, saveExtractionCache };
 }

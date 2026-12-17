@@ -29,12 +29,40 @@ npx gt generate --check
 1. Reads `gt.config.json` to resolve the default locale, target locales, source globs, dictionary path, and `files.gt.output` path.
 2. Scans inline content and any configured dictionary using the detected library's extractor—the same extraction step used by [`gt translate`](/docs/cli/v12/reference/commands/translate).
 3. Updates the default-locale template with the extracted entries while preserving the existing key order for retained entries.
-4. Merges extracted entries into each target-locale file: existing target translations are preserved, new entries receive the source text, and stale entries removed from source code are pruned.
-5. If any source file fails to parse (and `--ignore-errors` is not set), preserves existing translations instead of dropping entries from the unparsed file. Exits with status 1 if an existing target file (or source file when retaining saved entries) contains unreadable JSON.
+4. Unless you pass `--source-only`, merges extracted entries into each target-locale file: existing target translations are preserved, new entries receive the source text, and stale entries removed from source code are pruned.
+5. In the default mode, if any source file fails to parse (and `--ignore-errors` is not set), preserves existing translations instead of dropping entries from the unparsed file. Exits with status 1 if an existing target file (or source file when retaining saved entries) contains unreadable JSON.
 
 `gt generate` never calls the General Translation API. When `--dry-run` is passed, it reports which files would be written without modifying disk. When `--check` is passed, it writes nothing and exits with status 1 if any translation file is out of date, `files.gt.output` is missing, or a source file could not be parsed (with `--ignore-errors`, `--check` validates against the entries the scan returned).
 
-If `files.gt.output` is not configured in `gt.config.json`, `gt generate` scans the project and exits without writing templates (or exits with status 1 under `--check`).
+By default, if `files.gt.output` is not configured in `gt.config.json`, `gt generate` scans the project and exits without writing templates (or exits with status 1 under `--check`).
+
+### Export a source catalog
+
+If your own translator manages target files, run `npx gt generate --source-only`.
+The CLI writes the usual hash-to-content JSON for `defaultLocale` and leaves all targets untouched.
+For example, with `files.gt.output` set to `locales/[locale].json` and `defaultLocale` set to `en`, add `--metadata` to write both `locales/en.json` and `locales/en.metadata.json`.
+
+```bash
+npx gt generate --source-only --metadata
+npx gt generate --source-only --metadata --check
+```
+
+Look up each source hash in the companion file. A single occurrence has a `dataFormat` and, when available, `id`, `context`, `maxChars`, and `filePaths`.
+When the scanner returns several occurrences of a hash, the CLI sorts their metadata into an array, keeping each ID with its own paths. Framework extractors that combine occurrences before returning them supply only the merged metadata. Paths are relative to the working directory.
+
+```json title="locales/en.metadata.json"
+{
+  "9c96cfb73d76906a": { "dataFormat": "MESSAGE_TREE", "maxChars": 16, "filePaths": ["src/a.tsx"] },
+  "9eb2dbf6073def42": [
+    { "dataFormat": "JSX", "id": "a", "filePaths": ["src/b.tsx"] },
+    { "dataFormat": "JSX", "id": "z", "filePaths": ["src/a.tsx"] }
+  ]
+}
+```
+
+Source-only generation requires a separate output path and runs a fresh scan even with `--extraction-cache`.
+A scan error, warning, skipped file, or empty result stops the command before it writes either file, even with `--ignore-errors`. This includes warnings that the scanner could not follow a translation function passed to a helper. Resolve all scan warnings before exporting, since some mean the catalog would be incomplete.
+Both `--check` and `--dry-run` cover only the requested outputs.
 
 ## Flags [#flags]
 
@@ -44,6 +72,8 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
+| `--source-only` | Generate only the configured default-locale catalog. | `boolean` | Yes | `false` |
+| `--metadata` | Write a companion `.metadata.json` file beside the catalog. Requires `--source-only`. | `boolean` | Yes | `false` |
 | `--check` | Write nothing; exit with code 1 if any translation file is out of date, `files.gt.output` is missing, or a source file fails to parse. | `boolean` | Yes | `false` |
 | `--dry-run` | Report which template files would be written without modifying files on disk. | `boolean` | Yes | `false` |
 | `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
