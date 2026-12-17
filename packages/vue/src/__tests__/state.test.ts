@@ -111,32 +111,49 @@ describe('gt-vue runtime state', () => {
     expect(secondPlugin.getLocale()).toBe('es');
   });
 
-  it('switches an earlier app without changing the browser plugin', async () => {
-    const cookies = installCookieDocument();
-    const first = createTestGT({ defaultLocale: 'en' });
-    const mounted = mount(
-      defineComponent({
+  it.each(['first', 'second'])(
+    'keeps the live browser owner when the %s app unmounts first',
+    async (removed) => {
+      const cookies = installCookieDocument();
+      const Root = defineComponent({
         setup() {
           const locale = useLocale();
           return () => locale.value;
         },
-      }),
-      first
-    );
-    const second = createGT({ locale: 'de' });
-    const listener = vi.fn();
-    const stop = onLocaleChange(listener);
-    await first.setLocale('fr');
-    await nextTick();
-    stop();
+      });
+      const first = createTestGT({ defaultLocale: 'en' });
+      const a = mount(Root, first);
+      const second = createGT({ locale: 'de', translations: { de: {} } });
+      expect(getLocale()).toBe('en');
+      expect(cookies.documentElement.lang).toBe('en');
+      const b = mount(Root, second);
+      const listener = vi.fn();
+      const stop = onLocaleChange(listener);
+      await first.setLocale('fr');
+      await nextTick();
 
-    expect(textContent(mounted.root)).toBe('fr');
-    expect(second.getLocale()).toBe('de');
-    expect(cookies.get('generaltranslation.locale')).toBe('de');
-    expect(cookies.documentElement.lang).toBe('de');
-    expect(listener).not.toHaveBeenCalled();
-    mounted.app.unmount();
-  });
+      expect(textContent(a.root)).toBe('fr');
+      expect(textContent(b.root)).toBe('de');
+      expect(getLocale()).toBe('de');
+      expect(cookies.get('generaltranslation.locale')).toBe('de');
+      expect(cookies.documentElement.lang).toBe('de');
+
+      const [leaving, remaining] = removed === 'first' ? [a, b] : [b, a];
+      leaving.app.unmount();
+      const expected = removed === 'first' ? 'de' : 'fr';
+      expect(getLocale()).toBe(expected);
+      expect(cookies.get('generaltranslation.locale')).toBe(expected);
+      expect(cookies.documentElement.lang).toBe(expected);
+      await setLocale('es');
+      expect(textContent(remaining.root)).toBe('es');
+      remaining.app.unmount();
+      expect(getLocale).toThrow('The GT Vue plugin is not installed');
+      await second.setLocale('zh');
+      stop();
+      expect(cookies.documentElement.lang).toBe('es');
+      expect(listener.mock.calls).toEqual([['es']]);
+    }
+  );
 
   it('persists the default locale when the browser has no locale cookie', () => {
     const cookieDocument = installCookieDocument();
@@ -312,30 +329,40 @@ describe('gt-vue runtime state', () => {
     expect(cookieDocument.get('generaltranslation.locale')).toBe('zh');
   });
 
-  it('reads an external cookie write and rerenders when setLocale is called', async () => {
-    const cookieDocument = installCookieDocument(
-      'generaltranslation.locale=en'
-    );
-    const plugin = createTestGT({ defaultLocale: 'en' });
-    const Root = defineComponent({
-      setup() {
-        const locale = useLocale();
-        return () => h('p', locale.value);
-      },
-    });
-    const mounted = mount(Root, plugin);
+  it.each(['en', 'de'])(
+    'commits an external cookie change from %s once',
+    async (initial) => {
+      const cookieDocument = installCookieDocument(
+        `generaltranslation.locale=${initial}`
+      );
+      const plugin = createTestGT({ defaultLocale: 'en' });
+      const Root = defineComponent({
+        setup() {
+          const locale = useLocale();
+          return () => h('p', locale.value);
+        },
+      });
+      const mounted = mount(Root, plugin);
 
-    cookieDocument.cookie = 'generaltranslation.locale=fr;path=/';
+      const listener = vi.fn();
+      const stop = onLocaleChange(listener);
+      cookieDocument.cookie = 'generaltranslation.locale=fr;path=/';
 
-    expect(plugin.getLocale()).toBe('fr');
-    expect(textContent(mounted.root)).toBe('en');
+      expect(plugin.getLocale()).toBe('fr');
+      expect(textContent(mounted.root)).toBe(initial);
 
-    await plugin.setLocale('fr');
-    await nextTick();
-
-    expect(textContent(mounted.root)).toBe('fr');
-    mounted.app.unmount();
-  });
+      await plugin.setLocale('fr');
+      await nextTick();
+      expect(textContent(mounted.root)).toBe('fr');
+      expect(listener.mock.calls).toEqual([['fr']]);
+      await plugin.setLocale('fr');
+      cookieDocument.cookie = 'generaltranslation.locale=es;path=/';
+      await plugin.setLocale('fr');
+      stop();
+      expect(listener.mock.calls).toEqual([['fr']]);
+      mounted.app.unmount();
+    }
+  );
 
   it('keeps useLocale and translations aligned on unrelated rerenders', async () => {
     const cookieDocument = installCookieDocument(

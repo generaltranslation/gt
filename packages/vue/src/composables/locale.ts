@@ -1,4 +1,4 @@
-import { computed, toRef, toValue, type MaybeRefOrGetter } from 'vue';
+import { computed, toRef, toValue, type MaybeRefOrGetter, type Ref } from 'vue';
 import { getI18nConfig, type LocaleCandidates } from 'gt-i18n/internal';
 import { getGTState, useGTState } from '../runtime/state';
 
@@ -18,7 +18,7 @@ export function getLocaleProperties(locale = getLocale()) {
   return getI18nConfig().getLocaleProperties(locale);
 }
 
-export function useLocale() {
+export function useLocale(): Readonly<Ref<string>> {
   return toRef(useGTState().getLocale);
 }
 

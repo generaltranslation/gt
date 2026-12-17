@@ -19,6 +19,7 @@ export function createCookieBackedLocale(
   const readCookie = () => getBrowserCookieValue(localeCookieName);
   const fallback = config.resolveSupportedLocale(locale);
   let savedCookie = readCookie();
+  let startingSPA = reload;
   let current =
     !browser || translations !== undefined
       ? fallback
@@ -30,9 +31,10 @@ export function createCookieBackedLocale(
 
   function persist() {
     // A newer cookie may have arrived while the SPA loaded its initial catalog.
-    if (!reload || readCookie() === savedCookie) {
+    if (!startingSPA || readCookie() === savedCookie) {
       setBrowserCookieValue(localeCookieName, current);
     }
+    startingSPA = false;
     if (browser && document.documentElement) {
       document.documentElement.lang = config.resolveCanonicalLocale(current);
       document.documentElement.dir = config.getLocaleDirection(current);
@@ -42,7 +44,9 @@ export function createCookieBackedLocale(
   }
 
   return {
-    initial: current,
+    get committed() {
+      return current;
+    },
     persist,
     getLocale() {
       // A hydration snapshot and module-level SPA translations belong to one fixed locale.

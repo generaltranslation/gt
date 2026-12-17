@@ -3,6 +3,7 @@ import {
   inject,
   shallowRef,
   triggerRef,
+  type App,
   type InjectionKey,
 } from 'vue';
 import {
@@ -33,11 +34,33 @@ import { createCookieBackedLocale } from './localeCookie';
 const gtContextKey = Symbol.for(
   'generaltranslation.gt-vue.context'
 ) as InjectionKey<GTState>;
-const browserState = /* @__PURE__ */ createGlobalSingleton<GTState>({
+const browserState = /* @__PURE__ */ createGlobalSingleton<{
+  beforeInstall?: GTState;
+  apps: { state: GTState; persist: () => void }[];
+}>({
   namespace: 'vue',
   key: 'browserState',
   notInitialized: missingPlugin,
 });
+
+function browserOwner() {
+  if (typeof document === 'undefined' || !browserState.isInitialized()) return;
+  const { apps, beforeInstall } = browserState.get();
+  return apps.at(-1)?.state ?? beforeInstall;
+}
+
+function onAppUnmount(app: App, release: () => void) {
+  if ('onUnmount' in app && typeof app.onUnmount === 'function') {
+    app.onUnmount(release);
+  } else {
+    // Vue 3.3 and 3.4 only expose component unmount hooks.
+    app.mixin({
+      unmounted() {
+        if (this.$parent === null) release();
+      },
+    });
+  }
+}
 
 /**
  * Create one plugin per app after initializeGT(), including one per SSR request.
@@ -57,7 +80,7 @@ export function createGTRuntime(options: CreateGTOptions, reload: boolean) {
     createCookieBackedLocale(options, reload, isBrowserState)
   );
   const getLocale = () => locale.value.getLocale();
-  const { initial } = locale.value;
+  const initial = locale.value.committed;
   const catalogs = new Map<string, TranslationCatalog | undefined>([
     [defaultLocale, {}],
   ]);
@@ -72,7 +95,7 @@ export function createGTRuntime(options: CreateGTOptions, reload: boolean) {
   let startedInSource = false;
 
   function isBrowserState(): boolean {
-    return typeof document !== 'undefined' && browserState.get() === state;
+    return browserOwner() === state;
   }
 
   function notify(target: string) {
@@ -85,7 +108,7 @@ export function createGTRuntime(options: CreateGTOptions, reload: boolean) {
       catalogs.set(target, catalog);
       if (target === getLocale()) {
         triggerRef(locale);
-        if (startedInSource) {
+        if (startedInSource && target === locale.value.committed) {
           startedInSource = false;
           notify(target);
         }
@@ -112,13 +135,14 @@ export function createGTRuntime(options: CreateGTOptions, reload: boolean) {
   const setLocale: GTPlugin['setLocale'] = async (candidate) => {
     const target = config.resolveSupportedLocale(candidate);
     if (reload) {
-      if (target !== getLocale()) locale.value.setLocale(target);
+      if (isBrowserState() && target !== getLocale())
+        locale.value.setLocale(target);
       return;
     }
     const change = ++request;
     await load(target);
     if (change !== request) return;
-    const previous = getLocale();
+    const previous = locale.value.committed;
     locale.value.setLocale(target);
     triggerRef(locale);
     startedInSource = false;
@@ -200,10 +224,26 @@ export function createGTRuntime(options: CreateGTOptions, reload: boolean) {
     getGT: async () => createTag(await loadParams()),
     getMessages: async () => createMessages(await loadParams()),
   };
-  function activate() {
+  function activate(app?: App) {
     if (typeof document === 'undefined') return;
-    locale.value.persist();
-    browserState.set(state);
+    if (!browserState.isInitialized()) browserState.set({ apps: [] });
+    const browser = browserState.get();
+    const { apps } = browser;
+    if (!app && apps.length) return;
+    if (browserOwner() !== state) locale.value.persist();
+    if (!app) {
+      browser.beforeInstall = state;
+      return;
+    }
+    browser.beforeInstall = undefined;
+    const owner = { state, persist: locale.value.persist };
+    apps.push(owner);
+    onAppUnmount(app, () => {
+      const index = apps.indexOf(owner);
+      if (index === -1) return;
+      apps.splice(index, 1);
+      if (index === apps.length) apps.at(-1)?.persist();
+    });
   }
   const plugin: GTPlugin = {
     getLocale,
@@ -213,6 +253,7 @@ export function createGTRuntime(options: CreateGTOptions, reload: boolean) {
     loadTranslations,
     install(app) {
       app.provide(gtContextKey, state);
+      activate(app);
       const target = getLocale();
       if (!catalogs.has(target)) {
         startedInSource = true;
@@ -248,6 +289,7 @@ export function getGTState(): GTState {
   const state = hasInjectionContext() ? inject(gtContextKey, null) : null;
   if (state) return state;
   if (fallbackState) return fallbackState;
-  if (typeof document === 'undefined') throw new Error(missingPlugin());
-  return browserState.get();
+  const owner = browserOwner();
+  if (!owner) throw new Error(missingPlugin());
+  return owner;
 }

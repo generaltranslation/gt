@@ -94,6 +94,20 @@ describe('gt-vue package layout', () => {
     expect(parseLocale(request)).toBe('de');
   });
 
+  it.each(['.d.mts', '.d.cts'])(
+    'uses the single-parameter Vue 3.3 and 3.4 Ref in %s',
+    (extension) => {
+      const dist = fileURLToPath(new URL('../../dist', import.meta.url));
+      const declarations = readdirSync(dist)
+        .filter((name) => name.endsWith(extension))
+        .map((name) => readFileSync(join(dist, name), 'utf8'))
+        .join('\n');
+      expect(declarations.match(/function useLocale\(\): (.*);/)?.[1]).toBe(
+        'Readonly<Ref<string>>'
+      );
+    }
+  );
+
   it('type-checks the public catalog and T prop contracts', async () => {
     const packageRoot = fileURLToPath(new URL('../..', import.meta.url));
     const fixtureDirectory = mkdtempSync(

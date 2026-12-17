@@ -7,6 +7,7 @@ import {
   Num,
   Plural,
   T,
+  createGT,
   getLocale,
   msg,
   useGT,
@@ -18,6 +19,7 @@ import {
   createTestGT,
   resetI18nSingletons,
   installCookieDocument,
+  mount,
   renderWithPlugin,
   stripFragmentMarkers,
   type TestCookieDocument,
@@ -61,6 +63,27 @@ describe('gt-vue SPA runtime', () => {
     expect(loadTranslations).toHaveBeenCalledOnce();
     expect(loadTranslations).toHaveBeenCalledWith('fr');
     expect(browser.cookies.get('generaltranslation.locale')).toBe('fr');
+  });
+
+  it('restores an installed SPA and stops reloading after it unmounts', async () => {
+    const { cookies, reload } = installBrowser();
+    const plugin = await initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['fr'],
+    });
+    const Root = defineComponent({ render: () => null });
+    const spa = mount(Root, plugin);
+    const other = mount(
+      Root,
+      createGT({ locale: 'fr', translations: { fr: {} } })
+    );
+    expect(getLocale()).toBe('fr');
+    other.app.unmount();
+    expect(getLocale()).toBe('en');
+    expect(cookies.get('generaltranslation.locale')).toBe('en');
+    spa.app.unmount();
+    await plugin.setLocale('fr');
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('uses an explicit locale before a stale cookie and persists it', async () => {
