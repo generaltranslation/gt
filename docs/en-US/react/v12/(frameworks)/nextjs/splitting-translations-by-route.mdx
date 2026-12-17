@@ -14,7 +14,7 @@ related:
 A visitor to your home page can skip messages used only in settings. You mark the route boundaries in Server Components. The production build decides which translations each boundary needs.
 
 <Callout type="info">
-  This experiment requires builds of `gt` and `gt-next` that provide `gt extract-manifest`, `gt-next/experimental/config`, and `gt-next/experimental/chunks`. The example uses Next.js 16.5.1 with Turbopack, the Node.js runtime, and default output and URL paths.
+  This experiment requires builds of `gt` and `gt-next` that provide `gt extract`, `gt-next/experimental/config`, and `gt-next/experimental/chunks`. The example uses Next.js 16.5.1 with Turbopack, the Node.js runtime, and default output and URL paths.
 </Callout>
 
 ## Before you start [#requirements]
@@ -128,10 +128,10 @@ export function SaveButton() {
 
 Update the local catalogs through your existing workflow, such as [`gt translate`](/docs/cli/v12/reference/commands/translate) or [local generation](/docs/react/v12/nextjs/local-translations#generate). Make sure `translations/fr.json` contains the French translation for the button.
 
-Run [`gt extract-manifest`](/docs/cli/v12/reference/commands/extract-manifest) from the app directory after the last source edit and before every production build. It records where code reads translations, leaving the catalogs untouched.
+Run [`gt extract`](/docs/cli/v12/reference/commands/extract) from the app directory after the last source edit and before every production build. It records where code reads translations, leaving the catalogs untouched.
 
 ```bash
-npx gt extract-manifest -o .gt/manifest.json && npx next build --turbopack && npx next start
+npx gt extract -o .gt/manifest.json && npx next build --turbopack && npx next start
 ```
 
 Open `/settings` in French. Check the translated button on reload and after client navigation. Compare the home page and settings responses in the browser's network panel. A translation used only by the settings page can stay out of the initial home page response.
@@ -141,7 +141,7 @@ Open `/settings` in French. Check the translated button on reload and after clie
 - **Shared layouts.** An unwrapped page inherits its closest verified layout. A page without a verified ancestor uses the root. Use a layout for messages shared by routes that people visit together. Separate pages can receive copies of the same translation.
 - **Fallback screens.** Loading and error messages can travel with the closest verified enclosing layout. A nested `not-found` can use a verified non-root layout. Keep these boundaries in the layout because the page may never render.
 - **Parallel routes.** A named slot can use its own segment. To cover the slot with its host layout, destructure the slot and render it directly beside `{children}` inside the segment. Otherwise the build looks for a verified outer layout.
-- **Lazy imports.** When the build can associate messages with a browser import, it loads a translation pack before the import resolves. Trigger lazy imports after the root initializes. Direct module-level imports keep their messages at the root. Avoid translating during module evaluation.
+- **Lazy imports.** When the build can associate messages with a browser import, it loads a translation pack before the import resolves. Trigger lazy imports after the root initializes. Messages used by dynamic `import()` expressions at module scope stay at the root. Avoid translating during module evaluation.
 - **Always available.** Deferred [`msg`](/docs/react/v12/reference/functions/msg) messages can be read elsewhere. They stay in `HOISTED`, along with translations whose uses the build cannot fully place, including intercepted routes and root or named-slot 404s.
 
 The build can omit a direct server-only lookup from the browser catalog when no client or fallback needs that key. To check the result, inspect the locale index at `.next/server/gt-chunks.json`, its tables under `.next/server/gt-chunks/`, and any public lazy packs under `.next/static/gt/`.

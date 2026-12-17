@@ -1,7 +1,7 @@
 ---
 
-title: gt extract-manifest
-description: Record where JavaScript and TypeScript code reads translations for use during a build. API reference for the gt extract-manifest command.
+title: gt extract
+description: Record where JavaScript and TypeScript code reads translations for use during a build. API reference for the gt extract command.
 
 ---
 
@@ -10,12 +10,13 @@ This experimental command works offline without an API key. It keeps separate lo
 ## Options [#options]
 
 ```bash
-npx gt extract-manifest [paths...] [-c <path>] [-o <path>]
+npx gt extract [paths...] [--format <format>] [-c <path>] [-o <path>]
 ```
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `[paths...]` | Files, directories, or quoted globs relative to the working directory. These replace the configured patterns. | `string[]` | Yes | [`src`](/docs/cli/v12/reference/config#src) or the default React patterns |
+| `--format <format>` | Output format. The only supported value is `manifest`. | `string` | Yes | `manifest` |
 | `-c, --config <path>` | Configuration file to read. Configured patterns resolve from the project containing the config. | `string` | Yes | Automatic discovery |
 | `-o, --output <path>` | Dedicated JSON file relative to the working directory. Use `-` for standard output. | `string` | Yes | Standard output |
 
@@ -24,19 +25,19 @@ npx gt extract-manifest [paths...] [-c <path>] [-o <path>]
 Run from the app directory before [splitting translations by route](/docs/react/v12/nextjs/splitting-translations-by-route).
 
 ```bash
-npx gt extract-manifest -o .gt/manifest.json
+npx gt extract -o .gt/manifest.json
 ```
 
 From the workspace root, specify both the app config and the output path. Include shared source packages in the app's `src` patterns.
 
 ```bash
-npx gt extract-manifest -c apps/web/gt.config.json -o apps/web/.gt/manifest.json
+npx gt extract --format manifest -c apps/web/gt.config.json -o apps/web/.gt/manifest.json
 ```
 
 You can also pass a narrower selection for inspection. Each explicit include must match a source file. Keep the full application scope for a production build.
 
 ```bash
-npx gt extract-manifest 'app/**/*.tsx' '!app/**/*.test.tsx'
+npx gt extract 'app/**/*.tsx' '!app/**/*.test.tsx'
 ```
 
 ## Read the result [#result]
