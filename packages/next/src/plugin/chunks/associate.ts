@@ -21,7 +21,8 @@ export function addEntry(
 ) {
   if (
     /^(src\/)?app\/.+/.test(entry) &&
-    /\/(layout|page)$/.test(entry) &&
+    // Next renders loading and error inside the layout's children router, outside the page.
+    /\/(layout|page|loading|error)$/.test(entry) &&
     !/\/(?:@|\(\.)/.test(entry)
   ) {
     const owner = segments.has(entry)

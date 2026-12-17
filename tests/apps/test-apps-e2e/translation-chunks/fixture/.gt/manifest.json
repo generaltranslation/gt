@@ -162,14 +162,50 @@
     },
     {
       "path": "app/other/Other.jsx",
-      "digest": "18c45fd56fbd3280dbb0e55e51357c982918a68fdec15781b4535eb0a7f6635e",
+      "digest": "67d9477a270ebdce869825e7635de820b8c46f5e41516f3df100b24e81c988d8",
       "sites": [
         {
-          "id": "4fa1359de246ee5f",
-          "start": 194,
-          "end": 206,
+          "id": "031233c3cad2efe7",
+          "start": 372,
+          "end": 384,
           "kind": "direct",
           "hashes": ["aafef23dd992f8c4"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/other/error.jsx",
+      "digest": "8d67d0ba271ba2fd65db90bad37324f4a562387581298abc4f7aa706d1cecaf9",
+      "sites": [
+        {
+          "id": "497f6f6eebeabb0e",
+          "start": 154,
+          "end": 162,
+          "kind": "direct",
+          "hashes": ["6958c12e7c5bf16f"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "app/other/layout.jsx",
+      "digest": "15f976c1c22672cc4697a73ca9d004a73bf1c077a485813408a009a07e20e2e3",
+      "sites": [],
+      "diagnostics": []
+    },
+    {
+      "path": "app/other/loading.jsx",
+      "digest": "d730f061fb2432af2903412a8ca66502b46592b82e7c765743a2a9cb683b2914",
+      "sites": [
+        {
+          "id": "f60219297453df5d",
+          "start": 118,
+          "end": 128,
+          "kind": "direct",
+          "hashes": ["3fa8f2db539948b2"],
           "resolution": "exact"
         }
       ],

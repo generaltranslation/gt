@@ -51,6 +51,72 @@ describe('translation delivery', () => {
     });
     expect(Object.fromEntries(packs)).toEqual({ open: ['mixed', 'child'] });
   });
+
+  it.each(['loading', 'error'])(
+    'assigns %s to the nearest enclosing layout, skipping the sibling page',
+    (kind) => {
+      const parent = 'src/app/(shop)/layout';
+      const nested = 'src/app/(shop)/items/layout';
+      const ids = new Set([parent, nested, 'src/app/(shop)/items/page']);
+      const path = delivery();
+      addEntry(path, 'src/app/(shop)/items/' + kind, ids);
+      addEntry(path, 'src/app/(shop)/items/[id]/' + kind, ids);
+      expect(path).toEqual({ ...delivery(), segments: new Set([nested]) });
+      addEntry(path, 'src/app/(shop)/items-old/' + kind, ids);
+      expect(path.segments).toEqual(new Set([parent, nested]));
+
+      const unowned = delivery();
+      addEntry(unowned, 'app/a/' + kind, new Set(['app/a/page']));
+      expect(unowned.uncovered).toBe(true);
+    }
+  );
+
+  it.each([
+    'app/global-error',
+    'app/a/template',
+    'app/a/not-found',
+    'app/a/@aside/loading',
+    'app/a/(.)modal/error',
+    'app/a/(..)(..)modal/loading',
+    'app/a/(...)modal/error',
+    'app/a/unknown',
+  ])('hoists a covered fallback chunk shared with %s', (entry) => {
+    const path = delivery();
+    addEntry(path, entry, segments);
+    addEntry(path, 'app/loading', segments);
+    expect(path).toEqual({
+      ...delivery(),
+      segments: new Set(['app/layout']),
+      uncovered: true,
+    });
+  });
+
+  it('retains an unknown loader even when all static consumers are covered', () => {
+    const paths = new Map<string, ReturnType<typeof delivery>>();
+    const file = 'static/chunks/view.js';
+    const path = delivery();
+    paths.set(file, path);
+    addEntry(path, 'app/a/error', segments);
+    addEntry(path, 'app/a/page', segments);
+    recordImports(
+      'other("static/chunks/view.js")',
+      new Map(),
+      new Map(),
+      paths
+    );
+    const { groups } = associate(
+      {
+        client: new Map([[file, direct('shared')]]),
+        server: new Map(),
+        fallback: [],
+      },
+      paths,
+      new Set(['shared']),
+      segments
+    );
+    expect(groups.get('HOISTED')).toEqual(['shared']);
+  });
+
   it('hoists only the uncertain hashes and every deferred message', () => {
     const a = delivery(),
       ambiguous = delivery();

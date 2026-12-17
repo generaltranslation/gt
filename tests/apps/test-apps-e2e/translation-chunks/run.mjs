@@ -33,6 +33,7 @@ async function check(origin, browser, locale) {
   page.on('pageerror', (e) => errors.push(e.message));
   const prefix = locale === 'en' ? '' : locale + '_';
   const gate = Promise.withResolvers();
+  const failure = Promise.withResolvers();
   let damaged = false;
   await page.route('**/_next/static/gt/*.json', async (route) => {
     const file = new URL(route.request().url()).pathname.split('/').pop();
@@ -134,6 +135,17 @@ async function check(origin, browser, locale) {
       await page.locator('header output').innerText(),
       prefix + 'Daffodil'
     );
+    await page.route('**/fail', async (route) => {
+      await failure.promise;
+      await route.fulfill({ status: 500 });
+    });
+    await page.getByRole('button', { name: 'fail' }).click();
+    await page.getByText(prefix + 'Loading', { exact: true }).waitFor();
+    failure.resolve();
+    await page
+      .getByRole('button', { name: prefix + 'Retry', exact: true })
+      .click();
+    await page.waitForSelector('aside');
     await page.click('a[href="/plain"]');
     await page.waitForSelector('article');
     assert.equal(await page.locator('article').innerText(), prefix + 'Iris');
@@ -144,6 +156,7 @@ async function check(origin, browser, locale) {
     );
   } finally {
     gate.resolve();
+    failure.resolve();
     await ctx.close();
   }
 }
@@ -244,6 +257,10 @@ try {
   assert.deepEqual(
     new Set(Object.values(tables['app/other/page'])),
     new Set(['fr_Carnation', 'fr_Jasmine', 'fr_Poppy'])
+  );
+  assert.deepEqual(
+    new Set(Object.values(tables['app/other/layout'])),
+    new Set(['fr_Loading', 'fr_Retry'])
   );
   assert.deepEqual(Object.values(tables['app/layout']), ['fr_Iris']);
   assert(!Object.hasOwn(tables, 'app/plain/page'));
