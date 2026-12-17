@@ -762,3 +762,36 @@ it('distinguishes a direct await from an unawaited call in a derived context', a
       .map((d) => d.start)
   ).toEqual([result?.sites[1]?.start]);
 });
+
+it.each(['0', '+0', '-0', '-0 as const'])(
+  'matches a lone numeric zero to an absent derived child (%s)',
+  async (expression) => {
+    const file = write(
+      'zero.tsx',
+      "import {T,Derive} from 'gt-next'; const zero = " +
+        expression +
+        "; <T>Open <Derive>{zero}</Derive></T>; <T>Open <Derive>{'0'}</Derive></T>; <T>Open <Derive>{zero}x</Derive></T>;"
+    );
+    const result = (await scan(file)).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    // Hashes from prepareT for 0, "0" and [0, "x"] respectively.
+    expect(result?.sites.map((s) => s.hashes)).toEqual([
+      ['1be5be09518bf835'],
+      ['4eaeed8c8543b088'],
+      ['a12d8c90b5a940a0'],
+    ]);
+  }
+);
+
+it('keeps numeric and string zero distinct through helper branches', async () => {
+  const file = write(
+    'choice.tsx',
+    "import {T,Derive} from 'gt-next'; const label=()=> flag ? -0 : '0'; <T>Open <Derive>{label()}</Derive></T>;"
+  );
+  const result = (await scan(file)).get(file);
+  expect(result?.diagnostics).toEqual([]);
+  expect(result?.sites[0]?.hashes).toEqual([
+    '1be5be09518bf835',
+    '4eaeed8c8543b088',
+  ]);
+});
