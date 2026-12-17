@@ -1700,7 +1700,14 @@ See https://www.npmjs.com/package/${runtime}`);
             })
         );
       }
-      const generatedLoader = usesAppLoader && !buildTool?.ownsLoader;
+      // Vite without a frontend SDK has no framework setup, but init still leaves its source alone.
+      const keepLoader =
+        !usesAppLoader ||
+        (setup.keepAppSource &&
+          !setup.framework &&
+          packageJson &&
+          isPackageInstalled('vite', packageJson, false, true));
+      const generatedLoader = !keepLoader && !buildTool?.ownsLoader;
       const loader = generatedLoader
         ? await createLoadTranslationsFile({
             appDirectory: cwd,
@@ -1715,7 +1722,7 @@ See https://www.npmjs.com/package/${runtime}`);
       if (loader === 'created' || loader === 'updated') {
         session.step(`${loader} loadTranslations.js`);
       }
-      if (loader === 'custom' || !usesAppLoader) {
+      if (loader === 'custom' || keepLoader) {
         const [loaderFile] = findLoadTranslationsFiles(cwd);
         if (loaderFile) {
           getLoaderUpdateActions(
@@ -1770,11 +1777,15 @@ See https://www.npmjs.com/package/${runtime}`);
         });
       }
     }
-    if (cdnReady && configuredOutput !== undefined) {
+    // A retry no longer has files.gt.output to identify the old loader.
+    if (configUpdate.clearGtOutput) {
+      const remove = cdnReady
+        ? 'Remove'
+        : 'Once a project ID is set and CDN loading is enabled, remove';
       for (const runtime of this.initializerRuntimes(runtimeSetup)) {
         reportManualAction({
-          whatHappened: `Translations now load from the CDN, but ${runtime} may still receive a local loader for ${configuredOutput}`,
-          fix: `Remove the loadTranslations option from initializeGT() or initializeGTSPA() so ${runtime} loads translations from the CDN`,
+          whatHappened: `${runtime} may still receive a local loader for ${configuredOutput} that takes precedence over the CDN`,
+          fix: `${remove} the loadTranslations option from initializeGT() or initializeGTSPA() so ${runtime} loads translations from the CDN`,
         });
       }
     }

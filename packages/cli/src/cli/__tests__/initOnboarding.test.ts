@@ -399,41 +399,70 @@ describe('init and configure onboarding', () => {
     expect(config.files?.gt).toEqual(gt);
   });
 
+  async function setup(command: string, ...args: string[]) {
+    const actual = await vi.importActual<
+      typeof import('../../setup/detectFramework.js')
+    >('../../setup/detectFramework.js');
+    vi.mocked(detectFramework).mockImplementation(actual.detectFramework);
+    const program = new Command();
+    main(program);
+    await program.parseAsync(
+      [
+        '--skip-version-check',
+        command,
+        '--json',
+        '--defaults',
+        '--default-locale',
+        'en',
+        '--locales',
+        'fr',
+        '--no-dev-credentials',
+        ...args,
+      ],
+      { from: 'user' }
+    );
+    return events().at(-1);
+  }
+
+  it.each(['gt-node', 'gt-i18n'])(
+    'init --no-react-setup leaves Vite source untouched with only %s',
+    async (runtime) => {
+      useFreshApp({
+        dependencies: { [runtime]: '*' },
+        devDependencies: { gt: '*', vite: '*' },
+      });
+      fs.mkdirSync(file('src'));
+      expect(await setup('init', '--no-react-setup')).toMatchObject({
+        outcome: 'success',
+      });
+      expect(fs.readdirSync(file('src'))).toEqual([]);
+      expect(readConfig().framework).toBeUndefined();
+
+      const loader = 'export default () => ({});';
+      fs.writeFileSync(file('src/loadTranslations.ts'), loader);
+      expect(
+        await setup('init', '--no-react-setup', '--translations-dir', 'src/new')
+      ).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [expect.stringMatching(/src\/loadTranslations\.ts.*src\/new/)],
+      });
+      expect(fs.readdirSync(file('src'))).toEqual(['loadTranslations.ts']);
+      expect(fs.readFileSync(file('src/loadTranslations.ts'), 'utf8')).toBe(
+        loader
+      );
+    }
+  );
+
   describe.each([
     ['gt-vue', 'vue', 'gtVue'],
     ['gt-svelte', 'svelte', 'gtSvelte'],
   ] as const)('%s Vite setup', (runtime, frontend, plugin) => {
-    beforeEach(async () => {
-      const actual = await vi.importActual<
-        typeof import('../../setup/detectFramework.js')
-      >('../../setup/detectFramework.js');
-      vi.mocked(detectFramework).mockImplementation(actual.detectFramework);
+    beforeEach(() => {
       useFreshApp({
         dependencies: { [runtime]: '*', vite: '*' },
         devDependencies: { gt: '*' },
       });
     });
-
-    async function setup(command: string, ...args: string[]) {
-      const program = new Command();
-      main(program);
-      await program.parseAsync(
-        [
-          '--skip-version-check',
-          command,
-          '--json',
-          '--defaults',
-          '--default-locale',
-          'en',
-          '--locales',
-          'fr',
-          '--no-dev-credentials',
-          ...args,
-        ],
-        { from: 'user' }
-      );
-      return events().at(-1);
-    }
 
     it.each(['init', 'configure'])(
       'stops %s before React setup when the frontend SDK is missing',
@@ -486,18 +515,41 @@ describe('init and configure onboarding', () => {
           files: { gt: { output: 'src/locales/[locale].json' } },
         })
       );
-      expect(await setup('configure', '--storage', 'cdn')).toMatchObject({
-        outcome: 'needs_human_action',
-        actions: [
-          expect.stringContaining('cacheUrl'),
-          expect.stringContaining('--project-id'),
-        ],
-      });
+      const first = await setup('configure', '--storage', 'cdn');
       expect(readConfig().cacheUrl).toBeNull();
       expect(await setup('init', '--project-id', 'project')).toMatchObject({
         outcome: 'needs_human_action',
         actions: [expect.stringContaining('cacheUrl')],
       });
+      const config = readConfig();
+      delete config.cacheUrl;
+      fs.writeFileSync(file('gt.config.json'), JSON.stringify(config));
+      expect(await setup('configure')).toMatchObject({ outcome: 'success' });
+      expect(readConfig().files.gt).toEqual({ publish: true });
+      expect(first).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [
+          expect.stringContaining('cacheUrl'),
+          expect.stringContaining('--project-id'),
+          expect.stringMatching(
+            /Once .*remove .*loadTranslations.*initializeGT\(\).*initializeGTSPA\(\)/
+          ),
+        ],
+      });
+    });
+
+    it('includes the loader step before retrying CDN setup with a project ID', async () => {
+      await setup('configure', '--storage', 'local');
+      const first = await setup('configure', '--storage', 'cdn');
+      expect(await setup('configure', '--project-id', 'project')).toMatchObject(
+        {
+          outcome: 'success',
+        }
+      );
+      expect(first.actions).toEqual([
+        expect.stringContaining('--project-id'),
+        expect.stringContaining('loadTranslations'),
+      ]);
     });
 
     it('reports a missing CDN project without provisioning credentials', async () => {
