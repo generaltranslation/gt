@@ -8,6 +8,7 @@ import { renderMarkdownReport } from './lib/stats.mjs';
 import { runUseGtTrack } from './lib/tracks/usegt-t.mjs';
 import { runTComponentTrack } from './lib/tracks/t-component.mjs';
 import { runSsrMixedTrack } from './lib/tracks/ssr-mixed.mjs';
+import { runSplitSpaTrack } from './lib/tracks/split-spa.mjs';
 import { runClientSpaTrack } from './lib/tracks/client-spa.mjs';
 import { runBundlesTrack } from './lib/tracks/bundles.mjs';
 import { runCliTrack } from './lib/tracks/cli.mjs';
@@ -18,6 +19,7 @@ const ALL_TRACKS = {
   'usegt-t': { run: runUseGtTrack, needsBrowser: true },
   't-component': { run: runTComponentTrack, needsBrowser: true },
   'ssr-mixed': { run: runSsrMixedTrack, needsBrowser: false },
+  'split-spa': { run: runSplitSpaTrack, needsBrowser: true },
   'client-spa': { run: runClientSpaTrack, needsBrowser: true },
   bundles: { run: runBundlesTrack, needsBrowser: false },
   cli: { run: runCliTrack, needsBrowser: false },
