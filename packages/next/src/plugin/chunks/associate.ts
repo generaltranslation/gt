@@ -52,10 +52,12 @@ export function addEntry(
   segments: Set<string>,
   hosts: SlotHosts
 ) {
+  const notFound = entry.endsWith('/not-found');
   if (
     /^(src\/)?app\/.+/.test(entry) &&
-    // Next renders loading and error inside the layout's children router, outside the page.
-    /\/(layout|page|loading|error)$/.test(entry) &&
+    // Next gives the not-found boundary only to the children router, inside the layout.
+    (/\/(layout|page|loading|error)$/.test(entry) ||
+      (notFound && !entry.includes('/@'))) &&
     knownRoute(entry, hosts)
   ) {
     const owner = segments.has(entry)
@@ -63,7 +65,7 @@ export function addEntry(
       : [...segments]
           .filter((id) => ancestor(id, entry, hosts))
           .sort((a, b) => b.length - a.length)[0];
-    if (owner) {
+    if (owner && !(notFound && /^(?:src\/)?app\/layout$/.test(owner))) {
       target.segments.add(owner);
       return;
     }

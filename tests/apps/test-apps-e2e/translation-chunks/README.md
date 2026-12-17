@@ -24,6 +24,8 @@ To enroll a page or layout, return a single `GTSegment` from its default functio
 
 The fixture covers tagged templates, finite variants, JSX, a server-only message, mixed and computed imports, and an unused tag. It checks translated SSR, hydration, navigation, module-scope preloading and a nested click import from a second installation of `gt-next`. It also rejects stale source digests and checks that lazy and server-only translations stay out of the initial browser catalog.
 
+Navigating from `/plain` to `/other/missing` calls `notFound()`. The fixture checks the translated fallback on navigation and reload and verifies that its translation ships with `app/other/layout`, alongside the loading, error and summary slot translations.
+
 The build writes a locale index to `.next/server/gt-chunks.json`, one content-addressed table per locale under `.next/server/gt-chunks/` and public packs under `.next/static/gt/`. Each server render reads only the active locale’s table and shares it across segments. The browser receives the active locale's import index with the root. The SSR client tree gets the complete local table in memory. The browser adds each verified pack to its snapshot before the associated import resolves. Segment overrides still take precedence.
 
 ## Limits

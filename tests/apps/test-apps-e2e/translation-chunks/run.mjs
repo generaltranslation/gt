@@ -52,6 +52,7 @@ async function check(origin, browser, locale) {
     assert(html.includes('<strong>' + prefix + 'Magnolia</strong>'));
     assert(
       !html.includes('_Carnation') &&
+        !html.includes('_Not found') &&
         !html.includes('_Juniper') &&
         !html.includes('_Gardenia')
     );
@@ -157,6 +158,18 @@ async function check(origin, browser, locale) {
     await page.click('a[href="/plain"]');
     await page.waitForSelector('article');
     assert.equal(await page.locator('article').innerText(), prefix + 'Iris');
+    await page.click('a[href="/other/missing"]');
+    const fallback = page.getByRole('heading', {
+      name: prefix + 'Not found',
+      exact: true,
+    });
+    await fallback.waitFor();
+    assert.equal(
+      await page.locator('header output').innerText(),
+      prefix + 'Daffodil'
+    );
+    await page.reload();
+    await fallback.waitFor();
     assert.equal(requests.length, prefix ? 4 : 0);
     assert.deepEqual(errors, []);
     process.stdout.write(
@@ -268,7 +281,7 @@ try {
   );
   assert.deepEqual(
     new Set(Object.values(tables['app/other/layout'])),
-    new Set(['fr_Loading', 'fr_Retry', 'fr_Carnation'])
+    new Set(['fr_Loading', 'fr_Retry', 'fr_Carnation', 'fr_Not found'])
   );
   assert.deepEqual(Object.values(tables['app/layout']), ['fr_Iris']);
   assert(!Object.hasOwn(tables, 'app/plain/page'));
@@ -295,7 +308,10 @@ try {
   })) {
     if (!file.endsWith('.js')) continue;
     const code = readFileSync(join(cwd, '.next/static/chunks', file), 'utf8');
-    assert.doesNotMatch(code, /(?:fr|ja)_(?:Gardenia|Juniper|Carnation)/);
+    assert.doesNotMatch(
+      code,
+      /(?:fr|ja)_(?:Gardenia|Juniper|Carnation|Not found)/
+    );
   }
   // A missing unused locale must not break SSR for any active locale.
   const index = json('.next/server/gt-chunks.json');

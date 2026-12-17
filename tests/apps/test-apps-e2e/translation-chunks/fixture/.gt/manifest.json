@@ -233,6 +233,27 @@
       "diagnostics": []
     },
     {
+      "path": "app/other/missing/page.jsx",
+      "digest": "560a699712f0a68000cd8effab8e8f23a417a8b22541ffcd872b40b19292195e",
+      "sites": [],
+      "diagnostics": []
+    },
+    {
+      "path": "app/other/not-found.jsx",
+      "digest": "a720f1fdd7f34f0ed533857f1dc58fefa559541199932d3dba04c4869f0680c0",
+      "sites": [
+        {
+          "id": "e23bfc3d52d2a320",
+          "start": 120,
+          "end": 132,
+          "kind": "direct",
+          "hashes": ["7e42ba5a68cca2de"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
       "path": "app/other/page.jsx",
       "digest": "41f226d0a58a14d420f519fa0fe7bcb4186760a346800943b6fe0430d921cfe5",
       "sites": [
@@ -272,12 +293,12 @@
     },
     {
       "path": "app/plain/page.jsx",
-      "digest": "85cdc16a7fd8384ea51b6eaf30fda2de1db5f8fb5a508f75c113b9a0b8fd4a28",
+      "digest": "7665e62c37a2a6f25a09769e8462cb70023dac1902b3e52cc4848e67d08857bc",
       "sites": [
         {
-          "id": "b643676c40a442e5",
-          "start": 121,
-          "end": 128,
+          "id": "95330eff5429ad9e",
+          "start": 166,
+          "end": 173,
           "kind": "direct",
           "hashes": ["7e1754e9bff4c354"],
           "resolution": "exact"

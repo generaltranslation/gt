@@ -54,7 +54,7 @@ describe('translation delivery', () => {
     expect(Object.fromEntries(packs)).toEqual({ open: ['mixed', 'child'] });
   });
 
-  it.each(['loading', 'error'])(
+  it.each(['loading', 'error', 'not-found'])(
     'assigns %s to the nearest enclosing layout, skipping the sibling page',
     (kind) => {
       const parent = 'src/app/(shop)/layout';
@@ -72,6 +72,72 @@ describe('translation delivery', () => {
       expect(unowned.uncovered).toBe(true);
     }
   );
+
+  it.each([
+    'app/not-found',
+    'src/app/not-found',
+    'app/global-not-found',
+    'src/app/items/not-found',
+    'app/items/@aside/not-found',
+    'app/items/(.)photo/not-found',
+    'app/items/%40aside/not-found',
+    'app/items/default',
+  ])('keeps %s global even with root and sibling segments', (entry) => {
+    const path = delivery();
+    const ids = new Set([
+      'app/layout',
+      'src/app/layout',
+      'src/app/items/page',
+      'app/items/layout',
+    ]);
+    addEntry(
+      path,
+      entry,
+      ids,
+      new Map([['app/items/layout', new Set(['aside'])]])
+    );
+    expect(path).toEqual({ ...delivery(), uncovered: true });
+  });
+
+  it('retains lazy copies and vetoes uncovered chunks and hashes shared with a nested 404', () => {
+    const layout = 'app/items/layout';
+    const ids = new Set([layout, 'app/items/page']);
+    const covered = delivery(),
+      mixed = delivery(),
+      lazy = delivery();
+    for (const path of [covered, mixed])
+      addEntry(path, 'app/items/not-found', ids, noHosts);
+    addEntry(mixed, 'app/not-found', ids, noHosts);
+    lazy.sites.add('open');
+    const { groups, packs } = associate(
+      {
+        client: new Map([
+          ['covered', direct('local', 'shared', 'deferred', 'unknown')],
+          ['mixed', direct('shared', 'uncovered')],
+          ['lazy', direct('local', 'shared')],
+        ]),
+        server: new Map(),
+        fallback: [
+          { hash: 'deferred', kind: 'deferred' },
+          { hash: 'unknown', kind: 'unknown' },
+        ],
+      },
+      new Map([
+        ['covered', covered],
+        ['mixed', mixed],
+        ['lazy', lazy],
+      ]),
+      new Set(['local', 'shared', 'uncovered', 'deferred', 'unknown']),
+      ids,
+      noHosts
+    );
+    expect(Object.fromEntries(groups)).toEqual({
+      HOISTED: ['shared', 'uncovered', 'deferred', 'unknown'],
+      [layout]: ['local'],
+      'app/items/page': [],
+    });
+    expect(Object.fromEntries(packs)).toEqual({ open: ['local'] });
+  });
 
   it('keeps a public escaped underscore under its verified layout', () => {
     const path = delivery();

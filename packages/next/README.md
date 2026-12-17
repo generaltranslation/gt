@@ -109,6 +109,10 @@ Write the boundaries in the app. Import `GTProvider` from `gt-next` and `GTSegme
 
 Next renders `loading` and `error` inside the layout and outside the page. Their client translations inherit the closest verified layout segment, including one in the same directory. With no such segment they stay in `HOISTED`.
 
-For a parallel route such as `shop/@cart/page`, include the slot entries and `shop/layout` in extraction. The closest verified segment inside the slot takes precedence. The host layout can supply translations when it destructures `cart` by name and renders `{cart}` once directly inside its segment alongside `{children}`. Otherwise the build looks above the host for a verified layout. Missing hosts, nested slots, intercepted routes, `default` and `not-found` stay in `HOISTED`.
+For a nested `not-found` outside named slots, the closest verified layout below the root supplies the client translations. For example, `app/shop/not-found` can use `app/shop/layout` even when `app/shop/page` has its own segment. Without a verified layout below the root, the translations stay in `HOISTED`.
+
+The build also keeps client translations in `HOISTED` for root `not-found`, `not-found` inside a named slot, intercepted routes and other unsupported paths. The same rule applies to `global-not-found`, which Next.js renders outside the layout tree. That page cannot rely on the root provider.
+
+For a parallel route such as `shop/@cart/page`, include the slot entries and `shop/layout` in extraction. The closest verified segment inside the slot takes precedence. The host layout can supply translations when it destructures `cart` by name and renders `{cart}` once directly inside its segment alongside `{children}`. Otherwise the build looks above the host for a verified layout. Missing hosts, nested slots, intercepted routes and `default` stay in `HOISTED`.
 
 Uncertain and deferred reads stay at the root. Supported literal imports load a locale pack before their promise resolves. See the [production fixture and limits](../../tests/apps/test-apps-e2e/translation-chunks/README.md).
