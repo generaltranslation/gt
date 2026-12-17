@@ -4,6 +4,8 @@ export {
   Ordinal,
   Plural,
   Derive,
+  GTSegment,
+  type GTSegmentProps,
   T,
   Currency,
   DateTime,

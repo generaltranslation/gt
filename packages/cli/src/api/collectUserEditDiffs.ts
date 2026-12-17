@@ -14,6 +14,7 @@ import {
 } from 'generaltranslation';
 import type { FileFormat } from '@generaltranslation/api';
 import { readFileContent } from '../fs/fileContent.js';
+import { sortJsonString } from '../fs/sortedJson.js';
 import { hashStringSync } from '../utils/hash.js';
 import { extractJson } from '../formats/json/extractJson.js';
 import {
@@ -41,19 +42,24 @@ import {
 } from '../formats/json/utils.js';
 import type { JSONObject, JSONValue } from '../types/data/json.js';
 import { getJSONPathMatches } from '../formats/json/jsonPath.js';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
 import { isDeepStrictEqual } from 'node:util';
 
 const unsavedJsonEditsWarning = (
   relativePath: string,
   locale: string,
-  reason: string
+  reason: string,
+  details?: string
 ) =>
   createDiagnosticMessage({
     source: 'gt',
     severity: 'Warning',
     whatHappened: `Local edits to ${relativePath} were not saved for ${locale}`,
     why: reason,
+    details,
     reassurance: 'The stored translation was left unchanged',
   });
 
@@ -400,6 +406,13 @@ export async function collectAndSendUserEditDiffs(
 
         // Nothing was edited, so there is nothing to submit.
         if (localBytes.equals(serverBytes)) continue;
+        if (
+          payload.fileFormat === 'GTJSON' &&
+          serverContent !== '' &&
+          local === sortJsonString(serverContent)
+        ) {
+          continue;
+        }
 
         // The submitted content is UTF-8 text, and every text format's
         // content is UTF-8 by the time it reaches here. Only a binary
@@ -498,8 +511,21 @@ export async function collectAndSendUserEditDiffs(
           fileId: c.fileId,
           content: localContent,
         } satisfies UserEditDiff);
-      } catch {
-        // Ignore failures for this file
+      } catch (error) {
+        const relativePath = getRelative(c.outputPath);
+        const reason =
+          'the edit could not be compared with the stored translation';
+        logger.warn(
+          unsavedJsonEditsWarning(
+            relativePath,
+            c.locale,
+            reason,
+            error instanceof SyntaxError
+              ? undefined
+              : formatDiagnosticErrorDetails(error)
+          )
+        );
+        recordWarning('skipped_file', relativePath, reason);
       }
     }
   }

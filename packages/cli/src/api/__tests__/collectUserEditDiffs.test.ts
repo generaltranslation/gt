@@ -11,6 +11,7 @@ import {
   DownloadedVersionsV1,
 } from '../../fs/config/downloadedVersions.js';
 import { createFileMapping } from '../../formats/files/fileMapping.js';
+import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import { clearWarnings, getWarnings } from '../../state/translateWarnings.js';
 import {
   parseXcstringsCatalog,
@@ -440,6 +441,68 @@ describe('collectAndSendUserEditDiffs', () => {
     );
     expect(api.queryFilesContent).toHaveBeenCalledTimes(1);
     expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+  });
+
+  describe('GT JSON translations', () => {
+    const file = {
+      fileName: TEMPLATE_FILE_NAME,
+      fileFormat: 'GTJSON',
+      branchId: 'branch1',
+      fileId: 'file1',
+      versionId: 'version1',
+    } satisfies FileReference;
+    const stored = JSON.stringify({ b: 'B', a: { d: 'D', c: 'C' } });
+    const downloaded = JSON.stringify(
+      { a: { c: 'C', d: 'D' }, b: 'B' },
+      null,
+      2
+    );
+
+    const compare = async (local: string, baseline = stored) => {
+      const settings = buildSettings();
+      settings.files.placeholderPaths = {
+        gt: path.join(tempDir, '[locale].json'),
+      };
+      fs.writeFileSync('ja.json', local);
+      const updatedAt = '2026-01-01T00:00:00Z';
+      writeLockFile({
+        version: 1,
+        entries: { branch1: { file1: { version1: { ja: { updatedAt } } } } },
+      });
+      api.queryFiles.mockResolvedValue({
+        results: [{ status: 'found', completedAt: updatedAt }],
+      });
+      api.queryFilesContent.mockResolvedValue({
+        results: [{ status: 'ready', fileFormat: 'GTJSON', data: baseline }],
+      });
+      await collectAndSendUserEditDiffs([file], settings);
+    };
+
+    it('skips a download whose keys were sorted at every level', async () => {
+      await compare(downloaded);
+      expect(api.overwriteTranslations).not.toHaveBeenCalled();
+      expect(getWarnings()).toEqual([]);
+    });
+
+    it('saves the full local content when a value changed', async () => {
+      const edited = downloaded.replace('C', 'edited');
+      await compare(edited);
+      expect(api.overwriteTranslations).toHaveBeenCalledWith([
+        expect.objectContaining({ locale: 'ja', content: edited }),
+      ]);
+    });
+
+    it('reports an edit that cannot be compared with malformed stored JSON', async () => {
+      await compare(downloaded, '{');
+      expect(api.overwriteTranslations).not.toHaveBeenCalled();
+      expect(getWarnings()).toEqual([
+        {
+          category: 'skipped_file',
+          fileName: 'ja.json',
+          reason: 'the edit could not be compared with the stored translation',
+        },
+      ]);
+    });
   });
 
   describe('Apple .xcstrings catalogs', () => {
