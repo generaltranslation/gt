@@ -8,6 +8,7 @@ import { validateJsonSchema } from '../formats/json/utils.js';
 import { validateYamlSchema } from '../formats/yaml/utils.js';
 import { mergeJson } from '../formats/json/mergeJson.js';
 import { extractJson } from '../formats/json/extractJson.js';
+import { sortJsonString } from '../formats/json/sortJsonString.js';
 import { mergeXcstringsLocale } from '../formats/xcstrings/mergeXcstrings.js';
 import mergeYaml from '../formats/yaml/mergeYaml.js';
 import { extractYaml } from '../formats/yaml/extractYaml.js';
@@ -81,19 +82,6 @@ function countGtJsonEntries(content: string): number | undefined {
   } catch {
     return undefined;
   }
-}
-
-function sortJsonString(data: string): string {
-  return JSON.stringify(JSON.parse(data), sortKeys, 2);
-}
-
-function sortKeys(_key: string, value: unknown): unknown {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return value;
-  }
-  return Object.fromEntries(
-    Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  );
 }
 
 /**

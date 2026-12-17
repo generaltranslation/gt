@@ -34,6 +34,8 @@ export async function getGitUnifiedDiff(
       ],
       {
         windowsHide: true,
+        // The diff of a large translation file exceeds Node's 1 MiB default.
+        maxBuffer: Infinity,
       }
     );
     return res.stdout || '';
