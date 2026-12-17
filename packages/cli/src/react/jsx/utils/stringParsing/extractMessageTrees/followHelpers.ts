@@ -610,6 +610,7 @@ function commonJsExports(
   const names = new Map<string, string | undefined>();
   const writes = new Set<t.Node>();
   for (const statement of program.node.body) {
+    if (t.isTSExportAssignment(statement)) return;
     const write = commonJsWrite(statement);
     if (!write) continue;
     const local = t.isIdentifier(write.value) ? write.value.name : undefined;

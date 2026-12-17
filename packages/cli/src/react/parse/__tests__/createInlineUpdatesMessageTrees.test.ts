@@ -2777,7 +2777,7 @@ ${
           'return label(t);',
           "import { label } from './labels.cjs';"
         ),
-        'labels.cjs': [
+        'labels.cts': [
           other,
           'function first(t) { return t`First`; }',
           'exports.label = first;',
@@ -2802,6 +2802,7 @@ ${
     'exports.label = label; exports.meta = exports.label = other;',
     'let api; exports.label = label; exports.meta = api = exports; api.label = other;',
     'exports.label = label; module.exports = {};',
+    'exports.label = label; export = { label: () => null };',
     'exports.label = label; this.label = other;',
     'exports.label = label; const x = { [this.label = other]() {} };',
     'exports.label = label; arguments[0].label = other;',
@@ -2815,7 +2816,7 @@ ${
         'return label(t);',
         "import { label } from './labels.cjs';"
       ),
-      'labels.cjs': 'function label(t) { return t`Wrong`; }\n' + assignment,
+      'labels.cts': 'function label(t) { return t`Wrong`; }\n' + assignment,
     }));
     expect(treeUpdates(result)).toEqual([]);
     expect(result.warnings).toEqual([
