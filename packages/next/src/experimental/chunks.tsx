@@ -36,7 +36,7 @@ export async function GTSegment({
       </Client_GTSegment>
     );
   }
-  const data = required ? await readTables(locale) : undefined;
+  const data = required ? readTables(locale) : undefined;
   const translations = data?.tables[id];
   if (required && !translations)
     throw new Error(
