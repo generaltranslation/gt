@@ -31,7 +31,7 @@ import { resolveConfig } from './resolveConfig.js';
 import { configureCustomMapping } from '../utils/api.js';
 import { resolveApiBaseUrl } from '../utils/apiBaseUrl.js';
 import { generatePreset } from './optionPresets.js';
-import { GT_PARSING_FLAGS_DEFAULT } from './defaults.js';
+import { defaultConditionNames, GT_PARSING_FLAGS_DEFAULT } from './defaults.js';
 import { normalizeFilesOptions } from '../formats/files/transformFormat.js';
 import { logger } from '../console/logger.js';
 
@@ -382,15 +382,8 @@ export async function generateSettings(
 
   // Add parsing options if not provided
   mergedOptions.parsingOptions = mergedOptions.parsingOptions || {};
-  mergedOptions.parsingOptions.conditionNames = mergedOptions.parsingOptions
-    .conditionNames || [
-    'development',
-    'browser',
-    'module',
-    'import',
-    'require',
-    'default',
-  ];
+  mergedOptions.parsingOptions.conditionNames =
+    mergedOptions.parsingOptions.conditionNames || defaultConditionNames();
 
   // Add branch options if not provided
   const branchOptions = mergedOptions.branchOptions || {};

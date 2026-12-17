@@ -1120,6 +1120,15 @@ describe('Derive of a variable', () => {
 
 describe('autoderive: <T> implicitly acts as <Derive>', () => {
   const autoderive = (code: string) => extractUserT(code, { autoderive: true });
+
+  it('preserves the existing catalog hash for a lone false child', async () => {
+    const { updates, errors } = autoderive(page('<T>{false}</T>'));
+    expect(errors).toEqual([]);
+    await calculateHashes(updates);
+    expect(updates.map((update) => update.metadata.hash)).toEqual([
+      'a013c005483cdd19',
+    ]);
+  });
   const label = { body: 'const label = condition ? "boy" : "girl";' };
   const twoByTwo = {
     body: 'const a = c1 ? "x" : "y"; const b = c2 ? "1" : "2";',

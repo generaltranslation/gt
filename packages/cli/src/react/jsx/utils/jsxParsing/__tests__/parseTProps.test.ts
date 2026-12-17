@@ -34,6 +34,7 @@ describe('parseTProps requiresReview', () => {
     const componentErrors: string[] = [];
     parseTProps({
       openingElement: parseTOpeningElement(jsx),
+      cookedContext: false,
       metadata,
       componentErrors,
       file: FILE_PATH,
