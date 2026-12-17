@@ -34,7 +34,10 @@ export function messageHelper(
   name: string
 ): string | undefined {
   if (source === SPA_PACKAGE) return name === 't' ? name : undefined;
-  if (source !== GT_SVELTE_PACKAGE || name === 't') return;
+  if (name === 't') return;
+  if (source === 'gt-i18n') {
+    if (name === 'msg' || name === 'getGT' || name === 'useGT') return;
+  } else if (source !== GT_SVELTE_PACKAGE) return;
   return isGTMessageHelperName(name) ? name : undefined;
 }
 
@@ -62,7 +65,12 @@ export function collectGTBindings(root: SvelteRoot): GTBindings {
     for (const statement of script?.content.body ?? []) {
       if (statement.type !== 'ImportDeclaration') continue;
       const { value: source } = statement.source as { value: string };
-      if (source !== GT_SVELTE_PACKAGE && source !== SPA_PACKAGE) continue;
+      if (
+        source !== GT_SVELTE_PACKAGE &&
+        source !== SPA_PACKAGE &&
+        source !== 'gt-i18n'
+      )
+        continue;
       if (statement.importKind === 'type') continue;
       for (const specifier of statement.specifiers as SvelteNode[]) {
         const local = (specifier.local as { name: string }).name;

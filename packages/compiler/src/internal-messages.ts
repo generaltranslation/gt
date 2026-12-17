@@ -27,22 +27,26 @@ function deriveValues(node: t.Node, values: Set<string>): void {
   }
 }
 
-/** The caller identifies the tag; only helpers inside it need import resolution. */
+function parseInput(input: string) {
+  return parseExpression(input, {
+    sourceType: 'module',
+    plugins: ['typescript'],
+  });
+}
+
+/** A variable resolver returns its stored object, null for an unsafe object, or undefined for an ordinary value. */
 export function extractMessageTemplates(
   input: string | t.TaggedTemplateExpression,
-  resolveHelper: (local: string) => string | undefined
+  resolveHelper: (local: string) => string | undefined,
+  resolveVariable?: (
+    local: string
+  ) => string | t.ObjectExpression | null | undefined
 ): Array<{
   source: MessageTree;
   metadata: MessageTreeHashMetadata & { staticId?: string };
   hash: string;
 }> {
-  const node =
-    typeof input === 'string'
-      ? parseExpression(input, {
-          sourceType: 'module',
-          plugins: ['typescript'],
-        })
-      : input;
+  const node = typeof input === 'string' ? parseInput(input) : input;
   if (!t.isTaggedTemplateExpression(node)) {
     throw new Error('Expected a tagged template');
   }
@@ -52,6 +56,10 @@ export function extractMessageTemplates(
   let count = 1;
   const { metadata, fragment } = readMessageTemplate(node, {
     resolveHelper,
+    resolveVariable(local) {
+      const object = resolveVariable?.(local);
+      return typeof object === 'string' ? parseInput(object) : object;
+    },
     derive(argument) {
       usesDerive = true;
       const values = new Set<string>();

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseExpression } from '@babel/parser';
 import { isTaggedTemplateExpression } from '@babel/types';
 import { hashSource, hashString } from 'generaltranslation/id';
+import { msg, num } from 'gt-i18n';
 import { isGTMessageHelperName } from 'generaltranslation/internal';
 import { extractMessageTemplates } from '../internal-messages';
 import { transformWithPlugin } from './transformWithPlugin';
@@ -74,6 +75,21 @@ describe('extractMessageTemplates', () => {
         resolve
       )
     );
+  });
+
+  it('uses the runtime variable name for stored objects in holes and helpers', () => {
+    const cost = { cost: 3 };
+    const runtime = msg`Total: ${cost} / ${num(cost)}`;
+    if (typeof runtime === 'string') throw new Error('Expected a message tree');
+    const [message] = extractMessageTemplates(
+      'msg`Total: ${cost} / ${num(cost)}`',
+      resolve,
+      (name) => (name === 'cost' ? '{ cost: 3 }' : undefined)
+    );
+    expect(message).toMatchObject({
+      source: runtime.tree,
+      hash: runtime.$_hash,
+    });
   });
 
   it('preserves await in a template extracted from an async function', () => {

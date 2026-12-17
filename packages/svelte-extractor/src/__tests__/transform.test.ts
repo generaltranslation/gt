@@ -757,6 +757,114 @@ describe('message extraction', () => {
     }
   });
 
+  it('matches runtime hashes for stored named values and gt-i18n helpers', () => {
+    const { strings, errors } = analyzeSvelteSource(
+      `<script>
+  import { msg } from 'gt-svelte';
+  import { num as fmt, msg as other } from 'gt-i18n';
+  const cost = { cost: 3 };
+  msg\`Total: \${cost}\`;
+  msg\`Total: \${fmt({ cost: 3 })}\`;
+  other\`Not a Svelte message\`;
+</script>
+{msg\`Total: \${fmt(cost)}\`}`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(strings.map(({ hash }) => hash)).toEqual([
+      'b70945b595d89c80',
+      '858935f2e71f9a93',
+      '858935f2e71f9a93',
+    ]);
+  });
+
+  it('keeps unrelated and shadowed helpers ordinary', () => {
+    const { strings, errors } = analyzeSvelteSource(
+      `<script>
+  import { msg } from 'gt-svelte';
+  import { num as fmt } from 'gt-i18n';
+  import { num as ordinary } from 'other';
+  const cost = { cost: 3 };
+  function local(cost, fmt) { return msg\`Total: \${fmt(cost)}\`; }
+  msg\`Total: \${ordinary(3)}\`;
+</script>
+{#each values as cost}{msg\`Total: \${cost}\`}{/each}`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(strings.map(({ source }) => source)).toEqual(
+      Array(3).fill(['Total: ', ['_gt_1']])
+    );
+  });
+
+  it.each([
+    'const cost = { ...data };',
+    'const cost = { cost: 3 }; cost.tax = 1;',
+    'const cost = { cost: 3 }; change(cost);',
+    'let cost = { cost: 3 }; cost = { tax: 1 };',
+  ])(
+    'rejects ambiguous stored objects without guessing a hash: %s',
+    (declaration) => {
+      const { strings, errors } = analyzeSvelteSource(
+        `<script>
+  import { msg } from 'gt-svelte';
+  ${declaration}
+  msg\`Total: \${cost}\`;
+</script>`,
+        { parse }
+      );
+      expect(strings).toEqual([]);
+      expect(errors.map(({ whatHappened }) => whatHappened)).toEqual([
+        expect.stringContaining('inline'),
+      ]);
+    }
+  );
+
+  it('follows a local tag parameter without leaking into other functions', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script>
+  import { useGT } from 'gt-svelte';
+  const t = useGT();
+  function heading(t) { return t\`Title\`; }
+  function unrelated(t) { return t\`Not a message\`; }
+  heading(t);
+  unrelated(String.raw);
+</script>`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(strings.map(({ source }) => source)).toEqual(['Title']);
+  });
+
+  it('warns instead of choosing between forwarded configurations', () => {
+    const { strings, warnings } = analyzeSvelteSource(
+      `<script>
+  import { msg } from 'gt-svelte';
+  const heading = (tag) => tag\`Title\`;
+  heading(msg({ context: 'first' }));
+  heading(msg({ context: 'second' }));
+</script>`,
+      { parse }
+    );
+    expect(strings).toEqual([]);
+    expect(warnings).toMatchObject([{ fix: expect.stringContaining('const') }]);
+  });
+
+  it('does not retain stale tag options after reassignment', () => {
+    const { strings, warnings } = analyzeSvelteSource(
+      `<script>
+  import { msg } from 'gt-svelte';
+  let label = msg({ context: 'old' });
+  label = msg({ context: 'new' });
+  label\`Title\`;
+</script>`,
+      { parse }
+    );
+    expect(strings).toEqual([]);
+    expect(warnings).toMatchObject([{ fix: expect.stringContaining('const') }]);
+  });
+
   it('reports stored placeholders instead of extracting anonymous values', () => {
     const { strings, errors } = analyzeSvelteSource(
       `<script>

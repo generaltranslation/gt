@@ -8,8 +8,13 @@ type Scope = {
   functionScope?: Scope;
 };
 
-type Helper = { name: string; configured?: SvelteNode; placeholder?: true };
-type Binding = Helper | { init: SvelteNode; scope: Scope };
+type Helper = {
+  name: string;
+  configured?: SvelteNode;
+  placeholder?: true;
+  unstable?: boolean;
+};
+type Binding = Helper | { init: SvelteNode; scope: Scope; unstable?: boolean };
 
 type Site = {
   node: SvelteNode;
@@ -58,11 +63,57 @@ export function messageSites(
 ): Site[] {
   const sites: Site[] = [];
   if (!imports.size) return sites;
+  const functions = new Map<SvelteNode, Scope>();
+  const writes: Site[] = [];
   const moduleScope: Scope = { bindings: new Map() };
   const instance: Scope = { parent: moduleScope, bindings: new Map() };
   walk(root.module?.content.body, moduleScope);
   walk(root.instance?.content.body, instance);
   walk(root.fragment, instance);
+
+  // Resolve calls after the walk so hoisted declarations and shadowing are known.
+  for (const { node, scope } of sites) {
+    if (node.type !== 'CallExpression') continue;
+    const callee = unwrap(node.callee as SvelteNode);
+    const args = node.arguments as SvelteNode[];
+    if (!resolveTag(scope, callee)) {
+      for (const arg of args) {
+        const object = storedObject(scope, arg);
+        if (object) object.unstable = true;
+      }
+    }
+    if (callee.type !== 'Identifier') continue;
+    const binding = lookup(scope, callee.name as string);
+    if (!binding || !('init' in binding)) continue;
+    const target = functions.get(binding.init);
+    if (!target) continue;
+    for (const [index, param] of (
+      binding.init.params as SvelteNode[]
+    ).entries()) {
+      const arg = args[index];
+      if (!arg || param.type !== 'Identifier') continue;
+      const tag = resolveTag(scope, arg);
+      if (tag?.name !== 't' && tag?.name !== 'msg') continue;
+      const name = param.name as string;
+      const previous = resolveHelper(target, name);
+      if (!previous) bind(target, param, { init: arg, scope });
+      else if (
+        previous.name !== tag.name ||
+        previous.configured !== tag.configured
+      )
+        writes.push({ node: param, scope: target });
+    }
+  }
+  for (const { node, scope } of writes) {
+    const target =
+      node.type === 'MemberExpression' ? (node.object as SvelteNode) : node;
+    const object = storedObject(scope, target);
+    if (object) object.unstable = true;
+    if (node.type === 'Identifier') {
+      const binding = lookup(scope, node.name as string);
+      if (binding) binding.unstable = true;
+    }
+  }
   return sites;
 
   function walk(value: unknown, scope: Scope, parent?: SvelteNode): void {
@@ -94,10 +145,20 @@ export function messageSites(
       case 'FunctionDeclaration':
       case 'FunctionExpression':
       case 'ArrowFunctionExpression':
-        if (node.type === 'FunctionDeclaration') bind(scope, node.id);
+        if (node.type === 'FunctionDeclaration')
+          bind(scope, node.id, { init: node, scope });
         scope = { parent: scope, bindings: new Map() };
+        functions.set(node, scope);
         if (node.type === 'FunctionExpression') bind(scope, node.id);
         for (const param of node.params as SvelteNode[]) bind(scope, param);
+        break;
+      case 'AssignmentExpression':
+        writes.push({ node: node.left as SvelteNode, scope });
+        break;
+      case 'UpdateExpression':
+      case 'UnaryExpression':
+        if (node.type === 'UpdateExpression' || node.operator === 'delete')
+          writes.push({ node: node.argument as SvelteNode, scope });
         break;
       case 'ClassDeclaration':
         bind(scope, node.id);
@@ -161,28 +222,68 @@ export function messageSites(
   }
 }
 
+function lookup(scope: Scope, name: string): Binding | undefined {
+  for (
+    let current: Scope | undefined = scope;
+    current;
+    current = current.parent
+  ) {
+    if (current.bindings.has(name)) return current.bindings.get(name);
+  }
+}
+
+function storedObject(scope: Scope, node: SvelteNode | string) {
+  const seen = new Set<Binding>();
+  while (typeof node === 'string' || node.type === 'Identifier') {
+    const binding = lookup(
+      scope,
+      typeof node === 'string' ? node : (node.name as string)
+    );
+    if (!binding || !('init' in binding) || seen.has(binding)) return;
+    seen.add(binding);
+    node = unwrap(binding.init);
+    if (node.type === 'ObjectExpression') return binding;
+    scope = binding.scope;
+  }
+}
+
+export function resolveVariable(
+  scope: Scope,
+  local: string,
+  source: string
+): string | null | undefined {
+  const binding = storedObject(scope, local);
+  if (!binding) return;
+  const init = unwrap(binding.init);
+  return binding.unstable ? null : source.slice(init.start, init.end);
+}
+
 export function resolveHelper(
   scope: Scope,
   local: string,
   seen = new Set<SvelteNode>()
 ): Helper | undefined {
   const dot = local.indexOf('.');
-  const base = dot < 0 ? local : local.slice(0, dot);
-  for (
-    let current: Scope | undefined = scope;
-    current;
-    current = current.parent
-  ) {
-    if (!current.bindings.has(base)) continue;
-    const binding = current.bindings.get(base);
-    if (!binding) return;
-    const helper =
-      'name' in binding
-        ? binding
-        : resolveTag(binding.scope, binding.init, seen);
-    if (dot < 0 || !helper) return helper;
-    const name = messageHelper(helper.name, local.slice(dot + 1));
-    return name ? { name } : undefined;
+  const binding = lookup(scope, dot < 0 ? local : local.slice(0, dot));
+  if (!binding) return;
+  const helper =
+    'name' in binding ? binding : resolveTag(binding.scope, binding.init, seen);
+  if (!helper) return;
+  if (binding.unstable) return { ...helper, unstable: true };
+  if (dot < 0) return helper;
+  const name = messageHelper(helper.name, local.slice(dot + 1));
+  return name ? { name } : undefined;
+}
+
+function unwrap(node: SvelteNode): SvelteNode {
+  switch (node.type) {
+    case 'TSAsExpression':
+    case 'TSNonNullExpression':
+    case 'TSSatisfiesExpression':
+    case 'TSTypeAssertion':
+      return unwrap(node.expression as SvelteNode);
+    default:
+      return node;
   }
 }
 
@@ -198,6 +299,7 @@ export function resolveTag(
   node: SvelteNode,
   seen = new Set<SvelteNode>()
 ): Helper | undefined {
+  node = unwrap(node);
   if (seen.has(node)) return;
   seen.add(node);
   switch (node.type) {
@@ -209,11 +311,6 @@ export function resolveTag(
       const property = node.property as { name: string };
       return resolveHelper(scope, `${object.name}.${property.name}`, seen);
     }
-    case 'TSAsExpression':
-    case 'TSNonNullExpression':
-    case 'TSSatisfiesExpression':
-    case 'TSTypeAssertion':
-      return resolveTag(scope, node.expression as SvelteNode, seen);
     case 'AwaitExpression':
       return resolveTag(scope, node.argument as SvelteNode, seen);
     case 'TaggedTemplateExpression': {
@@ -223,6 +320,7 @@ export function resolveTag(
     }
     case 'CallExpression': {
       const callee = resolveTag(scope, node.callee as SvelteNode, seen);
+      if (callee?.unstable) return callee;
       if (callee?.name === 'useGT' || callee?.name === 'getGT')
         return { name: 't' };
       if (callee?.name === 't' || callee?.name === 'msg') {

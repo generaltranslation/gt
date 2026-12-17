@@ -10,6 +10,7 @@ import {
   messageSites,
   resolveHelper,
   resolveTag,
+  resolveVariable,
 } from './messageScopes.js';
 import type {
   StringSite,
@@ -42,6 +43,15 @@ export function collectMessages(
     const helper = resolveTag(scope, tag);
     if (helper?.name !== 't' && helper?.name !== 'msg') continue;
     const { start: offset, end } = node;
+    if (helper.unstable) {
+      warnings.push({
+        offset,
+        whatHappened:
+          'Skipped a message whose tag has multiple possible bindings',
+        fix: 'Use a separate const tag for each configuration',
+      });
+      continue;
+    }
     if (tagged) {
       // Only the configuration call carries options, never the hook that returned the tag.
       const args = helper.configured?.arguments as SvelteNode[] | undefined;
@@ -53,18 +63,22 @@ export function collectMessages(
         options +
         source.slice((node.quasi as SvelteNode).start, end);
       try {
-        const variants = extract(input, (local) => {
-          const binding = resolveHelper(scope, local);
-          if (binding?.placeholder) {
-            throw new Error(
-              createDiagnosticMessage({
-                whatHappened: `Cannot extract the stored placeholder "${local}"`,
-                fix: `Write the ${binding.name} helper inline in the template`,
-              })
-            );
-          }
-          return binding?.name;
-        });
+        const variants = extract(
+          input,
+          (local) => {
+            const binding = resolveHelper(scope, local);
+            if (binding?.placeholder || binding?.unstable) {
+              throw new Error(
+                createDiagnosticMessage({
+                  whatHappened: `Cannot extract the stored placeholder "${local}"`,
+                  fix: `Write the ${binding.name} helper inline in the template`,
+                })
+              );
+            }
+            return binding?.name;
+          },
+          (local) => resolveVariable(scope, local, source)
+        );
         for (const variant of variants)
           messages.push({ ...variant, offset, end });
       } catch (error) {

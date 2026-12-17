@@ -20,6 +20,7 @@ import {
   isGTMessageImportSource,
   type GTMessageHelperName,
 } from 'generaltranslation/internal';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { TRANSLATION_OPTION_KEYS } from '../../utils/constants/gt/constants';
 import { buildPrecomputedCall, type Binding } from './precomputeMessage';
 
@@ -219,6 +220,7 @@ function parseHashMetadata(
 
 type Extraction = {
   resolveHelper: (local: string) => string | undefined;
+  resolveVariable: (local: string) => t.Expression | null | undefined;
   derive: (argument: t.Node) => TemplateHole;
 };
 
@@ -545,10 +547,24 @@ function getHoleVariable(
   context: TemplateContext
 ): Binding {
   const value = node && unwrapTypeScript(node);
+  const stored =
+    'resolveVariable' in context && t.isIdentifier(value)
+      ? context.resolveVariable(value.name)
+      : undefined;
   let binding: Binding;
-  if (!t.isExpression(value) || t.isObjectExpression(value)) {
-    const name = getVariableName(value);
-    binding = { name, value: getVariableValue(value as t.ObjectExpression) };
+  if (stored !== undefined && t.isIdentifier(value)) {
+    try {
+      binding = getNamedBinding(stored);
+    } catch {
+      nonStatic(
+        createDiagnosticMessage({
+          whatHappened: `Cannot determine the variable name in "${value.name}"`,
+          fix: 'Write the variable inline as an object with one static key',
+        })
+      );
+    }
+  } else if (!t.isExpression(value) || t.isObjectExpression(value)) {
+    binding = getNamedBinding(value);
   } else {
     // An object here is a { name: value } binding at runtime.
     if (
@@ -593,16 +609,15 @@ function assertPlainValue(node: t.Node, context: TemplateContext): void {
   }
 }
 
-/** The value of `{ name }` / `{ name: value }`, once getVariableName accepts it. */
-function getVariableValue(node: t.ObjectExpression): t.Expression {
-  return (node.properties[0] as t.ObjectProperty).value as t.Expression;
-}
-
-function getVariableName(node: t.Node | undefined): string {
+function getNamedBinding(node: t.Node | null | undefined): Binding {
   if (!t.isObjectExpression(node) || node.properties.length !== 1) {
     nonStatic();
   }
-  return getPropertyKey(node.properties[0]);
+  const property = node.properties[0];
+  return {
+    name: getPropertyKey(property),
+    value: (property as t.ObjectProperty).value as t.Expression,
+  };
 }
 
 function getPropertyKey(
