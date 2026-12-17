@@ -381,6 +381,26 @@ it('rejects competing .mjs and directory modules for an extensionless import', (
   expect(configure).toThrow(/offsets/);
 });
 
+it('ignores a sibling JSON route directory when resolving a message module', () => {
+  const { configure, addModule } = messageFixture(
+    "import {msg} from './messages';",
+    "msg('Save')",
+    "export {msg} from 'gt-next'"
+  );
+  addModule('src/app/messages.json/route.js', 'export function GET() {}');
+  expect(configure().load()).toContain(",msg('Save'))");
+});
+
+it('rejects an actual sibling JSON file when resolving a message module', () => {
+  const { root, configure } = messageFixture(
+    "import {msg} from './messages';",
+    "msg('Save')",
+    "export {msg} from 'gt-next'"
+  );
+  writeFileSync(join(root, 'src/app/messages.json'), '{}');
+  expect(configure).toThrow(/offsets/);
+});
+
 it('does not resolve past an unlisted module with the same basename', () => {
   const { root, manifest, configure } = messageFixture(
     "import {msg} from './messages';",
