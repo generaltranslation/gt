@@ -1,0 +1,91 @@
+{
+  "format": "gt-extract-manifest",
+  "version": 1,
+  "incomplete": false,
+  "scope": {
+    "project": ".",
+    "include": [
+      "src/app/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}",
+      "shared/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
+    ],
+    "exclude": ["**/node_modules/**", "**/.next/**", "**/*.d.{ts,mts,cts}"]
+  },
+  "files": [
+    {
+      "path": "shared/labels.js",
+      "digest": "b0f2707409ec060f251c18267bd821036c4273947ea5d69ad65a2e3be9dbeae6",
+      "sites": [
+        {
+          "id": "f79814585ec21a1f",
+          "start": 70,
+          "end": 85,
+          "kind": "direct",
+          "hashes": ["11719c5904be9c9a"],
+          "resolution": "exact"
+        },
+        {
+          "id": "5ef2ab78bb3d0763",
+          "start": 154,
+          "end": 169,
+          "kind": "direct",
+          "hashes": ["2f3d207654fb30fb"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "src/app/Card.jsx",
+      "digest": "6dc8239f459655df7e348a990db69e1f21f45e33a6b4d1bc17c5d2e285ffc81f",
+      "sites": [
+        {
+          "id": "606bc2e5ad268040",
+          "start": 135,
+          "end": 152,
+          "kind": "deferred",
+          "hashes": ["cbd812d2eb50ab00"],
+          "resolution": "exact"
+        },
+        {
+          "id": "dfae5e75ecc36733",
+          "start": 279,
+          "end": 293,
+          "kind": "direct",
+          "hashes": ["7b128caa8c479436"],
+          "jsxChild": true,
+          "resolution": "exact"
+        },
+        {
+          "id": "b8e1b270ec799da2",
+          "start": 304,
+          "end": 348,
+          "kind": "direct",
+          "hashes": ["2b433bcc9e72f75a", "67490eab878cbc92"],
+          "resolution": "finite"
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "path": "src/app/layout.jsx",
+      "digest": "454eae3c6128ab8c84d9a1d9815a5f12f0409f1761e92a5a70b0e54ec0069451",
+      "sites": [],
+      "diagnostics": []
+    },
+    {
+      "path": "src/app/page.jsx",
+      "digest": "8b8052015fa23467585d0f112516836ca4dfc895bbb1c079b8d2c0fca5c89306",
+      "sites": [
+        {
+          "id": "6d48beb4de24b6f5",
+          "start": 211,
+          "end": 226,
+          "kind": "direct",
+          "hashes": ["860d76c937aa9b15"],
+          "resolution": "exact"
+        }
+      ],
+      "diagnostics": []
+    }
+  ]
+}

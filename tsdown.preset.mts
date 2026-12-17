@@ -119,14 +119,16 @@ type TsdownUnbundleConfigOptions = Pick<
   format: 'cjs' | 'esm';
 };
 
+export const defaultUnbundleEntries = [
+  'src/**/*.{ts,tsx}',
+  '!src/**/*.d.ts',
+  '!src/**/__tests__/**',
+  '!src/**/__mocks__/**',
+  '!src/**/*.test.{ts,tsx}',
+] as const;
+
 export function createTsdownUnbundleConfig({
-  entry = [
-    'src/**/*.{ts,tsx}',
-    '!src/**/*.d.ts',
-    '!src/**/__tests__/**',
-    '!src/**/__mocks__/**',
-    '!src/**/*.test.{ts,tsx}',
-  ],
+  entry = [...defaultUnbundleEntries],
   format,
   deps,
   outDir,

@@ -4,6 +4,7 @@ import {
   createRemoveRuntimeArtifactsHook,
   createTsdownUnbundleConfig,
   createUseClientBoundaryPlugin,
+  defaultUnbundleEntries,
   withPackageChecks,
 } from '../../tsdown.preset.mts';
 
@@ -16,6 +17,7 @@ const esmDeclarationStubsPlugin = createEsmDeclarationStubsPlugin(
     'compat.rsc',
     'compat/server',
     'config',
+    'experimental/evidence',
     'server',
     'middleware',
     'link',
@@ -59,6 +61,8 @@ export default defineConfig(
     {
       ...createTsdownUnbundleConfig({
         format: 'esm',
+        // The CommonJS-only loader would otherwise add initialization wrappers to browser imports.
+        entry: [...defaultUnbundleEntries, '!src/plugin/evidence/loader.ts'],
         clean: false,
         outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
         // Server-only modules use require() for lazy loading. Don't emit rolldown's

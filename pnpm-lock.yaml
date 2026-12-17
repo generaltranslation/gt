@@ -1297,6 +1297,12 @@ importers:
 
   packages/next:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.29.15
+        version: 7.29.15
+      '@babel/traverse':
+        specifier: ^7.29.16
+        version: 7.29.16
       '@generaltranslation/compiler':
         specifier: workspace:*
         version: link:../compiler
@@ -1306,6 +1312,9 @@ importers:
       '@generaltranslation/react-core':
         specifier: workspace:*
         version: link:../react-core
+      fast-glob:
+        specifier: ^3.3.3
+        version: 3.3.3
       generaltranslation:
         specifier: workspace:*
         version: link:../core
@@ -1315,6 +1324,9 @@ importers:
       gt-react:
         specifier: workspace:*
         version: link:../react
+      micromatch:
+        specifier: ^4.0.8
+        version: 4.0.8
       react:
         specifier: '>=16.8.0 <20.0.0'
         version: 19.3.1
@@ -1328,6 +1340,12 @@ importers:
       '@edge-runtime/vm':
         specifier: ^5.0.0
         version: 5.0.0
+      '@types/babel__traverse':
+        specifier: ^7.20.6
+        version: 7.28.0
+      '@types/micromatch':
+        specifier: ^4.0.10
+        version: 4.0.10
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7
