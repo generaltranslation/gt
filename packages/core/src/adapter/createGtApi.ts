@@ -466,12 +466,14 @@ export function createGtApiAdapter(defaultConfig?: GtApiAdapterConfig) {
                   fileId,
                   versionId,
                   fileName,
+                  renamedFrom,
                   transformFormat,
                 }) => ({
                   branchId,
                   fileId,
                   versionId,
                   fileName,
+                  renamedFrom,
                   transformFormat,
                 })
               ),

@@ -1,3 +1,4 @@
+import { attachRenames, planFileMoves } from '../utils/fileRenames.js';
 import type { GetFileInfoResponse } from 'generaltranslation/api';
 import type { FileToUpload } from 'generaltranslation/types';
 import { logger } from '../../console/logger.js';
@@ -10,13 +11,7 @@ import type { ApiClient } from '../../utils/api.js';
 import type { Settings } from '../../types/index.js';
 import chalk from 'chalk';
 import { BranchData } from '../../types/branch.js';
-import type { FileReference, OrphanedFile } from 'generaltranslation/types';
-
-type MoveMapping = {
-  oldFileId: string;
-  newFileId: string;
-  newFileName: string;
-};
+import type { FileReference } from 'generaltranslation/types';
 
 type UploadSourcesClient = Pick<
   ApiClient,
@@ -34,41 +29,6 @@ export class UploadSourcesStep {
     private gt: UploadSourcesClient,
     private settings: UploadSourcesSettings
   ) {}
-
-  /**
-   * Detects file moves by comparing local files against orphaned files.
-   * A move is detected when a local file has the same versionId (content hash)
-   * as an orphaned file but a different fileId (path hash).
-   */
-  private detectMoves(
-    localFiles: FileToUpload[],
-    orphanedFiles: OrphanedFile[]
-  ): MoveMapping[] {
-    const moves: MoveMapping[] = [];
-
-    // Build a map of versionId -> orphaned file
-    const orphansByVersionId = new Map<string, OrphanedFile>();
-    for (const orphan of orphanedFiles) {
-      orphansByVersionId.set(orphan.versionId, orphan);
-    }
-
-    // Check each local file against orphaned files
-    for (const local of localFiles) {
-      const orphan = orphansByVersionId.get(local.versionId);
-      if (orphan && orphan.fileId !== local.fileId) {
-        // Same content, different path = move detected
-        moves.push({
-          oldFileId: orphan.fileId,
-          newFileId: local.fileId,
-          newFileName: local.fileName,
-        });
-        // Remove from map to avoid matching same orphan twice
-        orphansByVersionId.delete(local.versionId);
-      }
-    }
-
-    return moves;
-  }
 
   async run({
     files,
@@ -90,7 +50,7 @@ export class UploadSourcesStep {
     );
 
     // Query file data and orphaned files in parallel
-    const [fileData, orphanedFilesResult] = await Promise.all([
+    const [fileData, heads] = await Promise.all([
       this.gt.queryFileData({
         sourceFiles: files.map((f) => ({
           fileId: f.fileId,
@@ -98,19 +58,15 @@ export class UploadSourcesStep {
           branchId: f.branchId ?? currentBranchId,
         })),
       }),
-      this.gt.getOrphanedFiles(
-        currentBranchId,
-        files.map((f) => f.fileId)
-      ),
+      this.gt.getOrphanedFiles(currentBranchId, []),
     ]);
 
-    // Renamed and removed files, for localizing Mintlify redirects later
-    recordOrphanedFileNames(
-      orphanedFilesResult.orphanedFiles.map((orphan) => orphan.fileName)
+    const { moves, orphans } = planFileMoves(
+      files,
+      heads.orphanedFiles,
+      currentBranchId
     );
-
-    // Detect file moves
-    const moves = this.detectMoves(files, orphanedFilesResult.orphanedFiles);
+    recordOrphanedFileNames(orphans.map((file) => file.fileName));
 
     // Track successfully moved files
     let successfullyMovedFileIds = new Set<string>();
@@ -163,7 +119,11 @@ export class UploadSourcesStep {
     const filesToSkipUpload: FileToUpload[] = [];
     files.forEach((f) => {
       const key = `${f.branchId ?? currentBranchId}:${f.fileId}:${f.versionId}`;
-      if (fileDataMap.has(key) || successfullyMovedFileIds.has(f.fileId)) {
+      if (
+        fileDataMap.has(key) ||
+        ((f.branchId ?? currentBranchId) === currentBranchId &&
+          successfullyMovedFileIds.has(f.fileId))
+      ) {
         filesToSkipUpload.push(f);
       } else {
         filesToUpload.push(f);
@@ -218,6 +178,13 @@ export class UploadSourcesStep {
         dataFormat: f.dataFormat,
         locale: f.locale,
       }))
+    );
+
+    await attachRenames(
+      result,
+      orphans,
+      currentBranchId,
+      moves.filter((move) => successfullyMovedFileIds.has(move.newFileId))
     );
 
     const moveMsg = moves.length > 0 ? ` (${moves.length} moved)` : '';

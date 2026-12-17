@@ -1,4 +1,7 @@
-import type { FileFormat } from '@generaltranslation/api';
+import type {
+  EnqueueFileTranslationsData,
+  FileFormat,
+} from '@generaltranslation/api';
 import type { DataFormat } from '@generaltranslation/format/types';
 import { Updates } from './enqueueFiles';
 import type { JsonObject } from './json';
@@ -64,6 +67,7 @@ export type FileToUpload = Omit<FileReference, 'branchId'> & {
  * @property {DataFormat} [dataFormat] - Optional format of the data within the file.
  */
 export type FileReference = {
+  renamedFrom?: EnqueueFileTranslationsData['body']['files'][number]['renamedFrom'];
   fileId: string;
   versionId: string;
   branchId: string;

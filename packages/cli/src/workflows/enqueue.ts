@@ -1,3 +1,4 @@
+import { attachRenames, planFileMoves } from './utils/fileRenames.js';
 import { logCollectedFiles, logErrorAndExit } from '../console/logging.js';
 import { branchResolutionError, withOriginalError } from '../console/index.js';
 import { Settings, TranslateFlags } from '../types/index.js';
@@ -54,10 +55,21 @@ export async function runEnqueueWorkflow({
     logger.debug('Branch data: ' + JSON.stringify(branchData, null, 2));
 
     // (2) Enqueue the files
-    const filesWithBranch = files.map((files) => ({
-      branchId: branchData.currentBranch.id,
-      ...files,
+    const branchId = branchData.currentBranch.id;
+    const filesWithBranch = files.map((file) => ({
+      ...file,
+      branchId: file.branchId ?? branchId,
     }));
+    if (
+      !options.force &&
+      filesWithBranch.some(
+        (file) => file.fileFormat === 'JSON' && file.branchId === branchId
+      )
+    ) {
+      const heads = await api.getOrphanedFiles(branchId, []);
+      const { orphans } = planFileMoves(files, heads.orphanedFiles, branchId);
+      await attachRenames(filesWithBranch, orphans, branchId);
+    }
     const { filesToEnqueue, skippedFiles } = await filterFilesForEnqueue({
       gt: api,
       files: filesWithBranch,

@@ -8763,6 +8763,23 @@
                             "AVIF",
                             "HEIC"
                           ]
+                        },
+                        "renamedFrom": {
+                          "type": "object",
+                          "properties": {
+                            "fileId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "versionId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            }
+                          },
+                          "required": ["fileId", "versionId"],
+                          "description": "Former file and version on this branch. Unchanged JSON entries may reuse completed translations if the former branch head still matches."
                         }
                       },
                       "required": ["fileId", "versionId"]
@@ -8865,6 +8882,20 @@
                                   }
                                 },
                                 "required": ["kind"]
+                              },
+                              "renamedFrom": {
+                                "type": "object",
+                                "properties": {
+                                  "fileId": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "versionId": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": ["fileId", "versionId"]
                               }
                             },
                             "required": [

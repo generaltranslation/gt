@@ -689,12 +689,15 @@ describe('CLI API client', () => {
     });
     let requestCount = 0;
     const batchSizes: number[] = [];
+    const renamedFrom = { fileId: 'former', versionId: 'original' };
+    const submitted: unknown[] = [];
     fetchMock.mockImplementation(async (request) => {
       const body = JSON.parse(await request.text()) as {
         files: unknown[];
         sourceLocale?: string;
       };
       expect(body.sourceLocale).toBe('en-US');
+      submitted.push(...body.files);
       batchSizes.push(body.files.length);
       requestCount += 1;
       return Response.json({
@@ -721,11 +724,14 @@ describe('CLI API client', () => {
         versionId: 'version-id',
         fileName: `messages-${index}.json`,
         fileFormat: 'JSON' as const,
+        ...(index === 100 && { renamedFrom }),
       })),
       { sourceLocale: 'brand-english', targetLocales: ['es'] }
     );
 
     expect(batchSizes).toEqual([100, 1]);
+    expect(submitted[0]).not.toHaveProperty('renamedFrom');
+    expect(submitted[100]).toMatchObject({ fileId: 'file-100', renamedFrom });
     expect(Object.keys(result.jobData)).toEqual(['job-1', 'job-2']);
   });
 
