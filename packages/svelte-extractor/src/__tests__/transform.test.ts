@@ -720,6 +720,43 @@ describe('message extraction', () => {
     }
   });
 
+  it('extracts direct and configured hook tags without treating the hook as options', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script>
+  import { useGT, getGT as get, num as number } from 'gt-svelte';
+  import * as gt from 'gt-svelte';
+  const save = gt.useGT()({ context: 'btn', maxChars: -12 });
+  async function title() { return (await get('fr'))\`Title\`; }
+  function ignored(useGT) { return useGT()\`Shadowed\`; }
+</script>
+{useGT()\`Hello\`}
+{useGT()({ context: 'btn' })\`Save\`}
+{#each rows as gt}
+  {gt.useGT()({ context: 'ignored' })\`Shadowed\`}
+  {save\`Save \${number({ count })}\`}
+{/each}`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(
+      strings.map(({ source, metadata }) => ({ source, metadata }))
+    ).toEqual([
+      { source: 'Title', metadata: {} },
+      { source: 'Hello', metadata: {} },
+      { source: 'Save', metadata: { context: 'btn' } },
+      {
+        source: ['Save ', ['count', 'number']],
+        metadata: { context: 'btn', maxChars: 12 },
+      },
+    ]);
+    for (const { source, metadata, hash } of strings) {
+      expect(hash).toBe(
+        hashSource({ source, dataFormat: 'MESSAGE_TREE', ...metadata })
+      );
+    }
+  });
+
   it('reports stored placeholders instead of extracting anonymous values', () => {
     const { strings, errors } = analyzeSvelteSource(
       `<script>

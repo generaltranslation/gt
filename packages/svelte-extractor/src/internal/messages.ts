@@ -1,4 +1,4 @@
-import { extractMessageTemplates } from '@generaltranslation/compiler/internal/messages';
+import type { extractMessageTemplates } from '@generaltranslation/compiler/internal/messages';
 import { hashSource } from 'generaltranslation/id';
 import {
   createDiagnosticMessage,
@@ -30,7 +30,8 @@ export type MessageProblem = Omit<SvelteExtractionError, 'location'> & {
 export function collectMessages(
   source: string,
   root: SvelteRoot,
-  bindings: GTBindings
+  bindings: GTBindings,
+  extract: typeof extractMessageTemplates
 ) {
   const messages: Message[] = [];
   const problems: MessageProblem[] = [];
@@ -42,15 +43,17 @@ export function collectMessages(
     if (helper?.name !== 't' && helper?.name !== 'msg') continue;
     const { start: offset, end } = node;
     if (tagged) {
-      const { configured } = helper;
-      // A tag configured in a separate declaration needs that call's options at its use site.
+      // Only the configuration call carries options, never the hook that returned the tag.
+      const args = helper.configured?.arguments as SvelteNode[] | undefined;
+      const options = args
+        ? `(${args.map(({ start, end }) => source.slice(start, end)).join(',')})`
+        : '';
       const input =
-        configured && configured !== tag
-          ? source.slice(configured.start, configured.end) +
-            source.slice((node.quasi as SvelteNode).start, end)
-          : source.slice(offset, end);
+        helper.name +
+        options +
+        source.slice((node.quasi as SvelteNode).start, end);
       try {
-        const variants = extractMessageTemplates(input, (local) => {
+        const variants = extract(input, (local) => {
           const binding = resolveHelper(scope, local);
           if (binding?.placeholder) {
             throw new Error(

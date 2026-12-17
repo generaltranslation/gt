@@ -1,3 +1,4 @@
+import type { extractMessageTemplates } from '@generaltranslation/compiler/internal/messages';
 import MagicString from 'magic-string';
 import {
   collectGTBindings,
@@ -38,14 +39,19 @@ export type AnalyzeSvelteSourceOptions = {
   surroundingLineCount?: number;
 };
 
-export type AnalyzeModuleSourceOptions = {
+type MessageExtraction = Pick<
+  AnalyzeSvelteSourceOptions,
+  'surroundingLineCount'
+> & {
+  extractMessageTemplates: typeof extractMessageTemplates;
+};
+
+export type AnalyzeModuleSourceOptions = MessageExtraction & {
   /**
    * Parses a module into an ESTree `Program`, as `svelte/compiler` does for
    * a component's scripts. Its offsets index the source.
    */
   parse: (source: string) => unknown;
-  /** As in {@link AnalyzeSvelteSourceOptions}. */
-  surroundingLineCount?: number;
 };
 
 export type TransformSvelteSourceOptions = AnalyzeSvelteSourceOptions & {
@@ -79,7 +85,7 @@ type ParsedSource = {
  */
 export function analyzeSvelteSource(
   source: string,
-  options: AnalyzeSvelteSourceOptions
+  options: AnalyzeSvelteSourceOptions & MessageExtraction
 ): SvelteAnalysis {
   const analysis: SvelteAnalysis = {
     translations: [],
@@ -115,7 +121,7 @@ export function analyzeSvelteSource(
     });
   }
 
-  addStringSites(analysis, parsed, surroundingLineCount);
+  addStringSites(analysis, parsed, options);
   return analysis;
 }
 
@@ -125,7 +131,7 @@ export function analyzeSvelteSource(
  */
 export function analyzeModuleSource(
   source: string,
-  { parse, surroundingLineCount }: AnalyzeModuleSourceOptions
+  options: AnalyzeModuleSourceOptions
 ): SvelteAnalysis {
   const analysis: SvelteAnalysis = {
     translations: [],
@@ -136,14 +142,14 @@ export function analyzeModuleSource(
   if (!source.includes(GT_SVELTE_PACKAGE)) return analysis;
   const root: SvelteRoot = {
     fragment: { type: 'Fragment', nodes: [] },
-    module: { content: parse(source) as { body: SvelteNode[] } },
+    module: { content: options.parse(source) as { body: SvelteNode[] } },
   };
   const bindings = collectGTBindings(root);
   if (!hasGTBindings(bindings)) return analysis;
   addStringSites(
     analysis,
     { source, bomLength: 0, root, bindings, lineStarts: getLineStarts(source) },
-    surroundingLineCount
+    options
   );
   return analysis;
 }
@@ -151,12 +157,13 @@ export function analyzeModuleSource(
 function addStringSites(
   analysis: SvelteAnalysis,
   parsed: ParsedSource,
-  surroundingLineCount: number | undefined
+  { surroundingLineCount, extractMessageTemplates }: MessageExtraction
 ): void {
   const { messages, problems, warnings } = collectMessages(
     parsed.source,
     parsed.root,
-    parsed.bindings
+    parsed.bindings,
+    extractMessageTemplates
   );
   messages.sort((a, b) => a.offset - b.offset);
   for (const { offset, end, ...message } of messages) {

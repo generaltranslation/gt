@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,6 +38,25 @@ function preprocess(content: string) {
   });
   return (result as { code: string }).code;
 }
+
+it('preprocesses without loading the GT compiler or Babel', () => {
+  // The Vitest config already imports the preprocessor, so trace the published entry in a fresh process.
+  execFileSync(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `import { registerHooks } from 'node:module';
+    registerHooks({
+      resolve(name, context, next) {
+        if (name.startsWith('@generaltranslation/compiler') || name.startsWith('@babel/')) {
+          throw new Error('Unexpected preprocessing import: ' + name);
+        }
+        return next(name, context);
+      },
+    });
+    const { gtPreprocess } = await import('gt-svelte/preprocess');
+    gtPreprocess().markup({ content: ${JSON.stringify(SOURCE)} });`,
+  ]);
+});
 
 describe('gtPreprocess with a UTF-8 byte order mark', () => {
   it('edits the same positions as without the byte order mark', () => {

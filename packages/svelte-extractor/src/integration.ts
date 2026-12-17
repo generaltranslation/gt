@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+// Keep the compiler statically reachable from the native CLI bundle.
+import { extractMessageTemplates } from '@generaltranslation/compiler/internal/messages';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { Updates } from 'generaltranslation';
 import { GT_SVELTE_PACKAGE } from './internal/imports.js';
@@ -130,6 +132,7 @@ export async function extractFromSvelteProject(
     try {
       analysis = analyzeSvelteSource(source, {
         parse,
+        extractMessageTemplates,
         filename: file,
         ...(includeSourceCodeContext && {
           surroundingLineCount: SURROUNDING_LINE_COUNT,
@@ -164,6 +167,7 @@ export function extractFromSvelteModule(
     relativePath,
     analyzeModuleSource(source, {
       parse,
+      extractMessageTemplates,
       ...(includeSourceCodeContext && {
         surroundingLineCount: SURROUNDING_LINE_COUNT,
       }),
