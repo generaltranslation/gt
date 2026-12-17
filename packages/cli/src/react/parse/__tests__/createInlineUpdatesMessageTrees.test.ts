@@ -1452,6 +1452,35 @@ ${
       }),
       inline: ['t`Label`', 't`Other`'],
     },
+    'local tuple spreads before a translator': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          [
+            'const one = [1] as const;',
+            'const two = [1, 2] as const;',
+            'type Args = typeof one;',
+            'type Count = typeof two.length;',
+            'interface Sig { call(one: number): void; (two: number): void }',
+            'function over(two: number): void;',
+            'function over(x: number) {}',
+            'type Fn = (one: number) => void;',
+            'type Pair = [two: number, other: number];',
+            'return [first(...one, t), second(...two!, t), last(...one, ...two, t)];',
+          ].join('\n  '),
+          "import { first, second, last } from './labels';"
+        ),
+        'labels.ts': nav(
+          host,
+          [
+            'export function first(n: number, t: GT) { return t`First`; }',
+            'export function second(x, y, t: GT) { return t`Second`; }',
+            'export function last(x, y, z, t: GT) { return t`Last`; }',
+          ].join('\n')
+        ),
+      }),
+      inline: ['t`First`', 't`Second`', 't`Last`'],
+    },
     'a tsconfig path': {
       files: (host, dir) => ({
         'page.tsx': withTag(
@@ -2009,6 +2038,38 @@ ${
         path.isCallExpression()
       );
       expect(checkedCalls.length).toBeLessThanOrEqual(2 * calls);
+    } finally {
+      checks.mockRestore();
+    }
+  });
+
+  it.each([
+    ['known', ''],
+    ['mutated', 'args.push(3);'],
+  ])('checks the references of a %s tuple once', async (_, escape) => {
+    const calls = 100;
+    const checks = vi.spyOn(NodePath.prototype, 'isSpreadElement');
+    try {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': withTag(
+          nextHost,
+          [
+            'const args: [number, number] = [1, 2];',
+            'label(...args, t);\n  '.repeat(calls),
+            escape,
+          ].join('\n  '),
+          "import { label } from './labels';"
+        ),
+        'labels.ts': nav(
+          nextHost,
+          'export function label(a, b, t: GT) { return t`Label`; }'
+        ),
+      }));
+      expect(treeUpdates(result).map((u) => u.source)).toEqual(
+        escape ? [] : ['Label']
+      );
+      expect(result.warnings).toHaveLength(escape ? calls : 0);
+      expect(checks.mock.calls.length).toBeLessThanOrEqual(3 * calls);
     } finally {
       checks.mockRestore();
     }
@@ -2817,6 +2878,30 @@ ${
         "import { label } from './labels.cjs';"
       ),
       'labels.cts': 'function label(t) { return t`Wrong`; }\n' + assignment,
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
+  });
+
+  it.each([
+    'let args = [1]; args = [1, 2];',
+    'const args = [1]; type Fn = (args: number) => void; args.push(2);',
+    'const args = [1]; args.length = 0;',
+    'const args = [1]; const alias = args; alias.pop();',
+    'const args = [1]; mutate(args);',
+    'const args = [...unknown];',
+    'const args = getArgs() as readonly [number];',
+  ])('does not guess the spread length for %s', async (setup) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        setup + '\n  return label(...args, t);',
+        "import { label } from './labels';"
+      ),
+      'labels.ts':
+        'export function label(a, b, c) { return [a`A`, b`B`, c`C`]; }',
     }));
     expect(treeUpdates(result)).toEqual([]);
     expect(result.warnings).toEqual([

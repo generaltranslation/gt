@@ -129,7 +129,7 @@ export function followTagArgument(
   if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
     return false;
   }
-  const index = getArgumentIndex(call.node.arguments, arg);
+  const index = getArgumentIndex(call, arg);
   if (index === undefined) return false;
   const binding = helperBinding(call.scope, call.node.callee.name);
   const importKey = getImportKey(binding, file, follower);
@@ -185,29 +185,75 @@ function queueParameter(
   follower.pending.push({ binding: param, options, optionsFile, file });
 }
 
-/**
- * The position of `arg` among the parameters, counting the elements of array
- * literals spread before it, or undefined when another spread hides it.
- */
+const spreadLengths = new WeakMap<Binding, number | undefined>();
+
+function arrayLength(array: t.Expression): number | undefined {
+  if (!t.isArrayExpression(array)) return;
+  const { elements } = array;
+  if (elements.some((element) => !element || t.isSpreadElement(element)))
+    return;
+  return elements.length;
+}
+
+/** The number of arguments `...argument` passes, or undefined when it is not a known array. */
+function spreadLength(
+  argument: t.Expression,
+  scope: Scope
+): number | undefined {
+  argument = unwrapExpression(argument);
+  if (!t.isIdentifier(argument)) return arrayLength(argument);
+  const binding = scope.getBinding(argument.name);
+  if (!binding) return;
+  if (!spreadLengths.has(binding)) {
+    spreadLengths.set(binding, constArrayLength(binding));
+  }
+  return spreadLengths.get(binding);
+}
+
+function constArrayLength(binding: Binding): number | undefined {
+  const { path } = binding;
+  if (
+    binding.kind !== 'const' ||
+    !binding.constant ||
+    !path.isVariableDeclarator() ||
+    !t.isIdentifier(path.node.id) ||
+    !path.node.init
+  )
+    return;
+  // A const array can still change length or escape through a non-spread use.
+  for (const ref of binding.referencePaths) {
+    let parent = ref.parentPath;
+    while (parent && isTypeWrapper(parent.node)) parent = parent.parentPath;
+    if (!parent?.isSpreadElement() && !isTypeReference(ref)) return;
+  }
+  return arrayLength(unwrapExpression(path.node.init));
+}
+
+/** Babel reports parameter names of type signatures as references too. */
+function isTypeReference(ref: NodePath): boolean {
+  return !!ref.find(
+    (path) =>
+      path.isTSType() ||
+      ((path.listKey === 'params' || path.listKey === 'parameters') &&
+        !path.parentPath?.isFunction())
+  );
+}
+
+/** The parameter position of `arg`, or undefined when a spread hides it. */
 function getArgumentIndex(
-  args: t.CallExpression['arguments'],
+  call: NodePath<t.CallExpression>,
   arg: t.Node
 ): number | undefined {
   let index = 0;
-  for (const current of args) {
+  for (const current of call.node.arguments) {
     if (current === arg) return index;
     if (!t.isSpreadElement(current)) {
       index++;
       continue;
     }
-    const spread = current.argument;
-    if (
-      !t.isArrayExpression(spread) ||
-      spread.elements.some((element) => !element || t.isSpreadElement(element))
-    ) {
-      return;
-    }
-    index += spread.elements.length;
+    const length = spreadLength(current.argument, call.scope);
+    if (length === undefined) return;
+    index += length;
   }
 }
 
