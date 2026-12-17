@@ -43,15 +43,23 @@ function isMessageCall(path: NodePath) {
       );
     }
     if (
-      binding.kind !== 'const' ||
+      !['const', 'let', 'var'].includes(binding.kind) ||
       !declaration.isVariableDeclarator() ||
       !declaration.get('id').isIdentifier()
     )
       return false;
     seen.add(declaration);
     const init = declaration.get('init');
-    if (!init.isIdentifier()) return false;
+    if (!init.isExpression()) return false;
     ref = init;
+    // These TypeScript wrappers preserve the value of the alias at runtime.
+    while (
+      ref.isTSAsExpression() ||
+      ref.isTSNonNullExpression() ||
+      ref.isTSSatisfiesExpression() ||
+      ref.isTSTypeAssertion()
+    )
+      ref = ref.get('expression') as NodePath;
   }
   return false;
 }
