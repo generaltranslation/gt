@@ -1177,6 +1177,12 @@ export function parseStringExpression(
 
   // Handle unary expressions (e.g., -123)
   if (t.isUnaryExpression(node)) {
+    if (
+      parsingOptions.manifestHelpers &&
+      node.operator !== '-' &&
+      node.operator !== '+'
+    )
+      return null;
     let operator = '';
     if (node.operator === '-') {
       operator = node.operator;
