@@ -281,7 +281,7 @@ describe('Vue CLI', () => {
       ];
       const baseCommands = [
         ...commonCommands,
-        'extract-manifest',
+        'extract',
         'setup',
         'stage',
         'translate',
@@ -290,7 +290,7 @@ describe('Vue CLI', () => {
       ];
       const inlineCommands = [
         ...commonCommands,
-        'extract-manifest',
+        'extract',
         'stage',
         'translate',
         'generate',
@@ -300,7 +300,7 @@ describe('Vue CLI', () => {
         'migrate',
       ];
       const pythonCommands = inlineCommands.filter(
-        (name) => name !== 'migrate' && name !== 'extract-manifest'
+        (name) => name !== 'migrate' && name !== 'extract'
       );
       const reactCommands = [...inlineCommands, 'setup'];
 

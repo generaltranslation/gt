@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Command } from 'commander';
+import { type Command, Option } from 'commander';
 import { gtConfigFilePaths } from 'generaltranslation/config-schema';
 import {
   createDiagnosticMessage,
@@ -68,11 +68,16 @@ function saveManifest(output: string, text: string) {
   writeAtomically(output, text);
 }
 
-export function registerExtractManifest(program: Command) {
+export function registerExtract(program: Command) {
   program
-    .command('extract-manifest [paths...]')
+    .command('extract [paths...]')
     .description(
       'Extract per-file translation hashes and source spans from JavaScript and TypeScript without updating locales (experimental)'
+    )
+    .addOption(
+      new Option('--format <format>', 'Choose the extraction output format')
+        .choices(['manifest'])
+        .default('manifest')
     )
     .option(
       '-c, --config <path>',
@@ -84,7 +89,7 @@ export function registerExtractManifest(program: Command) {
     )
     .addHelpText(
       'after',
-      '\nPass files, directories or quoted globs. Defaults to config src or the GT source patterns.\nIncomplete results include diagnostics and exit with status 1.\nExample: gt extract-manifest -o .gt/manifest.json'
+      '\nPass files, directories or quoted globs. Defaults to config src or the GT source patterns.\nIncomplete results include diagnostics and exit with status 1.\nExample: gt extract -o .gt/manifest.json'
     )
     .action(async (paths: string[], options: Options) => {
       try {
@@ -92,7 +97,7 @@ export function registerExtractManifest(program: Command) {
         if (config?.files?.gt?.parsingFlags?.autoderive) {
           throw new Error(
             createDiagnosticMessage({
-              whatHappened: 'gt extract-manifest does not support autoderive',
+              whatHappened: 'gt extract does not support autoderive',
               fix: 'Set files.gt.parsingFlags.autoderive to false and use explicit derive calls where needed',
             })
           );
