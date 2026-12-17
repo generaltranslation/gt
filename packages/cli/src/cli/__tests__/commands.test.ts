@@ -10,6 +10,7 @@ import type { Settings } from '../../types/index.js';
 // API client, sign-in and console output are mocked.
 vi.mock('../../config/generateSettings.js', () => ({
   generateSettings: vi.fn(),
+  DEFAULT_PYTHON_SRC_EXCLUDES: [],
 }));
 vi.mock('../../config/resolveConfig.js', () => ({
   resolveConfig: vi.fn(),
@@ -724,6 +725,41 @@ describe('gt generate', () => {
     expect(fs.readFileSync(file('de'), 'utf8')).toBe(before);
   });
 
+  it('protects mapped locale files from the companion output', async () => {
+    for (const locale of ['en', 'de']) fs.mkdirSync(path.join(root, locale));
+    const target = file('de/en.metadata');
+    const saved = '{"hello":"Hallo"}';
+    fs.writeFileSync(target, saved);
+    vi.mocked(generateSettings).mockResolvedValue({
+      defaultLocale: 'en',
+      locales: ['de'],
+      files: {
+        resolvedPaths: { json: [file('en/en.metadata')] },
+        placeholderPaths: {
+          gt: file('de/[locale]'),
+          json: [file('[locale]/en.metadata')],
+        },
+        transformPaths: {},
+        transformFormats: {},
+      },
+    } as Settings);
+    await expect(generate('--source-only', '--metadata')).rejects.toThrow(
+      'Nothing was written'
+    );
+    expect(fs.readFileSync(target, 'utf8')).toBe(saved);
+    expect(fs.existsSync(file('de/en'))).toBe(false);
+  });
+
+  it('detects linked locales before creating a missing output directory', async () => {
+    fs.mkdirSync(path.join(root, 'en'));
+    fs.symlinkSync(path.join(root, 'en'), path.join(root, 'de'), 'junction');
+    useOutput('[locale]/nested/lang.json');
+    await expect(generate('--source-only')).rejects.toThrow(
+      'Nothing was written'
+    );
+    expect(fs.existsSync(path.join(root, 'en/nested'))).toBe(false);
+  });
+
   async function useInlineFiles(src: string[]) {
     const stage = await vi.importActual<
       typeof import('../../translation/stage.js')
@@ -779,6 +815,57 @@ describe('gt generate', () => {
       ]);
     }
   );
+
+  it('rejects scan warnings before writing or accepting a partial source catalog', async () => {
+    const page = path.join(root, 'page.ts');
+    const write = (extra: string) =>
+      fs.writeFileSync(
+        page,
+        `import { msg } from 'gt-react'; msg('Hello'); ${extra}`
+      );
+    const flags = ['--source-only', '--metadata'];
+    await useInlineFiles([page]);
+    write("msg('World');");
+    await generate(...flags);
+    const full = [read('en'), read('en.metadata')];
+    write('msg(label);');
+    await expect(generate('--source-only')).rejects.toThrow('scan warnings');
+    await expect(generate(...flags, '--ignore-errors')).rejects.toThrow(
+      'scan warnings'
+    );
+    expect([read('en'), read('en.metadata')]).toEqual(full);
+
+    write('');
+    await generate(...flags);
+    write('msg(label);');
+    await expect(generate(...flags, '--check')).rejects.toThrow(
+      'scan warnings'
+    );
+    await generate();
+    expect(Object.values(read('en'))).toEqual(['Hello']);
+  });
+
+  it('writes Python occurrence paths relative to the working directory', async () => {
+    const original = process.cwd();
+    try {
+      process.chdir(root);
+      fs.writeFileSync(
+        'app.py',
+        'from gt_flask import t\nt("Save", _id="nav")\n'
+      );
+      await useInlineFiles(['app.py']);
+      const program = new Command();
+      new InlineCLI(program, 'gt-flask').init();
+      await program.parseAsync(['generate', '--source-only', '--metadata'], {
+        from: 'user',
+      });
+      expect(Object.values(read('en.metadata'))).toEqual([
+        { dataFormat: 'ICU', id: 'nav', filePaths: ['app.py'] },
+      ]);
+    } finally {
+      process.chdir(original);
+    }
+  });
 
   it('keeps every JSX occurrence with its own paths and exports only translator metadata', async () => {
     const first = path.join(root, 'first.tsx');

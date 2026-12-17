@@ -13,6 +13,7 @@ import {
 } from './flags.js';
 import { displayHeader, exitSync } from '../console/logging.js';
 import { logger } from '../console/logger.js';
+import { createFileMapping } from '../formats/files/fileMapping.js';
 import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
 import {
   noFilesError,
@@ -197,7 +198,7 @@ export class InlineCLI extends BaseCLI {
           )
           .option(
             '--source-only',
-            'Generate only the source catalog, leaving target locales untouched'
+            'Generate only the source catalog, leaving targets untouched. Scan errors and warnings stop the export'
           )
           .option(
             '--metadata',
@@ -299,8 +300,22 @@ export class InlineCLI extends BaseCLI {
         ...(initOptions.sourceOnly ? [metadataFile] : targets),
       ]);
       if (initOptions.sourceOnly) {
+        const {
+          resolvedPaths,
+          placeholderPaths,
+          transformPaths,
+          transformFormats,
+        } = settings.files;
+        const mapped = createFileMapping(
+          resolvedPaths ?? {},
+          placeholderPaths,
+          transformPaths,
+          transformFormats,
+          settings.locales,
+          settings.defaultLocale
+        );
         checkSourceOutputs(files, [
-          ...targets,
+          ...Object.values(mapped).flatMap((paths) => Object.values(paths)),
           settings.config,
           dictionary,
           initOptions.tsconfig,
@@ -308,7 +323,7 @@ export class InlineCLI extends BaseCLI {
           'gt-lock.json',
           'tsconfig.json',
           'jsconfig.json',
-          ...Object.values(settings.files.resolvedPaths ?? {}).flat(),
+          ...Object.values(resolvedPaths ?? {}).flat(),
         ]);
       }
       const savedSource = loadJSON(sourceFile);

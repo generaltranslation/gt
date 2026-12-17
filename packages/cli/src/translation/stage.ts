@@ -56,6 +56,20 @@ export async function aggregateInlineTranslations(
       cache
     );
 
+  if (options.sourceOnly) {
+    if (errors.length) sourceCatalogError('The source scan failed', errors);
+    // Extractors report some omitted messages only as warnings.
+    if (warnings.length)
+      sourceCatalogError(
+        'Source-only generation stops on scan warnings',
+        warnings
+      );
+    if (!updates.length)
+      sourceCatalogError(
+        'The scan found no inline content or dictionary entries'
+      );
+  }
+
   if (warnings.length > 0) {
     logger.warn(
       chalk.yellow(
@@ -67,14 +81,6 @@ export async function aggregateInlineTranslations(
             .join('\n')
       )
     );
-  }
-
-  if (options.sourceOnly) {
-    if (errors.length) sourceCatalogError('The source scan failed', errors);
-    if (!updates.length)
-      sourceCatalogError(
-        'The scan found no inline content or dictionary entries'
-      );
   }
 
   if (errors.length > 0) {

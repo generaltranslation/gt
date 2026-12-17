@@ -152,9 +152,6 @@ export async function createUpdates(
         )),
       ];
     }
-    // The dictionary extractor skips invalid ICU strings with a warning.
-    if (options.sourceOnly && warnings.length)
-      skippedFiles.push(sourceDictionary);
   } else if (options.sourceOnly && sourceDictionary) {
     skippedFiles.push(sourceDictionary);
   }

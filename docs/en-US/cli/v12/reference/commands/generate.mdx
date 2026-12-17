@@ -48,7 +48,7 @@ npx gt generate --source-only --metadata --check
 ```
 
 Look up each source hash in the companion file. A single occurrence has a `dataFormat` and, when available, `id`, `context`, `maxChars`, and `filePaths`.
-For repeated hashes, the value is a deterministically sorted array of those objects. Each ID stays with its own paths.
+When the scanner returns several occurrences of a hash, the CLI sorts their metadata into an array, keeping each ID with its own paths. Framework extractors that combine occurrences before returning them supply only the merged metadata. Paths are relative to the working directory.
 
 ```json title="locales/en.metadata.json"
 {
@@ -61,8 +61,7 @@ For repeated hashes, the value is a deterministically sorted array of those obje
 ```
 
 Source-only generation requires a separate output path and runs a fresh scan even with `--extraction-cache`.
-A scan error, skipped file, or empty result stops the command before it writes either file, even with `--ignore-errors`.
-Warnings alone do not stop generation. For example, a nonliteral `msg(text)` call produces a warning and contributes no entry.
+A scan error, warning, skipped file, or empty result stops the command before it writes either file, even with `--ignore-errors`. This includes warnings that the scanner could not follow a translation function passed to a helper. Resolve all scan warnings before exporting, since some mean the catalog would be incomplete.
 Both `--check` and `--dry-run` cover only the requested outputs.
 
 ## Flags [#flags]

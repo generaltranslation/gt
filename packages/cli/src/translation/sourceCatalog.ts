@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Updates } from 'generaltranslation';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { toLockPath as projectRelativePath } from '../extraction/cache/cacheInputs.js';
 import { logErrorAndExit } from '../console/logging.js';
 
 export function sourceCatalogError(
@@ -25,9 +26,9 @@ function fileIdentity(file: string): string {
     return path.resolve(path.dirname(file), fs.readlinkSync(file));
   }
   const dir = path.dirname(file);
-  return fs.existsSync(dir)
-    ? path.join(fs.realpathSync(dir), path.basename(file))
-    : path.resolve(file);
+  return dir === file
+    ? path.resolve(file)
+    : path.join(fileIdentity(dir), path.basename(file));
 }
 
 export function checkSourceOutputs(
@@ -64,9 +65,7 @@ function occurrence({
     id,
     context,
     maxChars,
-    filePaths: filePaths
-      ?.map((file) => file.split(path.sep).join('/'))
-      .sort(compare),
+    filePaths: filePaths?.map(projectRelativePath).sort(compare),
   };
 }
 
