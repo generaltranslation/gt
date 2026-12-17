@@ -863,3 +863,53 @@ it.each([
     );
   }
 );
+
+it.each([
+  "case 'a': return 'menu' as const; default: return 'heading' as const;",
+  "default: { return 'heading' } case 'a': return 'menu';",
+  "case 'a': return 'menu'; case 'b': return 'heading'; default: throw Error();",
+])(
+  'recognizes a terminating switch in an awaited context helper (%s)',
+  async (arms) => {
+    const helper = write(
+      'label.ts',
+      'export async function label(kind:string) { switch (kind) { ' +
+        arms +
+        ' } }'
+    );
+    const file = write(
+      'page.tsx',
+      "import {T,derive} from 'gt-next'; import {label} from './label'; async function Page(){const pending=label(kind);return <T context={derive(await pending)}>Open</T>}"
+    );
+    const result = (await scan(file, helper)).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(result?.sites[0]?.hashes).toEqual(
+      ['menu', 'heading']
+        .map((context) =>
+          hashSource({ source: 'Open', dataFormat: 'JSX', context })
+        )
+        .sort()
+    );
+  }
+);
+
+it.each([
+  "case 'a': return 'menu';",
+  "case 'a': return 'menu'; default: break;",
+  "case 'a': return 'menu'; default: if (flag) break; return 'heading';",
+  "case 'a': return 'menu'; default: if (flag) return 'heading';",
+])('keeps a possible switch exit unresolved (%s)', async (arms) => {
+  const file = write(
+    'switch.tsx',
+    "import {T,derive} from 'gt-next'; function label(){ switch(kind) {" +
+      arms +
+      '} } <T context={derive(label())}>Open</T>;'
+  );
+  const result = (await scan(file)).get(file);
+  expect(result?.diagnostics).toContainEqual(
+    expect.objectContaining({
+      code: 'unresolved-reader',
+      start: result?.sites[0]?.start,
+    })
+  );
+});

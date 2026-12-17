@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { parse } from '@babel/parser';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { assert, expect, it, onTestFinished, vi } from 'vitest';
 import {
   withTranslationEvidence,
   type TranslationEvidenceReport,
@@ -89,27 +89,35 @@ function fixture(source = 'const title = t`Title`', project = '.') {
         onReport,
       }
     );
-    const rules = config.turbopack!.rules!;
-    const [rule] = Object.values(rules)[0] as {
+    const rules = config.turbopack?.rules;
+    assert.isDefined(rules);
+    const first = Object.values(rules)[0];
+    assert.isArray(first);
+    const [rule] = first as {
       loaders: {
         options: ReturnType<
           ThisParameterType<typeof injectEvidence>['getOptions']
         >;
       }[];
     }[];
+    assert.isDefined(rule);
+    const [loader] = rule.loaders;
+    assert.isDefined(loader);
     const dependency = vi.fn();
     function load(input = source, resource = path) {
       return injectEvidence.call(
         {
           resourcePath: join(root, resource),
-          getOptions: () => rule!.loaders[0]!.options,
+          getOptions: () => loader.options,
           addDependency: dependency,
         },
         input
       );
     }
+    const compile = config.compiler?.runAfterProductionCompile;
+    assert.isDefined(compile);
     const finish = (projectDir = app) =>
-      config.compiler!.runAfterProductionCompile!({
+      compile({
         projectDir,
         distDir,
       });
@@ -169,7 +177,9 @@ it('prepends production evidence, preserves nested JSX and reports each physical
     },
     { projectDir: root, distDir, sourceFiles: [path] }
   );
-  expect(readFileSync(join(distDir, files[0]!), 'utf8')).toBe(output + output);
+  const [firstFile] = files;
+  assert.isDefined(firstFile);
+  expect(readFileSync(join(distDir, firstFile), 'utf8')).toBe(output + output);
 });
 
 it('preserves UTF-16 offsets when the loader strips a BOM and still rejects edits', async () => {
@@ -321,10 +331,9 @@ it('protects deferred and missing sites independently of shared hashes and SSR c
     expect.objectContaining({ distDir, sourceFiles: [path] })
   );
   writeFileSync(join(distDir, 'server/a.js'), '');
-  writeFileSync(
-    join(distDir, 'static/chunks/a.js'),
-    output.split('function helper')[1]!
-  );
+  const [, helper] = output.split('function helper');
+  assert.isDefined(helper);
+  writeFileSync(join(distDir, 'static/chunks/a.js'), helper);
   await finish();
   expect(onReport).toHaveBeenNthCalledWith(
     2,
@@ -436,8 +445,10 @@ it('keeps a lost copy at a different site unknown even when the hash survives in
   );
   const { load, finish } = configure([site('t`Title`'), site('t`Other`')]);
   const [client, server] = load().split('function b');
-  writeFileSync(join(distDir, 'static/chunks/a.js'), client!);
-  writeFileSync(join(distDir, 'server/b.js'), server!);
+  assert.isDefined(client);
+  assert.isDefined(server);
+  writeFileSync(join(distDir, 'static/chunks/a.js'), client);
+  writeFileSync(join(distDir, 'server/b.js'), server);
   await finish();
   expect(onReport).toHaveBeenNthCalledWith(
     1,
@@ -536,6 +547,29 @@ it('still applies full file exclusions to a brace list of literal paths', () => 
     /excluded translation source/
   );
 });
+
+it.each(['+', '@'])(
+  'validates escaped directory %s(foo) against its literal disk path',
+  (prefix) => {
+    const { root, manifest, configure } = fixture();
+    const dir = 'src/app/' + prefix + '(foo)';
+    const pattern = 'src/app/\\' + prefix + '\\(foo\\)/**/*.jsx';
+    manifest.scope.include = ['src/app/view.tsx', pattern];
+    mkdirSync(join(root, dir));
+    writeFileSync(join(root, dir, 'Title.jsx'), '');
+    expect(() => configure()).toThrow(/Missing extraction manifest entry/);
+    manifest.files.push({
+      path: dir + '/Title.jsx',
+      digest: sha(''),
+      sites: [],
+      diagnostics: [],
+    });
+    expect(configure().load('', dir + '/Title.jsx')).toBe('');
+    rmSync(join(root, dir), { recursive: true });
+    symlinkSync(join(root, 'src'), join(root, dir), 'junction');
+    expect(() => configure()).toThrow(/symbolic link/);
+  }
+);
 
 it('checks POSIX classes in source globs without relaxing literal paths', () => {
   const { root, configure, manifest } = fixture();
