@@ -204,6 +204,16 @@ function spreadLength(
   if (!t.isIdentifier(argument)) return arrayLength(argument);
   const binding = scope.getBinding(argument.name);
   if (!binding) return;
+  // Babel can bind a constructor parameter property to an outer variable of the same name.
+  for (let s = scope; s && s !== binding.scope; s = s.parent) {
+    if (!t.isClassMethod(s.block, { kind: 'constructor' })) continue;
+    for (const param of s.block.params) {
+      if (!t.isTSParameterProperty(param)) continue;
+      const { parameter } = param;
+      const id = t.isAssignmentPattern(parameter) ? parameter.left : parameter;
+      if (t.isIdentifier(id, { name: argument.name })) return;
+    }
+  }
   if (!spreadLengths.has(binding)) {
     spreadLengths.set(binding, constArrayLength(binding));
   }
@@ -224,6 +234,7 @@ function constArrayLength(binding: Binding): number | undefined {
   for (const ref of binding.referencePaths) {
     let parent = ref.parentPath;
     while (parent && isTypeWrapper(parent.node)) parent = parent.parentPath;
+    if (parent?.isTSParameterProperty()) continue;
     if (!parent?.isSpreadElement() && !isTypeReference(ref)) return;
   }
   return arrayLength(unwrapExpression(path.node.init));
@@ -234,6 +245,8 @@ function isTypeReference(ref: NodePath): boolean {
   return !!ref.find(
     (path) =>
       path.isTSType() ||
+      path.isTSInterfaceDeclaration() ||
+      path.isTSTypeAliasDeclaration() ||
       ((path.listKey === 'params' || path.listKey === 'parameters') &&
         !path.parentPath?.isFunction())
   );

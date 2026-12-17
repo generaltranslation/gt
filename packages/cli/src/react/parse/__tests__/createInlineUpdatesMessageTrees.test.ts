@@ -1461,6 +1461,8 @@ ${
             'const two = [1, 2] as const;',
             'type Args = typeof one;',
             'type Count = typeof two.length;',
+            'type one = typeof one;',
+            'interface Other { two(): void }',
             'interface Sig { call(one: number): void; (two: number): void }',
             'function over(two: number): void;',
             'function over(x: number) {}',
@@ -2908,6 +2910,29 @@ ${
       expect.stringContaining('Could not follow this use'),
     ]);
   });
+
+  it.each(['', ' = [1, 2]'])(
+    'rejects a tuple shadowed by a parameter property%s',
+    async (initial) => {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': withTag(
+          nextHost,
+          'return label(...args, t);',
+          [
+            "import { label } from './labels';",
+            'const args = [0] as const;',
+            `class View { constructor(public args: [number, number]${initial}) { this.Title = () => label(...args, useGT()); } }`,
+          ].join('\n')
+        ),
+        'labels.ts':
+          'export function label(a, b, c) { return [b`Outer`, c`Inner`]; }',
+      }));
+      expect(treeUpdates(result).map((u) => u.source)).toEqual(['Outer']);
+      expect(result.warnings).toEqual([
+        expect.stringContaining('Could not follow this use'),
+      ]);
+    }
+  );
 
   it('warns about a function it cannot find, and extracts the rest', async () => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => ({
