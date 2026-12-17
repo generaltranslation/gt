@@ -15,6 +15,7 @@ import {
 } from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import { getImportedName } from './imports.js';
+import { isTypeWrapper } from './staticValues.js';
 import type { TagOptions } from './types.js';
 
 // Handle CommonJS/ESM interop
@@ -126,7 +127,7 @@ export function followTagArgument(
   }
   const index = getArgumentIndex(call.node.arguments, arg);
   if (index === undefined) return false;
-  const binding = call.scope.getBinding(call.node.callee.name);
+  const binding = helperBinding(call.scope, call.node.callee.name);
   const importKey = getImportKey(binding, file, follower);
   const imported =
     importKey && follower.importedParameters.get(`${importKey}\0${index}`);
@@ -250,6 +251,60 @@ function readsArguments(fn: NodePath<t.Function>): boolean {
   return reads;
 }
 
+function unwrapExpression(node: t.Expression): t.Expression {
+  while (isTypeWrapper(node)) node = node.expression;
+  return node;
+}
+
+const reassignedBindings = new WeakMap<Binding, boolean>();
+
+function isReassigned(binding: Binding | undefined): boolean {
+  if (!binding?.constant) return true;
+  const cached = reassignedBindings.get(binding);
+  if (cached !== undefined) return cached;
+  // Babel counts an assignment through a type assertion as a reference.
+  const reassigned = binding.referencePaths.some((ref) => {
+    let target = ref;
+    while (target.parentPath && isTypeWrapper(target.parentPath.node)) {
+      target = target.parentPath;
+    }
+    const parent = target.parentPath;
+    if (!parent) return false;
+    if (parent.isObjectProperty()) {
+      return (
+        parent.node.value === target.node && parent.parentPath.isObjectPattern()
+      );
+    }
+    return (
+      parent.isArrayPattern() ||
+      parent.isRestElement() ||
+      parent.isUpdateExpression() ||
+      ((parent.isAssignmentExpression() ||
+        parent.isAssignmentPattern() ||
+        parent.isForXStatement()) &&
+        parent.node.left === target.node)
+    );
+  });
+  reassignedBindings.set(binding, reassigned);
+  return reassigned;
+}
+
+/** Resolve local aliases before looking up the parameter of a cached import. */
+function helperBinding(scope: Scope, name: string): Binding | undefined {
+  let binding = scope.getBinding(name);
+  const seen = new Set<Binding>();
+  while (binding?.kind === 'const' && binding.path.isVariableDeclarator()) {
+    const { path } = binding;
+    if (!t.isIdentifier(path.node.id) || !path.node.init) return;
+    const init = unwrapExpression(path.node.init);
+    if (!t.isIdentifier(init)) break;
+    if (seen.has(binding) || isReassigned(binding)) return;
+    seen.add(binding);
+    binding = path.scope.getBinding(init.name);
+  }
+  return binding;
+}
+
 function findLocalFunction(
   scope: Scope,
   name: string,
@@ -257,7 +312,7 @@ function findLocalFunction(
   follower: HelperFollower,
   seen: Set<string>
 ): FoundFunction | undefined {
-  return findBindingFunction(scope.getBinding(name), file, follower, seen);
+  return findBindingFunction(helperBinding(scope, name), file, follower, seen);
 }
 
 /**
@@ -317,20 +372,20 @@ export function findBindingFunction(
   follower: HelperFollower,
   seen: Set<string>
 ): FoundFunction | undefined {
-  const path = binding?.path;
-  if (!path) return;
-  if (path.isFunctionDeclaration()) {
-    return { fn: path, file, reassigned: !binding.constant };
-  }
-  // The name of a function expression, inside its own body.
-  if (path.isFunctionExpression()) return { fn: path, file };
-  if (path.isVariableDeclarator()) {
+  if (!binding) return;
+  const { path } = binding;
+  if (path.isVariableDeclarator() && t.isIdentifier(path.node.id)) {
     const init = path.get('init');
     if (init.isArrowFunctionExpression() || init.isFunctionExpression()) {
-      return { fn: init, file, reassigned: !binding.constant };
+      return { fn: init, file, reassigned: isReassigned(binding) };
     }
     return;
   }
+  if (path.isFunctionDeclaration()) {
+    return { fn: path, file, reassigned: isReassigned(binding) };
+  }
+  // The name of a function expression, inside its own body.
+  if (path.isFunctionExpression()) return { fn: path, file };
   if (
     (path.isImportSpecifier() || path.isImportDefaultSpecifier()) &&
     path.parentPath.isImportDeclaration() &&
@@ -406,7 +461,8 @@ function findExport(
       }
       if (declaration.isFunctionDeclaration()) {
         const id = declaration.node.id;
-        const reassigned = !!id && !program.scope.getBinding(id.name)?.constant;
+        const reassigned =
+          !!id && isReassigned(program.scope.getBinding(id.name));
         return { fn: declaration, file, reassigned };
       }
       if (
