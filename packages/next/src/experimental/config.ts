@@ -5,6 +5,7 @@ import type { NextConfig } from 'next';
 import { readCatalogs } from '../plugin/chunks/catalogs';
 import { discoverSegments } from '../plugin/chunks/segments';
 import { distDir } from '../plugin/nodeCompat';
+import { appDirectory, projectPath } from '../plugin/evidence/scope';
 import { withTranslationEvidence } from './evidence';
 import { associate } from '../plugin/chunks/associate';
 import { readOutputs } from '../plugin/chunks/outputs';
@@ -23,7 +24,7 @@ export function withTranslationChunks(
   const turbopack = config.turbopack;
   const pattern = '*.{js,jsx,ts,tsx,mjs,mts}';
   const existing = turbopack?.rules?.[pattern];
-  return withTranslationEvidence(
+  const wrapped = withTranslationEvidence(
     {
       ...config,
       turbopack: {
@@ -101,4 +102,17 @@ export function withTranslationChunks(
       },
     }
   );
+  // The importing workspace package may not have its own gt-next dependency.
+  const app = appDirectory(options.manifestPath);
+  return {
+    ...wrapped,
+    turbopack: {
+      ...wrapped.turbopack,
+      resolveAlias: {
+        ...wrapped.turbopack?.resolveAlias,
+        'gt-next/internal/_join':
+          './' + projectPath(app, join(distDir, 'internal/_join.mjs')),
+      },
+    },
+  };
 }

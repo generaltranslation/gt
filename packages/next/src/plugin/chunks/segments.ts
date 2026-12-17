@@ -24,17 +24,50 @@ function unsupported(entry: string): never {
   );
 }
 
-function onlyChild(element: t.JSXElement) {
-  const children = element.children.filter((child) => {
-    if (t.isJSXText(child)) return child.value.trim().length > 0;
+function isEmpty(child: t.JSXElement['children'][number]) {
+  if (t.isJSXText(child)) return !child.value.trim();
+  return (
+    t.isJSXExpressionContainer(child) &&
+    t.isJSXEmptyExpression(child.expression)
+  );
+}
+
+function isStaticHead(element: t.JSXElement) {
+  if (
+    !t.isJSXIdentifier(element.openingElement.name, { name: 'head' }) ||
+    element.openingElement.attributes.length
+  )
+    return false;
+  return element.children.every((child) => {
+    if (isEmpty(child)) return true;
+    if (!t.isJSXElement(child)) return false;
+    const { name, attributes } = child.openingElement;
     return (
-      !t.isJSXExpressionContainer(child) ||
-      !t.isJSXEmptyExpression(child.expression)
+      t.isJSXIdentifier(name) &&
+      ['meta', 'title', 'link', 'base'].includes(name.name) &&
+      attributes.every(
+        (attr) =>
+          t.isJSXAttribute(attr) &&
+          (!attr.value || t.isStringLiteral(attr.value))
+      ) &&
+      child.children.every((item) => t.isJSXText(item) || isEmpty(item))
     );
   });
-  return children.length === 1 && t.isJSXElement(children[0])
-    ? children[0]
-    : undefined;
+}
+
+function onlyChild(element: t.JSXElement) {
+  const children = element.children.filter((child) => !isEmpty(child));
+  const [first, second] = children;
+  if (
+    children.length === 2 &&
+    t.isJSXIdentifier(element.openingElement.name, { name: 'html' }) &&
+    t.isJSXElement(first) &&
+    isStaticHead(first) &&
+    t.isJSXElement(second) &&
+    t.isJSXIdentifier(second.openingElement.name, { name: 'body' })
+  )
+    return second;
+  return children.length === 1 && t.isJSXElement(first) ? first : undefined;
 }
 
 function attribute(element: t.JSXElement, name: string) {
@@ -98,6 +131,7 @@ function inspectEntry(source: string, entry: string, extension: string) {
       plugins: [
         'typescript',
         'decorators-legacy',
+        'decoratorAutoAccessors',
         ...(extension === 'ts' ? [] : ['jsx' as const]),
       ],
     });

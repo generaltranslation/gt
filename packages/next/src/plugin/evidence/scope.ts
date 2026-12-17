@@ -1,5 +1,5 @@
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { dirname, join, posix, relative, sep } from 'node:path';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, posix, relative, sep } from 'node:path';
 import fg from 'fast-glob';
 import micromatch from 'micromatch';
 // oxlint-disable-next-line no-restricted-imports -- only the build config and its loader read the manifest
@@ -36,6 +36,31 @@ export function checkPath(path: string) {
     path.split('/').some((part) => !part || part === '.' || part === '..')
   )
     fail('Expected a project-relative source path', path);
+}
+
+// An absolute path lets next build <app-dir> load the config from a parent directory.
+export function appDirectory(manifestPath: string) {
+  const cwd = realpathSync(process.cwd());
+  if (!isAbsolute(manifestPath)) return cwd;
+  const markers = [
+    'package.json',
+    'next.config.js',
+    'next.config.mjs',
+    'next.config.ts',
+    'next.config.mts',
+  ];
+  for (
+    let dir = dirname(manifestPath);
+    dirname(dir) !== dir;
+    dir = dirname(dir)
+  ) {
+    if (dir === cwd || markers.some((name) => existsSync(join(dir, name))))
+      return realpathSync(dir);
+  }
+  fail(
+    'Could not locate the Next.js application for the manifest',
+    manifestPath
+  );
 }
 
 function workspaceRoot(app: string, project: string) {

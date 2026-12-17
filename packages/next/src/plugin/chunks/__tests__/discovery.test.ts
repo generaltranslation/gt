@@ -1,11 +1,20 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  realpathSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
 import { readCatalogs } from '../catalogs';
 import { discoverSegments } from '../segments';
 import { readOutputs } from '../outputs';
 import { delivery } from '../associate';
+import { withTranslationChunks } from '../../../experimental/config';
+import { distDir } from '../../nodeCompat';
 
 function fixture(files: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), 'gt-discovery-'));
@@ -17,6 +26,47 @@ function fixture(files: Record<string, string>) {
   }
   return root;
 }
+
+it('resolves the injected join helper from the app even for a sibling without gt-next', () => {
+  const manifest = {
+    format: 'gt-extract-manifest',
+    version: 1,
+    incomplete: false,
+    scope: {
+      project: 'apps/shop',
+      include: ['packages/shared/*.js'],
+      exclude: [],
+    },
+    files: [
+      {
+        path: 'packages/shared/load.js',
+        digest: createHash('sha256').update('').digest('hex'),
+        sites: [],
+        diagnostics: [],
+      },
+    ],
+  };
+  const root = realpathSync(
+    fixture({
+      'package.json': JSON.stringify({ workspaces: ['apps/*', 'packages/*'] }),
+      'apps/shop/package.json': '{}',
+      'apps/shop/.gt/manifest.json': JSON.stringify(manifest),
+      'packages/shared/load.js': '',
+    })
+  );
+  const app = join(root, 'apps/shop');
+  const config = withTranslationChunks(
+    { turbopack: { resolveAlias: { existing: './local.js' } } },
+    { manifestPath: join(app, '.gt/manifest.json') }
+  );
+  const aliases = config.turbopack?.resolveAlias;
+  expect(aliases?.existing).toBe('./local.js');
+  const helper = aliases?.['gt-next/internal/_join'];
+  expect(typeof helper).toBe('string');
+  expect(resolve(app, String(helper))).toBe(
+    join(distDir, 'internal/_join.mjs')
+  );
+});
 
 const imports =
   "import { GTSegment as Segment } from 'gt-next/experimental/chunks';";
@@ -57,6 +107,22 @@ it('ignores JSX comments around the root boundaries but still rejects additional
       'app/layout.tsx': commented.replace('{/* translations */}', '{extra}'),
     })
   ).toThrow(/app\/layout/);
+});
+
+it('allows static head metadata beside the root body only', () => {
+  const head = '<head><meta name="color-scheme" content="light dark" /></head>';
+  expect(
+    discover({ 'app/layout.tsx': layout.replace('<body>', head + '<body>') })
+  ).toEqual(new Set());
+  for (const invalid of [
+    layout.replace('<body>', '<head><Dynamic /></head><body>'),
+    layout.replace('<body>', '<head>{dynamic}</head><body>'),
+    layout.replace('<body>', '<head><meta {...props}/></head><body>'),
+    layout.replace('<Segment', head + '<Segment'),
+  ])
+    expect(() => discover({ 'app/layout.tsx': invalid })).toThrow(
+      /app\/layout/
+    );
 });
 
 it('parses unwrapped TypeScript pages with angle-bracket type assertions', () => {

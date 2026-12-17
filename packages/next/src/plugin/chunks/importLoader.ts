@@ -52,6 +52,7 @@ export function instrumentImports(source: string, file: string) {
       createImportExpressions: true,
       plugins: [
         'decorators-legacy',
+        'decoratorAutoAccessors',
         'typescript',
         ...(/\.[cm]?ts$/.test(file) ? [] : ['jsx' as const]),
       ],
@@ -66,6 +67,7 @@ export function instrumentImports(source: string, file: string) {
   while (source.includes(name)) name += '_';
   const edits: { at: number; text: string }[] = [];
   function instrument(node: t.Node) {
+    if (t.isDecorator(node)) return t.traverseFast.skip;
     const call = t.isCallExpression(node)
       ? projection(node)
       : t.isImportExpression(node)

@@ -159,6 +159,17 @@ describe('translation delivery', () => {
     }
   );
 
+  it('keeps parameter decorator imports at startup while joining parameter defaults', () => {
+    const decorator = "@register(import('./Startup'))";
+    const code =
+      'export class View { method(' +
+      decorator +
+      " name = import('./Default')) { return import('./Action'); } }";
+    const output = instrumentImports(code, 'app/view.ts');
+    expect(output).toContain(decorator);
+    expect(output.match(/gt_[a-f0-9]{24}/g)).toHaveLength(2);
+  });
+
   it('marks shared computed loaders uncovered in either discovery order', () => {
     const calls = new Map();
     const literal = 'join("gt_0123456789abcdef01234567",a.A(23))';
