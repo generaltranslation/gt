@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
-import { bytes } from './segment-payload.mjs';
+import { bytes, checkRendered } from './segment-payload.mjs';
+
+async function snapshot(page, selector) {
+  return page.locator(selector).evaluate((root) => ({
+    text: root.innerText,
+    searchLabels: Array.from(
+      document.querySelectorAll('input[type="search"]'),
+      (input) => input.getAttribute('aria-label')
+    ),
+  }));
+}
 
 async function visit(page, origin, from, to) {
   const errors = [];
@@ -17,16 +27,16 @@ async function visit(page, origin, from, to) {
     waitUntil: 'networkidle',
   });
   assert.equal(initialResponse.status(), 200);
-  const initial = await page.locator('body').innerText();
-  assert(initial.includes('⟦fr⟧'));
+  const initial = await snapshot(page, 'body');
+  assert(initial.text.includes('⟦fr⟧'));
   assert(!responses.some(matches), 'Destination was prefetched');
   // Use the same programmatic App Router transition as the release benchmark.
   await page.evaluate((url) => window.next.router.push(url), to);
   await page.waitForURL(destination);
   await page.locator('[data-bench-page="' + to.slice(3) + '"]').waitFor();
   await page.waitForLoadState('networkidle');
-  const next = await page.locator('main').innerText();
-  assert(next.includes('⟦fr⟧'));
+  const next = await snapshot(page, 'main');
+  assert(next.text.includes('⟦fr⟧'));
   const nav = responses.filter(matches);
   assert.equal(nav.length, 1);
   assert.equal(nav[0].status(), 200);
@@ -40,7 +50,7 @@ export async function navigation(servers, from, to) {
   const result = { from, to };
   try {
     let reference;
-    for (const arm of ['full', 'auto', 'manual']) {
+    for (const arm of Object.keys(servers)) {
       const page = await browser.newPage();
       const { initial, next, rsc } = await visit(
         page,
@@ -49,11 +59,11 @@ export async function navigation(servers, from, to) {
         to
       );
       await page.close();
-      reference ??= { initial, next };
-      assert(
-        initial === reference.initial && next === reference.next,
-        'Hydrated text changed for ' + arm
-      );
+      if (arm === 'full') reference = { initial, next };
+      else {
+        checkRendered(initial, reference.initial, arm + ' ' + from);
+        checkRendered(next, reference.next, arm + ' ' + to);
+      }
       result[arm] = rsc;
     }
     return result;

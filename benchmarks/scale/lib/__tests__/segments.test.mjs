@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   mkdtempSync,
   mkdirSync,
@@ -10,7 +11,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, it } from 'vitest';
 import { manualSegments } from '../manual-segments.mjs';
-import { measurePage } from '../segment-payload.mjs';
+import { checkRendered, measurePage } from '../segment-payload.mjs';
 
 const catalog = { a: 'Été "chaud"', b: [{ t: 'b', i: 1, c: 'Action' }] };
 const canaries = { server: 'serveur', client: 'client' };
@@ -45,7 +46,47 @@ it('counts UTF-8 bytes of escaped props across Flight frames, including repeated
   expect(stats.translations.raw).toBe(Buffer.byteLength(expected));
   expect(stats.translations.gzip).toBe(gzipSync(expected, { level: 9 }).length);
   expect(stats.html.gzip).toBe(gzipSync(html, { level: 9 }).length);
-  expect(stats.rendered).toBe('serveur client');
+  expect(stats.rendered).toEqual({ text: 'serveur client', searchLabels: [] });
+});
+
+it('rejects a missing or reordered search translation even when text and delivered keys pass', () => {
+  const labelsByHash = { a: 'Chercher', b: 'Filtrer' };
+  function snapshot(entries, labels) {
+    const inputs = labels
+      .map((label) => `<input type="search" aria-label="${label}">`)
+      .join('');
+    const html = page(entries).replace('</div>', inputs + '</div>');
+    return measurePage(html, '/', labelsByHash, canaries);
+  }
+  const full = snapshot({ fr: labelsByHash }, ['Chercher', 'Filtrer']);
+  const fallback = snapshot({ b: labelsByHash.b }, ['Search', 'Filtrer']);
+  expect(fallback.keys.size).toBeLessThan(full.keys.size);
+  expect(fallback.rendered.text).toBe(full.rendered.text);
+  for (const result of [
+    fallback,
+    snapshot(labelsByHash, ['Filtrer', 'Chercher']),
+  ]) {
+    expect(() => checkRendered(result.rendered, full.rendered, '/')).toThrow(
+      /Search labels/
+    );
+  }
+});
+
+it.each([
+  ['--profile', '2k'],
+  ['--requests', '1.5'],
+  ['--requests', ''],
+])('reports invalid %s %s without an assertion trace', (flag, value) => {
+  const run = spawnSync(
+    process.execPath,
+    [join(import.meta.dirname, '../../segments.mjs'), flag, value],
+    { encoding: 'utf8' }
+  );
+  expect(run.status).toBe(1);
+  expect(run.stdout).toBe('');
+  expect(run.stderr).toContain('Invalid segment benchmark options');
+  expect(run.stderr).toContain(flag);
+  expect(run.stderr).not.toMatch(/ERR_ASSERTION|\n\s+at /);
 });
 
 it('rejects wrong routes, missing payloads, and unexpected messages', () => {

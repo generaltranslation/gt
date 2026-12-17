@@ -13,9 +13,9 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { generateApp } from './lib/generate-app.mjs';
 import { generateTranslations } from './lib/translations.mjs';
-import { navigation } from './lib/segment-browser.mjs';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { manualSegments } from './lib/manual-segments.mjs';
-import { measurePage } from './lib/segment-payload.mjs';
+import { measurePage, checkRendered } from './lib/segment-payload.mjs';
 import { installedVersion, nextBin } from './lib/runner/app.mjs';
 import { firstLoadJs } from './lib/runner/assets.mjs';
 import { freePort, request } from './lib/runner/http.mjs';
@@ -59,20 +59,37 @@ const profiles = {
     destination: '/analytics/cohort-archive',
   },
 };
-const { values } = parseArgs({
-  options: {
-    profile: { type: 'string', default: '15k' },
-    requests: { type: 'string', default: '0' },
-    browser: { type: 'boolean', default: false },
-  },
-});
-const name = values.profile;
-const requests = Number(values.requests);
-assert(Object.hasOwn(profiles, name), 'Choose --profile 1k, 5k or 15k');
-assert(
-  Number.isSafeInteger(requests) && requests >= 0,
-  '--requests must be a nonnegative integer'
-);
+function readOptions() {
+  try {
+    const { values } = parseArgs({
+      options: {
+        profile: { type: 'string', default: '15k' },
+        requests: { type: 'string', default: '0' },
+        browser: { type: 'boolean', default: false },
+      },
+    });
+    if (!Object.hasOwn(profiles, values.profile)) {
+      throw new Error('Choose --profile 1k, 5k or 15k');
+    }
+    const requests = Number(values.requests);
+    if (!/^\d+$/.test(values.requests) || !Number.isSafeInteger(requests)) {
+      throw new Error('Set --requests to a nonnegative integer');
+    }
+    return { name: values.profile, requests, browser: values.browser };
+  } catch (error) {
+    console.error(
+      createDiagnosticMessage({
+        source: 'gt-scale-benchmarks',
+        severity: 'Error',
+        whatHappened: 'Invalid segment benchmark options',
+        fix: error.message,
+      })
+    );
+    process.exit(1);
+  }
+}
+
+const { name, requests, browser } = readOptions();
 const { articleRoute, destination, ...shape } = profiles[name];
 const profile = {
   ...shape,
@@ -104,7 +121,7 @@ function configure(app, arm, manual) {
     join(app, 'node_modules'),
     'junction'
   );
-  // The plugin needs app/layout. Keep the generator's [locale] URLs and identical shell in all builds.
+  // The plugin requires app/layout above the generated [locale] routes.
   write(
     'getLocale.ts',
     "export async function getLocale() { return 'fr'; }\nexport default getLocale;\n"
@@ -187,8 +204,7 @@ const pathFor = (route) => (route === '/' ? '/fr' : '/fr' + route);
 async function compare(servers, { route, id }, catalog, tables, expected) {
   const result = { route };
   let first;
-  for (const arm of ['full', 'auto', 'manual']) {
-    const server = servers[arm];
+  for (const [arm, server] of Object.entries(servers)) {
     const response = await request(server.origin + pathFor(route));
     assert.equal(response.status, 200, route);
     const { rendered, keys, translations, html } = measurePage(
@@ -201,10 +217,7 @@ async function compare(servers, { route, id }, catalog, tables, expected) {
       assert.equal(keys.size, Object.keys(catalog).length);
       first = rendered;
     } else {
-      assert(
-        rendered === first,
-        'Rendered text changed on ' + arm + ' ' + route
-      );
+      checkRendered(rendered, first, arm + ' ' + route);
       const { HOISTED, [id]: page } = tables[arm];
       assert.deepEqual(
         keys,
@@ -324,6 +337,16 @@ async function benchmark(work, servers) {
     for (const result of Object.values(latency))
       assert.equal(result.unexpectedCount, 0);
   const saved = results.map((r) => r.auto.saved.translationGzipBytes);
+  let navigation;
+  if (browser) {
+    const { navigation: measureNavigation } =
+      await import('./lib/segment-browser.mjs');
+    navigation = await measureNavigation(
+      servers,
+      pathFor(articleRoute),
+      pathFor(destination)
+    );
+  }
   return {
     profile: name,
     seed: 1,
@@ -334,9 +357,7 @@ async function benchmark(work, servers) {
     counts: manifest.counts,
     hoisted: Object.keys(automatic.HOISTED).length,
     deferred: deferred.size,
-    navigation: values.browser
-      ? await navigation(servers, pathFor(articleRoute), pathFor(destination))
-      : undefined,
+    navigation,
     article,
     translationGzipBytesSaved: {
       min: Math.min(...saved),

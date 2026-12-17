@@ -9,7 +9,7 @@ export function bytes(text) {
   };
 }
 
-// Next can split a Flight row across multiple script tags. Decode only the text frames, never execute the scripts.
+// Next can split one Flight row across multiple script tags.
 function flightText(nodes) {
   const prefix = 'self.__next_f.push([1,';
   let text = '';
@@ -24,6 +24,15 @@ function flightText(nodes) {
   return text;
 }
 
+export function checkRendered(actual, reference, label) {
+  assert(actual.text === reference.text, 'Rendered text changed on ' + label);
+  assert.deepEqual(
+    actual.searchLabels,
+    reference.searchLabels,
+    'Search labels changed on ' + label
+  );
+}
+
 export function measurePage(html, route, catalog, expected) {
   const nodes = elements(html);
   const root = nodes.find((n) => n.nodeName === 'html');
@@ -32,13 +41,19 @@ export function measurePage(html, route, catalog, expected) {
     nodes.some((n) => attribute(n, 'data-bench-page') === route),
     'Wrong page for ' + route
   );
-  const rendered = textContent(root);
+  const text = textContent(root);
+  const searchLabels = nodes
+    .filter(
+      (node) =>
+        node.nodeName === 'input' && attribute(node, 'type') === 'search'
+    )
+    .map((node) => attribute(node, 'aria-label'));
   assert(
-    rendered.includes(expected.client) && rendered.includes(expected.server),
+    text.includes(expected.client) && text.includes(expected.server),
     'Missing localized shell on ' + route
   );
   if (expected.page)
-    assert(rendered.includes(expected.page), 'Missing page canary on ' + route);
+    assert(text.includes(expected.page), 'Missing page canary on ' + route);
 
   const props = [];
   const keys = new Set();
@@ -70,7 +85,7 @@ export function measurePage(html, route, catalog, expected) {
   }
   assert(keys.size > 0, 'Missing embedded translations on ' + route);
   return {
-    rendered,
+    rendered: { text, searchLabels },
     keys,
     translations: bytes(props.join('')),
     html: bytes(html),

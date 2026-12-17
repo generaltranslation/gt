@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-// Only this generator guarantees literal relative imports, unique message object names
-// and direct m(catalog.key) reads. This is a best-case control, not a general extractor.
+// The generator guarantees literal relative imports, unique message object names and direct m(catalog.key) reads.
 export function manualSegments(auto, app, files, catalog) {
   const sources = new Map();
   const messages = new Map();
