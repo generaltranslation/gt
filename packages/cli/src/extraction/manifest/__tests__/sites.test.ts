@@ -610,3 +610,92 @@ it.each([true, false])(
     expect(result?.sites[0]?.hashes).toEqual(result?.sites[1]?.hashes);
   }
 );
+
+it.each([
+  'flag ? "menu" : -count',
+  'label(count)',
+  'label(count) as number',
+  '!1',
+])(
+  'does not certify source text as a unary JSX result for %s',
+  async (expression) => {
+    const helper = write(
+      'label.ts',
+      'const actual = (count: number) => -count; export {actual as label};'
+    );
+    const file = write(
+      'view.tsx',
+      "import { T, Derive } from 'gt-next'; import { label } from './label'; export function Page({count,flag}) { const text = " +
+        expression +
+        '; return <T>Open <Derive>{text}</Derive></T>; }'
+    );
+    const result = (await scan(file, helper)).get(file);
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'unresolved-reader',
+        start: result?.sites[0]?.start,
+      })
+    );
+  }
+);
+
+it.each([
+  "'menu' as const",
+  "'me' + 'nu'",
+  "('me' + 'nu') satisfies string",
+  "`me${'nu'}`",
+])(
+  'resolves a known string in a renamed JSX helper returning %s',
+  async (expression) => {
+    const helper = write(
+      'label.ts',
+      'const actual=()=>' + expression + '; export {actual as label};'
+    );
+    const file = write(
+      'view.tsx',
+      "import { T, Derive } from 'gt-next'; import { label } from './label'; const text = label(); <T>Open <Derive>{text}</Derive></T>; <T>Open <Derive>{'menu'}</Derive></T>;"
+    );
+    const result = (await scan(file, helper)).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(result?.sites[0]?.hashes).toEqual(result?.sites[1]?.hashes);
+    expect(result?.sites[0]?.hashes).toHaveLength(1);
+  }
+);
+
+it.each(["'panel-' + n", '`panel-${n}`'])(
+  'preserves finite string alternatives in a JSX binding with %s',
+  async (expression) => {
+    const file = write(
+      'view.tsx',
+      "import { T, Derive } from 'gt-next'; const n=1; const text=flag ? " +
+        expression +
+        " : 'menu'; <T>Open <Derive>{text}</Derive></T>; <T>Open <Derive>{flag?'panel-1':'menu'}</Derive></T>;"
+    );
+    const result = (await scan(file)).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(result?.sites[0]?.hashes).toHaveLength(2);
+    expect(result?.sites[0]?.hashes).toEqual(result?.sites[1]?.hashes);
+  }
+);
+
+it.each([true, false])(
+  'does not count helper import normalization as a namespace consumer (helper first: %s)',
+  async (first) => {
+    const barrel = write('ui.ts', "export { T as Title } from 'gt-next';");
+    const helper = write(
+      'label.ts',
+      "import * as UI from './ui'; export { UI }; export function label(){ return 'menu'; }"
+    );
+    const file = write(
+      'view.tsx',
+      "import { Derive, T } from 'gt-next'; import {UI, label} from './label'; <UI.Title>Open <Derive>{label()}</Derive></UI.Title>; <T>Open <Derive>{'menu'}</Derive></T>;"
+    );
+    const results = await scan(
+      ...(first ? [helper, barrel, file] : [file, barrel, helper])
+    );
+    expect([...results.values()].flatMap((r) => r.diagnostics)).toEqual([]);
+    const sites = results.get(file)?.sites;
+    expect(sites).toHaveLength(2);
+    expect(sites?.[0]?.hashes).toEqual(sites?.[1]?.hashes);
+  }
+);

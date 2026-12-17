@@ -76,6 +76,7 @@ import {
   nodeToStrings,
   resetStringCaches,
 } from '../parseString.js';
+import type { StringNode } from '../types.js';
 import { readSourceFile } from '../crossFileReads.js';
 import {
   memoizedRead,
@@ -1421,6 +1422,14 @@ function processVariableDeclarationNodePath({
   return result;
 }
 
+function stringBranches(value: StringNode): string | MultiplicationNode | null {
+  const strings = nodeToStrings(value);
+  if (!strings.length) return null;
+  const [only] = strings;
+  if (strings.length === 1 && only !== undefined) return only;
+  return { nodeType: 'multiplication', branches: strings };
+}
+
 /**
  * Process a <Derive> expression
  */
@@ -1439,6 +1448,37 @@ function processDeriveExpression({
 }): JsxTree | MultiplicationNode | (JsxTree | MultiplicationNode)[] {
   // Mark the derivable tracker as true
   state.derivableTracker.isDerivable = true;
+
+  if (config.parsingOptions.manifestHelpers) {
+    while (
+      expressionNodePath.isTSAsExpression() ||
+      expressionNodePath.isTSSatisfiesExpression() ||
+      expressionNodePath.isTSNonNullExpression() ||
+      expressionNodePath.isTSTypeAssertion()
+    )
+      expressionNodePath = expressionNodePath.get(
+        'expression'
+      ) as NodePath<t.Expression>;
+
+    // Only convert to strings where JavaScript itself produces a string or a signed number.
+    if (
+      expressionNodePath.isTemplateLiteral() ||
+      expressionNodePath.isBinaryExpression() ||
+      expressionNodePath.isUnaryExpression()
+    ) {
+      const node = parseStringExpression(
+        expressionNodePath.node,
+        expressionNodePath,
+        config.file,
+        config.parsingOptions,
+        output.warnings,
+        output.errors
+      );
+      if (node) return stringBranches(node);
+      output.unwrappedExpressions.push(generate(expressionNodePath.node).code);
+      return null;
+    }
+  }
 
   // Remove parentheses if they exist
   if (t.isParenthesizedExpression(expressionNodePath.node)) {
@@ -1581,26 +1621,8 @@ function processDeriveExpression({
 
       // JSX children keep null, booleans and elements when a helper result passes through a const.
       if (config.parsingOptions.manifestHelpers) {
-        let init = binding.path.get('init');
-        while (
-          init.isTSAsExpression() ||
-          init.isTSSatisfiesExpression() ||
-          init.isTSNonNullExpression() ||
-          init.isTSTypeAssertion() ||
-          init.isParenthesizedExpression()
-        )
-          init = init.get('expression') as NodePath<t.Expression>;
-        if (
-          init.isExpression() &&
-          (init.isCallExpression() ||
-            init.isIdentifier() ||
-            init.isConditionalExpression() ||
-            init.isJSXElement() ||
-            init.isJSXFragment() ||
-            init.isBooleanLiteral() ||
-            init.isNullLiteral() ||
-            init.isAwaitExpression())
-        ) {
+        const init = binding.path.get('init');
+        if (init.isExpression()) {
           const key = `${config.file}::binding:${binding.identifier.start}`;
           if (state.callStack.includes(key)) {
             output.errors.push(
@@ -1628,20 +1650,7 @@ function processDeriveExpression({
         output.warnings,
         output.errors
       );
-      if (stringNode) {
-        const strings = nodeToStrings(stringNode);
-        if (strings.length === 0) {
-          return null;
-        }
-        const [onlyString] = strings;
-        if (strings.length === 1 && onlyString !== undefined) {
-          return onlyString;
-        }
-        return {
-          nodeType: 'multiplication' as const,
-          branches: strings.map((s) => s),
-        };
-      }
+      if (stringNode) return stringBranches(stringNode);
       // parseStringExpression returned null — if it already pushed errors,
       // avoid double-reporting by skipping the buildJSXTree fallthrough.
       if (output.errors.length > errorsBefore) {
