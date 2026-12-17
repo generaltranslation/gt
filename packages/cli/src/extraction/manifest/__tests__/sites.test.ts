@@ -417,3 +417,151 @@ it.each([true, false])(
     );
   }
 );
+
+it.each([
+  "function label(){if (flag) return 'menu';}",
+  "function label(){if (flag) return 'menu';return;}",
+  "const label = () => {if (flag) return 'menu';};",
+  "const label = () => {if (flag) return; return 'menu';};",
+  "import {label} from './label';",
+])('does not certify incomplete JSX child returns in %s', async (helper) => {
+  const lib = write(
+    'label.ts',
+    "export const label=()=>{if(flag) return 'menu';};"
+  );
+  const expression = '<T>Open <Derive>{label()}</Derive></T>';
+  const source = "import {T, Derive} from 'gt-next';" + helper + expression;
+  const file = write('view.tsx', source);
+  const result = (await scan(file, lib)).get(file);
+  expect(result?.diagnostics).toContainEqual(
+    expect.objectContaining({
+      code: 'unresolved-reader',
+      start: source.indexOf(expression),
+      end: source.length,
+    })
+  );
+});
+
+it('includes both JSX child hashes for explicit string and null returns', async () => {
+  const file = write(
+    'view.tsx',
+    "import {T,Derive} from 'gt-next'; function label(){if(flag) return 'menu';return null;} <T>Open <Derive>{label()}</Derive></T>"
+  );
+  const result = (await scan(file)).get(file);
+  expect(result?.diagnostics).toEqual([]);
+  expect(result?.sites[0]?.hashes).toEqual([
+    '1be5be09518bf835',
+    'dcba593d823fc5f5',
+  ]);
+});
+
+it('uses the runtime variable name for quoted and expression-valued names', async () => {
+  const file = write(
+    'view.tsx',
+    "import {T,Var} from 'gt-next'; <T>Hello <Var name='user'>{text}</Var>!</T>; <T>Hello <Var name={'user'}>{text}</Var>!</T>; <T>Hello <Var name={`user`} children={text}/>!</T>;"
+  );
+  const result = (await scan(file)).get(file);
+  expect(result?.diagnostics).toEqual([]);
+  expect(result?.sites.map((s) => s.hashes)).toEqual(
+    Array(3).fill(['d2c2f7cb2fee8322'])
+  );
+});
+
+it.each([
+  '<Var name={name}>{text}</Var>',
+  "<Var name='user' {...props}>{text}</Var>",
+  '<Var {...props}>{text}</Var>',
+  '<b {...props}/>',
+  '<b children={text}/>',
+  '<b title={text}>Hello</b>',
+  '<Derive children={text}/>',
+])('reports uncertainty on the owning translation for %s', async (child) => {
+  const start = "import {T,Var,Derive} from 'gt-next'; ";
+  const source = start + '<T>Hello ' + child + '!</T>';
+  const file = write('view.tsx', source);
+  const result = (await scan(file)).get(file);
+  expect(result?.diagnostics).toContainEqual(
+    expect.objectContaining({
+      code: 'unresolved-reader',
+      start: start.length,
+      end: source.length,
+    })
+  );
+});
+
+it('reads JSX children props as child nodes', async () => {
+  const file = write(
+    'view.tsx',
+    "import {T} from 'gt-next'; <T children={<b>Save</b>} />; <T><b>Save</b></T>; <T><b children={'Save'}/></T>; <T children={text}><b>Save</b></T>; <T children={<b>Save</b>}>{/* comment */}</T>;"
+  );
+  const result = (await scan(file)).get(file);
+  expect(result?.diagnostics).toEqual([]);
+  expect(result?.sites).toHaveLength(5);
+  expect(result?.sites.map((s) => s.hashes)).toEqual(
+    Array(5).fill(result?.sites[1]?.hashes)
+  );
+});
+
+it.each([
+  "let label=()=> 'A'; label=()=> 'B';",
+  "function label(){return 'A';} label=()=> 'B';",
+  "import {label} from './label';",
+  'const count=1; function label(){return `panel-${count + 1}`;}',
+])(
+  'rejects uncertain helper values in contexts and children for %s',
+  async (setup) => {
+    const lib = write('label.ts', "export let label=()=> 'A'; label=()=> 'B';");
+    const file = write(
+      'view.tsx',
+      "import {T,Derive,derive} from 'gt-next'; " +
+        setup +
+        ' <T context={derive(label())}>Open</T>; <T>Open <Derive>{label()}</Derive></T>;'
+    );
+    const result = (await scan(file, lib)).get(file);
+    expect(result?.sites).toHaveLength(2);
+    expect(
+      result?.diagnostics
+        .filter((d) => d.code === 'unresolved-reader')
+        .map((d) => d.start)
+    ).toEqual(result?.sites.map((s) => s.start));
+  }
+);
+
+it('only certifies addition when string concatenation is known', async () => {
+  const file = write(
+    'view.tsx',
+    "import {T,derive} from 'gt-next'; const count=1; <T context={derive(`panel-${count + 1}`)}>Open</T>; <T context={derive('panel-' + count)}>Open</T>;"
+  );
+  const result = (await scan(file)).get(file);
+  expect(
+    result?.diagnostics
+      .filter((d) => d.code === 'unresolved-reader')
+      .map((d) => d.start)
+  ).toEqual([result?.sites[0]?.start]);
+  expect(result?.sites[1]?.hashes).toEqual([
+    hashSource({ dataFormat: 'JSX', source: 'Open', context: 'panel-1' }),
+  ]);
+});
+
+it.each([
+  "export function label(){return 'outer';}",
+  "const actual=()=> 'outer'; export {actual as label};",
+])(
+  'uses the exported binding despite shadowed helper names in %s',
+  async (declaration) => {
+    const lib = write(
+      'label.ts',
+      "function unrelated(){function label(){return 'inner';}} " + declaration
+    );
+    const file = write(
+      'view.tsx',
+      "import {T,derive,Derive} from 'gt-next'; import {label} from './label'; <T context={derive(label())}>Open</T>; <T>Open <Derive>{label()}</Derive></T>; <T>Open <Derive>{'outer'}</Derive></T>;"
+    );
+    const result = (await scan(file, lib)).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(result?.sites[0]?.hashes).toEqual([
+      hashSource({ dataFormat: 'JSX', source: 'Open', context: 'outer' }),
+    ]);
+    expect(result?.sites[1]?.hashes).toEqual(result?.sites[2]?.hashes);
+  }
+);

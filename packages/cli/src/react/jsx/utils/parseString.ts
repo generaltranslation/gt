@@ -3,6 +3,10 @@ import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { NodePath } from '@babel/traverse';
 import { ParsingConfigOptions } from '../../../types/parsing.js';
 import { StringNode } from './types.js';
+import {
+  findBindingFunction,
+  type HelperFollower,
+} from './stringParsing/extractMessageTrees/followHelpers.js';
 import { buildImportMap } from './buildImportMap.js';
 import { resolveImportPath } from './resolveImportPath.js';
 import { readSourceFile } from './crossFileReads.js';
@@ -28,6 +32,10 @@ import generateModule from '@babel/generator';
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
 const generate = generateModule.default || generateModule;
+
+export type DerivationOptions = ParsingConfigOptions & {
+  manifestHelpers?: HelperFollower;
+};
 
 /**
  * Cache for resolved import paths to avoid redundant I/O operations.
@@ -694,9 +702,7 @@ export function parseStringExpression(
   node: t.Node,
   tPath: NodePath,
   file: string,
-  parsingOptions: ParsingConfigOptions & {
-    requireCompleteDerivation?: boolean;
-  },
+  parsingOptions: DerivationOptions,
   warnings: Set<string>,
   errors: string[]
 ): StringNode | null {
@@ -778,6 +784,15 @@ export function parseStringExpression(
     if (!t.isExpression(node.left) || !t.isExpression(node.right)) {
       return null;
     }
+
+    // The string tree has already lost the operand types by the time it joins them.
+    if (
+      parsingOptions.manifestHelpers &&
+      ![node.left, node.right].some(
+        (part) => t.isStringLiteral(part) || t.isTemplateLiteral(part)
+      )
+    )
+      return null;
 
     const leftResult = parseStringExpression(
       node.left,
@@ -943,7 +958,7 @@ export function parseStringExpression(
     if (!t.isExpression(node.object)) return null;
 
     // A const binding does not prove the object is immutable, even when read through another function.
-    if (parsingOptions.requireCompleteDerivation) {
+    if (parsingOptions.manifestHelpers) {
       warnings.add(
         createDiagnosticMessage({
           whatHappened: 'A derived property may differ from its initializer',
@@ -1077,6 +1092,29 @@ export function parseStringExpression(
       return null;
     }
 
+    if (parsingOptions.manifestHelpers) {
+      const found = findBindingFunction(
+        calleeBinding,
+        file,
+        parsingOptions.manifestHelpers,
+        new Set()
+      );
+      if (!found || found.reassigned || resolvingIdentifiers.has(found.fn.node))
+        return null;
+      resolvingIdentifiers.add(found.fn.node);
+      try {
+        return readReturns(
+          found.fn,
+          found.file,
+          parsingOptions,
+          warnings,
+          errors
+        );
+      } finally {
+        resolvingIdentifiers.delete(found.fn.node);
+      }
+    }
+
     // Check if this is an imported function
     const programPath = tPath.scope.getProgramParent().path;
     const importedFunctionsMap = buildImportMap(programPath);
@@ -1199,20 +1237,14 @@ function terminates(statement: t.Statement): boolean {
   );
 }
 
-export function readReturns(
-  fn: NodePath<
-    t.FunctionDeclaration | t.ArrowFunctionExpression | t.FunctionExpression
-  >,
-  file: string,
-  parsingOptions: ParsingConfigOptions & {
-    requireCompleteDerivation?: boolean;
-  },
+export function visitReturns(
+  fn: NodePath<t.Function>,
+  options: DerivationOptions,
   warnings: Set<string>,
-  errors: string[]
-): StringNode | null {
-  const branches: StringNode[] = [];
+  collect: (value: NodePath<t.Expression>) => boolean
+) {
   function unresolved() {
-    if (parsingOptions.requireCompleteDerivation) {
+    if (options.manifestHelpers) {
       warnings.add(
         createDiagnosticMessage({
           whatHappened:
@@ -1221,35 +1253,41 @@ export function readReturns(
       );
     }
   }
-  function collect(value: t.Expression | null | undefined, path: NodePath) {
-    const result =
-      value &&
-      parseStringExpression(
-        value,
-        path,
-        file,
-        parsingOptions,
-        warnings,
-        errors
-      );
-    if (result) branches.push(result);
-    else unresolved();
-  }
   const body = fn.get('body');
   if (body.isBlockStatement()) {
-    if (parsingOptions.requireCompleteDerivation && !terminates(body.node))
-      unresolved();
+    if (options.manifestHelpers && !terminates(body.node)) unresolved();
     body.traverse({
       Function(inner) {
         inner.skip();
       },
       ReturnStatement(path) {
-        collect(path.node.argument, path);
+        const value = path.get('argument');
+        if (!value.isExpression() || !collect(value)) unresolved();
       },
     });
-  } else if (body.isExpression()) {
-    collect(body.node, body);
-  }
+  } else if (body.isExpression() && !collect(body)) unresolved();
+}
+
+export function readReturns(
+  fn: NodePath<t.Function>,
+  file: string,
+  parsingOptions: DerivationOptions,
+  warnings: Set<string>,
+  errors: string[]
+): StringNode | null {
+  const branches: StringNode[] = [];
+  visitReturns(fn, parsingOptions, warnings, (value) => {
+    const result = parseStringExpression(
+      value.node,
+      value,
+      file,
+      parsingOptions,
+      warnings,
+      errors
+    );
+    if (result) branches.push(result);
+    return result !== null;
+  });
   if (branches.length === 0) return null;
   const [only] = branches;
   if (branches.length === 1 && only) return only;

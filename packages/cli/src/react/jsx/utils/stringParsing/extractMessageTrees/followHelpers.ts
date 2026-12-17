@@ -309,7 +309,7 @@ function getImportKey(
 }
 
 /** The function a binding declares, defines as a const, or imports. */
-function findBindingFunction(
+export function findBindingFunction(
   binding: Binding | undefined,
   file: string,
   follower: HelperFollower,

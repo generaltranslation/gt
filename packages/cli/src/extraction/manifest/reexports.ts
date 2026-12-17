@@ -94,6 +94,7 @@ export function createReexports(
   const pending: { file: string; key: string; start?: number; end?: number }[] =
     [];
   const opaque = new Map<string, { file: string; node: t.Node }[]>();
+  const namespaces = new Map<string, Set<string>>();
   function origin(
     file: string,
     { source, name }: Origin,
@@ -156,8 +157,12 @@ export function createReexports(
       const entry = summary.get(name);
       const match = entry && origin(file, entry, false);
       if (!match) return true;
-      if (match.name === '*' && !isGTImportSource(match.source, GT_LIBRARIES))
+      if (match.name === '*' && !isGTImportSource(match.source, GT_LIBRARIES)) {
+        const targets = namespaces.get(file) ?? new Set<string>();
+        targets.add(match.source);
+        namespaces.set(file, targets);
         return false;
+      }
       pending.push({
         file,
         key: file + '\0' + name,
@@ -301,11 +306,24 @@ export function createReexports(
 
   normalize.markOpaque = markOpaque;
   normalize.finish = (results: Map<string, SiteResult>) => {
+    // A lazy consumer of a namespace can read any binding reachable through that namespace.
+    const consumers = new Map(opaque);
+    for (const [file, uses] of opaque) {
+      const reachable = new Set([file]);
+      for (const current of reachable) {
+        for (const target of namespaces.get(current) ?? [])
+          reachable.add(target);
+      }
+      for (const target of reachable) {
+        if (target === file) continue;
+        consumers.set(target, [...(consumers.get(target) ?? []), ...uses]);
+      }
+    }
     const reported = new Set<string>();
     for (const { file, key, start, end } of pending) {
       if (!reported.has(file)) {
         reported.add(file);
-        for (const use of opaque.get(file) ?? []) {
+        for (const use of consumers.get(file) ?? []) {
           results.get(use.file)?.diagnostics.push({
             code: 'unresolved-consumer',
             start: use.node.start ?? undefined,
@@ -317,7 +335,7 @@ export function createReexports(
           });
         }
       }
-      if (followed.has(key) && !opaque.has(file)) continue;
+      if (followed.has(key) && !consumers.has(file)) continue;
       results.get(file)?.diagnostics.push({
         code: 'unresolved-export',
         start,
