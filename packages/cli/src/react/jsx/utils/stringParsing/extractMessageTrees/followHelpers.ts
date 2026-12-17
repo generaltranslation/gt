@@ -15,6 +15,7 @@ import {
 } from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import { getImportedName } from './imports.js';
+import { isTypeWrapper } from './staticValues.js';
 import type { TagOptions } from './types.js';
 
 // Handle CommonJS/ESM interop
@@ -58,7 +59,11 @@ export type HelperFollower = {
   skippedFiles: string[];
 };
 
-type ExportSummary = { names: Set<string>; stars: string[] };
+type ExportSummary = {
+  names: Set<string>;
+  stars: string[];
+  commonJs?: Map<string, string | undefined>;
+};
 
 type ImportedParameter = {
   param: Binding;
@@ -124,9 +129,9 @@ export function followTagArgument(
   if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
     return false;
   }
-  const index = getArgumentIndex(call.node.arguments, arg);
+  const index = getArgumentIndex(call, arg);
   if (index === undefined) return false;
-  const binding = call.scope.getBinding(call.node.callee.name);
+  const binding = helperBinding(call.scope, call.node.callee.name);
   const importKey = getImportKey(binding, file, follower);
   const imported =
     importKey && follower.importedParameters.get(`${importKey}\0${index}`);
@@ -180,29 +185,88 @@ function queueParameter(
   follower.pending.push({ binding: param, options, optionsFile, file });
 }
 
-/**
- * The position of `arg` among the parameters, counting the elements of array
- * literals spread before it, or undefined when another spread hides it.
- */
+const spreadLengths = new WeakMap<Binding, number | undefined>();
+
+function arrayLength(array: t.Expression): number | undefined {
+  if (!t.isArrayExpression(array)) return;
+  const { elements } = array;
+  if (elements.some((element) => !element || t.isSpreadElement(element)))
+    return;
+  return elements.length;
+}
+
+/** The number of arguments `...argument` passes, or undefined when it is not a known array. */
+function spreadLength(
+  argument: t.Expression,
+  scope: Scope
+): number | undefined {
+  argument = unwrapExpression(argument);
+  if (!t.isIdentifier(argument)) return arrayLength(argument);
+  const binding = scope.getBinding(argument.name);
+  if (!binding) return;
+  // Babel can bind a constructor parameter property to an outer variable of the same name.
+  for (let s = scope; s && s !== binding.scope; s = s.parent) {
+    if (!t.isClassMethod(s.block, { kind: 'constructor' })) continue;
+    for (const param of s.block.params) {
+      if (!t.isTSParameterProperty(param)) continue;
+      const { parameter } = param;
+      const id = t.isAssignmentPattern(parameter) ? parameter.left : parameter;
+      if (t.isIdentifier(id, { name: argument.name })) return;
+    }
+  }
+  if (!spreadLengths.has(binding)) {
+    spreadLengths.set(binding, constArrayLength(binding));
+  }
+  return spreadLengths.get(binding);
+}
+
+function constArrayLength(binding: Binding): number | undefined {
+  const { path } = binding;
+  if (
+    binding.kind !== 'const' ||
+    !binding.constant ||
+    !path.isVariableDeclarator() ||
+    !t.isIdentifier(path.node.id) ||
+    !path.node.init
+  )
+    return;
+  // A const array can still change length or escape through a non-spread use.
+  for (const ref of binding.referencePaths) {
+    let parent = ref.parentPath;
+    while (parent && isTypeWrapper(parent.node)) parent = parent.parentPath;
+    if (parent?.isTSParameterProperty()) continue;
+    if (!parent?.isSpreadElement() && !isTypeReference(ref)) return;
+  }
+  return arrayLength(unwrapExpression(path.node.init));
+}
+
+/** Babel reports parameter names of type signatures as references too. */
+function isTypeReference(ref: NodePath): boolean {
+  return !!ref.find(
+    (path) =>
+      path.isTSType() ||
+      path.isTSInterfaceDeclaration() ||
+      path.isTSTypeAliasDeclaration() ||
+      ((path.listKey === 'params' || path.listKey === 'parameters') &&
+        !path.parentPath?.isFunction())
+  );
+}
+
+/** The parameter position of `arg`, or undefined when a spread hides it. */
 function getArgumentIndex(
-  args: t.CallExpression['arguments'],
+  call: NodePath<t.CallExpression>,
   arg: t.Node
 ): number | undefined {
   let index = 0;
-  for (const current of args) {
+  for (const current of call.node.arguments) {
     if (current === arg) return index;
     if (!t.isSpreadElement(current)) {
       index++;
       continue;
     }
-    const spread = current.argument;
-    if (
-      !t.isArrayExpression(spread) ||
-      spread.elements.some((element) => !element || t.isSpreadElement(element))
-    ) {
-      return;
-    }
-    index += spread.elements.length;
+    const length = spreadLength(current.argument, call.scope);
+    if (length === undefined) return;
+    index += length;
   }
 }
 
@@ -250,6 +314,60 @@ function readsArguments(fn: NodePath<t.Function>): boolean {
   return reads;
 }
 
+function unwrapExpression(node: t.Expression): t.Expression {
+  while (isTypeWrapper(node)) node = node.expression;
+  return node;
+}
+
+const reassignedBindings = new WeakMap<Binding, boolean>();
+
+function isReassigned(binding: Binding | undefined): boolean {
+  if (!binding?.constant) return true;
+  const cached = reassignedBindings.get(binding);
+  if (cached !== undefined) return cached;
+  // Babel counts an assignment through a type assertion as a reference.
+  const reassigned = binding.referencePaths.some((ref) => {
+    let target = ref;
+    while (target.parentPath && isTypeWrapper(target.parentPath.node)) {
+      target = target.parentPath;
+    }
+    const parent = target.parentPath;
+    if (!parent) return false;
+    if (parent.isObjectProperty()) {
+      return (
+        parent.node.value === target.node && parent.parentPath.isObjectPattern()
+      );
+    }
+    return (
+      parent.isArrayPattern() ||
+      parent.isRestElement() ||
+      parent.isUpdateExpression() ||
+      ((parent.isAssignmentExpression() ||
+        parent.isAssignmentPattern() ||
+        parent.isForXStatement()) &&
+        parent.node.left === target.node)
+    );
+  });
+  reassignedBindings.set(binding, reassigned);
+  return reassigned;
+}
+
+/** Resolve local aliases before looking up the parameter of a cached import. */
+function helperBinding(scope: Scope, name: string): Binding | undefined {
+  let binding = scope.getBinding(name);
+  const seen = new Set<Binding>();
+  while (binding?.kind === 'const' && binding.path.isVariableDeclarator()) {
+    const { path } = binding;
+    if (!t.isIdentifier(path.node.id) || !path.node.init) return;
+    const init = unwrapExpression(path.node.init);
+    if (!t.isIdentifier(init)) break;
+    if (seen.has(binding) || isReassigned(binding)) return;
+    seen.add(binding);
+    binding = path.scope.getBinding(init.name);
+  }
+  return binding;
+}
+
 function findLocalFunction(
   scope: Scope,
   name: string,
@@ -257,7 +375,7 @@ function findLocalFunction(
   follower: HelperFollower,
   seen: Set<string>
 ): FoundFunction | undefined {
-  return findBindingFunction(scope.getBinding(name), file, follower, seen);
+  return findBindingFunction(helperBinding(scope, name), file, follower, seen);
 }
 
 /**
@@ -317,20 +435,20 @@ export function findBindingFunction(
   follower: HelperFollower,
   seen: Set<string>
 ): FoundFunction | undefined {
-  const path = binding?.path;
-  if (!path) return;
-  if (path.isFunctionDeclaration()) {
-    return { fn: path, file, reassigned: !binding.constant };
-  }
-  // The name of a function expression, inside its own body.
-  if (path.isFunctionExpression()) return { fn: path, file };
-  if (path.isVariableDeclarator()) {
+  if (!binding) return;
+  const { path } = binding;
+  if (path.isVariableDeclarator() && t.isIdentifier(path.node.id)) {
     const init = path.get('init');
     if (init.isArrowFunctionExpression() || init.isFunctionExpression()) {
-      return { fn: init, file, reassigned: !binding.constant };
+      return { fn: init, file, reassigned: isReassigned(binding) };
     }
     return;
   }
+  if (path.isFunctionDeclaration()) {
+    return { fn: path, file, reassigned: isReassigned(binding) };
+  }
+  // The name of a function expression, inside its own body.
+  if (path.isFunctionExpression()) return { fn: path, file };
   if (
     (path.isImportSpecifier() || path.isImportDefaultSpecifier()) &&
     path.parentPath.isImportDeclaration() &&
@@ -377,7 +495,8 @@ function findExport(
   seen.add(key);
   const summary = loadExportSummary(file, follower);
   if (!summary) return;
-  if (!summary.names.has(name)) {
+  const local = summary.commonJs?.get(name);
+  if (!local && !summary.names.has(name)) {
     // export * never re-exports a default.
     if (name === 'default') return;
     for (const starSource of summary.stars) {
@@ -388,6 +507,8 @@ function findExport(
   }
   const program = loadProgram(file, follower);
   if (!program) return;
+  if (local)
+    return findLocalFunction(program.scope, local, file, follower, seen);
   const starSources: string[] = [];
   for (const statement of program.get('body')) {
     if (statement.isExportDefaultDeclaration()) {
@@ -406,7 +527,8 @@ function findExport(
       }
       if (declaration.isFunctionDeclaration()) {
         const id = declaration.node.id;
-        const reassigned = !!id && !program.scope.getBinding(id.name)?.constant;
+        const reassigned =
+          !!id && isReassigned(program.scope.getBinding(id.name));
         return { fn: declaration, file, reassigned };
       }
       if (
@@ -486,6 +608,136 @@ function parseFile(file: string, follower: HelperFollower): t.File | undefined {
   }
 }
 
+function commonJsWrite(statement: t.Statement) {
+  if (!t.isExpressionStatement(statement)) return;
+  let value = statement.expression;
+  const targets = [];
+  while (t.isAssignmentExpression(value, { operator: '=' })) {
+    const { left, right } = value;
+    if (
+      !t.isMemberExpression(left, { computed: false }) ||
+      !t.isIdentifier(left.property)
+    )
+      break;
+    const target = left.object;
+    if (
+      !t.isIdentifier(target, { name: 'exports' }) &&
+      !(
+        t.isMemberExpression(target, { computed: false }) &&
+        t.isIdentifier(target.object, { name: 'module' }) &&
+        t.isIdentifier(target.property, { name: 'exports' })
+      )
+    )
+      break;
+    targets.push({ left, name: left.property.name });
+    value = right;
+  }
+  if (targets.length) return { targets, value };
+}
+
+function isModuleMarker(node: t.CallExpression): boolean {
+  const { callee, arguments: args } = node;
+  const [target, key, descriptor] = args;
+  if (
+    !t.isMemberExpression(callee, { computed: false }) ||
+    !t.isIdentifier(callee.object, { name: 'Object' }) ||
+    !t.isIdentifier(callee.property, { name: 'defineProperty' }) ||
+    args.length !== 3 ||
+    !t.isIdentifier(target, { name: 'exports' }) ||
+    !t.isStringLiteral(key, { value: '__esModule' }) ||
+    !t.isObjectExpression(descriptor) ||
+    descriptor.properties.length !== 1
+  )
+    return false;
+  const [prop] = descriptor.properties;
+  return (
+    t.isObjectProperty(prop, { computed: false }) &&
+    t.isIdentifier(prop.key, { name: 'value' }) &&
+    t.isBooleanLiteral(prop.value, { value: true })
+  );
+}
+
+/** Top-level named CommonJS exports whose assignments identify a local binding. */
+function commonJsExports(
+  program: NodePath<t.Program>
+): Map<string, string | undefined> | undefined {
+  if (
+    program.scope.hasOwnBinding('module') ||
+    program.scope.hasOwnBinding('exports')
+  )
+    return;
+  const names = new Map<string, string | undefined>();
+  const writes = new Set<t.Node>();
+  for (const statement of program.node.body) {
+    if (t.isTSExportAssignment(statement)) return;
+    const write = commonJsWrite(statement);
+    if (!write) continue;
+    const local = t.isIdentifier(write.value) ? write.value.name : undefined;
+    // TypeScript predeclares named exports with void 0 before assigning the helper.
+    const placeholder =
+      t.isUnaryExpression(write.value, { operator: 'void' }) &&
+      t.isNumericLiteral(write.value.argument, { value: 0 });
+    for (const { left, name } of write.targets) {
+      if (name === '__proto__') return;
+      if (name !== 'default' && (!placeholder || names.has(name)))
+        names.set(name, names.has(name) ? undefined : local);
+      writes.add(left);
+    }
+  }
+
+  // Only arrows inherit this and arguments from the CommonJS wrapper.
+  function checkWrapper(path: NodePath) {
+    for (let child = path; child.parentPath; child = child.parentPath) {
+      const parent = child.parentPath;
+      if (
+        parent.isFunction() &&
+        !parent.isArrowFunctionExpression() &&
+        (child.key === 'body' || child.listKey === 'params')
+      )
+        return;
+      if (
+        path.isThisExpression() &&
+        (parent.isStaticBlock() ||
+          (child.key === 'value' &&
+            (parent.isClassProperty() || parent.isClassPrivateProperty())))
+      )
+        return;
+    }
+    names.clear();
+    path.stop();
+  }
+
+  program.traverse({
+    MemberExpression(path) {
+      if (writes.has(path.node)) path.skip();
+    },
+    CallExpression(path) {
+      // Object.defineProperty returns the exports object, so its result must be discarded.
+      if (
+        path.parentPath.isExpressionStatement() &&
+        isModuleMarker(path.node) &&
+        !path.scope.getBinding('Object')
+      )
+        path.skip();
+    },
+    ThisExpression: checkWrapper,
+    Identifier(path) {
+      const { name } = path.node;
+      if (name !== 'module' && name !== 'exports' && name !== 'arguments')
+        return;
+      if (
+        (!path.isReferenced() && !path.isBindingIdentifier()) ||
+        path.scope.getBinding(name)
+      )
+        return;
+      if (name === 'arguments') return checkWrapper(path);
+      names.clear();
+      path.stop();
+    },
+  });
+  return names;
+}
+
 /** The value names a file exports and the sources it re-exports with `export *`. */
 function loadExportSummary(
   file: string,
@@ -528,6 +780,15 @@ function loadExportSummary(
           }
         }
       }
+      if (
+        !summary.names.size &&
+        !summary.stars.length &&
+        ast.program.body.some(commonJsWrite)
+      ) {
+        const program = loadProgram(file, follower, ast);
+        if (program) summary.commonJs = commonJsExports(program);
+        else summary = null;
+      }
     }
     follower.exportSummaries.set(file, summary);
     return summary ?? undefined;
@@ -542,7 +803,8 @@ function loadExportSummary(
 /** The traversed program of a file that exports a followed function. */
 function loadProgram(
   file: string,
-  follower: HelperFollower
+  follower: HelperFollower,
+  parsed?: t.File
 ): NodePath<t.Program> | undefined {
   const { programs } = follower;
   if (programs.has(file)) {
@@ -554,7 +816,7 @@ function loadProgram(
     return cached ?? undefined;
   }
   let program: NodePath<t.Program> | null = null;
-  const ast = parseFile(file, follower);
+  const ast = parsed ?? parseFile(file, follower);
   if (ast) {
     try {
       follower.normalizeImports?.(file, ast);
