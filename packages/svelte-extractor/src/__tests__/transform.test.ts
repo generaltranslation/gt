@@ -757,12 +757,17 @@ describe('message extraction', () => {
     }
   });
 
-  it('matches runtime hashes for stored named values and gt-i18n helpers', () => {
+  it.each([
+    'const cost = { cost: 3 };',
+    'let cost = $state({ cost: 3 });',
+    'const cost = $derived({ cost: 3 });',
+    'const amount = { cost: 3 }; const cost = $derived(amount);',
+  ])('matches runtime hashes with gt-i18n helpers: %s', (declaration) => {
     const { strings, errors } = analyzeSvelteSource(
       `<script>
   import { msg } from 'gt-svelte';
   import { num as fmt, msg as other } from 'gt-i18n';
-  const cost = { cost: 3 };
+  ${declaration}
   msg\`Total: \${cost}\`;
   msg\`Total: \${fmt({ cost: 3 })}\`;
   other\`Not a Svelte message\`;
@@ -786,6 +791,10 @@ describe('message extraction', () => {
   import { num as ordinary } from 'other';
   const cost = { cost: 3 };
   function local(cost, fmt) { return msg\`Total: \${fmt(cost)}\`; }
+  function shadowed($state) {
+    const cost = $state({ cost: 3 });
+    return msg\`Total: \${cost}\`;
+  }
   msg\`Total: \${ordinary(3)}\`;
 </script>
 {#each values as cost}{msg\`Total: \${cost}\`}{/each}`,
@@ -793,7 +802,7 @@ describe('message extraction', () => {
     );
     expect(errors).toEqual([]);
     expect(strings.map(({ source }) => source)).toEqual(
-      Array(3).fill(['Total: ', ['_gt_1']])
+      Array(4).fill(['Total: ', ['_gt_1']])
     );
   });
 
@@ -801,6 +810,9 @@ describe('message extraction', () => {
     'const cost = { ...data };',
     'const cost = { cost: 3 }; cost.tax = 1;',
     'const cost = { cost: 3 }; change(cost);',
+    'let cost = $state({ cost: 3 }); cost.tax = 1;',
+    'const cost = { cost: 3 }; [, { tax: cost.tax }] = data;',
+    'const cost = $derived({ ...data });',
     'let cost = { cost: 3 }; cost = { tax: 1 };',
   ])(
     'rejects ambiguous stored objects without guessing a hash: %s',
@@ -837,6 +849,23 @@ describe('message extraction', () => {
     expect(strings.map(({ source }) => source)).toEqual(['Title']);
   });
 
+  it('follows tags through earlier calls across multiple local functions', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script>
+  import { useGT } from 'gt-svelte';
+  function heading(t) { return t\`Title\`; }
+  function nav(t) { return heading(t); }
+  function page(t) { return nav(t); }
+  const t = useGT();
+  page(t);
+</script>`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(strings.map(({ source }) => source)).toEqual(['Title']);
+  });
+
   it('warns instead of choosing between forwarded configurations', () => {
     const { strings, warnings } = analyzeSvelteSource(
       `<script>
@@ -851,12 +880,16 @@ describe('message extraction', () => {
     expect(warnings).toMatchObject([{ fix: expect.stringContaining('const') }]);
   });
 
-  it('does not retain stale tag options after reassignment', () => {
+  it.each([
+    "label = msg({ context: 'new' });",
+    "[label] = [msg({ context: 'new' })];",
+    "({ tag: label } = { tag: msg({ context: 'new' }) });",
+  ])('drops stale tag options after reassignment: %s', (assignment) => {
     const { strings, warnings } = analyzeSvelteSource(
       `<script>
   import { msg } from 'gt-svelte';
   let label = msg({ context: 'old' });
-  label = msg({ context: 'new' });
+  ${assignment}
   label\`Title\`;
 </script>`,
       { parse }

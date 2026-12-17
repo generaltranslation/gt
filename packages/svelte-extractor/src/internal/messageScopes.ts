@@ -29,29 +29,44 @@ function childScope(parent: Scope): Scope {
   };
 }
 
-function bind(scope: Scope, pattern: unknown, binding?: Binding): void {
+function visitTargets(
+  pattern: unknown,
+  visit: (node: SvelteNode) => void
+): void {
   if (!pattern) return;
   const node = pattern as SvelteNode;
   switch (node.type) {
     case 'Identifier':
-      scope.bindings.set(node.name as string, binding);
+    case 'MemberExpression':
+      visit(node);
       break;
     case 'RestElement':
-      bind(scope, node.argument);
+      visitTargets(node.argument, visit);
       break;
     case 'AssignmentPattern':
-      bind(scope, node.left);
+      visitTargets(node.left, visit);
       break;
     case 'ObjectExpression':
     case 'ObjectPattern':
       for (const prop of node.properties as SvelteNode[]) {
-        bind(scope, prop.type === 'RestElement' ? prop.argument : prop.value);
+        visitTargets(prop.type === 'RestElement' ? prop : prop.value, visit);
       }
       break;
     case 'ArrayExpression':
     case 'ArrayPattern':
-      for (const item of node.elements as SvelteNode[]) bind(scope, item);
+      for (const item of node.elements as SvelteNode[])
+        visitTargets(item, visit);
   }
+}
+
+function bind(scope: Scope, pattern: unknown, binding?: Binding): void {
+  visitTargets(pattern, (node) => {
+    if (node.type === 'Identifier')
+      scope.bindings.set(
+        node.name as string,
+        node === pattern ? binding : undefined
+      );
+  });
 }
 
 const SKIPPED_KEYS = new Set(['metadata', 'loc', 'name_loc', 'parent']);
@@ -72,14 +87,20 @@ export function messageSites(
   walk(root.fragment, instance);
 
   // Resolve calls after the walk so hoisted declarations and shadowing are known.
+  let pending: {
+    arg: SvelteNode;
+    scope: Scope;
+    param: SvelteNode;
+    target: Scope;
+  }[] = [];
   for (const { node, scope } of sites) {
     if (node.type !== 'CallExpression') continue;
     const callee = unwrap(node.callee as SvelteNode);
     const args = node.arguments as SvelteNode[];
-    if (!resolveTag(scope, callee)) {
+    if (!resolveTag(scope, callee) && !isValueRune(scope, callee)) {
       for (const arg of args) {
         const object = storedObject(scope, arg);
-        if (object) object.unstable = true;
+        if (object) object.binding.unstable = true;
       }
     }
     if (callee.type !== 'Identifier') continue;
@@ -91,11 +112,21 @@ export function messageSites(
       binding.init.params as SvelteNode[]
     ).entries()) {
       const arg = args[index];
-      if (!arg || param.type !== 'Identifier') continue;
+      if (arg && param.type === 'Identifier')
+        pending.push({ arg, scope, param, target });
+    }
+  }
+  // An earlier call may forward a parameter bound by a later call.
+  while (pending.length) {
+    const unresolved: typeof pending = [];
+    for (const call of pending) {
+      const { arg, scope, param, target } = call;
       const tag = resolveTag(scope, arg);
-      if (tag?.name !== 't' && tag?.name !== 'msg') continue;
-      const name = param.name as string;
-      const previous = resolveHelper(target, name);
+      if (tag?.name !== 't' && tag?.name !== 'msg') {
+        unresolved.push(call);
+        continue;
+      }
+      const previous = resolveHelper(target, param.name as string);
       if (!previous) bind(target, param, { init: arg, scope });
       else if (
         previous.name !== tag.name ||
@@ -103,12 +134,14 @@ export function messageSites(
       )
         writes.push({ node: param, scope: target });
     }
+    if (unresolved.length === pending.length) break;
+    pending = unresolved;
   }
   for (const { node, scope } of writes) {
     const target =
       node.type === 'MemberExpression' ? (node.object as SvelteNode) : node;
     const object = storedObject(scope, target);
-    if (object) object.unstable = true;
+    if (object) object.binding.unstable = true;
     if (node.type === 'Identifier') {
       const binding = lookup(scope, node.name as string);
       if (binding) binding.unstable = true;
@@ -153,7 +186,9 @@ export function messageSites(
         for (const param of node.params as SvelteNode[]) bind(scope, param);
         break;
       case 'AssignmentExpression':
-        writes.push({ node: node.left as SvelteNode, scope });
+        visitTargets(node.left, (target) =>
+          writes.push({ node: target, scope })
+        );
         break;
       case 'UpdateExpression':
       case 'UnaryExpression':
@@ -222,14 +257,26 @@ export function messageSites(
   }
 }
 
-function lookup(scope: Scope, name: string): Binding | undefined {
+function bindingScope(scope: Scope, name: string): Scope | undefined {
   for (
     let current: Scope | undefined = scope;
     current;
     current = current.parent
   ) {
-    if (current.bindings.has(name)) return current.bindings.get(name);
+    if (current.bindings.has(name)) return current;
   }
+}
+
+function lookup(scope: Scope, name: string): Binding | undefined {
+  return bindingScope(scope, name)?.bindings.get(name);
+}
+
+function isValueRune(scope: Scope, callee: SvelteNode): boolean {
+  return (
+    callee.type === 'Identifier' &&
+    (callee.name === '$state' || callee.name === '$derived') &&
+    !bindingScope(scope, callee.name)
+  );
 }
 
 function storedObject(scope: Scope, node: SvelteNode | string) {
@@ -242,8 +289,16 @@ function storedObject(scope: Scope, node: SvelteNode | string) {
     if (!binding || !('init' in binding) || seen.has(binding)) return;
     seen.add(binding);
     node = unwrap(binding.init);
-    if (node.type === 'ObjectExpression') return binding;
     scope = binding.scope;
+    if (
+      node.type === 'CallExpression' &&
+      isValueRune(scope, node.callee as SvelteNode)
+    ) {
+      const [arg] = node.arguments as SvelteNode[];
+      if (!arg) return;
+      node = unwrap(arg);
+    }
+    if (node.type === 'ObjectExpression') return { binding, node };
   }
 }
 
@@ -252,10 +307,10 @@ export function resolveVariable(
   local: string,
   source: string
 ): string | null | undefined {
-  const binding = storedObject(scope, local);
-  if (!binding) return;
-  const init = unwrap(binding.init);
-  return binding.unstable ? null : source.slice(init.start, init.end);
+  const object = storedObject(scope, local);
+  if (!object) return;
+  const { binding, node } = object;
+  return binding.unstable ? null : source.slice(node.start, node.end);
 }
 
 export function resolveHelper(
