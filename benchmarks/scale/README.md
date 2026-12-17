@@ -4,6 +4,8 @@ Manually triggered benchmarks of gt-next on generated Next.js App Router apps th
 
 Everything here is generated: copy, component names and translations are invented. Generated apps, worktrees and results are gitignored (`.generated/`, `.work/`, `results/`).
 
+[Measure Next.js translation payloads](segments.md) to compare the full v12 provider, automatic route splitting and manually supplied segments on the release fixtures.
+
 ## Profiles
 
 | Parameter              | small | medium | large  | Meaning                                                     |
@@ -95,3 +97,7 @@ Byte counts are deterministic (the generated app pins its Next.js build ID, so t
 - The generated app keeps gt-next's default `compilerOptions` (`type: 'none'`), so its builds run neither the SWC plugin nor the compiler.
 - The compat dictionary API (`useTranslations`) is not generated.
 - Middleware cost is measured on the redirect the proxy answers itself and as a page-minus-asset difference, not isolated on a rendered page.
+
+## Maintaining the suite
+
+The benchmark runners and their helpers use `.mjs` so Node can run them directly. Keep tests beside the existing `lib/__tests__/*.test.mjs` files so the [Vitest configuration](vitest.config.ts) discovers them. The generated Next.js app uses TypeScript.
