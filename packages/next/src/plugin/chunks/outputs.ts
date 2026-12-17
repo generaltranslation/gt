@@ -21,6 +21,7 @@ export function recordImports(
   for (const match of code.matchAll(
     /(?:"(gt_[a-f0-9]{24})",)?(?<![\w$])[\w$]+\.A\((\d+)\)/g
   )) {
+    // Every call captures a loader ID, even if the import site prefix is absent.
     const call = getPath(calls, match[2]!);
     if (match[1]) call.sites.add(match[1]);
     else call.uncovered = true;
@@ -40,11 +41,13 @@ export function recordImports(
     /,(\d+),[\w$]+=>\{[\w$]+\.v\([\w$]+=>Promise\.all\(\[([^;]*?)\]\.map\([\w$]+=>[\w$]+\.l\([\w$]+\)\)\)/g,
     (_match, id: string, files: string) => {
       const group = loads.get(id) ?? new Set<string>();
+      // Each chunkName match captures the quoted chunk path.
       for (const match of files.matchAll(chunkName)) group.add(match[1]!);
       loads.set(id, group);
       return '';
     }
   );
+  // The same required path capture identifies chunks outside known loader groups.
   for (const match of unrecognized.matchAll(chunkName))
     getPath(paths, match[1]!).uncovered = true;
 }

@@ -206,7 +206,21 @@ try {
   env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT = root;
   assert.deepEqual(build(), manifest);
   const updated = json('translations/fr.json');
-  updated['695eb5242c015c13'] = 'fr_Edited';
+  const gardenia = '695eb5242c015c13';
+  const helper = Object.keys(manifest.fr.imports).find((site) =>
+    Object.hasOwn(
+      json('.next/static/gt/' + manifest.fr.imports[site] + '.json'),
+      gardenia
+    )
+  );
+  assert(helper);
+  delete updated[gardenia];
+  writeFileSync(french, JSON.stringify(updated));
+  const partial = build();
+  assert.deepEqual(partial.ja, manifest.ja);
+  assert(!Object.hasOwn(partial.fr.imports, helper));
+  assert(Object.hasOwn(partial.ja.imports, helper));
+  updated[gardenia] = 'fr_Edited';
   writeFileSync(french, JSON.stringify(updated));
   const rebuilt = build();
   const edited = json('.next/server/gt-chunks.json');

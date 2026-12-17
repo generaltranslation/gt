@@ -86,12 +86,12 @@ export function withTranslationChunks(
             const tables = Object.fromEntries(
               [...groups].map(([id, keys]) => [id, pick(keys)])
             );
-            const imports = Object.fromEntries(
-              [...packs].map(([site, keys]) => [
-                site,
-                writeJson(out, pick(keys)),
-              ])
-            );
+            const imports: Record<string, string> = {};
+            for (const [site, keys] of packs) {
+              const pack = pick(keys);
+              if (Object.keys(pack).length)
+                imports[site] = writeJson(out, pack);
+            }
             return [locale, writeJson(server, { tables, imports })];
           })
         );
