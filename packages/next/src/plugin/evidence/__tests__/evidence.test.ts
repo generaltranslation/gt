@@ -261,6 +261,95 @@ it.each([
   }
 );
 
+it.each([
+  ["import * as GT from 'gt-next';", "GT.msg('Save')"],
+  ["import * as GT from 'gt-next'; const save = GT.msg;", "save('Save')"],
+])(
+  'tracks a literal msg call through a namespace (%s)',
+  (setup, expression) => {
+    const { configure, site } = fixture(setup + expression);
+    const { load } = configure([{ ...site(expression), kind: 'deferred' }]);
+    expect(load()).toContain(`,${expression})`);
+  }
+);
+
+function messageFixture(setup: string, expression: string, barrel: string) {
+  const { root, manifest, site, configure } = fixture(setup + expression);
+  const path = 'src/app/messages.js';
+  writeFileSync(join(root, path), barrel);
+  manifest.files.push({
+    path,
+    digest: sha(barrel),
+    sites: [],
+    diagnostics: [],
+  });
+  return {
+    root,
+    manifest,
+    configure: () => configure([{ ...site(expression), kind: 'deferred' }]),
+  };
+}
+
+it.each([
+  [
+    "export {msg} from 'gt-next'",
+    "import {msg} from './messages';",
+    "msg('Save')",
+  ],
+  [
+    "export {msg as label} from 'gt-next'",
+    "import {label as read} from './messages.js'; const save = read;",
+    "save('Save')",
+  ],
+  [
+    "import {msg as read} from 'gt-next'; export {read as label}",
+    "import * as labels from './messages';",
+    "labels.label('Save')",
+  ],
+  [
+    "export * as labels from 'gt-next'",
+    "import {labels} from './messages';",
+    "labels.msg('Save')",
+  ],
+  [
+    "import {msg} from 'gt-next'; export default msg",
+    "import read from './messages';",
+    "read('Save')",
+  ],
+])('tracks an explicitly forwarded msg (%s)', (barrel, setup, expression) => {
+  const { configure } = messageFixture(setup, expression, barrel);
+  expect(configure().load()).toContain(`,${expression})`);
+});
+
+it.each([
+  "export {msg} from 'other'",
+  "export {t as msg} from 'gt-next'",
+  "export type {msg} from 'gt-next'",
+  "export {type msg} from 'gt-next'",
+  "export * from 'gt-next'",
+  "export {msg} from './messages'",
+  'export const msg = other',
+  "import {msg} from 'gt-next'; msg = other; export {msg}",
+])('rejects an unverified msg export (%s)', (barrel) => {
+  const { configure } = messageFixture(
+    "import {msg} from './messages';",
+    "msg('Save')",
+    barrel
+  );
+  expect(configure).toThrow(/offsets/);
+});
+
+it('does not resolve past an unlisted module with the same basename', () => {
+  const { root, manifest, configure } = messageFixture(
+    "import {msg} from './messages';",
+    "msg('Save')",
+    "export {msg} from 'gt-next'"
+  );
+  manifest.scope.exclude.push('src/app/messages.ts');
+  writeFileSync(join(root, 'src/app/messages.ts'), 'export const msg = other');
+  expect(configure).toThrow(/offsets/);
+});
+
 it('supports TypeScript auto-accessors with deferred tags', () => {
   const { configure, site } = fixture(
     "import { msg } from 'gt-next'; class Labels { accessor title = msg`Read later`; }"
@@ -287,6 +376,16 @@ it.each([
   ],
   ['const later = other as typeof msg;', "later('Read')", 'deferred'],
   ['const later = next; const next = later;', "later('Read')", 'deferred'],
+  ["import * as GT from 'other';", "GT.msg('Read')", 'deferred'],
+  ["import type * as GT from 'gt-next';", "GT.msg('Read')", 'deferred'],
+  ["import * as GT from 'gt-next'; GT = other;", "GT.msg('Read')", 'deferred'],
+  [
+    "import * as GT from 'gt-next'; const render = GT => ",
+    "GT.msg('Read')",
+    'deferred',
+  ],
+  ["import * as GT from 'gt-next';", "GT['msg']('Read')", 'deferred'],
+  ["import {msg} from 'gt-next';", "msg.msg('Read')", 'deferred'],
   ["import { msg } from 'other';", "msg('Read')", 'deferred'],
   ["import { jsx } from 'react/jsx-runtime';", "jsx('div')", 'deferred'],
   [

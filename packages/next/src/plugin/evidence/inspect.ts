@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import { parse } from '@babel/parser';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
 import traverseModule, { type NodePath } from '@babel/traverse';
-import type { SourceFile } from './manifest';
+import { readSource, type SourceFile } from './manifest';
 import { fail } from './scope';
 
 // Node's ESM loader exposes Babel's CommonJS default on the module object.
@@ -9,7 +11,133 @@ const traverse = (
   'default' in traverseModule ? traverseModule.default : traverseModule
 ) as typeof traverseModule;
 
-function isMessageCall(path: NodePath) {
+function parseSource(source: string, file: SourceFile) {
+  try {
+    return parse(source, {
+      sourceType: 'unambiguous',
+      plugins: [
+        'decorators-legacy',
+        'decoratorAutoAccessors',
+        'typescript',
+        ...(/\.[cm]?ts$/.test(file.path) ? [] : ['jsx' as const]),
+      ],
+    });
+  } catch {
+    fail('Could not parse translation expressions', file.path);
+  }
+}
+
+// A namespace import takes its export name from the next static property.
+type Origin = { source: string; name?: string };
+
+function importedValue(path: NodePath): Origin | undefined {
+  const parent = path.parentPath;
+  if (!parent?.isImportDeclaration() || parent.node.importKind === 'type')
+    return;
+  const source = parent.node.source.value;
+  if (path.isImportNamespaceSpecifier()) return { source };
+  if (path.isImportDefaultSpecifier()) return { source, name: 'default' };
+  if (path.isImportSpecifier() && path.node.importKind !== 'type') {
+    const { imported } = path.node;
+    return {
+      source,
+      name: imported.type === 'Identifier' ? imported.name : imported.value,
+    };
+  }
+}
+
+function reexports(source: string, file: SourceFile) {
+  const exports = new Map<string, Origin>();
+  function forward(path: NodePath, local: string, exported: string) {
+    const binding = path.scope.getBinding(local);
+    if (!binding || binding.constantViolations.length) return;
+    const origin = importedValue(binding.path);
+    if (origin) exports.set(exported, origin);
+  }
+  traverse(parseSource(source, file), {
+    ExportDefaultDeclaration(path) {
+      const value = path.node.declaration;
+      if (path.parentPath.isProgram() && value.type === 'Identifier')
+        forward(path, value.name, 'default');
+    },
+    ExportNamedDeclaration(path) {
+      if (!path.parentPath.isProgram() || path.node.exportKind === 'type')
+        return;
+      const source = path.node.source?.value;
+      for (const specifier of path.node.specifiers) {
+        if (specifier.type === 'ExportNamespaceSpecifier' && source) {
+          exports.set(specifier.exported.name, { source });
+        }
+        if (
+          specifier.type !== 'ExportSpecifier' ||
+          specifier.exportKind === 'type'
+        )
+          continue;
+        const { exported, local } = specifier;
+        const name =
+          exported.type === 'Identifier' ? exported.name : exported.value;
+        if (source !== undefined)
+          exports.set(name, { source, name: local.name });
+        else forward(path, local.name, name);
+      }
+    },
+  });
+  return exports;
+}
+
+function relativeModule(
+  root: string,
+  files: ReadonlyMap<string, SourceFile>,
+  file: string,
+  source: string
+) {
+  if (!source.startsWith('./') && !source.startsWith('../')) return;
+  const target = posix.join(posix.dirname(file), source);
+  const exact = files.get(target);
+  if (exact) return exact;
+  // Don't guess which file a bundler would pick when several extensions exist.
+  const candidates = [target, target + '/index'].flatMap((base) =>
+    ['.tsx', '.ts', '.jsx', '.js'].map((extension) => base + extension)
+  );
+  const match = candidates.find((path) => files.has(path));
+  if (
+    match &&
+    !candidates.some((path) => path !== match && existsSync(join(root, path)))
+  )
+    return files.get(match);
+}
+
+function messageResolver(root: string, files: ReadonlyMap<string, SourceFile>) {
+  const modules = new Map<string, Map<string, Origin>>();
+  return (file: string, origin: Origin, properties: string[]) => {
+    const seen = new Set<Origin>();
+    while (!seen.has(origin)) {
+      seen.add(origin);
+      const name = origin.name ?? properties.pop();
+      if (!name) return false;
+      if (isGTMessageImportSource(origin.source))
+        return name === 'msg' && !properties.length;
+      const target = relativeModule(root, files, file, origin.source);
+      if (!target) return false;
+      file = target.path;
+      let exports = modules.get(file);
+      if (!exports) {
+        exports = reexports(readSource(root, target), target);
+        modules.set(file, exports);
+      }
+      const next = exports.get(name);
+      if (!next) return false;
+      origin = next;
+    }
+    return false;
+  };
+}
+
+function isMessageCall(
+  path: NodePath,
+  file: string,
+  isMessage: ReturnType<typeof messageResolver>
+) {
   if (!path.isCallExpression()) return false;
   const args = path.get('arguments');
   const [arg] = args;
@@ -24,24 +152,21 @@ function isMessageCall(path: NodePath) {
     return false;
   let ref: NodePath = path.get('callee');
   const seen = new Set<NodePath>();
-  while (ref.isIdentifier()) {
+  const properties: string[] = [];
+  while (ref.isIdentifier() || ref.isMemberExpression()) {
+    if (ref.isMemberExpression()) {
+      const { computed, property } = ref.node;
+      if (computed || property.type !== 'Identifier') return false;
+      properties.push(property.name);
+      ref = ref.get('object');
+      continue;
+    }
     const binding = ref.scope.getBinding(ref.node.name);
     if (!binding || binding.constantViolations.length || seen.has(binding.path))
       return false;
     const declaration = binding.path;
-    if (declaration.isImportSpecifier()) {
-      const imported = declaration.node.imported;
-      const name =
-        imported.type === 'Identifier' ? imported.name : imported.value;
-      const parent = declaration.parentPath;
-      return (
-        name === 'msg' &&
-        declaration.node.importKind !== 'type' &&
-        parent.isImportDeclaration() &&
-        parent.node.importKind !== 'type' &&
-        isGTMessageImportSource(parent.node.source.value)
-      );
-    }
+    const origin = importedValue(declaration);
+    if (origin) return isMessage(file, origin, properties);
     if (
       !['const', 'let', 'var'].includes(binding.kind) ||
       !declaration.isVariableDeclarator() ||
@@ -101,27 +226,33 @@ function usesServerTag(path: NodePath) {
   );
 }
 
-export function inspectSource(
+export function inspectSources(
+  root: string,
+  files: ReadonlyMap<string, SourceFile>
+) {
+  const serverOnly = new Set<string>();
+  const statements: string[] = [];
+  const isMessage = messageResolver(root, files);
+  for (const file of files.values())
+    inspectSource(
+      readSource(root, file),
+      file,
+      serverOnly,
+      statements,
+      isMessage
+    );
+  return { serverOnly, statements };
+}
+
+function inspectSource(
   source: string,
   file: SourceFile,
   serverOnly: Set<string>,
-  statements: string[]
+  statements: string[],
+  isMessage: ReturnType<typeof messageResolver>
 ) {
   if (!file.sites.length) return;
-  let ast;
-  try {
-    ast = parse(source, {
-      sourceType: 'unambiguous',
-      plugins: [
-        'decorators-legacy',
-        'decoratorAutoAccessors',
-        'typescript',
-        ...(/\.[cm]?ts$/.test(file.path) ? [] : ['jsx' as const]),
-      ],
-    });
-  } catch {
-    fail('Could not parse translation expressions', file.path);
-  }
+  const ast = parseSource(source, file);
   const remaining = new Map(
     file.sites.map((site) => [site.start + ':' + site.end, site])
   );
@@ -131,7 +262,7 @@ export function inspectSource(
     if (!site) return;
     if (
       path.isCallExpression() &&
-      (site.kind !== 'deferred' || !isMessageCall(path))
+      (site.kind !== 'deferred' || !isMessageCall(path, file.path, isMessage))
     )
       return;
     remaining.delete(key);
