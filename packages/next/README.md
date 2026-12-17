@@ -78,7 +78,7 @@ Literal `msg('Save')` calls support named and namespace imports, stable aliases 
 
 The build checks the manifest, file digests and UTF-16 spans against the original tags, literal `msg('text')` calls and JSX elements. It rejects incomplete extraction, unexpected files in scope, shadowed `globalThis`, stale sources and unrecognized markers. Each expression becomes `(globalThis.GTE1_<token>, expression)` before compilation. Reserve the `GTE1_` prefix and avoid global getters or proxies that could make reads observable. Emitted assets are only read. With browser source maps enabled on Next.js 16.5.1, columns after an inserted read can refer to the instrumented line. Account for that shift when matching production traces to the original source.
 
-After the existing production compile hook, `onReport` receives one report and may return a promise.
+After the existing production compile hook, `onReport(report, { projectDir, distDir, sourceFiles })` receives the report, Next.js build paths and validated source paths relative to the app. It may return a promise.
 
 - `client` and `server` map paths relative to the build directory to distinct `{ hash, kind }` readers per JavaScript file. Each finite variant counts. A site present in several files contributes to each.
 - Keep every `fallback` reader available. It includes all deferred messages and an `unknown` reader for each direct hash missing browser evidence at any site, except a surviving server read bound to `const t = await getGT()` from `gt-next/server`. Server rendering can include copies of browser code.
@@ -86,3 +86,33 @@ After the existing production compile hook, `onReport` receives one report and m
 Use trusted inputs and clean build outputs. Optimizers can remove a marker or keep it after removing an expression. If only one copy survives, this text scan cannot detect a lost duplicate. Generated text can imitate a read, and the 64-bit tokens can collide across builds. Extraction may miss readers outside its scope. Keep full translation coverage wherever the report is uncertain.
 
 Run `pnpm --filter gt-next build` and `node tests/apps/test-apps-e2e/translation-evidence/run.mjs` from the built workspace to exercise the [fixture](../../tests/apps/test-apps-e2e/translation-evidence/fixture) without a CLI installation.
+
+## Experimental translation delivery
+
+For a Next.js 16.5.1 Node App Router app with local translations, wrap the production build last. The wrapper uses translation evidence internally. Run the build from the app directory with a fresh v1 manifest.
+
+```js
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
+import { withGTConfig } from 'gt-next/config';
+import { withTranslationChunks } from 'gt-next/experimental/config';
+
+export default function nextConfig(phase) {
+  const config = withGTConfig({});
+  if (phase !== PHASE_PRODUCTION_BUILD) return config;
+  return withTranslationChunks(config, { manifestPath: '.gt/manifest.json' });
+}
+```
+
+Set `files.gt.output` in `gt.config.json` to the same public JSON files your local `loadTranslations` reads, for example `translations/[locale].json`. The build reads each locale requiring translation. Keep these files immutable during compilation.
+
+Write the boundaries in the app. Import `GTProvider` from `gt-next` and `GTSegment` from `gt-next/experimental/chunks`. In the root layout, put `<GTSegment id="HOISTED">{children}</GTSegment>` inside `<GTProvider disableProviderStreaming>`. For finer delivery, return a segment wrapping the page or layout content with its literal project-relative entry ID, such as `app/shop/page`. Unwrapped pages inherit the nearest verified layout or the root. Ambiguous wrappers fail the build.
+
+Next renders `loading` and `error` inside the layout and outside the page. Their client translations inherit the closest verified layout segment, including one in the same directory. With no such segment they stay in `HOISTED`.
+
+For a nested `not-found` outside named slots, the closest verified layout below the root supplies the client translations. For example, `app/shop/not-found` can use `app/shop/layout` even when `app/shop/page` has its own segment. Without a verified layout below the root, the translations stay in `HOISTED`.
+
+The build also keeps client translations in `HOISTED` for root `not-found`, `not-found` inside a named slot, intercepted routes and other unsupported paths. The same rule applies to `global-not-found`, which Next.js renders outside the layout tree. That page cannot rely on the root provider.
+
+For a parallel route such as `shop/@cart/page`, include the slot entries and `shop/layout` in extraction. The closest verified segment inside the slot takes precedence. The host layout can supply translations when it destructures `cart` by name and renders `{cart}` once directly inside its segment alongside `{children}`. Otherwise the build looks above the host for a verified layout. Missing hosts, nested slots, intercepted routes and `default` stay in `HOISTED`.
+
+Uncertain and deferred reads stay at the root. Supported literal imports load a locale pack before their promise resolves. See the [production fixture and limits](../../tests/apps/test-apps-e2e/translation-chunks/README.md).

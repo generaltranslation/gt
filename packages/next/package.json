@@ -35,6 +35,7 @@
   "dependencies": {
     "@babel/parser": "^7.29.15",
     "@babel/traverse": "^7.29.16",
+    "@babel/types": "^7.29.15",
     "@generaltranslation/compiler": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "@generaltranslation/react-core": "workspace:*",
@@ -251,6 +252,36 @@
       "default": {
         "types": "./dist/internal/_getLocale.d.ts",
         "default": "./dist/internal/_getLocale.js"
+      }
+    },
+    "./experimental/chunks": {
+      "import": {
+        "types": "./dist/experimental/chunks.d.mts",
+        "default": "./dist/experimental/chunks.mjs"
+      },
+      "default": {
+        "types": "./dist/experimental/chunks.d.ts",
+        "default": "./dist/experimental/chunks.js"
+      }
+    },
+    "./experimental/config": {
+      "import": {
+        "types": "./dist/experimental/config.d.mts",
+        "default": "./dist/experimental/config.mjs"
+      },
+      "default": {
+        "types": "./dist/experimental/config.d.ts",
+        "default": "./dist/experimental/config.js"
+      }
+    },
+    "./internal/_join": {
+      "import": {
+        "types": "./dist/internal/_join.d.mts",
+        "default": "./dist/internal/_join.mjs"
+      },
+      "default": {
+        "types": "./dist/internal/_join.d.ts",
+        "default": "./dist/internal/_join.js"
       }
     }
   },

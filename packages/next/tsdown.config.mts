@@ -17,7 +17,10 @@ const esmDeclarationStubsPlugin = createEsmDeclarationStubsPlugin(
     'compat.rsc',
     'compat/server',
     'config',
+    'experimental/chunks',
+    'experimental/config',
     'experimental/evidence',
+    'internal/_join',
     'server',
     'middleware',
     'link',
@@ -61,8 +64,12 @@ export default defineConfig(
     {
       ...createTsdownUnbundleConfig({
         format: 'esm',
-        // The CommonJS-only loader would otherwise add initialization wrappers to browser imports.
-        entry: [...defaultUnbundleEntries, '!src/plugin/evidence/loader.ts'],
+        // The CommonJS-only loaders would otherwise add initialization wrappers to browser imports.
+        entry: [
+          ...defaultUnbundleEntries,
+          '!src/plugin/chunks/loader.ts',
+          '!src/plugin/evidence/loader.ts',
+        ],
         clean: false,
         outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
         // Server-only modules use require() for lazy loading. Don't emit rolldown's

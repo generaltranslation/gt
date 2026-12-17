@@ -1,5 +1,5 @@
-import { existsSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import type { NextConfig } from 'next';
 // oxlint-disable-next-line no-restricted-imports -- only loaded from next.config
 import * as v from 'valibot';
@@ -11,7 +11,7 @@ import {
   readManifest,
   readText,
 } from '../plugin/evidence/manifest';
-import { fail } from '../plugin/evidence/scope';
+import { appDirectory, fail, projectPath } from '../plugin/evidence/scope';
 import { collectReport } from '../plugin/evidence/report';
 
 export type TranslationEvidenceReport = ReturnType<typeof collectReport>;
@@ -20,34 +20,12 @@ const path = v.pipe(v.string(), v.nonEmpty());
 const optionsSchema = v.object({
   manifestPath: path,
   onReport: v.custom<
-    (report: TranslationEvidenceReport) => void | Promise<void>
+    (
+      report: TranslationEvidenceReport,
+      meta: { projectDir: string; distDir: string; sourceFiles: string[] }
+    ) => void | Promise<void>
   >((value) => typeof value === 'function'),
 });
-
-// An absolute path lets next build <app-dir> load the config from a parent directory.
-function appDirectory(manifestPath: string) {
-  const cwd = realpathSync(process.cwd());
-  if (!isAbsolute(manifestPath)) return cwd;
-  const markers = [
-    'package.json',
-    'next.config.js',
-    'next.config.mjs',
-    'next.config.ts',
-    'next.config.mts',
-  ];
-  for (
-    let dir = dirname(manifestPath);
-    dirname(dir) !== dir;
-    dir = dirname(dir)
-  ) {
-    if (dir === cwd || markers.some((name) => existsSync(join(dir, name))))
-      return realpathSync(dir);
-  }
-  fail(
-    'Could not locate the Next.js application for the manifest',
-    manifestPath
-  );
-}
 
 /** Installs production Turbopack instrumentation and reports the current build after existing compiler hooks. */
 export function withTranslationEvidence(
@@ -105,7 +83,12 @@ export function withTranslationEvidence(
           fail('Extraction manifest changed during compilation', manifestPath);
         scope.checkCoverage(files);
         for (const file of files.values()) readSource(scope.root, file);
-        await onReport(collectReport(meta.distDir, markers, serverOnly));
+        await onReport(collectReport(meta.distDir, markers, serverOnly), {
+          ...meta,
+          sourceFiles: Array.from(files.keys(), (file) =>
+            projectPath(meta.projectDir, join(scope.root, file))
+          ),
+        });
       },
     },
   };
