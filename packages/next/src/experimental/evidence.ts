@@ -4,7 +4,7 @@ import type { NextConfig } from 'next';
 // oxlint-disable-next-line no-restricted-imports -- only loaded from next.config
 import * as v from 'valibot';
 import { distDir } from '../plugin/nodeCompat';
-import { inspectSource } from '../plugin/evidence/inspect';
+import { inspectSources } from '../plugin/evidence/inspect';
 import {
   readSource,
   digest,
@@ -46,12 +46,7 @@ export function withTranslationEvidence(
     manifestPath
   );
   scope.checkCoverage(files);
-  const serverOnly = new Set<string>();
-  const statements: string[] = [];
-  for (const file of files.values()) {
-    const source = readSource(scope.root, file);
-    inspectSource(source, file, serverOnly, statements);
-  }
+  const { serverOnly, statements } = inspectSources(scope.root, files);
   const rules = config.turbopack?.rules ?? {};
   let pattern = '*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}';
   // Repeating an alternative keeps the same match without moving an existing rule ahead of its peers.

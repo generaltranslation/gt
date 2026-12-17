@@ -89,6 +89,14 @@ export function registerExtractManifest(program: Command) {
     .action(async (paths: string[], options: Options) => {
       try {
         const { project, config } = manifestConfig(options.config);
+        if (config?.files?.gt?.parsingFlags?.autoderive) {
+          throw new Error(
+            createDiagnosticMessage({
+              whatHappened: 'gt extract-manifest does not support autoderive',
+              fix: 'Set files.gt.parsingFlags.autoderive to false and use explicit derive calls where needed',
+            })
+          );
+        }
         const selection = findSources(
           project,
           paths.length ? paths : (config?.src ?? DEFAULT_SRC_PATTERNS),
