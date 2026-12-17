@@ -98,7 +98,10 @@ export function resolveScope(
   scope: v.InferOutput<typeof scopeSchema>
 ) {
   const root = workspaceRoot(app, scope.project);
-  const { include, exclude } = scope;
+  // An escaped parenthesis already disables extglobs, and fast-glob retains an extra escape on + or @ in the walk base.
+  const literalBase = (glob: string) => glob.replace(/\\([+@])(?=\\\()/g, '$1');
+  const include = scope.include.map(literalBase);
+  const exclude = scope.exclude.map(literalBase);
   for (const value of [...include, ...exclude]) checkPattern(value);
   // Compile the loader's predicates from fast-glob's own brace expansions.
   const tasks = include.flatMap((pattern) =>
