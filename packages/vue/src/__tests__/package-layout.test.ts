@@ -9,11 +9,14 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { defaultLocaleCookieName } from '@generaltranslation/web/cookies';
 import { describe, expect, it } from 'vitest';
 import * as gtVue from '../index';
+import * as spa from '../spa';
 
 // Async so the vitest worker keeps answering RPC while tsc, pnpm and tsdown
 // run; a blocking call on a loaded CI runner trips its 60s RPC timeout.
@@ -28,19 +31,67 @@ describe('gt-vue package layout', () => {
         'Num',
         'Ordinal',
         'Plural',
+        'RelativeTime',
         'Select',
         'T',
         'Var',
         'createGT',
-        'initializeGTSPA',
+        'initializeGT',
+        'getTranslationsSnapshot',
+        'parseLocale',
+        'getGT',
+        'getMessages',
+        'getLocale',
+        'setLocale',
+        'onLocaleChange',
+        'getLocaleProperties',
+        'getDefaultLocale',
+        'getLocales',
+        'getVersionId',
+        'resolveCanonicalLocale',
         'msg',
-        't',
+        'isMsg',
+        'mSource',
+        'derive',
+        'plural',
+        'ordinal',
+        'select',
+        'num',
+        'date',
+        'time',
+        'part',
+        'n',
         'useGT',
         'useLocale',
         'useMessages',
         'useSetLocale',
+        'useDefaultLocale',
+        'useCustomMapping',
+        'useLocales',
+        'useFormatLocales',
+        'useLocaleDirection',
+        'useLocaleProperties',
       ].sort()
     );
+    expect(Object.keys(spa).sort()).toEqual(['initializeGTSPA', 'm', 't']);
+  });
+
+  it('shares the locale cookie and its reset across ESM and CommonJS', async () => {
+    const { initializeGT } = await import('gt-vue');
+    const { parseLocale }: typeof gtVue = createRequire(import.meta.url)(
+      'gt-vue'
+    );
+    const config = { defaultLocale: 'en', locales: ['fr', 'de'] };
+    const request = {
+      headers: new Headers({
+        cookie: `language=fr; ${defaultLocaleCookieName}=de`,
+      }),
+    };
+
+    initializeGT({ ...config, localeCookieName: 'language' });
+    expect(parseLocale(request)).toBe('fr');
+    initializeGT(config);
+    expect(parseLocale(request)).toBe('de');
   });
 
   it('type-checks the public catalog and T prop contracts', async () => {
@@ -51,7 +102,8 @@ describe('gt-vue package layout', () => {
     const fixtures = {
       // TranslationCatalog accepts React rich-wire literals.
       'catalog.ts': `
-        import type { TranslationCatalog } from '../src/index.js';
+        import { getLocale, type TranslationCatalog } from 'gt-vue';
+        const locale: string = getLocale();
 
         const catalog = {
           rootFalse: false,
@@ -74,7 +126,7 @@ describe('gt-vue package layout', () => {
       `,
       // T publishes its documented metadata props and compiler aliases.
       't-props.ts': `
-        import { T } from '../src/index.js';
+        import { T } from 'gt-vue';
 
         type TPublicProps = InstanceType<typeof T>['$props'];
 
@@ -177,7 +229,7 @@ describe('gt-vue package layout', () => {
           if (typeof runtime.initializeGTSPA !== 'function') process.exit(1);
           if (typeof runtime.t !== 'function') process.exit(1);
           try {
-            runtime.t('Server message');
+            runtime.t\`Server message\`;
             process.exit(1);
           } catch (error) {
             if (!String(error).includes('t() cannot run in a server-rendered environment')) process.exit(1);
@@ -195,8 +247,9 @@ describe('gt-vue package layout', () => {
               import { renderToString } from 'vue/server-renderer';
               ${serverGuard}
               const require = createRequire(import.meta.url);
-              const esm = await import('gt-vue');
-              const commonjs = require('gt-vue');
+              const esm = await import('gt-vue/spa');
+              const commonjs = require('gt-vue/spa');
+              const {useGT} = require('gt-vue');
               assertServerGuard(esm);
               assertServerGuard(commonjs);
 
@@ -210,11 +263,11 @@ describe('gt-vue package layout', () => {
               const esmPlugin = await esm.initializeGTSPA({ defaultLocale: 'en' });
               const commonjsPlugin = await commonjs.initializeGTSPA({ defaultLocale: 'en' });
               if (commonjsPlugin !== esmPlugin) process.exit(1);
-              if (commonjs.t('Shared source') !== 'Shared source') process.exit(1);
+              if (commonjs.t\`Shared source\` !== 'Shared source') process.exit(1);
               const Root = {
                 setup() {
-                  const t = commonjs.useGT();
-                  return () => h('p', t('Shared component source'));
+                  const t = useGT();
+                  return () => h('p', t\`Shared component source\`);
                 },
               };
               const html = await renderToString(createSSRApp(Root).use(esmPlugin));
@@ -222,34 +275,6 @@ describe('gt-vue package layout', () => {
             `,
         ],
         { cwd: fixtureDirectory }
-      );
-
-      const esmPackageSource = readFileSync(
-        join(unpackDirectory, 'package', 'dist', 'index.mjs'),
-        'utf8'
-      );
-      // The only static format import is HTML_CONTENT_PROPS, which bundlers
-      // tree-shake down to the constant; locale matching stays lazy.
-      expect(
-        esmPackageSource.replace(
-          'import { HTML_CONTENT_PROPS } from "@generaltranslation/format";',
-          ''
-        )
-      ).not.toMatch(
-        /(?:^|\n)import\s+[^;]*["']@generaltranslation\/format["']/
-      );
-      expect(esmPackageSource).toMatch(
-        /import\(["']@generaltranslation\/format["']\)/
-      );
-      const commonJSPackageSource = readFileSync(
-        join(unpackDirectory, 'package', 'dist', 'index.cjs'),
-        'utf8'
-      );
-      expect(
-        new Set(commonJSPackageSource.match(/_generaltranslation_format\.\w+/g))
-      ).toEqual(new Set(['_generaltranslation_format.HTML_CONTENT_PROPS']));
-      expect(commonJSPackageSource).toMatch(
-        /import\(["']@generaltranslation\/format["']\)/
       );
 
       for (const exportName of ['msg', 'useGT']) {
@@ -287,7 +312,7 @@ describe('gt-vue package layout', () => {
           join(consumerOutputDirectory, bundledFile!),
           'utf8'
         );
-        expect(bundledSource).toContain('gt-i18n/internal/string');
+        expect(bundledSource).not.toContain('gt-i18n/internal/string');
         if (exportName === 'msg') {
           expect(bundledSource).not.toContain('from "vue"');
         }
@@ -297,7 +322,7 @@ describe('gt-vue package layout', () => {
         expect(bundledSource).not.toMatch(
           /(?:from\s*|import\s*)["']generaltranslation["']/
         );
-        expect(bundledSource).not.toMatch(/["']gt-i18n\/internal["']/);
+        expect(bundledSource).not.toContain('addRuntimeCredentials');
         expect(bundledSource).not.toContain('spaRuntime');
         // External-only consumers keep the tree-shaken HTML_CONTENT_PROPS
         // import as a bare side-effect import; nothing else may reach format.

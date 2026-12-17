@@ -5,14 +5,14 @@ description: Initialize the browser-only SPA singleton runtime and preload the a
 
 ---
 
-`initializeGTSPA()` initializes the browser-only page-wide GT runtime, resolves the active locale, and preloads its translation catalog before your application modules run—enabling synchronous module-level [`t()`](/docs/vue/v12/reference/functions/t) calls alongside component translations.
+Use `gt-vue/spa` only in a browser app that can reload when the locale changes. The initializer configures the runtime and preloads translations for [`t` and `m`](/docs/vue/v12/reference/functions/t).
 
 ## Overview [#overview]
 
 Use a thin bootstrap entry point that awaits `initializeGTSPA()` and then dynamically imports your main application module:
 
 ```ts title="src/index.ts" no-check
-import { initializeGTSPA } from 'gt-vue';
+import { initializeGTSPA } from 'gt-vue/spa';
 import gtConfig from '../gt.config.json';
 
 const gt = await initializeGTSPA({
@@ -36,37 +36,28 @@ export function mount(gt: GTPlugin) {
 ```
 
 <Callout type="warn">
-  Always install the exact [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) returned by `initializeGTSPA()` with `app.use(gt)`. Creating a separate plugin with [`createGT()`](/docs/vue/v12/reference/functions/create-gt) disconnects component lookups from module-level [`t()`](/docs/vue/v12/reference/functions/t) lookups.
+  Always install the exact [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) returned by `initializeGTSPA()` with `app.use(gt)`. Creating a separate plugin with [`createGT()`](/docs/vue/v12/reference/functions/create-gt) disconnects component lookups from module-level [`t` and `m`](/docs/vue/v12/reference/functions/t) lookups.
 </Callout>
 
 ## Parameters [#parameters]
 
-{/* sdk:parameters gt-vue#initializeGTSPA */}
+{/* sdk:call gt-vue/spa#initializeGTSPA */}
 
 | Parameter | Type | Description |
 | - | - | - |
-| `options` | `InitializeGTSPAOptions` | SPA plugin configuration, including the required `defaultLocale` and optional `locales`, `localeMatcher`, `customMapping`, cookie name, and async catalog loader. |
-
-{/* /sdk */}
-
-See [`InitializeGTSPAOptions`](/docs/vue/v12/reference/types/plugin-options#initialize-gt-spa-options) for every option; [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) is required.
-
-## Returns [#returns]
-
-{/* sdk:returns gt-vue#initializeGTSPA */}
+| `options` | `InitializeGTSPAOptions` | GT configuration and initial browser locale. |
 
 **Returns:** `Promise<GTPlugin>`
 
 {/* /sdk */}
 
-Resolves to the preloaded singleton [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) to install via `app.use(gt)`.
+[`InitializeGTSPAOptions`](/docs/vue/v12/reference/types/plugin-options#initialize-gt-spa-options) requires an explicit source locale. The promise resolves to the preloaded singleton [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) to install via `app.use(gt)`.
 
 ## Singleton and locale resolution [#behavior]
 
 - **Page-wide singleton:** The first call initializes the page-wide runtime. Concurrent calls share the in-flight initialization promise, and subsequent calls return the same [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin). If initialization fails (for example, `loadTranslations` rejects), the failure is cleared so a subsequent call can retry.
-- **Locale normalization:** When [`locales`](/docs/vue/v12/reference/types/plugin-options#locales) is supplied, `initializeGTSPA()` matches cookies, explicit `locale`, `loadTranslations()` preloads, and `setLocale()` targets against `[defaultLocale, ...locales]` using [`localeMatcher`](/docs/vue/v12/reference/types/plugin-options#localematcher) (`"best fit"` by default, or `"lookup"`). Case-insensitive exact matches preserve the exact spelling from `gt.config.json` for catalog file loading; canonical cookies also map back to configured [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) aliases. Unsupported locales fall back to `defaultLocale`.
-- **When `locales` is omitted:** Only casing and canonical aliases matching `defaultLocale` normalize to `defaultLocale`; other locale strings pass through to `loadTranslations`.
-- **Reload-based locale switching:** The active locale is pinned for the lifetime of the current page. Calling [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) or [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) resolves the target locale, writes the cookie without loading the target catalog on the current page, and calls `window.location.reload()` so module-level [`t()`](/docs/vue/v12/reference/functions/t) calls re-execute cleanly. (See [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).
+- **Locale selection:** Explicit preferences precede the cookie and browser languages. The runtime matches them against [supported locales](/docs/vue/v12/reference/config#locales) and falls back to `defaultLocale`.
+- **Reload-based locale switching:** The active locale is pinned for the lifetime of the current page. Calling [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) or [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) resolves the target locale, writes the cookie without loading the target catalog on the current page, and calls `window.location.reload()` so module-level [`t` and `m`](/docs/vue/v12/reference/functions/t) expressions re-execute cleanly. (See [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).
 
 ## Errors [#errors]
 
@@ -78,5 +69,5 @@ Resolves to the preloaded singleton [`GTPlugin`](/docs/vue/v12/reference/types/g
 
 | Version | Changes |
 | --- | --- |
-| v12 | Made `options` and `defaultLocale` required. Added [`localeMatcher`](/docs/vue/v12/reference/types/plugin-options#localematcher) support (`"best fit"` or `"lookup"`). Preserved exact configured locale casing for catalog loads and mapped canonical cookies back to [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) aliases. |
+| v12 | Import `initializeGTSPA` and the synchronous translators from `gt-vue/spa`. Pass an explicit `defaultLocale`. |
 | v11 | Initial `initializeGTSPA()` function for `gt-vue`. |

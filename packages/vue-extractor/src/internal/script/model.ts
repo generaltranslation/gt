@@ -1,3 +1,4 @@
+import type { VueRuntimeModule } from './runtimeModules.js';
 import type { Binding, NodePath, Scope } from '@babel/traverse';
 import type * as t from '@babel/types';
 import type {
@@ -12,11 +13,23 @@ import type { LocalModuleResolver } from './localModules.js';
 /** A statically recognized value that affects Vue translation extraction. */
 export type KnownValue =
   | { type: 'component'; name: GTComponentName }
-  | { type: 'hook'; kind: Exclude<StringFunctionKind, 'msg' | 't'> }
-  | { type: 'string'; kind: StringFunctionKind }
+  | { type: 'createGT' }
+  | { type: 'plugin' }
+  | {
+      type: 'hook';
+      kind: Exclude<StringFunctionKind, 'msg' | 't'>;
+      primary?: boolean;
+    }
+  | {
+      type: 'string';
+      kind: StringFunctionKind;
+      config?: t.CallExpression;
+      primary?: boolean;
+    }
+  | { type: 'helper'; name: string }
   | {
       type: 'namespace';
-      source: 'gt-vue' | 'vue';
+      source: VueRuntimeModule;
       /** CommonJS namespace objects can be mutated through member writes. */
       mutable: boolean;
     }
@@ -58,6 +71,7 @@ export type VueScriptAnalysis = {
   stats?: VueScriptAnalysisStats;
   /** Absolute path of the source file currently being extracted. */
   entryFile?: string;
+  primaryExtractsModuleMessages?: boolean;
   /** Whether static analysis reached the gt-vue package through source code. */
   hasGTSourceReference: boolean;
   /** Read-only local ESM graph used to resolve application barrels. */
@@ -328,7 +342,7 @@ export type ScriptState = {
   mutationGTContainerPathsInProgress: Set<Binding>;
   mutationPossibleStaticStrings: Map<Binding, Map<string, Set<string>>>;
   mutationPossibleStaticStringsInProgress: Set<Binding>;
-  mutableImportSources: Map<Binding, 'gt-vue' | 'vue'>;
+  mutableImportSources: Map<Binding, VueRuntimeModule>;
   nextReplayIdentityKey: number;
   parameterSubstitutions: Array<Map<Binding, ScopedExpression>>;
   paths: WeakMap<t.Node, NodePath<t.Node>>;
@@ -353,5 +367,5 @@ export type ScriptState = {
   unsupportedDynamicGTReference: boolean;
   /** Whether a used GT reference came through a malformed local module. */
   unsupportedMalformedGTReference: boolean;
-  unsafeMutableNamespaceSources: Set<'gt-vue' | 'vue'>;
+  unsafeMutableNamespaceSources: Set<VueRuntimeModule>;
 };

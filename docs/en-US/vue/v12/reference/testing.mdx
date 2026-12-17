@@ -1,0 +1,51 @@
+---
+
+title: Testing
+description: Render Vue components in a fixed locale without loading catalogs at runtime. Reference for gt-vue/testing.
+
+---
+
+Alias both `gt-vue` and `gt-vue/spa` to `gt-vue/testing` in your test runner. Keep application imports unchanged. You don't need to install a Vue translation plugin in tests.
+
+## Configure Vitest [#vitest]
+
+Add these settings to your existing Vitest configuration. Exact matches leave the test entry and build tools alone.
+
+```ts title="vitest.config.ts"
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: {
+    alias: [
+      { find: /^gt-vue$/, replacement: 'gt-vue/testing' },
+      { find: /^gt-vue\/spa$/, replacement: 'gt-vue/testing' },
+    ],
+  },
+  test: { setupFiles: ['./src/test/setup.ts'] },
+});
+```
+
+## Choose the test locale [#locale]
+
+Initialize before importing code that translates at module scope. For source text, supply just the required source locale:
+
+```ts title="src/test/setup.ts"
+import { initializeGT } from 'gt-vue/testing';
+
+initializeGT({ defaultLocale: 'en' });
+```
+
+For a translated render, use the target locale and a map of catalogs keyed by locale instead:
+
+```ts title="src/test/setup.ts"
+import { initializeGT } from 'gt-vue/testing';
+import catalog from '../_gt/fr.json';
+
+initializeGT({
+  defaultLocale: 'en',
+  locale: 'fr',
+  translations: { fr: catalog },
+});
+```
+
+`setLocale()` is a no-op in tests. Reinitialize with another locale before the next render. To test [live locale changes](/docs/vue/v12/guides/managing-locales), use the real runtime without these aliases.

@@ -141,7 +141,8 @@ export async function getValidateJson(
     | typeof Libraries.GT_REACT
     | typeof Libraries.GT_NEXT
     | typeof Libraries.GT_REACT_NATIVE
-    | typeof Libraries.GT_VUE,
+    | typeof Libraries.GT_VUE
+    | typeof Libraries.GT_SVELTE,
   files?: string[]
 ): Promise<ValidationResult> {
   // A library call reads and writes no gt-lock.json.

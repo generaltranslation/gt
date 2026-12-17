@@ -115,6 +115,8 @@ export async function extractFromVueSource(
     ) {
       return { results, errors, warnings: [...warnings] };
     }
+    scriptAnalysis.primaryExtractsModuleMessages =
+      options.primaryExtractsModuleMessages;
     parseVueScript(
       sourceCode,
       languageFromExtension(extension),

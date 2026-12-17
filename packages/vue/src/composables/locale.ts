@@ -1,31 +1,58 @@
-import { toRef, type Ref } from 'vue';
-import { useGTState } from '../runtime/state';
+import { computed, toRef, toValue, type MaybeRefOrGetter } from 'vue';
+import { getI18nConfig, type LocaleCandidates } from 'gt-i18n/internal';
+import { getGTState, useGTState } from '../runtime/state';
 
-/**
- * Returns a readonly ref for the active locale.
- *
- * With a {@link createGT} plugin, components, computed values, and render
- * effects that read this ref update after {@link useSetLocale} finishes
- * switching locales. An `initializeGTSPA()` plugin reloads the page instead so
- * module-level translations are evaluated again. Vue templates unwrap the ref
- * automatically.
- *
- * @returns A readonly reactive locale ref.
- */
-export function useLocale(): Readonly<Ref<string>> {
-  const state = useGTState();
-  return toRef(state.getLocale);
+export function getLocale(): string {
+  return getGTState().getLocale();
 }
 
-/**
- * Returns the active plugin's asynchronous locale setter.
- *
- * A {@link createGT} plugin loads and caches a missing catalog before updating
- * reactive consumers. An `initializeGTSPA()` plugin writes the locale cookie
- * and reloads the page without loading the target catalog on the current page.
- *
- * @returns An async function that switches to the requested locale.
- */
-export function useSetLocale(): (locale: string) => Promise<void> {
+/** @param locale - Locale or list in order of preference. */
+export async function setLocale(
+  locale: NonNullable<LocaleCandidates>
+): Promise<void> {
+  return getGTState().setLocale(locale);
+}
+
+/** @param locale - Locale to describe, defaulting to the current one. */
+export function getLocaleProperties(locale = getLocale()) {
+  return getI18nConfig().getLocaleProperties(locale);
+}
+
+export function useLocale() {
+  return toRef(useGTState().getLocale);
+}
+
+export function useSetLocale() {
   return useGTState().setLocale;
+}
+
+export function useDefaultLocale(): string {
+  return getI18nConfig().getDefaultLocale();
+}
+
+export function useLocales(): readonly string[] {
+  return getI18nConfig().getLocales();
+}
+
+export function useCustomMapping() {
+  return getI18nConfig().getCustomMapping();
+}
+
+export function useFormatLocales() {
+  const state = useGTState();
+  return computed(() => [state.resolveFormattingLocale(state.getLocale())]);
+}
+
+/** @param locale - Reactive or fixed locale, defaulting to the current one. */
+export function useLocaleProperties(
+  locale: MaybeRefOrGetter<string> = useLocale()
+) {
+  return computed(() => getLocaleProperties(toValue(locale)));
+}
+
+/** @param locale - Reactive or fixed locale, defaulting to the current one. */
+export function useLocaleDirection(
+  locale: MaybeRefOrGetter<string> = useLocale()
+) {
+  return computed(() => getI18nConfig().getLocaleDirection(toValue(locale)));
 }

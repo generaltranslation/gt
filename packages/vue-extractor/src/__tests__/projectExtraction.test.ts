@@ -40,15 +40,16 @@ describe('extractFromVueProject', () => {
     ]);
   });
 
-  it('hashes and deduplicates module-level t() calls through project extraction', async () => {
+  it('hashes and deduplicates module-level t tags through project extraction', async () => {
     const root = createVueFixture({
       'src/messages.ts': `
-        import { msg, t } from 'gt-vue';
-        t('Module greeting');
-        t('Module greeting');
+        import { msg } from 'gt-vue';
+        import { t } from 'gt-vue/spa';
+        t\`Module greeting\`;
+        t\`Module greeting\`;
         msg('Module greeting');
-        t('Module greeting', { $context: 'toolbar action' });
-        t('Literal {name} — 你好\\nnext');
+        t({ context: 'toolbar action' })\`Module greeting\`;
+        t\`Literal {name} — 你好\\nnext\`;
       `,
     });
 
@@ -66,34 +67,60 @@ describe('extractFromVueProject', () => {
     ).toEqual([
       {
         context: undefined,
-        dataFormat: 'STRING',
-        hash: 'f7333e2142c92464',
+        dataFormat: 'MESSAGE_TREE',
+        hash: '424a836c72833d61',
         source: 'Module greeting',
       },
       {
         context: 'toolbar action',
-        dataFormat: 'STRING',
-        hash: 'e811c9263249a811',
+        dataFormat: 'MESSAGE_TREE',
+        hash: '22c008ddbe955135',
         source: 'Module greeting',
       },
       {
         context: undefined,
-        dataFormat: 'STRING',
-        hash: '1eddffaf048e42ac',
+        dataFormat: 'MESSAGE_TREE',
+        hash: '4fcb23e8d4416bbc',
         source: 'Literal {name} — 你好\nnext',
       },
     ]);
 
     expect(
-      hashSource({ dataFormat: 'STRING', source: 'Module greeting' })
-    ).toBe('f7333e2142c92464');
+      hashSource({ dataFormat: 'MESSAGE_TREE', source: 'Module greeting' })
+    ).toBe('424a836c72833d61');
     expect(
       hashSource({
         context: 'toolbar action',
-        dataFormat: 'STRING',
+        dataFormat: 'MESSAGE_TREE',
         source: 'Module greeting',
       })
-    ).toBe('e811c9263249a811');
+    ).toBe('22c008ddbe955135');
+  });
+
+  it('preserves linked derive variants, native metadata and locations through a local barrel', async () => {
+    const root = createVueFixture({
+      'src/runtime.ts':
+        "export { msg as label, derive as choose } from 'gt-vue';",
+      'src/labels.ts': `import { label, choose } from './runtime';
+        label({ context: 'action', maxChars: 12, requiresReview: true })\`\${choose(editing ? 'Save' : 'Edit')}\`;`,
+    });
+    const output = await extractFromVueProject({ cwd: root });
+    expect(output.errors).toEqual([]);
+    const metadata = { context: 'action', maxChars: 12, requiresReview: true };
+    const staticId = output.updates[0]?.metadata.staticId;
+    expect(staticId).toEqual(expect.any(String));
+    expect(output.updates).toMatchObject(
+      ['Save', 'Edit'].map((source) => ({
+        source,
+        dataFormat: 'MESSAGE_TREE',
+        metadata: {
+          ...metadata,
+          staticId,
+          filePaths: ['src/labels.ts'],
+          hash: hashSource({ dataFormat: 'MESSAGE_TREE', source, ...metadata }),
+        },
+      }))
+    );
   });
 
   it('uses explicit source patterns as a replacement for defaults', async () => {
@@ -194,7 +221,7 @@ ${translatableSfc('Message after custom block')}`,
 import { useGT } from 'gt-vue';
 const t = useGT();
 </script>
-<template><p>[[ t('Nested package message') ]]</p></template>
+<template><p>[[ t\`Nested package message\` ]]</p></template>
 `,
     });
 
@@ -225,7 +252,7 @@ const t = useGT();
 import { useGT } from 'gt-vue';
 const t = useGT();
 </script>
-<template><p>[[ t('Inherited root compiler options') ]]</p></template>
+<template><p>[[ t\`Inherited root compiler options\` ]]</p></template>
 `,
     });
 
@@ -253,7 +280,7 @@ const t = useGT();
 import { useGT } from 'gt-vue';
 const t = useGT();
 </script>
-<template><p>{{ t('Independent nested compiler options') }}</p></template>
+<template><p>{{ t\`Independent nested compiler options\` }}</p></template>
 `,
     });
 
@@ -273,9 +300,7 @@ const t = useGT();
       'src/messages.ts': `
         import { useGT } from 'gt-vue';
         const t = useGT();
-        export const title = t('Welcome to San Francisco', {
-          $context: 'homepage hero',
-        });
+        export const title = t({ context: 'homepage hero' })\`Welcome to San Francisco\`;
       `,
     });
 
@@ -284,13 +309,13 @@ const t = useGT();
     expect(output.errors).toEqual([]);
     expect(output.updates).toHaveLength(1);
     expect(output.updates[0]).toMatchObject({
-      dataFormat: 'STRING',
+      dataFormat: 'MESSAGE_TREE',
       metadata: {
         context: 'homepage hero',
         hash: hashSource({
           source: 'Welcome to San Francisco',
           context: 'homepage hero',
-          dataFormat: 'STRING',
+          dataFormat: 'MESSAGE_TREE',
         }),
       },
       source: 'Welcome to San Francisco',
@@ -374,19 +399,19 @@ const t = useGT();
           import { T, msg, useGT } from 'gt-react';
           export function App() {
             const t = useGT();
-            return <T>{t('React call')} {msg('React message')}</T>;
+            return <T>{t\`React call\`} {msg('React message')}</T>;
           }
         `,
         'src/Next.tsx': `
           import { useGT } from 'gt-next';
-          export const NextView = () => <div>{useGT()('Next call')}</div>;
+          export const NextView = () => <div>{useGT()\`Next call\`}</div>;
         `,
         'src/ordinary.cjs': `
           module.exports.useGT = () => (value) => value;
         `,
         'src/Ordinary.js': `
           import { useGT } from './ordinary.cjs';
-          export const View = () => <span>{useGT()('Ordinary call')}</span>;
+          export const View = () => <span>{useGT()\`Ordinary call\`}</span>;
         `,
         'src/vueMessage.ts': `
           import { msg } from 'gt-vue';
@@ -502,7 +527,7 @@ const context = ref('dynamic');
 import { useGT } from 'gt-vue';
 const t = useGT();
 </script>
-<template>[[ t('Selected central config') ]]</template>
+<template>[[ t\`Selected central config\` ]]</template>
 `,
       'apps/other/package.json': vuePackage('other-app'),
       'apps/other/src/App.vue': translatableSfc('Unselected app'),
@@ -567,7 +592,7 @@ const t = useGT();
   });
 
   it.each(['missing.config.ts', '../outside.config.ts', 'vite.config.json'])(
-    'validates explicit config %s for STRING-only sources',
+    'validates explicit config %s for MESSAGE_TREE-only sources',
     async (viteConfigPath) => {
       const root = createVueFixture({
         'src/messages.ts': `
@@ -1428,7 +1453,7 @@ describe('project extraction orchestration parity', () => {
 import { useGT } from 'gt-vue';
 const t = useGT();
 </script>
-<template>${open} t(${JSON.stringify(source)}) ${close}</template>`;
+<template>${open} t\`${source}\` ${close}</template>`;
   }
 });
 
@@ -1439,7 +1464,7 @@ describe('project alias provenance', () => {
         import { useGT } from 'gt-react';
         export function App() {
           const t = useGT();
-          return <h1>{t('React-owned message')}</h1>;
+          return <h1>{t\`React-owned message\`}</h1>;
         }
       `,
     });
@@ -1471,7 +1496,7 @@ describe('project alias provenance', () => {
         import { useGT } from '#i18n';
         export function App() {
           const t = useGT();
-          return <h1>{t('Ordinary aliased message')}</h1>;
+          return <h1>{t\`Ordinary aliased message\`}</h1>;
         }
       `,
     });
@@ -1488,7 +1513,7 @@ describe('project alias provenance', () => {
       `,
       'src/view.ts': `
         import { useGT } from './ordinary';
-        export const title = useGT()('Ordinary message');
+        export const title = useGT()\`Ordinary message\`;
       `,
     });
 
@@ -1514,7 +1539,7 @@ describe('project alias provenance', () => {
         import { useGT } from '@app';
         export function App() {
           const t = useGT();
-          return <h1>{t('React-owned aliased message')}</h1>;
+          return <h1>{t\`React-owned aliased message\`}</h1>;
         }
       `,
     });
@@ -1695,7 +1720,7 @@ describe('mergeVueProjectExtraction', () => {
     filePaths: string[]
   ): VueProjectExtractionResult {
     return {
-      dataFormat: 'STRING',
+      dataFormat: 'MESSAGE_TREE',
       source,
       metadata: { hash, filePaths },
     };

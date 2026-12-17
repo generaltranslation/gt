@@ -13,6 +13,20 @@ import type {
   VueExtractionContext,
 } from './types.js';
 
+export const variableTypes = {
+  Var: 'v',
+  Num: 'n',
+  DateTime: 'd',
+  RelativeTime: 'rt',
+  Currency: 'c',
+} as const;
+
+export function isVariableComponent(
+  name: GTComponentName | undefined
+): name is keyof typeof variableTypes {
+  return name !== undefined && Object.hasOwn(variableTypes, name);
+}
+
 /** Whether a GT component is one whose slots and attributes are branches. */
 export function isBranchComponent(
   name: GTComponentName | undefined
@@ -52,13 +66,14 @@ export function addVueError(
   context: VueExtractionContext,
   location: ExtractionLocation | undefined,
   whatHappened: string,
-  fix?: string
+  fix?: string,
+  details?: string
 ): void {
   const position = location
     ? ` (${location.start.line}:${location.start.column})`
     : '';
   context.errors.push(
-    `${context.file}${position}: ${createDiagnosticMessage({ whatHappened, fix })}`
+    `${context.file}${position}: ${createDiagnosticMessage({ whatHappened, fix, details })}`
   );
 }
 

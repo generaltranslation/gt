@@ -19,8 +19,13 @@ const OTHER_NON_VUE_GT_RUNTIMES = [
       const t = useGT();
       const m = useMessages();
       t\`React core message, \${{ name }}\`;
-      m('React core message');
+      m(message);
     `,
+  },
+  {
+    importNames: 'msg',
+    source: 'gt-svelte',
+    usage: `msg\`Svelte message\`;`,
   },
   {
     importNames: 'msg',
@@ -95,12 +100,12 @@ describe('mixed-runtime isolation', () => {
       `export { T, msg, t, useGT, useMessages } from 'gt-react';`
     );
     const source = `
-        import { T, msg, t, useGT, useMessages } from '@app/runtime';
-        const gt = useGT();
+        import { T, msg, t as translate, useGT, useMessages } from '@app/runtime';
+        const t = useGT();
         const m = useMessages();
-        gt('Locally reexported function');
+        t\`Locally reexported function\`;
         m(msg('Locally reexported message'));
-        t('Locally reexported immediate translation');
+        translate\`Locally reexported immediate translation\`;
         export const View = () => <T>Locally reexported rich text</T>;
       `;
     const filePath = write('View.tsx', source);
@@ -144,7 +149,7 @@ describe('mixed-runtime isolation', () => {
       const output = await extractFromVueSource(
         `import { useGT } from './ordinary.${extension}';
          const t = useGT();
-         t('Ordinary CommonJS string');`,
+         t\`Ordinary CommonJS string\`;`,
         path.join(fixtureRoot, 'ReactView.tsx'),
         {
           projectRoot: fixtureRoot,
@@ -163,7 +168,7 @@ describe('mixed-runtime isolation', () => {
         import { useGT } from '@missing/gt';
         ordinary();
         const t = useGT();
-        t('Ordinary named import');`,
+        t\`Ordinary named import\`;`,
       filename: 'NamedConsumer.tsx',
       module: `import { msg } from 'gt-vue';
         void msg;
@@ -174,7 +179,7 @@ describe('mixed-runtime isolation', () => {
         import { useGT } from '@missing/gt';
         mixed.ordinary();
         const t = useGT();
-        t('Ordinary namespace import');`,
+        t\`Ordinary namespace import\`;`,
       filename: 'NamespaceConsumer.tsx',
       module: `export { msg } from 'gt-vue';
         export function ordinary() { return 'ordinary'; }`,
@@ -252,7 +257,7 @@ describe('mixed-runtime isolation', () => {
         import { useGT } from '@missing/gt';
         void msg;
         const t = useGT();
-        t('Unresolved message');
+        t\`Unresolved message\`;
       `,
       path.join(fixtureRoot, 'OwnedUnresolved.ts'),
       {
@@ -271,10 +276,10 @@ describe('mixed-runtime isolation', () => {
   it('does not treat a type-only gt-vue import as runtime ownership', async () => {
     const output = await extractFromVueSource(
       `
-        import { type GTFunction } from 'gt-vue';
+        import { type GT } from 'gt-vue';
         import { useGT } from '@theme/gt';
-        const t: GTFunction = useGT();
-        t('Ordinary theme string');
+        const t: GT = useGT();
+        t\`Ordinary theme string\`;
       `,
       path.join(fixtureRoot, 'TypeOnly.tsx'),
       {
@@ -291,10 +296,10 @@ describe('mixed-runtime isolation', () => {
   it('does not treat a Flow typeof gt-vue import as runtime ownership', async () => {
     const output = await extractFromVueSource(
       `
-        import typeof { GTFunction } from 'gt-vue';
+        import typeof { GT } from 'gt-vue';
         import { useGT } from '@theme/gt';
-        const t: GTFunction = useGT();
-        t('Ordinary Flow theme string');
+        const t: GT = useGT();
+        t\`Ordinary Flow theme string\`;
       `,
       path.join(fixtureRoot, 'TypeOnlyFlow.js'),
       {
@@ -313,8 +318,8 @@ describe('mixed-runtime isolation', () => {
       `import type GT = require('gt-vue');
        import { useGT } from '@theme/gt';
        const t = useGT();
-       t('Ordinary import-equals theme string');
-       void (0 as unknown as GT.GTFunction);`,
+       t\`Ordinary import-equals theme string\`;
+       void (0 as unknown as GT.GT);`,
       path.join(fixtureRoot, 'TypeOnlyImportEquals.ts'),
       {
         projectRoot: fixtureRoot,
@@ -329,8 +334,8 @@ describe('mixed-runtime isolation', () => {
 
   it('keeps mixed type and value gt-vue imports runtime-owned', async () => {
     const output = await extractFromVueSource(
-      `import { type GTFunction, msg } from 'gt-vue';
-       const message: GTFunction | string = msg('Mixed import message');
+      `import { type Msg, msg } from 'gt-vue';
+       const message: Msg = msg('Mixed import message');
        void message;`,
       path.join(fixtureRoot, 'MixedTypeValue.ts'),
       {
@@ -370,11 +375,11 @@ describe('mixed-runtime isolation', () => {
 
   it.each([
     {
-      source: `import { t } from '@missing/gt'; t('Unresolved named t');`,
+      source: `import { t } from '@missing/gt'; t\`Unresolved named t\`;`,
       title: 'named',
     },
     {
-      source: `import * as GT from '@missing/gt'; GT.t('Unresolved namespace t');`,
+      source: `import * as GT from '@missing/gt'; GT.t\`Unresolved namespace t\`;`,
       title: 'namespace',
     },
   ])(
@@ -400,14 +405,14 @@ describe('mixed-runtime isolation', () => {
       source: `import { msg } from 'gt-vue';
         import { t } from '@missing/gt';
         void msg;
-        t('Unresolved named t');`,
+        t\`Unresolved named t\`;`,
       title: 'named',
     },
     {
       source: `import { msg } from 'gt-vue';
         import * as GT from '@missing/gt';
         void msg;
-        GT.t('Unresolved namespace t');`,
+        GT.t\`Unresolved namespace t\`;`,
       title: 'namespace',
     },
     {
@@ -415,7 +420,7 @@ describe('mixed-runtime isolation', () => {
         const runtime = getRuntime();
         const { t } = await import(runtime);
         void msg;
-        t('Unresolved dynamic t');`,
+        t\`Unresolved dynamic t\`;`,
       title: 'dynamic',
     },
   ])(
@@ -439,14 +444,15 @@ describe('mixed-runtime isolation', () => {
   it('extracts gt-vue while ignoring a colocated React runtime', async () => {
     const output = await extractFromVueSource(
       `
-        import { T as VueT, t as vueT, useGT as useVueGT } from 'gt-vue';
+        import { T as VueT, useGT as useVueGT } from 'gt-vue';
+        import { t as vueT } from 'gt-vue/spa';
         import { T as ReactT, t as reactT, useGT as useReactGT } from 'gt-react';
         const vueGT = useVueGT();
         const reactGT = useReactGT();
-        vueGT('Vue function');
-        vueT('Vue immediate translation');
-        reactGT('React function');
-        reactT('React immediate translation');
+        vueGT\`Vue function\`;
+        vueT\`Vue immediate translation\`;
+        reactGT\`React function\`;
+        reactT\`React immediate translation\`;
         export const View = () => (
           <><VueT>Vue rich text</VueT><ReactT>React rich text</ReactT></>
         );
@@ -523,8 +529,8 @@ describe('standalone script provenance gating', () => {
   it('does not hide unsupported dynamic gt-vue t() provenance', async () => {
     const output = await extractFromVueSource(
       `async function load() {
-        const GT = await import('gt-vue');
-        GT.t('Dynamic translation');
+        const GT = await import('gt-vue/spa');
+        GT.t\`Dynamic translation\`;
       }
       void load();`,
       path.join(fixtureRoot, 'dynamic-t.ts'),
@@ -619,15 +625,11 @@ describe('standalone script provenance gating', () => {
     },
     {
       expected: 'Direct require translation',
-      source: `require('gt-vue').t('Direct require translation');`,
+      source: `require('gt-vue/spa').t\`Direct require translation\`;`,
     },
     {
       expected: 'Direct require function',
-      source: `require('gt-vue').useGT()('Direct require function');`,
-    },
-    {
-      expected: 'Direct require messages function',
-      source: `require('gt-vue').useMessages()('Direct require messages function');`,
+      source: `require('gt-vue').useGT()\`Direct require function\`;`,
     },
   ])(
     'retains a supported CommonJS call chain for $expected',
@@ -697,7 +699,7 @@ describe('standalone script provenance gating', () => {
     const output = await extractFromVueSource(
       `import { useGT } from 'gt-react';
         const t = useGT();
-        const label: string = t('React typed JavaScript');
+        const label: string = t\`React typed JavaScript\`;
         void label;`,
       path.join(fixtureRoot, 'typed.js'),
       {
@@ -1092,8 +1094,8 @@ describe('standalone script provenance gating', () => {
   );
 
   it.each([
-    `export type { GTFunction } from 'gt-vue';`,
-    `export { type GTFunction } from 'gt-vue';`,
+    `export type { GT } from 'gt-vue';`,
+    `export { type GT } from 'gt-vue';`,
   ])(
     'ignores a malformed TypeScript barrel with only a type re-export: %s',
     async (typeExport) => {
@@ -1113,7 +1115,7 @@ describe('standalone script provenance gating', () => {
   );
 
   it('ignores a malformed Flow barrel with only a type re-export', async () => {
-    const source = `export type { GTFunction } from 'gt-vue'; const broken = @;`;
+    const source = `export type { GT } from 'gt-vue'; const broken = @;`;
     const output = await extractFromVueSource(
       source,
       path.join(fixtureRoot, 'malformed-flow-barrel.js'),
@@ -1132,10 +1134,10 @@ describe('standalone script provenance gating', () => {
     async (exportName) => {
       write(
         'malformed-import-barrel.ts',
-        `export { ${exportName} } from 'gt-vue'; const broken = @;`
+        `export { ${exportName} } from '${exportName === 't' ? 'gt-vue/spa' : 'gt-vue'}'; const broken = @;`
       );
       const source = `import { ${exportName} } from './malformed-import-barrel';
-        ${exportName}('Owned through a malformed barrel');`;
+        ${exportName}\`Owned through a malformed barrel\`;`;
       const output = await extractFromVueSource(
         source,
         path.join(fixtureRoot, 'malformed-barrel-consumer.ts'),
@@ -1208,7 +1210,7 @@ describe('standalone script provenance gating', () => {
       import { useGT } from '@ordinary/hooks';
       mixed.ordinary();
       const t = useGT();
-      t('Ordinary unresolved message');`;
+      t\`Ordinary unresolved message\`;`;
     const output = await extractFromVueSource(
       source,
       path.join(fixtureRoot, 'malformed-mixed-consumer.ts'),
@@ -1325,8 +1327,8 @@ describe('standalone script provenance gating', () => {
       barrel: `export { T, msg, t, useGT } from 'gt-react'; const broken = @;`,
       consumer: `import { T, msg, t, useGT } from './malformed-runtime';
           msg('Malformed named React message');
-          t('Malformed named React translation');
-          useGT()('Malformed named React function');
+          t\`Malformed named React translation\`;
+          useGT()\`Malformed named React function\`;
           export const View = () => <T>Malformed named React rich text</T>;`,
       route: 'named',
     },
@@ -1334,8 +1336,8 @@ describe('standalone script provenance gating', () => {
       barrel: `export * from 'gt-react'; const broken = @;`,
       consumer: `import { T, msg, t, useGT } from './malformed-runtime';
           msg('Malformed star React message');
-          t('Malformed star React translation');
-          useGT()('Malformed star React function');
+          t\`Malformed star React translation\`;
+          useGT()\`Malformed star React function\`;
           export const View = () => <T>Malformed star React rich text</T>;`,
       route: 'star',
     },
@@ -1343,8 +1345,8 @@ describe('standalone script provenance gating', () => {
       barrel: `export * as Runtime from 'gt-react'; const broken = @;`,
       consumer: `import { Runtime } from './malformed-runtime';
           Runtime.msg('Malformed namespace React message');
-          Runtime.t('Malformed namespace React translation');
-          Runtime.useGT()('Malformed namespace React function');
+          Runtime.t\`Malformed namespace React translation\`;
+          Runtime.useGT()\`Malformed namespace React function\`;
           export const View = () => (
             <Runtime.T>Malformed namespace React rich text</Runtime.T>
           );`,
@@ -1393,7 +1395,7 @@ describe('standalone script provenance gating', () => {
          import { msg, t } from './malformed-ordinary';
          void VueT;
          msg('Malformed ordinary message');
-         t('Malformed ordinary translation');`,
+         t\`Malformed ordinary translation\`;`,
         path.join(fixtureRoot, 'malformed-ordinary-consumer.ts'),
         {
           projectRoot: fixtureRoot,
@@ -1416,7 +1418,7 @@ describe('standalone script provenance gating', () => {
       `import { useGT } from 'gt-vue';
        import { pass } from './malformed-identity-helper';
        const t = useGT();
-       [t].map(pass)[0]('Recovered identity callback');`,
+       [t].map(pass)[0]\`Recovered identity callback\`;`,
       path.join(fixtureRoot, 'malformed-identity-helper-consumer.ts'),
       {
         projectRoot: fixtureRoot,

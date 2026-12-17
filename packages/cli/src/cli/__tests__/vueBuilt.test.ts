@@ -126,9 +126,9 @@ import { T } from 'gt-vue';
 <template><T id="editor-metadata" context="card" :max-chars="24" requires-review>${constrained}</T></template>
 `,
       'src/gt.ts': `export { T as LocalT } from 'gt-vue';\n`,
-      'src/moduleMessages.ts': `import { t } from 'gt-vue';
-export const headline = t(${JSON.stringify(headline)});
-export const callToAction = t(${JSON.stringify(callToAction)}, { $context: ${JSON.stringify(context)} });
+      'src/moduleMessages.ts': `import { t } from 'gt-vue/spa';
+export const headline = t\`${headline}\`;
+export const callToAction = t({ context: ${JSON.stringify(context)} })\`${callToAction}\`;
 `,
     });
     linkInstalledVue(projectRoot);
@@ -161,9 +161,12 @@ export const callToAction = t(${JSON.stringify(callToAction)}, { $context: ${JSO
         requiresReview: true,
         source: constrained,
       })]: constrained,
-      [hashSource({ dataFormat: 'STRING', source: headline })]: headline,
-      [hashSource({ context, dataFormat: 'STRING', source: callToAction })]:
-        callToAction,
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: headline })]: headline,
+      [hashSource({
+        context,
+        dataFormat: 'MESSAGE_TREE',
+        source: callToAction,
+      })]: callToAction,
     });
 
     const validationOutput = await runBuiltCli(
@@ -190,9 +193,10 @@ export const callToAction = t(${JSON.stringify(callToAction)}, { $context: ${JSO
     expect(fs.readFileSync(targetCatalogPath, 'utf8')).toBe(targetCatalog);
   }, 60_000);
 
-  it('extracts Vue content through a mixed file-library root', async () => {
+  it('extracts Vue request, wrapper and workspace messages through a mixed file-library root', async () => {
     const projectRoot = createProject({
       dependencies: { i18next: '*', 'gt-vue': '*', vue: '*' },
+      workspaces: ['packages/*'],
     });
     writeProjectFiles(projectRoot, {
       'gt.config.json': JSON.stringify({
@@ -205,6 +209,32 @@ import { T } from 'gt-vue';
 </script>
 <template><T>Vue entry from i18next</T></template>
 `,
+      'composables/labels.js':
+        "import { msg } from 'gt-vue'; export const label = msg`New`;",
+      'server/title.ts': `import { createGT } from 'gt-vue';
+export async function pageTitle(locale: string) {
+  const plugin = createGT({ locale });
+  const t = await plugin.getGT();
+  return t\`Welcome\`;
+}
+export async function unrelated() {
+  const plugin = { getGT: async () => String.raw };
+  const t = await plugin.getGT();
+  return t\`Not a translation\`;
+}`,
+      'src/helpers.ts': "export { num as asNum } from 'gt-vue';",
+      'src/total.ts': `import { useGT } from 'gt-vue';
+import { asNum } from './helpers';
+export function total(count: number) {
+  const t = useGT();
+  return t\`Count: \${asNum({ count })}\`;
+}`,
+      'packages/foo/package.json': JSON.stringify({
+        name: 'foo',
+        dependencies: { 'gt-vue': '*' },
+      }),
+      'packages/foo/src/labels.ts':
+        "import { msg } from 'gt-vue'; export const title = msg`Workspace title`;",
     });
     linkInstalledVue(projectRoot);
 
@@ -217,6 +247,15 @@ import { T } from 'gt-vue';
     ).toEqual({
       [hashSource({ dataFormat: 'JSX', source: 'Vue entry from i18next' })]:
         'Vue entry from i18next',
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: 'New' })]: 'New',
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: 'Welcome' })]:
+        'Welcome',
+      [hashSource({
+        dataFormat: 'MESSAGE_TREE',
+        source: ['Count: ', ['count', 'number']],
+      })]: ['Count: ', ['count', 'number']],
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: 'Workspace title' })]:
+        'Workspace title',
     });
   });
 });

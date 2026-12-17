@@ -8,4 +8,4 @@ export default {
 };
 </script>
 
-<template>{{ t('Direct setup return') }}</template>
+<template>{{ t`Direct setup return` }}</template>

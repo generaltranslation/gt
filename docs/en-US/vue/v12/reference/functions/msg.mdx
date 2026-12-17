@@ -1,56 +1,44 @@
 ---
 
-title: msg
-description: Register static strings for extraction and deferred resolution by useMessages. API reference for msg.
+title: msg, isMsg, and mSource
+description: Define messages for later translation and inspect their source. API reference for msg, isMsg, and mSource.
 
 ---
 
-`msg()` marks one or more static source strings for CLI extraction without performing a translation lookup. Pass the returned value to [`useMessages()`](/docs/vue/v12/reference/composables/use-messages) inside a Vue component to resolve the translation for the active locale.
+Define messages at module scope without reading the active locale. The CLI registers the source here, not when you render it with [`useMessages()`](/docs/vue/v12/reference/composables/use-messages) or [`getMessages()`](/docs/vue/v12/reference/functions/get-gt).
 
-## Overview [#overview]
-
-```ts title="src/constants/statuses.ts"
+```ts title="src/messages.ts"
 import { msg } from 'gt-vue';
 
-export const saveNotice = msg('Changes saved.', {
-  $context: 'toast notification',
-});
-
-export const weekdays = msg(['Monday', 'Tuesday', 'Wednesday'] as const);
+export const save = msg`Save`;
+export const open = msg({ context: 'verb' })`Open`;
+export const greeting = (name: string) => msg`Hello, ${{ name }}!`;
 ```
 
-```vue title="src/components/SaveToast.vue"
-<script setup lang="ts">
-import { useMessages } from 'gt-vue';
-import { saveNotice } from '../constants/statuses';
+## Call forms [#parameters]
 
-const m = useMessages();
-</script>
+| Form | Result | When to use it |
+| --- | --- | --- |
+| `` msg`Save` `` or `msg('Save')` | `string` | A single literal without values or metadata. |
+| `` msg`Hello, ${{ name }}!` `` | `Msg` | Capture the message tree, values, and formats for later. |
+| `` msg(options)`Save` `` | `string \| Msg` | Use the same [static options](/docs/vue/v12/reference/composables/use-gt#options) as the translation tag. A context, character limit, or required review produces an object. |
 
-<template>
-  <p>{{ m(saveNotice) }}</p>
-</template>
-```
+Use one tag per message in a list. When values arrive later, put the tag in a function that accepts those values, as in `greeting` above.
 
-## Parameters [#parameters]
+## Check a message with `isMsg` [#is-msg]
 
-| Parameter | Description | Type | Optional | Default |
-| --- | --- | --- | --- | --- |
-| `message` | Static source string or readonly array of static source strings. | `string \| readonly string[]` | No | — |
-| `options` | Context metadata used to disambiguate identical strings. | [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options) | Yes | None |
+{/* sdk:call gt-vue#isMsg */}
 
-## Return value and encoding [#behavior]
+| Parameter | Type | Description |
+| - | - | - |
+| `value` | `unknown` | Unknown value to check against the Msg shape. |
 
-{/* sdk:returns gt-vue#msg */}
-
-**Returns:** `T` or `T extends string ? string : string[]`
+**Returns:** `value is Msg`
 
 {/* /sdk */}
 
-Where `T` extends `string | readonly string[]`:
+The guard checks the structure of a message object, not whether `Intl` accepts every format. Plain strings don't pass. To accept either result of `msg`, check `typeof value === 'string' || isMsg(value)`.
 
-- **Without `options`:** Returns `message` unchanged (preserving the exact input string or array reference).
-- **With `options`:** Appends opaque lookup metadata carrying `$context` to the returned string (or to each string in a newly returned `string[]`) while preserving the source text literally. Do not display an encoded `msg()` value directly without resolving it through [`useMessages()`](/docs/vue/v12/reference/composables/use-messages), and do not compare encoded strings for equality against raw literals.
-- **No lookup at call time:** `msg()` does not access any [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) or browser globals, so it is safe to call at module top level in SSR apps, shared utility files, and tests.
-- **Plain strings only:** `msg()` performs no ICU processing or variable interpolation; braces remain literal, and `$context` is the only supported option.
-- **Static extraction:** Pass string literals (or arrays of string literals) and static `$context` values so the CLI can extract every entry into your translation catalogs. (See [Translating strings](/docs/vue/v12/guides/translating-strings)).
+## Render the source with `mSource` [#m-source]
+
+After initialization, `mSource(message, values?)` formats the source in `defaultLocale` without looking up a translation. It accepts the same [arguments as the message renderer](/docs/vue/v12/reference/composables/use-messages#render).

@@ -1,16 +1,10 @@
 import type { VueExtractionResult } from '../types/types.js';
+import type { KnownValue } from './script/model.js';
+import type { componentNames } from './script/runtimeModules.js';
 import type { StaticPrimitive } from './utils.js';
 import type { ImplicitSlotWhitespace } from './vueCompiler.js';
 
-export type GTComponentName =
-  | 'T'
-  | 'Var'
-  | 'Num'
-  | 'DateTime'
-  | 'Currency'
-  | 'Plural'
-  | 'Ordinal'
-  | 'Select';
+export type GTComponentName = (typeof componentNames)[number];
 
 /** Vue builtins whose runtime identity changes rich-content traversal. */
 export type VueBuiltinName = 'Fragment' | 'Suspense';
@@ -41,7 +35,10 @@ export type TemplateBindings = {
   identityFunctions: Set<string>;
   /** Statically visible string alternatives for non-singleton expressions. */
   possibleStaticStrings: Map<string, Set<string>>;
-  stringFunctions: Map<string, StringFunctionKind>;
+  stringFunctions: Map<
+    string,
+    Extract<KnownValue, { type: 'string' | 'helper' | 'hook' }>
+  >;
   /** Callable aliases that may resolve to a gt-vue string function. */
   uncertainStringFunctions: Set<string>;
   /** Component aliases whose runtime identity escaped static analysis. */

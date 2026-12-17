@@ -26,18 +26,14 @@ import {
 } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  Select,
-  Currency,
-  DateTime,
-  Num,
-  Plural,
-  T,
-  Var,
-  createGT,
-} from '../index';
+import { Select, Currency, DateTime, Num, Plural, T, Var } from '../index';
 import { serializeVueChildren } from '../rendering/translateVueChildren';
-import { jsxHash, renderWithPlugin, stripFragmentMarkers } from './testUtils';
+import {
+  createTestGT,
+  jsxHash,
+  renderWithPlugin,
+  stripFragmentMarkers,
+} from './testUtils';
 import { compileSfcTemplate } from './compileSfcTemplate';
 
 // Each suite configures React in its own beforeAll: the suites below need
@@ -328,7 +324,7 @@ describe('React-authoritative rich-content runtime contract', () => {
       i: 1,
       c: 'Accéder à la documentation',
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       locale: 'fr',
       loadTranslations: async () => ({ [reactHash]: target }),
@@ -528,11 +524,11 @@ describe('React-authoritative rich runtime shape', () => {
 
     expect(
       stripFragmentMarkers(
-        await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+        await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
       )
     ).toBe('<span>One</span><span>One</span><span>Two</span>');
 
-    const translated = createGT({
+    const translated = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         bdb7cc7686d0e468: ['Translated empty'],
@@ -591,7 +587,7 @@ describe('React-authoritative rich runtime shape', () => {
 
   it('looks up scalar boolean and null T slots by their React hashes', async () => {
     const sources = [true, false, null] as const;
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () =>
         Object.fromEntries(
@@ -615,7 +611,7 @@ describe('React-authoritative rich runtime shape', () => {
   });
 
   it('looks up missing and explicit-empty T slots with distinct hashes', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         '309dc626c8db3d4c': 'Missing slot',
@@ -647,7 +643,7 @@ describe('React-authoritative rich runtime shape', () => {
       '0fe162f7e63e2abe'
     );
 
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         '05fe82bcca221d7f': 'Scalar',
@@ -674,7 +670,7 @@ describe('React-authoritative rich runtime shape', () => {
   });
 
   it('preserves programmatic non-slot array cardinality', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         '05fe82bcca221d7f': 'Scalar',
@@ -826,7 +822,7 @@ describe('React-authoritative rich runtime shape', () => {
       getReactLookupHash(documentedSource, { requiresReview: false })
     ).toBe(getReactLookupHash(documentedSource));
 
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         [aliasHash]: 'Alias runtime target',
@@ -889,7 +885,7 @@ describe('React-authoritative rich runtime shape', () => {
       $maxChars: 16,
       $requiresReview: true,
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         [getReactLookupHash(aliasSource, aliasParams)]: 'Alias SFC target',
@@ -974,7 +970,7 @@ async function renderOrdinaryTarget(
   target: JsxChildren,
   sourceChild = 'Source child'
 ): Promise<string> {
-  const plugin = createGT({
+  const plugin = createTestGT({
     defaultLocale: 'en',
     loadTranslations: async () => ({ truthiness: target }),
   });
@@ -1174,7 +1170,7 @@ describe('React-canonical rich catalog interoperability', () => {
       );
       expect(jsxHash(serialized)).toBe(fixture.hash);
 
-      const gt = createGT({
+      const gt = createTestGT({
         defaultLocale: 'en',
         locale: 'fr',
         loadTranslations: async () => ({ [fixture.hash]: testCase.target }),

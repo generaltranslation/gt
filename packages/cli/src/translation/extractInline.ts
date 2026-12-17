@@ -1,36 +1,21 @@
-import {
-  planVueExtraction,
-  type PrimaryInlineExtractor,
-} from '@generaltranslation/vue-extractor/integration';
+import { planVueExtraction } from '@generaltranslation/vue-extractor/integration';
 import type { InlineExtractionOutput } from '@generaltranslation/vue-extractor/project';
 import { planSvelteExtraction } from '@generaltranslation/svelte-extractor/integration';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import type { InlineLibrary } from '../types/libraries.js';
+import { isPythonLibrary, type InlineLibrary } from '../types/libraries.js';
 import type {
   ParsingConfigOptions,
   ResolvedGTParsingFlags,
 } from '../types/parsing.js';
 
-const missingVueExtractorDiagnostic = createDiagnosticMessage({
-  source: 'gt',
-  severity: 'Error',
-  whatHappened: 'The gt-vue extractor did not claim this project',
-  fix: 'Install compatible versions of gt and @generaltranslation/vue-extractor',
-});
-
-/**
- * Adds package-owned Vue extraction around the existing inline extractor.
- *
- * Non-Vue projects immediately call the historical extractor with the same
- * arguments. The standalone Vue package owns activation, source partitioning,
- * compiler resolution, extraction, and cross-framework result merging.
- */
 export function extractInlineFromProject(
   library: InlineLibrary,
   filePatterns: string[] | undefined,
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
-  extractPrimary?: PrimaryInlineExtractor,
+  extractPrimary: (
+    patterns: string[] | undefined,
+    includesVue?: boolean
+  ) => Promise<InlineExtractionOutput>,
   tsconfigPath?: string
 ): Promise<InlineExtractionOutput> {
   const sveltePlan = planSvelteExtraction({
@@ -52,14 +37,12 @@ export function extractInlineFromProject(
     vueCompilerOptions: parsingFlags.vueCompilerOptions,
     viteConfigPath: parsingFlags.viteConfigPath,
     tsconfigPath,
+    primaryExtractsModuleMessages: !isPythonLibrary(library),
   });
 
-  if (!plan.handled) {
-    if (!extractPrimary) {
-      throw new Error(missingVueExtractorDiagnostic);
-    }
-    return extractPrimary(filePatterns);
-  }
+  if (!plan.handled) return extractPrimary(filePatterns);
 
-  return plan.run({ extractPrimary });
+  return plan.run({
+    extractPrimary: (patterns) => extractPrimary(patterns, true),
+  });
 }

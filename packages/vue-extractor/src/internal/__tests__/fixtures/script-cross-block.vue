@@ -5,10 +5,10 @@ import { T, useGT } from 'gt-vue';
 <script setup lang="ts">
 // oxlint-disable-next-line no-undef -- verifies imports shared from the normal script block
 const t = useGT();
-t('Cross-block script call');
+void t`Cross-block script call`;
 </script>
 
 <template>
   <T>Cross-block component</T>
-  {{ t('Cross-block template call') }}
+  {{ t`Cross-block template call` }}
 </template>

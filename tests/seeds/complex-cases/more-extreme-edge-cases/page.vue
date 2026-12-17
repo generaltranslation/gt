@@ -68,7 +68,7 @@ const date = new Date();
       <template #default><Fragment><Fragment />Text<Fragment><Fragment /></Fragment></Fragment></template>
     </Plural>
     <Select value="names" option2="normal">
-      <template #option1><Fragment><Var></Var><Var></Var><Var></Var><Var></Var><Var></Var><Var></Var><Var></Var></Fragment></template>
+      <template #option1><Fragment><Var name=""></Var><Var name=" "></Var><Var name="a"></Var><Var name="123"></Var><Var name="var-with-dashes"></Var><Var name="var_with_underscores"></Var><Var name="var.with.dots"></Var></Fragment></template>
     </Select>
     <Plural :n="1">
       <template #_1>
@@ -175,10 +175,10 @@ const date = new Date();
       <template #option1>
         <Fragment>Start {{ true }} {{ false }} {{ null }} {{ undefined }}{{ '' }} <Fragment />
           <Plural :n="count">
-            <template #zero><Fragment>Zero with <Var>var1</Var></Fragment></template>
-            <template #one><Fragment>One with <Num :value="count" /> {{ NaN }}</Fragment></template>
-            <template #two><Fragment>Two with{{ ' ' }}<Currency :value="amount" currency="USD" />{{ ' ' }}{{ Infinity }}</Fragment></template>
-            <template #few><Fragment>Few with <DateTime :value="date" /></Fragment></template>
+            <template #zero><Fragment>Zero with <Var name="v1">var1</Var></Fragment></template>
+            <template #one><Fragment>One with <Num name="n1" :value="count" /> {{ NaN }}</Fragment></template>
+            <template #two><Fragment>Two with{{ ' ' }}<Currency name="c1" :value="amount" currency="USD" />{{ ' ' }}{{ Infinity }}</Fragment></template>
+            <template #few><Fragment>Few with <DateTime name="d1" :value="date" /></Fragment></template>
             <template #many><Select value="nested"><template #c><Fragment>{{ 0xff }} and {{ 0o755 }} and {{ 0b1111 }}</Fragment></template></Select></template>
             <template #default><Fragment>Other {{ +0 }} vs {{ -0 }}{{ +1 }} vs {{ -1 }}</Fragment></template>
           </Plural>

@@ -14,19 +14,20 @@ import type {
 } from '../types/parsing.js';
 import { exitSync } from '../console/logging.js';
 import {
-  InlineLibrary,
+  GT_LIBRARIES_UPSTREAM,
+  type InlineLibrary,
   isPythonLibrary,
   Libraries,
 } from '../types/libraries.js';
 import { extractInlineFromProject } from './extractInline.js';
-import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
+import { DEFAULT_VUE_MODULE_PATTERNS } from '@generaltranslation/vue-extractor/integration';
 import {
   ExtractionCache,
   type ExtractionCacheOptions,
 } from '../extraction/cache/extractionCache.js';
 
 /** Scans `src` for inline content with the extractor of `pkg`. */
-export function createInlineUpdatesForLibrary(
+export async function createInlineUpdatesForLibrary(
   pkg: InlineLibrary,
   src: string[] | undefined,
   validate: boolean,
@@ -34,37 +35,54 @@ export function createInlineUpdatesForLibrary(
   parsingOptions: ParsingConfigOptions,
   tsconfig: string | undefined,
   skippedFiles: string[],
-  cache: ExtractionCache | undefined,
+  extractionCache: ExtractionCacheOptions | undefined,
   preserveOccurrences = false
-): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
-  const extractPrimary: PrimaryInlineExtractor | undefined =
-    pkg === Libraries.GT_VUE
-      ? undefined
-      : (primaryPatterns) =>
-          isPythonLibrary(pkg)
-            ? createPythonInlineUpdates(
-                primaryPatterns,
-                skippedFiles,
-                preserveOccurrences
-              )
-            : createInlineUpdates(
-                pkg,
-                validate,
-                primaryPatterns,
-                parsingFlags,
-                parsingOptions,
-                skippedFiles,
-                cache,
-                preserveOccurrences
-              );
-  return extractInlineFromProject(
+) {
+  let cache: ExtractionCache | undefined;
+  const result = await extractInlineFromProject(
     pkg,
     src,
     parsingFlags,
     parsingOptions,
-    extractPrimary,
+    (patterns, includesVue) => {
+      if (isPythonLibrary(pkg)) {
+        return createPythonInlineUpdates(
+          patterns,
+          skippedFiles,
+          preserveOccurrences
+        );
+      }
+      const upstream = GT_LIBRARIES_UPSTREAM[pkg];
+      const messageLibraries =
+        includesVue && pkg !== Libraries.GT_VUE
+          ? [...upstream, Libraries.GT_VUE]
+          : upstream;
+      if (extractionCache) {
+        cache = ExtractionCache.open(
+          extractionCache,
+          pkg,
+          validate,
+          parsingFlags,
+          parsingOptions,
+          messageLibraries
+        );
+      }
+      return createInlineUpdates(
+        pkg,
+        validate,
+        patterns ??
+          (includesVue ? [...DEFAULT_VUE_MODULE_PATTERNS] : undefined),
+        parsingFlags,
+        parsingOptions,
+        skippedFiles,
+        cache,
+        preserveOccurrences,
+        messageLibraries
+      );
+    },
     tsconfig
   );
+  return { ...result, cache };
 }
 
 /**
@@ -95,17 +113,6 @@ export async function createUpdates(
   /** Saves what the run extracted in gt-lock.json, for a command that finished without failing. */
   saveExtractionCache: () => void;
 }> {
-  // Only the JavaScript extractor below reads and writes the cache.
-  const cache =
-    extractionCache && pkg !== Libraries.GT_VUE && !isPythonLibrary(pkg)
-      ? ExtractionCache.open(
-          extractionCache,
-          pkg,
-          validate,
-          parsingFlags,
-          parsingOptions
-        )
-      : undefined;
   let updates: Updates = [];
   let errors: string[] = [];
   let warnings: string[] = [];
@@ -160,6 +167,7 @@ export async function createUpdates(
     updates: newUpdates,
     errors: newErrors,
     warnings: newWarnings,
+    cache,
   } = await createInlineUpdatesForLibrary(
     pkg,
     src,
@@ -168,7 +176,7 @@ export async function createUpdates(
     parsingOptions,
     options.tsconfig || undefined,
     skippedFiles,
-    cache,
+    extractionCache,
     options.sourceOnly
   );
 

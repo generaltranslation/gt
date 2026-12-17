@@ -4,10 +4,8 @@ const t = useGT();
 const name = String(Date.now());
 const dynamic = String(Date.now());
 t(`Dynamic ${name}`);
-t('Too long', { $maxChars: 12 });
-t('Formatted', { $format: 'ICU' });
-t('Interpolated', { name });
-msg('Registered', { $id: 'custom' });
+void t({ context: dynamic })`Dynamic context`;
+msg(['Legacy']);
 const visible = true;
 </script>
 

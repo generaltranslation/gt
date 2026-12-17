@@ -1,6 +1,6 @@
 import type { JsxChildren } from '@generaltranslation/format';
 import { hashSource } from 'generaltranslation/id';
-import { hashStringMessage } from 'gt-i18n/internal/string';
+import { createTestGT } from './testUtils';
 import {
   Fragment,
   KeepAlive,
@@ -108,7 +108,7 @@ describe('gt-vue runtime', () => {
         { t: 'Stateful', i: 3, c: 'B' },
       ],
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         [jsxHash(source)]: {
@@ -172,7 +172,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', slots.default?.());
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         stableFragmentRoot: {
@@ -246,7 +246,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('renders empty authored Fragments safely in source and translated SSR', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         [jsxHash({ t: 'C1', i: 1 })]: { t: 'C1', i: 1 },
@@ -280,9 +280,9 @@ describe('gt-vue runtime', () => {
     ).toEqual(['one', 'two']);
   });
 
-  it('loads and caches plain STRING translations, then rerenders on locale changes', async () => {
+  it('loads and caches message trees, then rerenders on locale changes', async () => {
     const source = 'Hello, {name}!';
-    const encoded = msg('Navigation: home', { $context: 'navigation' });
+    const navigation = msg({ context: 'navigation' })`Navigation: home`;
     const loadTranslations = vi.fn(async (locale: string) =>
       locale === 'fr'
         ? {
@@ -292,7 +292,7 @@ describe('gt-vue runtime', () => {
           }
         : {}
     );
-    const plugin = createGT({ defaultLocale: 'en', loadTranslations });
+    const plugin = createTestGT({ defaultLocale: 'en', loadTranslations });
     const Root = defineComponent({
       setup() {
         const t = useGT();
@@ -301,7 +301,7 @@ describe('gt-vue runtime', () => {
         return () =>
           h(
             'p',
-            `${locale.value}|${t(source, { $context: 'greeting' })}|${m(encoded)}`
+            `${locale.value}|${t({ context: 'greeting' })`Hello, {name}!`}|${m(navigation)}`
           );
       },
     });
@@ -348,7 +348,7 @@ describe('gt-vue runtime', () => {
     });
     const state = {
       defaultLocale: 'en',
-      getCatalog: vi.fn(() => {
+      lookupTranslation: vi.fn(() => {
         throw new Error('default-locale catalog was read');
       }),
       getLocale: () => 'en',
@@ -358,51 +358,48 @@ describe('gt-vue runtime', () => {
     expect(Array.isArray(rendered) && rendered[0]).toMatchObject({
       type: 'span',
     });
-    expect(state.getCatalog).not.toHaveBeenCalled();
+    expect(state.lookupTranslation).not.toHaveBeenCalled();
   });
 
-  it('keeps msg and useMessages context-only and never interpolates', async () => {
-    const contextual = msg('Literal {name}: 你好', { $context: 'example' });
-    const empty = msg('', { $context: 'empty' });
-    const messages: string[] = msg(['First', 'Second'] as const, {
-      $context: 'list',
-    });
-    const plugin = createGT({
+  it('renders captured and overridden values in message trees', async () => {
+    const greeting = msg({ context: 'welcome' })`Hello, ${{ name: 'Ada' }}!`;
+    const translated = msg`Bonjour, ${{ name: 'Ada' }} !`;
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
-        [stringHash('Literal {name}: 你好', 'example')]:
-          'Littéral {name} : 你好',
-        [stringHash('First', 'list')]: 'Premier',
-        [stringHash('Second', 'list')]: 'Deuxième',
-        [stringHash('', 'empty')]: 'Vide',
+        [hashSource({
+          source: greeting.tree,
+          context: 'welcome',
+          dataFormat: 'MESSAGE_TREE',
+        })]: translated.tree,
       }),
     });
     await plugin.setLocale('fr');
-
-    let nullResult: null | undefined | string;
-    let undefinedResult: null | undefined | string;
     const Root = defineComponent({
       setup() {
+        const t = useGT();
         const m = useMessages();
-        nullResult = m(null);
-        undefinedResult = m(undefined);
+        expect(m(null)).toBeNull();
+        expect(m(undefined)).toBeUndefined();
         return () =>
-          h('p', [m(contextual), '|', ...messages.map(m), '|', m(empty)]);
+          h('p', [
+            t({ context: 'welcome' })`Hello, ${{ name: 'Ada' }}!`,
+            '|',
+            m(greeting, { name: 'Lin' }),
+          ]);
       },
     });
-    const html = await renderWithPlugin(Root, plugin);
-
-    expect(html).toContain('Littéral {name} : 你好|PremierDeuxième|Vide');
-    expect(nullResult!).toBeNull();
-    expect(undefinedResult!).toBeUndefined();
+    expect(await renderWithPlugin(Root, plugin)).toContain(
+      'Bonjour, Ada !|Bonjour, Lin !'
+    );
   });
 
-  it('falls back to source text when a STRING hash resolves to rich data', async () => {
+  it('falls back to source text when a message tree hash resolves to rich data', async () => {
     const source = 'Hello';
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
-        [hashStringMessage(source)]: {
+        [stringHash(source)]: {
           c: 'Wrong catalog shape',
           i: 1,
           t: 'p',
@@ -414,7 +411,7 @@ describe('gt-vue runtime', () => {
       setup() {
         const t = useGT();
         const m = useMessages();
-        return () => h('p', `${t(source)}|${m(source)}`);
+        return () => h('p', `${t`Hello`}|${m(source)}`);
       },
     });
 
@@ -435,7 +432,7 @@ describe('gt-vue runtime', () => {
       d: { ti: 'Salutation' },
       c: ['Bonjour, ', { i: 2, v: 'v' }, ' !'],
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source, 'hero')]: target }),
     });
@@ -471,7 +468,7 @@ describe('gt-vue runtime', () => {
 
   it('prefers the documented context prop over the internal $context alias', async () => {
     const source: JsxChildren = { t: 'p', i: 1, c: 'Hello' };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         [jsxHash(source, 'friendly')]: { t: 'p', i: 1, c: 'Friendly' },
@@ -518,7 +515,7 @@ describe('gt-vue runtime', () => {
           );
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         link: {
@@ -577,7 +574,7 @@ describe('gt-vue runtime', () => {
       name: 'CompiledLink',
       render: compileSfcTemplate('<a><slot /></a>'),
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         compiledSlot: {
@@ -613,7 +610,7 @@ describe('gt-vue runtime', () => {
         return () => h('article', slots.default?.({ label: 'Runtime label' }));
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         scoped: {
@@ -657,7 +654,7 @@ describe('gt-vue runtime', () => {
         return () => h('div', slots.default?.());
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         opaqueSlots: [
@@ -723,7 +720,7 @@ describe('gt-vue runtime', () => {
         return () => slots.one?.({ label: 'Runtime label' });
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         scopedBranch: {
@@ -752,7 +749,7 @@ describe('gt-vue runtime', () => {
         return () => h('p', 'Component-owned copy');
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         implementation: {
@@ -781,7 +778,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('preserves opaque Static VNodes in source and translated locales', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         staticVNode: { t: 'Static', i: 1, c: 'Ignored target' },
@@ -812,7 +809,7 @@ describe('gt-vue runtime', () => {
       { t: 'a', i: 1, c: 'Premier' },
       { t: 'a', i: 1, c: 'Encore' },
     ];
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ repeated: target }),
     });
@@ -855,7 +852,7 @@ describe('gt-vue runtime', () => {
           ]);
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async (locale) => ({
         identity:
@@ -920,7 +917,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', slots.default?.());
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async (locale) =>
         locale === 'fr'
@@ -972,7 +969,7 @@ describe('gt-vue runtime', () => {
     const identityCache = createTranslationIdentityCache();
     const state = {
       defaultLocale: 'en',
-      getCatalog: () => ({}),
+      lookupTranslation: () => undefined,
       getLocale: () => 'en',
     } as unknown as Parameters<typeof translateVueChildren>[1];
     const Child = defineComponent({
@@ -1003,7 +1000,7 @@ describe('gt-vue runtime', () => {
     const identityCache = createTranslationIdentityCache();
     const state = {
       defaultLocale: 'en',
-      getCatalog: () => ({}),
+      lookupTranslation: () => undefined,
       getLocale: () => 'en',
     } as unknown as Parameters<typeof translateVueChildren>[1];
     const Stable = defineComponent({
@@ -1038,7 +1035,7 @@ describe('gt-vue runtime', () => {
     let target: JsxChildren = 'Unused';
     const state = {
       defaultLocale: 'en',
-      getCatalog: () => ({ broken: target }),
+      lookupTranslation: () => target,
       getLocale: () => locale,
     } as unknown as Parameters<typeof translateVueChildren>[1];
     const Stable = defineComponent({
@@ -1096,7 +1093,7 @@ describe('gt-vue runtime', () => {
     ];
     const state = {
       defaultLocale: 'en',
-      getCatalog: () => ({ repeated: target }),
+      lookupTranslation: () => target,
       getLocale: () => 'fr',
     } as unknown as Parameters<typeof translateVueChildren>[1];
 
@@ -1129,7 +1126,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', `${props.label}:${instance}|`);
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         explicitKeys: [
@@ -1177,7 +1174,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', `${props.label}:${initialLabel}:${instance}|`);
       },
     });
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     const Root = defineComponent({
       setup() {
         return () =>
@@ -1215,7 +1212,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', `${props.label}:${initialLabel}:${instance}|`);
       },
     });
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     const Root = defineComponent({
       setup() {
         return () =>
@@ -1250,7 +1247,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', `${instance}|`);
       },
     });
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     const Root = defineComponent({
       setup() {
         return () =>
@@ -1287,7 +1284,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', `${instance}|`);
       },
     });
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     const Root = defineComponent({
       setup() {
         return () =>
@@ -1324,7 +1321,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', `${props.label}:${initialLabel}:${instance}|`);
       },
     });
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     const Root = defineComponent({
       setup() {
         return () =>
@@ -1362,7 +1359,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', `${props.label}:${initialLabel}:${instance}|`);
       },
     });
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     const Root = defineComponent({
       setup() {
         return () =>
@@ -1401,7 +1398,7 @@ describe('gt-vue runtime', () => {
 
   it('rebuilds Suspense content instead of retaining stale normalized children', async () => {
     const fallbackCalls = vi.fn();
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         suspense: {
@@ -1448,7 +1445,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('renders Vue-compiled text-only Suspense source content in SSR', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({}),
     });
@@ -1476,7 +1473,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('renders translated text-only Suspense content in SSR', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         textSuspense: {
@@ -1506,7 +1503,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('updates Vue-compiled text-only Suspense content on the client', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         textSuspense: {
@@ -1551,7 +1548,7 @@ describe('gt-vue runtime', () => {
         { t: 'span', i: 3, c: 'B' },
       ],
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         [jsxHash(source)]: {
@@ -1593,7 +1590,7 @@ describe('gt-vue runtime', () => {
   it('rebuilds nested Suspense roots without rerunning fallback slots', async () => {
     const outerFallback = vi.fn(() => h('b', 'Outer fallback'));
     const innerFallback = vi.fn(() => h('i', 'Inner fallback'));
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         nestedSuspense: {
@@ -1660,7 +1657,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('renders repeated translated Suspense roots through a Fragment', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         repeatedSuspense: {
@@ -1712,7 +1709,7 @@ describe('gt-vue runtime', () => {
         return () => h('span', `${props.title}:${instance}|`);
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         statefulSuspense: {
@@ -1772,7 +1769,7 @@ describe('gt-vue runtime', () => {
         return () => h('i', 'READY');
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         asyncSuspense: {
@@ -1834,7 +1831,7 @@ describe('gt-vue runtime', () => {
         t: 'p',
       },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ pluralLocale: target }),
     });
@@ -1883,7 +1880,7 @@ describe('gt-vue runtime', () => {
       },
       { t: 'p', i: 3, c: 'Paragraphe traduit.' },
     ];
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async (locale) =>
         locale === 'fr' ? { [jsxHash(source)]: target } : {},
@@ -1916,7 +1913,7 @@ describe('gt-vue runtime', () => {
 
   it('preserves React-compatible text boundaries around comments', async () => {
     const source = ['Hello', ' world'];
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         [jsxHash(source)]: 'Bonjour le monde',
@@ -1952,7 +1949,7 @@ describe('gt-vue runtime', () => {
       i: 1,
       c: { t: 'strong', i: 2, c: 'translated' },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -1996,7 +1993,7 @@ describe('gt-vue runtime', () => {
 
     expect(
       stripFragmentMarkers(
-        await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+        await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
       )
     ).toBe(
       '<section data-v-parent><span data-v-parent>source</span></section>'
@@ -2012,7 +2009,7 @@ describe('gt-vue runtime', () => {
           h('section', [slots.default?.(), slots.label?.({ text: 'ARG' })]);
       },
     });
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         retainedSlotOwner: {
@@ -2100,7 +2097,7 @@ describe('gt-vue runtime', () => {
         },
       },
     ];
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -2164,7 +2161,7 @@ describe('gt-vue runtime', () => {
       i: 1,
       d: { b: { formal: 'Bonjour', other: 'Repli' }, t: 's' },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -2197,7 +2194,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('emits stable SSR boundaries for every scalar GT component root', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ translated: 'target' }),
     });
@@ -2246,7 +2243,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('falls back safely for inherited object-property branch names', async () => {
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     const Root = defineComponent({
       setup() {
         return () =>
@@ -2281,7 +2278,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('preserves Vue directives while replacing rich children', async () => {
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     const Root = defineComponent({
       setup() {
         return () =>
@@ -2298,7 +2295,7 @@ describe('gt-vue runtime', () => {
   });
 
   it('retains source content props on childless elements like React', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({
         image: { t: 'img', i: 1, d: { alt: 'Portrait traduit' } },
@@ -2348,7 +2345,7 @@ describe('gt-vue runtime', () => {
         new Intl.DateTimeFormat(locale, dateOptions).format(date),
       ].join('|');
 
-    const missingPlugin = createGT({
+    const missingPlugin = createTestGT({
       defaultLocale: 'en-US',
       loadTranslations: async () => ({}),
     });
@@ -2381,7 +2378,7 @@ describe('gt-vue runtime', () => {
       stripFragmentMarkers(await renderWithPlugin(MissingRoot, missingPlugin))
     ).toBe(`other|${expected('en-US')}`);
 
-    const translatedPlugin = createGT({
+    const translatedPlugin = createTestGT({
       defaultLocale: 'en-US',
       loadTranslations: async () => ({
         formatters: [
@@ -2465,7 +2462,7 @@ describe('gt-vue runtime', () => {
         d: { b: { one: 'un', other: 'autres' }, t: 'p' },
       },
     }));
-    const french = createGT({
+    const french = createTestGT({
       customMapping: {
         pirate: { code: 'fr-FR' },
         source: { code: 'en-US' },
@@ -2505,7 +2502,7 @@ describe('gt-vue runtime', () => {
     expect(loadTranslations).toHaveBeenCalledOnce();
     expect(loadTranslations).toHaveBeenCalledWith('pirate');
 
-    const german = createGT({
+    const german = createTestGT({
       defaultLocale: 'en',
       customMapping: { pirate: { code: 'de-DE' } },
       locale: 'pirate',
@@ -2524,7 +2521,7 @@ describe('gt-vue runtime', () => {
   it('requires explicit preloading for an asynchronous SSR locale', async () => {
     const source = 'Hello';
     let resolveCatalog!: (catalog: TranslationCatalog) => void;
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       locale: 'fr',
       loadTranslations: () =>
@@ -2535,7 +2532,7 @@ describe('gt-vue runtime', () => {
     const Root = defineComponent({
       setup() {
         const t = useGT();
-        return () => h('p', t(source));
+        return () => h('p', t`Hello`);
       },
     });
 
@@ -2553,25 +2550,21 @@ describe('gt-vue runtime', () => {
     const source = 'Hello';
     const richSource: JsxChildren = { t: 'span', i: 1, c: 'World' };
     const pending = new Map<string, (catalog: TranslationCatalog) => void>();
-    const french = createGT({
+    const french = createTestGT({
       defaultLocale: 'en',
       loadTranslations: (locale) =>
-        new Promise((resolve) => pending.set(`fr:${locale}`, resolve)),
+        new Promise((resolve) => pending.set(locale, resolve)),
     });
-    const chinese = createGT({
-      defaultLocale: 'en',
-      loadTranslations: (locale) =>
-        new Promise((resolve) => pending.set(`zh:${locale}`, resolve)),
-    });
+    const chinese = createGT();
     const frenchReady = french.setLocale('fr');
     const chineseReady = chinese.setLocale('zh');
     await vi.waitFor(() => expect(pending.size).toBe(2), { interval: 1 });
-    pending.get('zh:zh')?.({
+    pending.get('zh')?.({
       [jsxHash(richSource)]: { t: 'span', i: 1, c: '世界' },
       [stringHash(source)]: '你好',
     });
     await chineseReady;
-    pending.get('fr:fr')?.({
+    pending.get('fr')?.({
       [jsxHash(richSource)]: { t: 'span', i: 1, c: 'Monde' },
       [stringHash(source)]: 'Bonjour',
     });
@@ -2582,7 +2575,7 @@ describe('gt-vue runtime', () => {
         const locale = useLocale();
         return () =>
           h('p', [
-            `${locale.value}|${t(source)}|`,
+            `${locale.value}|${t`Hello`}|`,
             h(T, null, { default: () => h('span', 'World') }),
           ]);
       },
@@ -2602,7 +2595,7 @@ describe('gt-vue runtime', () => {
 
   it('applies only the latest concurrent locale request', async () => {
     const resolvers = new Map<string, (catalog: TranslationCatalog) => void>();
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: (locale) =>
         new Promise((resolve) => resolvers.set(locale, resolve)),
@@ -2630,5 +2623,5 @@ describe('gt-vue runtime', () => {
 });
 
 function stringHash(source: string, context?: string): string {
-  return hashSource({ source, context, dataFormat: 'STRING' });
+  return hashSource({ source, context, dataFormat: 'MESSAGE_TREE' });
 }

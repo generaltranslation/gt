@@ -85,6 +85,8 @@ describe('extractInlineFromProject', () => {
         vueCompilerOptions: parsingFlags.vueCompilerOptions,
         viteConfigPath: parsingFlags.viteConfigPath,
         tsconfigPath,
+        primaryExtractsModuleMessages:
+          library !== Libraries.GT_FLASK && library !== Libraries.GT_FASTAPI,
       });
     }
   );
@@ -118,7 +120,6 @@ describe('extractInlineFromProject', () => {
       async ({
         extractPrimary: delegatedPrimary = undefined,
       }: { extractPrimary?: PrimaryInlineExtractor } = {}) => {
-        expect(delegatedPrimary).toBe(extractPrimary);
         await delegatedPrimary?.(undefined);
         return mergedOutput;
       }
@@ -134,7 +135,7 @@ describe('extractInlineFromProject', () => {
     );
 
     expect(run).toHaveBeenCalledOnce();
-    expect(extractPrimary).toHaveBeenCalledWith(undefined);
+    expect(extractPrimary).toHaveBeenCalledWith(undefined, true);
     expect(result).toBe(mergedOutput);
   });
 
@@ -167,7 +168,10 @@ describe('extractInlineFromProject', () => {
       expect.objectContaining({ filePatterns: requestedPatterns })
     );
     expect(extractPrimary).toHaveBeenCalledOnce();
-    expect(extractPrimary).toHaveBeenCalledWith(partitionedPrimaryPatterns);
+    expect(extractPrimary).toHaveBeenCalledWith(
+      partitionedPrimaryPatterns,
+      true
+    );
   });
 
   it('preserves a synchronous historical extractor throw when Vue is inert', () => {

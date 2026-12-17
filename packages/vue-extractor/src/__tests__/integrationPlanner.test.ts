@@ -303,6 +303,50 @@ describe('handled Vue extraction plans', () => {
     ]);
   });
 
+  it('leaves direct module tags to the primary while retaining wrappers, JSX and SFCs', async () => {
+    const root = createVueFixture({
+      'src/labels.ts':
+        "export { msg as label, num as asNum, createGT as create } from 'gt-vue';",
+      'src/server.ts': `import { create } from './labels';
+        const plugin = create();
+        app.use(plugin);
+        const t = await plugin.getGT();
+        t\`Request\`;
+        {
+          const overridden = create();
+          overridden.getGT = async () => String.raw;
+          const t = await overridden.getGT();
+          t\`Overridden\`;
+        }`,
+      'src/View.tsx': `import { msg, T, useGT } from 'gt-vue';
+        import { label, asNum } from './labels';
+        import { render } from './external';
+        const t = useGT();
+        render(t);
+        msg\`Primary\`;
+        msg\`Total: \${asNum({ price })}\`;
+        label\`Wrapper\`;
+        export const view = <T>JSX</T>;`,
+      'src/App.vue':
+        "<script setup>import { msg } from 'gt-vue'; msg`SFC`;</script>",
+    });
+    const plan = planVueExtraction({
+      library: 'gt-vue',
+      projectRoot: root,
+      primaryExtractsModuleMessages: true,
+    });
+    if (!plan.handled) throw new Error('Expected handled plan');
+    const result = await plan.run({ extractPrimary: async () => output([]) });
+    expect(result.errors).toEqual([]);
+    expect(result.updates.map(({ source }) => source)).toEqual([
+      'SFC',
+      'Request',
+      ['Total: ', ['price', 'number']],
+      'Wrapper',
+      'JSX',
+    ]);
+  });
+
   it('partitions definitive Vue SFCs away from the primary extractor', async () => {
     const root = createVueFixture({
       'src/App.vue': translatableSfc('Partitioned Vue message'),
@@ -516,7 +560,7 @@ import { LocalT } from '@local/gt';
     });
     const hash = hashSource({
       source: 'Shared planner message',
-      dataFormat: 'STRING',
+      dataFormat: 'MESSAGE_TREE',
     });
     const primaryUpdate = {
       ...update('Shared planner message', hash),
@@ -572,7 +616,7 @@ function output(
 
 function update(source: string, hash: string) {
   return {
-    dataFormat: 'STRING' as const,
+    dataFormat: 'MESSAGE_TREE' as const,
     source,
     metadata: { hash },
   };

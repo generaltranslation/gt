@@ -123,8 +123,8 @@ describe('Vue template extraction', () => {
       const value = 'attribute';
       </script>
       <template>
-        <div :[t('DirectiveArgument')]="value" />
-        <div v-for="t in rows" :[t('ShadowedDirectiveArgument')]="value" />
+        <div :[t\`DirectiveArgument\`]="value" />
+        <div v-for="t in rows" :[t\`ShadowedDirectiveArgument\`]="value" />
       </template>
     `);
 
@@ -417,10 +417,10 @@ describe('Vue template extraction', () => {
       error: 'unsupported value prop',
     },
     {
-      name: 'Var name prop',
+      name: 'dynamic Var name prop',
       imports: 'T, Var',
-      template: '<T><Var name="person">Ada</Var></T>',
-      error: 'unsupported name prop',
+      template: '<T><Var :name="person">Ada</Var></T>',
+      error: 'static string',
     },
     {
       name: 'string maxChars metadata',
@@ -456,9 +456,9 @@ describe('Vue template extraction', () => {
     });
   }
 
-  function stringSources(results: ExtractionOutput['results']): string[] {
+  function stringSources(results: ExtractionOutput['results']) {
     return results
-      .filter((result) => result.dataFormat === 'STRING')
+      .filter((result) => result.dataFormat === 'MESSAGE_TREE')
       .map((result) => result.source);
   }
 
@@ -519,81 +519,57 @@ describe('Vue template audit cases', () => {
       sources: ['Optional computed member'],
     },
     {
-      name: 'optional translator call',
-      script: `import { useGT } from 'gt-vue'; const t = useGT();`,
-      template: `{{ t?.('Optional translator') }}`,
-      sources: ['Optional translator'],
-    },
-    {
       name: 'non-null translator call',
       script: `import { useGT } from 'gt-vue'; const t = useGT();`,
-      template: `{{ t!('Non-null translator') }}`,
+      template: `{{ t!\`Non-null translator\` }}`,
       sources: ['Non-null translator'],
     },
     {
       name: 'type-cast translator call',
       script: `import { useGT } from 'gt-vue'; const t = useGT();`,
-      template: `{{ (t as typeof t)('Type-cast translator') }}`,
+      template: `{{ (t as typeof t)\`Type-cast translator\` }}`,
       sources: ['Type-cast translator'],
     },
     {
       name: 'satisfies-wrapped translator call',
       script: `import { useGT } from 'gt-vue'; const t = useGT();`,
-      template: `{{ (t satisfies typeof t)('Satisfies translator') }}`,
+      template: `{{ (t satisfies typeof t)\`Satisfies translator\` }}`,
       sources: ['Satisfies translator'],
-    },
-    {
-      name: 'script-exposed source identifier',
-      script: `import { useGT } from 'gt-vue'; const t = useGT(); const title = 'Static title';`,
-      template: `{{ t(title) }}`,
-      sources: ['Static title'],
-    },
-    {
-      name: 'script-exposed concatenation',
-      script: `import { useGT } from 'gt-vue'; const t = useGT(); const first = 'Static '; const second = 'concat';`,
-      template: `{{ t(first + second) }}`,
-      sources: ['Static concat'],
-    },
-    {
-      name: 'script-exposed context identifier',
-      script: `import { useGT } from 'gt-vue'; const t = useGT(); const context = 'audit';`,
-      template: `{{ t('Context source', { $context: context }) }}`,
-      sources: ['Context source'],
     },
     {
       name: 'useMessages source identifier',
       script: `import { useMessages } from 'gt-vue'; const m = useMessages(); const title = 'Messages title';`,
       template: `{{ m(title) }}`,
-      sources: ['Messages title'],
+      sources: [],
     },
     {
       name: 'outer translator in a v-for default',
       script: `import { useGT } from 'gt-vue'; const t = useGT(); const rows = [{}];`,
-      template: `<div v-for="{ value = t('VFor outer') } in rows" />`,
+      template: `<div v-for="{ value = t\`VFor outer\` } in rows" />`,
       sources: ['VFor outer'],
     },
     {
       name: 'same-pattern v-for shadow',
       script: `import { useGT } from 'gt-vue'; const t = useGT(); const rows = [{}];`,
-      template: `<div v-for="{ t, value = t('VFor shadow') } in rows" />`,
+      template: `<div v-for="{ t, value = t\`VFor shadow\` } in rows" />`,
       sources: [],
     },
     {
       name: 'outer translator in a slot default',
       script: `import { useGT } from 'gt-vue'; const t = useGT();`,
-      template: `<Card v-slot="{ value = t('Slot outer') }" />`,
+      template: `<Card v-slot="{ value = t\`Slot outer\` }" />`,
       sources: ['Slot outer'],
     },
     {
       name: 'same-pattern slot shadow',
       script: `import { useGT } from 'gt-vue'; const t = useGT();`,
-      template: `<Card v-slot="{ t, value = t('Slot shadow') }" />`,
+      template: `<Card v-slot="{ t, value = t\`Slot shadow\` }" />`,
       sources: [],
     },
     {
       name: 'nested expression callback shadow',
       script: `import { useGT } from 'gt-vue'; const t = useGT(); const rows = [String];`,
-      template: `{{ rows.map((t) => t('Callback shadow')) }}`,
+      template: `{{ rows.map((t) => t\`Callback shadow\`) }}`,
       sources: [],
     },
     {
@@ -947,7 +923,7 @@ describe('Vue template audit cases', () => {
     });
 
     it('captures exact source context for script, rich, and template calls', async () => {
-      const source = `<script setup>\nimport { T, useGT } from 'gt-vue';\nconst t = useGT();\nt('Script source');\n</script>\n<template>\n  <T>Template source</T>\n  {{ t('Template call') }}\n</template>`;
+      const source = `<script setup>\nimport { T, useGT } from 'gt-vue';\nconst t = useGT();\nt\`Script source\`;\n</script>\n<template>\n  <T>Template source</T>\n  {{ t\`Template call\` }}\n</template>`;
       const output = await extractFromVueSource(
         source,
         '/project/src/Context.vue',
@@ -965,7 +941,7 @@ describe('Vue template audit cases', () => {
             'src/Context.vue': [
               {
                 before: 'const t = useGT();',
-                target: `t('Script source');`,
+                target: `t\`Script source\`;`,
                 after: '</script>',
               },
             ],
@@ -975,7 +951,7 @@ describe('Vue template audit cases', () => {
               {
                 before: '<template>',
                 target: '  <T>Template source</T>',
-                after: `  {{ t('Template call') }}`,
+                after: `  {{ t\`Template call\` }}`,
               },
             ],
           },
@@ -983,7 +959,7 @@ describe('Vue template audit cases', () => {
             'src/Context.vue': [
               {
                 before: '  <T>Template source</T>',
-                target: `  {{ t('Template call') }}`,
+                target: `  {{ t\`Template call\` }}`,
                 after: '</template>',
               },
             ],
@@ -1044,7 +1020,7 @@ describe('Vue template runtime parity', () => {
       expect(result.errors).toEqual([]);
       expect(
         result.results
-          .filter((update) => update.dataFormat === 'STRING')
+          .filter((update) => update.dataFormat === 'MESSAGE_TREE')
           .map((update) => update.source)
       ).toEqual(['Outer v-if', 'v-for default', 'Directive', 'slot default']);
 
@@ -1283,12 +1259,12 @@ describe('consumer Vue template compiler parity', () => {
           const selectorArgument = 'ignored selector argument';
         </script>
         <template>
-          <div v-is="t('Vue 3.3 selector')">Ignored selector</div>
+          <div v-is="t\`Vue 3.3 selector\`">Ignored selector</div>
           <div v-is:legacy="T">Vue 3.3 argument target</div>
-          <div v-is:[t(selectorArgument)]="T">Vue 3.3 dynamic argument target</div>
-          <component v-is="t('ignored component selector')">Ignored component</component>
-          <slot v-is="t('ignored slot selector')" />
-          <template v-is="t('ignored template selector')">Ignored template</template>
+          <div v-is:[t({context:selectorArgument})\`ignored\`]="T">Vue 3.3 dynamic argument target</div>
+          <component v-is="t\`ignored component selector\`">Ignored component</component>
+          <slot v-is="t\`ignored slot selector\`" />
+          <template v-is="t\`ignored template selector\`">Ignored template</template>
           <Suspense v-is="T">Vue 3.3 Suspense target</Suspense>
           <Fragment v-is="T">Vue 3.3 Fragment target</Fragment>
           <T v-is="Var">Vue 3.4+ source</T>
@@ -1318,7 +1294,7 @@ describe('consumer Vue template compiler parity', () => {
     ).toEqual(
       testVueCompilerVersion.startsWith('3.3.')
         ? [
-            'a8185ffa69c52a38',
+            '3695cb7f6d2adfa5',
             '8b1bc70354f4f9c8',
             '8470e15e6781ad38',
             '6071dde7f57b0e41',

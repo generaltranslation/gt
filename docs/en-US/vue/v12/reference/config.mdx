@@ -27,9 +27,9 @@ Vue projects use `gt.config.json` at the project root to declare locales, output
 | [`defaultLocale`](#defaultlocale) | Locale your source text is written in. | `string` | No | — |
 | [`locales`](#locales) | Target locales to translate into. | `string[]` | No | — |
 | [`customMapping`](#custommapping) | Custom locale names and formatting aliases. | `Record<string, string \| object>` | Yes | None |
-| [`localeMatcher`](#localematcher) | Locale matching algorithm used by SPA resolution. | `"best fit" \| "lookup"` | Yes | `"best fit"` |
-| [`src`](#src) | Relative directories to scan for Vue sources. | `string[]` | Yes | Auto-detected |
-| [`files.gt.output`](#filesgtoutput) | Output path pattern with `[locale]` placeholder. | `string` | Yes | `public/_gt/[locale].json` |
+| [`localeMatcher`](#localematcher) | Locale matching algorithm used to match locale preferences. | `"best fit" \| "lookup"` | Yes | `"best fit"` |
+| [`src`](#src) | Source globs to scan. | `string[]` | Yes | Auto-detected |
+| [`files.gt.output`](#filesgtoutput) | Output path pattern with `[locale]` placeholder. | `string` | Yes | — |
 | [`files.gt.parsingFlags`](#filesgtparsingflags) | Vue extractor compiler and Vite config overrides. | `object` | Yes | None |
 | [`requiresReview`](#requiresreview) | Require human review approval before CLI uses translations. | `boolean` | Yes | `false` |
 | [`stageTranslations`](#stagetranslations) | Configure project for human review staging. | `boolean` | Yes | `false` |
@@ -39,13 +39,13 @@ Vue projects use `gt.config.json` at the project root to declare locales, output
 
 **Type** `string` · **Required**
 
-The BCP 47 locale code (or custom alias key) that your source templates and strings are written in. `gt-vue` does not assume a default language, so this field is required in `gt.config.json` as well as in [`createGT()`](/docs/vue/v12/reference/functions/create-gt) and [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa).
+The BCP 47 locale code (or custom alias key) that your source templates and strings are written in. `gt-vue` does not assume a default language, so this field is required in `gt.config.json` as well as in [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa).
 
 ### `locales`
 
 **Type** `string[]` · **Required**
 
-Array of target locale codes to generate catalogs for, such as `["es", "fr", "ja"]`. You can spread `gt.config.json` directly into [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) to share the supported locale list at runtime. (See [Supported locales](/docs/platform/dashboard/reference/supported-locales)).
+Array of target locale codes to generate catalogs for, such as `["es", "fr", "ja"]`. You can spread `gt.config.json` into [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) to share the supported locale list at runtime. (See [Supported locales](/docs/platform/dashboard/reference/supported-locales)).
 
 ### `customMapping`
 
@@ -57,23 +57,21 @@ Defines custom locale display names or aliases. Mapping a custom key to an objec
 
 **Type** `"best fit" | "lookup"` · **Optional** · **Default** `"best fit"`
 
-Controls how requested or cookie locales match entries in `locales` when passed to [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa). `"best fit"` runs RFC 4647 Lookup within each requested language and then accepts a locale with the same language and script; `"lookup"` enforces strict RFC 4647 Lookup.
+Controls how requested or cookie locales match entries in `locales` when passed to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa). `"best fit"` runs RFC 4647 Lookup within each requested language and then accepts a locale with the same language and script; `"lookup"` enforces strict RFC 4647 Lookup.
 
 ### `src`
 
 **Type** `string[]` · **Optional** · **Default** auto-detected
 
-Relative directory paths containing Vue files to scan. When omitted, the CLI scans the project root while excluding build output and dependency folders (`node_modules`, `dist`, `.nuxt`, `.output`, `.vite`, `.vitepress`, `build`, `coverage`, and `.git`) and scans `.vue`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, and `.cjs` files.
+Use globs to override the [default Vue and Nuxt source paths](/docs/cli/v12/reference/commands/translate#flags), including any JavaScript or TypeScript modules with [tagged messages](/docs/vue/v12/guides/translating-strings).
 
 ### `files.gt.output`
 
-**Type** `string` · **Optional** · **Default** `public/_gt/[locale].json`
+**Type** `string` · **Optional**
 
 Path template where `gt translate` writes each locale's JSON catalog. Must contain the `[locale]` placeholder, for example `src/_gt/[locale].json` for Vite-bundled imports or `public/_gt/[locale].json` for static fetching. (See [Storing translations](/docs/vue/v12/guides/storing-translations)).
 
-<Callout type="warn">
-  Vue does not support CDN publishing (`files.gt.publish`) or runtime translation. Always configure local catalog output and bundle or serve the generated JSON files.
-</Callout>
+For [CDN delivery](/docs/vue/v12/guides/storing-translations#cdn), publish with `files.gt.publish` or `gt translate --publish` and omit the runtime loader.
 
 ### `files.gt.parsingFlags`
 
@@ -110,8 +108,7 @@ Identifies your General Translation project when running CLI commands. Prefer se
 
 The shared `gt.config.json` schema includes options used by other SDKs that `gt-vue` does not support:
 
-- **`files.gt.publish` / `publish`:** CDN delivery is not supported by `gt-vue`.
-- **`runtimeUrl`:** Runtime translation is not supported by `gt-vue`.
+
 - **`files.gt.parsingFlags.autoderive`:** Vue templates require explicit [`<Var>`](/docs/vue/v12/reference/components/var), [`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), or [`<DateTime>`](/docs/vue/v12/reference/components/datetime) wrappers; `autoderive` is not supported.
 - **`localeRouting`:** Vue does not include built-in router middleware; integrate locale paths with Vue Router or Nuxt directly.
 
@@ -119,14 +116,14 @@ The shared `gt.config.json` schema includes options used by other SDKs that `gt-
 
 | Variable | Description | Required |
 | --- | --- | --- |
-| `GT_API_KEY` | General Translation API key used by the CLI (`gt translate`, `gt stage`). Never commit this value or expose it to browser bundles (`VITE_*`). | Yes, for GT API translation |
-| `GT_PROJECT_ID` | Project ID associated with `GT_API_KEY`. | Yes, for GT API translation |
+| `GT_API_KEY` | Project API key. Use a key restricted to **Runtime translation** with the development server. | For development hot reload or unattended CLI requests |
+| `GT_PROJECT_ID` | Project identifier. | For CDN loading, development hot reload, and platform translation |
 
-Store both variables in `.env` locally (git-ignored) and inject them in CI. (See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys) and [CLI Quickstart](/docs/cli/v12/quickstart)).
+Configure [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) for Vite. Keep keys in a git-ignored `.env.local` or CI secrets, never in shared JSON or client code. The development server exposes the key to its clients; production builds do not. (See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys)).
 
 ## CLI flags for Vue [#cli-flags]
 
-When running `gt translate` or `gt stage` in a Vue project, pass `--tsconfig <path>` or `--jsconfig <path>` if your TypeScript or JavaScript project configuration is not at the default root location. The CLI automatically detects Vue projects from `gt-vue` in `package.json`, `.vue` files, or `vite.config.*` / `nuxt.config.*`. (See [Configuring Vue](/docs/vue/v12/guides/configuring)).
+When running `gt translate` or `gt stage` in a Vue project, pass `--tsconfig <path>` if your TypeScript or JavaScript project configuration is not at the default root location. The CLI automatically detects Vue projects from `gt-vue` in `package.json`, `.vue` files, or `vite.config.*` / `nuxt.config.*`. (See [Configuring Vue](/docs/vue/v12/guides/configuring)).
 
 ## Version history [#version-history]
 

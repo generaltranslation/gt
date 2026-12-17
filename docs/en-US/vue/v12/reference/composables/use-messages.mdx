@@ -1,39 +1,22 @@
 ---
 
 title: useMessages
-description: Resolve strings registered with msg and raw source strings inside Vue components. API reference for useMessages.
+description: Render deferred messages in the active locale. API reference for useMessages.
 
 ---
 
-`useMessages()` returns a synchronous [`MessagesFunction`](/docs/vue/v12/reference/types/string-types#messages-function) that translates strings previously registered with [`msg()`](/docs/vue/v12/reference/functions/msg) as well as ordinary raw source strings, while passing `null` and `undefined` through unchanged.
+Call `useMessages()` during component setup after installing the [Vue plugin](/docs/vue/v12/reference/functions/create-gt). Evaluate the returned function in a Vue template or `computed()` to keep the text reactive.
 
-## Overview [#overview]
-
-Register module-level strings with [`msg()`](/docs/vue/v12/reference/functions/msg), then resolve them inside components with `useMessages()`:
-
-```ts title="src/constants/navigation.ts"
-import { msg } from 'gt-vue';
-
-export const navItems = [
-  { to: '/', label: msg('Overview') },
-  { to: '/billing', label: msg('Billing', { $context: 'sidebar navigation' }) },
-];
-```
-
-```vue title="src/components/SidebarNav.vue"
+```vue title="src/Actions.vue"
 <script setup lang="ts">
-import { useMessages } from 'gt-vue';
-import { navItems } from '../constants/navigation';
+import { msg, useMessages } from 'gt-vue';
 
+const save = msg({ context: 'button' })`Save`;
 const m = useMessages();
 </script>
 
 <template>
-  <nav>
-    <a v-for="item in navItems" :key="item.to" :href="item.to">
-      {{ m(item.label) }}
-    </a>
-  </nav>
+  <button>{{ m(save) }}</button>
 </template>
 ```
 
@@ -41,29 +24,23 @@ const m = useMessages();
 
 {/* sdk:returns gt-vue#useMessages */}
 
-**Returns:** `MessagesFunction`
+**Returns:** `M`
 
 {/* /sdk */}
 
-`useMessages()` takes no parameters and returns a synchronous [`MessagesFunction`](/docs/vue/v12/reference/types/string-types#messages-function) resolver:
+## Render a message [#render]
 
-{/* sdk:parameters gt-vue#MessagesFunction */}
+The `M` function renders `m(message, values?)` synchronously. Define the source with [`msg`](/docs/vue/v12/reference/functions/msg); calling `m` alone doesn't register it for extraction.
+
+{/* sdk:call gt-vue#M */}
 
 | Parameter | Type | Description |
 | - | - | - |
-| `message` | `T extends string \| null \| undefined` | Encoded message, raw source string, null, or undefined. |
-| `options?` | `GTStringOptions` | Context for raw source strings. Encoded metadata takes precedence. Default: `{}` |
+| `message` | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| `values?` | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+**Returns:** `T extends string | Msg ? string : T`
 
 {/* /sdk */}
 
-## Behavior and precedence [#behavior]
-
-- **Encoded metadata wins:** If `message` was returned by [`msg()`](/docs/vue/v12/reference/functions/msg) with `$context`, `useMessages()` decodes the embedded source text and context and ignores any call-site `options`.
-- **Nullish passthrough:** Passing `null` returns `null`; passing `undefined` returns `undefined`. This makes optional fields (such as optional form hints or badges) safe to resolve directly in templates without extra guards.
-- **Plain-string lookup only:** Like [`useGT()`](/docs/vue/v12/reference/composables/use-gt), `useMessages()` performs no ICU formatting or variable interpolation; braces remain literal.
-- **Reactive updates:** Call the returned resolver inside templates, `computed()` getters, or reactive effects so results update automatically when [`createGT()`](/docs/vue/v12/reference/functions/create-gt) loads a catalog or switches locales.
-- **SSR safety:** Unlike module-level [`t()`](/docs/vue/v12/reference/functions/t), pairing [`msg()`](/docs/vue/v12/reference/functions/msg) with `useMessages()` works in both SSR and client apps because lookup runs against the request's installed [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin). (See [Translating strings](/docs/vue/v12/guides/translating-strings)).
-
-## Errors [#errors]
-
-- **Missing plugin or outside `setup()`:** Calling `useMessages()` outside a component `setup()` context or without installing a [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) via `app.use()` throws a diagnostic error.
+A string is literal text. For a `Msg` object, named values override the captured values, including counts and selectors. Missing translations render the source. `null` and `undefined` pass through unchanged.

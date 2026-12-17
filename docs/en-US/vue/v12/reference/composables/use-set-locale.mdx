@@ -35,15 +35,11 @@ async function onChange(event: Event) {
 
 {/* sdk:returns gt-vue#useSetLocale */}
 
-**Returns:** `(locale: string) => Promise<void>`
+**Returns:** `(locale: NonNullable<(string | string[] | undefined)>) => Promise<void>`
 
 {/* /sdk */}
 
-`useSetLocale()` takes no parameters and returns an async locale setter:
-
-| Parameter (returned function) | Description | Type | Optional |
-| --- | --- | --- | --- |
-| `locale` | Target locale code (or configured custom alias) to activate. | `string` | No |
+Pass a locale code or an ordered list of preferences to the returned function.
 
 ## Switching behavior [#behavior]
 
@@ -57,7 +53,7 @@ The returned function delegates directly to [`plugin.setLocale()`](/docs/vue/v12
 - **With [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) (reload-based):**
   1. Resolves `locale` against configured `locales` and `localeMatcher` (falling back to `defaultLocale` if unsupported).
   2. Writes the resolved locale to the configured cookie without preloading the target catalog on the current page.
-  3. Reloads the document (`window.location.reload()`) so module-level [`t()`](/docs/vue/v12/reference/functions/t) calls re-execute with the new locale. (See [Managing locales](/docs/vue/v12/guides/managing-locales) and [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).
+  3. Reloads the document (`window.location.reload()`) so module-level [`t` and `m`](/docs/vue/v12/reference/functions/t) expressions re-execute with the new locale. (See [Managing locales](/docs/vue/v12/guides/managing-locales) and [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).
 
 ## Errors [#errors]
 

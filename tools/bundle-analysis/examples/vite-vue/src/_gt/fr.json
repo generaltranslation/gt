@@ -1,5 +1,5 @@
 {
-  "d0e4315ff74c2dbd": "Langue",
+  "4289aa2fe13992f5": "Langue",
   "8d6b4a431317f5b0": [
     {
       "t": "p",
@@ -17,8 +17,8 @@
       "c": " Quire enregistre chaque note comme un fichier Markdown sur votre disque. La synchronisation est chiffrée de bout en bout, et vous pouvez ouvrir le dossier dans n’importe quel éditeur. "
     }
   ],
-  "b2649736eefbe556": "Commencer l’essai gratuit",
-  "17c0a1fe2a4bde85": "Lire la FAQ",
+  "007d3657f607d5ce": "Commencer l’essai gratuit",
+  "c39a2d29d0b1281c": "Lire la FAQ",
   "ac0bc976f9bff0e0": {
     "t": "p",
     "i": 1,
@@ -48,9 +48,9 @@
       "c": "Une seule formule. Payez par utilisateur."
     }
   ],
-  "5eb6d2a3dcdaad22": "Facturation",
-  "6032f166f1b33374": "Mensuel",
-  "f29fe14e025576f8": "Annuel",
+  "10f7496b4760e1b9": "Facturation",
+  "9cdef6d684681d39": "Mensuel",
+  "0ba0e10a8ac7c55f": "Annuel",
   "f60b565b968b500a": {
     "t": "p",
     "i": 1,
@@ -67,10 +67,10 @@
       }
     }
   },
-  "29b8fb9be365cd8c": "Utilisateurs",
-  "e28b96105f447584": "Retirer un utilisateur",
-  "039627eef3f7e32e": "Ajouter un utilisateur",
-  "d6a895ada86e4dfa": "Nom de l’équipe",
+  "35e926f7b7c1f2d3": "Utilisateurs",
+  "6ed7649bd7fc7644": "Retirer un utilisateur",
+  "7a81ffb0e86ddc0f": "Ajouter un utilisateur",
+  "6b449402abc79d0c": "Nom de l’équipe",
   "a62086e5a150cca8": {
     "t": "p",
     "i": 1,
@@ -93,9 +93,9 @@
       "t": "p"
     }
   },
-  "fd0682261976e63a": "Prix par utilisateur",
-  "56b37609b45cf1f6": "Total",
-  "0eb2111fa22f5d06": "Fin de l’essai",
+  "383b87fbbd1dacfb": "Prix par utilisateur",
+  "e050f4aa371e7fb9": "Total",
+  "c546bba40d5d79a7": "Fin de l’essai",
   "c7c4f2779aa529e6": {
     "t": "p",
     "i": 1,
@@ -156,9 +156,9 @@
       "c": " Chaque modification est d’abord enregistrée localement. La synchronisation reprend dès que vous êtes de nouveau en ligne. "
     }
   ],
-  "c8c5c4e38c67fe93": "Quire est un produit fictif. Cette page est un exemple gt-vue.",
-  "fc4b615b203add59": "Temps de synchronisation médian entre appareils",
-  "78d9ba62cfe6899a": "Appareils inclus pour chaque utilisateur",
-  "5e78b83b4a0e6db2": "Clés AES qui ne quittent jamais vos appareils",
-  "04845e6dfa4c8569": "Jours d’essai gratuit, sans carte bancaire"
+  "e8a77bf1c6ac2155": "Quire est un produit fictif. Cette page est un exemple gt-vue.",
+  "66abb5e51f4746cd": "Temps de synchronisation médian entre appareils",
+  "92b2d1214256b690": "Appareils inclus pour chaque utilisateur",
+  "6bc2bdbd43c5e133": "Clés AES qui ne quittent jamais vos appareils",
+  "d49acae75f306e12": "Jours d’essai gratuit, sans carte bancaire"
 }

@@ -25,16 +25,24 @@ const locale = useLocale();
 
 {/* sdk:returns gt-vue#useLocale */}
 
-**Returns:** `Readonly<Ref<string>>`
+**Returns:** `Readonly<import("vue").Ref<string, string>>`
 
 {/* /sdk */}
 
 `useLocale()` takes no parameters and returns a readonly reactive ref backed by a getter over the active plugin state.
 
+## Related locale composables [#configuration]
+
+- `useDefaultLocale()`, `useLocales()`, and `useCustomMapping()` return the configured source locale, supported locale list, and custom mapping directly, not refs.
+- `useFormatLocales()` returns a computed ref containing the canonical formatting locale list.
+- `useLocaleProperties()` and `useLocaleDirection()` return computed refs for the active locale's metadata and text direction. To inspect a different locale, pass a code, ref, or getter.
+
+For nonreactive code, use the [locale functions](/docs/vue/v12/reference/functions/locale).
+
 ## Reactivity and runtime differences [#reactivity]
 
 - **With [`createGT()`](/docs/vue/v12/reference/functions/create-gt):** Reading `locale.value` inside templates, `computed()`, or `watch()` updates reactively after [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) or [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) finishes loading the new catalog and writes the locale cookie.
-- **With [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa):** The returned ref stays pinned to the locale the page initialized with; switching locales updates the cookie and reloads the document so module-level [`t()`](/docs/vue/v12/reference/functions/t) calls re-execute.
+- **With [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa):** The returned ref stays pinned to the locale the page initialized with; switching locales updates the cookie and reloads the document so module-level [`t` and `m`](/docs/vue/v12/reference/functions/t) expressions re-execute.
 - **Custom aliases preserved:** When [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) maps an alias (such as `"pirate": { code: "fr-FR" }`), `useLocale()` returns `"pirate"`, matching the catalog key and cookie value rather than the formatting code.
 - **Readonly:** Assigning to `locale.value` is prevented at compile time and triggers a Vue readonly warning at runtime. Always change locales through [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) or [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale). (See [Managing locales](/docs/vue/v12/guides/managing-locales)).
 

@@ -3,9 +3,9 @@ import * as GT from 'gt-vue';
 
 const t = GT.useGT();
 const LocalT = GT.T;
-t('Namespace hook');
+void t`Namespace hook`;
 GT.msg('Namespace message');
-GT['useGT']()('Computed namespace hook');
+void GT['useGT']()`Computed namespace hook`;
 GT['msg']('Computed namespace message');
 </script>
 

@@ -27,12 +27,17 @@ import {
   Num,
   Ordinal,
   Plural,
+  RelativeTime,
   T,
   Var,
-  createGT,
 } from '../index';
 import { serializeVueChildren } from '../rendering/translateVueChildren';
-import { jsxHash, renderWithPlugin, stripFragmentMarkers } from './testUtils';
+import {
+  createTestGT,
+  jsxHash,
+  renderWithPlugin,
+  stripFragmentMarkers,
+} from './testUtils';
 
 type BranchTransformation = 'branch' | 'plural';
 type BranchSourceValue =
@@ -465,7 +470,7 @@ describe('Select and Plural attributes', () => {
 
     expect(
       stripFragmentMarkers(
-        await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+        await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
       )
     ).toBe('beforeafter|');
   });
@@ -510,7 +515,7 @@ describe('Select and Plural attributes', () => {
         t: 's',
       },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -559,7 +564,7 @@ describe('Select and Plural attributes', () => {
         t: 's',
       },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -642,7 +647,7 @@ describe('Select and Plural attributes', () => {
     const html = await renderTemplate(
       '<Plural :n="0"><template #one>French one</template><template #default>English other</template></Plural>',
       () => ({}),
-      createGT({ defaultLocale: 'en' })
+      createTestGT({ defaultLocale: 'en' })
     );
 
     expect(html).toContain('English other');
@@ -650,7 +655,7 @@ describe('Select and Plural attributes', () => {
   });
 
   it('uses the active locale plural rules before the default locale', async () => {
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     await plugin.setLocale('fr');
     const html = await renderTemplate(
       '<Plural :n="0"><template #one>French one</template><template #default>English other</template></Plural>',
@@ -682,7 +687,7 @@ describe('Select and Plural attributes', () => {
         t: 'p',
       },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -708,7 +713,7 @@ describe('Select and Plural attributes', () => {
       i: 1,
       d: { b: { b: 'B traduit' }, t: 's' },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -735,7 +740,7 @@ describe('Select and Plural attributes', () => {
       i: 1,
       d: { b: { one: ':a', other: ':e' }, t: 'o' },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -761,7 +766,7 @@ describe('Select and Plural attributes', () => {
       i: 1,
       d: { b: { other: 'Autres' }, t: 'p' },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -839,13 +844,13 @@ describe('Select and Plural attributes', () => {
     });
 
     const defaultHtml = stripFragmentMarkers(
-      await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+      await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
     );
     expect(defaultHtml).toContain('beforeafter');
     expect(defaultHtml).not.toContain('true');
     expect(defaultHtml).not.toContain('null');
 
-    const translatedPlugin = createGT({
+    const translatedPlugin = createTestGT({
       defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
@@ -891,6 +896,74 @@ describe('Select and Plural attributes', () => {
 });
 
 describe('gt-vue formatting components', () => {
+  it('keeps only explicit, nonempty variable labels in the rich source', () => {
+    expect(
+      serializeVueChildren([
+        h(Var, { name: 'user' }, () => 'Ada'),
+        h(Num, { name: 'quantity', value: 3 }),
+        h(Currency, { name: 'price', currency: 'USD', value: 10 }),
+        h(DateTime, { name: 'date', value: new Date(0) }),
+        h(RelativeTime, { name: 'age', value: -3, unit: 'day' }),
+        h(Var, { name: '' }, () => 'Grace'),
+      ])
+    ).toEqual([
+      { i: 1, k: 'user', v: 'v' },
+      { i: 2, k: 'quantity', v: 'n' },
+      { i: 3, k: 'price', v: 'c' },
+      { i: 4, k: 'date', v: 'd' },
+      { i: 5, k: 'age', v: 'rt' },
+      { i: 6, v: 'v' },
+    ]);
+  });
+
+  it('formats dates in the configured time zone unless the component overrides it', async () => {
+    const value = new Date('2024-01-01T23:00:00Z');
+    const Root = () => [
+      h(DateTime, { value }),
+      '|',
+      h(T, null, () => h(DateTime, { value, options: { timeZone: 'UTC' } })),
+    ];
+    const plugin = createTestGT({
+      defaultLocale: 'en',
+      timeZone: 'Asia/Tokyo',
+    });
+    expect(stripFragmentMarkers(await renderWithPlugin(Root, plugin))).toBe(
+      'Jan 2, 2024|Jan 1, 2024'
+    );
+  });
+
+  it('formats relative dates and offsets in the content locale, reordered by id', async () => {
+    const children = () => [
+      h(RelativeTime, {
+        baseDate: new Date(0),
+        name: 'when',
+        value: new Date(3600000),
+      }),
+      '|',
+      h(RelativeTime, {
+        name: 'when',
+        options: { numeric: 'auto' },
+        unit: 'day',
+        value: -1,
+      }),
+    ];
+    const Root = () => h(T, null, children);
+    const source = serializeVueChildren(children());
+    const plugin = createTestGT({
+      defaultLocale: 'en',
+      loadTranslations: async () => ({
+        [jsxHash(source)]: [{ i: 2, v: 'rt' }, '|', { i: 1, v: 'rt' }],
+      }),
+    });
+    expect(stripFragmentMarkers(await renderWithPlugin(Root, plugin))).toBe(
+      'in 1 hour|yesterday'
+    );
+    await plugin.setLocale('fr');
+    expect(stripFragmentMarkers(await renderWithPlugin(Root, plugin))).toBe(
+      'hier|dans 1 heure'
+    );
+  });
+
   it('formats number, bigint, currency, Date, and epoch values', async () => {
     const Root = defineComponent({
       setup() {
@@ -917,7 +990,7 @@ describe('gt-vue formatting components', () => {
       },
     });
     const warnings: string[] = [];
-    const app = createSSRApp(Root).use(createGT({ defaultLocale: 'en' }));
+    const app = createSSRApp(Root).use(createTestGT({ defaultLocale: 'en' }));
     app.config.warnHandler = (message) => warnings.push(message);
 
     expect(stripFragmentMarkers(await renderToString(app))).toContain(
@@ -948,7 +1021,7 @@ describe('gt-vue formatting components', () => {
 
     expect(
       stripFragmentMarkers(
-        await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+        await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
       )
     ).toContain('2$3.002024');
     expect(slot).not.toHaveBeenCalled();
@@ -962,7 +1035,7 @@ describe('gt-vue formatting components', () => {
     });
 
     expect(
-      await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+      await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
     ).toContain('Invalid Date');
   });
 
@@ -974,11 +1047,12 @@ describe('gt-vue formatting components', () => {
             h(Num, { value: null }),
             h(Currency, { currency: 'USD', value: null }),
             h(DateTime, { value: null }),
+            h(RelativeTime, { value: null }),
           ]);
       },
     });
     const warnings: string[] = [];
-    const app = createSSRApp(Root).use(createGT({ defaultLocale: 'en' }));
+    const app = createSSRApp(Root).use(createTestGT({ defaultLocale: 'en' }));
     app.config.warnHandler = (message) => warnings.push(message);
 
     expect(stripFragmentMarkers(await renderToString(app))).toBe('<div></div>');
@@ -1001,7 +1075,7 @@ describe('gt-vue formatting components', () => {
     });
     // Persian has digits and a calendar of its own, so both defaults show.
     const app = createSSRApp(Root).use(
-      createGT({ defaultLocale: 'en', locale: 'fa-IR' })
+      createTestGT({ defaultLocale: 'en', locale: 'fa-IR' })
     );
 
     expect(stripFragmentMarkers(await renderToString(app))).toBe(
@@ -1029,7 +1103,7 @@ describe('gt-vue formatting components', () => {
 
       expect(
         stripFragmentMarkers(
-          await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+          await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
         )
       ).toBe('€12.00');
     }
@@ -1068,7 +1142,7 @@ describe('gt-vue formatting components', () => {
       },
     });
     const warnings: string[] = [];
-    const app = createSSRApp(Root).use(createGT({ defaultLocale: 'en' }));
+    const app = createSSRApp(Root).use(createTestGT({ defaultLocale: 'en' }));
     app.config.warnHandler = (message) => warnings.push(message);
 
     const html = await renderToString(app);
@@ -1088,7 +1162,7 @@ describe('gt-vue formatting components', () => {
 async function renderTemplate(
   template: string,
   setup: () => Record<string, unknown> = () => ({}),
-  plugin = createGT({ defaultLocale: 'en' })
+  plugin = createTestGT({ defaultLocale: 'en' })
 ): Promise<string> {
   const Root = defineComponent({
     components: { Select, Ordinal, Plural, T } satisfies Record<
@@ -1133,7 +1207,7 @@ async function renderVueMatrixCase(
     createVueMatrixSource(transformation, sourceValue),
   ]);
   const target = createMatrixTarget(transformation, targetValue);
-  const plugin = createGT({
+  const plugin = createTestGT({
     defaultLocale: 'en',
     loadTranslations: async () => ({ [jsxHash(source)]: target }),
   });

@@ -30,7 +30,7 @@ import {
   packageExposesPublicGT,
   type ConsumerUsageCache,
 } from './consumerUsage.js';
-import { DEFAULT_VUE_SOURCE_PATTERNS } from './sourcePatterns.js';
+import { DEFAULT_VUE_SOURCE_PATTERNS } from '../sourcePatterns.js';
 
 /** One package boundary whose sources share Vue build configuration. */
 export type VueSourceScope = {

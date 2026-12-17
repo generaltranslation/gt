@@ -23,39 +23,63 @@ npm install gt-vue
 
 ## Quick Start
 
-Register one plugin instance with your Vue app. Translation files are loaded
-once per locale and cached for the lifetime of that instance. The
-`defaultLocale` uses source text as its catalog, so `loadTranslations` is never
-called for that locale.
+Call `initializeGT()` once at module scope, then register a plugin with each
+Vue app. Each initialization replaces the shared configuration and cache,
+so a Vite server restart picks up the new loader. Recreate apps after setup;
+don't reinitialize GT for each request or run different configs concurrently.
+The `defaultLocale` uses source text, so
+`loadTranslations` is never called for that locale. Without
+`loadTranslations`, translations load from the GT CDN when `projectId` is set.
 
 ```ts
 // main.ts
 import { createApp } from 'vue';
-import { createGT } from 'gt-vue';
+import { createGT, initializeGT } from 'gt-vue';
 import App from './App.vue';
 
-const loadTranslations = async (locale: string) => {
-  try {
-    return (await import(`./_gt/${locale}.json`)).default;
-  } catch {
-    return {};
-  }
-};
+const loadTranslations = async (locale: string) =>
+  (await import(`./_gt/${locale}.json`)).default;
 
-createApp(App)
-  .use(createGT({ defaultLocale: 'en', loadTranslations }))
-  .mount('#app');
+initializeGT({ defaultLocale: 'en', locales: ['fr'], loadTranslations });
+
+createApp(App).use(createGT()).mount('#app');
 ```
 
-Use `<T>` for rich content. `<Var>` values are provided as slot children, not
-through `name` or `value` props.
+## Development translations with Vite
+
+Add `gtVue()` to your Vite config. It passes `GT_PROJECT_ID` to client code,
+and `GT_API_KEY` only while the dev server runs, both read from the
+environment or Vite's `.env` files. In development, content without a
+translation yet is translated on demand and rerenders when it arrives. Never
+put an API key in client code or in a public environment variable.
+
+```ts
+// vite.config.ts
+import vue from '@vitejs/plugin-vue';
+import { gtVue } from 'gt-vue/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({ plugins: [vue(), gtVue()] });
+```
+
+Module-level `t()` calls run once, before a development translation can
+arrive, so they show source text until the translation is in your loaded
+files.
+
+## Translating in components
+
+Use `<T>` for rich content. Pass the value as the child of `<Var>` and an optional static `name` to label it for translators.
 
 ```vue
 <script setup lang="ts">
+import { computed } from 'vue';
 import { T, Var, useGT, useLocale, useSetLocale } from 'gt-vue';
 
 const name = 'Ada';
 const t = useGT();
+const greeting = computed(
+  () => t({ context: 'homepage' })`Welcome, ${{ name }}!`
+);
 const locale = useLocale();
 const setLocale = useSetLocale();
 </script>
@@ -67,7 +91,7 @@ const setLocale = useSetLocale();
       <Var>{{ name }}</Var>
       !
     </T>
-    <p>{{ t('A plain string', { $context: 'homepage' }) }}</p>
+    <p>{{ greeting }}</p>
     <button @click="setLocale(locale === 'en' ? 'fr' : 'en')">
       {{ locale }}
     </button>
@@ -75,9 +99,11 @@ const setLocale = useSetLocale();
 </template>
 ```
 
-`useGT()` performs a synchronous catalog lookup. Its only option is
-`$context`; braces are literal text and no ICU formatting or interpolation is
-applied.
+Call the tag in a render or computed value so Vue can track locale and
+translation changes. Use named values, not ICU strings. The message helpers
+include `num`, `date`, `time`, `plural`, `ordinal`, `select`, `n`, `part` and `derive`.
+Outside components, `await getGT()` and `await getMessages()` return functions
+bound to the current locale; get them again after switching.
 
 ## Module-level translations in a Vite SPA
 
@@ -89,7 +115,7 @@ which remains the normal API inside Vue components and for SSR applications.
 
 ```ts
 // src/index.ts
-import { initializeGTSPA } from 'gt-vue';
+import { initializeGTSPA } from 'gt-vue/spa';
 import gtConfig from '../gt.config.json';
 import loadTranslations from './loadTranslations';
 
@@ -147,21 +173,17 @@ runtime used by `t()`.
 
 ```ts
 // src/navigation.ts (loaded by the dynamic application import)
-import { t } from 'gt-vue';
+import { t } from 'gt-vue/spa';
 
-export const navigation = [
-  t('Documentation', { $context: 'primary navigation' }),
-];
+export const navigation = [t({ context: 'primary navigation' })`Documentation`];
 ```
 
-Like `useGT()`, `t()` supports only plain STRING content and static `$context`.
-It does not support ICU syntax, interpolation, tagged templates, `$format`, or
-`$maxChars`. The extractor registers static `t()` calls in the catalog.
+Only `gt-vue/spa` exports `t`, `m` and `initializeGTSPA`. The initializer calls
+`initializeGT()` for you. Concurrent calls share one startup. Changing locale
+writes the cookie and reloads the page so module-level translations run again.
+Don't use this entry for SSR.
 
-SPA locale changes write the locale cookie and reload the page. Reloading is
-intentional: it lets every module-level translation execute again after the new
-locale catalog is preloaded. `initializeGTSPA()` and `t()` are not valid in SSR;
-use one request-scoped `createGT({ locale })` instance there.
+## Rich content
 
 Statically authored default-slot content inside a custom component participates
 in the surrounding translation. The component itself, its props, and its
@@ -203,14 +225,15 @@ boundaries instead:
 
 ## Registered Messages
 
-`msg()` marks a string at module scope and `useMessages()` resolves it inside
-a component.
+The `msg` tag captures a message without translating it. Resolve it with `m`
+from `useMessages()`. `isMsg()` recognizes a message and `mSource()` formats
+it in the source locale.
 
 ```vue
 <script setup lang="ts">
 import { msg, useMessages } from 'gt-vue';
 
-const title = msg('Settings', { $context: 'page title' });
+const title = msg({ context: 'page title' })`Settings`;
 const m = useMessages();
 </script>
 
@@ -226,8 +249,7 @@ const m = useMessages();
   accepted for React API compatibility but does not replace the content-based
   catalog hash.
 - `<Var>` preserves a dynamic slot value inside `<T>`.
-- `<Num>`, `<DateTime>`, and `<Currency>` require typed runtime values through
-  `:value`; formatter slot children are not supported.
+- `<Num>`, `<DateTime>`, `<RelativeTime>` and `<Currency>` take `:value` and an optional `name`. For a numeric relative time, supply the unit: `<RelativeTime :value="-3" unit="day" />`.
 - `<Plural :n="count">` selects a named slot as ICU does: an exact number such
   as `#_0`, then the locale's plural category such as `#one`, then the default
   slot.
@@ -247,49 +269,70 @@ Use the required `value` prop for every formatting value.
 `<DateTime>` uses the medium date style unless `options` sets a style or a
 date or time field.
 
-A standalone formatter uses the active locale, then the default locale. Inside
-`<T>`, the rich translation pipeline owns formatting locales: source fallbacks
-use the default locale, while translated content uses the active locale
-followed by the default.
+A standalone formatter uses the active locale. Inside `<T>`, source fallbacks
+use the default locale and translations use the active locale.
 
-Pass `customMapping` to `createGT()` when a catalog uses a locale alias that
-should format with a canonical locale. The alias remains the catalog loader,
-cache, and cookie value; only formatters and plural rules use the mapped code.
+Pass `customMapping` to `initializeGT()` when a catalog uses a locale alias
+that should format with a canonical locale. The alias remains the catalog
+loader, cache, and cookie value; only formatters and plural rules use the
+mapped code.
 
 ```ts
-const gt = createGT({
+initializeGT({
   defaultLocale: 'en-US',
-  locale: 'pirate',
+  locales: ['pirate'],
   customMapping: { pirate: { code: 'fr-FR' } },
   loadTranslations,
 });
+const gt = createGT({ locale: 'pirate' });
 ```
 
-In a browser, gt-vue persists the active locale in the
-`generaltranslation.locale` path-wide session cookie. When `locale` is omitted
-from `createGT()`, that cookie wins over `defaultLocale`. Use
-`localeCookieName` to share a different cookie with your routing or server
-integration.
+## Locale selection
 
-For plugins created with `createGT()`, `setLocale()` loads a missing catalog
-before writing the cookie and rerendering consumers. A failed or superseded
-request leaves both the cookie and rendered locale unchanged. Direct changes to
-`document.cookie` are reflected by `plugin.getLocale()` and the next Vue render,
-but browsers do not emit cookie change events, so they do not schedule a render
-by themselves. Use gt-vue's setter for reactive locale changes.
+The browser matches the explicit locale or preference list, the cookie and
+browser languages against `locales` and `defaultLocale`, falling back to
+`defaultLocale`. Set `localeCookieName` in `initializeGT()` to change the
+`generaltranslation.locale` session cookie. The plugin updates the document's
+`lang` and `dir`. Browser catalogs stay loaded for the page's lifetime.
 
-`initializeGTSPA()` instead pins the preloaded locale for the lifetime of the
-page. Its `setLocale()` writes the cookie and reloads the document so
-module-level `t()` calls execute again with the new catalog. Direct cookie
-changes do not change the mounted SPA; they are resolved during the next page
-initialization, and unsupported locales fall back to `defaultLocale`.
+`useLocale()`, `useLocaleProperties()`, `useLocaleDirection()` and
+`useFormatLocales()` return readonly refs. `useDefaultLocale()`, `useLocales()`
+and `useCustomMapping()` return configuration values directly. Outside Vue,
+use `getLocale()`, `getLocaleProperties()`, `getDefaultLocale()`, `getLocales()`,
+`resolveCanonicalLocale()` and `getVersionId()`.
 
-For SSR, resolve the request locale on the server and pass it as
-`createGT({ locale })`. An explicit locale wins over a stale browser cookie,
-which keeps hydration consistent and synchronizes the client cookie. Call and
-await `plugin.loadTranslations(locale)` or `plugin.setLocale(locale)` before
-server rendering. Create and preload the client plugin with the same locale
-before hydrating; starting hydration before its asynchronous catalog is ready
-can produce source text and a hydration mismatch. Create a fresh `createGT()`
-instance for every server request so locale and catalog state remain
-request-scoped.
+With `createGT()`, `await setLocale('fr')` loads translations before committing
+the change. Only the latest request wins. Failed loads reject, leaving the
+locale and cookie unchanged. `onLocaleChange(listener)` returns an unsubscribe
+function. Listeners also hear when an initial source render gets translations.
+
+## Testing
+
+Alias `gt-vue` and `gt-vue/spa` to `gt-vue/testing` in the test runner. Call `initializeGT({ defaultLocale: 'en' })` to render without a plugin or loader. To render a fixed catalog, add `locale: 'fr'` and `translations: { fr: catalog }`. Initialize again to test a different locale.
+
+## Server rendering and hydration
+
+Initialize GT at module scope on both sides. Create a fresh plugin per request.
+Use the same locale and serializable snapshot on both sides, even in development:
+the server cache may already contain translations missing from local files.
+
+```ts
+// Server
+import { createGT, getTranslationsSnapshot, parseLocale } from 'gt-vue';
+
+const locale = parseLocale(request);
+const translations = await getTranslationsSnapshot(locale);
+const state = { locale, translations };
+const plugin = createGT(state);
+const html = await renderToString(createSSRApp(App).use(plugin));
+```
+
+Transfer `state` with your framework's safe serialization mechanism. On the
+client, call `createSSRApp(App).use(createGT(state)).mount('#app')`.
+A supplied snapshot takes precedence over the browser cache, even when a
+failed load produced `{}`. Retry with `plugin.loadTranslations(locale)`.
+
+On the server, use `plugin.getLocale()`, `await plugin.getGT()` and
+`await plugin.getMessages()` outside Vue. Only configuration and translations
+are shared across requests. Server cache expiry affects future loads, not
+the translations a plugin already holds.

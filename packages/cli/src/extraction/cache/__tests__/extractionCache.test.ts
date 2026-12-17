@@ -14,7 +14,7 @@ import {
 import type { Updates } from 'generaltranslation';
 import { createUpdates } from '../../../translation/parse.js';
 import { resetScan, scanFiles } from '../../../react/parse/scanFiles.js';
-import { Libraries } from '../../../types/libraries.js';
+import { GT_LIBRARIES_UPSTREAM, Libraries } from '../../../types/libraries.js';
 import type { TranslateFlags } from '../../../types/index.js';
 import type {
   ParsingConfigOptions,
@@ -607,6 +607,7 @@ describe('scanFiles with isolated files', () => {
     );
   const context = {
     pkg: Libraries.GT_NEXT,
+    messageLibraries: GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT],
     validate: false,
     parsingFlags,
     parsingOptions,
@@ -637,6 +638,37 @@ describe('scanFiles with isolated files', () => {
 });
 
 describe('extraction with and without the cache', () => {
+  it('rescans a mixed module when Vue joins a Next project', async () => {
+    await inProject(
+      {
+        'src/messages.ts': `import { msg } from 'gt-next';
+import { t } from 'gt-vue/spa';
+export const labels = [msg\`Next\`, t\`Vue\`];`,
+      },
+      async (dir) => {
+        const first = await run({ cache: { write: true } });
+        expect(first.result.updates.map(({ source }) => source)).toEqual([
+          'Next',
+        ]);
+        fs.writeFileSync(
+          path.join(dir, 'package.json'),
+          JSON.stringify({ dependencies: { 'gt-vue': '*' } })
+        );
+        const mixed = await run({
+          cache: {
+            write: true,
+            loadSourceContent: servedContent(first.result.updates),
+          },
+        });
+        expect(mixed.scanned).toEqual(['src/messages.ts']);
+        expect(mixed.result.updates.map(({ source }) => source)).toEqual([
+          'Next',
+          'Vue',
+        ]);
+      }
+    );
+  });
+
   const derivePage = (text: string) =>
     page(
       `return <T>${text} <Derive>{label()}</Derive></T>;`,
