@@ -59,14 +59,34 @@
         "default": "./dist/index.mjs"
       }
     },
-    "./request": {
+    "./client": {
       "require": {
-        "types": "./dist/request.d.cts",
-        "default": "./dist/request.cjs"
+        "types": "./dist/client.d.cts",
+        "default": "./dist/client.cjs"
       },
       "import": {
-        "types": "./dist/request.d.mts",
-        "default": "./dist/request.mjs"
+        "types": "./dist/client.d.mts",
+        "default": "./dist/client.mjs"
+      }
+    },
+    "./cookies": {
+      "require": {
+        "types": "./dist/cookies.d.cts",
+        "default": "./dist/cookies.cjs"
+      },
+      "import": {
+        "types": "./dist/cookies.d.mts",
+        "default": "./dist/cookies.mjs"
+      }
+    },
+    "./server": {
+      "require": {
+        "types": "./dist/server.d.cts",
+        "default": "./dist/server.cjs"
+      },
+      "import": {
+        "types": "./dist/server.d.mts",
+        "default": "./dist/server.mjs"
       }
     },
     "./vite": {

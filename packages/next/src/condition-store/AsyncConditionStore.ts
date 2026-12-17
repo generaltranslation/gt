@@ -7,10 +7,8 @@ import {
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { cookies, headers } from 'next/headers';
 import { noLocalesCouldBeDeterminedWarning } from '../errors/ssg';
-import {
-  defaultLocaleCookieName,
-  parseAcceptLanguage,
-} from '@generaltranslation/web/request';
+import { defaultLocaleCookieName } from '@generaltranslation/web/cookies';
+import { parseAcceptLanguage } from '@generaltranslation/web/server';
 import { defaultLocaleHeaderName } from '../utils/headers';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { resolveLocaleOrDefault } from '../request/localeValidation';

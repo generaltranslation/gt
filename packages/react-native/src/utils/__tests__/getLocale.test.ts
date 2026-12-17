@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultLocaleCookieName as defaultLocaleStoreKey } from '@generaltranslation/web/request';
+import { defaultLocaleCookieName as defaultLocaleStoreKey } from '@generaltranslation/web/cookies';
 import { initializeGT } from '../../setup/initializeGT';
 import { getLocale } from '../getLocale';
 

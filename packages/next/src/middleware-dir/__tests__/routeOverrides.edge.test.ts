@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server';
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
-} from '@generaltranslation/web/request';
+} from '@generaltranslation/web/cookies';
 import { createNextMiddleware } from '../createNextMiddleware';
 import type { RouteOverrides } from '../types';
 import type { PathConfig } from '../createPathMatcher';

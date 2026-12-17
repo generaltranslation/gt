@@ -6,7 +6,7 @@ import {
   type I18nConfigParams as BaseI18nConfigParams,
 } from 'gt-i18n/internal';
 import type { LocaleCookieConfig } from '@generaltranslation/web';
-import { defaultLocaleCookieName } from '@generaltranslation/web/request';
+import { defaultLocaleCookieName } from '@generaltranslation/web/cookies';
 
 /**
  * Helps us distinguish behavior for SPA vs server-rendered apps.

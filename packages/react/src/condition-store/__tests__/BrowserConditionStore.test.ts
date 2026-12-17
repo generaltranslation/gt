@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
-import { defaultResetLocaleCookieName } from '@generaltranslation/web/request';
+import { defaultResetLocaleCookieName } from '@generaltranslation/web/cookies';
 import type { ConfiguredLocale } from 'gt-i18n/internal';
 import { setLocale } from 'gt-i18n';
 import { BrowserConditionStore } from '../BrowserConditionStore';

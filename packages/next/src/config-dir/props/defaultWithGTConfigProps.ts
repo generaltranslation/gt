@@ -5,7 +5,7 @@ import {
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
-} from '@generaltranslation/web/request';
+} from '@generaltranslation/web/cookies';
 import {
   getDefaultRenderSettings,
   type RenderMethod,

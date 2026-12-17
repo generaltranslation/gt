@@ -1,7 +1,7 @@
 import {
   getBrowserCookieValue,
   setBrowserCookieValue,
-} from '@generaltranslation/web/request';
+} from '@generaltranslation/web/client';
 import { oncePerTask } from './oncePerTask';
 
 const cookieValues = /* @__PURE__ */ oncePerTask(

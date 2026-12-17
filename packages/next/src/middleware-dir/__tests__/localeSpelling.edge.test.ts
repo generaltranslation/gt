@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
-} from '@generaltranslation/web/request';
+} from '@generaltranslation/web/cookies';
 import type { CustomMapping } from '@generaltranslation/format';
 import { createNextMiddleware } from '../createNextMiddleware';
 import {

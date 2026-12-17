@@ -6,6 +6,12 @@ import {
 
 export default defineConfig(
   withPackageChecks(
-    createLibraryConfig(['src/index.ts', 'src/request.ts', 'src/vite.ts'])
+    createLibraryConfig([
+      'src/index.ts',
+      'src/client.ts',
+      'src/cookies.ts',
+      'src/server.ts',
+      'src/vite.ts',
+    ])
   )
 );

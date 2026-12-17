@@ -1,4 +1,4 @@
-import { getCookieValue } from './request';
+import { getCookieValue } from './getCookieValue';
 
 /**
  * Reads and decodes a browser cookie without accessing `document` during SSR.

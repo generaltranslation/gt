@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
-import {
-  getCookieValue,
-  maxAcceptLanguageEntries,
-  parseAcceptLanguage,
-} from '../request';
+import { getCookieValue } from '../getCookieValue';
+import { maxAcceptLanguageEntries, parseAcceptLanguage } from '../request';
 
 it('can be consumed without ambient DOM or Node types', () => {
   const program = ts.createProgram(
-    ['dist/request.d.mts', 'dist/request.d.cts'],
+    ['client', 'cookies', 'server'].flatMap((entry) => [
+      `dist/${entry}.d.mts`,
+      `dist/${entry}.d.cts`,
+    ]),
     {
       lib: ['lib.es2022.d.ts'],
       types: [],

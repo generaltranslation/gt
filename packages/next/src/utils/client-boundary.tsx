@@ -3,7 +3,10 @@
 export { LocaleSelector as Client_LocaleSelector } from 'gt-react';
 export { GTSegment as Client_GTSegment } from 'gt-react';
 
-import { getCookieValue } from '@generaltranslation/web/request';
+import {
+  getBrowserCookieValue,
+  setBrowserCookieValue,
+} from '@generaltranslation/web/client';
 import { getI18nConfig, I18nConfig } from 'gt-i18n/internal';
 import {
   GtInternalSnapshotProvider,
@@ -63,8 +66,7 @@ export function useAppRouterReload(
     ({ locale }) => {
       const i18nConfig = getI18nConfig();
       const localeRoutingEnabled =
-        getCookieValue(document.cookie, localeRoutingEnabledCookieName) ===
-        'true';
+        getBrowserCookieValue(localeRoutingEnabledCookieName) === 'true';
       const defaultLocale = i18nConfig.getDefaultLocale();
       const currentPathname = globalThis.location.pathname;
       const localeRoutingApplies =
@@ -107,13 +109,12 @@ function usePathCheck({
 
   useEffect(() => {
     const i18nConfig = getI18nConfig();
-    document.cookie = `${referrerLocaleCookieName}=${locale};path=/`;
+    setBrowserCookieValue(referrerLocaleCookieName, locale);
 
     const locales = i18nConfig.getLocales();
     const defaultLocale = i18nConfig.getDefaultLocale();
     const localeRoutingEnabled =
-      getCookieValue(document.cookie, localeRoutingEnabledCookieName) ===
-      'true';
+      getBrowserCookieValue(localeRoutingEnabledCookieName) === 'true';
     if (localeRoutingEnabled && pathnameMatchesRegex(pathname, pathRegex)) {
       const currentPathLocale = resolvePathLocale(
         pathname,
@@ -127,7 +128,7 @@ function usePathCheck({
         currentPathLocale !== locale
       ) {
         // Without middleware, a stale routing cookie would cause a reload loop.
-        document.cookie = `${localeRoutingEnabledCookieName}=;path=/`;
+        setBrowserCookieValue(localeRoutingEnabledCookieName, '');
 
         if (locale === defaultLocale) {
           // router.refresh() won't follow the redirect that removes the default locale prefix.

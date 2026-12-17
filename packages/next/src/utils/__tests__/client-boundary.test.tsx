@@ -122,6 +122,25 @@ describe('Client_GTProvider', () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
   });
 
+  it('refreshes without routing cookies when the browser denies access', async () => {
+    const denied = () => {
+      throw new DOMException('Blocked', 'SecurityError');
+    };
+    Object.defineProperty(document, 'cookie', {
+      configurable: true,
+      get: denied,
+      set: denied,
+    });
+    try {
+      stubPathname('/fr/about');
+      const { _reload } = await mount({ locale: 'fr' });
+      _reload({ locale: 'en' });
+      expectSync({ refresh: 1 });
+    } finally {
+      Reflect.deleteProperty(document, 'cookie');
+    }
+  });
+
   it.each([false, true])(
     'uses the version fallback for condition updates (supported: %s)',
     async (supportsLocaleRefresh) => {

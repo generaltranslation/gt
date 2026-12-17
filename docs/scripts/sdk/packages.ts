@@ -49,7 +49,7 @@ export const sdkCompilerOptions: ts.CompilerOptions = {
 
 // Resolve literal defaults without exposing the internal entry points to MDX or examples.
 const defaultSources = new Set([
-  '@generaltranslation/web/request',
+  '@generaltranslation/web/cookies',
   '@generaltranslation/format/internal',
   'generaltranslation/internal',
 ]);

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import * as parser from '@babel/parser';
 import generate from '@babel/generator';
-import { defaultLocaleCookieName } from '@generaltranslation/web/request';
+import { defaultLocaleCookieName } from '@generaltranslation/web/cookies';
 import { CHUNK_TRANSLATIONS_GLOBAL } from './resolveChunkTranslations';
 
 /** What the startup script is given; `ChunkTranslationsState` in gt-react. */

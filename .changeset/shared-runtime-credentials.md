@@ -17,4 +17,4 @@ Each Vite dev server supplies its own `.env` credentials to the code it transfor
 
 Vite SSR builds using the framework plugin retain the build's `GT_PROJECT_ID` without embedding `GT_API_KEY`.
 
-For internal integrations, replace imports from `gt-i18n/internal/cookies` and `gt-i18n/internal/request` with `@generaltranslation/web/request`. Application imports from the framework SDKs are unchanged.
+For internal integrations, replace `gt-i18n/internal/request` with `@generaltranslation/web/server`. Move browser cookie reads and writes from `gt-i18n/internal/cookies` to `@generaltranslation/web/client`, and cookie names and `getCookieValue` to `@generaltranslation/web/cookies`. Application imports from the framework SDKs are unchanged.
