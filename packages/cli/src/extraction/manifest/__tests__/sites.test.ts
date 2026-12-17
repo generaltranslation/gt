@@ -699,3 +699,66 @@ it.each([true, false])(
     expect(sites?.[0]?.hashes).toEqual(sites?.[1]?.hashes);
   }
 );
+
+it.each([
+  "'menu\\n' + 'title'",
+  "'menu\\ntitle'",
+  "`menu\\n${'title'}`",
+  "flag ? 'menu\\n' + 'title' : `menu\\n${'title'}`",
+])(
+  'preserves evaluated whitespace in a derived JSX helper returning %s',
+  async (value) => {
+    const helper = write(
+      'label.ts',
+      'export function label() {return ' + value + ';}'
+    );
+    const file = write(
+      'view.tsx',
+      "import {T,Derive} from 'gt-next'; import {label} from './label'; const text = label(); <T>Open <Derive>{text}</Derive></T>;"
+    );
+    const result = (await scan(file, helper)).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(result?.sites[0]?.hashes).toEqual(['50196c50e156b070']);
+  }
+);
+
+it.each([
+  "async function word() { return 'menu' }",
+  "function* word() { return 'menu' }",
+  "const word = async () => 'menu';",
+])(
+  'rejects an interpolated promise or iterator from %s',
+  async (declaration) => {
+    const helper = write(
+      'label.ts',
+      declaration + ' export function label() { return `${word()}`; }'
+    );
+    const file = write(
+      'view.tsx',
+      "import {T,Derive} from 'gt-next';import {label} from './label';const text=label(); <T>Open <Derive>{text}</Derive></T>;"
+    );
+    const result = (await scan(file, helper)).get(file);
+    expect(result?.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'unresolved-reader',
+        start: result?.sites[0]?.start,
+      })
+    );
+  }
+);
+
+it('distinguishes a direct await from an unawaited call in a derived context', async () => {
+  const file = write(
+    'view.tsx',
+    "import {T,derive} from 'gt-next';async function word(){return 'menu'} async function Page(){ return <><T context={derive(await word())}>Open</T><T context={derive(word())}>Open</T></> }"
+  );
+  const result = (await scan(file)).get(file);
+  expect(result?.sites[0]?.hashes).toEqual([
+    hashSource({ source: 'Open', dataFormat: 'JSX', context: 'menu' }),
+  ]);
+  expect(
+    result?.diagnostics
+      .filter((d) => d.code === 'unresolved-reader')
+      .map((d) => d.start)
+  ).toEqual([result?.sites[1]?.start]);
+});
