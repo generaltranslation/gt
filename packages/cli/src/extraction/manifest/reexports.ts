@@ -193,6 +193,10 @@ export function createReexports(
       return true;
     });
 
+    normalizeBindings(file, ast);
+  }
+
+  function normalizeBindings(file: string, ast: t.File) {
     const additions: t.ImportDeclaration[] = [];
     for (const node of ast.program.body) {
       if (
@@ -304,6 +308,7 @@ export function createReexports(
     ast.program.body.push(...additions);
   }
 
+  normalize.bindings = normalizeBindings;
   normalize.markOpaque = markOpaque;
   normalize.finish = (results: Map<string, SiteResult>) => {
     // A lazy consumer of a namespace can read any binding reachable through that namespace.
