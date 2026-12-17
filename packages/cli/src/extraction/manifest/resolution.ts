@@ -352,6 +352,14 @@ export function createResolution(
     return diagnostics;
   }
 
+  normalize.helperImports = (file: string, ast: t.File) => {
+    for (const node of ast.program.body) {
+      if (t.isImportDeclaration(node))
+        node.source.value = packageSource(file, node.source.value);
+    }
+    normalizeImports.bindings(file, ast);
+  };
+
   normalize.finish = (results: Map<string, SiteResult>) => {
     normalizeImports.finish(results);
     for (const [file, possible] of candidates) {

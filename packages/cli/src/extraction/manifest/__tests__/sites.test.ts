@@ -565,3 +565,48 @@ it.each([
     expect(result?.sites[1]?.hashes).toEqual(result?.sites[2]?.hashes);
   }
 );
+
+it.each(['null', 'false'])(
+  'keeps nullable JSX helper returns through local bindings (%s)',
+  async (empty) => {
+    const helper = write(
+      'label.ts',
+      "const actual = (flag: boolean) => flag ? 'menu' : " +
+        empty +
+        '; export { actual as label };'
+    );
+    const file = write(
+      'view.tsx',
+      "import { T, Derive } from 'gt-next'; import { label } from './label'; const text = label(flag); const copy = text; const typed = label(flag) as string | null | boolean; <T>Open <Derive>{text}</Derive></T>; <T>Open <Derive>{label(flag)}</Derive></T>; <T>Open <Derive>{copy}</Derive></T>; <T>Open <Derive>{typed}</Derive></T>;"
+    );
+    const result = (await scan(file, helper)).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(result?.sites[1]?.hashes).toHaveLength(2);
+    expect(result?.sites.map((s) => s.hashes)).toEqual(
+      Array(4).fill(result?.sites[1]?.hashes)
+    );
+  }
+);
+
+it.each([true, false])(
+  'resolves a re-exported variable in a renamed helper (scanned first: %s)',
+  async (helperFirst) => {
+    const barrel = write('ui.ts', "export { Var as V } from 'gt-next';");
+    const helper = write(
+      'label.tsx',
+      "import {V} from './ui'; const actual = () => <V name='user'>Bob</V>; export {actual as label};"
+    );
+    const file = write(
+      'view.tsx',
+      "import { T, Derive, Var } from 'gt-next'; import {label} from './label'; <T>Hey <Derive>{label()}</Derive></T>; <T>Hey <Derive><Var name='user'>Bob</Var></Derive></T>;"
+    );
+    const result = (
+      await scan(
+        ...(helperFirst ? [helper, barrel, file] : [file, barrel, helper])
+      )
+    ).get(file);
+    expect(result?.diagnostics).toEqual([]);
+    expect(result?.sites[1]?.hashes).toHaveLength(1);
+    expect(result?.sites[0]?.hashes).toEqual(result?.sites[1]?.hashes);
+  }
+);

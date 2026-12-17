@@ -37,6 +37,7 @@ export async function extractSites(
   const pkgs = [...REACT_LIBRARIES, ...NODE_LIBRARIES];
   const skippedFiles: string[] = [];
   const follower = createHelperFollower(parsingOptions, skippedFiles);
+  follower.normalizeImports = resolve.helperImports;
   const jsxOptions = { ...parsingOptions, manifestHelpers: follower };
 
   function result(file: string): SiteResult {

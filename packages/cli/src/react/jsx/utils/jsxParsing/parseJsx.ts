@@ -1579,6 +1579,45 @@ function processDeriveExpression({
         return null;
       }
 
+      // JSX children keep null, booleans and elements when a helper result passes through a const.
+      if (config.parsingOptions.manifestHelpers) {
+        let init = binding.path.get('init');
+        while (
+          init.isTSAsExpression() ||
+          init.isTSSatisfiesExpression() ||
+          init.isTSNonNullExpression() ||
+          init.isTSTypeAssertion() ||
+          init.isParenthesizedExpression()
+        )
+          init = init.get('expression') as NodePath<t.Expression>;
+        if (
+          init.isExpression() &&
+          (init.isCallExpression() ||
+            init.isIdentifier() ||
+            init.isConditionalExpression() ||
+            init.isJSXElement() ||
+            init.isJSXFragment() ||
+            init.isBooleanLiteral() ||
+            init.isNullLiteral() ||
+            init.isAwaitExpression())
+        ) {
+          const key = `${config.file}::binding:${binding.identifier.start}`;
+          if (state.callStack.includes(key)) {
+            output.errors.push(
+              warnRecursiveFunctionCallSync(config.file, name)
+            );
+            return null;
+          }
+          return processDeriveExpression({
+            config,
+            state: { ...state, callStack: [...state.callStack, key] },
+            output,
+            expressionNodePath: init,
+            scopeNode: init,
+          });
+        }
+      }
+
       // Resolve via parseStringExpression (handles all derivable expression types)
       const errorsBefore = output.errors.length;
       const stringNode = parseStringExpression(
