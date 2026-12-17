@@ -4,6 +4,7 @@ export const componentNames = [
   'T',
   'Var',
   'Num',
+  'N',
   'DateTime',
   'RelativeTime',
   'Currency',

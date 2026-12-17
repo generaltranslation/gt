@@ -13,6 +13,8 @@ related:
 
 Languages differ in how they form plurals, ordinals, and gendered or status-dependent phrasing. Representing every finite alternative with [`<Plural>`](/docs/vue/v12/reference/components/plural), [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal), or [`<Select>`](/docs/vue/v12/reference/components/select) lets the CLI extract each complete sentence and lets target locales supply the grammar categories they need.
 
+[`<N />`](/docs/vue/v12/reference/components/n) displays the locale-formatted count of the nearest plural or ordinal. It takes no props or children.
+
 ## Choose the right branching component [#choose]
 
 - **Use [`<Plural>`](/docs/vue/v12/reference/components/plural)** when a cardinal count (`0`, `1`, `2`, `5`) determines the wording.
@@ -27,7 +29,7 @@ Bind `:n` to a `number` or `bigint`, use leading-underscore names (`_0`, `_1`, `
 
 ```vue title="src/components/InboxCount.vue"
 <script setup lang="ts">
-import { Num, Plural, T } from 'gt-vue';
+import { N, Plural, T } from 'gt-vue';
 
 defineProps<{ count: number }>();
 </script>
@@ -36,8 +38,8 @@ defineProps<{ count: number }>();
   <T>
     <Plural :n="count">
       <template #_0>You have no messages.</template>
-      <template #one>You have <Num :value="count" /> message.</template>
-      You have <Num :value="count" /> messages.
+      <template #one>You have <N /> message.</template>
+      You have <N /> messages.
     </Plural>
   </T>
 </template>
@@ -55,7 +57,7 @@ Use [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal) to select among th
 
 ```vue title="src/components/LeaderboardRank.vue"
 <script setup lang="ts">
-import { Num, Ordinal, T } from 'gt-vue';
+import { N, Ordinal, T } from 'gt-vue';
 
 defineProps<{ place: number }>();
 </script>
@@ -64,10 +66,10 @@ defineProps<{ place: number }>();
   <T>
     You finished in
     <Ordinal :n="place">
-      <template #one><Num :value="place" />st</template>
-      <template #two><Num :value="place" />nd</template>
-      <template #few><Num :value="place" />rd</template>
-      <Num :value="place" />th
+      <template #one><N />st</template>
+      <template #two><N />nd</template>
+      <template #few><N />rd</template>
+      <N />th
     </Ordinal>
     place.
   </T>

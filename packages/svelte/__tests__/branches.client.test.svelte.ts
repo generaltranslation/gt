@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Content, JsxChild, JsxElement } from '@generaltranslation/format';
 import BranchElements from './fixtures/BranchElements.svelte';
 import Harness from './fixtures/Harness.svelte';
+import PluralN from './fixtures/PluralN.svelte';
 import { hashOf, setupGT } from './helpers';
 
 const elementsHash = hashOf('BranchElements.svelte');
@@ -22,6 +23,32 @@ function mountHarness(props: Record<string, unknown>) {
   flushSync();
   return target;
 }
+
+it('updates a translated <N> without replacing its enclosing element', () => {
+  setupGT();
+  const props = $state({
+    component: PluralN,
+    props: { count: 3 },
+    locale: 'fr',
+    translations: {
+      [hashOf('PluralN.svelte')]: {
+        t: 'Plural',
+        i: 1,
+        d: {
+          t: 'p',
+          b: { other: [{ t: 'b', i: 2, c: { i: 3, v: '#' } }, ' fichiers'] },
+        },
+      },
+    },
+  });
+  const target = mountHarness(props);
+  const bold = target.querySelector('b');
+  expect(bold?.textContent).toBe('3');
+  props.props.count = 4;
+  flushSync();
+  expect(target.textContent).toBe('4 fichiers');
+  expect(target.querySelector('b')).toBe(bold);
+});
 
 describe('elements with the same id in sibling branches', () => {
   // `<i>`/`<b>` share id 3 and `<s>`/`<u>` share id 4, in the `on` and

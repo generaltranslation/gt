@@ -1,7 +1,7 @@
 ---
 
 title: Handling plurals and branches
-description: How to render localized plurals, ordinals, and conditional branches with <Plural>, <Ordinal>, <Select>, and ICU strings.
+description: How to render localized plurals, ordinals, and conditional branches with <Plural>, <Ordinal>, <Select>, and tagged messages.
 related:
   links:
     - /docs/svelte/v12/guides/translating-content
@@ -11,7 +11,7 @@ related:
 
 ---
 
-Svelte `{#if}` blocks cannot be placed inside [`<T>`](/docs/svelte/v12/reference/components/t) because conditional code breaks whole-sentence extraction and forces translators to guess grammatical agreement across languages. Use [`<Plural>`](/docs/svelte/v12/reference/components/plural), [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal), and [`<Select>`](/docs/svelte/v12/reference/components/select) inside [`<T>`](/docs/svelte/v12/reference/components/t) (or standalone), and ICU plural/select syntax inside [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) strings.
+Svelte `{#if}` blocks cannot be placed inside [`<T>`](/docs/svelte/v12/reference/components/t) because conditional code breaks whole-sentence extraction and forces translators to guess grammatical agreement across languages. Use [`<Plural>`](/docs/svelte/v12/reference/components/plural), [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal), and [`<Select>`](/docs/svelte/v12/reference/components/select) inside [`<T>`](/docs/svelte/v12/reference/components/t) (or standalone), and [message helpers](/docs/svelte/v12/reference/functions/message-helpers) in tagged templates. [`<N />`](/docs/svelte/v12/reference/components/n) displays the count of the nearest plural or ordinal.
 
 ## Cardinal plurals with `<Plural>` [#cardinal-plurals]
 
@@ -21,7 +21,7 @@ Use static string attributes for plain-text branches and Svelte 5 `{#snippet <br
 
 ```svelte title="src/lib/NotificationSummary.svelte"
 <script lang="ts">
-  import { T, Plural, Num } from 'gt-svelte';
+  import { T, Plural, N } from 'gt-svelte';
 
   let { unread }: { unread: number } = $props();
 </script>
@@ -30,7 +30,7 @@ Use static string attributes for plain-text branches and Svelte 5 `{#snippet <br
   <T>
     <Plural n={unread} _0="All caught up!">
       {#snippet one()}You have <strong>1</strong> unread notification.{/snippet}
-      You have <strong><Num value={unread} /></strong> unread notifications.
+      You have <strong><N /></strong> unread notifications.
     </Plural>
   </T>
 </p>
@@ -48,7 +48,7 @@ When translated into languages with additional plural forms (such as `few` and `
 
 ```svelte title="src/lib/FinishRank.svelte"
 <script lang="ts">
-  import { T, Ordinal, Num } from 'gt-svelte';
+  import { T, Ordinal, N } from 'gt-svelte';
 
   let { rank }: { rank: number } = $props();
 </script>
@@ -57,10 +57,10 @@ When translated into languages with additional plural forms (such as `few` and `
   <T>
     Finished in
     <Ordinal n={rank}>
-      {#snippet one()}<Num value={rank} />st{/snippet}
-      {#snippet two()}<Num value={rank} />nd{/snippet}
-      {#snippet few()}<Num value={rank} />rd{/snippet}
-      <Num value={rank} />th
+      {#snippet one()}<N />st{/snippet}
+      {#snippet two()}<N />nd{/snippet}
+      {#snippet few()}<N />rd{/snippet}
+      <N />th
     </Ordinal>
     place.
   </T>
@@ -109,26 +109,22 @@ When an enclosing [`<T>`](/docs/svelte/v12/reference/components/t) falls back to
 
 ## Plurals and branches in plain strings [#plurals-in-strings]
 
-For HTML attributes, `<title>` tags, or `$derived` plain strings where component markup is not allowed, use ICU MessageFormat directly in [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) or [`msg()`](/docs/svelte/v12/reference/functions/msg):
+For text-only values, use [`plural`, `ordinal`, or `select`](/docs/svelte/v12/reference/functions/message-helpers#branches) in a tagged template. Use `part` for a branch with variables, and `n` to format the count:
 
 ```svelte title="src/lib/InboxTitle.svelte"
 <script lang="ts">
-  import { useGT } from 'gt-svelte';
+  import { n, part, plural, useGT } from 'gt-svelte';
 
-  let { count, filter }: { count: number; filter: 'all' | 'unread' | 'starred' } = $props();
+  let { count }: { count: number } = $props();
   const t = useGT();
-
-  const title = $derived(
-    t(
-      '{filter, select, unread {{count, plural, =0 {No unread messages} one {# unread message} other {# unread messages}}} starred {{count, plural, =0 {No starred messages} one {# starred message} other {# starred messages}}} other {{count, plural, =0 {No messages} one {# message} other {# messages}}}}',
-      { filter, count }
-    )
-  );
+  const title = $derived(t`${plural({ count }, {
+    '=0': 'No messages',
+    one: 'One message',
+    other: part`${n} messages`,
+  })}`);
 </script>
 
 <svelte:head>
   <title>{title}</title>
 </svelte:head>
 ```
-
-ICU strings also support `selectordinal` (for example, `'{rank, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}'`) using the same CLDR ordinal categories as [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal).

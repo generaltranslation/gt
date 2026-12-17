@@ -16,6 +16,7 @@ import type {
 export const variableTypes = {
   Var: 'v',
   Num: 'n',
+  N: '#',
   DateTime: 'd',
   RelativeTime: 'rt',
   Currency: 'c',

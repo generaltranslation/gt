@@ -3,6 +3,7 @@ export { T } from './components/T';
 export {
   Currency,
   DateTime,
+  N,
   Num,
   RelativeTime,
   Var,

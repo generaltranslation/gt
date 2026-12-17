@@ -7,11 +7,13 @@ description: Select ordinal branches such as 1st, 2nd, and 3rd using CLDR ordina
 
 The `<Ordinal>` component chooses a branch for a numeric rank `n` using ICU ordinal precedence: an exact numeric branch (`_0`, `_1`, `_2`, ...), then the active locale's CLDR ordinal category (`zero`, `one`, `two`, `few`, `many`) from `Intl.PluralRules(..., { type: 'ordinal' })`, and finally the default slot fallback.
 
+[`<N />`](/docs/vue/v12/reference/components/n) displays the locale-formatted count of the nearest plural or ordinal. It takes no props or children.
+
 ## Overview [#overview]
 
 ```vue title="src/components/LeaderboardRank.vue"
 <script setup lang="ts">
-import { Num, Ordinal, T } from 'gt-vue';
+import { N, Ordinal, T } from 'gt-vue';
 
 defineProps<{ rank: number }>();
 </script>
@@ -19,10 +21,10 @@ defineProps<{ rank: number }>();
 <template>
   <T>
     Finished in <Ordinal :n="rank">
-      <template #one><Num :value="rank" />st</template>
-      <template #two><Num :value="rank" />nd</template>
-      <template #few><Num :value="rank" />rd</template>
-      <Num :value="rank" />th
+      <template #one><N />st</template>
+      <template #two><N />nd</template>
+      <template #few><N />rd</template>
+      <N />th
     </Ordinal> place.
   </T>
 </template>

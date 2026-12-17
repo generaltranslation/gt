@@ -31,6 +31,9 @@ export type GeneratedSnippets = {
 export type RenderItem =
   | { kind: 'text'; key: string; text: string }
   | { kind: 'variable'; key: string; snippet: VariableSnippet }
+  // As `#` is in ICU: the count of the nearest plural, which the source
+  // branch a translated branch pairs with may not have.
+  | { kind: 'count'; key: string }
   | {
       kind: 'element';
       key: string;
@@ -79,6 +82,10 @@ export function toRenderItems(
       items.push({ kind: 'text', key: `s${index}`, text: node });
       return;
     }
+    if (isCount(node)) {
+      items.push({ kind: 'count', key: `n${index}` });
+      return;
+    }
     if (isVariable(node)) {
       const resolved = resolve(VARIABLE_PREFIX, node.i, scopes, context);
       if (resolved) {
@@ -123,11 +130,15 @@ export function selectBranch(
   item: Extract<RenderItem, { kind: 'branch' }>,
   value: unknown,
   context: RenderContext
-): { nodes: JsxChildren | undefined; scopes: string[] } {
+): { nodes: JsxChildren | undefined; scopes: string[]; plural: boolean } {
   const { node, scopes, scopedId } = item;
   const info = context.meta.b?.[scopedId];
   const targetBranches = getBranches(node) ?? {};
-  const none = { nodes: undefined, scopes };
+  const none = {
+    nodes: undefined,
+    scopes,
+    plural: info?.t === 'p' || info?.t === 'o',
+  };
   if (!info) return none;
 
   const branches = Object.keys(targetBranches);
@@ -138,6 +149,7 @@ export function selectBranch(
   if (targetBranch === undefined) return none;
   const ownerScope = scopedId.slice(0, scopedId.length - String(node.i).length);
   return {
+    plural: none.plural,
     nodes: targetBranches[targetBranch],
     scopes: getBranchScopes(
       ownerScope,
@@ -160,7 +172,7 @@ export function validateTarget(
   context: RenderContext
 ): boolean {
   for (const node of toArray(nodes)) {
-    if (typeof node === 'string') continue;
+    if (typeof node === 'string' || isCount(node)) continue;
     if (isVariable(node)) {
       if (!resolve(VARIABLE_PREFIX, node.i, scopes, context)) return false;
       continue;
@@ -311,6 +323,10 @@ function toArray(nodes: JsxChildren | undefined): JsxChild[] {
   return (Array.isArray(nodes) ? nodes : [nodes]).filter(
     (node): node is JsxChild => node != null && typeof node !== 'boolean'
   );
+}
+
+function isCount(node: JsxChild): boolean {
+  return isVariable(node) && node.v === '#';
 }
 
 function isElement(node: JsxChild): node is JsxElement {

@@ -1,0 +1,24 @@
+---
+
+title: "<N>"
+description: Display the count of the enclosing plural or ordinal. API reference for the <N> component.
+
+---
+
+`<N />` takes no props or children. It formats the value of the nearest [`<Plural>`](/docs/vue/v12/reference/components/plural) or [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal) using the locale of the branch.
+
+```vue title="src/FileCount.vue"
+<script setup lang="ts">
+import { N, Plural, T } from 'gt-vue';
+
+defineProps<{ count: number }>();
+</script>
+
+<template>
+  <T><Plural :n="count" one="One file"><N /> files</Plural></T>
+</template>
+```
+
+Inside [`<T>`](/docs/vue/v12/reference/components/t), a translation can show the count even in a branch that spells it out in the source. Use [`<Num>`](/docs/vue/v12/reference/components/num) for an independent number.
+
+Outside a plural or ordinal, `<N />` throws during development. In production it logs an error and renders nothing.

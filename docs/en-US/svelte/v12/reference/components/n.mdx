@@ -1,0 +1,22 @@
+---
+
+title: "<N>"
+description: Display the count of the enclosing plural or ordinal. API reference for the <N> component.
+
+---
+
+`<N />` takes no props or children. It formats the value of the nearest [`<Plural>`](/docs/svelte/v12/reference/components/plural) or [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal) using the locale of the branch.
+
+```svelte title="src/FileCount.svelte"
+<script lang="ts">
+  import { N, Plural, T } from 'gt-svelte';
+
+  let { count }: { count: number } = $props();
+</script>
+
+<T><Plural n={count} one="One file"><N /> files</Plural></T>
+```
+
+Inside [`<T>`](/docs/svelte/v12/reference/components/t), a translation can show the count even in a branch that spells it out in the source. Use [`<Num>`](/docs/svelte/v12/reference/components/num) for an independent number.
+
+Outside a plural or ordinal, `<N />` throws during development. In production it logs an error and renders nothing.
