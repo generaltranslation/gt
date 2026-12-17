@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { parse } from '@babel/parser';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
@@ -109,7 +109,11 @@ function relativeModule(
   const match = candidates.find((path) => files.has(path));
   if (
     match &&
-    !candidates.some((path) => path !== match && existsSync(join(root, path)))
+    !candidates.some(
+      (path) =>
+        path !== match &&
+        statSync(join(root, path), { throwIfNoEntry: false })?.isFile()
+    )
   )
     return files.get(match);
 }
