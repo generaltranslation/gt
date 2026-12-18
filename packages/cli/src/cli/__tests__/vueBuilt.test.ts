@@ -272,9 +272,18 @@ export function total(count: number) {
 
   it('keeps stored variable names and typed derive variants in Vue modules', async () => {
     const projectRoot = createProject({
+      version: '1.0.0',
       dependencies: { 'gt-vue': '*', vue: '*' },
     });
     writeProjectFiles(projectRoot, {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          module: 'esnext',
+          moduleResolution: 'bundler',
+          resolveJsonModule: true,
+        },
+      }),
       'gt.config.json': JSON.stringify({
         defaultLocale: 'en',
         locales: ['fr'],
@@ -283,6 +292,8 @@ export function total(count: number) {
       'src/labels.ts': `import { msg, num, derive, useGT } from 'gt-vue';
 import { num as format } from 'gt-i18n';
 import * as fmt from 'gt-i18n';
+import { version } from '../package.json';
+export const release = msg\`Version \${version}\`;
 const cost = { cost: 3 };
 const amount = cost.cost;
 export function useLabel() {
@@ -299,6 +310,7 @@ export function label(status: 'Open' | 'Closed', count: number) {
 
     await runBuiltCli(['validate'], projectRoot);
     await runBuiltCli(['generate', '--source-only'], projectRoot);
+    const version: MessageTree = ['Version ', ['_gt_1']];
     const price: MessageTree = ['Price: ', ['cost'], ' / ', ['cost', 'number']];
     const open: MessageTree = ['Status: Open ', ['count', 'number']];
     const closed: MessageTree = ['Status: Closed ', ['count', 'number']];
@@ -309,6 +321,7 @@ export function label(status: 'Open' | 'Closed', count: number) {
     ).toEqual({
       '858935f2e71f9a93': ['Total: ', ['cost', 'number']],
       b70945b595d89c80: ['Total: ', ['cost']],
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: version })]: version,
       [hashSource({ dataFormat: 'MESSAGE_TREE', source: price })]: price,
       [hashSource({ dataFormat: 'MESSAGE_TREE', source: open })]: open,
       [hashSource({ dataFormat: 'MESSAGE_TREE', source: closed })]: closed,

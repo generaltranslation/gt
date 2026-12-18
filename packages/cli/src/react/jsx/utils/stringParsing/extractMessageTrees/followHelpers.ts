@@ -502,7 +502,7 @@ export function resolveVueHelper(
   const seen = new Set<string>();
   while (source !== Libraries.GT_VUE) {
     const target = resolveLocalImport(file, source, follower);
-    if (!target || seen.has(target)) return;
+    if (!target || !/\.[cm]?[jt]sx?$/.test(target) || seen.has(target)) return;
     seen.add(target);
     const next = loadExportSummary(target, follower)?.forwards.get(name);
     if (!next) return;
