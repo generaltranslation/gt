@@ -105,6 +105,9 @@ npm install --save-dev gt@latest
 With pnpm, yarn, or bun, use `pnpm add`, `yarn add`, or `bun add` and
 `--save-dev` or `--dev`. Swap gt-next for the SDK this project uses.
 
+Confirm the v12 CLI runs. File-only projects have no `migrate` or `validate`
+command, so run `npx gt --help` there instead.
+
 ```bash
 # Confirm the v12 CLI runs: an inline project lists --dry-run and --local.
 npx gt migrate --help
@@ -211,10 +214,17 @@ Leave a call unchanged if it is ambiguous or uses $id, $format, $locale or
 $_hash. Record each file and line with the reason. Never guess a replacement
 or discard an option. Remove unused imports. Leave translation files unchanged.
 
-Other v12 API changes are listed under "Major Changes" in each upgraded
-package's changelog, such as node_modules/gt-react/CHANGELOG.md. Apply each
-"To migrate" note that matches this project. For example, an app set up with
-initializeGTSPA() now imports initializeGTSPA, t and m from gt-react/spa.
+Other v12 API changes are listed in the `## 12.0.0` entry of each upgraded
+package's changelog, such as node_modules/gt-react/CHANGELOG.md. Read that
+entry up to the next version heading, including its Upgrading section and the
+sections for this project's framework, and apply each change that matches this
+project. Skip the 12.0.0-samsara prerelease entries below it. gt-svelte and
+gt-react-native ship without a changelog, so read theirs at
+https://github.com/generaltranslation/gt/blob/gt-svelte@12.0.0/packages/svelte/CHANGELOG.md
+and
+https://github.com/generaltranslation/gt/blob/gt-react-native@12.0.0/packages/react-native/CHANGELOG.md.
+For example, an app set up with initializeGTSPA() now imports
+initializeGTSPA, t and m from gt-react/spa.
 
 Run the project's typecheck and relevant tests. Fix what the conversion
 broke before moving on.
@@ -243,7 +253,8 @@ commands to carry unsaved edits in the downloaded translation files.
 npx gt migrate --dry-run
 ```
 
-STOP. Show me the matched, unmatched, and rejected messages and wait for my
+STOP. Show me what the dry run prints: the matched and unmatched counts, the
+totals for each locale, and each rejected hash with its reason. Wait for my
 approval.
 
 ```bash
@@ -267,12 +278,18 @@ these commands.
 ```bash
 # Preview which translations carry over; this writes nothing.
 npx gt migrate --local --dry-run
+```
+
+STOP. Show me what the dry run prints: the matched and unmatched counts, the
+totals for each locale, and each rejected hash with its reason. Wait for my
+approval.
+
+```bash
 # Add each translation under its new hash; the old hashes stay for now.
 npx gt migrate --local
 ```
 
-STOP. Show me the diff of the translation files and which messages did not
-carry over, and wait for my approval.
+STOP. Show me the diff of the translation files and wait for my approval.
 
 ```bash
 # Remove the old hashes and add the messages that did not carry over.
@@ -299,17 +316,23 @@ gt-lock.json, so set the options before the next staged download instead.
 
 <!-- Proves the migration worked before I resume CI. -->
 
+Skip this command in a file-only project, which has no `validate` command.
+
 ```bash
 # Scan the project for inline content errors without uploading anything.
 npx gt validate
 ```
 
-Run the project's typecheck, tests, and build. Then report:
+Run the project's typecheck, tests, and build. The approval rules above also
+cover gt commands that a script or lifecycle hook runs. If the build script
+runs a gt command I have not approved, as in `gt translate && next build`, run
+the framework's build alone, such as `npx next build`, or STOP and ask me.
+Then report:
 
 - The files you changed.
 - Each call you left unchanged, with its file, line, and reason.
-- The `gt migrate` result: how many translations carried over and which
-  messages did not.
+- The `gt migrate` result: how many translations carried over, the unmatched
+  count, and each rejected hash with its reason.
 - What I still need to do, such as resuming CI jobs, unpinning the CDN
   version, or reviewing unmatched messages.
 ````
