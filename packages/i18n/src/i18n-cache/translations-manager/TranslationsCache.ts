@@ -152,9 +152,11 @@ export class TranslationsCache<TranslationValue extends Content> {
   public get<T extends TranslationValue>(
     key: TranslationKey<T>
   ): T | undefined {
-    const cacheKey = this.getCacheKey(key);
-    const table = owns(this.cache, cacheKey) ? this.cache : this.base;
-    return table[cacheKey] as T | undefined;
+    return this.getByHash(this.getCacheKey(key)) as T | undefined;
+  }
+
+  private getByHash(hash: Hash): TranslationValue | undefined {
+    return (owns(this.cache, hash) ? this.cache : this.base)[hash];
   }
 
   /**
@@ -336,6 +338,11 @@ export class TranslationsCache<TranslationValue extends Content> {
   ): void {
     for (const entry of batch) {
       const { key } = entry;
+      const published = this.getByHash(key);
+      if (published != null) {
+        entry.resolve(published);
+        continue;
+      }
       const result = response[key];
       if (result && result.success) {
         const translation = result.translation as TranslationValue;

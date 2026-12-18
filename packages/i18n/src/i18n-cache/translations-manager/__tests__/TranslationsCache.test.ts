@@ -263,6 +263,35 @@ describe('TranslationsCache', () => {
     expect(mockTranslateMany).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps published translations when a pending batch completes', async () => {
+    const saved = makeKey('Saved');
+    const other = makeKey('Hello');
+    mockTranslateMany.mockResolvedValue(
+      mockTranslateManyResponse([
+        { hash: saved.hash, translation: 'Auto' },
+        { hash: other.hash, translation: 'Bonjour' },
+      ])
+    );
+    const cache = new TranslationsCache<string>({
+      base: {},
+      translateMany: mockTranslateMany,
+    });
+    const pending = Promise.all([cache.miss(saved), cache.miss(other)]);
+    vi.advanceTimersByTime(50);
+    cache.mergeLoaded(
+      new TranslationsCache<string>({
+        base: { [saved.hash]: 'Publié' },
+        translateMany: mockTranslateMany,
+      })
+    );
+
+    expect(await pending).toEqual(['Publié', 'Bonjour']);
+    expect(cache.get(saved)).toBe('Publié');
+    expect(cache.get(other)).toBe('Bonjour');
+    cache.replaceBase({});
+    expect(cache.get(saved)).toBeUndefined();
+  });
+
   it('miss() flushes immediately when batch reaches MAX_BATCH_SIZE (25)', async () => {
     const keys = Array.from({ length: 25 }, (_, i) => makeKey(`msg-${i}`));
 
