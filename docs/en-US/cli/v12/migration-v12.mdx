@@ -33,7 +33,7 @@ In each `options.jsonSchema` [composite entry](/docs/cli/v12/reference/config#op
 
 ## Migrate the syntax [#syntax]
 
-Use the `@samsara` npm tag to upgrade the CLI and SDK to the v12 release candidate. In the app directory containing `gt.config.json`, run `npx gt migrate --help` and check that it lists `--dry-run` and `--local`.
+Upgrade the CLI and SDK to v12. In the app directory containing `gt.config.json`, run `npx gt migrate --help` and check that it lists `--dry-run` and `--local`.
 
 For [Vue](/docs/vue/v12/guides/translating-strings) and [Svelte](/docs/svelte/v12/guides/translating-strings), convert message calls in single-file components as well as JavaScript and TypeScript modules. In Vue, move shared configuration to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) before creating the app plugin. Keep SvelteKit’s [server and browser setup](/docs/svelte/v12/guides/configuring#server-and-browser) separate from browser-only SPA initialization.
 

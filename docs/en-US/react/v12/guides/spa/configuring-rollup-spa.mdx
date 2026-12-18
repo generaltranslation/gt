@@ -19,34 +19,34 @@ Configure `gt-react/spa` in a Rollup bootstrap entry with `@generaltranslation/c
 
 ### 1. Install the packages
 
-Install `gt-react@samsara` as a runtime dependency, plus `@generaltranslation/compiler@samsara` and `gt@samsara` as development dependencies (also install `@rollup/plugin-json` and `@rollup/plugin-replace` if your Rollup config does not already include them):
+Install `gt-react` as a runtime dependency, plus `@generaltranslation/compiler` and `gt` as development dependencies (also install `@rollup/plugin-json` and `@rollup/plugin-replace` if your Rollup config does not already include them):
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
   <Tab value="npm">
     ```bash
-    npm install gt-react@samsara
-    npm install --save-dev @generaltranslation/compiler@samsara gt@samsara @rollup/plugin-json @rollup/plugin-replace
+    npm install gt-react
+    npm install --save-dev @generaltranslation/compiler gt @rollup/plugin-json @rollup/plugin-replace
     ```
   </Tab>
 
   <Tab value="yarn">
     ```bash
-    yarn add gt-react@samsara
-    yarn add --dev @generaltranslation/compiler@samsara gt@samsara @rollup/plugin-json @rollup/plugin-replace
+    yarn add gt-react
+    yarn add --dev @generaltranslation/compiler gt @rollup/plugin-json @rollup/plugin-replace
     ```
   </Tab>
 
   <Tab value="bun">
     ```bash
-    bun add gt-react@samsara
-    bun add --dev @generaltranslation/compiler@samsara gt@samsara @rollup/plugin-json @rollup/plugin-replace
+    bun add gt-react
+    bun add --dev @generaltranslation/compiler gt @rollup/plugin-json @rollup/plugin-replace
     ```
   </Tab>
 
   <Tab value="pnpm">
     ```bash
-    pnpm add gt-react@samsara
-    pnpm add --save-dev @generaltranslation/compiler@samsara gt@samsara @rollup/plugin-json @rollup/plugin-replace
+    pnpm add gt-react
+    pnpm add --save-dev @generaltranslation/compiler gt @rollup/plugin-json @rollup/plugin-replace
     ```
   </Tab>
 </Tabs>
@@ -248,4 +248,4 @@ Populate `src/_gt/*.json` using either workflow:
 
 Plain Rollup watch mode (`rollup -c -w`) rebuilds the bundle and reloads the browser rather than providing HMR. Live development translation hot reload is intended for HMR dev servers such as Vite; under Rollup, rebuild after source changes and re-run `npx gt translate` (or `npx gt generate`) to refresh `src/_gt/*.json`.
 
-(See the complete [`gt-react` Rollup example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/rollup-spa), or continue to [Internationalizing a React SPA](/docs/react/v12/guides/spa/internationalizing-react-spa)).
+(See the complete [`gt-react` Rollup example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0/examples/rollup-spa), or continue to [Internationalizing a React SPA](/docs/react/v12/guides/spa/internationalizing-react-spa)).

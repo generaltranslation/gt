@@ -14,7 +14,7 @@ related:
 The General Translation CLI supports two workflows for producing locale files from your code and content: translating through the General Translation platform with `gt translate`, or generating and maintaining local source and target JSON files without an account using `gt generate`.
 
 <Callout type="warn">
-If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), run `npx gt@samsara migrate` **before** running `gt translate` or `gt stage` so your existing translations carry over to v12 hashes. For local-only projects that do not use the General Translation platform, run `npx gt@samsara migrate --local` **before** `gt generate`. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
+If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), run `npx gt migrate` **before** running `gt translate` or `gt stage` so your existing translations carry over to v12 hashes. For local-only projects that do not use the General Translation platform, run `npx gt migrate --local` **before** `gt generate`. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
 </Callout>
 
 ## Translate with the platform [#platform-translate]
@@ -24,22 +24,22 @@ Run `gt translate` to scan your inline content and configured files, send new or
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
 <Tab value="npm">
 ```bash
-npx gt@samsara translate
+npx gt translate
 ```
 </Tab>
 <Tab value="yarn">
 ```bash
-yarn dlx gt@samsara translate
+yarn dlx gt translate
 ```
 </Tab>
 <Tab value="bun">
 ```bash
-bunx gt@samsara translate
+bunx gt translate
 ```
 </Tab>
 <Tab value="pnpm">
 ```bash
-pnpm dlx gt@samsara translate
+pnpm dlx gt translate
 ```
 </Tab>
 </Tabs>
@@ -50,14 +50,14 @@ On completion, `gt translate` updates:
 - `gt-lock.json` (version 2 lockfile) tracking translated file versions.
 - `_versionId` (and `_branchId` when branching is enabled) in `gt.config.json`, unless `omitConfigIds` or `--omit-config-ids` is set.
 
-Sign in with `npx gt@samsara login` for interactive local runs, or set `GT_API_KEY` and `GT_PROJECT_ID` in CI.
+Sign in with `npx gt login` for interactive local runs, or set `GT_API_KEY` and `GT_PROJECT_ID` in CI.
 
 ## Preview and scope a run [#preview-and-scope]
 
 Use `--dry-run` to inspect every inline message and standalone file the CLI would upload without contacting the API or writing files:
 
 ```bash
-npx gt@samsara translate --dry-run
+npx gt translate --dry-run
 ```
 
 Narrow or customize what the CLI scans with these flags:
@@ -92,7 +92,7 @@ If you handle translations yourself—using in-house linguists, an external TMS,
 `gt generate` is available for inline SDKs (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, and Python `gt-flask`/`gt-fastapi`) when `files.gt.output` is configured in `gt.config.json`.
 
 ```bash
-npx gt@samsara generate
+npx gt generate
 ```
 
 What `gt generate` does:
@@ -106,7 +106,7 @@ What `gt generate` does:
 Preview which files would change without writing anything:
 
 ```bash
-npx gt@samsara generate --dry-run
+npx gt generate --dry-run
 ```
 
 ## Check for untranslated drift in CI [#check-drift]
@@ -128,7 +128,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npx gt@samsara generate --check
+      - run: npx gt generate --check
 ```
 
-When `--check` fails, run `npx gt@samsara generate` locally, translate the new entries, and commit the updated locale files.
+When `--check` fails, run `npx gt generate` locally, translate the new entries, and commit the updated locale files.
