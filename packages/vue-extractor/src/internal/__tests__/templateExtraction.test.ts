@@ -322,6 +322,14 @@ describe('Vue template extraction', () => {
       ] satisfies JsxChildren[],
     },
     {
+      name: 'allows structural directives and component selectors on standalone counts',
+      imports: 'N, Plural',
+      setup: 'const show = true;',
+      template:
+        '<Plural :n="2"><N v-if="show" /><component v-else :is="N" /></Plural>',
+      expected: [] satisfies JsxChildren[],
+    },
+    {
       name: 'filters non-CLDR plural branch props',
       imports: 'Plural, T',
       template:
@@ -384,6 +392,13 @@ describe('Vue template extraction', () => {
   });
 
   it.each([
+    {
+      name: 'conditional count inside T',
+      imports: 'N, Plural, T',
+      setup: 'const show = true;',
+      template: '<T><Plural :n="2"><N v-if="show" /> files</Plural></T>',
+      error: 'source-shaping directive v-if',
+    },
     {
       name: 'source-shaping v-html',
       imports: 'T',
@@ -1422,6 +1437,31 @@ describe('Vue variable component interface validation', () => {
       'children on a gt-vue <DateTime> component'
     );
     expect(output.errors.join('\n')).toContain('unsupported value prop');
+  });
+
+  it.each([
+    ['/project/src/View.vue', '<N name="count" />'],
+    ['/project/src/View.vue', '<N :value="count" />'],
+    ['/project/src/View.vue', '<component :is="N" />'],
+    ['/project/src/View.vue', '<N>5</N>'],
+    ['/project/src/View.tsx', '<N name="count" />'],
+    ['/project/src/View.tsx', '<N value={count} />'],
+    ['/project/src/View.tsx', '<N>5</N>'],
+  ])('rejects props or children on <N> in %s: %s', async (file, n) => {
+    const script = `import { N, Plural, T } from 'gt-vue'; const count = getCount();`;
+    const plural = file.endsWith('.vue')
+      ? `<T><Plural :n="count">${n} files</Plural></T>`
+      : `<T><Plural n={count}>${n} files</Plural></T>`;
+    const output = await extractFromVueSource(
+      file.endsWith('.vue')
+        ? `<script setup lang="ts">${script}</script><template>${plural}</template>`
+        : `${script} export const View = () => ${plural};`,
+      file
+    );
+
+    expect(output.results).toEqual([]);
+    expect(output.errors).toHaveLength(1);
+    expect(output.errors[0]).toContain('props or children on a gt-vue <N>');
   });
 
   it('reports each invalid SFC use inside T only once', async () => {

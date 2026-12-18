@@ -1796,6 +1796,21 @@ function validateVariableElement(
   if (context.validatedVariableComponents.has(element)) return;
   context.validatedVariableComponents.add(element);
 
+  if (component === 'N') {
+    if (
+      element.openingElement.attributes.length ||
+      hasMeaningfulChildren(element.children)
+    ) {
+      addVueError(
+        context,
+        babelLocation(element.loc),
+        'Found props or children on a gt-vue <N> component',
+        'Use <N /> without props or children inside a <Plural> or <Ordinal>'
+      );
+    }
+    return;
+  }
+
   const explicitProps = new Set<string>();
   let hasSpread = false;
   for (const attribute of element.openingElement.attributes) {

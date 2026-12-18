@@ -180,6 +180,12 @@ loads translations before switching. If loading fails, the promise rejects
 and the current locale stays active. `onLocaleChange(listener)` runs after a
 change and returns an unsubscribe function.
 
+Inside `<Plural>` or `<Ordinal>`, use `<N />` to format the nearest count. A translation can move it between branches:
+
+```svelte
+<Plural n={count} one="One file"><N /> files</Plural>
+```
+
 ## Browser-only apps
 
 For an SPA without server rendering, initialize before mounting. Only

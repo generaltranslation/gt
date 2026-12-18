@@ -13,6 +13,8 @@ import {
   createSSRApp,
   defineComponent,
   h,
+  nextTick,
+  ref,
   type Component,
   type VNode,
   type VNodeChild,
@@ -24,6 +26,7 @@ import {
   Select,
   Currency,
   DateTime,
+  N,
   Num,
   Ordinal,
   Plural,
@@ -35,8 +38,10 @@ import { serializeVueChildren } from '../rendering/translateVueChildren';
 import {
   createTestGT,
   jsxHash,
+  mount,
   renderWithPlugin,
   stripFragmentMarkers,
+  textContent,
 } from './testUtils';
 
 type BranchTransformation = 'branch' | 'plural';
@@ -702,6 +707,104 @@ describe('Select and Plural attributes', () => {
     ).toBe('<b>элементов</b>');
   });
 
+  describe('a count in a translated branch', () => {
+    // Russian picks "one" for 21 too, so its branch shows the count, which
+    // the English "one" branch leaves out.
+    const count = { i: 2, v: '#' } as const;
+    const render = async (
+      branches: Record<string, JsxChildren>,
+      one: JsxChildren,
+      props: Record<string, unknown>,
+      slots: Record<string, () => VNodeChild>
+    ) => {
+      const source: JsxChildren = {
+        t: 'Plural',
+        i: 1,
+        d: { b: branches, t: 'p' },
+      };
+      const target: JsxChildren = {
+        t: 'Plural',
+        i: 1,
+        d: { b: { one }, t: 'p' },
+      };
+      const plugin = createTestGT({
+        defaultLocale: 'en',
+        loadTranslations: async () => ({ [jsxHash(source)]: target }),
+      });
+      await plugin.setLocale('ru');
+      const Root = defineComponent({
+        setup: () => () =>
+          h(T, null, () => h(Plural, { n: 21, ...props }, slots)),
+      });
+      return stripFragmentMarkers(
+        await renderToString(createSSRApp(Root).use(plugin))
+      );
+    };
+
+    it.each(['One file', ''])(
+      'renders the count even when the source branch is %j',
+      async (one) => {
+        const branches = { one, other: 'Files' };
+        const slots = { default: () => 'Files' };
+
+        expect(await render(branches, [count, ' файл'], { one }, slots)).toBe(
+          '21 файл'
+        );
+        expect(await render(branches, count, { one }, slots)).toBe('21');
+      }
+    );
+
+    it('is not the variable of the same id in the source branch', async () => {
+      expect(
+        await render(
+          { one: [{ i: 2, v: 'n' }, ' MB file'], other: 'Files' },
+          [count, ' файл, ', { i: 2, v: 'n' }, ' МБ'],
+          {},
+          {
+            one: () => [h(Num, { value: 100 }), ' MB file'],
+            default: () => 'Files',
+          }
+        )
+      ).toBe('21 файл, 100 МБ');
+    });
+
+    it('reaches into elements and a <Select>, and stops at a nested <Plural>', async () => {
+      const other = { default: () => 'Files' };
+      expect(
+        await render(
+          { one: { t: 'b', i: 2, c: 'One file' }, other: 'Files' },
+          { t: 'b', i: 2, c: [count, ' файл'] },
+          {},
+          { one: () => h('b', 'One file'), ...other }
+        )
+      ).toBe('<b>21 файл</b>');
+
+      expect(
+        await render(
+          {
+            one: { t: 'Select', i: 2, d: { b: { a: 'file' }, t: 's' } },
+            other: 'Files',
+          },
+          { t: 'Select', i: 2, d: { b: { a: [count, ' файл'] }, t: 's' } },
+          {},
+          { one: () => h(Select, { value: 'a', a: 'file' }), ...other }
+        )
+      ).toBe('21 файл');
+
+      expect(
+        await render(
+          {
+            one: { t: 'Plural', i: 2, d: { b: { other: 'files' }, t: 'p' } },
+            other: 'Files',
+          },
+          { t: 'Plural', i: 2, d: { b: { many: [count, ' файлов'] }, t: 'p' } },
+          {},
+          { one: () => h(Plural, { n: 5 }, () => 'files'), ...other }
+        )
+      ).toBe('5 файлов');
+    });
+  });
+
   it('lets the source pick when the translation has no branch for the value', async () => {
     const source: JsxChildren = {
       t: 'Select',
@@ -893,6 +996,225 @@ describe('Select and Plural attributes', () => {
       expect(mismatches).toEqual([]);
     }
   );
+});
+
+describe('<N>, the count of its <Plural>', () => {
+  // The same source as gt-react and the extractors write.
+  const source: JsxChildren = {
+    t: 'Plural',
+    i: 1,
+    d: {
+      b: {
+        one: 'One file',
+        other: [{ t: 'b', i: 2, c: { i: 3, v: '#' } }, ' files'],
+      },
+      t: 'p',
+    },
+  };
+  const files = (n: number) =>
+    h(Plural, { n, one: 'One file' }, () => [h('b', null, h(N)), ' files']);
+  const render = async (
+    root: () => VNodeChild,
+    locale = 'en',
+    translations: Record<string, JsxChildren> = {}
+  ) => {
+    const plugin = createTestGT({
+      defaultLocale: 'en',
+      loadTranslations: async () => translations,
+    });
+    await plugin.setLocale(locale);
+    return stripFragmentMarkers(
+      await renderToString(
+        createSSRApp(defineComponent({ setup: () => root })).use(plugin)
+      )
+    );
+  };
+
+  it('renders the count in a <Plural> outside <T>', async () => {
+    expect(await render(() => files(1234))).toBe('<b>1,234</b> files');
+    expect(await render(() => files(1))).toBe('One file');
+  });
+
+  it('renders the count in the source of a <T>', async () => {
+    expect(await render(() => h(T, null, () => files(1234)))).toBe(
+      '<b>1,234</b> files'
+    );
+  });
+
+  it('renders the count where a translation puts it', async () => {
+    // Russian picks "one" for 21 too, so it shows the count there.
+    const count = { i: 3, v: '#' } as const;
+    const translations = {
+      [jsxHash(source)]: {
+        t: 'Plural',
+        i: 1,
+        d: {
+          b: {
+            one: [count, ' файл'],
+            other: [{ t: 'b', i: 2, c: count }, ' файла'],
+          },
+          t: 'p',
+        },
+      } satisfies JsxChildren,
+    };
+    const translated = (n: number) =>
+      render(() => h(T, null, () => files(n)), 'ru', translations);
+
+    expect(await translated(21)).toBe('21 файл');
+    expect(await translated(22)).toBe('<b>22</b> файла');
+  });
+
+  it('renders the count in the translation of a <T> inside its <Plural>', async () => {
+    const inner: JsxChildren = [{ i: 1, v: '#' }, ' files'];
+    expect(
+      await render(
+        () => h(Plural, { n: 5 }, () => h(T, null, () => [h(N), ' files'])),
+        'ru',
+        { [jsxHash(inner)]: [{ i: 1, v: '#' }, ' файлов'] }
+      )
+    ).toBe('5 файлов');
+  });
+
+  it('uses the nearest count across nested cardinal and ordinal branches', async () => {
+    const nested = () =>
+      h(Plural, { n: 7 }, () => [
+        h(N),
+        '/',
+        h(
+          Ordinal,
+          { n: 2 },
+          { two: () => [h(N), 'nd'], default: () => [h(N), 'th'] }
+        ),
+        '/',
+        h(N),
+      ]);
+    expect(await render(nested)).toBe('7/2nd/7');
+    expect(await render(() => h(T, null, nested))).toBe('7/2nd/7');
+    const count = { v: '#', i: 2 } as const;
+    expect(
+      await render(() => h(T, null, nested), 'fr', {
+        [jsxHash(serializeVueChildren(nested()))]: {
+          t: 'Plural',
+          i: 1,
+          d: {
+            t: 'p',
+            b: {
+              other: [
+                count,
+                '/',
+                {
+                  t: 'Ordinal',
+                  i: 3,
+                  d: { t: 'o', b: { other: [count, 'e'] } },
+                },
+                '/',
+                count,
+              ],
+            },
+          },
+        },
+      })
+    ).toBe('7/2e/7');
+  });
+
+  it('reports an orphan and renders nothing in production', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await render(() => ['Total: ', h(N)])).toBe('Total: ');
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('<N> has no count to show')
+      );
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('throws for an orphan in development, inside and outside <T>', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    try {
+      await expect(render(() => h(N))).rejects.toThrow(
+        '<N> has no count to show'
+      );
+      await expect(render(() => h(T, null, () => h(N)))).rejects.toThrow(
+        '<N> has no count to show'
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // <T> renders a plural's branch without mounting the <Plural>.
+  describe('rendered by another component', () => {
+    const Count = defineComponent({ setup: () => () => h(N) });
+    const counted = () =>
+      h(T, null, () => h(Plural, { n: 1234 }, () => [h(Count), ' files']));
+
+    it.each(['en', 'de'])(
+      'uses the source locale for an untranslated <T> in %s',
+      async (locale) => {
+        expect(await render(counted, locale)).toBe('1,234 files');
+      }
+    );
+
+    it('renders the count in a translation', async () => {
+      const source: JsxChildren = {
+        t: 'Plural',
+        i: 1,
+        d: { b: { other: [{ t: 'C2', i: 2 }, ' files'] }, t: 'p' },
+      };
+      expect(
+        await render(counted, 'fr', {
+          [jsxHash(source)]: {
+            t: 'Plural',
+            i: 1,
+            d: { b: { other: [{ t: 'C2', i: 2 }, ' fichiers'] }, t: 'p' },
+          },
+        })
+      ).toBe('1\u202f234 fichiers');
+    });
+
+    it.each(['en', 'fr'])(
+      'stays mounted when the count changes in %s',
+      async (locale) => {
+        let setupCount = 0;
+        const Stateful = defineComponent({
+          setup() {
+            setupCount += 1;
+            return () => h(N);
+          },
+        });
+        const source: JsxChildren = {
+          t: 'Plural',
+          i: 1,
+          d: { b: { other: [{ t: 'C2', i: 2 }, ' files'] }, t: 'p' },
+        };
+        const plugin = createTestGT({
+          defaultLocale: 'en',
+          loadTranslations: async () => ({ [jsxHash(source)]: source }),
+        });
+        await plugin.setLocale(locale);
+        const n = ref(1234);
+        const mounted = mount(
+          defineComponent({
+            setup: () => () =>
+              h(T, null, () =>
+                h(Plural, { n: n.value }, () => [h(Stateful), ' files'])
+              ),
+          }),
+          plugin
+        );
+
+        n.value = 2345;
+        await nextTick();
+
+        expect(textContent(mounted.root)).toBe(
+          `${new Intl.NumberFormat(locale).format(2345)} files`
+        );
+        expect(setupCount).toBe(1);
+        mounted.app.unmount();
+      }
+    );
+  });
 });
 
 describe('gt-vue formatting components', () => {

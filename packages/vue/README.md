@@ -264,6 +264,7 @@ const m = useMessages();
   slot.
 - `<Ordinal :n="place">` is `<Plural>` for ordinals such as 1st, 2nd and 3rd:
   it selects among the locale's ordinal categories.
+- `<N />` formats the count of the nearest `<Plural>` or `<Ordinal>`. A translation can move the count between branches: `<Plural :n="count" one="One file"><N /> files</Plural>`.
 - `<Select :value="key">` selects an arbitrary named slot, or the default slot
   when no slot matches.
 

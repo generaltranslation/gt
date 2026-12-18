@@ -9,6 +9,7 @@
     "./relative-time",
     "./plural",
     "./ordinal",
+    "./n",
     "./select"
   ]
 }

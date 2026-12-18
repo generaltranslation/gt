@@ -37,6 +37,7 @@ const RESERVED_T_PROPS = new Set(['_hash', '_gtm', '_source']);
 const VARIABLE_TYPES = {
   Var: 'variable',
   Num: 'number',
+  N: 'count',
   Currency: 'currency',
   DateTime: 'datetime',
   RelativeTime: 'relativetime',
@@ -524,6 +525,8 @@ class TranslationBuilder {
   ): Variable | undefined {
     const id = ++counter.index;
     const variableType = VARIABLE_TYPES[kind as keyof typeof VARIABLE_TYPES];
+    // A translated count reads the nearest plural, never a source snippet by id.
+    if (kind === 'N') return { i: id, v: minifyVariableType(variableType) };
     const nameAttribute = findAttribute(node, 'name');
     const name = nameAttribute && getStaticString(nameAttribute);
     if (nameAttribute && name === undefined) {

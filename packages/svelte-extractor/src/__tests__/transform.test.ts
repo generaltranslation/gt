@@ -601,6 +601,21 @@ describe('errors', () => {
     ).toEqual([]);
   });
 
+  it.each(['<Count name="n" />', '<Count>{n}</Count>', '<Count value={n} />'])(
+    'rejects props or children on %s inside and outside <T>',
+    (markup) => {
+      const source = `<script>import { T, N as Count, Ordinal } from 'gt-svelte';</script>
+        <T><Ordinal n={2}>${markup}th</Ordinal></T>${markup}`;
+      const result = analyzeSvelteSource(source, { parse });
+      expect(result.errors.map((error) => error.whatHappened)).toEqual([
+        'Found props or children on a gt-svelte <N> component',
+        'Found props or children on a gt-svelte <N> component',
+      ]);
+      expect(result.translations).toEqual([]);
+      expect(transform(source)?.errors).toEqual(result.errors);
+    }
+  );
+
   it('rejects variable children that cannot become the value', () => {
     const errorsFor = (markup: string) =>
       analyzeSvelteSource(

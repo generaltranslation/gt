@@ -168,11 +168,9 @@ const RESERVED_T_PROPS = new Set([
   'ref-key',
 ]);
 
+const STRUCTURAL_DIRECTIVES = new Set(['if', 'else', 'else-if', 'for']);
 const SOURCE_SHAPING_DIRECTIVES = new Set([
-  'if',
-  'else',
-  'else-if',
-  'for',
+  ...STRUCTURAL_DIRECTIVES,
   'html',
   'text',
 ]);
@@ -363,7 +361,12 @@ function visitTemplateChildren(
       );
     }
     if (component && isVariableComponent(component.originalName)) {
-      validateVariableComponentShape(child, component.originalName, context);
+      validateVariableComponentShape(
+        child,
+        component.originalName,
+        context,
+        insideTranslation
+      );
     }
     if (component?.originalName === 'T' && !insideTranslation) {
       extractTranslationComponent(
@@ -1744,7 +1747,7 @@ function serializeElement(
   }
 
   if (isVariableComponent(originalName)) {
-    validateVariableComponentShape(element, originalName, context);
+    validateVariableComponentShape(element, originalName, context, true);
     const name = findElementProperty(
       element,
       'name',
@@ -2109,10 +2112,32 @@ function validateRichElement(
 function validateVariableComponentShape(
   element: ElementNode,
   component: keyof typeof variableTypes,
-  context: VueExtractionContext
+  context: VueExtractionContext,
+  insideTranslation: boolean
 ): void {
   if (context.validatedVariableComponents.has(element)) return;
   context.validatedVariableComponents.add(element);
+
+  if (component === 'N') {
+    const hasProps = element.props.some((property) => {
+      if (insideTranslation) return true;
+      if (isCompilerConsumedComponentSelectorProperty(element, property))
+        return false;
+      return (
+        property.type !== NodeTypes.DIRECTIVE ||
+        !STRUCTURAL_DIRECTIVES.has(property.name)
+      );
+    });
+    if (hasProps || hasMeaningfulSlotContent(element.children, context)) {
+      addVueError(
+        context,
+        element.loc,
+        'Found props or children on a gt-vue <N> component',
+        'Use <N /> without props or children inside a <Plural> or <Ordinal>'
+      );
+    }
+    return;
+  }
 
   if (component !== 'Var') {
     if (!hasTemplateProp(element, 'value')) {

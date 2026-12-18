@@ -7,11 +7,13 @@ description: Render cardinal plural branches using CLDR plural rules and exact n
 
 `<Plural>` selects a branch for a cardinal count `n` following ICU plural rules: exact numeric matches first (`_0`, `_1`, and so on), then the active locale's CLDR cardinal plural category (`zero`, `one`, `two`, `few`, `many`), and finally its default `children` as the `other` fallback.
 
+Use [`<N />`](/docs/svelte/v12/reference/components/n) in a branch to display the locale-formatted count without repeating the input.
+
 ## Overview [#overview]
 
 ```svelte title="src/lib/InboxCount.svelte"
 <script lang="ts">
-  import { T, Plural, Num } from 'gt-svelte';
+  import { T, Plural, N } from 'gt-svelte';
 
   let { count }: { count: number } = $props();
 </script>
@@ -19,7 +21,7 @@ description: Render cardinal plural branches using CLDR plural rules and exact n
 <T>
   <Plural n={count} _0="No messages">
     {#snippet one()}You have <b>1</b> message{/snippet}
-    You have <b><Num value={count} /></b> messages
+    You have <b><N /></b> messages
   </Plural>
 </T>
 ```
@@ -77,7 +79,7 @@ When used inside [`<T>`](/docs/svelte/v12/reference/components/t), [`gtPreproces
 
 ```svelte title="src/lib/FileCounter.svelte"
 <script lang="ts">
-  import { T, Plural, Num } from 'gt-svelte';
+  import { T, Plural, N } from 'gt-svelte';
 
   let { files }: { files: number } = $props();
 </script>
@@ -85,7 +87,7 @@ When used inside [`<T>`](/docs/svelte/v12/reference/components/t), [`gtPreproces
 <p>
   <T>
     <Plural n={files} _0="No files selected" one="1 file selected">
-      <Num value={files} /> files selected
+      <N /> files selected
     </Plural>
   </T>
 </p>
