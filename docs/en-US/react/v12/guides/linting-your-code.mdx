@@ -170,13 +170,18 @@ export function FileCounter({ count }: { count: number }) {
 }
 ```
 
-By default, `static-branch` offers an editor suggestion to add [`part`](/docs/react/v12/reference/functions/branching-helpers#part) and its import. To fix both branches above with `eslint --fix` or your editor's ESLint fix on save, enable [`autoInsertPart`](/docs/react/v12/reference/lint-rules#static-branch) after the recommended preset:
+By default, `static-branch` offers an editor suggestion to add [`part`](/docs/react/v12/reference/functions/branching-helpers#part) and its import. To fix both branches above with `eslint --fix` or your editor's ESLint fix on save, enable [`autoInsertPart`](/docs/react/v12/reference/lint-rules#static-branch) after the recommended preset. If your config doesn't already cover TypeScript and TSX files, install `@typescript-eslint/parser` as a dev dependency and configure it as shown:
 
 ```js title="eslint.config.mjs"
 import gtLinter from '@generaltranslation/react-core-linter';
+import tsParser from '@typescript-eslint/parser';
 
 export default [
   gtLinter.configs.recommended,
+  {
+    files: ['**/*.{ts,tsx}'],
+    languageOptions: { parser: tsParser },
+  },
   {
     rules: {
       '@generaltranslation/react-core-linter/static-branch': [

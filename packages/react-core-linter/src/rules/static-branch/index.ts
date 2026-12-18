@@ -16,7 +16,6 @@ import {
 } from '@typescript-eslint/utils';
 import type {
   RuleContext,
-  RuleFix,
   RuleFixer,
 } from '@typescript-eslint/utils/ts-eslint';
 import {
@@ -127,18 +126,18 @@ function isExtractableBranch(context: Context, node: TSESTree.Node): boolean {
   );
 }
 
+type PartBinding = { name: string; importAfter?: TSESTree.ImportSpecifier };
+
 /**
  * The local name for part at `node`: an existing value import, or
  * `part` added to the helper's import. Undefined when `part` means something
  * else there, including a type-only import, so no fix is offered.
  */
-function getPartName(
+function getPartBinding(
   context: Context,
   node: TSESTree.Node,
-  helperImport: TSESTree.ImportSpecifier,
-  fixer: RuleFixer,
-  fixes: RuleFix[]
-): string | undefined {
+  helperImport: TSESTree.ImportSpecifier
+): PartBinding | undefined {
   const scope = context.sourceCode.getScope(node);
   for (const statement of context.sourceCode.ast.body) {
     if (
@@ -155,7 +154,7 @@ function getPartName(
         ASTUtils.findVariable(scope, specifier.local.name)?.defs[0]?.node ===
           specifier
       ) {
-        return specifier.local.name;
+        return { name: specifier.local.name };
       }
     }
   }
@@ -174,8 +173,24 @@ function getPartName(
   );
   const lastNamed = named[named.length - 1];
   if (!lastNamed) return undefined;
-  fixes.push(fixer.insertTextAfter(lastNamed, `, ${PART_HELPER}`));
-  return PART_HELPER;
+  return { name: PART_HELPER, importAfter: lastNamed };
+}
+
+function wrapInPart(
+  binding: PartBinding,
+  branches: TSESTree.TemplateLiteral[]
+) {
+  return (fixer: RuleFixer) => {
+    const fixes = branches.map((branch) =>
+      fixer.insertTextBefore(branch, binding.name)
+    );
+    if (binding.importAfter) {
+      fixes.unshift(
+        fixer.insertTextAfter(binding.importAfter, `, ${binding.name}`)
+      );
+    }
+    return fixes;
+  };
 }
 
 export const staticBranch = createRule<Options, MessageIds>({
@@ -211,6 +226,8 @@ export const staticBranch = createRule<Options, MessageIds>({
   },
   defaultOptions: [{ autoInsertPart: false }],
   create(context, [{ autoInsertPart }]) {
+    const needsImport: TSESTree.TemplateLiteral[] = [];
+    let newBinding: PartBinding | undefined;
     return {
       CallExpression(node) {
         const helperImport = getHelperImport(context, node.callee);
@@ -246,18 +263,11 @@ export const staticBranch = createRule<Options, MessageIds>({
             context.report({ node: value, messageId: 'needsPart' });
             continue;
           }
-          const wrapInPart = (fixer: RuleFixer) => {
-            const fixes: RuleFix[] = [];
-            const name = getPartName(
-              context,
-              value,
-              helperImport,
-              fixer,
-              fixes
-            );
-            if (!name) return null;
-            return [...fixes, fixer.insertTextBefore(value, name)];
-          };
+          const binding = getPartBinding(context, value, helperImport);
+          if (!binding) {
+            context.report({ node: value, messageId: 'needsPart' });
+            continue;
+          }
           // Only n is known to throw on string coercion; other values may change meaning under part.
           const autoFix =
             autoInsertPart &&
@@ -265,15 +275,28 @@ export const staticBranch = createRule<Options, MessageIds>({
             value.expressions.every((expression) =>
               isHelper(context, expression, 'n')
             );
+          if (autoFix && binding.importAfter) {
+            newBinding ??= binding;
+            needsImport.push(value);
+            continue;
+          }
+          const fix = wrapInPart(binding, [value]);
           context.report({
             node: value,
             messageId: 'needsPart',
-            fix: autoFix ? wrapInPart : null,
-            suggest: autoFix
-              ? null
-              : [{ messageId: 'wrapInPart', fix: wrapInPart }],
+            fix: autoFix ? fix : null,
+            suggest: autoFix ? null : [{ messageId: 'wrapInPart', fix }],
           });
         }
+      },
+      'Program:exit'() {
+        if (!newBinding) return;
+        // Single-pass linters leave separate diagnostics open even when a shared fix edits every branch.
+        context.report({
+          node: needsImport[0]!, // The first branch sets newBinding.
+          messageId: 'needsPart',
+          fix: wrapInPart(newBinding, needsImport),
+        });
       },
     };
   },

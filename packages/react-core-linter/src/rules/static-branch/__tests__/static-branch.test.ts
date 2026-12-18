@@ -37,13 +37,22 @@ ruleTester.run('static-branch', staticBranch, {
       options: [{ autoInsertPart: true }],
       code: `import { plural, n } from 'gt-react';
 plural(count, { one: \`\${n} file\`, other: \`\${n} files\` });`,
-      errors: [{ messageId: 'needsPart' }, { messageId: 'needsPart' }],
-      output: [
-        `import { plural, n, part } from 'gt-react';
-plural(count, { one: part\`\${n} file\`, other: \`\${n} files\` });`,
-        `import { plural, n, part } from 'gt-react';
+      errors: [{ messageId: 'needsPart' }],
+      output: `import { plural, n, part } from 'gt-react';
 plural(count, { one: part\`\${n} file\`, other: part\`\${n} files\` });`,
-      ],
+    },
+    {
+      name: 'shares one part import across separate helper imports and calls',
+      options: [{ autoInsertPart: true }],
+      code: `import { plural, n } from 'gt-react';
+plural(count, { other: \`\${n} files\` });
+import { ordinal } from 'gt-react';
+ordinal(place, { other: \`\${n}th\` });`,
+      errors: [{ messageId: 'needsPart' }],
+      output: `import { plural, n, part } from 'gt-react';
+plural(count, { other: part\`\${n} files\` });
+import { ordinal } from 'gt-react';
+ordinal(place, { other: part\`\${n}th\` });`,
     },
     {
       name: 'resolves aliased ordinal, n and part imports',
