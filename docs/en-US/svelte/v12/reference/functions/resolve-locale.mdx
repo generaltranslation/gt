@@ -50,49 +50,7 @@ A locale code guaranteed to be one of your configured supported locales (includi
 
 ## Examples [#examples]
 
-Set `<html lang>` and `dir` in `src/hooks.server.ts` so the initial HTML document matches the resolved locale:
-
-<Tabs items={['SvelteKit 3', 'SvelteKit 2']}>
-  <Tab value="SvelteKit 3">
-    ```ts title="src/hooks.server.ts" no-check
-    import type { Handle } from '@sveltejs/kit/hooks';
-    import '#lib/gt.ts';
-    import { getLocaleDirection, resolveLocale } from 'gt-svelte';
-
-    export const handle: Handle = ({ event, resolve }) => {
-      const locale = resolveLocale(
-        event.cookies.get('generaltranslation.locale')
-      );
-      return resolve(event, {
-        transformPageChunk: ({ html }) =>
-          html
-            .replace('%lang%', locale)
-            .replace('%dir%', getLocaleDirection(locale)),
-      });
-    };
-    ```
-  </Tab>
-
-  <Tab value="SvelteKit 2">
-    ```ts title="src/hooks.server.ts" no-check
-    import type { Handle } from '@sveltejs/kit';
-    import '$lib/gt';
-    import { getLocaleDirection, resolveLocale } from 'gt-svelte';
-
-    export const handle: Handle = ({ event, resolve }) => {
-      const locale = resolveLocale(
-        event.cookies.get('generaltranslation.locale')
-      );
-      return resolve(event, {
-        transformPageChunk: ({ html }) =>
-          html
-            .replace('%lang%', locale)
-            .replace('%dir%', getLocaleDirection(locale)),
-      });
-    };
-    ```
-  </Tab>
-</Tabs>
+For a custom preference list, pass the candidates in priority order. For standard HTTP negotiation, [`parseLocale()`](/docs/svelte/v12/reference/functions/locale#parse-locale) reads the configured cookie and `Accept-Language` header for you. Use the same result for your [HTML attributes](/docs/svelte/v12/guides/managing-locales#ssr-html-attributes) and [server-loaded catalog](/docs/svelte/v12/reference/functions/load-translations).
 
 ## Other notes [#other-notes]
 

@@ -21,9 +21,9 @@ For standalone content files (JSON, Markdown, MDX, YAML, PO, HTML, XCStrings, an
 
 | Stage | Command | What it does | Required key permissions |
 | :--- | :--- | :--- | :--- |
-| 1. Upload | `npx gt@samsara upload` | Uploads source files and existing local translations without starting translation jobs. | `project:files:write` |
-| 2. Enqueue | `npx gt@samsara enqueue` | Queues translation jobs for the uploaded file versions and returns immediately. | `project:files:write`, `project:translations:enqueue`, `project:context:write` |
-| 3. Download | `npx gt@samsara download` | Downloads completed translations to your configured output paths and runs postprocessing. | `project:files:read` |
+| 1. Upload | `npx gt upload` | Uploads source files and existing local translations without starting translation jobs. | `project:files:write` |
+| 2. Enqueue | `npx gt enqueue` | Queues translation jobs for the uploaded file versions and returns immediately. | `project:files:write`, `project:translations:enqueue`, `project:context:write` |
+| 3. Download | `npx gt download` | Downloads completed translations to your configured output paths and runs postprocessing. | `project:files:read` |
 
 Using separate scoped keys per job lets you follow least privilege across build, trigger, and deployment environments. (See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys).)
 
@@ -52,8 +52,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npx gt@samsara upload
-      - run: npx gt@samsara enqueue
+      - run: npx gt upload
+      - run: npx gt enqueue
 ```
 
 You can also run `gt upload` alone in a separate job when you only want to register source files or seed existing local translations into a project or branch (`--enable-branching`) without triggering translation billing yet.
@@ -83,7 +83,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npx gt@samsara download
+      - run: npx gt download
       - run: npm run build
 ```
 

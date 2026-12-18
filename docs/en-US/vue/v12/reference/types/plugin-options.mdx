@@ -1,11 +1,41 @@
 ---
 
 title: Plugin options
-description: Configuration types for createGT and initializeGTSPA plugins. API reference for CreateGTOptions and InitializeGTSPAOptions.
+description: Separate shared runtime settings from per-app state. API reference for InitializeGTOptions, CreateGTOptions, and InitializeGTSPAOptions.
 
 ---
 
-Use `CreateGTOptions` with [`createGT()`](/docs/vue/v12/reference/functions/create-gt) for isolated reactive or SSR plugins, and `InitializeGTSPAOptions` with [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) for the browser-only SPA singleton runtime.
+Configure the runtime once with [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt). Pass only the app's initial state to [`createGT()`](/docs/vue/v12/reference/functions/create-gt).
+
+## `InitializeGTOptions` [#initialize-gt-options]
+
+### `defaultLocale`
+
+Required source locale and fallback when no preference matches. There is no implicit source language.
+
+### `locales`
+
+Target locales to support in addition to the source. Reuse [`gt.config.json`](/docs/vue/v12/reference/config#locales) so the runtime and CLI agree.
+
+### `localeMatcher`
+
+Use `'best fit'` (default) to allow related regional variants or `'lookup'` for strict RFC 4647 lookup.
+
+### `customMapping`
+
+[Custom aliases](/docs/vue/v12/reference/config#custommapping) preserve the catalog key while using a canonical code for formatting and plural rules.
+
+### `localeCookieName`
+
+Name of the browser cookie that stores the selected locale. Defaults to `generaltranslation.locale`. Use the same name on the server when resolving requests.
+
+### `loadTranslations`
+
+The [loader](/docs/vue/v12/reference/types/catalog-types#load-translations) takes precedence over remote loading. Without one, supply a project ID for [CDN delivery](/docs/vue/v12/guides/storing-translations#cdn). Set `cacheUrl` for a custom remote store or `null` to disable remote loading. `cacheExpiryTime` controls server cache lifetime in milliseconds. Set `timeZone` to keep date and time formatting consistent across environments.
+
+### Credentials
+
+`projectId` and `apiKey` take precedence over [environment values](/docs/vue/v12/reference/functions/gt-vue#credentials). Keep keys out of browser configuration. `runtimeUrl` selects the runtime translation endpoint; `null` disables runtime requests.
 
 ## `CreateGTOptions` [#create-gt-options]
 
@@ -13,66 +43,19 @@ Use `CreateGTOptions` with [`createGT()`](/docs/vue/v12/reference/functions/crea
 
 | Property | Type | Description |
 | - | - | - |
-| [`customMapping?`](#custommapping) | `CustomMapping` | Maps custom locale keys to display metadata or a canonical formatting locale code. |
-| [`defaultLocale`](#defaultlocale) | `string` | Locale the source text is written in. |
-| [`loadTranslations?`](#loadtranslations) | `LoadTranslations` | Async catalog loader called once for each uncached locale. |
-| [`locale?`](#locale) | `string` | Explicit initial locale. Wins over the browser cookie during hydration; when omitted, the cookie wins over `defaultLocale`. |
-| [`localeCookieName?`](#localecookiename) | `string` | Browser cookie name used to persist the active locale. Default: `"generaltranslation.locale"` |
+| [`locale?`](#locale) | `string \| string[] \| undefined` | Explicit locale or preferences, ahead of the cookie and browser languages. |
+| [`translations?`](#translations) | `TranslationsSnapshot` | Pass the same snapshot to the server render and to hydration. |
 
 {/* /sdk */}
-
-### `customMapping`
-
-Maps custom locale keys to display metadata or a canonical formatting locale `code`, such as `{ pirate: { code: 'fr-FR' } }`. Formatting components ([`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), [`<DateTime>`](/docs/vue/v12/reference/components/datetime)) and plural components ([`<Plural>`](/docs/vue/v12/reference/components/plural), [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal)) use the mapped canonical code, while catalog loading and the persisted cookie keep the original alias key.
-
-### `defaultLocale`
-
-The locale that your source templates and strings are authored in, and the fallback locale when no explicit or persisted locale exists. `gt-vue` never calls [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) for `defaultLocale` because source content already represents it. Omitting `defaultLocale` throws a diagnostic error.
-
-### `loadTranslations`
-
-Async function returning the [`TranslationCatalog`](/docs/vue/v12/reference/types/catalog-types#translation-catalog) for a requested locale. When omitted, non-default locales resolve to `{}`. Successful results are cached per plugin instance and concurrent loads for the same locale share one promise. Rejections are logged and rethrown without being cached.
 
 ### `locale`
 
-Sets the initial active locale explicitly. On the server, pass the request's resolved locale (falling back to `defaultLocale` when omitted). In the browser, an explicit `locale` takes precedence over any stale cookie and writes itself to that cookie so client hydration matches SSR output; when omitted, the saved browser cookie wins over `defaultLocale`.
+Pass a locale or ordered preferences. On the server or with a snapshot, the runtime uses these preferences rather than browser settings.
 
-### `localeCookieName`
+### `translations`
 
-Name of the browser cookie used to read and persist the active locale. Customize this when integrating with an existing router or server cookie convention.
+Pass a [`TranslationsSnapshot`](/docs/vue/v12/reference/types/catalog-types#translation-catalog) with its matching locale when [hydrating server HTML](/docs/vue/v12/reference/functions/create-gt#ssr).
 
 ## `InitializeGTSPAOptions` [#initialize-gt-spa-options]
 
-`InitializeGTSPAOptions` extends [`CreateGTOptions`](#create-gt-options) with the locale-matching fields from `gt.config.json`, allowing you to spread `gt.config.json` directly into [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa).
-
-{/* sdk:properties gt-vue#InitializeGTSPAOptions */}
-
-| Property | Type | Description |
-| - | - | - |
-| [`customMapping?`](#custommapping) | `CustomMapping` | Maps custom locale keys to display metadata or a canonical formatting locale code. |
-| [`defaultLocale`](#defaultlocale) | `string` | Locale the source text is written in. |
-| [`loadTranslations?`](#loadtranslations) | `LoadTranslations` | Async catalog loader called once for each uncached locale. |
-| [`locale?`](#locale) | `string` | Explicit initial locale. Wins over the browser cookie during hydration; when omitted, the cookie wins over `defaultLocale`. |
-| [`localeCookieName?`](#localecookiename) | `string` | Browser cookie name used to persist the active locale. Default: `"generaltranslation.locale"` |
-| [`locales?`](#locales) | `readonly string[]` | Approved locales the application supports. Omitting this field places no restriction on allowed locales. |
-| [`localeMatcher?`](#localematcher) | `LocaleMatcher` | Algorithm used to match requested locales against configured locales. |
-
-{/* /sdk */}
-
-### `locales`
-
-List of supported target locale codes. When provided, [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) resolves cookies, explicit `locale`, preloads, and `setLocale()` targets against `[defaultLocale, ...locales]`. Exact case-insensitive matches preserve the configured spelling for catalog loading; unsupported values fall back to `defaultLocale`. When omitted, supported locales are unrestricted and only casing or canonical variants of `defaultLocale` normalize to `defaultLocale`.
-
-### `localeMatcher`
-
-Controls how [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) matches requested or cookie locales against `locales` (defaults to `"best fit"`):
-
-- **`"best fit"`:** Runs RFC 4647 Lookup within each requested language, then accepts a configured locale sharing the same language and script (for example matching `"es-MX"` to `"es"` or `"es-ES"`).
-- **`"lookup"`:** Enforces strict RFC 4647 Lookup prefix matching without falling back to sibling regional variants.
-
-## Version history [#version-history]
-
-| Version | Changes |
-| --- | --- |
-| v12 | Made `defaultLocale` required on both `CreateGTOptions` and `InitializeGTSPAOptions`. Added `localeMatcher` to `InitializeGTSPAOptions`. Consolidated both option types onto one reference page. |
-| v11 | Documented separately as `CreateGTOptions` and `InitializeGTSPAOptions`, with optional `defaultLocale` defaulting to `'en'`. |
+Import this type from `gt-vue/spa`. [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) takes the shared runtime settings plus an optional initial `locale`. It loads its own catalog, so it doesn't take a hydration snapshot.

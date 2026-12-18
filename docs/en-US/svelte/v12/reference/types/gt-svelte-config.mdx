@@ -21,7 +21,10 @@ import type { GTSvelteConfig } from 'gt-svelte';
 | [`customMapping`](#custommapping) | Custom locale aliases and display-property overrides. | `Record<string, string \| Partial<LocaleProperties>>` | Yes | `{}` |
 | [`localeMatcher`](#localematcher) | Algorithm used to match candidate locales against supported locales. | `'lookup' \| 'best fit'` | Yes | `'best fit'` |
 | [`timeZone`](#timezone) | Default IANA time zone for date and time formatting. | `string` | Yes | Host time zone |
-| [`projectId`](#projectid) | General Translation project ID for loading from the remote store. | `string` | Yes | — |
+| [`localeCookieName`](#localecookiename) | Cookie used to read and save the active locale. | `string` | Yes | `generaltranslation.locale` |
+| [`projectId`](#projectid) | Project ID for CDN and runtime requests. | `string` | Yes | `GT_PROJECT_ID` |
+| [`apiKey`](#apikey) | Project key for runtime translation. | `string` | Yes | `GT_API_KEY` |
+| [`runtimeUrl`](#runtimeurl) | Runtime translation endpoint. | `string \| null` | Yes | General Translation runtime API |
 | [`cacheUrl`](#cacheurl) | Remote catalog base URL, or `null` to disable translation loading. | `string \| null` | Yes | General Translation remote store URL |
 | [`cacheExpiryTime`](#cacheexpirytime) | Cache TTL in milliseconds, or `null` to disable expiry. | `number \| null` | Yes | `60000` on server; `null` in browser |
 
@@ -31,7 +34,7 @@ import type { GTSvelteConfig } from 'gt-svelte';
 
 **Type** `string` · **Required**
 
-BCP 47 locale code of the source content written in your Svelte components and string calls, such as `'en'` or `'en-US'`. Calling [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) without a `defaultLocale` throws an error.
+BCP 47 locale code of the source content written in your Svelte components and tagged messages, such as `'en'` or `'en-US'`. Calling [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) without a `defaultLocale` throws an error.
 
 `defaultLocale` is always included in the supported locale list returned by [`useLocales()`](/docs/svelte/v12/reference/functions/use-locales), even if you omit it from `locales`.
 
@@ -83,6 +86,10 @@ Controls how [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-lo
 
 Default IANA time zone identifier (such as `'UTC'` or `'America/New_York'`) used when formatting dates with [`<DateTime>`](/docs/svelte/v12/reference/components/datetime) unless overridden in component `options`. Setting an explicit `timeZone` avoids server-to-browser hydration mismatches when formatting timestamps.
 
+### `localeCookieName`
+
+The root browser runtime persists the selected locale in this cookie. [`parseLocale()`](/docs/svelte/v12/reference/functions/locale#parse-locale) reads the same name on the server.
+
 ## Loading and caching fields [#loading-fields]
 
 ### `loadTranslations`
@@ -103,6 +110,14 @@ When omitted, `gt-svelte` selects a loader in this order:
 **Type** `string` · **Optional**
 
 Project identifier used when loading catalogs from General Translation's remote store (or a custom `cacheUrl`). Not required when you supply a custom [`loadTranslations`](#loadtranslations) function that loads local files.
+
+### `apiKey`
+
+Use a project API key with **Runtime translation** permission for [`tx`](/docs/svelte/v12/reference/functions/tx) on the server. Explicit credentials override environment values. Don't put secrets in shared modules. [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) exposes the key to browser clients during development only.
+
+### `runtimeUrl`
+
+Override the endpoint for runtime requests or set `null` to disable them. This is separate from catalog loading.
 
 ### `cacheUrl`
 
@@ -128,7 +143,7 @@ import gtConfig from '../../gt.config.json';
 
 const config: GTSvelteConfig = {
   defaultLocale: gtConfig.defaultLocale,
-  locales: [gtConfig.defaultLocale, ...gtConfig.locales],
+  locales: gtConfig.locales,
   timeZone: 'UTC',
   loadTranslations: async (locale) => {
     try {
@@ -144,5 +159,5 @@ initializeGT(config);
 
 ## Other notes [#other-notes]
 
-- `gt-svelte` renders synchronously from loaded catalogs and does not perform on-demand runtime translation. Additional fields accepted by the underlying `gt-i18n` cache type (such as `apiKey`, `runtimeUrl`, `modelProvider`, `batchConfig`, `runtimeTranslation`, `localeRouting`, and `files`) are ignored by the `gt-svelte` runtime. Never place `GT_API_KEY` in a module imported by browser code.
+- Reactive lookups render from the current snapshot. With [development hot reload](/docs/svelte/v12/reference/functions/gt-svelte#credentials), a missing entry can trigger a runtime translation and rerender when it arrives.
 - Calling [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) again replaces the active configuration and clears the in-memory translation cache.

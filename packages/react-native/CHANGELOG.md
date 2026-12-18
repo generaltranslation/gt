@@ -1,5 +1,52 @@
 # gt-react-native
 
+## 12.0.0
+
+`gt-react-native` now uses the same tagged templates as `gt-react`. Components and native alerts share one saved locale. Screens stay visible during language changes.
+
+### Upgrading
+
+1. Upgrade `gt-react-native` and the `gt` CLI together. Set `defaultLocale` in `gt.config.json` and pass it to `initializeGT({ defaultLocale, locales, loadTranslations })` before mounting `<GTProvider>`. For Metro, import bundled translation files statically. Replace `devApiKey` with `apiKey` for development and keep keys out of release builds.
+2. Convert inline messages as shown below, preserving text and placeholder names to match existing translations. **Run `npx gt migrate` before your first v12 `gt translate` or `gt stage`, including in CI.** Tagged templates, branches and unnamed JSX variables can change translation hashes. Only projects that never use the GT platform should run `npx gt migrate --local` before `gt generate`. See the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12).
+3. Rebuild the iOS app for `getNativeLocales()` to return languages in Settings order. Until you ship that binary, keep any workaround that skips the first language.
+
+For Hermes, set `entryPointFilePath` in `gt-react-native/plugin` to the app entry file. The Babel plugin validates config files and skips `Intl` polyfills without supported locales.
+
+### Messages and JSX
+
+Neither `t` nor `m` is exported. Call `useGT()` and `useMessages()` without arguments in components. Outside React, use `await getGT()` and `await getMessages()`.
+
+```diff
+  const t = useGT();
+- t('Hello, {name}!', { name });
++ t`Hello, ${{ name }}!`;
+- t('Save', { $context: 'button' });
++ t({ context: 'button' })`Save`;
+```
+
+- Use `plural`, `ordinal`, `select`, `num`, `date` and `time` inside templates. Put `context`, `maxChars` and `requiresReview` before the template. Remove `$id`, `$format`, `$locale` and `$_hash` from message calls.
+- Replace `msg` arrays with one call per message. Render `` msg`Hello, ${{ name }}!` `` with `m` from `useMessages()`. The second argument to `m` only overrides values. Replace `mFallback` with `mSource` for source text.
+- On `<T>`, replace dollar-prefixed props with `context`, `id`, `maxChars` and `requiresReview`. Remove `$format` and `$_hash`. If you use `derive()`, pass the whole context and ensure TypeScript can infer every possible string.
+- Replace `<Branch branch={status}>` with `<Select value={status}>`. Move the `other` fallback into children, required unless every value has a branch.
+- On `<Plural>`, rename `singular` to `one` and `dual` to `two`. Move `plural` or `other` into children, now required. Use `_0`, `_1` and `_2` for exact counts. `zero`, `one` and `two` follow the language’s plural rules. Use `<N />` for counts and `<Ordinal>` for ranks.
+- Convert strings to `number` or `bigint` for `<Num>` and `<Currency>`. `<Currency>` requires `currency`. `<DateTime>` accepts dates or timestamps and defaults to medium dates. Replace `<RelativeTime date={date} />` with `<RelativeTime>{date}</RelativeTime>`. Remove `locales` from these components and `<Plural>`. Call `useFormatLocales()` without arguments.
+
+### Locale changes
+
+`initializeGT()` checks native storage, then device languages. `getLocale()` reads the active locale from memory, avoiding stale reads on Android. Use `onLocaleChange()` to refresh native menu labels.
+
+- By default, the setter from `useSetLocale()` and `await setLocale(code)` save changes after translations load. Retry a failed switch by selecting the language again.
+- A `<GTProvider locale={locale}>` override affects only its subtree and leaves native storage unchanged. Handle `onLocaleRequest` to update the prop.
+- `fallback` covers only the initial load. Add `<Suspense>` around lazy screens. Remove `onMissingTranslation`. `initializeGT()` ignores `cacheExpiryTime`. Loaded translations stay in memory until restart.
+- Replace `enableI18n={false}` with `locale={defaultLocale}`. Manage `region` in app state. Remove `useEnableI18n`, `useSetEnableI18n`, `useRegion`, `useSetRegion`, `useRegionSelector`, `enableI18nCookieName` and `regionCookieName`.
+
+### Imports and testing
+
+- For dictionaries, import `GTProvider`, `useTranslations` and `initializeGTDictionary` from `gt-react-native/compat`. Move `dictionary` and `loadDictionary` into `initializeGTDictionary({ dictionary, loadDictionary, cacheExpiryTime })` after `initializeGT()`.
+- Move `GTSegment` and `GTSegmentProps` from `gt-react-native/experimental` to `gt-react-native`. Import `createRenderPipeline`, `getFormatLocales`, `getReactI18nCache`, `setReactI18nCache`, `RenderPipeline` and `RenderPreparedT` from `@generaltranslation/react-core/pure`.
+- Remove `gtFallback`, `declareVar`, `decodeMsg`, `decodeOptions` and `decodeVars`. Replace `GTTranslationOptions` and `RuntimeTranslationOptions` with `GTOptions`. Copy `useCustomMapping()` results before editing. For subpath types, set TypeScript `moduleResolution` to `bundler`, `node16` or `nodenext`.
+- For single-locale tests without a native module, alias `gt-react-native` to `gt-react-native/testing` and call `initializeGT({ defaultLocale })` in test setup.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

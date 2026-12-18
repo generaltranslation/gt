@@ -8,7 +8,7 @@ import {
   useProvidedConditionStore,
 } from '@generaltranslation/react-core/components';
 import type { ConfiguredLocale } from 'gt-i18n/internal';
-import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
+import { defaultResetLocaleCookieName } from '@generaltranslation/web/cookies';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';

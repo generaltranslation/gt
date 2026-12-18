@@ -7,6 +7,8 @@ description: Initialize runtime locale settings, custom mappings, caching, and t
 
 `initializeGT()` registers the runtime configuration and translation cache shared by [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations), [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction), [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), and all `use*` helpers. Call it once at module top level in a file imported by both server and browser code.
 
+For unit tests, use the [testing entry](/docs/svelte/v12/reference/testing) to render a fixed locale without an application loader.
+
 ## Overview [#overview]
 
 ```ts title="src/lib/gt.ts" no-check
@@ -15,7 +17,7 @@ import gtConfig from '../../gt.config.json';
 
 initializeGT({
   defaultLocale: gtConfig.defaultLocale,
-  locales: [gtConfig.defaultLocale, ...gtConfig.locales],
+  locales: gtConfig.locales,
   loadTranslations: async (locale) => {
     try {
       return (await import(`../_gt/${locale}.json`)).default;
@@ -30,6 +32,7 @@ initializeGT({
 
 - **Module-level singleton.** Call `initializeGT()` once at top level in a shared module (for example, `src/lib/gt.ts`), then import that module for its side effect in `+layout.server.ts`, `hooks.server.ts`, and `+layout.svelte`. Do **not** call `initializeGT()` per request.
 - **Re-initialization on reload.** Calling `initializeGT()` again replaces the active configuration and clears the in-memory translation cache so subsequent calls use the new loader (this prevents stale module runners after Vite dev server restarts).
+- **Credentials.** Explicit configuration takes precedence over `GT_PROJECT_ID` and `GT_API_KEY`. [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) makes these available to Vite, with the browser API key limited to the development server.
 - **Browser vs. server cache expiry.** If `config.cacheExpiryTime` is omitted, `initializeGT()` automatically sets it to `null` (no expiry) in the browser and keeps the default 60-second TTL (`60_000` ms) on the server.
 - **Validation.** Throws an error immediately if `defaultLocale` is missing or if `defaultLocale` or `locales` contains an invalid BCP 47 code not defined in `customMapping`.
 
@@ -63,11 +66,11 @@ Import the initialization module using `#lib/gt.ts` on SvelteKit 3 or `$lib/gt` 
   <Tab value="SvelteKit 3">
     ```ts title="src/routes/+layout.server.ts" no-check
     import '#lib/gt.ts';
-    import { loadTranslations } from 'gt-svelte';
+    import { loadTranslations, parseLocale } from 'gt-svelte';
     import type { LayoutServerLoad } from './$types';
 
-    export const load: LayoutServerLoad = async ({ cookies }) => ({
-      gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+    export const load: LayoutServerLoad = async ({ request }) => ({
+      gt: await loadTranslations(parseLocale(request)),
     });
     ```
   </Tab>
@@ -75,11 +78,11 @@ Import the initialization module using `#lib/gt.ts` on SvelteKit 3 or `$lib/gt` 
   <Tab value="SvelteKit 2">
     ```ts title="src/routes/+layout.server.ts" no-check
     import '$lib/gt';
-    import { loadTranslations } from 'gt-svelte';
+    import { loadTranslations, parseLocale } from 'gt-svelte';
     import type { LayoutServerLoad } from './$types';
 
-    export const load: LayoutServerLoad = async ({ cookies }) => ({
-      gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+    export const load: LayoutServerLoad = async ({ request }) => ({
+      gt: await loadTranslations(parseLocale(request)),
     });
     ```
   </Tab>

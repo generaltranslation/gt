@@ -10,7 +10,7 @@ import {
 import Greeting from './fixtures/Greeting.svelte';
 import Harness from './fixtures/Harness.svelte';
 import Strings from './fixtures/Strings.svelte';
-import { hashOf, setupGT, withoutComments } from './helpers';
+import { hashOf, hello, setupGT, withoutComments } from './helpers';
 
 const greetingHash = hashOf('Greeting.svelte');
 
@@ -104,24 +104,17 @@ describe('<GTProvider> translations on the server', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('adds the same translations object to the cache once', () => {
+  it('never publishes a request snapshot to the shared cache', async () => {
     setupGT();
-    const update = vi.spyOn(getI18nCache(), 'updateTranslations');
-    const gt = { locale: 'fr', translations: catalog(100) };
-    for (let i = 0; i < 3; i++) {
-      expect(html(gt)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
-    }
-    expect(update).toHaveBeenCalledTimes(1);
-  });
-
-  it('adds translations again after the cache expired them', () => {
-    setupGT();
-    const now = Date.now();
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
     const gt = { locale: 'fr', translations: catalog(100) };
     expect(html(gt)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
-    clock.mockReturnValue(now + 10 * 60_000);
-    expect(html(gt)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
+    expect(await loadTranslations('fr')).toEqual({
+      locale: 'fr',
+      translations: {},
+    });
+    expect(html({ locale: 'fr', translations: {} })).toBe(
+      'Hello <b class="x" title="Bold">dear Ada</b>!'
+    );
   });
 
   it('loads new translations after the cache expired them', async () => {
@@ -179,37 +172,24 @@ describe('<GTProvider> translations on the server', () => {
     );
   });
 
-  it('renders translations it was given after a reload of the same table dropped them', async () => {
-    const { [greetingHash]: _greeting, ...table } = catalog(100);
-    setupGT({}, async () => table);
-    const now = Date.now();
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
-    await loadTranslations('fr');
-    html({
-      locale: 'fr',
-      translations: { [greetingHash]: greeting('Bonjour') },
-    });
-    const first = await loadTranslations('fr');
-    // Another request reloads the locale after it expired.
-    clock.mockReturnValue(now + 10 * 60_000);
-    await loadTranslations('fr');
-    // The first request renders, and sends the browser, what it loaded.
-    expect(html(first)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
-  });
-
-  it('renders the strings a request changed after loading them', async () => {
+  it('renders the message tree a request changed without changing the next request', async () => {
     const { hashSource } = await import('generaltranslation/id');
-    const hello = hashSource({ source: 'Hello, {name}!', dataFormat: 'ICU' });
-    setupGT({ fr: { [hello]: 'Bonjour, {name} !' } });
+    const hash = hashSource({ source: hello, dataFormat: 'MESSAGE_TREE' });
+    setupGT({ fr: { [hash]: ['Bonjour, ', ['name'], ' !'] } });
     const gt = await loadTranslations('fr');
-    gt.translations[hello] = 'Salut, {name} !';
+    gt.translations[hash] = ['Salut, ', ['name'], ' !'];
     const body = render(Harness, {
       props: { component: Strings, ...gt } as never,
     }).body;
     expect(withoutComments(body)).toContain('<p class="gt">Salut, Ada !</p>');
+    expect((await loadTranslations('fr')).translations[hash]).toEqual([
+      'Bonjour, ',
+      ['name'],
+      ' !',
+    ]);
   });
 
-  it('adds translations again after other translations replaced them', () => {
+  it('renders alternating request snapshots independently', () => {
     setupGT();
     const first = {
       locale: 'fr',

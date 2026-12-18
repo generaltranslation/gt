@@ -15,7 +15,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { getI18nConfig } from 'gt-i18n/internal';
-  import { getFormatLocales } from '../runtime/format';
   import { useContentLocale } from '../runtime/source';
 
   type Props = {
@@ -47,7 +46,7 @@
   const formatted = $derived.by(() => {
     if (value == null) return null;
     const formatOptions = {
-      locales: getFormatLocales(contentLocale.current),
+      locales: contentLocale.current,
       numeric: options.numeric,
       style: options.style,
       localeMatcher: options.localeMatcher,

@@ -1,5 +1,19 @@
 # @generaltranslation/paraglide-js
 
+## 12.0.0
+
+`@generaltranslation/paraglide-js` now preserves source context for shared message files and fixes two crashes during collection.
+
+### Upgrading
+
+The jump from 0.3.2 to 12.0.0 aligns this package with General Translation’s shared version number. No changes are required to your `paraglide-context` commands, `collectContext()` calls from `@generaltranslation/paraglide-js/compiler`, or metadata files.
+
+### Fixes
+
+- If multiple inlang projects share a base-locale message file, scan them together in one run. The collector now writes context from all of them to the same `.metadata.json` file. Previously, the last project overwrote the others’ context.
+- Assignments such as `msgs = { ...msgs }` no longer cause a stack overflow during collection.
+- Scanning a `.marko` file outside a Marko project no longer crashes with `@marko/compiler` 5.43 or later.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

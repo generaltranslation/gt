@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { NodePath } from '@babel/traverse';
 import { templateToMessage } from '@generaltranslation/icu/internal';
 import { hashSource } from 'generaltranslation/id';
 import { createInlineUpdates } from '../createInlineUpdates.js';
@@ -1277,6 +1278,51 @@ ${
       }),
       inline: ['t`Home`', 't`About`'],
     },
+    'a translator destructured directly from an object argument': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return header({ t });',
+          'function header({ t }: { t: GT }) { return t`Header`; }'
+        ),
+      }),
+      inline: ['t`Header`'],
+    },
+    'a configured translator passed through a named field': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return header({ translate: t({context: 'nav'}), count: 2 });",
+          'function header({ translate: t }: { translate: ReturnType<GT>; count: number }) { return t`Header`; }'
+        ),
+      }),
+      inline: ["t({ context: 'nav' })`Header`"],
+    },
+    'inline callbacks of a helper that creates its own translator': {
+      files: () => ({
+        'page.tsx': `import {useGT, type GT} from 'gt-next';
+          function useLabel(render: (t: GT) => string) {
+            const t = useGT();
+            return render(t);
+          }
+          export function Page() {
+            return [useLabel(t => t\`Rendered\`), useLabel(function(t){ return t\`Second\`; })];
+          }`,
+      }),
+      inline: ['t`Rendered`', 't`Second`'],
+    },
+    'a stable configured tag created by the callback-taking helper': {
+      files: () => ({
+        'page.tsx': `import { useGT, type GT } from 'gt-next';
+          function useLabel(render: (t: ReturnType<GT>) => string) {
+            const t = useGT();
+            const tag = t({ context: 'button' });
+            return render(tag);
+          }
+          export function Page() { return useLabel(t => t\`Save\`); }`,
+      }),
+      inline: ["t({ context: 'button' })`Save`"],
+    },
     'an arrow function, at a later parameter with a default': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -1411,6 +1457,76 @@ ${
         ),
       }),
       inline: ['t`Renamed`', 't`Star`', 't`Local`'],
+    },
+    'const aliases of imported and exported helpers': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'const fn = named satisfies typeof named; return [label(t), fn(t)];',
+          "import label, { named } from './labels';"
+        ),
+        'labels.ts': nav(
+          host,
+          [
+            'function getLabel(t: GT) { return t`Default`; }',
+            'const alias = getLabel as typeof getLabel;',
+            'const reads = [getLabel!, { label: getLabel! }];',
+            'export default alias;',
+            'const other = (t: GT) => t({ context: "nav" })`Named`;',
+            'export const named = other!;',
+          ].join('\n')
+        ),
+      }),
+      inline: ['t`Default`', 't({ context: "nav" })`Named`'],
+    },
+    'named imports of CommonJS helpers': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return [getLabel(t), other(t)];',
+          "import { getLabel } from './labels.cjs';\nimport { second as other } from './more.js';"
+        ),
+        'labels.cjs': [
+          'function getLabel(t) { return t`Decoy`; }',
+          'function label(t) { return t`Label`; }',
+          'exports.getLabel = module.exports.alsoLabel = label;',
+          'exports.version = 1;',
+        ].join('\n'),
+        'more.js':
+          'const label = t => t`Other`;\nmodule.exports.second = label;',
+      }),
+      inline: ['t`Label`', 't`Other`'],
+    },
+    'local tuple spreads before a translator': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          [
+            'const one = [1] as const;',
+            'const two = [1, 2] as const;',
+            'type Args = typeof one;',
+            'type Count = typeof two.length;',
+            'type one = typeof one;',
+            'interface Other { two(): void }',
+            'interface Sig { call(one: number): void; (two: number): void }',
+            'function over(two: number): void;',
+            'function over(x: number) {}',
+            'type Fn = (one: number) => void;',
+            'type Pair = [two: number, other: number];',
+            'return [first(...one, t), second(...two!, t), last(...one, ...two, t)];',
+          ].join('\n  '),
+          "import { first, second, last } from './labels';"
+        ),
+        'labels.ts': nav(
+          host,
+          [
+            'export function first(n: number, t: GT) { return t`First`; }',
+            'export function second(x, y, t: GT) { return t`Second`; }',
+            'export function last(x, y, z, t: GT) { return t`Last`; }',
+          ].join('\n')
+        ),
+      }),
+      inline: ['t`First`', 't`Second`', 't`Last`'],
     },
     'a tsconfig path': {
       files: (host, dir) => ({
@@ -1945,6 +2061,67 @@ ${
     ).toHaveLength(1);
   });
 
+  it('checks each reference for a disguised assignment at most once per binding', async () => {
+    const calls = 20;
+    const checks = vi.spyOn(NodePath.prototype, 'isAssignmentExpression');
+    try {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': withTag(
+          nextHost,
+          'const fn = imported;\n' + 'local(t); fn(t);\n'.repeat(calls),
+          "import { imported } from './labels';\nfunction local(t: GT) { return t`Local`; }"
+        ),
+        'labels.ts': nav(
+          nextHost,
+          'export function imported(t: GT) { return t`Imported`; }'
+        ),
+      }));
+      expect(result.warnings).toEqual([]);
+      expect(treeUpdates(result).map((u) => u.source)).toEqual([
+        'Local',
+        'Imported',
+      ]);
+      const checkedCalls = checks.mock.contexts.filter((path) =>
+        path.isCallExpression()
+      );
+      expect(checkedCalls.length).toBeLessThanOrEqual(2 * calls);
+    } finally {
+      checks.mockRestore();
+    }
+  });
+
+  it.each([
+    ['known', ''],
+    ['mutated', 'args.push(3);'],
+  ])('checks the references of a %s tuple once', async (_, escape) => {
+    const calls = 100;
+    const checks = vi.spyOn(NodePath.prototype, 'isSpreadElement');
+    try {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': withTag(
+          nextHost,
+          [
+            'const args: [number, number] = [1, 2];',
+            'label(...args, t);\n  '.repeat(calls),
+            escape,
+          ].join('\n  '),
+          "import { label } from './labels';"
+        ),
+        'labels.ts': nav(
+          nextHost,
+          'export function label(a, b, t: GT) { return t`Label`; }'
+        ),
+      }));
+      expect(treeUpdates(result).map((u) => u.source)).toEqual(
+        escape ? [] : ['Label']
+      );
+      expect(result.warnings).toHaveLength(escape ? calls : 0);
+      expect(checks.mock.calls.length).toBeLessThanOrEqual(3 * calls);
+    } finally {
+      checks.mockRestore();
+    }
+  });
+
   it('reads a followed helper file at most twice across many callers', async () => {
     const helpers = Array.from({ length: 12 }, (_, i) => `h${i}`);
     const pages = Array.from({ length: 6 }, (_, i) => `page${i}.tsx`);
@@ -1958,7 +2135,12 @@ ${
             files[page] = withTag(
               nextHost,
               `return [${helpers.map((h) => `${h}(t)`).join(', ')}];`,
-              helpers.map((h) => `import { ${h} } from './${h}';`).join('\n')
+              helpers
+                .map(
+                  (h) =>
+                    `import { ${h} as imported_${h} } from './${h}'; const ${h} = imported_${h};`
+                )
+                .join('\n')
             );
           }
           for (const h of helpers) {
@@ -2339,7 +2521,7 @@ ${
       Libraries.GT_SVELTE,
       () => ({
         'labels.ts':
-          "import { msg } from 'gt-svelte';\nconst count = <number>1;\nexport const save = msg('Save');\n",
+          "import { msg } from 'gt-svelte';\nconst count = <number>1;\nexport const save = msg`Save`;\n",
       }),
       ['labels.ts']
     );
@@ -2638,6 +2820,280 @@ ${
     ]);
   });
 
+  it.each([
+    '(helper as typeof helper) = replacement;',
+    '[helper!] = [replacement];',
+    '[helper! = replacement] = [];',
+    '({ fn: helper! } = { fn: replacement });',
+    'for (helper! of [replacement]);',
+  ])('warns when a type assertion hides the write %s', async (write) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        'return fn(t);',
+        "import { fn } from './labels';"
+      ),
+      'labels.ts': nav(
+        nextHost,
+        [
+          'let helper = (t: GT) => t`Old`;',
+          'const replacement = (t: GT) => t`New`;',
+          write,
+          'export const fn = helper;',
+        ].join('\n')
+      ),
+    }));
+    expect(treeUpdates(result).map((u) => u.source)).toEqual(['Old']);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
+  });
+
+  it('stops at cyclic, destructured and reassigned helper aliases', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        [
+          'const a = b, b = a;',
+          'a(t);',
+          'let fn = label; fn = other; fn(t);',
+          'const { nested } = label; nested(t);',
+        ].join('\n  '),
+        'function label(t: GT) { return t`Wrong`; }'
+      ),
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toHaveLength(3);
+  });
+
+  it.each([
+    'Object.defineProperty(exports, "__esModule", { value: true });',
+    'class View { name = this.getName(); constructor(name) { this.name = name; } }',
+    'const info = { module: "labels", exports: true };',
+    'function unrelated(module, exports) { return [module, exports, arguments[0]]; }',
+    'exports.version = void 0; exports.version = 1;',
+    'exports.meta = exports.version = 1;',
+    'let version; exports.version = version = 1;',
+    'const info = {}; exports.version = info.version = 1;',
+    'exports.meta = exports.version = void 0; exports.version = 1; exports.meta = 2;',
+    'Object.defineProperty(exports, "__esModule", { value: true }); exports.label = exports.meta = void 0;',
+  ])('keeps a CommonJS helper beside %s', async (other) => {
+    await expectInlineEntries(nextHost, {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return label(t);',
+          "import { label } from './labels.cjs';"
+        ),
+        'labels.cts': [
+          other,
+          'function first(t) { return t`First`; }',
+          'exports.label = first;',
+        ].join('\n'),
+      }),
+      inline: ['t`First`'],
+    });
+  });
+
+  it.each([
+    'exports.label = label; (() => { this.label = other; })();',
+    'exports.label = label; (() => { arguments[0].label = other; })();',
+    'exports.label = label; Object.defineProperty(exports, "label", { value: other });',
+    'exports.label = label; Object.defineProperty(exports, "__esModule", { value: mutate(exports) });',
+    'const exports = {}; exports.label = label;',
+    'const module = { exports: {} }; module.exports.label = label;',
+    'exports.label = label; exports.label = other;',
+    'exports.label = void 0; exports.label = label; exports.label = void 0;',
+    'exports.label = void 0; exports.label = label; exports.label = other;',
+    'exports.label = label; const api = Object.defineProperty(exports, "__esModule", { value: true }); api.label = other;',
+    'exports.label = label; exports.meta = exports.version = exports; exports.meta.label = other;',
+    'exports.label = label; exports.meta = exports.label = other;',
+    'let api; exports.label = label; exports.meta = api = exports; api.label = other;',
+    'exports.label = label; module.exports = {};',
+    'exports.label = label; export = { label: () => null };',
+    'exports.label = label; this.label = other;',
+    'exports.label = label; const x = { [this.label = other]() {} };',
+    'exports.label = label; arguments[0].label = other;',
+    'exports.label = label; exports[key] = other;',
+    'module[exports].label = label;',
+    'exports.label = label; if (flag) exports.label = other;',
+  ])('does not guess a CommonJS export for %s', async (assignment) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        'return label(t);',
+        "import { label } from './labels.cjs';"
+      ),
+      'labels.cts': 'function label(t) { return t`Wrong`; }\n' + assignment,
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
+  });
+
+  it.each([
+    'let args = [1]; args = [1, 2];',
+    'const args = [1]; type Fn = (args: number) => void; args.push(2);',
+    'const args = [1]; args.length = 0;',
+    'const args = [1]; const alias = args; alias.pop();',
+    'const args = [1]; mutate(args);',
+    'const args = [...unknown];',
+    'const args = getArgs() as readonly [number];',
+  ])('does not guess the spread length for %s', async (setup) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        setup + '\n  return label(...args, t);',
+        "import { label } from './labels';"
+      ),
+      'labels.ts':
+        'export function label(a, b, c) { return [a`A`, b`B`, c`C`]; }',
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
+  });
+
+  it.each(['', ' = [1, 2]'])(
+    'rejects a tuple shadowed by a parameter property%s',
+    async (initial) => {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': withTag(
+          nextHost,
+          'return label(...args, t);',
+          [
+            "import { label } from './labels';",
+            'const args = [0] as const;',
+            `class View { constructor(public args: [number, number]${initial}) { this.Title = () => label(...args, useGT()); } }`,
+          ].join('\n')
+        ),
+        'labels.ts':
+          'export function label(a, b, c) { return [b`Outer`, c`Inner`]; }',
+      }));
+      expect(treeUpdates(result).map((u) => u.source)).toEqual(['Outer']);
+      expect(result.warnings).toEqual([
+        expect.stringContaining('Could not follow this use'),
+      ]);
+    }
+  );
+
+  it.each(['t, onClose() {}', 'onClose() {}, t', "t, 'font-size': 12"])(
+    'keeps a translator beside an unrelated object field in { %s }',
+    async (fields) => {
+      await expectInlineEntries(nextHost, {
+        files: (host) => ({
+          'page.tsx': withTag(
+            host,
+            `return header({ ${fields} });`,
+            'function header({ t }: { t: GT; [key: string]: unknown }) { return t`Header`; }'
+          ),
+        }),
+        inline: ['t`Header`'],
+      });
+    }
+  );
+
+  it.each([
+    ['hidden arguments', 'if (arguments[1]) return ""; return render(t);'],
+    [
+      'multiple callback uses',
+      "return render.length ? render(t({context: 'a'})) : render(t({context: 'b'}));",
+    ],
+    ['a callback alias', 'const alias = render; return alias(t);'],
+    [
+      'a shadowed callback parameter',
+      'class View { title: string; constructor(public render: (t: GT) => string) { this.title = render(t); } } return new View(() => "");',
+    ],
+  ])('skips an ambiguous helper with %s', async (_, body) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': `import { useGT, type GT } from 'gt-next';
+      function useLabel(render: (t: ReturnType<GT>) => string) {
+        const t = useGT();
+        ${body}
+      }
+      export function Page(){ return [useLabel(t => t\`A\`), useLabel(t => t\`B\`)]; }`,
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings.join('\n')).toContain('Could not follow this use');
+  });
+
+  it.each([
+    [
+      'a reassigned translator',
+      "let tag = t({context: 'a'}); tag = t({context: 'b'}); return header({t: tag});",
+    ],
+    [
+      'a reassigned helper',
+      'let label = ({ t }: { t: Tag }) => t`Old`; label = other; return label({ t });',
+    ],
+    [
+      'a reassigned parameter',
+      'function unsafe({ t }: {t: Tag}) { t = format; return t`Wrong`; } return unsafe({ t });',
+    ],
+    [
+      'a computed second binding',
+      "const key = 't'; function unsafe({ t, [key]: other }: { t: Tag }) { return [t`A`, other`B`]; } return unsafe({ t });",
+    ],
+    [
+      'a quoted second binding',
+      "function unsafe({ t, 't': other }: { t: Tag }) { return [t`A`, other`B`]; } return unsafe({ t });",
+    ],
+    [
+      'a shadowing constructor parameter',
+      'class View { constructor(public header: typeof other) { this.Title = () => header({t: useGT()}); } Title: () => string; } return new View(other);',
+    ],
+  ])('skips an object argument with %s', async (_, body) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        body,
+        'type Tag = ReturnType<GT>; declare const format: Tag; function header({ t }: {t: Tag}) {return t`Wrong`;} declare const other: typeof header;'
+      ),
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings.join('\n')).toContain('Could not follow this use');
+  });
+
+  it.each([
+    [
+      'const args = [1]; args.push(2); return header(...args, { t });',
+      'function header(n, { t }, other) { return t`Wrong position`; }',
+    ],
+    [
+      'return header({ t, ...other });',
+      'declare const other: {t: GT}; function header({ t }: { t: GT }) { return t`Overwritten`; }',
+    ],
+    [
+      "return [wrap(t({context: 'a'}), t => t`A`), wrap(t({context: 'b'}), t => t`B`)];",
+      'type Tag = ReturnType<GT>; function wrap(t: Tag, render: (t: Tag) => string) { return render(t); }',
+    ],
+    [
+      "return [label(t({context: 'a'}), true), label(t({context: 'b'}), false)];",
+      `type Tag = ReturnType<GT>;
+      function label(t: Tag, short: boolean) {
+        function run(render: (t: Tag) => string) { return render(t); }
+        return short ? run(t => t\`A\`) : run(t => t\`B\`);
+      }`,
+    ],
+    [
+      'function run(render: (t: GT) => string) { const alias = t; return render(alias); } return run(t => t`Captured`);',
+      '',
+    ],
+  ])(
+    'warns without guessing the translator for %s',
+    async (body, declarations) => {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': withTag(nextHost, body, declarations),
+      }));
+      expect(treeUpdates(result)).toEqual([]);
+      expect(result.warnings).toEqual([
+        expect.stringContaining('Could not follow this use'),
+      ]);
+    }
+  );
+
   it('warns about a function it cannot find, and extracts the rest', async () => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => ({
       'page.tsx': withTag(
@@ -2650,7 +3106,7 @@ ${
           '(Math.random() ? helpers.label : helpers.label)(t);',
           'getNavLabels(...args, t);',
           'rest(t);',
-          'destructured({ t });',
+          'destructured({ nested: { t } });',
           'notAFunction(t);',
           'Translate(t);',
           'return getNavLabels(t);',
@@ -2663,7 +3119,7 @@ ${
           'declare const helpers: { label(t: GT): string };',
           'declare const args: GT[];',
           'function rest(...all: GT[]) {\n  return all[0]`Rest`;\n}',
-          'function destructured({ t }: { t: GT }) {\n  return t`Destructured`;\n}',
+          'function destructured({ nested: { t } }: { nested: { t: GT } }) {\n  return t`Destructured`;\n}',
         ].join('\n')
       ),
       'nav.ts': nav(

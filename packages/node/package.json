@@ -1,6 +1,6 @@
 {
   "name": "gt-node",
-  "version": "12.0.0-samsara.23",
+  "version": "12.0.0",
   "description": "Node.js utilities for General Translation",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -57,6 +57,7 @@
     "definition": "dist/index.d.cts"
   },
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "gt-i18n": "workspace:*",
     "generaltranslation": "workspace:*"
   },

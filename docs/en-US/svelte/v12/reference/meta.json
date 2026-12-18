@@ -4,6 +4,7 @@
     "./config",
     "./components",
     "./functions",
-    "./types"
+    "./types",
+    "./testing"
   ]
 }

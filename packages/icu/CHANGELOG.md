@@ -1,5 +1,34 @@
 # @generaltranslation/icu
 
+## 12.0.0
+
+`@generaltranslation/icu` now formats compact JSON message trees without loading the ICU string parser.
+
+### Upgrading
+
+Replace the root export `formatMessage(icu, locales, values)` with `formatIcu`. Locales, values (`{}` when empty) and a time zone are required.
+
+```ts
+import { formatIcu } from '@generaltranslation/icu/parser';
+
+formatIcu('Hi {name}', 'en', { name: 'Ada' }, { timeZone: 'UTC' });
+```
+
+- Import `parse`, `printAST`, `TYPE`, `SKELETON_TYPE` and syntax tree types from `@generaltranslation/icu/parser`. At the root, keep `ExtendedNumberFormatOptions` and replace `MessageVariables` with `MessageValues<R>`, where `R` represents one rich text part.
+- Remove `locale` from `parse()` options. `Intl` resolves `::j` at formatting time. Read syntax error codes from `error.code` instead of `error.message`.
+- Supply values as own properties. Use strings for `select`, a `Date` or numeric timestamp for dates and times, and numbers, bigints or numeric strings for `number`, `plural` and `selectordinal`. Mismatched types now throw `TypeError`.
+
+### Formatting changes
+
+ICU defines the syntax. `Intl` handles formatting. Unsupported skeleton features such as `::permille` throw `RangeError`.
+
+- Replace `::percent` with `::%x100` to keep multiplying by 100. The named `percent` style still scales by 100.
+- `{d, date}` now uses the medium style. A `Date` in `{d}` renders as the locale’s short date and time in the supplied time zone. Plain booleans and bigints render as text.
+
+### Message trees
+
+The root exports `formatMessageTree`, `isMessageTree` and `validateMessageTree`. Use `@generaltranslation/icu/convert` to convert between ICU strings and messages (`{ tree, formats }`) and check translations for missing variables, changed styles and missing plural branches.
+
 ## 12.0.0-samsara.23
 
 No changes in this release.

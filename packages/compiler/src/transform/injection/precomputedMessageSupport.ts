@@ -2,18 +2,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-
-// The packages an app imports `t`, `useGT()` or `getGT()` from, each by an
-// entry it has: @generaltranslation/react-core has no root entry
-const RUNTIME_ENTRIES = [
-  'gt-i18n',
-  'gt-react',
-  'gt-next',
-  'gt-tanstack-start',
-  'gt-react-native',
-  'gt-node',
-  '@generaltranslation/react-core/pure',
-];
+import { GT_MESSAGE_IMPORT_SOURCES } from 'generaltranslation/internal';
 
 // The module of the runtime that reads a precomputed message, and the export
 // it has since it does
@@ -53,8 +42,8 @@ export function findPrecomputedMessageSupport(
   root: string
 ): boolean | undefined {
   const fromRoot = createRequire(path.join(root, 'package.json'));
-  let found: boolean | undefined;
-  for (const entry of RUNTIME_ENTRIES) {
+  const found = new Set<string>();
+  for (const entry of GT_MESSAGE_IMPORT_SOURCES) {
     let file: string;
     try {
       // gt-i18n is a dependency of the others, so it resolves from them
@@ -65,10 +54,11 @@ export function findPrecomputedMessageSupport(
       // Not installed, or not resolvable from here
       continue;
     }
+    if (found.has(file)) continue;
     if (!fs.readFileSync(file, 'utf8').includes(RUNTIME_EXPORT)) return false;
-    found = true;
+    found.add(file);
   }
-  return found;
+  return found.size ? true : undefined;
 }
 
 /**

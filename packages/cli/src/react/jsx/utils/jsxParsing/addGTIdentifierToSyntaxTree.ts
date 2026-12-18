@@ -160,11 +160,13 @@ export function addGTIdentifierToSyntaxTree(
       // Save current index and recurse. The children of a Select or a Plural
       // are a branch, constructed above.
       const currentIndex = indexObject.index;
-      const children = branching
-        ? false
-        : handleChildren(
-            props?.children === undefined ? null : props?.children
-          );
+      // React omits a lone numeric zero before converting numbers in child arrays to strings.
+      const children =
+        branching || props?.children === 0
+          ? false
+          : handleChildren(
+              props?.children === undefined ? null : props?.children
+            );
 
       // Enforce boolean rendering behavior
       // <T>{true}</T> -> true <- this is a boolean value, not a string

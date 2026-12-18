@@ -61,7 +61,8 @@ export async function collectFiles(
     const { updates } = extracted;
     saveExtractionCache = extracted.saveExtractionCache;
     if (updates.length > 0) {
-      if (!settings.publish && !settings.files?.placeholderPaths.gt) {
+      const gtPublishValue = shouldPublishGt(settings);
+      if (!gtPublishValue && !settings.files.placeholderPaths.gt) {
         logErrorAndExit(invalidConfigurationError);
       }
       // Convert updates to a file object
@@ -115,8 +116,6 @@ export async function collectFiles(
         versionId,
         locale: settings.defaultLocale,
       } satisfies FileToUpload);
-      // Only add GT JSON to publishMap if there's an explicit publish config
-      const gtPublishValue = shouldPublishGt(settings);
       if (gtPublishValue !== undefined) {
         publishMap.set(TEMPLATE_FILE_ID, gtPublishValue);
       }

@@ -63,6 +63,8 @@ const config: KnipConfig = {
     },
     'packages/next': {
       ...packageProject,
+      // Turbopack loads the compiled loaders by path.
+      entry: ['src/plugin/chunks/loader.ts!', 'src/plugin/evidence/loader.ts!'],
       // Next.js aliases server-only to its own compiled copy in every bundling layer; src/config.ts loads the compiler with require, which only production mode misses.
       ignoreDependencies: [
         'server-only',
@@ -147,6 +149,11 @@ const config: KnipConfig = {
       ...packageProject,
       // The compiler is loaded with createRequire in src/plugin/compiler.ts; vite is an optional peer, for the plugin entry.
       ignoreDependencies: ['@generaltranslation/compiler', 'vite!', reactTypes],
+    },
+    'packages/web': {
+      ...packageProject,
+      // Only the build-time /vite entry needs this optional peer.
+      ignoreDependencies: ['vite!'],
     },
     'packages/vue-extractor': {
       ...packageProject,

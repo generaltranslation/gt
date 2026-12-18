@@ -553,6 +553,7 @@ export const useLocaleDirection: typeof _useLocaleDirection = () => {
 export type {
   GT,
   GTOptions,
+  GTSegmentProps,
   M,
   Msg,
   Part,

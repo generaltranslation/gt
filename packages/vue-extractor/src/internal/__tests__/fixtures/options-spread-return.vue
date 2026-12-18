@@ -10,4 +10,4 @@ export default {
 };
 </script>
 
-<template>{{ t('Spread setup return') }}</template>
+<template>{{ t`Spread setup return` }}</template>

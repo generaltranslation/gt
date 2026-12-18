@@ -37,7 +37,7 @@ description: Provide reactive locale state and preloaded translation catalogs to
 
 - **SSR and hydration consistency.** The first render trusts only the `translations` prop (never whatever another server request may have loaded into the process-wide cache). Passing both `locale` and `translations` from [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) guarantees that server HTML and client hydration match synchronously.
 - **Hydration without `translations`.** If you pass a non-default `locale` without `translations`, `<GTProvider>` renders `defaultLocale` on the server and during initial client hydration so hydration never mismatches, then loads `locale` asynchronously in `onMount`. In development on the server, it logs a warning once per locale advising you to pass `translations`.
-- **Avoiding redundant copies.** When `translations` came from [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) and the cache already holds that exact version, `<GTProvider>` skips re-copying the catalog on every request. Reactive proxy objects passed as `translations` are snapshotted with `$state.snapshot()` before updating the cache.
+- **Root state.** The mounted root provider synchronizes the locale cookie and the document’s `lang` and `dir` attributes. Nested providers control only their own subtree.
 - **Reactive prop updates.** Later changes to `locale` or `translations` (such as SvelteKit navigations that re-run `load`) update the active subtree. When new `translations` are provided, `<GTProvider>` hydrates them, switches immediately, and cancels any in-flight [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) request. When only `locale` changes, it loads the new catalog asynchronously before switching so current UI stays visible until ready.
 - **Error handling.** If loading a new `locale` fails, `<GTProvider>` catches the error, logs a warning (including in production), and keeps the currently displayed locale rather than leaking an unhandled rejection.
 - **No wrapper element.** `<GTProvider>` renders `{@render children?.()}` directly without adding a DOM node.
@@ -46,7 +46,7 @@ description: Provide reactive locale state and preloaded translation catalogs to
 
 ### `locale`
 
-The requested locale code. Resolved through [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), so unsupported values fall back to `defaultLocale`.
+The requested locale code. When the root provider mounts without a locale or translations, it checks the saved cookie and browser languages. Explicit codes are resolved through [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), so unsupported values fall back to `defaultLocale`.
 
 ### `translations`
 
@@ -62,11 +62,11 @@ The default child content rendered inside the provider context.
 
 ```ts title="src/routes/+layout.server.ts" no-check
 import '#lib/gt.ts';
-import { loadTranslations } from 'gt-svelte';
+import { loadTranslations, parseLocale } from 'gt-svelte';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ cookies }) => ({
-  gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+export const load: LayoutServerLoad = async ({ request }) => ({
+  gt: await loadTranslations(parseLocale(request)),
 });
 ```
 
@@ -101,5 +101,5 @@ When running without SSR, pass `locale` directly and let `<GTProvider>` load its
 
 ## Other notes [#other-notes]
 
-- Components rendered outside any `<GTProvider>` fall back to a read-only state using `defaultLocale`. Calling [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) outside `<GTProvider>` throws an error.
+- Without a provider, components use the [initialized SPA](/docs/svelte/v12/reference/functions/initialize-gt-spa) if available. Otherwise they read the source locale and attempts to change it reject.
 - Multiple `<GTProvider>` instances can be nested; each subtree maintains its own reactive locale state while sharing the module's translation cache.

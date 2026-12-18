@@ -1,5 +1,73 @@
 # generaltranslation
 
+## 12.0.0
+
+`generaltranslation` replaces `GT` with `GeneralTranslation` for API calls and `GTIntl` for formatting and locale matching.
+
+### Upgrading
+
+Inline message hashes can change. Follow the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12) and run **`gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI. File-only projects can skip migration.
+
+#### Choose a client
+
+Replace `new GT({ apiKey, projectId, sourceLocale, targetLocale, locales, customMapping })` with a project client and a formatter.
+
+```ts
+import { GeneralTranslation, GTIntl } from 'generaltranslation';
+
+const localeConfig = { defaultLocale: sourceLocale, locales, customMapping };
+const project = new GeneralTranslation({ apiKey, projectId, localeConfig });
+const intl = new GTIntl(localeConfig, { locale: targetLocale });
+
+await project.translate('Welcome', targetLocale);
+intl.formatNum(1234);
+```
+
+- Pass `apiKey` explicitly. Clients no longer read credentials from the environment, accept `devApiKey` or expose `apiKey`. Create a new instance instead of calling `setConfig()`.
+- Pass `projectId` explicitly for a [ProjectHandle](https://generaltranslation.com/docs/platform/core/v12/reference/gt-class/project-handle). With an organization key alone, `new GeneralTranslation({ apiKey })` returns a `GTAccount` with `listProjects()`, `listOrgs()`, `project(id)` and `org(id)`.
+- For translation alone, import `GTRuntime` from `generaltranslation/runtime` and pass the same project settings.
+- Each `translate()` or `translateMany()` call needs a target locale string or `{ targetLocale, sourceLocale }`. Set `sourceLocale` per call or `localeConfig.defaultLocale` on the client. Omit the timeout for the default. Passing `0` means zero milliseconds.
+
+#### Project and file operations
+
+| Previous `GT` method                    | v12 replacement                                                                          |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `getProjectInfo()`, `getProjectData()`  | `get()`                                                                                  |
+| `queryBranchData()`                     | `listBranches()`                                                                         |
+| `getOrphanedFiles()`                    | Compare pages from `listBranchFiles(branchId)` with local files                          |
+| `processFileMoves()`                    | `moveFiles()`                                                                            |
+| `setupProject()`                        | `generateProjectContext()`                                                               |
+| `enqueueFiles()`                        | `translateFiles()`                                                                       |
+| `checkJobStatus()`                      | `queryJobs(ids)` or `getJob(id)`                                                         |
+| `createTag()`                           | `setTag(tagId, body)` creates or replaces the tag                                        |
+| `submitUserEditDiffs({ diffs })`        | `overwriteTranslations(entries)` with full `content` replacing `localContent` and `diff` |
+| `queryFileData()`, `querySourceFile()`  | `queryFiles()`, `getFileStatus(fileId)`                                                  |
+| `downloadFile()`, `downloadFileBatch()` | `getFileContent(fileId)`, `queryFilesContent()`                                          |
+| `uploadFonts()`                         | `account.org(orgId).upsertAssets()`                                                      |
+
+- `createBranch({ name, isDefault })` replaces `createBranch({ branchName, defaultBranch })` and returns the branch directly. For duplicate names, use `createOrReuseBranch()` to avoid a conflict.
+- Pass only IDs from `translateFiles()` to `project.awaitJobs(jobs.map(job => job.id))`. Read `id` and `error` in place of `jobId` and `error.message`.
+- Uploads, moves, overwrites, publishing and asset writes return `{ summary, results }` typed as `BatchWriteResponse<Response>`. Uploads drop `uploadedFiles`, `count` and `message`. Check `result.status === 'failed'` before reading `error` and optional `code`. Partial failures preserve successful writes. If every batch request fails, the call throws.
+- Move `FileUpload.transformFormat` to each file in `translateFiles()`. For `uploadTranslations()`, omit `source.locale` and `source.formatMetadata`, set each translation's output `fileFormat` and pass only `timeout` in options. Remove `fileName` from `publishFiles()` entries.
+- When `getFileContent()` or `queryFilesContent()` returns a `downloadUrl`, stream the file with `project.fetchFileDownload(downloadUrl)`.
+
+#### Formatting and configuration
+
+- Replace `new LocaleConfig(config)` with `new GTIntl(config)`. The `LocaleConfig` type replaces `LocaleConfigConstructorParams`. `CustomMapping` is read-only. Import standalone locale helpers from `@generaltranslation/format`.
+- `GTIntl` and standalone value formatters use the host locale and time zone when unspecified. Pass currency as the second argument to `formatCurrency()` and remove `style` and `currency` from options.
+- Replace `gt.requiresTranslation(source, target)` with `intl.requiresTranslation({ sourceLocale: source, locale: target })`. Configure `locales` and `localeMatcher` (default `'best fit'` or strict `'lookup'`) on `GTIntl`. `intl.determineLocale(candidates)` returns `undefined` when nothing matches.
+- For ICU strings, install `@generaltranslation/icu` and replace `formatMessage(text, { locales, variables })` with `formatIcu(text, locales, variables, { timeZone })` from `@generaltranslation/icu/parser`. For message trees use `intl.formatMessageTree(tree, { values, formats })`.
+- Set `defaultLocale` in `GTConfig` and `gt.config.json`. Remove `enableI18n` and replace `devApiKey` with `apiKey`. Move `files.gt.includeSourceCodeContext` under `files.gt.parsingFlags`. In that object, remove `legacyGtReactImportSource`, make `autoderive` a boolean and keep only `jsx` in `devHotReload`. Validate configuration in Node with `validateGTConfig()` from `generaltranslation/config-schema`.
+
+#### Imports and types
+
+- Set TypeScript `moduleResolution` to `bundler`, `node16` or `nodenext`. Replace `GTConstructorParams` with `GTProjectConfig` from `generaltranslation/runtime` or `GTAccountConfig` from `generaltranslation`.
+- `generaltranslation/types` and `generaltranslation/errors` are removed. Import shared types, `HTML_CONTENT_PROPS` and `isBinaryFileFormat()` (replacing `BINARY_FILE_FORMATS`) from `generaltranslation`. Use `string` for `IcuMessage`, `I18nextMessage` and `StringMessage`.
+- Import `ApiError`, `ModelProvider`, `FileFormat`, `RuntimeFileFormat`, `JsonObject`, `JsonValue`, job and operation types from `generaltranslation/api`. Read HTTP status from `ApiError.status`. `TranslationError.code` and optional `ApiError.code` are strings.
+- `GTConfig` and `TranslateOptions` now restrict `modelProvider` to `ModelProvider` values. Remove extra keys from `TranslateOptions`.
+- For [low-level API calls](https://generaltranslation.com/docs/platform/core/v12/reference/api/endpoints), move `projectId` from `createApiClient()` to the project operation’s `path`. Drop `apiVersion` and use a numeric `timeoutMs`. Replace `pollJobs()` with `awaitJobs(client, projectId, jobIds, options)`.
+- Import `derive` from your framework SDK. Replace `declareVar` and `decodeVars` with tagged-template interpolation. Remove `id` from `hashSource()` metadata. Use `dataFormat: 'MESSAGE_TREE'` when hashing or translating message trees.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

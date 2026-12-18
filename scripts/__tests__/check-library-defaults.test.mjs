@@ -167,7 +167,7 @@ describe('validateRepository', () => {
     expect(cookieGroup).toBeDefined();
 
     const repositoryRoot = await createRepository({
-      'packages/i18n/src/utils/cookieNames.ts':
+      'packages/web/src/utils/cookieNames.ts':
         "export const defaultLocaleCookieName = 'generaltranslation.locale';\n",
       'packages/consumer/src/index.ts':
         "export const cookieName = 'generaltranslation.locale';\n",

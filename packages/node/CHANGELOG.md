@@ -1,5 +1,76 @@
 # gt-node
 
+## 12.0.0
+
+`gt-node` now uses tagged templates for inline messages. Key-based dictionaries move to `gt-node/compat` and keep their existing keys and ICU strings.
+
+### Upgrading
+
+If you use the General Translation platform for inline messages, convert your `t` and `msg` calls first, preserving the text and variable names. **Run `gt migrate` before your first v12 `gt translate` or `gt stage`, including in CI.** Message hashes change even for plain text. Once you upload the new version, you can no longer migrate existing translations into it. See the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12).
+
+#### Server startup and requests
+
+Call `initializeGT()` once at startup with `defaultLocale`, now required even for English source text. Calling it again replaces the configuration and translation cache.
+
+Rename `devApiKey` to `apiKey` and `GT_DEV_API_KEY` to `GT_API_KEY`. Load your environment first. `initializeGT()` reads `GT_PROJECT_ID` and `GT_API_KEY` only when called. Nonempty `projectId` and `apiKey` options take precedence.
+
+```ts
+import type { IncomingMessage } from 'node:http';
+import { getGT, getRequestLocale, initializeGT, withGT } from 'gt-node';
+
+initializeGT({ defaultLocale: 'en', locales: ['fr'] });
+
+export function greet(req: IncomingMessage, name: string) {
+  return withGT(getRequestLocale(req), async () => {
+    const t = await getGT();
+    return t`Hello, ${{ name }}!`;
+  });
+}
+```
+
+`getRequestLocale()` reads `Accept-Language`. `withGT()` matches the locale once and keeps it through asynchronous work. For a background job, pass the desired locale directly to `withGT()`.
+
+#### Inline messages
+
+- Replace `getGT(messages)` with `getGT()` and `t('Hello, {name}!', { name })` with the tagged template above. Use a single-key object like `${{ name }}` to preserve the variable name.
+- Move `$context`, `$maxChars` and `$requiresReview` before the template and drop the `$` prefix, as in `` t({ context: 'button' })`Save` ``. Remove `$id`, `$format`, `$_hash` and `$_source`. Choose the locale with `withGT()` instead of `$locale`.
+- Replace ICU arguments with `plural()`, `ordinal()`, `select()`, `num()`, `date()` and `time()` from `gt-node`. Use `part` for branches with values, as in `` other: part`${n} files` ``, where `n` is the plural count. `derive()` now requires TypeScript to infer every possible string.
+- Replace `msg('Hello, {name}!', { name })` with `` msg`Hello, ${{ name }}!` `` and `msg([...])` with one call per message. `msg('Save')` still works. Inside `withGT()`, use `const m = await getMessages()` and `m(message, values)`. The second argument overrides only variable values. After initialization, `mSource(message)` renders the source in the default locale.
+- Replace `await tx('Save')` with `` await tx`Save` `` and `await tx(text)` with `` await tx`${dyn(text)}` `` for text known only at runtime. Import `tx` and `dyn` from `gt-node`. Inside `withGT()`, `tx` waits for missing translations in the selected locale.
+
+`declareVar`, `decodeVars`, `decodeMsg` and `decodeOptions` are removed. Use template placeholders directly. To check a deferred message, use `typeof value === 'string' || isMsg(value)`.
+
+#### Dictionaries
+
+Import `getTranslations` and `initializeGTDictionary` from `gt-node/compat`. Keep `loadTranslations` on `initializeGT()`. Move `dictionary` and the optional `loadDictionary` to `initializeGTDictionary()`, which must run after `initializeGT()`. If you set `cacheExpiryTime`, pass it to both initializers.
+
+```ts
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['fr'],
+  loadTranslations,
+  cacheExpiryTime,
+});
+initializeGTDictionary({ dictionary, loadDictionary, cacheExpiryTime });
+```
+
+Inside `withGT()`, keep using `const t = await getTranslations()` and `t('greeting', { name })`.
+
+#### Types and configuration
+
+`gt-node/types` is removed. To resolve subpaths such as `gt-node/compat`, set TypeScript’s `moduleResolution` to `node16`, `nodenext` or `bundler`.
+
+| Previous type                                          | Import in v12                         |
+| ------------------------------------------------------ | ------------------------------------- |
+| `InitializeGTParams`, `GTConfig`, `TranslationsLoader` | Same names from `gt-node`             |
+| `GTFunctionType`, `MFunctionType`                      | `GT`, `M` from `gt-node`              |
+| `GTTranslationOptions`, `RuntimeTranslationOptions`    | `GTOptions` from `gt-node`            |
+| `TFunctionType`                                        | `TFunctionType` from `gt-node/compat` |
+
+`runtimeTranslation.metadata` accepts only `sourceLocale` and `modelProvider`. Omit `runtimeTranslation.timeout` for the default. Zero now means zero milliseconds.
+
+In `gt.config.json`, remove `enableI18n` and use the default locale to render source text. Move `files.gt.includeSourceCodeContext` to `files.gt.parsingFlags.includeSourceCodeContext`. Under `files.gt.parsingFlags`, remove `legacyGtReactImportSource` and any string-only settings. For JSX, use a boolean for `autoderive` and `{ "jsx": true }` to enable `devHotReload`.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

@@ -14,19 +14,19 @@ import type {
 } from '../types/parsing.js';
 import { exitSync } from '../console/logging.js';
 import {
-  InlineLibrary,
+  type InlineLibrary,
   isPythonLibrary,
   Libraries,
 } from '../types/libraries.js';
 import { extractInlineFromProject } from './extractInline.js';
-import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
+import { DEFAULT_VUE_MODULE_PATTERNS } from '@generaltranslation/vue-extractor/integration';
 import {
   ExtractionCache,
   type ExtractionCacheOptions,
 } from '../extraction/cache/extractionCache.js';
 
 /** Scans `src` for inline content with the extractor of `pkg`. */
-export function createInlineUpdatesForLibrary(
+export async function createInlineUpdatesForLibrary(
   pkg: InlineLibrary,
   src: string[] | undefined,
   validate: boolean,
@@ -34,31 +34,51 @@ export function createInlineUpdatesForLibrary(
   parsingOptions: ParsingConfigOptions,
   tsconfig: string | undefined,
   skippedFiles: string[],
-  cache: ExtractionCache | undefined
-): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
-  const extractPrimary: PrimaryInlineExtractor | undefined =
-    pkg === Libraries.GT_VUE
-      ? undefined
-      : (primaryPatterns) =>
-          isPythonLibrary(pkg)
-            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
-            : createInlineUpdates(
-                pkg,
-                validate,
-                primaryPatterns,
-                parsingFlags,
-                parsingOptions,
-                skippedFiles,
-                cache
-              );
-  return extractInlineFromProject(
+  extractionCache: ExtractionCacheOptions | undefined,
+  preserveOccurrences = false
+) {
+  let cache: ExtractionCache | undefined;
+  const result = await extractInlineFromProject(
     pkg,
     src,
     parsingFlags,
     parsingOptions,
-    extractPrimary,
+    (patterns, messageLibraries) => {
+      if (isPythonLibrary(pkg)) {
+        return createPythonInlineUpdates(
+          patterns,
+          skippedFiles,
+          preserveOccurrences
+        );
+      }
+      if (extractionCache) {
+        cache = ExtractionCache.open(
+          extractionCache,
+          pkg,
+          validate,
+          parsingFlags,
+          parsingOptions,
+          messageLibraries
+        );
+      }
+      return createInlineUpdates(
+        pkg,
+        validate,
+        patterns ??
+          (messageLibraries.includes(Libraries.GT_VUE)
+            ? [...DEFAULT_VUE_MODULE_PATTERNS]
+            : undefined),
+        parsingFlags,
+        parsingOptions,
+        skippedFiles,
+        cache,
+        preserveOccurrences,
+        messageLibraries
+      );
+    },
     tsconfig
   );
+  return { ...result, cache };
 }
 
 /**
@@ -71,7 +91,7 @@ export function createInlineUpdatesForLibrary(
  * @returns An object containing the updates and errors
  */
 export async function createUpdates(
-  options: TranslateFlags,
+  options: TranslateFlags & { sourceOnly?: boolean },
   src: string[] | undefined,
   sourceDictionary: string | undefined,
   pkg: InlineLibrary,
@@ -89,17 +109,6 @@ export async function createUpdates(
   /** Saves what the run extracted in gt-lock.json, for a command that finished without failing. */
   saveExtractionCache: () => void;
 }> {
-  // Only the JavaScript extractor below reads and writes the cache.
-  const cache =
-    extractionCache && pkg !== Libraries.GT_VUE && !isPythonLibrary(pkg)
-      ? ExtractionCache.open(
-          extractionCache,
-          pkg,
-          validate,
-          parsingFlags,
-          parsingOptions
-        )
-      : undefined;
   let updates: Updates = [];
   let errors: string[] = [];
   let warnings: string[] = [];
@@ -146,12 +155,15 @@ export async function createUpdates(
         )),
       ];
     }
+  } else if (options.sourceOnly && sourceDictionary) {
+    skippedFiles.push(sourceDictionary);
   }
   // Scan through project for translatable content
   const {
     updates: newUpdates,
     errors: newErrors,
     warnings: newWarnings,
+    cache,
   } = await createInlineUpdatesForLibrary(
     pkg,
     src,
@@ -160,7 +172,8 @@ export async function createUpdates(
     parsingOptions,
     options.tsconfig || undefined,
     skippedFiles,
-    cache
+    extractionCache,
+    options.sourceOnly
   );
 
   errors = [...errors, ...newErrors];

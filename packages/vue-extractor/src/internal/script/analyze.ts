@@ -4,8 +4,9 @@ import traverseModule, {
   type Scope,
 } from '@babel/traverse';
 import type * as t from '@babel/types';
+import { identifier, memberExpression } from '@babel/types';
 import { isNeverReassigned } from '../bindings.js';
-import { processVueStringCall } from '../stringCalls.js';
+import { processVueMessage } from '../messages.js';
 import {
   appendTemplatePath,
   unknownTemplatePathSegment,
@@ -18,6 +19,7 @@ import type {
 import {
   addVueError,
   babelLocation,
+  isVariableComponent,
   readStaticGlobalPrimitive,
   readStaticPrimitive,
   type StaticPrimitive,
@@ -64,7 +66,13 @@ import type {
   LocalModuleRecord,
 } from './localModules.js';
 import { parseScriptAst } from './parser.js';
-import { isKnownNonVueGTRuntime } from './runtimeModules.js';
+import {
+  GT_ALL_EXPORT_NAMES,
+  GT_EXPORT_NAMES,
+  GT_SPA_EXPORT_NAMES,
+  isGTVueModule,
+  isKnownNonVueGTRuntime,
+} from './runtimeModules.js';
 import {
   isAssignmentTargetWrapper,
   isBindingPattern,
@@ -110,6 +118,7 @@ export function createVueScriptAnalysis(
     hasGTSourceReference: false,
     possibleGTContainers: new Set(),
     possibleStaticStrings: new Map(),
+    messageVariables: new Map(),
     staticValues: new Map(),
     templateValues: new Map(),
     uncertainComponents: new Set(),
@@ -135,6 +144,9 @@ export function exposeVueScriptImportsToTemplate(
   for (const [localName, value] of analysis.templateValues) {
     templateBindings.directBindings.add(localName);
     exposeKnownValue(localName, value, templateBindings, analysis);
+  }
+  for (const [localName, object] of analysis.messageVariables) {
+    templateBindings.messageVariables.set(localName, object);
   }
   for (const [localName, value] of analysis.staticValues) {
     templateBindings.directBindings.add(localName);
@@ -273,27 +285,47 @@ export function parseVueScript(
   };
 
   const processCallAtLocation = (
-    path: StringCallPath,
+    path: NodePath<
+      t.CallExpression | t.OptionalCallExpression | t.TaggedTemplateExpression
+    >,
     consumerLocation = babelLocation(path.node.loc)
   ): void => {
     if (
+      path.parent.type === 'TaggedTemplateExpression' &&
+      path.parent.tag === path.node
+    )
+      return;
+    const call =
+      path.node.type === 'TaggedTemplateExpression' ? undefined : path.node;
+    const tag =
+      path.node.type === 'TaggedTemplateExpression'
+        ? unwrapExpression(path.node.tag)
+        : undefined;
+    const config =
+      tag?.type === 'CallExpression' &&
+      resolveKnownExpression(tag.callee, path.scope, state, new Set())?.type ===
+        'string'
+        ? tag
+        : undefined;
+    const target =
+      path.node.type === 'TaggedTemplateExpression'
+        ? (config?.callee ?? path.node.tag)
+        : path.node.callee;
+    const atPosition = path.node.start ?? Number.POSITIVE_INFINITY;
+    if (
       state.activeTranslationFunctions.size > 0 &&
       resolveKnownCallTargetWithoutParameterSubstitutions(
-        path.node.callee,
+        target,
         path.scope,
-        path.node.start ?? Number.POSITIVE_INFINITY,
+        atPosition,
         state
       ).value?.type === 'string'
     ) {
       return;
     }
-    const vueHelper = readImportedFunctionName(
-      path.node.callee,
-      path.scope,
-      'vue',
-      state
-    );
-    const firstArgument = path.node.arguments[0];
+    const vueHelper =
+      call && readImportedFunctionName(target, path.scope, 'vue', state);
+    const firstArgument = call?.arguments[0];
     if (
       vueHelper &&
       ['createVNode', 'h'].includes(vueHelper) &&
@@ -326,33 +358,33 @@ export function parseVueScript(
       );
     }
     const callTarget = resolveKnownCallTargetAtPosition(
-      path.node.callee,
+      target,
       path.scope,
-      path.node.start ?? Number.POSITIVE_INFINITY,
+      atPosition,
       state
     );
-    const value = callTarget.value;
+    const value =
+      config && callTarget.value?.type === 'string'
+        ? { ...callTarget.value, config }
+        : callTarget.value;
     if (value?.type !== 'string') {
       const localCallable = resolveCalledFunction(
-        path.node.callee,
+        target,
         path.scope,
         state,
         new Set()
       );
-      const calleePath = readResolvedMemberPath(
-        path.node.callee,
-        path.scope,
-        state
-      );
+      const calleePath = readResolvedMemberPath(target, path.scope, state);
       const uncertainTranslationHelper = Boolean(
         calleePath &&
         pathMayReferenceUncertainTranslationHelper(
-          path.node.callee,
+          target,
           calleePath,
           path.scope,
           state
         ) &&
-        callArgumentsMayProvideTranslationFunction(path.node, path.scope, state)
+        call &&
+        callArgumentsMayProvideTranslationFunction(call, path.scope, state)
       );
       if (
         !callTarget.definitelyOrdinary &&
@@ -371,35 +403,69 @@ export function parseVueScript(
           context,
           consumerLocation,
           `Could not statically resolve possible gt-vue string function alias "${calleePath}"`,
-          'Use a direct, immutable alias of useGT(), useMessages(), msg(), or t()'
+          'Use a direct, immutable alias of useGT(), getGT(), msg, or the SPA t tag'
         );
       }
-      processForwardedTranslationCalls(path, consumerLocation);
+      if (call)
+        processForwardedTranslationCalls(
+          { node: call, scope: path.scope },
+          consumerLocation
+        );
       return;
     }
+    if (value.primary) {
+      if (!path.isTaggedTemplateExpression()) return;
+      // The primary follows direct named imports, but not helpers from local barrels.
+      let needsVue = false;
+      path.get('quasi').traverse({
+        CallExpression(call) {
+          const { callee } = call.node;
+          if (
+            (callee.type === 'Identifier' &&
+              readImportedFunctionName(callee, call.scope, 'gt-vue', state)) ||
+            ((callee.type === 'Identifier' ||
+              (callee.type === 'MemberExpression' && !callee.computed)) &&
+              readImportedFunctionName(callee, call.scope, 'gt-i18n', state))
+          )
+            return;
+          if (
+            resolveKnownExpression(callee, call.scope, state, new Set())
+              ?.type === 'helper'
+          ) {
+            needsVue = true;
+            call.stop();
+          }
+        },
+      });
+      if (!needsVue) return;
+    }
     state.analysis.hasGTSourceReference = true;
-    processVueStringCall(
+    processVueMessage(
       path.node,
-      value.kind,
+      value,
       consumerLocation,
       context,
-      (node) => {
-        if (!node) return { ok: false };
-        const materialized = materializeParameterExpression(
-          node,
+      (local) => {
+        const [root, property] = local.split('.');
+        if (!root) return undefined;
+        const expression = property
+          ? memberExpression(identifier(root), identifier(property))
+          : identifier(root);
+        const helper = resolveKnownExpression(
+          expression,
           path.scope,
-          state
+          state,
+          new Set()
         );
-        return readStaticFromScope(
-          materialized.node,
-          materialized.scope,
-          new Set(),
-          materialized.node.end ?? Number.POSITIVE_INFINITY,
-          state.analysis
-        );
+        return helper?.type === 'helper' ? helper.name : undefined;
+      },
+      (local) => {
+        const binding = path.scope.getBinding(local);
+        return binding
+          ? readMessageVariable(binding, state)
+          : state.analysis.messageVariables.get(local);
       }
     );
-    processForwardedTranslationCalls(path, consumerLocation);
   };
 
   const processForwardedTranslationCalls = (
@@ -432,6 +498,9 @@ export function parseVueScript(
             Function(nestedPath) {
               nestedPath.skip();
             },
+            TaggedTemplateExpression(tagPath) {
+              processCallAtLocation(tagPath, consumerLocation);
+            },
             CallExpression(callPath) {
               processCallAtLocation(callPath, consumerLocation);
             },
@@ -446,29 +515,18 @@ export function parseVueScript(
     }
   };
 
-  const processCall = (path: StringCallPath): void => {
+  const processCall = (
+    path: NodePath<
+      t.CallExpression | t.OptionalCallExpression | t.TaggedTemplateExpression
+    >
+  ): void => {
     processCallAtLocation(path);
   };
 
   traverse(ast, {
     CallExpression: processCall,
     OptionalCallExpression: processCall,
-    TaggedTemplateExpression(path) {
-      const value = resolveKnownExpression(
-        path.node.tag,
-        path.scope,
-        state,
-        new Set()
-      );
-      if (value?.type !== 'string') return;
-      state.analysis.hasGTSourceReference = true;
-      addVueError(
-        context,
-        babelLocation(path.node.loc),
-        'Found an unsupported tagged template translation in gt-vue',
-        'Call the translation function with a string literal instead'
-      );
-    },
+    TaggedTemplateExpression: processCall,
     JSXElement(path) {
       const value = resolveVueJSXElementIdentity(
         path.node.openingElement.name,
@@ -478,13 +536,7 @@ export function parseVueScript(
       if (value?.type === 'component') {
         state.analysis.hasGTSourceReference = true;
       }
-      if (
-        value?.type === 'component' &&
-        (value.name === 'Var' ||
-          value.name === 'Num' ||
-          value.name === 'DateTime' ||
-          value.name === 'Currency')
-      ) {
+      if (value?.type === 'component' && isVariableComponent(value.name)) {
         validateVueJSXVariableComponent(path.node, value.name, context);
       }
       if (value?.type !== 'component' || value.name !== 'T') return;
@@ -679,13 +731,13 @@ function collectImports(
       if (isTypeOnlyImportKind(path.node.importKind)) return;
       const source = path.node.source.value;
       if (
-        source === 'gt-vue' &&
+        isGTVueModule(source) &&
         hasRuntimeImport(path.node) &&
         importerFile === state.analysis.entryFile
       ) {
         state.analysis.hasGTSourceReference = true;
       }
-      if (source !== 'gt-vue' && source !== 'vue') {
+      if (!isGTVueModule(source) && source !== 'vue' && source !== 'gt-i18n') {
         registerLocalImportDeclaration(
           path.node,
           path.scope,
@@ -717,6 +769,13 @@ function collectImports(
             ? specifier.imported.name
             : specifier.imported.value;
         const value = knownExport(source, importedName);
+        if (
+          state.analysis.primaryExtractsModuleMessages &&
+          importerFile === state.analysis.entryFile &&
+          (value?.type === 'string' || value?.type === 'hook')
+        ) {
+          value.primary = true;
+        }
         if (value) {
           registerImport(
             specifier.local.name,
@@ -772,8 +831,8 @@ function collectImports(
         return;
       }
       const source = reference.expression.value;
-      if (source !== 'gt-vue' && source !== 'vue') return;
-      if (source === 'gt-vue' && importerFile === state.analysis.entryFile) {
+      if (!isGTVueModule(source) && source !== 'vue') return;
+      if (isGTVueModule(source) && importerFile === state.analysis.entryFile) {
         state.analysis.hasGTSourceReference = true;
       }
       registerImport(
@@ -798,7 +857,7 @@ function collectImports(
       const namespace = readRequireNamespace(path.node.init, path.scope);
       if (!namespace) return;
       if (
-        namespace.source === 'gt-vue' &&
+        isGTVueModule(namespace.source) &&
         importerFile === state.analysis.entryFile
       ) {
         state.analysis.hasGTSourceReference = true;
@@ -817,7 +876,7 @@ function recordRuntimeReexport(
   state: ScriptState
 ): void {
   if (!importerFile || exportNames.length === 0) return;
-  if (source === 'gt-vue') {
+  if (isGTVueModule(source)) {
     state.analysis.hasGTSourceReference = true;
     return;
   }
@@ -828,7 +887,7 @@ function recordRuntimeReexport(
     return;
   }
   const candidateNames = exportNames.includes('*')
-    ? [...COMPONENT_IMPORTS, 'msg', 't', 'useGT', 'useMessages']
+    ? GT_ALL_EXPORT_NAMES
     : exportNames;
   if (
     candidateNames.some((name) =>
@@ -951,30 +1010,24 @@ function recordDynamicImportPattern(
 ): void {
   if (pattern.type === 'VoidPattern') return;
   if (source && isKnownNonVueGTRuntime(source)) return;
-  if (source === 'gt-vue' && importerFile === state.analysis.entryFile) {
+  if (isGTVueModule(source) && importerFile === state.analysis.entryFile) {
     state.analysis.hasGTSourceReference = true;
     state.unsupportedDynamicGTReference = true;
   }
   const resolver = state.analysis.localModules;
   const modulePath =
-    source && source !== 'gt-vue' && source !== 'vue' && importerFile
+    source && !isGTVueModule(source) && source !== 'vue' && importerFile
       ? resolver?.resolveModule(importerFile, source)
       : undefined;
   if (source === 'vue') return;
-  if (source && source !== 'gt-vue' && !modulePath) return;
+  if (source && !isGTVueModule(source) && !modulePath) return;
   if (modulePath && resolver && !resolver.isProjectModule(modulePath)) {
     return;
   }
   if (pattern.type === 'Identifier') {
     if (modulePath && resolver) {
       const binding = scope.getBinding(pattern.name);
-      for (const exportName of [
-        ...COMPONENT_IMPORTS,
-        'msg',
-        't',
-        'useGT',
-        'useMessages',
-      ]) {
+      for (const exportName of GT_ALL_EXPORT_NAMES) {
         recordDynamicImportBinding(
           appendTemplatePath(pattern.name, exportName),
           exportName,
@@ -984,18 +1037,7 @@ function recordDynamicImportPattern(
         );
       }
     } else {
-      for (const component of COMPONENT_IMPORTS) {
-        const path = appendTemplatePath(pattern.name, component);
-        state.analysis.uncertainComponents.add(path);
-        state.analysis.uncertainGTComponents.add(path);
-      }
-      const stringFunctions = ['msg', 'useGT', 'useMessages'];
-      if (source === 'gt-vue') stringFunctions.push('t');
-      for (const name of stringFunctions) {
-        state.analysis.uncertainStringFunctions.add(
-          appendTemplatePath(pattern.name, name)
-        );
-      }
+      recordUnresolvedGTNamespace(pattern.name, state, source === 'gt-vue/spa');
     }
     return;
   }
@@ -1018,7 +1060,7 @@ function recordDynamicImportPattern(
           localName,
           exportedName,
           state,
-          source === 'gt-vue'
+          isGTVueModule(source)
         );
       }
     }
@@ -1043,7 +1085,7 @@ function recordDynamicImportPattern(
           localName,
           exportedName,
           state,
-          source === 'gt-vue'
+          isGTVueModule(source)
         );
       }
     }
@@ -1330,13 +1372,13 @@ function materializeLocalExport(
   if (target.type === 'ordinary-external') return {};
   if (target.type === 'external') {
     return {
-      hasGTSourceReference: target.source === 'gt-vue',
+      hasGTSourceReference: isGTVueModule(target.source),
       value: knownExport(target.source, target.exportName),
     };
   }
   if (target.type === 'external-namespace') {
     return {
-      hasGTSourceReference: target.source === 'gt-vue',
+      hasGTSourceReference: isGTVueModule(target.source),
       value: { mutable: false, source: target.source, type: 'namespace' },
     };
   }
@@ -1418,9 +1460,12 @@ function materializeLocalExport(
 function isKnownGTValue(value: KnownValue | undefined): boolean {
   return (
     value?.type === 'component' ||
+    value?.type === 'createGT' ||
+    value?.type === 'plugin' ||
+    value?.type === 'helper' ||
     value?.type === 'hook' ||
     value?.type === 'string' ||
-    (value?.type === 'namespace' && value.source === 'gt-vue')
+    (value?.type === 'namespace' && isGTVueModule(value.source))
   );
 }
 
@@ -1553,11 +1598,7 @@ function recordLocalNamespaceMembers(
   if (!resolver) return;
   const exportNames = new Set<string>([
     ...resolver.listExportNames(modulePath),
-    ...COMPONENT_IMPORTS,
-    'msg',
-    't',
-    'useGT',
-    'useMessages',
+    ...GT_ALL_EXPORT_NAMES,
   ]);
   for (const exportName of exportNames) {
     const memberPath = appendTemplatePath(localName, exportName);
@@ -1632,7 +1673,7 @@ function recordUnresolvedGTNamespace(
     state.analysis.uncertainComponents.add(componentPath);
     state.analysis.uncertainGTComponents.add(componentPath);
   }
-  const stringFunctions = ['msg', 'useGT', 'useMessages'];
+  const stringFunctions = ['msg', 'useGT', 'getGT', 'useMessages'];
   if (includeImmediateTranslation) stringFunctions.push('t');
   for (const name of stringFunctions) {
     state.analysis.uncertainStringFunctions.add(
@@ -1766,6 +1807,7 @@ function recordUnresolvedGTShapedBinding(
     exportName === 'msg' ||
     (includeImmediateTranslation && exportName === 't') ||
     exportName === 'useGT' ||
+    exportName === 'getGT' ||
     exportName === 'useMessages'
   ) {
     state.analysis.uncertainStringFunctions.add(localName);
@@ -1786,7 +1828,7 @@ function recordAmbiguousLocalBinding(
 function readImportedFunctionName(
   node: t.Node,
   scope: Scope,
-  source: 'gt-vue' | 'vue',
+  source: 'gt-vue' | 'gt-i18n' | 'vue',
   state: ScriptState
 ): string | undefined {
   const known = resolveKnownExpression(node, scope, state, new Set());
@@ -1919,6 +1961,9 @@ function exposeProgramBindings(
     Program(path) {
       for (const [name, binding] of Object.entries(path.scope.bindings)) {
         clearTemplateBinding(name, templateBindings);
+        const variable = readMessageVariable(binding, state, 'script-setup');
+        if (variable !== undefined)
+          templateBindings.messageVariables.set(name, variable);
         templateBindings.directBindings.add(name);
         if (state.analysis.uncertainComponents.has(name)) {
           templateBindings.uncertainComponents.add(name);
@@ -2036,6 +2081,11 @@ function recordCrossBlockWrites(
         setHasPath(state.analysis.uncertainStringFunctions, path);
       invalidateAnalysisPath(path, state.analysis);
       clearTemplateBinding(path, templateBindings);
+      const [root] = path.split('.');
+      if (root && state.analysis.messageVariables.has(root)) {
+        state.analysis.messageVariables.set(root, null);
+        templateBindings.messageVariables.set(root, null);
+      }
 
       const valueHasComponent = Boolean(
         value &&
@@ -2256,6 +2306,7 @@ function clearTemplateBinding(
       }
     }
   }
+  templateBindings.messageVariables.delete(localName);
   templateBindings.uncertainComponents.delete(localName);
   templateBindings.uncertainGTComponents.delete(localName);
   templateBindings.uncertainStringFunctions.delete(localName);
@@ -2306,6 +2357,9 @@ function recordProgramAnalysis(ast: t.File, state: ScriptState): void {
     Program(path) {
       for (const [name, binding] of Object.entries(path.scope.bindings)) {
         state.analysis.directBindings.add(name);
+        const variable = readMessageVariable(binding, state);
+        if (variable !== undefined)
+          state.analysis.messageVariables.set(name, variable);
         const replayLeaf = readReplayLeafState(binding, state);
         const exactReplayLeaf = readSafeReplayLeafOverride(
           binding,
@@ -2407,23 +2461,24 @@ function exposeKnownValue(
 ): void {
   if (value.type === 'component') {
     templateBindings.components.set(localName, value.name);
-  } else if (value.type === 'string') {
-    templateBindings.stringFunctions.set(localName, value.kind);
-  } else if (value.type === 'namespace' && value.source === 'gt-vue') {
-    for (const component of COMPONENT_IMPORTS) {
-      templateBindings.components.set(
-        appendTemplatePath(localName, component),
-        component
-      );
+  } else if (
+    value.type === 'string' ||
+    value.type === 'helper' ||
+    value.type === 'hook'
+  ) {
+    templateBindings.stringFunctions.set(localName, value);
+  } else if (value.type === 'namespace' && value.source !== 'vue') {
+    for (const name of value.source === 'gt-vue/spa'
+      ? GT_SPA_EXPORT_NAMES
+      : GT_EXPORT_NAMES) {
+      const member = knownExport(value.source, name);
+      if (member)
+        exposeKnownValue(
+          appendTemplatePath(localName, name),
+          member,
+          templateBindings
+        );
     }
-    templateBindings.stringFunctions.set(
-      appendTemplatePath(localName, 'msg'),
-      'msg'
-    );
-    templateBindings.stringFunctions.set(
-      appendTemplatePath(localName, 't'),
-      't'
-    );
   } else if (value.type === 'namespace' && value.source === 'vue') {
     for (const builtin of VUE_BUILTIN_IMPORTS) {
       templateBindings.vueBuiltins.set(
@@ -2519,13 +2574,14 @@ function exposeUncertainKnownValue(
     uncertainComponents.add(localName);
   } else if (value.type === 'string' || value.type === 'hook') {
     uncertainStringFunctions.add(localName);
+  } else if (value.type === 'namespace' && value.source === 'gt-vue/spa') {
+    uncertainStringFunctions.add(appendTemplatePath(localName, 't'));
   } else if (value.type === 'namespace' && value.source === 'gt-vue') {
     for (const component of COMPONENT_IMPORTS) {
       uncertainComponents.add(appendTemplatePath(localName, component));
       uncertainGTComponents.add(appendTemplatePath(localName, component));
     }
     uncertainStringFunctions.add(appendTemplatePath(localName, 'msg'));
-    uncertainStringFunctions.add(appendTemplatePath(localName, 't'));
   } else if (value.type === 'namespace' && value.source === 'vue') {
     for (const builtin of VUE_BUILTIN_IMPORTS) {
       uncertainComponents.add(appendTemplatePath(localName, builtin));
@@ -3084,19 +3140,20 @@ function collectNamespaceRestMemberCandidates(
     state
   );
   const exports: TemplateKnownValue[] =
-    namespace.source === 'gt-vue'
-      ? [
-          ...[...COMPONENT_IMPORTS].map((name): TemplateKnownValue => ({
-            type: 'component',
+    namespace.source === 'gt-vue/spa'
+      ? [{ type: 'string', kind: 't' }]
+      : namespace.source === 'gt-vue'
+        ? [
+            ...[...COMPONENT_IMPORTS].map((name): TemplateKnownValue => ({
+              type: 'component',
+              name,
+            })),
+            { type: 'string', kind: 'msg' },
+          ]
+        : [...VUE_BUILTIN_IMPORTS].map((name): TemplateKnownValue => ({
+            type: 'vue-builtin',
             name,
-          })),
-          { type: 'string', kind: 'msg' },
-          { type: 'string', kind: 't' },
-        ]
-      : [...VUE_BUILTIN_IMPORTS].map((name): TemplateKnownValue => ({
-          type: 'vue-builtin',
-          name,
-        }));
+          }));
   return exports
     .filter((entry) => {
       const name =
@@ -5423,6 +5480,8 @@ function resolveKnownExpression(
   if (state.analysis.stats) state.analysis.stats.knownExpressionVisits += 1;
   const expression = unwrapExpression(node);
   if (!expression) return undefined;
+  if (expression.type === 'AwaitExpression')
+    return resolveKnownExpression(expression.argument, scope, state, seen);
 
   if (expression.type === 'Identifier') {
     const binding = scope.getBinding(expression.name);
@@ -5472,6 +5531,9 @@ function resolveKnownExpression(
         ? resolveVueWrappedMemberValue(expression.object, scope, state)
         : undefined;
     if (wrappedValue) return wrappedValue;
+    if (object?.type === 'plugin' && property === 'getGT') {
+      return knownExport('gt-vue', property);
+    }
     if (object?.type === 'namespace' && property) {
       return knownExport(object.source, property);
     }
@@ -5516,8 +5578,18 @@ function resolveKnownExpression(
       state,
       seen
     );
+    if (
+      callee?.type === 'string' &&
+      callee.kind !== 'messages' &&
+      expression.type === 'CallExpression' &&
+      expression.arguments.length === 1 &&
+      expression.arguments[0]?.type === 'ObjectExpression'
+    ) {
+      return { ...callee, config: expression };
+    }
+    if (callee?.type === 'createGT') return { type: 'plugin' };
     if (callee?.type === 'hook') {
-      return { type: 'string', kind: callee.kind };
+      return { ...callee, type: 'string' };
     }
     const argument = expression.arguments[0];
     return callee?.type === 'identity' &&
@@ -5843,8 +5915,18 @@ function resolveKnownBinding(
         source.expression.node.end ?? Number.POSITIVE_INFINITY
       )
     : undefined;
-  if (value) state.bindings.set(binding, value);
   if (cacheable) state.resolvedBindings.add(binding);
+  if (
+    value?.type === 'plugin' &&
+    binding.referencePaths.some(
+      ({ parentPath }) =>
+        (parentPath?.isMemberExpression() ||
+          parentPath?.isOptionalMemberExpression()) &&
+        memberChainWrites(parentPath)
+    )
+  )
+    return undefined;
+  if (value) state.bindings.set(binding, value);
   return value;
 }
 
@@ -6583,6 +6665,104 @@ function resolveKnownPatternDefault(
     : undefined;
 }
 
+function readMessageVariable(
+  binding: Binding,
+  state: ScriptState,
+  template?: 'script-setup' | ReadonlySet<t.Node>
+): t.ObjectExpression | null | undefined {
+  const seen = new Set<Binding>();
+  while (!seen.has(binding)) {
+    seen.add(binding);
+    const declaration = binding.path.node;
+    if (
+      declaration.type !== 'VariableDeclarator' ||
+      declaration.id.type !== 'Identifier'
+    )
+      return;
+    const init = unwrapExpression(declaration.init);
+    if (init?.type === 'Identifier') {
+      const source = binding.path.scope.getBinding(init.name);
+      if (!source) return state.analysis.messageVariables.get(init.name);
+      binding = source;
+      continue;
+    }
+    const object = readVariableObject(
+      init,
+      binding.path.scope,
+      state,
+      !!template
+    );
+    if (!object) return object;
+    return hasSafeVariableUses(
+      binding,
+      state,
+      template === 'script-setup' ? undefined : template
+    )
+      ? object
+      : null;
+  }
+}
+
+function readVariableObject(
+  node: t.Node | undefined,
+  scope: Scope,
+  state: ScriptState,
+  template: boolean
+): t.ObjectExpression | null | undefined {
+  if (node?.type === 'ObjectExpression') return node;
+  if (
+    node?.type !== 'CallExpression' &&
+    node?.type !== 'TaggedTemplateExpression'
+  )
+    return;
+  const callee = node.type === 'CallExpression' ? node.callee : node.tag;
+  const value = resolveKnownExpression(callee, scope, state, new Set());
+  if (value?.type === 'helper') return null;
+  if (
+    template &&
+    node.type === 'CallExpression' &&
+    value?.type === 'vue-wrapper' &&
+    value.kind === 'ref'
+  ) {
+    const inner = unwrapExpression(node.arguments[0]);
+    if (inner?.type === 'ObjectExpression') return inner;
+  }
+}
+
+// A constant binding still permits adding or deleting keys through an alias.
+function hasSafeVariableUses(
+  binding: Binding,
+  state: ScriptState,
+  setupValues: ReadonlySet<t.Node> | undefined
+): boolean {
+  if (!isNeverReassigned(binding)) return false;
+  return binding.referencePaths.every((reference) => {
+    if (setupValues?.has(reference.node)) return true;
+    let parent = reference.parentPath;
+    while (
+      parent?.isTSAsExpression() ||
+      parent?.isTSNonNullExpression() ||
+      parent?.isTSSatisfiesExpression()
+    )
+      parent = parent.parentPath;
+    if (parent?.isTemplateLiteral()) return true;
+    if (parent?.isMemberExpression() || parent?.isOptionalMemberExpression())
+      return isSafeMemberRead(binding, parent, false);
+    if (
+      parent?.isVariableDeclarator() &&
+      parent.node.id.type === 'Identifier'
+    ) {
+      const alias = parent.scope.getBinding(parent.node.id.name);
+      return !!alias && hasSafeVariableUses(alias, state, setupValues);
+    }
+    return (
+      !!parent?.isCallExpression() &&
+      resolveKnownExpression(parent.node.callee, parent.scope, state, new Set())
+        ?.type === 'helper'
+    );
+  });
+}
+
 function getBindingSource(
   binding: Binding
 ): { expression: ScopedExpression; pattern: t.Node } | undefined {
@@ -7074,13 +7254,16 @@ function exposeConsistentSetupReturns(
   hasFallthrough: boolean,
   source: 'data' | 'setup'
 ): void {
-  const returnValues = returns.map((entry) => {
+  const returnEntries = returns.map((entry) => {
     if (!entry || (source === 'setup' && isSetupRenderReturn(entry))) {
-      return new Map<string, TemplateExposure | undefined>();
+      return new Map<string, ScopedExpression>();
     }
-    return collectTemplateExposures(entry, state, context);
+    return collectSetupReturnEntries(entry, state, context);
   });
-  if (hasFallthrough) returnValues.push(new Map());
+  if (hasFallthrough) returnEntries.push(new Map());
+  const returnValues = returnEntries.map((entries) =>
+    collectTemplateExposures(entries, state)
+  );
   const first = returnValues[0];
   if (!first) return;
 
@@ -7110,6 +7293,48 @@ function exposeConsistentSetupReturns(
     clearTemplateBinding(name, templateBindings);
     exposeTemplateExposure(name, exposure, templateBindings);
   }
+  if (source !== 'setup') return;
+  const setupValues = new Set<t.Node>();
+  for (const entries of returnEntries) {
+    for (const entry of entries.values()) {
+      const node = unwrapExpression(entry.node);
+      if (node) setupValues.add(node);
+    }
+  }
+  for (const name of names) {
+    const variables = returnEntries.map((entries) => {
+      const entry = entries.get(name);
+      if (!entry) return;
+      const node = unwrapExpression(entry.node);
+      if (node?.type === 'Identifier') {
+        const binding = entry.scope.getBinding(node.name);
+        return binding && readMessageVariable(binding, state, setupValues);
+      }
+      return readVariableObject(node, entry.scope, state, true);
+    });
+    if (variables.every((variable) => variable === undefined)) continue;
+    const first = variables[0];
+    const key = messageVariableKey(first);
+    templateBindings.messageVariables.set(
+      name,
+      first &&
+        key !== undefined &&
+        variables.every((variable) => messageVariableKey(variable) === key)
+        ? first
+        : null
+    );
+  }
+}
+
+function messageVariableKey(
+  object: t.ObjectExpression | null | undefined
+): string | undefined {
+  const property = object?.properties[0];
+  return object?.properties.length === 1 &&
+    property?.type === 'ObjectProperty' &&
+    !property.computed
+    ? readPropertyKey(property)
+    : undefined;
 }
 
 /** Recognizes the render-function form of an Options API setup return. */
@@ -7136,6 +7361,7 @@ function isTemplateRelevantExposure(
   return (
     exposure?.type === 'known' &&
     (exposure.value.type === 'component' ||
+      exposure.value.type === 'helper' ||
       exposure.value.type === 'hook' ||
       exposure.value.type === 'string' ||
       exposure.value.type === 'vue-builtin' ||
@@ -7143,12 +7369,11 @@ function isTemplateRelevantExposure(
   );
 }
 
-function collectTemplateExposures(
+function collectSetupReturnEntries(
   object: ScopedExpression,
   state: ScriptState,
   context: VueExtractionContext
-): Map<string, TemplateExposure | undefined> {
-  const result = new Map<string, TemplateExposure | undefined>();
+): Map<string, ScopedExpression> {
   const entries = collectObjectEntries(
     object.node,
     object.scope,
@@ -7167,7 +7392,15 @@ function collectTemplateExposures(
       'Return an immutable object without dynamic spreads or escaped aliases'
     );
   }
-  for (const [name, entry] of entries.entries) {
+  return entries.entries;
+}
+
+function collectTemplateExposures(
+  entries: Map<string, ScopedExpression>,
+  state: ScriptState
+): Map<string, TemplateExposure | undefined> {
+  const result = new Map<string, TemplateExposure | undefined>();
+  for (const [name, entry] of entries) {
     const known = resolveTemplateKnownExpression(
       entry.node,
       entry.scope,
@@ -9606,7 +9839,7 @@ function expressionMayProduceStringFunction(
   const expression = unwrapExpression(node);
   if (!expression) return false;
   const resolved = resolveKnownExpression(expression, scope, state, new Set());
-  if (resolved?.type === 'string') return true;
+  if (resolved?.type === 'string') return !resolved.primary;
   const exposedPath = readExposedMemberPath(expression, scope, state);
   if (exposedPath && state.analysis.uncertainStringFunctions.has(exposedPath)) {
     return true;
@@ -11380,7 +11613,7 @@ function callTargetsUnknownImport(node: t.Node, scope: Scope): boolean {
       binding?.path.isImportDefaultSpecifier() ||
       binding?.path.isImportNamespaceSpecifier()
       ? parent?.isImportDeclaration() &&
-          parent.node.source.value !== 'gt-vue' &&
+          !isGTVueModule(parent.node.source.value) &&
           parent.node.source.value !== 'vue'
       : false
   );
@@ -11504,7 +11737,7 @@ function hasTemplateRelevantBindings(state: ScriptState): boolean {
       value.type === 'component' ||
       value.type === 'hook' ||
       value.type === 'vue-builtin' ||
-      value.type === 'namespace' ||
+      (value.type === 'namespace' && value.source !== 'gt-i18n') ||
       value.type === 'local-namespace' ||
       value.type === 'string'
   );
@@ -12617,9 +12850,7 @@ function isSafelyReadContainerBinding(
       if (literalObjectMemberIsGetter(binding, parent.node)) return false;
       return (
         memberChainCallsKnownStringLeaf(binding, parent, state) ||
-        !memberChainCanMutate(parent, allowMemberCalls) ||
-        (memberChainIsReadOnly(parent) &&
-          literalObjectMemberIsPrimitive(binding, parent.node))
+        isSafeMemberRead(binding, parent, allowMemberCalls)
       );
     }
     if (parent.isSpreadElement()) {
@@ -12755,6 +12986,18 @@ function literalObjectMemberIsPrimitive(
   );
 }
 
+function isSafeMemberRead(
+  binding: Binding,
+  member: NodePath<t.MemberExpression | t.OptionalMemberExpression>,
+  allowCalls: boolean
+): boolean {
+  return (
+    !memberChainCanMutate(member, allowCalls) ||
+    (memberChainIsReadOnly(member) &&
+      literalObjectMemberIsPrimitive(binding, member.node))
+  );
+}
+
 /** Distinguishes a harmless value read from a write or method invocation. */
 function memberChainIsReadOnly(
   memberPath: NodePath<t.MemberExpression | t.OptionalMemberExpression>
@@ -12769,7 +13012,7 @@ function memberChainIsReadOnly(
     current = current.parentPath;
   }
   const parent = current.parentPath;
-  if (!parent) return false;
+  if (!parent || isAssignmentTargetWrapper(parent, current)) return false;
   if (
     (parent.isAssignmentExpression() && parent.node.left === current.node) ||
     (parent.isUpdateExpression() && parent.node.argument === current.node) ||
@@ -13037,7 +13280,7 @@ function readRequireNamespace(
   }
   const argument = expression.arguments[0];
   if (argument?.type !== 'StringLiteral') return undefined;
-  return argument.value === 'gt-vue' || argument.value === 'vue'
+  return isGTVueModule(argument.value) || argument.value === 'vue'
     ? { type: 'namespace', source: argument.value, mutable: true }
     : undefined;
 }

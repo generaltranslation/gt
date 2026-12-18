@@ -17,27 +17,27 @@ related:
 
 ## Installation [#installation]
 
-Install `@generaltranslation/react-core-linter@samsara` as a development dependency:
+Install `@generaltranslation/react-core-linter` as a development dependency:
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
   <Tab value="npm">
     ```bash
-    npm install -D @generaltranslation/react-core-linter@samsara
+    npm install -D @generaltranslation/react-core-linter
     ```
   </Tab>
   <Tab value="yarn">
     ```bash
-    yarn add -D @generaltranslation/react-core-linter@samsara
+    yarn add -D @generaltranslation/react-core-linter
     ```
   </Tab>
   <Tab value="bun">
     ```bash
-    bun add -D @generaltranslation/react-core-linter@samsara
+    bun add -D @generaltranslation/react-core-linter
     ```
   </Tab>
   <Tab value="pnpm">
     ```bash
-    pnpm add -D @generaltranslation/react-core-linter@samsara
+    pnpm add -D @generaltranslation/react-core-linter
     ```
   </Tab>
 </Tabs>
@@ -102,7 +102,7 @@ All five rules are enabled at `'error'` in `gtLint.configs.recommended`.
 | --- | --- | --- | --- |
 | [`static-jsx`](#static-jsx) | Yes | `{ libs?: string[] }` | Requires `<T>` children to be statically analyzable and wraps dynamic expressions |
 | [`static-string`](#static-string) | No | `{ libs?: string[] }` | Requires direct string calls to `msg()` to pass a single string literal |
-| [`static-branch`](#static-branch) | Suggestions | None | Requires `plural()`, `ordinal()`, and `select()` branches to be static literals or `part` templates |
+| [`static-branch`](#static-branch) | Opt-in | `{ autoInsertPart?: boolean }` | Requires `plural()`, `ordinal()`, and `select()` branches to be static literals or `part` templates |
 | [`no-data-attrs-on-select`](#no-data-attrs-on-select) | No | `{ libs?: string[] }` | Disallows `data-*` attributes on `<Select>` |
 | [`translation-function-placement`](#translation-function-placement) | No | `{ libs?: string[] }` | Disallows calling `getGT()`, `getMessages()`, `getTranslations()`, or `getLocale()` at module scope or directly inside components/hooks |
 
@@ -151,22 +151,24 @@ Enforces that every branch value in [`plural()`](/docs/react/v12/reference/funct
 
 - A static string literal (or template literal with no `${...}` expressions),
 - A ``part`...` `` tagged template, or
-- A same-file `const` initialized to a static string literal or ``part`...` ``.
+- A same-file `const` initialized to ``part`...` ``.
 
 Dynamic branch values cannot be extracted into ICU message trees by the CLI.
 
-- **Auto-fixable:** Provides editor suggestions (not automatic fixes) to convert interpolated template literals to ``part`...` ``.
-- **Options:** None.
+- **Auto-fixable:** Editor suggestions only by default.
+- **Options:** Set `autoInsertPart` to `true` to fix inline [`plural()`](/docs/react/v12/reference/functions/branching-helpers#plural) and [`ordinal()`](/docs/react/v12/reference/functions/branching-helpers#ordinal) branches where every interpolation is the imported [`n`](/docs/react/v12/reference/functions/branching-helpers#n). The default is `false`.
+
+The fix adds [`part`](/docs/react/v12/reference/functions/branching-helpers#part) and its import if needed. It recognizes import aliases and skips name conflicts and templates wrapped in TypeScript assertions. It never rewrites [`select()`](/docs/react/v12/reference/functions/branching-helpers#select) branches or replaces a local value such as `count` with `n`.
 
 ```ts title="status.ts"
 import { plural, part, n } from 'gt-react';
 import { t } from 'gt-react/spa';
 
-// Invalid — plain template literal with interpolation inside a branch
+// Before running ESLint with --fix and autoInsertPart enabled
 const bad = (count: number) =>
-  t`${plural({ count }, { one: '1 item', other: `${count} items` })}`;
+  t`${plural({ count }, { one: '1 item', other: `${n} items` })}`;
 
-// Valid — static string or part`...` tagged template
+// After
 const good = (count: number) =>
   t`${plural({ count }, { one: '1 item', other: part`${n} items` })}`;
 ```

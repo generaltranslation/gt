@@ -14,7 +14,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { getI18nConfig } from 'gt-i18n/internal';
-  import { getFormatLocales } from '../runtime/format';
   import { useContentLocale } from '../runtime/source';
 
   let {
@@ -44,7 +43,7 @@
     value == null
       ? null
       : getI18nConfig().formatCurrency(value, currency, {
-          locales: getFormatLocales(contentLocale.current),
+          locales: contentLocale.current,
           ...options,
         })
   );

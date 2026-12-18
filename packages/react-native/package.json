@@ -1,6 +1,6 @@
 {
   "name": "gt-react-native",
-  "version": "12.0.0-samsara.23",
+  "version": "12.0.0",
   "description": "An i18n package for React Native",
   "main": "./dist/commonjs/index.js",
   "module": "./dist/module/index.js",
@@ -121,6 +121,7 @@
     "gt-i18n": "workspace:*"
   },
   "devDependencies": {
+    "@generaltranslation/web": "workspace:*",
     "@babel/core": "^7.29.16",
     "@types/node": "catalog:",
     "@types/react": "^19.3.3",

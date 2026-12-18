@@ -1,8 +1,7 @@
-import { loadTranslations } from 'gt-svelte';
 import '#lib/gt.ts';
-import { getRequestLocales } from '#lib/server/locale.ts';
+import { loadTranslations, parseLocale } from 'gt-svelte';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ cookies, request }) => ({
-  gt: await loadTranslations(getRequestLocales(cookies, request)),
+export const load: LayoutServerLoad = async ({ request }) => ({
+  gt: await loadTranslations(parseLocale(request)),
 });

@@ -1,5 +1,45 @@
 # gt-svelte
 
+## 12.0.0
+
+The first stable release of `gt-svelte` brings General Translation to Svelte 5 and SvelteKit. Use `<T>` for sentences with markup and tagged templates for labels and attributes. Translations can reorder elements inside `<T>` while preserving existing DOM nodes.
+
+### Upgrading existing inline translations
+
+Convert inline ICU calls like `t('Hello, {name}!', { name })` to `` t`Hello, ${{ name }}!` `` in `.svelte` components and JavaScript or TypeScript modules. Tagged templates can change message hashes.
+
+To preserve existing inline translations on the General Translation platform, preview changes with `gt migrate --dry-run`, then **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI. The [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12) also covers local-only catalogs.
+
+### Getting started
+
+Install `gt-svelte` and add `gt` as a development dependency. Set `defaultLocale` and `locales` in `gt.config.json`. Put `gtPreprocess()` from `gt-svelte/preprocess` last in Svelte’s `preprocess` array to transform `<T>` at build time. For live development translations, add `gtSvelte()` from `gt-svelte/vite` to your Vite plugins (Vite 6 or later).
+
+Call `useGT()` and `useLocale()` during component initialization. Evaluate `t` and read `locale.current` in markup or `$derived` to follow the locale of the nearest `<GTProvider>`.
+
+```svelte
+<script>
+  import { T, Var, useGT, useLocale } from 'gt-svelte';
+
+  let { name } = $props();
+  const t = useGT();
+  const locale = useLocale();
+  const label = $derived(t`Edit profile`);
+</script>
+
+<T>Welcome back, <strong><Var>{name}</Var></strong>!</T>
+<button lang={locale.current}>{label}</button>
+```
+
+### Server rendering and locale changes
+
+In [SvelteKit](https://generaltranslation.com/docs/svelte/v12/quickstart), call `initializeGT({ defaultLocale, locales, loadTranslations: loadCatalog })` once in a shared server and browser module. Here, `loadCatalog` loads your translation files.
+
+In the root layout’s server `load` function, call `await loadTranslations(parseLocale(request))` with helpers from `gt-svelte`. Pass the returned `locale` and `translations` to `<GTProvider>` so SSR and hydration share the same catalog. On the server, `getLocale()` returns `defaultLocale`, so pass the request locale explicitly to `getGT(locale)` and `getMessages(locale)`.
+
+The root provider switches in place once translations load, updating the locale cookie and document `lang` and `dir`.
+
+For browser-only apps, `gt-svelte/spa` exports the standalone tag `t` and message renderer `m`. Await `initializeGTSPA(config)` before using them. Locale changes reload the page so module-level text updates too.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

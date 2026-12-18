@@ -122,7 +122,7 @@ Formatting locale resolution follows a consistent hierarchy:
 
 1. Explicit `locales` prop on the component (for example, `locales="ja-JP"`).
 2. If inside a [`<T>`](/docs/svelte/v12/reference/components/t) that fell back to untranslated source content, `defaultLocale` (so punctuation and units match the untranslated sentence).
-3. Otherwise, the active locale from the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) (or `defaultLocale` outside a provider).
+3. Otherwise, the active locale from the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) (or the [SPA locale](/docs/svelte/v12/reference/functions/initialize-gt-spa) or `defaultLocale` outside a provider).
 4. If the resolved locale is an alias in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping) with a canonical `code`, `Intl` formatters use that canonical code.
 
-For formatting inside plain strings (such as attributes or tooltips), use ICU number and date skeletons with [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) (for example, `t('{price, number, ::currency/USD}', { price })`). (See [Translating strings](/docs/svelte/v12/guides/translating-strings)).
+For attributes or tooltips, use [message helpers](/docs/svelte/v12/reference/functions/message-helpers) in a tagged template, such as `` t`Total: ${num({ price }, { style: 'currency', currency: 'USD' })}` ``. (See [Translating strings](/docs/svelte/v12/guides/translating-strings)).

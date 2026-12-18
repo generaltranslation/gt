@@ -1,5 +1,23 @@
 # @generaltranslation/react-core-linter
 
+## 12.0.0
+
+`@generaltranslation/react-core-linter` adds ESLint 10 support and enables two new rules as errors in `recommended`.
+
+### Upgrading
+
+- Replace `<Branch branch={role}>` with `<Select value={role}>`. Rename `no-data-attrs-on-branch` to `no-data-attrs-on-select` in custom rule settings and `eslint-disable` comments.
+- `static-string` now checks only `msg()`. It no longer checks `t()` calls, validates ICU syntax, or offers autofixes. Keep `msg('Save')` for plain text. Replace `msg('Hello, {name}', { name })` with `` msg`Hello, ${{ name }}` ``.
+
+### New errors in `recommended`
+
+- `static-branch` flags branches in `plural()`, `ordinal()`, and `select()` that the CLI cannot extract. Use static text or `` part`${n} items` ``.
+- `translation-function-placement` flags translation getters at module scope and in React components and hooks. In components, replace `getGT()` with `useGT()` and `getTranslations()` with `useTranslations()` from `/compat`. The rule checks `gt-next` server getters only at module scope.
+
+### JSX fixes
+
+`static-jsx` now checks `<Ordinal>` branches and rewrites conditionals with `<Select>`. Autofixes preserve attribute braces and avoid import conflicts.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

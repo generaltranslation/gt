@@ -1,7 +1,0 @@
----
-'generaltranslation': patch
-'@generaltranslation/compiler': patch
-'gt-next': patch
----
-
-Export `GTCompilerOptions` from `generaltranslation`, the compiler options that framework integrations pass to `@generaltranslation/compiler`. The compiler's `PluginConfig`, gt-next's `compilerOptions` and gt-tanstack-start's `compilerOptions` now share it instead of repeating its fields.

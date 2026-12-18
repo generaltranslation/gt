@@ -1,9 +1,14 @@
 {
   "title": "Functions",
   "pages": [
+    "./gt-vue",
+    "./initialize-gt",
     "./create-gt",
+    "./locale",
+    "./get-gt",
+    "./msg",
+    "./message-helpers",
     "./initialize-gt-spa",
-    "./t",
-    "./msg"
+    "./t"
   ]
 }

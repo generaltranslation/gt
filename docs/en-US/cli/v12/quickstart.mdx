@@ -25,30 +25,30 @@ Install `gt`, add an English JSON file, configure [`gt.config.json`](/docs/cli/v
 
 ### 1. Install the CLI
 
-For the v12 release candidate, install `gt@samsara` as a dev dependency.
+Install `gt` as a dev dependency.
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
   <Tab value="npm">
     ```bash
-    npm install --save-dev gt@samsara
+    npm install --save-dev gt
     ```
   </Tab>
 
   <Tab value="yarn">
     ```bash
-    yarn add --dev gt@samsara
+    yarn add --dev gt
     ```
   </Tab>
 
   <Tab value="bun">
     ```bash
-    bun add --dev gt@samsara
+    bun add --dev gt
     ```
   </Tab>
 
   <Tab value="pnpm">
     ```bash
-    pnpm add --save-dev gt@samsara
+    pnpm add --save-dev gt
     ```
   </Tab>
 </Tabs>
@@ -69,6 +69,8 @@ Create `locales/en.json` at your project root:
 Run the setup wizard or create `gt.config.json` manually. Both paths produce the same configuration.
 
 #### a) Automatic setup with the wizard
+
+In a Vue or Svelte app, install [`gt-vue`](/docs/vue/v12/quickstart) or [`gt-svelte`](/docs/svelte/v12/quickstart) first. The wizard configures these apps but doesn't install the adapter or edit your application source.
 
 Run the wizard from your project root (in a monorepo, run it from the app directory rather than the workspace root):
 

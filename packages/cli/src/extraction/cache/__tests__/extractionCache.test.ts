@@ -14,7 +14,7 @@ import {
 import type { Updates } from 'generaltranslation';
 import { createUpdates } from '../../../translation/parse.js';
 import { resetScan, scanFiles } from '../../../react/parse/scanFiles.js';
-import { Libraries } from '../../../types/libraries.js';
+import { GT_LIBRARIES_UPSTREAM, Libraries } from '../../../types/libraries.js';
 import type { TranslateFlags } from '../../../types/index.js';
 import type {
   ParsingConfigOptions,
@@ -607,6 +607,7 @@ describe('scanFiles with isolated files', () => {
     );
   const context = {
     pkg: Libraries.GT_NEXT,
+    messageLibraries: GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT],
     validate: false,
     parsingFlags,
     parsingOptions,
@@ -637,6 +638,122 @@ describe('scanFiles with isolated files', () => {
 });
 
 describe('extraction with and without the cache', () => {
+  it.each([false, true])(
+    'keeps local helper hashes with reversed callers: %s',
+    async (reverse) => {
+      const calls = ['header({ t })', 'useLabel(t => t`Rendered`)'];
+      if (reverse) calls.reverse();
+      await inProject(
+        {
+          'gt.d.ts': fixture['gt.d.ts']!,
+          'tsconfig.json': tsconfig(),
+          'src/View.tsx': page(
+            `return [${calls.join(', ')}];`,
+            `import type { GT } from 'gt-next';
+        function header({ t }: { t: GT }) { return t\`Header\`; }
+        function useLabel(render: (t: GT) => string) { const t = useGT(); return render(t); }`
+          ),
+        },
+        async () => {
+          const { warm } = await expectCachedEqualsCold();
+          expect(warm.scanned).toEqual([]);
+          expect(warm.result.warnings).toEqual([]);
+          expect(
+            Object.fromEntries(
+              warm.result.updates.map(({ metadata, source }) => [
+                metadata.hash,
+                source,
+              ])
+            )
+          ).toEqual({
+            '9db33b41d0c1c895': 'Header',
+            d3c41bad582c2260: 'Rendered',
+          });
+        }
+      );
+    }
+  );
+
+  it.each([
+    [Libraries.GT_NODE, Libraries.GT_NODE, undefined],
+    [Libraries.GT_VUE, Libraries.GT_SVELTE, ['src/**/*']],
+  ] as const)(
+    'scans %s and Svelte together once',
+    async (library, primary, patterns) => {
+      await inProject(
+        {
+          'package.json': JSON.stringify({
+            dependencies: { [library]: '*', 'gt-svelte': '*' },
+          }),
+          'src/messages.ts': `import { msg } from '${library}';
+import { t } from 'gt-svelte/spa';
+export const labels = [msg\`Primary\`, t\`Module\`];`,
+          'src/Page.svelte': `<script>import { useGT } from 'gt-svelte'; const t = useGT();</script>
+<p>{t\`Module\`} {t\`Component\`}</p>`,
+        },
+        async (dir) => {
+          const result = await createUpdates(
+            {} as TranslateFlags,
+            patterns && [...patterns],
+            undefined,
+            primary,
+            true,
+            parsingFlags,
+            parsingOptions
+          );
+          expect(result.errors).toEqual([]);
+          expect(result.updates.map(({ source }) => source)).toEqual([
+            'Primary',
+            'Module',
+            'Component',
+          ]);
+          expect(result.updates[1]?.metadata.filePaths).toEqual([
+            path.join('src', 'messages.ts'),
+            path.join('src', 'Page.svelte'),
+          ]);
+          expect(scanned).toEqual([path.join(dir, 'src/messages.ts')]);
+        }
+      );
+    }
+  );
+
+  it.each([
+    ['gt-vue', 'dependencies'],
+    ['gt-svelte', 'devDependencies'],
+  ])(
+    'rescans a mixed module when %s joins a Next project',
+    async (library, field) => {
+      await inProject(
+        {
+          'src/messages.ts': `import { msg } from 'gt-next';
+import { t } from '${library}/spa';
+export const labels = [msg\`Next\`, t\`Added\`];`,
+        },
+        async (dir) => {
+          const first = await run({ cache: { write: true } });
+          expect(first.result.updates.map(({ source }) => source)).toEqual([
+            'Next',
+          ]);
+          fs.writeFileSync(
+            path.join(dir, 'package.json'),
+            JSON.stringify({ [field]: { [library]: '*' } })
+          );
+          const mixed = await run({
+            cache: {
+              write: true,
+              loadSourceContent: servedContent(first.result.updates),
+            },
+          });
+          expect(mixed.scanned).toEqual(['src/messages.ts']);
+          expect(mixed.result.updates.map(({ source }) => source)).toEqual([
+            'Next',
+            'Added',
+          ]);
+        }
+      );
+    }
+  );
+
   const derivePage = (text: string) =>
     page(
       `return <T>${text} <Derive>{label()}</Derive></T>;`,

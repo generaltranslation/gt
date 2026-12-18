@@ -12,6 +12,7 @@ const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const repoRoot = resolve(packageRoot, '../..');
 
 const forbiddenSpecifiers = new Set([
+  '@generaltranslation/web/client',
   'gt-i18n',
   'gt-i18n/internal',
   'generaltranslation',
@@ -66,6 +67,7 @@ const external = [
 
 const forbiddenInputPatterns = [
   /[\\/]packages[\\/]api[\\/]/,
+  /[\\/]packages[\\/]web[\\/]dist[\\/](?:client\.|utils[\\/]browserCookies\.)/,
   /[\\/]packages[\\/]core[\\/]dist[\\/]runtime\./,
   /[\\/]packages[\\/]i18n[\\/]dist[\\/]internal\./,
 ];

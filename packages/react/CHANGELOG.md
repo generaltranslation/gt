@@ -1,5 +1,61 @@
 # gt-react
 
+## 12.0.0
+
+`gt-react` now uses tagged templates for inline messages. `<GTProvider>` can switch languages without reloading. Key-based dictionaries move to `gt-react/compat`.
+
+### Upgrading
+
+1. Upgrade `gt-react`, the `gt` CLI and, if used, `@generaltranslation/compiler` together. Set `defaultLocale` to your source language in `gt.config.json` and at initialization.
+2. Convert inline messages and JSX, preserving text, whitespace and placeholder names. Tagged messages and `<T>` blocks with branches or unnamed variables can change the hashes GT uses to find translations.
+3. For existing inline projects, **run `gt migrate` before the first v12 `gt translate` or `gt stage`, including in CI.** Preview with `gt migrate --dry-run`. Use your usual branch, configuration and locale flags for both commands. After upload, you can’t migrate translations into that version. Only projects without platform sync should use `gt migrate --local` before `gt generate`. See the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12).
+
+Set TypeScript’s `moduleResolution` to `bundler`, `node16` or `nodenext`. For browser exports with either Node mode, add `"customConditions": ["browser"]`.
+
+### Tagged messages
+
+Use named imports from `gt-react`. Both hooks take no arguments.
+
+```diff
+  const t = useGT();
+- t('Hello, {name}!', { name });
++ t`Hello, ${{ name }}!`;
+- t('Save', { $context: 'button', $maxChars: 10 });
++ t({ context: 'button', maxChars: 10 })`Save`;
+- const label = msg('Order #{orderId}', { orderId });
++ const label = msg`Order #${{ orderId }}`;
+  const m = useMessages();
+  m(label);
+```
+
+- Rename `$requiresReview` to `requiresReview`. Tags drop `$id`, `$format`, `$locale` and `$_hash`. Replace `GTTranslationOptions` and `RuntimeTranslationOptions` with `GTOptions`.
+- Replace ICU arguments with `plural()`, `ordinal()`, `select()`, `num()`, `date()` and `time()`. For plural branches, use `` other: part`${n} files` ``. `derive()` now requires TypeScript to resolve every possible string.
+- `msg('Save')` still works. Split `msg([...])` into individual messages. Pass only values to `m(message, values)`. For source text, replace `mFallback` with `mSource` after initialization.
+- Remove `gtFallback`, `declareVar`, `decodeVars`, `decodeMsg` and `decodeOptions`. Render deferred messages with `m`.
+
+### Providers and locale changes
+
+- **Switch without reloading.** Call `initializeGT()` and omit `translations` on `<GTProvider>`. Use `useSetLocale()` or `await setLocale(locale)` to switch after translations load. A `locale` prop overrides only that subtree.
+- **Preloaded translations.** Pass both `locale` and `translations` to render immediately. Locale changes reload the page.
+- **Outside components.** `await getGT()` and `await getMessages()` read the app or request locale. Keep `getLocale()`, `setLocale()`, `onLocaleChange()` and `createOrUpdateBrowserConditionStore()` in browser-only modules.
+- **SPAs without a provider.** Import `initializeGTSPA`, `t` and `m` from `gt-react/spa` for client-only apps that reload on locale changes. Await initialization before dynamically importing the app. With providers or SSR, replace the root `t` import and `gt-react/macros` with hooks or async getters.
+
+Browser translations persist until reload regardless of `cacheExpiryTime`.
+
+### Dictionaries
+
+Keep ICU strings. Import `useTranslations`, dictionary types and `GTProvider` from `gt-react/compat`. This provider requires `locale` and `translations` and accepts `dictionaries`, `onMissingDictionaryEntry` and `onMissingDictionaryObj`. Move `dictionary` and `loadDictionary` into a separate `initializeGTDictionary()` call from `gt-react/compat` after GT setup. Use `cacheExpiryTime: null` to prevent dictionary expiry.
+
+### JSX and configuration
+
+- Replace `<Branch branch={role}>` with `<Select value={role}>`. Use children for `other` on `<Select>` and `<Plural>`. Only exhaustive selects can omit children.
+- Replace `singular`, `dual` and `plural` with `one`, `two` and children. Use `_0`, `_1`, `_2` for exact counts. `zero`, `one`, `two` follow locale rules. Use `<Ordinal>` for ranks and `<N />` for the formatted count.
+- `<Num>` and `<Currency>` take numbers or bigints. `currency` is required. `<DateTime>` takes a `Date` or millisecond timestamp and defaults to medium style. Replace `<RelativeTime date={date} />` with `<RelativeTime>{date}</RelativeTime>`. Remove `locales` from these components and `<Plural>`. Call `useFormatLocales()` without arguments.
+- On `<T>`, use `context`, `id`, `maxChars` and `requiresReview` without `$`. Remove `$format` and `$_hash`.
+- Import `GTSegment` and `GTSegmentProps` from `gt-react` instead of `gt-react/experimental`.
+- On `<LocaleSelector>`, replace `customNames` with `customMapping`. Remove `region`, `enableI18n`, their hooks, cookie options and `<RegionSelector>`. Manage regions in app state and select the default locale for source text.
+- Replace `devApiKey` with `apiKey`. In Vite, add `gtReact()` from `gt-react/vite` and rename `VITE_GT_PROJECT_ID` and `VITE_GT_DEV_API_KEY` to `GT_PROJECT_ID` and `GT_API_KEY`. The plugin exposes the key only during development.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

@@ -1,5 +1,88 @@
 # @generaltranslation/api
 
+## 12.0.0
+
+`@generaltranslation/api` targets API version `2026-10-08.v1`, which reports batch write results per item.
+
+### Upgrading
+
+Remove `projectId` and `apiVersion` from `createApiClient`. Pass `path.projectId` instead of `gt-project-id`. The client sends `API_VERSION` automatically, but TypeScript still requires an explicit [version header](https://generaltranslation.com/docs/platform/core/v12/reference/api/endpoints#version-header) on some operations.
+
+```ts
+import {
+  API_VERSION,
+  createApiClient,
+  getProject,
+} from '@generaltranslation/api';
+
+const client = createApiClient({ baseUrl: 'https://api.gtx.dev', apiKey });
+const { data } = await getProject({
+  client,
+  path: { projectId },
+  headers: { 'gt-api-version': API_VERSION },
+  throwOnError: true,
+});
+```
+
+| Previous operation                    | Replacement                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------ |
+| `getProjectInfo`, `updateProjectInfo` | `getProject`, `updateProject`                                                  |
+| `getBranchInfo`                       | `listBranches` with `items`, `nextCursor` and `branch.isDefault`               |
+| `getOrphanedFiles`                    | `listBranchFiles`, comparing each page against local file IDs                  |
+| `createTag`                           | `setTag` with `path.tagId`                                                     |
+| `getFileInfo`, `getTranslationStatus` | `queryFiles`, `getFileStatus`                                                  |
+| `downloadFile`, `downloadFiles`       | `getFileContent`, `queryFilesContent`                                          |
+| `processFileMoves`                    | `moveFiles`                                                                    |
+| `submitUserEditDiffs`                 | `overwriteTranslations` with full content in `translations` instead of `diffs` |
+| `uploadAssets`                        | `upsertAssets` with `path.orgId`                                               |
+| `enqueueFileTranslations`             | `translateFiles` with IDs in `data.jobs[].id`                                  |
+| `getTranslationJobInfo`               | `getJob` or `queryJobs`                                                        |
+| `translate`                           | `translateContent` with a `requests` array instead of a map                    |
+
+#### Reading results
+
+**Individual failures in HTTP 200 responses do not trigger `throwOnError`.** Check `data.summary` and `data.results` for file uploads, moves, overwrites, publishing, asset writes and `translateContent`. Replace `uploadedFiles` and `success` checks with `result.status`. Only `'failed'` results have `error` and `code`.
+
+- Replace `RuntimeTranslationRequest` and `RuntimeTranslationResponse` with `TranslateContentRequest` and `TranslateContentResponse`. Results follow request order.
+- Project, branch, API key and tag creation return the resource directly, so `data.project.id` becomes `data.id`. In `createBranch`, rename `branchName` and `defaultBranch` to `name` and `isDefault`.
+- Context writes drop `committed`. Creates and updates return the resource. Deletes return `{ deleted: true }`. Glossary and custom prompt upserts return `counts` and `items`. Check `response.status === 201` for creation in `assignContextGroup`, `setContextGlossaryTranslation` and `setTag`.
+
+#### Jobs and downloads
+
+`awaitJobs(client, projectId, jobIds, options)` now requires `projectId` and replaces `pollJobs` and its `GetJobStatuses` callback. For one check, use `queryJobsInBatches`. Read `id` instead of `jobId`. `generateProjectContext` returns `data.job?.id` in place of `data.setupJobId`.
+
+Polling retries transient failures and stops for each `not_found` job. `unknown` means no status arrived before the deadline.
+
+Wait for jobs before reading translations. Pass `body.files` to `queryFiles` and `queryFilesContent`, including `locale` for translations. Omit `versionId` to download the latest completed translation. Retry `pending` results later. When a `ready` result has `data: null`, stream the file with `fetchFileDownload(result.downloadUrl)`.
+
+#### Uploads
+
+Replace `uploadSourceFileReferences` with `uploadSourceFiles({ client, path, headers, body })`. Send either base64 `content` or `upload: { sha256 }`. `processBatches` now limits batches by JSON size and item count. If a single item exceeds the 4 MB request limit, call `createFileUploads` (`createAssetUploads` for fonts), then `putFileUpload` for entries marked `upload_required`. Wrap source `formatMetadata` in `{ content }` or `{ upload }`.
+
+In `uploadTranslations`, remove `body.sourceLocale` and the source fields `locale`, `metadata`, `formatMetadata`, `checkedOutBranchId` and `incomingBranchId`. Set each translation's output `fileFormat` instead of `transformFormat`.
+
+| Removed type                         | Replacement                                               |
+| ------------------------------------ | --------------------------------------------------------- |
+| `SourceFileReference`                | `UploadSourceFilesData['body']['data'][number]['source']` |
+| `UploadSourceFileReferencesResponse` | `UploadSourceFilesResponse`                               |
+| `PresignedFileUpload`                | `Parameters<typeof putFileUpload>[0]`                     |
+
+#### Client and errors
+
+- Create separate clients for different `baseUrl` or `fetch` settings. Replace per-call `auth` with an `Authorization` header.
+- Move interceptors, serializers, validators, response transforms, `security` and `RequestInit` options beyond `signal` into a custom `fetch`. Pass strings or bytes directly. Other bodies become JSON, so convert blobs with `await blob.arrayBuffer()`.
+- Replace `timeoutMs: false` with `Infinity` or a value above your custom timeout. Disable gzip for bodies of 32 KiB or more with `compression: false` if your proxy or custom `fetch` needs plain JSON.
+- Replace `parseAs` with `client.send({ method, url })` for a raw `Response` with an unread body. Use `client.request` for `HEAD` and `OPTIONS`. The client drops `sse`, `connect`, `trace`, `getConfig`, `setConfig` and `buildUrl`.
+- Set `throwOnError` per call. Read `result.data` instead of setting `responseStyle`. Invalid JSON on a successful response returns `{ error }` by default or throws `ApiError` when enabled.
+- Replace `new ApiError(error, code, message)` with `new ApiError(message, status, code?)`. HTTP status moves from `code` to `status`. Match the optional string `code` against `ErrorCode`, falling back to `status`.
+
+#### Generated exports
+
+- `ProjectApiKeyPermission` and `OrgApiKeyPermission` use underscore keys (`PROJECT_WRITE` replaces `'PROJECT:WRITE'`). Values are unchanged. Remove `ModelProvider.HYPERCLOVA`.
+- The wizard session helpers (`createCliWizardSession`, `getCliWizardSession`, `deleteCliWizardSession`) and their types are gone. Issue keys with `createProjectApiKey`.
+- `DataFormat` adds `MESSAGE_TREE`. For GTJSON files, set it per key in `formatMetadata`. File-level `dataFormat` accepts only `FileDataFormat`.
+- The OpenAPI spec now excludes internal operations. Resolve it with `require.resolve('@generaltranslation/api/spec/openapi.json')`.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # gt-rrweb
 
+## 12.0.0
+
+`gt-rrweb` now reads v12 translation catalogs and renames the optional callback that matches plain text in a recording to catalog entries.
+
+### Upgrading
+
+- If your app already uses inline translations, run [`gt migrate`](https://generaltranslation.com/docs/cli/v12/migration-v12) **before your first v12 `gt translate` or `gt stage`**, including in CI.
+- Rename `hashMessage` to `hashSourceText` in the `harvest` prop on `<GTRecorder>` and in the options for `harvestLocales()` and `harvestHash()`. The callback signature is unchanged. If you only translate `<T>` elements tagged with a message hash, you can omit the callback.
+- If you build catalogs by hand, each variable now requires an ID (`i`) and a type (`v`). The name (`k`) is optional. When replacing `<Branch branch={role}>` with `<Select value={role}>`, change `d.t` from `'b'` to `'s'` in the corresponding catalog entries.
+- TypeScript now requires `moduleResolution` set to `bundler`, `node16`, or `nodenext` to resolve `gt-rrweb/harvest` and `gt-rrweb/replay`. Legacy `node` (`node10`) resolution no longer works for these imports. `@types/react` is now an optional peer dependency (`>=18.2.6`).
+
 ## 12.0.0-samsara.23
 
 No changes in this release.

@@ -1,6 +1,6 @@
 {
   "name": "gt-react",
-  "version": "12.0.0-samsara.23",
+  "version": "12.0.0",
   "description": "A React library for automatic internationalization.",
   "main": "./dist/index.server.cjs",
   "module": "./dist/index.server.mjs",
@@ -25,6 +25,7 @@
     }
   },
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "generaltranslation": "workspace:*",
     "@generaltranslation/react-core": "workspace:*",
     "gt-i18n": "workspace:*",

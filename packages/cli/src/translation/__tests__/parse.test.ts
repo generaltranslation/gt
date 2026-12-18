@@ -4,7 +4,7 @@ import { validateProject } from '../validate.js';
 import { logger } from '../../console/logger.js';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { createPythonInlineUpdates } from '../../python/parse/createPythonInlineUpdates.js';
-import { Libraries } from '../../types/libraries.js';
+import { GT_LIBRARIES_UPSTREAM, Libraries } from '../../types/libraries.js';
 import type {
   ResolvedGTParsingFlags,
   ParsingConfigOptions,
@@ -135,7 +135,9 @@ describe('createUpdates', () => {
       parsingOptions,
       skippedFiles,
       // No extraction cache without its options.
-      undefined
+      undefined,
+      false,
+      GT_LIBRARIES_UPSTREAM[library]
     );
     // The same list, so what the extractor adds reaches the caller.
     expect(vi.mocked(createInlineUpdates).mock.lastCall?.[5]).toBe(
@@ -169,9 +171,10 @@ describe('createUpdates', () => {
       expect(createPythonInlineUpdates).toHaveBeenCalledOnce();
       expect(createPythonInlineUpdates).toHaveBeenCalledWith(
         patterns,
-        skippedFiles
+        skippedFiles,
+        false
       );
-      expect(vi.mocked(createPythonInlineUpdates).mock.lastCall?.at(-1)).toBe(
+      expect(vi.mocked(createPythonInlineUpdates).mock.lastCall?.[1]).toBe(
         skippedFiles
       );
       expect(createInlineUpdates).not.toHaveBeenCalled();
@@ -214,7 +217,8 @@ describe('gt validate with file arguments', () => {
 
       expect(createPythonInlineUpdates).toHaveBeenCalledWith(
         ['app.py'],
-        expect.any(Array)
+        expect.any(Array),
+        false
       );
       expect(createInlineUpdates).not.toHaveBeenCalled();
       expect(exit).toHaveBeenCalledWith(1);

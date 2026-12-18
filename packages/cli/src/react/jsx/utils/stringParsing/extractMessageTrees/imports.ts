@@ -5,19 +5,29 @@ import {
   isGTMessageImportSource,
   type GTMessageHelperName,
 } from 'generaltranslation/internal';
+import type { ParsingConfig } from '../types.js';
 
 /** Original name of the message helper a callee or tag refers to. */
 export function getHelperName(
-  callee: NodePath
+  callee: NodePath,
+  config: ParsingConfig
 ): GTMessageHelperName | undefined {
-  const imported = getNamedImport(callee);
-  if (
-    imported &&
-    isGTMessageImportSource(imported.source) &&
-    isGTMessageHelperName(imported.name)
-  ) {
-    return imported.name;
+  if (config.vue && callee.isMemberExpression() && !callee.node.computed) {
+    const { object, property } = callee.node;
+    if (
+      t.isIdentifier(object) &&
+      t.isIdentifier(property) &&
+      callee.get('object').referencesImport('gt-i18n', '*') &&
+      isGTMessageHelperName(property.name)
+    )
+      return property.name;
   }
+  const imported = getNamedImport(callee);
+  if (!imported) return;
+  const name = isGTMessageImportSource(imported.source)
+    ? imported.name
+    : config.vue?.resolveHelper(imported.source, imported.name);
+  if (name && isGTMessageHelperName(name)) return name;
 }
 
 function getNamedImport(
@@ -27,7 +37,9 @@ function getNamedImport(
   const binding = callee.scope.getBinding(callee.node.name);
   if (
     !binding?.path.isImportSpecifier() ||
-    !binding.path.parentPath.isImportDeclaration()
+    binding.path.node.importKind === 'type' ||
+    !binding.path.parentPath.isImportDeclaration() ||
+    binding.path.parentPath.node.importKind === 'type'
   ) {
     return;
   }

@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import DirectionPage from './fixtures/DirectionPage.svelte';
+import DirectionPage from './fixtures/Direction.svelte';
 import Harness from './fixtures/Harness.svelte';
 import { setupGT } from './helpers';
 
@@ -85,7 +85,7 @@ describe('useLocaleDirection in the browser', () => {
     expect(shown(target, 'fixed')).toEqual({ dir: 'rtl', text: 'rtl' });
   });
 
-  it('keeps <html lang dir> in sync with the documented component', async () => {
+  it('keeps <html lang dir> in sync with the root provider', async () => {
     setupGT();
     const target = mountHarness({ component: DirectionPage, locale: 'en' });
     expect(html()).toEqual({ lang: 'en', dir: 'ltr' });

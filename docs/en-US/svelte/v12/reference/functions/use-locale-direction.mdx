@@ -26,7 +26,7 @@ description: Get the reactive text direction ('ltr' or 'rtl') for the active or 
 ## How it works [#how-it-works]
 
 - **Delegates to [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction).** Resolves `'rtl'` for right-to-left scripts (such as Arabic, Hebrew, Persian, and Urdu) and `'ltr'` otherwise, honoring any canonical `code` in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping).
-- **Reactive active locale.** Without a `locale` argument, `dir.current` reads the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) state and re-evaluates whenever [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) switches locales. Without a provider, it uses `defaultLocale`.
+- **Reactive active locale.** Without a `locale` argument, `dir.current` reads the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) state and re-evaluates whenever [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) switches locales. Without a provider, it uses the [SPA locale](/docs/svelte/v12/reference/functions/initialize-gt-spa) or `defaultLocale`.
 - **Fixed locale mode.** Passing a `locale` argument always returns the direction for that locale.
 
 ## Parameters [#parameters]

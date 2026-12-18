@@ -238,6 +238,7 @@ describe('gt-next package exports', () => {
       '.',
       './compat',
       './config',
+      './experimental/evidence',
       './server',
       './compat/server',
       './middleware',
@@ -246,6 +247,9 @@ describe('gt-next package exports', () => {
       './internal/_load-translations',
       './internal/_load-dictionary',
       './internal/_getLocale',
+      './experimental/chunks',
+      './experimental/config',
+      './internal/_join',
     ]);
   });
 
@@ -342,6 +346,7 @@ describe('gt-next package exports', () => {
     expect(values).toEqual(expected);
     if (file !== 'server.ts') {
       expect(types).toEqual(expect.arrayContaining(messageTypes));
+      expect(types).toContain('GTSegmentProps');
     }
     // A page type-checks its server functions under the browser condition too.
     if (file === 'index.client.ts') {

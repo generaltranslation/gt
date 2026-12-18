@@ -15,34 +15,34 @@ related:
 
 - `@tanstack/react-start` 1.159.0 or later, Vite 6.0.0 or later, and React 16.8.0 or later
 - An ESM project (`gt-tanstack-start` is ESM-only and does not support CommonJS `require()`)
-- `gt-tanstack-start@samsara` installed (and `gt@samsara` as a dev dependency if you run the CLI)
+- `gt-tanstack-start` installed (and `gt` as a dev dependency if you run the CLI)
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
   <Tab value="npm">
     ```bash
-    npm install gt-tanstack-start@samsara
-    npm install --save-dev gt@samsara
+    npm install gt-tanstack-start
+    npm install --save-dev gt
     ```
   </Tab>
 
   <Tab value="yarn">
     ```bash
-    yarn add gt-tanstack-start@samsara
-    yarn add --dev gt@samsara
+    yarn add gt-tanstack-start
+    yarn add --dev gt
     ```
   </Tab>
 
   <Tab value="bun">
     ```bash
-    bun add gt-tanstack-start@samsara
-    bun add --dev gt@samsara
+    bun add gt-tanstack-start
+    bun add --dev gt
     ```
   </Tab>
 
   <Tab value="pnpm">
     ```bash
-    pnpm add gt-tanstack-start@samsara
-    pnpm add --save-dev gt@samsara
+    pnpm add gt-tanstack-start
+    pnpm add --save-dev gt
     ```
   </Tab>
 </Tabs>
@@ -178,7 +178,7 @@ GT_API_KEY="gtx-api-..."
 - `GT_PROJECT_ID` is exposed to both server code and client code.
 - `GT_API_KEY` is exposed to client code **only** during `vite dev` so newly edited strings translate on demand. `vite build` never embeds `GT_API_KEY` into client bundles.
 - Do not add `GT_` to Vite's `envPrefix` — the plugin throws an error to prevent Vite from inlining `GT_API_KEY` into production client bundles.
-- TanStack Start only loads `.env` files into `process.env` while Vite runs. If your production server uses CDN loading or server-side runtime translation, set `GT_PROJECT_ID` (and `GT_API_KEY` if needed, with the required permissions from [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys)) in your production server's environment.
+- The plugin defines credentials per Vite server for modules Vite transforms. It doesn't copy `.env` credentials into `process.env`. For external server modules or production servers that use CDN loading or server-side runtime translation, set `GT_PROJECT_ID` (and `GT_API_KEY` if needed, with the required permissions from [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys)) in your production server's environment.
 
 ## Enable locale routing [#locale-routing]
 

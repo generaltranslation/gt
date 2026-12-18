@@ -5,7 +5,7 @@ description: Configure catalog generation, build preprocessing, and runtime init
 
 ---
 
-`gt-svelte` has three configuration surfaces: `gt.config.json` for CLI extraction and translation generation, [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) for preparing [`<T>`](/docs/svelte/v12/reference/components/t) and variable components at build time, and [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) for runtime locales, formatting, and catalog loading.
+The CLI reads `gt.config.json` to extract and translate messages. At build time, [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) prepares component markup and [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) supplies environment credentials.
 
 `gt-svelte` does not read `gt.config.json` automatically at runtime. Import shared values from `gt.config.json` explicitly in your shared initialization module, and pass runtime functions such as [`loadTranslations`](/docs/svelte/v12/reference/types/gt-svelte-config#loadtranslations) in code.
 
@@ -14,6 +14,7 @@ description: Configure catalog generation, build preprocessing, and runtime init
 | Surface | Purpose | Location |
 | --- | --- | --- |
 | [`gt.config.json`](#config-file) | Extracts source content and writes translation catalogs via the `gt` CLI. | Project root |
+| [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) | Supplies credentials to Vite. | `vite.config.ts` |
 | [`gtPreprocess()`](#preprocessor) | Computes build-time hashes, element snippets, and child-expression rewrites. | `vite.config.ts` (SvelteKit 3) or `svelte.config.js` (SvelteKit 2 / Vite) |
 | [`initializeGT()`](#runtime) | Configures supported locales, custom mappings, caching, and catalog loading. | Shared module imported by server and browser (for example, `src/lib/gt.ts`) |
 
@@ -38,7 +39,7 @@ Place `gt.config.json` at the project root (or in `.gt/gt.config.json`). Generat
 | Field | CLI usage | Runtime usage |
 | --- | --- | --- |
 | `$schema` | Enables editor validation and autocomplete. | None |
-| `projectId` | Identifies the General Translation project for CLI commands. | Pass to [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) only when loading from General Translation's remote store without a custom loader. |
+| `projectId` | Identifies the General Translation project for CLI commands. | Used for CDN catalogs, development hot reload, and [runtime translation](/docs/svelte/v12/reference/functions/tx). Defaults to `GT_PROJECT_ID`. |
 | `defaultLocale` | Declares the source language code (required). | Pass to [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt). |
 | `locales` | Declares the target locale codes to generate. | Pass to [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) alongside `defaultLocale`. |
 | `src` | Selects `.svelte`, `.ts`, and `.js` source files to scan. | None |
@@ -55,7 +56,7 @@ When `src` is omitted in a `gt-svelte` project, the CLI scans these default `.sv
 
 Glob matching ignores `**/node_modules/**` and `**/.svelte-kit/**`. Explicitly listed file paths (non-glob entries) are always extracted. The CLI detects `gt-svelte` projects automatically and resolves `svelte/compiler` from your project root (requiring Svelte 5).
 
-For full CLI command setup, see the [CLI quickstart](/docs/cli/v12/quickstart). Keep `GT_API_KEY` strictly in server or CI environment variables — never commit it to `gt.config.json` or expose it with `PUBLIC_` or `VITE_` prefixes.
+For full CLI command setup, see the [CLI quickstart](/docs/cli/v12/quickstart). Use a project key restricted to **Runtime translation** for development hot reload. [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) exposes `GT_API_KEY` to development clients only. Never commit keys to `gt.config.json` or prefix them with `PUBLIC_` or `VITE_`.
 
 ## Preprocessor setup [#preprocessor]
 
@@ -67,6 +68,7 @@ Import [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) fr
     import adapter from '@sveltejs/adapter-auto';
     import { sveltekit } from '@sveltejs/kit/vite';
     import { gtPreprocess } from 'gt-svelte/preprocess';
+    import { gtSvelte } from 'gt-svelte/vite';
     import { defineConfig } from 'vite';
 
     export default defineConfig({
@@ -75,6 +77,7 @@ Import [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) fr
           adapter: adapter(),
           preprocess: [gtPreprocess()],
         }),
+        gtSvelte(),
       ],
       server: { fs: { allow: ['gt.config.json'] } },
     });
@@ -119,7 +122,7 @@ import gtConfig from '../../gt.config.json';
 
 initializeGT({
   defaultLocale: gtConfig.defaultLocale,
-  locales: [gtConfig.defaultLocale, ...gtConfig.locales],
+  locales: gtConfig.locales,
   loadTranslations: async (locale) => {
     try {
       return (await import(`../_gt/${locale}.json`)).default;
@@ -130,7 +133,7 @@ initializeGT({
 });
 ```
 
-See [`GTSvelteConfig`](/docs/svelte/v12/reference/types/gt-svelte-config) for every runtime option, default value, and loader resolution rule.
+For [CDN storage](/docs/svelte/v12/guides/loading-and-storing-translations#remote-storage), omit the loader. Browser-only apps that translate at module scope use [`initializeGTSPA()`](/docs/svelte/v12/reference/functions/initialize-gt-spa) instead. (See [`GTSvelteConfig`](/docs/svelte/v12/reference/types/gt-svelte-config)).
 
 ## Supported versions [#versions]
 

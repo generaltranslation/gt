@@ -312,6 +312,32 @@ describe('React-authoritative rich-content extraction contract', () => {
       ),
     },
     {
+      // The same source and hash as gt-react, its compiler and its CLI.
+      name: 'the count of a plural',
+      expectedHash: '754c50698a0e7d3a',
+      expectedSource: {
+        t: 'Plural',
+        i: 1,
+        d: {
+          b: {
+            one: 'One file',
+            other: [{ t: 'b', i: 2, c: { i: 3, v: '#' } }, ' files'],
+          },
+          t: 'p',
+        },
+      },
+      sfc: templateFixture(
+        '<T><Plural :n="count" one="One file"><b><N /></b> files</Plural></T>',
+        'const count = getCount();',
+        'N, Plural, T'
+      ),
+      jsx: jsxFixture(
+        '<T><Plural n={count} one="One file"><b><N /></b> files</Plural></T>',
+        'const count = getCount();',
+        'N, Plural, T'
+      ),
+    },
+    {
       name: 'Select alternatives and fallback content',
       expectedHash: 'f2a008f840acdb1e',
       expectedSource: {
@@ -898,23 +924,18 @@ describe('React CLI parity audit', () => {
     });
   });
 
-  describe('string calls', () => {
-    it('handles encoded nesting, decode exclusions, arrays, and Unicode', async () => {
+  describe('message trees', () => {
+    it('renders nested messages without registering m() arguments', async () => {
       const source = createSfc(
         `
         import { msg, useMessages } from 'gt-vue';
         const m = useMessages();
         const raw = 'Raw identifier';
-        const encoded = msg('Encoded', { $context: 'encoded' });
+        const encoded = msg({ context: 'encoded' })\`Encoded\`;
         m(raw);
         m(encoded);
-        m(msg('Nested', { $context: 'nested' }));
-        msg.decode(encoded);
-        msg['decode'](encoded);
-        msg(['First', \`Second\`], { $context: 'list' });
-        msg([]);
-        msg(['Only']);
-        msg('こんにちは\\n世界', { $context: 'unicode' });
+        m(msg({ context: 'nested' })\`Nested\`);
+        msg({ context: 'unicode' })\`こんにちは\\n世界\`;
       `,
         `<div />`
       );
@@ -930,11 +951,7 @@ describe('React CLI parity audit', () => {
         }))
       ).toEqual([
         { source: 'Encoded', context: 'encoded' },
-        { source: 'Raw identifier', context: undefined },
         { source: 'Nested', context: 'nested' },
-        { source: 'First', context: 'list' },
-        { source: 'Second', context: 'list' },
-        { source: 'Only', context: undefined },
         { source: 'こんにちは\n世界', context: 'unicode' },
       ]);
     });
@@ -944,15 +961,15 @@ describe('React CLI parity audit', () => {
     it.each([
       {
         name: 'unclosed translation element',
-        source: `<script setup>import { msg, T } from 'gt-vue'; msg('Script');</script><template><T>Broken`,
+        source: `<script setup>import { msg, T } from 'gt-vue'; msg\`Script\`;</script><template><T>Broken`,
       },
       {
         name: 'invalid closing element',
-        source: `<script setup>import { msg, T } from 'gt-vue'; msg('Script');</script><template><T>First</T></Wrong></template>`,
+        source: `<script setup>import { msg, T } from 'gt-vue'; msg\`Script\`;</script><template><T>First</T></Wrong></template>`,
       },
       {
         name: 'duplicate template blocks',
-        source: `<script setup>import { msg, T } from 'gt-vue'; msg('Script');</script><template><T>First</T></template><template><T>Second</T></template>`,
+        source: `<script setup>import { msg, T } from 'gt-vue'; msg\`Script\`;</script><template><T>First</T></template><template><T>Second</T></template>`,
       },
     ])('emits no partial catalog for $name', async ({ name, source }) => {
       const output = await extract(source, `malformed-${slug(name)}`);
@@ -971,7 +988,7 @@ describe('React CLI parity audit', () => {
       },
       {
         name: 'valid normal script with malformed setup',
-        source: `<script>import { msg } from 'gt-vue'; msg('Normal');</script><script setup>import { T } from 'gt-vue'; const broken = ;</script><template><T>Template</T></template>`,
+        source: `<script>import { msg } from 'gt-vue'; msg\`Normal\`;</script><script setup>import { T } from 'gt-vue'; const broken = ;</script><template><T>Template</T></template>`,
         diagnostic: 'Could not parse a gt-vue script block',
       },
       {
@@ -986,12 +1003,12 @@ describe('React CLI parity audit', () => {
       },
       {
         name: 'external template block',
-        source: `<script setup>import { msg } from 'gt-vue'; msg('Script');</script><template src="./view.html"></template>`,
+        source: `<script setup>import { msg } from 'gt-vue'; msg\`Script\`;</script><template src="./view.html"></template>`,
         diagnostic: 'externally sourced Vue template',
       },
       {
         name: 'unsupported template language',
-        source: `<script setup>import { msg } from 'gt-vue'; msg('Script');</script><template lang="pug">p Template</template>`,
+        source: `<script setup>import { msg } from 'gt-vue'; msg\`Script\`;</script><template lang="pug">p Template</template>`,
         diagnostic: 'unsupported Vue template language "pug"',
       },
     ])('fails closed for $name', async ({ diagnostic, name, source }) => {
@@ -1006,7 +1023,7 @@ describe('React CLI parity audit', () => {
         `
         import { msg, T } from 'gt-vue';
         const runtime = String(Date.now());
-        msg('Script valid');
+        msg\`Script valid\`;
       `,
         `<T>Template valid</T><T>{{ runtime }}</T>`
       );

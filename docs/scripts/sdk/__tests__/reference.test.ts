@@ -109,7 +109,7 @@ export declare function format(options: Options): string;
 
 const cookieNames = resolve(
   import.meta.dirname,
-  '../../../../packages/i18n/src/utils/cookieNames.ts'
+  '../../../../packages/web/src/utils/cookieNames.ts'
 );
 const extract = createSdkExtractor(
   new Map([

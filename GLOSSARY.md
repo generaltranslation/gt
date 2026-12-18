@@ -1,6 +1,6 @@
 # General Translation
 
-The words the libraries in this repo use for what gets translated and how it is rendered. A new name in code uses the term for the form it takes. The string API, which remains for dictionaries, gt-svelte and gt-vue, keeps the names it has, such as `message` for an ICU string and `variables` for values.
+The words the libraries in this repo use for what gets translated and how it is rendered. A new name in code uses the term for the form it takes. The string API, which remains for dictionaries, keeps the names it has, such as `message` for an ICU string and `variables` for values.
 
 ## Language
 

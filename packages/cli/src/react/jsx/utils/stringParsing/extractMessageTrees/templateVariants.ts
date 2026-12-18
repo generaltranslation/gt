@@ -1,4 +1,4 @@
-import type { NodePath } from '@babel/traverse';
+import type { Binding, NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import {
   FALLBACK_BRANCH_KEY,
@@ -18,6 +18,7 @@ import {
   getStaticText,
   getVariableName,
   skipProtoSetter,
+  isTypeWrapper,
 } from './staticValues.js';
 import {
   assertPlainValue,
@@ -51,13 +52,7 @@ export function templateVariants(
 
 /** Strips type-only wrappers (as, satisfies, !, <T>) and parentheses. */
 function unwrapTypeScriptPath(path: NodePath): NodePath {
-  while (
-    path.isTSAsExpression() ||
-    path.isTSSatisfiesExpression() ||
-    path.isTSNonNullExpression() ||
-    path.isTSTypeAssertion() ||
-    path.isParenthesizedExpression()
-  ) {
+  while (isTypeWrapper(path.node) || path.isParenthesizedExpression()) {
     // A union of wrapper paths types get() as a path or array; each wrapper
     // holds a single expression.
     path = path.get('expression') as NodePath<t.Expression>;
@@ -65,15 +60,90 @@ function unwrapTypeScriptPath(path: NodePath): NodePath {
   return path;
 }
 
+function variableObject(
+  path: NodePath,
+  context: TreeContext
+): t.ObjectExpression | undefined {
+  if (path.isObjectExpression()) return path.node;
+  const { vue } = context.config;
+  if (!vue || !path.isIdentifier()) return;
+  const binding = path.scope.getBinding(path.node.name);
+  if (!binding) return;
+  if (!vue.variables.has(binding)) {
+    vue.variables.set(binding, storedVariable(binding, context));
+  }
+  return vue.variables.get(binding);
+}
+
+function isMessageTag(path: NodePath, { config }: TreeContext): boolean {
+  const tag = path.isCallExpression() ? path.get('callee') : path;
+  const name = getHelperName(tag, config);
+  if (name === 'msg' || name === 't' || name === 'part') return true;
+  if (!tag.isIdentifier()) return false;
+  const local = tag.scope.getBinding(tag.node.name);
+  if (!local?.constant || !local.path.isVariableDeclarator()) return false;
+  const init = local.path.get('init');
+  const call = init.isAwaitExpression() ? init.get('argument') : init;
+  if (!call.isCallExpression()) return false;
+  const hook = getHelperName(call.get('callee'), config);
+  return hook === 'useGT' || hook === 'getGT';
+}
+
+function storedVariable(
+  binding: Binding,
+  context: TreeContext
+): t.ObjectExpression | undefined {
+  if (
+    binding.kind !== 'const' ||
+    !binding.constant ||
+    !binding.path.isVariableDeclarator() ||
+    !t.isIdentifier(binding.path.node.id)
+  )
+    return;
+  const initializer = binding.path.get('init');
+  if (!initializer.isExpression()) return;
+  const init = unwrapTypeScriptPath(initializer);
+  if (!init.isObjectExpression()) return;
+
+  // A const object can still gain or lose keys through another reference.
+  for (const ref of binding.referencePaths) {
+    const parent = ref.parentPath;
+    if (
+      parent?.isMemberExpression() &&
+      parent.node.object === ref.node &&
+      parent.parentPath.isVariableDeclarator() &&
+      parent.parentPath.node.init === parent.node
+    )
+      continue;
+    if (
+      parent?.isTemplateLiteral() &&
+      parent.parentPath.isTaggedTemplateExpression() &&
+      isMessageTag(parent.parentPath.get('tag'), context)
+    )
+      continue;
+    if (parent?.isCallExpression() && parent.node.arguments[0] === ref.node) {
+      const helper = getHelperName(parent.get('callee'), context.config);
+      if (
+        helper &&
+        ['num', 'date', 'time', 'plural', 'ordinal', 'select'].includes(helper)
+      )
+        continue;
+    }
+    return;
+  }
+  return init.node;
+}
+
 function holeVariants(
   hole: NodePath<t.Expression | t.TSType>,
   context: TreeContext
 ): TemplateHole[] {
   const expression = unwrapTypeScriptPath(hole);
-  if (expression.isObjectExpression()) {
-    return [{ kind: 'argument', name: getVariableName(expression.node) }];
+  const object = variableObject(expression, context);
+  if (object) {
+    return [{ kind: 'argument', name: getVariableName(object) }];
   }
-  if (getHelperName(expression) === 'n') {
+  if (getHelperName(expression, context.config) === 'n') {
     return [{ kind: 'pound' }];
   }
   const fragments = fragmentVariants(expression, context);
@@ -82,7 +152,7 @@ function holeVariants(
   }
   if (expression.isCallExpression()) {
     const callee = expression.get('callee');
-    const helper = getHelperName(callee);
+    const helper = getHelperName(callee, context.config);
     const args = expression.get('arguments');
     switch (helper) {
       case 'plural':
@@ -137,7 +207,9 @@ function getHoleVariable(
   path: NodePath | undefined,
   context: TreeContext
 ): { name?: string } {
-  const value = path && unwrapTypeScriptPath(path).node;
+  const expression = path && unwrapTypeScriptPath(path);
+  const value =
+    expression && (variableObject(expression, context) ?? expression.node);
   if (!t.isExpression(value) || t.isObjectExpression(value)) {
     return { name: getVariableName(value) };
   }
@@ -190,7 +262,7 @@ function branchHoleVariants(
     branchLists.push(branchVariants(value, context));
   }
   if (kind === 'select' && !keys.includes(FALLBACK_BRANCH_KEY)) {
-    const named = unwrapTypeScriptPath(variable).node;
+    const named = variableObject(unwrapTypeScriptPath(variable), context);
     assertSelectCovered(
       // getHoleVariable() checked that an object has one static property.
       // shortcut: an `as T` around the object can retype the property, which
@@ -247,7 +319,7 @@ function fragmentVariants(
   context: TreeContext
 ): TemplateFragment[] | undefined {
   if (path.isTaggedTemplateExpression()) {
-    if (getHelperName(path.get('tag')) !== 'part') return;
+    if (getHelperName(path.get('tag'), context.config) !== 'part') return;
     return templateVariants(path.get('quasi'), context);
   }
   if (!path.isIdentifier()) return;
@@ -263,7 +335,7 @@ function fragmentVariants(
   const init = binding.path.get('init');
   if (
     !init.isTaggedTemplateExpression() ||
-    getHelperName(init.get('tag')) !== 'part'
+    getHelperName(init.get('tag'), context.config) !== 'part'
   ) {
     return;
   }

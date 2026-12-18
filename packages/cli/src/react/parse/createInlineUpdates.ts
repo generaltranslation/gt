@@ -7,7 +7,10 @@ import type {
   ParsingConfigOptions,
   ResolvedGTParsingFlags,
 } from '../../types/parsing.js';
-import { GTLibrary } from '../../types/libraries.js';
+import {
+  GT_LIBRARIES_UPSTREAM,
+  type GTLibrary,
+} from '../../types/libraries.js';
 import {
   calculateHashes,
   dedupeUpdates,
@@ -29,7 +32,9 @@ export async function createInlineUpdates(
   parsingOptions: ParsingConfigOptions,
   /** Receives each file that could not be parsed: its messages are missing from the updates. */
   skippedFiles: string[],
-  cache?: ExtractionCache
+  cache?: ExtractionCache,
+  preserveOccurrences = false,
+  messageLibraries = GT_LIBRARIES_UPSTREAM[pkg]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   resetScan();
 
@@ -43,6 +48,7 @@ export async function createInlineUpdates(
   // With or without the cache, so that both give the same result.
   const context: ScanContext = {
     pkg,
+    messageLibraries,
     validate,
     parsingFlags,
     parsingOptions,
@@ -61,7 +67,8 @@ export async function createInlineUpdates(
 
   const { skippedFiles: skipped, ...scanned } = await collectScanResults(
     results,
-    !!cache
+    !!cache,
+    preserveOccurrences
   );
   skippedFiles.push(...skipped);
 
@@ -80,7 +87,8 @@ export async function createInlineUpdates(
 export async function collectScanResults(
   results: readonly ScanResult[],
   /** The updates already carry their hashes, as the extraction cache gives them. */
-  hashed = false
+  hashed = false,
+  preserveOccurrences = false
 ): Promise<{
   updates: Updates;
   errors: string[];
@@ -102,7 +110,7 @@ export async function collectScanResults(
 
   // Post processing steps:
   if (!hashed) await calculateHashes(updates);
-  dedupeUpdates(updates);
+  if (!preserveOccurrences) dedupeUpdates(updates);
   linkDeriveUpdates(updates);
 
   return {

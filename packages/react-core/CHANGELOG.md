@@ -1,5 +1,43 @@
 # @generaltranslation/react-core
 
+## 12.0.0
+
+`@generaltranslation/react-core` now lets framework integrations load translations in the browser or supply them from the server. Production browsers read translation snapshots directly. Dictionary support moves to `/compat`.
+
+### Upgrading
+
+Upgrade the runtime, compiler and CLI together. For existing inline translations, convert string calls to tagged templates and **run `gt migrate` before the first v12 `gt translate` or `gt stage`**, including in CI. See the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12).
+
+Set `defaultLocale` explicitly. Replace `devApiKey` with `apiKey` and keep production keys on the server. For subpath imports, set TypeScript’s `moduleResolution` to `bundler`, `node16` or `nodenext`.
+
+| Previous import                                                                                                                                                          | Where to import it now                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `GTSegment` and `GTSegmentProps` from the removed `/experimental` entry                                                                                                  | `/components`                                                               |
+| `I18nStore` from `/components`                                                                                                                                           | `/pure`                                                                     |
+| Setup, cache and snapshot helpers, `getFormatLocales`, `createRenderPipeline`, `RenderPipeline`, `RenderVariable` and `RelativeTimeFormatOptions` from `/components-rsc` | `/pure`. Keep Server Components and `renderPreparedT` in `/components-rsc`. |
+| `msg`, `derive`, `mFallback`, locale helpers and `getVersionId` from `/pure`                                                                                             | `gt-i18n`. Replace `mFallback` with `mSource`.                              |
+| `GTProp` from `/pure`                                                                                                                                                    | `@generaltranslation/format`                                                |
+| `defaultLocaleCookieName` and `defaultResetLocaleCookieName` from `/pure`                                                                                                | `@generaltranslation/web/cookies`                                           |
+
+### Providers and locale changes
+
+Use `initializeBrowserI18n` from `/pure` for browser setup. Choose the provider from `/components` that matches how your integration loads translations.
+
+- Pass server translations to `InternalGTProvider` keyed by locale, then by hash. Use `translations={null}` for source text only. Call `useProvidedConditionStore` to register the outer provider’s locale and `updateGlobalTranslationsSnapshot` to share production page translations with code outside React. The optional `i18nStore` supports development hot reload. In `onMissingTranslation`, replace `lookup.message` with `lookup.content`.
+- For browser loading, `SelfLoadingGTProvider` follows the store you register with `setConditionStore` and keeps the previous locale visible while the next one loads. A `locale` prop overrides the locale only for that subtree.
+
+Replace `getReadonlyConditionStore()` with `getConditionStore()` from `/pure` and `ReadonlyConditionStore` with `ConditionStore` from `gt-i18n/internal`. Call `config.resolveSupportedLocale()` before writing user input directly to the store. Remove region and `enableI18n` props, hooks, setters and cookie options. Manage region selection in app state. Select the default locale to show source text.
+
+For dictionaries, move `useTranslations` from `/hooks` to `/compat`. Move `dictionaries`, `onMissingDictionaryEntry` and `onMissingDictionaryObj` from `InternalGTProvider` to `DictionaryProvider` from `/compat`. After `internalInitializeGTSRA`, call `initializeDictionaryManager({ dictionary, loadDictionary, cacheExpiryTime })` from `gt-i18n/internal/compat`. Dictionaries no longer inherit the translation cache expiry.
+
+### Rendering
+
+Expose `useGT()` and `useMessages()` from `/hooks` for components, and async `getGT()` and `getMessages()` from `/pure` for other code. Drop the hooks’ `messages` argument. Reserve the direct `t` and `m` exports from `/pure` for apps that call `initializeGTSPA()`. Remove `declareVar`, `decodeVars`, `decodeMsg`, `decodeOptions` and `gtFallback` re-exports. Use `GT`, `M` and `GTOptions` from `gt-i18n` for tagged templates.
+
+In both component entries, replace `<Branch branch={role}>` with `<Select value={role}>` and `GtInternalBranch` with `GtInternalSelect`. Both entries now export `Ordinal` and `N`. Client `T` reads its locale from context. Only the Server Component versions of `T` and `Tx` accept `_locale` and `_renderPreparedT`. Remove `_enableI18n` from both.
+
+Remove the `locales` prop from formatting components. `getFormatLocales(locale)` and `useFormatLocales()` return only the rendering locale. Pass at least one locale to `RenderVariable` and handle `undefined` for `variableOptions`. Derive argument types from `RenderPipeline`. For example, replace `RenderPreparedTParams` with `Parameters<RenderPipeline['renderPreparedT']>[0]`.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

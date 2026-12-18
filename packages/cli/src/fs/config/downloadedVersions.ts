@@ -1,3 +1,4 @@
+import { writeAtomically } from '../writeAtomically.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { logger } from '../../console/logger.js';
@@ -255,18 +256,6 @@ function withSections<T extends object>(
     ),
     ...carried,
   } as T;
-}
-
-/** Replaces a file at once, so a reader or another writer never sees it half written. */
-function writeAtomically(filepath: string, text: string): void {
-  const temporary = `${filepath}.${process.pid}-${Date.now()}.tmp`;
-  try {
-    fs.writeFileSync(temporary, text);
-    fs.renameSync(temporary, filepath);
-  } catch (error) {
-    fs.rmSync(temporary, { force: true });
-    throw error;
-  }
 }
 
 /** The `key` section of the lockfile, or undefined when there is none. */

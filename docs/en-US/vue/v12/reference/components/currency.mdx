@@ -25,12 +25,15 @@ defineProps<{ price: number }>();
 
 ## Props [#props]
 
+An optional static `name` labels the variable inside [`<T>`](/docs/vue/v12/reference/components/t).
+
 `<Currency>` ignores slot children and fallthrough attributes (`inheritAttrs: false`).
 
 {/* sdk:properties gt-vue#Currency */}
 
 | Property | Type | Description |
 | - | - | - |
+| `name?` | `string` | Static label shown to translators. |
 | [`options?`](#options) | `Intl.NumberFormatOptions` | Formatting options forwarded to `Intl.NumberFormat`. |
 | [`value`](#value) | `number \| bigint \| null` | Numeric value to format, or `null` to render empty. |
 | [`currency`](#currency) | `string` | ISO 4217 three-letter currency code such as `"USD"`, `"EUR"`, or `"JPY"`. |

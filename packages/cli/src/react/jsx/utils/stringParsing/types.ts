@@ -1,3 +1,9 @@
+import type { Binding } from '@babel/traverse';
+import type {
+  CallExpression,
+  ObjectExpression,
+  TaggedTemplateExpression,
+} from '@babel/types';
 import { Updates } from 'generaltranslation';
 
 /**
@@ -5,6 +11,10 @@ import { Updates } from 'generaltranslation';
  */
 export type ParsingConfig = {
   file: string;
+  vue?: {
+    resolveHelper: (source: string, name: string) => string | undefined;
+    variables: WeakMap<Binding, ObjectExpression | undefined>;
+  };
   /**
    * If true, include surrounding source code lines as context for translations
    */
@@ -21,6 +31,12 @@ export type ParsingConfig = {
  */
 export type ParsingOutput = {
   updates: Updates;
+  onMessage?: (
+    file: string,
+    node: TaggedTemplateExpression | CallExpression,
+    updates: Updates,
+    isMsg: boolean
+  ) => void;
   errors: string[];
   warnings: Set<string>;
 };

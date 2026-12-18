@@ -1,15 +1,13 @@
 ---
 
 title: useGT
-description: Translate plain static strings synchronously inside Vue components. API reference for useGT.
+description: Translate labels and attributes as tagged templates. API reference for useGT.
 
 ---
 
-`useGT()` returns a synchronous [`GTFunction`](/docs/vue/v12/reference/types/string-types#gt-function) bound to the active [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) for looking up plain string translations in component templates, computed properties, and reactive effects.
+Call `useGT()` during component setup after installing the [Vue plugin](/docs/vue/v12/reference/functions/create-gt). Evaluate its tag in a Vue template or `computed()` so the result follows locale and catalog changes.
 
-## Overview [#overview]
-
-```vue title="src/components/SearchInput.vue"
+```vue title="src/Search.vue"
 <script setup lang="ts">
 import { useGT } from 'gt-vue';
 
@@ -17,11 +15,7 @@ const t = useGT();
 </script>
 
 <template>
-  <input
-    type="search"
-    :placeholder="t('Search projects...')"
-    :aria-label="t('Search projects', { $context: 'navigation header input' })"
-  />
+  <input :placeholder="t({ context: 'search field' })`Find a project`" />
 </template>
 ```
 
@@ -29,38 +23,20 @@ const t = useGT();
 
 {/* sdk:returns gt-vue#useGT */}
 
-**Returns:** `GTFunction`
+**Returns:** `GT`
 
 {/* /sdk */}
 
-`useGT()` takes no parameters and returns a synchronous [`GTFunction`](/docs/vue/v12/reference/types/string-types#gt-function) bound to the active plugin:
+The `GT` tag renders a string synchronously. It uses the source if no translation is available. Write `` t`Hello, ${{ name }}!` `` to pass a named value or use [message helpers](/docs/vue/v12/reference/functions/message-helpers) for formatting and branches.
 
-{/* sdk:parameters gt-vue#GTFunction */}
+## Options [#options]
 
-| Parameter | Type | Description |
-| - | - | - |
-| `message` | `string` | Static source string to translate. Braces remain literal. |
-| `options?` | `GTStringOptions` | Optional static context metadata used to disambiguate identical strings. Default: `{}` |
+Pass a static `GTOptions` object before the template, as in `` t({ context: 'verb' })`Open` ``. These options participate in the translation key.
 
-{/* /sdk */}
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `context` | Distinguish identical wording with different meanings. | `string` | Yes | — |
+| `maxChars` | Limit the result's length. A negative limit keeps the end. | `number` | Yes | — |
+| `requiresReview` | Flag the translation for human review. | `boolean` | Yes | — |
 
-## Reactivity and behavior [#reactivity]
-
-- **Reactive tracking:** Call the returned `t()` function inside the template, a `computed()` getter, or a `watchEffect()` callback so Vue tracks catalog and locale changes when using [`createGT()`](/docs/vue/v12/reference/functions/create-gt). Calling `t('Save')` once at the top level of `<script setup>` captures only the initial value and will not update on locale switches.
-
-```ts title="src/components/StatusTitle.vue"
-import { computed } from 'vue';
-import { useGT } from 'gt-vue';
-
-const t = useGT();
-// Updates automatically when the active locale or catalog changes
-const pageTitle = computed(() => t('Account settings'));
-```
-
-- **Plain-string lookup only:** `useGT()` does not support tagged template syntax, ICU syntax, or `{variable}` interpolation; braces are preserved literally. `$context` is the only supported option. For dynamic values in translated sentences, use [`<T>`](/docs/vue/v12/reference/components/t) with [`<Var>`](/docs/vue/v12/reference/components/var) or a formatting component.
-- **Fallback behavior:** Returns `message` unchanged when the active locale is `defaultLocale`, when the catalog has no entry for the hash, or when a matching hash resolves to rich-content data instead of a plain string.
-- **Static extraction:** Pass literal strings and static `$context` values so the CLI can extract them. For strings defined outside components (such as shared constants or route metadata), register them with [`msg()`](/docs/vue/v12/reference/functions/msg) and resolve them with [`useMessages()`](/docs/vue/v12/reference/composables/use-messages), or use [`t()`](/docs/vue/v12/reference/functions/t) in an [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) app. (See [Translating strings](/docs/vue/v12/guides/translating-strings)).
-
-## Errors [#errors]
-
-- **Missing plugin or outside `setup()`:** Calling `useGT()` without an active component `setup()` context or without installing a [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) via `app.use()` throws a diagnostic error.
+For a message declared elsewhere, use [`msg`](/docs/vue/v12/reference/functions/msg) and [`useMessages()`](/docs/vue/v12/reference/composables/use-messages).

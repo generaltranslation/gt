@@ -14,10 +14,7 @@ import { PACKAGE_VERSION } from '../../generated/version.js';
 import { mayHaveTranslationEntryPoints } from '../../react/jsx/utils/getPathsAndAliases.js';
 import type { ScanContext, ScanResult } from '../../react/parse/scanFiles.js';
 import type { Settings, TranslateFlags } from '../../types/index.js';
-import {
-  GT_LIBRARIES_UPSTREAM,
-  type GTLibrary,
-} from '../../types/libraries.js';
+import type { GTLibrary } from '../../types/libraries.js';
 import type {
   ParsingConfigOptions,
   ResolvedGTParsingFlags,
@@ -309,7 +306,8 @@ export class ExtractionCache {
     pkg: GTLibrary,
     validate: boolean,
     parsingFlags: ResolvedGTParsingFlags,
-    parsingOptions: ParsingConfigOptions
+    parsingOptions: ParsingConfigOptions,
+    messageLibraries: GTLibrary[]
   ): ExtractionCache | undefined {
     if (
       parsingFlags.includeSourceCodeContext ||
@@ -325,6 +323,7 @@ export class ExtractionCache {
           version: CACHE_VERSION,
           cli: PACKAGE_VERSION,
           pkg,
+          messageLibraries,
           parsingFlags,
           parsingOptions,
         },
@@ -360,7 +359,7 @@ export class ExtractionCache {
       if (result) cached.set(file, result);
     }
 
-    const pkgs = GT_LIBRARIES_UPSTREAM[context.pkg];
+    const pkgs = context.messageLibraries;
     const stale = files.filter((file) => {
       if (cached.has(file)) return false;
       const code = this.files.read(file)?.code;

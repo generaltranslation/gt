@@ -93,6 +93,7 @@ const rootExportNames = [
   'Currency',
   'DateTime',
   'Derive',
+  'GTSegment',
   'GtInternalTranslateJsx',
   'GtInternalVar',
   'LocaleSelector',

@@ -279,7 +279,7 @@ describe('Vue static-analysis soundness', () => {
       ${prelude}
       export default { setup: ${setup} };
       </script>
-      <template>{{ t('Hidden') }}</template>
+      <template>{{ t\`Hidden\` }}</template>
     `);
 
       expect(output.results).toEqual([]);
@@ -314,7 +314,7 @@ describe('Vue static-analysis soundness', () => {
         },
       };
       </script>
-      <template>{{ t('Known but incomplete') }}</template>
+      <template>{{ t\`Known but incomplete\` }}</template>
     `);
 
     expect(output.errors.join('\n')).toContain(
@@ -363,33 +363,29 @@ describe('Vue static-analysis soundness', () => {
   it('fails closed when a nested primitive changes before destructuring', async () => {
     const output = await extract(`
       <script setup>
-      import { useGT } from 'gt-vue';
+      import { T } from 'gt-vue';
       const config = { context: 'old' };
       const outer = { config };
       config.context = 'new';
       const { config: { context } } = outer;
-      const t = useGT();
-      t('Hello', { $context: context });
       </script>
-      <template />
+      <template><T :context="context">Hello</T></template>
     `);
 
     expect(output.results).toEqual([]);
-    expect(output.errors.join('\n')).toContain('dynamic $context');
+    expect(output.errors.join('\n')).toContain('dynamic context');
   });
 
   it('preserves a nested primitive captured before a later mutation', async () => {
     const output = await extract(`
       <script setup>
-      import { useGT } from 'gt-vue';
+      import { T } from 'gt-vue';
       const config = { context: 'old' };
       const outer = { config };
       const { config: { context } } = outer;
       config.context = 'new';
-      const t = useGT();
-      t('Hello', { $context: context });
       </script>
-      <template />
+      <template><T :context="context">Hello</T></template>
     `);
 
     expect(output.errors).toEqual([]);
@@ -463,14 +459,14 @@ describe('Vue static-analysis soundness', () => {
         const t = useGT();
         let context;
         ${assignment}
-        t('Hello', { $context: context });
+        t({ context })\`Hello\`;
         </script><template />`,
         '/fixtures/ConditionalAssignment.vue',
         { projectRoot: '/fixtures' }
       );
 
       expect(output.results).toEqual([]);
-      expect(output.errors.join('\n')).toContain('dynamic $context');
+      expect(output.errors.join('\n')).toContain('gt-vue message');
     }
   );
 
@@ -483,7 +479,7 @@ describe('Vue static-analysis soundness', () => {
       translateBeforeAssignment();
       context = 'chosen';
       function translateBeforeAssignment() {
-        t('Hello', { $context: context });
+        t({ context })\`Hello\`;
       }
       </script><template />`,
       '/fixtures/CrossFunctionAssignment.vue',
@@ -491,7 +487,7 @@ describe('Vue static-analysis soundness', () => {
     );
 
     expect(output.results).toEqual([]);
-    expect(output.errors.join('\n')).toContain('dynamic $context');
+    expect(output.errors.join('\n')).toContain('gt-vue message');
   });
 
   function setup(script: string, template: string): string {
@@ -528,12 +524,12 @@ describe('Vue script provenance soundness', () => {
       const nested = { deep: { t: baseGT, m: baseM, msg } };
       const msgRef = ref(msg);
       const msgComputed = computed(() => msg);
-      msgRef.value('Ref msg', { $context: 'ref-msg' });
-      msgComputed.value('Computed msg', { $context: 'computed-msg' });
+      msgRef.value({ context: 'ref-msg' })\`Ref msg\`;
+      msgComputed.value({ context: 'computed-msg' })\`Computed msg\`;
       </script>
       <template>
-        {{ nested.deep.t('Nested t', { $context: 'nested-t' }) }}
-        {{ nested.deep.m('Nested raw m', { $context: 'nested-m' }) }}
+        {{ nested.deep.t({ context: 'nested-t' })\`Nested t\` }}
+        {{ nested.deep.m(message) }}
       </template>
     `);
 
@@ -544,7 +540,6 @@ describe('Vue script provenance soundness', () => {
       ['Ref msg', 'ref-msg'],
       ['Computed msg', 'computed-msg'],
       ['Nested t', 'nested-t'],
-      ['Nested raw m', 'nested-m'],
     ]);
   });
 
@@ -558,8 +553,8 @@ describe('Vue script provenance soundness', () => {
       const messages = { nested: nested.deep.msg('Nested msg') };
       </script>
       <template>
-        {{ nested.deep.t('Nested t') }}
-        {{ nested.deep.m('Nested m') }}
+        {{ nested.deep.t\`Nested t\` }}
+        {{ nested.deep.m(messages.nested) }}
         {{ messages.nested }}
       </template>
     `);
@@ -568,7 +563,6 @@ describe('Vue script provenance soundness', () => {
     expect(output.results.map(({ source }) => source)).toEqual([
       'Nested msg',
       'Nested t',
-      'Nested m',
     ]);
   });
 
@@ -585,7 +579,7 @@ describe('Vue script provenance soundness', () => {
       };
       nested.deep.mutate();
       </script>
-      <template>{{ nested.deep.t('Not translated') }}</template>
+      <template>{{ nested.deep.t\`Not translated\` }}</template>
     `);
 
     expect(output.results).toEqual([]);
@@ -601,7 +595,7 @@ describe('Vue script provenance soundness', () => {
         import { msg } from 'gt-vue';
         const msgRef = ref(msg);
         msgRef.value = String;
-        msgRef.value('Not a message');
+        msgRef.value\`Not a message\`;
       </script>
     `);
 
@@ -615,7 +609,7 @@ describe('Vue script provenance soundness', () => {
       import { ref } from 'vue';
       import { msg } from 'gt-vue';
       const msgRef = ref(msg);
-      msgRef.value('Before replacement');
+      msgRef.value\`Before replacement\`;
       msgRef.value = String;
       </script>
     `);
@@ -628,7 +622,6 @@ describe('Vue script provenance soundness', () => {
 
   it.each([
     ['t', 'useGT()', 'Getter t'],
-    ['m', 'useMessages()', 'Getter messages'],
     ['message', 'msg', 'Getter msg'],
   ])(
     'fails closed for a getter-returned %s function',
@@ -639,7 +632,7 @@ describe('Vue script provenance soundness', () => {
           import { msg, useGT, useMessages } from 'gt-vue';
           const kit = { get ${name}() { return ${value}; } };
           `,
-          `{{ kit.${name}('${source}') }}`
+          `{{ kit.${name}\`${source}\` }}`
         )
       );
 
@@ -652,7 +645,6 @@ describe('Vue script provenance soundness', () => {
 
   it.each([
     ['t', 'useGT()', 'Getter t'],
-    ['m', 'useMessages()', 'Getter messages'],
     ['message', 'msg', 'Getter msg'],
   ])(
     'fails closed for a script-called getter-returned %s function',
@@ -661,7 +653,7 @@ describe('Vue script provenance soundness', () => {
         <script setup>
         import { msg, useGT, useMessages } from 'gt-vue';
         const kit = { get ${name}() { return ${value}; } };
-        kit.${name}('${source}');
+        kit.${name}\`${source}\`;
         </script>
       `);
 
@@ -685,7 +677,7 @@ describe('Vue script provenance soundness', () => {
       importName: 'useGT',
       initial: 'useGT()',
       member: 't',
-      template: `{{ kit.t('Template t snapshot') }}`,
+      template: `{{ kit.t\`Template t snapshot\` }}`,
     },
   ])('fails closed for a $name', async (testCase) => {
     const output = await extract(
@@ -723,8 +715,8 @@ describe('Vue script provenance soundness', () => {
           return selected;
         },
       };
-      kit.t('Script t snapshot');
-      kit.t('Ordinary second call');
+      kit.t\`Script t snapshot\`;
+      kit.t\`Ordinary second call\`;
       </script>
     `);
 
@@ -888,7 +880,7 @@ describe('Vue script provenance soundness', () => {
         const copy = { ...source };
         source.t = String;
         `,
-        `{{ copy.t('Copied translator') }}`
+        `{{ copy.t\`Copied translator\` }}`
       )
     );
 
@@ -944,8 +936,8 @@ describe('Vue script provenance soundness', () => {
         `import { msg, useGT, useMessages } from 'gt-vue';
          const source = { unused: String, t: useGT(), m: useMessages(), msg };
          const { unused, ...rest } = source;`,
-        `{{ rest.t('Rest t') }}
-         {{ rest.m('Rest messages') }}
+        `{{ rest.t\`Rest t\` }}
+         {{ rest.m(message) }}
          {{ rest.msg('Rest msg') }}`
       )
     );
@@ -953,7 +945,6 @@ describe('Vue script provenance soundness', () => {
     expect(output.errors).toEqual([]);
     expect(output.results.map(({ source }) => source)).toEqual([
       'Rest t',
-      'Rest messages',
       'Rest msg',
     ]);
   });

@@ -1,6 +1,4 @@
-import nodePath from 'node:path';
 import { Updates } from 'generaltranslation';
-import { extractFromSvelteModule } from '@generaltranslation/svelte-extractor/integration';
 
 import { parse } from '@babel/parser';
 import {
@@ -27,7 +25,6 @@ import type { ParsingConfig } from '../jsx/utils/stringParsing/types.js';
 import {
   GTLibrary,
   GT_LIBRARIES_UPSTREAM,
-  Libraries,
   REACT_LIBRARIES,
   ReactLibrary,
 } from '../../types/libraries.js';
@@ -54,6 +51,7 @@ const traverse = traverseModule.default || traverseModule;
 
 export type ScanContext = {
   pkg: GTLibrary;
+  messageLibraries: GTLibrary[];
   /** As in `gt validate`: a message that cannot be extracted, or a file that cannot be parsed, is an error. */
   validate: boolean;
   parsingFlags: ResolvedGTParsingFlags;
@@ -103,6 +101,7 @@ export async function scanFiles(
   files: readonly string[],
   {
     pkg,
+    messageLibraries,
     validate,
     parsingFlags,
     parsingOptions,
@@ -134,7 +133,10 @@ export async function scanFiles(
     if (isolated) helperFollower.followed.clear();
     const code = readSourceFile(file);
     // Such a file holds no message. A file that reads a derived value from it names it as skipped.
-    if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {
+    if (
+      skipUnrelatedFiles &&
+      !mayHaveTranslationEntryPoints(code, messageLibraries)
+    ) {
       continue;
     }
     // Babel keeps every path and scope in two module-wide WeakMaps, and V8 can keep the dead entries of one that grows while it marks.
@@ -150,7 +152,11 @@ export async function scanFiles(
         sourceType: 'module',
         plugins: getSourceParserPlugins(file),
       });
-      if (skipUnrelatedFiles && !hasTranslationEntryPoints(ast, pkgs)) continue;
+      if (
+        skipUnrelatedFiles &&
+        !hasTranslationEntryPoints(ast, messageLibraries)
+      )
+        continue;
       // First pass: collect imports and process translation functions. Babel
       // can parse some files whose scopes it cannot build.
       pathsAndAliases = getPathsAndAliases(ast, pkgs);
@@ -171,27 +177,11 @@ export async function scanFiles(
     // Tagged-template messages, extracted as message trees
     await extractMessageTrees(
       ast,
-      pkgs,
+      messageLibraries,
       stringParsingConfig,
       { updates, errors, warnings },
       helperFollower
     );
-
-    // gt-svelte's string API. Its extractor reads ESTree, as in a .svelte file's scripts
-    if (pkg === Libraries.GT_SVELTE) {
-      const strings = extractFromSvelteModule(code, {
-        relativePath: nodePath.relative(process.cwd(), file),
-        parse: (source) =>
-          parse(source, {
-            sourceType: 'module',
-            plugins: ['estree', ...getSourceParserPlugins(file)],
-          }).program,
-        includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-      });
-      updates.push(...strings.updates);
-      errors.push(...strings.errors);
-      for (const warning of strings.warnings) warnings.add(warning);
-    }
 
     // Parse <T> components — PASS 1: user-written T
     if (REACT_LIBRARIES.includes(pkg as ReactLibrary)) {

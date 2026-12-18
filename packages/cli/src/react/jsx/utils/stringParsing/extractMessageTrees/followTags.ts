@@ -29,6 +29,8 @@ export type TagContext = {
   output: ParsingOutput;
   isMsg: boolean;
   follower?: HelperFollower;
+  /** Passing the tag through a parameter loses the association with the originating call. */
+  hookOwner?: t.Function;
   /** The file a configured tag's options are written in, when not `config.file`. */
   optionsFile?: string;
   /** The `t({ ... })` call that configured the tag, where its options are reported. */
@@ -54,6 +56,7 @@ export function processHookReference(
   // await getGT(), useGT() as GT, (await getGT())!
   const created = unwrapTypeExpressions(call, true);
   const declarator = created.parentPath;
+  const hookOwner = call.getFunctionParent()?.node;
   // helper(useGT())
   if (
     declarator &&
@@ -64,6 +67,7 @@ export function processHookReference(
       config.file,
       config.file,
       follower,
+      hookOwner,
       () => unconfiguredTagKey
     )
   ) {
@@ -86,6 +90,7 @@ export function processHookReference(
     output,
     isMsg: false,
     follower,
+    hookOwner,
   });
 }
 
@@ -126,12 +131,16 @@ export function processTagBinding(
   const { config, output } = context;
   if (context.aliasPath?.has(binding)) return;
   const aliasPath = new Set(context.aliasPath).add(binding);
+  const hookOwner =
+    binding.kind === 'const' && binding.constant
+      ? context.hookOwner
+      : undefined;
   for (const violation of binding.constantViolations) {
     warnUntrackedTag(violation.node, config, output);
   }
   // Exported declarations count as references, so they warn below.
   for (const ref of binding.referencePaths) {
-    processTagReference(ref, options, { ...context, aliasPath });
+    processTagReference(ref, options, { ...context, aliasPath, hookOwner });
   }
 }
 
@@ -147,7 +156,14 @@ function processTagReference(
   if (parent?.isTSTypeQuery()) return;
   if (parent?.isTaggedTemplateExpression() && parent.node.tag === ref.node) {
     // t`...`
+    const start = output.updates.length;
     processMessage(parent, configuredOptions, optionsFile, config, output);
+    output.onMessage?.(
+      config.file,
+      parent.node,
+      output.updates.slice(start),
+      isMsg
+    );
     return;
   }
   // t('Hello')
@@ -160,13 +176,28 @@ function processTagReference(
     parent.node.callee === ref.node
   ) {
     const outer = parent.parentPath;
+    const start = output.updates.length;
     if (outer?.isTaggedTemplateExpression() && outer.node.tag === parent.node) {
       // t({ ...options })`...`
       processMessage(outer, parent.node.arguments, config.file, config, output);
+      output.onMessage?.(
+        config.file,
+        outer.node,
+        output.updates.slice(start),
+        isMsg
+      );
       return;
     }
     // msg('Save')
-    if (isMsg && processMsgCall(parent, config, output)) return;
+    if (isMsg && processMsgCall(parent, config, output)) {
+      output.onMessage?.(
+        config.file,
+        parent.node,
+        output.updates.slice(start),
+        isMsg
+      );
+      return;
+    }
     // const save = t({ ...options }), const save = t({ ...options })!
     const configured = unwrapTypeExpressions(parent);
     const alias = getAliasBinding(configured.parentPath, configured.node);
@@ -191,6 +222,7 @@ function processTagReference(
         config.file,
         config.file,
         follower,
+        context.hookOwner,
         () =>
           getOptionsKey(
             parent.node.arguments,
@@ -221,6 +253,7 @@ function processTagReference(
       optionsFile,
       config.file,
       follower,
+      context.hookOwner,
       () =>
         getOptionsKey(
           configuredOptions,
@@ -301,6 +334,8 @@ function getOptionsKey(
   } catch (error) {
     if (!(error instanceof NonStaticMessageError)) throw error;
     reportSkippedMessage(error, file, config, output);
+    // Follow invalid options in manifest scans so the helper cannot appear exact from other callers.
+    if (output.onMessage) return 'unresolved';
   }
 }
 

@@ -51,13 +51,13 @@ export const duplicateExceptions = [
     reason:
       'Server-safe components are part of both the client and the RSC component entries.',
   },
-  {
-    packageName: 'gt-react',
+  ...['gt-react', 'gt-svelte', 'gt-vue'].map((packageName) => ({
+    packageName,
     subpaths: ['.', './spa', './testing'],
     names: '*',
     reason:
-      'The testing entry mirrors the main entry and gt-react/spa, so a test runner can map both to it.',
-  },
+      'The testing entry mirrors the main entry and /spa, so a test runner can map both to it.',
+  })),
   {
     packageName: 'gt-react-native',
     subpaths: ['.', './testing'],

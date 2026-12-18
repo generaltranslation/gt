@@ -18,14 +18,22 @@ defineProps<{ userName: string; teamName: string }>();
 
 <template>
   <T>
-    Signed in as <Var>{{ userName }}</Var> on <Var>{{ teamName }}</Var>.
+    Signed in as <Var name="user">{{ userName }}</Var> on <Var name="team">{{ teamName }}</Var>.
   </T>
 </template>
 ```
 
 ## Slots [#slots]
 
-`<Var>` is child-only and accepts no props.
+Give the placeholder an optional static `name`. The value comes from the default slot.
+
+{/* sdk:properties gt-vue#Var */}
+
+| Property | Type | Description |
+| - | - | - |
+| `name?` | `string` | Static label shown to translators. |
+
+{/* /sdk */}
 
 | Name | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -35,13 +43,13 @@ defineProps<{ userName: string; teamName: string }>();
 
 **Type** `VNodeChild` · **Optional** · **Default** empty
 
-Any runtime expression, element, or Vue component whose output should not be translated. Inside [`<T>`](/docs/vue/v12/reference/components/t), `<Var>` creates an opaque placeholder matched by position; translators can move the placeholder to match target-language word order while Vue renders the live slot content.
+Any runtime expression, element, or Vue component whose output should not be translated. Inside [`<T>`](/docs/vue/v12/reference/components/t), `<Var>` creates an opaque placeholder; translators can move the placeholder to match target-language word order while Vue renders the live slot content.
 
 `<Var>` also keeps Vue-compiled scoped slots dynamic when enclosing components that pass slot props.
 
 ## Behavior and constraints [#behavior]
 
-- **No props:** `<Var>` does not accept `name` or `value` props and sets `inheritAttrs: false`, so fallthrough attributes are ignored without warnings. Always pass dynamic content through the default slot.
+- **Content:** Pass the value through the default slot, not a `value` prop.
 - **No formatting:** `<Var>` renders its slot as-is without locale formatting. Use [`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), or [`<DateTime>`](/docs/vue/v12/reference/components/datetime) for locale-aware formatting, or format externally and wrap the resulting string in `<Var>`.
 - **Fragment root:** `<Var>` returns a Vue Fragment boundary and adds no wrapper DOM element.
 - **Standalone usage:** Outside [`<T>`](/docs/vue/v12/reference/components/t), `<Var>` simply renders its default slot (or nothing if empty) and does not require a GT plugin.

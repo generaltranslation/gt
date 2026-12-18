@@ -1,5 +1,21 @@
 # gtx-cli
 
+## 12.0.0
+
+`gtx-cli` remains a deprecated wrapper for `gt`. It loads the same `.env` files and runs the same v12 commands. To switch, replace `gtx-cli` with `gt` in your dependencies and scripts.
+
+### Upgrading
+
+- Before running any v12 command, check the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12) for renamed config options and flags.
+- To preserve inline translations on the platform, update your message syntax, then run `gtx-cli migrate` (or `gt migrate`) **before your first v12 `translate` or `stage`**, including in CI. Use the same branch, config, source, and locale flags as your translation job. File-only projects can skip this step.
+- Remove extra positional arguments (`gtx-cli translate foo` now fails) and drop `--inline`. Rename `--default-language` to `--default-locale`, `--new` to `--locales`, and `--jsconfig` to `--tsconfig`.
+
+### Programmatic imports
+
+- Replace `gtx-cli/index` and `gtx-cli/types/index` with `gtx-cli`. Import `Updates` from `generaltranslation`.
+- In `gtx-cli/functions`, `Libraries` is now a constant object. Values like `Libraries.GT_REACT` still work. In type annotations, replace `Libraries.GT_REACT` with `typeof Libraries.GT_REACT` and `Libraries` with `InlineLibrary` from `gtx-cli/functions`.
+- `getValidateJson()` now uses the supplied package name without falling back to `gt-react`.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

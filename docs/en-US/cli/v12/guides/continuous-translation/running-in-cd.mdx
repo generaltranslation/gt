@@ -20,15 +20,15 @@ Set `GT_API_KEY` and `GT_PROJECT_ID` as encrypted environment variables in your 
 ```json title="package.json"
 {
   "scripts": {
-    "build": "npx gt@samsara translate && next build"
+    "build": "npx gt translate && next build"
   }
 }
 ```
 
-If you already installed the v12 release candidate (`gt@samsara`) as a dev dependency, call `gt translate && next build` directly so builds do not fetch the package from npm on every deploy.
+If your build installs `gt` as a dev dependency, use `gt translate && next build` to run the local CLI directly.
 
 <Callout type="warn">
-If you are upgrading an existing v11 inline project, run `npx gt@samsara migrate` once before enabling v12 `gt translate` in CD so existing translations map cleanly to v12 hashes. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
+If you are upgrading an existing v11 inline project, run `npx gt migrate` once before enabling v12 `gt translate` in CD so existing translations map cleanly to v12 hashes. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
 </Callout>
 
 ## Add a resilient download fallback [#fallback-download]
@@ -38,7 +38,7 @@ If your build fails because an account hits a billing limit, a translation job t
 ```json title="package.json"
 {
   "scripts": {
-    "build": "npx gt@samsara translate || npx gt@samsara download && next build"
+    "build": "npx gt translate || npx gt download && next build"
   }
 }
 ```
@@ -51,22 +51,18 @@ How the fallback behaves depends on your configuration:
 If your project stores translations locally during the build and ignores the output directory in `.gitignore`, pass `--force-download` to ensure `gt download` writes fresh files even when `gt-lock.json` is committed:
 
 ```bash
-npx gt@samsara translate --omit-config-ids || npx gt@samsara download --omit-config-ids --force-download
+npx gt translate --omit-config-ids || npx gt download --omit-config-ids --force-download
 ```
 
 ## Publish to the CDN in CD [#publish-cdn]
 
-To serve translations from the General Translation CDN instead of bundling local JSON files, pass `--publish` (or set `"publish": true` in `gt.config.json`):
+To serve translations from the General Translation CDN instead of bundling local JSON files, set [`files.gt.publish`](/docs/cli/v12/reference/config#cdn-publishing) to `true` in `gt.config.json`. Keep the same `gt translate` build step.
 
-```json title="package.json"
-{
-  "scripts": {
-    "build": "npx gt@samsara translate --publish && next build"
-  }
-}
-```
+<Callout type="warn">
+  `--publish` and top-level `publish: true` also publish standalone files unless a pattern opts them out.
+</Callout>
 
-Ensure your CI `GT_API_KEY` includes `project:files:read`, `project:files:write`, `project:translations:enqueue`, and `project:context:write`. CDN delivery is not supported for `gt-vue`.
+Ensure your CI `GT_API_KEY` includes `project:files:read`, `project:files:write`, `project:translations:enqueue`, and `project:context:write`.
 
 ## Tag releases and isolate preview branches [#tag-and-branch]
 
@@ -76,7 +72,7 @@ Pair CD builds with tagging and branching so preview deployments and production 
 - **Isolate preview branches**: pass `--enable-branching` (or set `branchOptions.enabled: true` in `gt.config.json`) on **Starter** and **Enterprise** plans so preview builds do not overwrite `main` translations. On CD hosts that check out a detached `HEAD`, pass `--branch "$VERCEL_GIT_COMMIT_REF"` (or your host's branch variable) explicitly. (See [Branching](/docs/cli/v12/guides/branching).)
 
 ```bash title="CD build with branching and release tagging"
-npx gt@samsara translate \
+npx gt translate \
   --enable-branching \
   --branch "$GIT_BRANCH" \
   --omit-config-ids \
@@ -88,6 +84,6 @@ npx gt@samsara translate \
 
 Because `gt translate` caches unchanged source strings, two cases need extra flags:
 
-- **After updating Glossary terms or Custom Prompts**: run a one-time `npx gt@samsara translate --force` to invalidate cached translations and retranslate with the updated context. Do not leave `--force` enabled in every CD build, as it retranslates the entire project on every deploy.
+- **After updating Glossary terms or Custom Prompts**: run a one-time `npx gt translate --force` to invalidate cached translations and retranslate with the updated context. Do not leave `--force` enabled in every CD build, as it retranslates the entire project on every deploy.
 - **Preserving manual edits in committed locale files**: if translators edit committed local files directly, pass `--save-local` (or set `options.saveLocal: true` in `gt.config.json`) so the CLI uploads those edits to the platform before enqueueing new translations.
 - **Controlling build timeouts**: increase `--timeout <seconds>` if large documentation or multi-locale releases need more time to finish translating during deployment.

@@ -10,7 +10,7 @@ const API_CLIENT_MARKER = 'gt-api-version';
 
 // Framework peers stay external; GT packages and their dependencies are inlined.
 const PEER =
-  /^(react|react-dom|react-native|next|server-only|vite|@tanstack\/.*)(\/|$)/;
+  /^(react|react-dom|react-native|next|server-only|vite|vue|@tanstack\/.*)(\/|$)/;
 
 const fixturesDir = join(import.meta.dirname, 'fixtures/no-parser');
 
@@ -70,14 +70,23 @@ describe('gt-i18n bundle', () => {
 });
 
 describe('gt-i18n/internal/string bundle', () => {
-  it('does not include the ICU string parser in what gt-vue imports', async () => {
-    const { all } = await bundle(join(fixturesDir, 'gt-vue-strings.ts'));
+  it('keeps the ICU string parser out of the string encoding helpers', async () => {
+    const { all } = await bundle(join(fixturesDir, 'gt-i18n-strings.ts'));
     expect(all).toContain('hashStringMessage');
     expect(all).not.toContain(PARSER_MARKER);
   });
 });
 
 describe('framework message API bundles', () => {
+  it.each(['index', 'spa'])(
+    'gt-vue %s excludes the ICU string parser',
+    async (entry) => {
+      const { all } = await bundle(join(packagesDir, `vue/dist/${entry}.mjs`));
+      expect(all).toContain('gt-i18n.placeholder');
+      expect(all).not.toContain(PARSER_MARKER);
+    }
+  );
+
   it.each([
     ['gt-react (react-server)', 'gt-react-rsc.ts', ['react-server']],
     ['gt-node', 'gt-node.ts', ['node']],

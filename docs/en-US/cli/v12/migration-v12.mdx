@@ -5,10 +5,10 @@ description: How to keep existing translations and links to Markdown and MDX hea
 
 ---
 
-If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI.
+If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI.
 Tagged templates can change message hashes. Once you upload the new version, you can't migrate existing translations into it.
 
-File-only, `gt-vue`, and `gt-svelte` projects can skip `gt migrate`. Before running the v12 CLI, check the [file option names](#file-options) and, for Markdown or MDX, the [heading ID settings](#heading-ids).
+File-only projects can skip `gt migrate`. Before running the v12 CLI, check the [file option names](#file-options) and, for Markdown or MDX, the [heading ID settings](#heading-ids).
 
 <Callout type="warn">
   **Use [`gt migrate --local`](#local) ONLY if you do not use the General Translation platform.**
@@ -22,8 +22,8 @@ Copy this prompt into Claude Code, Codex, Cursor, or another coding agent in the
 ````markdown title="migration-prompt.md"
 # Migrate this project from General Translation v11 to v12
 
-Upgrade this project to the General Translation v12 release candidate and keep
-its existing translations. Work through the steps in order. Each step starts
+Upgrade this project to General Translation v12 and keep its existing
+translations. Work through the steps in order. Each step starts
 with a comment that says what it does and why. Stop where a step says STOP and
 wait for my answer. Check `--help` output and
 https://generaltranslation.com/docs/cli/v12/migration-v12.mdx instead of
@@ -41,9 +41,9 @@ commands, and CI workflow files. Report:
   gt-react-native, gt-tanstack-start, gt-node, gt-i18n, gt-vue, gt-svelte,
   generaltranslation.
 - Whether the project translates inline messages with gt-next, gt-react,
-  gt-react-native, gt-tanstack-start, gt-node, or gt-i18n. Only these
-  projects need `gt migrate`. File-only, gt-vue, and gt-svelte projects skip
-  steps 4 and 5.
+  gt-react-native, gt-tanstack-start, gt-vue, gt-svelte, gt-node, or gt-i18n.
+  Only these projects need `gt migrate`. File-only projects skip steps 4
+  and 5.
 - Whether the project uses the General Translation platform (`projectId` in
   gt.config.json, GT_PROJECT_ID, or scripts that run `gt translate` or
   `gt stage`) or keeps translations in local files only (scripts that run
@@ -87,19 +87,19 @@ with options.headingIds, which needs both `format` ("mintlify" or
 renderer the site uses before adding headingIds. Leave headingIds out if I do
 not want heading IDs. Plain MDX shows `\{#setup\}` as text, so never guess.
 
-## Step 3. Install the v12 release candidate
+## Step 3. Install v12
 
-<!-- The @samsara npm tag holds the v12 release candidate of each package. -->
+<!-- The latest npm tag holds v12 of each package. -->
 
-Upgrade every General Translation package in package.json to the `@samsara`
+Upgrade every General Translation package in package.json to the `@latest`
 tag with the project's package manager. Keep `gt` a dev dependency.
 For example, a Next.js project on npm runs:
 
 ```bash
-# Install the v12 release candidate of the SDK.
-npm install gt-next@samsara
-# Install the v12 release candidate of the CLI as a dev dependency.
-npm install --save-dev gt@samsara
+# Install v12 of the SDK.
+npm install gt-next@latest
+# Install v12 of the CLI as a dev dependency.
+npm install --save-dev gt@latest
 ```
 
 With pnpm, yarn, or bun, use `pnpm add`, `yarn add`, or `bun add` and
@@ -115,8 +115,19 @@ npx gt migrate --help
 <!-- v12 messages are tagged templates, and gt migrate scans this syntax. -->
 
 Trace imports and aliases for t, msg, tx and the functions returned by useGT()
-and getGT(). Leave unrelated functions, existing tags, JSX components, /compat
-dictionaries, gt-vue and gt-svelte alone.
+and getGT(). Leave unrelated functions, existing tags, JSX components and
+/compat dictionaries alone.
+
+In Vue and Svelte, include script blocks, template expressions and shared JS/TS
+modules. Keep Vue translations in templates or computed getters, and Svelte
+translations in markup or $derived expressions. Import module-level t and m
+only from gt-vue/spa or gt-svelte/spa after initializeGTSPA. Don't introduce
+/compat imports in either framework. Vue's previous plain strings treated
+braces as literal text. Don't turn them into variables. For Svelte runtime
+translations, import tx and dyn from gt-svelte and pass the request locale on
+the server. In Vue, move shared configuration to initializeGT() before creating
+the app plugin. Keep SvelteKit's server and browser setup separate from
+browser-only SPA initialization.
 
 Keep text, whitespace, punctuation and placeholder names intact. Import msg,
 plural, ordinal, select, part, n, num, date, time and derive from the SDK's
@@ -323,7 +334,9 @@ In each `options.jsonSchema` [composite entry](/docs/cli/v12/reference/config#op
 
 ## Migrate the syntax [#syntax]
 
-Use the `@samsara` npm tag to upgrade the CLI and SDK to the v12 release candidate. In the app directory containing `gt.config.json`, run `npx gt migrate --help` and check that it lists `--dry-run` and `--local`.
+Upgrade the CLI and SDK to v12. In the app directory containing `gt.config.json`, run `npx gt migrate --help` and check that it lists `--dry-run` and `--local`.
+
+For [Vue](/docs/vue/v12/guides/translating-strings) and [Svelte](/docs/svelte/v12/guides/translating-strings), convert message calls in single-file components as well as JavaScript and TypeScript modules. In Vue, move shared configuration to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) before creating the app plugin. Keep SvelteKit’s [server and browser setup](/docs/svelte/v12/guides/configuring#server-and-browser) separate from browser-only SPA initialization.
 
 Convert each message as [step 4 of the agent prompt](#agent) shows, with its 12 before-and-after examples. Run the typecheck and tests, then migrate [on the platform](#platform) or [in local files](#local).
 

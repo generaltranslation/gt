@@ -7,10 +7,10 @@ const value = 'attribute';
 </script>
 
 <template>
-  <div v-for="t in rows" v-if="t('Outer v-if')" />
-  <div v-for="{ value = t('v-for default') } in rows" />
-  <div :[t('Directive')]="value" />
-  <Card v-slot="{ value = t('slot default') }" />
+  <div v-for="t in rows" v-if="t`Outer v-if`" />
+  <div v-for="{ value = t`v-for default` } in rows" />
+  <div :[t`Directive`]="value" />
+  <Card v-slot="{ value = t`slot default` }" />
 
   <t-2>Digit-normalized component</t-2>
   <component :is="T">Dynamic component</component>

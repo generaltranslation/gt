@@ -1,5 +1,68 @@
 # gtx-cli
 
+## 12.0.0
+
+`gt` now extracts inline messages from tagged templates. Tagged messages and some `<T>` components get new hashes. **To reuse platform translations, run `gt migrate` before your first v12 `gt translate` or `gt stage`, including in CI.** Once you upload the new version, you can’t migrate translations into it.
+
+### Upgrading
+
+Pause translation jobs, keep `gt-lock.json` and back up translation files. Upgrade `gt`, your SDK and compiler together. File-only and Python projects skip inline migration.
+
+#### Update configuration and scripts before any v12 command
+
+The CLI now rejects malformed JSON, invalid types and unknown keys directly under `options` or `files.gt`. Set `defaultLocale` in `gt.config.json` or pass `--default-locale`. `gt init --defaults` no longer assumes English.
+
+Rename these `options` keys, keeping their values. Drop `experimental-` from matching flags.
+
+| Previous key                         | New key                  | New flag                     |
+| ------------------------------------ | ------------------------ | ---------------------------- |
+| `experimentalLocalizeStaticUrls`     | `localizeStaticUrls`     | `--localize-static-urls`     |
+| `experimentalHideDefaultLocale`      | `hideDefaultLocale`      | `--hide-default-locale`      |
+| `experimentalLocalizeStaticImports`  | `localizeStaticImports`  | `--localize-static-imports`  |
+| `experimentalLocalizeRelativeAssets` | `localizeRelativeAssets` | `--localize-relative-assets` |
+| `experimentalCanonicalLocaleKeys`    | `canonicalLocaleKeys`    | —                            |
+
+- In each `options.jsonSchema` composite entry, rename `experimentalSort` to `sort`. Keep `experimentalFlattenJsonFiles` and `experimentalClearLocaleDirs` unchanged.
+- Remove `options.experimentalAddHeaderAnchorIds`. URL localization no longer adds Markdown or MDX heading IDs. For Mintlify, set `options.headingIds` to `{ "format": "mintlify", "mode": "generate" }`. For Fumadocs, change `format` to `"fumadocs"`. Use `"preserve"` for authored IDs only. There’s no generic `"default"` format.
+- Move `files.gt.includeSourceCodeContext` to `files.gt.parsingFlags.includeSourceCodeContext`. Under `parsingFlags`, remove `legacyGtReactImportSource`. Replace `autoderive` objects with their `jsx` boolean. For JSX hot reload, use `devHotReload: { jsx: true }`. Remove string-only settings, including `devHotReload: true`.
+- Replace `--default-language`, `--new` and `--jsconfig` with `--default-locale`, `--locales` and `--tsconfig`, respectively. Drop `--inline` and extra positional arguments. Pass `--timeout` in whole seconds (0 or more).
+- Replace framework-prefixed credentials with `GT_PROJECT_ID` and `GT_API_KEY`. Keep keys out of `gt.config.json`. Listing or creating projects requires a login or organization key.
+
+#### Convert inline messages first
+
+`gt migrate` scans updated code without rewriting it. Use named SDK imports and convert `t`, `msg` and `tx` calls to tagged templates, including in Vue and Svelte components. Preserve text, whitespace, placeholder names and context.
+
+```diff
+- t('Hi, {name}', { name, $context: 'greeting' })
++ t({ context: 'greeting' })`Hi, ${{ name }}`
+```
+
+Only `msg` still accepts a single literal, as in `msg('Save')`. Import `derive` from your SDK. TypeScript must resolve every possible `derive()` value.
+
+Remove `$` prefixes from `<T>` props. Replace `<Branch branch={role}>` with `<Select value={role}>`. Write props explicitly on `<T>`, `<Plural>` and `<Select>`. Use children for the fallback and `_0`, `_1` or `_2` for exact counts. Run `gt validate`.
+
+#### Local-only migration
+
+**Skip this section if you use the platform.** `--local` uploads nothing, so the platform could retranslate everything. Run `gt migrate --local`, review the changes under `files.gt.output`, then run `gt generate` to remove old hashes.
+
+#### Platform migration
+
+1. If you use the CDN, pin the deployed version so live apps keep serving existing translations. Set `projectId` or `GT_PROJECT_ID` and authenticate with `GT_API_KEY` or a saved `gt login` session.
+2. On **both** migration commands, repeat your job’s branch, config, source, dictionary and locale flags. `--branch` names the destination. `--from-branch` takes the source branch ID. To include edits to downloaded translations, add `--save-local` with `gt-lock.json` matching the source branch and version.
+3. Preview with `gt migrate --dry-run`. Review unmatched messages and rejected translations.
+4. Run `gt migrate` once to upload matching translations without rewriting local files.
+5. Resume `gt translate`, or run `gt stage` followed by `gt download` after translation and required reviews.
+
+See the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12) for branch selection and heading links.
+
+### Highlights
+
+- `gt generate --check` detects stale catalogs without writing. `--source-only` updates just the source catalog and accepts `--metadata`. Use `--extraction-cache` for incremental scans.
+- Experimental `gt extract` reports JavaScript and TypeScript message hashes and source locations without updating locales.
+- `gt api --list` and `gt api --spec` now show only public operations.
+- `gt validate` fails on unreadable sources and skipped tagged messages. Failed uploads make `upload`, `stage`, `translate` and `setup` exit 1. `translate` and `download` also exit 1 for failed, missing or timed-out locales while saving successful results.
+- Only explicitly exported package subpaths remain. Import CLI types from `gt` instead of `gt/types` and `Updates` from `generaltranslation`. In `gt/functions`, `Libraries` is now a constant object. Use `InlineLibrary` or `typeof Libraries.GT_REACT` in type positions.
+
 ## 12.0.0-samsara.23
 
 ### Major Changes

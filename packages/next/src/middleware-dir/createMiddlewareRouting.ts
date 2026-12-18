@@ -2,7 +2,7 @@ import { GTIntl } from 'generaltranslation/internal';
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
-} from 'gt-i18n/internal/cookies';
+} from '@generaltranslation/web/cookies';
 import {
   createInvalidMiddlewareDefaultLocaleError,
   middlewareWithoutConfigError,

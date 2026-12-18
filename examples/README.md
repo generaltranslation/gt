@@ -9,7 +9,9 @@
 
 # Examples
 
-Example apps demonstrating `gt-next` and `gt-react` integration. All examples work out-of-the-box and can be deployed to Vercel with one click.
+These apps demonstrate how to integrate `gt-next` and `gt-react`. Each example includes setup instructions.
+
+Try the [Next.js translation splitting example](./next-translation-chunks) to see which translations load with a route and which load when you open a lazy component.
 
 # Example README Template
 

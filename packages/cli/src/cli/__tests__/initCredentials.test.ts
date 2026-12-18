@@ -24,7 +24,8 @@ vi.mock('@generaltranslation/auth', async (importOriginal) => ({
   logout: vi.fn(),
   whoAmI: vi.fn(),
 }));
-vi.mock('../../setup/detectFramework.js', () => ({
+vi.mock('../../setup/detectFramework.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../setup/detectFramework.js')>()),
   detectFramework: vi.fn(),
 }));
 vi.mock('../../setup/userInput.js', () => ({

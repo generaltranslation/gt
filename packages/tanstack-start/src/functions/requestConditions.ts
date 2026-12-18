@@ -1,9 +1,8 @@
 import { setCookie } from '@tanstack/react-start/server';
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import { getCookieValue } from 'gt-i18n/internal/cookies';
+import { getRequestLocaleCandidates } from '@generaltranslation/web/server';
 import type { ConfiguredLocale } from 'gt-i18n/internal';
-import { parseAcceptLanguage } from 'gt-i18n/internal/request';
 import type { RequestConditions } from '../condition-store/AsyncLocalConditionStore';
 import { getLocaleFromPath } from './localeRouting';
 
@@ -41,14 +40,9 @@ function resolvePreferredLocale(
   request: Request,
   localeCookieName: string
 ): ConfiguredLocale {
-  const localeCandidates: string[] = [];
-  const cookieLocale = getCookieValue(
-    request.headers.get('cookie'),
+  const localeCandidates = getRequestLocaleCandidates(
+    request.headers,
     localeCookieName
-  );
-  if (cookieLocale) localeCandidates.push(cookieLocale);
-  localeCandidates.push(
-    ...parseAcceptLanguage(request.headers.get('accept-language'))
   );
 
   if (localeCandidates.length === 0) {

@@ -462,6 +462,45 @@ describe('I18nCache', () => {
       );
     });
 
+    it('replaces a full catalog without merging removed entries or losing runtime additions', async () => {
+      const cache = createCache();
+      const lookup = await cache.getLookupTranslation('fr');
+      const extra = 'Runtime {name}';
+      const hash = icuHash(extra);
+      translateMany.mockResolvedValue(translated({ [hash]: 'Ajout' }));
+      await settle(cache.lookupTranslationWithFallback('fr', extra, icu));
+
+      cache.replaceTranslations('fr', {});
+      expect(lookup(message, lookupOptions)).toBeUndefined();
+      expect(lookup(extra, icu)).toBe('Ajout');
+      expect(await cache.loadTranslations('fr')).toEqual({ [hash]: 'Ajout' });
+
+      cache.replaceTranslations('fr', { [hash]: 'Publié' });
+      expect(lookup(extra, icu)).toBe('Publié');
+      cache.replaceTranslations('fr', {});
+      expect(lookup(extra, icu)).toBeUndefined();
+    });
+
+    it('keeps an independent runtime request live across a snapshot load and replacement', async () => {
+      const cache = createCache({ loadTranslations: async () => ({}) });
+      cache.replaceTranslations('fr', { [expectedHash]: translatedString });
+      const lookup = await cache.getLookupTranslation('fr');
+      const extra = 'Runtime {name}';
+      const hash = icuHash(extra);
+      translateMany.mockResolvedValue(translated({ [hash]: 'Ajout' }));
+      const pending = cache.lookupTranslationWithFallback('fr', extra, icu);
+      await cache.ensureTranslations('fr');
+      expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
+        translatedString
+      );
+      cache.replaceTranslations('fr', {});
+      await settle(pending);
+
+      expect(await cache.loadTranslations('fr')).toEqual({ [hash]: 'Ajout' });
+      expect(lookup(message, lookupOptions)).toBeUndefined();
+      expect(lookup(extra, icu)).toBe('Ajout');
+    });
+
     it('updateTranslations() keeps runtime translations and reaches every lookup path', async () => {
       const [runtimeMessage, laterMessage, updatedMessage] = [
         'Runtime {name}',
@@ -1042,6 +1081,21 @@ describe('I18nCache', () => {
       await cache.ensureTranslations('fr');
 
       expect((await cache.loadTranslations('fr')).snapshotOnly).toBe('new');
+    });
+
+    it('returns a strict snapshot in one load even when the cache expires immediately', async () => {
+      const table = { [expectedHash]: translatedString };
+      const loadTranslations = vi
+        .fn()
+        .mockResolvedValueOnce(table)
+        .mockRejectedValue(new Error('offline'));
+      const cache = createCache({ cacheExpiryTime: 0, loadTranslations });
+
+      await expect(cache.loadTranslationsOrThrow('fr')).resolves.toEqual(table);
+      await expect(cache.loadTranslationsOrThrow('fr')).rejects.toThrow(
+        'offline'
+      );
+      expect(loadTranslations).toHaveBeenCalledTimes(2);
     });
 
     it('finds nothing while a reload fails, then loads the same table again', async () => {

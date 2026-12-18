@@ -1,5 +1,5 @@
 import { parseExpression, type ParserPlugin } from '@babel/parser';
-import traverseModule, { type Scope } from '@babel/traverse';
+import traverseModule, { type NodePath, type Scope } from '@babel/traverse';
 import * as babel from '@babel/types';
 import type {
   DirectiveNode,
@@ -24,7 +24,7 @@ import {
   isAcceptedPluralForm,
 } from 'generaltranslation/internal';
 import { ElementTypes, NodeTypes } from './compilerAst.js';
-import { processVueStringCall } from './stringCalls.js';
+import { processVueMessage } from './messages.js';
 import {
   appendTemplatePath,
   recursiveTemplatePathSegment,
@@ -43,6 +43,8 @@ import {
   createInlineMetadata,
   type ExtractedTMetadata,
   isBranchComponent,
+  isVariableComponent,
+  variableTypes,
   normalizeTMetadataKey,
   readStaticGlobalPrimitive,
   readStaticPrimitive,
@@ -166,11 +168,9 @@ const RESERVED_T_PROPS = new Set([
   'ref-key',
 ]);
 
+const STRUCTURAL_DIRECTIVES = new Set(['if', 'else', 'else-if', 'for']);
 const SOURCE_SHAPING_DIRECTIVES = new Set([
-  'if',
-  'else',
-  'else-if',
-  'for',
+  ...STRUCTURAL_DIRECTIVES,
   'html',
   'text',
 ]);
@@ -360,13 +360,13 @@ function visitTemplateChildren(
         'Use a direct gt-vue import or an immutable alias that does not escape static analysis'
       );
     }
-    if (
-      component?.originalName === 'Var' ||
-      component?.originalName === 'Num' ||
-      component?.originalName === 'DateTime' ||
-      component?.originalName === 'Currency'
-    ) {
-      validateVariableComponentShape(child, component.originalName, context);
+    if (component && isVariableComponent(component.originalName)) {
+      validateVariableComponentShape(
+        child,
+        component.originalName,
+        context,
+        insideTranslation
+      );
     }
     if (component?.originalName === 'T' && !insideTranslation) {
       extractTranslationComponent(
@@ -909,6 +909,7 @@ function createScopedComponentBindings(
       ])
     ),
     staticValues: new Map(bindings.staticValues),
+    messageVariables: new Map(bindings.messageVariables),
     stringFunctions: new Map(bindings.stringFunctions),
     uncertainComponents: new Set(bindings.uncertainComponents),
     uncertainGTComponents: new Set(bindings.uncertainGTComponents),
@@ -916,6 +917,7 @@ function createScopedComponentBindings(
     vueBuiltins: new Map(bindings.vueBuiltins),
   };
   for (const alias of aliases) {
+    scoped.messageVariables.delete(alias);
     clearScopedPath(scoped.arrayLengths, alias);
     clearScopedPath(scoped.componentFactories, alias);
     clearScopedPath(scoped.components, alias);
@@ -946,6 +948,7 @@ function createScopedContainerBindings(
 ): TemplateBindings {
   const scoped = createScopedComponentBindings(bindings, new Set());
   for (const [alias, values] of aliases) {
+    scoped.messageVariables.delete(alias);
     clearScopedPath(scoped.arrayLengths, alias);
     clearScopedPath(scoped.componentFactories, alias);
     clearScopedPath(scoped.components, alias);
@@ -1036,76 +1039,68 @@ function processTemplateExpressionNode(
   const file = wrapForTraversal(expression);
   if (!file) return;
 
-  traverse(file, {
-    CallExpression(path) {
-      const kind = resolveTemplateStringFunction(
-        path.node.callee,
-        path.scope,
-        shadowed,
-        bindings
-      );
-      if (!kind) {
-        reportPossibleTemplateStringFunction(
-          path.node.callee,
-          path.scope,
-          location,
-          shadowed,
-          bindings,
-          context
-        );
-        return;
-      }
-      processVueStringCall(path.node, kind, location, context, (node) =>
-        readTemplatePrimitive(node, path.scope, shadowed, bindings)
-      );
-    },
-    OptionalCallExpression(path) {
-      const kind = resolveTemplateStringFunction(
-        path.node.callee,
-        path.scope,
-        shadowed,
-        bindings
-      );
-      if (!kind) {
-        reportPossibleTemplateStringFunction(
-          path.node.callee,
-          path.scope,
-          location,
-          shadowed,
-          bindings,
-          context
-        );
-        return;
-      }
-      processVueStringCall(path.node, kind, location, context, (node) =>
-        readTemplatePrimitive(node, path.scope, shadowed, bindings)
-      );
-    },
-    TaggedTemplateExpression(path) {
-      const kind = resolveTemplateStringFunction(
-        path.node.tag,
-        path.scope,
-        shadowed,
-        bindings
-      );
-      if (!kind) {
-        reportPossibleTemplateStringFunction(
-          path.node.tag,
-          path.scope,
-          location,
-          shadowed,
-          bindings,
-          context
-        );
-        return;
-      }
-      addVueError(
-        context,
+  function visit({
+    node,
+    scope,
+    parent,
+  }: NodePath<
+    | babel.CallExpression
+    | babel.OptionalCallExpression
+    | babel.TaggedTemplateExpression
+  >) {
+    if (parent.type === 'TaggedTemplateExpression' && parent.tag === node)
+      return;
+    const target =
+      node.type === 'TaggedTemplateExpression' ? node.tag : node.callee;
+    const tag = unwrapExpression(target);
+    const callee = tag?.type === 'CallExpression' ? tag.callee : target;
+    const value = resolveTemplateStringFunction(
+      callee,
+      scope,
+      shadowed,
+      bindings
+    );
+    if (!value) {
+      reportPossibleTemplateStringFunction(
+        callee,
+        scope,
         location,
-        'Found an unsupported tagged template translation in gt-vue',
-        'Call the translation function with a string literal instead'
+        shadowed,
+        bindings,
+        context
       );
-    },
+      return;
+    }
+    if (value.type === 'helper') return;
+    if (value.type === 'hook' && tag?.type !== 'CallExpression') return;
+    const binding =
+      value.type === 'hook'
+        ? { type: 'string' as const, kind: value.kind }
+        : tag?.type === 'CallExpression'
+          ? { ...value, config: tag }
+          : value;
+    processVueMessage(
+      node,
+      binding,
+      location,
+      context,
+      (local) => {
+        const root = local.split('.')[0];
+        if (!root || shadowed.has(root) || scope.getBinding(root))
+          return undefined;
+        const helper = bindings.stringFunctions.get(local);
+        return helper?.type === 'helper' ? helper.name : undefined;
+      },
+      (local) =>
+        shadowed.has(local) || scope.getBinding(local)
+          ? undefined
+          : bindings.messageVariables.get(local)
+    );
+  }
+  traverse(file, {
+    CallExpression: visit,
+    OptionalCallExpression: visit,
+    TaggedTemplateExpression: visit,
   });
 }
 
@@ -1152,6 +1147,7 @@ function resolvePossibleTemplateStringFunction(
   ) {
     return path;
   }
+  if (path) return undefined;
   if (
     node.type !== 'MemberExpression' &&
     node.type !== 'OptionalMemberExpression'
@@ -1169,7 +1165,9 @@ function resolvePossibleTemplateStringFunction(
   }
   const prefix = `${objectPath}.`;
   const hasPossibleChild = [
-    ...bindings.stringFunctions.keys(),
+    ...[...bindings.stringFunctions].flatMap(([name, value]) =>
+      value.type === 'string' ? [name] : []
+    ),
     ...bindings.uncertainStringFunctions,
   ].some((name) => {
     if (!name.startsWith(prefix)) return false;
@@ -1177,23 +1175,6 @@ function resolvePossibleTemplateStringFunction(
     return !suffix.includes('.');
   });
   return hasPossibleChild ? objectPath : undefined;
-}
-
-/** Reads a script-exposed primitive unless a Vue or expression scope masks it. */
-function readTemplatePrimitive(
-  input: babel.Node | null | undefined,
-  scope: Scope,
-  shadowed: Set<string>,
-  bindings: TemplateBindings
-) {
-  return readStaticPrimitive(input, (identifier) => {
-    // Babel's hasBinding() also reports globals such as `undefined`; only an
-    // actual lexical binding masks the immutable primitive here.
-    if (scope.getBinding(identifier.name)) {
-      return { ok: false };
-    }
-    return readTemplateIdentifierPrimitive(identifier, shadowed, bindings);
-  });
 }
 
 /**
@@ -1582,7 +1563,7 @@ function serializeChild(
         context,
         child.loc,
         'Found dynamic template content inside a gt-vue <T> component',
-        'Wrap runtime values in <Var>, <Num>, <DateTime>, or <Currency>'
+        'Wrap runtime values in <Var>, <Num>, <DateTime>, <RelativeTime>, or <Currency>'
       );
       return [];
     }
@@ -1765,23 +1746,28 @@ function serializeElement(
     );
   }
 
-  if (
-    originalName === 'Var' ||
-    originalName === 'Num' ||
-    originalName === 'DateTime' ||
-    originalName === 'Currency'
-  ) {
-    validateVariableComponentShape(element, originalName, context);
+  if (isVariableComponent(originalName)) {
+    validateVariableComponentShape(element, originalName, context, true);
+    const name = findElementProperty(
+      element,
+      'name',
+      expressionPlugins,
+      shadowed,
+      bindings
+    );
+    if (name.present && (!name.static || typeof name.value !== 'string')) {
+      addVueError(
+        context,
+        name.location,
+        `The name prop on <${originalName}> must be a static string inside <T>`
+      );
+    }
     return {
       i: id,
-      v:
-        originalName === 'Num'
-          ? 'n'
-          : originalName === 'DateTime'
-            ? 'd'
-            : originalName === 'Currency'
-              ? 'c'
-              : 'v',
+      v: variableTypes[originalName],
+      ...(name.present &&
+        typeof name.value === 'string' &&
+        name.value && { k: name.value }),
     };
   }
 
@@ -2125,11 +2111,33 @@ function validateRichElement(
 /** Enforces the one supported public shape for every variable component. */
 function validateVariableComponentShape(
   element: ElementNode,
-  component: 'Currency' | 'DateTime' | 'Num' | 'Var',
-  context: VueExtractionContext
+  component: keyof typeof variableTypes,
+  context: VueExtractionContext,
+  insideTranslation: boolean
 ): void {
   if (context.validatedVariableComponents.has(element)) return;
   context.validatedVariableComponents.add(element);
+
+  if (component === 'N') {
+    const hasProps = element.props.some((property) => {
+      if (insideTranslation) return true;
+      if (isCompilerConsumedComponentSelectorProperty(element, property))
+        return false;
+      return (
+        property.type !== NodeTypes.DIRECTIVE ||
+        !STRUCTURAL_DIRECTIVES.has(property.name)
+      );
+    });
+    if (hasProps || hasMeaningfulSlotContent(element.children, context)) {
+      addVueError(
+        context,
+        element.loc,
+        'Found props or children on a gt-vue <N> component',
+        'Use <N /> without props or children inside a <Plural> or <Ordinal>'
+      );
+    }
+    return;
+  }
 
   if (component !== 'Var') {
     if (!hasTemplateProp(element, 'value')) {
@@ -2138,15 +2146,6 @@ function validateVariableComponentShape(
         element.loc,
         `Found a gt-vue <${component}> component without a value prop`,
         `Pass the runtime value through <${component} :value="value" />`
-      );
-    }
-    const nameProp = findTemplateProp(element, 'name');
-    if (nameProp) {
-      addVueError(
-        context,
-        nameProp.loc,
-        `Found unsupported name prop on a gt-vue <${component}> component`,
-        'Remove name; named variables are not supported by gt-vue yet'
       );
     }
     if (hasMeaningfulSlotContent(element.children, context)) {
@@ -2167,7 +2166,7 @@ function validateVariableComponentShape(
         : property.name === 'bind'
           ? readDirectiveKey(property)
           : undefined;
-    if (key === 'name' || key === 'value') {
+    if (key === 'value') {
       addVueError(
         context,
         property.loc,

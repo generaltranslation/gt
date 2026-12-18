@@ -1,5 +1,17 @@
 # @generaltranslation/auth
 
+## 12.0.0
+
+`@generaltranslation/auth` manages the account session that General Translation command-line tools share through `gt login`. Concurrent commands now share token refreshes to prevent unexpected sign-outs.
+
+The package requires Node.js 20.19.0 or later and supports ESM only.
+
+- Use `hasLogin()` to check for a saved session locally. It doesn’t verify the session with the server.
+- Call `login()` to sign in through the browser. Over SSH or with `noBrowser: true`, you must provide an `onDeviceCode` callback to display the verification URL and code.
+- General Translation CLI integrations use `createUserTokenProvider()` to supply and refresh access tokens.
+
+Each session is tied to one API. If you use a custom `baseUrl`, use the same URL for sign-in, session checks and token refresh.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes
