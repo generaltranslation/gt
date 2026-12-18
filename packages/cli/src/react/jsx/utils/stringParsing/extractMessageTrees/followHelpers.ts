@@ -115,6 +115,14 @@ export function getConfiguredTagKey(metadata: MessageTreeHashMetadata): string {
   )}`;
 }
 
+function mayMatchField(property: t.ObjectMember, name: string): boolean {
+  return (
+    property.computed ||
+    t.isIdentifier(property.key, { name }) ||
+    t.isStringLiteral(property.key, { value: name })
+  );
+}
+
 /**
  * Queues the parameter of the function that `call` passes `arg`, a tag, to.
  * Returns false when that parameter cannot be found statically.
@@ -126,15 +134,49 @@ export function followTagArgument(
   optionsFile: string,
   file: string,
   follower: HelperFollower,
+  hookOwner: t.Function | undefined,
   /** Parses `options` into a key, or reports them and returns undefined. */
   getOptionsKey: () => string | undefined
 ): boolean {
+  let field: string | undefined;
+  if (call.isObjectProperty() && call.parentPath.isObjectExpression()) {
+    const { key, computed, value } = call.node;
+    if (
+      value !== arg ||
+      computed ||
+      !t.isIdentifier(key) ||
+      key.name === '__proto__'
+    )
+      return false;
+    const source = t.isExpression(value) && unwrapExpression(value);
+    if (
+      source &&
+      t.isIdentifier(source) &&
+      isReassigned(helperBinding(call.scope, source.name))
+    )
+      return false;
+    if (
+      call
+        .getAllNextSiblings()
+        .some((p) => !p.isObjectMember() || mayMatchField(p.node, key.name))
+    )
+      return false;
+    field = key.name;
+    arg = call.parentPath.node;
+    call = call.parentPath.parentPath;
+  }
   if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
     return false;
   }
   const index = getArgumentIndex(call, arg);
   if (index === undefined) return false;
   const binding = helperBinding(call.scope, call.node.callee.name);
+  if (
+    (field && binding?.kind === 'module') ||
+    ((field || binding?.kind === 'param') &&
+      !visibleBinding(call.scope, call.node.callee.name))
+  )
+    return false;
   const importKey = getImportKey(binding, file, follower);
   const imported =
     importKey && follower.importedParameters.get(`${importKey}\0${index}`);
@@ -150,27 +192,88 @@ export function followTagArgument(
   const { value: found, reads } = captureReads(() =>
     findBindingFunction(binding, file, follower, new Set())
   );
-  if (!found) return false;
-  const param = getParameter(found.fn, index);
-  if (param === undefined) return false;
-  // A function can also read the tag through `arguments`, which is not followed.
-  const followable = !found.reassigned && !readsArguments(found.fn);
-  if (param === null) return followable;
-  const key = getOptionsKey();
-  if (key === undefined) return true;
-  const parameter: ImportedParameter = {
-    param,
-    paramKey: `${toPathKey(found.file)}\0${param.identifier.start}`,
-    file: found.file,
-    followable,
-    skippedFiles: follower.skippedFiles.slice(skippedBefore),
-    reads,
+  const queue = (found: FoundFunction) => {
+    const param = getParameter(found.fn, index, field);
+    if (param === undefined) return false;
+    // A function can also read the tag through `arguments`, which is not followed.
+    const followable = !found.reassigned && !readsArguments(found.fn);
+    if (param === null) return followable;
+    if (field && (!followable || isReassigned(param))) return false;
+    const key = getOptionsKey();
+    if (key === undefined) return true;
+    const parameter: ImportedParameter = {
+      param,
+      paramKey: `${toPathKey(found.file)}\0${param.identifier.start}`,
+      file: found.file,
+      followable,
+      skippedFiles: follower.skippedFiles.slice(skippedBefore),
+      reads,
+    };
+    if (importKey) {
+      follower.importedParameters.set(`${importKey}\0${index}`, parameter);
+    }
+    queueParameter(parameter, key, options, optionsFile, follower);
+    return followable;
   };
-  if (importKey) {
-    follower.importedParameters.set(`${importKey}\0${index}`, parameter);
+  if (found) return queue(found);
+  if (
+    field ||
+    binding?.kind !== 'param' ||
+    !hookOwner ||
+    binding.path.parentPath?.node !== hookOwner ||
+    binding.referencePaths.some(
+      (ref) => ref.node !== call.node.callee && !isTypeReference(ref)
+    )
+  )
+    return false;
+  return followInlineCallbacks(binding, (fn) => queue({ fn, file }));
+}
+
+/** Only the helper that created the translator can safely supply it to all its inline callbacks. */
+function followInlineCallbacks(
+  binding: Binding,
+  queue: (fn: NodePath<t.Function>) => boolean
+): boolean {
+  const fn = binding.path.parentPath;
+  if (
+    !fn?.isFunction() ||
+    fn.node.params.length !== 1 ||
+    fn.node.params[0] !== binding.identifier ||
+    readsArguments(fn) ||
+    isReassigned(binding)
+  )
+    return false;
+  const declaration = fn.parentPath;
+  const id = fn.isFunctionDeclaration()
+    ? fn.node.id
+    : declaration.isVariableDeclarator()
+      ? declaration.node.id
+      : undefined;
+  if (!t.isIdentifier(id)) return false;
+  const helper = declaration.scope.getBinding(id.name);
+  if (!helper || isReassigned(helper)) return false;
+  let followed = false;
+  let complete = true;
+  for (const ref of helper.referencePaths) {
+    if (isTypeReference(ref)) continue;
+    const site = ref.parentPath;
+    const callback =
+      site?.isCallExpression() &&
+      site.node.callee === ref.node &&
+      visibleBinding(ref.scope, id.name) === helper
+        ? site.get('arguments')[0]
+        : undefined;
+    if (
+      !callback?.isArrowFunctionExpression() &&
+      !callback?.isFunctionExpression()
+    ) {
+      complete = false;
+      continue;
+    }
+    followed = true;
+    if (!queue(callback)) complete = false;
   }
-  queueParameter(parameter, key, options, optionsFile, follower);
-  return followable;
+  return followed && complete;
 }
 
 /** Queues the uses of a parameter for a tag configured as `key`, unless they already are. */
@@ -205,7 +308,16 @@ function spreadLength(
 ): number | undefined {
   argument = unwrapExpression(argument);
   if (!t.isIdentifier(argument)) return arrayLength(argument);
-  const binding = scope.getBinding(argument.name);
+  const binding = visibleBinding(scope, argument.name);
+  if (!binding) return;
+  if (!spreadLengths.has(binding)) {
+    spreadLengths.set(binding, constArrayLength(binding));
+  }
+  return spreadLengths.get(binding);
+}
+
+function visibleBinding(scope: Scope, name: string) {
+  const binding = scope.getBinding(name);
   if (!binding) return;
   // Babel can bind a constructor parameter property to an outer variable of the same name.
   for (let s = scope; s && s !== binding.scope; s = s.parent) {
@@ -214,13 +326,10 @@ function spreadLength(
       if (!t.isTSParameterProperty(param)) continue;
       const { parameter } = param;
       const id = t.isAssignmentPattern(parameter) ? parameter.left : parameter;
-      if (t.isIdentifier(id, { name: argument.name })) return;
+      if (t.isIdentifier(id, { name })) return;
     }
   }
-  if (!spreadLengths.has(binding)) {
-    spreadLengths.set(binding, constArrayLength(binding));
-  }
-  return spreadLengths.get(binding);
+  return binding;
 }
 
 function constArrayLength(binding: Binding): number | undefined {
@@ -279,7 +388,8 @@ function getArgumentIndex(
  */
 function getParameter(
   fn: NodePath<t.Function>,
-  index: number
+  index: number,
+  field: string | undefined
 ): Binding | null | undefined {
   const params = fn.node.params.filter(
     (param) => !t.isIdentifier(param, { name: 'this' })
@@ -289,7 +399,22 @@ function getParameter(
   }
   const param = params[index];
   if (!param) return null;
-  const id = t.isAssignmentPattern(param) ? param.left : param;
+  let id = t.isAssignmentPattern(param) ? param.left : param;
+  if (field) {
+    if (!t.isObjectPattern(id)) return;
+    const [property, duplicate] = id.properties.filter(
+      (p) => t.isObjectProperty(p) && mayMatchField(p, field)
+    );
+    if (
+      duplicate ||
+      !t.isObjectProperty(property) ||
+      property.computed ||
+      !t.isIdentifier(property.key) ||
+      !t.isIdentifier(property.value)
+    )
+      return;
+    id = property.value;
+  }
   if (!t.isIdentifier(id)) return;
   return fn.scope.getOwnBinding(id.name);
 }
