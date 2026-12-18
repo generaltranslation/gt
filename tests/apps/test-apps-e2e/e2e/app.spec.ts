@@ -317,6 +317,8 @@ async function testRoutingApp(page: Page, cacheComponents = false) {
   await expect(page).toHaveURL(/\/$/);
   await expectNextLocale(page, 'en');
 
+  // Back can refetch the page, and smart routing would redirect `/` to the saved locale.
+  await page.goto('/en');
   await page.goto('/fr');
   await expect(page).toHaveURL(/\/fr\/?$/);
   await expectNextLocale(page, 'fr');
@@ -336,7 +338,7 @@ async function testRoutingApp(page: Page, cacheComponents = false) {
   await expectNextLocale(page, 'zh');
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/en\/?$/);
   await expectNextLocale(page, 'en');
   await page.goForward();
   await expect(page).toHaveURL(/\/zh\/?$/);
