@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import {
   issueVersionLabels,
-  syncIssueLabels,
-} from '../issue-version-labels.mjs';
+  issueLabelChanges,
+} from '../issue-version-labels.mts';
 
-function template(name) {
+function template(name: 'general' | 'library') {
   return readFileSync(
     new URL(`../../.github/ISSUE_TEMPLATE/${name}.md`, import.meta.url),
     'utf8'
-  ).split('---')[2];
+  ).replace(/^---[\s\S]*?---\s*/, '');
 }
 
 test('only reads reported versions, ignoring template examples and reproduction details', () => {
@@ -39,15 +39,27 @@ test.each([
 });
 
 test('changes only the two managed labels after a version edit', () => {
-  const request = vi.fn().mockReturnValue({
+  const issue = {
     body: 'Affected packages: gt-react@12.1.0',
     labels: [{ name: 'pre-v12' }, { name: 'bug' }],
-  });
-  syncIssueLabels('/issues/1', request);
-  expect(request.mock.calls).toEqual([
-    ['/issues/1'],
-    ['/issues/1/labels', '-f', 'labels[]=v12'],
-    ['/issues/1/labels/pre-v12', '--method', 'DELETE'],
+  };
+  expect(
+    issueLabelChanges(issue, 'Affected packages: gt-react@11.0.0')
+  ).toEqual([
+    { label: 'v12', add: true },
+    { label: 'pre-v12', add: false },
+  ]);
+});
+
+test('removes both version labels when the entire package field is deleted', () => {
+  const issue = {
+    body: '## Description\nA mixed report',
+    labels: [{ name: 'pre-v12' }, { name: 'v12' }, { name: 'bug' }],
+  };
+  const previous = 'Affected packages: gt-next@12.0.0, gt-react@11.0.0';
+  expect(issueLabelChanges(issue, previous)).toEqual([
+    { label: 'v12', add: false },
+    { label: 'pre-v12', add: false },
   ]);
 });
 
@@ -56,7 +68,7 @@ test.each([
   null,
   'Affected packages: gt-next@12.0.0',
 ])('leaves general and already labeled issues alone', (body) => {
-  const request = vi.fn().mockReturnValue({ body, labels: [{ name: 'v12' }] });
-  syncIssueLabels('/issues/1', request);
-  expect(request.mock.calls).toEqual([['/issues/1']]);
+  expect(
+    issueLabelChanges({ body, labels: [{ name: 'v12' }] }, undefined)
+  ).toEqual([]);
 });
