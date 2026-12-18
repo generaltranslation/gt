@@ -2979,6 +2979,83 @@ ${
     }
   );
 
+  it.each(['t, onClose() {}', 'onClose() {}, t', "t, 'font-size': 12"])(
+    'keeps a translator beside an unrelated object field in { %s }',
+    async (fields) => {
+      await expectInlineEntries(nextHost, {
+        files: (host) => ({
+          'page.tsx': withTag(
+            host,
+            `return header({ ${fields} });`,
+            'function header({ t }: { t: GT; [key: string]: unknown }) { return t`Header`; }'
+          ),
+        }),
+        inline: ['t`Header`'],
+      });
+    }
+  );
+
+  it.each([
+    ['hidden arguments', 'if (arguments[1]) return ""; return render(t);'],
+    [
+      'multiple callback uses',
+      "return render.length ? render(t({context: 'a'})) : render(t({context: 'b'}));",
+    ],
+    ['a callback alias', 'const alias = render; return alias(t);'],
+    [
+      'a shadowed callback parameter',
+      'class View { title: string; constructor(public render: (t: GT) => string) { this.title = render(t); } } return new View(() => "");',
+    ],
+  ])('skips an ambiguous helper with %s', async (_, body) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': `import { useGT, type GT } from 'gt-next';
+      function useLabel(render: (t: ReturnType<GT>) => string) {
+        const t = useGT();
+        ${body}
+      }
+      export function Page(){ return [useLabel(t => t\`A\`), useLabel(t => t\`B\`)]; }`,
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings.join('\n')).toContain('Could not follow this use');
+  });
+
+  it.each([
+    [
+      'a reassigned translator',
+      "let tag = t({context: 'a'}); tag = t({context: 'b'}); return header({t: tag});",
+    ],
+    [
+      'a reassigned helper',
+      'let label = ({ t }: { t: Tag }) => t`Old`; label = other; return label({ t });',
+    ],
+    [
+      'a reassigned parameter',
+      'function unsafe({ t }: {t: Tag}) { t = format; return t`Wrong`; } return unsafe({ t });',
+    ],
+    [
+      'a computed second binding',
+      "const key = 't'; function unsafe({ t, [key]: other }: { t: Tag }) { return [t`A`, other`B`]; } return unsafe({ t });",
+    ],
+    [
+      'a quoted second binding',
+      "function unsafe({ t, 't': other }: { t: Tag }) { return [t`A`, other`B`]; } return unsafe({ t });",
+    ],
+    [
+      'a shadowing constructor parameter',
+      'class View { constructor(public header: typeof other) { this.Title = () => header({t: useGT()}); } Title: () => string; } return new View(other);',
+    ],
+  ])('skips an object argument with %s', async (_, body) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        body,
+        'type Tag = ReturnType<GT>; declare const format: Tag; function header({ t }: {t: Tag}) {return t`Wrong`;} declare const other: typeof header;'
+      ),
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings.join('\n')).toContain('Could not follow this use');
+  });
+
   it.each([
     [
       'const args = [1]; args.push(2); return header(...args, { t });',
