@@ -510,7 +510,12 @@ export const noProjectIdError = (dashboardUrl: string): string =>
     wayOut: `Find your project ID, or create a project, in the dashboard (${dashboardUrl})`,
   });
 export const noVersionIdError = `No version ID was found. Pass --version-id or add _versionId to gt.config.json.`;
-export const invalidConfigurationError = `The files configuration cannot be used for this operation. Provide a valid download configuration or set --publish true to upload translations to the CDN.`;
+export const invalidConfigurationError = createDiagnosticMessage({
+  source: 'gt',
+  severity: 'Error',
+  whatHappened: 'Inline translations have no storage destination',
+  fix: 'Set files.gt.output for local files or set files.gt.publish to true for CDN delivery',
+});
 export const lottieTranslateError = `Lottie translations are processed asynchronously, so the translate command cannot complete them in one run. Use the stage and download flow instead:\n  1. Stage the files for translation: npx gt stage\n  2. Fetch the finished translations: npx gt download\nTranslations that are still processing are skipped, so re-run npx gt download until all of them have been downloaded.`;
 export const branchResolutionError = `The current git branch could not be resolved. Specify a branch explicitly or run the command from a git worktree with branch metadata available.`;
 

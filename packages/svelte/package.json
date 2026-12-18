@@ -17,13 +17,27 @@
       "svelte": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./spa": {
+      "types": "./dist/spa.d.ts",
+      "svelte": "./dist/spa.js",
+      "default": "./dist/spa.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "svelte": "./dist/testing.js",
+      "default": "./dist/testing.js"
+    },
     "./preprocess": {
       "types": "./dist/preprocess.d.ts",
       "default": "./dist/preprocess.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
     }
   },
   "scripts": {
-    "build": "svelte-package -i src -o dist && publint && attw --pack . --profile esm-only --exclude-entrypoints . && attw --pack . --profile esm-only --entrypoints . --ignore-rules internal-resolution-error",
+    "build": "svelte-package -i src -o dist && publint && attw --pack . --profile esm-only --exclude-entrypoints . ./testing && attw --pack . --profile esm-only --entrypoints . ./testing --ignore-rules internal-resolution-error",
     "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
     "build:release": "pnpm run build:clean",
     "release": "pnpm run build:clean && pnpm publish",
@@ -45,7 +59,13 @@
   },
   "homepage": "https://generaltranslation.com/",
   "peerDependencies": {
-    "svelte": "^5.0.0"
+    "svelte": "^5.0.0",
+    "vite": ">=6.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
   },
   "keywords": [
     "svelte",
@@ -55,6 +75,7 @@
     "i18n"
   ],
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "@generaltranslation/svelte-extractor": "workspace:*",
     "generaltranslation": "workspace:*",

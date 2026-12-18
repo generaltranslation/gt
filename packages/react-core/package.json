@@ -17,6 +17,7 @@
     }
   },
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "generaltranslation": "workspace:*",
     "gt-i18n": "workspace:*"

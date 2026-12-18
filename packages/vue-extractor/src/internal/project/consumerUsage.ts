@@ -12,7 +12,7 @@ import {
   readJavaScriptPackageManifest,
   type JavaScriptPackageManifest,
 } from './manifest.js';
-import { DEFAULT_VUE_SOURCE_DIRECTORIES } from './sourcePatterns.js';
+import { DEFAULT_VUE_SOURCE_DIRECTORIES } from '../sourcePatterns.js';
 import {
   readPublicGTImports,
   readPublicImportEntries,

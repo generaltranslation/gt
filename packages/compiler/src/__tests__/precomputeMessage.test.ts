@@ -525,16 +525,23 @@ describe('the installed runtime', () => {
     );
   });
 
-  it('precomputes next to a runtime that reads the messages', async () => {
-    const root = install({ 'gt-react': 'new' });
-    const { compile, warn } = await compileIn(root, path.join(root, 'src'));
-    expect(await compile('App.tsx')).toContain(
-      '$_tree: ["Hello, ", ["name"], "!"]'
-    );
-    expect(warn).not.toHaveBeenCalledWith(
-      expect.stringMatching(/does not read precomputed|message trees are off/)
-    );
-  });
+  it.each(['gt-react', 'gt-vue', 'gt-svelte'])(
+    'precomputes next to a %s runtime that reads the messages',
+    async (runtime) => {
+      const root = install({ [runtime]: 'new' });
+      const { compile, warn } = await compileIn(
+        root,
+        path.join(root, 'src'),
+        TEMPLATE.replace('gt-react', runtime)
+      );
+      expect(await compile('App.tsx')).toContain(
+        '$_tree: ["Hello, ", ["name"], "!"]'
+      );
+      expect(warn).not.toHaveBeenCalledWith(
+        expect.stringMatching(/does not read precomputed|message trees are off/)
+      );
+    }
+  );
 
   it('keeps the tagged templates where it finds no runtime, and says so once, naming the first directory', async () => {
     const root = install({ react: undefined });

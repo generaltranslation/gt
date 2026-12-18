@@ -50,7 +50,7 @@ pnpm dlx gt@samsara init
 </Tab>
 </Tabs>
 
-On React and Next.js projects, `gt init` also offers to wire up your framework entry point and install the matching SDK. On `gt-vue` and `gt-svelte` projects, `gt init` runs the configuration flow without modifying application source files.
+On React and Next.js projects, `gt init` also offers to wire up your framework entry point and install the matching SDK. For Vue and Svelte, install [`gt-vue@samsara`](/docs/vue/v12/quickstart) or [`gt-svelte@samsara`](/docs/svelte/v12/quickstart) first. `gt init` configures these projects without installing the adapter or modifying application source files.
 
 To update `gt.config.json` later without re-running framework scaffolding, run `gt configure`:
 
@@ -109,7 +109,7 @@ Common setup flags shared by `gt configure` and `gt init`:
 | `--defaults` / `--no-defaults` | Accept or decline recommended local defaults; never creates projects or keys. |
 | `--default-locale <locale>` | Source locale written in your code and content. |
 | `--locales <locales...>` | Space-separated target locales (replaces any existing `locales` list). |
-| `--storage <local\|cdn>` | Where inline translations are stored (`gt-vue` rejects `cdn`). |
+| `--storage <local\|cdn>` | Where inline translations are stored. |
 | `--translations-dir <path>` | Output directory when `--storage local` is selected. |
 | `--src <paths...>` | Source paths or globs scanned for inline content. |
 | `--file-formats <formats...\|none>` | Standalone file formats to configure, or `none` to skip. |
@@ -172,11 +172,15 @@ Two separate decisions shape your `gt.config.json`: **where translations are sto
 | Decision | Options | Configuration |
 | :--- | :--- | :--- |
 | **Where translations are stored** | Local files committed or built with your app | Set `files.gt.output` (for example, `"public/_gt/[locale].json"` or `"src/translations/[locale].json"`). |
-| **Where translations are stored** | General Translation CDN | Omit `files.gt.output` (or set `files.gt.publish: true` / pass `--publish` when serving from CDN alongside local files). Not supported for `gt-vue`. |
+| **Where translations are stored** | General Translation CDN | Set [`files.gt.publish`](/docs/cli/v12/reference/config#cdn-publishing) to `true`. Omit `files.gt.output` for CDN-only delivery or keep it to also write local files. |
 | **Who translates** | General Translation platform | Run `gt translate` (or `gt stage` / `gt download`) with a login session or `GT_API_KEY`. |
 | **Who translates** | Your own translators or external workflow | Run `gt generate` to extract and sync local locale JSON files at `files.gt.output` with no General Translation account or API key. |
 
+Enable CDN delivery in your [project settings](/docs/platform/dashboard/reference/project-settings) before publishing. `--storage cdn` configures only the inline catalog. Top-level `publish` and `gt translate --publish` also apply to standalone files unless a pattern overrides them.
+
 Keep your framework's loader path aligned with `files.gt.output`. For example, Next.js apps commonly read from `public/_gt/[locale].json` via `src/loadTranslations.ts` (see [Local translations](/docs/react/v12/nextjs/local-translations)), while Vite SPAs import translation files from inside `src/`.
+
+For [Vue](/docs/vue/v12/guides/storing-translations) and [Svelte](/docs/svelte/v12/guides/loading-and-storing-translations), pass the local loader to `initializeGT()` or, for browser-only module translations, `initializeGTSPA()`. When switching to `--storage cdn`, remove the loader from that initializer and supply the project ID. A custom loader takes precedence over CDN delivery. If you set `cacheUrl` to `null`, remote loading is disabled. Remove that setting to use the General Translation CDN.
 
 ## Configure source paths and file formats [#files]
 
@@ -216,7 +220,7 @@ In v12, all General Translation SDKs and the CLI use two environment variables:
 Do not prefix `GT_API_KEY` with `NEXT_PUBLIC_`, `VITE_`, or `EXPO_PUBLIC_`, and do not store `apiKey` inside `gt.config.json`—the configuration validator rejects `apiKey` in `gt.config.json`.
 
 - **Next.js (`withGTConfig`)** exposes `GT_API_KEY` to client code only during `next dev`; production builds never bundle `GT_API_KEY` into client assets.
-- **Vite (`gtReact()` / `gtTanstackStart()`)** exposes `GT_API_KEY` only during `vite dev` (`command === 'serve'`), never in production builds, and throws an error if Vite's `envPrefix` matches `GT_API_KEY`.
+- **Vite** plugins (`gtReact()`, `gtTanstackStart()`, [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue), and [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte)) expose `GT_API_KEY` to browser code only during `vite dev`, never in production builds. They reject an `envPrefix` that matches `GT_API_KEY`. Use a project key restricted to **Runtime translation** and keep the development server private.
 
 ### Credential precedence
 

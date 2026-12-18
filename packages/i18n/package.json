@@ -87,26 +87,6 @@
         "default": "./dist/internal-compat.mjs"
       }
     },
-    "./internal/cookies": {
-      "require": {
-        "types": "./dist/internal-cookies.d.cts",
-        "default": "./dist/internal-cookies.cjs"
-      },
-      "import": {
-        "types": "./dist/internal-cookies.d.mts",
-        "default": "./dist/internal-cookies.mjs"
-      }
-    },
-    "./internal/request": {
-      "require": {
-        "types": "./dist/internal-request.d.cts",
-        "default": "./dist/internal-request.cjs"
-      },
-      "import": {
-        "types": "./dist/internal-request.d.mts",
-        "default": "./dist/internal-request.mjs"
-      }
-    },
     "./internal/string": {
       "require": {
         "types": "./dist/internal-string.d.cts",

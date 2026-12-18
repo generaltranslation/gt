@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +8,15 @@ import {
   preprocess as svelteCompilerPreprocess,
   type PreprocessorGroup,
 } from 'svelte/compiler';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { gtPreprocess } from '../src/preprocess';
 
 const BOM = '﻿';
@@ -30,6 +39,25 @@ function preprocess(content: string) {
   return (result as { code: string }).code;
 }
 
+it('preprocesses without loading the GT compiler or Babel', () => {
+  // The Vitest config already imports the preprocessor, so trace the published entry in a fresh process.
+  execFileSync(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `import { registerHooks } from 'node:module';
+    registerHooks({
+      resolve(name, context, next) {
+        if (name.startsWith('@generaltranslation/compiler') || name.startsWith('@babel/')) {
+          throw new Error('Unexpected preprocessing import: ' + name);
+        }
+        return next(name, context);
+      },
+    });
+    const { gtPreprocess } = await import('gt-svelte/preprocess');
+    gtPreprocess().markup({ content: ${JSON.stringify(SOURCE)} });`,
+  ]);
+});
+
 describe('gtPreprocess with a UTF-8 byte order mark', () => {
   it('edits the same positions as without the byte order mark', () => {
     const code = preprocess(BOM + SOURCE);
@@ -42,6 +70,17 @@ describe('gtPreprocess with a UTF-8 byte order mark', () => {
     const invalid = SOURCE.replace('<b>dear</b>', '{name}');
     expect(() => preprocess(invalid)).toThrow('Fixture.svelte:7:9');
     expect(() => preprocess(BOM + invalid)).toThrow('Fixture.svelte:7:9');
+  });
+});
+
+describe('gtPreprocess source for dev hot reload', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('passes <T> its source only when NODE_ENV is development', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    expect(preprocess(SOURCE)).toContain(' _source={[');
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(preprocess(SOURCE)).not.toContain('_source');
   });
 });
 

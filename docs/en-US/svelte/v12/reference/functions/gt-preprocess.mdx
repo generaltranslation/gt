@@ -17,6 +17,7 @@ Add `gtPreprocess()` to `vite.config.ts` on SvelteKit 3 or `svelte.config.js` on
     import adapter from '@sveltejs/adapter-auto';
     import { sveltekit } from '@sveltejs/kit/vite';
     import { gtPreprocess } from 'gt-svelte/preprocess';
+    import { gtSvelte } from 'gt-svelte/vite';
     import { defineConfig } from 'vite';
 
     export default defineConfig({
@@ -25,6 +26,7 @@ Add `gtPreprocess()` to `vite.config.ts` on SvelteKit 3 or `svelte.config.js` on
           adapter: adapter(),
           preprocess: [gtPreprocess()],
         }),
+        gtSvelte(),
       ],
     });
     ```
@@ -47,9 +49,10 @@ Add `gtPreprocess()` to `vite.config.ts` on SvelteKit 3 or `svelte.config.js` on
 
 ## How it works [#how-it-works]
 
-`gtPreprocess()` runs during Svelte's `markup` preprocessing stage and performs four tasks on any `.svelte` file that imports from `gt-svelte`:
+`gtPreprocess()` runs during Svelte's `markup` preprocessing stage on `.svelte` files:
 
 - **Precomputes `<T>` hashes and snippets.** Analyzes each [`<T>`](/docs/svelte/v12/reference/components/t) block, computes its content hash, and generates keyed `{#snippet}` declarations for nested elements, components, variable components, and branches so translations can reorder nodes without remounting DOM elements.
+- **Development translations.** In development, preprocessing also includes the source for [`<T>`](/docs/svelte/v12/reference/components/t) so missing translations can load on demand. Production builds omit that extra source. [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) handles Vite credentials separately.
 - **Normalizes rendered whitespace.** Rewrites text inside [`<T>`](/docs/svelte/v12/reference/components/t) so source rendering and extracted catalog text agree across server, browser, and `preserveWhitespace` configurations.
 - **Rewrites variable child shorthand.** Transforms single `{expression}` children on [`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), and [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time) (such as `<Num>{count}</Num>`) into `value={count}` props, both inside and outside [`<T>`](/docs/svelte/v12/reference/components/t).
 - **Skips non-GT files and preserves `<style>` blocks.** Files that do not import from `gt-svelte` return untouched with no AST parse overhead. Unprocessed `<style lang="scss">` blocks are preserved without parse errors if `gtPreprocess()` runs before a style preprocessor.

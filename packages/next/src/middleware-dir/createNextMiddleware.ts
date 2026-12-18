@@ -9,6 +9,7 @@ import {
   getResponse,
   ResponseConfig,
 } from './utils';
+import { switchLocaleHeader } from '../utils/headers';
 import { pathnameMatchesRegex } from '../utils/pathRegex';
 import { createMiddlewareRouting } from './createMiddlewareRouting';
 import { resolveMiddlewareConfig } from './resolveMiddlewareConfig';
@@ -120,7 +121,13 @@ export function createNextMiddleware(options: MiddlewareConfig = {}) {
       enableSmartRouting
     );
 
-    let userLocale = requestedLocale;
+    // Resolve a blocked cookie write using the same routing rules as a document request.
+    const target =
+      localeRouting && req.method === 'HEAD'
+        ? req.headers.get(switchLocaleHeader)
+        : null;
+    const switching = target !== null && gt.locales.includes(target);
+    let userLocale = switching ? target : requestedLocale;
     const pathnameLocale = pathnameRoutingLocale;
     const headerList = new Headers(req.headers);
 
@@ -141,10 +148,11 @@ export function createNextMiddleware(options: MiddlewareConfig = {}) {
     const getRedirectResponse = (responsePath: string) => {
       const response = getResponse({
         responsePath,
-        type: 'redirect',
+        type: switching ? 'switch' : 'redirect',
         ...responseConfig,
       });
       if (
+        !switching &&
         !enableSmartRouting &&
         !prefixDefaultLocale &&
         pathnameLocale === defaultLocale &&

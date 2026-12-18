@@ -115,6 +115,8 @@ export async function extractFromVueSource(
     ) {
       return { results, errors, warnings: [...warnings] };
     }
+    scriptAnalysis.primaryExtractsModuleMessages =
+      options.primaryExtractsModuleMessages;
     parseVueScript(
       sourceCode,
       languageFromExtension(extension),
@@ -928,6 +930,7 @@ function createTemplateBindings(): TemplateBindings {
     staticValues: new Map(),
     identityFunctions: new Set(),
     possibleStaticStrings: new Map(),
+    messageVariables: new Map(),
     stringFunctions: new Map(),
     uncertainStringFunctions: new Set(),
     uncertainComponents: new Set(),

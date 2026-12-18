@@ -2476,7 +2476,7 @@ ${
       Libraries.GT_SVELTE,
       () => ({
         'labels.ts':
-          "import { msg } from 'gt-svelte';\nconst count = <number>1;\nexport const save = msg('Save');\n",
+          "import { msg } from 'gt-svelte';\nconst count = <number>1;\nexport const save = msg`Save`;\n",
       }),
       ['labels.ts']
     );

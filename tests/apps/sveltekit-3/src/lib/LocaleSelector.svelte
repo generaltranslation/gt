@@ -1,14 +1,19 @@
 <script lang="ts">
   import { useLocale, useSetLocale } from 'gt-svelte';
-  import { LOCALE_COOKIE } from './gt.ts';
 
   const locale = useLocale();
   const setLocale = useSetLocale();
+  let failed = $state(false);
 
   async function change(event: Event) {
-    const next = (event.currentTarget as HTMLSelectElement).value;
-    document.cookie = `${LOCALE_COOKIE}=${next}; path=/; max-age=31536000`;
-    await setLocale(next);
+    const select = event.currentTarget as HTMLSelectElement;
+    failed = false;
+    try {
+      await setLocale(select.value);
+    } catch {
+      select.value = locale.current;
+      failed = true;
+    }
   }
 </script>
 
@@ -20,3 +25,6 @@
   <option value="en">English</option>
   <option value="fr">Français</option>
 </select>
+{#if failed}
+  <p role="alert">Could not change language</p>
+{/if}

@@ -24,8 +24,8 @@ npx gt validate [options] [files...]
 1. Reads `gt.config.json` to resolve source globs, default locale, TypeScript/JavaScript config, and dictionary path.
 2. Scans either the explicitly passed `[files...]` arguments or the configured `--src` globs using the detected library's extractor:
    - **React-family (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`), `gt-node`, and `gt-i18n`:** validates `<T>` components, tagged-template `t` messages, and supported hook/translation calls.
-   - **`gt-vue`:** validates `.vue` single-file components and JS/TS modules.
-   - **`gt-svelte`:** validates `.svelte` components and JS/TS modules.
+   - **`gt-vue`:** validates `<T>` markup and [tagged messages](/docs/vue/v12/guides/translating-strings) in `.vue` files, plus messages in JS/TS modules.
+   - **`gt-svelte`:** validates `<T>` markup and [tagged messages](/docs/svelte/v12/guides/translating-strings) in `.svelte` files, plus messages in JS/TS modules.
    - **Python (`gt-flask`, `gt-fastapi`):** validates Python source files.
 3. Parses and validates the dictionary file (defaulting to `dictionary.[json|ts|js]` in `./src` or `./` when `--dictionary` is unset).
 4. Reports results:
@@ -53,7 +53,7 @@ Default `--src` globs match the framework defaults documented under [`gt transla
 
 - **React-family, `gt-node`, and `gt-i18n`:** `'src/**/*.{js,jsx,ts,tsx}'`, `'app/**/*.{js,jsx,ts,tsx}'`, `'pages/**/*.{js,jsx,ts,tsx}'`, `'components/**/*.{js,jsx,ts,tsx}'`.
 - **`gt-vue`:** root `.vue` files and conventional Vue/Nuxt directories (`src`, `app`, `pages`, `components`, `composables`, `layers`, `layouts`, `middleware`, `modules`, `plugins`, `server`, `shared`, `stores`, `utils`, `views`).
-- **`gt-svelte`:** `.svelte` files (`src/**/*.svelte`, `app/**/*.svelte`, `components/**/*.svelte`) and JS/TS modules in `src`.
+- **`gt-svelte`:** `.svelte` files (`src/**/*.svelte`, `app/**/*.svelte`, `components/**/*.svelte`) and JavaScript/TypeScript modules in `src`, `app`, `pages`, and `components`.
 - **Python (`gt-flask`, `gt-fastapi`):** `**/*.py` excluding virtual environments, `__pycache__`, migrations, and test files.
 
 ## Example [#example]

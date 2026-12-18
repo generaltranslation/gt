@@ -1,0 +1,32 @@
+---
+
+title: Message helpers
+description: Format values and choose branches in tagged messages. API reference for num, date, time, derive, plural, ordinal, select, part, and n.
+
+---
+
+Import helpers from `gt-svelte` and interpolate them in the tag returned by [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) or in [`msg`](/docs/svelte/v12/reference/functions/msg). Pass a single-key object to name a variable for translators.
+
+```ts title="src/messages.ts"
+import { date, msg, n, num, part, plural } from 'gt-svelte';
+
+export const files = (count: number) =>
+  msg`${plural({ count }, { one: 'One file', other: part`${n} files` })}`;
+
+export const invoice = (total: number, due: Date) =>
+  msg`Pay ${num({ total }, { style: 'currency', currency: 'EUR' })} by ${date({ due }, { timeZone: 'UTC' })}.`;
+```
+
+## Format values [#formats]
+
+- `num(value, options?)` formats a number or bigint. Use `style: 'percent'`, `'currency'` with a currency code, or `'unit'` with a unit.
+- `date(value, options?)` and `time(value, options?)` accept a date or millisecond timestamp. Choose a `style` (`'short'`, `'medium'`, `'long'`, or `'full'`) or individual fields, not both.
+- `derive(value)` marks a finite set of source strings for extraction in TypeScript modules. Use a literal union, not an arbitrary string.
+
+Keep message options such as `style`, `unit`, and date fields static. Formats such as `currency` and `timeZone` can vary at runtime. Formatting and branching helpers produce placeholders, not standalone translated strings.
+
+## Choose a branch [#branches]
+
+- `plural(count, branches)` and `ordinal(rank, branches)` match exact integer keys such as `'=0'` before locale categories. Include an `other` fallback.
+- `select(value, branches)` matches a string key. Cover every member of a literal union or include `other`.
+- Use a literal for plain branch text or a `part` tagged template for a branch with variables. In plural and ordinal branches, `n` inserts the locale-formatted count. A `Part` is a message fragment, not a separate translation.

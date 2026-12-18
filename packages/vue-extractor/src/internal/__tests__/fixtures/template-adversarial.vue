@@ -6,10 +6,10 @@ const rows = [{ value: 'row' }];
 </script>
 
 <template>
-  <div v-for="t in rows" v-if="t('Outer v-if')" />
-  <div v-for="{ value = t('VForDefault') } in rows" />
-  <div v-for="item in t('VForSource')" />
-  <Card v-slot="{ value = t('SlotDefault') }" />
+  <div v-for="t in rows" v-if="t`Outer v-if`" />
+  <div v-for="{ value = t`VForDefault` } in rows" />
+  <div v-for="item in t`VForSource`" />
+  <Card v-slot="{ value = t`SlotDefault` }" />
 
   <t-2>Digit-normalized component</t-2>
   <component :is="T">Dynamic component</component>

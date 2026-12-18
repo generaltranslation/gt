@@ -3,7 +3,8 @@ import type { JsxChildren } from '@generaltranslation/format';
 import { createRenderer, createSSRApp, type Component } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { vi } from 'vitest';
-import type { GTPlugin } from '../index';
+import { createGT, initializeGT } from '../index';
+import type { GTPlugin, InitializeGTOptions, CreateGTOptions } from '../index';
 
 export function jsxHash(source: JsxChildren, context?: string): string {
   return hashSource({ source, context, dataFormat: 'JSX' });
@@ -95,6 +96,7 @@ export function findElement(
 }
 
 export class TestCookieDocument {
+  readonly documentElement = { lang: '', dir: '' };
   readonly writes: string[] = [];
   private readonly values = new Map<string, string>();
 
@@ -136,4 +138,36 @@ export function installCookieDocument(cookieHeader = ''): TestCookieDocument {
   const cookieDocument = new TestCookieDocument(cookieHeader);
   vi.stubGlobal('document', cookieDocument);
   return cookieDocument;
+}
+
+export function createTestGT(
+  options: InitializeGTOptions & CreateGTOptions
+): GTPlugin {
+  const { locale, translations, ...config } = options;
+  initializeGT({
+    cacheUrl: null,
+    locales: [
+      'fr',
+      'fr-FR',
+      'zh',
+      'de',
+      'es',
+      'fa-IR',
+      'ru',
+      'sv',
+      ...Object.keys(config.customMapping ?? {}),
+    ],
+    ...config,
+  });
+  return createGT({ locale, translations });
+}
+
+export function resetI18nSingletons(): void {
+  const registry = (
+    globalThis as { __generaltranslation?: Record<string, unknown> }
+  ).__generaltranslation;
+  if (registry) {
+    Reflect.deleteProperty(registry, 'vue');
+    Reflect.deleteProperty(registry, 'i18n');
+  }
 }

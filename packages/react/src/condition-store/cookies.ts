@@ -1,4 +1,7 @@
-import { getCookieValue as getCookieValueFromString } from 'gt-i18n/internal/cookies';
+import {
+  getBrowserCookieValue,
+  setBrowserCookieValue,
+} from '@generaltranslation/web/client';
 import { oncePerTask } from './oncePerTask';
 
 const cookieValues = /* @__PURE__ */ oncePerTask(
@@ -18,10 +21,7 @@ export function getCookieValue({
   if (typeof document === 'undefined') return undefined;
   const values = cookieValues.get();
   if (!values.has(cookieName)) {
-    values.set(
-      cookieName,
-      getCookieValueFromString(document.cookie, cookieName)
-    );
+    values.set(cookieName, getBrowserCookieValue(cookieName));
   }
   return values.get(cookieName);
 }
@@ -40,6 +40,6 @@ export function setCookieValue({
   value: string;
 }): void {
   if (typeof document === 'undefined') return;
-  document.cookie = `${cookieName}=${value};path=/`;
+  setBrowserCookieValue(cookieName, value);
   cookieValues.clear();
 }

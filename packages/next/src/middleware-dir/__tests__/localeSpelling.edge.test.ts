@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
-} from 'gt-i18n/internal/cookies';
+} from '@generaltranslation/web/cookies';
 import type { CustomMapping } from '@generaltranslation/format';
 import { createNextMiddleware } from '../createNextMiddleware';
 import {

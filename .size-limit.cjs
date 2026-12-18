@@ -48,11 +48,8 @@ const react = (name, file, limit = '50 kB') =>
     ignore: reactPeerIgnore,
   });
 
-const vue = (name, file, limit = '15 kB', options = {}) =>
-  entry(name, `packages/vue/dist/${file}.mjs`, limit, {
-    ignore: ['vue'],
-    ...options,
-  });
+const vue = (name, file, limit) =>
+  entry(name, `packages/vue/dist/${file}.mjs`, limit, { ignore: ['vue'] });
 
 const clientImport = (dir, ignore, name, limit) =>
   entry(
@@ -146,11 +143,21 @@ module.exports = [
   i18n('gt-i18n', 'index'),
   i18n('gt-i18n/internal', 'internal'),
   i18n('gt-i18n/internal/compat', 'internal-compat'),
-  i18n('gt-i18n/internal/cookies', 'internal-cookies'),
+  entry('@generaltranslation/web', 'packages/web/dist/index.mjs', '3 kB'),
   entry(
-    'gt-i18n/internal/request',
-    'packages/i18n/dist/internal-request.mjs',
-    '2 kB'
+    '@generaltranslation/web/client',
+    'packages/web/dist/client.mjs',
+    '0.5 kB'
+  ),
+  entry(
+    '@generaltranslation/web/cookies',
+    'packages/web/dist/cookies.mjs',
+    '0.5 kB'
+  ),
+  entry(
+    '@generaltranslation/web/server',
+    'packages/web/dist/server.mjs',
+    '1 kB'
   ),
   i18n('gt-i18n/internal/string', 'internal-string'),
 
@@ -200,12 +207,8 @@ module.exports = [
     }
   ),
 
-  // Locale matching is loaded only when initializeGTSPA() runs. Track the
-  // always-loaded runtime and complete SPA payload independently.
-  vue('gt-vue', 'index', '15 kB', {
-    ignore: ['vue', '@generaltranslation/format'],
-  }),
-  vue('gt-vue (SPA)', 'index', '24 kB'),
+  vue('gt-vue', 'index', '31 kB'),
+  vue('gt-vue/spa', 'spa', '25 kB'),
 
   next('gt-next (client)', 'index.client', '75 kB'),
   clientImport('next', nextPeerIgnore, 'useLocale', '11 kB'),

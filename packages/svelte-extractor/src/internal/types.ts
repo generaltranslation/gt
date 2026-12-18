@@ -1,4 +1,7 @@
-import type { JsxChildren, StringFormat } from '@generaltranslation/format';
+import type { JsxChildren } from '@generaltranslation/format';
+import type { MessageTree } from '@generaltranslation/icu';
+import type { Updates } from 'generaltranslation';
+import type { MessageTreeHashMetadata } from 'generaltranslation/id';
 
 /**
  * Minimal structural view of the Svelte 5 modern AST. Only the fields the
@@ -65,7 +68,7 @@ export type SourceLocation = {
   offset: number;
 };
 
-/** A problem that prevents a `<T>` from being translated. */
+/** A problem that prevents a `<T>` or message from being translated. */
 export type SvelteExtractionError = {
   whatHappened: string;
   fix?: string;
@@ -99,13 +102,13 @@ export type TranslationSite = {
   sourceCode?: SourceCodeContext;
 };
 
-/** One `t()` / `msg()` string call site. */
+/** One native message from a tagged template or literal `msg()` call. */
 export type StringSite = {
-  source: string;
+  source: MessageTree;
   hash: string;
-  /** The `$format` option: `ICU` unless the call selects another format. */
-  dataFormat: StringFormat;
-  metadata: TranslationMetadata;
+  dataFormat: 'MESSAGE_TREE';
+  metadata: MessageTreeHashMetadata &
+    Pick<Updates[number]['metadata'], 'staticId'>;
   location: SourceLocation;
   /** Present when `surroundingLineCount` is set. */
   sourceCode?: SourceCodeContext;

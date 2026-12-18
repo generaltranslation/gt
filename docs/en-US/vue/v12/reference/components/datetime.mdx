@@ -25,12 +25,15 @@ const releasedAt = new Date('2026-06-15T14:30:00Z');
 
 ## Props [#props]
 
+An optional static `name` labels the variable inside [`<T>`](/docs/vue/v12/reference/components/t).
+
 `<DateTime>` ignores slot children and fallthrough attributes (`inheritAttrs: false`).
 
 {/* sdk:properties gt-vue#DateTime */}
 
 | Property | Type | Description |
 | - | - | - |
+| `name?` | `string` | Static label shown to translators. |
 | [`options?`](#options) | `Intl.DateTimeFormatOptions` | Formatting options forwarded to `Intl.DateTimeFormat`. |
 | [`value`](#value) | `Date \| number \| null` | `Date` instance, Unix timestamp in milliseconds, or `null` to render empty. |
 

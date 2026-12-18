@@ -8,21 +8,16 @@ const parent = (ref, full_name = repository) => ({
 });
 
 test.each([
-  ['direct', 'samsara', {}, true],
+  ['direct', 'main', {}, true],
   [
     'stack',
     'feat/b',
-    { 'feat/b': [parent('feat/a')], 'feat/a': [parent('samsara')] },
+    { 'feat/b': [parent('feat/a')], 'feat/a': [parent('main')] },
     true,
   ],
   ['unrelated branch', 'feature', {}, false],
-  ['main with an open sync PR', 'main', { main: [parent('samsara')] }, false],
-  [
-    'fork parent',
-    'feature',
-    { feature: [parent('samsara', 'org/fork')] },
-    false,
-  ],
+  ['open release PR', 'samsara', { samsara: [parent('main')] }, false],
+  ['fork parent', 'feature', { feature: [parent('main', 'org/fork')] }, false],
   [
     'ambiguous parent',
     'feature',
@@ -48,7 +43,7 @@ test.each([
 test('bounds lookups even when every parent has a different name', async () => {
   const fetchImpl = vi.fn(async (url) => {
     const index = Number(new URL(url).searchParams.get('head').split(':')[1]);
-    return Response.json([parent(index >= 10 ? 'samsara' : String(index + 1))]);
+    return Response.json([parent(index >= 10 ? 'main' : String(index + 1))]);
   });
   await expect(
     isBundleReportTarget({ base: '0', repository, token: 'test', fetchImpl })

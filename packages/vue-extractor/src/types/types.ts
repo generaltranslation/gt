@@ -1,4 +1,5 @@
 import type { GTProp, JsxElement, Variable } from '@generaltranslation/format';
+import type { MessageTree } from '@generaltranslation/icu';
 import type { GTParsingFlags } from 'generaltranslation';
 
 /** A direct Select or Plural source value preserved by the GT wire format. */
@@ -64,6 +65,7 @@ export type VueSourceCode = {
 
 /** Metadata attached to an extracted Vue translation. */
 export type VueExtractionMetadata = {
+  staticId?: string;
   context?: string;
   /** Deprecated custom identifier retained for React catalog compatibility. */
   id?: string;
@@ -72,7 +74,7 @@ export type VueExtractionMetadata = {
   /** Whether generated translations require human review. */
   requiresReview?: boolean;
   filePaths?: string[];
-  /** Stable catalog key calculated by project-level extraction. */
+  /** Stable catalog key. */
   hash?: string;
   sourceCode?: Record<string, VueSourceCode[]>;
 };
@@ -86,13 +88,15 @@ export type VueExtractionResult =
       metadata: VueExtractionMetadata;
     }
   | {
-      dataFormat: 'STRING';
-      source: string;
-      metadata: VueExtractionMetadata;
+      dataFormat: 'MESSAGE_TREE';
+      source: MessageTree;
+      metadata: VueExtractionMetadata & { hash: string };
     };
 
 /** Options that control extraction from one Vue source file. */
 export type VueExtractionOptions = {
+  /** The host extracts messages from direct named imports in standalone modules. */
+  primaryExtractsModuleMessages?: boolean;
   /** Exact compiler used by the consuming Vue application. */
   compiler?: VueCompiler;
   /** Vue compiler options used by the consuming application. */
@@ -138,7 +142,10 @@ export type VueExtractionOutput = {
 };
 
 /** Options for extracting every gt-vue source owned by one project. */
-export type VueProjectExtractionOptions = {
+export type VueProjectExtractionOptions = Pick<
+  VueExtractionOptions,
+  'primaryExtractsModuleMessages'
+> & {
   /** Project root. Defaults to `process.cwd()`. */
   cwd?: string;
   /** Reusable package-owned workspace inspection for this project root. */

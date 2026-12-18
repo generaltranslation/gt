@@ -25,12 +25,15 @@ defineProps<{ downloads: number; growthRate: number }>();
 
 ## Props [#props]
 
+An optional static `name` labels the variable inside [`<T>`](/docs/vue/v12/reference/components/t).
+
 `<Num>` ignores slot children and fallthrough attributes (`inheritAttrs: false`). Always pass the number through the `value` prop.
 
 {/* sdk:properties gt-vue#Num */}
 
 | Property | Type | Description |
 | - | - | - |
+| `name?` | `string` | Static label shown to translators. |
 | [`options?`](#options) | `Intl.NumberFormatOptions` | Formatting options forwarded to `Intl.NumberFormat`. |
 | [`value`](#value) | `number \| bigint \| null` | Numeric value to format, or `null` to render empty. |
 

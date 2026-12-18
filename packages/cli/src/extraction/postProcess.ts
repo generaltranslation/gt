@@ -1,5 +1,6 @@
 import { Updates } from 'generaltranslation';
-import { hashSource, hashString } from 'generaltranslation/id';
+import { hashSource } from 'generaltranslation/id';
+import { hashMessageVariants } from 'generaltranslation/internal';
 import type { SourceCode } from '../react/jsx/utils/extractSourceCode.js';
 
 /** The hash of an update's content and the metadata that identifies it. */
@@ -109,11 +110,10 @@ export function linkDeriveUpdates(updates: Updates): void {
   );
 
   Object.values(temporaryDeriveIdToUpdates).forEach((deriveUpdates) => {
-    const hashes = deriveUpdates
-      .map((update) => update.metadata.hash)
-      .sort()
-      .join('-');
-    const sharedDeriveId = hashString(hashes);
+    // calculateHashes runs before the variants are linked.
+    const sharedDeriveId = hashMessageVariants(
+      deriveUpdates.map((update) => update.metadata.hash!)
+    );
     deriveUpdates.forEach((update) => {
       update.metadata.staticId = sharedDeriveId;
     });

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { msg } from 'gt-vue';
 
-export const normalMessage = msg('Normal {literal}', { $context: 'normal' });
+export const normalMessage = msg({ context: 'normal' })`Normal {literal}`;
 </script>
 
 <script setup lang="ts">
@@ -21,12 +21,15 @@ import {
 const t = useTranslate();
 const m = useMessages();
 const alias = t;
-const greeting = t('Hello {name}', { $context: 'greeting' });
-const navigation = m('Navigation');
-const list = defineMessage(['First', 'Second'] as const, { $context: 'list' });
-const aliased = alias('Aliased call');
-function shadowed(t: (value: string) => string) {
-  return t('Not a GT call');
+const greeting = t({ context: 'greeting' })`Hello {name}`;
+const navigation = m(defineMessage('Navigation'));
+const list = [
+  defineMessage({ context: 'list' })`First`,
+  defineMessage({ context: 'list' })`Second`,
+];
+const aliased = alias`Aliased call`;
+function shadowed(t: (strings: TemplateStringsArray) => string) {
+  return t`Not a GT call`;
 }
 </script>
 
@@ -63,8 +66,8 @@ function shadowed(t: (value: string) => string) {
     <Currency :value="cost" />
     <var>native</var>
   </Translate>
-  {{ t('Template call', { $context: 'template' }) }}
-  {{ m(defineMessage('Encoded message', { $context: 'encoded' })) }}
-  <p :title="t('Template title')" />
-  <Some v-slot="{ t }">{{ t('Shadowed template call') }}</Some>
+  {{ t({ context: 'template' })`Template call` }}
+  {{ m(defineMessage({ context: 'encoded' })`Encoded message`) }}
+  <p :title="t`Template title`" />
+  <Some v-slot="{ t }">{{ t`Shadowed template call` }}</Some>
 </template>

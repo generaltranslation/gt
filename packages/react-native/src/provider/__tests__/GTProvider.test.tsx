@@ -8,7 +8,7 @@ import {
   useLocale,
   useSetLocale,
 } from '@generaltranslation/react-core/hooks';
-import { defaultLocaleCookieName as localeStoreKey } from 'gt-i18n/internal/cookies';
+import { defaultLocaleCookieName as localeStoreKey } from '@generaltranslation/web/cookies';
 
 // Native storage that, like Android's, can apply a write some time after it is made.
 const native = vi.hoisted(() => ({

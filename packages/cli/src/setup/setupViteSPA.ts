@@ -74,8 +74,35 @@ function getEntryPath(appDirectory: string, source: string): string {
     : path.resolve(appDirectory, sourcePath);
 }
 
-function getBootstrapEntry(bootstrap: string): string | undefined {
-  return bootstrap.match(/await\s+import\(\s*(['"])([^'"]+)\1\s*\)/)?.[2];
+function getBootstrapContent(
+  configImport: string,
+  entryImport: string,
+  loaderExport: ViteLoaderExport
+): string {
+  const loaderImport = loaderExport
+    ? `import ${loaderExport === 'default' ? 'loadTranslations' : '{ loadTranslations }'} from './loadTranslations';\n`
+    : '';
+  return `import { initializeGTSPA } from '${GT_REACT_SPA}';
+import gtConfig from '${configImport}';
+${loaderImport}
+await initializeGTSPA(${loaderExport ? '{ ...gtConfig, loadTranslations }' : 'gtConfig'});
+
+await import('${entryImport}');
+`;
+}
+
+function getGeneratedBootstrapEntry(bootstrap: string): string | undefined {
+  const content = bootstrap.replace(/\r\n/g, '\n').trimEnd();
+  const config = content.match(
+    /import gtConfig from '(\.\.?\/[^'\r\n]+\.json)';/
+  )?.[1];
+  const entry = content.match(/await import\('(\.\.?\/[^'\r\n]+)'\);/)?.[1];
+  if (!config || !entry) return undefined;
+  for (const loader of [undefined, 'default', 'loadTranslations'] as const) {
+    if (content === getBootstrapContent(config, entry, loader).trimEnd())
+      return entry;
+  }
+  return undefined;
 }
 
 function getModuleEntry(indexHtml: string): {
@@ -163,18 +190,22 @@ export async function inspectViteSPA(appDirectory: string) {
       ? alternateBootstrapFilename
       : defaultBootstrapFilename);
   const bootstrapPath = path.join(sourceDirectory, bootstrapFilename);
-  let existingBootstrap: string | undefined;
+  let generatedEntry: string | undefined;
 
   if (!customBootstrap && fs.existsSync(bootstrapPath)) {
-    existingBootstrap = await fs.promises.readFile(bootstrapPath, 'utf8');
-    if (!existingBootstrap.includes('initializeGTSPA')) {
-      throw new Error(getBootstrapConflictError(bootstrapFilename));
+    const existing = await fs.promises.readFile(bootstrapPath, 'utf8');
+    generatedEntry = getGeneratedBootstrapEntry(existing);
+    if (!generatedEntry) {
+      if (!isAlreadyConfigured)
+        throw new Error(getBootstrapConflictError(bootstrapFilename));
+      customBootstrap = path.relative(appDirectory, bootstrapPath);
     }
   }
 
-  const entryImport = isAlreadyConfigured
-    ? existingBootstrap && getBootstrapEntry(existingBootstrap)
-    : declaredEntryImport;
+  const entryImport =
+    isAlreadyConfigured && !customBootstrap
+      ? generatedEntry
+      : declaredEntryImport;
   if (!entryImport) {
     throw new Error(
       createDiagnosticMessage({
@@ -386,8 +417,7 @@ export async function setupViteSPA({
 
   await fs.promises.mkdir(sourceDirectory, { recursive: true });
 
-  let loadTranslationsImport = '';
-  let loadTranslationsOption = 'gtConfig';
+  let loaderExport: ViteLoaderExport;
   let loader: ViteLoaderResult | undefined;
   if (translationsDir) {
     loader = await writeViteLoader({
@@ -398,18 +428,13 @@ export async function setupViteSPA({
       previousTranslationsDir,
       create: true,
     });
-    const loaderExport = await getViteLoaderExport(appDirectory, loader);
+    loaderExport = await getViteLoaderExport(appDirectory, loader);
     if (!loaderExport) {
       return {
         loader,
         manualAction: `Update your custom src/loadTranslations.ts to load translations from ${translationsDir} and export a default or named loadTranslations function, then rerun gt init`,
       };
     }
-    loadTranslationsImport =
-      loaderExport === 'default'
-        ? "import loadTranslations from './loadTranslations';\n"
-        : "import { loadTranslations } from './loadTranslations';\n";
-    loadTranslationsOption = '{ ...gtConfig, loadTranslations }';
   }
 
   const configImport = toRelativeImport(
@@ -418,13 +443,7 @@ export async function setupViteSPA({
   );
   await fs.promises.writeFile(
     bootstrapPath,
-    `import { initializeGTSPA } from '${GT_REACT_SPA}';
-import gtConfig from '${configImport}';
-${loadTranslationsImport}
-await initializeGTSPA(${loadTranslationsOption});
-
-await import('${entryImport}');
-`
+    getBootstrapContent(configImport, entryImport, loaderExport)
   );
 
   if (!isAlreadyConfigured) {

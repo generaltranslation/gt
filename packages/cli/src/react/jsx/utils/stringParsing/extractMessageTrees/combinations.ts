@@ -1,8 +1,7 @@
 import type * as t from '@babel/types';
 import { NonStaticMessageError } from './diagnostics.js';
 
-/** Each variant is uploaded as its own entry, so larger messages are skipped. */
-const MAX_MESSAGE_VARIANTS = 1000;
+import { MAX_MESSAGE_VARIANTS } from 'generaltranslation/internal';
 
 /** Every combination of one item per list, within MAX_MESSAGE_VARIANTS. */
 export function product<T>(lists: T[][], node: t.Node): T[][] {

@@ -1,9 +1,28 @@
-import { inject, ref, type InjectionKey } from 'vue';
-import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
+import {
+  hasInjectionContext,
+  inject,
+  shallowRef,
+  triggerRef,
+  type App,
+  type InjectionKey,
+} from 'vue';
+import {
+  copyJson,
+  createGlobalSingleton,
+  createGT as createTag,
+  createMessages,
+  getI18nCache,
+  getI18nConfig,
+  isDevHotReloadEnabled,
+  lookupSource,
+  tellListeners,
+  type CreateGTParams,
+} from 'gt-i18n/internal';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
+import type { Content } from '@generaltranslation/format';
 import type {
   CreateGTOptions,
   GTPlugin,
@@ -15,227 +34,262 @@ import { createCookieBackedLocale } from './localeCookie';
 const gtContextKey = Symbol.for(
   'generaltranslation.gt-vue.context'
 ) as InjectionKey<GTState>;
+const browserState = /* @__PURE__ */ createGlobalSingleton<{
+  beforeInstall?: GTState;
+  apps: { state: GTState; persist: () => void }[];
+}>({
+  namespace: 'vue',
+  key: 'browserState',
+  notInitialized: missingPlugin,
+});
 
-type CreateGTRuntimeOptions = {
-  /** Keeps the initial locale stable until a browser reload. */
-  pinLocale?: boolean;
-  /** Reloads the document after an SPA locale cookie is updated. */
-  reloadDocument?: () => void;
-  /** Resolves aliases before locale-sensitive formatting. */
-  resolveFormattingLocale?: (locale: string) => string;
-  /** Resolves supported locales before they enter runtime state. */
-  resolveLocale?: (locale: string) => string;
-};
+function browserOwner() {
+  if (typeof document === 'undefined' || !browserState.isInitialized()) return;
+  const { apps, beforeInstall } = browserState.get();
+  return apps.at(-1)?.state ?? beforeInstall;
+}
 
-/** @internal A plugin and its exact backing state. */
-export type GTRuntime = {
-  plugin: GTPlugin;
-  state: GTState;
-};
-
-/**
- * Creates an isolated gt-vue plugin with reactive locale state and a
- * per-locale translation cache.
- *
- * Successful catalog loads are cached for the lifetime of this plugin, and
- * concurrent requests for the same locale share one promise. The plugin
- * loads an uncached locale before switching reactive consumers to it; when
- * locale requests overlap, only the latest request is applied.
- *
- * Client applications can render source content while the initial catalog is
- * loading. For SSR, create one plugin per request and await
- * `loadTranslations(locale)` or `setLocale(locale)` before rendering.
- *
- * @param options - Plugin configuration, including the required `defaultLocale` and optional initial locale, cookie name, `customMapping`, and async catalog loader.
- * @returns A Vue plugin for `app.use()` plus imperative preload and locale
- * controls.
- *
- * @example
- * ```ts
- * const gt = createGT({
- *   defaultLocale: 'en',
- *   loadTranslations: async (locale) =>
- *     (await import(`./_gt/${locale}.json`)).default,
- * });
- *
- * createApp(App).use(gt).mount('#app');
- * ```
- */
-export function createGT(options: CreateGTOptions): GTPlugin {
-  return createGTRuntime(options).plugin;
+function onAppUnmount(app: App, release: () => void) {
+  if ('onUnmount' in app && typeof app.onUnmount === 'function') {
+    app.onUnmount(release);
+  } else {
+    // Vue 3.3 and 3.4 only expose component unmount hooks.
+    app.mixin({
+      unmounted() {
+        if (this.$parent === null) release();
+      },
+    });
+  }
 }
 
 /**
- * Creates the shared internals behind the public Vue runtimes.
- *
- * Ordinary {@link createGT} calls use the default reactive locale transition.
- * Browser-only runtimes can supply a transition that persists state and
- * reloads the document while retaining the same catalog and injection logic.
- *
- * @param options - Initial locale, fallback locale, and catalog loader.
- * @param runtimeOptions - Internal runtime behavior overrides.
- * @returns The plugin and the exact state it provides to Vue.
- * @internal
+ * Create one plugin per app after initializeGT(), including one per SSR request.
+ * @param options - Initial locale and optional server-rendered translations.
  */
-export function createGTRuntime(
-  {
-    customMapping,
-    defaultLocale,
-    loadTranslations,
-    locale: explicitLocale,
-    localeCookieName = defaultLocaleCookieName,
-  }: CreateGTOptions = {} as CreateGTOptions,
-  runtimeOptions: CreateGTRuntimeOptions = {}
-): GTRuntime {
-  // The types require both, but JavaScript can pass no options, or options without it.
-  if (!defaultLocale) {
-    throw new Error(
-      createDiagnosticMessage({
-        source: 'gt-vue',
-        severity: 'Error',
-        whatHappened: 'The options have no defaultLocale',
-        why: 'GT assumes no language for your source text',
-        fix: 'Pass defaultLocale, the locale your source text is written in, to createGT() or initializeGTSPA()',
-      })
-    );
+export function createGT(options: CreateGTOptions = {}): GTPlugin {
+  const { plugin, activate } = createGTRuntime(options, false);
+  activate();
+  return plugin;
+}
+
+export function createGTRuntime(options: CreateGTOptions, reload: boolean) {
+  const config = getI18nConfig();
+  const cache = getI18nCache();
+  const defaultLocale = config.getDefaultLocale();
+  const locale = shallowRef(
+    createCookieBackedLocale(options, reload, isBrowserState)
+  );
+  const getLocale = () => locale.value.getLocale();
+  const initial = locale.value.committed;
+  const catalogs = new Map<string, TranslationCatalog | undefined>([
+    [defaultLocale, {}],
+  ]);
+  if (options.translations !== undefined && initial !== defaultLocale) {
+    // A missing snapshot entry means render source until an explicit load.
+    const snapshot = options.translations[initial];
+    catalogs.set(initial, snapshot && copyJson(snapshot));
   }
-  const localeAccessor = createCookieBackedLocale({
-    defaultLocale,
-    locale: explicitLocale,
-    localeCookieName,
-    resolveLocale: runtimeOptions.resolveLocale,
-  });
-  const revision = ref(0);
-  const catalogs = new Map<string, TranslationCatalog>([[defaultLocale, {}]]);
-  const pending = new Map<string, Promise<TranslationCatalog>>();
-  const initialLocale = localeAccessor.getLocale();
-  const getLocale = runtimeOptions.pinLocale
-    ? () => initialLocale
-    : () => localeAccessor.getLocale();
-  const resolveFormattingLocale =
-    runtimeOptions.resolveFormattingLocale ??
-    createFormattingLocaleResolver(customMapping);
-  let localeRequest = 0;
+  const pending =
+    process.env.NODE_ENV !== 'production' ? new Set<string>() : undefined;
+  let request = 0;
+  let startedInSource = false;
 
-  const load = async (locale: string): Promise<TranslationCatalog> => {
-    const targetLocale = runtimeOptions.resolveLocale?.(locale) ?? locale;
-    const cached = catalogs.get(targetLocale);
-    if (cached) return cached;
+  function isBrowserState(): boolean {
+    return browserOwner() === state;
+  }
 
-    const currentPending = pending.get(targetLocale);
-    if (currentPending) return currentPending;
+  function notify(target: string) {
+    if (isBrowserState()) tellListeners(target);
+  }
 
-    const promise = Promise.resolve()
-      .then(() => loadTranslations?.(targetLocale) ?? {})
-      .then((catalog) => {
-        catalogs.set(targetLocale, catalog);
-        if (targetLocale === getLocale()) revision.value += 1;
-        return catalog;
-      })
-      .catch((error: unknown) => {
-        const diagnostic = createDiagnosticMessage({
+  async function load(target: string): Promise<TranslationCatalog> {
+    try {
+      const catalog = await cache.loadTranslationsOrThrow(target);
+      catalogs.set(target, catalog);
+      if (target === getLocale()) {
+        triggerRef(locale);
+        if (startedInSource && target === locale.value.committed) {
+          startedInSource = false;
+          notify(target);
+        }
+      }
+      return catalog;
+    } catch (error) {
+      console.error(
+        createDiagnosticMessage({
           source: 'gt-vue',
           severity: 'Error',
-          whatHappened: `Translations could not be loaded for "${targetLocale}"`,
-          fix: 'Make sure loadTranslations() resolves to a translation catalog for the requested locale',
-          wayOut: 'Source content will render as a fallback',
+          whatHappened: `Translations could not be loaded for "${target}"`,
+          fix: 'Check the translation loader and retry',
           details: formatDiagnosticErrorDetails(error),
-        });
-        console.error(diagnostic);
-        throw error;
-      })
-      .finally(() => pending.delete(targetLocale));
+        })
+      );
+      throw error;
+    }
+  }
 
-    pending.set(targetLocale, promise);
-    return promise;
+  async function loadTranslations(candidate: string) {
+    return copyJson(await load(config.resolveSupportedLocale(candidate)));
+  }
+
+  const setLocale: GTPlugin['setLocale'] = async (candidate) => {
+    const target = config.resolveSupportedLocale(candidate);
+    if (reload) {
+      if (isBrowserState() && target !== getLocale())
+        locale.value.setLocale(target);
+      return;
+    }
+    const change = ++request;
+    await load(target);
+    if (change !== request) return;
+    const previous = locale.value.committed;
+    locale.value.setLocale(target);
+    triggerRef(locale);
+    startedInSource = false;
+    if (previous !== target) notify(target);
   };
 
-  const setLocale = runtimeOptions.reloadDocument
-    ? async (targetLocale: string): Promise<void> => {
-        localeAccessor.setLocale(targetLocale);
-        runtimeOptions.reloadDocument?.();
+  function lookupTranslation<T extends Content>(
+    options: Parameters<GTState['lookupTranslation']>[0],
+    getSource: () => T
+  ): T | undefined {
+    const target = options.$locale ?? getLocale();
+    if (target === defaultLocale) return undefined;
+    const catalog = catalogs.get(target);
+    const hash = options.$_hash;
+    const translation = catalog?.[hash];
+    if (
+      process.env.NODE_ENV !== 'production' &&
+      pending &&
+      translation == null &&
+      catalog &&
+      isDevHotReloadEnabled(config)
+    ) {
+      const key = `${target}\n${hash}`;
+      if (!pending.has(key)) {
+        pending.add(key);
+        void cache
+          .lookupTranslationWithFallback(target, getSource(), options)
+          .then(
+            (entry) => {
+              pending.delete(key);
+              if (entry == null) return;
+              const active = catalogs.get(target);
+              if (!active || active[hash] != null) return;
+              active[hash] = entry;
+              if (target === getLocale()) triggerRef(locale);
+            },
+            (error: unknown) => {
+              pending.delete(key);
+              console.warn(
+                createDiagnosticMessage({
+                  source: 'gt-vue',
+                  severity: 'Warning',
+                  whatHappened: `A development translation could not be loaded for "${target}"`,
+                  wayOut: 'Source content will render as a fallback',
+                  details: formatDiagnosticErrorDetails(error),
+                })
+              );
+            }
+          );
       }
-    : async (targetLocale: string): Promise<void> => {
-        const request = ++localeRequest;
-        await load(targetLocale);
-        if (request !== localeRequest) return;
+    }
+    return translation as T | undefined;
+  }
 
-        localeAccessor.setLocale(targetLocale);
-        // Cookie APIs have no reactive event, so every successful setter call
-        // explicitly invalidates consumers, including after an external cookie
-        // write that Vue could not observe.
-        revision.value += 1;
-      };
-
+  const params: CreateGTParams = {
+    getLocale,
+    lookupTranslation: (tree, options) =>
+      lookupTranslation(options, () => tree),
+  };
+  async function loadParams(): Promise<CreateGTParams> {
+    const target = getLocale();
+    if (!catalogs.has(target)) await load(target);
+    return {
+      getLocale: () => target,
+      lookupTranslation:
+        target === defaultLocale ? lookupSource : params.lookupTranslation,
+    };
+  }
   const state: GTState = {
     defaultLocale,
-    getCatalog() {
-      // The Map intentionally stays non-reactive. This counter makes newly
-      // loaded catalogs invalidate any render that performed a lookup.
-      void revision.value;
-      return catalogs.get(getLocale()) ?? {};
-    },
-    getLocale() {
-      // Cookie APIs have no reactive event. This counter invalidates Vue
-      // consumers after this plugin writes a successfully loaded locale.
-      void revision.value;
-      return getLocale();
-    },
-    loadTranslations: load,
-    resolveFormattingLocale,
-    revision,
+    timeZone: config.timeZone,
+    getLocale,
     setLocale,
+    lookupTranslation,
+    loadTranslations,
+    resolveFormattingLocale: (code) => config.resolveCanonicalLocale(code),
+    t: createTag(params),
+    m: createMessages(params),
+    getGT: async () => createTag(await loadParams()),
+    getMessages: async () => createMessages(await loadParams()),
   };
-
+  function activate(app?: App) {
+    if (typeof document === 'undefined') return;
+    if (!browserState.isInitialized()) browserState.set({ apps: [] });
+    const browser = browserState.get();
+    const { apps } = browser;
+    if (!app && apps.length) return;
+    if (browserOwner() !== state) locale.value.persist();
+    if (!app) {
+      browser.beforeInstall = state;
+      return;
+    }
+    browser.beforeInstall = undefined;
+    const owner = { state, persist: locale.value.persist };
+    apps.push(owner);
+    onAppUnmount(app, () => {
+      const index = apps.indexOf(owner);
+      if (index === -1) return;
+      apps.splice(index, 1);
+      if (index === apps.length) apps.at(-1)?.persist();
+    });
+  }
   const plugin: GTPlugin = {
-    getLocale: state.getLocale,
+    getLocale,
+    setLocale,
+    getGT: state.getGT,
+    getMessages: state.getMessages,
+    loadTranslations,
     install(app) {
       app.provide(gtContextKey, state);
-      // Client apps may mount immediately and render source content until the
-      // initial asynchronous catalog arrives. Its revision update rerenders.
-      void load(state.getLocale()).catch(() => undefined);
+      activate(app);
+      const target = getLocale();
+      if (!catalogs.has(target)) {
+        startedInSource = true;
+        void load(target).catch(() => {});
+      }
     },
-    loadTranslations: load,
-    setLocale,
   };
-
-  return { plugin, state };
+  return { plugin, state, activate };
 }
 
-/** Creates a formatting-only alias resolver without changing catalog keys. */
-function createFormattingLocaleResolver(
-  customMapping: CreateGTOptions['customMapping']
-): ((locale: string) => string) | undefined {
-  if (customMapping === undefined) return undefined;
-
-  return (locale) => {
-    const customLocale = customMapping[locale];
-    const mappedLocale =
-      typeof customLocale === 'object' &&
-      customLocale !== null &&
-      typeof customLocale.code === 'string'
-        ? customLocale.code
-        : locale;
-
-    try {
-      return Intl.getCanonicalLocales(mappedLocale)[0] ?? locale;
-    } catch {
-      return locale;
-    }
-  };
+function missingPlugin() {
+  return createDiagnosticMessage({
+    source: 'gt-vue',
+    severity: 'Error',
+    whatHappened: 'The GT Vue plugin is not installed',
+    fix: 'Install the exact plugin returned by initializeGTSPA() with app.use(plugin), or call initializeGT() and install app.use(createGT()) for non-SPA usage',
+  });
 }
 
-/** @internal Returns the GT state provided to the current Vue component. */
+let fallbackState: GTState | undefined;
+
+export function setFallbackState(state: GTState): void {
+  fallbackState = state;
+}
+
 export function useGTState(): GTState {
-  const state = inject(gtContextKey);
-  if (state) return state;
+  const state = inject(gtContextKey, fallbackState);
+  if (!state) throw new Error(missingPlugin());
+  return state;
+}
 
-  throw new Error(
-    createDiagnosticMessage({
-      source: 'gt-vue',
-      severity: 'Error',
-      whatHappened: 'The GT Vue plugin is not installed',
-      fix: 'Install the exact plugin returned by initializeGTSPA() with app.use(plugin), or install app.use(createGT(options)) for non-SPA usage',
-    })
-  );
+export function getGTState(): GTState {
+  const state = hasInjectionContext() ? inject(gtContextKey, null) : null;
+  if (state) return state;
+  if (fallbackState) return fallbackState;
+  const owner = browserOwner();
+  if (!owner) throw new Error(missingPlugin());
+  return owner;
 }

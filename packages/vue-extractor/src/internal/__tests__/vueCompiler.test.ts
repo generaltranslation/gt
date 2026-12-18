@@ -358,7 +358,7 @@ describe('Vue compiler option parity', () => {
       ...testVueCompiler,
       parseTemplate: parseTemplateWithoutForMetadata,
     } as unknown as VueCompiler;
-    const source = `<script setup>import { useGT } from 'gt-vue'; const t = useGT(); const rows = [];</script><template><div v-for="{ value = t('VFor default') } in t('VFor source')" :title="value" /><div v-for="(value, t, index) in rows" :title="t('Shadowed iterator')" /></template>`;
+    const source = `<script setup>import { useGT } from 'gt-vue'; const t = useGT(); const rows = [];</script><template><div v-for="{ value = t\`VFor default\` } in t\`VFor source\`" :title="value" /><div v-for="(value, t, index) in rows" :title="t\`Shadowed iterator\`" /></template>`;
 
     const output = await extractFromVueSource(
       source,
@@ -369,7 +369,7 @@ describe('Vue compiler option parity', () => {
     expect(output.errors).toEqual([]);
     expect(
       output.results
-        .filter((result) => result.dataFormat === 'STRING')
+        .filter((result) => result.dataFormat === 'MESSAGE_TREE')
         .map((result) => result.source)
     ).toEqual(['VFor default', 'VFor source']);
   });

@@ -1,5 +1,5 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
-import { getCookieValue } from 'gt-i18n/internal/cookies';
+import { getBrowserCookieValue } from '@generaltranslation/web/client';
 
 /**
  * Read the locale cookie during client initialization, then the browser's
@@ -13,7 +13,7 @@ export function determineLocaleClient(pathLocale: string | undefined): string {
   const localeCookieName = i18nConfig.getLocaleCookieName();
   const candidates: string[] = [];
 
-  const cookie = getCookieValue(document.cookie, localeCookieName);
+  const cookie = getBrowserCookieValue(localeCookieName);
   if (cookie) candidates.push(cookie);
   candidates.push(...navigator.languages);
 

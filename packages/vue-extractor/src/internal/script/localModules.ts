@@ -10,7 +10,14 @@ import { parse as parseModuleImports } from 'es-module-lexer/minimal';
 import type { VueExtractionOptions } from '../../types/types.js';
 import { isNeverReassigned } from '../bindings.js';
 import { parseScriptAst } from './parser.js';
-import { isKnownNonVueGTRuntime } from './runtimeModules.js';
+import {
+  GT_ALL_EXPORT_NAMES,
+  GT_EXPORT_NAMES,
+  GT_SPA_EXPORT_NAMES,
+  isGTVueModule,
+  type VueRuntimeModule,
+  isKnownNonVueGTRuntime,
+} from './runtimeModules.js';
 
 const traverse = traverseModule.default || traverseModule;
 
@@ -26,29 +33,19 @@ const SOURCE_EXTENSIONS = [
   '.vue',
 ] as const;
 
-const GT_EXPORT_NAMES = [
-  'T',
-  'Var',
-  'Num',
-  'DateTime',
-  'Currency',
-  'Plural',
-  'Ordinal',
-  'Select',
-  'msg',
-  't',
-  'useGT',
-  'useMessages',
-] as const;
-
-/** Complete public value surface currently exported by the gt-vue runtime. */
+/** Additional setup and locale exports used for project detection. */
 const GT_RUNTIME_EXPORT_NAMES = [
   ...GT_EXPORT_NAMES,
-  'createGT',
-  'initializeGTSPA',
+  'initializeGT',
   'useLocale',
   'useSetLocale',
 ] as const;
+
+const GT_SPA_RUNTIME_EXPORT_NAMES = [
+  ...GT_SPA_EXPORT_NAMES,
+  'initializeGTSPA',
+  'm',
+];
 
 const VUE_EXPORT_NAMES = [
   'Suspense',
@@ -68,8 +65,6 @@ const VUE_EXPORT_NAMES = [
   'toRaw',
   'unref',
 ] as const;
-
-type ExternalModuleName = 'gt-vue' | 'vue';
 
 type DeclaredExport =
   | { type: 'expression'; node: t.Node }
@@ -120,12 +115,12 @@ export type LocalExportTarget =
   | {
       exportName: string;
       originKey: string;
-      source: ExternalModuleName;
+      source: VueRuntimeModule;
       type: 'external';
     }
   | {
       originKey: string;
-      source: ExternalModuleName;
+      source: VueRuntimeModule;
       type: 'external-namespace';
     }
   | {
@@ -207,7 +202,7 @@ export function createLocalModuleResolver(
     importer: string,
     specifier: string
   ): string | undefined => {
-    if (specifier === 'gt-vue' || specifier === 'vue') return undefined;
+    if (isGTVueModule(specifier) || specifier === 'vue') return undefined;
     let requested: string | undefined;
     if (resolveModuleOption) {
       try {
@@ -485,18 +480,18 @@ export function createLocalModuleResolver(
     if (resolution.status !== 'resolved') return undefined;
     const { target } = resolution;
     if (target.type === 'external') {
-      return target.source === 'gt-vue' ? target.exportName : undefined;
+      return isGTVueModule(target.source) ? target.exportName : undefined;
     }
     if (target.type === 'external-namespace') {
-      return allowNamespaceContainers && target.source === 'gt-vue'
+      return allowNamespaceContainers && isGTVueModule(target.source)
         ? '*'
         : undefined;
     }
     if (target.type === 'namespace') {
       if (!allowNamespaceContainers) return undefined;
       const candidateNames = options.recognizeAllGTRuntimeExports
-        ? [...GT_RUNTIME_EXPORT_NAMES]
-        : [...GT_EXPORT_NAMES];
+        ? [...GT_RUNTIME_EXPORT_NAMES, ...GT_SPA_RUNTIME_EXPORT_NAMES]
+        : GT_ALL_EXPORT_NAMES;
       return candidateNames.some((name) =>
         Boolean(
           readGTExportName(
@@ -596,7 +591,7 @@ export function createLocalModuleResolver(
       const imported = state.record.imports.get(binding.identifier.name);
       if (!imported) return undefined;
       if (imported.importedName === '*') {
-        return state.allowNamespaceContainers && imported.source === 'gt-vue'
+        return state.allowNamespaceContainers && isGTVueModule(imported.source)
           ? '*'
           : undefined;
       }
@@ -645,16 +640,7 @@ export function createLocalModuleResolver(
         candidate.value === binding.identifier
     );
     const exportName = property ? readStaticObjectKey(property) : undefined;
-    if (
-      !exportName ||
-      !knownExternalExport(
-        'gt-vue',
-        exportName,
-        options.recognizeAllGTRuntimeExports === true
-      )
-    ) {
-      return undefined;
-    }
+    if (!exportName) return undefined;
 
     const namespace = unwrapLocalExpression(declaration.init);
     if (!namespace || namespace.type !== 'Identifier') return undefined;
@@ -667,7 +653,13 @@ export function createLocalModuleResolver(
       : undefined;
     return namespaceBinding?.kind === 'module' &&
       isNeverReassigned(namespaceBinding) &&
-      imported?.source === 'gt-vue' &&
+      imported &&
+      isGTVueModule(imported.source) &&
+      knownExternalExport(
+        imported.source,
+        exportName,
+        options.recognizeAllGTRuntimeExports === true
+      ) &&
       imported.importedName === '*' &&
       !namespaceMemberIsWritten(namespaceBinding, exportName)
       ? exportName
@@ -706,7 +698,7 @@ export function createLocalModuleResolver(
     const imported = state.record.imports.get(binding.identifier.name);
     if (!imported || imported.importedName !== '*') return undefined;
     if (namespaceMemberIsWritten(binding, property)) return undefined;
-    if (imported.source === 'gt-vue') {
+    if (isGTVueModule(imported.source)) {
       return knownExternalExport(
         imported.source,
         property,
@@ -895,7 +887,7 @@ export function createLocalModuleResolver(
       if (!imported || imported.importedName !== '*') return undefined;
       const property = name.property.name;
       if (namespaceMemberIsWritten(binding, property)) return undefined;
-      if (imported.source === 'gt-vue') {
+      if (isGTVueModule(imported.source)) {
         return knownExternalExport(
           imported.source,
           property,
@@ -1187,8 +1179,11 @@ export function createLocalModuleResolver(
     const nextSeen = new Set(seen).add(normalized);
     const names = new Set(moduleRecord.explicitExports.keys());
     for (const source of moduleRecord.starExports) {
-      if (source === 'gt-vue') {
-        for (const name of GT_EXPORT_NAMES) names.add(name);
+      if (isGTVueModule(source)) {
+        for (const name of source === 'gt-vue/spa'
+          ? GT_SPA_EXPORT_NAMES
+          : GT_EXPORT_NAMES)
+          names.add(name);
       } else if (source === 'vue') {
         for (const name of VUE_EXPORT_NAMES) names.add(name);
       } else if (isKnownNonVueGTRuntime(source)) {
@@ -1633,20 +1628,25 @@ function patternNames(pattern: t.Node): string[] {
   return [];
 }
 
-function isExternalModule(source: string): source is ExternalModuleName {
-  return source === 'gt-vue' || source === 'vue';
+function isExternalModule(source: string): source is VueRuntimeModule {
+  return isGTVueModule(source) || source === 'vue';
 }
 
 function knownExternalExport(
-  source: ExternalModuleName,
+  source: VueRuntimeModule,
   exportName: string,
   recognizeAllGTRuntimeExports: boolean
 ): boolean {
   if (source === 'vue') {
     return (VUE_EXPORT_NAMES as readonly string[]).includes(exportName);
   }
-  const recognizedNames = recognizeAllGTRuntimeExports
-    ? GT_RUNTIME_EXPORT_NAMES
-    : GT_EXPORT_NAMES;
+  const recognizedNames =
+    source === 'gt-vue/spa'
+      ? recognizeAllGTRuntimeExports
+        ? GT_SPA_RUNTIME_EXPORT_NAMES
+        : GT_SPA_EXPORT_NAMES
+      : recognizeAllGTRuntimeExports
+        ? GT_RUNTIME_EXPORT_NAMES
+        : GT_EXPORT_NAMES;
   return (recognizedNames as readonly string[]).includes(exportName);
 }

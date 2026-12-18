@@ -13,6 +13,10 @@
       "types": "./dist/babel.d.ts",
       "default": "./dist/babel.js"
     },
+    "./internal/messages": {
+      "types": "./dist/internal-messages.d.ts",
+      "default": "./dist/internal-messages.js"
+    },
     "./package.json": "./package.json"
   },
   "author": "General Translation, Inc.",
@@ -48,6 +52,7 @@
     "i18n"
   ],
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "@babel/generator": "^7.29.16",
     "@babel/parser": "^7.29.15",
     "@babel/traverse": "^7.29.16",
@@ -56,11 +61,11 @@
     "@generaltranslation/icu": "workspace:*",
     "@jridgewell/sourcemap-codec": "^1.5.5",
     "generaltranslation": "workspace:*",
-    "gt-i18n": "workspace:*",
     "magic-string": "^0.30.21",
     "unplugin": "^2.3.11"
   },
   "devDependencies": {
+    "gt-i18n": "workspace:*",
     "@babel/core": "catalog:",
     "@babel/plugin-transform-react-jsx": "^7.29.7",
     "@jridgewell/trace-mapping": "^0.3.31",

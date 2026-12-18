@@ -35,9 +35,7 @@ export function planVariables(
   bindings: GTBindings
 ): VariablePlan {
   const plan: VariablePlan = { edits: [], problems: [] };
-  for (const node of findVariableComponents(fragment, bindings)) {
-    planVariable(source, node, plan);
-  }
+  visitVariableComponents(fragment, bindings, source, plan);
   plan.edits.sort((a, b) => a.start - b.start);
   return plan;
 }
@@ -45,13 +43,24 @@ export function planVariables(
 function planVariable(
   source: string,
   node: SvelteElementNode,
-  plan: VariablePlan
+  plan: VariablePlan,
+  isCount: boolean
 ): void {
   const children = node.fragment.nodes.filter(
     (child) =>
       child.type !== 'Comment' &&
       !(child.type === 'Text' && !(child.data as string).trim())
   );
+  if (isCount) {
+    if (node.attributes.length || children.length) {
+      plan.problems.push({
+        offset: node.start,
+        whatHappened: 'Found props or children on a gt-svelte <N> component',
+        fix: 'Use <N /> without props or children inside a <Plural> or <Ordinal>',
+      });
+    }
+    return;
+  }
   const [child] = children;
   if (child === undefined) return;
   const valueAttribute = findAttribute(node, 'value');
@@ -84,30 +93,31 @@ function planVariable(
   });
 }
 
-/** Finds value variable components, including ones nested in other variables. */
-function findVariableComponents(
+function visitVariableComponents(
   value: unknown,
   bindings: GTBindings,
-  found: SvelteElementNode[] = []
-): SvelteElementNode[] {
-  if (!value || typeof value !== 'object') return found;
+  source: string,
+  plan: VariablePlan
+): void {
+  if (!value || typeof value !== 'object') return;
   if (Array.isArray(value)) {
-    for (const item of value) findVariableComponents(item, bindings, found);
-    return found;
+    for (const item of value) {
+      visitVariableComponents(item, bindings, source, plan);
+    }
+    return;
   }
   const node = value as SvelteNode;
   if (node.type === 'Component') {
     const kind = resolveComponent(bindings, node.name as string);
-    if (kind && VALUE_VARIABLES.has(kind)) {
-      found.push(node as SvelteElementNode);
+    if (kind && (kind === 'N' || VALUE_VARIABLES.has(kind))) {
+      planVariable(source, node as SvelteElementNode, plan, kind === 'N');
     }
   }
   for (const key in node) {
     if (key === 'metadata' || key === 'loc' || key === 'name_loc') continue;
     const child = node[key];
     if (child && typeof child === 'object') {
-      findVariableComponents(child, bindings, found);
+      visitVariableComponents(child, bindings, source, plan);
     }
   }
-  return found;
 }

@@ -491,31 +491,29 @@ describe('Vue selector and container provenance', () => {
   it('distinguishes copied spread values from retained nested references', async () => {
     const copied = await extract(
       setup(
-        `import { useGT } from 'gt-vue';
-         const config = { context: 'old' };
+        `import { T } from 'gt-vue'; const config = { context: 'old' };
          const outer = { ...config };
          config.context = 'new';
          const { context } = outer;
-         const t = useGT();
-         t('Copied', { $context: context });`
+         `,
+        `<T :context="context">Copied</T>`
       )
     );
     const retained = await extract(
       setup(
-        `import { useGT } from 'gt-vue';
-         const config = { context: 'old' };
+        `import { T } from 'gt-vue'; const config = { context: 'old' };
          const outer = { config };
          config.context = 'new';
          const { config: { context } } = outer;
-         const t = useGT();
-         t('Retained', { $context: context });`
+         `,
+        `<T :context="context">Retained</T>`
       )
     );
 
     expect(copied.errors).toEqual([]);
     expect(copied.results[0]?.metadata.context).toBe('old');
     expect(retained.results).toEqual([]);
-    expect(retained.errors.join('\n')).toContain('dynamic $context');
+    expect(retained.errors.join('\n')).toContain('dynamic context');
   });
 
   it.each([

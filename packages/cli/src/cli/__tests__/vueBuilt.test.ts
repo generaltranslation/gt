@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import type { MessageTree } from '@generaltranslation/icu';
 import { hashSource } from 'generaltranslation/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -126,9 +127,9 @@ import { T } from 'gt-vue';
 <template><T id="editor-metadata" context="card" :max-chars="24" requires-review>${constrained}</T></template>
 `,
       'src/gt.ts': `export { T as LocalT } from 'gt-vue';\n`,
-      'src/moduleMessages.ts': `import { t } from 'gt-vue';
-export const headline = t(${JSON.stringify(headline)});
-export const callToAction = t(${JSON.stringify(callToAction)}, { $context: ${JSON.stringify(context)} });
+      'src/moduleMessages.ts': `import { t } from 'gt-vue/spa';
+export const headline = t\`${headline}\`;
+export const callToAction = t({ context: ${JSON.stringify(context)} })\`${callToAction}\`;
 `,
     });
     linkInstalledVue(projectRoot);
@@ -161,9 +162,12 @@ export const callToAction = t(${JSON.stringify(callToAction)}, { $context: ${JSO
         requiresReview: true,
         source: constrained,
       })]: constrained,
-      [hashSource({ dataFormat: 'STRING', source: headline })]: headline,
-      [hashSource({ context, dataFormat: 'STRING', source: callToAction })]:
-        callToAction,
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: headline })]: headline,
+      [hashSource({
+        context,
+        dataFormat: 'MESSAGE_TREE',
+        source: callToAction,
+      })]: callToAction,
     });
 
     const validationOutput = await runBuiltCli(
@@ -190,9 +194,10 @@ export const callToAction = t(${JSON.stringify(callToAction)}, { $context: ${JSO
     expect(fs.readFileSync(targetCatalogPath, 'utf8')).toBe(targetCatalog);
   }, 60_000);
 
-  it('extracts Vue content through a mixed file-library root', async () => {
+  it('extracts Vue request, wrapper and workspace messages through a mixed file-library root', async () => {
     const projectRoot = createProject({
       dependencies: { i18next: '*', 'gt-vue': '*', vue: '*' },
+      workspaces: ['packages/*'],
     });
     writeProjectFiles(projectRoot, {
       'gt.config.json': JSON.stringify({
@@ -205,10 +210,38 @@ import { T } from 'gt-vue';
 </script>
 <template><T>Vue entry from i18next</T></template>
 `,
+      'composables/labels.js':
+        "import { msg } from 'gt-vue'; export const label = msg`New`;",
+      'server/title.ts': `import { createGT } from 'gt-vue';
+export async function pageTitle(locale: string) {
+  const plugin = createGT({ locale });
+  const t = await plugin.getGT();
+  return t\`Welcome\`;
+}
+export async function unrelated() {
+  const plugin = { getGT: async () => String.raw };
+  const t = await plugin.getGT();
+  return t\`Not a translation\`;
+}`,
+      'src/helpers.ts': "export { num as asNum } from 'gt-vue';",
+      'src/total.ts': `import { useGT } from 'gt-vue';
+import { asNum } from './helpers';
+export function total(count: number) {
+  const t = useGT();
+  return t\`Count: \${asNum({ count })}\`;
+}`,
+      'packages/foo/package.json': JSON.stringify({
+        name: 'foo',
+        dependencies: { 'gt-vue': '*' },
+      }),
+      'packages/foo/src/labels.ts':
+        "import { msg } from 'gt-vue'; export const title = msg`Workspace title`;",
     });
     linkInstalledVue(projectRoot);
 
     await runBuiltCli(['generate', '--config', 'gt.config.json'], projectRoot);
+    await runBuiltCli(['validate'], projectRoot);
+    await runBuiltCli(['generate', '--source-only'], projectRoot);
 
     expect(
       JSON.parse(
@@ -217,8 +250,91 @@ import { T } from 'gt-vue';
     ).toEqual({
       [hashSource({ dataFormat: 'JSX', source: 'Vue entry from i18next' })]:
         'Vue entry from i18next',
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: 'New' })]: 'New',
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: 'Welcome' })]:
+        'Welcome',
+      [hashSource({
+        dataFormat: 'MESSAGE_TREE',
+        source: ['Count: ', ['count', 'number']],
+      })]: ['Count: ', ['count', 'number']],
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: 'Workspace title' })]:
+        'Workspace title',
     });
-  });
+
+    fs.appendFileSync(
+      path.join(projectRoot, 'src/total.ts'),
+      `\nimport { msg } from 'gt-vue';\nmsg\`Invalid: \${{ a: 1, b: 2 }}\`;`
+    );
+    await expect(runBuiltCli(['validate'], projectRoot)).rejects.toThrow(
+      'exactly one key'
+    );
+  }, 60_000);
+
+  it('keeps stored variable names and typed derive variants in Vue modules', async () => {
+    const projectRoot = createProject({
+      version: '1.0.0',
+      dependencies: { 'gt-vue': '*', vue: '*' },
+    });
+    writeProjectFiles(projectRoot, {
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          module: 'esnext',
+          moduleResolution: 'bundler',
+          resolveJsonModule: true,
+        },
+      }),
+      'gt.config.json': JSON.stringify({
+        defaultLocale: 'en',
+        locales: ['fr'],
+        files: { gt: { output: 'translations/[locale].json' } },
+      }),
+      'src/labels.ts': `import { msg, num, derive, useGT } from 'gt-vue';
+import { num as format } from 'gt-i18n';
+import * as fmt from 'gt-i18n';
+import { version } from '../package.json';
+export const release = msg\`Version \${version}\`;
+const cost = { cost: 3 };
+const amount = cost.cost;
+export function useLabel() {
+  const t = useGT();
+  return t\`Price: \${cost} / \${fmt.num(cost)}\`;
+}
+export const total = msg\`Total: \${num(cost)}\`;
+export const plain = msg\`Total: \${cost}\`;
+export function label(status: 'Open' | 'Closed', count: number) {
+  return msg\`Status: \${derive(status)} \${format({ count })}\`;
+}`,
+    });
+    linkInstalledVue(projectRoot);
+
+    await runBuiltCli(['validate'], projectRoot);
+    await runBuiltCli(['generate', '--source-only'], projectRoot);
+    const version: MessageTree = ['Version ', ['_gt_1']];
+    const price: MessageTree = ['Price: ', ['cost'], ' / ', ['cost', 'number']];
+    const open: MessageTree = ['Status: Open ', ['count', 'number']];
+    const closed: MessageTree = ['Status: Closed ', ['count', 'number']];
+    expect(
+      JSON.parse(
+        fs.readFileSync(path.join(projectRoot, 'translations/en.json'), 'utf8')
+      )
+    ).toEqual({
+      '858935f2e71f9a93': ['Total: ', ['cost', 'number']],
+      b70945b595d89c80: ['Total: ', ['cost']],
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: version })]: version,
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: price })]: price,
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: open })]: open,
+      [hashSource({ dataFormat: 'MESSAGE_TREE', source: closed })]: closed,
+    });
+
+    fs.appendFileSync(
+      path.join(projectRoot, 'src/labels.ts'),
+      '\ncost.tax = 1;'
+    );
+    await expect(runBuiltCli(['validate'], projectRoot)).rejects.toThrow(
+      'not typed as a primitive'
+    );
+  }, 60_000);
 });
 
 describe.concurrent('built setup commands', () => {

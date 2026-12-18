@@ -31,6 +31,27 @@ for (const route of [
   });
 }
 
+for (const [from, to] of [
+  ['en', 'fr'],
+  ['fr', 'de'],
+] as const) {
+  test(`blocked cookies: ${from} to ${to} updates the shared layout and page`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(document, 'cookie', {
+        get: () => '',
+        set: () => {},
+      });
+    });
+    await page.goto(`${pathFor(from, '/nested')}?tab=1#intro`);
+    await expectLocale(page, from, 'nested', '/nested');
+    await selectLocale(page, to);
+    await expectLocale(page, to, 'nested', '/nested');
+    await expect(page).toHaveURL(`/${to}/nested?tab=1#intro`);
+  });
+}
+
 async function selectLocale(page: Page, locale: keyof typeof content) {
   await page
     .getByRole('combobox', { name: localeSelectorName })

@@ -1,6 +1,5 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
-import { getCookieValue } from 'gt-i18n/internal/cookies';
-import { parseAcceptLanguage } from 'gt-i18n/internal/request';
+import { getRequestLocaleCandidates } from '@generaltranslation/web/server';
 
 type RequestWithHeaders = Pick<Request, 'headers'>;
 
@@ -18,19 +17,10 @@ type RequestWithHeaders = Pick<Request, 'headers'>;
  */
 export function parseLocale(request: RequestWithHeaders): string {
   const i18nConfig = getI18nConfig();
-  const candidates: string[] = [];
-  const cookieLocale = getCookieValue(
-    request.headers.get('cookie'),
-    i18nConfig.getLocaleCookieName()
+  return i18nConfig.resolveSupportedLocale(
+    getRequestLocaleCandidates(
+      request.headers,
+      i18nConfig.getLocaleCookieName()
+    )
   );
-
-  if (cookieLocale) {
-    candidates.push(cookieLocale);
-  }
-
-  candidates.push(
-    ...parseAcceptLanguage(request.headers.get('accept-language'))
-  );
-
-  return i18nConfig.resolveSupportedLocale(candidates);
 }

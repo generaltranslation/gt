@@ -6,8 +6,10 @@
     "./num",
     "./currency",
     "./datetime",
+    "./relative-time",
     "./plural",
     "./ordinal",
+    "./n",
     "./select"
   ]
 }

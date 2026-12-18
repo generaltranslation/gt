@@ -180,6 +180,17 @@ describe('locale resolution', () => {
     expect(determineLocaleClient(undefined)).toBe('es');
   });
 
+  it('uses browser languages when cookie access is denied', () => {
+    vi.stubGlobal('document', {
+      get cookie(): string {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+    });
+    vi.stubGlobal('navigator', { languages: ['es'] });
+
+    expect(determineLocaleClient(undefined)).toBe('es');
+  });
+
   it('prefers the cookie over the browser languages', () => {
     Object.defineProperty(globalThis, 'document', {
       configurable: true,

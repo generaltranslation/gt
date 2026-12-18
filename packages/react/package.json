@@ -25,6 +25,7 @@
     }
   },
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "generaltranslation": "workspace:*",
     "@generaltranslation/react-core": "workspace:*",
     "gt-i18n": "workspace:*",

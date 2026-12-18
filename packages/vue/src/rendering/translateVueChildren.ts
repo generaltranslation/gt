@@ -33,13 +33,21 @@ import {
   type VNode,
   type VNodeChild,
 } from 'vue';
-import { getFormatLocales, isBranchAttribute } from '../components/utils';
+import { PluralCountScope } from '../components/branches';
+import {
+  getFormatLocales,
+  isBranchAttribute,
+  toPluralCount,
+} from '../components/utils';
+import { N } from '../components/variables';
 import type { GTState } from '../types';
 
 const variableTypes = {
+  count: '#',
   currency: 'c',
   datetime: 'd',
   number: 'n',
+  relativetime: 'rt',
   variable: 'v',
 } as const satisfies Record<string, VariableType>;
 
@@ -195,18 +203,33 @@ export function translateVueChildren(
         state.defaultLocale
       );
     } else {
-      const hash =
-        options._hash ??
-        hashSource({
-          context: options.context ?? options.$context,
-          dataFormat: 'JSX',
-          // Current React lookups accept id/$id as compatibility metadata but
-          // deliberately exclude custom IDs from content-based catalog hashes.
-          maxChars: options.$maxChars ?? options.maxChars,
-          requiresReview: options.$requiresReview ?? options.requiresReview,
-          source: serializeRootNodes(source, root),
-        });
-      const target = state.getCatalog()[hash];
+      const context = options.context ?? options.$context;
+      const id = options.id ?? options.$id;
+      const maxChars = options.$maxChars ?? options.maxChars;
+      const requiresReview = options.$requiresReview ?? options.requiresReview;
+      let serialized: JsxChildren | undefined;
+      const getSource = () => (serialized ??= serializeRootNodes(source, root));
+      const target = state.lookupTranslation<JsxChildren>(
+        {
+          $format: 'JSX',
+          $_hash:
+            options._hash ??
+            hashSource({
+              context,
+              dataFormat: 'JSX',
+              // Current React lookups accept id/$id as compatibility metadata
+              // but deliberately exclude custom IDs from content-based hashes.
+              maxChars,
+              requiresReview,
+              source: getSource(),
+            }),
+          ...(context && { $context: context }),
+          ...(id && { $id: id }),
+          ...(maxChars != null && { $maxChars: maxChars }),
+          ...(requiresReview === true && { $requiresReview: true }),
+        },
+        getSource
+      );
       rendered =
         target == null
           ? renderDefaultNodes(
@@ -908,7 +931,12 @@ function serializeNode(
   }
   if (typeof node === 'string') return node;
   if (node.transformation === 'variable') {
-    return { i: node.id, v: node.variableType ?? 'v' };
+    const name = node.variableType !== '#' && node.vnode.props?.name;
+    return {
+      i: node.id,
+      v: node.variableType ?? 'v',
+      ...(name && { k: name }),
+    };
   }
 
   const data: GTProp = {};
@@ -989,6 +1017,10 @@ function renderNodes(
     return renderDefaultNodes(source, state, identityRender, state.getLocale());
   }
   if (typeof target === 'string') return target;
+  // As `#` is in ICU: the source branch a translated branch pairs with may
+  // have no count of its own, so it is the count of the plural around it.
+  const renderCount = () => h(N, { _locale: state.getLocale() });
+  if (isCount(target)) return renderCount();
   const targetIsArray = Array.isArray(target);
   if (!targetIsArray && sourceCardinality === 'array') {
     // A scalar element/variable target cannot reconcile against React's array
@@ -997,10 +1029,18 @@ function renderNodes(
     return renderDefaultNodes(source, state, identityRender, state.getLocale());
   }
   if (targetIsArray && sourceScalarTruthy === false) {
-    // React only coerces a truthy scalar source to an array before rendering
-    // an array target. Preserve that asymmetry for every falsy primitive,
-    // including zero, empty strings, false, null, NaN, and zero bigint.
-    return renderDefaultNodes(source, state, identityRender, state.getLocale());
+    // Counts and text need no source nodes; other arrays require a truthy scalar source.
+    const countAndText =
+      target.some(isCount) &&
+      target.every((node) => typeof node === 'string' || isCount(node));
+    if (!countAndText) {
+      return renderDefaultNodes(
+        source,
+        state,
+        identityRender,
+        state.getLocale()
+      );
+    }
   }
 
   const targets = targetIsArray ? target : [target];
@@ -1038,6 +1078,7 @@ function renderNodes(
 
   return targets.map((targetNode) => {
     if (typeof targetNode === 'string') return targetNode;
+    if (isCount(targetNode)) return renderCount();
     if (isVariable(targetNode)) {
       const variable = variables.get(targetNode.i);
       return variable
@@ -1151,7 +1192,7 @@ function renderElement(
           ? targetBranch
           : 'other'
     );
-    return renderNodes(
+    const branch = renderNodes(
       selectedSource.nodes,
       targetBranches[targetBranch],
       state,
@@ -1159,6 +1200,9 @@ function renderElement(
       selectedSource.cardinality,
       selectedSource.scalarTruthy
     );
+    return source.transformation === 'plural'
+      ? withPluralCount(source.vnode.props?.n, state.getLocale(), branch)
+      : branch;
   }
   if (source.transformation === 'fragment') {
     return renderNodes(
@@ -1313,11 +1357,15 @@ function renderDefaultNode(
       state,
       locale
     );
-    return renderDefaultNodes(
-      getSelectedSourceBranch(node, branch).nodes,
-      state,
-      identityRender,
-      locale
+    return withPluralCount(
+      n,
+      locale,
+      renderDefaultNodes(
+        getSelectedSourceBranch(node, branch).nodes,
+        state,
+        identityRender,
+        locale
+      )
     );
   }
   if (!hasContentNodes(node.children) && !node.replaceDefaultSlot) {
@@ -1326,6 +1374,23 @@ function renderDefaultNode(
   return cloneWithChildren(
     node.vnode,
     renderDefaultNodes(node.children, state, identityRender, locale)
+  );
+}
+
+function isCount(value: unknown): boolean {
+  return isVariable(value) && value.v === '#';
+}
+
+// Build the branch before the identity cache is swept, not in the lazy slot.
+function withPluralCount(
+  n: unknown,
+  locale: string,
+  branch: VNodeChild
+): VNode {
+  return h(
+    PluralCountScope,
+    { n: toPluralCount(n), locale },
+    { default: () => branch }
   );
 }
 

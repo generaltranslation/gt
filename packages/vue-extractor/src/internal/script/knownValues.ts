@@ -1,17 +1,10 @@
+import { isGTMessageHelperName } from 'generaltranslation/internal';
+import { componentNames, type VueRuntimeModule } from './runtimeModules.js';
 import type { GTComponentName, VueBuiltinName } from '../types.js';
 import type { KnownValue } from './model.js';
 
 /** Public gt-vue component exports recognized by script analysis. */
-export const COMPONENT_IMPORTS = new Set<GTComponentName>([
-  'T',
-  'Var',
-  'Num',
-  'DateTime',
-  'Currency',
-  'Plural',
-  'Ordinal',
-  'Select',
-]);
+export const COMPONENT_IMPORTS = new Set<GTComponentName>(componentNames);
 
 /** Vue exports whose exact runtime identity changes rich traversal. */
 export const VUE_BUILTIN_IMPORTS = new Set<VueBuiltinName>([
@@ -71,9 +64,13 @@ export const ORDINARY_GLOBAL_VALUES = new Set([
 
 /** Returns the recognized identity of one gt-vue or Vue export. */
 export function knownExport(
-  source: 'gt-vue' | 'vue',
+  source: VueRuntimeModule,
   name: string
 ): KnownValue | undefined {
+  if (source === 'gt-i18n') {
+    const value = knownExport('gt-vue', name);
+    return value?.type === 'helper' ? value : undefined;
+  }
   if (source === 'vue') {
     if (
       name === 'createVNode' ||
@@ -134,13 +131,18 @@ export function knownExport(
       ? { type: 'vue-builtin', name: name as VueBuiltinName }
       : undefined;
   }
+  if (source === 'gt-vue/spa')
+    return name === 't' ? { type: 'string', kind: 't' } : undefined;
   if (COMPONENT_IMPORTS.has(name as GTComponentName)) {
     return { type: 'component', name: name as GTComponentName };
   }
+  if (name === 'createGT') return { type: 'createGT' };
   if (name === 'msg') return { type: 'string', kind: 'msg' };
-  if (name === 't') return { type: 'string', kind: 't' };
-  if (name === 'useGT') return { type: 'hook', kind: 'gt' };
-  if (name === 'useMessages') return { type: 'hook', kind: 'messages' };
+  if (name === 'useGT' || name === 'getGT') return { type: 'hook', kind: 'gt' };
+  if (name === 'useMessages' || name === 'getMessages')
+    return { type: 'hook', kind: 'messages' };
+  if (isGTMessageHelperName(name) && name !== 't')
+    return { type: 'helper', name };
   return undefined;
 }
 
@@ -148,7 +150,9 @@ export function knownExport(
 export function knownValueKey(value: KnownValue): string {
   if (value.type === 'component') return `component:${value.name}`;
   if (value.type === 'hook') return `hook:${value.kind}`;
-  if (value.type === 'string') return `string:${value.kind}`;
+  if (value.type === 'helper') return `helper:${value.name}`;
+  if (value.type === 'string')
+    return `string:${value.kind}:${value.config?.start ?? ''}`;
   if (value.type === 'namespace') return `namespace:${value.source}`;
   if (value.type === 'local-namespace') {
     return `local-namespace:${value.modulePath}`;
@@ -159,6 +163,5 @@ export function knownValueKey(value: KnownValue): string {
   if (value.type === 'container-wrapper') {
     return `container-wrapper:${value.kind}`;
   }
-  if (value.type === 'identity') return 'identity';
-  return 'defineComponent';
+  return value.type;
 }

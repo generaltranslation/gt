@@ -2,7 +2,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, test, expect, vi } from 'vitest';
-import { extractFromSvelteProject } from '@generaltranslation/svelte-extractor/integration';
 import { createInlineUpdates } from '../createInlineUpdates.js';
 import {
   getPathsAndAliases,
@@ -17,6 +16,7 @@ import { createHelperFollower } from '../../jsx/utils/stringParsing/extractMessa
 import { matchFiles } from '../../../fs/matchFiles.js';
 import { logger } from '../../../console/logger.js';
 import { getValidateJson } from '../../../translation/validate.js';
+import { createInlineUpdatesForLibrary } from '../../../translation/parse.js';
 import { hashSource } from 'generaltranslation/id';
 import type {
   ResolvedGTParsingFlags,
@@ -229,92 +229,90 @@ export const Save = (props: object) => <Translate {...props}>Save</Translate>;`
   });
 });
 
-describe('gt-svelte string calls in JavaScript and TypeScript modules', () => {
-  const CALLS = `import { msg, useGT } from 'gt-svelte';
+describe.each([Libraries.GT_VUE, Libraries.GT_SVELTE])(
+  '%s modules',
+  (runtime) => {
+    const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-modules-'));
+    afterAll(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+
+    test('uses the native scanner once for tags, literal msg, and helpers', async () => {
+      const file = path.join(projectDir, 'messages.ts');
+      fs.writeFileSync(
+        file,
+        `import { msg, useGT, getGT, num } from '${runtime}';
+import { t as translate } from '${runtime}/spa';
 export const save = msg('Save');
+export const close = msg({ context: 'button' })\`Close\`;
+export const greeting = translate\`Welcome\`;
 export function label() {
   const t = useGT();
-  return t('Hello, {name}!', { name: 'Ada' });
+  return t\`Hello\`;
 }
-export const close = msg('Close', { $context: 'button', $id: 'close' });
-`;
-  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-svelte-cli-'));
-  const moduleFile = path.join(projectDir, 'messages.ts');
-  fs.writeFileSync(moduleFile, CALLS);
-  fs.writeFileSync(
-    path.join(projectDir, 'Messages.svelte'),
-    `<script module lang="ts">${CALLS}</script>`
-  );
-  afterAll(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+export async function total(count: number) {
+  const t = await getGT();
+  return t\`Count: \${num({ count })}\`;
+}
+`
+      );
+      const result = await scan(runtime, [file]);
+      expect(result.errors).toEqual([]);
+      expect(result.warnings).toEqual([]);
+      expect(result.updates.map(({ dataFormat }) => dataFormat)).toEqual(
+        Array(5).fill('MESSAGE_TREE')
+      );
+      expect(result.updates.map(({ source }) => source)).toEqual([
+        'Save',
+        'Close',
+        'Hello',
+        ['Count: ', ['count', 'number']],
+        'Welcome',
+      ]);
+      expect(result.updates[1]?.metadata.context).toBe('button');
+      expect((await scan(Libraries.GT_REACT, [file])).updates).toEqual([]);
+    });
+  }
+);
 
-  const filePaths = [path.relative(process.cwd(), moduleFile)];
-
-  test('are extracted in a gt-svelte project', async () => {
-    const result = await scan(Libraries.GT_SVELTE, [moduleFile]);
-
+test('merges the same Svelte message in a module and component once', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-svelte-cli-'));
+  const module = path.join(dir, 'messages.js');
+  const component = path.join(dir, 'Page.svelte');
+  try {
+    fs.writeFileSync(
+      module,
+      "import { msg, tx } from 'gt-svelte'; export const label = msg`Save`; const live = tx`Live`;"
+    );
+    fs.writeFileSync(
+      component,
+      "<script>import { useGT } from 'gt-svelte'; const t = useGT();</script><p>{t`Save`}</p>"
+    );
+    vi.mocked(matchFiles).mockReturnValue([module]);
+    const result = await createInlineUpdatesForLibrary(
+      Libraries.GT_SVELTE,
+      [module, component],
+      true,
+      {} as ResolvedGTParsingFlags,
+      parsingOptions,
+      undefined,
+      [],
+      undefined
+    );
     expect(result.errors).toEqual([]);
     expect(result.warnings).toEqual([]);
-    expect(result.updates).toEqual([
+    expect(result.updates).toMatchObject([
       {
-        dataFormat: 'ICU',
+        dataFormat: 'MESSAGE_TREE',
         source: 'Save',
         metadata: {
-          hash: hashSource({ source: 'Save', dataFormat: 'ICU' }),
-          filePaths,
-        },
-      },
-      {
-        dataFormat: 'ICU',
-        source: 'Hello, {name}!',
-        metadata: {
-          hash: hashSource({ source: 'Hello, {name}!', dataFormat: 'ICU' }),
-          filePaths,
-        },
-      },
-      {
-        dataFormat: 'ICU',
-        source: 'Close',
-        metadata: {
-          context: 'button',
-          id: 'close',
-          hash: hashSource({
-            source: 'Close',
-            context: 'button',
-            dataFormat: 'ICU',
-          }),
-          filePaths,
+          filePaths: [module, component].map((file) =>
+            path.relative(process.cwd(), file)
+          ),
         },
       },
     ]);
-  });
-
-  test('match the same calls in a .svelte file', async () => {
-    const fromModule = await scan(Libraries.GT_SVELTE, [moduleFile]);
-    const fromComponent = await extractFromSvelteProject(projectDir, [
-      'Messages.svelte',
-    ]);
-
-    expect(fromComponent.updates).toHaveLength(3);
-    expect(
-      fromModule.updates.map((update) => ({
-        ...update,
-        metadata: { ...update.metadata, filePaths: ['Messages.svelte'] },
-      }))
-    ).toEqual(fromComponent.updates);
-  });
-
-  test('are not extracted in a React project', async () => {
-    const reactFile = path.join(projectDir, 'react.ts');
-    fs.writeFileSync(reactFile, CALLS.replace('gt-svelte', 'gt-react'));
-
-    expect((await scan(Libraries.GT_REACT, [moduleFile])).updates).toEqual([]);
-    // msg('Save') is a message tree there; the calls with options are not.
-    expect(
-      (await scan(Libraries.GT_REACT, [reactFile])).updates.map(
-        ({ dataFormat, source }) => ({ dataFormat, source })
-      )
-    ).toEqual([{ dataFormat: 'MESSAGE_TREE', source: 'Save' }]);
-  });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe('skipping files with no translation entry points', () => {

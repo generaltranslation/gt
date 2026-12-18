@@ -11,11 +11,11 @@ Carries existing translations for messages and `<T>` content forward to the cont
   For existing v11 inline projects, run `gt migrate` **before** running [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage). Use `gt migrate --local` before [`gt generate`](/docs/cli/v12/reference/commands/generate) **only** if your project does not use the General Translation platform.
 </Callout>
 
-*Note: Available when the CLI detects a message-tree library: `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`. It is not registered for base (file-only), `gt-vue`, `gt-svelte`, or Python projects.*
+*Note: Available when the CLI detects a message-tree library: `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`. It is not registered for base (file-only) or Python projects.*
 
 ## Overview [#overview]
 
-Pause any CI jobs that translate or stage messages. Use the `@samsara` npm tag to install the v12 release candidate of the SDK and CLI. Then convert your [inline messages to tagged templates](/docs/react/v12/guides/translating-strings). `gt migrate` scans the updated code; it does not rewrite your source files. Keep the previous `gt-lock.json` and translation files until you have checked the migration.
+Pause any CI jobs that translate or stage messages. Use the `@samsara` npm tag to install the v12 release candidate of the SDK and CLI. Then convert your [inline messages to tagged templates](/docs/cli/v12/migration-v12#syntax). `gt migrate` scans the updated code; it does not rewrite your source files. Keep the previous `gt-lock.json` and translation files until you have checked the migration.
 
 ```bash
 # Platform projects (default): upload migrated seed translations to the platform
@@ -88,7 +88,7 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| `--src <paths...>` | Glob patterns for application source code. | `string[]` | Yes | `'src/**/*.{js,jsx,ts,tsx}'`, `'app/**/*.{js,jsx,ts,tsx}'`, `'pages/**/*.{js,jsx,ts,tsx}'`, `'components/**/*.{js,jsx,ts,tsx}'` |
+| `--src <paths...>` | Glob patterns for application source code. | `string[]` | Yes | [Framework defaults](/docs/cli/v12/reference/commands/translate#flags) |
 | `--dictionary <path>` | Path to the dictionary file. | `string` | Yes | — |
 | `--tsconfig <path>` | Path to a custom `tsconfig.json` or `jsconfig.json`. | `string` | Yes | Auto-detected |
 | `--ignore-errors` | Ignore inline scanning errors during migration. | `boolean` | Yes | `false` |
@@ -132,7 +132,7 @@ npx gt migrate --from-branch <source-branch-id> --from-version <previous-version
 ## Other notes [#notes]
 
 - `gt migrate` does not call translation models and does not generate translations for brand-new or structurally unmatched messages; run [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage) (or [`gt generate`](/docs/cli/v12/reference/commands/generate) in local-only mode) afterward.
-- `gt-vue` and `gt-svelte` projects do not need `gt migrate` and do not register the command.
+- For [Vue](/docs/vue/v12/guides/translating-strings) and [Svelte](/docs/svelte/v12/guides/translating-strings), include both component files and shared JavaScript or TypeScript modules when overriding `--src`.
 
 ### Version history
 

@@ -1,5 +1,6 @@
 import chalk from 'chalk';
 import { Command } from 'commander';
+import { hashSource } from 'generaltranslation/id';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -46,18 +47,25 @@ vi.mock('../../console/logger.js', () => ({
   },
 }));
 
-import { resolveInlineLibrary } from '../../formats/files/collectFiles.js';
+import { generateSettings } from '../../config/generateSettings.js';
+import {
+  collectFiles,
+  resolveInlineLibrary,
+} from '../../formats/files/collectFiles.js';
+import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import { main } from '../../index.js';
 import type { ConfigureOptions } from '../../setup/onboarding.js';
 import type { TranslateFlags } from '../../types/index.js';
 import { Libraries } from '../../types/libraries.js';
 import { installPackage } from '../../utils/installPackage.js';
+import { logger } from '../../console/logger.js';
 import { BaseCLI } from '../base.js';
 import { InlineCLI } from '../inline.js';
 import { NextCLI } from '../next.js';
 import { NodeCLI } from '../node.js';
 import { PythonCLI } from '../python.js';
 import { ReactCLI } from '../react.js';
+import { SvelteCLI } from '../svelte.js';
 import { VueCLI } from '../vue.js';
 
 type Manifest = Record<string, unknown>;
@@ -66,7 +74,7 @@ type CliClass = new (...args: any[]) => BaseCLI;
 
 const VUE_GUIDANCE =
   'GT will write local translation files to public/_gt.\n' +
-  'Configure createGT({ loadTranslations }) to load files from that directory.\n' +
+  `Pass loadTranslations to initializeGT() or initializeGTSPA() to load ${path.join('public/_gt', '[locale].json')}.\n` +
   'See https://www.npmjs.com/package/gt-vue';
 const LOADER_GUIDANCE =
   `Created ${chalk.cyan('loadTranslations.js')} file for local translations.\n` +
@@ -79,10 +87,7 @@ function probe<T extends CliClass>(CLI: T) {
   return class Probe extends CLI {
     inspect(manifest: Manifest) {
       const runtimeSetup = this.getInlineRuntimeSetup(manifest);
-      const generatedLoader = this.shouldGenerateLocalTranslationLoader(
-        false,
-        runtimeSetup
-      );
+      const generatedLoader = this.usesAppLoader(runtimeSetup);
       return {
         generatedLoader,
         guidance: this.getLocalTranslationGuidance({
@@ -91,16 +96,15 @@ function probe<T extends CliClass>(CLI: T) {
           translationsDir: 'public/_gt',
         }),
         installed: this.isInlineRuntimeInstalled(manifest),
-        runtimeSetup,
-        supportsCDN: this.supportsCDNStorage(runtimeSetup),
       };
     }
 
-    configureWithDefaults() {
+    configureWithDefaults(options: Partial<ConfigureOptions> = {}) {
       return this.handleConfigureCommand({
         config: 'gt.config.json',
         defaults: true,
         interactive: false,
+        ...options,
       });
     }
   };
@@ -175,7 +179,13 @@ describe('Vue CLI', () => {
       const inline = initialize(InlineCLI, 'gt-vue');
 
       expect(commandNames(vue).sort()).toEqual(
-        [...new Set([...commandNames(base), ...commandNames(inline)])].sort()
+        [
+          ...new Set([
+            ...commandNames(base),
+            ...commandNames(inline),
+            'migrate',
+          ]),
+        ].sort()
       );
       expect(commandNames(vue).filter((name) => name === 'setup')).toHaveLength(
         1
@@ -192,6 +202,44 @@ describe('Vue CLI', () => {
       expect(commandNames(routed)).toEqual(commandNames(vue));
       expect(findCommand(routed, 'init').description()).toMatch(/gt-vue/);
     });
+
+    it.each([
+      [Libraries.GT_VUE, 'STRING'],
+      [Libraries.GT_SVELTE, 'ICU'],
+    ] as const)(
+      'migrates local %s translations to message tree hashes',
+      async (runtime, dataFormat) => {
+        const previous = hashSource({ source: 'Save', dataFormat });
+        const current = hashSource({
+          source: 'Save',
+          dataFormat: 'MESSAGE_TREE',
+        });
+        useProject(
+          { dependencies: { [runtime]: '*' } },
+          {
+            'gt.config.json': JSON.stringify({
+              defaultLocale: 'en',
+              locales: ['fr'],
+              files: { gt: { output: LOCAL_OUTPUT } },
+            }),
+            'public/_gt/fr.json': JSON.stringify({ [previous]: 'Enregistrer' }),
+            'src/labels.ts': `import { msg } from '${runtime}'; export const label = msg\`Save\`;`,
+          }
+        );
+        const program = routeMain();
+        expect(commandNames(program)).toContain('migrate');
+        await program.parseAsync(
+          ['--skip-version-check', 'migrate', '--local'],
+          { from: 'user' }
+        );
+        expect(
+          JSON.parse(fs.readFileSync('public/_gt/fr.json', 'utf8'))
+        ).toEqual({
+          [previous]: 'Enregistrer',
+          [current]: 'Enregistrer',
+        });
+      }
+    );
 
     it.each(['next-intl', 'i18next'] as const)(
       'adds Vue commands and flags to a mixed %s root without React setup',
@@ -382,12 +430,20 @@ describe('Vue CLI', () => {
         [
           'init',
           ['src/**/*.vue'],
-          { configFilepath: 'custom.gt.config.json', framework: 'vite' },
+          {
+            configFilepath: 'custom.gt.config.json',
+            framework: 'vite',
+            keepAppSource: true,
+          },
         ],
         [
           'configure',
           undefined,
-          { configFilepath: 'gt.config.json', framework: 'vite' },
+          {
+            configFilepath: 'gt.config.json',
+            framework: 'vite',
+            keepAppSource: false,
+          },
         ],
       ]);
     });
@@ -428,15 +484,7 @@ describe('Vue CLI', () => {
   describe('runtime setup', () => {
     const existingConfig = (extra: Record<string, unknown> = {}) =>
       JSON.stringify({ defaultLocale: 'en', locales: ['fr'], ...extra });
-    const vueOnly = {
-      hasOtherInlineRuntime: false,
-      hasVueRuntime: true,
-      ranReactSetup: false,
-    };
-    const mixed = { ...vueOnly, hasOtherInlineRuntime: true };
-
-    // gt-vue cannot read the CDN and owns its loader, so setup drops `publish`
-    // and only generates a loader for another runtime sharing the catalog.
+    // A Node command adapter does not own the frontend's loader.
     it.each<
       [
         string,
@@ -444,7 +492,6 @@ describe('Vue CLI', () => {
         unknown[],
         Manifest,
         Record<string, string>,
-        Record<string, boolean>,
         string | false,
       ]
     >([
@@ -457,7 +504,6 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*', 'gt-vue': '*' },
         },
         {},
-        vueOnly,
         false,
       ],
       [
@@ -469,7 +515,6 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*' },
         },
         {},
-        vueOnly,
         false,
       ],
       [
@@ -481,7 +526,6 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*', 'gt-vue': '*' },
         },
         {},
-        vueOnly,
         false,
       ],
       [
@@ -490,7 +534,6 @@ describe('Vue CLI', () => {
         ['gt-fastapi'],
         { dependencies: { 'gt-vue': '*' }, devDependencies: { gt: '*' } },
         { 'requirements.txt': 'gt-fastapi>=1.0.0\n' },
-        vueOnly,
         false,
       ],
       [
@@ -502,7 +545,6 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*' },
         },
         { 'src/.gitkeep': '' },
-        mixed,
         path.join('src', 'loadTranslations.js'),
       ],
       [
@@ -514,14 +556,13 @@ describe('Vue CLI', () => {
           devDependencies: { gt: '*' },
         },
         { 'src/.gitkeep': '' },
-        mixed,
-        path.join('src', 'loadTranslations.js'),
+        false,
       ],
     ])(
       'configures local storage for %s',
-      async (_case, CLI, args, manifest, files, runtimeSetup, loaderPath) => {
+      async (_case, CLI, args, manifest, files, loaderPath) => {
         useProject(manifest, {
-          'gt.config.json': existingConfig({ publish: true }),
+          'gt.config.json': existingConfig(),
           ...files,
         });
         const cli = new (probe(CLI))(new Command(), ...args);
@@ -532,8 +573,6 @@ describe('Vue CLI', () => {
             ? `${LOADER_GUIDANCE}\n${VUE_GUIDANCE}`
             : VUE_GUIDANCE,
           installed: true,
-          runtimeSetup,
-          supportsCDN: false,
         });
 
         await cli.configureWithDefaults();
@@ -558,6 +597,67 @@ describe('Vue CLI', () => {
       }
     );
 
+    it('leaves app source alone when Nuxt also declares gt-i18n', async () => {
+      useProject(
+        {
+          dependencies: { nuxt: '*', 'gt-vue': '*', 'gt-i18n': '*' },
+          devDependencies: { gt: '*' },
+        },
+        { 'gt.config.json': existingConfig(), 'src/.gitkeep': '' }
+      );
+      const setup = (command: string, dir: string) =>
+        routeMain().parseAsync(
+          [
+            '--skip-version-check',
+            command,
+            '--defaults',
+            '--translations-dir',
+            dir,
+          ],
+          { from: 'user' }
+        );
+      await setup('init', 'locales');
+      await setup('configure', 'src/new');
+      expect(fs.readdirSync('src')).toEqual(['.gitkeep']);
+      expect(readConfig().files.gt.output).toBe(
+        path.join('src/new', '[locale].json')
+      );
+    });
+
+    it.each([undefined, false])(
+      'publishes only the Vue catalog with files.gt.publish initially %s',
+      async (publish) => {
+        const json = { include: ['internal/[locale].json'] };
+        useProject(
+          { dependencies: { 'gt-vue': '*' }, devDependencies: { gt: '*' } },
+          {
+            'gt.config.json': existingConfig({
+              files: { json, gt: { output: LOCAL_OUTPUT, publish } },
+            }),
+            'internal/en.json': '{"private":"Internal"}',
+            'src/labels.ts':
+              "import { msg } from 'gt-vue'; export const label = msg`Save`;",
+          }
+        );
+        await new (probe(VueCLI))(new Command()).configureWithDefaults({
+          storage: 'cdn',
+        });
+        const settings = await generateSettings({});
+        const { files, publishMap } = await collectFiles(
+          {} as TranslateFlags,
+          settings,
+          Libraries.GT_VUE
+        );
+        expect(files.map(({ fileFormat }) => fileFormat)).toEqual([
+          'JSON',
+          'GTJSON',
+        ]);
+        expect(publishMap).toEqual(new Map([[TEMPLATE_FILE_ID, true]]));
+        expect(readConfig().publish).toBeUndefined();
+        expect(readConfig().files).toEqual({ json, gt: { publish: true } });
+      }
+    );
+
     it('keeps configured CDN storage for a pure React root under defaults', async () => {
       const manifest = useProject(
         { dependencies: { 'gt-react': '*' }, devDependencies: { gt: '*' } },
@@ -572,12 +672,6 @@ describe('Vue CLI', () => {
         generatedLoader: true,
         guidance: LOADER_GUIDANCE,
         installed: true,
-        runtimeSetup: {
-          hasOtherInlineRuntime: true,
-          hasVueRuntime: false,
-          ranReactSetup: false,
-        },
-        supportsCDN: true,
       });
       // A development-only gt-react is not an installed runtime.
       expect(
@@ -589,6 +683,114 @@ describe('Vue CLI', () => {
       expect(readConfig().publish).toBe(true);
       expect(readConfig().files?.gt).toBeUndefined();
     });
+
+    it.each([
+      [Libraries.GT_VUE, VueCLI, { nuxt: '*' }],
+      [Libraries.GT_VUE, VueCLI, { vite: '*' }],
+      [Libraries.GT_SVELTE, SvelteCLI, { vite: '*', '@sveltejs/kit': '*' }],
+      [Libraries.GT_SVELTE, SvelteCLI, {}],
+    ] as const)(
+      'switches %s from local to CDN storage (%#)',
+      async (runtime, CLI, devDependencies) => {
+        useProject(
+          {
+            dependencies: { [runtime]: '*' },
+            devDependencies: { ...devDependencies, gt: '*' },
+          },
+          {
+            'gt.config.json': existingConfig({
+              files: { gt: { output: LOCAL_OUTPUT } },
+            }),
+          }
+        );
+
+        await new (probe(CLI))(new Command()).configureWithDefaults({
+          storage: 'cdn',
+        });
+
+        expect(readConfig().publish).toBeUndefined();
+        expect(readConfig().files.gt).toEqual({ publish: true });
+        expect(
+          vi
+            .mocked(logger.warn)
+            .mock.calls.map(([message]) => String(message))
+            .filter((message) => message.includes('loadTranslations'))
+        ).toEqual([
+          expect.stringContaining(
+            `Remove the loadTranslations option from initializeGT() or initializeGTSPA() so ${runtime} loads translations from the CDN`
+          ),
+        ]);
+      }
+    );
+
+    it('keeps the initializeGTSPA step for a gt-react Vite root switching to CDN storage', async () => {
+      useProject(
+        {
+          dependencies: { 'gt-react': '*' },
+          devDependencies: { vite: '*', gt: '*' },
+        },
+        {
+          'gt.config.json': existingConfig({
+            files: { gt: { output: LOCAL_OUTPUT } },
+          }),
+        }
+      );
+
+      await new (probe(ReactCLI))(
+        new Command(),
+        Libraries.GT_REACT
+      ).configureWithDefaults({ storage: 'cdn' });
+
+      expect(
+        vi
+          .mocked(logger.warn)
+          .mock.calls.map(([message]) => String(message))
+          .filter((message) => message.includes('loadTranslations'))
+      ).toEqual([
+        expect.stringContaining(
+          'Remove the loadTranslations option and its import from the initializeGTSPA() call'
+        ),
+      ]);
+    });
+
+    it.each([
+      [Libraries.GT_VUE, VueCLI, 'gtVue'],
+      [Libraries.GT_SVELTE, SvelteCLI, 'gtSvelte'],
+    ] as const)(
+      'reports the %s Vite plugin that passes saved credentials',
+      async (runtime, CLI, plugin) => {
+        const viteConfig =
+          "import { defineConfig } from 'vite'\n\nexport default defineConfig({\n  plugins: [],\n})\n";
+        useProject(
+          {
+            dependencies: { [runtime]: '*', vite: '*' },
+            devDependencies: { gt: '*' },
+          },
+          {
+            'gt.config.json': existingConfig(),
+            'vite.config.ts': viteConfig,
+            [`node_modules/${runtime}/package.json`]: JSON.stringify({
+              name: runtime,
+              exports: { './vite': './vite.js' },
+            }),
+          }
+        );
+
+        await new (probe(CLI))(new Command()).configureWithDefaults();
+
+        expect(logger.message).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'Pass loadTranslations to initializeGT() or initializeGTSPA()'
+          )
+        );
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            `add import { ${plugin} } from '${runtime}/vite' and add ${plugin}() to the plugins of defineConfig`
+          )
+        );
+        expect(fs.readFileSync('vite.config.ts', 'utf8')).toBe(viteConfig);
+      }
+    );
 
     it.each([
       ['a peer declaration', { peerDependencies: { 'gt-vue': '*' } }],
@@ -607,12 +809,6 @@ describe('Vue CLI', () => {
         generatedLoader: true,
         guidance: LOADER_GUIDANCE,
         installed: false,
-        runtimeSetup: {
-          hasOtherInlineRuntime: false,
-          hasVueRuntime: false,
-          ranReactSetup: false,
-        },
-        supportsCDN: true,
       });
     });
   });

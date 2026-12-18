@@ -5,6 +5,12 @@ import { TEMPLATE_FILE_ID } from '../../../utils/constants.js';
 import type { Settings, TranslateFlags } from '../../../types/index.js';
 import type { Updates } from 'generaltranslation';
 
+vi.mock('../../../console/logging.js', () => ({
+  logErrorAndExit(message: string) {
+    throw new Error(message);
+  },
+}));
+
 vi.mock('../aggregateFiles.js', () => ({
   aggregateFiles: vi.fn(async () => ({
     files: [],
@@ -63,6 +69,17 @@ beforeEach(() => {
 });
 
 describe('collectFiles GTJSON', () => {
+  it('rejects a catalog without local output when it opts out of global publishing', async () => {
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+      updates: makeUpdates([{ hash: 'entry' }]),
+      saveExtractionCache: () => {},
+    });
+    const settings = makeSettings({ publish: true });
+    settings.files.placeholderPaths = {};
+    settings.files.gtJson.publish = false;
+    await expect(getGtFile(settings)).rejects.toThrow('files.gt');
+  });
+
   it('keys inline entries by hash while preserving custom id metadata', async () => {
     vi.mocked(aggregateInlineTranslations).mockResolvedValue({
       updates: [

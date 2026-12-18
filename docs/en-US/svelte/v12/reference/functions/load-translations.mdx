@@ -11,11 +11,11 @@ description: Resolve a requested locale and preload its translation catalog for 
 
 ```ts title="src/routes/+layout.server.ts" no-check
 import '#lib/gt.ts';
-import { loadTranslations } from 'gt-svelte';
+import { loadTranslations, parseLocale } from 'gt-svelte';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ cookies }) => ({
-  gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+export const load: LayoutServerLoad = async ({ request }) => ({
+  gt: await loadTranslations(parseLocale(request)),
 });
 ```
 
@@ -23,7 +23,7 @@ export const load: LayoutServerLoad = async ({ cookies }) => ({
 
 - **Locale resolution.** Resolves `locale` with [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale). If `locale` is `undefined`, empty, or matches no supported locale, it resolves to `defaultLocale`.
 - **Default locale shortcut.** When the resolved locale equals `defaultLocale`, `loadTranslations()` returns `{ locale: defaultLocale, translations: {} }` without invoking your configured `loadTranslations` callback.
-- **Caching and deduplication.** Concurrent calls for the same locale share one in-flight load. Loaded catalogs are cached according to [`cacheExpiryTime`](/docs/svelte/v12/reference/types/gt-svelte-config#cacheexpirytime), and `loadTranslations()` records the cached version so [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) avoids re-copying the catalog during SSR.
+- **Caching and deduplication.** Concurrent calls for the same locale share one in-flight load. Loaded catalogs are cached according to [`cacheExpiryTime`](/docs/svelte/v12/reference/types/gt-svelte-config#cacheexpirytime).
 - **Error behavior.** If your loader throws or rejects, in development (`NODE_ENV === 'development'`) the error propagates; in production it is logged and `loadTranslations()` resolves with `{ locale: resolvedLocale, translations: {} }` so the page still renders in source fallback.
 
 ## Parameters [#parameters]
@@ -58,27 +58,7 @@ Resolves to a [`GTTranslationsData`](/docs/svelte/v12/reference/types/gt-transla
 
 ## Examples [#examples]
 
-Combine a saved cookie with the `Accept-Language` header in `+layout.server.ts`:
-
-```ts title="src/routes/+layout.server.ts" no-check
-import '#lib/gt.ts';
-import { loadTranslations } from 'gt-svelte';
-import type { LayoutServerLoad } from './$types';
-
-export const load: LayoutServerLoad = async ({ cookies, request }) => {
-  const acceptLanguage = (request.headers.get('accept-language') ?? '')
-    .split(',')
-    .map((part) => part.split(';')[0].trim())
-    .filter(Boolean);
-  const cookieLocale = cookies.get('generaltranslation.locale');
-
-  return {
-    gt: await loadTranslations(
-      cookieLocale ? [cookieLocale, ...acceptLanguage] : acceptLanguage
-    ),
-  };
-};
-```
+Use [`parseLocale()`](/docs/svelte/v12/reference/functions/locale#parse-locale) as above for cookie and header negotiation. For a locale-prefixed URL, pass the validated route parameter directly, as in [URL-based locale routing](/docs/svelte/v12/guides/managing-locales#url-routing).
 
 ## Other notes [#other-notes]
 

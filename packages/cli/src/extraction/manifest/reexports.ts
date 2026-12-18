@@ -37,7 +37,7 @@ function importedName(specifier: t.ImportDeclaration['specifiers'][number]) {
   }
 }
 
-function forwards(ast: t.File) {
+export function forwards(ast: t.File) {
   const imports = new Map<string, Origin>();
   const exports = new Map<string, Origin>();
   for (const node of ast.program.body) {

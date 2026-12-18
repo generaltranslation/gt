@@ -152,9 +152,11 @@ export class TranslationsCache<TranslationValue extends Content> {
   public get<T extends TranslationValue>(
     key: TranslationKey<T>
   ): T | undefined {
-    const cacheKey = this.getCacheKey(key);
-    const table = owns(this.cache, cacheKey) ? this.cache : this.base;
-    return table[cacheKey] as T | undefined;
+    return this.getByHash(this.getCacheKey(key)) as T | undefined;
+  }
+
+  private getByHash(hash: Hash): TranslationValue | undefined {
+    return (owns(this.cache, hash) ? this.cache : this.base)[hash];
   }
 
   /**
@@ -180,6 +182,12 @@ export class TranslationsCache<TranslationValue extends Content> {
     return value as T;
   }
 
+  public hasAdditions(): boolean {
+    return (
+      this.pendingTranslations.size > 0 || Object.keys(this.cache).length > 0
+    );
+  }
+
   public getInternalCache(): Record<Hash, TranslationValue> {
     return Object.assign(copyJson(this.base), copyJson(this.cache));
   }
@@ -202,15 +210,24 @@ export class TranslationsCache<TranslationValue extends Content> {
     return translationPromise;
   }
 
-  /** Adds the entries of another cache that this one lacks. */
-  public addMissing(other: TranslationsCache<TranslationValue>): void {
-    for (const table of [other.cache, other.base]) {
-      for (const hash of Object.keys(table)) {
-        if (!owns(this.base, hash) && !owns(this.cache, hash)) {
-          this.cache[hash] = table[hash]!;
-        }
-      }
+  /** Bound translators and pending runtime requests keep using this cache after the loader resolves. */
+  public mergeLoaded(loaded: TranslationsCache<TranslationValue>): this {
+    const snapshot = this.replaceBase(loaded.base);
+    if (Object.keys(snapshot).some((hash) => !owns(this.base, hash))) {
+      this.base = { ...snapshot, ...this.base };
     }
+    this.update(loaded.cache);
+    return this;
+  }
+
+  /** Keep the live cache for bound translators, but let published entries supersede runtime additions. */
+  public replaceBase(base: Readonly<Record<Hash, TranslationValue>>) {
+    const previous = this.base;
+    this.base = base;
+    for (const hash of Object.keys(this.cache)) {
+      if (owns(base, hash)) delete this.cache[hash];
+    }
+    return previous;
   }
 
   public update(translations: Record<Hash, TranslationValue>): void {
@@ -321,6 +338,11 @@ export class TranslationsCache<TranslationValue extends Content> {
   ): void {
     for (const entry of batch) {
       const { key } = entry;
+      const published = this.getByHash(key);
+      if (published != null) {
+        entry.resolve(published);
+        continue;
+      }
       const result = response[key];
       if (result && result.success) {
         const translation = result.translation as TranslationValue;

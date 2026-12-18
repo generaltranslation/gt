@@ -150,6 +150,11 @@ const config: KnipConfig = {
       // The compiler is loaded with createRequire in src/plugin/compiler.ts; vite is an optional peer, for the plugin entry.
       ignoreDependencies: ['@generaltranslation/compiler', 'vite!', reactTypes],
     },
+    'packages/web': {
+      ...packageProject,
+      // Only the build-time /vite entry needs this optional peer.
+      ignoreDependencies: ['vite!'],
+    },
     'packages/vue-extractor': {
       ...packageProject,
       // Tests resolve it and symlink it into fixture projects.

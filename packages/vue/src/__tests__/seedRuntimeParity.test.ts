@@ -138,7 +138,7 @@ describe('React and Vue seed runtime parity', () => {
   it('keeps the non-portable allowlist narrow, sorted, and exhaustive', () => {
     const ids = NON_PORTABLE_SEEDS.map(({ id }) => id);
 
-    expect(ids).toHaveLength(24);
+    expect(ids).toHaveLength(22);
     expect(ids).toEqual([...ids].sort());
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.every((id) => reactSeedIds.includes(id))).toBe(true);
@@ -359,16 +359,6 @@ function assertNonPortableEvidence(fixture: NonPortableSeed): void {
     expect(catalog).toHaveProperty(reactHash);
     return;
   }
-  if (fixture.reason === 'unsupported-named-variable') {
-    expect(vueHash).not.toBe(reactHash);
-    expect(reactSource).toMatch(
-      /<(?:Currency|DateTime|Num|Var)\b[^>]*\bname\s*=/s
-    );
-    expect(collectVariableKeys(react.source).length).toBeGreaterThan(0);
-    expect(collectVariableKeys(vue.source)).toEqual([]);
-    return;
-  }
-
   if (fixture.reason === 'vue-text-coalescing') {
     expect(vueHash).not.toBe(reactHash);
     const reactWire = toSemanticWireSource(react.source);
@@ -469,19 +459,6 @@ function encodeSemanticWire(
   } finally {
     active.delete(value);
   }
-}
-
-/** Collects persisted variable names without normalizing away their contract. */
-function collectVariableKeys(value: unknown): string[] {
-  if (Array.isArray(value)) return value.flatMap(collectVariableKeys);
-  if (!isRecord(value)) return [];
-
-  return [
-    ...(typeof value.k === 'string' && typeof value.v === 'string'
-      ? [value.k]
-      : []),
-    ...Object.values(value).flatMap(collectVariableKeys),
-  ];
 }
 
 /** Counts authored text boundaries that Vue's template compiler can erase. */

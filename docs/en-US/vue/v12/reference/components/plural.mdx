@@ -7,13 +7,15 @@ description: Select cardinal plural branches using CLDR plural rules and exact n
 
 The `<Plural>` component chooses one branch for a numeric count `n` using ICU cardinal plural precedence: an exact numeric branch (`_0`, `_1`, `_2`, ...), then the active locale's CLDR cardinal category (`zero`, `one`, `two`, `few`, `many`), and finally the default slot fallback.
 
+[`<N />`](/docs/vue/v12/reference/components/n) displays the locale-formatted count of the nearest plural or ordinal. It takes no props or children.
+
 ## Overview [#overview]
 
 Use named slots when branches contain markup or components, or primitive attributes for plain text:
 
 ```vue title="src/components/CartSummary.vue"
 <script setup lang="ts">
-import { Num, Plural, T } from 'gt-vue';
+import { N, Plural, T } from 'gt-vue';
 
 defineProps<{ count: number }>();
 </script>
@@ -22,8 +24,8 @@ defineProps<{ count: number }>();
   <T>
     <Plural :n="count">
       <template #_0>Your cart is empty.</template>
-      <template #one>You have <Num :value="count" /> item in your cart.</template>
-      You have <Num :value="count" /> items in your cart.
+      <template #one>You have <N /> item in your cart.</template>
+      You have <N /> items in your cart.
     </Plural>
   </T>
 </template>

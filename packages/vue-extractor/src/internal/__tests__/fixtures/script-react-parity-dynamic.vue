@@ -5,19 +5,18 @@ const t = useGT();
 const messages = useMessages();
 const runtimeValue = String(Date.now());
 
-t(`Dynamic ${runtimeValue}`);
+void t({ maxChars: runtimeValue })`Dynamic length`;
 messages(runtimeValue);
 
-const dynamicOptions = { $context: runtimeValue };
-t('Dynamic options', dynamicOptions);
+void t({ context: runtimeValue })`Dynamic options`;
 
 msg?.('Optional direct msg');
 
 function receivesTranslator(translator: typeof t) {
-  return translator('Passed callback');
+  return translator`Passed callback`;
 }
 void receivesTranslator;
 
 const conditional = Date.now() > 0 ? t : String;
-conditional('Conditional callback');
+void conditional`Conditional callback`;
 </script>

@@ -5,15 +5,35 @@ import {
   initializeI18nConfig,
   setI18nCache,
 } from 'gt-i18n/internal';
+import {
+  addRuntimeCredentials,
+  createLocaleCookie,
+  type LocaleCookieConfig,
+} from '@generaltranslation/web';
+import { getRequestLocaleCandidates } from '@generaltranslation/web/server';
 import type {
   I18nCacheConstructorParams,
   I18nConfigParams,
 } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
-import { rememberCachedTranslations } from './hydration';
+import { getLocale, setBrowserState } from './browser.js';
 
 /** Configuration for {@link initializeGT}. */
-export type GTSvelteConfig = I18nConfigParams & I18nCacheConstructorParams;
+export type GTSvelteConfig = I18nConfigParams &
+  I18nCacheConstructorParams &
+  LocaleCookieConfig;
+
+export const localeCookie = /* @__PURE__ */ createLocaleCookie('svelte');
+
+/**
+ * Resolve the request locale from the configured cookie, then Accept-Language.
+ * @param request - An incoming Web Request or any object exposing a Fetch `Headers` instance.
+ */
+export function parseLocale(request: Pick<Request, 'headers'>): string {
+  return getI18nConfig().resolveSupportedLocale(
+    getRequestLocaleCandidates(request.headers, localeCookie.getName())
+  );
+}
 
 /** Serializable translations for one locale, as returned by {@link loadTranslations}. */
 export type GTTranslationsData = {
@@ -27,6 +47,9 @@ export type GTTranslationsData = {
  * Initializes General Translation. Call it once, from a module shared by the
  * server and the browser, before rendering or loading translations.
  * Calling it again replaces the configuration and clears cached translations.
+ * `projectId` and `apiKey` default to the `GT_PROJECT_ID` and `GT_API_KEY`
+ * environment variables; `gtSvelte()` from `gt-svelte/vite` passes them to
+ * the browser, and the API key only while the dev server runs.
  *
  * @param config - Locale, formatting, caching, and catalog loader settings.
  *
@@ -44,10 +67,13 @@ export type GTTranslationsData = {
  * ```
  */
 export function initializeGT(config: GTSvelteConfig): void {
-  initializeI18nConfig(config);
+  const runtimeConfig = addRuntimeCredentials(config, 'gt-svelte');
+  initializeI18nConfig(runtimeConfig);
+  localeCookie.configure(runtimeConfig);
+  setBrowserState(undefined);
   setI18nCache(
     new I18nCache<Content>({
-      ...config,
+      ...runtimeConfig,
       // In the browser, translations usually arrive once, from a load
       // function that client-side navigation does not rerun, so nothing
       // would reload them after they expire. Servers keep the default
@@ -83,7 +109,7 @@ export function resolveLocale(candidates?: string | string[]): string {
  * getLocaleDirection('fr'); // 'ltr'
  * ```
  */
-export function getLocaleDirection(locale: string): 'ltr' | 'rtl' {
+export function getLocaleDirection(locale = getLocale()): 'ltr' | 'rtl' {
   return getI18nConfig().getLocaleDirection(locale);
 }
 
@@ -108,7 +134,5 @@ export async function loadTranslations(
 ): Promise<GTTranslationsData> {
   const resolvedLocale = resolveLocale(locale);
   const translations = await getI18nCache().loadTranslations(resolvedLocale);
-  // Lets <GTProvider> skip adding them back to the cache they came from.
-  rememberCachedTranslations(resolvedLocale, translations);
   return { locale: resolvedLocale, translations };
 }

@@ -57,6 +57,7 @@
     "definition": "dist/index.d.cts"
   },
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "gt-i18n": "workspace:*",
     "generaltranslation": "workspace:*"
   },

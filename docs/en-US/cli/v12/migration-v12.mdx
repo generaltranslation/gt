@@ -5,10 +5,10 @@ description: How to keep existing translations and links to Markdown and MDX hea
 
 ---
 
-If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI.
+If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI.
 Tagged templates can change message hashes. Once you upload the new version, you can't migrate existing translations into it.
 
-File-only, `gt-vue`, and `gt-svelte` projects can skip `gt migrate`. Before running the v12 CLI, check the [file option names](#file-options) and, for Markdown or MDX, the [heading ID settings](#heading-ids).
+File-only projects can skip `gt migrate`. Before running the v12 CLI, check the [file option names](#file-options) and, for Markdown or MDX, the [heading ID settings](#heading-ids).
 
 <Callout type="warn">
   **Use [`gt migrate --local`](#local) ONLY if you do not use the General Translation platform.**
@@ -35,6 +35,8 @@ In each `options.jsonSchema` [composite entry](/docs/cli/v12/reference/config#op
 
 Use the `@samsara` npm tag to upgrade the CLI and SDK to the v12 release candidate. In the app directory containing `gt.config.json`, run `npx gt migrate --help` and check that it lists `--dry-run` and `--local`.
 
+For [Vue](/docs/vue/v12/guides/translating-strings) and [Svelte](/docs/svelte/v12/guides/translating-strings), convert message calls in single-file components as well as JavaScript and TypeScript modules. In Vue, move shared configuration to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) before creating the app plugin. Keep SvelteKit’s [server and browser setup](/docs/svelte/v12/guides/configuring#server-and-browser) separate from browser-only SPA initialization.
+
 Copy this prompt into your coding agent. Review the changes, then migrate [on the platform](#platform) or [in local files](#local).
 
 <Accordions>
@@ -45,7 +47,15 @@ Migrate this project's General Translation strings to tagged templates.
 
 Trace imports and aliases for t, msg, tx and the functions returned by
 useGT() and getGT(). Leave unrelated functions, existing tags, JSX
-components, /compat dictionaries, gt-vue and gt-svelte alone.
+components and /compat dictionaries alone. In Vue and Svelte, include
+script blocks, template expressions and shared JS/TS modules. Keep
+Vue translations in templates or computed getters, and Svelte
+translations in markup or $derived expressions. Import module-level
+t and m only from gt-vue/spa or gt-svelte/spa after initializeGTSPA.
+Don't introduce /compat imports in either framework. Vue's previous
+plain strings treated braces as literal text. Don't turn them into
+variables. For Svelte runtime translations, import tx and dyn from
+gt-svelte and pass the request locale on the server.
 
 Keep text, whitespace, punctuation and placeholder names intact.
 Import msg, plural, ordinal, select, part, n, num, date, time and derive

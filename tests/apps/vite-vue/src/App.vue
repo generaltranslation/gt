@@ -6,8 +6,6 @@ const t = useGT();
 const locale = useLocale();
 const setLocale = useSetLocale();
 
-document.documentElement.lang = locale.value;
-
 async function selectLocale(event: Event) {
   await setLocale((event.target as HTMLSelectElement).value);
 }
@@ -16,7 +14,7 @@ async function selectLocale(event: Event) {
 <template>
   <main>
     <h1>{{ moduleGreeting }}</h1>
-    <p>{{ t('Component translation shares the SPA runtime.') }}</p>
+    <p>{{ t`Component translation shares the SPA runtime.` }}</p>
     <p>Locale: {{ locale }}</p>
     <p>Module evaluations: {{ moduleEvaluationCount }}</p>
     <p>Bootstrap: ready</p>

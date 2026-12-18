@@ -525,7 +525,7 @@
       "excludeFiles": [
         "**/__tests__/**",
         "**/__mocks__/**",
-        "packages/react/src/setup/runtimeCredentials.ts",
+        "packages/web/src/setup/runtimeCredentials.ts",
         "packages/next/src/setup/runtimeCredentials.ts"
       ],
       "rules": {
@@ -561,7 +561,7 @@
       "excludeFiles": [
         "**/__tests__/**",
         "**/__mocks__/**",
-        "packages/react/src/setup/runtimeCredentials.ts",
+        "packages/web/src/setup/runtimeCredentials.ts",
         "packages/next/src/setup/runtimeCredentials.ts",
         "packages/core/src/utils/hostLocale.ts",
         "packages/core/src/utils/hostTimeZone.ts",

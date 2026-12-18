@@ -10,9 +10,10 @@ export async function isBundleReportTarget({
   const [owner] = repository.split('/');
   const seen = new Set();
   let branch = base;
-  while (branch !== 'samsara') {
-    // A sync PR from main is not a stack parent.
-    if (branch === 'main' || seen.has(branch) || seen.size >= 10) return false;
+  while (branch !== 'main') {
+    // A release PR from samsara is not a stack parent.
+    if (branch === 'samsara' || seen.has(branch) || seen.size >= 10)
+      return false;
     seen.add(branch);
     // Two matches are enough to reject an ambiguous parent without choosing a route.
     const query = new URLSearchParams({
