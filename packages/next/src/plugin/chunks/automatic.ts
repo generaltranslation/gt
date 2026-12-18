@@ -90,8 +90,14 @@ export function injectSegment(
   const ranges: t.Expression[] = [];
   const names = new Set<string>();
   traverse(ast, {
-    Identifier({ node, scope }) {
-      if (node.name !== 'globalThis' || scope.getBinding(node.name))
+    Identifier({ node, scope, parent }) {
+      // Babel omits TypeScript enum and namespace bindings from its lexical scope.
+      if (
+        node.name !== 'globalThis' ||
+        scope.getBinding(node.name) ||
+        t.isTSEnumDeclaration(parent) ||
+        t.isTSModuleDeclaration(parent)
+      )
         names.add(node.name);
     },
     JSXIdentifier({ node }) {

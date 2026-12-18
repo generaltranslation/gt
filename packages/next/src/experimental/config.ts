@@ -2,14 +2,27 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NextConfig } from 'next';
+// oxlint-disable-next-line no-restricted-imports -- only loaded from next.config
+import * as v from 'valibot';
 import { readCatalogs } from '../plugin/chunks/catalogs';
 import { enrollInjected } from '../plugin/chunks/automatic';
 import { discoverSegments } from '../plugin/chunks/segments';
 import { distDir } from '../plugin/nodeCompat';
-import { appDirectory, projectPath } from '../plugin/evidence/scope';
+import {
+  appDirectory,
+  fail,
+  nonEmptyPath,
+  projectPath,
+} from '../plugin/evidence/scope';
 import { withTranslationEvidence } from './evidence';
 import { associate } from '../plugin/chunks/associate';
 import { readOutputs } from '../plugin/chunks/outputs';
+
+const optionsSchema = v.object({
+  manifestPath: nonEmptyPath,
+  /** Wrap locally defined server pages and nested layouts during production builds. */
+  autoInject: v.optional(v.boolean(), false),
+});
 
 function writeJson(directory: string, data: object): string {
   const json = JSON.stringify(data);
@@ -20,14 +33,17 @@ function writeJson(directory: string, data: object): string {
 
 export function withTranslationChunks(
   config: NextConfig,
-  options: Omit<Parameters<typeof withTranslationEvidence>[1], 'onReport'> & {
-    /** Wrap locally defined server pages and nested layouts during production builds. */
-    autoInject?: boolean;
-  }
+  options: v.InferInput<typeof optionsSchema>
 ): NextConfig {
-  const app = appDirectory(options.manifestPath);
+  const result = v.safeParse(optionsSchema, options);
+  if (!result.success)
+    fail(
+      'Invalid withTranslationChunks option',
+      v.getDotPath(result.issues[0]) ?? 'options'
+    );
+  const { manifestPath, autoInject } = result.output;
+  const app = appDirectory(manifestPath);
   const turbopack = config.turbopack;
-  const autoInject = options.autoInject === true;
   const rules = { ...turbopack?.rules };
   if (autoInject) {
     let glob = '*.{js,jsx,ts,tsx}';
@@ -87,7 +103,7 @@ export function withTranslationChunks(
       },
     },
     {
-      ...options,
+      manifestPath,
       onReport(report, { projectDir, distDir: dist, sourceFiles }) {
         const catalogs = readCatalogs(config, projectDir);
         const routes = discoverSegments(

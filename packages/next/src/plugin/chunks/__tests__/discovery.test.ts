@@ -27,6 +27,22 @@ function fixture(files: Record<string, string>) {
   return root;
 }
 
+it.each([
+  [{}, 'manifestPath'],
+  [{ manifestPath: '' }, 'manifestPath'],
+  [{ manifestPath: 42 }, 'manifestPath'],
+  [{ manifestPath: 'missing.json', autoInject: 'true' }, 'autoInject'],
+  [{ manifestPath: 'missing.json', autoInject: null }, 'autoInject'],
+] as const)(
+  'rejects invalid chunk options before resolving the manifest (%j)',
+  (options, key) => {
+    // @ts-expect-error JavaScript configs can supply invalid options.
+    expect(() => withTranslationChunks({}, options)).toThrow(
+      new RegExp('Invalid withTranslationChunks option.*' + key, 's')
+    );
+  }
+);
+
 it('resolves the injected join helper from the app even for a sibling without gt-next', () => {
   const manifest = {
     format: 'gt-extract-manifest',

@@ -229,19 +229,6 @@ describe('gt-next package exports', () => {
     ]);
   });
 
-  it('keeps implicitly reused route modules transparent during client SSR', () => {
-    runNode([
-      '--input-type=module',
-      '--eval',
-      `
-        import assert from 'node:assert/strict';
-        import { renderSegment } from 'gt-next/internal/_auto';
-        const result = { type: 'main' };
-        assert.equal(renderSegment('app/page', result), result);
-      `,
-    ]);
-  });
-
   it('exposes exactly the supported subpaths', () => {
     const { exports } = JSON.parse(
       readFileSync(join(packageRoot, 'package.json'), 'utf8')
@@ -398,7 +385,7 @@ describe('gt-next package exports', () => {
     ['/server', [], 'gt-next/server', serverExports],
   ])(
     'loads the tagged-template message API from the built %s entry',
-    (_runtime, conditions, entry, expected) => {
+    (runtime, conditions, entry, expected) => {
       runNode([
         `--import=${stubServerOnly}`,
         ...conditions,
@@ -410,6 +397,11 @@ describe('gt-next package exports', () => {
           const i18n = await import('gt-i18n');
 
           assert.deepEqual(Object.keys(entry).sort(), ${JSON.stringify(expected)});
+          if (${runtime === 'server'}) {
+            const { renderSegment } = await import('gt-next/internal/_auto');
+            const result = { type: 'main' };
+            assert.equal(renderSegment('app/page', result), result);
+          }
           if (entry.msg) {
             for (const name of ['msg', 'isMsg', 'mSource', 'derive', 'plural', 'part', 'n']) {
               assert.equal(entry[name], i18n[name], name);
