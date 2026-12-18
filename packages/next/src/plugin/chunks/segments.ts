@@ -12,6 +12,12 @@ const traverse = (
 
 const rootLayout = /^(?:src\/)?app\/layout$/;
 const chunks = 'gt-next/experimental/chunks';
+const providerSources = new Set([
+  'gt-next',
+  'gt-next/compat',
+  'gt-react',
+  'gt-react/compat',
+]);
 
 function unsupported(entry: string): never {
   throw new Error(
@@ -86,25 +92,26 @@ function layoutReferences(
   references: Map<t.Node, string>
 ) {
   const names = new Set<string>();
-  let hasRest = false;
+  let simpleSlots = true;
   for (const prop of props.properties) {
     if (t.isRestElement(prop) && t.isIdentifier(prop.argument)) {
-      hasRest = true;
+      simpleSlots = false;
       continue;
     }
-    if (
-      !t.isObjectProperty(prop) ||
-      prop.computed ||
-      !t.isIdentifier(prop.key) ||
-      !t.isIdentifier(prop.value, { name: prop.key.name }) ||
-      names.has(prop.key.name)
-    )
-      return;
-    names.add(prop.key.name);
+    if (!t.isObjectProperty(prop) || prop.computed) return;
+    const name = t.isIdentifier(prop.key)
+      ? prop.key.name
+      : t.isStringLiteral(prop.key)
+        ? prop.key.value
+        : undefined;
+    if (name === undefined || names.has(name)) return;
+    names.add(name);
+    if (!t.isIdentifier(prop.key) || !t.isIdentifier(prop.value, { name }))
+      simpleSlots = false;
   }
   for (const name of names) {
-    // A rest prop can forward unverified slots. Destructuring excludes children from it.
-    if (hasRest && name !== 'children') continue;
+    // Rest and renamed props obscure slot names but leave the children binding intact.
+    if (!simpleSlots && name !== 'children') continue;
     const binding = component.scope.getBinding(name);
     const [ref] = binding?.referencePaths ?? [];
     if (binding?.constant && binding.references === 1 && ref)
@@ -118,9 +125,7 @@ function importsProvider(node: t.Statement) {
   return (
     t.isImportDeclaration(node) &&
     node.importKind !== 'type' &&
-    ['gt-next', 'gt-next/compat', 'gt-react', 'gt-react/compat'].includes(
-      node.source.value
-    ) &&
+    providerSources.has(node.source.value) &&
     node.specifiers.some(
       (specifier) =>
         t.isImportNamespaceSpecifier(specifier) ||
@@ -132,8 +137,7 @@ function importsProvider(node: t.Statement) {
   );
 }
 
-// Follow only JSX children. Props, callbacks and expressions can send the
-// router subtree somewhere outside the segment.
+// Props, callbacks and expressions can send children outside the segment.
 function wrapsChildren(
   element: t.JSXElement | t.JSXFragment,
   references: ReadonlyMap<t.Node, string>
@@ -226,6 +230,7 @@ function inspectEntry(
   const references = new Map<t.Node, string>();
   // TypeScript cannot see the assignment inside the Babel visitor.
   let indirectProps = false as boolean;
+  let loadsProvider = ast.program.body.some(importsProvider);
   let returned: t.JSXElement | undefined;
   traverse(ast, {
     ExportDefaultDeclaration(path) {
@@ -235,6 +240,22 @@ function inspectEntry(
     ReferencedIdentifier({ node }) {
       if (node.name === 'arguments' || node.name === 'eval')
         indirectProps = true;
+    },
+    CallExpression({ node }) {
+      if (
+        !t.isIdentifier(node.callee, { name: 'require' }) &&
+        !t.isImport(node.callee)
+      )
+        return;
+      const [source] = node.arguments;
+      if (t.isStringLiteral(source) && providerSources.has(source.value))
+        loadsProvider = true;
+      if (
+        t.isTemplateLiteral(source) &&
+        !source.expressions.length &&
+        providerSources.has(source.quasis[0]?.value.cooked ?? '')
+      )
+        loadsProvider = true;
     },
     JSXElement(path) {
       const name = path.get('openingElement').get('name');
@@ -283,7 +304,7 @@ function inspectEntry(
     ) &&
     (root ||
       indirectProps ||
-      ast.program.body.some(importsProvider) ||
+      loadsProvider ||
       !wrapsChildren(wrapper, references))
   )
     unsupported(entry);

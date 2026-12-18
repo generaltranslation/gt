@@ -111,6 +111,25 @@ it('allows a nested layout shell to forward children without claiming a spread s
   expect(hosts.get('app/shop/layout')).toEqual(new Set());
 });
 
+it('accepts a renamed parameter without inferring a slot from the alias', () => {
+  const files = {
+    'app/layout.tsx': layout,
+    'app/shop/layout.tsx': `${imports}
+      export default ({ children, params: routeParams, cart: basket }) =>
+        <Segment id="app/shop/layout">
+          <Shell params={routeParams}>{children}</Shell>
+          {basket}
+        </Segment>`,
+  };
+  const { segments, hosts } = discoverSegments(
+    fixture(files),
+    Object.keys(files),
+    undefined
+  );
+  expect([...segments]).toEqual(['app/shop/layout']);
+  expect(hosts.get('app/shop/layout')).toEqual(new Set());
+});
+
 it('keeps named slot verification direct when children are wrapped', () => {
   const files = {
     'app/layout.tsx': layout,
@@ -136,6 +155,7 @@ it.each([
   ['children', '<Shell>{children}{children}</Shell>'],
   ['children', '<Shell {...arguments[0]}>{children}</Shell>'],
   ['children', '<Shell other={eval("children")}>{children}</Shell>'],
+  ['children, "children": copy', '<Shell copy={copy}>{children}</Shell>'],
   ['children, children: copy', '<Shell copy={copy}>{children}</Shell>'],
   ['children, [key]: copy', '<Shell copy={copy}>{children}</Shell>'],
 ])('rejects ambiguous layout forwarding through %s in %s', (props, body) => {
@@ -150,6 +170,11 @@ it.each([
 });
 
 it.each([
+  "const { GTProvider: Reset } = require('gt-next');",
+  "const Reset = require('gt-next/compat').GTProvider;",
+  "function Reset({children}) { const { GTProvider } = require('gt-react'); return <GTProvider>{children}</GTProvider> }",
+  'const Reset = require(`gt-react/compat`).GTProvider;',
+  "const { GTProvider: Reset } = await import('gt-next');",
   "import { GTProvider as Reset } from 'gt-next';",
   "import { GTProvider } from 'gt-next/compat'; const Reset = GTProvider;",
   "import * as GT from 'gt-next'; const Reset = GT.GTProvider;",
