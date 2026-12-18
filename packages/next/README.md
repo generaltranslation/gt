@@ -107,6 +107,10 @@ Set `files.gt.output` in `gt.config.json` to the same public JSON files your loc
 
 Write the boundaries in the app. Import `GTProvider` from `gt-next` and `GTSegment` from `gt-next/experimental/chunks`. In the root layout, put `<GTSegment id="HOISTED">{children}</GTSegment>` inside `<GTProvider disableProviderStreaming>`. For finer delivery, return a segment wrapping the page or layout content with its literal project-relative entry ID, such as `app/shop/page`. Unwrapped pages inherit the nearest verified layout or the root. Ambiguous wrappers fail the build.
 
+To add boundaries automatically, pass `autoInject: true` alongside `manifestPath` in the second argument to `withTranslationChunks`. Keep the root provider and `HOISTED` segment. Extract the original sources as usual. During a production Turbopack build, the loader wraps return values of directly default-exported server functions and arrows in pages and nested layouts. It leaves your files unchanged. Existing experimental segment imports keep their manual behavior.
+
+Client entries, re-exports, indirect default exports and cached components inherit the nearest eligible layout or the root. Keep custom translation overrides out of automatically segmented subtrees. An injected segment can shadow a regular `GTSegment translations={...}` supplied by an ancestor, including one in an imported shell. For custom overrides, use manual placement instead.
+
 Next renders `loading` and `error` inside the layout and outside the page. Their client translations inherit the closest verified layout segment, including one in the same directory. With no such segment they stay in `HOISTED`.
 
 For a nested `not-found` outside named slots, the closest verified layout below the root supplies the client translations. For example, `app/shop/not-found` can use `app/shop/layout` even when `app/shop/page` has its own segment. Without a verified layout below the root, the translations stay in `HOISTED`.

@@ -233,12 +233,15 @@ try {
       })
     );
   };
+  const pageSource = join(cwd, 'app/page.jsx');
+  const originalPage = readFileSync(pageSource, 'utf8');
   const manifest = build();
   const original = json('.next/server/gt-chunks.json');
   // pnpm's global store can sit outside the workspace inferred from the lockfile.
   delete env.FIXTURE_ROOT;
   env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT = root;
   assert.deepEqual(build(), manifest);
+  assert.equal(readFileSync(pageSource, 'utf8'), originalPage);
   const updated = json('translations/fr.json');
   const gardenia = '695eb5242c015c13';
   const helper = Object.keys(manifest.fr.imports).find((site) =>
@@ -308,6 +311,7 @@ try {
   })) {
     if (!file.endsWith('.js')) continue;
     const code = readFileSync(join(cwd, '.next/static/chunks', file), 'utf8');
+    assert.doesNotMatch(code, /GTS1_[a-f0-9]{24}/);
     assert.doesNotMatch(
       code,
       /(?:fr|ja)_(?:Gardenia|Juniper|Carnation|Not found)/

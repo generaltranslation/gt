@@ -278,12 +278,12 @@
     },
     {
       "path": "app/page.jsx",
-      "digest": "5f25ba19156f77150d9755ea5010ce4684a8f83984bcd592fcdd1a6075a5192f",
+      "digest": "78508762845705e1f6685f199b922c557733591b9c1f263458b308c5fd100ded",
       "sites": [
         {
-          "id": "665c097c565300ee",
-          "start": 211,
-          "end": 224,
+          "id": "5c8fcd521d7e2a9f",
+          "start": 116,
+          "end": 129,
           "kind": "deferred",
           "hashes": ["23134710e6080795"],
           "resolution": "exact"

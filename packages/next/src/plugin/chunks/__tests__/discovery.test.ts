@@ -59,6 +59,21 @@ it('resolves the injected join helper from the app even for a sibling without gt
     { turbopack: { resolveAlias: { existing: './local.js' } } },
     { manifestPath: join(app, '.gt/manifest.json') }
   );
+  expect(JSON.stringify(config.turbopack?.rules)).not.toContain(
+    'segmentLoader.js'
+  );
+  const enabled = withTranslationChunks(
+    {
+      turbopack: { rules: { '*.{js,jsx,ts,tsx}': { loaders: ['existing'] } } },
+    },
+    { manifestPath: join(app, '.gt/manifest.json'), autoInject: true }
+  );
+  expect(enabled.turbopack?.rules?.['*.{js,jsx,ts,tsx}']).toEqual({
+    loaders: ['existing'],
+  });
+  expect(JSON.stringify(enabled.turbopack?.rules)).toContain(
+    'segmentLoader.js'
+  );
   const aliases = config.turbopack?.resolveAlias;
   expect(aliases?.existing).toBe('./local.js');
   const helper = aliases?.['gt-next/internal/_join'];

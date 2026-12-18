@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NextConfig } from 'next';
 import { readCatalogs } from '../plugin/chunks/catalogs';
+import { enrollInjected } from '../plugin/chunks/automatic';
 import { discoverSegments } from '../plugin/chunks/segments';
 import { distDir } from '../plugin/nodeCompat';
 import { appDirectory, projectPath } from '../plugin/evidence/scope';
@@ -19,9 +20,42 @@ function writeJson(directory: string, data: object): string {
 
 export function withTranslationChunks(
   config: NextConfig,
-  options: Omit<Parameters<typeof withTranslationEvidence>[1], 'onReport'>
+  options: Omit<Parameters<typeof withTranslationEvidence>[1], 'onReport'> & {
+    /** Wrap locally defined server pages and nested layouts during production builds. */
+    autoInject?: boolean;
+  }
 ): NextConfig {
+  const app = appDirectory(options.manifestPath);
   const turbopack = config.turbopack;
+  const autoInject = options.autoInject === true;
+  const rules = { ...turbopack?.rules };
+  if (autoInject) {
+    let glob = '*.{js,jsx,ts,tsx}';
+    while (Object.hasOwn(rules, glob)) glob = glob.replace('*.{', '*.{js,');
+    rules[glob] = [
+      {
+        condition: {
+          all: [
+            'production',
+            { not: 'foreign' },
+            { not: 'browser' },
+            { path: /(?:^|\/)(?:page|layout)\.[jt]sx?$/ },
+          ],
+        },
+        loaders: [
+          {
+            loader: join(distDir, 'plugin/chunks/segmentLoader.js'),
+            options: {
+              app,
+              ...(config.pageExtensions
+                ? { pageExtensions: config.pageExtensions }
+                : {}),
+            },
+          },
+        ],
+      },
+    ];
+  }
   const pattern = '*.{js,jsx,ts,tsx,mjs,mts}';
   const existing = turbopack?.rules?.[pattern];
   const wrapped = withTranslationEvidence(
@@ -30,7 +64,7 @@ export function withTranslationChunks(
       turbopack: {
         ...turbopack,
         rules: {
-          ...turbopack?.rules,
+          ...rules,
           [pattern]: [
             ...(existing
               ? Array.isArray(existing)
@@ -61,6 +95,7 @@ export function withTranslationChunks(
           sourceFiles,
           config.pageExtensions
         );
+        if (autoInject) enrollInjected(dist, routes);
         const paths = readOutputs(
           dist,
           projectDir,
@@ -109,7 +144,6 @@ export function withTranslationChunks(
     }
   );
   // The importing workspace package may not have its own gt-next dependency.
-  const app = appDirectory(options.manifestPath);
   return {
     ...wrapped,
     turbopack: {

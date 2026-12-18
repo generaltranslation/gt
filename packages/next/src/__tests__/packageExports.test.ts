@@ -229,6 +229,19 @@ describe('gt-next package exports', () => {
     ]);
   });
 
+  it('keeps implicitly reused route modules transparent during client SSR', () => {
+    runNode([
+      '--input-type=module',
+      '--eval',
+      `
+        import assert from 'node:assert/strict';
+        import { renderSegment } from 'gt-next/internal/_auto';
+        const result = { type: 'main' };
+        assert.equal(renderSegment('app/page', result), result);
+      `,
+    ]);
+  });
+
   it('exposes exactly the supported subpaths', () => {
     const { exports } = JSON.parse(
       readFileSync(join(packageRoot, 'package.json'), 'utf8')
@@ -250,6 +263,7 @@ describe('gt-next package exports', () => {
       './experimental/chunks',
       './experimental/config',
       './internal/_join',
+      './internal/_auto',
     ]);
   });
 
