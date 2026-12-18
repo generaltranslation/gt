@@ -34,7 +34,7 @@ All types of contributions are encouraged and valued. See the [Table of Contents
   - [Join The Project Team](#join-the-project-team)
   - [Attribution](#attribution)
 
-When [opening an issue](https://github.com/generaltranslation/gt/issues/new/choose) about a GT library, choose **Library issue** and include each affected package and its exact version (e.g. `gt-next@12.0.0`). For everything else, choose **General issue**.
+When [opening an issue](https://github.com/generaltranslation/gt/issues/new/choose) about a GT library, choose **Library issue**. List each package and its exact version on the `Affected packages:` line (e.g. `gt-next@12.0.0, gt-react@12.0.0`). GitHub automatically applies `v12` for 12.x, `pre-v12` for earlier versions, or both for mixed reports. For everything else, choose **General issue**.
 
 ## I Have a Question
 
