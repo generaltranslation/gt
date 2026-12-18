@@ -20,9 +20,19 @@
   import { getI18nConfig } from 'gt-i18n/internal';
   import type { Snippet } from 'svelte';
   import { onMount, untrack } from 'svelte';
+  import {
+    detectLocale,
+    readLocaleCookie,
+    registerRoot,
+    spa,
+  } from '../runtime/browser';
   import { resolveLocale } from '../runtime/config';
   import { requiresTranslation } from '../runtime/lookup';
-  import { GTState, setGTState } from '../runtime/state.svelte';
+  import {
+    getParentGTState,
+    GTState,
+    setGTState,
+  } from '../runtime/state.svelte';
   import {
     warnLocaleLoadFailed,
     warnMissingProviderTranslations,
@@ -46,28 +56,40 @@
   // it, a locale that needs translating starts in the default locale (not
   // whatever the shared cache holds) and loads after mount in the browser.
   const requestedLocale = untrack(() => resolveLocale(locale));
+  const parent = getParentGTState();
   const state = untrack(() => {
+    if (!parent && spa && locale === undefined && !translations) return spa;
     if (translations) {
-      const initialState = new GTState(requestedLocale);
+      const initialState = new GTState(requestedLocale, false, parent);
       initialState.hydrate(requestedLocale, translations);
       return initialState;
     }
     if (!requiresTranslation(requestedLocale)) {
-      return new GTState(requestedLocale);
+      return new GTState(requestedLocale, false, parent);
     }
     warnMissingProviderTranslations(requestedLocale);
-    return new GTState(getI18nConfig().getDefaultLocale());
+    return new GTState(getI18nConfig().getDefaultLocale(), false, parent);
   });
   setGTState(state);
 
-  function load(nextLocale: string): void {
+  function load(nextLocale: string, startup = false): void {
     state
-      .setLocale(nextLocale)
+      .setLocale(nextLocale, startup)
       .catch((error: unknown) => warnLocaleLoadFailed(nextLocale, error));
   }
 
+  // Descendant onMount callbacks run before this provider's.
+  $effect.pre(() => {
+    if (!parent && state !== spa) return registerRoot(state);
+  });
+
   onMount(() => {
-    if (state.locale !== requestedLocale) load(requestedLocale);
+    if (state === spa) return;
+    const next = !parent && previous.locale === undefined && !previous.translations
+      ? detectLocale(undefined, readLocaleCookie())
+      : requestedLocale;
+    const needsLoad = state.mount(next);
+    if (needsLoad) load(next, !parent);
   });
 
   // Follow later prop changes, such as a navigation that reran `load`.

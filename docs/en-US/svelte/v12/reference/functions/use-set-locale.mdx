@@ -35,7 +35,7 @@ description: Switch the active locale on the client after loading its translatio
 - **Locale resolution.** The requested `locale` string is passed through [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale) before loading, so language tags such as `'es-MX'` resolve to the closest configured locale (or `defaultLocale` if unsupported).
 - **Load before switch.** `setLocale(next)` awaits the translation catalog for the resolved locale before updating the provider's locale state. Existing content stays on screen while the new catalog loads, preventing a flash of untranslated source text.
 - **Last request wins.** If `setLocale()` is called again before an earlier load finishes, the older request is ignored even if it resolves later. A [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) prop change also cancels any pending `setLocale()`.
-- **No automatic persistence.** `setLocale()` updates in-memory component state only. Persist the user's choice yourself (for example, in a cookie, `localStorage`, or URL route) so server-side renders and page reloads keep the chosen locale. (See [Managing locales](/docs/svelte/v12/guides/managing-locales)).
+- **Automatic persistence.** After a root change, the browser updates the locale cookie and document language and direction. A nested provider affects only its subtree. With [`initializeGTSPA()`](/docs/svelte/v12/reference/functions/initialize-gt-spa), changing locale reloads the page.
 
 ## Parameters [#parameters]
 
@@ -45,21 +45,21 @@ description: Switch the active locale on the client after loading its translatio
 
 {/* sdk:returns gt-svelte#useSetLocale */}
 
-**Returns:** `(locale: string) => Promise<void>`
+**Returns:** `(locale: string | string[]) => Promise<void>`
 
 {/* /sdk */}
 
-An async function accepting a BCP 47 locale tag (or configured alias). The returned promise resolves after the target locale's translations have loaded and the provider state has updated (or immediately if the request was superseded by a newer call).
+Pass a locale or ordered preference list to the returned async function.
 
 ## Errors [#errors]
 
-Calling the returned `setLocale()` function when no enclosing [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) exists rejects with a diagnostic error (`Cannot change the locale outside <GTProvider>`). Wrap your component tree in [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) before calling `setLocale()`.
+Without a provider or [initialized SPA](/docs/svelte/v12/reference/functions/initialize-gt-spa), calling the returned setter rejects.
 
 If the underlying translation loader rejects (for example, a network failure or an error thrown by [`loadTranslations`](/docs/svelte/v12/reference/types/gt-svelte-config#loadtranslations)), the promise rejects and the active locale remains unchanged.
 
 ## Examples [#examples]
 
-Persist the selected locale in a cookie alongside updating client state:
+Disable the switcher while translations load:
 
 ```svelte title="src/lib/LocaleMenu.svelte"
 <script lang="ts">
@@ -75,7 +75,6 @@ Persist the selected locale in a cookie alongside updating client state:
     loading = true;
     try {
       await setLocale(next);
-      document.cookie = `locale=${encodeURIComponent(next)}; Path=/; Max-Age=31536000; SameSite=Lax`;
     } finally {
       loading = false;
     }

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hashSource } from 'generaltranslation/id';
+import { parseExpression } from '@babel/parser';
+import { isTaggedTemplateExpression } from '@babel/types';
+import { hashSource, hashString } from 'generaltranslation/id';
+import { msg, num } from 'gt-i18n';
+import { isGTMessageHelperName } from 'generaltranslation/internal';
+import { extractMessageTemplates } from '../internal-messages';
 import { transformWithPlugin } from './transformWithPlugin';
 import wireFormatCases from '../../../../test-fixtures/message-tree-wire-format.json';
 
@@ -35,6 +40,120 @@ async function compile(
     `import { ${helpers} } from '${source}';\n${body}\n`
   );
 }
+
+describe('extractMessageTemplates', () => {
+  const resolve = (name: string) =>
+    isGTMessageHelperName(name) ? name : undefined;
+
+  it.each(wireFormatCases)('$name', ({ template, options, tree, hash }) => {
+    const metadata = {
+      ...options,
+      ...(options.maxChars !== undefined && {
+        maxChars: Math.abs(options.maxChars),
+      }),
+      ...(template.includes('derive(') && { staticId: hashString(hash) }),
+    };
+    expect(extractMessageTemplates(template, resolve)).toEqual([
+      { source: tree, metadata, hash },
+    ]);
+  });
+
+  it('reads an already identified tag and resolves only its local helpers', () => {
+    const node = parseExpression(
+      'translate({ context: "header" })`${p!(props.count!, { other: gt.part`${gt.n} for ${user.name}` })}`',
+      { plugins: ['typescript'] }
+    );
+    if (!isTaggedTemplateExpression(node)) throw new Error('Expected a tag');
+    const helpers = new Map([
+      ['p', 'plural'],
+      ['gt.part', 'part'],
+      ['gt.n', 'n'],
+    ]);
+    expect(extractMessageTemplates(node, (name) => helpers.get(name))).toEqual(
+      extractMessageTemplates(
+        't({ context: "header" })`${plural(count, { other: part`${n} for ${name}` })}`',
+        resolve
+      )
+    );
+  });
+
+  it('uses the runtime variable name for stored objects in holes and helpers', () => {
+    const cost = { cost: 3 };
+    const runtime = msg`Total: ${cost} / ${num(cost)}`;
+    if (typeof runtime === 'string') throw new Error('Expected a message tree');
+    const [message] = extractMessageTemplates(
+      'msg`Total: ${cost} / ${num(cost)}`',
+      resolve,
+      (name) => (name === 'cost' ? '{ cost: 3 }' : undefined)
+    );
+    expect(message).toMatchObject({
+      source: runtime.tree,
+      hash: runtime.$_hash,
+    });
+  });
+
+  it('preserves await in a template extracted from an async function', () => {
+    expect(
+      extractMessageTemplates(
+        't`Hello, ${{ name: await loadName() }}!`',
+        resolve
+      )
+    ).toEqual(extractMessageTemplates('t`Hello, ${{ name }}!`', resolve));
+  });
+
+  it('keeps dynamic values anonymous without guessing helpers from their spelling', () => {
+    const [message] = extractMessageTemplates(
+      'gt.msg({ "context": "footer" } as const)`${date()} ${props.name as string}`',
+      () => undefined
+    );
+    expect(message.source).toEqual([['_gt_1'], ' ', ['_gt_2']]);
+    expect(message.metadata).toEqual({ context: 'footer' });
+  });
+
+  it('combines finite derive values across nested parts without duplicates', () => {
+    const template =
+      't`${derive(a ? "A" : "B")} ${select(role, { other: part`${derive(b ? "X" : c ? "Y" : "X")}` })}`';
+    const entries = extractMessageTemplates(template, resolve);
+    const hashes = entries.map(({ hash }) => hash).sort();
+    expect(new Set(entries.map(({ metadata }) => metadata.staticId))).toEqual(
+      new Set([hashString(hashes.join('-'))])
+    );
+    expect(entries.map(({ source }) => source)).toEqual([
+      ['A ', ['_gt_1', 'select', { other: 'X' }]],
+      ['A ', ['_gt_1', 'select', { other: 'Y' }]],
+      ['B ', ['_gt_1', 'select', { other: 'X' }]],
+      ['B ', ['_gt_1', 'select', { other: 'Y' }]],
+    ]);
+  });
+
+  it('bounds the product of derive variants', () => {
+    const template = 't`' + '${derive(a ? "A" : "B")}'.repeat(10) + '`';
+    expect(() => extractMessageTemplates(template, resolve)).toThrow(/1000/);
+  });
+
+  it.each([
+    't("not a template")',
+    't`one`; t`two`',
+    't(options)`Save`',
+    't({ context: label })`Save`',
+    't({ locale: "fr" })`Save`',
+    't`${derive(status)}`',
+    't`${derive(ok ? "yes" : label)}`',
+    't`${n}`',
+    't`${num(price, { style })}`',
+    't`${plural(count, { manyy: "typo", other: "items" })}`',
+    't`${plural(count, { one: "item" })}`',
+    't`${plural(count, { other: label })}`',
+    't`${plural(count, { other: `${count} items` })}`',
+    't`${{ first, last }}`',
+    't`${{ _gt_name: user.name }}`',
+    't`${flag ? part`Hello` : part`Bye`}`',
+    't`${num(derive("one"))}`',
+    't`${[name]}`',
+  ])('rejects %s', (input) => {
+    expect(() => extractMessageTemplates(input, resolve)).toThrow();
+  });
+});
 
 describe('taggedTemplateHashInjectionPass', () => {
   // The `t` tag of each fixture template becomes the tag under test.

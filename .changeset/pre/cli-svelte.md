@@ -2,4 +2,4 @@
 'gt': minor
 ---
 
-feat: detect gt-svelte projects and extract `<T>` and string calls from `.svelte` files
+feat: detect gt-svelte projects and extract `<T>` and tagged messages from `.svelte` files

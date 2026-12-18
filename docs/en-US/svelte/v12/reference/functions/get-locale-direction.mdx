@@ -29,9 +29,11 @@ getLocaleDirection('fr'); // 'ltr'
 
 | Parameter | Type | Description |
 | - | - | - |
-| `locale` | `string` | BCP 47 locale code or configured custom alias. |
+| `locale?` | `string` | BCP 47 locale code or configured custom alias. |
 
 {/* /sdk */}
+
+Omitting the locale uses the active browser locale or, on the server, the configured source locale. Pass the result of [`parseLocale()`](/docs/svelte/v12/reference/functions/locale#parse-locale) for a specific request.
 
 ## Returns [#returns]
 
@@ -63,10 +65,10 @@ Inject `lang` and `dir` into `src/app.html` from `src/hooks.server.ts`:
 ```ts title="src/hooks.server.ts" no-check
 import type { Handle } from '@sveltejs/kit/hooks';
 import '#lib/gt.ts';
-import { getLocaleDirection, resolveLocale } from 'gt-svelte';
+import { getLocaleDirection, parseLocale } from 'gt-svelte';
 
 export const handle: Handle = ({ event, resolve }) => {
-  const locale = resolveLocale(event.cookies.get('generaltranslation.locale'));
+  const locale = parseLocale(event.request);
   return resolve(event, {
     transformPageChunk: ({ html }) =>
       html

@@ -13,6 +13,10 @@
       "types": "./dist/babel.d.ts",
       "default": "./dist/babel.js"
     },
+    "./internal/messages": {
+      "types": "./dist/internal-messages.d.ts",
+      "default": "./dist/internal-messages.js"
+    },
     "./package.json": "./package.json"
   },
   "author": "General Translation, Inc.",

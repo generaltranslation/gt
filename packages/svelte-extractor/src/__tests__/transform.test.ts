@@ -448,6 +448,24 @@ describe('errors', () => {
     expect(errorsFor('<T _hash="x">a</T>')).toEqual([
       'The "_hash" prop on <T> is reserved for the gt-svelte preprocessor',
     ]);
+    expect(errorsFor('<T _source="x">a</T>')).toEqual([
+      'The "_source" prop on <T> is reserved for the gt-svelte preprocessor',
+    ]);
+  });
+
+  it('passes the serialized children as _source only with includeSource', () => {
+    const [{ source }] = analyzeSvelteSource(BASIC, { parse }).translations;
+    const result = transformSvelteSource(BASIC, {
+      parse,
+      filename: 'Fixture.svelte',
+      includeSource: true,
+    });
+
+    expect(result?.code).toContain(`_source={${JSON.stringify(source)}}`);
+    expect(() =>
+      compile(result!.code, { filename: 'Fixture.svelte' })
+    ).not.toThrow();
+    expect(transform(BASIC)?.code).not.toContain('_source');
   });
 
   it('rejects snippets declared directly inside <T>', () => {
@@ -659,110 +677,361 @@ describe('errors', () => {
   });
 });
 
-describe('string extraction', () => {
-  it('extracts useGT and msg calls with $-prefixed metadata', () => {
-    const { strings, errors } = analyzeSvelteSource(
-      `<script>
-  import { useGT, msg as m } from 'gt-svelte';
-  const t = useGT();
-  const label = m('Saved', { $context: 'toast' });
+describe('message extraction', () => {
+  it('tracks aliased hooks, tags and helpers across scripts and markup', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script module>
+  import { msg as register, plural as p } from 'gt-svelte';
+  export const title = register({ context: 'title' })\`News\`;
 </script>
-<p title={t('Hello, {name}!', { name: 'Ada', $maxChars: 20 })}>{t('Bye')}</p>`,
+<script>
+  import { useGT as use, tx as translate } from 'gt-svelte';
+  import * as gt from 'gt-svelte';
+  const t = use();
+  const label = t;
+  const save = label({ maxChars: 20, requiresReview: true });
+  const status = translate\`Runtime only\`;
+</script>
+<p title={save\`Save\`}>{label\`Hello, \${{ name }}!\`}</p>
+{t\`\${p({ count }, { one: 'One', other: gt.part\`\${gt.n} items\` })}\`}
+{gt.msg({ context: 'footer' })\`Total: \${gt.num({ price }, { style: 'currency', currency: 'USD' })}\`}`,
       { parse }
     );
     expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
     expect(
       strings.map(({ source, metadata }) => ({ source, metadata }))
     ).toEqual([
-      { source: 'Saved', metadata: { context: 'toast' } },
-      { source: 'Hello, {name}!', metadata: { maxChars: 20 } },
-      { source: 'Bye', metadata: {} },
+      { source: 'News', metadata: { context: 'title' } },
+      { source: 'Save', metadata: { maxChars: 20, requiresReview: true } },
+      { source: ['Hello, ', ['name'], '!'], metadata: {} },
+      {
+        source: [['count', 'plural', { one: 'One', other: [0, ' items'] }]],
+        metadata: {},
+      },
+      {
+        source: ['Total: ', ['price', 'number', 'currency']],
+        metadata: { context: 'footer' },
+      },
     ]);
+    for (const { source, metadata, hash, dataFormat } of strings) {
+      expect(dataFormat).toBe('MESSAGE_TREE');
+      expect(hash).toBe(hashSource({ source, dataFormat, ...metadata }));
+    }
   });
 
-  const analyzeStrings = (script: string, markup = '') =>
-    analyzeSvelteSource(
+  it('extracts direct and configured hook tags without treating the hook as options', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
       `<script>
-  import { T, useGT, msg } from 'gt-svelte';
-  const t = useGT();
-  ${script}
+  import { useGT, getGT as get, num as number } from 'gt-svelte';
+  import * as gt from 'gt-svelte';
+  const save = gt.useGT()({ context: 'btn', maxChars: -12 });
+  async function title() { return (await get('fr'))\`Title\`; }
+  function ignored(useGT) { return useGT()\`Shadowed\`; }
 </script>
-${markup}`,
+{useGT()\`Hello\`}
+{useGT()({ context: 'btn' })\`Save\`}
+{#each rows as gt}
+  {gt.useGT()({ context: 'ignored' })\`Shadowed\`}
+  {save\`Save \${number({ count })}\`}
+{/each}`,
       { parse }
     );
-
-  it('extracts each message of a msg() array with an indexed id', () => {
-    const { strings, errors } = analyzeStrings(
-      `const items = msg(['First item', 'Second item'], { $id: 'list', $context: 'menu' });`
-    );
     expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
     expect(
-      strings.map(({ source, metadata, hash }) => ({ source, metadata, hash }))
-    ).toEqual(
-      ['First item', 'Second item'].map((source, index) => ({
-        source,
-        metadata: { id: `list.${index}`, context: 'menu' },
-        hash: hashSource({ source, context: 'menu', dataFormat: 'ICU' }),
-      }))
-    );
+      strings.map(({ source, metadata }) => ({ source, metadata }))
+    ).toEqual([
+      { source: 'Title', metadata: {} },
+      { source: 'Hello', metadata: {} },
+      { source: 'Save', metadata: { context: 'btn' } },
+      {
+        source: ['Save ', ['count', 'number']],
+        metadata: { context: 'btn', maxChars: 12 },
+      },
+    ]);
+    for (const { source, metadata, hash } of strings) {
+      expect(hash).toBe(
+        hashSource({ source, dataFormat: 'MESSAGE_TREE', ...metadata })
+      );
+    }
   });
 
-  it('extracts concatenated string literals', () => {
-    const { strings, errors } = analyzeStrings(
-      "const a = t('Hello ' + 'world');\n  const b = t(`Item ` + 2 + 1);"
+  it.each([
+    'const cost = { cost: 3 };',
+    'let cost = $state({ cost: 3 });',
+    'const cost = $derived({ cost: 3 });',
+    'const amount = { cost: 3 }; const cost = $derived(amount);',
+  ])('matches runtime hashes with gt-i18n helpers: %s', (declaration) => {
+    const { strings, errors } = analyzeSvelteSource(
+      `<script>
+  import { msg } from 'gt-svelte';
+  import { num as fmt, msg as other } from 'gt-i18n';
+  ${declaration}
+  msg\`Total: \${cost}\`;
+  msg\`Total: \${fmt({ cost: 3 })}\`;
+  other\`Not a Svelte message\`;
+</script>
+{msg\`Total: \${fmt(cost)}\`}`,
+      { parse }
     );
     expect(errors).toEqual([]);
-    expect(strings.map(({ source, hash }) => ({ source, hash }))).toEqual(
-      ['Hello world', 'Item 21'].map((source) => ({
-        source,
-        hash: hashSource({ source, dataFormat: 'ICU' }),
-      }))
+    expect(strings.map(({ hash }) => hash)).toEqual([
+      'b70945b595d89c80',
+      '858935f2e71f9a93',
+      '858935f2e71f9a93',
+    ]);
+  });
+
+  it('keeps unrelated and shadowed helpers ordinary', () => {
+    const { strings, errors } = analyzeSvelteSource(
+      `<script>
+  import { msg } from 'gt-svelte';
+  import { num as fmt } from 'gt-i18n';
+  import { num as ordinary } from 'other';
+  const cost = { cost: 3 };
+  function local(cost, fmt) { return msg\`Total: \${fmt(cost)}\`; }
+  function shadowed($state) {
+    const cost = $state({ cost: 3 });
+    return msg\`Total: \${cost}\`;
+  }
+  msg\`Total: \${ordinary(3)}\`;
+</script>
+{#each values as cost}{msg\`Total: \${cost}\`}{/each}`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(strings.map(({ source }) => source)).toEqual(
+      Array(4).fill(['Total: ', ['_gt_1']])
     );
   });
 
-  it('rejects concatenations with dynamic parts or that are not strings', () => {
-    const { strings, errors } = analyzeStrings(
-      "let x = '';\n  t('Hello ' + x);\n  t(1 + 2);"
+  it.each([
+    'const cost = { ...data };',
+    'const cost = { cost: 3 }; cost.tax = 1;',
+    'const cost = { cost: 3 }; change(cost);',
+    'let cost = $state({ cost: 3 }); cost.tax = 1;',
+    'const cost = { cost: 3 }; [, { tax: cost.tax }] = data;',
+    'const cost = $derived({ ...data });',
+    'let cost = { cost: 3 }; cost = { tax: 1 };',
+  ])(
+    'rejects ambiguous stored objects without guessing a hash: %s',
+    (declaration) => {
+      const { strings, errors } = analyzeSvelteSource(
+        `<script>
+  import { msg } from 'gt-svelte';
+  ${declaration}
+  msg\`Total: \${cost}\`;
+</script>`,
+        { parse }
+      );
+      expect(strings).toEqual([]);
+      expect(errors.map(({ whatHappened }) => whatHappened)).toEqual([
+        expect.stringContaining('inline'),
+      ]);
+    }
+  );
+
+  it('follows a local tag parameter without leaking into other functions', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script>
+  import { useGT } from 'gt-svelte';
+  const t = useGT();
+  function heading(t) { return t\`Title\`; }
+  function unrelated(t) { return t\`Not a message\`; }
+  heading(t);
+  unrelated(String.raw);
+</script>`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(strings.map(({ source }) => source)).toEqual(['Title']);
+  });
+
+  it('follows tags through earlier calls across multiple local functions', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script>
+  import { useGT } from 'gt-svelte';
+  function heading(t) { return t\`Title\`; }
+  function nav(t) { return heading(t); }
+  function page(t) { return nav(t); }
+  const t = useGT();
+  page(t);
+</script>`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(strings.map(({ source }) => source)).toEqual(['Title']);
+  });
+
+  it('warns instead of choosing between forwarded configurations', () => {
+    const { strings, warnings } = analyzeSvelteSource(
+      `<script>
+  import { msg } from 'gt-svelte';
+  const heading = (tag) => tag\`Title\`;
+  heading(msg({ context: 'first' }));
+  heading(msg({ context: 'second' }));
+</script>`,
+      { parse }
     );
     expect(strings).toEqual([]);
-    expect(errors.map((error) => error.whatHappened)).toEqual([
-      'Translated strings must be string literals',
-      'Translated strings must be string literals',
-    ]);
+    expect(warnings).toMatchObject([{ fix: expect.stringContaining('const') }]);
   });
 
-  it('leaves out invalid ICU messages with a warning', () => {
-    const { strings, errors, warnings } = analyzeStrings(
-      `t('Hello {name', { name: 'x' });
-  msg(['Fine', '{n, plural, one {# x}}']);
-  t('Literal {braces', { $format: 'STRING' });`
+  it.each([
+    "label = msg({ context: 'new' });",
+    "[label] = [msg({ context: 'new' })];",
+    "({ tag: label } = { tag: msg({ context: 'new' }) });",
+  ])('drops stale tag options after reassignment: %s', (assignment) => {
+    const { strings, warnings } = analyzeSvelteSource(
+      `<script>
+  import { msg } from 'gt-svelte';
+  let label = msg({ context: 'old' });
+  ${assignment}
+  label\`Title\`;
+</script>`,
+      { parse }
+    );
+    expect(strings).toEqual([]);
+    expect(warnings).toMatchObject([{ fix: expect.stringContaining('const') }]);
+  });
+
+  it('reports stored placeholders instead of extracting anonymous values', () => {
+    const { strings, errors } = analyzeSvelteSource(
+      `<script>
+  import { useGT, num, part } from 'gt-svelte';
+  const t = useGT();
+  const formatted = num({ price });
+  const total = part\`Total \${formatted}\`;
+  function title(formatted) { return t\`Title \${formatted}\`; }
+</script>
+{t\`Total \${formatted}\`}
+{t\`Summary: \${total}\`}`,
+      { parse }
+    );
+    expect(strings.map(({ source }) => source)).toEqual([
+      ['Title ', ['_gt_1']],
+    ]);
+    expect(errors.map(({ location }) => location.line)).toEqual([8, 9]);
+    for (const error of errors) expect(error.whatHappened).toContain('inline');
+  });
+
+  it('distinguishes literal msg results from configured tags', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script>
+  import { useGT, msg } from 'gt-svelte';
+  const t = useGT();
+  const label = msg('Save');
+  const button = msg({ context: 'button' });
+</script>
+{t\`Press \${{ label }}\`}
+{button\`Close\`}`,
+      { parse }
     );
     expect(errors).toEqual([]);
-    expect(warnings).toEqual([
-      expect.objectContaining({
-        whatHappened: expect.stringContaining(
-          'Found invalid ICU string "Hello {name"'
-        ),
-        location: expect.objectContaining({ line: 4, column: 4 }),
-      }),
-      expect.objectContaining({
-        whatHappened: expect.stringContaining(
-          'Found invalid ICU string "{n, plural, one {# x}}"'
-        ),
-        location: expect.objectContaining({ line: 5, column: 15 }),
-      }),
-    ]);
-    expect(strings.map(({ source }) => source)).toEqual([
-      'Fine',
-      'Literal {braces',
+    expect(warnings).toEqual([]);
+    expect(
+      strings.map(({ source, metadata }) => ({ source, metadata }))
+    ).toEqual([
+      { source: 'Save', metadata: {} },
+      { source: ['Press ', ['label']], metadata: {} },
+      { source: 'Close', metadata: { context: 'button' } },
     ]);
   });
 
-  it('ignores the sign of maxChars without changing the hash', () => {
-    const { translations, strings, errors } = analyzeStrings(
-      '',
-      `<T maxChars={-40}>Hello</T>
-<p>{t('Short', { $maxChars: -12 })}</p>`
+  it('recognizes only SPA imports of t and never extracts m', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script lang="ts">
+  import { t as invalid, type msg as typeOnly, msg } from 'gt-svelte';
+  import * as gt from 'gt-svelte';
+  import { t as translate, m } from 'gt-svelte/spa';
+  import * as spa from 'gt-svelte/spa';
+  invalid\`No\`; gt.t\`No\`; typeOnly\`No\`; spa.msg\`No\`;
+  translate\`SPA\`; spa.t\`Namespace\`;
+  const title = msg('Literal {braces}');
+</script>
+{m(title)}{spa.m(msg\`Nested\`)}`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(strings.map(({ source }) => source)).toEqual([
+      'SPA',
+      'Namespace',
+      'Literal {braces}',
+      'Nested',
+    ]);
+  });
+
+  it('respects module, instance, function and template scopes', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script module>
+  import * as gt from 'gt-svelte';
+  const t = String.raw;
+  t\`Module\`; msg\`Instance only\`;
+  function example() {
+    const t = gt.useGT();
+    const local = t;
+    return local\`Local\`;
+  }
+</script>
+<script>
+  import { msg } from 'gt-svelte';
+  const t = gt.useGT();
+  function ignored(t, { msg }) { t\`Param\`; msg('Param'); }
+  const fn = gt => gt.msg\`Other\`;
+  { const t = String.raw; t\`Block\`; }
+  local\`Outside\`;
+</script>
+{#each values as { t }}{t\`Each\`}{:else}{t\`Empty\`}{/each}
+{#snippet show(t)}{t\`Snippet\`}{/snippet}
+{#await promise then msg}{msg\`Then\`}{/await}
+{#if value}{@const t = String.raw}{t\`Shadowed\`}{/if}
+{t\`Instance\`}{gt.msg\`From module\`}`,
+      { parse }
+    );
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(strings.map(({ source }) => source)).toEqual([
+      'Local',
+      'Empty',
+      'Instance',
+      'From module',
+    ]);
+  });
+
+  it('skips legacy calls and dynamic msg arguments with locations', () => {
+    const { strings, errors, warnings } = analyzeSvelteSource(
+      `<script>
+  import { useGT, msg, tx } from 'gt-svelte';
+  const t = useGT();
+  t('Legacy', { $context: 'ignored' });
+  tx({ context: 'dynamic' })\`Runtime only\`;
+  msg(['Save', 'Close']);
+  msg(dynamic);
+  msg('');
+</script>`,
+      { parse }
+    );
+    expect(strings).toEqual([]);
+    expect(errors).toEqual([]);
+    expect(
+      warnings.map(({ location }) => [location.line, location.column])
+    ).toEqual([
+      [4, 2],
+      [6, 2],
+      [7, 2],
+    ]);
+  });
+
+  it('normalizes maxChars for both JSX and native messages', () => {
+    const { translations, strings, errors } = analyzeSvelteSource(
+      `<script>import { T, msg } from 'gt-svelte';</script>
+<T maxChars={-40}>Hello</T>
+<p>{msg({ maxChars: -12 })\`Short\`}</p>`,
+      { parse }
     );
     expect(errors).toEqual([]);
     expect(translations[0].metadata).toEqual({ maxChars: 40 });
@@ -771,77 +1040,24 @@ ${markup}`,
     );
     expect(strings[0].metadata).toEqual({ maxChars: 12 });
     expect(strings[0].hash).toBe(
-      hashSource({ source: 'Short', maxChars: 12, dataFormat: 'ICU' })
+      hashSource({ source: 'Short', maxChars: 12, dataFormat: 'MESSAGE_TREE' })
     );
   });
 
-  it('hashes strings with the $format they select', () => {
-    const { strings, errors } = analyzeStrings(
-      `const a = t('Literal {braces}', { $format: 'STRING' });
-  const b = msg('Hi {{name}}', { $format: 'I18NEXT', $context: 'greeting' });
-  const c = t('Hello {name}', { name: 'Ada', $format: 'ICU' });
-  const d = t('Bye');`
-    );
-    expect(errors).toEqual([]);
-    expect(
-      strings.map(({ source, dataFormat, hash }) => ({
-        source,
-        dataFormat,
-        hash,
-      }))
-    ).toEqual([
-      {
-        source: 'Literal {braces}',
-        dataFormat: 'STRING',
-        hash: hashSource({ source: 'Literal {braces}', dataFormat: 'STRING' }),
-      },
-      {
-        source: 'Hi {{name}}',
-        dataFormat: 'I18NEXT',
-        hash: hashSource({
-          source: 'Hi {{name}}',
-          context: 'greeting',
-          dataFormat: 'I18NEXT',
-        }),
-      },
-      {
-        source: 'Hello {name}',
-        dataFormat: 'ICU',
-        hash: hashSource({ source: 'Hello {name}', dataFormat: 'ICU' }),
-      },
-      {
-        source: 'Bye',
-        dataFormat: 'ICU',
-        hash: hashSource({ source: 'Bye', dataFormat: 'ICU' }),
-      },
-    ]);
-  });
-
-  it('rejects a $format that is not a static, supported format', () => {
-    const { strings, errors } = analyzeStrings(
-      `let format = 'STRING';
-  t('A', { $format: format });
-  t('B', { $format: 'JSX' });`
-    );
-    expect(strings).toEqual([]);
-    expect(errors.map((error) => error.whatHappened)).toEqual([
-      'The "$format" option must be one of "ICU", "I18NEXT", "STRING"',
-      'The "$format" option must be one of "ICU", "I18NEXT", "STRING"',
-    ]);
-  });
-
-  it('rejects maxChars that is not an integer', () => {
-    const { translations, strings, errors } = analyzeStrings(
-      '',
-      `<T maxChars={1.5}>Hello</T>
-<p>{t('Short', { $maxChars: 1.5 })}</p>`
+  it('reports invalid JSX and tag metadata without losing valid messages', () => {
+    const { translations, strings, errors } = analyzeSvelteSource(
+      `<script>import { T, msg } from 'gt-svelte';</script>
+<T maxChars={1.5}>Hello</T>
+<p>{msg({ maxChars: 1.5 })\`Short\`}</p>
+{msg\`Valid\`}`,
+      { parse }
     );
     expect(translations).toEqual([]);
-    expect(strings).toEqual([]);
-    expect(errors.map((error) => error.whatHappened)).toEqual([
-      'The "maxChars" prop on <T> must be a static integer',
-      'The "$maxChars" option must be a static integer',
-    ]);
+    expect(strings.map(({ source }) => source)).toEqual(['Valid']);
+    expect(errors.map(({ location }) => location.line)).toEqual([2, 3]);
+    expect(errors[0].whatHappened).toBe(
+      'The "maxChars" prop on <T> must be a static integer'
+    );
   });
 
   it('includes source code context when asked', () => {
@@ -853,7 +1069,7 @@ ${markup}`,
 <T>
   Hello
 </T>
-<p>{t('Bye')}</p>
+<p>{t\`Bye\`}</p>
 <p>after</p>`;
     const { translations, strings } = analyzeSvelteSource(source, {
       parse,
@@ -862,26 +1078,16 @@ ${markup}`,
     expect(translations[0].sourceCode).toEqual({
       before: '<p>before</p>',
       target: '<T>\n  Hello\n</T>',
-      after: "<p>{t('Bye')}</p>",
+      after: '<p>{t`Bye`}</p>',
     });
     expect(strings[0].sourceCode).toEqual({
       before: '</T>',
-      target: "<p>{t('Bye')}</p>",
+      target: '<p>{t`Bye`}</p>',
       after: '<p>after</p>',
     });
     expect(
       analyzeSvelteSource(source, { parse }).translations[0]
     ).not.toHaveProperty('sourceCode');
-  });
-
-  it('reports non-literal messages', () => {
-    const { errors } = analyzeSvelteSource(
-      `<script>import { useGT } from 'gt-svelte'; const t = useGT(); let x = '';</script>{t(x)}`,
-      { parse }
-    );
-    expect(errors.map((error) => error.whatHappened)).toEqual([
-      'Translated strings must be string literals',
-    ]);
   });
 });
 

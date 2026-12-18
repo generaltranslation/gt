@@ -23,7 +23,7 @@ description: Get reactive locale metadata such as native name, English name, reg
 
 - **Stable object identity.** `useLocaleProperties()` caches the resolved [`LocaleProperties`](/docs/svelte/v12/reference/types/locale-properties) object and returns the same reference until the resolved locale changes.
 - **Custom mapping overrides.** If the locale matches an entry in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping), its `name`, `nativeName`, and canonical `code` are reflected in the returned metadata.
-- **Reactive updates.** Without a `locale` argument, `props.current` tracks the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) locale and falls back to `defaultLocale` outside a provider.
+- **Reactive updates.** Without a `locale` argument, `props.current` tracks the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) locale and uses the [SPA locale](/docs/svelte/v12/reference/functions/initialize-gt-spa) or `defaultLocale` outside a provider.
 
 ## Parameters [#parameters]
 

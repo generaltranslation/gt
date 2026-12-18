@@ -12,10 +12,21 @@ export {
   getLocaleDirection,
   initializeGT,
   loadTranslations,
+  parseLocale,
   resolveLocale,
-} from './runtime/config';
-export type { GTSvelteConfig, GTTranslationsData } from './runtime/config';
+} from './runtime/config.js';
+export type { GTSvelteConfig, GTTranslationsData } from './runtime/config.js';
+export { tx, type TxOptions } from './runtime/tx.js';
 export {
+  getLocale,
+  getLocaleProperties,
+  setLocale,
+} from './runtime/browser.js';
+export {
+  getGT,
+  getMessages,
+  useCustomMapping,
+  useFormatLocales,
   useDefaultLocale,
   useGT,
   useLocale,
@@ -24,11 +35,26 @@ export {
   useLocales,
   useMessages,
   useSetLocale,
-} from './runtime/strings';
-export { msg } from 'gt-i18n/internal/string';
+} from './runtime/strings.js';
+export {
+  msg,
+  isMsg,
+  mSource,
+  derive,
+  plural,
+  ordinal,
+  select,
+  num,
+  date,
+  time,
+  part,
+  n,
+  getDefaultLocale,
+  getLocales,
+  resolveCanonicalLocale,
+  getVersionId,
+  onLocaleChange,
+} from 'gt-i18n';
+export { dyn } from 'gt-i18n/internal';
 export type { LocaleProperties } from '@generaltranslation/format';
-export type {
-  GTFunctionType,
-  GTTranslationOptions,
-  MFunctionType,
-} from 'gt-i18n/internal/string';
+export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

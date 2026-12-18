@@ -22,8 +22,8 @@ description: Read the active locale reactively inside a Svelte component. API re
 ## How it works [#how-it-works]
 
 - **Reactive getter.** The returned `{ readonly current: string }` object reads the Svelte 5 `$state` locale inside the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider). Access `locale.current` inside templates, `$derived`, or `$effect` — do not destructure `const { current } = useLocale()`, which captures a non-reactive snapshot.
-- **Fallback without a provider.** When called outside [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), `locale.current` returns `defaultLocale` from [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt).
-- **Syncing `<html lang>`.** Because `<html lang>` lives outside Svelte component markup in `src/app.html`, update `document.documentElement.lang` in a `$effect` when changing locales on the client, and replace a placeholder in `hooks.server.ts` during SSR. (See [Managing locales](/docs/svelte/v12/guides/managing-locales)).
+- **Without a provider.** The component uses the [initialized SPA](/docs/svelte/v12/reference/functions/initialize-gt-spa), or the source locale if no SPA is active.
+- **Document attributes.** The root runtime keeps `lang` and `dir` in sync in the browser. Set the [initial attributes on the server](/docs/svelte/v12/guides/managing-locales#ssr-html-attributes).
 
 ## Parameters [#parameters]
 
@@ -39,23 +39,9 @@ description: Read the active locale reactively inside a Svelte component. API re
 
 An object with a read-only reactive `current` getter containing the active BCP 47 locale tag (or configured alias from [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping)).
 
-## Examples [#examples]
+## Formatting locales and aliases [#formatting]
 
-Sync the document language and direction attributes in your root layout after client-side locale switches:
-
-```svelte title="src/routes/+layout.svelte"
-<script lang="ts">
-  import { useLocale, useLocaleDirection } from 'gt-svelte';
-
-  const locale = useLocale();
-  const dir = useLocaleDirection();
-
-  $effect(() => {
-    document.documentElement.lang = locale.current;
-    document.documentElement.dir = dir.current;
-  });
-</script>
-```
+Call `useFormatLocales()` during component initialization. Its reactive `current` property holds the formatting locales, resolving custom aliases for `Intl`. `useCustomMapping()` returns the static [mapping](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping) directly after initialization.
 
 ## Other notes [#other-notes]
 

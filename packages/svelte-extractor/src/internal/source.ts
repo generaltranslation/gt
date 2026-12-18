@@ -1,3 +1,4 @@
+import type { extractMessageTemplates } from '@generaltranslation/compiler/internal/messages';
 import MagicString from 'magic-string';
 import {
   collectGTBindings,
@@ -6,7 +7,7 @@ import {
   resolveComponent,
 } from './imports.js';
 import type { GTBindings } from './imports.js';
-import { collectStringCalls, type StringProblem } from './strings.js';
+import { collectMessages, type MessageProblem } from './messages.js';
 import { findSvelteTags } from './tags.js';
 import {
   analyzeTranslation,
@@ -38,17 +39,28 @@ export type AnalyzeSvelteSourceOptions = {
   surroundingLineCount?: number;
 };
 
-export type AnalyzeModuleSourceOptions = {
+type MessageExtraction = Pick<
+  AnalyzeSvelteSourceOptions,
+  'surroundingLineCount'
+> & {
+  extractMessageTemplates: typeof extractMessageTemplates;
+};
+
+export type AnalyzeModuleSourceOptions = MessageExtraction & {
   /**
    * Parses a module into an ESTree `Program`, as `svelte/compiler` does for
    * a component's scripts. Its offsets index the source.
    */
   parse: (source: string) => unknown;
-  /** As in {@link AnalyzeSvelteSourceOptions}. */
-  surroundingLineCount?: number;
 };
 
-export type TransformSvelteSourceOptions = AnalyzeSvelteSourceOptions;
+export type TransformSvelteSourceOptions = AnalyzeSvelteSourceOptions & {
+  /**
+   * Pass each `<T>`'s serialized children as `_source`, so the runtime can
+   * request a translation that is missing. Only development needs it.
+   */
+  includeSource?: boolean;
+};
 
 export type TransformSvelteSourceResult = {
   code: string;
@@ -68,12 +80,12 @@ type ParsedSource = {
 };
 
 /**
- * Extracts every translatable `<T>` and string call from a Svelte component.
+ * Extracts every translatable `<T>` and message from a Svelte component.
  * `<T>` components with problems are reported in `errors` and skipped.
  */
 export function analyzeSvelteSource(
   source: string,
-  options: AnalyzeSvelteSourceOptions
+  options: AnalyzeSvelteSourceOptions & MessageExtraction
 ): SvelteAnalysis {
   const analysis: SvelteAnalysis = {
     translations: [],
@@ -109,17 +121,17 @@ export function analyzeSvelteSource(
     });
   }
 
-  addStringSites(analysis, parsed, surroundingLineCount);
+  addStringSites(analysis, parsed, options);
   return analysis;
 }
 
 /**
- * Extracts every string call from a JavaScript or TypeScript module, by the
+ * Extracts every message from a JavaScript or TypeScript module, by the
  * rules that apply to a component's scripts.
  */
 export function analyzeModuleSource(
   source: string,
-  { parse, surroundingLineCount }: AnalyzeModuleSourceOptions
+  options: AnalyzeModuleSourceOptions
 ): SvelteAnalysis {
   const analysis: SvelteAnalysis = {
     translations: [],
@@ -130,14 +142,14 @@ export function analyzeModuleSource(
   if (!source.includes(GT_SVELTE_PACKAGE)) return analysis;
   const root: SvelteRoot = {
     fragment: { type: 'Fragment', nodes: [] },
-    module: { content: parse(source) as { body: SvelteNode[] } },
+    module: { content: options.parse(source) as { body: SvelteNode[] } },
   };
   const bindings = collectGTBindings(root);
   if (!hasGTBindings(bindings)) return analysis;
   addStringSites(
     analysis,
     { source, bomLength: 0, root, bindings, lineStarts: getLineStarts(source) },
-    surroundingLineCount
+    options
   );
   return analysis;
 }
@@ -145,34 +157,31 @@ export function analyzeModuleSource(
 function addStringSites(
   analysis: SvelteAnalysis,
   parsed: ParsedSource,
-  surroundingLineCount: number | undefined
+  { surroundingLineCount, extractMessageTemplates }: MessageExtraction
 ): void {
-  const { calls, problems, warnings } = collectStringCalls(
+  const { messages, problems, warnings } = collectMessages(
+    parsed.source,
     parsed.root,
-    parsed.bindings
+    parsed.bindings,
+    extractMessageTemplates
   );
-  calls.sort((a, b) => a.offset - b.offset);
-  for (const call of calls) {
+  messages.sort((a, b) => a.offset - b.offset);
+  for (const { offset, end, ...message } of messages) {
     analysis.strings.push({
-      source: call.source,
-      hash: call.hash,
-      dataFormat: call.dataFormat,
-      metadata: call.metadata,
-      location: toLocation(parsed, call.offset),
+      ...message,
+      dataFormat: 'MESSAGE_TREE',
+      location: toLocation(parsed, offset),
       ...(surroundingLineCount !== undefined && {
-        sourceCode: getSourceCode(
-          parsed,
-          call.offset,
-          call.end,
-          surroundingLineCount
-        ),
+        sourceCode: getSourceCode(parsed, offset, end, surroundingLineCount),
       }),
     });
   }
-  const toError = (problem: StringProblem): SvelteExtractionError => ({
-    whatHappened: problem.whatHappened,
-    ...(problem.fix && { fix: problem.fix }),
-    location: toLocation(parsed, problem.offset),
+  const toError = ({
+    offset,
+    ...problem
+  }: MessageProblem): SvelteExtractionError => ({
+    ...problem,
+    location: toLocation(parsed, offset),
   });
   analysis.errors.push(...problems.map(toError));
   analysis.warnings.push(...warnings.map(toError));
@@ -210,7 +219,7 @@ export function transformSvelteSource(
     magic.overwrite(edit.start, edit.end, edit.text);
   }
   for (const plan of plans) {
-    applyPlan(parsed.source, magic, plan);
+    applyPlan(parsed.source, magic, plan, options.includeSource === true);
   }
 
   return {
@@ -433,14 +442,16 @@ function findTranslationComponents(
 function applyPlan(
   source: string,
   magic: MagicString,
-  plan: TranslationPlan
+  plan: TranslationPlan,
+  includeSource: boolean
 ): void {
   const { node } = plan;
   const nameEnd = node.start + 1 + node.name.length;
   let props = ` _hash=${JSON.stringify(plan.hash)}`;
   if (plan.runtimeMetadata.b) {
-    props += ` _gtm={${JSON.stringify(plan.runtimeMetadata)}}`;
+    props += ` _gtm={${toExpression(plan.runtimeMetadata)}}`;
   }
+  if (includeSource) props += ` _source={${toExpression(plan.source)}}`;
   magic.appendLeft(nameEnd, props);
 
   for (const edit of plan.edits) {
@@ -453,6 +464,16 @@ function applyPlan(
 
   const closeStart = source.lastIndexOf('</', node.end - 1);
   magic.appendRight(closeStart, plan.snippets.join(''));
+}
+
+/** Writes JSON-compatible data as a JavaScript expression. */
+function toExpression(data: unknown): string {
+  const json = JSON.stringify(data);
+  // A "__proto__" key in an object literal sets the prototype instead, so
+  // data with that key, such as a variable named "__proto__", is parsed from JSON.
+  return json.includes('"__proto__"')
+    ? `JSON.parse(${JSON.stringify(json)})`
+    : json;
 }
 
 /** Offsets where lines start, after `\r\n`, `\n`, or a lone `\r`. */

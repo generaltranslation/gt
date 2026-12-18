@@ -11,7 +11,7 @@ export class ResourceCache<Key extends string, Value> {
   // The keys whose value came from the loader: set() can also put one in the cache.
   private loadedKeys = new Set<Key>();
   private loadResource: (key: Key) => Promise<Value>;
-  private onReplace?: (replaced: Value, loaded: Value) => void;
+  private onReplace?: (replaced: Value, loaded: Value) => Value;
   private onLoad?: (key: Key) => void;
   private ttl: number;
 
@@ -22,8 +22,8 @@ export class ResourceCache<Key extends string, Value> {
     ttl,
   }: {
     load: (key: Key) => Promise<Value>;
-    /** Called when a loaded value takes the place of one that was set(), before or while it loaded. */
-    onReplace?: (replaced: Value, loaded: Value) => void;
+    /** Merges the loaded value with one that was set before or during the load. */
+    onReplace?: (replaced: Value, loaded: Value) => Value;
     /** Called once a loaded value is in the cache. */
     onLoad?: (key: Key) => void;
     ttl: number | null;
@@ -55,6 +55,11 @@ export class ResourceCache<Key extends string, Value> {
     });
   }
 
+  public delete(key: Key): void {
+    this.loadedKeys.delete(key);
+    this.cache.delete(key);
+  }
+
   public async getOrLoad(key: Key): Promise<Value> {
     return this.get(key) ?? (await this.load(key));
   }
@@ -72,9 +77,12 @@ export class ResourceCache<Key extends string, Value> {
   private load(key: Key): Promise<Value> {
     return dedupePending(this.pendingLoads, key, () =>
       // The entry expiry is computed when the load resolves, not when it starts
-      this.loadResource(key).then((value) => {
+      this.loadResource(key).then((loaded) => {
         const replaced = this.get(key);
-        if (replaced !== undefined) this.onReplace?.(replaced, value);
+        const value =
+          replaced !== undefined && this.onReplace
+            ? this.onReplace(replaced, loaded)
+            : loaded;
         this.set(key, value);
         this.loadedKeys.add(key);
         this.onLoad?.(key);

@@ -170,7 +170,7 @@ class I18nCache<TranslationValue extends Content = Content> {
           this.copyLoadedTable(locale, await loadTranslations(locale))
         ),
       // What a snapshot supplied and the loader did not is kept.
-      onReplace: (replaced, loaded) => loaded.addMissing(replaced),
+      onReplace: (replaced, loaded) => replaced.mergeLoaded(loaded),
       // A store that rendered the source in this locale until now has listeners to tell.
       onLoad: (locale) => {
         // A load from a cache replaced by a later setup must not notify the new store.
@@ -227,6 +227,25 @@ class I18nCache<TranslationValue extends Content = Content> {
   }
 
   // ========== Translation Updates ========== //
+
+  /** Replace a full locale snapshot and return a way to restore the displaced catalog. */
+  replaceTranslations(
+    locale: LocaleKey,
+    translations: Record<Hash, TranslationValue>
+  ): () => void {
+    const existing = this.translations.get(locale);
+    const base = copyJson(translations);
+    const cache = existing ?? this.createTranslationsCache(locale, base);
+    const previous = existing?.replaceBase(base);
+    const loaded = this.translations.peekLoaded(locale) !== undefined;
+    if (!existing) this.translations.set(locale, cache);
+    return () => {
+      if (this.translations.get(locale) !== cache) return;
+      cache.replaceBase(previous ?? {});
+      if (!existing && !cache.hasAdditions()) this.translations.delete(locale);
+      else if (!loaded) this.translations.set(locale, cache);
+    };
+  }
 
   updateTranslations(
     translationsSnapshot: Record<LocaleKey, Record<Hash, TranslationValue>>
