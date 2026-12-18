@@ -14,14 +14,13 @@ import {
   type SharedGTProviderProps,
 } from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect } from 'react';
-import type { MiddlewareConfig } from '../middleware-dir/types';
+import { useCallback, useEffect, useRef } from 'react';
 import { initializeGTClient } from '../setup/initGT.client';
 import {
   defaultLocaleRoutingEnabledCookieName,
   defaultReferrerLocaleCookieName,
 } from './cookies';
-import { parseEnvConfig } from './parseEnvConfig';
+import { switchLocaleHeader, switchPathHeader } from './headers';
 import { compilePathRegex, pathnameMatchesRegex } from './pathRegex';
 
 const pathRegex = compilePathRegex(process.env._GENERALTRANSLATION_PATH_REGEX);
@@ -52,6 +51,7 @@ export function useAppRouterReload(
   locale: string
 ): NonNullable<SharedGTProviderProps['_reload']> {
   const router = useRouter();
+  const switchRequest = useRef(0);
   const pathname = usePathname();
   const refreshServerComponents = useCallback(() => {
     // Older Next versions can retain a stale layout/provider after a redirect.
@@ -68,6 +68,7 @@ export function useAppRouterReload(
     NonNullable<SharedGTProviderProps['_reload']>
   >(
     ({ locale: target }) => {
+      const request = ++switchRequest.current;
       const routing = getBrowserCookieValue(localeRoutingEnabledCookieName);
       if (!pathnameMatchesRegex(pathname, pathRegex) || routing === 'false') {
         refreshServerComponents();
@@ -80,24 +81,23 @@ export function useAppRouterReload(
         target !== locale &&
         getBrowserCookieValue(config.getLocaleCookieName()) !== target
       ) {
-        const prefix = extractLocale(pathname);
-        const pathLocale = prefix && config.determineLocale([prefix]);
-        // Without a routing cookie, don't invent routes for an app without middleware.
-        const enabled =
-          routing === undefined
-            ? (parseEnvConfig<MiddlewareConfig>(
-                process.env._GENERALTRANSLATION_MIDDLEWARE_CONFIG
-              )?.localeRouting ?? pathLocale === locale)
-            : routing === 'true';
-        if (enabled) {
-          const path =
-            pathLocale && prefix ? pathname.slice(prefix.length + 1) : pathname;
-          const { search, hash } = globalThis.location;
-          router.replace(
-            `/${encodeURIComponent(target)}${path}${search}${hash}`
-          );
-          return;
-        }
+        const { href } = globalThis.location;
+        void getSwitchPath(href, target).then((path) => {
+          if (
+            request !== switchRequest.current ||
+            href !== globalThis.location.href
+          )
+            return;
+          if (!path) {
+            refreshServerComponents();
+            return;
+          }
+          // A soft navigation can reuse the layout containing the old locale provider.
+          const url = new URL(href);
+          url.pathname = path;
+          globalThis.location.replace(url.href);
+        });
+        return;
       }
       if (
         routing === 'true' &&
@@ -109,7 +109,7 @@ export function useAppRouterReload(
       }
       refreshServerComponents();
     },
-    [locale, pathname, router, refreshServerComponents, reloadBrowserPage]
+    [locale, pathname, refreshServerComponents, reloadBrowserPage]
   );
   usePathCheck({
     pathname,
@@ -118,6 +118,20 @@ export function useAppRouterReload(
     locale,
   });
   return syncServerContent;
+}
+
+async function getSwitchPath(href: string, locale: string) {
+  try {
+    const response = await fetch(href, {
+      method: 'HEAD',
+      headers: { [switchLocaleHeader]: locale },
+      cache: 'no-store',
+      redirect: 'manual',
+    });
+    if (response.status === 204) return response.headers.get(switchPathHeader);
+  } catch {
+    // Without a middleware response, fall back to the app's normal refresh.
+  }
 }
 
 function usePathCheck({

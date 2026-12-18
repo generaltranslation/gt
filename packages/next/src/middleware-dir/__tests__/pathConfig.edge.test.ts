@@ -5,7 +5,11 @@ import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
 } from '@generaltranslation/web/cookies';
-import { defaultLocaleHeaderName } from '../../utils/headers';
+import {
+  defaultLocaleHeaderName,
+  switchLocaleHeader,
+  switchPathHeader,
+} from '../../utils/headers';
 // The public entry point, as apps import it.
 import { createNextMiddleware, type RouteOverrides } from '../../middleware';
 import {
@@ -53,6 +57,39 @@ function expectRoute(
 function regionalLocales() {
   stubRoutingEnv({ locales: ['en', 'fr-FR', 'de'], services: true });
 }
+
+describe('locale switch without cookies', () => {
+  const headers = { [switchLocaleHeader]: 'es' };
+
+  it('returns the target alias with its base path and encoded parameters without setting cookies', () => {
+    const middleware = createNextMiddleware({
+      pathConfig: {
+        '/pricing/[id]': { fr: '/tarifs/[id]', es: '/precios/[id]' },
+      },
+    });
+    const response = middleware(
+      new NextRequest(origin + '/app/fr/tarifs/a%2Fb' + search, {
+        method: 'HEAD',
+        headers,
+        nextConfig: { basePath: '/app' },
+      })
+    );
+    expect(response.status).toBe(204);
+    expect(response.headers.get(switchPathHeader)).toBe(
+      '/app/es/precios/a%2Fb'
+    );
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.has('set-cookie')).toBe(false);
+  });
+
+  it('does not offer a URL when routing is disabled', () => {
+    const middleware = createNextMiddleware({ localeRouting: false });
+    const response = middleware(
+      new NextRequest(origin + '/nested', { method: 'HEAD', headers })
+    );
+    expect(response.headers.has(switchPathHeader)).toBe(false);
+  });
+});
 
 describe('public pathConfig locale entries', () => {
   it('keeps an explicit identity alias ahead of a saved foreign locale', () => {

@@ -7,11 +7,12 @@ import {
   type PathConfig,
   type PathMatcher,
 } from './createPathMatcher';
+import { switchPathHeader } from '../utils/headers';
 import { getSharedPath } from './matchPath';
 import { applyTrailingSlash, stripTrailingSlashes } from './pathname';
 
 export type ResponseConfig = {
-  type: 'next' | 'rewrite' | 'redirect';
+  type: 'next' | 'rewrite' | 'redirect' | 'switch';
   responsePath?: string;
   originalUrl: NextURL;
   userLocale: string;
@@ -63,6 +64,15 @@ export function getResponse({
     const responseUrl = new URL(originalUrl);
     responseUrl.pathname = responsePath;
     applyBasePath(responseUrl, originalUrl);
+    if (type === 'switch') {
+      return new NextResponse(null, {
+        status: 204,
+        headers: {
+          [switchPathHeader]: responseUrl.pathname,
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
     responseUrl.search = originalUrl.search;
     response =
       type === 'rewrite'

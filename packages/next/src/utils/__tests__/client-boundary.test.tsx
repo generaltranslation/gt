@@ -3,6 +3,7 @@ import { defaultLocaleCookieName } from '@generaltranslation/web/cookies';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { switchLocaleHeader, switchPathHeader } from '../headers';
 
 const {
   mockGetI18nConfig,
@@ -35,10 +36,7 @@ vi.mock('gt-react', () => ({
 
 vi.mock('next/navigation', () => ({
   usePathname: mockPathname,
-  useRouter: () => ({
-    refresh: mockRefreshServerComponents,
-    replace: mockReplace,
-  }),
+  useRouter: () => ({ refresh: mockRefreshServerComponents }),
 }));
 
 vi.mock('../../setup/initGT.client', () => ({
@@ -57,9 +55,9 @@ type ProviderProps = Conditions & { _reload: (conditions: Conditions) => void };
 function stubPathname(pathname: string) {
   mockPathname.mockReturnValue(pathname);
   vi.stubGlobal('location', {
+    href: `https://example.test${pathname}?tab=1#intro`,
     pathname,
-    search: '?tab=1',
-    hash: '#intro',
+    replace: mockReplace,
     reload: mockReloadBrowserPage,
   });
 }
@@ -114,6 +112,7 @@ describe('Client_GTProvider', () => {
     vi.clearAllMocks();
     // By default the current path is excluded from locale routing.
     stubPathname('/uk');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null)));
     vi.stubEnv('_GENERALTRANSLATION_PATH_REGEX', '^/(?!uk(?:/|$)).*');
     document.cookie = `${ROUTING_COOKIE}=true;path=/`;
     stubI18nConfig();
@@ -148,11 +147,23 @@ describe('Client_GTProvider', () => {
       });
       try {
         stubPathname('/fr/about');
-        stubI18nConfig({ determineLocale: firstCandidate });
+        vi.mocked(fetch).mockResolvedValue(
+          new Response(null, {
+            status: 204,
+            headers: { [switchPathHeader]: `/${locale}/about` },
+          })
+        );
         const { _reload } = await mount({ locale: 'fr' });
-        _reload({ locale });
+        await act(async () => _reload({ locale }));
+        expect(fetch).toHaveBeenCalledWith(
+          globalThis.location.href,
+          expect.objectContaining({
+            method: 'HEAD',
+            headers: { [switchLocaleHeader]: locale },
+          })
+        );
         expect(mockReplace).toHaveBeenCalledWith(
-          `/${locale}/about?tab=1#intro`
+          `https://example.test/${locale}/about?tab=1#intro`
         );
         expect(mockRefreshServerComponents).not.toHaveBeenCalled();
         expect(mockReloadBrowserPage).not.toHaveBeenCalled();
@@ -162,11 +173,28 @@ describe('Client_GTProvider', () => {
     }
   );
 
-  it('prefixes an unprefixed route when the browser silently ignores the locale write', async () => {
+  it('does not guess a URL without middleware when the cookie is missing', async () => {
     stubPathname('/about');
+    document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
     const { _reload } = await mount({ locale: 'en' });
-    _reload({ locale: 'fr' });
-    expect(mockReplace).toHaveBeenCalledWith('/fr/about?tab=1#intro');
+    await act(async () => _reload({ locale: 'fr' }));
+    expectSync({ refresh: 1 });
+  });
+
+  it('ignores a pending switch after the user reselects the current locale', async () => {
+    stubPathname('/about');
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(null, {
+        status: 204,
+        headers: { [switchPathHeader]: '/fr/about' },
+      })
+    );
+    const { _reload } = await mount({ locale: 'en' });
+    await act(async () => {
+      _reload({ locale: 'fr' });
+      _reload({ locale: 'en' });
+    });
+    expectSync({ refresh: 1 });
   });
 
   it('keeps an unprefixed path when locale routing is disabled and writes are ignored', async () => {
@@ -174,6 +202,7 @@ describe('Client_GTProvider', () => {
     document.cookie = `${ROUTING_COOKIE}=false;path=/`;
     const { _reload } = await mount({ locale: 'en' });
     _reload({ locale: 'fr' });
+    expect(fetch).not.toHaveBeenCalled();
     expectSync({ refresh: 1 });
   });
 
@@ -198,6 +227,7 @@ describe('Client_GTProvider', () => {
       // The client cannot know whether middleware will accept or reject German.
       document.cookie = `${defaultLocaleCookieName}=de-DE;path=/`;
       providerProps._reload({ ...conditions, locale: 'de-DE' });
+      expect(fetch).not.toHaveBeenCalled();
       expectSync({ [sync]: 1 });
     }
   );
