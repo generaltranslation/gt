@@ -13,7 +13,7 @@ The `files.gt` entry configures how the CLI extracts inline content and dictiona
 
 ## Configuration [#config]
 
-Add a `gt` entry under [`files`](/docs/cli/v12/reference/config#files). Set `output` with a `[locale]` placeholder to write one GTJSON translation file per target locale locally, or omit `output` to rely on CDN delivery.
+Add a `gt` entry under [`files`](/docs/cli/v12/reference/config#files). Set `output` with a `[locale]` placeholder to write one GTJSON translation file per target locale locally, or set `publish` to `true` for CDN delivery.
 
 ```json title="gt.config.json"
 {
@@ -27,7 +27,7 @@ Add a `gt` entry under [`files`](/docs/cli/v12/reference/config#files). Set `out
 }
 ```
 
-With this configuration, running `gt translate` scans your project for inline SDK content (such as `<T>` components and `t` tagged templates in React/Next.js/Node, or the framework's native translation APIs in Vue and Svelte) plus your configured [`dictionary`](/docs/cli/v12/reference/config#dictionary), and writes sorted JSON files to `public/i18n/fr.json` and `public/i18n/es.json`.
+With this configuration, running `gt translate` scans your project for inline SDK content (such as `<T>` markup and `t` or `msg` tagged templates in [Vue](/docs/vue/v12/guides/translating-strings), [Svelte](/docs/svelte/v12/guides/translating-strings), and React projects, or tagged messages in Node.js) plus your configured [`dictionary`](/docs/cli/v12/reference/config#dictionary), and writes sorted JSON files to `public/i18n/fr.json` and `public/i18n/es.json`.
 
 Only one output file per locale can be generated per project. `GTJSON` is the internal API format used for `files.gt` uploads; it cannot be configured as a key under `files`.
 
@@ -37,7 +37,7 @@ Only one output file per locale can be generated per project. `GTJSON` is the in
 | --- | --- | --- | --- | --- |
 | `output` | Output path template for local GTJSON files; must contain `[locale]`. | `string` | Yes | — |
 | `parsingFlags` | Inline content parsing and compiler options. | [`GTParsingFlags`](#parsing) | Yes | `{}` |
-| `publish` | Publish GTJSON translations to the General Translation CDN. | `boolean` | Yes | `false` when `output` is set; `true` when `output` is omitted |
+| `publish` | Publish GTJSON translations to the General Translation CDN. | `boolean` | Yes | [Global publishing setting](/docs/cli/v12/reference/config#cdn-publishing) |
 | `stage` | Stage GTJSON translations in the dashboard for review. | `boolean` | Yes | Top-level `stage` (`false`) |
 | `requiresReview` | Require manual review before translations are served. | `boolean` | Yes | Top-level `requiresReview` (`false`) |
 | `locales` | Override target locales for `files.gt`. | `string[]` | Yes | Top-level `locales` |
@@ -51,8 +51,8 @@ Only one output file per locale can be generated per project. `GTJSON` is the in
 Where translations are stored is separate from how they are translated:
 
 - **Where translations are stored:**
-  - **Local files:** Set `files.gt.output` (for example, `"public/i18n/[locale].json"`). Translations live in your repository or build artifacts and are loaded from disk or bundled with your app. By default, setting `output` disables CDN publishing (`publish` defaults to `false`). (See [Local translations](/docs/react/v12/nextjs/local-translations)).
-  - **General Translation CDN:** Omit `files.gt.output` (or set `publish: true` explicitly alongside `output` to both write locally and publish). Translations are served from the CDN at runtime. (See [CDN publishing](/docs/cli/v12/reference/config#cdn-publishing)).
+  - **Local files:** Set `files.gt.output` (for example, `"public/i18n/[locale].json"`). Translations live in your repository or build artifacts and are loaded from disk or bundled with your app. Set `files.gt.publish` to `false` to opt out of global publishing. (See [Local translations](/docs/react/v12/nextjs/local-translations)).
+  - **General Translation CDN:** Set `files.gt.publish` to `true` and omit `files.gt.output` for CDN-only delivery. Keep `output` to also write local files. Translations are served from the CDN at runtime. (See [CDN publishing](/docs/cli/v12/reference/config#cdn-publishing)).
 - **Who translates:**
   - **General Translation API:** `gt translate` and `gt stage` send extracted source strings to General Translation for machine translation and optional human review.
   - **Local or external workflow:** `gt generate` extracts source strings locally into your output files without calling the translation API, so you can translate them externally or with your own tooling.

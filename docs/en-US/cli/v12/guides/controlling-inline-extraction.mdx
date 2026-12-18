@@ -57,6 +57,10 @@ Do not enable `includeSourceCodeContext` if source files scanned by `src` contai
 
 ## Configure Vue and development hot reload [#vue-and-hmr]
 
+The CLI extracts [Vue](/docs/vue/v12/guides/translating-strings) and [Svelte](/docs/svelte/v12/guides/translating-strings) messages from component scripts, template expressions, and shared modules. Use `const t = useGT()` or `const t = await getGT()`, then write `` t`Save` ``. For shared messages, register each source with `msg`. Rendering it with `m` does not add another entry. The CLI skips Svelte’s [runtime `tx` tag](/docs/svelte/v12/reference/functions/tx).
+
+For development translation requests, use [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) or [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) with development credentials. Svelte also needs [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) for markup. The JSX flag below doesn't enable these integrations.
+
 ### Vue template compiler options
 
 If your Vue app customizes template whitespace handling or interpolation delimiters in Vite, mirror those settings under `files.gt.parsingFlags` so extracted message hashes match the runtime template compiler:
@@ -116,4 +120,4 @@ For large codebases, pass `--extraction-cache` to `translate`, `stage`, `generat
 npx gt@samsara translate --extraction-cache
 ```
 
-The CLI stores JavaScript and TypeScript extraction results in `gt-lock.json` (version 2). It rescans files when their content, dependencies, or extraction settings change. The cache does not apply to Vue or Python projects, or when `includeSourceCodeContext` or `enableAutoJsxInjection` is enabled.
+The CLI stores JavaScript and TypeScript extraction results in `gt-lock.json` (version 2). It rescans files when their content, dependencies, or extraction settings change. It covers JS/TS modules in Vue and Svelte projects, but not `.vue` or `.svelte` files. Caching is disabled for Python projects or when `includeSourceCodeContext` or `enableAutoJsxInjection` is enabled.

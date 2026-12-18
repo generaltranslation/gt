@@ -8,7 +8,7 @@ description: Generate local source and target translation templates without call
 Generates and updates local translation template files (`files.gt.output`) for your default and target locales without calling the General Translation API. Use `gt generate` when you translate content yourself (or through an external workflow) instead of translating through the General Translation API with [`gt translate`](/docs/cli/v12/reference/commands/translate).
 
 <Callout type="warn">
-  If you are upgrading an existing v11 **local-only** inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`) that does not use the General Translation platform, run [`gt migrate --local`](/docs/cli/v12/reference/commands/migrate) **before** running `gt generate` so existing target translations carry over to v12 hashes before stale hashes are pruned.
+  If you are upgrading an existing v11 **local-only** inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`) that does not use the General Translation platform, run [`gt migrate --local`](/docs/cli/v12/reference/commands/migrate) **before** running `gt generate` so existing target translations carry over to v12 hashes before stale hashes are pruned.
 </Callout>
 
 *Note: Available when the CLI detects an inline library: `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`. It is not registered for base (file-only) projects.*

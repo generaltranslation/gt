@@ -457,6 +457,38 @@ await initializeGTSPA(gtConfig);
     ]);
   });
 
+  it.each([
+    ['gt-entry.ts', 'gt-vue/spa'],
+    ['gt-bootstrap.ts', 'gt-react/spa'],
+  ])('preserves a customized %s byte for byte', async (filename, runtime) => {
+    const html = `<script type="module" src="/src/${filename}"></script>`;
+    const bootstrap = `import { initializeGTSPA } from '${runtime}';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA(gtConfig);
+telemetry('sentinel');
+await import('./main');
+`;
+    fs.writeFileSync(path.join(appDirectory, 'index.html'), html);
+    const entry = path.join(appDirectory, 'src', filename);
+    fs.writeFileSync(entry, bootstrap);
+    const result = await setupViteSPA({
+      appDirectory,
+      configFilepath: 'gt.config.json',
+      defaultLocale: 'en',
+      locales: ['fr'],
+      translationsDir: 'src/_gt',
+    });
+    expect(fs.readFileSync(entry, 'utf8')).toBe(bootstrap);
+    expect(fs.readFileSync(path.join(appDirectory, 'index.html'), 'utf8')).toBe(
+      html
+    );
+    expect(
+      fs.existsSync(path.join(appDirectory, 'src/loadTranslations.ts'))
+    ).toBe(false);
+    expect(result.manualAction).toContain(filename);
+  });
+
   it('does not overwrite an existing non-GT bootstrap', async () => {
     fs.writeFileSync(
       path.join(appDirectory, 'src', 'gt-entry.ts'),

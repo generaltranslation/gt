@@ -52,10 +52,10 @@ Use the `@samsara` npm tag for the v12 release candidate. Always check the insta
 3. Read the matching v12 quickstart before editing files.
 4. Confirm with me:
    - Default locale and target locales (start with 1–2 target locales for a fast first verification).
-   - **Where translations are stored**: local files (`files.gt.output`) vs General Translation CDN (`--publish`, not supported for `gt-vue`).
+   - **Where translations are stored**: local files (`files.gt.output`) vs General Translation CDN (`files.gt.publish: true` for inline translations).
    - **Who translates**: General Translation platform (`gt translate`) vs local-only without an account (`gt generate`).
    - Whether any existing v11 inline project needs migration first.
-5. **Existing v11 inline project rule**: if this repository already uses a v11 inline SDK (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`), warn me and run `npx gt@samsara migrate` **before** running `gt translate` or `gt stage` (or `npx gt@samsara migrate --local` before `gt generate` **only** for local-only projects that do not use the platform). Check https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx first.
+5. **Existing v11 inline project rule**: if this repository already uses a v11 inline SDK (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), warn me, convert inline messages to tags, and run `npx gt@samsara migrate` **before** running `gt translate` or `gt stage` (or `npx gt@samsara migrate --local` before `gt generate` **only** for local-only projects that do not use the platform). Check https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx first.
 
 ## Run CLI commands non-interactively
 
@@ -95,7 +95,7 @@ Use the `@samsara` npm tag for the v12 release candidate. Always check the insta
   - Never use `GT_DEV_API_KEY` or public framework prefixes such as `NEXT_PUBLIC_GT_*`, `VITE_GT_*`, or `EXPO_PUBLIC_GT_*`.
   - Never write `apiKey` into `gt.config.json` (the config validator rejects it).
   - Never commit `.env.local` or ship `GT_API_KEY` in production browser or mobile bundles.
-  - `withGTConfig` from `gt-next/config`, `gtReact()` from `gt-react/vite`, and `gtTanstackStart()` from `gt-tanstack-start/plugin/vite` expose `GT_API_KEY` to client code only during local dev, never in production builds.
+  - `withGTConfig` from `gt-next/config`, `gtReact()` from `gt-react/vite`, `gtVue()` from `gt-vue/vite`, `gtSvelte()` from `gt-svelte/vite`, and `gtTanstackStart()` from `gt-tanstack-start/plugin/vite` expose `GT_API_KEY` to client code only during local dev, never in production builds.
 - Understand CLI credential precedence: `--api-key` > shell/CI `GT_API_KEY` > saved `gt login` > `.env*` `GT_API_KEY` (runtime key). When signed in via `gt login`, hosted CLI commands use the saved login rather than a `.env.local` runtime key.
 - Create separate scoped project API keys only when a runtime or CI workflow needs one, after getting my approval. Inspect `npx gt@samsara api-key create --help`. `gt api-key create` prints the secret once to `stdout` and diagnostics to `stderr`—pipe it directly into an ignored local env file or secret store without displaying it in chat, tool output, or logs.
   - Development runtime key permission: `project:translations:generate`
@@ -110,8 +110,9 @@ Use the `@samsara` npm tag for the v12 release candidate. Always check the insta
    - **React, Next.js, TanStack Start, React Native**: wrap JSX in `<T>` (with `<Var>`, `<Num>`, `<Currency>`, `<DateTime>`, `<RelativeTime>`, `<Plural>`, `<Ordinal>`, `<Select>`, `<Derive>`). For standalone strings, call `const t = useGT()` (or `const t = await getGT()` from `gt-next/server` in async Server Components and `generateMetadata`) and use `t` as a **tagged template**: ``t`Hello, ${{ name }}!` `` or ``t({ context: 'navigation' })`Home` ``. For shared/out-of-component strings, define with `msg` and read with `const m = useMessages()` / `await getMessages()`. Use `num()`, `date()`, `time()`, `plural()`, `ordinal()`, `select()`, and `derive()` inside tagged templates. Keep `/compat` APIs strictly separate from native v12 code.
    - **Node.js (`gt-node`)**: configure `initializeGT(...)`, wrap each request with `withGT(locale, ...)`, and use `const t = await getGT()` as a tagged template.
    - **Standalone JS/TS (`gt-i18n`)**: configure `initializeGT()`, switch locale with `setLocale()`, and use `t` tagged templates.
-   - **Vue 3 (`gt-vue`)**: configure `createGT({ defaultLocale, loadTranslations })`, use `<T>` in templates, and `const t = useGT()` as a **string lookup function** `t('Save')` (Vue does not use tagged templates and only supports local storage).
-   - **Svelte 5 / SvelteKit (`gt-svelte`)**: configure `gtPreprocess()`, `initializeGT()`, `loadTranslations()`, and `<GTProvider>`, use `<T>` in `.svelte` templates, and `const t = useGT()` as a **string function** `t('Save')` (Svelte does not use tagged templates).
+   - **Vue and Svelte**: call `initializeGT(config)` once with explicit `defaultLocale`, supported `locales`, and a local `loadTranslations` callback or a CDN project ID. Use `<T>` for markup and `const t = useGT()` with `` t`Hello, ${{ name }}!` `` for strings. Define shared messages with `msg` and render them with `const m = useMessages()`. Use `initializeGTSPA`, `t`, and `m` from the framework's `/spa` entry only for browser-only apps that preload before importing app modules.
+   - **Vue 3 (`gt-vue`)**: install `app.use(createGT({ locale, translations }))` per app. For SSR, get the locale from `parseLocale(request)` and pass the same `await getTranslationsSnapshot(locale)` result to the server and client. Evaluate tags in templates or computed getters.
+   - **Svelte 5 / SvelteKit (`gt-svelte`)**: add `gtPreprocess()` from `gt-svelte/preprocess` last. Pass `await loadTranslations(parseLocale(request))` to `<GTProvider>` for SSR and hydration. Evaluate tags in markup or `$derived`.
 4. Add a locale switcher where appropriate (for example, `<LocaleSelector>` in React/Next.js with an accessible label) and preserve locale selection across navigation and reloads.
 5. Keep user data and secrets out of translation source strings (always wrap dynamic data in `<Var>` or tagged-template interpolations). Add concise `context` for ambiguous short strings.
 6. Run offline validation first:
@@ -159,7 +160,7 @@ Use the `@samsara` npm tag for the v12 release candidate. Check installed packag
 - Always pass `--no-interactive` (and `--json` for machine output) to `gt init` and `gt configure`. Run from the app directory, never a monorepo workspace root. Do not run `gt init` on React Native / Expo.
 - Never pass `--dev-credentials` or `--create-project` without explicit human approval. `--defaults` applies local defaults only and never creates projects or keys.
 - Never combine `--dev-credentials` and `--live-translations` (they conflict).
-- Distinguish **where translations are stored** (`files.gt.output` local files vs CDN `--publish`, unsupported on `gt-vue`) from **who translates** (platform `gt translate`/`gt stage` vs account-free local `gt generate`).
+- Distinguish **where translations are stored** (`files.gt.output` for local files vs `files.gt.publish: true` for the inline catalog on the CDN) from **who translates** (platform `gt translate`/`gt stage` vs account-free local `gt generate`).
 - Align `files.gt.output` with the framework's `loadTranslations` path (for example, `public/_gt/[locale].json` in Next.js or `src/translations/[locale].json` in Vite SPAs).
 
 Example `gt.config.json`:
@@ -169,7 +170,7 @@ Example `gt.config.json`:
   "$schema": "https://assets.gtx.dev/config-schema.json",
   "defaultLocale": "en-US",
   "locales": ["es", "fr"],
-  "src": ["src/**/*.{ts,tsx}"],
+  "src": ["src/**/*.{ts,tsx,vue,svelte}"],
   "files": {
     "gt": {
       "output": "public/_gt/[locale].json"
@@ -189,7 +190,7 @@ Example `gt.config.json`:
 
 ## Upgrading existing v11 inline projects
 
-If an existing repository uses v11 inline packages (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`), run `npx gt@samsara migrate` **before** running `gt translate` or `gt stage`. Run `npx gt@samsara migrate --local` before `gt generate` **only** for local-only projects that do not use the General Translation platform. See https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx.
+If an existing repository uses v11 inline packages (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), convert inline messages to tags and run `npx gt@samsara migrate` **before** running `gt translate` or `gt stage`. Run `npx gt@samsara migrate --local` before `gt generate` **only** for local-only projects that do not use the General Translation platform. See https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx.
 
 ## Native v12 SDK syntax
 
@@ -230,8 +231,13 @@ export function Welcome({ name, count }: { name: string; count: number }) {
 
 ### Vue 3 (`gt-vue`) and Svelte 5 / SvelteKit (`gt-svelte`)
 
-- Both frameworks use `<T>` in templates and `const t = useGT()` as a **string function** (`t('Save')`), **not** a tagged template.
-- `gt-vue` supports local translation storage only (no CDN delivery).
+- Add `gtVue()` from `gt-vue/vite` or `gtSvelte()` from `gt-svelte/vite` for Vite credentials. Only use a key restricted to runtime translation in local development. Svelte also needs `gtPreprocess()` from `gt-svelte/preprocess` last in the preprocessor list.
+- Call `initializeGT(config)` once with explicit `defaultLocale` and `locales`. Provide `loadTranslations` for local catalogs. For CDN delivery, provide a project ID and omit the loader.
+- Vue: install `const plugin = createGT({ locale })` with `app.use(plugin)`. For SSR, create a plugin per request and pass the same `{ locale, translations: await getTranslationsSnapshot(locale) }` snapshot to `createGT()` on server and client. Outside Vue's injection context on the server, await `plugin.getGT()` or `plugin.getMessages()` on that request's plugin.
+- SvelteKit: resolve `const locale = parseLocale(request)` and pass both fields of `await loadTranslations(locale)` to `<GTProvider>`. In server code, await `getGT(locale)` or `getMessages(locale)`.
+- Use `<T>` for markup, `<Var name="user">` for dynamic content, and `<N />` inside `<Plural>` or `<Ordinal>` for the count. Use `const t = useGT()` and `` t`Hello, ${{ name }}!` `` for text. Use `` msg`Save` `` with `const m = useMessages()` for deferred messages. Render in Vue templates or computed getters, and in Svelte markup or `$derived`.
+- In the browser outside components, await `getGT()` or `getMessages()`. For browser-only apps that reload on locale changes, use `initializeGTSPA(config)` instead of normal setup. Import it and the synchronous `t` and `m` only from `gt-vue/spa` or `gt-svelte/spa`. Await initialization before dynamically importing the app. Install the returned plugin in Vue.
+- For runtime-only Svelte translations on the server, use `` await tx({ locale })`Saved` ``. Neither SDK has a `/compat` entry.
 
 ## Inline extraction controls (`files.gt.parsingFlags`)
 
@@ -328,6 +334,6 @@ Authenticate through your MCP client's OAuth sign-in flow, or pass `Authorizatio
 
 Divide work cleanly between automated agent edits and human review:
 
-- **Hand to the agent** — wrapping static UI text in `<T>`, converting standalone strings to `t` tagged templates (or `t('...')` in Vue/Svelte), scaffolding `gt.config.json`, running `npx gt@samsara validate`, and adding `gt generate --check` to CI. Always require approval before running `gt init` with `--dev-credentials` or `--create-project`, or running `gt api-key create`.
+- **Hand to the agent** — wrapping static UI text in `<T>`, converting standalone strings to `t` tagged templates, scaffolding `gt.config.json`, running `npx gt@samsara validate`, and adding `gt generate --check` to CI. Always require approval before running `gt init` with `--dev-credentials` or `--create-project`, or running `gt api-key create`.
 - **Verify by hand** — [translation context](/docs/overview/key-concepts#context) (Glossary terms and Custom Prompts), `defaultLocale` and `locales`, and that every dynamic or sensitive user value stays inside `<Var>` or a template interpolation instead of translation source.
 - **Never let the agent do** — minting or echoing API keys without approval, writing `apiKey` into `gt.config.json`, adding public env prefixes (`NEXT_PUBLIC_` / `VITE_`) to `GT_API_KEY`, editing generated locale files without syncing via `gt save-local`, or running `gt translate` on an unmigrated v11 inline project before `gt migrate`.
