@@ -75,4 +75,5 @@ export { useLocalizeHref } from './link/useLocalizeHref';
 export { isLocaleSupported } from './request/localeValidation';
 
 // ===== Types ===== //
+export type { GTSegmentProps } from './utils/types';
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
