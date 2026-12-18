@@ -10,11 +10,10 @@ import { discoverSegments } from '../plugin/chunks/segments';
 import { distDir } from '../plugin/nodeCompat';
 import {
   appDirectory,
-  fail,
   nonEmptyPath,
   projectPath,
 } from '../plugin/evidence/scope';
-import { withTranslationEvidence } from './evidence';
+import { installEvidence, invalidOption } from '../plugin/evidence/config';
 import { associate } from '../plugin/chunks/associate';
 import { readOutputs } from '../plugin/chunks/outputs';
 
@@ -37,10 +36,7 @@ export function withTranslationChunks(
 ): NextConfig {
   const result = v.safeParse(optionsSchema, options);
   if (!result.success)
-    fail(
-      'Invalid withTranslationChunks option',
-      v.getDotPath(result.issues[0]) ?? 'options'
-    );
+    invalidOption('withTranslationChunks', v.getDotPath(result.issues[0]));
   const { manifestPath, autoInject } = result.output;
   const app = appDirectory(manifestPath);
   const turbopack = config.turbopack;
@@ -74,7 +70,7 @@ export function withTranslationChunks(
   }
   const pattern = '*.{js,jsx,ts,tsx,mjs,mts}';
   const existing = turbopack?.rules?.[pattern];
-  const wrapped = withTranslationEvidence(
+  const wrapped = installEvidence(
     {
       ...config,
       turbopack: {
@@ -103,6 +99,7 @@ export function withTranslationChunks(
       },
     },
     {
+      app,
       manifestPath,
       onReport(report, { projectDir, distDir: dist, sourceFiles }) {
         const catalogs = readCatalogs(config, projectDir);
