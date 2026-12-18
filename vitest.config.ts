@@ -11,9 +11,9 @@ export default mergeConfig(
         provider: 'v8',
         reporter: ['text', 'json', 'html'],
         exclude: [
-          'node_modules/',
-          'dist/',
-          'coverage/',
+          '**/node_modules/**',
+          '**/dist/**',
+          '**/coverage/**',
           '**/*.d.ts',
           '**/*.config.*',
           '**/rollup.config.*',

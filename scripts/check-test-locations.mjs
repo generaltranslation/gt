@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const TEST_FILE_PATTERN = /\.test\./;
+const TEST_FILE_PATTERN = /\.(test|test-d|type-test)\./;
 const TEST_DIRECTORY = '__tests__';
 
 export function isMisplacedTestFile(relativePath) {
@@ -33,7 +33,7 @@ export function run(repositoryRoot = process.cwd()) {
   const violations = findMisplacedTestFiles(files);
   if (violations.length > 0) {
     console.error(
-      `Test file location validation failed: ${violations.length} .test. file(s) outside a ${TEST_DIRECTORY} directory:`
+      `Test file location validation failed: ${violations.length} test file(s) outside a ${TEST_DIRECTORY} directory:`
     );
     for (const violation of violations) console.error(`- ${violation}`);
     console.error(
@@ -43,7 +43,7 @@ export function run(repositoryRoot = process.cwd()) {
   }
 
   process.stdout.write(
-    `Validated that all .test. files are inside ${TEST_DIRECTORY} directories (${files.length} files checked).\n`
+    `Validated that all test files are inside ${TEST_DIRECTORY} directories (${files.length} files checked).\n`
   );
   return 0;
 }

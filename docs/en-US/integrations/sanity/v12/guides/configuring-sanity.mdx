@@ -1,0 +1,333 @@
+---
+
+title: Configuring Sanity
+description: How to configure the gt-sanity plugin for locales, document filters, field-level localization, credentials, and singletons.
+related:
+  links:
+    - /docs/integrations/sanity/v12/guides/translating-content
+    - /docs/integrations/sanity/v12/guides/managing-translations
+    - /docs/integrations/sanity/v12/guides/querying-translations
+
+---
+
+Configure how General Translation works inside Sanity Studio with `gtPlugin` from `gt-sanity`.
+
+`gt-sanity` v12 requires Node.js 22.21 or later, React 19.2.2 or later, and Sanity Studio `^6.27.0` or `^7.0.0`. This guide covers the most common setup tasks; for every option and exported helper, see the [plugin configuration reference](/docs/integrations/sanity/v12/reference/plugin-configuration).
+
+## Add the plugin and locales [#add-plugin]
+
+Add `gtPlugin` to `sanity.config.ts` with `sourceLocale` (or its alias `defaultLocale`) and `locales`. One of `sourceLocale` or `defaultLocale` is required; calling `gtPlugin` without either throws at startup.
+
+```ts title="sanity.config.ts"
+import { defineConfig } from 'sanity';
+import { gtPlugin } from 'gt-sanity';
+
+export default defineConfig({
+  plugins: [
+    gtPlugin({
+      sourceLocale: 'en',
+      locales: ['es', 'zh', 'ja'],
+      translateDocuments: [{ type: 'article' }, { type: 'page' }],
+    }),
+  ],
+});
+```
+
+If you already maintain a `gt.config.json`, spread it directly into `gtPlugin`. `defaultLocale` is accepted as an alias for `sourceLocale`, and `sourceLocale` wins if both are present.
+
+```ts title="sanity.config.ts"
+import { defineConfig } from 'sanity';
+import { gtPlugin } from 'gt-sanity';
+import gtConfig from './gt.config.json';
+
+export default defineConfig({
+  plugins: [
+    gtPlugin({
+      ...gtConfig,
+      translateDocuments: [{ type: 'article' }, { type: 'page' }],
+    }),
+  ],
+});
+```
+
+The plugin strips duplicates and removes the resolved source locale from `locales`, so a shared `gt.config.json` can safely include the source locale. On upload, the plugin also syncs your General Translation project's default locale to `sourceLocale` when the API key has permission. (See the [Sanity Quickstart](/docs/integrations/sanity/v12/quickstart) for installation steps).
+
+## Choose documents and singletons [#choose-documents]
+
+### Filter translatable documents
+
+Use `translateDocuments` to restrict which documents can be translated. It accepts document-type filters, document-ID filters, or shorthand type strings.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+// By document type
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  translateDocuments: [{ type: 'page' }, { type: 'post' }],
+});
+
+// By specific document ID
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  translateDocuments: [{ documentId: 'homepage' }, { documentId: 'about-page' }],
+});
+
+// Shorthand type strings (equivalent to { type: '<string>' })
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es'],
+  translateDocuments: ['article', 'page'],
+});
+```
+
+`showDocumentInternationalization` uses the `type` entries to decide which schema types receive language badges, translation menus, and per-locale templates.
+
+### Add a language field
+
+Document-level translations are stored as separate Sanity documents tagged with a language field (default `language`). Add this field to every document-level schema type; field-level localization does not use it.
+
+```ts title="schema/article.ts"
+import { defineField, defineType } from 'sanity';
+
+export const articleType = defineType({
+  name: 'article',
+  title: 'Article',
+  type: 'document',
+  fields: [
+    defineField({
+      name: 'language',
+      type: 'string',
+      readOnly: true,
+      hidden: true,
+    }),
+  ],
+});
+```
+
+To use another field name, set `languageField` in `gtPlugin` and match that name in your schema and GROQ queries.
+
+### Configure singletons
+
+Use `singletons` for documents that exist once per site, such as site settings or navigation. `singletonMapping` derives the translated singleton's document ID from the source ID and target locale.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  singletons: ['siteSettings', 'navigation', 'footer'],
+  singletonMapping: (sourceDocumentId, locale) => `${sourceDocumentId}-${locale}`,
+});
+```
+
+When `singletonMapping` is omitted, the default maps `(sourceDocumentId, locale)` to `` `${sourceDocumentId}-${locale}` `` (for example, `siteSettings-es`).
+
+## Configure field-level localization [#field-level]
+
+By default, `gt-sanity` translates at the document level, creating one document per locale. Field-level localization stores every locale's value inside the same document as an internationalized array (`[{ _key, _type, language, value }]`), using the exact storage shape of [`sanity-plugin-internationalized-array`](https://github.com/sanity-io/sanity-plugin-internationalized-array).
+
+Enable schema generation with `fieldLevelLocalization` and set `translationLevel` to `'internationalizedArray'`.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  translateDocuments: [{ type: 'post' }],
+  fieldLevelLocalization: {
+    enabled: true,
+    fieldTypes: ['string', 'text', 'block', { name: 'seo', type: 'seoFields' }],
+  },
+  translationLevel: 'internationalizedArray',
+});
+```
+
+`gtPlugin` configures the bundled `sanity-plugin-internationalized-array` plugin from `sourceLocale` and `locales`, registering `internationalizedArray*` schema types (`string` and `text` by default) and the Studio editing UI. Use those types directly in your schemas:
+
+```ts title="schema/post.ts"
+import { defineField } from 'sanity';
+
+export const titleField = defineField({
+  name: 'title',
+  type: 'internationalizedArrayString',
+});
+```
+
+If you already register `sanity-plugin-internationalized-array` yourself, leave `fieldLevelLocalization` unset so the schema types are registered only once. `gt-sanity` re-exports `internationalizedArray` and reads the stored `{ _key, _type, language, value }` array regardless of which plugin instance registered the types.
+
+```ts title="sanity.config.ts"
+import { defineConfig } from 'sanity';
+import { gtPlugin, internationalizedArray } from 'gt-sanity';
+
+export default defineConfig({
+  plugins: [
+    internationalizedArray({
+      languages: [
+        { id: 'en', title: 'English' },
+        { id: 'es', title: 'Spanish' },
+      ],
+      fieldTypes: ['string', 'text'],
+    }),
+    gtPlugin({
+      sourceLocale: 'en',
+      locales: ['es'],
+      translateDocuments: [{ type: 'post' }],
+      translationLevel: 'internationalizedArray',
+    }),
+  ],
+});
+```
+
+To combine both models in one Studio, set `translationLevel: 'mixed'` and list the field-level document types in `fieldLevelDocuments`.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  translateDocuments: [{ type: 'post' }, { type: 'siteSettings' }],
+  fieldLevelLocalization: { enabled: true },
+  translationLevel: 'mixed',
+  fieldLevelDocuments: [{ type: 'siteSettings' }],
+});
+```
+
+Types localized in place are excluded automatically from `@sanity/document-internationalization`, so they do not get language badges or per-locale document templates. During import, only the target locale entry in each array is updated; every other language stays untouched. (See [Field-level localization](/docs/integrations/sanity/v12/reference/plugin-configuration#field-level) for all `fieldLevelLocalization` options).
+
+## Exclude fields in schemas [#exclude-fields]
+
+Keep a field or custom object type out of translation directly in your schema by setting `options.gt.exclude` to `true`. `gt-sanity` augments Sanity's schema option types (`GTSchemaFieldOptions`) so `options.gt` type-checks on any field or type definition.
+
+```ts title="schema/article.ts"
+import { defineField, defineType } from 'sanity';
+
+export const legalDisclaimer = defineType({
+  name: 'legalDisclaimer',
+  type: 'object',
+  options: { gt: { exclude: true } },
+  fields: [
+    defineField({ name: 'jurisdiction', type: 'string' }),
+    defineField({ name: 'text', type: 'text' }),
+  ],
+});
+
+export const internalNotesField = defineField({
+  name: 'internalNotes',
+  type: 'string',
+  options: { gt: { exclude: true } },
+});
+```
+
+Exclusion applies at any nesting depth. Excluded values are never sent to General Translation, so translated documents keep the source value unchanged. The plugin also honors existing exclusion markers from other Sanity plugins:
+
+- `options.documentInternationalization.exclude` (`@sanity/document-internationalization`)
+- `options.aiAssist.exclude` (`@sanity/assist`)
+- Legacy `localize: false` on a field definition
+
+For rules scoped to a specific document ID, or for per-locale transforms such as slug deduplication, use [`ignoreFields`, `preserveFields`, `skipFields`, and `dedupeFields`](/docs/integrations/sanity/v12/reference/plugin-configuration#field-matchers).
+
+## Store credentials [#store-credentials]
+
+`gt-sanity` reads your API key and project ID exclusively from a private Sanity document whose `_id` matches `secretsNamespace` (default `'generaltranslation.secrets'`). Credentials are not passed in `sanity.config.ts`, keeping API keys out of your Studio bundle and source control.
+
+Create or update the secrets document with a one-off script executed through Sanity CLI (locally or in a CI deployment step):
+
+```ts title="scripts/populateSecrets.ts"
+import { getCliClient } from 'sanity/cli';
+
+const client = getCliClient({ apiVersion: '2026-04-06' });
+
+await client.createOrReplace({
+  _id: 'generaltranslation.secrets',
+  _type: 'generaltranslationSettings',
+  secret: process.env.GT_API_KEY,
+  project: process.env.GT_PROJECT_ID,
+});
+```
+
+```bash
+GT_API_KEY=your-api-key GT_PROJECT_ID=your-project-id npx sanity exec scripts/populateSecrets.ts --with-user-token
+```
+
+The `secret` field holds your General Translation API key and the `project` field holds your project ID. To store credentials under another document ID (for example, per environment or workspace), set `secretsNamespace` in `gtPlugin` to that `_id` (keeping a dot in the `_id` so Sanity treats the document as private).
+
+<Callout type="warn">
+  The private document convention blocks unauthenticated public queries, but it does not restrict authenticated Studio users. Limit dataset access with [Sanity role-based access control](https://www.sanity.io/docs/access-control), and delete any local setup script once credentials are provisioned.
+</Callout>
+
+## Customize Studio UI and preview links [#studio-ui]
+
+### Group documents by locale
+
+Sanity lists translated documents beside their source by default. Use `gtStructureItems` to group each document-level translatable type into one pane per locale while keeping your existing structure items, or pass `gtStructure()` directly when the Studio needs only locale-grouped types.
+
+```ts title="sanity.config.ts"
+import { defineConfig } from 'sanity';
+import { structureTool } from 'sanity/structure';
+import { gtPlugin, gtStructureItems, TranslationsTab } from 'gt-sanity';
+
+export default defineConfig({
+  plugins: [
+    gtPlugin({
+      sourceLocale: 'en',
+      locales: ['es', 'zh', 'ja'],
+      translateDocuments: [{ type: 'article' }, { type: 'page' }],
+    }),
+    structureTool({
+      structure: (S, context) =>
+        S.list()
+          .title('Content')
+          .items([
+            ...gtStructureItems(S, context),
+            S.divider(),
+            ...S.documentTypeListItems(),
+          ]),
+      defaultDocumentNode: (S) =>
+        S.document().views([
+          S.view.form(),
+          S.view.component(TranslationsTab).title('General Translation'),
+        ]),
+    }),
+  ],
+});
+```
+
+The source-locale pane includes documents whose language field is unset, so content created before installing `gt-sanity` remains visible. Types localized in place with internationalized arrays are skipped automatically. Pass `types`, `sourceTitle`, or `localeTitle` to customize the panes. (See [Studio structure helpers](/docs/integrations/sanity/v12/reference/plugin-configuration#structure-helpers)).
+
+The **Translate** document action is registered automatically; adding `TranslationsTab` to `defaultDocumentNode` keeps the same controls visible as a **General Translation** tab inside the document editor.
+
+### Add preview links
+
+Set [`previewUrl`](/docs/integrations/sanity/v12/reference/plugin-configuration#preview-url) to send the URL where each source document and translation appears on your site, letting reviewers jump from a string in the General Translation Dashboard straight to the live or staging page.
+
+```ts title="sanity.config.ts"
+import { gtPlugin } from 'gt-sanity';
+
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es', 'zh', 'ja'],
+  translateDocuments: [{ type: 'article' }],
+  previewUrl: {
+    origin: 'https://staging.example.com',
+    locations: {
+      article: {
+        select: { slug: 'slug.current' },
+        // es links to https://staging.example.com/es/blog/<slug>
+        resolve: (doc, { language }) => ({
+          locations: [{ title: 'Article', href: `/${language}/blog/${doc?.slug}` }],
+        }),
+      },
+    },
+  },
+});
+```
+
+`locations` matches `presentationTool`'s `resolve.locations` shape with `{ language }` passed as a second argument to `resolve`. Because imported translations start as drafts, point `origin` at a preview or staging deployment that renders drafts.
+
+Preview URLs are sent automatically on upload, import, reference patching, **Save Local Edits**, and **Upload Existing**. To attach preview URLs to documents translated before `previewUrl` was configured, run **Save Local Edits** (or **Upload Existing** if the content was never uploaded to General Translation). (See [Save local edits and upload existing translations](/docs/integrations/sanity/v12/guides/translating-content#save-edits)).

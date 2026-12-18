@@ -32,8 +32,10 @@ const WRITE_SIZE = 1024 * 1024;
 export class MetadataFiles {
   /** By absolute directory. */
   private readonly projects = new Map<string, InlangProject>();
-  /** The snippets of each project's messages, by absolute directory. */
+  /** The snippets of the projects that share a message file, by their directories. */
   private readonly snippets = new Map<string, SourceCodeCollector>();
+  /** Each message file with the snippets of its projects: see `messageFiles`. */
+  private shared: [MessageFile, SourceCodeCollector][] | undefined;
 
   constructor(
     private readonly projectRoot: string,
@@ -47,21 +49,12 @@ export class MetadataFiles {
   /** Each message file of `project` gets a metadata file. Projects are added before any usages. */
   addProject(project: InlangProject): void {
     this.projects.set(project.directory, project);
-    if (this.snippets.has(project.directory)) return;
-
-    this.snippets.set(
-      project.directory,
-      new SourceCodeCollector({
-        ids: messageIds(project),
-        inlangProject: relativePath(this.projectRoot, project.directory),
-        radius: this.radius,
-        blockSize: this.snippetBlockSize,
-      })
-    );
+    this.shared = undefined;
   }
 
   /** Records the source code around the usages of a source file; its code is not held. */
   add(usages: FileUsages): void {
+    this.messageFiles();
     for (const snippets of this.snippets.values()) snippets.add(usages);
   }
 
@@ -71,11 +64,17 @@ export class MetadataFiles {
    * is done, so that the snippets can be closed.
    */
   async write(): Promise<SkippedFile[]> {
-    const projects = [...this.projects.values()].sort((a, b) =>
-      compareText(a.directory, b.directory)
-    );
+    const sourceCode = new Map<SourceCodeCollector, SourceCodeByMessage>();
     const results = await Promise.allSettled(
-      projects.flatMap((project) => this.writeProject(project))
+      this.messageFiles().map(([messageFile, snippets]) => {
+        let ofProjects = sourceCode.get(snippets);
+        if (!ofProjects) {
+          ofProjects = snippets.streamedByMessage();
+          sourceCode.set(snippets, ofProjects);
+        }
+
+        return writeMetadata(messageFile, ofProjects, this.maxParsedBytes);
+      })
     );
 
     const skipped: SkippedFile[] = [];
@@ -92,17 +91,50 @@ export class MetadataFiles {
     for (const snippets of this.snippets.values()) snippets.close();
   }
 
-  /** One write per message file of the project. */
-  private writeProject(
-    project: InlangProject
-  ): Promise<SkippedFile | undefined>[] {
-    const sourceCode = this.snippets
-      .get(project.directory)!
-      .streamedByMessage();
+  /**
+   * Projects can share a message file. Its metadata file is written once,
+   * with the usages of each: a write per project would replace the other's.
+   */
+  private messageFiles(): [MessageFile, SourceCodeCollector][] {
+    if (this.shared) return this.shared;
 
-    return project.messageFiles.map((messageFile) =>
-      writeMetadata(messageFile, sourceCode, this.maxParsedBytes)
+    const projects = [...this.projects.values()].sort((a, b) =>
+      compareText(a.directory, b.directory)
     );
+    const sharing = new Map<string, [MessageFile, InlangProject[]]>();
+    for (const project of projects) {
+      for (const messageFile of project.messageFiles) {
+        const shared = sharing.get(messageFile.path);
+        if (shared) shared[1].push(project);
+        else sharing.set(messageFile.path, [messageFile, [project]]);
+      }
+    }
+
+    this.shared = [...sharing.values()].map(([messageFile, sharedBy]) => {
+      const key = sharedBy.map(({ directory }) => directory).join('\0');
+      let snippets = this.snippets.get(key);
+      if (!snippets) {
+        snippets = this.snippetsOf(sharedBy);
+        this.snippets.set(key, snippets);
+      }
+
+      return [messageFile, snippets];
+    });
+
+    return this.shared;
+  }
+
+  private snippetsOf(projects: readonly InlangProject[]): SourceCodeCollector {
+    return new SourceCodeCollector({
+      idsByProject: new Map(
+        projects.map((project) => [
+          relativePath(this.projectRoot, project.directory),
+          messageIds(project),
+        ])
+      ),
+      radius: this.radius,
+      blockSize: this.snippetBlockSize,
+    });
   }
 }
 

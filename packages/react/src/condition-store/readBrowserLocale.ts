@@ -1,4 +1,15 @@
 import { getCookieValue } from './cookies';
+import { oncePerTask } from './oncePerTask';
+
+const navigatorLocales = /* @__PURE__ */ oncePerTask<readonly string[]>(
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node before 21 has no navigator, which lib.dom declares.
+  () => globalThis.navigator?.languages ?? []
+);
+
+/** The navigator's locales as this task reads them: one array until they are read again. */
+export function getTaskNavigatorLocales(): readonly string[] {
+  return navigatorLocales.get();
+}
 
 export function readBrowserLocale(localeCookieName: string): string[] {
   const candidates = [];
@@ -10,8 +21,7 @@ export function readBrowserLocale(localeCookieName: string): string[] {
   if (cookieLocale) candidates.push(cookieLocale);
 
   // (2) Check navigator locales
-  const navigatorLocales = navigator?.languages || [];
-  candidates.push(...navigatorLocales);
+  candidates.push(...getTaskNavigatorLocales());
 
   return candidates;
 }

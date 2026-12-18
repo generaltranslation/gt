@@ -1,5 +1,161 @@
 # @generaltranslation/api
 
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- 268d9d4: Sync the GT API OpenAPI contract and regenerate the SDK.
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- 20222d5: Clarify parameter, option and component prop descriptions and defaults in IntelliSense and the v12 SDK reference. Runtime behavior is unchanged.
+
+## 12.0.0-samsara.21
+
+No changes in this release.
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- 124bbf0: Sync the GT API OpenAPI contract and regenerate the SDK.
+
+## 12.0.0-samsara.19
+
+No changes in this release.
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- 8525f79: Add `PDF` to the SDK’s `FileFormat`. The client preserves base64-encoded PDF bytes on upload and download, and the CLI maps the API’s `PDF` format to `.pdf`. This does not add PDF to the file types you can configure in `gt.config.json`.
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- 03cd970: **Breaking:** the API client is regenerated with `@hey-api/openapi-ts` 0.99.
+
+  - Permission enum keys no longer contain colons. For example, `ProjectApiKeyPermission['PROJECT:WRITE']` is now `ProjectApiKeyPermission.PROJECT_WRITE`, and `OrgApiKeyPermission` changes the same way. The string values are unchanged.
+  - Without `throwOnError`, a successful response whose body can't be decoded now resolves to `{ error }` instead of rejecting.
+  - Request `Options` take an optional third type parameter for the response type.
+
+  To migrate, replace bracket access on permission enums with the underscore keys.
+
+- 568b308: **Breaking:** the SDK functions of `@generaltranslation/api` (also exported from `generaltranslation/api`) run on a small client written for this API, not on the fetch client that `@hey-api/openapi-ts` generates. `createApiClient()` returns it. Calling an SDK function with it is unchanged: `listProjects({ client })`, the `{ data, error, response }` result and `throwOnError` work as before. What the old client had beyond that is gone:
+
+  - `client.sse`, `client.interceptors`, `client.getConfig()`, `client.setConfig()`, `client.buildUrl()`, and the `connect`, `head`, `options` and `trace` methods. For a method without a helper, call `client.request({ method: 'HEAD', url })`. In place of an interceptor, wrap the `fetch` you pass to `createApiClient({ fetch })`.
+  - A client-wide `throwOnError`. Pass `throwOnError: true` to the call.
+  - The per-call `baseUrl`, `fetch` and `auth` options, which are now ignored: a call uses its client's. For another API URL, transport or key, create a second client with `createApiClient()`; for one call's credentials, pass the `Authorization` header in `headers`.
+  - The request options `bodySerializer`, `querySerializer`, `responseStyle`, `responseTransformer`, `requestValidator`, `responseValidator`, `security`, and the `RequestInit` fields other than `signal`. A body that is a string or bytes is sent as it is, so `bodySerializer: () => body` becomes `body`. Any other value is sent as JSON, a `Blob` or a stream included: pass `await blob.arrayBuffer()`.
+  - `parseAs`. A call returns the decoded JSON body. For the response as it arrived, body unread whatever its status, call `client.send({ method, url, headers, body })`; it replaces `parseAs: 'stream'`, which read the body of a failed response.
+  - With `throwOnError: true`, a successful response whose body is not JSON throws an `ApiError` with the response's status. It threw the `SyntaxError`.
+
+  `generaltranslation/runtime` sends its translation requests through the same client without the retry code, so the bundles that translate at run time (`gt-i18n`, `gt-react`, `gt-next`, `gt-node` and the other frameworks) no longer contain the generated client or its server-sent-events code.
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Minor Changes
+
+- 0a1d1aa: The published OpenAPI specification now holds only the public API: internal operations and the `UserBearerAuth` and `GoogleIdentityToken` security schemes are left out.
+
+  - `@generaltranslation/api/spec/openapi.json` is now the public specification. The SDK is still generated from the full contract, so its functions are unchanged. The file on disk moved to `spec/openapi.public.json`: a tool that takes a filename and was given `node_modules/@generaltranslation/api/spec/openapi.json` should be given `require.resolve('@generaltranslation/api/spec/openapi.json')` instead.
+  - `generaltranslation/api/openapi.json` is now the public specification.
+  - `gt api --list` and `gt api --spec` show only public operations, so `gt api --spec createOrgApiKey` now reports that no operation matches. A raw request such as `gt api /v2/orgs/<orgId>/api-keys --method POST` still works; internal endpoints are only gone from `--list`, `--spec` and the exported JSON.
+
+### Patch Changes
+
+- 8de189a: Sync the SDK with the current GT API contract, so it matches the published OpenAPI specification.
+
+  - `FileFormat` gains `GIF`, `MP3` and `WEBM`. `isBinaryFileFormat()` is true for them, and the CLI writes them as `.gif`, `.mp3` and `.webm`. They are not file types that `gt.config.json` translates.
+  - The config schema's `transformationFormat` now lists only the formats that a supported file type can be written as. It no longer offers `GTJSON`, `SVG` and `MP4`, which the CLI rejected for every file type.
+  - Each translation in a file status response has `reviews`, its review tasks; a translation found by a file query has it too.
+  - Adds the internal Webflow panel operations. Their 401 and 404 error types carry the `linked`, `linkUrl` and `connected` fields those responses send.
+
+- 1754055: From `main` (gt 2.28.7): add PNG, JPEG, WebP, TIFF, BMP, AVIF and HEIC images as supported file types, uploaded as bytes and translated by the image translation agent. `FileFormat` gains `WEBP`, `TIFF`, `BMP`, `AVIF` and `HEIC` (#3129).
+
+## 0.7.0-samsara.4
+
+### Minor Changes
+
+- 8f82244: Sync the `2026-10-08.v1` contract: every route that carries file content takes exactly one of base64 `content` or `upload: { sha256 }`. `overwriteTranslations` takes `translations` entries with `content` or `upload`, in place of `diffs` with `localContent` and `diff`. `createAssetUploads` returns presigned URLs to PUT fonts of up to 20MB to, answering as `createFileUploads` does, and `upsertAssets` then takes `upload` in place of `content`. `createFileUploads` needs `fileFormat` only for PNG, JPEG and MP4. Content that is empty or not base64 fails its own font or translation. `putFileUpload` takes `timeoutMs`, which ends the PUT when it is sooner than the URL's expiry.
+- fcf06f1: Follow the API's one request body limit: every `2026-10-08.v1` request body is at most 4MB. `MAX_REQUEST_BODY_BYTES` is that limit and `jsonByteLength()` measures a value against it. `processBatches()` now closes a batch before its JSON passes the limit; `maxBytes` sets another size, and `byteLength` measures items the request sends in another form. `createBatches()` is exported. In the contract, upload routes no longer have a 4MB limit per inline file and `upsertAssets` results no longer fail with `file_too_large`: a request over the limit is rejected whole with 413.
+
+## 0.7.0-samsara.3
+
+### Minor Changes
+
+- 2c3f4f6: Batch results are typed as one of two exact shapes. In the results of `uploadSourceFiles`, `uploadTranslations`, `moveFiles`, `overwriteTranslations`, `publishFiles`, `upsertAssets` and `translateContent`, a result is `{ status: 'succeeded', … }` or `{ status: 'failed', error, code, … }`, replacing one object with an optional `error` and `code`. Narrow on `status` before reading `error` or `code`: a failed result always has both, and `code` lists only the codes that operation puts on an item (for example `'invalid_request' | 'file_too_large' | 'branch_not_found' | 'internal_error'` for `uploadSourceFiles`). Response bodies are unchanged.
+
+  The bundled spec also syncs other API changes: `pluginDownload` reports `translation_not_ready` as a `425` instead of a `404`; `uploadSourceFiles` and `uploadTranslations` fail a file whose content does not decode or parse on its own, with `invalid_request`, instead of rejecting the request with a `400`; `uploadTranslations` fails a translation whose source file does not exist with `source_file_not_found` instead of rejecting the request with a `404`; `uploadSourceFiles` fails a file that names a branch that does not exist, in `branchId`, `checkedOutBranchId` or `incomingBranchId`, with `branch_not_found`, instead of rejecting the request with a `404` or ignoring the branch; and the `source` of an `uploadTranslations` item no longer has `locale`, `checkedOutBranchId` or `incomingBranchId`, which the API never read there.
+
+### Patch Changes
+
+- 3b0eeea: Sync the OpenAPI contract with the GT API. The per-item batch routes' descriptions are shorter, and the workspace plugin's translate request gains the optional `saveLocalEdits` field. No other type changes.
+
+## 0.7.0-samsara.2
+
+### Minor Changes
+
+- ac29d18: Move to `2026-10-08.v1` and replace legacy generated operations with canonical ones. `createApiClient` no longer accepts `projectId` or sends `gt-project-id`; project-scoped operations use `path.projectId`. It takes no `apiVersion`: the client always sends `API_VERSION` by default, and per-call headers override it.
+
+  `awaitJobs(client, projectId, jobIds, options)` polls `queryJobs` in batches of 100 with the pinned `API_VERSION`. Results use `{ id, status, subject?, error? }`; `not_found` is terminal and `unknown` means no status was received before the deadline. `queryJobsInBatches` is also available for batched status reads.
+
+  Wait for translation jobs before reading files: unstored translations return `not_found` (404 for single reads); stored but incomplete translations return `pending` and should be read again later.
+
+  `pollJobs` and `GetJobStatuses` are removed; use `awaitJobs`.
+
+- ac29d18: `ApiError` carries the API's error code. `status` is the HTTP status (previously `code`), and `code` is the API's machine-readable cause, such as `permission_missing`, or `undefined` when the response has none (for example a gateway error page). The constructor is `new ApiError(message, status, code?)`, replacing `new ApiError(error, code, message)`. Match on `code`, never on `message`, and fall back to `status` for codes you do not recognize; `ErrorCode` lists the known codes.
+
+  `isTransientApiError(error)` reports whether a failure may clear on a later read. It goes by the HTTP status the API chose (423, 425, 429 and 5xx, plus a gateway's 408 or 504), not by a list of error codes. It does not make a write safe to repeat.
+
+  `awaitJobs` keeps polling through transient failures until its deadline; their jobs stay pending and the next polls back off. A rate limit the transport could not wait out within one poll waits its `Retry-After` before the next poll. Permanent failures still throw, unless they arrive after the deadline. A 429 `ApiError` carries `retryAfterMs`, the wait the API asked for. Retry waits end as soon as the request's signal aborts, and the transport then returns the last 429 or 5xx response instead of the abort reason. The transport retries `queryFiles` and `queryFilesContent`, POST operations that only read, like idempotent requests: after a network error, a 429 or a 5xx, within the same retry budget.
+
+  The bundled spec now includes error codes: `ErrorResponse` is `{ error, code }`, each operation's `<Operation>Error` narrows `code` to the codes it declares, failed batch results and `translateContent` entries carry `code`, and the workspace plugin's translate result lists `failures`. `FileFormat` adds `PNG`, `JPEG` and `MP4`; `ModelProvider` no longer includes `HYPERCLOVA`.
+
+- ac29d18: Source and translation uploads type a file's `dataFormat` as `FileDataFormat`, which is `DataFormat` without `MESSAGE_TREE`: a message tree's format is set per key, in a GTJSON file's `formatMetadata`. Context Management operations document the `project:context:read` and `project:context:write` scopes, which work on a project the group is assigned to.
+- ac29d18: Sync the `2026-10-08.v1` contract's file changes. `createFileUploads` returns presigned URLs to PUT files to; an upload then sends `upload: { sha256 }` in place of `content`, which is required for files over 4MB. Source uploads accept `metadata.previewUrl`, the page that shows that version of the file. Translation uploads no longer take `transformFormat`: a translation's `fileFormat` is the format it is saved in, the source's format or a supported conversion (POT to PO). File content reads return `downloadUrl` when `data` is `null` because the file is too large to return inline, and for media files. `createOrgApiKey` creates organization API keys.
+- ac29d18: Sync the 2026-10-08.v1 contract: a source upload's `formatMetadata` is `{ content }` with the metadata, or `{ upload: { sha256 } }` for metadata PUT through `createFileUploads`; translation uploads no longer take the source's `formatMetadata`. Adds `updateFiles` for updating source files and translations, and raises the uploaded non-media file limit to 150MB.
+- 8ba23e5: `createApiClient` gzips request bodies of 32 KiB or more and sends `Content-Encoding: gzip`, so the server must accept gzip-encoded bodies. If the server rejects the encoding (415, or 400 `invalid_content_encoding`), the client resends the request uncompressed once. Set `compression: false` when a custom `fetch` or proxy must read plain request bodies. `putFileUpload` and `fetchFileDownload` are never compressed.
+- ba09ee2: `putFileUpload(upload, bytes, options?)` PUTs a file's bytes to a presigned URL from `createFileUploads`, with no API credentials. It takes the client's `fetch` and `retryPolicy`, and the whole PUT, retries included, times out when the URL expires.
+- ac29d18: Sync the 2026-10-08.v1 contract: writes return data instead of acknowledgement flags.
+  - `listProjectApiKeys`, `getProjectApiKey` and `deleteProjectApiKey` are new. A `ProjectApiKey` is `{ id, name, permissions, createdAt, lastUsedAt }`.
+  - `createProject`, `createBranch`, `createProjectApiKey`, `createOrgApiKey` and `setTag` return the resource itself: `response.project.id` → `response.id`, and likewise for `branch`, `apiKey` and `tag`. A new key is the `ProjectApiKey` fields plus `key`, without `projectId`, `type` or `orgId`.
+  - `setTag`, `assignContextGroup` and `setContextGlossaryTranslation` no longer return `created` or `outcome`. The status code says it: `201` when the request created the resource, `200` otherwise.
+  - `translateContent` takes `requests` as an array and returns `{ summary, results }`, with one result per request in request order. A result has `status: 'succeeded'` or `status: 'failed'`, replacing `success`. `generated` is removed with no replacement. `RuntimeTranslationRequest` and `RuntimeTranslationResponse` are now `TranslateContentRequest` and `TranslateContentResponse`.
+  - Context Management writes no longer return `committed`. Creates and updates return the resource (`createContextGroup().groupId` → `.id`), deletes and unassign return `{ deleted: true }`, and the Glossary and Custom Prompt upserts return `counts` with `items` (`id` and `outcome` per item).
+
+- a191c9a: `gt download` saves translated media over 20MB, which the API returns as `data: null` and a signed `downloadUrl`, instead of reporting it as failed. It streams the file to disk through a temporary `.part` file, so a download that is cut off leaves the previous file in place, and requests the file again if the download broke off mid-stream; a download request the API client already retried fails the file. It asks for each file's URL when that file's turn comes, so a long queue of downloads does not outlive the 15-minute URLs: a file the API reports `pending` again is requested again, and any other status fails the file and is reported.
+
+  `project.fetchFileDownload(downloadUrl)` in `generaltranslation` opens such a URL and returns the file as a stream, so it can be saved without holding it in memory. `getFileContent()` and `queryFilesContent()` return these results as the API sends them. `fetchFileDownload(downloadUrl)` in `@generaltranslation/api` is the underlying request, sent without API credentials. Reading the stream fails when the download sends nothing for the request timeout (60 seconds), so a stalled download does not hang.
+
+### Patch Changes
+
+- 82999f0: Import `ApiVersion` from its generated definition instead of through the client wrapper module. `ApiVersion` stays a type-only export; no public API change.
+- 96f428a: - `generaltranslation` no longer exports the `JsonPrimitive` type; use `string | number | boolean | null`.
+  - `@generaltranslation/api`: `ApiClientConfig.timeoutMs` takes only a number; `timeoutMs: false` is removed. To let a custom `fetch` own timeouts, pass a `timeoutMs` longer than its own; any larger value works, `Infinity` included.
+  - `@generaltranslation/api` no longer exports the `PresignedFileUpload` type; use `Parameters<typeof putFileUpload>[0]`.
+- e29f6f9: Resolve option defaults once, where the options are accepted, and pass required values to the code below. No behaviour change for apps.
+  - `@generaltranslation/api` exports `DEFAULT_TIMEOUT_MS`, the default request timeout.
+  - `gt-i18n/internal`: `I18nConfig`'s `resolveSupportedLocale(candidates)` no longer takes a config override and uses the configuration GT was initialized with. `determineSupportedLocale(candidates)` is removed; use `determineLocale(candidates)`, which matches the same way. `LocaleResolverConfig` is no longer exported.
+  - `gt-i18n/internal/compat`: `new DictionaryManager()` takes a config with `dictionary`, `loadDictionary` and `cacheExpiryTime` all set. `initializeDictionaryManager()` still accepts the optional params and fills in the defaults.
+
+## 0.7.0-samsara.1
+
+### Minor Changes
+
+- 886232a: The data format of a message tree is named `MESSAGE_TREE`. It was `ICU_TREE`, which reads as the ICU parser's syntax tree, the one tree it is not; everything else already calls it a message tree (`MessageTree`, `formatMessageTree`, `messageTreeToIcu`).
+
+  The name is part of what `hashSource` hashes, so every tagged-template message gets a new hash: regenerate the translations of `/unstable` messages. A server that still expects `ICU_TREE` rejects the new name, and the other way round.
+
+## 0.7.0-samsara.0
+
+### Minor Changes
+
+- cf23e00: From `main` (generaltranslation 9.5.10, `@generaltranslation/api` 0.5.7): the API client and adapter add `updateFiles` for updating source files and translations (#2653). `main`'s large-upload helpers (`createFileUploads`, `putFileUpload`, `uploadSourceFileReferences`, from #2661 in `@generaltranslation/api` 0.6.0) are not included.
+
 ## 0.6.1
 
 ### Patch Changes
@@ -11,6 +167,12 @@
 ### Minor Changes
 
 - [#2661](https://github.com/generaltranslation/gt/pull/2661) [`b3c3647`](https://github.com/generaltranslation/gt/commit/b3c3647239a6c44c3549e722b7001b83624865f8) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Source files over the upload route's inline limit (20MB, or more than a request can carry with their `formatMetadata`) are uploaded straight to storage, content and `formatMetadata` both, and sent by reference, so `gt stage` and `gt translate` no longer fail with 413 on large files or large source-code context. `@generaltranslation/api` adds `createFileUploads`, `putFileUpload`, and `uploadSourceFileReferences`.
+
+## 0.6.0-samsara.0
+
+### Minor Changes
+
+- 4b6ea22: Message trees are a data format: `DataFormat` adds `'ICU_TREE'`, and `ContentByFormat` and `ContentFor` in `@generaltranslation/format/types` map each data format to its content, and `Content` covers every data format, message trees included. `hashSource` in `generaltranslation/id` hashes a message tree passed with `dataFormat: 'ICU_TREE'` like any other source, with its `context`, `maxChars` and `requiresReview`; object key order is ignored, and the format in the hashed data keeps tree keys apart from string and JSX keys. The API contract and runtime translation accept `ICU_TREE`.
 
 ## 0.5.7
 
@@ -31,6 +193,12 @@
 ### Patch Changes
 
 - [#2520](https://github.com/generaltranslation/gt/pull/2520) [`4f31fef`](https://github.com/generaltranslation/gt/commit/4f31fef6e125a84243980ed2ea9d48bd3561c77d) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Abort timed-out requests reliably. `createTimeoutFetch` now passes its abort signal to `fetch` in the request init as well as on the copied `Request`, so the `timeoutMs` timeout fires in Node even if garbage collection runs while the request is pending, and custom `fetch` implementations that read only `request.signal` still see it. The timeout aborts with its own `Request timed out after <ms>ms` error, so a custom `fetch` that rejects with its own error after the timeout keeps that error.
+
+## 0.5.5-samsara.0
+
+### Patch Changes
+
+- 0604209: Seed the Samsara prerelease channel.
 
 ## 0.5.4
 

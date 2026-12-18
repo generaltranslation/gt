@@ -1,0 +1,60 @@
+---
+
+title: Uploading files to translate
+description: How to upload files, choose languages, and download the translations from the Dashboard.
+related:
+  links:
+    - /docs/platform/dashboard/guides/reviewing-translations
+    - /docs/platform/dashboard/guides/defining-context-for-translations
+    - /docs/platform/dashboard/guides/adding-annotations
+    - /docs/platform/dashboard/guides/managing-billing
+
+---
+
+Use **Project > Upload** for files on your computer. Once a file is uploaded and its translation starts, you can leave the page. The job continues, and the file shows up on **Project > Translations**.
+
+## Before you start [#before-start]
+
+To start a translation, you need **Write project files** and **Queue file translations**. To follow its progress and download the results from this page, you also need **Read project files**. The default **Admin**, **Developer**, and **Editor** roles have all three. (See [Roles and permissions](/docs/platform/dashboard/reference/roles-and-permissions)).
+
+The project's source language is not offered as a target. The language picker starts with the project's other languages, all selected.
+
+## Upload and translate [#upload]
+
+1. Open **Project > Upload**.
+2. Drop files onto the page, or click **Choose files**. Dropping the same name again replaces a file you have not sent yet.
+3. A `.json` file is read as JSON. Choose **Twilio content** from its file type menu if it is a Twilio Content file. Other files use the type implied by their extension.
+4. Under **Translate into**, remove a language to skip it, or add another language the project can translate into.
+5. Click **Translate**.
+
+A file that was saved but not queued is not uploaded again when you click **Retry**. **Retry** sends that saved file, or a file with failed languages, back to the queue.
+
+This browser keeps the files you started for one day, for this project, so a reload can show their progress. Closing the tab while a file is still uploading can interrupt that upload.
+
+## After translation [#after]
+
+When a file finishes, its row offers:
+
+- **View** opens the translated file on **Project > Translations** in a new tab. With more than one finished language, choose the language from the **View** menu.
+- **Download** saves one finished language as its own file, named with the locale before the extension, such as `copy.es.md`. With more than one finished language, **Download** saves a ZIP named `<name>.translations.zip`, and the menu beside it saves a single language. When the file's size multiplied by the number of finished languages is over 100 MB, **Download** lists the languages so you can save one at a time.
+
+Removing a row forgets it in this browser. It does not delete a file already saved in the project.
+
+## Limits and file types [#limits]
+
+The page lists up to 100 files at a time. Each file must be 20 MB (20,000,000 bytes) or smaller. An empty file, a file over that limit, or an unsupported type stays in the list and is not translated.
+
+Supported types:
+
+- Markdown (`.md`) and MDX (`.mdx`)
+- HTML (`.html`, `.htm`) and plain text (`.txt`)
+- JSON (`.json`), including Twilio Content JSON
+- YAML (`.yaml`, `.yml`)
+- Subtitles (`.srt`) and SVG (`.svg`)
+- Gettext (`.po`, `.pot`)
+- TypeScript (`.ts`) and JavaScript (`.js`)
+- Apple `.xcstrings`, `.strings`, and `.stringsdict`
+- Android `strings.xml` (`.xml`)
+- .NET `.resx`
+
+For formats this page does not accept, use the [CLI](/docs/cli/guides/generating-translations).

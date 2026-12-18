@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import localizeMintlifyFrontmatterUrls, {
+import {
+  localizeMintlifyFrontmatterUrls,
   localizeMintlifyFrontmatterUrlForContent,
 } from '../localizeMintlifyFrontmatterUrls.js';
 import type { Settings } from '../../types/index.js';

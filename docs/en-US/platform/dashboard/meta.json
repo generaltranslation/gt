@@ -1,0 +1,9 @@
+{
+  "title": "Dashboard",
+  "description": "Run translation, context, and review workflows from the Dashboard.",
+  "pages": [
+    "./get-started",
+    "./guides",
+    "./reference"
+  ]
+}

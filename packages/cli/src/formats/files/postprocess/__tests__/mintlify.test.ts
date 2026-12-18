@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { postprocessMintlify } from '../mintlify.js';
-import processOpenApi from '../../../../utils/processOpenApi.js';
-import localizeMintlifyFrontmatterUrls from '../../../../utils/localizeMintlifyFrontmatterUrls.js';
+import { processOpenApi } from '../../../../utils/processOpenApi.js';
+import { localizeMintlifyFrontmatterUrls } from '../../../../utils/localizeMintlifyFrontmatterUrls.js';
 import type { Settings } from '../../../../types/index.js';
 
 vi.mock('../../../../utils/processOpenApi.js', () => ({
-  default: vi.fn(),
+  processOpenApi: vi.fn(),
 }));
 vi.mock('../../../../utils/localizeMintlifyFrontmatterUrls.js', () => ({
-  default: vi.fn(),
+  localizeMintlifyFrontmatterUrls: vi.fn(),
 }));
 
 describe('postprocessMintlify', () => {

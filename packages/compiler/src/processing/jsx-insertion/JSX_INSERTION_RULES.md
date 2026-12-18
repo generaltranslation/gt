@@ -31,6 +31,18 @@ This document is the single source of truth for the insertion rules. Both the co
 <main><section><p><_T>Deep text</_T></p></section></main>
 ```
 
+How the text is written in the source does not matter: JSX text, a string in braces (`{'text'}`) and a static template literal in braces compile to the same child. What the text says does not matter either: punctuation is non-whitespace content, so a separator such as `{' · '}` claims its element like any other text.
+
+```jsx
+// A string in braces is text — _T at div
+<div>{'Hello'}</div>
+<div><_T>{'Hello'}</_T></div>
+
+// The only text of <div> is a separator — _T at div, <a> is part of the unit
+<div><a>Back</a>{' · '}{name}</div>
+<div><_T><a>Back</a>{' · '}<_Var>{name}</_Var></_T></div>
+```
+
 ## Rule 2: When a parent has direct text, it claims the entire subtree
 
 If a parent element has text as a direct child, \_T wraps at that level. Nested child elements become part of the same translation unit — they do NOT get their own \_T.
@@ -47,6 +59,14 @@ If a parent element has text as a direct child, \_T wraps at that level. Nested 
 // <div> has "Welcome, " — _T at div, <span> inside is part of the unit
 <div>Welcome, <span><em>friend</em></span>!</div>
 <div><_T>Welcome, <span><em>friend</em></span>!</_T></div>
+```
+
+An element or fragment written in braces compiles to the same child as the element itself, so it is treated the same way everywhere: it is part of its parent's unit, expressions inside it get \_Var, and a Select, Plural or Derive in braces triggers \_T at the parent (Rules 8 and 9).
+
+```jsx
+// <b> in braces is the same child as <b> — _T at div, <b> is part of the unit
+<div>Hello {<b>World</b>}</div>
+<div><_T>Hello {<b>World</b>}</_T></div>
 ```
 
 ## Rule 3: Sibling elements without a common text parent get independent \_T
@@ -233,24 +253,26 @@ This does NOT apply to auto-inserted \_Var. When the pass itself inserts a \_Var
 <div><_T>Price: <Num>{price}</Num></_T></div>
 
 // User Currency
-<div>Cost: <Currency>{amount}</Currency></div>
-<div><_T>Cost: <Currency>{amount}</Currency></_T></div>
+<div>Cost: <Currency currency="USD">{amount}</Currency></div>
+<div><_T>Cost: <Currency currency="USD">{amount}</Currency></_T></div>
 
 // User DateTime
 <div>Date: <DateTime>{date}</DateTime></div>
 <div><_T>Date: <DateTime>{date}</DateTime></_T></div>
 ```
 
-## Rule 8: Branch and Plural — \_T wraps from parent, control props untouched, content props processed
+## Rule 8: Select and Plural — \_T wraps from parent, control props untouched, content props processed
 
-Branch and Plural components trigger \_T insertion at the **parent** level. The `<T>` component already knows how to translate their branches, so static content inside Branch/Plural props and children is left alone.
+Select and Plural components trigger \_T insertion at the **parent** level. The `<T>` component already knows how to translate their branches, so static content inside Select/Plural props and children is left alone. Ordinal, a Plural that selects among ordinal categories, is treated as Plural is in every rule.
 
 **Control props are never modified.** These are selector/configuration props, not translatable content:
 
-- Branch: `branch` (selector key), `data-*` (HTML attributes, ignored at runtime)
-- Plural: `n` (count), `locales` (locale hint)
+- Select: `value` (selector key), `data-*` (HTML attributes, ignored at runtime)
+- Plural: `n` (count)
 
-**Content props** (branch value keys like `Ernest`, `summary`, plural forms like `one`, `other`, and `children` as fallback) are processed:
+**No spread attributes.** Both tools read the props of Select and Plural from the source, so a spread attribute on one inside a `<T>` or a \_T region, as in `<Plural n={count} {...forms} />`, is an extraction error.
+
+**Content props** (branch value keys like `Ernest`, `summary`, plural categories like `one`, exact numbers like `_0`, and `children`, the fallback) are processed:
 
 - **Static content prop values** (direct JSX like `summary={<p>Text</p>}`) are left untouched — no \_T inside.
 - **Dynamic non-JSX content prop values** (variables, function calls, etc.) get \_Var wrapped.
@@ -258,56 +280,56 @@ Branch and Plural components trigger \_T insertion at the **parent** level. The 
 - **Dynamic content prop values containing JSX** (ternaries, logical expressions) get \_Var wrapped. JSX inside those \_Var wrappers still gets \_T.
 
 ```jsx
-// Branch as only child — _T wraps at parent, `branch` selector untouched
-<div><Branch branch="mode" summary={<p>Summary</p>}>Fallback</Branch></div>
-<div><_T><Branch branch="mode" summary={<p>Summary</p>}>Fallback</Branch></_T></div>
-// `branch` is a control prop → never Var-wrapped, even if dynamic
+// Select as only child — _T wraps at parent, `value` selector untouched
+<div><Select value="mode" summary={<p>Summary</p>}>Fallback</Select></div>
+<div><_T><Select value="mode" summary={<p>Summary</p>}>Fallback</Select></_T></div>
+// `value` is a control prop → never Var-wrapped, even if dynamic
 
-// Plural as only child — _T wraps at parent, `n` and `locales` untouched
-<div><Plural n={count} one="item" other="items" /></div>
-<div><_T><Plural n={count} one="item" other="items" /></_T></div>
+// Plural as only child — _T wraps at parent, `n` untouched
+<div><Plural n={count} one="item">items</Plural></div>
+<div><_T><Plural n={count} one="item">items</Plural></_T></div>
 // `n` is a control prop → never Var-wrapped, even though `count` is dynamic
 
-// Branch with static JSX in prop arguments — NO _T inside the props
-<div><Branch branch="mode" summary={<p>Summary text</p>} details={<p>Details text</p>}>Fallback</Branch></div>
-<div><_T><Branch branch="mode" summary={<p>Summary text</p>} details={<p>Details text</p>}>Fallback</Branch></_T></div>
+// Select with static JSX in prop arguments — NO _T inside the props
+<div><Select value="mode" summary={<p>Summary text</p>} details={<p>Details text</p>}>Fallback</Select></div>
+<div><_T><Select value="mode" summary={<p>Summary text</p>} details={<p>Details text</p>}>Fallback</Select></_T></div>
 // Only 1 _T at div — "Summary text" and "Details text" are static, left alone
 
 // Plural with static JSX in prop arguments — NO _T inside the props
-<div><Plural n={count} one={<span>One item</span>} other={<span>Many items</span>} /></div>
-<div><_T><Plural n={count} one={<span>One item</span>} other={<span>Many items</span>} /></_T></div>
+<div><Plural n={count} one={<span>One item</span>}><span>Many items</span></Plural></div>
+<div><_T><Plural n={count} one={<span>One item</span>}><span>Many items</span></Plural></_T></div>
 // Only 1 _T at div — "One item" and "Many items" are static, left alone
 
-// Branch with nested JSX children — NO _T inside children either
-<div><Branch branch="test"><p>Fallback text</p></Branch></div>
-<div><_T><Branch branch="test"><p>Fallback text</p></Branch></_T></div>
+// Select with nested JSX children — NO _T inside children either
+<div><Select value="test"><p>Fallback text</p></Select></div>
+<div><_T><Select value="test"><p>Fallback text</p></Select></_T></div>
 // Only 1 _T at div — "Fallback text" is static, left alone
 
-// Branch alongside text — _T wraps everything at parent
-<div>Results: <Branch branch="view" list={<ul>...</ul>}>Default</Branch></div>
-<div><_T>Results: <Branch branch="view" list={<ul>...</ul>}>Default</Branch></_T></div>
+// Select alongside text — _T wraps everything at parent
+<div>Results: <Select value="view" list={<ul>...</ul>}>Default</Select></div>
+<div><_T>Results: <Select value="view" list={<ul>...</ul>}>Default</Select></_T></div>
 
-// Branch with dynamic expression in content prop — dynamic value gets _Var
-<div><Branch branch="hello" hello={count} /></div>
-<div><_T><Branch branch="hello" hello={<_Var>{count}</_Var>} /></_T></div>
-// count is dynamic → _Var wraps it (Branch is inside _T region)
-// Note: `branch` selector stays as-is — it's a control prop
+// Select with dynamic expression in content prop — dynamic value gets _Var
+<div><Select value="hello" hello={count} /></div>
+<div><_T><Select value="hello" hello={<_Var>{count}</_Var>} /></_T></div>
+// count is dynamic → _Var wraps it (Select is inside _T region)
+// Note: `value` selector stays as-is — it's a control prop
 
-// Branch with JSX content prop containing dynamic children — _Var inside JSX
-<div><Branch branch="mode" Ernest={<>Hello {userName}</>} /></div>
-<div><_T><Branch branch="mode" Ernest={<>Hello <_Var>{userName}</_Var></>} /></_T></div>
+// Select with JSX content prop containing dynamic children — _Var inside JSX
+<div><Select value="mode" Ernest={<>Hello {userName}</>} /></div>
+<div><_T><Select value="mode" Ernest={<>Hello <_Var>{userName}</_Var></>} /></_T></div>
 // The Fragment itself is static JSX (no _T inside), but {userName} is dynamic → _Var
 
-// Branch with ternary containing JSX in prop — ternary gets _Var, JSX inside gets _T
-<div><Branch branch="mode" summary={condition ? <p>Option A</p> : <p>Option B</p>}>Fallback</Branch></div>
-<div><_T><Branch branch="mode" summary={<_Var>{condition ? <p><_T>Option A</_T></p> : <p><_T>Option B</_T></p>}</_Var>}>Fallback</Branch></_T></div>
+// Select with ternary containing JSX in prop — ternary gets _Var, JSX inside gets _T
+<div><Select value="mode" summary={condition ? <p>Option A</p> : <p>Option B</p>}>Fallback</Select></div>
+<div><_T><Select value="mode" summary={<_Var>{condition ? <p><_T>Option A</_T></p> : <p><_T>Option B</_T></p>}</_Var>}>Fallback</Select></_T></div>
 // The ternary is dynamic → _Var. The <p> elements inside are JSX with text → each gets _T.
 // This works because _Var is auto-inserted, so JSX inside it is still fair game.
 ```
 
-## Rule 9: Derive — same treatment as Branch/Plural
+## Rule 9: Derive — same treatment as Select/Plural
 
-Same as Branch/Plural. \_T wraps from the parent level. Static JSX props are left alone; dynamic props get \_Var wrapped. JSX inside auto-inserted \_Var is still eligible for \_T.
+Same as Select/Plural. \_T wraps from the parent level. Static JSX props are left alone; dynamic props get \_Var wrapped. JSX inside auto-inserted \_Var is still eligible for \_T.
 
 ```jsx
 // Derive as only child
@@ -319,11 +341,11 @@ Same as Branch/Plural. \_T wraps from the parent level. Static JSX props are lef
 <div><_T><Derive context={<_Var>{someVar}</_Var>}>{getName()}</Derive></_T></div>
 ```
 
-## Rule 10: Non-children props are independent (except Branch/Plural/Derive)
+## Rule 10: Non-children props are independent (except Select/Plural/Derive)
 
 For **regular components**, JSX in non-`children` props (e.g. `header`, `icon`, `footer`) is an independent subtree. The pass processes it separately — the parent's \_T state does not carry over. This is the default behavior for any component that is not a GT opaque component.
 
-**Exception:** Branch, Plural, and Derive (see Rules 8-9). Their props are not processed independently as separate subtrees. Instead, static JSX props are left alone and dynamic props get \_Var wrapped within the parent's \_T context.
+**Exception:** Select, Plural, and Derive (see Rules 8-9). Their props are not processed independently as separate subtrees. Instead, static JSX props are left alone and dynamic props get \_Var wrapped within the parent's \_T context.
 
 ```jsx
 // header prop has its own JSX — processed independently
@@ -423,6 +445,18 @@ The pass only operates on JSX children, not on string-valued props/attributes. P
 <img alt="Company logo" />  // unchanged
 ```
 
+The one exception is `children`. `<p children="Hello" />` compiles to the same call as `<p>Hello</p>`, so a `children` prop is the element's children in every rule above: text in it claims the element, and inside a \_T region it is part of the unit.
+
+```jsx
+// A children prop with text — _T inside the prop
+<p children="Hello" />
+<p children={<_T>Hello</_T>} />
+
+// Empty or whitespace only — unchanged
+<p children="   " />
+<p children="   " />  // unchanged
+```
+
 ---
 
 ## Import injection
@@ -430,7 +464,7 @@ The pass only operates on JSX children, not on string-valued props/attributes. P
 When the pass inserts at least one \_T, it automatically adds:
 
 ```javascript
-import { GtInternalTranslateJsx, GtInternalVar } from 'gt-react/browser';
+import { GtInternalTranslateJsx, GtInternalVar } from 'gt-react';
 ```
 
 If `GtInternalTranslateJsx` is already imported from a GT source, no duplicate import is added.
@@ -483,7 +517,7 @@ The function uses a `derivationDepth` counter:
 
 - Entering `<Derive>` increments the depth
 - When depth > 0 and an auto-injected \_T is encountered, it is unwrapped (replaced by its children)
-- User-written `<T>` components are never removed (distinguished by the `_gtt` transformation tag: `'translate-client'` vs `'translate-client-automatic'`)
+- User-written `<T>` components are never removed (distinguished by the `_gtt` marker: only the inserted component's has `automatic: true`)
 
 ### Runtime solution: `renderVariable()` removes \_Var
 
@@ -491,20 +525,20 @@ A similar issue exists with \_Var. Auto-injected \_Var wrappers could break user
 
 ### Opaque GT components inside Derive produce independent entries
 
-When Branch, Plural, or other opaque GT components appear inside Derive's children, they get their own independent \_T and produce standalone hash entries. This is correct and intentional — the same JSX could appear inside a function definition that is invoked by Derive, where the compiler cannot know it's in a Derive context.
+When Select, Plural, or other opaque GT components appear inside Derive's children, they get their own independent \_T and produce standalone hash entries. This is correct and intentional — the same JSX could appear inside a function definition that is invoked by Derive, where the compiler cannot know it's in a Derive context.
 
 ```jsx
 // Direct child of Derive:
-<div>Hello <Derive><Branch branch="x">fallback</Branch></Derive></div>
+<div>Hello <Derive><Select value="x">fallback</Select></Derive></div>
 
 // After injection:
 <div>
-  <_T>Hello <Derive><_T><Branch branch="x">fallback</Branch></_T></Derive></_T>
+  <_T>Hello <Derive><_T><Select value="x">fallback</Select></_T></Derive></_T>
 </div>
 
 // Produces 2 hash entries:
 //   1. ["Hello ", { t: "Derive", i: 1 }]  (outer _T — contains Derive)
-//   2. { t: "Branch", i: 1, c: "fallback" }  (inner _T — standalone Branch)
+//   2. { t: "Select", i: 1, d: { b: { other: "fallback" }, t: "s" } }  (inner _T — standalone Select; its children are stored as the `other` branch)
 //
 // At runtime, removeInjectedT strips the inner _T, but the standalone hash
 // entry is still needed for translation resolution.
@@ -513,11 +547,11 @@ When Branch, Plural, or other opaque GT components appear inside Derive's childr
 This is consistent with the function-definition case:
 
 ```jsx
-// Function that returns Branch:
+// Function that returns Select:
 function getNav() {
-  return <Branch branch='x'>fallback</Branch>;
+  return <Select value='x'>fallback</Select>;
 }
-// The compiler inserts _T inside getNav(), producing the same standalone Branch entry.
+// The compiler inserts _T inside getNav(), producing the same standalone Select entry.
 // If this function is called inside <Derive>{getNav()}</Derive>, the inner _T is
 // removed at runtime — but the hash entry must exist for both cases to work.
 ```
@@ -531,7 +565,7 @@ The CLI extraction tool must be aware that:
 1. The compiler **will** produce nested \_T in Derive cases — this is expected, not a bug
 2. The runtime removes these nested \_T before hash computation, so the **effective** structure (after removal) is what the hash is computed against
 3. The CLI must simulate the same removal when computing hashes from source to maintain agreement
-4. Opaque GT components (Branch, Plural) inside Derive must produce their own standalone hash entries, matching what the compiler produces
+4. Opaque GT components (Select, Plural) inside Derive must produce their own standalone hash entries, matching what the compiler produces
 
 ---
 
@@ -550,7 +584,7 @@ The CLI extraction tool must be aware that:
 | `<T>Hello</T>`                      | No            | No              | — (user T, hands off)           |
 | `<div><Var>{x}</Var></div>`         | No            | No              | — (no text)                     |
 | `<div>Hi <Var>{x}</Var></div>`      | Yes           | No              | Inside div (user Var untouched) |
-| `<div><Branch ...>F</Branch></div>` | Yes           | No              | Inside div (wraps Branch)       |
+| `<div><Select ...>F</Select></div>` | Yes           | No              | Inside div (wraps Select)       |
 | `<div><Derive>{x}</Derive></div>`   | Yes           | No              | Inside div (wraps Derive)       |
 | `<div>Hi {x ? <a/> : <b/>}</div>`   | Yes           | Yes (ternary)   | Inside div                      |
 | `<input placeholder="Hi" />`        | No            | No              | — (attributes untouched)        |

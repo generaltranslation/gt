@@ -3,167 +3,116 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   mockCreateOrUpdateBrowserConditionStore,
   mockDetermineLocaleClient,
-  mockGetPathnameForLocale,
   mockInitializeReactGT,
+  mockReload,
+  pluginModule,
+  localeRoutingModule,
 } = vi.hoisted(() => ({
   mockCreateOrUpdateBrowserConditionStore: vi.fn(),
   mockDetermineLocaleClient: vi.fn(() => 'fr'),
-  mockGetPathnameForLocale: vi.fn(() => '/fr/about'),
   mockInitializeReactGT: vi.fn(),
+  mockReload: vi.fn(),
+  pluginModule: {
+    config: undefined as Record<string, unknown> | undefined,
+    loadTranslations: undefined,
+  },
+  localeRoutingModule: {
+    createLocaleReload: vi.fn(),
+    getPathLocale: vi.fn(),
+  },
 }));
+
+vi.mock('gt-tanstack-start/internal/_config', () => pluginModule);
+vi.mock('gt-tanstack-start/internal/localeRouting', () => localeRoutingModule);
 
 vi.mock('gt-react', () => ({
   createOrUpdateBrowserConditionStore: mockCreateOrUpdateBrowserConditionStore,
   initializeGT: mockInitializeReactGT,
-  GTProvider: () => null,
+  GtInternalSnapshotProvider: () => null,
 }));
 
-vi.mock('../../functions/parseLocale', () => ({
+vi.mock('../../functions/determineLocaleClient', () => ({
   determineLocaleClient: mockDetermineLocaleClient,
 }));
 
-vi.mock('../../functions/localeRouting', () => ({
-  getPathnameForLocale: mockGetPathnameForLocale,
-}));
+// Initialization runs once per global setup, so each case clears it and loads
+// fresh modules with its own plugin config.
+async function initializeWith(config: Record<string, unknown>) {
+  pluginModule.config = config;
+  Reflect.deleteProperty(globalThis, '__generaltranslation');
+  vi.resetModules();
+  const setup = await import('../initializeGT.client');
+  const { GTProvider } = await import('../../provider/GTProvider.client');
+  setup.ensureInitialized();
+  return { ...setup, GTProvider };
+}
 
-import { getClientReload, initializeGT } from '../initializeGT.client';
-import { GTProvider } from '../../provider/GTProvider.client';
-
-describe('initializeGT client', () => {
+describe('client initialization', () => {
   beforeEach(() => {
     mockCreateOrUpdateBrowserConditionStore.mockReset();
     mockDetermineLocaleClient.mockClear();
-    mockGetPathnameForLocale.mockClear();
     mockInitializeReactGT.mockReset();
-    vi.unstubAllGlobals();
+    // Locale routing off, as localeRouting.disabled exports it.
+    localeRoutingModule.createLocaleReload.mockReset();
+    localeRoutingModule.getPathLocale.mockReset();
   });
 
-  it('reloads through the locale pathname when locale routing is enabled', () => {
-    const assign = vi.fn();
-    vi.stubGlobal('window', {
-      location: {
-        href: 'https://example.com/ar/about?view=full#bio',
-        pathname: '/ar/about',
-        search: '?view=full',
-        hash: '#bio',
-        assign,
-      },
-    });
-    const config = {
-      defaultLocale: 'en',
-      locales: ['en', 'fr', 'ar'],
-      localeRouting: true,
-    };
+  it('uses the locale routing reload and pathname locale', async () => {
+    localeRoutingModule.createLocaleReload.mockReturnValue(mockReload);
+    localeRoutingModule.getPathLocale.mockReturnValue('ar');
+    const config = { defaultLocale: 'en', locales: ['en', 'fr', 'ar'] };
 
-    initializeGT(config);
+    const { GTProvider, getClientReload } = await initializeWith(config);
 
-    const browserConfig =
-      mockCreateOrUpdateBrowserConditionStore.mock.calls[0][0];
-    browserConfig._reload({ locale: 'fr' });
-    expect(mockGetPathnameForLocale).toHaveBeenCalledWith('/ar/about', 'fr');
-    expect(assign).toHaveBeenCalledWith(
-      'https://example.com/fr/about?view=full#bio'
-    );
-  });
-
-  it('passes the initialized route reload to the provider without overriding a prop', () => {
-    const assign = vi.fn();
-    vi.stubGlobal('window', {
-      location: {
-        href: 'https://example.com/fr/products?view=full#details',
-        pathname: '/fr/products',
-        assign,
-      },
-    });
-    initializeGT({
-      defaultLocale: 'en',
-      locales: ['en', 'fr', 'de'],
-      localeRouting: true,
-    });
-
-    const browserConfig =
-      mockCreateOrUpdateBrowserConditionStore.mock.calls.at(-1)![0];
-    const props = { locale: 'fr', translations: {} };
-    const provider = GTProvider(props);
-    expect(getClientReload()).toBe(browserConfig._reload);
-    expect(provider.props._reload).toBe(browserConfig._reload);
-
-    mockGetPathnameForLocale.mockReturnValueOnce('/de/products');
-    provider.props._reload({
-      locale: 'de',
-      region: undefined,
-      enableI18n: true,
-    });
-    expect(mockGetPathnameForLocale).toHaveBeenCalledWith('/fr/products', 'de');
-    expect(assign).toHaveBeenCalledWith(
-      'https://example.com/de/products?view=full#details'
-    );
-
-    const customReload = vi.fn();
-    expect(GTProvider({ ...props, _reload: customReload }).props._reload).toBe(
-      customReload
-    );
-  });
-
-  it('keeps protocol-relative pathnames on the current origin', () => {
-    const assign = vi.fn();
-    vi.stubGlobal('window', {
-      location: {
-        href: 'https://example.com/fr//evil.example?view=full#bio',
-        pathname: '/fr//evil.example',
-        search: '?view=full',
-        hash: '#bio',
-        assign,
-      },
-    });
-    mockGetPathnameForLocale.mockReturnValueOnce('//evil.example');
-
-    initializeGT({
-      defaultLocale: 'en',
-      locales: ['en', 'fr'],
-      localeRouting: true,
-    });
-
-    const browserConfig =
-      mockCreateOrUpdateBrowserConditionStore.mock.calls[0][0];
-    browserConfig._reload({ locale: 'en' });
-    expect(assign).toHaveBeenCalledWith(
-      'https://example.com//evil.example?view=full#bio'
-    );
-  });
-
-  it('preserves a custom reload when locale routing is enabled', () => {
-    const customReload = vi.fn();
-    const config = {
-      defaultLocale: 'en',
-      locales: ['en', 'fr'],
-      localeRouting: true,
-      _reload: customReload,
-    };
-
-    initializeGT(config);
-
-    const browserConfig =
-      mockCreateOrUpdateBrowserConditionStore.mock.calls.at(-1)![0];
-    expect(browserConfig._reload).toBe(customReload);
-  });
-
-  it('initializes React with the cookie locale', () => {
-    const config = {
-      defaultLocale: 'en',
-      locales: ['en', 'fr'],
-    };
-
-    initializeGT(config);
-
-    expect(mockInitializeReactGT).toHaveBeenCalledWith(config);
-    expect(mockDetermineLocaleClient).toHaveBeenCalledWith(config);
+    expect(mockDetermineLocaleClient).toHaveBeenCalledWith('ar');
     expect(mockCreateOrUpdateBrowserConditionStore).toHaveBeenCalledWith({
       ...config,
+      _reload: mockReload,
+      locale: 'fr',
+    });
+    expect(getClientReload()).toBe(mockReload);
+    const props = {
+      locale: 'fr',
+      translations: { fr: {} },
+      _syncConditions: false,
+    };
+    expect(GTProvider(props).props).toEqual({ ...props, _reload: mockReload });
+  });
+
+  it('initializes React with the cookie locale', async () => {
+    const config = {
+      defaultLocale: 'en',
+      locales: ['en', 'fr'],
+    };
+
+    await initializeWith(config);
+
+    expect(mockInitializeReactGT).toHaveBeenCalledWith(config);
+    expect(mockDetermineLocaleClient).toHaveBeenCalledWith(undefined);
+    expect(mockCreateOrUpdateBrowserConditionStore).toHaveBeenCalledWith({
+      ...config,
+      _reload: undefined,
       locale: 'fr',
     });
     expect(mockInitializeReactGT.mock.invocationCallOrder[0]).toBeLessThan(
       mockDetermineLocaleClient.mock.invocationCallOrder[0]
     );
+  });
+
+  it('initializes once, and not without the plugin', async () => {
+    const setup = await initializeWith({
+      defaultLocale: 'en',
+      locales: ['en'],
+    });
+    setup.ensureInitialized();
+    expect(mockInitializeReactGT).toHaveBeenCalledOnce();
+
+    mockInitializeReactGT.mockReset();
+    pluginModule.config = undefined;
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
+    vi.resetModules();
+    const { ensureInitialized } = await import('../initializeGT.client');
+    ensureInitialized();
+    expect(mockInitializeReactGT).not.toHaveBeenCalled();
   });
 });

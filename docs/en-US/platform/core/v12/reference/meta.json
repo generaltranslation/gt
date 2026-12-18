@@ -1,0 +1,18 @@
+{
+  "title": "Reference",
+  "pages": [
+    "./gt-class",
+    "./runtime",
+    "./gt-class-methods",
+    "./gt-intl",
+    "./icu",
+    "./utility-functions",
+    "./types",
+    "./api-client",
+    "./api",
+    "./openapi",
+    "./config-schema",
+    "./diagnostics",
+    "./id"
+  ]
+}

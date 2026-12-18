@@ -1,4 +1,4 @@
-import type { FileFormat } from '../types-dir/api/file';
+import type { FileFormat } from '@generaltranslation/api';
 
 const SUPPORTED_TRANSFORMATIONS = {
   GTJSON: ['GTJSON'],
@@ -24,11 +24,16 @@ const SUPPORTED_TRANSFORMATIONS = {
   XCSTRINGS: ['XCSTRINGS'],
   PNG: ['PNG'],
   JPEG: ['JPEG'],
+  MP4: ['MP4'],
   WEBP: ['WEBP'],
   TIFF: ['TIFF'],
   BMP: ['BMP'],
   AVIF: ['AVIF'],
   HEIC: ['HEIC'],
+  GIF: ['GIF'],
+  MP3: ['MP3'],
+  WEBM: ['WEBM'],
+  PDF: ['PDF'],
 } as const satisfies Record<FileFormat, FileFormat[]>;
 
 /**
@@ -41,6 +46,6 @@ export function isSupportedFileFormatTransform(
   from: FileFormat,
   to: FileFormat
 ): boolean {
-  const toFormats: FileFormat[] | undefined = SUPPORTED_TRANSFORMATIONS[from];
-  return toFormats?.includes(to) ?? false;
+  const toFormats: readonly FileFormat[] = SUPPORTED_TRANSFORMATIONS[from];
+  return toFormats.includes(to);
 }

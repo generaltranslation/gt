@@ -1,6 +1,6 @@
 import type { RenderDefaultChildrenArgs } from './renderDefaultChildren.shared';
 import type { RenderTranslatedChildrenArgs } from './renderTranslatedChildren.shared';
-import type { JsxChildren } from 'generaltranslation/types';
+import type { JsxChildren } from '@generaltranslation/format';
 import {
   cloneElement,
   createElement,
@@ -90,7 +90,6 @@ type RenderPreparedTParams = {
   targetJsxChildren: JsxChildren | null | undefined;
   locale: string;
   defaultLocale: string;
-  enableI18n: boolean;
   shouldTranslate: boolean;
   // The translation hash for this <T> (see resolveTagHash) — the same key the
   // published-translation cache/CDN is keyed by. Set only when id-tagging is
@@ -111,7 +110,6 @@ function createRenderPreparedT({
     targetJsxChildren,
     locale,
     defaultLocale,
-    enableI18n,
     shouldTranslate,
     hash,
   }: RenderPreparedTParams): ReactNode {
@@ -120,13 +118,11 @@ function createRenderPreparedT({
         ? renderSource({
             taggedSourceChildren,
             defaultLocale,
-            enableI18n,
           })
         : renderTarget({
             taggedSourceChildren,
             targetJsxChildren,
-            locales: [locale, defaultLocale],
-            enableI18n,
+            locales: [locale],
           });
 
     // Opt-in id-tagging is entirely handled by applyIdTag; `hash` presence is the
@@ -137,16 +133,13 @@ function createRenderPreparedT({
   function renderSource({
     taggedSourceChildren,
     defaultLocale,
-    enableI18n,
   }: {
     taggedSourceChildren: TaggedChildren;
     defaultLocale: string;
-    enableI18n: boolean;
   }): ReactNode {
     return renderDefaultChildren({
       children: taggedSourceChildren,
       defaultLocale,
-      enableI18n,
     });
   }
 
@@ -154,22 +147,15 @@ function createRenderPreparedT({
     taggedSourceChildren,
     targetJsxChildren,
     locales,
-    enableI18n,
   }: {
     taggedSourceChildren: TaggedChildren;
     targetJsxChildren: JsxChildren;
-    locales: string[];
-    enableI18n: boolean;
+    locales: [string, ...string[]];
   }): ReactNode {
     return renderTranslatedChildren({
       source: taggedSourceChildren,
-      // The shared persisted wire also admits empty-rendering boolean/null
-      // values. The outer null check and existing renderer fallback own those
-      // cases; this narrower internal renderer type describes its recursive
-      // element/string grammar without changing React runtime behavior.
-      target: targetJsxChildren as RenderTranslatedChildrenArgs['target'],
+      target: targetJsxChildren,
       locales,
-      enableI18n,
     });
   }
 

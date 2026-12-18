@@ -1,0 +1,77 @@
+{
+  "464cf4b5fd1a9034": [
+    "Welcome to the ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": "SvelteKit"
+    },
+    " test app"
+  ],
+  "9e82e2733a671788": [
+    "Hello, ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "! Read the ",
+    {
+      "t": "a",
+      "i": 2,
+      "c": "docs",
+      "d": {
+        "ti": "Documentation"
+      }
+    },
+    "."
+  ],
+  "c2ba221a4b26acf9": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": {
+        "one": {
+          "t": "C2",
+          "i": 2,
+          "c": [
+            "You have ",
+            {
+              "t": "b",
+              "i": 3,
+              "c": "one"
+            },
+            " message"
+          ]
+        },
+        "other": [
+          "You have ",
+          {
+            "t": "b",
+            "i": 2,
+            "c": {
+              "i": 3,
+              "v": "n"
+            }
+          },
+          " messages"
+        ]
+      },
+      "t": "p"
+    }
+  },
+  "b2d02b82394fb992": [
+    "You can make ",
+    {
+      "i": 1,
+      "v": "n"
+    },
+    " of ",
+    {
+      "i": 2,
+      "v": "n"
+    },
+    " recipes"
+  ],
+  "452f59906fb9d03b": "Add a message",
+  "975bc044a76e20d2": "A string translated with useGT."
+}

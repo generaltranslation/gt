@@ -5,20 +5,26 @@ import {
   type GTProp,
   type JsxChild,
   type JsxChildren,
-} from '@generaltranslation/format/types';
+} from '@generaltranslation/format';
+import {
+  BRANCH_TRANSFORMATIONS,
+  type BranchElementName,
+} from '@generaltranslation/format/internal';
 import { isHTMLTag, isSVGTag } from '@vue/shared';
-import { isAcceptedPluralForm } from 'generaltranslation/internal';
-import type {
-  ExtractionLocation,
-  GTComponentName,
-  VueExtractionContext,
-} from '../types.js';
+import {
+  getPluralBranchKey,
+  isAcceptedPluralForm,
+} from 'generaltranslation/internal';
+import type { ExtractionLocation, VueExtractionContext } from '../types.js';
 import {
   addVueError,
   applyStaticTMetadataValue,
   babelLocation,
   createInlineMetadata,
   type ExtractedTMetadata,
+  isBranchComponent,
+  isVariableComponent,
+  variableTypes,
   normalizeTMetadataKey,
   type StaticPrimitive,
   type StaticPrimitiveResult,
@@ -98,16 +104,9 @@ export type VueJSXAnalysis = {
 };
 
 const RESERVED_T_PROPS = new Set(['key', 'ref']);
-const FORMAT_COMPONENTS = new Set<GTComponentName>([
-  'Currency',
-  'DateTime',
-  'Num',
-]);
 const NON_BRANCH_PROP_NAMES = new Set([
-  'branch',
   'class',
   'key',
-  'locales',
   'n',
   'ref',
   'ref-for',
@@ -117,6 +116,7 @@ const NON_BRANCH_PROP_NAMES = new Set([
   'style',
   'v-slots',
   'vSlots',
+  'value',
 ]);
 
 /**
@@ -196,15 +196,15 @@ export function isNestedInVueJSXTranslation(
         }
         if (
           identity?.type === 'component' &&
-          (identity.name === 'Branch' || identity.name === 'Plural')
+          isBranchComponent(identity.name)
         ) {
-          // Every stable Branch and Plural slot belongs to the outer source.
+          // Every stable Select and Plural slot belongs to the outer source.
           current = current.parentPath;
           continue;
         }
         if (
           identity?.type === 'component' &&
-          (identity.name === 'Var' || FORMAT_COMPONENTS.has(identity.name))
+          isVariableComponent(identity.name)
         ) {
           return false;
         }
@@ -247,10 +247,10 @@ export function isNestedInVueJSXTranslation(
       }
       if (identity?.type === 'component') {
         if (identity.name === 'T') return true;
-        if (identity.name === 'Var' || FORMAT_COMPONENTS.has(identity.name)) {
+        if (isVariableComponent(identity.name)) {
           return false;
         }
-        // Branch and Plural own stable slots, so an outer T reaches them.
+        // Select and Plural own stable slots, so an outer T reaches them.
       } else if (
         identity?.type === 'vue-builtin' &&
         (identity.name !== 'Fragment' ||
@@ -362,7 +362,7 @@ export function resolveVueJSXElementIdentity(
 /** Enforces the one supported public shape for a gt-vue variable component. */
 export function validateVueJSXVariableComponent(
   element: babel.JSXElement,
-  component: 'Currency' | 'DateTime' | 'Num' | 'Var',
+  component: keyof typeof variableTypes,
   context: VueExtractionContext
 ): void {
   validateVariableElement(element, component, context);
@@ -621,7 +621,7 @@ function serializeExpression(
       context,
       babelLocation(expression.loc),
       'Found conditional JSX content inside a gt-vue <T> component',
-      'Move conditional content outside <T>, or use a static Branch or Plural component'
+      'Move conditional content outside <T>, or use a static Select or Plural component'
     );
     return [];
   }
@@ -632,7 +632,7 @@ function serializeExpression(
       context,
       babelLocation(expression.loc),
       'Found dynamic JSX content inside a gt-vue <T> component',
-      'Wrap runtime values in <Var>, <Num>, <DateTime>, or <Currency>'
+      'Wrap runtime values in <Var>, <Num>, <DateTime>, <RelativeTime>, or <Currency>'
     );
     return [];
   }
@@ -681,24 +681,32 @@ function serializeElement(
     );
     return [];
   }
-  if (
-    component === 'Var' ||
-    component === 'Num' ||
-    component === 'DateTime' ||
-    component === 'Currency'
-  ) {
+  if (isVariableComponent(component)) {
     validateVariableElement(element, component, context);
-    const variable =
-      component === 'Num'
-        ? { name: 'n', type: 'n' as const }
-        : component === 'DateTime'
-          ? { name: 'date', type: 'd' as const }
-          : component === 'Currency'
-            ? { name: 'cost', type: 'c' as const }
-            : { name: 'value', type: 'v' as const };
-    return [{ i: id, k: `_gt_${variable.name}_${id}`, v: variable.type }];
+    const attribute = element.openingElement.attributes.find(
+      (prop): prop is babel.JSXAttribute =>
+        prop.type === 'JSXAttribute' && readAttributeName(prop.name) === 'name'
+    );
+    const name =
+      attribute && readJSXAttributePrimitive(attribute, scope, analysis);
+    if (attribute && (!name?.ok || typeof name.value !== 'string')) {
+      addVueError(
+        context,
+        babelLocation(attribute.loc),
+        `The name prop on <${component}> must be a static string inside <T>`
+      );
+    }
+    return [
+      {
+        i: id,
+        v: variableTypes[component],
+        ...(name?.ok &&
+          typeof name.value === 'string' &&
+          name.value && { k: name.value }),
+      },
+    ];
   }
-  if (component === 'Branch' || component === 'Plural') {
+  if (isBranchComponent(component)) {
     return [
       serializeBranchElement(
         element,
@@ -1240,11 +1248,11 @@ function addSuspenseRootError(
   );
 }
 
-/** Serializes GT-owned Branch and Plural slots with independent ID scopes. */
+/** Serializes GT-owned Select and Plural slots with independent ID scopes. */
 function serializeBranchElement(
   element: babel.JSXElement,
   id: number,
-  component: 'Branch' | 'Plural',
+  component: BranchElementName,
   counter: Counter,
   scope: Scope,
   context: VueExtractionContext,
@@ -1252,23 +1260,24 @@ function serializeBranchElement(
 ): JsxChild {
   const slots = readJSXSlotLayout(element, scope, context, analysis);
   if (
-    component === 'Plural' &&
+    component !== 'Select' &&
     !hasExplicitAttribute(element.openingElement, 'n')
   ) {
     addVueError(
       context,
       babelLocation(element.openingElement.loc),
-      'Found a gt-vue <Plural> component without an n prop',
-      'Pass the numeric selector through <Plural n={count} />'
+      `Found a gt-vue <${component}> component without an n prop`,
+      `Pass the numeric selector through <${component} n={count} />`
     );
   }
 
+  // The children are the fallback, stored as the `other` branch.
   const childResult: SerializedSlotResult = slots.defaultSlot
-    ? serializeSlotFunction(slots.defaultSlot, counter, context, analysis)
+    ? serializeSlotFunction(slots.defaultSlot, { value: id }, context, analysis)
     : {
         children: serializeChildren(
           slots.defaultChildren,
-          counter,
+          { value: id },
           scope,
           context,
           analysis
@@ -1276,8 +1285,13 @@ function serializeBranchElement(
       };
   const branches: Record<string, JsxChildren> = {};
   for (const [name, slot] of slots.namedSlots) {
-    if (name.startsWith('_')) continue;
-    if (component === 'Plural' && !isAcceptedPluralForm(name)) continue;
+    if (name === 'other') {
+      addOtherBranchError(context, element.openingElement.loc, component);
+      continue;
+    }
+    // Vue's own slot flags start with `_`; an exact plural form is `_0`.
+    if (component !== 'Select' ? !isAcceptedPluralForm(name) : name[0] === '_')
+      continue;
     const result = serializeSlotFunction(
       slot,
       { value: id },
@@ -1296,6 +1310,18 @@ function serializeBranchElement(
     analysis
   );
 
+  if (
+    shouldIncludeElementChildren(
+      element,
+      childResult.children,
+      scope,
+      analysis,
+      childResult.slotTruthy
+    )
+  ) {
+    branches.other = collapseChildren(childResult.children);
+  }
+
   const data = readContentProps(
     element.openingElement,
     scope,
@@ -1303,21 +1329,36 @@ function serializeBranchElement(
     analysis
   );
   if (Object.keys(branches).length > 0) {
-    data.b = branches;
-    data.t = component === 'Plural' ? 'p' : 'b';
+    // Plural branches are stored under ICU keys: `_0` is `=0`.
+    data.b =
+      component !== 'Select'
+        ? Object.fromEntries(
+            Object.entries(branches).map(([name, branch]) => [
+              getPluralBranchKey(name),
+              branch,
+            ])
+          )
+        : branches;
+    data.t = BRANCH_TRANSFORMATIONS[component];
   }
   return {
     t: component,
     i: id,
     ...(Object.keys(data).length > 0 && { d: data }),
-    ...(shouldIncludeElementChildren(
-      element,
-      childResult.children,
-      scope,
-      analysis,
-      childResult.slotTruthy
-    ) && { c: collapseChildren(childResult.children) }),
   };
+}
+
+function addOtherBranchError(
+  context: VueExtractionContext,
+  location: babel.SourceLocation | null | undefined,
+  component: BranchElementName
+): void {
+  addVueError(
+    context,
+    babelLocation(location),
+    `Found an other branch on a gt-vue <${component}> component`,
+    'Write the fallback as the children'
+  );
 }
 
 /** Reconstructs the slots object emitted by the Vue JSX transform. */
@@ -1624,7 +1665,7 @@ function readStaticObjectKey(
 
 function readBranchAttributeSources(
   element: babel.JSXOpeningElement,
-  component: 'Branch' | 'Plural',
+  component: BranchElementName,
   branches: Record<string, JsxChildren>,
   scope: Scope,
   context: VueExtractionContext,
@@ -1634,9 +1675,13 @@ function readBranchAttributeSources(
   for (const attribute of element.attributes) {
     if (attribute.type !== 'JSXAttribute') continue;
     const name = readAttributeName(attribute.name);
+    if (name === 'other') {
+      addOtherBranchError(context, attribute.loc, component);
+      continue;
+    }
     if (
       !isBranchPropName(name) ||
-      (component === 'Plural' && !isAcceptedPluralForm(name))
+      (component !== 'Select' && !isAcceptedPluralForm(name))
     ) {
       continue;
     }
@@ -1745,11 +1790,26 @@ function isMeaningfulJSXChild(
 
 function validateVariableElement(
   element: babel.JSXElement,
-  component: 'Currency' | 'DateTime' | 'Num' | 'Var',
+  component: keyof typeof variableTypes,
   context: VueExtractionContext
 ): void {
   if (context.validatedVariableComponents.has(element)) return;
   context.validatedVariableComponents.add(element);
+
+  if (component === 'N') {
+    if (
+      element.openingElement.attributes.length ||
+      hasMeaningfulChildren(element.children)
+    ) {
+      addVueError(
+        context,
+        babelLocation(element.loc),
+        'Found props or children on a gt-vue <N> component',
+        'Use <N /> without props or children inside a <Plural> or <Ordinal>'
+      );
+    }
+    return;
+  }
 
   const explicitProps = new Set<string>();
   let hasSpread = false;
@@ -1769,12 +1829,11 @@ function validateVariableElement(
     );
   }
   if (component === 'Var') {
-    for (const prop of ['name', 'value']) {
-      if (!explicitProps.has(prop)) continue;
+    if (explicitProps.has('value')) {
       addVueError(
         context,
         babelLocation(element.openingElement.loc),
-        `Found unsupported ${prop} prop on a gt-vue <Var> component`,
+        'Found unsupported value prop on a gt-vue <Var> component',
         'Pass the variable as the default child of <Var>'
       );
     }
@@ -1786,14 +1845,6 @@ function validateVariableElement(
       babelLocation(element.openingElement.loc),
       `Found a gt-vue <${component}> component without a value prop`,
       `Pass the runtime value through <${component} value={value} />`
-    );
-  }
-  if (explicitProps.has('name')) {
-    addVueError(
-      context,
-      babelLocation(element.openingElement.loc),
-      `Found unsupported name prop on a gt-vue <${component}> component`,
-      'Remove name; named variables are not supported by gt-vue yet'
     );
   }
   if (hasMeaningfulChildren(element.children)) {

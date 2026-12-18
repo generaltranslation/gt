@@ -197,7 +197,7 @@ export class ContextCollector {
     });
   }
 
-  /** Analyzes the files `include` selects. `write()` writes what they use. */
+  /** Analyzes the files `include` selects. `write()` writes what they use. A collector scans once: scan again with a new one. */
   async scanAll(): Promise<void> {
     try {
       await this.scanAndReport();

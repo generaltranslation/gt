@@ -1,0 +1,16 @@
+{
+  "title": "Hooks",
+  "pages": [
+    "./use-gt",
+    "./use-messages",
+    "./use-locale",
+    "./use-set-locale",
+    "./use-default-locale",
+    "./use-locales",
+    "./use-locale-properties",
+    "./use-locale-direction",
+    "./use-locale-selector",
+    "./use-format-locales",
+    "./use-custom-mapping"
+  ]
+}

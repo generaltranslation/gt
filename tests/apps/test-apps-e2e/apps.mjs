@@ -57,6 +57,24 @@ export const apps = Object.freeze({
       'pnpm --filter gt-test-tanstack-start exec vite dev --port 5273 --strictPort',
     readyPath: '/',
   },
+  'tanstack-start-locale-routing': {
+    packageName: 'gt-test-tanstack-start',
+    entryPackage: 'gt-tanstack-start',
+    kind: 'tanstack-routing',
+    baseURL: 'http://localhost:5275',
+    command:
+      'GT_TEST_CONFIG=gt.config.locale-routing.json pnpm --filter gt-test-tanstack-start exec vite dev --port 5275 --strictPort',
+    readyPath: '/',
+  },
+  'tanstack-start-spa': {
+    packageName: 'gt-test-tanstack-start',
+    entryPackage: 'gt-tanstack-start',
+    kind: 'tanstack-spa',
+    baseURL: 'http://localhost:5277',
+    command:
+      'GT_TEST_SPA=1 GT_TEST_CONFIG=gt.config.locale-routing.json pnpm --filter gt-test-tanstack-start exec vite build && node tests/apps/test-apps-e2e/serveSpaShell.mjs tests/apps/tanstack-start/dist/client 5277',
+    readyPath: '/',
+  },
   'vite-react': {
     packageName: 'gt-test-vite-react',
     entryPackage: 'gt-react',
@@ -71,6 +89,22 @@ export const apps = Object.freeze({
     kind: 'vue-spa',
     baseURL: 'http://127.0.0.1:5179',
     command: 'pnpm --filter gt-test-vite-vue test:e2e:serve',
+    readyPath: '/',
+  },
+  sveltekit: {
+    packageName: 'gt-test-sveltekit',
+    entryPackage: 'gt-svelte',
+    kind: 'sveltekit',
+    baseURL: 'http://127.0.0.1:5181',
+    command: 'pnpm --filter gt-test-sveltekit test:e2e:serve',
+    readyPath: '/',
+  },
+  'sveltekit-3': {
+    packageName: 'gt-test-sveltekit-3',
+    entryPackage: 'gt-svelte',
+    kind: 'sveltekit-3',
+    baseURL: 'http://127.0.0.1:5183',
+    command: 'pnpm --filter gt-test-sveltekit-3 test:e2e:serve',
     readyPath: '/',
   },
   'webpack-react': {

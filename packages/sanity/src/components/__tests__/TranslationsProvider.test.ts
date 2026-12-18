@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { SanityDocument } from 'sanity';
-import { api, pluginConfig } from '../../adapter/core';
+import { pluginConfig } from '../../adapter/core';
 import {
   createGroqClient,
   metadataDoc,
@@ -28,6 +28,9 @@ const mocks = vi.hoisted(() => ({
   uploadTranslations: vi.fn(),
   initProject: vi.fn(),
   createJobs: vi.fn(),
+  getDefaultBranchId: vi.fn(),
+  queryFiles: vi.fn(),
+  queryJobs: vi.fn(),
   collectExistingTranslations: vi.fn(),
   captureExistingTranslations: vi.fn(),
   downloadTranslations: vi.fn(),
@@ -49,10 +52,20 @@ vi.mock('../../hooks/useSecrets', () => ({
   useSecrets: () => ({ loading: false, secrets: mocks.secrets }),
 }));
 vi.mock('../../adapter/getLocales', () => ({
-  getLocales: vi.fn(async () => [
+  getLocales: vi.fn(() => [
     { localeId: 'en', enabled: true },
     { localeId: 'fr', enabled: true },
   ]),
+}));
+vi.mock('../../adapter/getDefaultBranchId', () => ({
+  getDefaultBranchId: mocks.getDefaultBranchId,
+}));
+vi.mock('../../adapter/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../adapter/core')>()),
+  projectFor: () => ({
+    queryFiles: mocks.queryFiles,
+    queryJobs: mocks.queryJobs,
+  }),
 }));
 vi.mock('../../translation/strategy', () => ({
   getTranslationStrategy: () => ({
@@ -92,6 +105,39 @@ const { TranslationsProvider, useTranslations } =
   await import('../TranslationsProvider');
 
 type Context = ReturnType<typeof useTranslations>;
+
+function uploadResult(
+  documents: { info: { documentId: string; versionId?: string } }[]
+) {
+  return {
+    summary: {
+      total: documents.length,
+      succeeded: documents.length,
+      failed: 0,
+    },
+    results: documents.map(({ info }) => ({
+      branchId: 'branch',
+      fileId: info.documentId,
+      versionId: info.versionId ?? '',
+      fileName: `sanity/${info.documentId}`,
+      fileFormat: 'HTML',
+      status: 'succeeded',
+    })),
+  };
+}
+
+/** GT holds a fr translation completed at `completedAt` for each file asked about, or nothing without one. */
+function reportCompleted(completedAt?: string) {
+  return mocks.queryFiles.mockImplementation(
+    async (files: { locale?: string }[]) => ({
+      results: files.map((file) =>
+        completedAt && file.locale === 'fr'
+          ? { ...file, status: 'found', completedAt }
+          : { ...file, status: 'not_found' }
+      ),
+    })
+  );
+}
 
 let container: HTMLDivElement;
 let root: Root;
@@ -146,10 +192,16 @@ beforeEach(() => {
   vi.spyOn(pluginConfig, 'getTranslateDocuments').mockReturnValue([
     { type: 'page' },
   ]);
-  // No branch: nothing refreshes statuses in the background.
-  vi.spyOn(api, 'createBranch').mockReturnValue(new Promise(() => {}));
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  mocks.uploadFiles.mockResolvedValue({ uploadedFiles: [] });
+  // No branch: nothing refreshes statuses in the background.
+  mocks.getDefaultBranchId.mockReturnValue(new Promise(() => {}));
+  reportCompleted();
+  mocks.queryJobs.mockResolvedValue({ results: [] });
+  mocks.createJobs.mockResolvedValue({ jobs: [] });
+  mocks.uploadFiles.mockImplementation(
+    async (documents: { info: { documentId: string; versionId?: string } }[]) =>
+      uploadResult(documents)
+  );
   mocks.collectExistingTranslations.mockResolvedValue(new Map());
   mocks.captureExistingTranslations.mockResolvedValue({
     capturedCount: 0,
@@ -362,20 +414,8 @@ describe('Save Local Edits', () => {
 
   test('does not import a locale while local edits are being saved', async () => {
     useClient([page('page-en', 'en')]);
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [
-        {
-          branchId: 'b',
-          fileId: 'page-en',
-          versionId: 'r1',
-          locale: 'fr',
-          completedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
+    mocks.getDefaultBranchId.mockResolvedValue('b');
+    reportCompleted('2026-01-01T00:00:00Z');
     const emptySave = {
       capturedCount: 0,
       documentCount: 0,
@@ -445,7 +485,7 @@ describe('Save Local Edits', () => {
       unconfirmedCount: 1,
       saved: [],
     });
-    mocks.createJobs.mockResolvedValue({ jobData: {}, locales: ['fr'] });
+    mocks.createJobs.mockResolvedValue({ jobs: [] });
 
     await renderProvider(page('page-en', 'en'));
     await act(async () => latest!.setPreserveExistingTranslations(true));
@@ -464,21 +504,11 @@ describe('Save Local Edits', () => {
 
   test('does not import a locale while existing translations are being uploaded', async () => {
     useClient([page('page-en', 'en')]);
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [
-        {
-          branchId: 'b',
-          fileId: 'page-en',
-          versionId: 'r1',
-          locale: 'fr',
-          completedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
-    let finishUpload: (value: { uploadedFiles: [] }) => void = () => {};
+    mocks.getDefaultBranchId.mockResolvedValue('b');
+    reportCompleted('2026-01-01T00:00:00Z');
+    let finishUpload: (
+      value: ReturnType<typeof uploadResult>
+    ) => void = () => {};
     mocks.uploadFiles.mockReturnValue(
       new Promise((resolve) => {
         finishUpload = resolve;
@@ -499,14 +529,16 @@ describe('Save Local Edits', () => {
     expect(mocks.downloadTranslations).not.toHaveBeenCalled();
 
     await act(async () => {
-      finishUpload({ uploadedFiles: [] });
+      finishUpload(uploadResult([]));
       await upload;
     });
   });
 
   test('does not save while another write is running, and saves once it finishes', async () => {
     useClient([page('page-en', 'en')]);
-    let finishUpload: (value: { uploadedFiles: [] }) => void = () => {};
+    let finishUpload: (
+      value: ReturnType<typeof uploadResult>
+    ) => void = () => {};
     mocks.uploadFiles.mockReturnValue(
       new Promise((resolve) => {
         finishUpload = resolve;
@@ -524,7 +556,7 @@ describe('Save Local Edits', () => {
     expect(mocks.captureExistingTranslations).not.toHaveBeenCalled();
 
     await act(async () => {
-      finishUpload({ uploadedFiles: [] });
+      finishUpload(uploadResult([]));
       await upload;
     });
     expect(latest!.isWriteRunning).toBe(false);
@@ -535,20 +567,8 @@ describe('Save Local Edits', () => {
 
   test('does not save or upload while a single locale is being imported', async () => {
     useClient([page('page-en', 'en')]);
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [
-        {
-          branchId: 'b',
-          fileId: 'page-en',
-          versionId: 'r1',
-          locale: 'fr',
-          completedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
+    mocks.getDefaultBranchId.mockResolvedValue('b');
+    reportCompleted('2026-01-01T00:00:00Z');
     let finishDownload: (files: []) => void = () => {};
     mocks.downloadTranslations.mockReturnValue(
       new Promise((resolve) => {
@@ -638,7 +658,7 @@ describe('Upload Existing Translations', () => {
     );
   });
 
-  test('sends the preview URL of each translation it uploads', async () => {
+  test('sends the preview URL of each translation it uploads, leaving out a failed one', async () => {
     const { client } = createGroqClient([page('page-en', 'en')]);
     mocks.client = Object.assign(client, {
       config: () => ({ projectId: 'p', dataset: 'd' }),
@@ -653,10 +673,22 @@ describe('Upload Existing Translations', () => {
               content: 'page-fr',
               document: { id: 'page-fr', type: 'page' },
             },
+            {
+              locale: 'de',
+              content: 'page-de',
+              document: { id: 'page-de', type: 'page' },
+            },
           ],
         ],
       ])
     );
+    mocks.uploadTranslations.mockResolvedValue({
+      summary: { total: 2, succeeded: 1, failed: 1 },
+      results: [
+        { status: 'succeeded', fileId: 'page-en', locale: 'fr' },
+        { status: 'failed', fileId: 'page-en', locale: 'de' },
+      ],
+    });
 
     const context = await renderProvider(page('page-en', 'en'));
     await act(() => context.handleUploadExistingTranslations());
@@ -667,6 +699,46 @@ describe('Upload Existing Translations', () => {
           written: { id: 'page-fr', type: 'page' },
           file: { fileId: 'page-en', versionId: 'r1' },
           language: 'fr',
+        },
+      ],
+      mocks.client,
+      { project: 'p' }
+    );
+  });
+
+  test('sends the preview URL of a translation whose locale comes back in another spelling', async () => {
+    const { client } = createGroqClient([page('page-en', 'en')]);
+    mocks.client = Object.assign(client, {
+      config: () => ({ projectId: 'p', dataset: 'd' }),
+    });
+    mocks.collectExistingTranslations.mockResolvedValue(
+      new Map([
+        [
+          'page-en',
+          [
+            {
+              locale: 'pt-br',
+              content: 'page-pt',
+              document: { id: 'page-pt', type: 'page' },
+            },
+          ],
+        ],
+      ])
+    );
+    mocks.uploadTranslations.mockResolvedValue({
+      summary: { total: 1, succeeded: 1, failed: 0 },
+      results: [{ status: 'succeeded', fileId: 'page-en', locale: 'pt-BR' }],
+    });
+
+    const context = await renderProvider(page('page-en', 'en'));
+    await act(() => context.handleUploadExistingTranslations());
+
+    expect(mocks.updateTranslationPreviewUrls).toHaveBeenCalledWith(
+      [
+        {
+          written: { id: 'page-pt', type: 'page' },
+          file: { fileId: 'page-en', versionId: 'r1' },
+          language: 'pt-br',
         },
       ],
       mocks.client,
@@ -694,7 +766,8 @@ describe('Upload Existing Translations', () => {
       ])
     );
     mocks.uploadTranslations.mockResolvedValue({
-      uploadedFiles: [{ fileId: 'page-en', locale: 'fr' }],
+      summary: { total: 1, succeeded: 1, failed: 0 },
+      results: [{ status: 'succeeded', fileId: 'page-en', locale: 'fr' }],
     });
     mocks.updateTranslationPreviewUrls.mockResolvedValue([
       new Error('API unavailable'),
@@ -753,7 +826,7 @@ describe('Translate All', () => {
 
     expect(mocks.uploadFiles).toHaveBeenCalledTimes(1);
     expect(
-      mocks.uploadFiles.mock.calls[0][0].map(
+      mocks.uploadFiles.mock.calls[0]?.[0].map(
         (file: { info: { documentId: string } }) => file.info.documentId
       )
     ).toEqual(['a']);
@@ -812,7 +885,7 @@ describe('Translate All', () => {
     await act(() => context.handleTranslateAll());
 
     const infos = Object.fromEntries(
-      mocks.uploadFiles.mock.calls[0][0].map(
+      mocks.uploadFiles.mock.calls[0]?.[0].map(
         (file: { info: { documentId: string; previewUrl?: string } }) => [
           file.info.documentId,
           file.info.previewUrl,
@@ -870,18 +943,8 @@ describe('Translate All', () => {
     mocks.client = Object.assign(client, {
       config: () => ({ projectId: 'p', dataset: 'd' }),
     });
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    const frFile = {
-      branchId: 'b',
-      fileId: 'page-en',
-      versionId: 'r1',
-      locale: 'fr',
-    };
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [{ ...frFile, completedAt: '2026-01-01T00:00:00Z' }],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
+    mocks.getDefaultBranchId.mockResolvedValue('b');
+    reportCompleted('2026-01-01T00:00:00Z');
     const frKey = 'b:page-en:r1:fr';
 
     const context = await renderProvider(page('page-en', 'en'));
@@ -909,9 +972,7 @@ describe('Translate All', () => {
     expect(latest!.translationStatuses.get(frKey)?.isReady).toBe(false);
     expect(latest!.pendingTranslations.has(frKey)).toBe(true);
 
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [{ ...frFile, completedAt: '2026-01-01T00:05:00Z' }],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
+    reportCompleted('2026-01-01T00:05:00Z');
     await act(() => latest!.handleRefreshAll({ silent: true }));
     expect(latest!.translationStatuses.get(frKey)?.isReady).toBe(true);
     expect(latest!.pendingTranslations.has(frKey)).toBe(false);
@@ -937,28 +998,13 @@ describe('Translate All', () => {
     mocks.client = Object.assign(client, {
       config: () => ({ projectId: 'p', dataset: 'd' }),
     });
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    const stored = {
-      translatedFiles: [
-        {
-          branchId: 'b',
-          fileId: 'page-en',
-          versionId: 'r1',
-          locale: 'fr',
-          completedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-    } as Awaited<ReturnType<typeof api.queryFileData>>;
-    const queryFileData = vi
-      .spyOn(api, 'queryFileData')
-      .mockResolvedValue(stored);
+    mocks.getDefaultBranchId.mockResolvedValue('b');
+    const queryFiles = reportCompleted('2026-01-01T00:00:00Z');
     const frKey = 'b:page-en:r1:fr';
     const context = await renderProvider(page('page-en', 'en'));
     await act(() => context.handleTranslateAll({ force: true }));
 
-    queryFileData.mockRejectedValueOnce(new Error('unavailable'));
+    queryFiles.mockRejectedValueOnce(new Error('unavailable'));
     const retried = await act(() =>
       latest!.handleTranslateAll({ force: true })
     );
@@ -974,20 +1020,8 @@ describe('Translate All', () => {
     mocks.client = Object.assign(client, {
       config: () => ({ projectId: 'p', dataset: 'd' }),
     });
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [
-        {
-          branchId: 'b',
-          fileId: 'page-en',
-          versionId: 'r1',
-          locale: 'fr',
-          completedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
+    mocks.getDefaultBranchId.mockResolvedValue('b');
+    reportCompleted('2026-01-01T00:00:00Z');
     const frKey = 'b:page-en:r1:fr';
     const context = await renderProvider(page('page-en', 'en'));
     mocks.createJobs.mockRejectedValueOnce(new Error('unavailable'));
@@ -1012,35 +1046,26 @@ describe('Translate All', () => {
       mocks.client = Object.assign(client, {
         config: () => ({ projectId: 'p', dataset: 'd' }),
       });
-      vi.spyOn(api, 'createBranch').mockResolvedValue({
-        branch: { id: 'b' },
-      } as Awaited<ReturnType<typeof api.createBranch>>);
-      const reportCompleted = (completedAt: string) =>
-        vi.spyOn(api, 'queryFileData').mockResolvedValue({
-          translatedFiles: [
-            {
+      mocks.getDefaultBranchId.mockResolvedValue('b');
+      reportCompleted('2026-01-01T00:00:00Z');
+      mocks.createJobs.mockResolvedValue({
+        jobs: [
+          {
+            id: 'job-1',
+            status: 'queued',
+            subject: {
+              type: 'file_translation',
               branchId: 'b',
               fileId: 'page-en',
               versionId: 'r1',
               locale: 'fr',
-              completedAt,
             },
-          ],
-        } as Awaited<ReturnType<typeof api.queryFileData>>);
-      reportCompleted('2026-01-01T00:00:00Z');
-      mocks.createJobs.mockResolvedValue({
-        jobData: {
-          'job-1': {
-            branchId: 'b',
-            fileId: 'page-en',
-            versionId: 'r1',
-            targetLocale: 'fr',
           },
-        },
+        ],
       });
-      const checkJobStatus = vi
-        .spyOn(api, 'checkJobStatus')
-        .mockResolvedValue([{ jobId: 'job-1', status: 'processing' }]);
+      const queryJobs = mocks.queryJobs.mockResolvedValue({
+        results: [{ id: 'job-1', status: 'processing' }],
+      });
       const frKey = 'b:page-en:r1:fr';
       const failureToasts = () =>
         mocks.toastPush.mock.calls.filter(([toast]) =>
@@ -1053,19 +1078,21 @@ describe('Translate All', () => {
       await act(() => latest!.handleTranslateAll({ force: true }));
       await act(() => latest!.handleRefreshAll({ silent: true }));
 
-      expect(checkJobStatus).toHaveBeenLastCalledWith(['job-1']);
+      expect(queryJobs).toHaveBeenLastCalledWith(['job-1']);
       expect(latest!.translationStatuses.get(frKey)?.isReady).toBe(false);
       expect(latest!.pendingTranslations.has(frKey)).toBe(true);
 
-      checkJobStatus.mockResolvedValue([{ jobId: 'job-1', status: jobStatus }]);
+      queryJobs.mockResolvedValue({
+        results: [{ id: 'job-1', status: jobStatus }],
+      });
       // Only a job that completed replaces the stored result.
       if (jobStatus === 'completed') reportCompleted('2026-01-01T00:05:00Z');
       await act(() => latest!.handleRefreshAll({ silent: true }));
       // A settled job is not asked about again.
-      checkJobStatus.mockClear();
+      queryJobs.mockClear();
       await act(() => latest!.handleRefreshAll({ silent: true }));
 
-      expect(checkJobStatus).not.toHaveBeenCalled();
+      expect(queryJobs).not.toHaveBeenCalled();
       expect(latest!.translationStatuses.get(frKey)?.isReady).toBe(isReady);
       expect(latest!.pendingTranslations.has(frKey)).toBe(false);
       expect(failureToasts()).toBe(toasts);
@@ -1077,35 +1104,34 @@ describe('Translate All', () => {
     mocks.client = Object.assign(client, {
       config: () => ({ projectId: 'p', dataset: 'd' }),
     });
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [],
-      sourceFiles: [],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
+    mocks.getDefaultBranchId.mockResolvedValue('b');
     mocks.createJobs.mockResolvedValue({
-      jobData: {
-        'job-1': {
-          branchId: 'b',
-          fileId: 'page-en',
-          versionId: 'r1',
-          targetLocale: 'fr',
+      jobs: [
+        {
+          id: 'job-1',
+          status: 'queued',
+          subject: {
+            type: 'file_translation',
+            branchId: 'b',
+            fileId: 'page-en',
+            versionId: 'r1',
+            locale: 'fr',
+          },
         },
-      },
+      ],
     });
-    const failed = [{ jobId: 'job-1', status: 'failed' as const }];
+    const failed = { results: [{ id: 'job-1', status: 'failed' as const }] };
     let answerReplacedRefresh: (statuses: typeof failed) => void = () => {};
-    const checkJobStatus = vi
-      .spyOn(api, 'checkJobStatus')
-      .mockResolvedValue([{ jobId: 'job-1', status: 'processing' }]);
+    const queryJobs = mocks.queryJobs.mockResolvedValue({
+      results: [{ id: 'job-1', status: 'processing' }],
+    });
     const frKey = 'b:page-en:r1:fr';
 
     await renderProvider(page('page-en', 'en'));
     await act(() => latest!.handleTranslateAll({ force: true }));
     await flush();
 
-    checkJobStatus.mockReturnValueOnce(
+    queryJobs.mockReturnValueOnce(
       new Promise((resolve) => (answerReplacedRefresh = resolve))
     );
     let replacedRefresh: Promise<void> = Promise.resolve();
@@ -1127,7 +1153,7 @@ describe('Translate All', () => {
     });
     expect(latest!.pendingTranslations.has(frKey)).toBe(true);
 
-    checkJobStatus.mockResolvedValue(failed);
+    queryJobs.mockResolvedValue(failed);
     await act(() => latest!.handleRefreshAll({ silent: true }));
 
     expect(latest!.pendingTranslations.has(frKey)).toBe(false);
@@ -1136,9 +1162,6 @@ describe('Translate All', () => {
 });
 
 describe('without allowNonDefaultSourceLocales', () => {
-  // The Translate All selection before the option existed.
-  const SOURCE_LOCALE_SELECTION = `*[!(_type in ["system.group"]) && !(_id in path("_.**")) && (_type == "page") && (!defined(language) || language == "en")]`;
-
   // An en page that is the translation of a fr original, in a marked group.
   const markedDataset = () => [
     page('a', 'en'),
@@ -1224,10 +1247,14 @@ describe('without allowNonDefaultSourceLocales', () => {
       },
       page('cat-en', 'en'),
       page('cat-fr', 'fr'),
-      metadataDoc('m-post', [
-        ['en', 'post-en'],
-        ['fr', 'post-fr'],
-      ]),
+      metadataDoc(
+        'm-post',
+        [
+          ['en', 'post-en'],
+          ['fr', 'post-fr'],
+        ],
+        { gtSourceLanguage: 'fr' }
+      ),
       metadataDoc('m-cat', [
         ['en', 'cat-en'],
         ['fr', 'cat-fr'],
@@ -1253,29 +1280,6 @@ describe('without allowNonDefaultSourceLocales', () => {
     );
   });
 
-  test('Patch References reads groups through their source-locale entry only', async () => {
-    // The fr document recorded for b-en links to another page.
-    const dataset = markedDataset().map((doc) =>
-      doc._id === 'b-fr'
-        ? { ...doc, link: { _type: 'reference', _ref: 'a' } }
-        : doc
-    );
-    const { fetch } = useClient(dataset);
-
-    const context = await renderProvider(page('b-en', 'en'));
-    await act(async () => {
-      await context.handlePatchDocumentReferences();
-    });
-
-    // Its references were resolved with the original query.
-    expect(
-      fetch.mock.calls.some(([query]) =>
-        String(query).includes('"originalRef"')
-      )
-    ).toBe(true);
-    expectOnlyOriginalQueries(fetch);
-  });
-
   test('treats a document in another locale as written in the source locale', async () => {
     const { getLocales } = await import('../../adapter/getLocales');
     const { fetch } = useClient([page('page-fr', 'fr')]);
@@ -1283,7 +1287,7 @@ describe('without allowNonDefaultSourceLocales', () => {
     const frPage = page('page-fr', 'fr');
     const context = await renderProvider(frPage);
 
-    expect(getLocales).toHaveBeenCalledWith({ project: 'p' }, undefined);
+    expect(getLocales).toHaveBeenCalledWith(undefined);
     expect(context.excludedLocale).toBe('en');
     expect(context.getTargetLocales(frPage)).toBe(context.locales);
     expect(context.documentRole).toBeNull();
@@ -1291,14 +1295,9 @@ describe('without allowNonDefaultSourceLocales', () => {
   });
 
   test('Translate All loads and uploads with the original selection and no rechecks', async () => {
-    const { fetch } = useClient(markedDataset());
+    const { fetch } = useClient([...markedDataset(), page('_.internal', 'en')]);
 
     const context = await renderProvider();
-    // Translate All runs only the original selection query to load documents.
-    const selectionCalls = fetch.mock.calls.filter(
-      ([query]) => query === SOURCE_LOCALE_SELECTION
-    );
-    expect(selectionCalls).toEqual([[SOURCE_LOCALE_SELECTION]]);
     // The translation of the fr original is picked up, as before the option.
     expect(context.documents.map((doc) => doc._id).sort()).toEqual([
       'a',
@@ -1310,7 +1309,7 @@ describe('without allowNonDefaultSourceLocales', () => {
     await act(() => context.handleTranslateAll());
 
     expect(
-      mocks.uploadFiles.mock.calls[0][0].map(
+      mocks.uploadFiles.mock.calls[0]?.[0].map(
         (file: { info: Record<string, unknown> }) => file.info
       )
     ).toEqual([
@@ -1318,7 +1317,7 @@ describe('without allowNonDefaultSourceLocales', () => {
       { documentId: 'b-en', versionId: 'r1', fileName: 'sanity/page/b-en' },
     ]);
     expect(mocks.createJobs).toHaveBeenCalledWith(
-      { uploadedFiles: [] },
+      await mocks.uploadFiles.mock.results[0]?.value,
       ['en', 'fr'],
       { project: 'p' },
       false

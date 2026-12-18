@@ -1,18 +1,16 @@
 import { msg } from 'gt-vue';
 
-export const footerNote = msg(
-  'Quire is a fictional product. This page is a gt-vue example.'
-);
+export const footerNote = msg`Quire is a fictional product. This page is a gt-vue example.`;
 
 export const specs = [
-  { value: 200, unit: 'ms', label: msg('Median sync time between devices') },
-  { value: 3, unit: '', label: msg('Devices included with every seat') },
+  { value: 200, unit: 'ms', label: msg`Median sync time between devices` },
+  { value: 3, unit: '', label: msg`Devices included with every seat` },
   {
     value: 256,
     unit: 'bit',
-    label: msg('AES keys that never leave your devices'),
+    label: msg`AES keys that never leave your devices`,
   },
-  { value: 14, unit: '', label: msg('Days of free trial, no card required') },
+  { value: 14, unit: '', label: msg`Days of free trial, no card required` },
 ];
 
 export const files = [

@@ -1,8 +1,9 @@
-import { LocaleSelector, T, Var, t, useLocale } from 'gt-react';
+import { LocaleSelector, T, Var, useLocale } from 'gt-react';
+import { t } from 'gt-react/spa';
 
-// A module-level t() call. It resolves because src/index.ts awaits
+// A module-level t`...` string. It resolves because src/index.ts awaits
 // initializeGTSPA before this module is imported.
-const tagline = t('Runtime i18n, bundled by webpack.');
+const tagline = t`Runtime i18n, bundled by webpack.`;
 
 function Demo() {
   const locale = useLocale();

@@ -1,8 +1,21 @@
-import type { ReactInitializeGTParams } from '@generaltranslation/react-core/pure';
+import {
+  internalInitializeGTSRA,
+  setConditionStore,
+  type ReactInitializeGTParams,
+} from '@generaltranslation/react-core/pure';
+import { NativeConditionStore } from '../condition-store/NativeConditionStore';
 
-export type InitializeGTParams = ReactInitializeGTParams;
-
-// Server-render initialization is identical to react-core's shared implementation
-// (there is no native-specific setup here), so re-export it directly instead of
-// maintaining a byte-for-byte copy.
-export { internalInitializeGTSRA as initializeGT } from '@generaltranslation/react-core/pure';
+/**
+ * Initialize GT for React Native, with a condition store that keeps the
+ * user's locale in native storage. Translations never expire in the app, so
+ * `cacheExpiryTime` is ignored.
+ * @param config - Runtime configuration, locale options, and translation loader for React Native.
+ */
+export function initializeGT(config: ReactInitializeGTParams): void {
+  internalInitializeGTSRA({
+    ...config,
+    // The provider loads a locale once, so the cache has to keep it.
+    cacheExpiryTime: null,
+  });
+  setConditionStore(new NativeConditionStore());
+}

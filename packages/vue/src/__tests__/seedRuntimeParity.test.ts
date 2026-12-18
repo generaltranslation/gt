@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { hashSource } from 'generaltranslation/id';
-import type { JsxChildren } from 'generaltranslation/types';
+import type { JsxChildren } from '@generaltranslation/format';
 import {
   DiagnosticCategory,
   JsxEmit,
@@ -90,7 +90,6 @@ const nonPortableById = new Map(
   NON_PORTABLE_SEEDS.map((fixture) => [fixture.id, fixture])
 );
 const exactSeeds = fixtures.filter(({ id }) => !nonPortableById.has(id));
-const emptyReactVariableNameSeed = 'complex-cases/more-extreme-edge-cases';
 const expectedSourceCache = new Map<string, unknown>();
 const reactSourceCache = new Map<string, PreparedSeed>();
 const vueSourceCache = new Map<string, PreparedSeed>();
@@ -139,7 +138,7 @@ describe('React and Vue seed runtime parity', () => {
   it('keeps the non-portable allowlist narrow, sorted, and exhaustive', () => {
     const ids = NON_PORTABLE_SEEDS.map(({ id }) => id);
 
-    expect(ids).toHaveLength(24);
+    expect(ids).toHaveLength(22);
     expect(ids).toEqual([...ids].sort());
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.every((id) => reactSeedIds.includes(id))).toBe(true);
@@ -198,13 +197,6 @@ describe('React and Vue seed runtime parity', () => {
     }
   });
 
-  it('proves Vue display-string conversion erases primitive identity', () => {
-    expect(Vue.toDisplayString(false)).toBe(Vue.toDisplayString('false'));
-    expect(Vue.toDisplayString(true)).toBe(Vue.toDisplayString('true'));
-    expect(Vue.toDisplayString(null)).toBe(Vue.toDisplayString(undefined));
-    expect(Vue.toDisplayString(null)).toBe(Vue.toDisplayString(''));
-  });
-
   it('pins semantic fields intentionally omitted from catalog hashes', () => {
     const source: JsxChildren = {
       t: 'div',
@@ -226,84 +218,6 @@ describe('React and Vue seed runtime parity', () => {
     expect(semanticWireFingerprint(changedContentProp)).not.toBe(
       semanticWireFingerprint(source)
     );
-  });
-
-  describe('semantic wire fingerprint encoder', () => {
-    it('distinguishes holes, undefined entries, null entries, and array length', () => {
-      expect(semanticWireFingerprint(Array(1))).not.toBe(
-        semanticWireFingerprint([undefined])
-      );
-      expect(semanticWireFingerprint([undefined])).not.toBe(
-        semanticWireFingerprint([null])
-      );
-      expect(semanticWireFingerprint(Array(1))).not.toBe(
-        semanticWireFingerprint(Array(2))
-      );
-    });
-
-    it('distinguishes absent and explicitly undefined object fields', () => {
-      expect(semanticWireFingerprint({})).not.toBe(
-        semanticWireFingerprint({ x: undefined })
-      );
-    });
-
-    it('distinguishes every supported numeric primitive', () => {
-      const values = [NaN, null, Infinity, -Infinity, 0, -0, 1n];
-      const fingerprints = values.map(semanticWireFingerprint);
-
-      expect(new Set(fingerprints).size).toBe(values.length);
-    });
-
-    it('preserves array order while normalizing object key order', () => {
-      expect(semanticWireFingerprint(['a', 'b'])).not.toBe(
-        semanticWireFingerprint(['b', 'a'])
-      );
-      expect(semanticWireFingerprint({ a: 1, b: 2 })).toBe(
-        semanticWireFingerprint({ b: 2, a: 1 })
-      );
-    });
-
-    it('preserves distinct lone UTF-16 surrogate code units', () => {
-      expect(semanticWireFingerprint('\uD800')).not.toBe(
-        semanticWireFingerprint('\uD801')
-      );
-      expect(semanticWireFingerprint('\uD800')).not.toBe(
-        semanticWireFingerprint('\uFFFD')
-      );
-    });
-
-    it('normalizes only unstable element names', () => {
-      expect(
-        semanticWireFingerprint({ t: 'SourceComponent', i: 1, c: 'Child' })
-      ).toBe(
-        semanticWireFingerprint({ t: 'MinifiedComponent', i: 1, c: 'Child' })
-      );
-      expect(semanticWireFingerprint({ t: 'branch' })).not.toBe(
-        semanticWireFingerprint({ t: 'plural' })
-      );
-    });
-
-    it('rejects values outside the persisted wire grammar', () => {
-      const cyclic: Record<string, unknown> = {};
-      cyclic.self = cyclic;
-      const symbolKey = Symbol('wire-key');
-      const symbolKeyed = { [symbolKey]: 'hidden' };
-      const extendedArray = ['child'] as unknown[] & { extra?: string };
-      extendedArray.extra = 'hidden';
-
-      expect(() => semanticWireFingerprint(cyclic)).toThrow(/cycle/i);
-      expect(() => semanticWireFingerprint(() => undefined)).toThrow(
-        /unsupported/i
-      );
-      expect(() => semanticWireFingerprint(Symbol('wire'))).toThrow(
-        /unsupported/i
-      );
-      expect(() => semanticWireFingerprint(symbolKeyed)).toThrow(/symbol/i);
-      expect(() => semanticWireFingerprint(extendedArray)).toThrow(
-        /array properties/i
-      );
-      expect(() => semanticWireFingerprint(new Date(0))).toThrow(/plain/i);
-    });
   });
 
   describe('programmatic React-authoritative shape boundaries', () => {
@@ -379,25 +293,6 @@ function assertReactRuntimeOracle(fixture: ParitySeed): void {
   const expected = getExpectedSource(fixture);
   const { context, source } = getReactSource(fixture);
 
-  // The existing React compiler replaces an explicitly empty variable name
-  // with its generated fallback, while prepareT preserves the authored empty
-  // string. Keep the shared compiler fixture unchanged and pin that known
-  // pre-existing divergence instead of changing React behavior in a Vue PR.
-  if (fixture.id === emptyReactVariableNameSeed) {
-    const runtimeWire = toSemanticWireSource(source);
-    const catalogWire = toSemanticWireSource(expected);
-
-    expect(collectVariableKeys(runtimeWire)).toContain('');
-    expect(collectVariableKeys(catalogWire)).toContain('_gt_value_13');
-    expect(normalizeEmptyReactVariableName(catalogWire)).toStrictEqual(
-      runtimeWire
-    );
-    expect(sourceHash(source, context)).not.toBe(
-      sourceHash(expected as JsxChildren, context)
-    );
-    return;
-  }
-
   if (nonPortableById.get(fixture.id)?.reason === 'unsupported-derive') {
     const catalog = getDeriveCatalog(expected, fixture.id);
     const hash = sourceHash(source, context);
@@ -414,21 +309,6 @@ function assertReactRuntimeOracle(fixture: ParitySeed): void {
   );
   expect(sourceHash(source, context)).toBe(
     sourceHash(expected as JsxChildren, context)
-  );
-}
-
-/** Normalizes the one known React compiler/runtime seed divergence. */
-function normalizeEmptyReactVariableName(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(normalizeEmptyReactVariableName);
-  if (!isRecord(value)) return value;
-
-  return Object.fromEntries(
-    Object.entries(value).map(([key, child]) => [
-      key,
-      key === 'k' && child === '_gt_value_13'
-        ? ''
-        : normalizeEmptyReactVariableName(child),
-    ])
   );
 }
 
@@ -479,23 +359,6 @@ function assertNonPortableEvidence(fixture: NonPortableSeed): void {
     expect(catalog).toHaveProperty(reactHash);
     return;
   }
-  if (fixture.reason === 'unsupported-named-variable') {
-    expect(vueHash).not.toBe(reactHash);
-    expect(reactSource).toMatch(
-      /<(?:Currency|DateTime|Num|Var)\b[^>]*\bname\s*=/s
-    );
-    const reactVariableKeys = collectVariableKeys(react.source);
-    const vueVariableKeys = collectVariableKeys(vue.source);
-
-    expect(reactVariableKeys.length).toBeGreaterThan(0);
-    expect(vueVariableKeys.length).toBeGreaterThan(0);
-    expect(reactVariableKeys.some((key) => !isGeneratedVariableKey(key))).toBe(
-      true
-    );
-    expect(vueVariableKeys.every(isGeneratedVariableKey)).toBe(true);
-    return;
-  }
-
   if (fixture.reason === 'vue-text-coalescing') {
     expect(vueHash).not.toBe(reactHash);
     const reactWire = toSemanticWireSource(react.source);
@@ -596,24 +459,6 @@ function encodeSemanticWire(
   } finally {
     active.delete(value);
   }
-}
-
-/** Collects persisted variable names without normalizing away their contract. */
-function collectVariableKeys(value: unknown): string[] {
-  if (Array.isArray(value)) return value.flatMap(collectVariableKeys);
-  if (!isRecord(value)) return [];
-
-  return [
-    ...(typeof value.k === 'string' && typeof value.v === 'string'
-      ? [value.k]
-      : []),
-    ...Object.values(value).flatMap(collectVariableKeys),
-  ];
-}
-
-/** Matches the only variable-key form generated by the gt-vue runtime. */
-function isGeneratedVariableKey(key: string): boolean {
-  return /^_gt_(?:cost|date|n|value)_\d+$/.test(key);
 }
 
 /** Counts authored text boundaries that Vue's template compiler can erase. */

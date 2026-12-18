@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import type { Translation } from 'gt-i18n/types';
+import { useCallback, useSyncExternalStore } from 'react';
+import type { Content } from '@generaltranslation/format';
 import type {
   TranslateLookup,
   TranslateSnapshot,
@@ -8,36 +8,52 @@ import {
   useI18nStore,
   useTranslationsSnapshot,
 } from '../i18n-store/useI18nStore';
-import { getI18nConfig } from 'gt-i18n/internal';
+import { isDevHotReloadEnabled } from 'gt-i18n/internal';
 import { useHandleMissingTranslation } from './utils/missing-translation';
 
-/**
- * @internal
- */
-export function useTranslate<T extends Translation>(
-  lookup: TranslateLookup<T>
+const noopUnsubscribe = () => {};
+
+export function useTranslate<T extends Content>(
+  lookup: TranslateLookup<T> | undefined
 ): TranslateSnapshot<T> {
   const i18nStore = useI18nStore();
   const translationsSnapshot = useTranslationsSnapshot();
   const onMissingTranslation = useHandleMissingTranslation();
 
-  /**
-   * TODO: for snapshot lookup, we can use the translation snapshot
-   * to avoid the adapter.resolveTranslation call.
-   */
+  // React subscribes again whenever these change, so they change only with
+  // the lookup.
+  const hasLookup =
+    lookup != null && i18nStore !== undefined && translationsSnapshot !== null;
+  const locale = lookup?.locale;
+  const content = lookup?.content;
+  const options = lookup?.options;
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      hasLookup
+        ? i18nStore.subscribeToTranslate(
+            { locale: locale!, content: content!, options: options! },
+            listener
+          )
+        : noopUnsubscribe,
+    [i18nStore, hasLookup, locale, content, options]
+  );
+  const getSnapshot = useCallback(
+    () =>
+      hasLookup
+        ? i18nStore.getTranslateSnapshot(
+            { locale: locale!, content: content!, options: options! },
+            translationsSnapshot
+          )
+        : undefined,
+    [i18nStore, hasLookup, locale, content, options, translationsSnapshot]
+  );
   const storeTranslation = useSyncExternalStore(
-    (listener) => i18nStore.subscribeToTranslate(lookup, listener),
-    () => i18nStore.getTranslateSnapshot(lookup, translationsSnapshot),
-    () => i18nStore.getTranslateSnapshot(lookup, translationsSnapshot)
+    subscribe,
+    getSnapshot,
+    getSnapshot
   );
 
-  if (
-    process.env.NODE_ENV !== 'production' &&
-    storeTranslation == null &&
-    getI18nConfig().isDevHotReloadEnabled()
-  ) {
-    // TODO: (separate PR): add configuration for a use() + suspense strategy
-    // TODO: consider moving this to a useEffect
+  if (hasLookup && storeTranslation == null && isDevHotReloadEnabled()) {
     onMissingTranslation(lookup);
   }
 

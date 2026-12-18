@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { JsxChildren } from '@generaltranslation/format/types';
+import type { JsxChildren } from '@generaltranslation/format';
 import fg from 'fast-glob';
 import { hashSource } from 'generaltranslation/id';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
-} from 'generaltranslation/internal';
+} from 'generaltranslation/diagnostics';
 import { extractFromVueSource } from '../extractFromVueSource.js';
+import { DEFAULT_VUE_SOURCE_DIRECTORIES } from '../sourcePatterns.js';
 import {
   resolveVueCompilerOptions,
   type VueCompilerOptionsResolution,
@@ -31,10 +32,8 @@ import {
   resolveProjectDirectory,
   type VueSourceScope,
 } from './scopes.js';
-import {
-  isVueSfcSource,
-  readVueProjectInspection,
-} from './inspectVueProject.js';
+import { readVueProjectInspection } from './inspectVueProject.js';
+import { isVueSfcSource } from './vueSourceClassification.js';
 import type {
   VueCompilerOptions,
   VueExtractionOutput,
@@ -43,7 +42,7 @@ import type {
   VueProjectExtractionOutput,
   VueProjectExtractionResult,
   VueSourceCode,
-} from '../../types.js';
+} from '../../types/types.js';
 
 const SCRIPT_EXTENSIONS = new Set([
   '.js',
@@ -148,6 +147,9 @@ export async function extractFromVueProject(
   }
   const resolveModuleForFile = moduleResolution.resolveModuleForFile;
 
+  const primaryDirectories = DEFAULT_VUE_SOURCE_DIRECTORIES.map(
+    (directory) => path.join(projectRoot, directory) + path.sep
+  );
   for (const file of files) {
     const extension = path.extname(file).toLowerCase();
     if (extension !== '.vue' && !SCRIPT_EXTENSIONS.has(extension)) continue;
@@ -166,6 +168,11 @@ export async function extractFromVueProject(
       file,
       await extractFromVueSource(source, file, {
         compilerOptions: {},
+        // The primary's default globs cover only directories under the root, not every workspace.
+        primaryExtractsModuleMessages:
+          options.primaryExtractsModuleMessages &&
+          (options.filePatterns !== undefined ||
+            primaryDirectories.some((directory) => file.startsWith(directory))),
         includeSourceCodeContext: options.includeSourceCodeContext,
         projectRoot,
         requireGTProvenance: true,
@@ -375,10 +382,11 @@ function createPotentialAliasConfigurations(
 function addCatalogHash(
   result: VueExtractionResult
 ): VueProjectExtractionResult {
+  if (result.dataFormat === 'MESSAGE_TREE') return result;
   const hash = hashSource({
     // hashSource's historical shared type omits boolean/null branch sources,
     // although its runtime sanitizer has always supported those React values.
-    source: result.source as JsxChildren | string,
+    source: result.source as JsxChildren,
     ...(result.metadata.context && { context: result.metadata.context }),
     ...(result.metadata.maxChars != null && {
       maxChars: result.metadata.maxChars,
@@ -847,7 +855,7 @@ function resolveCompilerOptionsByScope(
   return optionsByScope;
 }
 
-/** Validates an explicitly selected config even when every match is STRING. */
+/** Validates an explicitly selected config even when only messages match. */
 function validateExplicitCompilerConfig(
   projectRoot: string,
   options: VueProjectExtractionOptions,

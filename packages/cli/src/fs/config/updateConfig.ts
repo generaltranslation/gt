@@ -24,7 +24,7 @@ type UpdateConfigOptions = {
  *
  * Hint: Mark a field as null to remove it from the config file.
  */
-export default async function updateConfig(
+export async function updateConfig(
   configFilepath: string,
   options: UpdateConfigOptions
 ): Promise<void> {

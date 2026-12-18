@@ -4,13 +4,11 @@ import {
   GTLibrary,
   T_COMPONENT_NAME,
   VARIABLE_COMPONENT_NAMES,
-  PLURAL_COMPONENT_NAME,
-  BRANCH_COMPONENT_NAME,
+  SELECT_COMPONENT_NAME,
   BRANCH_COMPONENT_NAMES,
   DERIVE_COMPONENT_NAME,
-  DERIVE_FUNCTION_NAME,
   MSG_FUNCTION_NAME,
-  GT_CALLBACK_DECLARATOR_FUNCTION_NAMES,
+  isGTLibrarySource,
 } from './constants.js';
 import { RuleContext, Scope } from '@typescript-eslint/utils/ts-eslint';
 
@@ -58,7 +56,7 @@ function getIdentifierName(
   return null;
 }
 
-export function isGTFunction({
+function isGTFunction({
   context,
   node,
   libs,
@@ -81,19 +79,20 @@ export function isGTFunction({
   }
 
   // Check import type
+  const [def] = variable.defs;
   if (
-    variable.defs.length === 0 ||
-    variable.defs[0].type !== 'ImportBinding' ||
-    variable.defs[0].node.type !== AST_NODE_TYPES.ImportSpecifier
+    !def ||
+    def.type !== 'ImportBinding' ||
+    def.node.type !== AST_NODE_TYPES.ImportSpecifier
   ) {
     return false;
   }
 
   // Check name (eg T as GT, Var, etc)
   const resolvedImportName =
-    variable.defs[0].node.imported.type === AST_NODE_TYPES.Identifier
-      ? variable.defs[0].node.imported.name
-      : variable.defs[0].node.imported.value;
+    def.node.imported.type === AST_NODE_TYPES.Identifier
+      ? def.node.imported.name
+      : def.node.imported.value;
   if (
     (typeof targetName === 'string' && resolvedImportName !== targetName) ||
     (Array.isArray(targetName) &&
@@ -105,10 +104,10 @@ export function isGTFunction({
   }
 
   // Check import source
-  const importDecl = variable.defs[0].parent;
+  const importDecl = def.parent;
   if (
     importDecl.type !== AST_NODE_TYPES.ImportDeclaration ||
-    !libs.includes(importDecl.source.value as unknown as GTLibrary)
+    !isGTLibrarySource(libs, importDecl.source.value)
   ) {
     return false;
   }
@@ -164,20 +163,7 @@ export function isBranchComponent({
     context,
     node,
     libs,
-    targetName: BRANCH_COMPONENT_NAME,
-  });
-}
-
-export function isPluralComponent({
-  context,
-  node,
-  libs,
-}: Omit<IsGTFunctionOptions, 'targetName'>): boolean {
-  return isGTFunction({
-    context,
-    node,
-    libs,
-    targetName: PLURAL_COMPONENT_NAME,
+    targetName: SELECT_COMPONENT_NAME,
   });
 }
 
@@ -194,19 +180,6 @@ export function isBranchingComponent({
   });
 }
 
-export function isDeriveFunction({
-  context,
-  node,
-  libs,
-}: Omit<IsGTFunctionOptions, 'targetName'>): boolean {
-  return isGTFunction({
-    context,
-    node,
-    libs,
-    targetName: DERIVE_FUNCTION_NAME,
-  });
-}
-
 export function isMsgFunction({
   context,
   node,
@@ -218,70 +191,4 @@ export function isMsgFunction({
     libs,
     targetName: MSG_FUNCTION_NAME,
   });
-}
-
-export function isGTCallbackFunction({
-  context,
-  node,
-  libs,
-}: Omit<IsGTFunctionOptions, 'targetName'>): boolean {
-  // -- Step 1: Get binding for the gt identifier -- //
-  const identifierName = getIdentifierName(node);
-  if (identifierName === null) return false;
-
-  // Find the variable declaration in scope
-  let scope: Scope.Scope | null = context.sourceCode.getScope(node);
-  let variable: Scope.Variable | undefined;
-  while (scope) {
-    variable = scope.set.get(identifierName);
-    if (variable) break;
-    scope = scope.upper;
-  }
-  if (!variable) {
-    return false;
-  }
-
-  // -- Step 2: Check if the variable was declared with useGT() or await getGT() -- //
-  // Helper function
-  function isGTDeclaratorCallExpression(
-    node: TSESTree.CallExpression
-  ): boolean {
-    return isGTFunction({
-      context,
-      node,
-      libs,
-      targetName: GT_CALLBACK_DECLARATOR_FUNCTION_NAMES,
-    });
-  }
-
-  // Find the first variable declarator definition (const gt = ...)
-  const variableDef = variable.defs.find(
-    (def) =>
-      def.type === 'Variable' &&
-      def.node.type === AST_NODE_TYPES.VariableDeclarator
-  ) as Scope.Definitions.VariableDefinition | undefined;
-  const init = variableDef?.node.init;
-  if (!init) return false;
-
-  // -- Step 3: Check the import -- //
-
-  // Case 1: const gt = useGT()
-  if (
-    init.type === AST_NODE_TYPES.CallExpression &&
-    isGTDeclaratorCallExpression(init)
-  ) {
-    return true;
-  }
-
-  // Case 2: const gt = await getGT()
-  if (
-    libs.includes('gt-next') &&
-    init.type === AST_NODE_TYPES.AwaitExpression &&
-    init.argument.type === AST_NODE_TYPES.CallExpression &&
-    isGTDeclaratorCallExpression(init.argument)
-  ) {
-    return true;
-  }
-
-  return false;
 }

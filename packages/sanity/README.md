@@ -13,7 +13,7 @@
 
 # gt-sanity
 
-General Translation plugin for Sanity Studio v3.
+General Translation plugin for Sanity Studio v6 and v7.
 
 ## Installation
 

@@ -1,79 +1,170 @@
-import { createUnplugin } from 'unplugin';
+import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as parser from '@babel/parser';
 import generate from '@babel/generator';
 import traverse from '@babel/traverse';
+import {
+  describeConfigParseError,
+  gtConfigFilePaths,
+  validateGTConfig,
+} from 'generaltranslation/config-schema';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { GT_MESSAGE_IMPORT_SOURCES } from 'generaltranslation/internal';
 
 // Core modules
-import { GTConfig, PluginConfig } from './config';
+import { GTConfig, PluginConfig } from './config/pluginConfig';
 
 // Import passes
 import { collectionPass } from './passes/collectionPass';
-import { injectionPass } from './passes/injectionPass';
-import { macroExpansionPass } from './passes/macroExpansionPass';
+import { injectJsxHashes } from './transform/injection/injectTComponentParameters';
 import { handleErrors, InvalidLibraryUsageError } from './passes/handleErrors';
 import { initializeState } from './state/utils/initializeState';
+import {
+  describeChunks,
+  getChunkImportMapOptions,
+  type ChunkImportMap,
+} from './transform/chunk-translations/chunkImportMap';
+import {
+  CHUNK_TRANSLATIONS_SOURCE,
+  UNSPLIT_LOADER_PLACEHOLDER,
+  getChunkTranslations,
+  getMinifyHashes,
+  getChunkTranslationsNaming,
+  getChunkTranslationsSplit,
+  getRegionSplit,
+  resolveChunkTranslations,
+} from './transform/chunk-translations/resolveChunkTranslations';
+import {
+  canImportChunkTranslations,
+  finishChunkTranslationsFile,
+  recordRuntimeReader,
+  wrapDynamicImports,
+} from './transform/chunk-translations/chunkTranslationsModule';
+import {
+  UNSTARTED_APP_WARNING,
+  createBundledCatalogsWarning,
+  createMissingTranslationsWarning,
+  createUngatedImportsWarning,
+  createUnreadImportsError,
+  loadChunkTranslationsTable,
+  writeChunkTranslations,
+} from './transform/chunk-translations/writeChunkTranslations';
+import {
+  findImportedChunks,
+  findUngatedImports,
+  passPreloads,
+  replaceImportedChunks,
+  type UngatedImports,
+} from './transform/chunk-translations/assignTranslations';
+import {
+  createConservativeSplitMessage,
+  createMissingPreviousWarning,
+  writeRegionTranslations,
+} from './transform/chunk-translations/writeRegionTranslations';
+import {
+  initialisesModulesLazily,
+  type RegionModuleInfo,
+} from './transform/chunk-translations/createRegionGraph';
+import {
+  createRuntimeHashesWarning,
+  minifyChunk,
+} from './transform/chunk-translations/hashMinification';
+import {
+  createUnsplitTranslationsMessage,
+  getUnsplitTranslations,
+  replaceUnsplitLoader,
+} from './transform/chunk-translations/unsplitTranslations';
+import { getPageBase } from './transform/chunk-translations/startupScript';
+import {
+  generateReplacementsMap,
+  moveChunkMap,
+  trackReplacements,
+  type BundledChunk,
+} from './transform/chunk-translations/chunkSourceMap';
+import { Logger } from './state/Logger';
+import {
+  getSourceMapRequest,
+  type ViteSourceMapConfig,
+} from './utils/sourceMapRequest';
 import { jsxInsertionPass } from './passes/jsxInsertionPass';
+import { holdsSourceJsx, lowerJsx } from './transform/jsx-source/lowerJsx';
+import {
+  GT_COMPONENT_TYPES,
+  GT_IMPORT_SOURCES,
+} from './utils/constants/gt/constants';
+import { isTranslationComponent } from './utils/constants/gt/helpers';
+import {
+  importsComponent,
+  isCompiledByReactCompiler,
+} from './utils/parsing/importsComponent';
+import { importsValue } from './utils/parsing/importsValue';
+import { writeBack } from './transform/jsx-source/writeBack';
+import type { JsxInsertion } from './processing/jsx-insertion/processCallExpression';
+import {
+  createPrecomputedMessageSupport,
+  createRuntimeNotFoundWarning,
+  PRECOMPUTED_MESSAGES_UNSUPPORTED_WARNING,
+} from './transform/injection/precomputedMessageSupport';
 import { runtimeTranslatePass } from './passes/runtimeTranslatePass';
+import {
+  importsMessageSource,
+  taggedTemplateHashInjectionPass,
+} from './passes/taggedTemplateHashInjectionPass';
 
-/**
- * Architecture:
- *
- * Pass Pipeline:
- * - Pass 0: Macro expansion — transforms t`...` tagged templates and t(`...`) template/concatenation args
- * - Pass 1: Collection — collect + calculate all data, check for violations, register + track
- * - Pass 2: Injection — inject all data (hashes, messages, etc.)
- *
- * Babel functions:
- * - 1-to-1 relationship with processing functions
- * - Handle (1) enter/exit scope (2) invoking processing function
- * - ex) JSXElement()
- *
- * Processing functions:
- * - Are dependent on the pass, so they have three categories: (1) collection, (2) injection, (3) shared/general
- * - Invoke transformation functions and utility functions
- * - ex) processJSXElement()
- * - Has the following file structure:
- * + processing
- * | sharedProcessingFunction.ts
- * | + collection
- * | | collectionProcessingFunction.ts
- * | + injection
- * | | injectionProcessingFunction.ts
- *
- * Transformation functions:
- * - Are AGNOSTIC to pass number
- * - MUST be stateful in some way
- * - ex) trackImportDeclaration()
- *
- * Utility functions:
- * - Are AGNOSTIC to pass number
- * - Are stateless
- * - ex) extractIdentifiersFromLVal()
- *
- * State:
- * - Includes classes for tracking state
- *
- * Currently no support for:
- * - namespaces and and modules
- */
+const inlineGTConfigKeys = [
+  'defaultLocale',
+  'locales',
+  'projectId',
+  '_versionId',
+  '_tagIds',
+  'files',
+] as const satisfies readonly (keyof GTConfig)[];
 
 /**
  * GT Universal Plugin Options
  */
-export interface GTUnpluginOptions extends PluginConfig, GTConfig {}
+export interface GTUnpluginOptions
+  extends PluginConfig, Pick<GTConfig, (typeof inlineGTConfigKeys)[number]> {}
+
+const GT_SOURCES = Object.values(GT_IMPORT_SOURCES);
+// Every package a pass follows an import from
+const FOLLOWED_SOURCES = Array.from(
+  new Set<string>([...GT_SOURCES, ...GT_MESSAGE_IMPORT_SOURCES])
+);
+// A module specifier holding an escape, as in 'gt\x2dreact', names its package only once parsed; only whitespace and comments may come between `from` and it
+const ESCAPED_SPECIFIER =
+  /\b(?:from|import)(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*['"][^'"\n]*\\/;
+const TRANSLATION_COMPONENTS = Object.values(GT_COMPONENT_TYPES).filter(
+  isTranslationComponent
+);
+
+export const createAfterReactCompilerWarning = (file: string) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Warning',
+    whatHappened: 'The compiler was given a file React Compiler had compiled',
+    why: 'another plugin runs it ahead of this one',
+    reassurance:
+      'The build continues, but in such a file each <T> is hashed in the browser and is not checked, and text that enableAutoJsxInjection would wrap is left untranslated',
+    fix: 'List the General Translation plugin before the plugin that runs React Compiler',
+    details: file,
+  });
 
 export const MISSING_GT_CONFIG_WARNING =
   '[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.';
 
-export const createInvalidGTConfigWarning = (
-  configPath: string,
-  error: unknown
-) =>
-  `[@generaltranslation/compiler] Failed to load gt.config.json at ${configPath}. ` +
-  `Auto JSX injection and parsingFlags features require a valid gt.config.json. ` +
-  `${error instanceof Error ? error.message : String(error)}`;
+const NODE_MODULES = /[\\/]node_modules[\\/]/;
+
+function isDependency(id: string): boolean {
+  if (!NODE_MODULES.test(id)) return false;
+  try {
+    // A workspace package is a link there when the bundler is told to keep links as they are
+    return NODE_MODULES.test(fs.realpathSync(id));
+  } catch {
+    return true;
+  }
+}
 
 function shouldWarn(logLevel: PluginConfig['logLevel']): boolean {
   return logLevel !== 'silent' && logLevel !== 'error';
@@ -88,55 +179,41 @@ type GTConfigLoadResult =
       status: 'missing';
     }
   | {
-      configPath: string;
-      error: unknown;
+      diagnostic: ReturnType<typeof describeConfigParseError>;
       status: 'invalid';
     };
 
 function loadGTConfigFromCwd(): GTConfigLoadResult {
-  const configPath = path.join(process.cwd(), 'gt.config.json');
+  // The compiler reads only the root config file.
+  const configPath = path.join(process.cwd(), gtConfigFilePaths[0]);
   if (!fs.existsSync(configPath)) {
     return { status: 'missing' };
   }
 
+  let config: unknown;
   try {
-    return {
-      gtConfig: JSON.parse(fs.readFileSync(configPath, 'utf-8')) as NonNullable<
-        PluginConfig['gtConfig']
-      >,
-      status: 'loaded',
-    };
+    config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
   } catch (error) {
-    return { configPath, error, status: 'invalid' };
+    return {
+      diagnostic: describeConfigParseError(error, configPath),
+      status: 'invalid',
+    };
   }
-}
-
-function hasInlineGTConfig(options: GTUnpluginOptions): boolean {
-  return (
-    options.defaultLocale !== undefined ||
-    options.locales !== undefined ||
-    options.projectId !== undefined ||
-    options._versionId !== undefined ||
-    options.files !== undefined
-  );
+  // Plugin options can name the default locale in place of the file.
+  const result = validateGTConfig(config, configPath, {
+    defaultLocaleOptional: true,
+  });
+  if (result.success) return { gtConfig: result.output, status: 'loaded' };
+  return { diagnostic: result.diagnostic, status: 'invalid' };
 }
 
 function getInlineGTConfig(options: GTUnpluginOptions): GTConfig | undefined {
-  if (!hasInlineGTConfig(options)) return undefined;
-
-  return {
-    ...(options.defaultLocale !== undefined
-      ? { defaultLocale: options.defaultLocale }
-      : {}),
-    ...(options.locales !== undefined ? { locales: options.locales } : {}),
-    ...(options.projectId !== undefined
-      ? { projectId: options.projectId }
-      : {}),
-    ...(options._versionId !== undefined
-      ? { _versionId: options._versionId }
-      : {}),
-    ...(options.files !== undefined ? { files: options.files } : {}),
+  const inlineGTConfig: GTConfig = {};
+  const copy = <K extends (typeof inlineGTConfigKeys)[number]>(key: K) => {
+    if (options[key] !== undefined) inlineGTConfig[key] = options[key];
   };
+  inlineGTConfigKeys.forEach(copy);
+  return Object.keys(inlineGTConfig).length ? inlineGTConfig : undefined;
 }
 
 function mergeGTConfigs(base: GTConfig, override: GTConfig): GTConfig {
@@ -183,15 +260,61 @@ function resolveGTConfig(options: GTUnpluginOptions): GTConfigLoadResult {
  * that works across webpack, Vite, Rollup, and other bundlers.
  */
 const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
-  (options = {}) => {
+  (options = {}, meta) => {
     const gtConfigLoadResult = resolveGTConfig(options);
     const loadedGTConfig =
       gtConfigLoadResult.status === 'loaded'
         ? gtConfigLoadResult.gtConfig
         : undefined;
+    const splitTranslations = options.experimentalSplitTranslations;
+    const resolveChunkTranslationsOptions = () => {
+      const split = getChunkTranslationsSplit(splitTranslations?.by);
+      return resolveChunkTranslations(loadedGTConfig, {
+        framework: meta.framework,
+        compileTimeHash: options.compileTimeHash !== false,
+        naming: getChunkTranslationsNaming(splitTranslations?.naming, split),
+        regions: getRegionSplit(split, {
+          requestCost: splitTranslations?.requestCost,
+          previous: splitTranslations?.previous,
+        }),
+        minifyHashes: getMinifyHashes(splitTranslations?.minifyHashes),
+      });
+    };
+    const chunkTranslationsResolution = getChunkTranslations(splitTranslations)
+      ? resolveChunkTranslationsOptions()
+      : undefined;
+    const chunkTranslations =
+      chunkTranslationsResolution && !('error' in chunkTranslationsResolution)
+        ? chunkTranslationsResolution
+        : undefined;
     const resolvedOptions: GTUnpluginOptions = {
       ...options,
       ...(loadedGTConfig ? { gtConfig: loadedGTConfig } : {}),
+    };
+    const findPrecomputedMessageSupport = createPrecomputedMessageSupport();
+    // Each said once per build
+    const warnedOfRuntime = { older: false, missing: false };
+    let warnedOfReactCompiler = false;
+    /**
+     * Whether a file's messages are precomputed when the option is left out:
+     * only when the GT runtime the file resolves is known to read them.
+     */
+    const precomputesMessages = (id: string): boolean => {
+      const directory = path.dirname(id);
+      const support = findPrecomputedMessageSupport(directory);
+      if (support === true) return true;
+      const reason = support === false ? 'older' : 'missing';
+      if (!warnedOfRuntime[reason]) {
+        warnedOfRuntime[reason] = true;
+        if (shouldWarn(options.logLevel)) {
+          console.warn(
+            support === false
+              ? PRECOMPUTED_MESSAGES_UNSUPPORTED_WARNING
+              : createRuntimeNotFoundWarning(directory)
+          );
+        }
+      }
+      return false;
     };
 
     if (shouldWarn(options.logLevel)) {
@@ -199,10 +322,13 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
         console.warn(MISSING_GT_CONFIG_WARNING);
       } else if (gtConfigLoadResult.status === 'invalid') {
         console.warn(
-          createInvalidGTConfigWarning(
-            gtConfigLoadResult.configPath,
-            gtConfigLoadResult.error
-          )
+          createDiagnosticMessage({
+            source: '@generaltranslation/compiler',
+            severity: 'Warning',
+            reassurance:
+              'The build continues without auto JSX injection and parsingFlags features',
+            ...gtConfigLoadResult.diagnostic,
+          })
         );
       }
     }
@@ -212,20 +338,39 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
       ? new Map<string, unknown>()
       : undefined;
 
-    return {
+    const gtFiles = resolvedOptions.gtConfig?.files?.gt;
+    // Vite's build() sets NODE_ENV after plugins are created, so read it when each hook runs, as transforms do
+    const isProduction = () => process.env.NODE_ENV === 'production';
+    let viteConfig: ViteSourceMapConfig | undefined;
+    const keepViteConfig = (config: ViteSourceMapConfig) => {
+      viteConfig = config;
+    };
+
+    const plugin: UnpluginOptions = {
       name: '@generaltranslation/GT_PLUGIN',
+      vite: { configResolved: keepViteConfig },
+      buildStart() {
+        if (
+          isProduction() &&
+          chunkTranslationsResolution &&
+          'error' in chunkTranslationsResolution
+        ) {
+          throw new Error(chunkTranslationsResolution.error);
+        }
+      },
       transformInclude(id: string) {
-        // Only transform TSX and JSX files
+        // The files gt generate reads: the app's own source, and no dependency
         return (
-          id.endsWith('.tsx') ||
-          id.endsWith('.jsx') ||
-          id.endsWith('.ts') ||
-          id.endsWith('.js')
+          !isDependency(id) &&
+          (id.endsWith('.tsx') ||
+            id.endsWith('.jsx') ||
+            id.endsWith('.ts') ||
+            id.endsWith('.js'))
         );
       },
       transform(code: string, id: string) {
         // Initialize processing state
-        const state = initializeState(resolvedOptions, id);
+        const state = initializeState(resolvedOptions, id, chunkTranslations);
         if (debugManifest) state.debugManifest = debugManifest;
         try {
           // Skip transformation if not needed
@@ -236,64 +381,151 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             return null;
           }
 
+          // A Unicode escape can spell part of the require identifier.
+          const mayRequire = code.includes('require') || code.includes('\\u');
+          if (
+            !state.settings.enableAutoJsxInjection &&
+            !FOLLOWED_SOURCES.some((source) => code.includes(source)) &&
+            !(mayRequire && code.includes('\\')) &&
+            !ESCAPED_SPECIFIER.test(code)
+          ) {
+            return null;
+          }
+
           // Parse the code into AST
           const ast = parser.parse(code, {
             sourceType: 'module',
-            plugins: ['jsx', 'typescript', 'decorators-legacy'],
+            // In a .ts file `<T>value` is a type assertion, not an element. The rest is syntax a file may hold before TypeScript is compiled away.
+            plugins: [
+              ...(id.endsWith('.ts') ? [] : (['jsx'] as const)),
+              'typescript',
+              'decorators-legacy',
+              'decoratorAutoAccessors',
+              'importAttributes',
+              'explicitResourceManagement',
+            ],
             allowImportExportEverywhere: true,
             allowReturnOutsideFunction: true,
           });
+          // Without automatic injection the JSX passes act only on translation components, so a file that imports none has nothing for them
+          const readsJsx =
+            state.settings.enableAutoJsxInjection ||
+            importsComponent(ast, mayRequire);
+          // A file no JSX transform has run on yet: the passes read a lowered copy, and what they write is written back onto its JSX
+          const lowered =
+            readsJsx && holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
+          const jsxAst = lowered?.ast ?? ast;
+
+          if (
+            state.settings.chunkTranslations &&
+            canImportChunkTranslations(ast.program, code)
+          ) {
+            state.chunkTranslations = { imports: new Set() };
+          }
+
+          // React Compiler moves the children of an element into variables, which read as values the app computes
+          const readsCompiledByReact = isCompiledByReactCompiler(ast);
+          if (readsCompiledByReact) {
+            // Its <T> are hashed when the app runs, which a build with hash minification has to say
+            if (importsValue(ast, GT_SOURCES, TRANSLATION_COMPONENTS, true)) {
+              recordRuntimeReader(undefined, state);
+            }
+            if (!warnedOfReactCompiler) {
+              warnedOfReactCompiler = true;
+              if (shouldWarn(options.logLevel)) {
+                console.warn(createAfterReactCompilerWarning(id));
+              }
+            }
+          }
 
           // Pass 1: Jsx insertion
-          if (state.settings.enableAutoJsxInjection) {
-            traverse(ast, jsxInsertionPass(state));
+          const insertions: JsxInsertion[] = [];
+          if (state.settings.enableAutoJsxInjection && !readsCompiledByReact) {
+            traverse(
+              jsxAst,
+              jsxInsertionPass(
+                state,
+                lowered && ((insertion) => insertions.push(insertion))
+              )
+            );
           }
 
-          // Pass 2: Macro expansion
-          if (state.settings.enableMacroTransform) {
-            traverse(ast, macroExpansionPass(state));
+          // Pass 2: Collection
+          if (readsJsx && !readsCompiledByReact) {
+            traverse(jsxAst, collectionPass(state));
           }
-
-          // Pass 3: Collection
-          traverse(ast, collectionPass(state));
 
           // Handle errors
           if (handleErrors(state)) {
             return null;
           }
 
-          // Pass 4: Injection (hashes + useGT prefetch parameters), gated on
-          // the compileTimeHash setting
-          const hasCollectionContent = state.stringCollector.hasContent();
+          const hasCollectionContent = state.jsxTranslations.length > 0;
           const injectionRan =
             hasCollectionContent && state.settings.compileTimeHash;
 
           if (injectionRan) {
-            traverse(ast, injectionPass(state));
+            injectJsxHashes(state);
+          }
+          if (lowered && (injectionRan || insertions.length > 0)) {
+            writeBack(ast, lowered, insertions);
           }
 
-          // Pass 5: Runtime translate (dev hot reload)
-          const devHotReloadActive =
-            state.settings.devHotReload.strings ||
-            state.settings.devHotReload.jsx;
-          if (devHotReloadActive && hasCollectionContent) {
+          // Pass 3: $_hash injection for tagged templates
+          if (state.settings.compileTimeHash && importsMessageSource(ast)) {
+            traverse(
+              ast,
+              taggedTemplateHashInjectionPass(
+                state,
+                resolvedOptions.precomputeMessages === undefined
+                  ? () => precomputesMessages(id)
+                  : undefined
+              )
+            );
+          }
+
+          // Pass 4: Runtime translate (dev hot reload)
+          if (state.settings.devHotReload.jsx && hasCollectionContent) {
             traverse(ast, runtimeTranslatePass(state));
           }
 
+          const chunkTranslationsChanged = finishChunkTranslationsFile(
+            ast,
+            state
+          );
+
           // Generate code if any pass modified the AST
           if (
+            !chunkTranslationsChanged &&
             !injectionRan &&
-            state.statistics.macroExpansionsCount === 0 &&
             state.statistics.jsxInsertionsCount === 0 &&
-            state.statistics.runtimeTranslateCount === 0
+            state.statistics.runtimeTranslateCount === 0 &&
+            state.statistics.taggedTemplateHashInjectionsCount === 0
           ) {
             return null;
           }
 
-          return generate(ast, {
-            retainLines: true,
-            compact: false,
-          });
+          const sourceMap = getSourceMapRequest(
+            meta.framework,
+            this,
+            viteConfig,
+            code,
+            id
+          );
+          const output = generate(
+            ast,
+            {
+              retainLines: true,
+              compact: false,
+              ...(sourceMap && {
+                sourceMaps: true,
+                sourceFileName: id,
+                inputSourceMap: sourceMap.inputSourceMap,
+              }),
+            },
+            code
+          );
+          return { code: output.code, map: output.map };
         } catch (error) {
           // If the error is an instance of InvalidLibraryUsageError, throw it
           if (error instanceof InvalidLibraryUsageError) {
@@ -322,6 +554,321 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
         }
       },
     };
+    // Before every other transform, so each file is read as it was written. Vite and Rollup read `order`, which unplugin's hook type leaves out; webpack and rspack order their loaders by `enforce`.
+    plugin.transform = {
+      order: 'pre',
+      handler: plugin.transform,
+    } as UnpluginOptions['transform'];
+    if (meta.framework === 'webpack' || meta.framework === 'rspack') {
+      plugin.enforce = 'pre';
+    }
+    if (!chunkTranslations || !gtFiles) return plugin;
+
+    // What writes the startup script of each entry chunk the last build wrote, by its file
+    let startupScripts = new Map<string, (base: string) => string>();
+    // The chunks whose dynamic import needs a translations file
+    let imported = new Set<string>();
+    // Whether loading the first chunk loads the second
+    let isLoadedWith: (chunk: string, other: string) => boolean = () => false;
+    // The chunk import map the last build wrote its lists with, and the
+    // names those lists hold the imported chunks under
+    let importMap: ChunkImportMap | undefined;
+    let importedNames: ChunkImportMap | undefined;
+    // Where the build's files are served from and its assets go: Vite's `base` and `build.assetsDir`
+    let base = '';
+    let assetsDir = '';
+    // What the bundler's `options` and `outputOptions` hooks received, which
+    // say when a module runs; `generateBundle` gets options that do not
+    let inputOptions: Parameters<typeof initialisesModulesLazily>[1] = {};
+    let outputOptions: Parameters<typeof initialisesModulesLazily>[0] = {};
+    const { regions } = chunkTranslations;
+    const keepOptions = regions && {
+      options(received: typeof inputOptions) {
+        inputOptions = received ?? {};
+        return null;
+      },
+      outputOptions(received: typeof outputOptions) {
+        outputOptions = received ?? {};
+        return null;
+      },
+    };
+    function writeRegions(
+      context: {
+        emitFile: (file: never) => unknown;
+        getModuleInfo: (id: string) => RegionModuleInfo | null;
+      },
+      bundle: Record<string, { type: string }>
+    ) {
+      const written = writeRegionTranslations(
+        bundle,
+        { ...chunkTranslations!, regions: regions! },
+        {
+          gtFiles: gtFiles!,
+          base,
+          assetsDir,
+          emitFile: (file) => context.emitFile(file as never),
+          getModuleInfo: (id) => context.getModuleInfo(id),
+          isLazy: initialisesModulesLazily(outputOptions, inputOptions),
+        }
+      );
+      if (shouldWarn(options.logLevel)) {
+        if (written.missingPrevious) {
+          console.warn(createMissingPreviousWarning(regions!.previous!));
+        }
+        if (
+          written.stats.isConservative &&
+          written.stats.conservativeMessages
+        ) {
+          console.warn(
+            createConservativeSplitMessage(written.stats.conservativeMessages)
+          );
+        }
+      }
+      if (options.logLevel === 'debug') {
+        const {
+          loads,
+          regions: count,
+          files,
+          comparisons,
+          startupMessages,
+          startupBytes,
+          entryMessages,
+          entryBytes,
+        } = written.stats;
+        new Logger(options.logLevel).logDebug(
+          `Split the chunk translations by module: ${loads} entries and dynamic imports, ${count} groups of messages that the same ones need, ${files} files after ${comparisons} comparisons. The files every page requests as it starts hold ${startupMessages} messages (${startupBytes} B), of which the entries read ${entryMessages} (${entryBytes} B). Replayed every entry and import against those files: each holds every message it reads`
+        );
+      }
+      return written;
+    }
+    function generateBundle(
+      this: {
+        emitFile: (file: never) => unknown;
+        getModuleInfo: (id: string) => RegionModuleInfo | null;
+      },
+      _outputOptions: unknown,
+      bundle: Record<string, { type: string }>
+    ): void {
+      if (!isProduction()) return;
+      const written = regions
+        ? writeRegions(this, bundle)
+        : writeChunkTranslations(bundle, chunkTranslations!, {
+            gtFiles: gtFiles!,
+            base,
+            assetsDir,
+            emitFile: (file) => this.emitFile(file as never),
+          });
+      startupScripts = written.startupScripts;
+      imported = written.imported;
+      isLoadedWith = written.isLoadedWith;
+      importMap = written.importMap;
+      importedNames = written.importedNames;
+      if (!shouldWarn(options.logLevel)) return;
+      if (written.missingLocales.length) {
+        console.warn(createMissingTranslationsWarning(written.missingLocales));
+      }
+      if (!chunkTranslations!.starts) {
+        console.warn(UNSTARTED_APP_WARNING);
+      } else if (written.bundledCatalogs.length) {
+        console.warn(createBundledCatalogsWarning(written.bundledCatalogs));
+      }
+      if (written.unsplit.length) {
+        console.warn(createUnsplitTranslationsMessage(written.unsplit));
+      }
+      const unknownReaders = chunkTranslations!.runtimeReaders?.unknown;
+      if (unknownReaders?.size) {
+        console.warn(
+          createRuntimeHashesWarning(
+            [...unknownReaders]
+              .map((file) => path.relative(process.cwd(), file))
+              .sort()
+          )
+        );
+      }
+    }
+    // Chunks are rendered once every module is compiled, so every call site is known
+    function renderChunk(
+      code: string,
+      chunk?: { fileName: string },
+      rendered?: { sourcemap?: boolean | string }
+    ) {
+      if (!isProduction()) return null;
+      const tracked =
+        chunk && rendered?.sourcemap ? trackReplacements(code) : undefined;
+      const withMap = (rewritten: string) =>
+        chunk && tracked?.replacements
+          ? {
+              code: rewritten,
+              map: generateReplacementsMap(
+                code,
+                chunk.fileName,
+                tracked.replacements
+              ),
+            }
+          : rewritten;
+      // Before the chunk is named, so its name follows from its ids
+      const minified = chunkTranslations!.minifiedIds
+        ? (minifyChunk(
+            code,
+            chunkTranslations!.minifiedIds,
+            tracked?.replace
+          ) ?? code)
+        : code;
+      const passed = passPreloads(minified, tracked?.replace);
+      if (!passed.includes(UNSPLIT_LOADER_PLACEHOLDER)) {
+        return passed === code ? null : withMap(passed);
+      }
+      const unsplit = getUnsplitTranslations(
+        loadChunkTranslationsTable(gtFiles!, chunkTranslations!),
+        chunkTranslations!
+      );
+      const started = replaceUnsplitLoader(
+        passed,
+        Object.keys(unsplit).length > 0,
+        tracked?.replace
+      );
+      return started === undefined ? null : withMap(started);
+    }
+    // The bundler's options say whether it writes a chunk import map
+    const readBundlerOptions = (bundlerOptions: unknown): null => {
+      chunkTranslations.importMap = getChunkImportMapOptions(bundlerOptions);
+      return null;
+    };
+    // After Vite has listed the chunks each dynamic import preloads
+    const nameImportedChunks = {
+      order: 'post',
+      handler(
+        _outputOptions: unknown,
+        bundle: Record<
+          string,
+          {
+            type: string;
+            fileName: string;
+            dynamicImports?: string[];
+            source?: unknown;
+          } & BundledChunk
+        >
+      ): void {
+        if (!isProduction()) return;
+        const needsFiles = (target: string) => imported.has(target);
+        // The import map is not read from the bundle again: a plugin may
+        // have rewritten it since the lists were written, and what is
+        // written at an import must be a name the lists know its chunk by
+        const describeChunk = describeChunks(importMap);
+        // An import that loads translations and that nothing gates: one the
+        // build could not read is its failure, one it never wrapped is not
+        const unread: UngatedImports[] = [];
+        const unwrapped: UngatedImports[] = [];
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== 'chunk' || typeof chunk.code !== 'string')
+            continue;
+          const source = { fileName: chunk.fileName, code: chunk.code };
+          const ungated = findUngatedImports(
+            chunk,
+            findImportedChunks(source, importMap),
+            needsFiles,
+            isLoadedWith
+          );
+          // The chunk is minified by now, so a replacement moves the rest of its line
+          const tracked = chunk.map ? trackReplacements(chunk.code) : undefined;
+          const replaced = replaceImportedChunks(
+            source,
+            needsFiles,
+            importMap,
+            importedNames,
+            tracked?.replace
+          );
+          if (replaced.code !== chunk.code) {
+            chunk.code = replaced.code;
+            if (tracked?.replacements) {
+              moveChunkMap(bundle, chunk, source.code, tracked.replacements);
+            }
+          }
+          if (ungated) {
+            (replaced.unread ? unread : unwrapped).push({
+              ...ungated,
+              targets: ungated.targets.map(describeChunk),
+            });
+          }
+        }
+        if (unread.length) throw new Error(createUnreadImportsError(unread));
+        if (unwrapped.length && shouldWarn(options.logLevel)) {
+          console.warn(createUngatedImportsWarning(unwrapped));
+        }
+      },
+    };
+    return [
+      {
+        ...plugin,
+        vite: {
+          ...plugin.vite,
+          configResolved(
+            config: ViteSourceMapConfig & {
+              base: string;
+              build: { assetsDir: string };
+            }
+          ) {
+            keepViteConfig(config);
+            base = config.base;
+            assetsDir = config.build.assetsDir;
+          },
+          ...keepOptions,
+          renderChunk,
+          generateBundle,
+          transformIndexHtml: {
+            order: 'post',
+            handler(
+              _html: string,
+              context: { path: string; chunk?: { fileName: string } }
+            ) {
+              const renderScript =
+                context.chunk && startupScripts.get(context.chunk.fileName);
+              return renderScript
+                ? [
+                    {
+                      tag: 'script',
+                      children: renderScript(getPageBase(base, context.path)),
+                      injectTo: 'head-prepend',
+                    },
+                  ]
+                : undefined;
+            },
+          },
+        },
+      },
+      {
+        // After the plugins that write dynamic imports, such as Vite's glob imports
+        name: '@generaltranslation/GT_PLUGIN:chunk-translations',
+        enforce: 'post',
+        vite: {
+          options: readBundlerOptions,
+          generateBundle: nameImportedChunks,
+        },
+        transformInclude(id: string) {
+          return !isDependency(id);
+        },
+        async transform(code: string, id: string) {
+          if (!isProduction() || !code.includes('import(')) return null;
+          // A module that cannot reach gt-react keeps its imports as they are
+          const { resolve } = this as unknown as {
+            resolve?: (source: string, importer: string) => Promise<unknown>;
+          };
+          if (
+            resolve &&
+            !(await resolve.call(this, CHUNK_TRANSLATIONS_SOURCE, id))
+          ) {
+            return null;
+          }
+          return (wrapDynamicImports(
+            code,
+            id,
+            chunkTranslations.naming,
+            regions !== undefined,
+            chunkTranslations.minifiedIds !== undefined
+          ) ?? null) as never;
+        },
+      },
+    ] as UnpluginOptions[];
   }
 );
 

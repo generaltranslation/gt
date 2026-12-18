@@ -1,0 +1,26 @@
+---
+
+title: t and m
+description: Render synchronous module-level translations in a browser-only app. API reference for t and m.
+
+---
+
+Import these functions from `gt-vue/spa` only after [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) resolves. Statically importing a module that runs them before initialization, or running them on the server, throws.
+
+```ts title="src/navigation.ts"
+import { msg } from 'gt-vue';
+import { m, t } from 'gt-vue/spa';
+
+const settings = msg`Settings`;
+export const routeTitles = {
+  home: t({ context: 'navigation tab' })`Dashboard`,
+  settings: m(settings),
+};
+```
+
+## Usage [#usage]
+
+- `t` has the [same tag syntax and options](/docs/vue/v12/reference/composables/use-gt#options) as the component tag.
+- `m(message, values?)` renders a [deferred message](/docs/vue/v12/reference/functions/msg) with the [same arguments](/docs/vue/v12/reference/composables/use-messages#render) as the component renderer.
+
+Module constants don't update in place. The [SPA bootstrap](/docs/vue/v12/guides/developing-spa-translations) runs again on locale changes. For reactive translations without a page reload, use [`useGT()`](/docs/vue/v12/reference/composables/use-gt) or [`useMessages()`](/docs/vue/v12/reference/composables/use-messages).

@@ -4,13 +4,15 @@ import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
 
 const mockGetTranslationsSnapshot = vi.hoisted(() => vi.fn());
 
-vi.mock('gt-react', () => ({
+vi.mock('@generaltranslation/react-core/pure', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@generaltranslation/react-core/pure')
+  >()),
   getTranslationsSnapshot: (...args: unknown[]) =>
     mockGetTranslationsSnapshot(...args),
 }));
 
-import { parseEnableI18n } from '../parseEnableI18n';
-import { parseLocale, resolvePagesRouterLocale } from '../parseLocale';
+import { parseLocale } from '../parseLocale';
 import { withGTServerSideProps } from '../withGTServerSideProps';
 import { withGTStaticProps } from '../withGTStaticProps';
 
@@ -29,51 +31,6 @@ function mockTranslationSnapshots() {
     [locale]: { hash: `${locale} translation` },
   }));
 }
-
-describe('parseEnableI18n', () => {
-  function createContext(cookies = {}): GetServerSidePropsContext {
-    return {
-      req: {
-        cookies,
-      },
-    } as GetServerSidePropsContext;
-  }
-
-  beforeEach(() => {
-    resetGTGlobals();
-    initializeI18nConfig();
-  });
-
-  it('defaults to true without a cookie', () => {
-    expect(parseEnableI18n(createContext())).toBe(true);
-  });
-
-  it('reads the default enableI18n cookie', () => {
-    expect(
-      parseEnableI18n(
-        createContext({
-          'generaltranslation.enable-i18n': 'false',
-        })
-      )
-    ).toBe(false);
-  });
-
-  it('uses the configured enableI18n cookie name', () => {
-    resetGTGlobals();
-    initializeI18nConfig({
-      enableI18nCookieName: 'custom-enable-i18n',
-    });
-
-    expect(
-      parseEnableI18n(
-        createContext({
-          'custom-enable-i18n': 'false',
-          'generaltranslation.enable-i18n': 'true',
-        })
-      )
-    ).toBe(false);
-  });
-});
 
 describe('parseLocale', () => {
   const localeConfig = {
@@ -115,7 +72,6 @@ describe('parseLocale', () => {
       locales: ['en-us', 'en-gb'],
     });
     expect(parseLocale(createContext({ locale: 'en-gb' }))).toBe('en-gb');
-    expect(resolvePagesRouterLocale({ locale: 'en-gb' })).toBe('en-gb');
   });
   let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
 
@@ -156,69 +112,28 @@ describe('parseLocale', () => {
     expect(parseLocale(context)).toBe('brand-french');
   });
 
-  it('falls back to the legacy header detector when context.locale is missing', () => {
+  it('uses defaultLocale instead of request headers when context.locale is missing', () => {
     const context = createContext({
       defaultLocale: 'es',
       headers: {
         'x-generaltranslation-locale': 'brand-french',
-        'accept-language': 'es',
+        'accept-language': 'fr',
       },
       cookies: {
-        'generaltranslation.locale': 'es',
+        'generaltranslation.locale': 'fr',
       },
     });
 
-    expect(parseLocale(context)).toBe('brand-french');
-    expect(consoleWarnSpy).not.toHaveBeenCalled();
+    expect(parseLocale(context)).toBe('es');
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('The locale "es" will be used')
+    );
   });
 
-  it('falls back through the legacy cookie and Accept-Language detector', () => {
-    expect(
-      parseLocale(
-        createContext({
-          headers: { 'accept-language': 'fr,en;q=0.8' },
-          cookies: { 'generaltranslation.locale': 'es' },
-        })
-      )
-    ).toBe('es');
-    expect(
-      parseLocale(
-        createContext({
-          headers: { 'accept-language': 'fr,en;q=0.8' },
-        })
-      )
-    ).toBe('fr');
-  });
-
-  it('retains configured legacy header and cookie names in the fallback', () => {
-    resetGTGlobals();
-    initializeI18nConfig({
-      ...localeConfig,
-      localeCookieName: 'custom-locale',
-    });
-    process.env._GENERALTRANSLATION_I18N_CONFIG_PARAMS = JSON.stringify({
-      headersAndCookies: {
-        localeHeaderName: 'x-custom-locale',
-      },
-    });
-
-    expect(
-      parseLocale(
-        createContext({
-          headers: {
-            'x-custom-locale': 'es',
-            'accept-language': 'fr,en;q=0.8',
-          },
-          cookies: { 'custom-locale': 'brand-french' },
-        })
-      )
-    ).toBe('es');
-  });
-
-  it('falls back to the GT default when legacy detection has no candidates', () => {
+  it('falls back to the GT default when Next.js provides no locale', () => {
     expect(parseLocale(createContext({}))).toBe('en');
     expect(consoleWarnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('No locale could be determined')
+      expect.stringContaining('The locale "en" will be used')
     );
   });
 
@@ -235,7 +150,7 @@ describe('parseLocale', () => {
   });
 
   it('reports the resolved fallback when defaultLocale is unsupported', () => {
-    expect(resolvePagesRouterLocale({ defaultLocale: 'de' })).toBe('en');
+    expect(parseLocale({ defaultLocale: 'de' })).toBe('en');
     expect(consoleWarnSpy).toHaveBeenCalledWith(
       expect.stringContaining('The locale "en" will be used')
     );
@@ -268,7 +183,6 @@ describe('withGTServerSideProps', () => {
     await expect(getServerSideProps(context)).resolves.toEqual({
       props: {
         locale: 'fr',
-        enableI18n: true,
         translations: { fr: { hash: 'fr translation' } },
       },
     });
@@ -288,57 +202,14 @@ describe('withGTServerSideProps', () => {
       props: {
         renderedAt: 'now',
         locale: 'fr',
-        enableI18n: true,
         translations: { fr: { hash: 'fr translation' } },
       },
     });
   });
 
-  it('adds enableI18n from the request cookie', async () => {
+  it('uses the default locale when context.locale is unavailable', async () => {
     const getServerSideProps = withGTServerSideProps();
-
-    await expect(
-      getServerSideProps({
-        req: {
-          cookies: {
-            'generaltranslation.enable-i18n': 'false',
-          },
-        },
-        locale: 'fr',
-        defaultLocale: 'en',
-      } as GetServerSidePropsContext)
-    ).resolves.toEqual({
-      props: {
-        locale: 'fr',
-        enableI18n: false,
-        translations: { fr: { hash: 'fr translation' } },
-      },
-    });
-  });
-
-  it('ignores the legacy GT locale cookie in favor of context.locale', async () => {
-    const getServerSideProps = withGTServerSideProps();
-
-    await expect(
-      getServerSideProps({
-        ...context,
-        req: {
-          cookies: {
-            'generaltranslation.locale': 'es',
-          },
-        },
-      } as GetServerSidePropsContext)
-    ).resolves.toMatchObject({
-      props: {
-        locale: 'fr',
-      },
-    });
-
-    expect(mockGetTranslationsSnapshot).toHaveBeenCalledWith('fr');
-  });
-
-  it('uses legacy request detection when context.locale is unavailable', async () => {
-    const getServerSideProps = withGTServerSideProps();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     await expect(
       getServerSideProps({
@@ -349,12 +220,13 @@ describe('withGTServerSideProps', () => {
       } as GetServerSidePropsContext)
     ).resolves.toMatchObject({
       props: {
-        locale: 'es',
-        translations: { es: { hash: 'es translation' } },
+        locale: 'en',
+        translations: { en: { hash: 'en translation' } },
       },
     });
 
-    expect(mockGetTranslationsSnapshot).toHaveBeenCalledWith('es');
+    expect(mockGetTranslationsSnapshot).toHaveBeenCalledWith('en');
+    warn.mockRestore();
   });
 
   it('preserves redirects without loading translations', async () => {

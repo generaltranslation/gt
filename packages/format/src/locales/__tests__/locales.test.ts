@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { intlCache } from '../../cache/IntlCache';
-import { getRegionProperties } from '../../core';
+import { getLocaleName } from '../../formatting/core';
 import type { CustomMapping } from '../customLocaleMapping';
-import { _determineLocale, findMatchingCode } from '../determineLocale';
+import { _determineLocale, type MatchLocale } from '../determineLocale';
 import { _getLocaleDirection } from '../getLocaleDirection';
 import {
   _getLocaleEmoji,
@@ -14,6 +14,7 @@ import {
   _getLocaleProperties,
   createCustomLocaleProperties,
 } from '../getLocaleProperties';
+import { getRegionProperties } from '../getRegionProperties';
 import { _isValidLocale, _standardizeLocale } from '../isValidLocale';
 import { _resolveAliasLocale } from '../resolveAliasLocale';
 
@@ -41,6 +42,10 @@ describe('_isValidLocale', () => {
       // BCP 47 tags are case-insensitive
       'EN-us',
       'Fr-ca',
+      // locales whose own display names lack their script or language
+      'jv-Java',
+      'zgh-Tfng',
+      'nmg',
       // private-use language range (qaa-qtz)
       'qaa',
       'qbb',
@@ -97,21 +102,22 @@ describe('_isValidLocale', () => {
   it('reuses validation results without growing past its cap', () => {
     const get = vi.spyOn(intlCache, 'get');
     try {
-      const localeLookups = () =>
+      const validations = () =>
         get.mock.calls.filter(
-          ([constructor, locale]) =>
-            constructor === 'Locale' && locale === 'pt-PT'
+          ([constructor, , options]) =>
+            constructor === 'DisplayNames' &&
+            (options as Intl.DisplayNamesOptions).type === 'region'
         ).length;
       expect(_isValidLocale('pt-PT')).toBe(true);
       expect(_isValidLocale('pt-PT')).toBe(true);
-      expect(localeLookups()).toBeLessThanOrEqual(1);
+      expect(validations()).toBeLessThanOrEqual(1);
 
-      const lookupsBeforeFlood = localeLookups();
+      const lookupsBeforeFlood = validations();
       for (let index = 0; index < 1000; index++) {
         expect(_isValidLocale(`zz-${index}`)).toBe(false);
       }
       expect(_isValidLocale('pt-PT')).toBe(true);
-      expect(localeLookups()).toBe(lookupsBeforeFlood + 1);
+      expect(validations()).toBe(lookupsBeforeFlood + 1);
     } finally {
       get.mockRestore();
     }
@@ -142,190 +148,60 @@ describe('_standardizeLocale', () => {
   });
 });
 
-describe('_determineLocale', () => {
-  it.each<[string, string | string[], string[], string | undefined]>([
-    ['an exact match', ['en-US', 'fr-FR'], ['en-US', 'es-ES'], 'en-US'],
-    ['a single locale string', 'en-US', ['en-US', 'es-ES'], 'en-US'],
-    [
-      'the first preferred locale over approved order',
-      ['en-US', 'fr-FR', 'de-DE'],
-      ['fr-FR', 'en-US', 'de-DE'],
-      'en-US',
-    ],
-    [
-      'an earlier preference matched by language over a later exact match',
-      ['fr-CA', 'en-US'],
-      ['en-US', 'fr-FR'],
-      'fr-FR',
-    ],
-    ['a noncanonical spelling', ['en-us'], ['en-US'], 'en-US'],
-    ['the most likely region of the language', ['fr-CA'], ['fr-FR'], 'fr-FR'],
-    [
-      'the most likely region among several dialects',
-      ['en-AU'],
-      ['en-US', 'en-GB', 'fr-FR'],
-      'en-US',
-    ],
-    ['the minimized locale', ['de-DE'], ['de', 'en-US'], 'de'],
-    ['the bare language', ['es-MX'], ['es', 'en-US'], 'es'],
-    [
-      'the bare language before other dialects',
-      ['pt-BR'],
-      ['pt-PT', 'pt', 'en-US'],
-      'pt',
-    ],
-    [
-      'the bare language before another script',
-      ['sr-Latn'],
-      ['sr-Cyrl', 'sr', 'en-US'],
-      'sr',
-    ],
-    [
-      'a language-script candidate',
-      ['zh-Hans-SG'],
-      ['zh-Hans', 'zh', 'en-SG'],
-      'zh-Hans',
-    ],
-    [
-      'no arbitrary dialect of the same language',
-      ['en-AU'],
-      ['en-GB', 'en-CA', 'fr-FR'],
-      undefined,
-    ],
-    [
-      'no script-region candidate from a script-only locale',
-      ['zh-Hans'],
-      ['zh-Hans-CN', 'zh-Hant-TW', 'en-US'],
-      undefined,
-    ],
-    [
-      'no candidate with a different region or script',
-      ['zh-Hans-HK'],
-      ['zh-Hans-CN', 'zh-Hant-TW', 'zh-Hant-HK'],
-      undefined,
-    ],
-    ['no other language', ['ja-JP'], ['en-US', 'ko-KR', 'zh-CN'], undefined],
-    [
-      'a valid locale after invalid ones',
-      ['invalid-locale', 'en-US', 'another-invalid'],
-      ['en-US', 'fr-FR'],
-      'en-US',
-    ],
-    [
-      'a valid approved locale among invalid ones',
-      ['en-US'],
-      ['invalid-approved', 'en-US', 'another-invalid'],
-      'en-US',
-    ],
-    ['nothing without candidates', [], ['en-US'], undefined],
-    ['nothing without approved locales', ['en-US'], [], undefined],
-  ])('resolves %s', (_label, locales, approvedLocales, expected) => {
-    expect(_determineLocale(locales, approvedLocales)).toBe(expected);
-  });
-
-  it.each<[string, string[], string[], string | undefined]>([
-    [
-      'an approved alias',
-      ['custom-locale', 'alias-locale'],
-      ['custom-locale', 'en-US'],
-      'custom-locale',
-    ],
-    // _determineLocale returns the standardized alias; LocaleConfig restores
-    // the approved spelling.
-    [
-      'the standardized spelling of an approved alias',
-      ['custom-en', 'fr-FR'],
-      ['custom-en', 'de-DE'],
-      'custom-EN',
-    ],
-    [
-      'no canonical code for an alias that is not approved',
-      ['alias-locale'],
-      ['en-US', 'fr-FR'],
-      undefined,
-    ],
-    [
-      'nothing for an approved name-only mapping',
-      ['en-US'],
-      ['name-only', 'fr-FR'],
-      undefined,
-    ],
-  ])(
-    'resolves %s with a custom mapping',
-    (_label, locales, approvedLocales, expected) => {
-      const customMapping: CustomMapping = {
-        'custom-locale': { code: 'fr-FR', name: 'Custom Language' },
-        'alias-locale': { code: 'en-US', name: 'Aliased American English' },
-        'custom-en': { code: 'en-US', name: 'Custom English' },
-        'name-only': { name: 'Custom Approved Language' },
-      };
-      expect(_determineLocale(locales, approvedLocales, customMapping)).toBe(
-        expected
-      );
-    }
-  );
+const matchLocale = (tag: string, script = ''): MatchLocale => ({
+  tag,
+  language: tag.split('-')[0],
+  script,
 });
 
-describe('findMatchingCode', () => {
-  it.each<[string, string, string[], string | undefined]>([
-    // exact matches
-    ['an exact locale', 'en-US', ['en-US'], 'en-US'],
-    ['an exact bare language', 'pt', ['pt', 'pt-BR'], 'pt'],
-    [
-      'an exact match over every derived match',
-      'zh-Hans-HK',
-      ['zh-Hans', 'zh-HK', 'zh-Hans-HK'],
-      'zh-Hans-HK',
-    ],
-    ['an exact variant', 'sl-rozaj', ['sl-rozaj'], 'sl-rozaj'],
-    // derived matches
-    ['a language-region candidate', 'zh-Hans-HK', ['zh-HK'], 'zh-HK'],
-    ['a language-script candidate', 'zh-Hant-TW', ['zh-Hant'], 'zh-Hant'],
-    ['a region inferred from the script', 'zh-Hant', ['zh-TW'], 'zh-TW'],
-    ['a script inferred from the region', 'zh-TW', ['zh-Hant'], 'zh-Hant'],
-    ['a numeric region subtag', 'es-Latn-419', ['es-419'], 'es-419'],
-    ['the likely region of a bare language', 'pt', ['pt-BR'], 'pt-BR'],
-    ['the likely script of a bare language', 'sr', ['sr-Cyrl'], 'sr-Cyrl'],
-    ['the minimized locale', 'en-Latn-US', ['en'], 'en'],
-    [
-      'the minimized locale with its Unicode extension',
-      'en-Latn-US-u-ca-buddhist',
-      ['en-u-ca-buddhist'],
-      'en-u-ca-buddhist',
-    ],
-    [
-      'a candidate derived from a locale with a variant',
-      'sl-Latn-SI-rozaj',
-      ['sl-SI'],
-      'sl-SI',
-    ],
-    // precedence
-    ['a region over a script', 'zh-Hans-HK', ['zh-Hans', 'zh-HK'], 'zh-HK'],
-    [
-      'a region over a script regardless of insertion order',
-      'zh-Hans-HK',
-      ['zh-HK', 'zh-Hans'],
-      'zh-HK',
-    ],
-    [
-      'a script over the minimized locale',
-      'en-Latn-US-u-ca-buddhist',
-      ['en-u-ca-buddhist', 'en-Latn'],
-      'en-Latn',
-    ],
-    [
-      'a likely region over a likely script',
-      'sr',
-      ['sr-Cyrl', 'sr-RS'],
-      'sr-RS',
-    ],
-    // no match
-    ['nothing in an empty candidate set', 'en-US', [], undefined],
-    ['no arbitrary dialect of the language', 'en-AU', ['en-GB'], undefined],
-    ['no prefix or partial match', 'en-US', ['en-U', 'en-US-extra'], undefined],
-    ['no unrelated language', 'en-US', ['fr-FR'], undefined],
-  ])('matches %s', (_label, locale, candidates, expected) => {
-    expect(findMatchingCode(locale, new Set(candidates))).toBe(expected);
+const tags = (...values: string[]) => values.map((tag) => matchLocale(tag));
+
+describe('_determineLocale', () => {
+  it.each([
+    ['zh-Hant-CN-x-private1-private2', 'zh-Hant-CN-x-private1'],
+    ['zh-Hant-CN-x-private1', 'zh-Hant-CN'],
+    ['zh-Hant-CN', 'zh-Hant'],
+    ['zh-Hant', 'zh'],
+  ])('lookup truncates %s to %s', (requested, available) => {
+    expect(
+      _determineLocale(tags(requested), tags(available), 'lookup')?.available
+        .tag
+    ).toBe(available);
+  });
+
+  it('removes a single-character subtag together with its trailing subtag', () => {
+    expect(
+      _determineLocale(
+        tags('zh-Hant-CN-x-private1'),
+        tags('zh-Hant-CN-x'),
+        'lookup'
+      )
+    ).toBeUndefined();
+  });
+
+  it('tries every truncation of a range before the next range', () => {
+    expect(
+      _determineLocale(tags('en-GB', 'fr'), tags('fr', 'en'), 'lookup')
+        ?.available.tag
+    ).toBe('en');
+  });
+
+  it('matches tags without a derivable script as empty scripts in best fit', () => {
+    expect(
+      _determineLocale(tags('qaa-QM'), tags('qaa-QN'), 'best fit')?.available
+        .tag
+    ).toBe('qaa-QN');
+    expect(
+      _determineLocale(tags('qaa-QM'), tags('qaa-QN'), 'lookup')
+    ).toBeUndefined();
+  });
+
+  it('reports the requested record that produced the match', () => {
+    const requested = tags('de', 'fr-CA-x-test');
+    const available = tags('fr-CA');
+    const match = _determineLocale(requested, available, 'lookup');
+    expect(match?.requested).toBe(requested[1]);
+    expect(match?.available).toBe(available[0]);
   });
 });
 
@@ -432,7 +308,7 @@ describe('_getLocaleDirection', () => {
 });
 
 describe('_getLocaleName', () => {
-  it.each<[string, string | undefined, string]>([
+  it.each<[string, string, string]>([
     ['en-US', 'en', 'American English'],
     ['fr-FR', 'en', 'French (France)'],
     ['fr', 'en', 'French'],
@@ -441,7 +317,6 @@ describe('_getLocaleName', () => {
     // display locale
     ['fr-FR', 'fr', 'français (France)'],
     ['ja-JP', 'de', 'Japanisch (Japan)'],
-    ['fr-FR', undefined, 'French (France)'],
     ['en-US', 'invalid-display-locale', 'American English'],
     // unknown and malformed input
     ['xyz', 'en', 'xyz'],
@@ -450,6 +325,36 @@ describe('_getLocaleName', () => {
     ['en-US', 'not a locale', ''],
   ])('names %j in %j as %j', (locale, displayLocale, expected) => {
     expect(_getLocaleName(locale, displayLocale)).toBe(expected);
+  });
+
+  it('names a locale in itself through the public helper, when no display locale is given', () => {
+    expect(getLocaleName('fr-FR')).toBe('français (France)');
+    expect(getLocaleName('fr-FR', 'en')).toBe('French (France)');
+    // An alias of the custom mapping is named as the locale it stands for.
+    expect(
+      getLocaleName('fr_CA', undefined, { fr_CA: { code: 'fr-CA' } })
+    ).toBe(getLocaleName('fr-CA'));
+  });
+
+  it('names a locale by its code when the runtime has names in no locale asked for, whatever the host', () => {
+    // No runtime has display names in Latin: Intl would answer in the language of the host.
+    expect(Intl.DisplayNames.supportedLocalesOf(['la'])).toEqual([]);
+    expect(getLocaleName('la')).toBe('la');
+    expect(getLocaleName('la', 'en')).toBe('Latin');
+    expect(getRegionProperties('FR', 'la').name).toBe('FR');
+    // Each name is its own code, so a selector reads "la (VA)".
+    expect(_getLocaleProperties('la-VA', undefined)).toMatchObject({
+      name: 'la-VA',
+      languageName: 'la',
+      nativeLanguageName: 'la',
+      regionName: 'VA',
+      nativeRegionName: 'VA',
+      scriptName: 'Latn',
+      nativeScriptName: 'Latn',
+      maximizedName: 'la-Latn-VA',
+      nameWithRegionCode: 'la (VA)',
+      nativeNameWithRegionCode: 'la (VA)',
+    });
   });
 
   it.each<[string, string, string]>([
@@ -468,7 +373,7 @@ describe('_getLocaleName', () => {
       'alias-locale': { code: 'en-US', name: 'Aliased American English' },
       'fr-TEST': { code: 'fr' },
     };
-    expect(_getLocaleName(locale, undefined, customMapping)).toBe(expected);
+    expect(_getLocaleName(locale, 'en', customMapping)).toBe(expected);
   });
 });
 
@@ -602,7 +507,7 @@ describe('createCustomLocaleProperties', () => {
 
 describe('_getLocaleProperties', () => {
   it('returns every property for a locale with a region', () => {
-    expect(_getLocaleProperties('en-US')).toEqual({
+    expect(_getLocaleProperties('en-US', 'en')).toEqual({
       code: 'en-US',
       name: 'American English',
       nativeName: 'American English',
@@ -628,7 +533,7 @@ describe('_getLocaleProperties', () => {
   });
 
   it('infers the region and script of a bare language', () => {
-    expect(_getLocaleProperties('en')).toMatchObject({
+    expect(_getLocaleProperties('en', 'en')).toMatchObject({
       code: 'en',
       name: 'English',
       nameWithRegionCode: 'English',
@@ -641,7 +546,7 @@ describe('_getLocaleProperties', () => {
   });
 
   it('keeps an explicit script and region', () => {
-    expect(_getLocaleProperties('zh-Hans-CN')).toMatchObject({
+    expect(_getLocaleProperties('zh-Hans-CN', 'en')).toMatchObject({
       code: 'zh-Hans-CN',
       languageCode: 'zh',
       scriptCode: 'Hans',
@@ -744,7 +649,7 @@ describe('_getLocaleProperties', () => {
   });
 
   it('falls back to the locale code for an unparseable locale', () => {
-    expect(_getLocaleProperties('invalid-locale-xyz')).toEqual({
+    expect(_getLocaleProperties('invalid-locale-xyz', 'en')).toEqual({
       code: 'invalid-locale-xyz',
       name: 'invalid-locale-xyz',
       nativeName: 'invalid-locale-xyz',
@@ -773,7 +678,7 @@ describe('_getLocaleProperties', () => {
     ['x', { code: 'x', name: 'x', languageCode: 'x', regionCode: '' }],
     ['', { code: '', name: '', languageCode: '', regionCode: '' }],
   ])('falls back for the malformed locale %j', (locale, expected) => {
-    expect(_getLocaleProperties(locale)).toMatchObject(expected);
+    expect(_getLocaleProperties(locale, 'en')).toMatchObject(expected);
   });
 
   it('applies custom properties on the fallback path', () => {
@@ -799,7 +704,7 @@ describe('getRegionProperties', () => {
   it.each([
     [
       'an ISO alpha-2 region',
-      ['US'],
+      ['US', 'en'],
       { code: 'US', name: 'United States', emoji: '🇺🇸' },
     ],
     [
@@ -809,12 +714,12 @@ describe('getRegionProperties', () => {
     ],
     [
       'a supported UN M.49 region',
-      ['419'],
+      ['419', 'en'],
       { code: '419', name: 'Latin America', emoji: '🌎' },
     ],
     [
       'an unknown region',
-      ['ZZ'],
+      ['ZZ', 'en'],
       { code: 'ZZ', name: 'Unknown Region', emoji: '🌍' },
     ],
     [
@@ -832,10 +737,30 @@ describe('getRegionProperties', () => {
       ['US', 'en', { US: { name: 'United States of Tests' } }],
       { code: 'US', name: 'United States of Tests', emoji: '🇺🇸' },
     ],
+    [
+      'a custom mapping with undefined overrides',
+      ['US', 'en', { US: { name: undefined, emoji: undefined } }],
+      { code: 'US', name: 'United States', emoji: '🇺🇸' },
+    ],
   ] as [string, Parameters<typeof getRegionProperties>, object][])(
     'returns properties for %s',
     (_label, args, expected) => {
-      expect(getRegionProperties(...args)).toEqual(expected);
+      expect(getRegionProperties(...args)).toStrictEqual(expected);
     }
   );
+
+  it('falls back for an invalid display locale after a lookup of locales that join to it', () => {
+    expect(getLocaleName('de', 'fr')).toBe('allemand');
+    expect(getRegionProperties('US', 'fr,de')).toStrictEqual({
+      code: 'US',
+      name: 'US',
+      emoji: defaultEmoji,
+    });
+  });
+
+  it('reads only the regions a custom mapping names', () => {
+    expect(getRegionProperties('constructor', 'en', {})).toStrictEqual(
+      getRegionProperties('constructor', 'en')
+    );
+  });
 });

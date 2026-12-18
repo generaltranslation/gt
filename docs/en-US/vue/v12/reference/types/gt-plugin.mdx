@@ -1,0 +1,98 @@
+---
+
+title: GTPlugin
+description: Vue plugin interface returned by createGT and initializeGTSPA. API reference for GTPlugin.
+
+---
+
+`GTPlugin` is the object returned by [`createGT()`](/docs/vue/v12/reference/functions/create-gt) and [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa). Install it on a Vue application with `app.use(plugin)` and use its imperative methods for SSR preloading, route guards, or external locale switching.
+
+## Overview [#overview]
+
+| Method | Description | Return type |
+| --- | --- | --- |
+| [`getLocale()`](#get-locale) | Returns the active locale for this plugin instance. | `string` |
+| [`install(app)`](#install) | Provides GT state to a Vue application via `app.use()`. | `void` |
+| [`loadTranslations(locale)`](#load-translations) | Preloads and caches a locale catalog without changing the active locale. | `Promise<TranslationCatalog>` |
+| [`setLocale(locale)`](#set-locale) | Switches the active locale (reactively or via SPA reload). | `Promise<void>` |
+| [`getGT()`](#messages) | Gets a tag for this plugin’s locale. | `Promise<GT>` |
+| [`getMessages()`](#messages) | Gets a deferred message renderer for this locale. | `Promise<M>` |
+
+## `getLocale()` [#get-locale]
+
+{/* sdk:returns gt-vue#GTPlugin.getLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
+
+Returns the plugin's current active locale. Inside components, prefer [`useLocale()`](/docs/vue/v12/reference/composables/use-locale) for a readonly reactive `Ref<string>`.
+
+- Under [`createGT()`](/docs/vue/v12/reference/functions/create-gt), the locale belongs to the current app or server request.
+- Under [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa), `getLocale()` stays pinned to the initialized locale until a page reload.
+
+## `install()` [#install]
+
+{/* sdk:call gt-vue#GTPlugin.install */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `app` | `App` | Vue application instance. |
+
+**Returns:** `void`
+
+{/* /sdk */}
+
+Standard Vue plugin hook invoked by `app.use(plugin)`. It provides the plugin's internal GT state to all descendant components and kicks off a background [`loadTranslations()`](#load-translations) call for the initial locale when it is not `defaultLocale` and no snapshot was supplied.
+
+```ts title="src/main.ts" no-check
+import { createApp } from 'vue';
+import './gt';
+import { createGT } from 'gt-vue';
+import App from './App.vue';
+
+const gt = createGT();
+createApp(App).use(gt).mount('#app');
+```
+
+## `loadTranslations()` [#load-translations]
+
+{/* sdk:call gt-vue#GTPlugin.loadTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `string` | Locale to match against the configured locales. |
+
+**Returns:** `Promise<TranslationCatalog>`
+
+{/* /sdk */}
+
+Preloads and caches the [`TranslationCatalog`](/docs/vue/v12/reference/types/catalog-types#translation-catalog) for `locale` without changing the active locale.
+
+- Calling `loadTranslations(defaultLocale)` resolves immediately to `{}` without invoking your [`LoadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) callback.
+- Concurrent calls for the same uncached locale share one in-flight promise.
+- Preloading a non-active locale does not rerender active components; preloading the active locale triggers a reactive update when it finishes.
+- For SSR, [pass the same snapshot](/docs/vue/v12/reference/functions/create-gt#ssr) to the server and browser.
+
+## `getGT()` and `getMessages()` [#messages]
+
+Await these methods to translate outside component setup, scoped to this plugin. They return the same [tag and renderer](/docs/vue/v12/reference/functions/get-gt) as the standalone functions. Use the request's plugin on the server.
+
+## `setLocale()` [#set-locale]
+
+{/* sdk:call gt-vue#GTPlugin.setLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale` | `NonNullable<(string \| string[] \| undefined)>` | Locale or preference-ordered list of locales. |
+
+**Returns:** `Promise<void>`
+
+{/* /sdk */}
+
+Changes the active locale for this plugin instance:
+
+- **Plugins from [`createGT()`](/docs/vue/v12/reference/functions/create-gt):** Loads the target catalog via `loadTranslations(locale)` before updating the cookie and notifying reactive consumers. Overlapping calls resolve in last-write-wins order; loader failures reject the promise without changing the active locale or cookie.
+- **Plugins from [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa):** Normalizes `locale` against configured `locales` (falling back to `defaultLocale` if unsupported), writes the cookie without loading the target catalog on the current page, and calls `window.location.reload()`.
+
+Inside components, call [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) to access this method. (See [Managing locales](/docs/vue/v12/guides/managing-locales)).

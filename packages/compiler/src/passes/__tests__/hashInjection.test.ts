@@ -1,18 +1,22 @@
+import { parse } from '@babel/parser';
+import generate from '@babel/generator';
+import { lowerJsx } from '../../transform/jsx-source/lowerJsx';
+import compilerCliParity from '../../../../../test-fixtures/compiler-cli-parity.json';
 /**
  * Collection -> injection pipeline: which hashes are computed and where they
  * are injected.
  *
  * Content that maps to several translation variants (a <Derive> child, a
- * derive() message or $context, autoderive dynamic content) is resolved by
- * the CLI, so it must get NO compile-time hash: an injected hash (or an
- * empty one, since the runtime reads it with ??) would pin the lookup to a
- * key that matches none of the variants. Skipping a call must also never
- * shift the hashes of its siblings.
+ * derive() context, autoderive dynamic content) is resolved by the CLI, so
+ * it must get NO compile-time hash: an injected hash (or an empty one, which
+ * is used as the lookup hash) would pin the lookup to a key that matches none
+ * of the variants. Skipping a <T> must also never shift the hashes of its
+ * siblings.
  */
 import { describe, it, expect } from 'vitest';
-import type { JsxChildren } from '@generaltranslation/format/types';
-import { runPasses, findCalls, literalValue } from './testHelpers';
-import hashSource from '../../utils/calculateHash';
+import type { JsxChildren } from '@generaltranslation/format';
+import { runPasses } from './testHelpers';
+import { hashSource } from '../../utils/calculateHash';
 
 function transform(code: string, options: Record<string, unknown> = {}) {
   return runPasses(code, ['collection', 'injection'], options);
@@ -20,11 +24,10 @@ function transform(code: string, options: Record<string, unknown> = {}) {
 
 const jsxHash = (source: JsxChildren) =>
   hashSource({ source, dataFormat: 'JSX' });
-const icuHash = (source: string) => hashSource({ source, dataFormat: 'ICU' });
 
 const JSX_IMPORTS = `
   import { jsx, jsxs } from 'react/jsx-runtime';
-  import { T, Var, Num, Branch, Plural, Derive, derive } from 'gt-react';
+  import { T, Var, Num, Select, Plural, Ordinal, Derive, derive } from 'gt-react';
 `;
 
 describe('<T> hash injection', () => {
@@ -36,9 +39,9 @@ describe('<T> hash injection', () => {
     expect(code).toContain(`_hash: "${jsxHash('Hello world')}"`);
   });
 
-  it('injects _hash into a <T> with a Branch but no Derive', () => {
+  it('injects _hash into a <T> with a Select but no Derive', () => {
     const { errors, code } = transform(
-      `${JSX_IMPORTS}jsx(T, { children: jsx(Branch, { branch: cond, a: "first", b: "fallback" }) });`
+      `${JSX_IMPORTS}jsx(T, { children: jsx(Select, { value: cond, a: "first", b: "fallback" }) });`
     );
     expect(errors).toEqual([]);
     expect(code).toContain('_hash: "');
@@ -55,16 +58,16 @@ describe('<T> hash injection', () => {
     ],
     // Derive in a branch attribute is constructed separately from children
     [
-      '<T><Branch branch={cond} a={<Derive>{getX()}</Derive>} b="fallback" /></T>',
-      `jsx(T, { children: jsx(Branch, { branch: cond, a: jsx(Derive, { children: getX() }), b: "fallback" }) })`,
+      '<T><Select value={cond} a={<Derive>{getX()}</Derive>} b="fallback" /></T>',
+      `jsx(T, { children: jsx(Select, { value: cond, a: jsx(Derive, { children: getX() }), b: "fallback" }) })`,
     ],
     [
-      '<T><Plural n={count} one={<Derive>{getX()}</Derive>} other="many" /></T>',
-      `jsx(T, { children: jsx(Plural, { n: count, one: jsx(Derive, { children: getX() }), other: "many" }) })`,
+      '<T><Plural n={count} one={<Derive>{getX()}</Derive>}>many</Plural></T>',
+      `jsx(T, { children: jsx(Plural, { n: count, one: jsx(Derive, { children: getX() }), children: "many" }) })`,
     ],
     [
-      '<T $context={derive(getMeaning())}>Book</T>',
-      `jsx(T, { children: "Book", $context: derive(getMeaning()) })`,
+      '<T context={derive(getMeaning())}>Book</T>',
+      `jsx(T, { children: "Book", context: derive(getMeaning()) })`,
     ],
     // Both signals together
     [
@@ -73,14 +76,34 @@ describe('<T> hash injection', () => {
       { autoderive: true },
     ],
     [
-      '<T><Branch branch={cond} a={<Derive>{getX()}</Derive>} b="fallback" /></T> with autoderive',
-      `jsx(T, { children: jsx(Branch, { branch: cond, a: jsx(Derive, { children: getX() }), b: "fallback" }) })`,
+      '<T><Select value={cond} a={<Derive>{getX()}</Derive>} b="fallback" /></T> with autoderive',
+      `jsx(T, { children: jsx(Select, { value: cond, a: jsx(Derive, { children: getX() }), b: "fallback" }) })`,
       { autoderive: true },
     ],
   ])('skips %s', (_source, compiled, options = {}) => {
     const { errors, code } = transform(`${JSX_IMPORTS}${compiled};`, options);
     expect(errors).toEqual([]);
     expect(code).not.toContain('_hash');
+  });
+
+  it.each([
+    ['a parameter named T', 'function f(T) { jsx(T, { children: "Hello" }); }'],
+    [
+      'a local named T',
+      'function f() { const T = Other; jsx(T, { children: "Hello" }); }',
+    ],
+  ])('leaves %s without a hash', (_name, compiled) => {
+    const { errors, code } = transform(`${JSX_IMPORTS}${compiled}`);
+    expect(errors).toEqual([]);
+    expect(code).not.toContain('_hash');
+  });
+
+  it('a label named T does not shadow the import', () => {
+    const { errors, code } = transform(
+      `${JSX_IMPORTS}T: while (cond) { jsx(T, { children: "Hello" }); break T; }`
+    );
+    expect(errors).toEqual([]);
+    expect(code).toContain(`_hash: "${jsxHash('Hello')}"`);
   });
 
   it('a Derive <T> does not shift the hash of a sibling <T>', () => {
@@ -157,16 +180,6 @@ describe('<T> with dynamic content (autoderive)', () => {
 
   it.each([
     ['autoderive: true', { autoderive: true }, true],
-    [
-      'autoderive: { jsx: true, strings: false }',
-      { autoderive: { jsx: true, strings: false } },
-      true,
-    ],
-    [
-      'autoderive: { jsx: false, strings: true }',
-      { autoderive: { jsx: false, strings: true } },
-      false,
-    ],
     ['autoderive: false', { autoderive: false }, false],
     ['no autoderive option', {}, false],
   ])('%s -> dynamic content allowed: %s', (_name, options, allowed) => {
@@ -201,56 +214,65 @@ describe('<T> with dynamic content (autoderive)', () => {
 
 /**
  * JSX ids must match the runtime's addGTIdentifier numbering, which keeps a
- * shared counter through Branch/Plural children. Branch props start their own
+ * shared counter through Select/Plural children. Select props start their own
  * counter from the branching element's id. Element ids are not hashed, but
- * variable keys (_gt_value_<id>) are, so these cases end in a variable.
+ * variable keys (_gt_<id>) are, so these cases end in a variable.
  *
  * https://github.com/generaltranslation/gt/issues/2449
  */
-describe('JSX ids after Branch/Plural element children', () => {
+describe('JSX ids of Select/Plural children, which are the other branch', () => {
   const PLURAL = `jsxs(Plural, { n: 2, one: "one bottle", children: [jsx(Num, { children: 2 }), " bottles"] })`;
   const pluralChildren = {
     t: 'Plural',
     i: 1,
-    d: { b: { one: 'one bottle' }, t: 'p' as const },
-    c: [{ i: 2, k: '_gt_n_2', v: 'n' as const }, ' bottles'],
+    d: {
+      b: {
+        one: 'one bottle',
+        other: [{ i: 2, v: 'n' as const }, ' bottles'],
+      },
+      t: 'p' as const,
+    },
   };
 
   it.each<[source: string, compiled: string, children: JsxChildren]>([
     [
       '<T><Plural n={2} one="one bottle"><Num>{2}</Num> bottles</Plural><Var>{name}</Var></T>',
       `jsxs(T, { children: [${PLURAL}, jsx(Var, { children: name })] })`,
-      [pluralChildren, { i: 3, k: '_gt_value_3', v: 'v' }],
+      [pluralChildren, { i: 2, v: 'v' }],
     ],
     [
-      '<T><Branch branch="open" open="Open"><span>Closed</span></Branch><Var>{name}</Var></T>',
+      '<T><Select value="open" open="Open"><span>Closed</span></Select><Var>{name}</Var></T>',
       `jsxs(T, { children: [
-        jsx(Branch, { branch: "open", open: "Open", children: jsx("span", { children: "Closed" }) }),
+        jsx(Select, { value: "open", open: "Open", children: jsx("span", { children: "Closed" }) }),
         jsx(Var, { children: name }),
       ] })`,
       [
         {
-          t: 'Branch',
+          t: 'Select',
           i: 1,
-          d: { b: { open: 'Open' }, t: 'b' },
-          c: { t: 'span', i: 2, c: 'Closed' },
+          d: {
+            b: { open: 'Open', other: { t: 'span', i: 2, c: 'Closed' } },
+            t: 's',
+          },
         },
-        { i: 3, k: '_gt_value_3', v: 'v' },
+        { i: 2, v: 'v' },
       ],
     ],
     [
-      '<T><Plural ...><Num>{2}</Num> bottles</Plural><Branch branch="open" open={<Var>{name}</Var>}>Closed</Branch></T>',
+      '<T><Plural ...><Num>{2}</Num> bottles</Plural><Select value="open" open={<Var>{name}</Var>}>Closed</Select></T>',
       `jsxs(T, { children: [
         ${PLURAL},
-        jsx(Branch, { branch: "open", open: jsx(Var, { children: name }), children: "Closed" }),
+        jsx(Select, { value: "open", open: jsx(Var, { children: name }), children: "Closed" }),
       ] })`,
       [
         pluralChildren,
         {
-          t: 'Branch',
-          i: 3,
-          d: { b: { open: { i: 4, k: '_gt_value_4', v: 'v' } }, t: 'b' },
-          c: 'Closed',
+          t: 'Select',
+          i: 2,
+          d: {
+            b: { open: { i: 3, v: 'v' }, other: 'Closed' },
+            t: 's',
+          },
         },
       ],
     ],
@@ -261,160 +283,195 @@ describe('JSX ids after Branch/Plural element children', () => {
   });
 });
 
-/**
- * Two regressions covered here:
- *
- * 1. Counter misalignment: collection skipped gt() calls whose message could
- *    not be statically resolved WITHOUT reserving a counter slot, while the
- *    injection pass increments the counter for every gt() call. Every gt()
- *    call after a derive call was injected with the hash of the PREVIOUS call.
- *
- * 2. Empty-hash injection: gt() calls with $context: derive(...) registered
- *    an empty hash which was injected as $_hash: "".
- */
-describe('gt() callback hash injection', () => {
-  const USE_GT = `
-    import { useGT, derive } from 'gt-react';
-    const gt = useGT();
-  `;
-  const injectedHashes = (code: string) =>
-    code.match(/"\$_hash": "[^"]*"/g) ?? [];
-
-  it('injects $_hash into a static gt() call', () => {
-    const { errors, code } = transform(`${USE_GT}gt("Hello world");`);
-    expect(errors).toEqual([]);
-    expect(code).toContain(`"$_hash": "${icuHash('Hello world')}"`);
-  });
-
-  it.each([
-    ['derive() in the message', 'gt(`Hello ${derive(getName())}`);'],
-    [
-      '$context: derive(...)',
-      `gt("Book", { $context: derive(getMeaning()) });`,
-    ],
-  ])('injects no $_hash for %s', (_name, call) => {
-    const { errors, code } = transform(`${USE_GT}${call}`);
-    expect(errors).toEqual([]);
-    expect(code).not.toContain('$_hash');
-  });
-
-  it.each([
-    ['a derive() message', 'gt(`Hello ${derive(getName())}`);', 'derive(', {}],
-    [
-      'autoderive dynamic content',
-      'gt(`Hello ${name}`);',
-      '${name}',
-      { autoderive: true },
-    ],
-  ])(
-    '%s does not shift hashes onto sibling calls',
-    (_name, call, marker, options) => {
+describe('an other prop on Select/Plural', () => {
+  it.each(['Plural', 'Ordinal', 'Select'])(
+    'is an error on <%s>',
+    (component) => {
       const { errors, code } = transform(
-        `${USE_GT}${call}\ngt("Static message");`,
-        options
+        `${JSX_IMPORTS}jsx(T, { children: jsx(${component}, { n: count, value: status, one: "One", other: "Many" }) });`
       );
-      expect(errors).toEqual([]);
-      expect(injectedHashes(code)).toEqual([
-        `"$_hash": "${icuHash('Static message')}"`,
+      expect(errors).toEqual([
+        expect.stringContaining(
+          `<${component}> has no other prop. Write the fallback as its children.`
+        ),
       ]);
-      // The hash is attached to the static call, not the skipped one
-      const skippedCall = code.split('\n').find((l) => l.includes(marker));
-      expect(skippedCall).toBeDefined();
-      expect(skippedCall).not.toContain('$_hash');
+      expect(code).not.toContain('_hash');
     }
   );
+});
 
-  it('excludes derive entries from the useGT() prefetch array', () => {
-    const { errors, code } = transform(`${USE_GT}
-      gt("Book", { $context: derive(getMeaning()) });
-      gt("Static message");
-    `);
-    expect(errors).toEqual([]);
-    expect(code).toContain('useGT([');
-    expect(code).toContain('message: "Static message"');
-    expect(code).not.toContain('message: "Book"');
-    expect(code).not.toContain('$_hash: ""');
-  });
-
-  it('leaves useGT() without arguments when every call is derived', () => {
+describe('<Ordinal>', () => {
+  // <T><Ordinal n={place} _1="Winner" one="1st">nth</Ordinal></T>
+  it.each([
+    ['Ordinal', 'o'],
+    ['Plural', 'p'],
+  ] as const)('hashes <%s> as t: %s', (component, t) => {
     const { errors, code } = transform(
-      USE_GT + 'gt(`Hello ${derive(getName())}`);'
+      `${JSX_IMPORTS}jsx(T, { children: jsx(${component}, { n: place, _1: "Winner", one: "1st", children: "nth" }) });`
     );
     expect(errors).toEqual([]);
-    expect(code).toContain('useGT()');
-    expect(code).not.toContain('$_hash');
+    expect(code).toContain(
+      `_hash: "${jsxHash({ t: component, i: 1, d: { b: { '=1': 'Winner', one: '1st', other: 'nth' }, t } })}"`
+    );
   });
 
-  it('keeps hash alignment when a standalone t() appears before the callback', () => {
-    const { ast } = transform(`
-      import { useGT, t } from 'gt-react';
-      const standalone = t("Standalone string");
-      const gt = useGT();
-      const callback = gt("Callback string");
-    `);
-    const [tCall] = findCalls(ast, 't');
-    const [gtCall] = findCalls(ast, 'gt');
-    expect(literalValue(tCall.arguments[1])).toEqual({
-      $_hash: icuHash('Standalone string'),
-    });
-    expect(literalValue(gtCall.arguments[1])).toEqual({
-      $_hash: icuHash('Callback string'),
-    });
+  it.each(['null', 'false', '""'])(
+    'hashes a lone %s as no branches',
+    (empty) => {
+      const { code } = transform(
+        `${JSX_IMPORTS}jsx(T, { children: jsx(Ordinal, { n: place, children: ${empty} }) });`
+      );
+      expect(code).toContain(`_hash: "${jsxHash({ t: 'Ordinal', i: 1 })}"`);
+    }
+  );
+});
+
+describe('a spread on <T>', () => {
+  it.each([
+    ['<T {...props}>Save</T>', '{ ...props, children: "Save" }'],
+    [
+      '<T context="menu" {...rest}>Save</T>',
+      '{ context: "menu", ...rest, children: "Save" }',
+    ],
+    [
+      '<T {...{ context: "menu" }}>Save</T>',
+      '{ ...{ context: "menu" }, children: "Save" }',
+    ],
+  ])('is rejected: %s', (_source, props) => {
+    const { errors, code } = transform(`${JSX_IMPORTS}jsx(T, ${props});`);
+    expect(errors).toEqual([
+      expect.stringContaining(
+        '<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.'
+      ),
+    ]);
+    expect(code).not.toContain('_hash');
   });
 });
 
-describe('standalone string function hash injection', () => {
-  it('injects $_hash into t() and keeps its options', () => {
-    const { ast } = transform(`
-      import { t } from 'gt-react';
-      const msg = t("Hello world", { $context: "greeting" });
-    `);
-    const calls = findCalls(ast, 't');
-    expect(calls).toHaveLength(1);
-    expect(literalValue(calls[0].arguments[1])).toEqual({
-      $context: 'greeting',
-      $_hash: hashSource({
-        source: 'Hello world',
-        context: 'greeting',
-        dataFormat: 'ICU',
-      }),
-    });
-  });
-
-  it('does not inject $_hash into msg()', () => {
-    const { ast } = transform(`
-      import { msg } from 'gt-react';
-      const value = msg("Hello world");
-    `);
-    const calls = findCalls(ast, 'msg');
-    expect(calls).toHaveLength(1);
-    expect(calls[0].arguments).toHaveLength(1);
-  });
-
-  it('injects getGT() preload messages with TranslationMetadata keys', () => {
-    const { ast } = transform(`
-      import { getGT } from 'gt-next/server';
-      async function Page() {
-        const gt = await getGT();
-        return gt("Hello", { $context: "nav", $id: "greet", $maxChars: 50, $format: "STRING" });
-      }
-    `);
-    const getGTCalls = findCalls(ast, 'getGT');
-    expect(getGTCalls).toHaveLength(1);
-    expect(literalValue(getGTCalls[0].arguments[0])).toEqual([
-      {
-        message: 'Hello',
-        $context: 'nav',
-        $id: 'greet',
-        $maxChars: 50,
-        $format: 'STRING',
-        $_hash: hashSource({
-          source: 'Hello',
-          context: 'nav',
-          maxChars: 50,
-          dataFormat: 'STRING',
-        }),
-      },
+describe('a spread on Select/Plural', () => {
+  it.each([
+    ['Plural', '<Plural n={count} {...forms} />', '{ n: count, ...forms }'],
+    ['Ordinal', '<Ordinal n={place} {...forms} />', '{ n: place, ...forms }'],
+    [
+      'Select',
+      '<Select value={status} {...branches}>Closed</Select>',
+      '{ value: status, ...branches, children: "Closed" }',
+    ],
+  ])('is rejected on <%s> inside <T>: %s', (component, _source, props) => {
+    const { errors, code } = transform(
+      `${JSX_IMPORTS}jsx(T, { children: jsx(${component}, ${props}) });`
+    );
+    expect(errors).toEqual([
+      expect.stringContaining(
+        `<${component}> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.`
+      ),
     ]);
+    expect(code).not.toContain('_hash');
+  });
+
+  it('is rejected after a dynamic sibling that autoderive allows', () => {
+    // <T>{name}<Plural n={count} {...forms} /></T>
+    const { errors } = transform(
+      `${JSX_IMPORTS}jsxs(T, { children: [name, jsx(Plural, { n: count, ...forms })] });`,
+      { autoderive: true }
+    );
+    expect(errors).toEqual([
+      expect.stringContaining('<Plural> cannot take a spread attribute'),
+    ]);
+  });
+
+  it('is left alone outside translated content', () => {
+    const { errors, code } = transform(
+      `${JSX_IMPORTS}jsx(Plural, { n: count, ...forms });`
+    );
+    expect(errors).toEqual([]);
+    expect(code).not.toContain('_hash');
+  });
+
+  it('preserves an explicit _hash on <T> when a descendant has a dynamic spread', () => {
+    const { errors, state, code } = transform(
+      `${JSX_IMPORTS}jsx(T, { _hash: "0123456789abcdef", children: jsx("b", { ...contentProps }) });`
+    );
+    expect(errors).toEqual([]);
+    expect(state.jsxTranslations[0]?.hash).toBe('0123456789abcdef');
+    expect(code).toContain('_hash: "0123456789abcdef"');
+  });
+});
+
+describe('CommonJS require bindings hash like ESM imports', () => {
+  const injectedHash = (code: string) =>
+    code.match(/_hash: "([0-9a-f]+)"/)?.[1];
+
+  it('tracks a member require binding: const T = require("gt-react").T', () => {
+    const esm = transform(`${JSX_IMPORTS}jsx(T, { children: "Hello world" });`);
+    const cjs = transform(`
+      import { jsx } from 'react/jsx-runtime';
+      const T = require('gt-react').T;
+      jsx(T, { children: "Hello world" });
+    `);
+    expect(esm.errors).toEqual([]);
+    expect(cjs.errors).toEqual([]);
+    expect(injectedHash(cjs.code)).toBeDefined();
+    expect(injectedHash(cjs.code)).toBe(injectedHash(esm.code));
+  });
+
+  it('tracks a destructured require binding: const { T } = require("gt-react")', () => {
+    const esm = transform(`${JSX_IMPORTS}jsx(T, { children: "Hello world" });`);
+    const cjs = transform(`
+      import { jsx } from 'react/jsx-runtime';
+      const { T } = require('gt-react');
+      jsx(T, { children: "Hello world" });
+    `);
+    expect(esm.errors).toEqual([]);
+    expect(cjs.errors).toEqual([]);
+    expect(injectedHash(cjs.code)).toBe(injectedHash(esm.code));
+  });
+
+  it('keeps the variable placeholder of a require-bound Var', () => {
+    const esm = transform(
+      `${JSX_IMPORTS}jsxs(T, { children: ["Hello ", jsx(Var, { children: name })] });`
+    );
+    const cjs = transform(`
+      import { jsx, jsxs } from 'react/jsx-runtime';
+      const T = require('gt-react').T;
+      const Var = require('gt-react').Var;
+      jsxs(T, { children: ["Hello ", jsx(Var, { children: name })] });
+    `);
+    expect(esm.errors).toEqual([]);
+    expect(cjs.errors).toEqual([]);
+    expect(injectedHash(cjs.code)).toBeDefined();
+    expect(injectedHash(cjs.code)).toBe(injectedHash(esm.code));
+  });
+});
+
+describe('compiler-cli-parity fixtures', () => {
+  it.each(compilerCliParity)('$name', (fixture) => {
+    const lowered = generate(
+      lowerJsx(
+        parse(fixture.jsx, {
+          sourceType: 'module',
+          plugins: ['jsx', 'typescript'],
+        })
+      ).ast
+    ).code;
+    for (const code of [fixture.compiled, lowered]) {
+      const result = runPasses(
+        code,
+        fixture.auto
+          ? ['jsxInsertion', 'collection', 'injection']
+          : ['collection', 'injection']
+      );
+      expect(result.errors).toEqual([]);
+      expect(result.manifest).toEqual(
+        Object.fromEntries(
+          fixture.sources.map((entry) => [
+            hashSource({ ...entry, dataFormat: 'JSX' }),
+            entry.source,
+          ])
+        )
+      );
+      for (const hash of Object.keys(result.manifest))
+        expect(result.code).toContain(`_hash: "${hash}"`);
+    }
   });
 });

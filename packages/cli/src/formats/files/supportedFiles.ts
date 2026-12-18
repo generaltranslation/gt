@@ -77,4 +77,4 @@ export const FILE_EXT_TO_EXT_LABEL = {
   bmp: 'BMP images',
   avif: 'AVIF images',
   heic: 'HEIC images',
-};
+} satisfies Record<(typeof SUPPORTED_FILE_EXTENSIONS)[number], string>;

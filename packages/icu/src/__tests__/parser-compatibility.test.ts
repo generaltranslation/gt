@@ -2,17 +2,23 @@
  * Golden cases are adapted from the FormatJS parser integration corpus at:
  * https://github.com/formatjs/formatjs/tree/75edf1cd6a7045475bb134daf62c686602c92547/packages/icu-messageformat-parser/integration-tests/test_cases
  * The upstream fixtures are MIT licensed. See ../../THIRD_PARTY_NOTICES.md.
+ *
+ * The syntax tree is FormatJS's, parsed without a locale: this parser takes
+ * none, so `j` stays in a skeleton for the formatter. The options of a skeleton are not always:
+ * where ICU4C reads a skeleton differently, the case is parsed without them
+ * (`shouldParseSkeletons: false`) and its hash is FormatJS's for that, and a
+ * skeleton Intl cannot format is an error. icu4c-conformance.test.ts checks
+ * the options against ICU4C's output.
  */
 
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { parse, type ParserOptions } from '../index';
+import { parse, type ParserOptions } from '../parser';
 
-type CompatibilityOptions = Omit<ParserOptions, 'locale'> & { locale?: string };
 type CompatibilityCase = {
   name: string;
   message: string;
-  options: CompatibilityOptions;
+  options: ParserOptions;
   expected: { hash: string } | { error: string };
 };
 
@@ -61,96 +67,84 @@ const CASES = [
     name: 'date_arg_skeleton_with_capital_J',
     message: '{0, date, ::J}',
     options: {
-      locale: 'und-u-hc-h12',
       shouldParseSkeletons: true,
       requiresOtherClause: true,
     },
-    expected: {
-      hash: 'c3435eafb6a4e39acecc41edca2cd90b74cd270212d7f166261e05ce3b470f79',
-    },
+    expected: { error: 'Unsupported date/time skeleton field: J.' },
   },
   {
     name: 'date_arg_skeleton_with_capital_JJ',
     message: '{0, date, ::JJ}',
     options: {
-      locale: 'und-u-hc-h12',
       shouldParseSkeletons: true,
       requiresOtherClause: true,
     },
-    expected: {
-      hash: '5ec32aed395608c7a61d7b8e0644a1e057a391b7a29b64c3fffb4793f0d1bf6a',
-    },
+    expected: { error: 'Unsupported date/time skeleton field: JJ.' },
   },
   {
     name: 'date_arg_skeleton_with_j',
     message: '{0, date, ::j}',
     options: {
-      locale: 'und-u-hc-h12',
-      shouldParseSkeletons: true,
+      shouldParseSkeletons: false,
       requiresOtherClause: true,
     },
     expected: {
-      hash: 'b3a82e2e2e6f2ffb5bee1efa09ba21279fbbb5f0e3caa1e2039f22870ed553e2',
+      hash: 'db577fedb4e354e251231e199dc5b0d8a412f85d0017c27fe678d1c15b60fa93',
     },
   },
   {
     name: 'date_arg_skeleton_with_jj',
     message: '{0, date, ::jj}',
     options: {
-      locale: 'und-u-hc-h12',
-      shouldParseSkeletons: true,
+      shouldParseSkeletons: false,
       requiresOtherClause: true,
     },
     expected: {
-      hash: 'f32e25c6d324ef15387aa2d72b6919d141cdda5c6e09c447a014d2c6ecd6dde8',
+      hash: '56d22be8c3f1f6cfe46930b00bcd00ff7d3aaa22e40ceccd7c26bbc2167e02aa',
     },
   },
   {
     name: 'date_arg_skeleton_with_jjj',
     message: '{0, date, ::jjj}',
     options: {
-      locale: 'und-u-hc-h12',
-      shouldParseSkeletons: true,
+      shouldParseSkeletons: false,
       requiresOtherClause: true,
     },
     expected: {
-      hash: '337b435bb392aa063c4d82244d7badd1a2b54b0efcb2a2697c48d993b213e8aa',
+      hash: '8ecef700ddb8c2e84a8b652e62818eac65b3e85247e7d8cbbfb2903a677b1681',
     },
   },
   {
     name: 'date_arg_skeleton_with_jjjj',
     message: '{0, date, ::jjjj}',
     options: {
-      locale: 'und-u-hc-h12',
-      shouldParseSkeletons: true,
+      shouldParseSkeletons: false,
       requiresOtherClause: true,
     },
     expected: {
-      hash: '25e6d784fc7bfded90d3b5eb5f610bdca2052f87967c70f0a9a533b5fabf942c',
+      hash: '5a5ca9692528a3718101a513241cf5a7fc180d3f386b250cc15c394c0409e34d',
     },
   },
   {
     name: 'date_arg_skeleton_with_jjjjj',
     message: '{0, date, ::jjjjj}',
     options: {
-      locale: 'und-u-hc-h12',
-      shouldParseSkeletons: true,
+      shouldParseSkeletons: false,
       requiresOtherClause: true,
     },
     expected: {
-      hash: 'f7ca82a9224b1bb20232963911f30608e9141b0a041d6c07f7115b9665a716ce',
+      hash: 'de7d3ecfae6e9a6bffb262253cb8f9890d4326872396fbea44f95093f9de9f49',
     },
   },
   {
     name: 'date_arg_skeleton_with_jjjjjj',
     message: '{0, date, ::jjjjjj}',
     options: {
-      locale: 'und-u-hc-h12',
-      shouldParseSkeletons: true,
+      shouldParseSkeletons: false,
       requiresOtherClause: true,
     },
     expected: {
-      hash: '195cb1589e1389c2aae400811294bb6d3354fe38ca910b69b3f0b11b8a5a82d1',
+      hash: 'b9c1d7d0f3c1c305a0ea2fd503b7ee00870ecbe6c1acbff105f5701f2c997de2',
     },
   },
   {
@@ -433,26 +427,26 @@ const CASES = [
   {
     name: 'number_skeleton_10',
     message: '{0, number, ::currency/GBP .00##/@@@ unit-width-full-name}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: 'e8d4f13e3e18da8e1b714f0a6358a1a4c6df0becc8bd7bd9d492031820dad468',
+      hash: 'f29fedaac9ffaef6f25a73b73d81b388b9e25fb5ad42f306f58a78e9cbb5431f',
     },
   },
   {
     name: 'number_skeleton_11',
     message:
       '{0, number, ::measure-unit/length-meter .00##/@@@ unit-width-full-name}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: '6c430b1fb731941617c221a6fc2cd42988045e0f04f3be313f219b7f04ab72c9',
+      hash: '66915cbd743aef80ae382414c89f8ecdb7ee7308f72b2fe58925cb48b46bde2e',
     },
   },
   {
     name: 'number_skeleton_12',
     message: '{0, number, ::scientific/+ee/sign-always}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: '0dc833e1315c09c06595f1a9b17e9b7d34aed8abcc33024720c5d1832c40e55f',
+      hash: '94effa3033c71cf76d4cb1607823917c369309707227b6aa4d54543bf3b31689',
     },
   },
   {
@@ -466,57 +460,57 @@ const CASES = [
   {
     name: 'number_skeleton_3',
     message: '{0, number, ::currency/CAD unit-width-narrow}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: '210f70edb720b38c0b92d380a834c914ec069ee324f5877214bd53a8a0380aa6',
+      hash: '876cb3c915dc3b5dd7dc407bb6c7720923629ffabd2b950514d37fed3f8085b3',
     },
   },
   {
     name: 'number_skeleton_4',
     message: '{0, number, ::percent .##}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: 'c57418d9edbacd53d77600b1b66fd5b35195d9b4858281a2b9ad8e8e603d8313',
+      hash: 'cc68ba519bedbd73d51cc675b03c7a7ac038a73dc2c092a00092441b1c043865',
     },
   },
   {
     name: 'number_skeleton_5',
     message: '{0, number, ::percent .000*}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: '7e8d7c5a134191a20c6ec8c32c8f5d7144400221303f60a18da4328759b851b5',
+      hash: 'd1d4dbe43c44b19946e06efa07941f83d16d51716e2d2813be20be604586ead8',
     },
   },
   {
     name: 'number_skeleton_6',
     message: '{0, number, ::percent .0###}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: 'f602595455719fb90acacbc4209d5683ef6eb764223848166e186ef1adc75278',
+      hash: '42787a6ab67ccb53d29f9ef81aa3ae07f3cd0172a3e7033190a4cd7774074833',
     },
   },
   {
     name: 'number_skeleton_7',
     message: '{0, number, ::percent .00/@##}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: '54e6aefd90c724af47c585c154ff0d05c8ccdd73b8a1486052df742dab496a27',
+      hash: 'eef87a0a7fd6fe188d7cfa68c9fa4794b79d8bd98fdbb90bd9db4968231dcc7c',
     },
   },
   {
     name: 'number_skeleton_8',
     message: '{0, number, ::percent .00/@@@}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: '89348bf0114d46f0339967aee01189d7ed6a2f3bf89936f39b1d4880c78d51ad',
+      hash: 'ac1ef92c8703da201234535bfbfb554723c09043fd14dc2f335c99bf0b5d97e3',
     },
   },
   {
     name: 'number_skeleton_9',
     message: '{0, number, ::percent .00/@@@@*}',
-    options: { shouldParseSkeletons: true },
+    options: { shouldParseSkeletons: false },
     expected: {
-      hash: 'e3e26ba532c61fcd57e50f461fac107f72187b42ca780453b30d8f3f453f6656',
+      hash: 'd8c1f69e4748048301b33885b621b24b4014bd126335d94667e481c4e596eb5b',
     },
   },
   {
@@ -752,7 +746,8 @@ const CASES = [
     message: '<test-tag />',
     options: {},
     expected: {
-      hash: 'c7ee383dfe4d31f6f23226c423f315eee1ea83041adcc8ff3a9d13a8125a4dd4',
+      // Not FormatJS's: the tag stays the text it is, with its space.
+      hash: '85c3e6faa19e0feeace3e8094ffd7718bc9cea52b1cd481cec364f0cd637fbbf',
     },
   },
   {
@@ -955,15 +950,10 @@ function hash(value: unknown): string {
     .digest('hex');
 }
 
-function normalizeError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  if (
-    message.startsWith('Number skeleton') ||
-    message.startsWith('Invalid number skeleton')
-  ) {
-    return 'INVALID_NUMBER_SKELETON';
-  }
-  return message.split(' at line ')[0];
+// FormatJS names an error by its kind, which is the `code` of ours.
+function normalizeError(error: unknown): unknown {
+  const { code, message } = error as { code?: string; message: string };
+  return code ?? message;
 }
 
 describe('FormatJS parser compatibility corpus', () => {
@@ -973,7 +963,6 @@ describe('FormatJS parser compatibility corpus', () => {
       requiresOtherClause: false,
       shouldParseSkeletons: false,
       ...options,
-      ...(options.locale ? { locale: new Intl.Locale(options.locale) } : {}),
     };
 
     if ('error' in expected) {

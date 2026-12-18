@@ -1,7 +1,5 @@
 import { hashStringSync } from './hash.js';
 
-export const GT_DASHBOARD_URL = 'https://dash.generaltranslation.com';
-
 export const REACT_QUICKSTART_URL =
   'https://generaltranslation.com/docs/react/react-quickstart';
 export const NEXT_APP_QUICKSTART_URL =
@@ -27,3 +25,6 @@ export const SURROUNDING_LINE_COUNT = 5;
 export const DEFAULT_TRANSLATIONS_DIR = './public/_gt';
 export const DEFAULT_VITE_TRANSLATIONS_DIR = './src/_gt';
 export const DEFAULT_REACT_ROUTER_TRANSLATIONS_DIR = './app/_gt';
+
+/** The language the CLI names locales in, in its prompts and in the name placeholders of file transforms; not a fallback locale. */
+export const LOCALE_NAME_LANGUAGE = 'en';

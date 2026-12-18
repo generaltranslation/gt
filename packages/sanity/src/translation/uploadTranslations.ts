@@ -1,9 +1,11 @@
-import type { GTFile, Secrets } from '../types';
-import { api, gt, overrideConfig } from '../adapter/core';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
+import type { GTFile, Secrets } from '../types/types';
+import type { UploadTranslationsResponse } from '@generaltranslation/api';
+import type { BatchWriteResponse } from 'generaltranslation';
+import { projectFor } from '../adapter/core';
 import type { SerializedDocument } from '../serialization/types';
 import type { ExistingTranslation } from './collectExistingTranslations';
 import { resolveFileName } from '../utils/fileNames';
+import { failedResultsDiagnostic } from '../utils/batchResults';
 
 /**
  * Upload translations that already exist in Sanity for previously serialized
@@ -21,7 +23,7 @@ export async function uploadTranslations(
     translations: ExistingTranslation[];
   }[],
   secrets: Secrets | null
-): Promise<Awaited<ReturnType<typeof api.uploadTranslations>> | null> {
+): Promise<BatchWriteResponse<UploadTranslationsResponse> | null> {
   const withTranslations = documents.filter(
     (document) => document.translations.length > 0
   );
@@ -29,27 +31,31 @@ export async function uploadTranslations(
     return null;
   }
 
-  overrideConfig(secrets);
-  const sourceLocale = gt.sourceLocale || libraryDefaultLocale;
-  return await api.uploadTranslations(
+  const project = projectFor(secrets);
+  const uploadResult = await project.uploadTranslations(
     withTranslations.map(({ info, serializedDocument, translations }) => ({
       source: {
         content: serializedDocument.content,
         fileName: resolveFileName(info),
         fileId: info.documentId,
         fileFormat: 'HTML' as const,
-        locale: sourceLocale,
         versionId: info.versionId || undefined,
       },
       translations: translations.map(({ locale, content }) => ({
         content,
         fileName: resolveFileName(info),
-        fileId: info.documentId,
         fileFormat: 'HTML' as const,
         locale,
-        versionId: info.versionId || undefined,
       })),
-    })),
-    { sourceLocale }
+    }))
   );
+  if (uploadResult.summary.failed > 0) {
+    console.warn(
+      failedResultsDiagnostic(
+        'Some existing translations could not be uploaded to General Translation',
+        uploadResult
+      )
+    );
+  }
+  return uploadResult;
 }

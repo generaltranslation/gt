@@ -1,9 +1,9 @@
 import { setCookie } from '@tanstack/react-start/server';
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
-import { createDiagnosticMessage } from 'generaltranslation/internal';
-import { getCookieValue, parseAcceptLanguage } from 'gt-i18n/internal';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { getRequestLocaleCandidates } from '@generaltranslation/web/server';
+import type { ConfiguredLocale } from 'gt-i18n/internal';
 import type { RequestConditions } from '../condition-store/AsyncLocalConditionStore';
-import type { InitializeGTParams } from '../types/InitializeGTParams';
 import { getLocaleFromPath } from './localeRouting';
 
 export const localeCookieOptions = {
@@ -22,51 +22,32 @@ const noLocaleCandidatesWarning = createDiagnosticMessage({
 
 export function resolveRequestConditions(
   request: Request,
-  localeConfig?: InitializeGTParams,
-  pathname = new URL(request.url).pathname
+  localeRouting: boolean
 ): RequestConditions {
-  const i18nConfig = getI18nConfig();
-  const cookieHeader = request.headers.get('cookie');
-  const localeCandidates: string[] = [];
-  if (localeConfig?.localeRouting) {
-    const pathLocale = getLocaleFromPath(pathname);
-    if (pathLocale) localeCandidates.push(pathLocale);
-  }
-  const cookieLocale = getCookieValue(
-    cookieHeader,
-    i18nConfig.getLocaleCookieName()
-  );
-  if (cookieLocale) localeCandidates.push(cookieLocale);
-  localeCandidates.push(
-    ...parseAcceptLanguage(request.headers.get('accept-language'))
+  const localeCookieName = getI18nConfig().getLocaleCookieName();
+  const pathLocale = localeRouting
+    ? getLocaleFromPath(new URL(request.url).pathname)
+    : undefined;
+  const locale =
+    pathLocale ?? resolvePreferredLocale(request, localeCookieName);
+
+  setCookie(localeCookieName, locale, localeCookieOptions);
+
+  return { locale };
+}
+
+function resolvePreferredLocale(
+  request: Request,
+  localeCookieName: string
+): ConfiguredLocale {
+  const localeCandidates = getRequestLocaleCandidates(
+    request.headers,
+    localeCookieName
   );
 
   if (localeCandidates.length === 0) {
     console.warn(noLocaleCandidatesWarning);
   }
 
-  const locale = i18nConfig.resolveSupportedLocale(
-    localeCandidates,
-    localeConfig ?? {
-      defaultLocale: i18nConfig.getDefaultLocale(),
-      locales: i18nConfig.getLocales(),
-      customMapping: i18nConfig.getCustomMapping(),
-    }
-  );
-
-  setCookie(i18nConfig.getLocaleCookieName(), locale, localeCookieOptions);
-
-  const enableI18nCookie = getCookieValue(
-    cookieHeader,
-    i18nConfig.getEnableI18nCookieName()
-  );
-
-  return {
-    locale,
-    region:
-      getCookieValue(cookieHeader, i18nConfig.getRegionCookieName()) ||
-      undefined,
-    enableI18n:
-      enableI18nCookie === undefined ? true : enableI18nCookie === 'true',
-  };
+  return getI18nConfig().resolveSupportedLocale(localeCandidates);
 }

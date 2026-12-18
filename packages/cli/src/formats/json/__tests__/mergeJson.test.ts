@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeJson, applyTransformations } from '../mergeJson';
 import { logger } from '../../../console/logger.js';
 import { exitSync } from '../../../console/logging.js';
-import { configureApiClient } from '../../../utils/api.js';
+import { configureCustomMapping } from '../../../utils/api.js';
 import type { AdditionalOptions } from '../../../types/index.js';
 
 vi.mock('../../../console/logger.js');
@@ -357,11 +357,8 @@ describe('mergeJson', () => {
         },
       });
 
-      it('uses the canonical locale as the key when experimentalCanonicalLocaleKeys is set', () => {
-        configureApiClient({
-          baseUrl: 'https://api.example.com',
-          customMapping: { 'fr-ca': { code: 'fr-CA' } },
-        });
+      it('uses the canonical locale as the key when canonicalLocaleKeys is set', () => {
+        configureCustomMapping({ 'fr-ca': { code: 'fr-CA' } });
 
         const [merged] = merge(
           original,
@@ -379,10 +376,10 @@ describe('mergeJson', () => {
           },
           {
             localeOrder: ['fr-ca'],
-            options: { experimentalCanonicalLocaleKeys: true },
+            options: { canonicalLocaleKeys: true },
           }
         );
-        configureApiClient({ baseUrl: 'https://api.example.com' });
+        configureCustomMapping(undefined);
 
         expect(merged.navigation.languages).toEqual([
           ...original.navigation.languages,
@@ -394,7 +391,7 @@ describe('mergeJson', () => {
       });
 
       it('uses the configured locale tag for keys and transforms by default', () => {
-        // Without experimentalCanonicalLocaleKeys, the locale key and any
+        // Without canonicalLocaleKeys, the locale key and any
         // {locale} in a transform must both use the tag exactly as configured.
         // Canonicalizing here would emit a "fr-CA" key and docs/fr-CA/ paths
         // while the files on disk and the localized URLs both use "fr-ca".
@@ -431,9 +428,9 @@ describe('mergeJson', () => {
       });
     });
 
-    describe('experimentalSort', () => {
+    describe('sort', () => {
       const sorted = (
-        experimentalSort: string,
+        sort: string,
         languages: string[],
         targetLocale: string,
         defaultLocale: string,
@@ -448,7 +445,7 @@ describe('mergeJson', () => {
                 type: 'array',
                 include: ['$.tab'],
                 key: '$.language',
-                experimentalSort,
+                sort,
               },
             },
           } as Schema,

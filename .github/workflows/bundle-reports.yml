@@ -34,19 +34,10 @@ jobs:
       VIEWER_URL: ${{ vars.BUNDLE_VIEWER_ORIGIN }}
       BUNDLE_DATA_ORIGIN: ${{ vars.BUNDLE_DATA_ORIGIN }}
     steps:
-      # Until samsara lands on main, pin the verifier, renderer and package allowlist independently of the triggering PR.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ea3992946d89d93b692690b591718ccaba1a4c1a
-          persist-credentials: false
-
-      - name: Check out the stack policy from the default branch, never the PR
+      - name: Check out the policy and verifier from the default branch, never the PR
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
-          path: policy
-          sparse-checkout: scripts/bundle-report-target.mjs
-          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Find the matching size comment on the current PR head
@@ -61,7 +52,7 @@ jobs:
           pr=$(gh api "$repo/pulls/$PR")
           merge=$(jq -r --arg head "$HEAD_SHA" --arg target "$TARGET_BRANCH" 'select(.state == "open" and .base.ref == $target and .head.sha == $head) | .merge_commit_sha' <<< "$pr")
           [[ "$merge" =~ ^[0-9a-f]{40}$ ]] || exit 0
-          eligible=$(node policy/scripts/bundle-report-target.mjs "$TARGET_BRANCH")
+          eligible=$(node scripts/bundle-report-target.mjs "$TARGET_BRANCH")
           [[ "$eligible" == true ]] || exit 0
           # The PR's recorded base can lag the first parent that CI measured.
           commit=$(gh api "$repo/git/commits/$merge")
@@ -123,7 +114,7 @@ jobs:
           pr=$(gh api "$repo/pulls/$PR")
           jq -e --arg target "$TARGET_BRANCH" --arg head "$HEAD_SHA" --arg merge "$MERGE_SHA" \
             '.state == "open" and .base.ref == $target and .head.sha == $head and .merge_commit_sha == $merge' <<< "$pr" >/dev/null || exit 0
-          eligible=$(node "$GITHUB_WORKSPACE/policy/scripts/bundle-report-target.mjs" "$TARGET_BRANCH")
+          eligible=$(node "$GITHUB_WORKSPACE/scripts/bundle-report-target.mjs" "$TARGET_BRANCH")
           [[ "$eligible" == true ]] || exit 0
           pin() {
             local file=$1 key="pr/$PR/$MERGE_SHA.$2" type=$3

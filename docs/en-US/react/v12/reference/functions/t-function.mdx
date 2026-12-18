@@ -1,0 +1,122 @@
+---
+
+title: t
+description: Translate tagged-template messages synchronously anywhere in a gt-react single-page app initialized with initializeGTSPA. API reference for t.
+related:
+  links:
+    - /docs/react/v12/reference/config
+    - /docs/react/v12/reference/functions/m-function
+    - /docs/react/v12/reference/functions/get-gt
+    - /docs/react/v12/reference/functions/branching-helpers
+    - /docs/react/v12/reference/functions/formatting-helpers
+    - /docs/react/v12/reference/types/gt-options
+
+---
+
+`t` is a synchronous tagged-template translation function exported **only** from `gt-react/spa`. Use it anywhere — inside components, utilities, validation schemas, or module-level constants — in a single-page app initialized with [`initializeGTSPA`](/docs/react/v12/reference/config#initialize-gt-spa).
+
+*Exported from `gt-react/spa` (and `gt-react/testing` for test runners). Not exported from `gt-react`, `gt-next`, `gt-tanstack-start`, or `gt-react-native`.*
+
+## Signature [#signature]
+
+```ts
+import { t } from 'gt-react/spa';
+
+declare const t: GT;
+// t`Hello, ${{ name }}!` -> string
+// t({ context, maxChars, requiresReview })`Save` -> string
+```
+
+`t` has type [`GT`](/docs/react/v12/reference/types/gt-options#gt). Call it directly as a tagged template, or call `t(options)` with [`GTOptions`](/docs/react/v12/reference/types/gt-options#gt-options) to return a tagged template bound to those options.
+
+### Parameters
+
+| Form | Argument | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| ``t`...` `` | Template strings & holes | `TemplateStringsArray`, placeholders | Yes | Static source text with optional values (`${value}`), named bindings (`${{ name }}`), or helpers (`plural`, `ordinal`, `select`, `num`, `date`, `time`, `derive`) |
+| ``t(options)`...` `` | `options` | [`GTOptions`](/docs/react/v12/reference/types/gt-options#gt-options) | Yes | Optional `context` (disambiguates identical source text), `maxChars` (truncation limit; negative values keep the end), and `requiresReview` (marks translation for review) |
+
+### Returns
+
+`string` — the translated and formatted message in the active locale, or the formatted source text in `defaultLocale` if no translation exists yet.
+
+## SPA-only restriction [#spa-only-restriction]
+
+`t` works **only** in applications initialized with [`initializeGTSPA()`](/docs/react/v12/reference/config#initialize-gt-spa), which preloads the active locale's translations before the app module evaluates and reloads the page on locale change so module-scope strings never go stale.
+
+If `t` is called in an app initialized with `initializeGT()` (server-rendered apps or `<GTProvider>` apps that switch locales in place):
+
+- **In development:** throws an `Error` with a diagnostic telling you to use `useGT()` in components or `await getGT()` / `msg()` outside them.
+- **In production:** logs an error to `console.error` and renders the source message in `defaultLocale`.
+
+| Context | Use instead of `gt-react/spa` `t` |
+| --- | --- |
+| React components (`<GTProvider>` or SSR) | `const t = useGT()` |
+| Async code outside components (`gt-react`, `gt-react-native`, `gt-tanstack-start`) | [`const t = await getGT()`](/docs/react/v12/reference/functions/get-gt#get-gt) |
+| Module-scope constants shared across locales | [`msg`](/docs/react/v12/reference/functions/msg) + `useMessages()` or [`getMessages()`](/docs/react/v12/reference/functions/get-gt#get-messages) |
+
+## Examples [#examples]
+
+### Module-scope setup and basic interpolation
+
+Await `initializeGTSPA()` before dynamically importing modules that call `t` at module scope:
+
+```ts title="src/main.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations: (locale) =>
+    import(`../public/_gt/${locale}.json`).then((mod) => mod.default),
+});
+
+const { startApp } = await import('./app');
+startApp();
+```
+
+```ts title="src/app.ts"
+import { t } from 'gt-react/spa';
+
+// Module-scope constant evaluated after initializeGTSPA() resolves
+export const APP_TITLE = t`Acme Dashboard`;
+
+export function greet(name: string): string {
+  // Named variable binding gives translators clear placeholder context
+  return t`Welcome back, ${{ name }}!`;
+}
+```
+
+### Options and helpers
+
+Pass [`GTOptions`](/docs/react/v12/reference/types/gt-options#gt-options) before the template literal, and compose [branching](/docs/react/v12/reference/functions/branching-helpers) and [formatting](/docs/react/v12/reference/functions/formatting-helpers) helpers inside holes:
+
+```ts title="src/cartSummary.ts"
+import { plural, part, n, num } from 'gt-react';
+import { t } from 'gt-react/spa';
+
+export function formatCartSummary(count: number, total: number, currency: string): string {
+  const items = t`${plural(
+    { count },
+    {
+      '=0': 'No items',
+      one: '1 item',
+      other: part`${n} items`,
+    }
+  )}`;
+  const price = t`Total: ${num({ total }, { style: 'currency', currency })}`;
+  return `${items} — ${price}`;
+}
+
+export const SAVE_BUTTON = t({
+  context: 'toolbar action button',
+  maxChars: 16,
+})`Save`;
+```
+
+## Placeholder rules and errors [#placeholder-rules]
+
+- **Named bindings require one key:** `${{ name }}` is valid; passing an object with zero or multiple keys (such as `${{ first, last }}`) throws a diagnostic `Error`.
+- **Bare `Date` objects are rejected by TypeScript:** wrap dates with [`date()`](/docs/react/v12/reference/functions/formatting-helpers#date) or [`time()`](/docs/react/v12/reference/functions/formatting-helpers#time).
+- **Dynamic runtime strings (`dyn`):** `t` translates from pre-generated catalogs and rejects `dyn()` at the type level.
+- **No `gt-react/macros` in v12:** `gt-react/macros` was removed in v12; use `gt-react/spa` for SPA-wide `t`, and use [`@generaltranslation/compiler`](/docs/react/v12/reference/compiler) for build-time hashing and precomputation.

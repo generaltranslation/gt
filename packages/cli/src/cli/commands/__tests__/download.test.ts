@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FileToUpload } from 'generaltranslation/types';
+import type { FileToUpload } from 'generaltranslation';
 import type { Settings, TranslateFlags } from '../../../types/index.js';
 import { createMockSettings } from '../../../api/__mocks__/settings.js';
 import {
@@ -74,6 +74,7 @@ describe('handleDownload GTJSON versionId guard', () => {
       files: [gtjsonFile],
       reactComponents: 1,
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
   });
 
@@ -123,6 +124,7 @@ describe('handleDownload GTJSON versionId guard', () => {
       reactComponents: 1,
       inlineLibrary: 'gt-vue',
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
 
     await handleDownload(options, settings({ omitConfigIds: true }), 'gt-vue');
@@ -132,56 +134,21 @@ describe('handleDownload GTJSON versionId guard', () => {
     );
   });
 
-  it('uses the selected Vue runtime when downloading staged translations', async () => {
+  it('uses the resolved Vue runtime when downloading staged translations', async () => {
     vi.mocked(resolveInlineLibrary).mockReturnValue('gt-vue');
 
     await handleDownload(
       options,
       settings({ stageTranslations: true }),
-      'gt-vue'
+      'gt-react'
     );
 
     expect(collectFiles).not.toHaveBeenCalled();
-    expect(resolveInlineLibrary).toHaveBeenCalledWith('gt-vue');
+    expect(resolveInlineLibrary).toHaveBeenCalledWith('gt-react');
     expect(runDownloadWorkflow).toHaveBeenCalledWith(
       expect.objectContaining({ inlineLibrary: 'gt-vue' })
     );
   });
-
-  it('resolves Vue ownership for a staged non-inline project', async () => {
-    vi.mocked(resolveInlineLibrary).mockReturnValue('gt-vue');
-
-    await handleDownload(
-      options,
-      settings({ stageTranslations: true }),
-      'next-intl'
-    );
-
-    expect(collectFiles).not.toHaveBeenCalled();
-    expect(resolveInlineLibrary).toHaveBeenCalledWith('next-intl');
-    expect(runDownloadWorkflow).toHaveBeenCalledWith(
-      expect.objectContaining({ inlineLibrary: 'gt-vue' })
-    );
-  });
-
-  it.each(['gt-react', 'gt-node', 'gt-fastapi'] as const)(
-    'labels a staged mixed %s and Vue catalog as Vue',
-    async (library) => {
-      vi.mocked(resolveInlineLibrary).mockReturnValue('gt-vue');
-
-      await handleDownload(
-        options,
-        settings({ stageTranslations: true }),
-        library
-      );
-
-      expect(collectFiles).not.toHaveBeenCalled();
-      expect(resolveInlineLibrary).toHaveBeenCalledWith(library);
-      expect(runDownloadWorkflow).toHaveBeenCalledWith(
-        expect.objectContaining({ inlineLibrary: 'gt-vue' })
-      );
-    }
-  );
 
   it.each([
     [false, 1],

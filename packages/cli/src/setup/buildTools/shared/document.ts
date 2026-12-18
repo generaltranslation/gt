@@ -8,12 +8,14 @@ import { isJsxElementNamed } from './jsx.js';
 export const LOADER_TRANSLATIONS =
   'translations: await getTranslationsSnapshot(locale)';
 
+type JsxChild = t.JSXElement['children'][number];
+
 export type HtmlDocument = {
   html: t.JSXElement;
   /** The literal `lang` attribute, when the document sets one. */
   lang?: t.JSXAttribute;
   /** What `<body>` renders before `<Scripts />`: the content setup wraps. */
-  wrapped: t.JSXElement['children'];
+  wrapped: [JsxChild, ...JsxChild[]];
   /** Set when reindenting the wrapped content would change a literal. */
   multilineLiteral: boolean;
 };
@@ -31,15 +33,16 @@ export function findHtmlDocument(
   t.traverseFast(functionBody, (node) => {
     if (isJsxElementNamed(node, 'html')) htmlElements.push(node);
   });
-  if (htmlElements.length !== 1) return undefined;
   const [html] = htmlElements;
+  if (!html || htmlElements.length !== 1) return undefined;
   const bodies = html.children.filter((child) =>
     isJsxElementNamed(child, 'body')
   );
-  if (bodies.length !== 1) return undefined;
+  const [body] = bodies;
+  if (!body || bodies.length !== 1) return undefined;
   // Headers, footers and app providers around the slot render GT too, so the
   // provider wraps everything the body renders before <Scripts />.
-  const bodyContent = bodies[0].children.filter(
+  const bodyContent = body.children.filter(
     (child) => child.type !== 'JSXText' || child.value.trim() !== ''
   );
   const scriptsIndex = bodyContent.findIndex((child) =>
@@ -60,7 +63,8 @@ export function findHtmlDocument(
       }
     });
   }
-  if (slots !== 1) return undefined;
+  const [firstWrapped, ...restWrapped] = wrapped;
+  if (slots !== 1 || !firstWrapped) return undefined;
   const { attributes } = html.openingElement;
   if (attributes.some((attribute) => attribute.type === 'JSXSpreadAttribute')) {
     return undefined;
@@ -72,7 +76,12 @@ export function findHtmlDocument(
   );
   // A computed lang is the app's own locale logic.
   if (lang && lang.value?.type !== 'StringLiteral') return undefined;
-  return { html, lang, wrapped, multilineLiteral };
+  return {
+    html,
+    lang,
+    wrapped: [firstWrapped, ...restWrapped],
+    multilineLiteral,
+  };
 }
 
 /** Renders the document in the locale setup reads, replacing a literal lang. */
@@ -92,7 +101,7 @@ export function getWrapEdit(
   { open, close }: { open: string; close: string },
   { eol, indent }: Pick<CodeStyle, 'eol' | 'indent'>
 ): Edit {
-  const first = wrapped[0];
+  const [first] = wrapped;
   const last = wrapped.at(-1)!;
   const wrappedText = content.slice(first.start!, last.end!);
   const wrappedIndent = getOwnLineIndent(content, first.start!);

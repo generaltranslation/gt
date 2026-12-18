@@ -1,7 +1,4 @@
-import type {
-  DataFormat,
-  StringFormat,
-} from '@generaltranslation/format/types';
+import type { DataFormat, StringFormat } from '@generaltranslation/format';
 
 /**
  * Values that get interpolated
@@ -10,19 +7,21 @@ import type {
 export type TranslationVariables = Record<string, unknown>;
 
 export type TranslationMetadata = {
+  /** Disambiguation context included in extraction and translation lookup hashes. */
   $context?: string;
+  /** Identifier stored as entry metadata. */
   $id?: string;
-  /** The data format for the message (e.g., 'ICU', 'STRING'). Defaults to 'ICU'. */
+  /**
+   * The data format for the message.
+   * @defaultValue 'ICU'
+   */
   $format?: StringFormat;
   /** The locale to use for formatting the message. */
   $locale?: string;
   $_hash?: string;
   /** Whether the translated message requires approval before use. Must be a boolean literal. */
   $requiresReview?: boolean;
-  /** @internal Used to carry the original source when rendering a translation */
-  $_fallback?: string;
-  /** @deprecated use {@link EncodedTranslationOptions} instead */
-  $_source?: string;
+  /** Maximum length hint for the translation. */
   $maxChars?: number;
 };
 
@@ -32,52 +31,9 @@ export type TranslationMetadata = {
 export type TranslationOptions = TranslationVariables & TranslationMetadata;
 
 /**
- * User-provided options accepted by gt().
- *
- * interp vars + $context, $id, $format, $locale, $_hash, $maxChars
- */
-export type GTTranslationOptions = TranslationVariables &
-  Pick<
-    TranslationMetadata,
-    | '$context'
-    | '$id'
-    | '$format'
-    | '$locale'
-    | '$_hash'
-    | '$maxChars'
-    | '$requiresReview'
-  >;
-
-export type DictionaryEntryOptions = TranslationVariables &
-  Pick<TranslationMetadata, '$context' | '$format' | '$maxChars'>;
-
-export type DictionaryLookupOptions = DictionaryEntryOptions & {
-  $format: StringFormat;
-};
-
-/**
- * Options for string registration
- * Used by the msg() function
- */
-export type EncodedTranslationOptions = GTTranslationOptions & {
-  $_hash: string;
-  $_source: string;
-};
-
-/**
- * Options for runtime translation
- * Used by the tx() function
- */
-export type RuntimeTranslationOptions = TranslationVariables &
-  Omit<TranslationMetadata, '$id' | '$format'> & {
-    $format?: DataFormat;
-  };
-
-/**
  * Options for JSX translation
- * Used by the resolveJsx() function
  */
-export type JsxTranslationOptions = Pick<
+export type JsxLookupOptions = Pick<
   TranslationMetadata,
   '$context' | '$id' | '$_hash'
 > & {
@@ -95,13 +51,19 @@ export type LookupOptions =
   | (TranslationOptions & {
       $format: StringFormat;
     })
-  | (JsxTranslationOptions & {
+  | (JsxLookupOptions & {
       $format: 'JSX';
       $locale?: string;
+    })
+  | (Pick<
+      TranslationMetadata,
+      '$context' | '$locale' | '$_hash' | '$maxChars' | '$requiresReview'
+    > & {
+      $format: 'MESSAGE_TREE';
     });
 
 export type LookupOptionsFor<T extends DataFormat> = T extends 'JSX'
-  ? JsxTranslationOptions & {
+  ? JsxLookupOptions & {
       /**
        * The locale to use for formatting looking up and formatting the message.
        */

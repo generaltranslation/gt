@@ -1,4 +1,4 @@
-import { T, Plural, Branch, Num, Currency, DateTime } from "gt-next";
+import { T, Plural, Select, Num, Currency, DateTime } from "gt-next";
 export default function Home() {
   const count = 5;
   const amount = 100.5;
@@ -8,19 +8,19 @@ export default function Home() {
       <div className="container">
         <Plural
           n={count}
-          singular={
+          _1={
             <div>
               You have <Num>{count}</Num> item costing{" "}
               <Currency currency="USD">{amount}</Currency>
               on <DateTime>{date}</DateTime> in the
-              <Branch
-                branch="location"
+              <Select
+                value="location"
                 home="home folder"
                 work={<>work directory</>}
               />
             </div>
           }
-          plural={
+          _2={
             <div>
               You have <Num>{count}</Num> items costing{" "}
               <Currency currency="USD">{amount * count}</Currency>

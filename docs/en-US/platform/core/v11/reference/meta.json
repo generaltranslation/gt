@@ -1,0 +1,13 @@
+{
+  "title": "Reference",
+  "description": "Browse Reference pages for the General Translation Core library.",
+  "pages": [
+    "./api-client",
+    "./runtime",
+    "./diagnostics",
+    "./gt-class",
+    "./gt-class-methods",
+    "./utility-functions",
+    "./types"
+  ]
+}

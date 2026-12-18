@@ -1,11 +1,11 @@
 <script setup>
 import * as GT from 'gt-vue';
 
-const gt = GT.useGT();
+const t = GT.useGT();
 const LocalT = GT.T;
-gt('Namespace hook');
+void t`Namespace hook`;
 GT.msg('Namespace message');
-GT['useGT']()('Computed namespace hook');
+void GT['useGT']()`Computed namespace hook`;
 GT['msg']('Computed namespace message');
 </script>
 

@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JobResult } from 'generaltranslation/api';
+import type { JobResult } from '@generaltranslation/api';
 import type { Settings } from '../../types/index.js';
 import { logger } from '../../console/logger.js';
 import { displayTranslateSummary } from '../../console/displayTranslateSummary.js';
 import { clearWarnings, getWarnings } from '../../state/translateWarnings.js';
 import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import { clearLocaleDirs } from '../../fs/clearLocaleDirs.js';
-import { api } from '../../utils/api.js';
 import { downloadFileBatch } from '../../api/downloadFileBatch.js';
 import { runDownloadWorkflow } from '../download.js';
+import type { FileTranslationJob } from '../steps/EnqueueStep.js';
 
 vi.mock('../../console/logger.js', () => ({
   logger: {
@@ -26,12 +26,13 @@ vi.mock('../../fs/clearLocaleDirs.js', () => ({
   clearLocaleDirs: vi.fn(),
 }));
 
+const api = vi.hoisted(() => ({
+  queryFiles: vi.fn(),
+  awaitJobs: vi.fn(),
+}));
 vi.mock('../../utils/api.js', () => ({
-  api: {
-    queryFileData: vi.fn(),
-    awaitJobs: vi.fn(),
-    resolveAliasLocale: vi.fn((locale: string) => locale),
-  },
+  requireProject: () => api,
+  resolveCanonicalLocale: (locale: string) => locale,
 }));
 
 vi.mock('../../api/downloadFileBatch.js', () => ({
@@ -59,11 +60,7 @@ describe('runDownloadWorkflow', () => {
     },
   };
 
-  const jobData = {
-    jobData: {},
-    locales: ['es'],
-    message: 'No files need to be enqueued',
-  };
+  const jobData: FileTranslationJob[] = [];
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -72,12 +69,13 @@ describe('runDownloadWorkflow', () => {
       successful: [],
       failed: [],
       skipped: [],
+      retryable: [],
     });
   });
 
   it('does not clear locale dirs when no translations are completed', async () => {
-    vi.mocked(api.queryFileData).mockResolvedValue({
-      translatedFiles: [],
+    vi.mocked(api.queryFiles).mockResolvedValue({
+      results: [{ status: 'pending', fileId: 'file-1', locale: 'es' }],
     });
 
     await runDownloadWorkflow({
@@ -95,9 +93,10 @@ describe('runDownloadWorkflow', () => {
   });
 
   it('clears locale dirs only after translations are confirmed completed', async () => {
-    vi.mocked(api.queryFileData).mockResolvedValue({
-      translatedFiles: [
+    vi.mocked(api.queryFiles).mockResolvedValue({
+      results: [
         {
+          status: 'found',
           branchId: 'branch-1',
           fileId: 'file-1',
           versionId: 'version-1',
@@ -107,7 +106,7 @@ describe('runDownloadWorkflow', () => {
       ],
     });
 
-    await runDownloadWorkflow({
+    const result = await runDownloadWorkflow({
       fileVersionData,
       jobData,
       branchData,
@@ -117,6 +116,7 @@ describe('runDownloadWorkflow', () => {
       options: settings,
       inlineLibrary: 'gt-vue',
     });
+    expect(result).toBe(true);
 
     expect(clearLocaleDirs).toHaveBeenCalledTimes(1);
     const [translatedFiles, locales, exclude, cwd] =
@@ -126,7 +126,7 @@ describe('runDownloadWorkflow', () => {
     expect(exclude).toBeUndefined();
     expect(cwd).toBe('/project');
     expect(downloadFileBatch).toHaveBeenCalledTimes(1);
-    const [, , downloadSettings, , inlineLibrary] =
+    const [, , , downloadSettings, , inlineLibrary] =
       vi.mocked(downloadFileBatch).mock.calls[0];
     expect(downloadSettings).toEqual(
       expect.objectContaining({ _branchId: 'branch-1' })
@@ -141,32 +141,25 @@ describe('runDownloadWorkflow', () => {
     'Please add more usage credits to your account or configure auto-reload to reload your balance.\n' +
     '  Available: $5.99\n  Estimated: $27.86';
 
-  function enqueueLocales(locales: string[]) {
-    return {
-      jobData: Object.fromEntries(
-        locales.map((locale) => [
-          `job-${locale}`,
-          {
-            sourceFileId: 'source-1',
-            fileId: 'file-1',
-            versionId: 'version-1',
-            branchId: 'branch-1',
-            targetLocale: locale,
-            projectId: 'project-1',
-            force: false,
-          },
-        ])
-      ),
-      locales,
-      message: 'enqueued',
-    };
+  function enqueueLocales(locales: string[]): FileTranslationJob[] {
+    return locales.map((locale) => ({
+      id: `job-${locale}`,
+      status: 'queued',
+      subject: {
+        type: 'file_translation',
+        fileId: 'file-1',
+        versionId: 'version-1',
+        branchId: 'branch-1',
+        locale,
+      },
+    }));
   }
 
   it.each(['poll', 'final'] as const)(
     'shows the billing error from %s job statuses in both error output and the summary',
     async (delivery) => {
       const jobs = [
-        { jobId: 'job-nb', status: 'failed', error: { message: billingError } },
+        { id: 'job-nb', status: 'failed', error: billingError },
       ] satisfies JobResult[];
       vi.mocked(api.awaitJobs).mockImplementation(async (_jobIds, options) => {
         if (delivery === 'poll') options?.onPoll?.(jobs);
@@ -218,12 +211,10 @@ describe('runDownloadWorkflow', () => {
     'reports the locale and file when the server reason is %j',
     async (message) => {
       vi.mocked(api.awaitJobs).mockImplementation(async (_jobIds, options) => {
-        options?.onPoll?.([
-          { jobId: 'job-nb', status: 'failed', error: { message } },
-        ]);
+        options?.onPoll?.([{ id: 'job-nb', status: 'failed', error: message }]);
         return {
           complete: true,
-          jobs: [{ jobId: 'job-nb', status: 'failed' }],
+          jobs: [{ id: 'job-nb', status: 'failed' }],
         };
       });
 
@@ -255,16 +246,17 @@ describe('runDownloadWorkflow', () => {
 
   it('keeps the failure reason while downloading only successful locales', async () => {
     const jobs = [
-      { jobId: 'job-nb', status: 'failed', error: { message: billingError } },
-      { jobId: 'job-fr', status: 'completed' },
+      { id: 'job-nb', status: 'failed', error: billingError },
+      { id: 'job-fr', status: 'completed' },
     ] satisfies JobResult[];
     vi.mocked(api.awaitJobs).mockImplementation(async (_jobIds, options) => {
       options?.onPoll?.(jobs);
       return { complete: true, jobs };
     });
-    vi.mocked(api.queryFileData).mockResolvedValue({
-      translatedFiles: [
+    vi.mocked(api.queryFiles).mockResolvedValue({
+      results: [
         {
+          status: 'found',
           branchId: 'branch-1',
           fileId: 'file-1',
           versionId: 'version-1',
@@ -296,16 +288,14 @@ describe('runDownloadWorkflow', () => {
         reason: expect.stringContaining(billingError),
       },
     ]);
-    expect(api.queryFileData).toHaveBeenCalledExactlyOnceWith({
-      translatedFiles: [
-        {
-          branchId: 'branch-1',
-          fileId: 'file-1',
-          versionId: 'version-1',
-          locale: 'fr',
-        },
-      ],
-    });
+    expect(api.queryFiles).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({
+        branchId: 'branch-1',
+        fileId: 'file-1',
+        versionId: 'version-1',
+        locale: 'fr',
+      }),
+    ]);
     expect(downloadFileBatch).toHaveBeenCalledTimes(1);
     expect([...vi.mocked(clearLocaleDirs).mock.calls[0][0]]).toEqual([
       'messages/fr.json',
@@ -314,12 +304,13 @@ describe('runDownloadWorkflow', () => {
 
   it('fails after downloading completed locales when polling times out', async () => {
     vi.mocked(api.awaitJobs).mockImplementation(async (_jobIds, options) => {
-      options?.onPoll?.([{ jobId: 'job-fr', status: 'completed' }]);
+      options?.onPoll?.([{ id: 'job-fr', status: 'completed' }]);
       return { complete: false, jobs: [] };
     });
-    vi.mocked(api.queryFileData).mockResolvedValue({
-      translatedFiles: [
+    vi.mocked(api.queryFiles).mockResolvedValue({
+      results: [
         {
+          status: 'found',
           branchId: 'branch-1',
           fileId: 'file-1',
           versionId: 'version-1',

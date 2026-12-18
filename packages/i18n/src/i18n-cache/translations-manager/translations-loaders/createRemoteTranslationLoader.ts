@@ -1,11 +1,10 @@
 import {
   resolveCanonicalLocale,
   standardizeLocale,
+  type CustomMapping,
 } from '@generaltranslation/format';
 import { TranslationsLoader } from './types';
 import { defaultCacheUrl } from 'generaltranslation/internal';
-import { Translation } from '../utils/types/translation-data';
-import type { CustomMapping } from '@generaltranslation/format/types';
 
 /**
  * Parameters for the createRemoteTranslationLoader function
@@ -46,7 +45,7 @@ export function createRemoteTranslationLoader(
     if (!response.ok) {
       throw new Error(`Failed to load translations from ${url}`);
     }
-    return (await response.json()) as Record<string, Translation>;
+    return await response.json();
   };
 
   return loader;

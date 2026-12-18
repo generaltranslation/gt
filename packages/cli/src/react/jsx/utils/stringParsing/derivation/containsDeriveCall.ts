@@ -1,35 +1,38 @@
 import * as t from '@babel/types';
-import { GT_DERIVE_STRING_FUNCTIONS } from '../../constants.js';
+import type { NodePath } from '@babel/traverse';
+import { DERIVE_FUNCTION } from '../../constants.js';
+import { isDeriveCall } from './isDeriveCall.js';
 
-/**
- * Lightweight name-based check for whether an expression tree contains
- * a derive() call. Does NOT validate imports or scope —
- * used as a fast gate before full resolution via handleDerivation().
- */
-export function containsDeriveCall(expr: t.Expression): boolean {
-  if (t.isCallExpression(expr) && t.isIdentifier(expr.callee)) {
-    return GT_DERIVE_STRING_FUNCTIONS.includes(
-      expr.callee.name as (typeof GT_DERIVE_STRING_FUNCTIONS)[number]
+export function containsDeriveCall(
+  expr: t.Expression,
+  tPath: NodePath
+): boolean {
+  if (t.isCallExpression(expr)) {
+    // Keep the unresolved-derive diagnostic for a shadowed helper.
+    return (
+      t.isIdentifier(expr.callee, { name: DERIVE_FUNCTION }) ||
+      isDeriveCall({ expr, tPath })
     );
   }
   if (t.isBinaryExpression(expr)) {
     return (
-      (t.isExpression(expr.left) && containsDeriveCall(expr.left)) ||
-      (t.isExpression(expr.right) && containsDeriveCall(expr.right))
+      (t.isExpression(expr.left) && containsDeriveCall(expr.left, tPath)) ||
+      (t.isExpression(expr.right) && containsDeriveCall(expr.right, tPath))
     );
   }
   if (t.isTemplateLiteral(expr)) {
     return expr.expressions.some(
-      (e) => t.isExpression(e) && containsDeriveCall(e)
+      (e) => t.isExpression(e) && containsDeriveCall(e, tPath)
     );
   }
   if (t.isConditionalExpression(expr)) {
     return (
-      containsDeriveCall(expr.consequent) || containsDeriveCall(expr.alternate)
+      containsDeriveCall(expr.consequent, tPath) ||
+      containsDeriveCall(expr.alternate, tPath)
     );
   }
   if (t.isParenthesizedExpression(expr)) {
-    return containsDeriveCall(expr.expression);
+    return containsDeriveCall(expr.expression, tPath);
   }
   return false;
 }

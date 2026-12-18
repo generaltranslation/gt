@@ -3,10 +3,11 @@ import {
   createRemoveRuntimeArtifactsHook,
   createTsdownConfig,
   createUseClientBoundaryPlugin,
+  withPackageChecks,
 } from '../../tsdown.preset.mts';
 
 const deps = {
-  neverBundle: [/^react$/, /^react\//, /^react-dom$/, /^react-dom\//],
+  neverBundle: [/^react$/, /^react\//, /^react-dom$/, /^react-dom\//, /^vite$/],
   alwaysBundle: [
     /^@generaltranslation\/format\//,
     /^@generaltranslation\/react-core\//,
@@ -25,13 +26,23 @@ const contextDeps = {
   alwaysBundle: [/^@generaltranslation\/format\//, /^generaltranslation\//],
 };
 
+// The app's bundle already holds what gt-i18n imports, so nothing is bundled twice.
+const chunkTranslationsDeps = {
+  neverBundle: [...contextDeps.neverBundle, /^generaltranslation\//],
+};
+
 const entries = [
   'src/index.rsc.ts',
   'src/index.client.ts',
   'src/index.server.ts',
   'src/index.types.ts',
-  'src/index.experimental.ts',
-  'src/macros.ts',
+  'src/compat.rsc.ts',
+  'src/compat.client.ts',
+  'src/compat.server.ts',
+  'src/vite.ts',
+  'src/chunk-translations.ts',
+  'src/testing.ts',
+  'src/spa.ts',
 ];
 
 // src/index.types.ts only backs the exports map's "types" conditions; its
@@ -40,51 +51,60 @@ const entries = [
 const typesOnlyEntry = 'src/index.types.ts';
 
 export default defineConfig(
-  entries.flatMap((entry, index) => {
-    const entryDeps = entry.startsWith('src/index.') ? contextDeps : deps;
-    const [cjsConfig, esmConfig] = createTsdownConfig([entry], entryDeps);
+  withPackageChecks(
+    entries.flatMap((entry, index) => {
+      // Entries that share React context and singletons keep react-core and
+      // gt-i18n external.
+      const entryDeps =
+        entry === 'src/chunk-translations.ts'
+          ? chunkTranslationsDeps
+          : /^src\/(?:index|compat|testing|spa)\./.test(entry)
+            ? contextDeps
+            : deps;
+      const [cjsConfig, esmConfig] = createTsdownConfig([entry], entryDeps);
 
-    return [
-      {
-        ...cjsConfig,
-        clean: index === 0,
-        define: {
-          'import.meta.env': '{}',
-        },
-        plugins: [
-          createUseClientBoundaryPlugin({
-            emittedSourceFiles: entries,
-            name: 'gt-react:use-client-boundaries',
-            outputExtension: '.cjs',
+      return [
+        {
+          ...cjsConfig,
+          clean: index === 0,
+          define: {
+            'import.meta.env': '{}',
+          },
+          plugins: [
+            createUseClientBoundaryPlugin({
+              emittedSourceFiles: entries,
+              name: 'gt-react:use-client-boundaries',
+              outputExtension: '.cjs',
+            }),
+          ],
+          ...(entry === typesOnlyEntry && {
+            onSuccess: createRemoveRuntimeArtifactsHook(process.cwd(), 'dist', [
+              'index.types.cjs',
+              'index.types.cjs.map',
+            ]),
           }),
-        ],
-        ...(entry === typesOnlyEntry && {
-          onSuccess: createRemoveRuntimeArtifactsHook(process.cwd(), 'dist', [
-            'index.types.cjs',
-            'index.types.cjs.map',
-          ]),
-        }),
-      },
-      {
-        ...esmConfig,
-        deps: {
-          onlyBundle: false,
-          ...entryDeps,
         },
-        plugins: [
-          createUseClientBoundaryPlugin({
-            emittedSourceFiles: entries,
-            name: 'gt-react:use-client-boundaries',
-            outputExtension: '.mjs',
+        {
+          ...esmConfig,
+          deps: {
+            onlyBundle: false,
+            ...entryDeps,
+          },
+          plugins: [
+            createUseClientBoundaryPlugin({
+              emittedSourceFiles: entries,
+              name: 'gt-react:use-client-boundaries',
+              outputExtension: '.mjs',
+            }),
+          ],
+          ...(entry === typesOnlyEntry && {
+            onSuccess: createRemoveRuntimeArtifactsHook(process.cwd(), 'dist', [
+              'index.types.mjs',
+              'index.types.mjs.map',
+            ]),
           }),
-        ],
-        ...(entry === typesOnlyEntry && {
-          onSuccess: createRemoveRuntimeArtifactsHook(process.cwd(), 'dist', [
-            'index.types.mjs',
-            'index.types.mjs.map',
-          ]),
-        }),
-      },
-    ];
-  })
+        },
+      ];
+    })
+  )
 );

@@ -1,5 +1,5 @@
 import { defineConfig } from 'tsdown';
-import { createTsdownConfig } from '../../tsdown.preset.mts';
+import { createTsdownConfig, withPackageChecks } from '../../tsdown.preset.mts';
 
 const deps = {
   neverBundle: [
@@ -9,6 +9,12 @@ const deps = {
     /^react-dom\//,
     /^@tanstack\/react-start$/,
     /^@tanstack\/react-start\//,
+    /^vite$/,
+    /^@generaltranslation\/compiler$/,
+    // Kept as bare imports so the Vite plugin can replace them.
+    /^gt-tanstack-start\/internal\/(?:_config|_compat-config|localeRouting)$/,
+    // Kept as a bare import so the server entries share one copy of its state.
+    /^gt-tanstack-start\/internal\/initializeGT\.server$/,
     /^@generaltranslation\/react-core$/,
     /^@generaltranslation\/react-core\//,
     /^gt-react$/,
@@ -20,24 +26,35 @@ const deps = {
   alwaysBundle: [/^generaltranslation\//],
 };
 
-const entries = [
-  'src/index.client.ts',
-  'src/index.server.ts',
-  'src/server.ts',
-  'src/experimental.ts',
-];
+const entries: Record<string, string> = {
+  'index.client': 'src/index.client.ts',
+  'index.server': 'src/index.server.ts',
+  'compat.client': 'src/compat.client.ts',
+  'compat.server': 'src/compat.server.ts',
+  'plugin/vite': 'src/plugin/vite.ts',
+  'internal/initializeGT.server': 'src/setup/initializeGT.server.ts',
+  'internal/_config': 'src/internal/_config.ts',
+  'internal/_compat-config': 'src/internal/_compat-config.ts',
+  'internal/localeRouting': 'src/internal/localeRouting.ts',
+  'internal/localeRouting.enabled': 'src/internal/localeRouting.enabled.ts',
+  'internal/localeRouting.disabled': 'src/internal/localeRouting.disabled.ts',
+};
 
 export default defineConfig(
-  entries.map((entry, index) => {
-    const [, esmConfig] = createTsdownConfig([entry], deps);
-    return {
-      ...esmConfig,
-      clean: index === 0,
-      dts: true,
-      deps: {
-        onlyBundle: false,
-        ...deps,
-      },
-    };
-  })
+  withPackageChecks(
+    Object.entries(entries).map(([name, entry], index) => {
+      const [, esmConfig] = createTsdownConfig([entry], deps);
+      return {
+        ...esmConfig,
+        entry: { [name]: entry },
+        clean: index === 0,
+        dts: true,
+        deps: {
+          onlyBundle: false,
+          ...deps,
+        },
+      };
+    }),
+    { profile: 'esm-only' }
+  )
 );

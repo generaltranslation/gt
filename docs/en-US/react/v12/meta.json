@@ -1,0 +1,17 @@
+{
+  "title": "v12",
+  "root": "version",
+  "pages": [
+    "./overview",
+    "./react-quickstart",
+    "./react-spa-quickstart",
+    "./nextjs-quickstart",
+    "./nextjs-pages-router-quickstart",
+    "./tanstack-start-quickstart",
+    "./react-router-quickstart",
+    "./react-native-quickstart",
+    "./guides",
+    "./reference",
+    "./(frameworks)"
+  ]
+}

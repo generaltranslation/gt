@@ -3,6 +3,4 @@ import { withGTConfig } from 'gt-next/config';
 
 const nextConfig: NextConfig = {};
 
-export default withGTConfig(nextConfig, {
-  /* config options here */
-});
+export default withGTConfig(nextConfig, {/* config options here */});

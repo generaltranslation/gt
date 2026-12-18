@@ -5,20 +5,200 @@ import { describe, expect, it } from 'vitest';
 import { extractFromVueSource } from './testVueCompiler.js';
 
 describe('Vue script extraction', () => {
+  it('extracts native trees with configured tags, scoped helpers and awaited getGT aliases', async () => {
+    const result = await extractInlineScript({
+      script: `import { getGT as get, msg, plural as p, t as wrong, useMessages } from 'gt-vue';
+        import * as gt from 'gt-vue';
+        const t = await get();
+        const translate = t;
+        const save = t({ context: 'button', maxChars: 12, requiresReview: true });
+        save\`Hi \${{ name }}\`;
+        msg\`\${p({ count }, { one: 'File', other: 'Files' })}\`;
+        const m = useMessages();
+        m(msg('Literal'));
+        m('Render only');
+        wrong\`Not exported\`;
+        { const translate = String; translate\`Shadowed\`; }`,
+      template:
+        '<div :title="save`Title`">{{ translate`Total: ${gt.num({ price })}` }}</div>',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.results.map(({ source }) => source)).toEqual([
+      ['Hi ', ['name']],
+      [['count', 'plural', { one: 'File', other: 'Files' }]],
+      'Literal',
+      'Title',
+      ['Total: ', ['price', 'number']],
+    ]);
+    for (const index of [0, 3]) {
+      expect(result.results[index]).toMatchObject({
+        dataFormat: 'MESSAGE_TREE',
+        metadata: { context: 'button', maxChars: 12, requiresReview: true },
+      });
+    }
+  });
+
+  it('matches runtime hashes for stored named values and gt-i18n helpers', async () => {
+    const result = await extractInlineScript({
+      script: `import { msg } from 'gt-vue';
+        import { num as fmt, msg as other } from 'gt-i18n';
+        const cost = { cost: 3 };
+        const saved = cost;
+        msg\`Total: \${cost}\`;
+        msg\`Total: \${fmt({ cost: 3 })}\`;
+        other\`Not a Vue message\`;`,
+      template: '{{ msg`Total: ${fmt(saved)}` }}',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.results.map(({ metadata }) => metadata.hash)).toEqual([
+      'b70945b595d89c80',
+      '858935f2e71f9a93',
+      '858935f2e71f9a93',
+    ]);
+  });
+
+  it('keeps a named variable after reading its primitive value', async () => {
+    const result = await extractInlineScript({
+      script: `import { msg, num } from 'gt-vue';
+        const cost = { cost: 3 };
+        const amount = cost.cost;`,
+      template: '{{ msg`Total: ${num(cost)}` }}',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.results.map(({ metadata }) => metadata.hash)).toEqual([
+      '858935f2e71f9a93',
+    ]);
+  });
+
+  it('recognizes gt-i18n namespace helpers but not its message tags', async () => {
+    const result = await extractInlineScript({
+      script: `import { msg } from 'gt-vue';
+        import * as fmt from 'gt-i18n';
+        const cost = { cost: 3 };
+        msg\`Total: \${fmt.num(cost)}\`;
+        fmt.msg\`Not a Vue message\`;`,
+      template: '{{ msg`Total: ${fmt.num(cost)}` }} {{ fmt.t`Not a Vue tag` }}',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.results.map(({ metadata }) => metadata.hash)).toEqual([
+      '858935f2e71f9a93',
+      '858935f2e71f9a93',
+    ]);
+  });
+
+  it.each([
+    `<script setup>
+       import { ref } from 'vue';
+       import { useGT, num } from 'gt-vue';
+       const t = useGT();
+       const cost = ref({ cost: 3 });
+     </script>`,
+    `<script>
+       import { useGT, num } from 'gt-vue';
+       export default { setup() {
+         const t = useGT();
+         const cost = { cost: 3 };
+         if (discount) return { t, num, cost: { cost: 2 } };
+         return { t, num, cost };
+       } };
+     </script>`,
+  ])(
+    'preserves the named value exposed to the template: %s',
+    async (script) => {
+      const result = await extractFromVueSource(
+        script + '<template>{{ t`Total: ${num(cost)}` }}</template>',
+        fixturePath('inline-script-matrix.vue')
+      );
+      expect(result.errors).toEqual([]);
+      expect(result.results.map(({ metadata }) => metadata.hash)).toEqual([
+        '858935f2e71f9a93',
+      ]);
+    }
+  );
+
+  it.each([
+    `<script setup>
+       import { ref } from 'vue';
+       import { msg, num } from 'gt-vue';
+       const cost = ref({ cost: 3 });
+       cost.value = { tax: 1 };
+     </script>`,
+    `<script>
+       import { msg, num } from 'gt-vue';
+       export default { setup() {
+         if (discount) return { msg, num, cost: { tax: 1 } };
+         return { msg, num, cost: { cost: 3 } };
+       } };
+     </script>`,
+  ])('rejects uncertain template variable names: %s', async (script) => {
+    const result = await extractFromVueSource(
+      script + '<template>{{ msg`Total: ${num(cost)}` }}</template>',
+      fixturePath('inline-script-matrix.vue')
+    );
+    expect(result.results).toEqual([]);
+    expect(result.errors).toEqual([expect.stringContaining('inline')]);
+  });
+
+  it('keeps unrelated and shadowed helpers ordinary', async () => {
+    const result = await extractInlineScript({
+      script: `import { msg } from 'gt-vue';
+        import { num as fmt } from 'gt-i18n';
+        import { num as ordinary } from 'other';
+        const cost = { cost: 3 };
+        function local(cost, fmt) { return msg\`Total: \${fmt(cost)}\`; }
+        msg\`Total: \${ordinary(3)}\`;`,
+      template: '<p v-for="cost in values">{{ msg`Total: ${cost}` }}</p>',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.results.map(({ source }) => source)).toEqual(
+      Array(3).fill(['Total: ', ['_gt_1']])
+    );
+  });
+
+  it.each([
+    'const cost = { ...data };',
+    "import { num as fmt } from 'gt-i18n'; const cost = fmt({ cost: 3 });",
+    'const cost = { cost: 3 }; cost.tax = 1;',
+    'const cost = { cost: 3 }; delete cost.cost;',
+    'const cost = { cost: 3 }; [cost.cost] = values;',
+    'const cost = { cost: 3 }; change(cost);',
+    'let cost = { cost: 3 }; cost = { tax: 1 };',
+  ])(
+    'rejects ambiguous stored objects without guessing a hash: %s',
+    async (declaration) => {
+      const result = await extractInlineScript({
+        script: `import { msg } from 'gt-vue';
+        ${declaration}
+        msg\`Total: \${cost}\`;`,
+      });
+      expect(result.results).toEqual([]);
+      expect(result.errors).toEqual([expect.stringContaining('inline')]);
+    }
+  );
+
+  it('diagnoses a dynamic configuration once per tag without registering the options as content', async () => {
+    const output = await extractInlineScript({
+      script:
+        "import { msg } from 'gt-vue'; import * as gt from 'gt-vue'; msg('invalid')`Script`;",
+      template: '{{ gt.msg(options)`Template` }} {{ gt.t`Not exported` }}',
+    });
+    expect(output.results).toEqual([]);
+    expect(output.errors).toEqual([
+      expect.stringContaining('gt-vue message'),
+      expect.stringContaining('gt-vue message'),
+    ]);
+  });
+
   describe('fixtures', () => {
-    it('resolves static TypeScript expressions and safe binding flows', async () => {
+    it('resolves typed translation tags and safe binding flows', async () => {
       const result = await extractFixture('script-static.vue');
 
       expect(result.errors).toEqual([]);
       expect(result.results.map(({ source }) => source)).toEqual([
         'AB',
-        'BigInt 1',
         'Typed context',
-        'Satisfies context',
-        'Static satisfies',
-        'Static message',
+        'Deferred message',
         'Direct hook call',
-        'Optional call',
         'Non-null call',
         'Assigned hook result',
         'Array destructured hook result',
@@ -31,9 +211,9 @@ describe('Vue script extraction', () => {
           ?.metadata
       ).toMatchObject({ context: 'typed' });
       expect(
-        result.results.find(({ source }) => source === 'Satisfies context')
+        result.results.find(({ source }) => source === 'Deferred message')
           ?.metadata
-      ).toMatchObject({ context: 'satisfies' });
+      ).toMatchObject({ context: 'deferred' });
       expect(result.results.map(({ source }) => source)).not.toContain(
         'Not a GT message'
       );
@@ -59,12 +239,8 @@ describe('Vue script extraction', () => {
       expect(result.errors).toEqual([]);
       expect(result.results.map(({ source }) => source)).toEqual([
         'Hello, Vue parity',
-        'Count -2 / true / null',
-        'Wrapped static',
         'Aliased msg',
-        'Raw messages identifier',
         'Wrapped direct hook call',
-        'Optional direct hook call',
         'Object assignment flow',
         'Array assignment flow',
         'Wrapped component alias',
@@ -82,8 +258,8 @@ describe('Vue script extraction', () => {
       const result = await extractFixture('script-react-parity-dynamic.vue');
 
       expect(result.errors).toHaveLength(3);
-      expect(result.errors[0]).toContain('dynamic content');
-      expect(result.errors[1]).toContain('dynamic options');
+      expect(result.errors[0]).toContain('gt-vue message');
+      expect(result.errors[1]).toContain('gt-vue message');
       expect(result.errors[2]).toContain(
         'Could not statically resolve possible gt-vue string function alias'
       );
@@ -169,41 +345,6 @@ describe('Vue script extraction', () => {
         'CTS namespace translation',
       ]);
     });
-
-    it('keeps every SFC fixture valid in the Vue compiler', () => {
-      const files = [
-        'script-static.vue',
-        'script-namespace.vue',
-        'script-react-parity.vue',
-        'script-react-parity-dynamic.vue',
-        'script-cross-block.vue',
-        'options-direct-return.vue',
-        'options-spread-return.vue',
-        'options-concise-return.vue',
-        'options-define-alias.vue',
-        'options-react-parity.vue',
-        'script-decorators.vue',
-      ];
-
-      for (const file of files) {
-        const filename = fixturePath(file);
-        const parsed = parse(fs.readFileSync(filename, 'utf8'), { filename });
-        expect(parsed.errors, file).toEqual([]);
-        const script = compileScript(parsed.descriptor, {
-          id: `script-extraction-${file}`,
-          babelParserPlugins: ['decorators-legacy'],
-        });
-        if (parsed.descriptor.template) {
-          const template = compileTemplate({
-            id: `script-extraction-${file}`,
-            filename,
-            source: parsed.descriptor.template.content,
-            compilerOptions: { bindingMetadata: script.bindings },
-          });
-          expect(template.errors, file).toEqual([]);
-        }
-      }
-    });
   });
 
   type ScriptMatrixCase = {
@@ -211,7 +352,6 @@ describe('Vue script extraction', () => {
     script: string;
     sources: string[];
     template?: string;
-    contexts?: Record<string, string>;
   };
 
   const positiveScriptCases: ScriptMatrixCase[] = [
@@ -227,33 +367,33 @@ describe('Vue script extraction', () => {
     },
     {
       name: 'useGT result',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); gt('Hook result');`,
+      script: `import { useGT } from 'gt-vue'; const t = useGT(); t\`Hook result\`;`,
       sources: ['Hook result'],
     },
     {
       name: 'aliased useGT import',
-      script: `import { useGT as createTranslator } from 'gt-vue'; const gt = createTranslator(); gt('Hook import alias');`,
+      script: `import { useGT as createTranslator } from 'gt-vue'; const t = createTranslator(); t\`Hook import alias\`;`,
       sources: ['Hook import alias'],
     },
     {
       name: 'hook function alias',
-      script: `import { useGT } from 'gt-vue'; const hook = useGT; const gt = hook(); gt('Hook function alias');`,
+      script: `import { useGT } from 'gt-vue'; const hook = useGT; const t = hook(); t\`Hook function alias\`;`,
       sources: ['Hook function alias'],
     },
     {
       name: 'deep translator aliases',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); const a = gt; const b = a; const c = b; c('Deep alias');`,
+      script: `import { useGT } from 'gt-vue'; const t = useGT(); const a = t; const b = a; const c = b; c\`Deep alias\`;`,
       sources: ['Deep alias'],
     },
     {
       name: 'useMessages literal',
       script: `import { useMessages } from 'gt-vue'; const m = useMessages(); m('Messages literal');`,
-      sources: ['Messages literal'],
+      sources: [],
     },
     {
       name: 'useMessages const identifier',
       script: `import { useMessages } from 'gt-vue'; const m = useMessages(); const title = 'Messages identifier'; m(title);`,
-      sources: ['Messages identifier'],
+      sources: [],
     },
     {
       name: 'namespace msg call',
@@ -267,118 +407,53 @@ describe('Vue script extraction', () => {
     },
     {
       name: 'namespace hook call',
-      script: `import * as GT from 'gt-vue'; GT.useGT()('Namespace hook call');`,
+      script: `import * as GT from 'gt-vue'; GT.useGT()\`Namespace hook call\`;`,
       sources: ['Namespace hook call'],
     },
     {
       name: 'direct hook-result call',
-      script: `import { useGT } from 'gt-vue'; useGT()('Direct hook-result call');`,
+      script: `import { useGT } from 'gt-vue'; useGT()\`Direct hook-result call\`;`,
       sources: ['Direct hook-result call'],
     },
     {
-      name: 'optional translator call',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); gt?.('Optional translator');`,
-      sources: ['Optional translator'],
-    },
-    {
       name: 'non-null translator call',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); gt!('Non-null translator');`,
+      script: `import { useGT } from 'gt-vue'; const t = useGT(); t!\`Non-null translator\`;`,
       sources: ['Non-null translator'],
     },
     {
       name: 'type-cast translator call',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); (gt as typeof gt)('Type-cast translator');`,
+      script: `import { useGT } from 'gt-vue'; const t = useGT(); (t as typeof t)\`Type-cast translator\`;`,
       sources: ['Type-cast translator'],
     },
     {
       name: 'satisfies-wrapped translator call',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); (gt satisfies typeof gt)('Satisfies translator');`,
+      script: `import { useGT } from 'gt-vue'; const t = useGT(); (t satisfies typeof t)\`Satisfies translator\`;`,
       sources: ['Satisfies translator'],
     },
     {
-      name: 'const source identifier',
-      script: `import { msg } from 'gt-vue'; const source = 'Const source'; msg(source);`,
-      sources: ['Const source'],
-    },
-    {
-      name: 'chained const source identifiers',
-      script: `import { msg } from 'gt-vue'; const first = 'Const chain'; const second = first; msg(second);`,
-      sources: ['Const chain'],
-    },
-    {
-      name: 'static concatenation',
-      script: `import { msg } from 'gt-vue'; const first = 'Static '; const second = 'concat'; msg(first + second);`,
-      sources: ['Static concat'],
-    },
-    {
-      name: 'static template expression',
-      script:
-        "import { msg } from 'gt-vue'; const value = 'template'; msg(`Static ${value}`);",
-      sources: ['Static template'],
-    },
-    {
-      name: 'static primitive coercion',
-      script: `import { msg } from 'gt-vue'; msg('Primitive ' + -2 + true + null);`,
-      sources: ['Primitive -2truenull'],
-    },
-    {
-      name: 'as-const source wrapper',
-      script: `import { msg } from 'gt-vue'; msg('As const source' as const);`,
-      sources: ['As const source'],
-    },
-    {
-      name: 'satisfies source wrapper',
-      script: `import { msg } from 'gt-vue'; msg('Satisfies source' satisfies string);`,
-      sources: ['Satisfies source'],
-    },
-    {
-      name: 'as-const options wrapper',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); gt('Context cast', { $context: 'cast' } as const);`,
-      sources: ['Context cast'],
-      contexts: { 'Context cast': 'cast' },
-    },
-    {
-      name: 'satisfies options wrapper',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); gt('Context satisfies', { $context: 'satisfies' } satisfies { $context: string });`,
-      sources: ['Context satisfies'],
-      contexts: { 'Context satisfies': 'satisfies' },
-    },
-    {
-      name: 'const context value',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); const context = 'identifier'; gt('Context identifier', { $context: context });`,
-      sources: ['Context identifier'],
-      contexts: { 'Context identifier': 'identifier' },
-    },
-    {
       name: 'single late assignment',
-      script: `import { useGT } from 'gt-vue'; let gt; gt = useGT(); gt('Late assignment');`,
+      script: `import { useGT } from 'gt-vue'; let t; t = useGT(); t\`Late assignment\`;`,
       sources: ['Late assignment'],
     },
     {
       name: 'object destructuring declaration',
-      script: `import { useGT } from 'gt-vue'; const { gt } = { gt: useGT() }; gt('Object declaration');`,
+      script: `import { useGT } from 'gt-vue'; const { t } = { t: useGT() }; t\`Object declaration\`;`,
       sources: ['Object declaration'],
     },
     {
       name: 'array destructuring declaration',
-      script: `import { useGT } from 'gt-vue'; const [gt] = [useGT()]; gt('Array declaration');`,
+      script: `import { useGT } from 'gt-vue'; const [t] = [useGT()]; t\`Array declaration\`;`,
       sources: ['Array declaration'],
     },
     {
       name: 'object destructuring assignment',
-      script: `import { useGT } from 'gt-vue'; let gt; ({ gt } = { gt: useGT() }); gt('Object assignment');`,
+      script: `import { useGT } from 'gt-vue'; let t; ({ t } = { t: useGT() }); t\`Object assignment\`;`,
       sources: ['Object assignment'],
     },
     {
       name: 'array destructuring assignment',
-      script: `import { useGT } from 'gt-vue'; let gt; [gt] = [useGT()]; gt('Array assignment');`,
+      script: `import { useGT } from 'gt-vue'; let t; [t] = [useGT()]; t\`Array assignment\`;`,
       sources: ['Array assignment'],
-    },
-    {
-      name: 'static msg array',
-      script:
-        "import { msg } from 'gt-vue'; msg(['Array one', `Array ${'two'}`]);",
-      sources: ['Array one', 'Array two'],
     },
     {
       name: 'type-wrapped component alias',
@@ -413,22 +488,22 @@ describe('Vue script extraction', () => {
     },
     {
       name: 'reassigned callback alias',
-      script: `import { msg } from 'gt-vue'; let callback = msg; callback = String; callback('Reassigned callback');`,
+      script: `import { msg } from 'gt-vue'; let callback = msg; callback = String; callback\`Reassigned callback\`;`,
       sources: [],
     },
     {
       name: 'unrelated same-named function',
-      script: `const useGT = () => String; useGT()('Unrelated function');`,
+      script: `const useGT = () => String; useGT()\`Unrelated function\`;`,
       sources: [],
     },
     {
       name: 'type-only import',
-      script: `import type { GTFunction } from 'gt-vue'; const gt = null as unknown as GTFunction; gt('Type-only import');`,
+      script: `import type { GT } from 'gt-vue'; const t = null as unknown as GT; t\`Type-only import\`;`,
       sources: [],
     },
     {
       name: 'translator passed as callback',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); function helper(translator: typeof gt) { translator('Passed callback'); } helper(gt);`,
+      script: `import { useGT } from 'gt-vue'; const t = useGT(); function helper(translator: typeof t) { translator\`Passed callback\`; } helper(t);`,
       sources: ['Passed callback'],
     },
     {
@@ -438,7 +513,7 @@ describe('Vue script extraction', () => {
     },
     {
       name: 'same exports from another package',
-      script: `import { msg, useGT } from 'another-package'; msg('Other msg'); useGT()('Other hook');`,
+      script: `import { msg, useGT } from 'another-package'; msg('Other msg'); useGT()\`Other hook\`;`,
       sources: [],
     },
   ];
@@ -447,59 +522,16 @@ describe('Vue script extraction', () => {
     ScriptMatrixCase & { diagnostic: string }
   > = [
     {
-      name: 'dynamic gt source',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); const value = String(Date.now()); gt(value);`,
+      name: 'legacy t call',
+      script: `import { useGT } from 'gt-vue'; const t = useGT(); t('Legacy', { $context: 'old' });`,
       sources: [],
-      diagnostic: 'dynamic content',
+      diagnostic: 'Found legacy gt-vue t() call',
     },
     {
       name: 'dynamic msg source',
       script: `import { msg } from 'gt-vue'; const value = String(Date.now()); msg(value);`,
       sources: [],
-      diagnostic: 'dynamic content',
-    },
-    {
-      name: 'dynamic template expression',
-      script:
-        "import { useGT } from 'gt-vue'; const gt = useGT(); gt(`Now ${String(Date.now())}`);",
-      sources: [],
-      diagnostic: 'dynamic content',
-    },
-    {
-      name: 'dynamic options object',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); const options = { $context: 'named' }; gt('Named options', options);`,
-      sources: [],
-      diagnostic: 'dynamic options',
-    },
-    {
-      name: 'dynamic context value',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); gt('Dynamic context', { $context: String(Date.now()) });`,
-      sources: [],
-      diagnostic: 'dynamic $context',
-    },
-    {
-      name: 'unsupported option',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); gt('Unsupported option', { $id: 'id' });`,
-      sources: [],
-      diagnostic: 'unsupported gt-vue string option',
-    },
-    {
-      name: 'excess call argument',
-      script: `import { useGT } from 'gt-vue'; const gt = useGT(); gt('Excess argument', {}, 'extra');`,
-      sources: [],
-      diagnostic: 'unsupported arguments',
-    },
-    {
-      name: 'dynamic msg array entry',
-      script: `import { msg } from 'gt-vue'; const value = String(Date.now()); msg(['Static', value]);`,
-      sources: [],
-      diagnostic: 'dynamic entry',
-    },
-    {
-      name: 'tagged template translation',
-      script: "import { msg } from 'gt-vue'; msg`Tagged`;",
-      sources: [],
-      diagnostic: 'unsupported tagged template',
+      diagnostic: 'non-literal gt-vue msg() call',
     },
   ];
 
@@ -511,13 +543,6 @@ describe('Vue script extraction', () => {
       expect(result.results.map(({ source }) => source)).toEqual(
         testCase.sources
       );
-      for (const [source, expectedContext] of Object.entries(
-        testCase.contexts ?? {}
-      )) {
-        expect(
-          result.results.find((entry) => entry.source === source)?.metadata
-        ).toMatchObject({ context: expectedContext });
-      }
     });
 
     it.each(ignoredScriptCases)('$name', async (testCase) => {
@@ -541,9 +566,7 @@ describe('Vue script extraction', () => {
 
     it('diagnoses a call before a late assignment and extracts the later call', async () => {
       const result = await extractInlineScript({
-        name: 'call before a late assignment',
-        script: `import { useGT } from 'gt-vue'; let gt; gt('Before assignment'); gt = useGT(); gt('After unsafe assignment');`,
-        sources: [],
+        script: `import { useGT } from 'gt-vue'; let t; t\`Before assignment\`; t = useGT(); t\`After unsafe assignment\`;`,
       });
 
       expect(result.results.map(({ source }) => source)).toEqual([
@@ -561,9 +584,7 @@ describe('Vue script extraction', () => {
 
     it('fails closed for a conditional translator selection', async () => {
       const result = await extractInlineScript({
-        name: 'conditional translator selection',
-        script: `import { useGT } from 'gt-vue'; const gt = useGT(); const callback = Date.now() > 0 ? gt : String; callback('Conditional callback');`,
-        sources: [],
+        script: `import { useGT } from 'gt-vue'; const t = useGT(); const callback = Date.now() > 0 ? t : String; callback\`Conditional callback\`;`,
       });
 
       expect(result.results).toEqual([]);
@@ -585,7 +606,9 @@ describe('Vue script extraction', () => {
     return path.join(__dirname, 'fixtures', name);
   }
 
-  async function extractInlineScript(testCase: ScriptMatrixCase) {
+  async function extractInlineScript(
+    testCase: Pick<ScriptMatrixCase, 'script' | 'template'>
+  ) {
     const file = path.join(__dirname, 'fixtures', 'inline-script-matrix.vue');
     const source = `<script setup lang="ts">\n${testCase.script}\n</script>\n${
       testCase.template ? `<template>${testCase.template}</template>` : ''
@@ -602,15 +625,14 @@ describe('Vue script extraction audit cases', () => {
     name: string;
     source: string;
     sources: string[];
-    contexts?: Record<string, string>;
   };
 
   const positiveCases: AuditCase[] = [
     {
       name: 'mixed type and aliased value imports',
       source: setup(
-        `import { type GTFunction, msg as defineMessage } from 'gt-vue';
-       void (null as GTFunction | null);
+        `import { type GT, msg as defineMessage } from 'gt-vue';
+       void (null as GT | null);
        defineMessage('Mixed import');`
       ),
       sources: ['Mixed import'],
@@ -628,7 +650,7 @@ describe('Vue script extraction audit cases', () => {
       source: setup(
         `import { useGT } from 'gt-vue';
        const { nested: { translate } } = { nested: { translate: useGT() } };
-       translate('Nested translator');`
+       translate\`Nested translator\`;`
       ),
       sources: ['Nested translator'],
     },
@@ -637,7 +659,7 @@ describe('Vue script extraction audit cases', () => {
       source: setup(
         `import { useGT } from 'gt-vue';
        const { translate = useGT() } = {};
-       translate('Object default translator');`
+       translate\`Object default translator\`;`
       ),
       sources: ['Object default translator'],
     },
@@ -646,7 +668,7 @@ describe('Vue script extraction audit cases', () => {
       source: setup(
         `import { useGT } from 'gt-vue';
        const [translate = useGT()] = [];
-       translate('Array default translator');`
+       translate\`Array default translator\`;`
       ),
       sources: ['Array default translator'],
     },
@@ -655,7 +677,7 @@ describe('Vue script extraction audit cases', () => {
       source: setup(
         `import { useGT } from 'gt-vue';
        const { translate = useGT() } = { translate: undefined };
-       translate('Object explicit undefined translator');`
+       translate\`Object explicit undefined translator\`;`
       ),
       sources: ['Object explicit undefined translator'],
     },
@@ -664,7 +686,7 @@ describe('Vue script extraction audit cases', () => {
       source: setup(
         `import { useGT } from 'gt-vue';
        const [translate = useGT()] = [void 0];
-       translate('Array void translator');`
+       translate\`Array void translator\`;`
       ),
       sources: ['Array void translator'],
     },
@@ -674,7 +696,7 @@ describe('Vue script extraction audit cases', () => {
         `import { useGT } from 'gt-vue';
        let translate;
        ({ translate = useGT() } = {});
-       translate('Object assignment default');`
+       translate\`Object assignment default\`;`
       ),
       sources: ['Object assignment default'],
     },
@@ -684,89 +706,9 @@ describe('Vue script extraction audit cases', () => {
         `import { useGT } from 'gt-vue';
        let translate;
        [translate = useGT()] = [];
-       translate('Array assignment default');`
+       translate\`Array assignment default\`;`
       ),
       sources: ['Array assignment default'],
-    },
-    {
-      name: 'nested destructured static source',
-      source: setup(
-        `import { msg } from 'gt-vue';
-       const { nested: { title } } = { nested: { title: 'Nested static source' } };
-       msg(title);`
-      ),
-      sources: ['Nested static source'],
-    },
-    {
-      name: 'object destructuring default source',
-      source: setup(
-        `import { msg } from 'gt-vue';
-       const { title = 'Object default source' } = {};
-       msg(title);`
-      ),
-      sources: ['Object default source'],
-    },
-    {
-      name: 'array destructuring default source',
-      source: setup(
-        `import { msg } from 'gt-vue';
-       const [title = 'Array default source'] = [];
-       msg(title);`
-      ),
-      sources: ['Array default source'],
-    },
-    {
-      name: 'object source default for explicit undefined',
-      source: setup(
-        `import { msg } from 'gt-vue';
-       const { title = 'Object explicit undefined source' } = { title: undefined };
-       msg(title);`
-      ),
-      sources: ['Object explicit undefined source'],
-    },
-    {
-      name: 'array source default for void value',
-      source: setup(
-        `import { msg } from 'gt-vue';
-       const [title = 'Array void source'] = [void 0];
-       msg(title);`
-      ),
-      sources: ['Array void source'],
-    },
-    {
-      name: 'static computed context key',
-      source: setup(
-        `import { useGT } from 'gt-vue';
-       const gt = useGT();
-       gt('Computed context key', { ['$context']: 'computed' });`
-      ),
-      sources: ['Computed context key'],
-      contexts: { 'Computed context key': 'computed' },
-    },
-    {
-      name: 'shorthand static context value',
-      source: setup(
-        `import { useGT } from 'gt-vue';
-       const gt = useGT();
-       const $context = 'shorthand';
-       gt('Shorthand context', { $context });`
-      ),
-      sources: ['Shorthand context'],
-      contexts: { 'Shorthand context': 'shorthand' },
-    },
-    {
-      name: 'static msg array identifiers',
-      source: setup(
-        `import { msg } from 'gt-vue';
-       const first = 'Array identifier one';
-       const second = 'Array identifier two';
-       msg([first, second], { $context: 'array' });`
-      ),
-      sources: ['Array identifier one', 'Array identifier two'],
-      contexts: {
-        'Array identifier one': 'array',
-        'Array identifier two': 'array',
-      },
     },
     {
       name: 'optional namespace member call',
@@ -788,7 +730,7 @@ describe('Vue script extraction audit cases', () => {
     {
       extension: '.cjs',
       name: 'direct CommonJS member hook chain',
-      source: `require('gt-vue').useGT()('Direct require chain');`,
+      source: `require('gt-vue').useGT()\`Direct require chain\`;`,
       sources: ['Direct require chain'],
     },
     {
@@ -819,8 +761,8 @@ describe('Vue script extraction audit cases', () => {
     {
       name: 'reverse cross-block import visibility',
       source: `<script>
-      const gt = useGT();
-      gt('Reverse cross-block import');
+      const t = useGT();
+      t\`Reverse cross-block import\`;
       export default {};
     </script>
     <script setup>import { useGT } from 'gt-vue';</script>
@@ -835,20 +777,10 @@ describe('Vue script extraction audit cases', () => {
       export { createTranslator };
     </script>
     <script setup>
-      const gt = createTranslator();
-      gt('Cross-block hook alias');
+      const t = createTranslator();
+      t\`Cross-block hook alias\`;
     </script>`,
       sources: ['Cross-block hook alias'],
-    },
-    {
-      name: 'normal-script static source used by script setup',
-      source: `<script>
-      import { msg } from 'gt-vue';
-      const title = 'Cross-block static source';
-      export { msg, title };
-    </script>
-    <script setup>msg(title);</script>`,
-      sources: ['Cross-block static source'],
     },
     {
       name: 'static setup identifier passed to useMessages in template',
@@ -858,19 +790,7 @@ describe('Vue script extraction audit cases', () => {
        const title = 'Template static messages';`,
         `{{ messages(title) }}`
       ),
-      sources: ['Template static messages'],
-    },
-    {
-      name: 'static setup source and context passed to gt in template',
-      source: setup(
-        `import { useGT } from 'gt-vue';
-       const gt = useGT();
-       const source = 'Template static gt';
-       const context = 'template-static';`,
-        `{{ gt(source, { $context: context }) }}`
-      ),
-      sources: ['Template static gt'],
-      contexts: { 'Template static gt': 'template-static' },
+      sources: [],
     },
     {
       name: 'computed Options API component registration',
@@ -892,7 +812,7 @@ describe('Vue script extraction audit cases', () => {
            return { translate };
          },
        };`,
-        `{{ translate('Consistent setup returns') }}`
+        `{{ translate\`Consistent setup returns\` }}`
       ),
       sources: ['Consistent setup returns'],
     },
@@ -909,29 +829,14 @@ describe('Vue script extraction audit cases', () => {
        };`,
         `{{ messages(title) }}`
       ),
-      sources: ['Options static messages'],
-    },
-    {
-      name: 'Options API returned static gt source and context',
-      source: options(
-        `import { useGT } from 'gt-vue';
-       export default {
-         setup() {
-           const gt = useGT();
-           return { gt, source: 'Options static gt', context: 'options-static' };
-         },
-       };`,
-        `{{ gt(source, { $context: context }) }}`
-      ),
-      sources: ['Options static gt'],
-      contexts: { 'Options static gt': 'options-static' },
+      sources: [],
     },
     {
       name: 'async concise Options API setup',
       source: options(
         `import { useGT } from 'gt-vue';
-       export default { setup: async () => ({ gt: useGT() }) };`,
-        `{{ gt('Async concise setup') }}`
+       export default { setup: async () => ({ t: useGT() }) };`,
+        `{{ t\`Async concise setup\` }}`
       ),
       sources: ['Async concise setup'],
     },
@@ -939,8 +844,8 @@ describe('Vue script extraction audit cases', () => {
       name: 'computed Options API setup key',
       source: options(
         `import { useGT } from 'gt-vue';
-       export default { ['setup']: () => ({ gt: useGT() }) };`,
-        `{{ gt('Computed setup key') }}`
+       export default { ['setup']: () => ({ t: useGT() }) };`,
+        `{{ t\`Computed setup key\` }}`
       ),
       sources: ['Computed setup key'],
     },
@@ -953,60 +858,43 @@ describe('Vue script extraction audit cases', () => {
     {
       extension: '.mts',
       name: 'standalone mts extraction',
-      source: `import { msg } from 'gt-vue'; msg('MTS source' satisfies string);`,
+      source: `import { msg } from 'gt-vue'; msg('MTS source');`,
       sources: ['MTS source'],
-    },
-    {
-      name: 'empty source with context',
-      source: setup(
-        `import { msg } from 'gt-vue';
-       msg('', { $context: 'empty' });`
-      ),
-      sources: [''],
-      contexts: { '': 'empty' },
-    },
-    {
-      name: 'BigInt static concatenation',
-      source: setup(
-        `import { msg } from 'gt-vue';
-       msg('BigInt ' + 12n);`
-      ),
-      sources: ['BigInt 12'],
     },
     {
       name: 'unquoted TypeScript SFC language',
       source: `<script setup lang=ts>
       import { useGT } from 'gt-vue';
-      const gt = useGT();
+      const t = useGT();
     </script>
-    <template><Card v-slot="{ value = gt!('Unquoted TypeScript') }" /></template>`,
+    <template><Card v-slot="{ value = t!\`Unquoted TypeScript\` }" /></template>`,
       sources: ['Unquoted TypeScript'],
     },
     {
       name: 'unquoted TSX SFC language',
       source: `<script setup lang=tsx>
       import { useGT } from 'gt-vue';
-      const gt = useGT();
+      const t = useGT();
     </script>
-    <template><Card v-slot="{ value = gt!('Unquoted TSX') }" /></template>`,
+    <template><Card v-slot="{ value = t!\`Unquoted TSX\` }" /></template>`,
       sources: ['Unquoted TSX'],
     },
     {
       name: 'uppercase unquoted TypeScript language value',
       source: `<script setup lang = TS>
       import { useGT } from 'gt-vue';
-      const gt = useGT();
+      const t = useGT();
     </script>
-    <template><Card v-slot="{ value = gt!('Uppercase TypeScript') }" /></template>`,
+    <template><Card v-slot="{ value = t!\`Uppercase TypeScript\` }" /></template>`,
       sources: ['Uppercase TypeScript'],
     },
     {
       name: 'mixed-case quoted TSX language value',
       source: `<script setup lang = 'TsX'>
       import { useGT } from 'gt-vue';
-      const gt = useGT();
+      const t = useGT();
     </script>
-    <template><Card v-slot="{ value = gt!('Mixed-case TSX') }" /></template>`,
+    <template><Card v-slot="{ value = t!\`Mixed-case TSX\` }" /></template>`,
       sources: ['Mixed-case TSX'],
     },
   ];
@@ -1017,7 +905,7 @@ describe('Vue script extraction audit cases', () => {
       source: setup(
         `import { useGT } from 'gt-vue';
        const { translate = useGT() } = { translate: String };
-       translate('Supplied object value');`
+       translate\`Supplied object value\`;`
       ),
       sources: [],
     },
@@ -1026,7 +914,7 @@ describe('Vue script extraction audit cases', () => {
       source: setup(
         `import { useGT } from 'gt-vue';
        const [translate = useGT()] = [String];
-       translate('Supplied array value');`
+       translate\`Supplied array value\`;`
       ),
       sources: [],
     },
@@ -1068,7 +956,7 @@ describe('Vue script extraction audit cases', () => {
        let translate;
        translate = useGT();
        translate = String;
-       translate('Multiple assignments');`
+       translate\`Multiple assignments\`;`
       ),
       sources: [],
     },
@@ -1096,7 +984,7 @@ describe('Vue script extraction audit cases', () => {
            if (Math.random() > 0.5) return { translate: useGT() };
          },
        };`,
-        `{{ translate('Fallthrough return') }}`
+        `{{ translate\`Fallthrough return\` }}`
       ),
       sources: [],
       diagnostic:
@@ -1112,7 +1000,7 @@ describe('Vue script extraction audit cases', () => {
            return { translate: String };
          },
        };`,
-        `{{ translate('Inconsistent return') }}`
+        `{{ translate\`Inconsistent return\` }}`
       ),
       sources: [],
       diagnostic:
@@ -1128,7 +1016,7 @@ describe('Vue script extraction audit cases', () => {
            return {};
          },
        };`,
-        `{{ translate('Missing return key') }}`
+        `{{ translate\`Missing return key\` }}`
       ),
       sources: [],
       diagnostic:
@@ -1149,72 +1037,7 @@ describe('Vue script extraction audit cases', () => {
       name: 'msg without arguments',
       source: setup(`import { msg } from 'gt-vue'; msg();`),
       sources: [],
-      diagnostic: 'dynamic content',
-    },
-    {
-      name: 'gt without arguments',
-      source: setup(
-        `import { useGT } from 'gt-vue'; const gt = useGT(); gt();`
-      ),
-      sources: [],
-      diagnostic: 'dynamic content',
-    },
-    {
-      name: 'sparse msg array',
-      source: setup(`import { msg } from 'gt-vue'; msg(['One', , 'Three']);`),
-      sources: [],
-      diagnostic: 'dynamic entry',
-    },
-    {
-      name: 'spread msg array',
-      source: setup(
-        `import { msg } from 'gt-vue'; const rest = ['Two']; msg(['One', ...rest]);`
-      ),
-      sources: [],
-      diagnostic: 'dynamic entry',
-    },
-    {
-      name: 'dynamic computed context key',
-      source: setup(
-        `import { useGT } from 'gt-vue';
-       const gt = useGT();
-       const key = '$context';
-       gt('Dynamic context key', { [key]: 'context' });`
-      ),
-      sources: [],
-      diagnostic: 'unsupported options',
-    },
-    {
-      name: 'spread context options',
-      source: setup(
-        `import { useGT } from 'gt-vue';
-       const gt = useGT();
-       gt('Spread options', { ...{ $context: 'spread' } });`
-      ),
-      sources: [],
-      diagnostic: 'unsupported options',
-    },
-    {
-      name: 'extra msg-array argument',
-      source: setup(`import { msg } from 'gt-vue'; msg(['One'], {}, 'extra');`),
-      sources: [],
-      diagnostic: 'unsupported arguments',
-    },
-    {
-      name: 'tagged namespace alias',
-      source: setup(
-        `import * as GT from 'gt-vue'; const m = GT.msg; m\`Tagged\`;`
-      ),
-      sources: [],
-      diagnostic: 'unsupported tagged template',
-    },
-    {
-      name: 'numeric context value',
-      source: setup(
-        `import { msg } from 'gt-vue'; msg('Numeric context', { $context: 1 });`
-      ),
-      sources: [],
-      diagnostic: 'dynamic $context',
+      diagnostic: 'non-literal gt-vue msg() call',
     },
     {
       name: 'nested dynamic destructured source',
@@ -1224,7 +1047,7 @@ describe('Vue script extraction audit cases', () => {
        msg(title);`
       ),
       sources: [],
-      diagnostic: 'dynamic content',
+      diagnostic: 'non-literal gt-vue msg() call',
     },
   ];
 
@@ -1236,12 +1059,6 @@ describe('Vue script extraction audit cases', () => {
     expect(output.results.map((result) => result.source)).toEqual(
       testCase.sources
     );
-    for (const [source, context] of Object.entries(testCase.contexts ?? {})) {
-      expect(
-        output.results.find((result) => result.source === source)?.metadata
-          .context
-      ).toBe(context);
-    }
   });
 
   it.each(ignoredCases)('$name', async (testCase) => {

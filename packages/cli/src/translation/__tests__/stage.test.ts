@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { aggregateInlineTranslations } from '../stage.js';
-import findFilepath from '../../fs/findFilepath.js';
+import { findFilepath } from '../../fs/findFilepath.js';
 import { createUpdates } from '../parse.js';
 import type { Settings, TranslateFlags } from '../../types/index.js';
 import type { InlineLibrary } from '../../types/libraries.js';
 
 vi.mock('../../fs/findFilepath.js', () => ({
-  default: vi.fn(() => './auto-detected/dictionary.json'),
+  findFilepath: vi.fn(() => './auto-detected/dictionary.json'),
 }));
 
 vi.mock('../parse.js', () => ({
@@ -58,7 +58,11 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       library,
       false,
       {},
-      {}
+      {},
+      // skippedFiles, which these calls do not collect
+      undefined,
+      // the extraction cache, off without --extraction-cache
+      undefined
     );
     expect(findFilepath).not.toHaveBeenCalled();
   });
@@ -77,7 +81,11 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       library,
       false,
       {},
-      {}
+      {},
+      // skippedFiles, which these calls do not collect
+      undefined,
+      // the extraction cache, off without --extraction-cache
+      undefined
     );
     expect(findFilepath).not.toHaveBeenCalled();
   });
@@ -93,7 +101,11 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       library,
       false,
       {},
-      {}
+      {},
+      // skippedFiles, which these calls do not collect
+      undefined,
+      // the extraction cache, off without --extraction-cache
+      undefined
     );
   });
 });

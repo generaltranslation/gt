@@ -2,13 +2,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const distInitGTServerPath = join(packageRoot, 'dist/setup/initGT.server.mjs');
 const distClientPath = join(packageRoot, 'dist/index.client.mjs');
-const distSwcPluginPath = join(packageRoot, 'dist/gt_swc_plugin.wasm');
+const distSwcPluginPaths = [
+  join(packageRoot, 'dist/gt_swc_plugin.wasm'),
+  join(packageRoot, 'dist/gt_swc_plugin_legacy.wasm'),
+];
 
 function runNode(args: string[]): void {
   const result = spawnSync(process.execPath, args, {
@@ -41,25 +44,82 @@ function collectStaticModuleGraph(entryPath: string): Set<string> {
   );
 }
 
+/** Names a source entry exports, read from its top-level statements. */
+function getExportedNames(entryPath: string): {
+  values: string[];
+  types: string[];
+} {
+  const sourceFile = ts.createSourceFile(
+    entryPath,
+    readFileSync(entryPath, 'utf8'),
+    ts.ScriptTarget.Latest
+  );
+  const values: string[] = [];
+  const types: string[] = [];
+  for (const statement of sourceFile.statements) {
+    if (ts.isExportDeclaration(statement)) {
+      if (
+        !statement.exportClause ||
+        !ts.isNamedExports(statement.exportClause)
+      ) {
+        throw new Error(`${entryPath} has an export this test cannot read`);
+      }
+      for (const element of statement.exportClause.elements) {
+        const isType = statement.isTypeOnly || element.isTypeOnly;
+        (isType ? types : values).push(element.name.text);
+      }
+    } else if (
+      ts.canHaveModifiers(statement) &&
+      ts
+        .getModifiers(statement)
+        ?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    ) {
+      // A `declare` is in the declarations only, as a type is.
+      const names = ts
+        .getModifiers(statement)
+        ?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)
+        ? types
+        : values;
+      if (ts.isFunctionDeclaration(statement) && statement.name) {
+        names.push(statement.name.text);
+      } else if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          names.push(declaration.name.getText(sourceFile));
+        }
+      } else if (
+        ts.isTypeAliasDeclaration(statement) ||
+        ts.isInterfaceDeclaration(statement)
+      ) {
+        types.push(statement.name.text);
+      } else {
+        throw new Error(`${entryPath} has an export this test cannot read`);
+      }
+    }
+  }
+  return { values: values.sort(), types: types.sort() };
+}
+
+type TypedTargets = Record<'import' | 'default', { types: string }>;
+
 describe('gt-next package exports', () => {
   it('uses RSC-specific declarations for the react-server condition', () => {
     const packageJson = JSON.parse(
       readFileSync(join(packageRoot, 'package.json'), 'utf8')
     ) as {
       exports: {
-        '.': {
-          'react-server': {
-            types?: string;
-          };
-          types: string;
-        };
+        '.': TypedTargets & { 'react-server': TypedTargets };
       };
     };
+    const rootExport = packageJson.exports['.'];
 
-    expect(packageJson.exports['.']['react-server'].types).toBe(
+    expect(rootExport['react-server'].import.types).toBe(
+      './dist/index.rsc.d.mts'
+    );
+    expect(rootExport['react-server'].default.types).toBe(
       './dist/index.rsc.d.ts'
     );
-    expect(packageJson.exports['.'].types).toBe('./dist/index.types.d.ts');
+    expect(rootExport.import.types).toBe('./dist/index.types.d.mts');
+    expect(rootExport.default.types).toBe('./dist/index.types.d.ts');
   });
 
   it.each(['workerd', 'worker'])(
@@ -104,6 +164,50 @@ describe('gt-next package exports', () => {
     }
   );
 
+  it('mirrors the root export conditions for gt-next/compat', () => {
+    const packageJson = JSON.parse(
+      readFileSync(join(packageRoot, 'package.json'), 'utf8')
+    ) as { exports: Record<string, Record<string, unknown>> };
+    const rootConditions = Object.keys(packageJson.exports['.']);
+    const compatExport = packageJson.exports['./compat'];
+
+    expect(Object.keys(compatExport)).toEqual(rootConditions);
+    expect(JSON.stringify(compatExport).replaceAll('compat.', 'index.')).toBe(
+      JSON.stringify(packageJson.exports['.'])
+    );
+    expect(packageJson.exports['./compat/server']).toEqual(
+      JSON.parse(
+        JSON.stringify(packageJson.exports['./server']).replaceAll(
+          './dist/server',
+          './dist/compat/server'
+        )
+      )
+    );
+  });
+
+  it.each([
+    [['react-server', 'browser'], 'compat.rsc.mjs'],
+    [['workerd', 'browser'], 'compat.server.mjs'],
+    [['browser'], 'compat.client.mjs'],
+    [[], 'compat.server.mjs'],
+  ])('resolves gt-next/compat with conditions %j to %s', (conditions, file) => {
+    runNode([
+      ...conditions.map((condition) => `--conditions=${condition}`),
+      '--input-type=module',
+      '--eval',
+      `
+          import assert from 'node:assert/strict';
+          import { basename } from 'node:path';
+          import { fileURLToPath } from 'node:url';
+
+          assert.equal(
+            basename(fileURLToPath(import.meta.resolve('gt-next/compat'))),
+            ${JSON.stringify(file)}
+          );
+        `,
+    ]);
+  });
+
   it('prefers the RSC entrypoint over worker and browser conditions', () => {
     runNode([
       '--conditions=react-server',
@@ -121,12 +225,133 @@ describe('gt-next package exports', () => {
           basename(fileURLToPath(import.meta.resolve('gt-next'))),
           'index.rsc.mjs'
         );
-        assert.equal(
-          basename(fileURLToPath(import.meta.resolve('gt-next/experimental'))),
-          'experimental.rsc.mjs'
-        );
       `,
     ]);
+  });
+
+  it('exposes exactly the supported subpaths', () => {
+    const { exports } = JSON.parse(
+      readFileSync(join(packageRoot, 'package.json'), 'utf8')
+    ) as { exports: Record<string, unknown> };
+
+    expect(Object.keys(exports)).toEqual([
+      '.',
+      './compat',
+      './config',
+      './experimental/evidence',
+      './server',
+      './compat/server',
+      './middleware',
+      './link',
+      './internal/_dictionary',
+      './internal/_load-translations',
+      './internal/_load-dictionary',
+      './internal/_getLocale',
+      './experimental/chunks',
+      './experimental/config',
+      './internal/_join',
+    ]);
+  });
+
+  // No `t` or `m`: Next has no synchronous global locale store (RSC's is async).
+  const rootExports = [
+    'Currency',
+    'DateTime',
+    'Derive',
+    'GTProvider',
+    'GTSegment',
+    'GtInternalTranslateJsx',
+    'GtInternalVar',
+    'LocaleSelector',
+    'N',
+    'Num',
+    'Ordinal',
+    'Plural',
+    'RelativeTime',
+    'Select',
+    'T',
+    'Var',
+    'date',
+    'derive',
+    'getDefaultLocale',
+    'getLocaleProperties',
+    'getLocales',
+    'getTranslationsSnapshot',
+    'getVersionId',
+    'isLocaleSupported',
+    'isMsg',
+    'mSource',
+    'msg',
+    'n',
+    'num',
+    'ordinal',
+    'parseLocale',
+    'part',
+    'plural',
+    'resolveCanonicalLocale',
+    'select',
+    'time',
+    'useDefaultLocale',
+    'useGT',
+    'useLocale',
+    'useLocaleDirection',
+    'useLocaleProperties',
+    'useLocaleSelector',
+    'useLocales',
+    'useLocalizeHref',
+    'useMessages',
+    'useSetLocale',
+    'withGTServerSideProps',
+    'withGTStaticProps',
+  ];
+  // An entry exports only what runs where it is loaded: the Pages Router's functions run on its server.
+  const pagesRouterOnly = [
+    'parseLocale',
+    'withGTServerSideProps',
+    'withGTStaticProps',
+  ];
+  const clientExports = rootExports.filter(
+    (name) => !pagesRouterOnly.includes(name)
+  );
+  // Server Components cannot set the locale, and are not the Pages Router.
+  const rscExports = clientExports.filter(
+    (name) =>
+      name !== 'useLocaleSelector' &&
+      name !== 'useSetLocale' &&
+      name !== 'getTranslationsSnapshot'
+  );
+  const serverExports = [
+    'Tx',
+    'dyn',
+    'getGT',
+    'getLocale',
+    'getLocaleDirection',
+    'getLocalizeHref',
+    'getMessages',
+    'registerLocale',
+    'tx',
+  ];
+  const messageTypes = ['GT', 'GTOptions', 'M', 'Msg', 'Part', 'Placeholder'];
+
+  it.each([
+    // The types entry is what TypeScript users see outside Server Components.
+    ['index.types.ts', rootExports],
+    ['index.client.ts', clientExports],
+    ['index.server.ts', rootExports],
+    ['index.rsc.ts', rscExports],
+    ['server.ts', serverExports],
+  ])('exports the tagged-template message API from %s', (file, expected) => {
+    const { values, types } = getExportedNames(join(packageRoot, 'src', file));
+
+    expect(values).toEqual(expected);
+    if (file !== 'server.ts') {
+      expect(types).toEqual(expect.arrayContaining(messageTypes));
+      expect(types).toContain('GTSegmentProps');
+    }
+    // A page type-checks its server functions under the browser condition too.
+    if (file === 'index.client.ts') {
+      expect(types).toEqual(expect.arrayContaining(pagesRouterOnly));
+    }
   });
 
   const distIt = existsSync(distInitGTServerPath) ? it : it.skip;
@@ -136,44 +361,68 @@ describe('gt-next package exports', () => {
   const swcPluginIt = process.env.CI ? it : it.skip;
 
   swcPluginIt('ships the SWC plugin WASM alongside the built config', () => {
-    expect(existsSync(distSwcPluginPath)).toBe(true);
+    for (const distSwcPluginPath of distSwcPluginPaths) {
+      expect(existsSync(distSwcPluginPath)).toBe(true);
+    }
   });
 
-  distIt('lets a Pages Router segment supply the first translations', () => {
-    vi.stubEnv(
-      'NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS',
-      JSON.stringify({ defaultLocale: 'en', locales: ['en', 'fr'] })
-    );
-    onTestFinished(() => vi.unstubAllEnvs());
-    const require = createRequire(import.meta.url);
-    const { GTProvider, useGT } = require('gt-next');
-    const { GTSegment } = require('gt-next/experimental');
-    const { hashMessage } = require('gt-i18n/internal');
-    // The renderer must use the same React peer as the provider.
-    const fromReact = createRequire(require.resolve('gt-react'));
-    const { createElement } = fromReact('react');
-    const { renderToStaticMarkup } = fromReact('react-dom/server');
-    const translations = { [hashMessage('One', { $format: 'ICU' })]: 'Un' };
-    function Messages() {
-      const gt = useGT();
-      return [gt('One'), gt('Two')].join(' ');
-    }
+  const distFile = (file: string) =>
+    pathToFileURL(join(packageRoot, 'dist', file)).href;
+  // Plain Node cannot load server-only or Next's react-server React, so the
+  // RSC barrel is imported by path and server-only is stubbed.
+  const stubServerOnly = `data:text/javascript,${encodeURIComponent(`
+    import { register } from 'node:module';
+    register('data:text/javascript,' + encodeURIComponent(
+      'export const resolve = (specifier, context, next) => specifier === "server-only" ? { url: "data:text/javascript,", shortCircuit: true } : next(specifier, context);'
+    ));
+  `)}`;
 
-    const segment = createElement(
-      GTSegment,
-      { translations },
-      createElement(Messages)
-    );
-    expect(
-      renderToStaticMarkup(createElement(GTProvider, { locale: 'fr' }, segment))
-    ).toBe('Un Two');
+  distIt.each([
+    ['client', ['--conditions=browser'], 'gt-next', clientExports],
+    ['server', [], 'gt-next', rootExports],
+    ['rsc', [], distFile('index.rsc.mjs'), rscExports],
+    ['/server', [], 'gt-next/server', serverExports],
+  ])(
+    'loads the tagged-template message API from the built %s entry',
+    (_runtime, conditions, entry, expected) => {
+      runNode([
+        `--import=${stubServerOnly}`,
+        ...conditions,
+        '--input-type=module',
+        '--eval',
+        `
+          import assert from 'node:assert/strict';
+          const entry = await import(${JSON.stringify(entry)});
+          const i18n = await import('gt-i18n');
+
+          assert.deepEqual(Object.keys(entry).sort(), ${JSON.stringify(expected)});
+          if (entry.msg) {
+            for (const name of ['msg', 'isMsg', 'mSource', 'derive', 'plural', 'part', 'n']) {
+              assert.equal(entry[name], i18n[name], name);
+            }
+          }
+        `,
+      ]);
+    }
+  );
+
+  distIt.each([
+    ['index.client', 'initializeGTClient'],
+    ['index.server', 'initializeGT'],
+    ['index.rsc', 'initializeGTServer'],
+    ['server', 'initializeGTServer'],
+  ])('initializes GT from the built %s barrel', (entry, init) => {
+    for (const extension of ['mjs', 'js']) {
+      expect(
+        readFileSync(join(packageRoot, 'dist', `${entry}.${extension}`), 'utf8')
+      ).toMatch(new RegExp(`\\b${init}\\)?\\(\\)`));
+    }
   });
 
   distIt('keeps custom request functions visible to bundler aliases', () => {
     const serverBuild = readFileSync(distInitGTServerPath, 'utf8');
 
     expect(serverBuild).toContain('gt-next/internal/_getLocale');
-    expect(serverBuild).toContain('gt-next/internal/_getRegion');
     expect(serverBuild).not.toContain('createRequire');
     expect(serverBuild).not.toContain('serverRequire');
   });
@@ -183,7 +432,6 @@ describe('gt-next package exports', () => {
     () => {
       const clientModules = collectStaticModuleGraph(distClientPath);
 
-      expect(clientModules).toContain('dist/errors/client.mjs');
       expect(clientModules).toContain('dist/errors/request.mjs');
       expect(clientModules).not.toContain('dist/errors/createErrors.mjs');
     }
@@ -200,7 +448,7 @@ describe('gt-next package exports', () => {
           defaultLocale: 'en',
           locales: ['en'],
         },
-        nextI18nCacheParams: {
+        i18nCacheParams: {
           defaultLocale: 'en',
           locales: ['en'],
         },
@@ -209,27 +457,20 @@ describe('gt-next package exports', () => {
       console.log('ok');
     `;
 
-    for (const envFlag of [
-      '_GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED',
-      '_GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED',
-    ]) {
-      const result = spawnSync(
-        process.execPath,
-        ['--input-type=module', '--eval', script],
-        {
-          cwd: packageRoot,
-          encoding: 'utf8',
-          env: {
-            ...process.env,
-            _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: 'false',
-            _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED: 'false',
-            [envFlag]: 'true',
-          },
-        }
-      );
+    const result = spawnSync(
+      process.execPath,
+      ['--input-type=module', '--eval', script],
+      {
+        cwd: packageRoot,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: 'true',
+        },
+      }
+    );
 
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout).toContain('ok');
-    }
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('ok');
   });
 });

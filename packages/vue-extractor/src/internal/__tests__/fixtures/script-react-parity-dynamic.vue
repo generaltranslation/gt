@@ -1,23 +1,22 @@
 <script setup lang="ts">
 import { msg, useGT, useMessages } from 'gt-vue';
 
-const gt = useGT();
+const t = useGT();
 const messages = useMessages();
 const runtimeValue = String(Date.now());
 
-gt(`Dynamic ${runtimeValue}`);
+void t({ maxChars: runtimeValue })`Dynamic length`;
 messages(runtimeValue);
 
-const dynamicOptions = { $context: runtimeValue };
-gt('Dynamic options', dynamicOptions);
+void t({ context: runtimeValue })`Dynamic options`;
 
 msg?.('Optional direct msg');
 
-function receivesTranslator(translator: typeof gt) {
-  return translator('Passed callback');
+function receivesTranslator(translator: typeof t) {
+  return translator`Passed callback`;
 }
 void receivesTranslator;
 
-const conditional = Date.now() > 0 ? gt : String;
-conditional('Conditional callback');
+const conditional = Date.now() > 0 ? t : String;
+void conditional`Conditional callback`;
 </script>

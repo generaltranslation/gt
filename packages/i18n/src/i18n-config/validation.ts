@@ -1,6 +1,5 @@
-import { isValidLocale } from '@generaltranslation/format';
-import { createDiagnosticMessage } from 'generaltranslation/internal';
-import logger from '../logs/logger';
+import { isValidLocale, type CustomMapping } from '@generaltranslation/format';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { I18nConfigParams } from './I18nConfig';
 
 export function validateI18nConfigParams(
@@ -11,16 +10,10 @@ export function validateI18nConfigParams(
     return;
   }
 
-  const invalidLocales = getInvalidLocales(params);
-  const invalidCustomMappingLocales = getInvalidCustomMappingLocales(params);
   const invalidLocaleConfig = [
-    ...invalidLocales,
-    ...invalidCustomMappingLocales,
+    ...getInvalidLocales(params),
+    ...getInvalidCustomMappingLocales(params),
   ];
-
-  invalidLocaleConfig.forEach((locale) => {
-    logger.error(`I18nConfig: ${getInvalidLocaleMessage(locale)}`);
-  });
 
   if (invalidLocaleConfig.length > 0) {
     throw new Error(
@@ -55,15 +48,11 @@ function getInvalidLocales({
 function getInvalidCustomMappingLocales({
   customMapping,
 }: I18nConfigParams): string[] {
-  return Object.values(customMapping || {}).flatMap((value) => {
-    const locale = typeof value === 'string' ? value : value.code;
-    return locale && !isValidLocale(locale) ? [locale] : [];
-  });
-}
-
-function getInvalidLocaleMessage(locale: string): string {
-  return createDiagnosticMessage({
-    whatHappened: `Locale "${locale}" is not valid`,
-    fix: 'Use a valid BCP 47 locale code or add a custom mapping',
-  });
+  return Object.values(customMapping || {}).flatMap(
+    // Configs passed without load-time validation can hold null entries.
+    (value: CustomMapping[string] | null | undefined) => {
+      const locale = typeof value === 'string' ? value : value?.code;
+      return locale && !isValidLocale(locale) ? [locale] : [];
+    }
+  );
 }

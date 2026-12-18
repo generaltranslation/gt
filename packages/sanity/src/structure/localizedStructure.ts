@@ -1,4 +1,4 @@
-import { getLocaleProperties } from 'generaltranslation';
+import { GTIntl } from 'generaltranslation/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type {
   ListItemBuilder,
@@ -47,11 +47,9 @@ function documentLevelTypes(): string[] {
 }
 
 function localeLabel(locale: string): string {
-  const sourceLocale = pluginConfig.getSourceLocale();
-  return formatLocalePropertiesLabel(
-    locale,
-    getLocaleProperties(locale, sourceLocale)
-  );
+  // Without customMapping, as structure titles have always been.
+  const intl = new GTIntl({ defaultLocale: pluginConfig.getSourceLocale() });
+  return formatLocalePropertiesLabel(locale, intl.getLocaleProperties(locale));
 }
 
 function typeTitle(type: string, context?: StructureResolverContext): string {
@@ -66,10 +64,15 @@ function typeTitle(type: string, context?: StructureResolverContext): string {
  *
  * Returns an empty array when `translateDocuments` names no types, since the
  * grouping is per type.
+ *
+ * @param S - Sanity Studio structure builder.
+ * @param context - Optional structure resolver context used to look up schema titles.
+ * @param options - Optional document type list and pane title overrides.
  */
 export function gtStructureItems(
   S: StructureBuilder,
   context?: StructureResolverContext,
+  /** @defaultValue {} */
   options: GTStructureOptions = {}
 ): ListItemBuilder[] {
   const types = options.types ?? documentLevelTypes();
@@ -148,8 +151,11 @@ export function gtStructureItems(
  * A ready-made structure that lists every translatable type grouped by locale.
  *
  * Use `gtStructureItems` instead to place these alongside other list items.
+ *
+ * @param options - Optional document type list and pane title overrides.
  */
 export function gtStructure(
+  /** @defaultValue {} */
   options: GTStructureOptions = {}
 ): StructureResolver {
   return (S, context) =>

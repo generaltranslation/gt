@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Fragment } from 'vue';
-import { Branch, Currency, DateTime, Num, Plural, T, Var } from 'gt-vue';
+import { Select, Currency, DateTime, Num, Plural, T, Var } from 'gt-vue';
 
 const count = 42;
 const price = 9.99;
@@ -15,28 +15,28 @@ const markdown = `# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 
 <template>
   <T>
     <Plural :n="1">
-      <template #singular><Fragment>{{ ' ' }}</Fragment></template>
-      <template #plural><Fragment>{{ ' ' }}</Fragment></template>
+      <template #_1><Fragment>{{ ' ' }}</Fragment></template>
+      <template #_2><Fragment>{{ ' ' }}</Fragment></template>
     </Plural>
     <Plural :n="1">
-      <template #singular><Fragment>{{ '\\t' }}</Fragment></template>
-      <template #plural><Fragment>{{ '\\n' }}</Fragment></template>
+      <template #_1><Fragment>{{ '\\t' }}</Fragment></template>
+      <template #_2><Fragment>{{ '\\n' }}</Fragment></template>
     </Plural>
     <span>start</span> <span>middle</span> <span>end</span>
     <div>surrounded by spaces</div>
     <Fragment> leading spaces</Fragment>
     <Fragment>trailing spaces </Fragment>
     <Fragment> both sides </Fragment>
-    <Plural :n="1" plural="files">
-      <template #singular>
+    <Plural :n="1" _2="files">
+      <template #_1>
         <Fragment><Fragment><Fragment><Fragment>deep fragment nesting</Fragment></Fragment></Fragment></Fragment>
       </template>
     </Plural>
-    <Branch branch="mixed" option2="simple">
+    <Select value="mixed" option2="simple">
       <template #option1>
         <Fragment>text<span>element</span>{{ 42 }}{{ true }}{{ null }}more text</Fragment>
       </template>
-    </Branch>
+    </Select>
     <Fragment>start</Fragment><div>middle</div><Fragment>end</Fragment>
     <Plural
       :n="1"
@@ -44,44 +44,40 @@ const markdown = `# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 
       :one="-0"
       :two="999999999999"
       :few="-999999999999"
-      :many="0.000000001"
-      :other="-0.000000001"
-    />
-    <Branch
-      branch="floats"
+      :many="0.000000001">{{ -0.000000001 }}</Plural>
+    <Select
+      value="floats"
       :tiny="0.1"
       :precise="3.141592653589793"
       :scientific="1.23e-10"
       :big_scientific="1.23e10"
     />
-    <Branch branch="hex" :small="0x1" :medium="0xabc" :large="0xdeadbeef" :mixed="0x123abc" />
-    <Branch branch="mixed" option2="simple">
+    <Select value="hex" :small="0x1" :medium="0xabc" :large="0xdeadbeef" :mixed="0x123abc" />
+    <Select value="mixed" option2="simple">
       <template #option1>
         <Fragment>text<span>element</span>{{ 42 }}{{ -1 }}{{ 3.14159 }}{{ 1e6 }}{{ 0xff }}{{ 0xabc }}{{ 0xdeadbeef }}{{ 0xff }}{{ 0xabc }}{{ NaN }}{{ true }}{{ false }}{{ undefined }}{{ Infinity }}{{ null }}<Fragment /><Fragment>{{ ' ' }}</Fragment>{{ +5 }}more text</Fragment>
       </template>
       <template #option3><Fragment>Hello <span>world</span>!</Fragment></template>
-    </Branch>
+    </Select>
     <Plural
       :n="1"
-      singular="Quotes: &quot; and '"
-      plural="Backslashes: \\ and \\n and \\t"
-      other="Unicode: \u0041 and \x41"
-    />
-    <Branch
-      branch="raw"
+      _1="Quotes: &quot; and '"
+      _2="Backslashes: \\ and \\n and \\t">{{ 'Unicode: \\u0041 and \\x41' }}</Plural>
+    <Select
+      value="raw"
       json='{"key": "value", "array": [1,2,3]}'
       regex="/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/"
       path="C:\Program Files\App\file.exe"
     />
-    <Branch
-      branch="complex"
+    <Select
+      value="complex"
       url="https://example.com:8080/path?param=value&amp;other=123#section"
       email="user.name+tag@subdomain.example-site.co.uk"
       css="body { margin: 0; padding: 10px; font-family: Arial, sans-serif; }"
     />
-    <Plural :n="1" :zero="false" :one="true" :two="null" few="" :many="0" other="false" />
-    <Branch
-      branch="booleans"
+    <Plural :n="1" :zero="false" :one="true" :two="null" few="" :many="0">false</Plural>
+    <Select
+      value="booleans"
       :truthy="true"
       :falsy="false"
       :nullish="null"
@@ -92,12 +88,10 @@ const markdown = `# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 
     />
     <Plural
       :n="1"
-      singular="Template with ${escaped} and `backticks`"
-      :plural="multilineTemplate"
-      other="Mixed &quot;quotes&quot; and 'apostrophes' in template"
-    />
-    <Branch
-      branch="templates"
+      _1="Template with ${escaped} and `backticks`"
+      :_2="multilineTemplate">Mixed "quotes" and 'apostrophes' in template</Plural>
+    <Select
+      value="templates"
       code="function test() { return `Hello ${name}`; }"
       :markdown="markdown"
       xml="&lt;root&gt;&lt;child attr=&quot;value&quot;&gt;content&lt;/child&gt;&lt;/root&gt;"
@@ -109,88 +103,86 @@ const markdown = `# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 
       two="2"
       few="few"
       many="many"
-      other="other"
-      singular="sing"
-      plural="plur"
-    />
-    <Branch branch="many_options" a="option a" b="option b" c="option c" d="option d" e="option e" :h="42" :i="true" :j="null">
+      _1="sing"
+      _2="plur">other</Plural>
+    <Select value="many_options" a="option a" b="option b" c="option c" d="option d" e="option e" :h="42" :i="true" :j="null">
       <template #f><Fragment>fragment f</Fragment></template>
       <template #g><span>element g</span></template>
-    </Branch>
-    <Var>content</Var><Var>content</Var><Var>content</Var><Var>content</Var><Var>content</Var><Var>content</Var><Var>content</Var>
-    <Num value="42" /><Num :value="-42" /><Num value="3.14159" /><Num :value="0" /><Num :value="0xff" />
-    <Currency :value="price" currency="USD" />
-    <Currency value="1234.56" currency="EUR" />
-    <Currency value="1000" currency="JPY" />
-    <Currency value="0.00123456" currency="BTC" />
-    <DateTime :value="timestamp" />
-    <DateTime :value="new Date(0)" />
-    <DateTime :value="new Date(0)" />
-    <DateTime :value="new Date(0)" />
-    <Branch branch="l1" option2="l1 end">
+    </Select>
+    <Var name="_underscore">content</Var><Var name="camelCase">content</Var><Var name="kebab-case">content</Var><Var name="snake_case">content</Var><Var name="PascalCase">content</Var><Var name="123numeric">content</Var><Var name="special!@#$%">content</Var>
+    <Num name="n1" value="42" /><Num name="n2" :value="-42" /><Num name="n3" value="3.14159" /><Num name="n4" :value="0" /><Num name="n5" :value="0xff" />
+    <Currency name="usd1" :value="price" currency="USD" />
+    <Currency name="eur1" value="1234.56" currency="EUR" />
+    <Currency name="jpy1" value="1000" currency="JPY" />
+    <Currency name="btc1" value="0.00123456" currency="BTC" />
+    <DateTime name="dt1" :value="timestamp" />
+    <DateTime name="dt2" :value="new Date(0)" />
+    <DateTime name="dt3" :value="new Date(0)" />
+    <DateTime name="dt4" :value="new Date(0)" />
+    <Select value="l1" option2="l1 end">
       <template #option1>
-        <Plural :n="1" plural="l1 plural">
-          <template #singular>
-            <Branch branch="l2" option2="l2 end">
+        <Plural :n="1" _2="l1 plural">
+          <template #_1>
+            <Select value="l2" option2="l2 end">
               <template #option1>
-                <Plural :n="1" plural="l2 plural">
-                  <template #singular>
-                    <Branch branch="l3" option2="l3 end">
+                <Plural :n="1" _2="l2 plural">
+                  <template #_1>
+                    <Select value="l3" option2="l3 end">
                       <template #option1>
-                        <Plural :n="1" plural="l3 plural">
-                          <template #singular>
-                            <Branch branch="l4" option2="l4 end">
+                        <Plural :n="1" _2="l3 plural">
+                          <template #_1>
+                            <Select value="l4" option2="l4 end">
                               <template #option1>
-                                <Plural :n="1" plural="l4 plural">
-                                  <template #singular>
-                                    <Branch branch="l5" option2="l5 end">
+                                <Plural :n="1" _2="l4 plural">
+                                  <template #_1>
+                                    <Select value="l5" option2="l5 end">
                                       <template #option1>
-                                        <Plural :n="1" plural="l5 plural">
-                                          <template #singular>
-                                            <Branch branch="l6" option2="l6 end">
-                                              <template #option1><Var>maximum depth</Var></template>
-                                            </Branch>
+                                        <Plural :n="1" _2="l5 plural">
+                                          <template #_1>
+                                            <Select value="l6" option2="l6 end">
+                                              <template #option1><Var name="deep7">maximum depth</Var></template>
+                                            </Select>
                                           </template>
                                         </Plural>
                                       </template>
-                                    </Branch>
+                                    </Select>
                                   </template>
                                 </Plural>
                               </template>
-                            </Branch>
+                            </Select>
                           </template>
                         </Plural>
                       </template>
-                    </Branch>
+                    </Select>
                   </template>
                 </Plural>
               </template>
-            </Branch>
+            </Select>
           </template>
         </Plural>
       </template>
-    </Branch>
+    </Select>
     <div class="wrapper">
-      <Branch branch="outer" option2="simple option">
+      <Select value="outer" option2="simple option">
         <template #option1>
           <Fragment>
             <span>Before plural</span>
             <Plural :n="count">
-              <template #singular>
-                <div>Single item: <Num :value="count" />costing{{ ' ' }}<Currency :value="price" currency="USD" />at <DateTime :value="timestamp" />in{{ ' ' }}<Branch branch="location" work="office"><template #home><Fragment>home folder with <Var>variable</Var></Fragment></template></Branch></div>
+              <template #_1>
+                <div>Single item: <Num name="single_count" :value="count" />costing{{ ' ' }}<Currency name="single_price" :value="price" currency="USD" />at <DateTime name="single_time" :value="timestamp" />in{{ ' ' }}<Select value="location" work="office"><template #home><Fragment>home folder with <Var name="home_var">variable</Var></Fragment></template></Select></div>
               </template>
-              <template #plural>
-                <div>Multiple items: <Num :value="count" />costing{{ ' ' }}<Currency :value="price * count" currency="USD" /><Fragment>with fragments</Fragment> and <span>elements</span></div>
+              <template #_2>
+                <div>Multiple items: <Num name="multi_count" :value="count" />costing{{ ' ' }}<Currency name="multi_price" :value="price * count" currency="USD" /><Fragment>with fragments</Fragment> and <span>elements</span></div>
               </template>
             </Plural>
             <span>After plural</span>
           </Fragment>
         </template>
-      </Branch>
+      </Select>
     </div>{{ '' }}<Var />
-    <Branch branch="test" invalid="ignored" also_invalid="also ignored" />
-    <Branch
-      branch="unicode"
+    <Select value="test" invalid="ignored" also_invalid="also ignored" />
+    <Select
+      value="unicode"
       latin="àáâãäåæçèéêëìíîï"
       cyrillic="абвгдежзийклмнопрстуфхцчшщъыьэюя"
       greek="αβγδεζηθικλμνξοπρστυφχψω"
@@ -205,23 +197,21 @@ const markdown = `# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 
     />
     <Plural
       :n="1"
-      singular="English left-to-right"
-      plural="العربية من اليمين إلى اليسار"
-      other="עברית מימין לשמאל"
-    />Normal text <div>and some nesting</div> with trailing space<Plural :n="1">
-      <template #singular><Fragment>{{ ' ' }}</Fragment></template>
-      <template #plural><Fragment /></template>
+      _1="English left-to-right"
+      _2="العربية من اليمين إلى اليسار">עברית מימין לשמאל</Plural>Normal text <div>and some nesting</div> with trailing space<Plural :n="1">
+      <template #_1><Fragment>{{ ' ' }}</Fragment></template>
+      <template #_2><Fragment /></template>
     </Plural>
-    <Plural :n="1" :zero="0" :one="1" :two="-1" :few="3.14159" :many="1e6" :other="0xff" />
-    <Branch branch="test" empty="" whitespace="   padded   " :number="42" :boolean="true" :null_value="null">
+    <Plural :n="1" :zero="0" :one="1" :two="-1" :few="3.14159" :many="1e6">{{ 0xff }}</Plural>
+    <Select value="test" empty="" whitespace="   padded   " :number="42" :boolean="true" :null_value="null">
       <template #fragment><Fragment>fragment content</Fragment></template>
       <template #element><span>element content</span></template>
-    </Branch>
+    </Select>
     <span>word1</span> <span>word2</span> <span>word3</span>
     <Fragment>Fragment start</Fragment> middle text <Fragment>Fragment end</Fragment>
-    <Branch branch="consistency">
-      <template #path_a><div><Var>var1</Var><Num value="42" /><Currency value="9.99" currency="USD" /></div></template>
-      <template #path_b><Fragment><Var>var1</Var><Num value="42" /><Currency value="9.99" currency="USD" /></Fragment></template>
-    </Branch>
+    <Select value="consistency">
+      <template #path_a><div><Var name="shared1">var1</Var><Num name="shared2" value="42" /><Currency name="shared3" value="9.99" currency="USD" /></div></template>
+      <template #path_b><Fragment><Var name="shared1">var1</Var><Num name="shared2" value="42" /><Currency name="shared3" value="9.99" currency="USD" /></Fragment></template>
+    </Select>
   </T>
 </template>

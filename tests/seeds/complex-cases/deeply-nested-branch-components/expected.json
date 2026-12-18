@@ -16,7 +16,6 @@
                 "Good evening at ",
                 {
                   "i": 4,
-                  "k": "_gt_value_4",
                   "v": "v"
                 },
                 " with",
@@ -29,17 +28,17 @@
                       "sunny": "sunny skies",
                       "rainy": "rainy weather"
                     },
-                    "t": "b"
+                    "t": "s"
                   }
                 }
               ]
             }
           },
-          "t": "b"
+          "t": "s"
         }
       },
       "work": "At the office"
     },
-    "t": "b"
+    "t": "s"
   }
 }

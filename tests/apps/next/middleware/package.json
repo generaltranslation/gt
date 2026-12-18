@@ -8,23 +8,20 @@
     "start": "next start",
     "test:e2e": "node runPlaywright.mjs",
     "test:e2e:install": "pnpm exec playwright install chromium-headless-shell",
-    "bench": "pnpm bench:e2e",
-    "bench:e2e": "node runBenchE2E.mjs",
     "lint": "oxlint --config ../../../../examples/.oxlintrc.next.json .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "gt-next": "workspace:*",
-    "next": "16.1.6",
-    "react": "19.2.2",
-    "react-dom": "19.2.2"
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "typescript": "^5",
-    "vitest": "^3.2.4"
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^20.19.43",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "catalog:"
   }
 }

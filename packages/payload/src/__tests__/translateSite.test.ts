@@ -3,13 +3,13 @@
 // which languages hold text for each document, read from Payload alone.
 import type { Payload } from 'payload';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { siteCoverage } from '../coverage';
+import { siteCoverage } from '../plugin/coverage';
 import {
   saveSiteTranslations,
   translateDocument,
   translateSite,
-} from '../translation';
-import type { TranslateTarget } from '../types';
+} from '../translation/translation';
+import type { TranslateTarget } from '../types/types';
 import { createTestPayload } from './support/createTestPayload';
 import { FakeGt } from './support/fakeGt';
 import { createPage, navRows, setFooter, setHeader } from './support/fixtures';
@@ -28,6 +28,7 @@ beforeAll(async () => {
   ];
   mediaId = (
     await payload.create({
+      overrideAccess: true,
       collection: 'media',
       locale: 'en',
       data: { alt: 'A team meeting' },
@@ -43,6 +44,7 @@ afterAll(async () => {
 
 const readPage = (id: string | number, locale: string) =>
   payload.findByID({
+    overrideAccess: true,
     collection: 'pages',
     id,
     locale: locale as 'en',
@@ -52,7 +54,14 @@ const readPage = (id: string | number, locale: string) =>
   });
 
 const editSpanish = (id: string | number, data: Record<string, unknown>) =>
-  payload.update({ collection: 'pages', id, locale: 'es', draft: true, data });
+  payload.update({
+    overrideAccess: true,
+    collection: 'pages',
+    id,
+    locale: 'es',
+    draft: true,
+    data,
+  });
 
 describe('translateSite', () => {
   it('sends every document as its own file and writes every translation', async () => {
@@ -76,6 +85,7 @@ describe('translateSite', () => {
     for (const id of pageIds)
       expect((await readPage(id, 'es')).title).toBe('HOME');
     const media = await payload.findByID({
+      overrideAccess: true,
       collection: 'media',
       id: mediaId,
       locale: 'es',
@@ -84,6 +94,7 @@ describe('translateSite', () => {
     });
     expect(media.alt).toBe('A TEAM MEETING');
     const footer = await payload.findGlobal({
+      overrideAccess: true,
       slug: 'footer',
       locale: 'es',
       fallbackLocale: false,
@@ -100,7 +111,7 @@ describe('translateSite', () => {
     await translateSite({ payload, gt, locales: ['es', 'fr'] });
 
     expect(gt.calls.uploadSourceFiles).toBe(1);
-    expect(gt.calls.enqueueFiles).toBe(1);
+    expect(gt.calls.translateFiles).toBe(1);
     expect(gt.calls.awaitJobs).toBe(1);
   });
 
@@ -108,7 +119,11 @@ describe('translateSite', () => {
     const extra = await createPage(payload);
     const gt = new FakeGt();
     gt.duringTranslation = async () => {
-      await payload.delete({ collection: 'pages', id: extra.id });
+      await payload.delete({
+        overrideAccess: true,
+        collection: 'pages',
+        id: extra.id,
+      });
     };
     const result = await translateSite({ payload, gt, locales: ['es'] });
 
@@ -120,10 +135,67 @@ describe('translateSite', () => {
       expect((await readPage(id, 'es')).title).toBe('HOME');
   });
 
+  it('fails only the document whose source GT did not save', async () => {
+    const extra = await createPage(payload);
+    const gt = new FakeGt();
+    gt.failSourceUploads.add(`pages/${extra.id}`);
+    const result = await translateSite({ payload, gt, locales: ['es'] });
+
+    const failed = result.documents.find(
+      (d) => 'id' in d.target && d.target.id === extra.id
+    );
+    expect(failed?.result).toEqual({
+      error: 'source upload failed',
+      locales: {
+        es: {
+          status: 'failed',
+          error: 'source upload failed',
+        },
+      },
+    });
+    expect((await readPage(extra.id, 'es')).title ?? null).toBeNull();
+    expect(
+      result.documents.filter((d) => d.result.locales.es?.status === 'applied')
+    ).toHaveLength(6);
+    for (const id of pageIds)
+      expect((await readPage(id, 'es')).title).toBe('HOME');
+    await payload.delete({
+      overrideAccess: true,
+      collection: 'pages',
+      id: extra.id,
+    });
+  });
+
+  it('fails only the document whose file ID is too long for GT', async () => {
+    // snippets/ plus 56 characters: 65, one over GT's limit.
+    const id = 'a'.repeat(56);
+    await payload.create({
+      overrideAccess: true,
+      collection: 'snippets',
+      locale: 'en',
+      data: { id, text: 'Hello' },
+    });
+    const gt = new FakeGt();
+    const result = await translateSite({ payload, gt, locales: ['es'] });
+
+    const error = 'fileId cannot exceed 64 characters';
+    expect(
+      result.documents.find((d) => 'id' in d.target && d.target.id === id)
+        ?.result
+    ).toEqual({ error, locales: { es: { status: 'failed', error } } });
+    expect(
+      result.documents.filter((d) => d.result.locales.es?.status === 'applied')
+    ).toHaveLength(6);
+    for (const pageId of pageIds)
+      expect((await readPage(pageId, 'es')).title).toBe('HOME');
+    await payload.delete({ overrideAccess: true, collection: 'snippets', id });
+  });
+
   it('with saveLocalEdits, sends edits for every document in one call', async () => {
     const gt = new FakeGt();
     await translateSite({ payload, gt, locales: ['es'] });
     await payload.update({
+      overrideAccess: true,
       collection: 'pages',
       id: pageIds[0],
       locale: 'es',
@@ -140,6 +212,7 @@ describe('translateSite', () => {
 describe('translateSite: which documents take part', () => {
   it('leaves documents with nothing to translate out of a site run', async () => {
     const media = await payload.create({
+      overrideAccess: true,
       collection: 'media',
       locale: 'en',
       data: {},
@@ -162,6 +235,7 @@ describe('translateSite: which documents take part', () => {
 
   it('leaves out collections editors cannot edit, like search results', async () => {
     const result = await payload.create({
+      overrideAccess: true,
       collection: 'search',
       locale: 'en',
       data: { title: 'Pricing' },
@@ -184,6 +258,7 @@ describe('translateSite: which documents take part', () => {
 
   it('includes documents whose text is only in a referenced block', async () => {
     const story = await payload.create({
+      overrideAccess: true,
       collection: 'stories',
       locale: 'en',
       data: { layout: [{ blockType: 'quote', text: 'Well said' }] },
@@ -288,6 +363,7 @@ describe('siteCoverage', () => {
       locales: ['es'],
     });
     await payload.update({
+      overrideAccess: true,
       collection: 'pages',
       id: page.id,
       locale: 'es',
@@ -309,6 +385,7 @@ describe('siteCoverage', () => {
       locales: ['es'],
     });
     const es = await payload.findByID({
+      overrideAccess: true,
       collection: 'pages',
       id: page.id,
       locale: 'es',
@@ -317,6 +394,7 @@ describe('siteCoverage', () => {
       depth: 0,
     });
     await payload.update({
+      overrideAccess: true,
       collection: 'pages',
       id: page.id,
       locale: 'es',
@@ -386,6 +464,7 @@ describe('siteCoverage', () => {
       locales: ['es'],
     });
     const es = await payload.findByID({
+      overrideAccess: true,
       collection: 'pages',
       id: page.id,
       locale: 'es',
@@ -394,6 +473,7 @@ describe('siteCoverage', () => {
       depth: 0,
     });
     await payload.update({
+      overrideAccess: true,
       collection: 'pages',
       id: page.id,
       locale: 'es',
@@ -429,6 +509,7 @@ describe('siteCoverage', () => {
       locales: ['es'],
     });
     const es = await payload.findByID({
+      overrideAccess: true,
       collection: 'pages',
       id: page.id,
       locale: 'es',
@@ -437,6 +518,7 @@ describe('siteCoverage', () => {
       depth: 0,
     });
     await payload.update({
+      overrideAccess: true,
       collection: 'pages',
       id: page.id,
       locale: 'es',

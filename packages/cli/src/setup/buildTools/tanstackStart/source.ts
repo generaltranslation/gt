@@ -1,9 +1,13 @@
 // Reads the Start entries setup configures.
-import { createDiagnosticMessage } from 'generaltranslation/internal';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { Libraries } from '../../../types/libraries.js';
 import { readSourceFile } from '../shared/source.js';
+import { readViteConfig } from '../shared/viteConfig.js';
 
 export const DOCS_URL =
   'https://generaltranslation.com/docs/react/tanstack-start/setup';
+
+export const VITE_PLUGIN_SOURCE = `${Libraries.GT_TANSTACK_START}/plugin/vite`;
 
 function getMissingFileError(file: string): Error {
   return new Error(
@@ -23,11 +27,7 @@ function getMissingFileError(file: string): Error {
 export async function inspectTanStackStart(appDirectory: string) {
   const router = await readSourceFile(appDirectory, 'src/router');
   if (!router) throw getMissingFileError('src/router.tsx');
-  const root = await readSourceFile(appDirectory, 'src/routes/__root');
-  if (!root) throw getMissingFileError('src/routes/__root.tsx');
-  return {
-    router,
-    root,
-    start: await readSourceFile(appDirectory, 'src/start'),
-  };
+  const viteConfig = await readViteConfig(appDirectory);
+  if (!viteConfig) throw getMissingFileError('vite.config.ts');
+  return { router, viteConfig };
 }

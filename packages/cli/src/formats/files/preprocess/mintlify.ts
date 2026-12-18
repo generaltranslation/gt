@@ -1,6 +1,6 @@
 import { Settings } from '../../../types/index.js';
 import { applyMintlifyTitleFallback } from '../../../utils/mintlifyTitleFallback.js';
-import wrapPlainUrls from '../../../utils/wrapPlainUrls.js';
+import { wrapPlainUrls } from '../../../utils/wrapPlainUrls.js';
 
 /**
  * Runs all Mintlify-specific preprocessing on file content.

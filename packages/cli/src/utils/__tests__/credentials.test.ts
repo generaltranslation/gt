@@ -11,11 +11,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import {
-  areCredentialsSet,
-  getDevelopmentEnvNames,
-  setCredentials,
-} from '../credentials.js';
+import { areCredentialsSet, setCredentials } from '../credentials.js';
 
 // Git is only spawned by the "in a Git repository" tests (which also cover
 // running the real binary outside a repository). Everywhere else it is
@@ -57,75 +53,45 @@ describe('setCredentials', () => {
     fs.rmSync(appDirectory, { recursive: true, force: true });
   });
 
-  it('writes only the project ID and the prefixed hot-reload key', async () => {
+  it('writes only GT_PROJECT_ID and GT_API_KEY', async () => {
     await setCredentials(
       { projectId: 'project-id', apiKey: 'gtx-api-key' },
-      'vite',
       appDirectory
     );
 
     expect(readEnv()).toBe(
-      'VITE_GT_PROJECT_ID=project-id\nVITE_GT_DEV_API_KEY=gtx-api-key\n'
+      'GT_PROJECT_ID=project-id\nGT_API_KEY=gtx-api-key\n'
     );
     expect(fs.readFileSync(path.join(appDirectory, '.gitignore'), 'utf8')).toBe(
       '.env.local\n'
     );
   });
 
-  it.each([
-    ['gatsby', 'GATSBY_'],
-    ['react', 'REACT_APP_'],
-    ['redwood', 'REDWOOD_ENV_'],
-    [undefined, ''],
-  ] as const)(
-    'prefixes variables for %s with "%s"',
-    async (framework, prefix) => {
-      await setCredentials(
-        { projectId: 'project-id', apiKey: 'gtx-api-key' },
-        framework,
-        appDirectory
-      );
-
-      expect(readEnv()).toBe(
-        `${prefix}GT_PROJECT_ID=project-id\n${prefix}GT_DEV_API_KEY=gtx-api-key\n`
-      );
-    }
-  );
-
-  it.each(['next-app', 'next-pages'] as const)(
-    'writes GT_PROJECT_ID and GT_API_KEY for %s',
-    async (framework) => {
-      fs.writeFileSync(
-        envPath(),
-        'GT_API_KEY=gtx-old-key\nNEXT_PUBLIC_GT_PROJECT_ID=old-project\n'
-      );
-
-      await setCredentials(
-        { projectId: 'project-id', apiKey: 'gtx-api-key' },
-        framework,
-        appDirectory
-      );
-
-      // gt-next prefers these over the legacy NEXT_PUBLIC_ names.
-      expect(readEnv()).toBe(
-        'GT_API_KEY=gtx-api-key\nNEXT_PUBLIC_GT_PROJECT_ID=old-project\nGT_PROJECT_ID=project-id\n'
-      );
-    }
-  );
-
-  it('preserves unrelated lines, comments, and the production key byte for byte', async () => {
-    const existing =
-      '# app settings\n\n\nDATABASE_URL=postgres://localhost/app\nexport GT_API_KEY=gtx-production-key\nGATSBY_GT_PROJECT_ID=old-project\nOTHER="quoted value" # trailing comment';
-    fs.writeFileSync(envPath(), existing);
+  it('replaces an existing GT_API_KEY in place', async () => {
+    fs.writeFileSync(envPath(), 'GT_API_KEY=gtx-old-key\n');
 
     await setCredentials(
-      { projectId: 'new-project', apiKey: 'gtx-dev-key' },
-      'gatsby',
+      { projectId: 'project-id', apiKey: 'gtx-api-key' },
       appDirectory
     );
 
     expect(readEnv()).toBe(
-      '# app settings\n\n\nDATABASE_URL=postgres://localhost/app\nexport GT_API_KEY=gtx-production-key\nGATSBY_GT_PROJECT_ID=new-project\nOTHER="quoted value" # trailing comment\nGATSBY_GT_DEV_API_KEY=gtx-dev-key\n'
+      'GT_API_KEY=gtx-api-key\nGT_PROJECT_ID=project-id\n'
+    );
+  });
+
+  it('preserves unrelated lines and comments byte for byte', async () => {
+    const existing =
+      '# app settings\n\n\nDATABASE_URL=postgres://localhost/app\nexport GT_PROJECT_ID=old-project\nOTHER="quoted value" # trailing comment';
+    fs.writeFileSync(envPath(), existing);
+
+    await setCredentials(
+      { projectId: 'new-project', apiKey: 'gtx-dev-key' },
+      appDirectory
+    );
+
+    expect(readEnv()).toBe(
+      '# app settings\n\n\nDATABASE_URL=postgres://localhost/app\nGT_PROJECT_ID=new-project\nOTHER="quoted value" # trailing comment\nGT_API_KEY=gtx-dev-key\n'
     );
     // Outside a repository the existing file is seeded into .gitignore too.
     expect(fs.readFileSync(path.join(appDirectory, '.gitignore'), 'utf8')).toBe(
@@ -136,49 +102,46 @@ describe('setCredentials', () => {
   it('replaces stale duplicates so a rerun leaves exactly one assignment each', async () => {
     fs.writeFileSync(
       envPath(),
-      'GT_DEV_API_KEY=stale-1\nKEEP=1\nGT_DEV_API_KEY=stale-2\n'
+      'GT_API_KEY=stale-1\nKEEP=1\nGT_API_KEY=stale-2\n'
     );
 
     await setCredentials(
       { projectId: 'project-id', apiKey: 'gtx-first' },
-      undefined,
       appDirectory
     );
     await setCredentials(
       { projectId: 'project-id', apiKey: 'gtx-second' },
-      undefined,
       appDirectory
     );
 
     expect(readEnv()).toBe(
-      'GT_DEV_API_KEY=gtx-second\nKEEP=1\nGT_PROJECT_ID=project-id\n'
+      'GT_API_KEY=gtx-second\nKEEP=1\nGT_PROJECT_ID=project-id\n'
     );
   });
 
-  it('leaves another framework prefix and same-suffix names alone', async () => {
+  it('leaves framework-prefixed and same-suffix names alone', async () => {
     fs.writeFileSync(
       envPath(),
-      'VITE_GT_PROJECT_ID=vite-project\nMY_GT_DEV_API_KEY=not-ours\n'
+      'VITE_GT_PROJECT_ID=vite-project\nMY_GT_API_KEY=not-ours\n'
     );
 
     await setCredentials(
       { projectId: 'project-id', apiKey: 'gtx-api-key' },
-      'gatsby',
       appDirectory
     );
 
     expect(readEnv()).toBe(
-      'VITE_GT_PROJECT_ID=vite-project\nMY_GT_DEV_API_KEY=not-ours\nGATSBY_GT_PROJECT_ID=project-id\nGATSBY_GT_DEV_API_KEY=gtx-api-key\n'
+      'VITE_GT_PROJECT_ID=vite-project\nMY_GT_API_KEY=not-ours\nGT_PROJECT_ID=project-id\nGT_API_KEY=gtx-api-key\n'
     );
   });
 
   it.each([
     'OTHER="first\nGT_PROJECT_ID=embedded\nlast"\n',
-    'OTHER="first\nGT_DEV_API_KEY=embedded\nlast"\n',
+    'OTHER="first\nGT_API_KEY=embedded\nlast"\n',
     'GT_PROJECT_ID="old\nproject"\n',
     // A later duplicate hides the multiline value from dotenv's parsed map.
     'GT_PROJECT_ID="old\nproject"\nGT_PROJECT_ID=stale\n',
-    'GT_DEV_API_KEY="old\nkey"\nGT_DEV_API_KEY=stale\n',
+    'GT_API_KEY="old\nkey"\nGT_API_KEY=stale\n',
     "GT_PROJECT_ID='old\nproject'\nGT_PROJECT_ID=stale\n",
     'GT_PROJECT_ID="a\\"\nGT_PROJECT_ID=b\nc"\nGT_PROJECT_ID=stale\n',
   ])(
@@ -189,7 +152,6 @@ describe('setCredentials', () => {
       await expect(
         setCredentials(
           { projectId: 'project-id', apiKey: 'gtx-api-key' },
-          undefined,
           appDirectory
         )
       ).rejects.toThrow('Cannot safely update .env.local');
@@ -203,12 +165,11 @@ describe('setCredentials', () => {
 
     await setCredentials(
       { projectId: 'project-id', apiKey: 'gtx-api-key' },
-      undefined,
       appDirectory
     );
 
     expect(readEnv()).toBe(
-      `${existing}GT_PROJECT_ID=project-id\nGT_DEV_API_KEY=gtx-api-key\n`
+      `${existing}GT_PROJECT_ID=project-id\nGT_API_KEY=gtx-api-key\n`
     );
   });
 
@@ -217,12 +178,11 @@ describe('setCredentials', () => {
 
     await setCredentials(
       { projectId: 'project-id', apiKey: 'gtx-api-key' },
-      undefined,
       appDirectory
     );
 
     expect(readEnv()).toBe(
-      'GT_PROJECT_ID=project-id\nKEEP=1\nGT_DEV_API_KEY=gtx-api-key\n'
+      'GT_PROJECT_ID=project-id\nKEEP=1\nGT_API_KEY=gtx-api-key\n'
     );
   });
 
@@ -231,7 +191,6 @@ describe('setCredentials', () => {
     const write = () =>
       setCredentials(
         { projectId: 'project-id', apiKey: 'gtx-api-key' },
-        'vite',
         appDirectory
       );
     const temporaryFiles = () =>
@@ -308,7 +267,7 @@ describe('setCredentials', () => {
       expect(fs.lstatSync(envPath()).isSymbolicLink()).toBe(true);
       expect(fs.readlinkSync(envPath())).toBe(referent);
       expect(fs.readFileSync(referent, 'utf8')).toBe(
-        `${existing}VITE_GT_PROJECT_ID=project-id\nVITE_GT_DEV_API_KEY=gtx-api-key\n`
+        `${existing}GT_PROJECT_ID=project-id\nGT_API_KEY=gtx-api-key\n`
       );
       if (process.platform !== 'win32') expect(mode(referent)).toBe(0o640);
       expect(fs.readdirSync(sharedDirectory)).toEqual(['.env']);
@@ -337,12 +296,11 @@ describe('setCredentials', () => {
 
   describe('in a Git repository', () => {
     const existing = 'KEEP=1\n';
-    const written = `${existing}GT_PROJECT_ID=project-id\nGT_DEV_API_KEY=gtx-api-key\n`;
+    const written = `${existing}GT_PROJECT_ID=project-id\nGT_API_KEY=gtx-api-key\n`;
     const gitignorePath = () => path.join(appDirectory, '.gitignore');
     const write = () =>
       setCredentials(
         { projectId: 'project-id', apiKey: 'gtx-api-key' },
-        undefined,
         appDirectory
       );
     // The user's global excludes or hooks must not affect these repositories.
@@ -471,7 +429,6 @@ describe('setCredentials', () => {
         await expect(
           setCredentials(
             { projectId: 'project-id', apiKey: 'gtx-api-key' },
-            undefined,
             path.basename(appDirectory)
           )
         ).rejects.toThrow('.env.local is tracked by Git');
@@ -597,90 +554,32 @@ describe('setCredentials', () => {
 });
 
 describe('areCredentialsSet', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
+  const noRuntime = { projectId: undefined, hasApiKey: false };
+  const runtimeKey = { projectId: undefined, hasApiKey: true };
 
-  it('shares the writer naming for each framework', () => {
-    expect(getDevelopmentEnvNames('vite')).toEqual({
-      projectId: 'VITE_GT_PROJECT_ID',
-      devApiKey: 'VITE_GT_DEV_API_KEY',
-    });
-    expect(getDevelopmentEnvNames('tanstack-start')).toEqual({
-      projectId: 'VITE_GT_PROJECT_ID',
-      devApiKey: 'VITE_GT_DEV_API_KEY',
-    });
-    expect(getDevelopmentEnvNames('react-router')).toEqual({
-      projectId: 'VITE_GT_PROJECT_ID',
-      devApiKey: 'VITE_GT_DEV_API_KEY',
-    });
-    expect(getDevelopmentEnvNames(undefined)).toEqual({
-      projectId: 'GT_PROJECT_ID',
-      devApiKey: 'GT_DEV_API_KEY',
-    });
-  });
-
-  it('is complete with a project and the framework development key', () => {
-    vi.stubEnv('VITE_GT_DEV_API_KEY', 'gtx-dev');
-    expect(areCredentialsSet({ projectId: 'project-id' }, 'vite')).toBe(true);
-    expect(areCredentialsSet({ projectId: 'project-id' }, 'next-app')).toBe(
-      false
-    );
-  });
-
-  it.each(['next-app', 'next-pages'] as const)(
-    'recognizes GT_API_KEY as the development key for %s',
-    (framework) => {
-      vi.stubEnv('GT_API_KEY', 'gtx-api-key');
-      vi.stubEnv('NEXT_PUBLIC_GT_DEV_API_KEY', undefined);
-      expect(areCredentialsSet({ projectId: 'project-id' }, framework)).toBe(
-        true
-      );
-    }
-  );
-
-  // Next.js still accepts the public key earlier versions of init wrote.
-  it.each(['next-app', 'next-pages'] as const)(
-    'recognizes the public development key without a tooling key for %s',
-    (framework) => {
-      vi.stubEnv('NEXT_PUBLIC_GT_DEV_API_KEY', 'gtx-dev');
-      vi.stubEnv('GT_API_KEY', undefined);
-      vi.stubEnv('GT_DEV_API_KEY', undefined);
-      expect(areCredentialsSet({ projectId: 'project-id' }, framework)).toBe(
-        true
-      );
-    }
-  );
-
-  it('is complete with a project and an explicit key for a server-only runtime', () => {
+  it('is complete with a project and GT_API_KEY in the environment', () => {
     expect(
-      areCredentialsSet({ projectId: 'project-id', apiKey: 'gtx-prod' })
+      areCredentialsSet({
+        projectId: 'project-id',
+        runtimeCredentials: runtimeKey,
+      })
     ).toBe(true);
   });
 
-  // Not Next.js: there GT_API_KEY is also the development key.
-  it.each([
-    'vite',
-    'gatsby',
-    'react',
-    'redwood',
-    'tanstack-start',
-    'react-router',
-  ] as const)(
-    'treats the tooling key as no browser runtime key for %s',
-    (framework) => {
-      expect(
-        areCredentialsSet(
-          { projectId: 'project-id', apiKey: 'gtx-tooling' },
-          framework
-        )
-      ).toBe(false);
-    }
-  );
+  it('is complete with a project and an explicit key', () => {
+    expect(
+      areCredentialsSet({
+        projectId: 'project-id',
+        apiKey: 'gtx-prod',
+        runtimeCredentials: noRuntime,
+      })
+    ).toBe(true);
+  });
 
   it('is incomplete without a project ID even when a key exists', () => {
-    vi.stubEnv('GT_DEV_API_KEY', 'gtx-dev');
-    expect(areCredentialsSet({ apiKey: 'gtx-prod' })).toBe(false);
-    expect(areCredentialsSet({})).toBe(false);
+    expect(
+      areCredentialsSet({ apiKey: 'gtx-prod', runtimeCredentials: runtimeKey })
+    ).toBe(false);
+    expect(areCredentialsSet({ runtimeCredentials: noRuntime })).toBe(false);
   });
 });

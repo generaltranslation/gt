@@ -7,16 +7,6 @@ import {
   GROUP_ORIGINAL_REF,
 } from '../utils/translationSource';
 
-export async function findTranslatedDocuments(
-  documentId: string,
-  client: SanityClient
-) {
-  const documents = await client.fetch(
-    `*[_type == "translation.metadata" && references($documentId)]`
-  );
-  return documents;
-}
-
 /**
  * @param sourceLanguage - language of the original `sourceDocumentId`.
  *   Defaults to the configured source locale.

@@ -1,5 +1,11 @@
 import React, { ReactElement, isValidElement, ReactNode } from 'react';
-import { isAcceptedPluralForm } from 'generaltranslation/internal';
+import {
+  getPluralBranchKey,
+  isAcceptedPluralForm,
+} from 'generaltranslation/internal';
+import { getMarker } from '../marker';
+import { fillCount } from '../plurals/fillCount';
+import { isCount, reportMissingCount } from '../plurals/getPluralBranch';
 import {
   GTTag,
   TaggedChild,
@@ -7,15 +13,7 @@ import {
   TaggedElement,
   TaggedElementProps,
 } from '../types';
-import {
-  Transformation,
-  TransformationPrefix,
-  VariableTransformationSuffix,
-} from 'generaltranslation/types';
-
-type GTComponentType = {
-  _gtt?: Transformation;
-};
+import { COUNT_VARIABLE_TYPE } from '../variables/_getVariableProps';
 
 export function addGTIdentifier(
   children: ReactNode,
@@ -23,6 +21,15 @@ export function addGTIdentifier(
 ): TaggedChildren {
   // Object to keep track of the current index for GT IDs
   let index = startingIndex;
+
+  // The children of a <Plural> or a <Select> are its `other` branch.
+  const addFallbackBranch = (
+    branches: Record<string, TaggedChildren>,
+    children: unknown
+  ) => {
+    if (children !== undefined)
+      branches.other = addGTIdentifier(children as ReactNode, index);
+  };
 
   /**
    * Function to create a GTTag object for a ReactElement
@@ -32,68 +39,86 @@ export function addGTIdentifier(
   const createGTTag = (child: ReactElement<Record<string, unknown>>): GTTag => {
     const { type, props } = child;
     index += 1;
-    const result: GTTag = { id: index, injectionType: 'manual' };
-    let transformation: Transformation | undefined;
-    try {
-      transformation =
-        typeof type === 'function' ? (type as GTComponentType)._gtt : undefined;
-    } catch {
-      /* empty */
+    const marker = getMarker(type);
+    const tag = {
+      id: index,
+      injectionType: marker?.automatic ? 'automatic' : 'manual',
+    } as const;
+    if (!marker) {
+      return type === React.Fragment
+        ? { ...tag, transformation: 'fragment' }
+        : tag;
     }
-    if (transformation) {
-      const transformationParts = transformation.split('-');
-      // If the component was inserted automatically by the compiler
-      if (
-        transformationParts[1] === 'automatic' ||
-        transformationParts[2] === 'automatic'
-      ) {
-        result.injectionType = 'automatic';
-      }
-
-      if (transformationParts[0] === 'translate') {
-        // Convert nested <T> to fragments
-        // This will nullify translation specific attributes of child, i.e. id, context, etc.
-        transformationParts[0] = 'fragment';
-      }
-      if (transformationParts[0] === 'variable') {
-        result.variableType =
-          (transformationParts?.[1] as VariableTransformationSuffix) ||
-          'variable';
-      }
-      if (transformationParts[0] === 'plural') {
+    switch (marker.kind) {
+      case 'translate':
+        // A nested <T> is a fragment, which drops its id, context and so on.
+        return { ...tag, transformation: 'fragment' };
+      case 'derive':
+        return { ...tag, transformation: 'derive' };
+      case 'variable':
+        // A plural fills its branches before they are tagged.
+        if (
+          marker.variableType === COUNT_VARIABLE_TYPE &&
+          props._count === undefined
+        ) {
+          reportMissingCount();
+        }
+        return {
+          ...tag,
+          transformation: 'variable',
+          variableType: marker.variableType,
+        };
+      case 'plural':
+      case 'ordinal': {
+        const { n } = props;
+        const fill = (branch: unknown) =>
+          isCount(n)
+            ? fillCount(branch as ReactNode, n)
+            : (branch as ReactNode);
         const pluralBranches = Object.entries(props).reduce(
           (acc, [branchName, branch]) => {
             if (isAcceptedPluralForm(branchName)) {
-              (acc as Record<string, TaggedChildren>)[branchName] =
-                addGTIdentifier(branch as ReactNode, index);
+              acc[getPluralBranchKey(branchName)] = addGTIdentifier(
+                fill(branch),
+                index
+              );
             }
             return acc;
           },
           {} as Record<string, TaggedChildren>
         );
-        if (Object.keys(pluralBranches).length)
-          result.branches = pluralBranches;
+        addFallbackBranch(pluralBranches, fill(props.children));
+        return {
+          ...tag,
+          transformation: marker.kind,
+          ...(Object.keys(pluralBranches).length > 0 && {
+            branches: pluralBranches,
+          }),
+        };
       }
-      if (transformationParts[0] === 'branch') {
-        const { children: _children, branch: _branch, ...branches } = props;
+      case 'select': {
+        const { children, value: _value, other: _other, ...branches } = props;
         // Filter out data-* attributes injected by build tools
         const filteredBranches = Object.fromEntries(
           Object.entries(branches).filter(([key]) => !key.startsWith('data-'))
         );
         const resultBranches = Object.entries(filteredBranches).reduce(
           (acc, [branchName, branch]) => {
-            (acc as Record<string, TaggedChildren>)[branchName] =
-              addGTIdentifier(branch as ReactNode, index);
+            acc[branchName] = addGTIdentifier(branch as ReactNode, index);
             return acc;
           },
           {} as Record<string, TaggedChildren>
         );
-        if (Object.keys(resultBranches).length)
-          result.branches = resultBranches;
+        addFallbackBranch(resultBranches, children);
+        return {
+          ...tag,
+          transformation: 'select',
+          ...(Object.keys(resultBranches).length > 0 && {
+            branches: resultBranches,
+          }),
+        };
       }
-      result.transformation = transformationParts[0] as TransformationPrefix;
     }
-    return result;
   };
 
   function handleSingleChildElement(
@@ -107,11 +132,18 @@ export function addGTIdentifier(
       ...props,
       'data-_gt': generaltranslation,
     };
-    if (props.children && !generaltranslation.variableType) {
+    if (
+      generaltranslation.transformation === 'plural' ||
+      generaltranslation.transformation === 'ordinal' ||
+      generaltranslation.transformation === 'select'
+    ) {
+      // Stored as the `other` branch above.
+      newProps.children = undefined;
+    } else if (
+      props.children &&
+      generaltranslation.transformation !== 'variable'
+    ) {
       newProps.children = handleChildren(props.children as ReactNode);
-    }
-    if (child.type === React.Fragment) {
-      newProps['data-_gt'].transformation = 'fragment';
     }
     return React.cloneElement(child, newProps) as TaggedElement;
   }

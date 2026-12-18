@@ -2,14 +2,17 @@ import path from 'node:path';
 import fs from 'node:fs';
 import fg from 'fast-glob';
 import { unified } from 'unified';
-import remarkParse from 'remark-parse';
+import {
+  alignNativeHeadings,
+  parseMdxForRoundTrip,
+} from './mdxAnchorSyntax.js';
 import remarkMdx from 'remark-mdx';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkStringify from 'remark-stringify';
 import { visit } from 'unist-util-visit';
 import type { Literal, Root } from 'mdast';
 import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
-import type { Settings } from '../types/index.js';
+import type { HeadingIds, Settings } from '../types/index.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
 import { IMAGE_FILE_TYPES } from '../formats/files/supportedFiles.js';
 import { TEMPLATE_FILE_NAME } from './constants.js';
@@ -120,17 +123,14 @@ function stripQueryAndHash(url: string): { base: string; suffix: string } {
 function rewriteMdxContent(
   content: string,
   filePath: string,
-  pathMap: Map<string, string>
+  pathMap: Map<string, string>,
+  format: HeadingIds['format'] | undefined
 ): { content: string; changed: boolean } {
   let changed = false;
 
   let ast: Root;
   try {
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkFrontmatter, ['yaml', 'toml'])
-      .use(remarkMdx);
-    ast = processor.runSync(processor.parse(content)) as Root;
+    ast = parseMdxForRoundTrip(content, format, filePath);
   } catch {
     return { content, changed: false };
   }
@@ -210,7 +210,7 @@ function rewriteMdxContent(
         },
       });
     const outTree = s.runSync(ast) as Root;
-    let out = s.stringify(outTree);
+    let out = alignNativeHeadings(s.stringify(outTree), format);
     // Preserve trailing/leading newlines similar to localizeStaticUrls
     if (out.endsWith('\n') && !content.endsWith('\n')) out = out.slice(0, -1);
     if (content.startsWith('\n') && !out.startsWith('\n')) out = '\n' + out;
@@ -389,7 +389,7 @@ export async function mirrorAssetsToLocales(settings: Settings) {
  * @param settings
  * @returns
  */
-export default async function processSharedStaticAssets(settings: Settings) {
+export async function processSharedStaticAssets(settings: Settings) {
   const cfg = settings.sharedStaticAssets;
   if (!cfg) return;
 
@@ -464,7 +464,8 @@ export default async function processSharedStaticAssets(settings: Settings) {
       const { content: out, changed } = rewriteMdxContent(
         orig,
         filePath,
-        originalToPublic
+        originalToPublic,
+        settings.options?.headingIds?.format
       );
       if (changed) {
         await fs.promises.writeFile(filePath, out, 'utf8');

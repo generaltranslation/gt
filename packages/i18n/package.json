@@ -1,6 +1,6 @@
 {
   "name": "gt-i18n",
-  "version": "1.0.47",
+  "version": "12.0.0-samsara.23",
   "description": "Pure JS i18n library for General Translation",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -53,6 +53,7 @@
   },
   "dependencies": {
     "@generaltranslation/format": "workspace:*",
+    "@generaltranslation/icu": "workspace:*",
     "generaltranslation": "workspace:*"
   },
   "exports": {
@@ -66,16 +67,6 @@
         "default": "./dist/index.mjs"
       }
     },
-    "./types": {
-      "require": {
-        "types": "./dist/types.d.cts",
-        "default": "./dist/types.cjs"
-      },
-      "import": {
-        "types": "./dist/types.d.mts",
-        "default": "./dist/types.mjs"
-      }
-    },
     "./internal": {
       "require": {
         "types": "./dist/internal.d.cts",
@@ -86,14 +77,14 @@
         "default": "./dist/internal.mjs"
       }
     },
-    "./internal/cookies": {
+    "./internal/compat": {
       "require": {
-        "types": "./dist/internal-cookies.d.cts",
-        "default": "./dist/internal-cookies.cjs"
+        "types": "./dist/internal-compat.d.cts",
+        "default": "./dist/internal-compat.cjs"
       },
       "import": {
-        "types": "./dist/internal-cookies.d.mts",
-        "default": "./dist/internal-cookies.mjs"
+        "types": "./dist/internal-compat.d.mts",
+        "default": "./dist/internal-compat.mjs"
       }
     },
     "./internal/string": {
@@ -105,35 +96,6 @@
         "types": "./dist/internal-string.d.mts",
         "default": "./dist/internal-string.mjs"
       }
-    },
-    "./internal/types": {
-      "require": {
-        "types": "./dist/internal-types.d.cts",
-        "default": "./dist/internal-types.cjs"
-      },
-      "import": {
-        "types": "./dist/internal-types.d.mts",
-        "default": "./dist/internal-types.mjs"
-      }
-    }
-  },
-  "typesVersions": {
-    "*": {
-      "types": [
-        "./dist/types.d.cts"
-      ],
-      "internal": [
-        "./dist/internal.d.cts"
-      ],
-      "internal/cookies": [
-        "./dist/internal-cookies.d.cts"
-      ],
-      "internal/string": [
-        "./dist/internal-string.d.cts"
-      ],
-      "internal/types": [
-        "./dist/internal-types.d.cts"
-      ]
     }
   }
 }

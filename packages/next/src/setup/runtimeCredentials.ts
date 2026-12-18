@@ -1,20 +1,22 @@
+import {
+  credentialEnvNames,
+  resolveCredentials,
+  type ResolvedCredentials,
+} from 'generaltranslation/internal';
+
 /**
- * Runtime credentials from the environment. GT_PROJECT_ID and GT_API_KEY are
- * the supported names; NEXT_PUBLIC_GT_PROJECT_ID and
- * NEXT_PUBLIC_GT_DEV_API_KEY are still read for projects set up by earlier
- * versions of gt init. In development, GT_API_KEY doubles as the hot-reload
- * key, and withGTConfig passes both to client code. Production builds read
- * no development key.
+ * Resolves credentials from the config, then the environment, when
+ * withGTConfig() runs and when gt-next is initialized in each process.
+ * withGTConfig() serializes a configured project ID and never the API key, so
+ * a server reads the key from its own environment. In development it also
+ * passes both to client code for hot reload through Next's `env`, which
+ * replaces these exact member expressions; production client code gets no key.
  */
-export function getRuntimeCredentials() {
-  const apiKey = process.env.GT_API_KEY;
-  return {
-    projectId:
-      process.env.GT_PROJECT_ID || process.env.NEXT_PUBLIC_GT_PROJECT_ID,
-    apiKey,
-    devApiKey:
-      process.env.NODE_ENV === 'development'
-        ? apiKey || process.env.NEXT_PUBLIC_GT_DEV_API_KEY
-        : undefined,
-  };
+export function getRuntimeCredentials(
+  config: Partial<ResolvedCredentials>
+): ResolvedCredentials {
+  return resolveCredentials(config, {
+    [credentialEnvNames.projectId]: process.env.GT_PROJECT_ID,
+    [credentialEnvNames.apiKey]: process.env.GT_API_KEY,
+  });
 }

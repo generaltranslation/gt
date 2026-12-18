@@ -1,0 +1,376 @@
+---
+
+title: Developing with SPA translations
+description: How to configure the compiler, preview live translations in development, and ship translation bundles in a React SPA.
+related:
+  links:
+    - /docs/react/v12/guides/spa/configuring-vite-spa
+    - /docs/react/v12/guides/spa/configuring-webpack-spa
+    - /docs/react/v12/guides/spa/configuring-rollup-spa
+    - /docs/react/v12/guides/spa/internationalizing-react-spa
+
+---
+
+In a single-page React app initialized with `initializeGTSPA` from `gt-react/spa`, the runtime uses different translation paths in development and production. Adding `@generaltranslation/compiler` optimizes message hashing at build time, while local development credentials let you preview edits in non-default locales without regenerating catalog files on every save.
+
+**Prerequisites:**
+
+- A single-page React app configured with the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart) or one of the bundler setup guides
+- For live development translations: a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) (`gtx-api-`) with **Runtime translation** (`project:translations:generate`) enabled
+
+## Development vs. production [#dev-vs-prod]
+
+`initializeGTSPA` checks `process.env.NODE_ENV` at startup so your development server stays fast to iterate on while production builds stay self-contained:
+
+- **Development (`NODE_ENV !== 'production'`):** `initializeGTSPA` creates a browser cache (`BrowserI18nCache` with `cacheExpiryTime: null`) and an `I18nStore`, then blocks until `preloadTranslations` loads the active locale. When `projectId` and `apiKey` are present and `runtimeUrl` is not disabled, missing `<T>` blocks and tagged templates translate on demand in the browser. When `loadTranslations` is configured, runtime translations are merged with a `localStorage` cache scoped to your project ID and locale so edits survive reloads while freshly generated local files win over stale cached entries.
+- **Production (`NODE_ENV === 'production'`):** `initializeGTSPA` skips the development cache and store, loads the active locale into a single global translations snapshot, and resolves every `<T>`, `t`, and `m` lookup synchronously from that snapshot. No API key is used, and no runtime translation requests are made. If an `apiKey` reaches production browser code, `gt-react` logs a warning and ignores it.
+
+Make sure your bundler defines `process.env.NODE_ENV` as `'production'` for production builds so the snapshot path is selected and development code is tree-shaken out.
+
+## Install and configure the compiler [#compiler]
+
+`@generaltranslation/compiler` is an optional build plugin that precomputes `_hash` props on `<T>` components, injects `$_hash` and precomputed message trees on tagged templates, validates translation syntax at build time, and supports Vite chunk-split translations in production. Without it, `gt-react` hashes messages at runtime in the browser.
+
+### 1. Install the compiler
+
+Install `@generaltranslation/compiler@samsara` as a development dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install --save-dev @generaltranslation/compiler@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add --dev @generaltranslation/compiler@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add --dev @generaltranslation/compiler@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add --save-dev @generaltranslation/compiler@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Register the bundler adapter
+
+The compiler exports adapters for Vite, webpack, Rollup, Rspack, and esbuild. Each adapter reads the root `gt.config.json` automatically, or you can pass options (such as `{ ...gtConfig }` or `gtConfig`) explicitly to override settings per build.
+
+<Callout type="info">
+  **Rolldown and Bazel:** `@generaltranslation/compiler` does not ship dedicated adapters for standalone Rolldown or Bazel builds. Use local translation files or CDN loading with runtime hashing instead. (See [Configuring a Rolldown SPA](/docs/react/v12/guides/spa/configuring-rolldown-spa) and [Configuring a Bazel SPA](/docs/react/v12/guides/spa/configuring-bazel-spa)).
+</Callout>
+
+<Tabs items={['Vite', 'webpack', 'Rollup', 'Rspack', 'esbuild']}>
+  <Tab value="Vite">
+    Add `vite as gtCompiler` from `@generaltranslation/compiler` alongside `gtReact()` from `gt-react/vite`:
+
+    ```ts title="vite.config.ts"
+    import react from '@vitejs/plugin-react';
+    import { vite as gtCompiler } from '@generaltranslation/compiler'; // [!code highlight]
+    import { gtReact } from 'gt-react/vite'; // [!code highlight]
+    import { defineConfig } from 'vite';
+    import gtConfig from './gt.config.json' with { type: 'json' };
+
+    export default defineConfig({
+      plugins: [react(), gtCompiler(gtConfig), gtReact()], // [!code highlight]
+    });
+    ```
+
+    `gtReact()` reads `GT_PROJECT_ID` and `GT_API_KEY` from `.env` files and your shell environment. It exposes `GT_PROJECT_ID` to client code in both `vite dev` and `vite build`, and exposes `GT_API_KEY` only during `vite dev`. It also fails the build if Vite's `envPrefix` would inline `GT_API_KEY` into a production bundle.
+
+    (See the complete [`gt-react` Vite example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/vite-spa)).
+  </Tab>
+
+  <Tab value="webpack">
+    Register `webpack as gtCompiler` ahead of your other plugins (`gtCompiler` uses `enforce: 'pre'` so it transforms source files before loaders run):
+
+    ```js title="webpack.config.mjs"
+    import { webpack as gtCompiler } from '@generaltranslation/compiler'; // [!code highlight]
+    import webpack from 'webpack';
+    import gtConfig from './gt.config.json' with { type: 'json' };
+
+    export default (_env, argv) => {
+      const mode = argv.mode ?? 'production';
+
+      return {
+        mode,
+        entry: './src/index.ts',
+        // Keep your existing output, resolve, and module rules.
+        plugins: [
+          gtCompiler({ ...gtConfig }), // [!code highlight]
+          new webpack.DefinePlugin({
+            'process.env.NODE_ENV': JSON.stringify(mode),
+          }),
+        ],
+      };
+    };
+    ```
+
+    General Translation does not ship a webpack plugin that scopes `GT_API_KEY` to `webpack serve`. Keep production builds credential-free and follow [Enable live development translations](#live-dev) if you need live dev translation under `webpack serve`. (See the complete [`gt-react` webpack example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/webpack-spa)).
+  </Tab>
+
+  <Tab value="Rollup">
+    Register `rollup as gtCompiler` as the first plugin:
+
+    ```js title="rollup.config.mjs"
+    import { rollup as gtCompiler } from '@generaltranslation/compiler'; // [!code highlight]
+    import json from '@rollup/plugin-json';
+    import replace from '@rollup/plugin-replace';
+
+    export default {
+      input: 'src/index.ts',
+      plugins: [
+        gtCompiler(), // [!code highlight]
+        replace({
+          preventAssignment: true,
+          'process.env.NODE_ENV': JSON.stringify(
+            process.env.NODE_ENV ?? 'production'
+          ),
+        }),
+        json(),
+        // Keep your remaining Rollup plugins.
+      ],
+    };
+    ```
+
+    Plain Rollup watch mode (`rollup -c -w`) rebuilds the bundle rather than providing HMR. Regenerate local translation files with `npx gt translate` or `npx gt generate` and rebuild when source text changes. (See the complete [`gt-react` Rollup example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/rollup-spa)).
+  </Tab>
+
+  <Tab value="Rspack">
+    Add `rspack as gtCompiler` ahead of your other plugins:
+
+    ```js title="rspack.config.mjs"
+    import { rspack as gtCompiler } from '@generaltranslation/compiler'; // [!code highlight]
+
+    export default {
+      entry: './src/index.ts',
+      plugins: [gtCompiler()], // [!code highlight]
+    };
+    ```
+
+    Like webpack, Rspack has no dedicated credential-scoping plugin. Expose `GT_API_KEY` only during local development server runs and never in builds written to disk.
+  </Tab>
+
+  <Tab value="esbuild">
+    Add `esbuild as gtCompiler` to the `plugins` array:
+
+    ```js title="esbuild.config.mjs"
+    import { build } from 'esbuild';
+    import { esbuild as gtCompiler } from '@generaltranslation/compiler'; // [!code highlight]
+
+    await build({
+      entryPoints: ['src/index.ts'],
+      bundle: true,
+      format: 'esm',
+      splitting: true,
+      outdir: 'dist',
+      define: {
+        'process.env.NODE_ENV': JSON.stringify(
+          process.env.NODE_ENV ?? 'production'
+        ),
+      },
+      plugins: [gtCompiler()], // [!code highlight]
+    });
+    ```
+
+    The esbuild adapter parses source JSX directly, so compile-time `<T>` hashing, tagged template precomputation, and `enableAutoJsxInjection` all work with esbuild. If your build already uses a custom `onLoad` callback for the same files, combine the transforms because esbuild runs only the first matching `onLoad` handler per file.
+  </Tab>
+</Tabs>
+
+### Key compiler options
+
+Every bundler adapter accepts these common options (inline options override values read from `gt.config.json`):
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `gtConfig` | Parsed `gt.config.json` object to sync settings instead of reading from disk. | `Partial<GTConfig>` | Yes | Root `gt.config.json` |
+| `compileTimeHash` | Precomputes `_hash` on `<T>` and `$_hash` on tagged templates. | `boolean` | Yes | `true` |
+| `disableBuildChecks` | Skips build-time syntax validation errors on `<T>` usage. | `boolean` | Yes | `false` |
+| `precomputeMessages` | Rewrites static `t` templates to pass precomputed message trees. | `boolean` | Yes | Auto-detected from installed runtime |
+| `enableAutoJsxInjection` | Wraps plain translatable JSX automatically without explicit `<T>` tags. | `boolean` | Yes | `false` |
+| `autoderive` | Treats interpolated values inside `<T>` as `derive()` calls. | `boolean` | Yes | `false` |
+| `devHotReload` | When set to `{ jsx: true }`, injects module-level `await` pre-translation calls for `<T>` blocks. | `{ jsx?: boolean }` | Yes | `{ jsx: false }` |
+| `experimentalSplitTranslations` | Vite production builds only: splits translations by chunk or module. (See [Split translations by chunk](/docs/react/v12/guides/spa/configuring-vite-spa#split-translations)). | `SplitTranslationsOptions` | Yes | Disabled |
+| `logLevel` | Controls compiler diagnostic verbosity (`'silent'`, `'error'`, `'warn'`, `'info'`, `'debug'`). | `LogLevel` | Yes | `'warn'` |
+
+### React Compiler compatibility
+
+`@generaltranslation/compiler` sets `order: 'pre'` (Vite and Rollup) or `enforce: 'pre'` (webpack and Rspack) so it reads your source JSX before other transforms run. If another plugin also runs in the `'pre'` phase, list `gtCompiler()` before it so React Compiler does not transform `<T>` children first.
+
+- **Vite with oxc React Compiler (`react({ compiler: true })`):** No extra configuration is needed.
+- **Babel with `babel-plugin-react-compiler`:** `babel-plugin-react-compiler` skips components and hooks that contain tagged templates with interpolated values (such as `` t`Hello, ${{ name }}!` ``). Add `lowerTaggedTemplates` from `@generaltranslation/compiler/babel` before `babel-plugin-react-compiler`, while keeping `gtCompiler()` ahead of Babel so hashes are injected before templates are lowered:
+
+```js title="babel.config.js"
+import { lowerTaggedTemplates } from '@generaltranslation/compiler/babel';
+
+export default {
+  plugins: [lowerTaggedTemplates, 'babel-plugin-react-compiler'],
+};
+```
+
+## Enable live development translations [#live-dev]
+
+Live development translations let you edit `<T>` blocks and tagged templates and see updated translations in the browser during local development.
+
+### 1. Create a runtime-only project key
+
+Create a project API key restricted to runtime translation so it cannot modify files, Context Groups, or project settings:
+
+- **In the Dashboard:** open **Project > API Keys** ([Create project keys](/docs/platform/dashboard/reference/api-keys#create-project-keys)), select **Custom** permissions, set **Runtime translation** (`project:translations:generate`) to **Enabled**, and leave every other resource set to **None**.
+- **With the CLI:** run `npx gt init` and opt into live development translations, or create a key for an existing project after `npx gt login`:
+
+```bash
+npx gt api-key create --project-id <your-project-id> --name "Local development" --permission project:translations:generate
+```
+
+### 2. Wire credentials for local development only
+
+Add `GT_PROJECT_ID` and `GT_API_KEY` to `.env.local` (and keep `.env.local` out of version control):
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+GT_API_KEY="your-project-api-key"
+```
+
+Then expose them to `initializeGTSPA` according to your bundler:
+
+<Tabs items={['Vite', 'webpack / Rspack']}>
+  <Tab value="Vite">
+    With `gtReact()` registered in `vite.config.ts`, `initializeGTSPA` reads `import.meta.env.GT_PROJECT_ID` and `import.meta.env.GT_API_KEY` automatically — no extra code in `src/index.ts` is required:
+
+    ```ts title="src/index.ts"
+    import { initializeGTSPA } from 'gt-react/spa';
+    import gtConfig from '../gt.config.json';
+    import loadTranslations from './loadTranslations';
+
+    // gtReact() supplies GT_PROJECT_ID always, and GT_API_KEY during `vite dev` only.
+    await initializeGTSPA({
+      ...gtConfig,
+      loadTranslations,
+    });
+
+    await import('./main');
+    ```
+  </Tab>
+
+  <Tab value="webpack / Rspack">
+    Browser code in `gt-react` never reads `process.env.GT_API_KEY` automatically. If you enable live development translations under `webpack serve`, load `.env.local` with `dotenv`, gate injection strictly on the dev server (`process.env.WEBPACK_SERVE === 'true'`), and pass `projectId` and `apiKey` to `initializeGTSPA` only when defined:
+
+    ```js title="webpack.config.mjs"
+    import { webpack as gtCompiler } from '@generaltranslation/compiler';
+    import dotenv from 'dotenv';
+    import webpack from 'webpack';
+    import gtConfig from './gt.config.json' with { type: 'json' };
+
+    dotenv.config({ path: '.env' });
+    dotenv.config({ path: '.env.local', override: true });
+
+    export default (_env, argv) => {
+      const mode = argv.mode ?? 'production';
+      const isDevServer =
+        mode === 'development' && process.env.WEBPACK_SERVE === 'true';
+
+      return {
+        mode,
+        entry: './src/index.ts',
+        plugins: [
+          gtCompiler({ ...gtConfig }),
+          new webpack.DefinePlugin({
+            'process.env.NODE_ENV': JSON.stringify(mode),
+            'process.env.GT_PROJECT_ID': JSON.stringify(
+              process.env.GT_PROJECT_ID ?? ''
+            ),
+            'process.env.GT_DEV_ONLY_API_KEY': JSON.stringify(
+              isDevServer ? (process.env.GT_API_KEY ?? '') : ''
+            ),
+          }),
+        ],
+      };
+    };
+    ```
+
+    ```ts title="src/index.ts"
+    import { initializeGTSPA } from 'gt-react/spa';
+    import gtConfig from '../gt.config.json';
+    import { loadTranslations } from './loadTranslations';
+
+    await initializeGTSPA({
+      ...gtConfig,
+      projectId: process.env.GT_PROJECT_ID || undefined,
+      apiKey: process.env.GT_DEV_ONLY_API_KEY || undefined,
+      loadTranslations,
+    });
+
+    await import('./main');
+    ```
+  </Tab>
+</Tabs>
+
+<Callout type="warn">
+  **Development only:** Never ship any API key in a deployed browser bundle, even one restricted to **Runtime translation**. Although `gt-react` warns and ignores `apiKey` when `NODE_ENV === 'production'`, any string inlined into built JavaScript is still visible to anyone inspecting the bundle.
+</Callout>
+
+### 3. Understand JSX hot reload modes
+
+Once `GT_PROJECT_ID` and `GT_API_KEY` are active in development, start your dev server and switch to a non-default locale:
+
+- **Default behavior (recommended):** `<T>` components translate missing hashes on demand when rendered (preserving the previous translation while the updated one fetches) and save results to `localStorage`. Tagged templates (`t` and `useGT()`) also translate at runtime without extra compiler flags.
+- **Optional module pre-translation (`devHotReload: { jsx: true }`):** If you want `<T>` blocks translated during module evaluation before components render, set `files.gt.parsingFlags.devHotReload` in `gt.config.json` (or pass `devHotReload: { jsx: true }` to `gtCompiler`):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json",
+      "parsingFlags": {
+        "devHotReload": {
+          "jsx": true
+        }
+      }
+    }
+  }
+}
+```
+
+<Callout type="warn">
+  **ESM requirement for `devHotReload: { jsx: true }`:** This flag injects top-level `await` calls into modules that import `<T>`, so it requires an ESM build target and does not work in CommonJS bundles. Leave it unset (the default) when targeting CommonJS.
+</Callout>
+
+<Callout type="info">
+  **Changed in v12:** `GT_API_KEY` and `apiKey` replace `GT_DEV_API_KEY` and `devApiKey` (paired with `gtReact()` from `gt-react/vite` in Vite). `files.gt.parsingFlags.devHotReload` now accepts only `{ "jsx": true }` or `{ "jsx": false }` — boolean `true` and `{ "strings": true }` are invalid and rejected by config validation.
+</Callout>
+
+## Prepare translations for production [#production]
+
+Production builds do not translate on the fly. Decide independently **who produces your translations** and **where your SPA loads them from**:
+
+- **Who translates:**
+  - **General Translation:** sign in once with `npx gt login` and run `npx gt translate` (see the [CLI Quickstart](/docs/cli/v12/quickstart)), or connect [Locadex](/docs/platform/locadex/quickstart) for automated pull requests.
+  - **Local or external translators (no General Translation account or API keys):** run `npx gt generate` to extract source JSON templates into `files.gt.output`, then edit the translated values in place while leaving top-level hash keys untouched. Run `npx gt generate --check` in CI to catch stale or missing keys without modifying files.
+- **Where translations are stored:**
+  - **Bundled local files (`loadTranslations`):** set `files.gt.output` (for example, `"src/_gt/[locale].json"`) and pass `loadTranslations` to `initializeGTSPA`. Builds work completely offline with no `projectId` or API key.
+  - **General Translation CDN:** omit `loadTranslations`, provide `projectId`, and publish translations with `npx gt translate` (`files.gt.publish: true`). `initializeGTSPA` fetches the active locale from the CDN at startup.
+  - **Custom remote host (`cacheUrl`):** point `cacheUrl` at your own storage URL, or pass `cacheUrl: null` to disable remote loading without logging a missing-loader warning.
+  - **Per-chunk split files (Vite production only):** enable `experimentalSplitTranslations` on `gtCompiler()` so each page downloads only the translations for the chunks it executes. (See [Split translations by chunk](/docs/react/v12/guides/spa/configuring-vite-spa#split-translations)).
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `npx gt translate` or `npx gt stage` — or run `npx gt migrate --local` before `npx gt generate` if your project uses local-only translation files.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+- **Edited copy falls back to the source language:** Translation files are keyed by content hashes. Without live development credentials active, editing source text orphans its hash until you re-run `npx gt translate` (or `npx gt generate` and update the entry).
+- **Vite fails with an `envPrefix` error:** `gtReact()` throws when `envPrefix` in `vite.config.ts` matches `GT_API_KEY` (for example, `envPrefix: ['VITE_', 'GT_']`). Remove the `GT_` prefix from `envPrefix`; `gtReact()` already injects `GT_PROJECT_ID` and dev-only `GT_API_KEY`.
+- **Production console warns about an API key:** `gt-react` detected an `apiKey` in a production browser bundle and ignored it. Remove the key from your production bundler `define` config and rotate the key in **Project > API Keys** if it was deployed.
+- **Top-level `await` syntax error in CommonJS builds:** Remove `devHotReload: { jsx: true }` from `gt.config.json` and use an `async function bootstrap()` entry instead of top-level `await`.

@@ -2,36 +2,28 @@ import type {
   Variable,
   GTProp,
   VariableType,
-} from '@generaltranslation/format/types';
-import type {
-  VariableTransformationSuffix,
-  TransformationPrefix,
-  InjectionType,
-} from 'generaltranslation/types';
+} from '@generaltranslation/format';
+import type { GTConfig } from 'generaltranslation';
 import React from 'react';
 
-export type {
-  GTTranslationOptions,
-  GTFunctionType,
-  MFunctionType,
-  RuntimeTranslationOptions,
-} from 'gt-i18n/types';
-export type { GTProp };
+type InjectionType = 'automatic' | 'manual';
 
-/**
- * TaggedElement is a React element with a GTProp property.
- */
+/** What `addGTIdentifier()` records on an element of a `<T>`'s children. */
 export type GTTag = {
   id: number;
   injectionType: InjectionType;
-  transformation?: TransformationPrefix;
-  branches?: Record<string, TaggedChildren>;
-  variableType?: VariableTransformationSuffix;
-};
+} & (
+  | { transformation?: 'fragment' | 'derive' }
+  | { transformation: 'variable'; variableType: VariableType }
+  | {
+      transformation: 'select' | 'plural' | 'ordinal';
+      branches?: Record<string, TaggedChildren>;
+    }
+);
 export type TaggedElementProps = Record<string, unknown> & {
-  'data-_gt': GTTag;
+  /** Absent below a variable, whose children `addGTIdentifier()` leaves untagged. */
+  'data-_gt'?: GTTag;
   children?: TaggedChildren;
-  branch?: string | number | boolean;
   n?: number;
   key?: React.Key;
 };
@@ -45,7 +37,7 @@ export type TaggedChildren = TaggedChild[] | TaggedChild;
 
 /**
  * Translated content types
- * TODO: move these types to JsxElement etc from generaltranslation/types
+ * TODO: move these types to JsxElement etc from @generaltranslation/format
  * remember to omit the t property (tag name) from the translated element
  */
 export type TranslatedElement = {
@@ -53,39 +45,18 @@ export type TranslatedElement = {
   d?: GTProp;
   c?: TranslatedChildren;
 };
-export type TranslatedChild = TranslatedElement | string | Variable;
-export type TranslatedChildren = TranslatedChild | TranslatedChild[];
-
-// ----- DICTIONARY ----- //
-
-export type Entry = string;
-export type MetaEntry = {
-  $context?: string;
-  $maxChars?: number;
-  $_hash?: string;
-  [key: string]: unknown;
-};
-export type Metadata = MetaEntry;
-export type DictionaryEntry = Entry | [Entry] | [Entry, MetaEntry];
-export type Dictionary =
-  | {
-      [key: string]: Dictionary | DictionaryEntry;
-    }
-  | (Dictionary | DictionaryEntry)[];
-export type FlattenedDictionary = {
-  [key: string]: DictionaryEntry;
-};
-export type DictionaryContent = string;
-export type DictionaryObject = {
-  [id: string]: DictionaryContent;
-};
-export type LocalesDictionary = {
-  [locale: string]: DictionaryObject;
-};
-export type CustomLoader = (locale: string) => Promise<unknown>;
+type TranslatedChild = TranslatedElement | string | Variable;
+/** Like `JsxChildren`, a stored translation can hold `null` or a boolean. */
+export type TranslatedChildren =
+  | boolean
+  | null
+  | TranslatedChild
+  | TranslatedChild[];
 
 export type RelativeTimeFormatOptions = Intl.RelativeTimeFormatOptions & {
+  /** Unit for a numeric offset. Dates use automatic unit selection. */
   unit?: Intl.RelativeTimeFormatUnit;
+  /** Reference Date used to compute the relative offset; defaults to the current time. */
   baseDate?: Date;
 };
 export type VariableProps = {
@@ -95,8 +66,9 @@ export type VariableProps = {
   variableOptions:
     | Intl.NumberFormatOptions
     | Intl.DateTimeFormatOptions
-    | RelativeTimeFormatOptions;
-  variableName: string;
+    | RelativeTimeFormatOptions
+    | undefined;
+  variableId: number;
   injectionType: InjectionType;
 };
 
@@ -105,22 +77,9 @@ export type RenderVariable = ({
   variableValue,
   variableOptions,
   locales,
-  enableI18n,
   injectionType,
-}: Omit<VariableProps, 'variableName'> & {
-  locales: string[];
-  enableI18n: boolean;
+}: Omit<VariableProps, 'variableId'> & {
+  locales: [string, ...string[]];
 }) => React.ReactNode;
 
-export type Translations = {
-  [hash: string]: TranslatedChildren | null;
-};
-export type RenderMethod = 'skeleton' | 'replace' | 'default';
-export type _Message = {
-  message: string;
-  $id?: string;
-  $context?: string;
-  $maxChars?: number;
-  $_hash?: string;
-};
-export type _Messages = _Message[];
+export type RenderMethod = NonNullable<GTConfig['renderSettings']>['method'];

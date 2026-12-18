@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/supported-locales",
-  "version": "2.1.51",
+  "version": "12.0.0-samsara.23",
   "description": "List of supported locales for General Translation",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -50,7 +50,7 @@
     }
   },
   "dependencies": {
-    "generaltranslation": "workspace:*"
+    "@generaltranslation/format": "workspace:*"
   },
   "devDependencies": {
     "tsdown": "catalog:",

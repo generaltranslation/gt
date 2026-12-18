@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { JsxChildren } from '../../types';
+import type { JsxChildren } from '@generaltranslation/format';
 import { hashSource } from '../hashSource';
 
 describe('hashSource rich wire literals', () => {
@@ -12,11 +12,11 @@ describe('hashSource rich wire literals', () => {
     [{ t: 'div', i: 1, c: { t: 'span', i: 2, c: null } }, 'd8ef2c2b0a384ae8'],
     [
       {
-        t: 'Branch',
+        t: 'Select',
         i: 1,
-        d: { t: 'b', b: { active: false, empty: null } },
+        d: { t: 's', b: { active: false, empty: null } },
       },
-      'f385da3e793d958b',
+      '5d88aae9cc9d49f3',
     ],
   ] satisfies ReadonlyArray<readonly [JsxChildren, string]>)(
     'preserves the React hash for %j',
@@ -24,6 +24,32 @@ describe('hashSource rich wire literals', () => {
       expect(hashSource({ dataFormat: 'JSX', source })).toBe(expected);
     }
   );
+
+  it('hashes an ordinal plural differently from a cardinal one', () => {
+    const plural = (t: 'p' | 'o'): JsxChildren => ({
+      t: 'Plural',
+      i: 1,
+      d: { t, b: { one: '1st', other: 'nth' } },
+    });
+    expect(hashSource({ dataFormat: 'JSX', source: plural('o') })).not.toBe(
+      hashSource({ dataFormat: 'JSX', source: plural('p') })
+    );
+  });
+});
+
+describe('hashSource variables', () => {
+  const hash = (variable: JsxChildren) =>
+    hashSource({ dataFormat: 'JSX', source: ['Total: ', variable].flat() });
+
+  it('hashes the type and the name of a variable, not its id', () => {
+    expect(hash({ i: 1, v: 'n' })).toBe(hash({ i: 7, v: 'n' }));
+    expect(hash({ i: 1, v: 'n' })).not.toBe(hash({ i: 1, v: 'c' }));
+    expect(hash({ i: 1, v: 'n' })).not.toBe(hash({ i: 1, k: 'count', v: 'n' }));
+  });
+
+  it('keeps the hash of a named variable', () => {
+    expect(hash({ i: 1, k: 'count', v: 'n' })).toBe('42c3509522b78e61');
+  });
 });
 
 describe('hashSource requiresReview', () => {
@@ -89,31 +115,6 @@ describe('hashSource requiresReview', () => {
     expect(
       hashSource({ source: ['Hello ', { c: ['world'] }], dataFormat: 'JSX' })
     ).toBe('2ef012fb27e5f019');
-  });
-});
-
-describe('hashSource id compatibility', () => {
-  it('continues to include the deprecated id in the hash', () => {
-    const withoutId = hashSource({
-      source: 'Hello world',
-      dataFormat: 'ICU',
-    });
-    const withFirstId = hashSource({
-      source: 'Hello world',
-      id: 'first-id',
-      dataFormat: 'ICU',
-    });
-    const withSecondId = hashSource({
-      source: 'Hello world',
-      id: 'second-id',
-      dataFormat: 'ICU',
-    });
-
-    expect(withFirstId).not.toBe(withoutId);
-    expect(withSecondId).not.toBe(withFirstId);
-    // Existing callers that still pass an ID must keep their current hashes.
-    expect(withFirstId).toBe('b654d66386ed785a');
-    expect(withSecondId).toBe('8220228ac45bb5ee');
   });
 });
 

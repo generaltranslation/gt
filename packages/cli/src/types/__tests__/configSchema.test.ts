@@ -1,147 +1,247 @@
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
-import { SUPPORTED_REACT_FRAMEWORKS } from '../index.js';
+import { configJsonSchemaPath } from '../../../scripts/generate-config-schema.js';
 import { IMAGE_FILE_TYPES } from '../../formats/files/supportedFiles.js';
+import { GT_CONFIG_SCHEMA_URL } from '../../utils/constants.js';
 
-type JsonSchema = {
-  additionalItems?: boolean;
-  additionalProperties?: boolean;
-  enum?: unknown[];
-  items?: JsonSchema[];
-  maxItems?: number;
-  minItems?: number;
-  oneOf?: JsonSchema[];
-  pattern?: string;
-  properties?: Record<string, JsonSchema>;
-  type?: string;
-};
+const compileSchema = (path: string | URL) =>
+  new Ajv({ strict: false, validateFormats: false }).compile(
+    JSON.parse(fs.readFileSync(path, 'utf8'))
+  );
+const validateFile = compileSchema(configJsonSchemaPath);
+/** Every config names its default locale, so each case here is checked with one. */
+const withDefaultLocale =
+  (check: (config: unknown) => boolean) => (config: object) =>
+    check({ defaultLocale: 'en', ...config });
+const validate = withDefaultLocale(validateFile);
+const validateFor = (packageDirectory: string) =>
+  withDefaultLocale(
+    compileSchema(
+      new URL(
+        `../../../../${packageDirectory}/config-schema.json`,
+        import.meta.url
+      )
+    )
+  );
 
-const schemaPath = fileURLToPath(
-  new URL('../../../../../assets/config-schema.json', import.meta.url)
-);
-const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8')) as JsonSchema;
+describe('GT config JSON Schema', () => {
+  it('is published at GT_CONFIG_SCHEMA_URL', () => {
+    expect(JSON.parse(fs.readFileSync(configJsonSchemaPath, 'utf8')).$id).toBe(
+      GT_CONFIG_SCHEMA_URL
+    );
+  });
 
-function getParsingFlagProperties(): Record<string, JsonSchema> {
-  const parsingFlagProperties = getParsingFlagsSchema().properties;
+  it.each([
+    ['a config with only its default locale', {}],
+    ['files.html', { files: { html: { include: ['[locale]/*.html'] } } }],
+    ['an uppercase file type alias', { files: { POT: { include: ['a'] } } }],
+    ['files.gt.publish', { files: { gt: { publish: true } } }],
+    [
+      'preserve Mintlify IDs',
+      { options: { headingIds: { format: 'mintlify', mode: 'preserve' } } },
+    ],
+    [
+      'generate Mintlify IDs',
+      { options: { headingIds: { format: 'mintlify', mode: 'generate' } } },
+    ],
+    [
+      'Fumadocs heading IDs',
+      { options: { headingIds: { format: 'fumadocs', mode: 'generate' } } },
+    ],
+    [
+      'Fumadocs preserve-only',
+      { options: { headingIds: { format: 'fumadocs', mode: 'preserve' } } },
+    ],
+    ['options.excludeStaticUrls', { options: { excludeStaticUrls: ['a'] } }],
+    ['runtimeUrl null', { runtimeUrl: null }],
+    ['framework mintlify', { framework: 'mintlify' }],
+    ['an API model provider', { modelProvider: 'OPENAI' }],
+    [
+      'a JSON preset without include',
+      { options: { jsonSchema: { '*.json': { preset: 'mintlify' } } } },
+    ],
+    [
+      'JSON include alone',
+      { options: { jsonSchema: { '*.json': { include: ['$.a'] } } } },
+    ],
+    [
+      'JSON composite alone',
+      {
+        options: {
+          jsonSchema: {
+            '*.json': {
+              composite: { '$.l': { type: 'array', include: ['$.t'] } },
+            },
+          },
+        },
+      },
+    ],
+    [
+      'a JSON preset with include',
+      {
+        options: {
+          jsonSchema: { '*.json': { preset: 'openapi', include: ['$.a'] } },
+        },
+      },
+    ],
+    ['skipVersionCheck', { skipVersionCheck: true }],
+    [
+      'an uppercase transformationFormat',
+      { files: { json: { include: ['a'], transformationFormat: 'PO' } } },
+    ],
+    [
+      'a lowercase transformationFormat',
+      { files: { json: { include: ['a'], transformationFormat: 'po' } } },
+    ],
+  ])('accepts %s', (_name, config) => {
+    expect(validate(config), JSON.stringify(validateFile.errors)).toBe(true);
+  });
 
-  expect(parsingFlagProperties).toBeDefined();
-  return parsingFlagProperties ?? {};
-}
+  it('rejects a config that names no default locale', () => {
+    expect(validateFile({ locales: ['fr'] })).toBe(false);
+    expect(validateFile.errors?.[0]).toMatchObject({
+      keyword: 'required',
+      params: { missingProperty: 'defaultLocale' },
+    });
+  });
 
-function getParsingFlagsSchema(): JsonSchema {
-  const parsingFlagsSchema =
-    schema.properties?.files?.properties?.gt?.properties?.parsingFlags;
-
-  expect(parsingFlagsSchema).toBeDefined();
-  return parsingFlagsSchema ?? {};
-}
-
-describe('GT config schema framework', () => {
-  it('lists every supported React framework', () => {
-    expect(schema.properties?.framework?.enum).toEqual([
-      ...SUPPORTED_REACT_FRAMEWORKS,
-    ]);
+  it.each([
+    [
+      'the removed heading option',
+      { options: { experimentalAddHeaderAnchorIds: 'mintlify' } },
+    ],
+    ['heading ID shorthand', { options: { headingIds: 'mintlify' } }],
+    ['a boolean heading option', { options: { headingIds: false } }],
+    [
+      'heading IDs without a format',
+      { options: { headingIds: { mode: 'generate' } } },
+    ],
+    [
+      'heading IDs without a mode',
+      { options: { headingIds: { format: 'mintlify' } } },
+    ],
+    [
+      'a generic heading format',
+      { options: { headingIds: { format: 'default', mode: 'generate' } } },
+    ],
+    [
+      'unknown heading mode',
+      { options: { headingIds: { format: 'mintlify', mode: 'auto' } } },
+    ],
+    ['an unknown key', { unknownKey: true }],
+    ['an apiKey', { apiKey: 'secret' }],
+    ['a lowercase model provider', { modelProvider: 'openai' }],
+    ['an unknown file type', { files: { docx: { include: ['a'] } } }],
+    [
+      'JSON include with composite',
+      {
+        options: {
+          jsonSchema: {
+            '*.json': {
+              include: ['$.a'],
+              composite: { '$.l': { type: 'array', include: ['$.t'] } },
+            },
+          },
+        },
+      },
+    ],
+    [
+      'JSON options without include, composite or preset',
+      { options: { jsonSchema: { '*.json': {} } } },
+    ],
+    [
+      'an unknown transformationFormat',
+      { files: { json: { include: ['a'], transformationFormat: 'bogus' } } },
+    ],
+  ])('rejects %s', (_name, config) => {
+    expect(validate(config)).toBe(false);
   });
 });
 
 describe('GT config schema parsing flags', () => {
-  it('adds only the Vue parsing flag surface', () => {
-    expect(Object.keys(getParsingFlagProperties()).sort()).toEqual([
-      'viteConfigPath',
-      'vueCompilerOptions',
-    ]);
-  });
-
-  it('validates Vue options without rejecting existing React flags', () => {
-    const validate = new Ajv({ strict: false }).compile(
-      getParsingFlagsSchema()
-    );
+  it('validates Vue options alongside the React flags', () => {
+    const withParsingFlags = (parsingFlags: unknown) => ({
+      files: { gt: { parsingFlags } },
+    });
 
     expect(
-      validate({
-        autoderive: { jsx: true },
-        devHotReload: { strings: true },
-        vueCompilerOptions: { whitespace: 'preserve' },
-      })
+      validate(
+        withParsingFlags({
+          autoderive: true,
+          devHotReload: { jsx: true },
+          vueCompilerOptions: { whitespace: 'preserve' },
+        })
+      )
     ).toBe(true);
     expect(
-      validate({
-        devHotReload: true,
-        vueCompilerOptions: { unsupportedVueOption: true },
-      })
+      validate(
+        withParsingFlags({
+          devHotReload: { jsx: true },
+          vueCompilerOptions: { unsupportedVueOption: true },
+        })
+      )
     ).toBe(false);
-  });
-
-  it('matches the exact Vue compiler option contract', () => {
-    expect(getParsingFlagProperties().vueCompilerOptions).toEqual({
-      type: 'object',
-      description: 'Hash-affecting Vue template compiler options',
-      properties: {
-        whitespace: {
-          type: 'string',
-          enum: ['condense', 'preserve'],
-        },
-        delimiters: {
-          type: 'array',
-          items: [
-            { type: 'string', minLength: 1 },
-            { type: 'string', minLength: 1 },
-          ],
-          additionalItems: false,
-          minItems: 2,
-          maxItems: 2,
-        },
-      },
-      additionalProperties: false,
-    });
-  });
-
-  it('requires a meaningful Vite config path', () => {
-    expect(getParsingFlagProperties().viteConfigPath).toEqual({
-      type: 'string',
-      minLength: 1,
-      pattern: '\\S',
-      description: 'Vite config path relative to the project root',
-    });
+    expect(validate(withParsingFlags({ viteConfigPath: ' ' }))).toBe(false);
   });
 });
 
 describe('GT config schema static url options', () => {
-  it('accepts the boolean and object forms of experimentalLocalizeStaticUrls', () => {
-    const validate = new Ajv({ strict: false }).compile(
-      schema.properties?.options?.properties?.experimentalLocalizeStaticUrls ??
-        {}
-    );
+  it('accepts the boolean and object forms of localizeStaticUrls', () => {
+    const withOption = (localizeStaticUrls: unknown) => ({
+      options: { localizeStaticUrls },
+    });
 
-    expect(validate(true)).toBe(true);
-    expect(validate({ skipUntranslatedPages: true })).toBe(true);
-    expect(validate({ attributes: ['href*'] })).toBe(true);
-    expect(validate({ unknownOption: true })).toBe(false);
+    expect(validate(withOption(true))).toBe(true);
+    expect(validate(withOption({ skipUntranslatedPages: true }))).toBe(true);
+    expect(validate(withOption({ attributes: ['href*'] }))).toBe(true);
+    expect(validate(withOption({ unknownOption: true }))).toBe(false);
   });
 
   it('accepts docsUrlPattern as one pattern or a list', () => {
-    const validate = new Ajv({ strict: false }).compile(
-      schema.properties?.options?.properties?.docsUrlPattern ?? {}
-    );
+    const withPattern = (docsUrlPattern: unknown) => ({
+      options: { docsUrlPattern },
+    });
 
-    expect(validate('/docs/[locale]')).toBe(true);
-    expect(validate(['/docs/[locale]', '/ai/docs/[locale]'])).toBe(true);
-    expect(validate([])).toBe(false);
-    expect(validate([1])).toBe(false);
+    expect(validate(withPattern('/docs/[locale]'))).toBe(true);
+    expect(validate(withPattern(['/docs/[locale]', '/ai/docs/[locale]']))).toBe(
+      true
+    );
+    expect(validate(withPattern([]))).toBe(false);
+    expect(validate(withPattern([1]))).toBe(false);
+  });
+});
+
+describe('library config JSON Schemas', () => {
+  const routing = {
+    locales: ['fr'],
+    prefixDefaultLocale: true,
+    pathConfig: { '/about': { fr: '/a-propos' } },
+  };
+
+  it("accept gt-next's routing keys only in gt-next's schema", () => {
+    expect(validateFor('next')(routing)).toBe(true);
+    expect(validateFor('react')(routing)).toBe(false);
+    expect(validate(routing)).toBe(false);
+  });
+
+  it('accept the CLI keys in every library schema', () => {
+    const config = { locales: ['fr'], files: { gt: { publish: true } } };
+    for (const directory of ['next', 'react', 'tanstack-start', 'vue']) {
+      expect(validateFor(directory)(config)).toBe(true);
+    }
   });
 });
 
 describe('GT config schema image file types', () => {
   it.each(IMAGE_FILE_TYPES)('accepts files.%s', (fileType) => {
-    const validate = new Ajv({ strict: false }).compile(
-      schema.properties?.files ?? {}
-    );
+    const withFiles = (files: unknown) => ({ files });
 
     expect(
-      validate({ [fileType]: { include: ['public/[locale]/**/*'] } })
+      validate(withFiles({ [fileType]: { include: ['public/[locale]/**/*'] } }))
     ).toBe(true);
-    expect(validate({ [fileType]: { unknownOption: true } })).toBe(false);
+    expect(validate(withFiles({ [fileType]: { unknownOption: true } }))).toBe(
+      false
+    );
   });
 });

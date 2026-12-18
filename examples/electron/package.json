@@ -1,0 +1,32 @@
+{
+  "name": "electron-example",
+  "private": true,
+  "version": "0.0.1-samsara.2",
+  "packageManager": "pnpm@10.20.0",
+  "type": "module",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.main.json && vite build",
+    "start": "pnpm run build && electron .",
+    "generate": "gt generate",
+    "lint": "oxlint --config ../.oxlintrc.react.json .",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.main.json --noEmit"
+  },
+  "dependencies": {
+    "gt-i18n": "workspace:*",
+    "gt-react": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "gt": "workspace:*",
+    "oxlint": "^1.96.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}

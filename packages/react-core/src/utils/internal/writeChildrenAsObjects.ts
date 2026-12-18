@@ -1,7 +1,10 @@
-import { getVariableName } from '../variables/getVariableName';
-import { TaggedChild, TaggedChildren, TaggedElement } from '../../utils/types';
+import {
+  GTTag,
+  TaggedChild,
+  TaggedChildren,
+  TaggedElement,
+} from '../../utils/types';
 import { isValidTaggedElement } from '../../utils/utils';
-import { minifyVariableType } from 'generaltranslation/internal';
 import {
   GTProp,
   HTML_CONTENT_PROPS,
@@ -10,8 +13,8 @@ import {
   JsxChildren,
   JsxElement,
   Variable,
-} from '@generaltranslation/format/types';
-import type { Transformation } from 'generaltranslation/types';
+} from '@generaltranslation/format';
+import { BRANCH_TRANSFORMATIONS } from '@generaltranslation/format/internal';
 
 /**
  * Gets the tag name of a React element.
@@ -19,9 +22,8 @@ import type { Transformation } from 'generaltranslation/types';
  * @returns {string} - The tag name of the React element.
  */
 const getTagName = (child: TaggedElement): string => {
-  if (!child) return '';
   const { type, props } = child;
-  if (type && typeof type === 'function') {
+  if (typeof type === 'function') {
     if (
       'displayName' in type &&
       typeof type.displayName === 'string' &&
@@ -36,10 +38,16 @@ const getTagName = (child: TaggedElement): string => {
   if (props['data-_gt']?.id) return `C${props['data-_gt'].id}`;
   return 'function';
 };
+/** What each kind of branching element is stored as. */
+const TRANSFORMATION_CODES = {
+  select: BRANCH_TRANSFORMATIONS.Select,
+  plural: BRANCH_TRANSFORMATIONS.Plural,
+  ordinal: BRANCH_TRANSFORMATIONS.Ordinal,
+} as const;
+
 const createGTProp = (
-  transformation: Transformation,
-  props: Record<string, unknown>,
-  branches?: Record<string, TaggedChildren>
+  tag: GTTag,
+  props: Record<string, unknown>
 ): GTProp | undefined => {
   // Add translatable HTML content props
   let newGTProp: GTProp = Object.entries(HTML_CONTENT_PROPS).reduce<GTProp>(
@@ -54,21 +62,25 @@ const createGTProp = (
   );
 
   // Check if plural or branch
-  if (
-    (transformation === 'plural' || transformation === 'branch') &&
-    branches
-  ) {
+  if ('branches' in tag && tag.branches) {
     const newBranches: Record<string, JsxChildren> = {};
-    Object.entries(branches).forEach(
+    Object.entries(tag.branches).forEach(
       ([key, value]: [string, TaggedChildren]) => {
+        // Empty children render as the fallback, but are no content to store.
+        if (
+          key === 'other' &&
+          (value == null || value === false || value === '')
+        )
+          return;
         newBranches[key] = writeChildrenAsObjects(value);
       }
     );
-    newGTProp = {
-      ...newGTProp,
-      b: newBranches,
-      t: transformation === 'plural' ? 'p' : 'b',
-    };
+    if (Object.keys(newBranches).length)
+      newGTProp = {
+        ...newGTProp,
+        b: newBranches,
+        t: TRANSFORMATION_CODES[tag.transformation],
+      };
   }
 
   return Object.keys(newGTProp).length ? newGTProp : undefined;
@@ -91,15 +103,12 @@ const handleSingleChildElement = (
     const generaltranslation = props['data-_gt'];
 
     // Check if variable
-    const transformation = generaltranslation.transformation;
-    if (transformation === 'variable') {
-      const variableType = generaltranslation.variableType || 'variable';
-      const variableName = getVariableName(props, variableType);
-      const minifiedVariableType = minifyVariableType(variableType);
+    if (generaltranslation.transformation === 'variable') {
       return {
         i: generaltranslation.id,
-        k: variableName,
-        v: minifiedVariableType,
+        ...(typeof props.name === 'string' &&
+          props.name !== '' && { k: props.name }),
+        v: generaltranslation.variableType,
       };
     }
 
@@ -107,11 +116,7 @@ const handleSingleChildElement = (
     minifiedElement.i = generaltranslation.id;
 
     // Add GT prop
-    minifiedElement.d = createGTProp(
-      transformation as Transformation,
-      props,
-      generaltranslation.branches
-    );
+    minifiedElement.d = createGTProp(generaltranslation, props);
   }
   if (props.children) {
     minifiedElement.c = writeChildrenAsObjects(props.children);

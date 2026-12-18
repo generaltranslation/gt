@@ -11,6 +11,7 @@ import {
   TransformOption,
 } from '../../types/index.js';
 import { logErrorAndExit } from '../../console/logging.js';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import fg from 'fast-glob';
 import { SUPPORTED_FILE_EXTENSIONS } from '../../formats/files/supportedFiles.js';
 import { logger } from '../../console/logger.js';
@@ -54,7 +55,7 @@ export function resolveLocaleFiles(
  * Normalizes include patterns into plain path strings and tracks which
  * patterns have explicit publish flags.
  */
-export function normalizeIncludePatterns(patterns: IncludePattern[]): {
+function normalizeIncludePatterns(patterns: IncludePattern[]): {
   paths: string[];
   publishPatterns: string[];
   unpublishPatterns: string[];
@@ -115,12 +116,7 @@ export function resolveFiles(
     if (fileType === 'xcstrings') validateXcstringsInPlace(files.xcstrings);
     // ==== TRANSFORMS ==== //
     const transform = files[fileType]?.transform;
-    if (
-      transform &&
-      (typeof transform === 'string' ||
-        typeof transform === 'object' ||
-        Array.isArray(transform))
-    ) {
+    if (transform) {
       transformPaths[fileType] = transform;
     }
     // Validate source -> output format transforms during settings generation.
@@ -163,7 +159,7 @@ export function resolveFiles(
       // Classify resolved paths by effective requiresReview policy
       classifyRequiresReviewPaths(
         filePaths.resolvedPaths,
-        validateRequiresReviewConfig(files[fileType]?.requiresReview, fileType),
+        files[fileType]?.requiresReview,
         requiresReviewDefault,
         cwd,
         locale,
@@ -292,7 +288,8 @@ export function expandGlobPatterns(
         const placeholderPath = buildPlaceholderPathFromPattern(
           patternPath,
           absolutePath,
-          localeTag
+          localeTag,
+          locale
         );
         originalAbsolutePath = placeholderPath;
       }
@@ -304,10 +301,13 @@ export function expandGlobPatterns(
   return { resolvedPaths, placeholderPaths };
 }
 
+const LOCALE_GROUP_PREFIX = 'gtLocale';
+
 function buildPlaceholderPathFromPattern(
   patternPath: string,
   absolutePath: string,
-  localeTag: string
+  localeTag: string,
+  locale: string
 ): string {
   if (!patternPath.includes(localeTag)) {
     return absolutePath;
@@ -319,9 +319,13 @@ function buildPlaceholderPathFromPattern(
   const baseRegex = micromatch.makeRe(posixPattern, {
     literalBrackets: true,
   });
+  // Named, so the groups micromatch adds for braces and extglobs are left
+  // alone; the locale itself, so a group takes no more of the path than it.
+  const localeSource = locale.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let localeGroups = 0;
   const localeRegexSource = baseRegex.source.replace(
     /\\\[locale\\\]/g,
-    '([^/]+)'
+    () => `(?<${LOCALE_GROUP_PREFIX}${localeGroups++}>${localeSource})`
   );
   const flags = baseRegex.flags.includes('d')
     ? baseRegex.flags
@@ -330,19 +334,20 @@ function buildPlaceholderPathFromPattern(
   const match = matcher.exec(posixPath);
 
   const matchWithIndices = match as RegExpExecArray & {
-    indices?: Array<[number, number]>;
+    indices?: { groups?: Record<string, [number, number] | undefined> };
   };
 
-  if (!match || !matchWithIndices.indices) {
+  if (!match || !matchWithIndices.indices?.groups) {
     return absolutePath;
   }
 
   let placeholderPosixPath = posixPath;
-  const indices = matchWithIndices.indices;
+  const localeSpans = Object.entries(matchWithIndices.indices.groups)
+    .filter(([name]) => name.startsWith(LOCALE_GROUP_PREFIX))
+    .flatMap(([, span]) => (span ? [span] : []))
+    .sort(([first], [second]) => second - first);
 
-  for (let i = indices.length - 1; i >= 1; i--) {
-    const [start, end] = indices[i];
-    if (start === -1 || end === -1) continue;
+  for (const [start, end] of localeSpans) {
     placeholderPosixPath =
       placeholderPosixPath.slice(0, start) +
       localeTag +
@@ -378,18 +383,18 @@ function classifyPublishPaths(
 
   for (const pattern of publishPatterns) {
     const matched = new Set(micromatch(posixPaths, toAbsoluteGlob(pattern)));
-    for (let i = 0; i < posixPaths.length; i++) {
-      if (matched.has(posixPaths[i])) {
-        publishPaths.add(resolvedPaths[i]);
+    for (const resolvedPath of resolvedPaths) {
+      if (matched.has(toPosixPath(resolvedPath))) {
+        publishPaths.add(resolvedPath);
       }
     }
   }
 
   for (const pattern of unpublishPatterns) {
     const matched = new Set(micromatch(posixPaths, toAbsoluteGlob(pattern)));
-    for (let i = 0; i < posixPaths.length; i++) {
-      if (matched.has(posixPaths[i])) {
-        unpublishPaths.add(resolvedPaths[i]);
+    for (const resolvedPath of resolvedPaths) {
+      if (matched.has(toPosixPath(resolvedPath))) {
+        unpublishPaths.add(resolvedPath);
       }
     }
   }
@@ -406,7 +411,13 @@ function validateXcstringsInPlace(config: FilesOptions['xcstrings']): void {
   if (!config) return;
   if (config.transform) {
     logErrorAndExit(
-      'files.xcstrings.transform is not supported. An .xcstrings catalog holds every locale in one file and is updated in place, so remove the transform.'
+      createDiagnosticMessage({
+        source: 'gt',
+        severity: 'Error',
+        whatHappened: 'files.xcstrings.transform is not supported',
+        why: 'an .xcstrings catalog holds every locale in one file and is updated in place',
+        fix: 'Remove the transform',
+      })
     );
   }
   const localePatterns = normalizeIncludePatterns(
@@ -414,47 +425,16 @@ function validateXcstringsInPlace(config: FilesOptions['xcstrings']): void {
   ).paths.filter((pattern) => pattern.includes('[locale]'));
   if (localePatterns.length > 0) {
     logErrorAndExit(
-      `files.xcstrings.include must not contain [locale]: ${localePatterns
-        .map((pattern) => `"${pattern}"`)
-        .join(
-          ', '
-        )}. An .xcstrings catalog holds every locale in one file and is updated in place, so point the pattern at the catalog itself.`
+      createDiagnosticMessage({
+        source: 'gt',
+        severity: 'Error',
+        whatHappened: 'files.xcstrings.include must not contain [locale]',
+        why: 'an .xcstrings catalog holds every locale in one file and is updated in place',
+        details: localePatterns.map((pattern) => `"${pattern}"`),
+        fix: 'Point the pattern at the catalog itself',
+      })
     );
   }
-}
-
-/**
- * Validates a file-type requiresReview config value. Only a boolean or an
- * object of include/exclude glob string arrays is accepted — notably not
- * string "true"/"false", so a misquoted boolean fails loudly instead of
- * silently changing review policy (and with it, version identity).
- */
-function validateRequiresReviewConfig(
-  config: unknown,
-  fileType: string
-): RequiresReviewConfig | undefined {
-  if (config === undefined || typeof config === 'boolean') {
-    return config;
-  }
-  const isStringArray = (value: unknown): value is string[] =>
-    Array.isArray(value) && value.every((item) => typeof item === 'string');
-  if (
-    config !== null &&
-    typeof config === 'object' &&
-    !Array.isArray(config) &&
-    Object.keys(config).every((key) => key === 'include' || key === 'exclude')
-  ) {
-    const { include, exclude } = config as Record<string, unknown>;
-    if (
-      (include === undefined || isStringArray(include)) &&
-      (exclude === undefined || isStringArray(exclude))
-    ) {
-      return config as RequiresReviewConfig;
-    }
-  }
-  return logErrorAndExit(
-    `files.${fileType}.requiresReview must be a boolean or an object of glob string arrays: { include?: string[], exclude?: string[] }`
-  );
 }
 
 /**
@@ -495,12 +475,13 @@ function classifyRequiresReviewPaths(
   const included = matchAny(config.include ?? []);
   const excluded = matchAny(config.exclude ?? []);
 
-  for (let i = 0; i < posixPaths.length; i++) {
-    const requiresReview = excluded.has(posixPaths[i])
+  for (const resolvedPath of resolvedPaths) {
+    const posixPath = toPosixPath(resolvedPath);
+    const requiresReview = excluded.has(posixPath)
       ? false
-      : included.has(posixPaths[i]) || requiresReviewDefault;
+      : included.has(posixPath) || requiresReviewDefault;
     if (requiresReview) {
-      requiresReviewPaths.add(resolvedPaths[i]);
+      requiresReviewPaths.add(resolvedPath);
     }
   }
 }

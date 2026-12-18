@@ -1,4 +1,4 @@
-use crate::ast::constants::PLURAL_FORMS;
+use crate::ast::constants::{plural_branch_key, FALLBACK_BRANCH_KEY};
 use crate::ast::utilities::{
   build_sanitized_text_content, extract_html_content_props, filter_jsx_children, get_tag_name,
   get_variable_type, js_number_to_string,
@@ -48,16 +48,13 @@ impl<'a> JsxTraversal<'a> {
     // Build sanitized children directly from JSX children
     if let Some(sanitized_children) = self.build_sanitized_children(&element.children) {
       // Get the context from the element
-      let context = extract_attribute_from_jsx_attr(element, "context")
-        .or_else(|| extract_attribute_from_jsx_attr(element, "$context"));
+      let context = extract_attribute_from_jsx_attr(element, "context");
 
       // Get the max chars from the element
-      let max_chars = extract_max_chars_from_jsx_attr(element, "maxChars")
-        .or_else(|| extract_max_chars_from_jsx_attr(element, "$maxChars"));
+      let max_chars = extract_max_chars_from_jsx_attr(element, "maxChars");
 
       // Check if sanitized children contain static components or context contains derive - if so, return empty hash
-      let has_derive_in_context = jsx_attr_contains_derive_call(element, "context")
-        || jsx_attr_contains_derive_call(element, "$context");
+      let has_derive_in_context = jsx_attr_contains_derive_call(element, "context");
       let has_static = JsxHasher::contains_static(&sanitized_children) || has_derive_in_context;
       
       // Create the full SanitizedData structure to match TypeScript compiler inputs
@@ -213,7 +210,7 @@ impl<'a> JsxTraversal<'a> {
         if let Some(variable) = self.build_sanitized_variable(element) {
           Some(SanitizedChild::Variable(variable))
         } else {
-          // Build as element (includes Branch/Plural components with branches)
+          // Build as element (includes Select/Plural components with branches)
           self
             .build_sanitized_element(element)
             .map(|el| SanitizedChild::Element(Box::new(el)))
@@ -253,17 +250,17 @@ impl<'a> JsxTraversal<'a> {
     true
   }
 
-  /// Check if a Branch component is valid
+  /// Check if a Select component is valid
   fn is_valid_branch_component(
     &self,
     element: &JSXElement,
     component_info: &ComponentInfo,
   ) -> bool {
-    // Check if component has required 'branch' attribute
+    // Check if component has required 'value' attribute
     let has_branch_attr = element.opening.attrs.iter().any(|attr| {
       if let JSXAttrOrSpread::JSXAttr(jsx_attr) = attr {
         if let JSXAttrName::Ident(name_ident) = &jsx_attr.name {
-          return name_ident.sym.as_ref() == "branch";
+          return name_ident.sym.as_ref() == "value";
         }
       }
       false
@@ -289,40 +286,56 @@ impl<'a> JsxTraversal<'a> {
       return None; // This will be handled by build_sanitized_variable
     }
 
-    // Branch and Plural components are handled as SanitizedElements with branches
+    // Select and Plural components are handled as SanitizedElements with branches
 
     let mut sanitized_element = SanitizedElement {
-      b: None, // Will be set for Branch/Plural components
+      b: None, // Will be set for Select/Plural components
       c: None,
       t: None, // Will be set based on component type
       d: None,
     };
 
-    // Build children directly as sanitized
+    let is_branching = component_info.is_gt_component
+      && (self.is_plural_component(&tag_name) || self.is_branch_component(&tag_name));
+
+    // Build children directly as sanitized. The children of a Select or a
+    // Plural are its `other` branch, counted from the element's id like one.
+    let mut fallback = None;
     if !element.children.is_empty() {
-      sanitized_element.c = self
-        .build_sanitized_children(&element.children)
-        .map(Box::new);
+      if is_branching {
+        fallback = self
+          .build_sanitized_children_with_counter(&element.children, self.id_counter)
+          .filter(|children| !is_empty_text(children));
+      } else {
+        sanitized_element.c = self
+          .build_sanitized_children(&element.children)
+          .map(Box::new);
+      }
     }
 
     // Handle different component types
     if component_info.is_gt_component {
-      if self.is_plural_component(&tag_name) {
-        if !self.is_valid_plural_component(element, &component_info) {
+      if is_branching {
+        let is_valid = if self.is_plural_component(&tag_name) {
+          self.is_valid_plural_component(element, &component_info)
+        } else {
+          self.is_valid_branch_component(element, &component_info)
+        };
+        if !is_valid {
           return None;
         }
-        if let Some(branches) = component_info.branches {
+        let mut branches = component_info.branches.unwrap_or_default();
+        if let Some(children) = fallback {
+          branches.insert(
+            FALLBACK_BRANCH_KEY.to_string(),
+            Box::new(SanitizedChild::Fragment(Box::new(children))),
+          );
+        }
+        // As in the runtime, an element with no branch stores no transformation.
+        if !branches.is_empty() {
           sanitized_element.b = Some(branches);
+          sanitized_element.t = component_info.transformation;
         }
-        sanitized_element.t = component_info.transformation;
-      } else if self.is_branch_component(&tag_name) {
-        if !self.is_valid_branch_component(element, &component_info) {
-          return None;
-        }
-        if let Some(branches) = component_info.branches {
-          sanitized_element.b = Some(branches);
-        }
-        sanitized_element.t = component_info.transformation;
       } else {
         // Handle other GT components (T, etc.) with GT data
         let gt_prop = SanitizedGtProp {
@@ -347,11 +360,8 @@ impl<'a> JsxTraversal<'a> {
     let component_info = self.analyze_gt_component(&tag_name, &element.opening.attrs);
 
     if let Some(var_type) = component_info.variable_type {
-      // Extract variable name from children or attributes with proper prefix
-      let variable_key = self.extract_variable_key(element, &var_type);
-
       Some(SanitizedVariable {
-        k: Some(variable_key),
+        k: Self::extract_variable_name(element),
         v: Some(var_type),
         t: None,
       })
@@ -360,16 +370,15 @@ impl<'a> JsxTraversal<'a> {
     }
   }
 
-  /// Extract variable key from JSX element (from children or name attribute)
-  fn extract_variable_key(&mut self, element: &JSXElement, var_type: &VariableType) -> String {
-    // First, check for a 'name' attribute
+  /// The name a variable was given: a non-empty `name` string attribute
+  fn extract_variable_name(element: &JSXElement) -> Option<String> {
     for attr in &element.opening.attrs {
       if let JSXAttrOrSpread::JSXAttr(jsx_attr) = attr {
         if let JSXAttrName::Ident(name_ident) = &jsx_attr.name {
           if name_ident.sym.as_ref() == "name" {
             if let Some(JSXAttrValue::Str(str_lit)) = &jsx_attr.value {
               if !str_lit.value.is_empty() {
-                return str_lit.value.to_string_lossy().to_string();
+                return Some(str_lit.value.to_string_lossy().to_string());
               }
             }
           }
@@ -377,18 +386,10 @@ impl<'a> JsxTraversal<'a> {
       }
     }
 
-    // Fallback: generate proper key based on variable type with current counter
-    match var_type {
-      VariableType::Number => format!("_gt_n_{}", self.id_counter),
-      VariableType::Currency => format!("_gt_cost_{}", self.id_counter),
-      VariableType::Date => format!("_gt_date_{}", self.id_counter),
-      VariableType::RelativeTime => format!("_gt_time_{}", self.id_counter),
-      VariableType::Variable => format!("_gt_value_{}", self.id_counter),
-      VariableType::Static => format!("_gt_static_{}", self.id_counter),
-    }
+    None
   }
 
-  /// Check if this is a Branch component
+  /// Check if this is a Select component
   pub fn is_branch_component(&self, tag_name: &str) -> bool {
     // Named import
     if let Some(translation_variable) = self
@@ -397,13 +398,13 @@ impl<'a> JsxTraversal<'a> {
       .scope_tracker
       .get_translation_variable(&Atom::from(tag_name))
     {
-      if translation_variable.original_name.as_str() == "Branch" {
+      if translation_variable.original_name.as_str() == "Select" {
         return true;
       }
     }
 
     // Namespace import
-    if tag_name.ends_with(".Branch") {
+    if tag_name.ends_with(".Select") {
       let namespace = tag_name.split('.').next().unwrap_or("");
       if self
         .visitor
@@ -418,8 +419,13 @@ impl<'a> JsxTraversal<'a> {
     false
   }
 
-  /// Check if this is a Plural component
+  /// Check if this is a Plural or an Ordinal component
   pub fn is_plural_component(&self, tag_name: &str) -> bool {
+    self.plural_transformation(tag_name).is_some()
+  }
+
+  /// The stored transformation of a Plural ("p") or an Ordinal ("o")
+  fn plural_transformation(&self, tag_name: &str) -> Option<&'static str> {
     // Named import
     if let Some(translation_variable) = self
       .visitor
@@ -427,13 +433,13 @@ impl<'a> JsxTraversal<'a> {
       .scope_tracker
       .get_translation_variable(&Atom::from(tag_name))
     {
-      if translation_variable.original_name.as_str() == "Plural" {
-        return true;
+      if let Some(transformation) = plural_transformation(translation_variable.original_name.as_str()) {
+        return Some(transformation);
       }
     }
 
     // Namespace import
-    if tag_name.ends_with(".Plural") {
+    if let Some((_, component)) = tag_name.rsplit_once('.') {
       let namespace = tag_name.split('.').next().unwrap_or("");
       if self
         .visitor
@@ -441,11 +447,11 @@ impl<'a> JsxTraversal<'a> {
         .namespace_imports
         .contains(&Atom::from(namespace))
       {
-        return true;
+        return plural_transformation(component);
       }
     }
 
-    false
+    None
   }
 
   /// Analyze if this is a GT component and extract relevant info
@@ -462,15 +468,15 @@ impl<'a> JsxTraversal<'a> {
       .visitor
       .should_track_component_as_branch(&Atom::from(tag_name))
     {
-      // Branch and Plural components
+      // Select and Plural components
       info.is_gt_component = true;
 
       // Determine transformation type
       if self.is_branch_component(tag_name) {
-        info.transformation = Some(String::from("b"));
+        info.transformation = Some(String::from("s"));
         info.branches = self.extract_branch_props(attrs);
-      } else if self.is_plural_component(tag_name) {
-        info.transformation = Some(String::from("p"));
+      } else if let Some(transformation) = self.plural_transformation(tag_name) {
+        info.transformation = Some(String::from(transformation));
         info.branches = self.extract_plural_props(attrs);
       }
     } else if self
@@ -500,12 +506,12 @@ impl<'a> JsxTraversal<'a> {
         } else if is_branch {
           info.is_gt_component = true;
           match component {
-            "Branch" => {
-              info.transformation = Some("b".to_string());
+            "Select" => {
+              info.transformation = Some("s".to_string());
               info.branches = self.extract_branch_props(attrs);
             }
-            "Plural" => {
-              info.transformation = Some("p".to_string());
+            "Plural" | "Ordinal" => {
+              info.transformation = plural_transformation(component).map(String::from);
               info.branches = self.extract_plural_props(attrs);
             }
             _ => {
@@ -523,7 +529,7 @@ impl<'a> JsxTraversal<'a> {
     info
   }
 
-  /// Extract branch props from Branch component attributes
+  /// Extract branch props from Select component attributes
   fn extract_branch_props(
     &mut self,
     attrs: &[JSXAttrOrSpread],
@@ -535,8 +541,8 @@ impl<'a> JsxTraversal<'a> {
         if let JSXAttrName::Ident(name_ident) = &jsx_attr.name {
           let prop_name = name_ident.sym.as_ref();
 
-          // Skip special props
-          if matches!(prop_name, "branch") || prop_name.starts_with("data-") {
+          // Skip special props. `other` is not a prop: it is the children.
+          if matches!(prop_name, "value" | FALLBACK_BRANCH_KEY) || prop_name.starts_with("data-") {
             continue;
           }
 
@@ -569,11 +575,11 @@ impl<'a> JsxTraversal<'a> {
         if let JSXAttrName::Ident(name_ident) = &jsx_attr.name {
           let prop_name = name_ident.sym.as_ref();
 
-          // Only include valid plural forms
-          if PLURAL_FORMS.contains(prop_name) {
+          // Only include plural branches
+          if let Some(key) = plural_branch_key(prop_name) {
             if let Some(value) = &jsx_attr.value {
               if let Some(sanitized_children) = self.build_sanitized_child_from_attr_value(value) {
-                branches.insert(prop_name.to_string(), Box::new(sanitized_children));
+                branches.insert(key, Box::new(sanitized_children));
               }
             }
           }
@@ -729,6 +735,11 @@ impl<'a> JsxTraversal<'a> {
 use crate::visitor::expr_utils::is_allowed_dynamic_content;
 
 /// Recursively check if any JSX descendant contains a dynamic expression
+/// An empty string as the only child is no fallback content, as in the runtime
+fn is_empty_text(children: &SanitizedChildren) -> bool {
+  matches!(children, SanitizedChildren::Single(child) if matches!(child.as_ref(), SanitizedChild::Text(text) if text.is_empty()))
+}
+
 fn has_dynamic_content_recursive(children: &[JSXElementChild]) -> bool {
   children.iter().any(|child| match child {
     JSXElementChild::JSXExprContainer(container) => {
@@ -743,6 +754,16 @@ fn has_dynamic_content_recursive(children: &[JSXElementChild]) -> bool {
     JSXElementChild::JSXSpreadChild(_) => true,
     _ => false,
   })
+}
+
+/// The stored transformation of a component: "p" for a Plural, "o" for an
+/// Ordinal, which differs only in its categories.
+fn plural_transformation(component: &str) -> Option<&'static str> {
+  match component {
+    "Plural" => Some("p"),
+    "Ordinal" => Some("o"),
+    _ => None,
+  }
 }
 
 impl Default for HtmlContentProps {
@@ -773,7 +794,7 @@ mod tests {
       statistics: Statistics::default(),
       traversal_state: TraversalState::default(),
       import_tracker: ImportTracker::default(),
-      settings: PluginSettings::new(LogLevel::Silent, false, None, false, false, false),
+      settings: PluginSettings::new(LogLevel::Silent, false, None, false, false),
       logger: Logger::new(LogLevel::Silent),
       string_collector: crate::ast::StringCollector::new(),
     }
@@ -783,7 +804,7 @@ mod tests {
   fn create_jsx_text(content: &str) -> JSXText {
     JSXText {
       span: DUMMY_SP,
-      value: Atom::new(content),
+      value: Atom::new(content).into(),
       raw: Atom::new(content),
     }
   }
@@ -947,7 +968,7 @@ mod tests {
       let traversal = JsxTraversal::new(&visitor);
 
       // Without any imports, should return false
-      assert!(!traversal.is_branch_component("Branch"));
+      assert!(!traversal.is_branch_component("Select"));
       assert!(!traversal.is_branch_component("CustomBranch"));
     }
 
@@ -967,35 +988,8 @@ mod tests {
       let traversal = JsxTraversal::new(&visitor);
 
       // Namespace components without imports should return false
-      assert!(!traversal.is_branch_component("GT.Branch"));
+      assert!(!traversal.is_branch_component("GT.Select"));
       assert!(!traversal.is_plural_component("GT.Plural"));
-    }
-  }
-
-  mod extract_variable_key {
-    use super::*;
-
-    #[test]
-    fn generates_fallback_keys() {
-      let visitor = create_test_visitor();
-      let mut traversal = JsxTraversal::new(&visitor);
-      let element = create_jsx_element("Var");
-
-      // Test different variable types generate different keys
-      let number_key = traversal.extract_variable_key(&element, &VariableType::Number);
-      assert!(number_key.starts_with("_gt_n_"));
-
-      let currency_key = traversal.extract_variable_key(&element, &VariableType::Currency);
-      assert!(currency_key.starts_with("_gt_cost_"));
-
-      let date_key = traversal.extract_variable_key(&element, &VariableType::Date);
-      assert!(date_key.starts_with("_gt_date_"));
-
-      let var_key = traversal.extract_variable_key(&element, &VariableType::Variable);
-      assert!(var_key.starts_with("_gt_value_"));
-
-      let static_key = traversal.extract_variable_key(&element, &VariableType::Static);
-      assert!(static_key.starts_with("_gt_static_"));
     }
   }
 
@@ -1184,6 +1178,18 @@ mod tests {
       })
     }
 
+    #[test]
+    fn reads_only_an_authored_variable_name() {
+      let mut element = create_jsx_element("Var");
+      assert_eq!(JsxTraversal::extract_variable_name(&element), None);
+
+      element.opening.attrs = vec![create_string_attr("name", "user")];
+      assert_eq!(
+        JsxTraversal::extract_variable_name(&element),
+        Some("user".to_string())
+      );
+    }
+
     fn create_number_attr(name: &str, value: f64) -> JSXAttrOrSpread {
       JSXAttrOrSpread::JSXAttr(JSXAttr {
         span: DUMMY_SP,
@@ -1228,6 +1234,132 @@ mod tests {
             ctxt: SyntaxContext::empty(),
           }),
         }),
+      }
+    }
+
+    #[test]
+    fn context_prop_hash_matches_typescript_hash_source() {
+      let visitor = create_test_visitor();
+      let mut traversal = JsxTraversal::new(&visitor);
+      let mut with_context = create_jsx_element_with_children("T", vec![create_jsx_text_child("Book")]);
+      with_context.opening.attrs = vec![create_string_attr("context", "A noun")];
+      let mut with_prefixed_context = create_jsx_element_with_children("T", vec![create_jsx_text_child("Book")]);
+      with_prefixed_context.opening.attrs = vec![create_string_attr("$context", "A noun")];
+
+      // hashSource({ source: 'Book', context: 'A noun', dataFormat: 'JSX' }) from generaltranslation/id
+      assert_eq!(traversal.calculate_element_hash(&with_context).0, "e1642f3069257bf7");
+      // hashSource({ source: 'Book', dataFormat: 'JSX' }): `$context` is not read
+      assert_eq!(traversal.calculate_element_hash(&with_prefixed_context).0, "0706372c13931291");
+    }
+
+    #[test]
+    fn children_of_a_plural_are_its_other_branch() {
+      let mut visitor = create_test_visitor();
+      visitor.import_tracker.scope_tracker.track_variable(
+        Atom::new("Plural"),
+        Atom::new("Plural"),
+        true,
+      );
+      let mut traversal = JsxTraversal::new(&visitor);
+      let mut plural = create_jsx_element_with_children("Plural", vec![create_jsx_text_child("Many")]);
+      plural.opening.attrs = vec![
+        create_number_attr("n", 2.0),
+        create_string_attr("one", "One"),
+        // `other` is not a prop
+        create_string_attr("other", "Ignored"),
+      ];
+      let element = create_jsx_element_with_children(
+        "T",
+        vec![JSXElementChild::JSXElement(Box::new(plural))],
+      );
+
+      let (hash, json_string) = traversal.calculate_element_hash(&element);
+
+      assert_eq!(
+        json_string,
+        r#"{"dataFormat":"JSX","source":{"b":{"one":"One","other":"Many"},"t":"p"}}"#
+      );
+      // hashSource({ source: { t: 'Plural', i: 1, d: { b: { one: 'One', other: 'Many' }, t: 'p' } }, dataFormat: 'JSX' })
+      assert_eq!(hash, "50e2943adf4fe3dd");
+    }
+
+    #[test]
+    fn an_ordinal_is_stored_as_an_ordinal_plural() {
+      let mut visitor = create_test_visitor();
+      visitor.import_tracker.scope_tracker.track_variable(
+        Atom::new("Place"),
+        Atom::new("Ordinal"),
+        true,
+      );
+      let mut traversal = JsxTraversal::new(&visitor);
+      let mut ordinal = create_jsx_element_with_children("Place", vec![create_jsx_text_child("nth")]);
+      ordinal.opening.attrs = vec![
+        create_number_attr("n", 2.0),
+        create_string_attr("_1", "Winner"),
+        create_string_attr("one", "1st"),
+        // `other` is not a prop, and `_01` is not an exact number
+        create_string_attr("other", "Ignored"),
+        create_string_attr("_01", "Ignored"),
+      ];
+      let element = create_jsx_element_with_children(
+        "T",
+        vec![JSXElementChild::JSXElement(Box::new(ordinal))],
+      );
+
+      let (hash, json_string) = traversal.calculate_element_hash(&element);
+
+      assert_eq!(
+        json_string,
+        r#"{"dataFormat":"JSX","source":{"b":{"=1":"Winner","one":"1st","other":"nth"},"t":"o"}}"#
+      );
+      // hashSource({ source: { t: 'Ordinal', i: 1, d: { b: { '=1': 'Winner', one: '1st', other: 'nth' }, t: 'o' } }, dataFormat: 'JSX' })
+      assert_eq!(hash, "d154cccb78f09539");
+    }
+
+    #[test]
+    fn a_lone_empty_fallback_stores_no_branch_data() {
+      // <T>Before <Plural n={2}>{null}</Plural> after</T>, and {false} and {''}
+      let empties = || {
+        [
+          Lit::Null(Null { span: DUMMY_SP }),
+          Lit::Bool(Bool { span: DUMMY_SP, value: false }),
+          Lit::Str(Str { span: DUMMY_SP, value: Atom::new("").into(), raw: None }),
+        ]
+      };
+      for (component, selector) in [("Select", "value"), ("Plural", "n"), ("Ordinal", "n")] {
+        for empty in empties() {
+          let mut visitor = create_test_visitor();
+          visitor.import_tracker.scope_tracker.track_variable(
+            Atom::new(component),
+            Atom::new(component),
+            true,
+          );
+          let mut traversal = JsxTraversal::new(&visitor);
+          let fallback = JSXElementChild::JSXExprContainer(JSXExprContainer {
+            span: DUMMY_SP,
+            expr: JSXExpr::Expr(Box::new(Expr::Lit(empty.clone()))),
+          });
+          let mut branching = create_jsx_element_with_children(component, vec![fallback]);
+          branching.opening.attrs = vec![create_number_attr(selector, 2.0)];
+          let element = create_jsx_element_with_children(
+            "T",
+            vec![
+              create_jsx_text_child("Before "),
+              JSXElementChild::JSXElement(Box::new(branching)),
+              create_jsx_text_child(" after"),
+            ],
+          );
+
+          let (hash, json_string) = traversal.calculate_element_hash(&element);
+
+          assert_eq!(
+            json_string,
+            r#"{"dataFormat":"JSX","source":["Before ",{}," after"]}"#,
+            "{component} {empty:?}"
+          );
+          // The hash react-core's addGTIdentifier test pins for the same content
+          assert_eq!(hash, "b5a6ee4eef4e3071", "{component} {empty:?}");
+        }
       }
     }
 
@@ -1425,7 +1557,7 @@ mod tests {
       let mut traversal = JsxTraversal::new(&visitor);
 
       let attrs = vec![
-        create_jsx_attr("branch", "val"),
+        create_jsx_attr("value", "val"),
         create_jsx_attr("data-testid", "test"),
         create_jsx_attr("data-track", "track"),
         create_jsx_attr("morning", "Good morning"),
@@ -1440,7 +1572,7 @@ mod tests {
       assert_eq!(branches.len(), 2);
       assert!(branches.contains_key("morning"));
       assert!(branches.contains_key("evening"));
-      assert!(!branches.contains_key("branch"));
+      assert!(!branches.contains_key("value"));
       assert!(!branches.contains_key("data-testid"));
       assert!(!branches.contains_key("data-track"));
     }
@@ -1451,7 +1583,7 @@ mod tests {
       let mut traversal = JsxTraversal::new(&visitor);
 
       let attrs = vec![
-        create_jsx_attr("branch", "val"),
+        create_jsx_attr("value", "val"),
         create_jsx_attr("data-testid", "test"),
       ];
 
@@ -1631,7 +1763,7 @@ mod tests {
         statistics: Statistics::default(),
         traversal_state: TraversalState::default(),
         import_tracker: ImportTracker::default(),
-        settings: PluginSettings::new(LogLevel::Silent, false, None, false, true, false),
+        settings: PluginSettings::new(LogLevel::Silent, false, None, false, true),
         logger: Logger::new(LogLevel::Silent),
         string_collector: crate::ast::StringCollector::new(),
       }

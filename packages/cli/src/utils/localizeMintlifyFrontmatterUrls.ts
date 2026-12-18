@@ -50,7 +50,7 @@ function normalizeMintlifyFrontmatterUrl(
   const trailingWhitespace = url.match(/\s*$/)?.[0] ?? '';
   const leadingSlash = trimmed.startsWith('/') ? '/' : '';
   const pathBody = trimmed.replace(/^\/+/, '');
-  const [firstSegment, ...restSegments] = pathBody.split('/');
+  const [firstSegment = '', ...restSegments] = pathBody.split('/');
 
   if (firstSegment === targetLocale) {
     const normalized = `${leadingWhitespace}${leadingSlash}${pathBody}${trailingWhitespace}`;
@@ -118,7 +118,7 @@ function shouldProcessFile(filePath: string, includeFiles?: Set<string>) {
   return includeFiles.has(filePath) || includeFiles.has(path.resolve(filePath));
 }
 
-export default async function localizeMintlifyFrontmatterUrls(
+export async function localizeMintlifyFrontmatterUrls(
   settings: Settings,
   includeFiles?: Set<string>
 ) {

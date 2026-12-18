@@ -1,5 +1,8 @@
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import { BRANCH_COMPONENT } from '../react/jsx/utils/constants.js';
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
+import { SELECT_COMPONENT } from '../react/jsx/utils/constants.js';
 import {
   colorizeFilepath,
   colorizeComponent,
@@ -9,6 +12,8 @@ import {
   colorizeFunctionName,
 } from './colors.js';
 import { formatCodeClamp } from './formatting.js';
+import { ApiError, ErrorCode } from '@generaltranslation/api';
+import { defaultDashboardUrl } from 'generaltranslation/internal';
 
 const withWillErrorInNextVersion = (message: string): string =>
   `${message} (This will become an error in the next major version of the CLI.)`;
@@ -19,11 +24,6 @@ const withDeriveComponentError = (message: string): string =>
 
 const withDeriveFunctionError = (message: string): string =>
   `derive() rules violation: ${message}`;
-// Synchronous wrappers for backward compatibility
-export const warnApiKeyInConfigSync = (optionsFilepath: string): string =>
-  `${colorizeFilepath(
-    optionsFilepath
-  )}: Your API key is exposed! Remove it from the file and include it as an environment variable.`;
 
 export const warnVariablePropSync = (
   file: string,
@@ -36,20 +36,6 @@ export const warnVariablePropSync = (
     `${colorizeComponent('<T>')} component has dynamic attribute ${colorizeIdString(attrName)} with value: ${colorizeContent(
       value
     )}. Change ${colorizeIdString(attrName)} to ensure this content is translated.`,
-    location
-  );
-
-export const warnInvalidReturnSync = (
-  file: string,
-  functionName: string,
-  expression: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    withDeriveComponentError(
-      `Function ${colorizeFunctionName(functionName)} does not return a derivable (statically analyzable) expression. ${colorizeFunctionName(functionName)} must return either (1) a derivable string literal, (2) another derivable function invocation, (3) derivable JSX content, or (4) a ternary expression. Instead got:\n${colorizeContent(expression)}`
-    ),
     location
   );
 
@@ -83,17 +69,6 @@ export const warnHasUnwrappedExpressionSync = (
     location
   );
 
-export const warnFailedToConstructJsxTreeSync = (
-  file: string,
-  code: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    `Failed to construct JsxTree! Call expression is not a valid createElement call: ${colorizeContent(code)}`,
-    location
-  );
-
 export const warnNestedTComponent = (file: string, location?: string): string =>
   withLocation(
     file,
@@ -111,20 +86,6 @@ export const warnNestedInternalTComponent = (
     location
   );
 
-export const warnNonStaticExpressionSync = (
-  file: string,
-  attrName: string,
-  value: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    `Found non-static expression for attribute ${colorizeIdString(
-      attrName
-    )}: ${colorizeContent(value)}. Change "${colorizeIdString(attrName)}" to ensure this content is translated.`,
-    location
-  );
-
 export const warnInvalidMaxCharsSync = (
   file: string,
   value: string,
@@ -136,30 +97,93 @@ export const warnInvalidMaxCharsSync = (
     location
   );
 
-export const warnDeprecatedTSugarPropsSync = (locations: string[]): string =>
-  createDiagnosticMessage({
-    whatHappened: `Found ${locations.length} deprecated ${colorizeIdString(
-      '$'
-    )}-prefixed prop${locations.length === 1 ? '' : 's'} on ${colorizeComponent(
-      '<T>'
-    )} components`,
-    fix: `Use the unprefixed forms instead (${colorizeIdString(
-      'context'
-    )}, ${colorizeIdString('id')}, ${colorizeIdString('maxChars')}, ${colorizeIdString(
-      'requiresReview'
-    )}); support for the ${colorizeIdString('$')}-prefixed forms will be removed in the next major version`,
-  }) +
-  '\n' +
-  locations.map((location) => `  ${colorizeLine(location)}`).join('\n');
-
-export const warnInvalidFormatSync = (
+export const warnNonStaticMessageTreeSync = (
   file: string,
-  value: string,
+  reason: string,
+  location?: string,
+  details?: string,
+  fix = 'Use static text, ${{ name }} variables, helpers with literal arguments, and literal t({ ... }) options so the message can be extracted and translated'
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: 'Skipped a tagged-template message',
+      why: reason,
+      details,
+      fix,
+    }),
+    location
+  );
+
+export const warnUntrackedMessageTagSync = (
+  file: string,
   location?: string
 ): string =>
   withLocation(
     file,
-    `Found invalid $format value: ${colorizeContent(value)}. Must be one of: 'ICU', 'STRING', 'I18NEXT'.`,
+    createDiagnosticMessage({
+      whatHappened:
+        'Could not follow this use of a translation function (t, msg, useGT, or getGT)',
+      why: 'it is exported, reassigned, accessed as an object, or passed somewhere that cannot be followed, so the messages it translates cannot be found statically',
+      fix: 'Call it directly (as a tagged template for t), alias it with const, or pass the t from useGT() or getGT() to a plain, non-destructured parameter of a function in your project',
+    }),
+    location
+  );
+
+export const warnStringMessageCallSync = (
+  file: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: 'Skipped a string call of a translation function',
+      why: 'messages are tagged templates, so a string argument is not extracted',
+      fix: 'Write the message as a tagged template, as in t`Hello, ${{ name }}!`',
+    }),
+    location
+  );
+
+export const warnNonLiteralMsgCallSync = (
+  file: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: 'Skipped a msg() call',
+      why: 'its argument is not a single string literal, so the message cannot be extracted',
+      fix: "Pass a string literal, as in msg('Save'), or write the message as a tagged msg`...` template",
+    }),
+    location
+  );
+
+export const warnUnfollowedMessageImportSync = (
+  file: string,
+  source: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: `Could not extract messages that use ${source} through require(), import(), a namespace import, or a re-export`,
+      why: 'only named imports are followed',
+      fix: `Import t, msg, useGT, or getGT by name from '${source}' in each file that translates`,
+    }),
+    location
+  );
+
+export const warnIgnoredProtoPropertySync = (
+  file: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: 'Ignored a __proto__ property in a tagged-template message',
+      why: 'a non-computed __proto__ key sets the object prototype instead of adding a branch or option',
+      fix: "Use a computed ['__proto__'] key to add a branch with that name, or remove the property",
+    }),
     location
   );
 
@@ -188,50 +212,28 @@ export const warnInvalidIcuSync = (
     )
   );
 
-export const warnTemplateLiteralSync = (
-  file: string,
-  value: string,
-  location?: string
-): string =>
-  withLocation(
+/** `error` is what the parser threw; a Babel syntax error carries its `loc`. */
+export const sourceParseErrorSync = (file: string, error?: unknown): string => {
+  const loc = (error as { loc?: { line: number; column: number } } | undefined)
+    ?.loc;
+  return withLocation(
     file,
-    `Found template literal with quasis (${colorizeContent(value)}). Change the template literal to a string to ensure this content is translated.`,
-    location
+    createDiagnosticMessage({
+      whatHappened: 'File could not be parsed',
+      details: formatDiagnosticErrorDetails(error),
+    }),
+    loc && `${loc.line}:${loc.column}`
   );
-
-export const warnNonStringSync = (
-  file: string,
-  value: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    `Found non-string literal (${colorizeContent(value)}). Change the value to a string literal to ensure this content is translated.`,
-    location
-  );
-
-export const warnAsyncUseGT = (file: string, location?: string): string =>
-  withLocation(
-    file,
-    `Found useGT() in an async function. Use getGT() instead, or make the function synchronous.`,
-    location
-  );
-
-export const warnSyncGetGT = (file: string, location?: string): string =>
-  withLocation(
-    file,
-    `Found getGT() in a synchronous function. Use useGT() instead, or make the function async.`,
-    location
-  );
+};
 
 export const warnTernarySync = (file: string, location?: string): string =>
   withLocation(
     file,
-    'Found ternary expression. A Branch component may be more appropriate here.',
+    'Found ternary expression. A Select component may be more appropriate here.',
     location
   );
 
-export const withLocation = (
+const withLocation = (
   file: string,
   message: string,
   location?: string
@@ -246,17 +248,6 @@ export const warnFunctionNotFoundSync = (
   withLocation(
     file,
     `Function ${colorizeFunctionName(functionName)} definition could not be resolved. This might affect translation resolution for this ${colorizeComponent('<T>')} component.`,
-    location
-  );
-
-export const warnInvalidDeclareVarNameSync = (
-  file: string,
-  value: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    `Found invalid declareVar() $name tag. Must be a derivable (statically analyzable) expression. Received: ${colorizeContent(value)}.`,
     location
   );
 
@@ -293,7 +284,52 @@ export const warnDataAttrOnBranch = (
 ): string =>
   withLocation(
     file,
-    `${colorizeComponent(`<${BRANCH_COMPONENT}>`)} component ignores attributes prefixed with ${colorizeIdString('"data-"')}. Found ${colorizeIdString(attrName)}. Remove it or use a different attribute name.`,
+    `${colorizeComponent(`<${SELECT_COMPONENT}>`)} component ignores attributes prefixed with ${colorizeIdString('"data-"')}. Found ${colorizeIdString(attrName)}. Remove it or use a different attribute name.`,
+    location
+  );
+
+export const warnBranchOtherPropSync = (
+  file: string,
+  componentName: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: `<${componentName}> has no other prop`,
+      fix: 'Write the fallback as its children',
+    }),
+    location
+  );
+
+export const warnInvalidExactPluralPropSync = (
+  file: string,
+  componentName: string,
+  attrName: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: `Ignored the ${attrName} prop of <${componentName}>`,
+      why: 'it is not an exact number',
+      fix: 'Write the number without a leading zero or an exponent, as in _0 or _1000',
+    }),
+    location
+  );
+
+export const warnSpreadAttributeSync = (
+  file: string,
+  componentName: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: `<${componentName}> cannot take a spread attribute`,
+      why: 'its props are read from the source',
+      fix: 'Write each prop out on the component',
+    }),
     location
   );
 
@@ -323,6 +359,22 @@ export const warnDeriveFunctionNotWrappedSync = (
     location
   );
 
+export const warnDeriveContextNotWholeSync = (
+  file: string,
+  value: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: `Skipped a ${colorizeComponent('<T>')} whose context wraps derive() in another expression`,
+      why: `${colorizeComponent('<T>')} reads derive() only as its whole context`,
+      fix: 'Pass one derive() call as the context, and return the full text from the function it calls',
+      details: colorizeContent(value),
+    }),
+    location
+  );
+
 export const warnDeriveNonConstVariableSync = (
   file: string,
   varName: string,
@@ -345,19 +397,8 @@ export const warnDeriveFunctionNoResultsSync = (
   withLocation(
     file,
     withDeriveFunctionError(
-      `Could not resolve ${colorizeFunctionName(formatCodeClamp(functionName))}. derive() can only receive function invocations and cannot use undefined values or looped calls to construct its result.`
+      `Could not resolve ${colorizeFunctionName(formatCodeClamp(functionName))}. derive() takes a call to a function that returns string literals, a const, or a conditional of them, and cannot use undefined values or looped calls to construct its result.`
     ),
-    location
-  );
-
-export const warnAutoderiveNoResultsSync = (
-  file: string,
-  expression: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    `Autoderive could not resolve ${colorizeFunctionName(formatCodeClamp(expression))}. Only function calls with statically determinable return values can be used directly in t(). Consider wrapping with derive() for explicit derivation, or use an interpolation variable instead.`,
     location
   );
 
@@ -413,23 +454,51 @@ export const warnDeriveOptionalChainingSync = (
     location
   );
 
-export const warnUnresolvedImportSync = (
-  file: string,
-  functionName: string,
-  importPath: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    `Could not resolve import ${colorizeFunctionName(importPath)} for function ${colorizeFunctionName(functionName)}. Translation strings inside this function will not be extracted.`,
-    location
-  );
-
 // Re-export error messages
 export const noLocalesError = `No target locales were found. Add locales to gt.config.json or pass them with the --locales flag.`;
 export const noDefaultLocaleError = `No default locale was found. Add defaultLocale to gt.config.json or pass it with --default-locale.`;
 export const noFilesError = `The files configuration is missing or invalid. Check the files section in gt.config.json and try again.`;
-export const noSourceFileError = `No source translation file was found. Check your translations directory and default locale configuration.`;
+export const outdatedTranslationFilesError = (
+  files: string[],
+  command = 'gt generate'
+): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened: 'Translation files are out of date with the source code',
+    fix: `Run \`${command}\` and commit the changes`,
+    details: files,
+  });
+export const skippedSourceFilesWarning = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Warning',
+    whatHappened:
+      'Some source files could not be parsed, so their messages were not found',
+    reassurance: 'Every message and translation already saved is kept',
+    fix: 'Fix the files and run `gt generate` again',
+    wayOut: 'Pass `--ignore-errors` to remove what was not found in the source',
+    details: files,
+  });
+export const skippedSourceFilesCheckError = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened:
+      'Some source files could not be parsed, so the translation files could not be checked against them',
+    fix: 'Fix the files and run `gt generate --check` again',
+    wayOut:
+      'Pass `--ignore-errors` to check against the messages the scan returned',
+    details: files,
+  });
+export const unreadableTranslationFileError = (file: string): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened: `${file} could not be read as JSON`,
+    reassurance: 'Nothing was written',
+    fix: 'Check that the file can be read and holds valid JSON, then run `gt generate` again',
+  });
 // TODO: add a CLI command that finds or creates a project for the signed-in
 // user and prints its ID (e.g. `gt project list`), and name it in this error.
 export const noProjectIdError = (dashboardUrl: string): string =>
@@ -441,7 +510,12 @@ export const noProjectIdError = (dashboardUrl: string): string =>
     wayOut: `Find your project ID, or create a project, in the dashboard (${dashboardUrl})`,
   });
 export const noVersionIdError = `No version ID was found. Pass --version-id or add _versionId to gt.config.json.`;
-export const invalidConfigurationError = `The files configuration cannot be used for this operation. Provide a valid download configuration or set --publish true to upload translations to the CDN.`;
+export const invalidConfigurationError = createDiagnosticMessage({
+  source: 'gt',
+  severity: 'Error',
+  whatHappened: 'Inline translations have no storage destination',
+  fix: 'Set files.gt.output for local files or set files.gt.publish to true for CDN delivery',
+});
 export const lottieTranslateError = `Lottie translations are processed asynchronously, so the translate command cannot complete them in one run. Use the stage and download flow instead:\n  1. Stage the files for translation: npx gt stage\n  2. Fetch the finished translations: npx gt download\nTranslations that are still processing are skipped, so re-run npx gt download until all of them have been downloaded.`;
 export const branchResolutionError = `The current git branch could not be resolved. Specify a branch explicitly or run the command from a git worktree with branch metadata available.`;
 
@@ -468,5 +542,53 @@ export const xcstringsSourceLanguageMismatchError = (
 export const fileEncodingSkipReason = (error: unknown): string =>
   `File could not be decoded: ${error instanceof Error ? error.message : String(error)}`;
 
-export const withOriginalError = (message: string, error: unknown): string =>
-  error != null ? `${message} Original error: ${String(error)}` : message;
+const dashboardHint = (task: string) =>
+  `Open the dashboard ${defaultDashboardUrl} to ${task}.`;
+
+/** A short fix for an API failure whose code has one; the server message stays the detail. */
+export function describeApiError(error: unknown): string | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  switch (error.code) {
+    case ErrorCode.PAYMENT_REQUIRED:
+    case ErrorCode.USAGE_LIMIT_REACHED:
+    case ErrorCode.SPEND_LIMIT_REACHED:
+    case ErrorCode.CREDITS_INSUFFICIENT:
+      return dashboardHint('manage billing');
+    case ErrorCode.UNAUTHENTICATED:
+    case ErrorCode.API_KEY_INVALID:
+    case ErrorCode.TOKEN_INVALID:
+      return 'Check GT_API_KEY, or run `gt login` to sign in again.';
+    case ErrorCode.SCOPE_MISSING:
+      return 'Run `gt login` to sign in again with the required access.';
+    case ErrorCode.PERMISSION_MISSING:
+      return 'Use an API key or account with the permission named in the error.';
+    case ErrorCode.LOCALE_NOT_ALLOWED:
+    case ErrorCode.TARGET_LOCALES_MISSING:
+      return dashboardHint('enable the locales in your project settings');
+    case ErrorCode.PLAN_FEATURE_UNAVAILABLE:
+      return dashboardHint('upgrade your plan');
+    case ErrorCode.PROJECT_LIMIT_REACHED:
+      return dashboardHint('delete an unused project or upgrade your plan');
+    case ErrorCode.CDN_NOT_ENABLED:
+      return dashboardHint('enable the CDN for your project');
+    case ErrorCode.RATE_LIMITED:
+      return 'Wait a moment, then try again.';
+    default:
+      return undefined;
+  }
+}
+
+/** A failed workflow: what happened, the API error's fix or a generic one, and the original error. */
+export const workflowFailureMessage = (
+  whatHappened: string,
+  error: unknown
+): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened,
+    fix:
+      describeApiError(error) ??
+      'Check the files, branch configuration, and API credentials, then try again.',
+    details: formatDiagnosticErrorDetails(error),
+  });

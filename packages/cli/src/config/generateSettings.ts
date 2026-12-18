@@ -1,21 +1,26 @@
+import { displayProjectId, logErrorAndExit } from '../console/logging.js';
+import { noDefaultLocaleError } from '../console/index.js';
 import {
-  displayProjectId,
-  exitSync,
-  logErrorAndExit,
-  warnApiKeyInConfig,
-  warnDeprecatedField,
-} from '../console/logging.js';
-import { loadConfig, withJsonExtension } from '../fs/config/loadConfig.js';
-import { FilesOptions, Settings } from '../types/index.js';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
+  type GTConfigFile,
+  loadConfig,
+  parseConfig,
+  withJsonExtension,
+} from '../fs/config/loadConfig.js';
+import {
+  FilesOptions,
+  JsonSchema,
+  Settings,
+  SettingsBeforeSetup,
+} from '../types/index.js';
+import {
+  defaultDashboardUrl,
+  resolveCredentials,
+} from 'generaltranslation/internal';
 import { resolveFiles } from '../fs/config/parseFilesConfig.js';
 import { validateSettings } from './validateSettings.js';
-import {
-  DEFAULT_GIT_REMOTE_NAME,
-  GT_DASHBOARD_URL,
-} from '../utils/constants.js';
-import { resolveProjectId } from '../fs/utils.js';
-import { createUserTokenProvider } from '../auth/oauth.js';
+import { DEFAULT_GIT_REMOTE_NAME } from '../utils/constants.js';
+import { createUserTokenProvider } from '@generaltranslation/auth';
+import { onAuthWarning } from '../auth/warning.js';
 import { resolveCliApiKey } from '../auth/cliApiKey.js';
 import crypto from 'node:crypto';
 import { execSync } from 'node:child_process';
@@ -23,10 +28,10 @@ import path from 'node:path';
 import fs from 'node:fs';
 import chalk from 'chalk';
 import { resolveConfig } from './resolveConfig.js';
-import { configureApiClient } from '../utils/api.js';
+import { configureCustomMapping } from '../utils/api.js';
 import { resolveApiBaseUrl } from '../utils/apiBaseUrl.js';
 import { generatePreset } from './optionPresets.js';
-import { GT_PARSING_FLAGS_DEFAULT } from './defaults.js';
+import { defaultConditionNames, GT_PARSING_FLAGS_DEFAULT } from './defaults.js';
 import { normalizeFilesOptions } from '../formats/files/transformFormat.js';
 import { logger } from '../console/logger.js';
 
@@ -63,22 +68,20 @@ type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
   enableBranching?: boolean;
   disableBranchDetection?: boolean;
   remoteName?: string;
-  experimentalLocalizeStaticImports?: boolean;
-  experimentalLocalizeStaticUrls?: boolean;
-  experimentalLocalizeRelativeAssets?: boolean;
-  experimentalHideDefaultLocale?: boolean;
+  localizeStaticImports?: boolean;
+  localizeStaticUrls?: boolean;
+  localizeRelativeAssets?: boolean;
+  hideDefaultLocale?: boolean;
   experimentalFlattenJsonFiles?: boolean;
   experimentalClearLocaleDirs?: boolean;
   clearLocaleDirsExclude?: string[];
   [key: string]: unknown;
 };
 
-function hasConfiguredTranslationFiles(files: unknown): boolean {
-  if (!files || typeof files !== 'object' || Array.isArray(files)) {
-    return false;
-  }
-  return Object.keys(files).some((key) => key !== 'gt');
-}
+type GenerateSettingsOptions = {
+  requireConfig?: boolean;
+  resolvedConfig?: Record<string, unknown>;
+};
 
 /**
  * Generates settings from any
@@ -87,30 +90,41 @@ function hasConfiguredTranslationFiles(files: unknown): boolean {
  * @param options - Additional options
  * @param options.requireConfig - If true, exit with an error when no config file is found
  * @param options.resolvedConfig - Config content to validate instead of the file, e.g. what setup is about to write
+ * @param options.beforeSetup - If true, allow a config with no default locale, for a command that runs before setup
  * @returns The generated settings
  */
 export async function generateSettings(
   flags: GenerateSettingsInput,
+  cwd: string | undefined,
+  options: { beforeSetup: true }
+): Promise<SettingsBeforeSetup>;
+export async function generateSettings(
+  flags: GenerateSettingsInput,
+  cwd?: string,
+  options?: GenerateSettingsOptions
+): Promise<Settings>;
+export async function generateSettings(
+  flags: GenerateSettingsInput,
   cwd: string = process.cwd(),
-  options?: {
-    requireConfig?: boolean;
-    resolvedConfig?: Record<string, unknown>;
-  }
-): Promise<Settings> {
+  options?: GenerateSettingsOptions & { beforeSetup?: boolean }
+): Promise<Settings | SettingsBeforeSetup> {
   // Load config file
-  let gtConfig: GenerateSettingsInput = {};
+  let gtConfig: GTConfigFile = {};
 
   if (flags.config) {
     flags.config = withJsonExtension(flags.config);
   }
   if (options?.resolvedConfig) {
-    gtConfig = options.resolvedConfig as GenerateSettingsInput;
+    gtConfig = parseConfig(
+      options.resolvedConfig,
+      flags.config ?? 'gt.config.json'
+    );
   } else if (flags.config) {
     gtConfig = loadConfig(flags.config);
   } else {
     const config = resolveConfig(cwd);
     if (config) {
-      gtConfig = config.config as GenerateSettingsInput;
+      gtConfig = config.config;
       flags.config = config.path;
     } else {
       if (options?.requireConfig) {
@@ -122,12 +136,12 @@ export async function generateSettings(
     }
   }
 
-  // Warn if apiKey is present in gt.config.json
-  if (gtConfig.apiKey) {
-    warnApiKeyInConfig(flags.config ?? 'gt.config.json');
-    exitSync(1);
-  }
-  const projectIdEnv = resolveProjectId();
+  // Settings are built once per command, after loadEnv() loaded the env files.
+  // Nothing later reads the credential variables: it takes them from the settings.
+  const { projectId: projectIdEnv, apiKey: apiKeyEnv } = resolveCredentials(
+    {},
+    process.env
+  );
   // Resolve mismatched projectIds
   if (
     gtConfig.projectId &&
@@ -178,20 +192,11 @@ export async function generateSettings(
     }
   }
 
-  // Warn on deprecated includeSourceCodeContext
-  const configuredFiles = gtConfig.files as FilesOptions | undefined;
-  if (configuredFiles?.gt?.includeSourceCodeContext != null) {
-    warnDeprecatedField(
-      'files.gt.includeSourceCodeContext',
-      'files.gt.parsingFlags.includeSourceCodeContext'
-    );
-  }
-
   // merge options
   const mergedOptions: Settings = { ...gtConfig, ...flags } as Settings;
 
   if (
-    !hasConfiguredTranslationFiles(mergedOptions.files) &&
+    !Object.keys(mergedOptions.files ?? {}).some((key) => key !== 'gt') &&
     !['package.json', 'pyproject.toml', 'requirements.txt', 'setup.py'].some(
       (file) => fs.existsSync(path.join(cwd, file))
     )
@@ -203,9 +208,9 @@ export async function generateSettings(
     );
   }
 
-  // Add defaultLocale if not provided
-  mergedOptions.defaultLocale =
-    mergedOptions.defaultLocale || libraryDefaultLocale;
+  if (!mergedOptions.defaultLocale && !options?.beforeSetup) {
+    return logErrorAndExit(noDefaultLocaleError);
+  }
 
   // merge locales
   mergedOptions.locales = Array.from(
@@ -217,19 +222,26 @@ export async function generateSettings(
   );
 
   // Add projectId if not provided
-  mergedOptions.projectId = mergedOptions.projectId || resolveProjectId();
+  mergedOptions.projectId = mergedOptions.projectId || projectIdEnv;
 
   mergedOptions.baseUrl = resolveApiBaseUrl(mergedOptions.baseUrl);
 
-  // The API client prefers apiKey when both are set; the provider is lazy.
+  // API clients use apiKey when set, otherwise this lazy provider.
   mergedOptions.apiKey =
-    mergedOptions.apiKey || (await resolveCliApiKey(mergedOptions.baseUrl));
+    mergedOptions.apiKey ||
+    (await resolveCliApiKey(apiKeyEnv, mergedOptions.baseUrl));
+  mergedOptions.runtimeCredentials = {
+    projectId: projectIdEnv,
+    hasApiKey: Boolean(apiKeyEnv),
+  };
   mergedOptions.userTokenProvider = createUserTokenProvider({
     baseUrl: mergedOptions.baseUrl,
+    onWarning: onAuthWarning,
   });
 
   // Add dashboardUrl if not provided
-  mergedOptions.dashboardUrl = mergedOptions.dashboardUrl || GT_DASHBOARD_URL;
+  mergedOptions.dashboardUrl =
+    mergedOptions.dashboardUrl || defaultDashboardUrl;
 
   // Add locales if not provided
   mergedOptions.locales = mergedOptions.locales || [];
@@ -251,15 +263,6 @@ export async function generateSettings(
   mergedOptions.stageTranslations = mergedOptions.stageTranslations ?? false;
 
   // Top-level default for whether translated files require approval before use.
-  // Effective policy is hash-changing, so reject anything but a real boolean.
-  if (
-    mergedOptions.requiresReview !== undefined &&
-    typeof mergedOptions.requiresReview !== 'boolean'
-  ) {
-    logErrorAndExit(
-      'requiresReview in gt.config.json must be a boolean. Use files.<type>.requiresReview for glob-scoped overrides.'
-    );
-  }
   mergedOptions.requiresReview = mergedOptions.requiresReview ?? false;
 
   // Add publish — only set if explicitly configured or passed via flag.
@@ -316,18 +319,14 @@ export async function generateSettings(
         gtConfig.options?.mintlify?.inferTitleFromFilename ||
         mergedOptions.options?.mintlify?.inferTitleFromFilename,
     },
-    experimentalLocalizeStaticImports:
-      gtConfig.options?.experimentalLocalizeStaticImports ||
-      flags.experimentalLocalizeStaticImports,
-    experimentalLocalizeStaticUrls:
-      gtConfig.options?.experimentalLocalizeStaticUrls ||
-      flags.experimentalLocalizeStaticUrls,
-    experimentalLocalizeRelativeAssets:
-      gtConfig.options?.experimentalLocalizeRelativeAssets ||
-      flags.experimentalLocalizeRelativeAssets,
-    experimentalHideDefaultLocale:
-      gtConfig.options?.experimentalHideDefaultLocale ||
-      flags.experimentalHideDefaultLocale,
+    localizeStaticImports:
+      gtConfig.options?.localizeStaticImports || flags.localizeStaticImports,
+    localizeStaticUrls:
+      gtConfig.options?.localizeStaticUrls || flags.localizeStaticUrls,
+    localizeRelativeAssets:
+      gtConfig.options?.localizeRelativeAssets || flags.localizeRelativeAssets,
+    hideDefaultLocale:
+      gtConfig.options?.hideDefaultLocale || flags.hideDefaultLocale,
     experimentalFlattenJsonFiles:
       gtConfig.options?.experimentalFlattenJsonFiles ||
       flags.experimentalFlattenJsonFiles,
@@ -354,19 +353,23 @@ export async function generateSettings(
   // Add additional options if provided
   if (mergedOptions.options) {
     if (mergedOptions.options.jsonSchema) {
-      for (const fileGlob of Object.keys(mergedOptions.options.jsonSchema)) {
-        const jsonSchema = mergedOptions.options.jsonSchema[fileGlob];
+      for (const [fileGlob, jsonSchema] of Object.entries(
+        mergedOptions.options.jsonSchema
+      )) {
         if (jsonSchema.preset) {
+          // Either side may set include or composite; validateJsonSchema
+          // rejects the merged result when both end up set.
           mergedOptions.options.jsonSchema[fileGlob] = {
             ...generatePreset(jsonSchema.preset, 'json'),
             ...jsonSchema,
-          };
+          } as JsonSchema;
         }
       }
     }
     if (mergedOptions.options.yamlSchema) {
-      for (const fileGlob of Object.keys(mergedOptions.options.yamlSchema)) {
-        const yamlSchema = mergedOptions.options.yamlSchema[fileGlob];
+      for (const [fileGlob, yamlSchema] of Object.entries(
+        mergedOptions.options.yamlSchema
+      )) {
         if (yamlSchema.preset) {
           mergedOptions.options.yamlSchema[fileGlob] = {
             ...generatePreset(yamlSchema.preset, 'yaml'),
@@ -379,15 +382,8 @@ export async function generateSettings(
 
   // Add parsing options if not provided
   mergedOptions.parsingOptions = mergedOptions.parsingOptions || {};
-  mergedOptions.parsingOptions.conditionNames = mergedOptions.parsingOptions
-    .conditionNames || [
-    'development',
-    'browser',
-    'module',
-    'import',
-    'require',
-    'default',
-  ];
+  mergedOptions.parsingOptions.conditionNames =
+    mergedOptions.parsingOptions.conditionNames || defaultConditionNames();
 
   // Add branch options if not provided
   const branchOptions = mergedOptions.branchOptions || {};
@@ -413,10 +409,10 @@ export async function generateSettings(
   }
 
   // Resolve tag:
-  // --tag (bare) or -m without --tag: try git SHA, fall back to random hex
-  // --tag <value>: use as-is
+  // --tag (bare), or a message without a tag: try git SHA, fall back to random hex
+  // --tag <value> or a config tag: use as-is
   // No flags: no tag
-  if (flags.tag === true || (!flags.tag && mergedOptions.tagMessage)) {
+  if (flags.tag === true || (!mergedOptions.tag && mergedOptions.tagMessage)) {
     try {
       mergedOptions.tag = execSync('git rev-parse --short HEAD', {
         encoding: 'utf-8',
@@ -437,13 +433,7 @@ export async function generateSettings(
 
   validateSettings(mergedOptions);
 
-  configureApiClient({
-    projectId: mergedOptions.projectId,
-    apiKey: mergedOptions.apiKey,
-    userTokenProvider: mergedOptions.userTokenProvider,
-    baseUrl: mergedOptions.baseUrl,
-    customMapping: mergedOptions.customMapping,
-  });
+  configureCustomMapping(mergedOptions.customMapping);
 
   return mergedOptions;
 }

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, assert, describe, expect, test, vi } from 'vitest';
 import type { SanityClient, SanityDocument } from 'sanity';
 import { pluginConfig } from '../../../../adapter/core';
 import { BaseDocumentMerger } from '../../../../serialization/BaseDocumentMerger';
@@ -435,7 +435,9 @@ describe('patchI18nDoc', () => {
       }
     );
 
-    const [, { set }] = patch.mock.calls[0];
+    const call = patch.mock.calls[0];
+    assert(call);
+    const [, { set }] = call;
     expect(set).toMatchObject({ title: 'Acerca de' });
     expect(set).not.toHaveProperty('locale');
   });

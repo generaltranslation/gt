@@ -1,16 +1,18 @@
-import type { FileFormat } from '../../types/data.js';
 import type {
   FilesOptions,
   Settings,
   SupportedFileExtension,
 } from '../../types/index.js';
-import { FileFormat as FILE_FORMATS } from 'generaltranslation/api';
+import {
+  FileFormat as FILE_FORMATS,
+  type FileFormat,
+} from '@generaltranslation/api';
 import { isSupportedFileFormatTransform } from 'generaltranslation/internal';
 
 const fileFormatValues = new Set<string>(Object.values(FILE_FORMATS));
 
 /** Narrows a user-supplied string to a FileFormat the API contract knows. */
-export function isFileFormat(value: string): value is FileFormat {
+function isFileFormat(value: string): value is FileFormat {
   return fileFormatValues.has(value);
 }
 
@@ -100,11 +102,16 @@ const FILE_FORMAT_EXTENSIONS = {
   RESX: 'resx',
   PNG: 'png',
   JPEG: 'jpg',
+  MP4: 'mp4',
   WEBP: 'webp',
   TIFF: 'tif',
   BMP: 'bmp',
   AVIF: 'avif',
   HEIC: 'heic',
+  GIF: 'gif',
+  MP3: 'mp3',
+  WEBM: 'webm',
+  PDF: 'pdf',
 } as const satisfies Record<FileFormat, string>;
 
 /**
@@ -189,18 +196,6 @@ export function replaceFileExtensionForFormat(
   return /\.[^/.]+$/.test(filePath)
     ? filePath.replace(/\.[^/.]+$/, `.${extension}`)
     : `${filePath}.${extension}`;
-}
-
-/**
- * Detects whether any configured format transform changes the output file type.
- */
-export function hasNonIdentityFileFormatTransform(settings: Settings): boolean {
-  return Object.entries(settings.files?.transformFormats || {}).some(
-    ([fileType, transformFormat]) =>
-      transformFormat &&
-      CONFIG_FILE_TYPE_TO_FILE_FORMAT[fileType as SupportedFileExtension] !==
-        transformFormat
-  );
 }
 
 /**

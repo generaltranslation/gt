@@ -18,12 +18,13 @@ import ts from 'typescript';
 import { expect, it } from 'vitest';
 
 const packageRoot = fileURLToPath(new URL('../..', import.meta.url));
-const adapterMarker = 'call configureApiClient first';
-const projectPath = '/v2/project/info/{projectId}';
-const config = `{ projectId: 'project', apiKey: 'key', baseUrl: 'https://example.test' }`;
-const allowedPackages = [
+const adapterMarker =
+  'Each branch, file, and version may appear once in a publish list';
+const projectPath = '/v2/projects/{projectId}/files/query';
+const config = `{ apiKey: 'key', baseUrl: 'https://example.test', projectId: 'project', localeConfig: { defaultLocale: 'en' } }`;
+const allowedRuntimePackages = [
   'generaltranslation',
-  '@generaltranslation/api',
+  '@generaltranslation/api/internal/runtime',
   '@generaltranslation/format',
   '@generaltranslation/icu',
   '@noble/hashes',
@@ -115,6 +116,12 @@ it('loads published ESM/CJS, typechecks NodeNext declarations and keeps the publ
       join(nodeModules, '@noble/hashes'),
       'junction'
     );
+    // Declarations reference valibot for GTConfig; the runtime graph must not.
+    symlinkSync(
+      realpathSync(join(packageRoot, 'node_modules/valibot')),
+      join(nodeModules, 'valibot'),
+      'junction'
+    );
 
     // Traverse the actual published runtime dependency graph in BOTH formats.
     // Relative chunks must exist; bare imports may only be declared lean deps.
@@ -127,12 +134,13 @@ it('loads published ESM/CJS, typechecks NodeNext declarations and keeps the publ
         const code = readFileSync(file, 'utf8');
         expect(code).not.toContain(adapterMarker);
         expect(code).not.toContain(projectPath);
+        expect(code).not.toContain('Last-Event-ID');
         for (const specifier of imports(code)) {
           if (specifier.startsWith('.')) {
             visit(resolve(dirname(file), specifier));
           } else {
             expect(
-              allowedPackages.some(
+              allowedRuntimePackages.some(
                 (name) => specifier === name || specifier.startsWith(`${name}/`)
               ),
               specifier
@@ -154,11 +162,11 @@ it('loads published ESM/CJS, typechecks NodeNext declarations and keeps the publ
       globalThis.fetch = async (input, init) => {
         const request = new Request(input, init);
         const body = await request.json();
-        assert.equal(new URL(request.url).pathname, '/v2/translate');
-        assert.equal(request.headers.get('gt-project-id'), 'project');
+        assert.equal(new URL(request.url).pathname, '/v2/projects/project/translate');
+        assert.equal(request.headers.has('gt-project-id'), false);
         assert.equal(request.headers.get('authorization'), 'Bearer key');
-        return Response.json(Object.fromEntries(Object.keys(body.requests).map(key => [key,
-          { success: true, translation: 'Hola', locale: 'es', dataFormat: 'STRING' }])));
+        return Response.json({ results: body.requests.map(() => (
+          { status: 'succeeded', translation: 'Hola', locale: 'es', dataFormat: 'STRING' })) });
       };
       const entries = ['generaltranslation', 'generaltranslation/runtime', 'generaltranslation/internal'];
       for (const entry of entries) {
@@ -166,11 +174,10 @@ it('loads published ESM/CJS, typechecks NodeNext declarations and keeps the publ
         assert.match(require.resolve(entry), /\\.cjs$/);
       }
       for (const load of [(entry) => import(entry), async (entry) => require(entry)]) {
-        const [{ GT }, runtime, { createGtApiAdapter }] = await Promise.all(entries.map(load));
+        const [{ GeneralTranslation }, runtime] = await Promise.all(entries.map(load));
         for (const result of [
           (await new runtime.GTRuntime(config).translateMany(['Hello'], 'es'))[0],
-          await new GT(config).translate('Hello', 'es'),
-          await createGtApiAdapter(config).translate('Hello', 'es'),
+          await new GeneralTranslation(config).translate('Hello', 'es'),
         ]) assert.equal(result.translation, 'Hola');
       }
     `;
@@ -180,22 +187,22 @@ it('loads published ESM/CJS, typechecks NodeNext declarations and keeps the publ
     });
 
     const types = `
-      import { GT } from 'generaltranslation';
+      import { GeneralTranslation, GTIntl, type LocaleConfig, type OrgHandle, type ProjectHandle, type TranslateManyResult, type TranslateOptions, type TranslationResult } from 'generaltranslation';
       import { GTRuntime } from 'generaltranslation/runtime';
-      import { createGtApiAdapter } from 'generaltranslation/internal';
-      import type { TranslateManyResult, TranslateOptions, TranslationResult } from 'generaltranslation/types';
-      import { API_VERSION, type ApiClientConfig } from 'generaltranslation/api';
-      const config = { projectId: 'project', apiKey: 'key', baseUrl: 'https://example.test', timeoutMs: false, fetch, apiVersion: API_VERSION } satisfies ApiClientConfig;
       const options = { targetLocale: 'es' } satisfies TranslateOptions;
-      const adapter = createGtApiAdapter(config);
-      const array: Promise<TranslateManyResult> = adapter.translateMany(['Hello'], options);
-      const record: Promise<Record<string, TranslationResult>> = adapter.translateMany({ hello: 'Hello' }, 'es', false);
-      adapter.translate('Hello', 'es', 0);
-      new GT().translate('Hello', 'es', 0);
-      new GTRuntime().translateMany(['Hello'], 'es', 0);
-      // @ts-expect-error the adapter timeout is a number or false, not an options object.
-      adapter.translate('Hello', 'es', { timeout: 10 });
-      void [array, record];
+      const localeConfig: LocaleConfig = { defaultLocale: 'en', locales: ['en', 'es'] };
+      const account: GeneralTranslation = new GeneralTranslation({ apiKey: 'key' });
+      const project: ProjectHandle = new GeneralTranslation({ apiKey: 'key', projectId: 'project', localeConfig });
+      const org: OrgHandle = account.org('org');
+      const runtimeProject = new GTRuntime({ apiKey: 'key', projectId: 'project', localeConfig });
+      const asRuntimeProject: GTRuntime = account.project('project');
+      const formatted: string = new GTIntl(localeConfig, { locale: 'es' }).formatNum(1, { locale: 'fr' });
+      const array: Promise<TranslateManyResult> = runtimeProject.translateMany(['Hello'], options);
+      const record: Promise<Record<string, TranslationResult>> = project.translateMany({ hello: 'Hello' }, 'es', 0);
+      project.translate('Hello', 'es', 0);
+      // @ts-expect-error the handle timeout is a number, not an options object.
+      project.translate('Hello', 'es', { timeout: 10 });
+      void [array, record, org, asRuntimeProject, formatted];
     `;
     const consumers = ['mts', 'cts'].map((extension) =>
       join(fixture, `consumer.${extension}`)

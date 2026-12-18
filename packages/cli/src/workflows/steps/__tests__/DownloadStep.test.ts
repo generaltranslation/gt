@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, ErrorCode } from '@generaltranslation/api';
 import path from 'node:path';
-import type { GT } from 'generaltranslation';
+import { GeneralTranslation, type ProjectHandle } from 'generaltranslation';
 import type { Settings } from '../../../types/index.js';
 import { downloadFileBatch } from '../../../api/downloadFileBatch.js';
 import { logger } from '../../../console/logger.js';
@@ -30,7 +31,7 @@ vi.mock('../../../api/downloadFileBatch.js', () => ({
 
 describe('DownloadTranslationsStep', () => {
   const mockGt = {
-    queryFileData: vi.fn(),
+    queryFiles: vi.fn(),
   };
 
   const mockSettings = {};
@@ -41,8 +42,8 @@ describe('DownloadTranslationsStep', () => {
   });
 
   it('fails with a warning stop message when every completed file is missing', async () => {
-    mockGt.queryFileData.mockResolvedValue({
-      translatedFiles: [],
+    mockGt.queryFiles.mockResolvedValue({
+      results: [{ status: 'pending', fileId: 'file-1', locale: 'fr' }],
     });
 
     const fileTracker = {
@@ -64,7 +65,7 @@ describe('DownloadTranslationsStep', () => {
     };
 
     const step = new DownloadTranslationsStep(
-      mockGt as unknown as GT,
+      mockGt as unknown as ProjectHandle,
       mockSettings as Settings
     );
     const success = await step.run({
@@ -97,7 +98,7 @@ describe('DownloadTranslationsStep', () => {
 
 describe('DownloadTranslationsStep review gating', () => {
   const mockGt = {
-    queryFileData: vi.fn(),
+    queryFiles: vi.fn(),
   };
 
   const makeTracker = (fileName: string) => ({
@@ -119,6 +120,7 @@ describe('DownloadTranslationsStep review gating', () => {
   });
 
   const makeTranslation = (approvedAt: string | null) => ({
+    status: 'found',
     branchId: 'branch-1',
     fileId: 'file-1',
     versionId: 'version-1',
@@ -146,18 +148,19 @@ describe('DownloadTranslationsStep review gating', () => {
     approvedAt: string | null,
     reviewPaths: string[]
   ) => {
-    mockGt.queryFileData.mockResolvedValue({
-      translatedFiles: [makeTranslation(approvedAt)],
+    mockGt.queryFiles.mockResolvedValue({
+      results: [makeTranslation(approvedAt)],
     });
     vi.mocked(downloadFileBatch).mockResolvedValue({
       successful: [{ inputPath: fileName, locale: 'fr' }],
       failed: [],
       skipped: [],
+      retryable: [],
     } as unknown as Awaited<ReturnType<typeof downloadFileBatch>>);
 
     const fileTracker = makeTracker(fileName);
     const step = new DownloadTranslationsStep(
-      mockGt as unknown as GT,
+      mockGt as unknown as ProjectHandle,
       makeSettings(reviewPaths)
     );
     const success = await step.run({
@@ -170,10 +173,6 @@ describe('DownloadTranslationsStep review gating', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearWarnings();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   it('skips unapproved review-gated files without failing', async () => {
@@ -218,45 +217,6 @@ describe('DownloadTranslationsStep review gating', () => {
     expect(fileTracker.skipped.size).toBe(0);
   });
 
-  const file = { inputPath: 'messages.json', locale: 'fr' };
-  const failedBatch = { successful: [], failed: [file], skipped: [] };
-  const successfulBatch = { successful: [file], failed: [], skipped: [] };
-
-  it.each([
-    [
-      'fails when a file still fails after retries',
-      Array(4).fill(failedBatch),
-      false,
-    ],
-    [
-      'succeeds when a retry recovers the file',
-      [failedBatch, successfulBatch],
-      true,
-    ],
-  ])('%s', async (_name, batchResults, expected) => {
-    vi.useFakeTimers();
-    mockGt.queryFileData.mockResolvedValue({
-      translatedFiles: [makeTranslation(null)],
-    });
-    for (const batchResult of batchResults) {
-      vi.mocked(downloadFileBatch).mockResolvedValueOnce(
-        batchResult as unknown as Awaited<ReturnType<typeof downloadFileBatch>>
-      );
-    }
-    const step = new DownloadTranslationsStep(
-      mockGt as unknown as GT,
-      makeSettings([])
-    );
-
-    const result = step.run({
-      fileTracker: makeTracker('messages.json'),
-      resolveOutputPath: (sourcePath, locale) => `out/${locale}/${sourcePath}`,
-    });
-    await vi.runAllTimersAsync();
-
-    expect(await result).toBe(expected);
-  });
-
   it('always downloads GTJSON regardless of approval state', async () => {
     const { success, fileTracker } = await runStep(TEMPLATE_FILE_NAME, null, [
       TEMPLATE_FILE_NAME,
@@ -265,5 +225,153 @@ describe('DownloadTranslationsStep review gating', () => {
     expect(success).toBe(true);
     expect(downloadFileBatch).toHaveBeenCalledTimes(1);
     expect(fileTracker.skipped.size).toBe(0);
+  });
+});
+
+describe('DownloadTranslationsStep retries', () => {
+  const mockGt = { queryFiles: vi.fn() };
+  const file = {
+    branchId: 'branch-1',
+    fileId: 'file-1',
+    versionId: 'version-1',
+    locale: 'fr',
+    fileName: 'messages.json',
+  };
+  const batched = {
+    branchId: 'branch-1',
+    fileId: 'file-1',
+    versionId: 'version-1',
+    locale: 'fr',
+    inputPath: 'messages.json',
+    outputPath: 'out/fr/messages.json',
+  };
+  const found = {
+    results: [
+      {
+        status: 'found',
+        ...file,
+        completedAt: '2026-07-01T00:00:00Z',
+        approvedAt: null,
+      },
+    ],
+  };
+  const batchResult = (
+    result: Partial<Awaited<ReturnType<typeof downloadFileBatch>>>
+  ) => ({ successful: [], failed: [], skipped: [], retryable: [], ...result });
+
+  const runStep = async () => {
+    const run = new DownloadTranslationsStep(
+      mockGt as unknown as ProjectHandle,
+      {} as Settings
+    ).run({
+      fileTracker: {
+        completed: new Map([['branch-1:file-1:version-1:fr', file]]),
+        inProgress: new Map(),
+        failed: new Map(),
+        skipped: new Map(),
+      },
+      resolveOutputPath: () => batched.outputPath,
+    });
+    await vi.runAllTimersAsync();
+    return run;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearWarnings();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('does not read the metadata again after a failure', async () => {
+    mockGt.queryFiles.mockRejectedValue(
+      new ApiError('Unavailable', 503, ErrorCode.UNAVAILABLE)
+    );
+
+    expect(await runStep()).toBe(false);
+    expect(mockGt.queryFiles).toHaveBeenCalledTimes(1);
+    expect(downloadFileBatch).not.toHaveBeenCalled();
+  });
+
+  it('leaves a rate-limited read to the transport budget and its Retry-After', async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ code: 'rate_limited', message: 'Slow down' }),
+          {
+            status: 429,
+            headers: {
+              'Content-Type': 'application/json',
+              'Retry-After': '2',
+            },
+          }
+        )
+    );
+    vi.stubGlobal('fetch', fetch);
+    const project = new GeneralTranslation({
+      apiKey: 'gtx-api-test',
+      projectId: 'project-1',
+    });
+    const run = new DownloadTranslationsStep(project, {} as Settings).run({
+      fileTracker: {
+        completed: new Map([['branch-1:file-1:version-1:fr', file]]),
+        inProgress: new Map(),
+        failed: new Map(),
+        skipped: new Map(),
+      },
+      resolveOutputPath: () => batched.outputPath,
+    });
+
+    // Each retry waits the 2s the last response asked for.
+    await vi.advanceTimersByTimeAsync(5_999);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await vi.runAllTimersAsync();
+
+    expect(await run).toBe(false);
+    // The first request and the transport's three retries, nothing more
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(downloadFileBatch).not.toHaveBeenCalled();
+  });
+
+  it('requests retryable files again and reports what never downloaded', async () => {
+    mockGt.queryFiles.mockResolvedValue(found);
+    vi.mocked(downloadFileBatch).mockResolvedValue(
+      batchResult({ retryable: [batched] })
+    );
+
+    expect(await runStep()).toBe(false);
+    // The first request and three retries
+    expect(downloadFileBatch).toHaveBeenCalledTimes(4);
+    expect(getWarnings()).toEqual([
+      {
+        category: 'failed_download',
+        fileName: 'messages.json',
+        reason: 'Failed to download for locale fr',
+      },
+    ]);
+  });
+
+  it('succeeds when a retry recovers the file', async () => {
+    mockGt.queryFiles.mockResolvedValue(found);
+    vi.mocked(downloadFileBatch)
+      .mockResolvedValueOnce(batchResult({ retryable: [batched] }))
+      .mockResolvedValueOnce(batchResult({ successful: [batched] }));
+
+    expect(await runStep()).toBe(true);
+    expect(downloadFileBatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not request failed files again', async () => {
+    mockGt.queryFiles.mockResolvedValue(found);
+    vi.mocked(downloadFileBatch).mockResolvedValue(
+      batchResult({ failed: [batched] })
+    );
+
+    expect(await runStep()).toBe(false);
+    expect(downloadFileBatch).toHaveBeenCalledTimes(1);
   });
 });

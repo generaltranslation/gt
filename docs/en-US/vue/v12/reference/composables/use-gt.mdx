@@ -1,0 +1,42 @@
+---
+
+title: useGT
+description: Translate labels and attributes as tagged templates. API reference for useGT.
+
+---
+
+Call `useGT()` during component setup after installing the [Vue plugin](/docs/vue/v12/reference/functions/create-gt). Evaluate its tag in a Vue template or `computed()` so the result follows locale and catalog changes.
+
+```vue title="src/Search.vue"
+<script setup lang="ts">
+import { useGT } from 'gt-vue';
+
+const t = useGT();
+</script>
+
+<template>
+  <input :placeholder="t({ context: 'search field' })`Find a project`" />
+</template>
+```
+
+## Returns [#returns]
+
+{/* sdk:returns gt-vue#useGT */}
+
+**Returns:** `GT`
+
+{/* /sdk */}
+
+The `GT` tag renders a string synchronously. It uses the source if no translation is available. Write `` t`Hello, ${{ name }}!` `` to pass a named value or use [message helpers](/docs/vue/v12/reference/functions/message-helpers) for formatting and branches.
+
+## Options [#options]
+
+Pass a static `GTOptions` object before the template, as in `` t({ context: 'verb' })`Open` ``. These options participate in the translation key.
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `context` | Distinguish identical wording with different meanings. | `string` | Yes | — |
+| `maxChars` | Limit the result's length. A negative limit keeps the end. | `number` | Yes | — |
+| `requiresReview` | Flag the translation for human review. | `boolean` | Yes | — |
+
+For a message declared elsewhere, use [`msg`](/docs/vue/v12/reference/functions/msg) and [`useMessages()`](/docs/vue/v12/reference/composables/use-messages).

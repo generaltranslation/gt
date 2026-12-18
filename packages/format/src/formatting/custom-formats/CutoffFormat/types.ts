@@ -4,7 +4,7 @@
 export type CutoffFormatStyle = 'none' | 'ellipsis';
 
 /** Terminator options. */
-export interface TerminatorOptions {
+interface TerminatorOptions {
   /** The terminator to use. */
   terminator?: string;
   /** An optional separator between the terminator and the value */
@@ -15,7 +15,10 @@ export interface TerminatorOptions {
 export interface CutoffFormatOptions extends TerminatorOptions {
   /** Cutoff length. */
   maxChars?: number;
-  /** Type of terminator */
+  /**
+   * Type of terminator.
+   * @defaultValue 'ellipsis'
+   */
   style?: CutoffFormatStyle;
 }
 
@@ -38,25 +41,11 @@ export interface ResolvedCutoffFormatOptions
 
 // ========== Formatting Parts ========== //
 
-/** Prepended cutoff list */
-export type PrependedCutoffParts =
+/** The cut value with its terminator and separator, each left out when absent. */
+export type CutoffParts =
   | [string]
-  | [ResolvedTerminatorOptions['terminator'], string]
-  | [
-      ResolvedTerminatorOptions['terminator'],
-      ResolvedTerminatorOptions['separator'],
-      string,
-    ];
-
-/** Postpended cutoff list */
-export type PostpendedCutoffParts =
-  | [string]
-  | [string, ResolvedTerminatorOptions['terminator']]
-  | [
-      string,
-      ResolvedTerminatorOptions['separator'],
-      ResolvedTerminatorOptions['terminator'],
-    ];
+  | [string, string]
+  | [string, string, string];
 
 // ========== Cutoff Format Class ========== //
 
@@ -66,7 +55,5 @@ export type PostpendedCutoffParts =
 export interface CutoffFormat {
   format: (value: string) => string;
   resolvedOptions: () => ResolvedCutoffFormatOptions;
-  formatToParts: (
-    value: string
-  ) => PrependedCutoffParts | PostpendedCutoffParts;
+  formatToParts: (value: string) => CutoffParts;
 }

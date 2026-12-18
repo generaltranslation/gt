@@ -1,7 +1,7 @@
 // What a run leaves in Payload.
 import type { Payload } from 'payload';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { translateDocument } from '../../translation';
+import { translateDocument } from '../../translation/translation';
 import { sharedTestPayload } from '../support/createTestPayload';
 import { FakeGt } from '../support/fakeGt';
 import { createPage, navRows, setFooter, setHeader } from '../support/fixtures';
@@ -21,6 +21,7 @@ beforeAll(async () => {
 
 const read = (id: number | string, locale: string, draft = true) =>
   payload.findByID({
+    overrideAccess: true,
     collection: 'pages',
     id,
     locale: locale as 'en',
@@ -56,6 +57,7 @@ describe('translateDocument: writing translations', () => {
 
   it('saves a draft where drafts are on, and publishes nothing', async () => {
     const page = await createPage(payload);
+    const before = await read(page.id, 'es', false);
     await translateDocument({
       payload,
       gt: new FakeGt(),
@@ -64,9 +66,11 @@ describe('translateDocument: writing translations', () => {
     });
 
     expect((await read(page.id, 'es', true)).title).toBe('HOME');
+    // Publication status is per locale: the published Spanish is unchanged.
     const published = await read(page.id, 'es', false);
     expect(published.title ?? null).toBeNull();
-    expect(published._status).toBe('published');
+    expect(published._status).toBe(before._status);
+    expect((await read(page.id, 'en', false))._status).toBe('published');
   });
 
   it('writes directly where drafts are off', async () => {
@@ -79,6 +83,7 @@ describe('translateDocument: writing translations', () => {
     });
 
     const footer = await payload.findGlobal({
+      overrideAccess: true,
       slug: 'footer',
       locale: 'es',
       fallbackLocale: false,
@@ -149,22 +154,36 @@ describe('translateDocument: writing translations', () => {
   });
 
   it('leaves the slug to Payload and the editor', async () => {
-    const page = await createPage(payload);
+    const post = await payload.create({
+      overrideAccess: true,
+      collection: 'posts',
+      locale: 'en',
+      data: { title: 'Hello' },
+    });
     await payload.update({
-      collection: 'pages',
-      id: page.id,
+      overrideAccess: true,
+      collection: 'posts',
+      id: post.id,
       locale: 'es',
-      draft: true,
-      data: { slug: 'inicio', generateSlug: false },
+      data: { slug: 'inicio' },
     });
     await translateDocument({
       payload,
       gt: new FakeGt(),
-      target: { collection: 'pages', id: page.id },
+      target: { collection: 'posts', id: post.id },
       locales: ['es'],
     });
 
-    expect((await read(page.id, 'es')).slug).toBe('inicio');
+    const es = await payload.findByID({
+      overrideAccess: true,
+      collection: 'posts',
+      id: post.id,
+      locale: 'es',
+      fallbackLocale: false,
+      depth: 0,
+    });
+    expect(es.title).toBe('HELLO');
+    expect(es.slug).toBe('inicio');
   });
 
   it('mirrors locale-copied lists, keeping their links', async () => {
@@ -177,6 +196,7 @@ describe('translateDocument: writing translations', () => {
     });
 
     const header = await payload.findGlobal({
+      overrideAccess: true,
       slug: 'header',
       locale: 'es',
       draft: true,
@@ -200,6 +220,7 @@ describe('translateDocument: running again', () => {
     await translateDocument({ payload, gt, target, locales: ['es'] });
     // Someone clears the Spanish title in Payload; the English is unchanged.
     await payload.update({
+      overrideAccess: true,
       collection: 'pages',
       id: page.id,
       locale: 'es',
@@ -225,6 +246,7 @@ describe('translateDocument: content that changed during translation', () => {
     gt.duringTranslation = async () => {
       const current = await read(page.id, 'en');
       await payload.update({
+        overrideAccess: true,
         collection: 'pages',
         id: page.id,
         locale: 'en',
@@ -263,6 +285,7 @@ describe('translateDocument: content that changed during translation', () => {
     gt.duringTranslation = async () => {
       const current = await read(page.id, 'en');
       await payload.update({
+        overrideAccess: true,
         collection: 'pages',
         id: page.id,
         locale: 'en',
@@ -292,6 +315,7 @@ describe('translateDocument: content that changed during translation', () => {
     const gt = new FakeGt();
     gt.duringTranslation = async () => {
       await payload.update({
+        overrideAccess: true,
         collection: 'pages',
         id: page.id,
         locale: 'en',
@@ -347,6 +371,7 @@ describe('translateDocument: translations that cannot be written', () => {
     const target = { collection: 'pages', id: page.id };
     await translateDocument({ payload, gt, target, locales: ['es'] });
     await payload.update({
+      overrideAccess: true,
       collection: 'pages',
       id: page.id,
       locale: 'en',

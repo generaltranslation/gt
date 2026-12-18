@@ -67,8 +67,9 @@ export type GeneratedSource = {
 
 /** A part of a file whose tool is not installed. */
 export type SkippedPart = {
-  /** Plural: "pug templates". */
+  /** Plural description of the skipped section, for example `'pug templates'`. */
   name: string;
+  /** Optional package names required to analyze the skipped section. */
   requires: readonly string[];
 };
 
@@ -156,6 +157,7 @@ export function isSourceFile(
   );
 }
 
+/** @internal Exported for tests. */
 export async function parseSource(
   file: string,
   code: string,

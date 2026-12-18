@@ -1,9 +1,12 @@
 import { logCollectedFiles, logErrorAndExit } from '../console/logging.js';
-import { branchResolutionError, withOriginalError } from '../console/index.js';
+import {
+  branchResolutionError,
+  workflowFailureMessage,
+} from '../console/index.js';
 import { Settings, TranslateFlags } from '../types/index.js';
-import { api } from '../utils/api.js';
-import { EnqueueFilesResult, FileToUpload } from 'generaltranslation/types';
-import { EnqueueStep } from './steps/EnqueueStep.js';
+import { requireProject } from '../utils/api.js';
+import { FileToUpload } from 'generaltranslation';
+import { EnqueueStep, type FileTranslationJob } from './steps/EnqueueStep.js';
 import { BranchStep } from './steps/BranchStep.js';
 import { logger } from '../console/logger.js';
 import { filterFilesForEnqueue } from './utils/filterFilesForEnqueue.js';
@@ -18,7 +21,7 @@ import type { InlineLibrary } from '../types/libraries.js';
  * @param {FileTranslationData} fileVersionData - The file version data
  * @param {TranslateFlags} options - The options for the enqueue operation
  * @param {Settings} settings - The settings for the enqueue operation
- * @returns {Promise<EnqueueFilesResult>} The enqueue result
+ * @returns {Promise<FileTranslationJob[]>} The enqueued file translation jobs
  */
 export async function runEnqueueWorkflow({
   files,
@@ -30,7 +33,7 @@ export async function runEnqueueWorkflow({
   options: TranslateFlags;
   settings: Settings;
   inlineLibrary?: InlineLibrary;
-}): Promise<EnqueueFilesResult> {
+}): Promise<FileTranslationJob[]> {
   try {
     // Log files to be enqueued
     logCollectedFiles(files, undefined, inlineLibrary);
@@ -41,10 +44,12 @@ export async function runEnqueueWorkflow({
     // layout refinement) can use them instead of fallback fonts.
     await syncFonts(settings);
 
+    const project = requireProject(settings);
+
     // Create workflow with steps
-    const branchStep = new BranchStep(api, settings);
+    const branchStep = new BranchStep(project, settings);
     // const queryFileDataStep = new QueryFileDataStep(gt);
-    const enqueueStep = new EnqueueStep(api, settings, options.force);
+    const enqueueStep = new EnqueueStep(project, settings, options.force);
 
     // (1) run the branch step
     const branchData = await branchStep.run();
@@ -59,7 +64,7 @@ export async function runEnqueueWorkflow({
       ...files,
     }));
     const { filesToEnqueue, skippedFiles } = await filterFilesForEnqueue({
-      gt: api,
+      gt: project,
       files: filesWithBranch,
       locales: settings.locales,
       force: options.force,
@@ -81,10 +86,7 @@ export async function runEnqueueWorkflow({
     return enqueueResult;
   } catch (error) {
     return logErrorAndExit(
-      withOriginalError(
-        'Translations could not be enqueued. Check the files, branch configuration, and API credentials, then try again.',
-        error
-      )
+      workflowFailureMessage('Translations could not be enqueued.', error)
     );
   }
 }
@@ -93,18 +95,17 @@ export async function runEnqueueWorkflow({
 
 /**
  * Logs the enqueue result
- * @param enqueueResult - The enqueue result
+ * @param jobs - The enqueued file translation jobs
  * @returns void
  */
-function logEnqueueResult(
-  enqueueResult: EnqueueFilesResult,
-  fileCount: number
-): void {
-  if (Object.keys(enqueueResult.jobData).length === 0) {
+function logEnqueueResult(jobs: FileTranslationJob[], fileCount: number): void {
+  if (jobs.length === 0) {
     logger.success(
       `All ${fileCount} ${fileCount === 1 ? 'file' : 'files'} already translated. 0 files enqueued.`
     );
   } else {
-    logger.success(enqueueResult.message);
+    logger.success(
+      `Successfully enqueued ${jobs.length} file translation jobs`
+    );
   }
 }

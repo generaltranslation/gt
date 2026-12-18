@@ -18,8 +18,9 @@ export { withGTStaticProps } from './pages-dir/withGTStaticProps';
 export type { WithGTStaticProps } from './pages-dir/withGTStaticProps';
 
 // ===== Components ===== //
+export { ClientGTSegment as GTSegment } from './provider/ClientGTSegment';
 export {
-  Branch,
+  Select,
   Currency,
   DateTime,
   Derive,
@@ -28,9 +29,10 @@ export {
   GtInternalVar,
   T,
   LocaleSelector,
+  N,
   Num,
+  Ordinal,
   Plural,
-  RegionSelector,
   RelativeTime,
   Var,
 } from 'gt-react';
@@ -45,30 +47,33 @@ export {
   useLocaleSelector,
   useLocale,
   useMessages,
-  useRegion,
   useSetLocale,
-  useTranslations,
 } from 'gt-react';
 
 // ===== Functions ===== //
 export {
-  decodeMsg,
-  decodeOptions,
-  decodeVars,
-  declareVar,
+  date,
   derive,
   getDefaultLocale,
   getLocaleProperties,
   getLocales,
   resolveCanonicalLocale,
-  getTranslationsSnapshot,
   getVersionId,
-  gtFallback,
-  mFallback,
+  isMsg,
+  mSource,
   msg,
-} from 'gt-react';
+  n,
+  num,
+  part,
+  plural,
+  select,
+  ordinal,
+  time,
+} from 'gt-i18n';
+export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 export { useLocalizeHref } from './link/useLocalizeHref';
 export { isLocaleSupported } from './request/localeValidation';
 
 // ===== Types ===== //
-export type { GTTranslationOptions, RuntimeTranslationOptions } from 'gt-react';
+export type { GTSegmentProps } from './utils/types';
+export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

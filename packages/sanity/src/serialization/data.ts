@@ -13,6 +13,14 @@ export type GTDataType = 'markDef' | 'inlineObject';
 export type GTData = Record<'markDef', Record<string, unknown>> &
   Partial<Record<'inlineObject', Record<string, unknown>>>;
 
+/**
+ * Encode Sanity metadata onto the first HTML element as a `data-gt-internal` attribute
+ * so annotations or inline objects survive translation.
+ *
+ * @param html - Serialized HTML snippet whose root element receives the metadata attribute.
+ * @param data - Sanity annotation or inline object payload to encode.
+ * @param type - Metadata kind (`'markDef'` or `'inlineObject'`).
+ */
 export function attachGTData(
   html: string,
   data: Record<string, unknown>,
@@ -37,6 +45,11 @@ export function attachGTData(
   return firstElement.outerHTML;
 }
 
+/**
+ * Extract and remove encoded `data-gt-internal` Sanity metadata from an HTML snippet.
+ *
+ * @param html - Serialized HTML snippet to inspect.
+ */
 export function detachGTData(html: string): {
   html: string;
   data?: GTData;

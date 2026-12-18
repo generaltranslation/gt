@@ -1,13 +1,13 @@
 import { LookupOptions } from '../../translation-functions/types/options';
-import { Translation } from './utils/types/translation-data';
-import { hashMessage } from '../../utils/hashMessage';
+import { copyJson } from '../../utils/copyJson';
+import { hashContent } from '../../utils/hashContent';
 import { dedupePending } from './utils/dedupePending';
-import type { Content } from '@generaltranslation/format/types';
+import type { Content } from '@generaltranslation/format';
 import type {
   EntryMetadata,
   TranslateManyEntry,
   TranslationResult,
-} from 'generaltranslation/types';
+} from 'generaltranslation';
 
 export type TranslationBatchConfig = {
   maxConcurrentRequests?: number;
@@ -56,11 +56,11 @@ function normalizeBatchConfig(
 /**
  * InputKey type for lookups
  * @typedef {Object} TranslationKey
- * @property {TranslationValue} message - The message from the source
+ * @property {TranslationValue} content - The content from the source
  * @property {LookupOptions} options - The options for the translation
  */
-export type TranslationKey<TranslationValue extends Translation> = {
-  message: TranslationValue;
+export type TranslationKey<TranslationValue extends Content> = {
+  content: TranslationValue;
   options: LookupOptions;
 };
 
@@ -69,28 +69,27 @@ export type TranslationKey<TranslationValue extends Translation> = {
  */
 export type Hash = string;
 
-/**
- * Just being explicit about the purpose of this type
- */
-export type Locale = string;
+/** A locale as a key: its exact spelling, which need not be one the config names. */
+export type LocaleKey = string;
 
 /**
  * Called when a translation is resolved through a runtime cache miss.
  * Locale is handled by the I18nCache that owns this cache, so it is not
  * passed here.
  */
-export type TranslationsCacheMissCallback<
-  TranslationValue extends Translation,
-> = (hash: Hash, translation: TranslationValue) => void;
+export type TranslationsCacheMissCallback<TranslationValue extends Content> = (
+  hash: Hash,
+  translation: TranslationValue
+) => void;
 
 /**
  * A queue entry for batching, used to also handle reject and resolve
  */
-type QueueEntry<TranslationValue extends Translation> = {
+type QueueEntry<TranslationValue extends Content> = {
   key: Hash;
   source: TranslationValue;
   metadata: EntryMetadata;
-  resolve: (value: Translation) => void;
+  resolve: (value: Content) => void;
   reject: (reason?: unknown) => void;
 };
 
@@ -109,8 +108,11 @@ export type TranslateMany = (
  *   Locale logic is handled by the owning I18nCache. Use a callback function that has the
  *   locale parameter embedded if you wish to use the locale code.
  */
-export class TranslationsCache<TranslationValue extends Translation> {
-  private cache: Record<Hash, TranslationValue>;
+export class TranslationsCache<TranslationValue extends Content> {
+  /** Shared with every cache built from the same loaded table, so never changed. */
+  private base: Readonly<Record<Hash, TranslationValue>>;
+  /** What this cache added to `base`, which takes precedence over it. */
+  private cache: Record<Hash, TranslationValue> = {};
   private pendingTranslations = new Map<Hash, Promise<TranslationValue>>();
   private queue: Array<QueueEntry<TranslationValue>> = [];
   private batchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -122,21 +124,21 @@ export class TranslationsCache<TranslationValue extends Translation> {
   /**
    * Constructor
    * @param {Object} params - The parameters for the cache
-   * @param {Record<Hash, TranslationValue>} params.init - The initial cache
+   * @param {Record<Hash, TranslationValue>} params.base - The initial translations, which the cache reads and never changes
    * @param {Function} params.fallback - Get the fallback value for a cache miss
    */
   constructor({
-    init,
+    base,
     translateMany,
     onMiss,
     batchConfig,
   }: {
-    init: Record<Hash, TranslationValue>;
+    base: Readonly<Record<Hash, TranslationValue>>;
     translateMany: TranslateMany;
     batchConfig?: TranslationBatchConfig;
     onMiss?: TranslationsCacheMissCallback<TranslationValue>;
   }) {
-    this.cache = structuredClone(init);
+    this.base = base;
     this.translateMany = translateMany;
     this.batchConfig = normalizeBatchConfig(batchConfig);
     this.onMiss = onMiss;
@@ -150,8 +152,11 @@ export class TranslationsCache<TranslationValue extends Translation> {
   public get<T extends TranslationValue>(
     key: TranslationKey<T>
   ): T | undefined {
-    const cacheKey = this.getCacheKey(key);
-    return this.cache[cacheKey] as T | undefined;
+    return this.getByHash(this.getCacheKey(key)) as T | undefined;
+  }
+
+  private getByHash(hash: Hash): TranslationValue | undefined {
+    return (owns(this.cache, hash) ? this.cache : this.base)[hash];
   }
 
   /**
@@ -163,21 +168,32 @@ export class TranslationsCache<TranslationValue extends Translation> {
     key: TranslationKey<T>
   ): Promise<T> {
     const cacheKey = this.getCacheKey(key);
-    const value = await dedupePending(this.pendingTranslations, cacheKey, () =>
-      this.translate(key)
+    const value = await dedupePending(
+      this.pendingTranslations,
+      cacheKey,
+      async () => {
+        const translation = await this.translate(key);
+        if (translation != null) {
+          this.onMiss?.(cacheKey, translation);
+        }
+        return translation;
+      }
     );
-    if (value != null) {
-      this.onMiss?.(cacheKey, value);
-    }
     return value as T;
   }
 
+  public hasAdditions(): boolean {
+    return (
+      this.pendingTranslations.size > 0 || Object.keys(this.cache).length > 0
+    );
+  }
+
   public getInternalCache(): Record<Hash, TranslationValue> {
-    return structuredClone(this.cache);
+    return Object.assign(copyJson(this.base), copyJson(this.cache));
   }
 
   private getCacheKey(key: TranslationKey<TranslationValue>): Hash {
-    return hashMessage(key.message, key.options);
+    return hashContent(key.content, key.options);
   }
 
   private translate(
@@ -194,8 +210,28 @@ export class TranslationsCache<TranslationValue extends Translation> {
     return translationPromise;
   }
 
+  /** Bound translators and pending runtime requests keep using this cache after the loader resolves. */
+  public mergeLoaded(loaded: TranslationsCache<TranslationValue>): this {
+    const snapshot = this.replaceBase(loaded.base);
+    if (Object.keys(snapshot).some((hash) => !owns(this.base, hash))) {
+      this.base = { ...snapshot, ...this.base };
+    }
+    this.update(loaded.cache);
+    return this;
+  }
+
+  /** Keep the live cache for bound translators, but let published entries supersede runtime additions. */
+  public replaceBase(base: Readonly<Record<Hash, TranslationValue>>) {
+    const previous = this.base;
+    this.base = base;
+    for (const hash of Object.keys(this.cache)) {
+      if (owns(base, hash)) delete this.cache[hash];
+    }
+    return previous;
+  }
+
   public update(translations: Record<Hash, TranslationValue>): void {
-    this.cache = { ...this.cache, ...translations };
+    this.cache = Object.assign(this.cache, translations);
   }
 
   private flushNow(): void {
@@ -220,7 +256,7 @@ export class TranslationsCache<TranslationValue extends Translation> {
       this.activeRequests < this.batchConfig.maxConcurrentRequests
     ) {
       const batch = this.queue.splice(0, this.batchConfig.maxBatchSize);
-      this.sendBatchRequest(batch);
+      void this.sendBatchRequest(batch);
     }
 
     if (this.queue.length > 0) {
@@ -242,7 +278,7 @@ export class TranslationsCache<TranslationValue extends Translation> {
     return new Promise<TranslationValue>((resolve, reject) => {
       this.queue.push({
         key: hash,
-        source: key.message,
+        source: key.content,
         metadata: {
           hash,
           ...(metadataOptions.$context && {
@@ -302,6 +338,11 @@ export class TranslationsCache<TranslationValue extends Translation> {
   ): void {
     for (const entry of batch) {
       const { key } = entry;
+      const published = this.getByHash(key);
+      if (published != null) {
+        entry.resolve(published);
+        continue;
+      }
       const result = response[key];
       if (result && result.success) {
         const translation = result.translation as TranslationValue;
@@ -314,15 +355,20 @@ export class TranslationsCache<TranslationValue extends Translation> {
   }
 }
 
+/** `Object.hasOwn`, which JavaScriptCore before iOS 15.4 lacks. */
+function owns(table: object, hash: Hash): boolean {
+  return Object.prototype.hasOwnProperty.call(table, hash);
+}
+
 /**
  * Convert a TranslationKey to a TranslateManyEntry
  */
-function convertBatchToTranslateManyParams<
-  TranslationValue extends Translation,
->(batch: QueueEntry<TranslationValue>[]): Record<Hash, TranslateManyEntry> {
+function convertBatchToTranslateManyParams<TranslationValue extends Content>(
+  batch: QueueEntry<TranslationValue>[]
+): Record<Hash, TranslateManyEntry> {
   return batch.reduce<Record<Hash, TranslateManyEntry>>((acc, entry) => {
     acc[entry.key] = {
-      source: entry.source as Content,
+      source: entry.source,
       metadata: entry.metadata,
     };
     return acc;

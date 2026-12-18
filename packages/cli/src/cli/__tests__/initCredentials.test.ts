@@ -3,26 +3,29 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import path from 'node:path';
-import { ApiError } from 'generaltranslation/errors';
+import { ApiError, ErrorCode } from '@generaltranslation/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../utils/api.js', () => ({
-  configureApiClient: vi.fn(),
-  api: {
-    createProject: vi.fn(),
-    createProjectApiKey: vi.fn(),
-    listOrgs: vi.fn(),
-    listProjects: vi.fn(),
-  },
+const api = vi.hoisted(() => ({
+  createProject: vi.fn(),
+  createProjectApiKey: vi.fn(),
+  listOrgs: vi.fn(),
+  listProjects: vi.fn(),
 }));
-vi.mock('../../auth/oauth.js', () => ({
+vi.mock('generaltranslation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('generaltranslation')>()),
+  GeneralTranslation: (await import('./forwardingGT.js')).forwardingGT(api),
+}));
+vi.mock('@generaltranslation/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@generaltranslation/auth')>()),
   createUserTokenProvider: vi.fn(() => ({})),
   hasLogin: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
   whoAmI: vi.fn(),
 }));
-vi.mock('../../setup/detectFramework.js', () => ({
+vi.mock('../../setup/detectFramework.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../setup/detectFramework.js')>()),
   detectFramework: vi.fn(),
 }));
 vi.mock('../../setup/userInput.js', () => ({
@@ -34,6 +37,7 @@ vi.mock('../../setup/userInput.js', () => ({
 vi.mock('../../console/logging.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../console/logging.js')>()),
   displayHeader: vi.fn(),
+  setBannerAnimation: vi.fn(),
   exitSync: vi.fn((code: number) => {
     throw new Error(`exit ${code}`);
   }),
@@ -65,8 +69,7 @@ vi.mock('../../console/logger.js', () => ({
   },
 }));
 
-import { UserAuthError } from '../../auth/errors.js';
-import { hasLogin, login } from '../../auth/oauth.js';
+import { hasLogin, login } from '@generaltranslation/auth';
 import { logger } from '../../console/logger.js';
 import {
   logErrorAndExit,
@@ -75,7 +78,6 @@ import {
   promptText,
 } from '../../console/logging.js';
 import { detectFramework } from '../../setup/detectFramework.js';
-import { api } from '../../utils/api.js';
 import { BaseCLI } from '../base.js';
 
 const projects = [
@@ -83,13 +85,12 @@ const projects = [
   { id: 'p2', name: 'App', orgId: 'o1', orgName: 'Acme' },
 ];
 const mintedKey = {
-  apiKey: {
-    id: 'key-id',
-    name: 'Development key (gt init)',
-    key: 'gtx-secret-development-key',
-    projectId: 'p2',
-    type: 'production' as const,
-  },
+  id: 'key-id',
+  name: 'Development key (gt init)',
+  key: 'gtx-secret-development-key',
+  permissions: ['project:translations:generate' as const],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  lastUsedAt: null,
 };
 const GT_ENV = [
   'GT_API_KEY',
@@ -97,8 +98,6 @@ const GT_ENV = [
   'GT_DEV_API_KEY',
   'NEXT_PUBLIC_GT_PROJECT_ID',
   'NEXT_PUBLIC_GT_DEV_API_KEY',
-  'VITE_GT_PROJECT_ID',
-  'VITE_GT_DEV_API_KEY',
 ];
 
 async function runInit(...args: string[]): Promise<void> {
@@ -178,7 +177,7 @@ describe('init development credentials', () => {
       permissions: ['project:translations:generate'],
     });
     expect(fs.readFileSync(envPath(), 'utf8')).toBe(
-      'GT_PROJECT_ID=p2\nGT_DEV_API_KEY=gtx-secret-development-key\n'
+      'GT_PROJECT_ID=p2\nGT_API_KEY=gtx-secret-development-key\n'
     );
     expect(loggedOutput()).not.toContain('gtx-secret-development-key');
     expect(logger.endCommand).toHaveBeenCalledWith(
@@ -193,12 +192,6 @@ describe('init development credentials', () => {
         message.includes('hot-reload key') ? (defaultValue ?? false) : true
     );
   }
-
-  const obsoleteLogin = () =>
-    new UserAuthError(
-      'obsolete_credentials',
-      'This stored login is obsolete or invalid and cannot be used safely'
-    );
 
   it('defaults the credentials prompt to Yes and says it signs in when signed out', async () => {
     vi.mocked(hasLogin).mockResolvedValue(false);
@@ -216,23 +209,8 @@ describe('init development credentials', () => {
     expect(api.createProjectApiKey).toHaveBeenCalledTimes(1);
   });
 
-  it('signs in again over an obsolete stored login', async () => {
-    vi.mocked(hasLogin).mockRejectedValue(obsoleteLogin());
-    pressEnterForCredentials();
-    vi.mocked(promptSelect).mockResolvedValueOnce(projects[1]);
-
-    await runInit();
-
-    expect(promptConfirm).toHaveBeenCalledWith({
-      message: expect.stringContaining('sign in to General Translation'),
-      defaultValue: true,
-    });
-    expect(login).toHaveBeenCalledTimes(1);
-    expect(api.createProjectApiKey).toHaveBeenCalledTimes(1);
-  });
-
   it('lets a signed-out user decline credentials without signing in', async () => {
-    vi.mocked(hasLogin).mockRejectedValue(obsoleteLogin());
+    vi.mocked(hasLogin).mockResolvedValue(false);
     vi.mocked(promptConfirm).mockImplementation(
       async ({ message }) => !message.includes('hot-reload key')
     );
@@ -313,20 +291,6 @@ describe('init development credentials', () => {
     );
   });
 
-  it('reuses a configured development runtime key without signing in', async () => {
-    vi.stubEnv('GT_PROJECT_ID', 'p1');
-    vi.stubEnv('GT_DEV_API_KEY', 'gtx-existing-dev-key');
-    vi.mocked(hasLogin).mockResolvedValue(false);
-
-    await runInit();
-
-    // Setup creates nothing remotely here, so it needs no GT sign-in.
-    expect(login).not.toHaveBeenCalled();
-    expect(api.listProjects).not.toHaveBeenCalled();
-    expect(api.createProjectApiKey).not.toHaveBeenCalled();
-    expect(fs.existsSync(envPath())).toBe(false);
-  });
-
   it('skips provisioning for an explicit production key with a configured project', async () => {
     vi.stubEnv('GT_API_KEY', 'gtx-production-key');
     vi.stubEnv('GT_PROJECT_ID', 'p1');
@@ -367,12 +331,13 @@ describe('init development credentials', () => {
     vi.mocked(promptSelect).mockResolvedValueOnce('o2');
     vi.mocked(promptText).mockResolvedValueOnce(' New App ');
     vi.mocked(api.createProject).mockResolvedValue({
-      project: {
-        id: 'p-new',
-        name: 'New App',
-        orgId: 'o2',
-        defaultLocale: 'en',
-      },
+      id: 'p-new',
+      name: 'New App',
+      orgId: 'o2',
+      defaultLocale: 'en',
+      currentLocales: [],
+      autoApprove: false,
+      cdnEnabled: false,
     });
 
     await runInit();
@@ -395,12 +360,13 @@ describe('init development credentials', () => {
     vi.mocked(api.listOrgs).mockResolvedValue([{ id: 'o1', name: 'Acme' }]);
     vi.mocked(promptText).mockResolvedValueOnce('New App');
     vi.mocked(api.createProject).mockResolvedValue({
-      project: {
-        id: 'p-new',
-        name: 'New App',
-        orgId: 'o1',
-        defaultLocale: 'en',
-      },
+      id: 'p-new',
+      name: 'New App',
+      orgId: 'o1',
+      defaultLocale: 'en',
+      currentLocales: [],
+      autoApprove: false,
+      cdnEnabled: false,
     });
 
     await runInit();
@@ -473,7 +439,7 @@ describe('init development credentials', () => {
   it('names the files already changed when project creation is denied', async () => {
     vi.mocked(api.listOrgs).mockResolvedValue([{ id: 'o1', name: 'Acme' }]);
     vi.mocked(api.createProject).mockRejectedValue(
-      new ApiError('Forbidden', 403, 'Forbidden')
+      new ApiError('Forbidden', 403, ErrorCode.PERMISSION_MISSING)
     );
 
     await expect(
@@ -504,6 +470,28 @@ describe('init development credentials', () => {
     expect(fs.existsSync(envPath())).toBe(false);
     expect(logger.endCommand).not.toHaveBeenCalled();
   });
+
+  it.each([[[]], [['--create-project', '--project-name', 'New App']]])(
+    'explains how to use a project API key without a project ID (%j)',
+    async (args) => {
+      vi.stubEnv('GT_API_KEY', 'gtx-api-project-key');
+
+      const error = await runInit(...args).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(Error);
+      const { message } = error as Error;
+      expect(message).toMatch(
+        /project API key, which cannot list or create projects/
+      );
+      expect(message).toMatch(/--project-id <id> or set GT_PROJECT_ID/);
+      expect(message).toMatch(/sign in, or use an Organization API key/);
+      expect(message).not.toContain('new GeneralTranslation()');
+      expect(api.listProjects).not.toHaveBeenCalled();
+      expect(api.listOrgs).not.toHaveBeenCalled();
+      expect(api.createProjectApiKey).not.toHaveBeenCalled();
+      expect(fs.existsSync(envPath())).toBe(false);
+    }
+  );
 
   it('does not mint a key when the project prompt is cancelled', async () => {
     vi.mocked(promptSelect).mockRejectedValueOnce(new Error('exit 0'));
@@ -555,7 +543,7 @@ describe('init development credentials', () => {
       );
       if (enableLiveTranslations) {
         expect(fs.readFileSync(envPath(), 'utf8')).toBe(
-          'VITE_GT_PROJECT_ID=p1\nVITE_GT_DEV_API_KEY=gtx-secret-development-key\n'
+          'GT_PROJECT_ID=p1\nGT_API_KEY=gtx-secret-development-key\n'
         );
       } else {
         expect(api.listProjects).not.toHaveBeenCalled();
@@ -564,37 +552,78 @@ describe('init development credentials', () => {
     }
   );
 
-  it('mints a browser key for local Vite when only the tooling key and project are configured', async () => {
+  // gtReact() passes GT_API_KEY to Vite client code, so no separate key is needed.
+  it('does not mint a key for local Vite when GT_API_KEY and a project are configured', async () => {
     setUpLocalVite(true);
-    vi.stubEnv('GT_API_KEY', 'gtx-tooling-key');
+    vi.stubEnv('GT_API_KEY', 'gtx-api-key');
     fs.writeFileSync(
       path.join(appDirectory, 'gt.config.json'),
       JSON.stringify({ projectId: 'configured-project', defaultLocale: 'en' })
     );
+    const viteConfig =
+      "import { defineConfig } from 'vite'\n\nexport default defineConfig({ plugins: [] })\n";
+    fs.writeFileSync(path.join(appDirectory, 'vite.config.ts'), viteConfig);
 
     await runInit();
 
-    expect(login).not.toHaveBeenCalled();
-    expect(api.listProjects).not.toHaveBeenCalled();
-    expect(api.createProjectApiKey).toHaveBeenCalledTimes(1);
-    expect(api.createProjectApiKey).toHaveBeenCalledWith('configured-project', {
-      name: 'Development key (gt init)',
-      permissions: ['project:translations:generate'],
-    });
-    expect(fs.readFileSync(envPath(), 'utf8')).toBe(
-      'VITE_GT_PROJECT_ID=configured-project\nVITE_GT_DEV_API_KEY=gtx-secret-development-key\n'
+    expect(promptConfirm).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('live development translations'),
+      })
     );
-    expect(process.env.GT_API_KEY).toBe('gtx-tooling-key');
-    expect(loggedOutput()).not.toContain('gtx-secret-development-key');
+    expect(api.createProjectApiKey).not.toHaveBeenCalled();
+    expect(fs.existsSync(envPath())).toBe(false);
+    // The existing credentials still need gtReact() to reach the browser.
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('add gtReact() to the plugins of defineConfig')
+    );
+    expect(
+      fs.readFileSync(path.join(appDirectory, 'vite.config.ts'), 'utf8')
+    ).toBe(viteConfig);
   });
 
-  it('explains a denied mint through the tooling key without falling back to login', async () => {
+  it('does not count a framework-prefixed project ID as credentials', async () => {
     setUpLocalVite(true);
     vi.stubEnv('GT_API_KEY', 'gtx-tooling-key');
-    vi.stubEnv('VITE_GT_PROJECT_ID', 'configured-project');
+    vi.stubEnv('VITE_GT_PROJECT_ID', 'prefixed-project');
+
+    await runInit();
+
+    expect(fs.readFileSync(envPath(), 'utf8')).toBe(
+      'GT_PROJECT_ID=p1\nGT_API_KEY=gtx-secret-development-key\n'
+    );
+  });
+
+  // The React setup that registers gtReact() is declined here.
+  it('reports the gtReact() plugin when credentials are saved without the React setup', async () => {
+    setUpLocalVite(true);
+    const viteConfig =
+      "import { defineConfig } from 'vite'\n\nexport default defineConfig({ plugins: [] })\n";
+    fs.writeFileSync(path.join(appDirectory, 'vite.config.ts'), viteConfig);
+
+    await runInit();
+
+    expect(fs.existsSync(envPath())).toBe(true);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('add gtReact() to the plugins of defineConfig')
+    );
+    expect(
+      fs.readFileSync(path.join(appDirectory, 'vite.config.ts'), 'utf8')
+    ).toBe(viteConfig);
+  });
+
+  it('explains a denied mint through GT_API_KEY without falling back to login', async () => {
+    setUpLocalVite(true);
+    vi.stubEnv('GT_API_KEY', 'gtx-tooling-key');
+    // A key for another project does not count for this one.
+    vi.stubEnv('GT_PROJECT_ID', 'other-project');
+    fs.writeFileSync(
+      path.join(appDirectory, 'gt.config.json'),
+      JSON.stringify({ projectId: 'configured-project', defaultLocale: 'en' })
+    );
     const details = 'Project API keys cannot create other keys';
     vi.mocked(api.createProjectApiKey).mockRejectedValue(
-      new ApiError(details, 403, details)
+      new ApiError(details, 403, ErrorCode.PERMISSION_MISSING)
     );
 
     const error = await runInit().catch((caught: unknown) => caught);
@@ -620,7 +649,7 @@ describe('init development credentials', () => {
       JSON.stringify({ projectId: 'configured-project', defaultLocale: 'en' })
     );
     vi.mocked(api.createProjectApiKey).mockRejectedValue(
-      new ApiError('Forbidden', 403, 'Forbidden')
+      new ApiError('Forbidden', 403, ErrorCode.PERMISSION_NOT_GRANTABLE)
     );
 
     const error = await runInit().catch((caught: unknown) => caught);
@@ -638,7 +667,7 @@ describe('init development credentials', () => {
     vi.stubEnv('GT_API_KEY', 'gtx-project-key');
     vi.mocked(api.listOrgs).mockResolvedValue([{ id: 'o1', name: 'Acme' }]);
     vi.mocked(api.createProject).mockRejectedValue(
-      new ApiError('Forbidden', 403, 'Forbidden')
+      new ApiError('Forbidden', 403, ErrorCode.PERMISSION_MISSING)
     );
 
     const error = await runInit(
@@ -655,6 +684,32 @@ describe('init development credentials', () => {
     expect(message).toMatch(/organization key with org:projects:create/);
     expect(message).not.toContain('Ask an organization admin');
     expect(login).not.toHaveBeenCalled();
+    expect(api.createProjectApiKey).not.toHaveBeenCalled();
+    expect(fs.existsSync(envPath())).toBe(false);
+  });
+
+  it('explains the project limit without creating a key', async () => {
+    vi.mocked(api.listOrgs).mockResolvedValue([{ id: 'o1', name: 'Acme' }]);
+    vi.mocked(api.createProject).mockRejectedValue(
+      new ApiError(
+        'The organization reached its project limit.',
+        409,
+        ErrorCode.PROJECT_LIMIT_REACHED
+      )
+    );
+
+    const error = await runInit(
+      '--create-project',
+      '--project-name',
+      'New App'
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    const { message } = error as Error;
+    expect(message).toMatch(
+      /organization reached its project limit[\s\S]*delete an unused project or upgrade your plan, or rerun with --project-id <id>/
+    );
+    expect(message).toContain('Details: ApiError: The organization reached');
     expect(api.createProjectApiKey).not.toHaveBeenCalled();
     expect(fs.existsSync(envPath())).toBe(false);
   });
@@ -743,7 +798,7 @@ describe('init development credentials', () => {
       await runInit();
 
       expect(fs.readFileSync(envPath(), 'utf8')).toBe(
-        'KEEP=1\nGT_PROJECT_ID=p2\nGT_DEV_API_KEY=gtx-secret-development-key\n'
+        'KEEP=1\nGT_PROJECT_ID=p2\nGT_API_KEY=gtx-secret-development-key\n'
       );
       expect(
         fs.readFileSync(path.join(appDirectory, '.gitignore'), 'utf8')

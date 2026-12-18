@@ -1,25 +1,35 @@
 {
   "name": "gt-react",
-  "version": "11.4.27",
+  "version": "12.0.0-samsara.23",
   "description": "A React library for automatic internationalization.",
   "main": "./dist/index.server.cjs",
   "module": "./dist/index.server.mjs",
   "types": "./dist/index.types.d.cts",
   "files": [
+    "config-schema.json",
     "dist",
     "CHANGELOG.md"
   ],
-  "sideEffects": [
-    "./dist/macros.*"
-  ],
+  "sideEffects": false,
   "peerDependencies": {
+    "@types/react": ">=18.2.8",
     "react": ">=18.0.0",
-    "react-dom": ">=18.0.0"
+    "vite": ">=6.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
   },
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "generaltranslation": "workspace:*",
     "@generaltranslation/react-core": "workspace:*",
-    "gt-i18n": "workspace:*"
+    "gt-i18n": "workspace:*",
+    "@generaltranslation/format": "workspace:*"
   },
   "scripts": {
     "patch": "pnpm version patch",
@@ -49,9 +59,12 @@
     "@types/node": "catalog:",
     "@types/react": ">=18.0.0 <20.0.0",
     "@types/react-dom": ">=18.0.0 <20.0.0",
-    "jsdom": "^26.1.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "react-dom": ">=18.0.0",
     "tsdown": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite": "^7.3.8"
   },
   "exports": {
     ".": {
@@ -68,22 +81,22 @@
       },
       "workerd": {
         "require": {
-          "types": "./dist/index.types.d.cts",
+          "types": "./dist/index.server.d.cts",
           "default": "./dist/index.server.cjs"
         },
         "import": {
-          "types": "./dist/index.types.d.mts",
+          "types": "./dist/index.server.d.mts",
           "default": "./dist/index.server.mjs"
         },
         "default": "./dist/index.server.mjs"
       },
       "worker": {
         "require": {
-          "types": "./dist/index.types.d.cts",
+          "types": "./dist/index.server.d.cts",
           "default": "./dist/index.server.cjs"
         },
         "import": {
-          "types": "./dist/index.types.d.mts",
+          "types": "./dist/index.server.d.mts",
           "default": "./dist/index.server.mjs"
         },
         "default": "./dist/index.server.mjs"
@@ -99,6 +112,17 @@
         },
         "default": "./dist/index.client.mjs"
       },
+      "node": {
+        "require": {
+          "types": "./dist/index.server.d.cts",
+          "default": "./dist/index.server.cjs"
+        },
+        "import": {
+          "types": "./dist/index.server.d.mts",
+          "default": "./dist/index.server.mjs"
+        },
+        "default": "./dist/index.server.mjs"
+      },
       "require": {
         "types": "./dist/index.types.d.cts",
         "default": "./dist/index.server.cjs"
@@ -109,35 +133,100 @@
       },
       "default": "./dist/index.server.mjs"
     },
-    "./macros": {
+    "./compat": {
+      "react-server": {
+        "require": {
+          "types": "./dist/compat.rsc.d.cts",
+          "default": "./dist/compat.rsc.cjs"
+        },
+        "import": {
+          "types": "./dist/compat.rsc.d.mts",
+          "default": "./dist/compat.rsc.mjs"
+        },
+        "default": "./dist/compat.rsc.mjs"
+      },
+      "workerd": {
+        "require": {
+          "types": "./dist/compat.server.d.cts",
+          "default": "./dist/compat.server.cjs"
+        },
+        "import": {
+          "types": "./dist/compat.server.d.mts",
+          "default": "./dist/compat.server.mjs"
+        },
+        "default": "./dist/compat.server.mjs"
+      },
+      "worker": {
+        "require": {
+          "types": "./dist/compat.server.d.cts",
+          "default": "./dist/compat.server.cjs"
+        },
+        "import": {
+          "types": "./dist/compat.server.d.mts",
+          "default": "./dist/compat.server.mjs"
+        },
+        "default": "./dist/compat.server.mjs"
+      },
+      "browser": {
+        "require": {
+          "types": "./dist/compat.client.d.cts",
+          "default": "./dist/compat.client.cjs"
+        },
+        "import": {
+          "types": "./dist/compat.client.d.mts",
+          "default": "./dist/compat.client.mjs"
+        },
+        "default": "./dist/compat.client.mjs"
+      },
       "require": {
-        "types": "./dist/macros.d.cts",
-        "default": "./dist/macros.cjs"
+        "types": "./dist/compat.server.d.cts",
+        "default": "./dist/compat.server.cjs"
       },
       "import": {
-        "types": "./dist/macros.d.mts",
-        "default": "./dist/macros.mjs"
+        "types": "./dist/compat.server.d.mts",
+        "default": "./dist/compat.server.mjs"
+      },
+      "default": "./dist/compat.server.mjs"
+    },
+    "./vite": {
+      "require": {
+        "types": "./dist/vite.d.cts",
+        "default": "./dist/vite.cjs"
+      },
+      "import": {
+        "types": "./dist/vite.d.mts",
+        "default": "./dist/vite.mjs"
       }
     },
-    "./experimental": {
+    "./testing": {
       "require": {
-        "types": "./dist/index.experimental.d.cts",
-        "default": "./dist/index.experimental.cjs"
+        "types": "./dist/testing.d.cts",
+        "default": "./dist/testing.cjs"
       },
       "import": {
-        "types": "./dist/index.experimental.d.mts",
-        "default": "./dist/index.experimental.mjs"
+        "types": "./dist/testing.d.mts",
+        "default": "./dist/testing.mjs"
       }
-    }
-  },
-  "typesVersions": {
-    "*": {
-      "macros": [
-        "./dist/macros.d.cts"
-      ],
-      "experimental": [
-        "./dist/index.experimental.d.cts"
-      ]
+    },
+    "./spa": {
+      "require": {
+        "types": "./dist/spa.d.cts",
+        "default": "./dist/spa.cjs"
+      },
+      "import": {
+        "types": "./dist/spa.d.mts",
+        "default": "./dist/spa.mjs"
+      }
+    },
+    "./chunk-translations": {
+      "require": {
+        "types": "./dist/chunk-translations.d.cts",
+        "default": "./dist/chunk-translations.cjs"
+      },
+      "import": {
+        "types": "./dist/chunk-translations.d.mts",
+        "default": "./dist/chunk-translations.mjs"
+      }
     }
   },
   "keywords": [

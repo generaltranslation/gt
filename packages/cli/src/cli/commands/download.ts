@@ -50,15 +50,16 @@ export async function handleDownload(
   // Collect the hashes for all files we need to download
   let fileVersionData: FileTranslationData;
   let inlineLibrary: InlineLibrary | undefined;
+  let saveCache = () => {};
   if (settings.stageTranslations) {
     inlineLibrary = resolveInlineLibrary(library);
     fileVersionData = getStagedEntriesFromLockfile(settings);
   } else {
-    const { files, inlineLibrary: collectedInlineLibrary } = await collectFiles(
-      options,
-      settings,
-      library
-    );
+    const {
+      files,
+      inlineLibrary: collectedInlineLibrary,
+      saveExtractionCache,
+    } = await collectFiles(options, settings, library);
     inlineLibrary = collectedInlineLibrary;
     // _versionId is only written by stage when an inline GTJSON template was
     // staged, so demand it only when a GTJSON is part of this download —
@@ -73,6 +74,7 @@ export async function handleDownload(
     ) {
       return logErrorAndExit(noVersionIdError);
     }
+    saveCache = saveExtractionCache;
     fileVersionData = convertToFileTranslationData(files);
   }
 
@@ -84,11 +86,12 @@ export async function handleDownload(
     locales: settings.locales,
     timeoutDuration: options.timeout,
     resolveOutputPath: (sourcePath, locale) =>
-      fileMapping[locale][sourcePath] ?? null,
+      fileMapping[locale]?.[sourcePath] ?? null,
     options: settings,
     inlineLibrary,
     forceRetranslation: false, // force is not applicable for downloading staged translations
     forceDownload: options.force || options.forceDownload,
   });
   if (!downloaded) process.exitCode = 1;
+  saveCache();
 }

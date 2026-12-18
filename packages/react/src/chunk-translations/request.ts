@@ -1,0 +1,210 @@
+import {
+  getReactI18nCache,
+  updateGlobalTranslationsSnapshot,
+} from '@generaltranslation/react-core/pure';
+import type {
+  ChunkTranslationsState,
+  EntryFile,
+  MinifiedTranslations,
+  Translations,
+} from './state';
+import {
+  createFailedWarning,
+  createMissingLocaleWarning,
+  createTimeoutWarning,
+} from './warnings';
+
+export function requestEntry(
+  state: ChunkTranslationsState,
+  locale: string
+): Promise<boolean> {
+  const hash = state.h?.[locale];
+  const entry = state.f;
+  if (entry === undefined || hash === undefined) {
+    // Kept, so the page is warned once
+    return ((state.r ||= {})[locale] ||= warnMissingLocale(state, locale));
+  }
+  const requested = state.p?.[locale];
+  if (requested) state.p![locale] = undefined;
+  return request(
+    state,
+    locale,
+    getFileUrl(state, entry, locale, hash),
+    requested,
+    (file: EntryFile) => {
+      register(state, locale, file.t);
+      // Elsewhere when the build has maps
+      if (file.i) state.i = file.i;
+    }
+  );
+}
+
+export function warnMissingLocale(
+  state: ChunkTranslationsState,
+  locale: string
+): Promise<boolean> {
+  console.warn(createMissingLocaleWarning(locale, state.v === undefined));
+  return Promise.resolve(false);
+}
+
+// The compiler's getFileName() writes files by the same name
+export function getFileUrl(
+  state: ChunkTranslationsState,
+  file: string,
+  locale: string,
+  hash: string
+): string {
+  return `${state.b || ''}${file}.${locale}.${hash}.json`;
+}
+
+/**
+ * Keeps what a file holds until the translations cache takes it. A file of
+ * a build with hash minification is read into an entry per id, each of
+ * which holds the file's one copy of its translation.
+ */
+export function register(
+  state: ChunkTranslationsState,
+  locale: string,
+  translations: Translations | MinifiedTranslations | undefined
+): void {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- A locale has no entry until its first file arrives; the rule takes an indexed entry as always there.
+  const arrived = ((state.t ||= {})[locale] ||= {});
+  if (!Array.isArray(translations)) {
+    Object.assign(arrived, translations);
+    return;
+  }
+  const [held, lists] = translations;
+  // The build wrote these lists: each run is a place, a first index into
+  // `held` and a count, and every index is in `held`.
+  for (const name in lists) {
+    const runs = lists[name]!;
+    for (let run = 0; run < runs.length; run += 3) {
+      for (let next = 0; next < runs[run + 2]!; next++) {
+        arrived[`${name}.${runs[run]! + next}`] = held[runs[run + 1]! + next]!;
+      }
+    }
+  }
+}
+
+/**
+ * Adds the files that have arrived to the translations (the global snapshot
+ * in production, the cache otherwise), in one call: each cache call copies
+ * the locale's whole table. A load of the locale that is
+ * still running would replace what is added before it resolves, so until it
+ * has, they wait for it to take them.
+ */
+export function addArrived(state: ChunkTranslationsState): void {
+  if (!state.y || !state.t) return;
+  const arrived = state.t;
+  state.t = undefined;
+  // Production SPAs read the global snapshot and create no cache.
+  if (process.env.NODE_ENV === 'production') {
+    updateGlobalTranslationsSnapshot(arrived);
+  } else {
+    getReactI18nCache().updateTranslations(arrived);
+  }
+}
+
+/** What has arrived for a locale, which its load takes. */
+export function takeArrived(
+  state: ChunkTranslationsState,
+  locale: string
+): Translations {
+  const arrived = state.t?.[locale] || {};
+  if (state.t) delete state.t[locale];
+  return arrived;
+}
+
+/**
+ * Requests a file once, and resolves to whether it arrived in time.
+ *
+ * - A file that fails is requested again by the next import that needs it.
+ * - A file that is late is not waited for again: what needs it renders the
+ *   source until it arrives, and it is still read when it does.
+ * - A file the host does not have is one it answers 404 or 410 for, or
+ *   answers with something that is not JSON, as a host does that serves a
+ *   page for every path it has no file for. Only then is `recover` called,
+ *   once for a URL, and the time it takes is within this request's timeout.
+ *
+ * @param requested The request, when the startup script made it already.
+ * @param recover Asks for what stands in for the file: resolves to whether that arrived in time, or to undefined when nothing does.
+ */
+export function request<F extends object>(
+  state: ChunkTranslationsState,
+  key: string,
+  url: string,
+  requested: Promise<unknown> | undefined,
+  read: (file: F) => void,
+  recover?: () => Promise<boolean | undefined>
+): Promise<boolean> {
+  const requests = (state.r ||= {});
+  return (requests[key] ||= new Promise((resolve) => {
+    const timeout = getTimeout(state);
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      console.warn(createTimeoutWarning(url, timeout));
+      requests[key] = Promise.resolve(false);
+      resolve(false);
+    }, timeout);
+    const fail = (details: string) => {
+      clearTimeout(timer);
+      console.warn(createFailedWarning(url, details));
+      requests[key] = undefined;
+      resolve(false);
+    };
+    (requested || fetchJson(url)).then(
+      (file) => {
+        if (!file || typeof file !== 'object') {
+          fail('The file is not a JSON object');
+          return;
+        }
+        clearTimeout(timer);
+        read(file as F);
+        // A late file is read when it arrives, as nothing waits for it
+        if (late) addArrived(state);
+        requests[key] = Promise.resolve(true);
+        resolve(true);
+      },
+      (error: unknown) => {
+        const details = String(error);
+        const missing = (state.z ||= {});
+        const recovered =
+          recover &&
+          missing[url] === undefined &&
+          (error instanceof SyntaxError || /HTTP 4(04|10)$/.test(details))
+            ? recover()
+            : undefined;
+        if (!recovered) {
+          fail(details);
+          return;
+        }
+        void recovered.then((arrived) => {
+          if (arrived === undefined) {
+            missing[url] = true;
+            if (!late) fail(details);
+          } else if (late) {
+            if (arrived) addArrived(state);
+          } else {
+            clearTimeout(timer);
+            resolve(arrived);
+          }
+        });
+      }
+    );
+  }));
+}
+
+export function fetchJson(
+  url: string,
+  options?: RequestInit
+): Promise<unknown> {
+  return (options ? fetch(url, options) : fetch(url)).then((response) => {
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  });
+}
+
+export function getTimeout(state: ChunkTranslationsState): number {
+  return state.w ?? 10_000;
+}

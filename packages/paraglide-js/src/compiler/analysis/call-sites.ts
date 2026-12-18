@@ -94,7 +94,7 @@ export function componentInstancesIn(
 }
 
 /** Where a site is in its module, the same once the module is parsed again. */
-export function sitePosition(site: CallSite): string {
+function sitePosition(site: CallSite): string {
   const [start, end] = siteRange(site);
 
   return positionKey(site.type, start, end);

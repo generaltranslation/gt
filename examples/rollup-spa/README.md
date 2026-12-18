@@ -49,7 +49,7 @@ pnpm preview
 - `rollup.config.mjs` runs the GT compiler (`rollup` export from `@generaltranslation/compiler`) as the first plugin. It rewrites `<T>` and `` t`...` `` at build time and gives each message a stable hash.
 - `src/index.ts` calls `initializeGTSPA` before rendering. There is no `<GTProvider>`; the SPA initializer sets up the runtime.
 - `src/loadTranslations.ts` maps each locale to a static `import('./_gt/<locale>.json')`. Rollup code-splits those files into separate chunks that load on demand. Rollup cannot analyze a fully dynamic import path, so the locales are listed explicitly rather than built from a template literal. When you add a locale to `gt.config.json`, add a matching entry to the loader map in this file.
-- `src/App.tsx` shows the three ways to translate: a `<T>` component, a `<Var>` for a live value, and a module-level `` t`...` `` string. The `t` macro is global, attached by the `gt-react/macros` import in `src/index.ts`, so no per-file import is needed (SPA-only pattern). Selecting a locale reloads the page (this is how `gt-react` persists the choice), so the module-level string re-resolves with the new locale.
+- `src/App.tsx` shows the three ways to translate: a `<T>` component, a `<Var>` for a live value, and a module-level `` t`...` `` string. `t` is imported from `gt-react/spa`, the entry for an app set up with `initializeGTSPA()`, where module level is valid. Selecting a locale reloads the page (this is how `gt-react` persists the choice), so the module-level string re-resolves with the new locale.
 
 Translations for `zh`, `fr`, `es`, and `ja` live in `src/_gt`. They are committed to the repo, so locale switching works in a production build with no API access.
 
@@ -57,14 +57,7 @@ These files are keyed by a content hash of each source message, so editing trans
 
 ## Credentials
 
-GT credentials are read from the environment at build time and inlined by `@rollup/plugin-replace`:
-
-- `GT_PROJECT_ID`
-- `GT_DEV_API_KEY`
-
-Copy `.env.example` to `.env` and fill in the values from your GT dashboard if you want them inlined into the bundle.
-
-In this plain-Rollup setup, on-the-fly dev translation fetching does not activate, so these values are not needed to run the app. `gt-react` only fetches translations in the browser when the bundler exposes a development env signal; a plain Rollup build has no `process` global and injects no `import.meta.env`, so `gt-react` always resolves to its production runtime and never calls the API. The committed files under `src/_gt/` are what renders in both dev and prod. The credential wiring is kept here for parity with the other examples and for bundlers that do supply a dev env signal, so the values can stay empty.
+This example needs no project ID or API key: the committed files under `src/_gt/` are what renders in both dev and prod.
 
 ## Dev mode and hot reload
 

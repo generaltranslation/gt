@@ -1,0 +1,233 @@
+---
+
+title: Configuring a Rolldown SPA
+description: How to configure gt-react and bundled translation catalogs in a Rolldown single-page React app.
+related:
+  links:
+    - /docs/react/v12/guides/spa/internationalizing-react-spa
+    - /docs/react/v12/guides/developing-spa-translations
+    - /docs/react/v12/guides/spa/configuring-vite-spa
+    - /docs/react/v12/guides/spa/configuring-rollup-spa
+
+---
+
+Initialize `gt-react/spa` in a Rolldown bootstrap entry before mounting React so components and module-level `t` strings resolve immediately. This guide covers standalone Rolldown builds with static locale loaders and production `NODE_ENV` configuration.
+
+<Callout type="info">
+  **Using Vite 8?** Vite 8 runs Rolldown internally through Vite's plugin pipeline and supports both `@generaltranslation/compiler` and `gt-react/vite`. Follow [Configuring a Vite SPA](/docs/react/v12/guides/spa/configuring-vite-spa) instead. For `<GTProvider>` in-place locale switching without page reloads, see the [provider setup](/docs/react/v12/guides/configuring#provider).
+</Callout>
+
+## Set up the runtime and Rolldown config [#setup]
+
+`@generaltranslation/compiler` does not ship a dedicated standalone Rolldown adapter. Without the compiler plugin, `gt-react` computes message hashes at runtime in the browser, so no extra build plugin is required.
+
+### 1. Install the packages
+
+Install `gt-react@samsara` as a runtime dependency and `gt@samsara` as a development dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Add `gt.config.json`
+
+Create `gt.config.json` at the project root. `defaultLocale` is required — `initializeGTSPA` throws if it is omitted. Preserve any existing `defaultLocale` and `locales` already configured in your project:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"]
+}
+```
+
+When omitted, the CLI scans `src`, `app`, `pages`, and `components` for `.js`, `.jsx`, `.ts`, and `.tsx` files. Add a `src` array if your source files live elsewhere:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "src": ["src/**/*.{js,jsx,ts,tsx}"]
+}
+```
+
+### 3. Configure `rolldown.config.mjs`
+
+Point `input` at a new bootstrap file (`src/index.ts`) and define `process.env.NODE_ENV` so production builds take the snapshot path while preserving your existing Rolldown options:
+
+```js title="rolldown.config.mjs"
+import { defineConfig } from 'rolldown';
+
+const mode = process.env.NODE_ENV ?? 'production';
+
+export default defineConfig({
+  // Preserve your existing Rolldown options.
+  input: 'src/index.ts', // [!code highlight]
+  define: {
+    'process.env.NODE_ENV': JSON.stringify(mode),
+  },
+});
+```
+
+If your HTML template references the original source entry directly during development, update it to point at `src/index.ts`:
+
+```html title="index.html"
+<!-- <script type="module" src="/src/main.tsx"></script> -->
+<script type="module" src="/src/index.ts"></script>
+```
+
+### 4. Bootstrap before rendering
+
+Create `src/index.ts` next to your original entry (`src/main.tsx`). Await `initializeGTSPA` before dynamically importing `./main`:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA(gtConfig);
+
+await import('./main'); // render the app only after GT is ready
+```
+
+If your Rolldown output format or target does not support top-level `await`, keep your existing output settings and wrap startup in an async function instead:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+async function bootstrap() {
+  await initializeGTSPA(gtConfig);
+  await import('./main');
+}
+
+void bootstrap();
+```
+
+## Load translations with static imports [#translations]
+
+Without a `loadTranslations` callback, `initializeGTSPA` loads translations from the General Translation CDN when `projectId` is set (or from a custom `cacheUrl`; pass `cacheUrl: null` to disable remote loading without a warning).
+
+To ship translation catalogs inside your Rolldown bundle so production runs offline with no `projectId` or API key, store locale JSON files in `src/_gt/` and list each locale with a literal import specifier.
+
+### 1. Set the output path
+
+Add `files.gt.output` to `gt.config.json` while keeping your project's configured `defaultLocale` and `locales`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+### 2. Create locale stubs
+
+Create an empty JSON file for each target locale in `gt.config.json` (excluding `defaultLocale`) so Rolldown resolves every import before translations are generated:
+
+<Files>
+  <Folder name="src">
+    <Folder name="_gt">
+      <File name="es.json" />
+      <File name="fr.json" />
+    </Folder>
+  </Folder>
+</Files>
+
+```json title="src/_gt/es.json"
+{}
+```
+
+```json title="src/_gt/fr.json"
+{}
+```
+
+### 3. Add a static `loadTranslations` map
+
+List every configured target locale explicitly in `src/loadTranslations.ts` with a literal `import(...)` path so Rolldown discovers and code-splits each locale chunk at build time:
+
+```ts title="src/loadTranslations.ts"
+const translationLoaders = {
+  es: () => import('./_gt/es.json'),
+  fr: () => import('./_gt/fr.json'),
+};
+
+export default async function loadTranslations(locale: string) {
+  try {
+    const loader =
+      translationLoaders[locale as keyof typeof translationLoaders];
+    if (!loader) {
+      console.warn(`No translations found for locale "${locale}"`);
+      return {};
+    }
+    const translations = await loader();
+    return translations.default;
+  } catch (error) {
+    console.warn(`No translations found for locale "${locale}"`, error);
+    return {};
+  }
+}
+```
+
+Whenever you add or remove a locale in `gt.config.json`, update `translationLoaders` to match.
+
+### 4. Pass the loader to `initializeGTSPA`
+
+Update `src/index.ts`, preserving whichever top-level `await` or async `bootstrap()` form your Rolldown build uses:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+import loadTranslations from './loadTranslations';
+
+await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations,
+});
+
+await import('./main');
+```
+
+Populate `src/_gt/*.json` using either workflow:
+
+- **Translate with General Translation:** sign in with `npx gt login` and run `npx gt translate` (see the [CLI Quickstart](/docs/cli/v12/quickstart)), or connect [Locadex](/docs/platform/locadex/quickstart).
+- **Translate locally without an account:** run `npx gt generate` to extract source JSON templates into `src/_gt/`, edit the translated text values while preserving hash keys, and verify in CI with `npx gt generate --check`.
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `npx gt translate` or `npx gt stage` — or run `npx gt migrate --local` before `npx gt generate` for local-only projects.
+</Callout>
+
+## Development and production builds [#dev-vs-prod]
+
+Because standalone Rolldown builds do not use `@generaltranslation/compiler` or an HMR credential plugin, rely on bundled `src/_gt/*.json` files in both development and production. Set `NODE_ENV=production` for production builds so `initializeGTSPA` uses the synchronous snapshot loader, and re-run `npx gt translate` (or `npx gt generate`) whenever source copy changes.
+
+Continue to [Internationalizing a React SPA](/docs/react/v12/guides/spa/internationalizing-react-spa) to mark JSX and strings for translation, or see [Developing with SPA translations](/docs/react/v12/guides/developing-spa-translations) for an overview of development vs. production translation behavior.

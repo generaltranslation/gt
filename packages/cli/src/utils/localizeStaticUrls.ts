@@ -18,7 +18,10 @@ import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
 import { parse as parseBabel, type ParseResult } from '@babel/parser';
 import traverseModule from '@babel/traverse';
 import type * as t from '@babel/types';
-import { parseMdxForRoundTrip, restoreAnchorIds } from './mdxAnchorSyntax.js';
+import {
+  alignNativeHeadings,
+  parseMdxForRoundTrip,
+} from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 import { STATIC_ASSET_FILE_TYPES } from '../formats/files/supportedFiles.js';
 
@@ -30,7 +33,7 @@ const traverse = traverseModule.default || traverseModule;
  * to link attributes (`href`) — NOT asset attributes like `src`, which usually
  * point at shared, locale-agnostic assets (e.g. `/docs/images/...`) that would
  * 404 if a locale prefix were added. Projects add their own link attributes
- * with `experimentalLocalizeStaticUrls.attributes`.
+ * with `localizeStaticUrls.attributes`.
  */
 const DEFAULT_URL_ATTRIBUTES = ['href'];
 
@@ -45,7 +48,8 @@ export const INDEX_PAGE = 'index';
  * `a/b/index.mdx`.
  */
 function findPage(url: string): string | undefined {
-  const base = url.split(/[?#]/)[0].replace(/^\/+|\/+$/g, '');
+  const [urlPath = ''] = url.split(/[?#]/);
+  const base = urlPath.replace(/^\/+|\/+$/g, '');
   return PAGE_EXTENSIONS.flatMap((ext) => [
     `${base}${ext}`,
     path.join(base, `${INDEX_PAGE}${ext}`),
@@ -91,6 +95,9 @@ function decodeUrlPath(urlPath: string): string {
   }
 }
 
+/** ASCII characters that end or break a URL where one is written; a non-ASCII character stays readable. */
+const UNSAFE_URL_CHARACTERS = /[ "#%'()<>?[\\\]^`{|}]/g;
+
 function percentEncode(char: string): string {
   return `%${char.charCodeAt(0).toString(16).toUpperCase()}`;
 }
@@ -128,7 +135,7 @@ function createAssetLocalizer(
 
   return (url) => {
     if (!url.startsWith('/')) return undefined;
-    const urlPath = url.split(/[?#]/)[0];
+    const [urlPath = ''] = url.split(/[?#]/);
     const decodedPath = decodeUrlPath(urlPath);
     const translatedFile = translatedFiles.get(decodedPath);
     if (translatedFile === undefined) {
@@ -138,10 +145,11 @@ function createAssetLocalizer(
     if (!fs.existsSync(translatedFile)) return null;
     const translatedUrl = toRootRelativeUrl(translatedFile);
     if (translatedUrl === decodedPath) return null;
-    // Quotes stay encoded so the URL is safe inside any quoted value.
+    // A URL written without escapes keeps its style, but the translated file's
+    // name can hold what the source's did not, such as a space or a `#`.
     return (
       (decodedPath === urlPath
-        ? translatedUrl.replace(/['"]/g, percentEncode)
+        ? translatedUrl.replace(UNSAFE_URL_CHARACTERS, percentEncode)
         : encodeUrlPath(translatedUrl)) + url.slice(urlPath.length)
     );
   };
@@ -273,12 +281,20 @@ function localizeUrlsInExpressionSource(
 
   // `href={"/docs/x"}`: the entire expression is the URL string.
   if (rootStringIsUrl) {
-    const { body, directives } = ast.program;
-    if (body.length === 1 && body[0].type === 'ExpressionStatement') {
-      pushLiteralReplacement(body[0].expression);
-    } else if (body.length === 0 && directives.length === 1) {
+    const [statement, otherStatement] = ast.program.body;
+    const [directive, otherDirective] = ast.program.directives;
+    if (
+      statement?.type === 'ExpressionStatement' &&
+      otherStatement === undefined
+    ) {
+      pushLiteralReplacement(statement.expression);
+    } else if (
+      statement === undefined &&
+      directive !== undefined &&
+      otherDirective === undefined
+    ) {
       // Babel parses a lone string literal as a directive, not a statement.
-      pushLiteralReplacement(directives[0].value);
+      pushLiteralReplacement(directive.value);
     }
   }
 
@@ -316,20 +332,7 @@ function localizeUrlsInExpressionSource(
 
 export type StaticUrlSettings = StaticLocalizationSettings;
 
-/**
- * Localizes static urls in content files.
- * Currently only supported for md and mdx files. (/docs/ -> /[locale]/docs/)
- * @param settings - The settings object containing the project configuration.
- * @returns void
- *
- * @TODO This is an experimental feature, and only works in very specific cases. This needs to be improved before
- * it can be enabled by default.
- *
- * Before this becomes a non-experimental feature, we need to:
- * - Support more file types
- * - Support more complex paths
- */
-export default async function localizeStaticUrls(
+export async function localizeStaticUrls(
   settings: StaticUrlSettings,
   targetLocales?: string[],
   includeFiles?: Set<string>
@@ -342,7 +345,7 @@ export default async function localizeStaticUrls(
     return;
   }
   const { resolvedPaths: sourceFiles } = settings.files;
-  const localizeOptions = settings.options?.experimentalLocalizeStaticUrls;
+  const localizeOptions = settings.options?.localizeStaticUrls;
   const skipUntranslatedPages =
     typeof localizeOptions === 'object' &&
     localizeOptions.skipUntranslatedPages === true;
@@ -393,14 +396,12 @@ export default async function localizeStaticUrls(
           // Get file content
           const fileContent = await fs.promises.readFile(filePath, 'utf8');
           // Localize the file using default locale
-          const result = localizeStaticUrlsForFile(
+          const result = transformMdxUrls(
             fileContent,
+            filePath,
             settings.defaultLocale,
-            settings.defaultLocale, // Process as default locale
-            settings.options?.experimentalHideDefaultLocale || false,
-            settings.options?.docsUrlPattern,
-            settings.options?.excludeStaticUrls,
-            settings.options?.baseDomain,
+            settings.defaultLocale,
+            settings.options,
             undefined,
             urlAttributes
           );
@@ -440,14 +441,12 @@ export default async function localizeStaticUrls(
         // Get file content
         const fileContent = await fs.promises.readFile(filePath, 'utf8');
         // Localize the file (handles both URLs and hrefs in single AST pass)
-        const result = localizeStaticUrlsForFile(
+        const result = transformMdxUrls(
           fileContent,
+          filePath,
           settings.defaultLocale,
           locale,
-          settings.options?.experimentalHideDefaultLocale || false,
-          settings.options?.docsUrlPattern,
-          settings.options?.excludeStaticUrls,
-          settings.options?.baseDomain,
+          settings.options,
           skipUntranslatedPages ? filesMap : undefined,
           urlAttributes,
           localizeAsset
@@ -623,18 +622,23 @@ export function transformUrlPath(
  */
 function transformMdxUrls(
   mdxContent: string,
+  filePath: string,
   defaultLocale: string,
   targetLocale: string,
-  hideDefaultLocale: boolean,
-  pattern: string | string[] = '/[locale]',
-  exclude: string[] = [],
-  baseDomain: string | undefined,
+  options: StaticUrlSettings['options'],
   localizedFiles: Record<string, string> | undefined,
   urlAttributes: string[],
   localizeAsset?: AssetLocalizer
 ): UrlTransformResult {
   const transformedUrls: UrlTransformResult['transformedUrls'] = [];
 
+  const {
+    docsUrlPattern: pattern = '/[locale]',
+    excludeStaticUrls: exclude = [],
+    baseDomain = '',
+    hideDefaultLocale = false,
+    headingIds,
+  } = options ?? {};
   const patternHeads = getPatternHeads(pattern);
 
   // Quick check: if the file doesn't contain any pattern, skip expensive AST parsing
@@ -653,11 +657,12 @@ function transformMdxUrls(
 
   // Parse the MDX content into an AST
   let processedAst: Root;
-  let neutralizedAnchors: boolean;
   try {
-    const parsed = parseMdxForRoundTrip(mdxContent);
-    processedAst = parsed.ast;
-    neutralizedAnchors = parsed.neutralized;
+    processedAst = parseMdxForRoundTrip(
+      mdxContent,
+      headingIds?.format,
+      filePath
+    );
   } catch {
     return {
       content: mdxContent,
@@ -671,7 +676,9 @@ function transformMdxUrls(
     // A static asset URL follows the asset's file, not the page URL pattern.
     const assetUrl = localizeAsset?.(originalUrl);
     if (assetUrl !== undefined || linkType === 'asset') {
-      if (!assetUrl) return null;
+      if (!assetUrl || isUrlExcluded(originalUrl, exclude, defaultLocale)) {
+        return null;
+      }
       transformedUrls.push({
         originalPath: originalUrl,
         newPath: assetUrl,
@@ -745,7 +752,8 @@ function transformMdxUrls(
     }
 
     // Exclude colon-prefixed URLs (http://, https://, //, etc.)
-    if (originalUrl.split('?')[0].includes(':')) {
+    const [urlBeforeQuery = ''] = originalUrl.split('?');
+    if (urlBeforeQuery.includes(':')) {
       return null;
     }
 
@@ -888,7 +896,7 @@ function transformMdxUrls(
       hrefRegex.lastIndex = 0;
 
       while ((match = hrefRegex.exec(jsxContent)) !== null) {
-        const originalHref = match[1];
+        const [, originalHref = ''] = match;
         const newUrl = transformUrl(originalHref, 'href');
 
         if (newUrl) {
@@ -941,10 +949,10 @@ function transformMdxUrls(
       });
 
     const outTree = stringifyProcessor.runSync(processedAst) as Root;
-    content = stringifyProcessor.stringify(outTree);
-    if (neutralizedAnchors) {
-      content = restoreAnchorIds(content);
-    }
+    content = alignNativeHeadings(
+      stringifyProcessor.stringify(outTree),
+      headingIds?.format
+    );
   } catch (error) {
     console.warn(
       `Failed to stringify MDX content: ${error instanceof Error ? error.message : String(error)}`
@@ -976,41 +984,18 @@ function transformMdxUrls(
   };
 }
 
-// AST-based transformation for MDX files using remark
-function localizeStaticUrlsForFile(
-  file: string,
-  defaultLocale: string,
-  targetLocale: string,
-  hideDefaultLocale: boolean,
-  pattern: string | string[] = '/[locale]', // eg /docs/[locale] or /[locale]
-  exclude: string[] = [],
-  baseDomain: string | undefined,
-  localizedFiles: Record<string, string> | undefined,
-  urlAttributes: string[],
-  localizeAsset?: AssetLocalizer
-): UrlTransformResult {
-  // Use AST-based transformation for MDX files
-  return transformMdxUrls(
-    file,
-    defaultLocale,
-    targetLocale,
-    hideDefaultLocale,
-    pattern,
-    exclude,
-    baseDomain || '',
-    localizedFiles,
-    urlAttributes,
-    localizeAsset
-  );
-}
-
 /**
  * The part of each docsUrlPattern before `[locale]`, with a leading slash,
  * longest first so the most specific pattern matches a URL.
  */
 export function getPatternHeads(pattern: string | string[]): string[] {
   return (Array.isArray(pattern) ? pattern : [pattern])
-    .map((p) => (p.startsWith('/') ? p : `/${p}`).split('[locale]')[0])
+    .map((p) => {
+      const [patternHead = ''] = (p.startsWith('/') ? p : `/${p}`).split(
+        '[locale]'
+      );
+      return patternHead;
+    })
     .sort((a, b) => pathSegments(b).length - pathSegments(a).length);
 }
 
@@ -1024,7 +1009,8 @@ export function findPatternHead(
   patternHeads: string[]
 ): string | undefined {
   // Query strings and fragments are not part of the path
-  const urlSegments = pathSegments(url.split(/[?#]/)[0]);
+  const [urlPath = ''] = url.split(/[?#]/);
+  const urlSegments = pathSegments(urlPath);
   return patternHeads.find((patternHead) =>
     checkIfPathMatchesPattern(urlSegments, pathSegments(patternHead))
   );

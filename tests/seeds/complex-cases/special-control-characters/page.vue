@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { Branch, Plural, T } from 'gt-vue';
+import { Select, Plural, T } from 'gt-vue';
 </script>
 
 <template>
   <T>
     <Plural
       :n="1"
-      singular="Line1\nLine2\tTabbed"
-      plural="Special: !@#$%^&amp;*()_+-=[]{}|;:,.&lt;&gt;?"
-      other="Template with ${variable} and `backticks`"
-    />
-    <Branch
-      branch="language"
+      _1="Line1\nLine2\tTabbed"
+      _2="Special: !@#$%^&amp;*()_+-=[]{}|;:,.&lt;&gt;?">{{ 'Template with $\x7bvariable\x7d and `backticks`' }}</Plural>
+    <Select
+      value="language"
       english="Hello World"
       spanish="Hola Mundo ñáéíóú"
       chinese="你好世界"
@@ -19,9 +17,9 @@ import { Branch, Plural, T } from 'gt-vue';
       arabic="مرحبا بالعالم"
       russian="Привет мир"
     />
-    <Plural :n="1" singular="simple template" plural="another simple template" />
-    <Branch
-      branch="format"
+    <Plural :n="1" _1="simple template" _2="another simple template" />
+    <Select
+      value="format"
       single="single line"
       :multi="'\n            line 1\n            line 2\n            line 3\n          '"
     />{{ '   ' }}

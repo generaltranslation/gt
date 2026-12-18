@@ -1,0 +1,80 @@
+---
+
+title: Part
+description: Fragment placeholder type returned by the part tagged template for rich plural, ordinal, and select branches. API reference for Part.
+
+---
+
+`Part` represents a branch fragment returned by [`part`](/docs/node/v12/reference/functions/part) when a [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), or [`select`](/docs/node/v12/reference/functions/select) branch contains variables, formatting helpers, [`n`](/docs/node/v12/reference/functions/n), or nested branches.
+
+## Overview [#overview]
+
+```ts title="src/routes/cart.ts"
+import { getGT, n, num, part, plural } from 'gt-node';
+
+export async function formatCartSummary(count: number, total: number) {
+  const t = await getGT();
+  const manyItems = part`${n} items (${num({ total }, { style: 'currency', currency: 'USD' })})`;
+
+  return t`${plural({ count }, {
+    '=0': 'Your cart is empty',
+    one: part`1 item (${num({ total }, { style: 'currency', currency: 'USD' })})`,
+    other: manyItems,
+  })}`;
+}
+```
+
+## Definition [#definition]
+
+```ts
+export type Part<
+  UsesPluralCount extends boolean = boolean,
+  UsesDyn extends boolean = boolean,
+> = {
+  readonly [PLACEHOLDER]: 'fragment';
+  readonly strings: readonly string[];
+  readonly holes: readonly unknown[];
+  readonly [USES_PLURAL_COUNT]?: UsesPluralCount;
+  readonly [USES_DYN]?: UsesDyn;
+};
+```
+
+## Type parameters [#type-parameters]
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| [`UsesPluralCount`](#usespluralcount) | `boolean` | `true` when the fragment uses [`n`](/docs/node/v12/reference/functions/n) (directly or inside a nested `part`). Prevents placing `n` inside [`select`](/docs/node/v12/reference/functions/select) or at the top level of a message. |
+| [`UsesDyn`](#usesdyn) | `boolean` | `true` when the fragment contains [`dyn`](/docs/node/v12/reference/functions/dyn) text. Prevents passing `dyn()`-bearing branches to `t` or [`msg`](/docs/node/v12/reference/functions/msg) instead of [`tx`](/docs/node/v12/reference/functions/tx). |
+
+### UsesPluralCount
+
+Type-only flag inferred automatically by ``part`...` ``. When `true`, TypeScript allows the fragment inside [`plural`](/docs/node/v12/reference/functions/plural) and [`ordinal`](/docs/node/v12/reference/functions/ordinal) branches and rejects it inside [`select`](/docs/node/v12/reference/functions/select) branches or standalone messages.
+
+### UsesDyn
+
+Type-only flag inferred automatically by ``part`...` ``. When `true`, TypeScript allows the fragment inside [`tx`](/docs/node/v12/reference/functions/tx) and rejects it inside `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)) and [`msg`](/docs/node/v12/reference/functions/msg).
+
+## Examples [#examples]
+
+### Preserving type checks when extracting branch helpers
+
+Let TypeScript infer the specific `Part<UsesPluralCount, UsesDyn>` type rather than widening an annotation to plain `Part`:
+
+```ts title="src/messages/branches.ts"
+import { n, part, plural, type Part } from 'gt-node';
+
+// Preferred: inferred as Part<true, false>, so select() rejects it at compile time
+function itemCountBranch(label: string) {
+  return part`${n} ${{ label }}`;
+}
+
+// Explicit narrow type when an annotation is required
+function staticBranch(label: string): Part<false, false> {
+  return part`Selected: ${{ label }}`;
+}
+```
+
+## Other notes [#other-notes]
+
+- Annotating a variable as plain `Part` (which defaults to `Part<boolean, boolean>`) widens both type-only flags, moving misuse checks for [`n`](/docs/node/v12/reference/functions/n) from compile time to runtime. Prefer type inference or explicit type arguments such as `Part<false, false>`.
+- `Part` is a member of the [`Placeholder`](/docs/node/v12/reference/types/placeholder) union, though it is meant for branch values inside [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), and [`select`](/docs/node/v12/reference/functions/select) rather than standalone top-level interpolation.

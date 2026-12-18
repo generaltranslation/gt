@@ -3,7 +3,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { Stats } from 'node:fs';
 import fg from 'fast-glob';
-import processSharedStaticAssets, {
+import {
+  processSharedStaticAssets,
   mirrorAssetsToLocales,
 } from '../sharedStaticAssets';
 import type { Settings } from '../../types/index.js';
@@ -305,19 +306,52 @@ describe('processSharedStaticAssets', () => {
     const mdxFile = '/project/docs/api/index.mdx';
     const mdFile = '/project/docs/api/guide.md';
 
-    it('reads the MDX and MD files that exist', async () => {
+    it('keeps native heading IDs readable inside nested Mintlify tabs', async () => {
+      vi.mocked(fg.sync).mockReturnValue([ASSET]);
+      existing(mdxFile);
+      vi.mocked(fs.promises.readFile).mockResolvedValue(
+        '<Tabs>\n  <Tab>\n\n## Variables {#css}\n\n  </Tab>\n</Tabs>\n\n![Image](img/picture1.png)'
+      );
+      await processSharedStaticAssets({
+        ...settingsWith(sharedConfig(), { mdx: [mdxFile], md: [] }),
+        options: { headingIds: { format: 'mintlify', mode: 'preserve' } },
+      });
+      const output = vi.mocked(fs.promises.writeFile).mock.calls[0][1];
+      expect(output).toContain('\n## Variables {#css}\n');
+      expect(output).toContain('/shared/docs/api/img/picture1.png');
+    });
+
+    it('points the MDX and MD files that exist at the moved asset', async () => {
       vi.mocked(fg.sync).mockReturnValue([ASSET]);
       existing(mdxFile, mdFile);
-      vi.mocked(fs.promises.readFile).mockResolvedValue(
-        '# Documentation\n\n![Image](./img/picture1.png)'
-      );
+      vi.mocked(fs.promises.readFile).mockImplementation((async (
+        file: string
+      ) => {
+        if (file === mdxFile)
+          return '# Reference \\{#prod\\}\n\n![Image](img/picture1.png)';
+        if (file === mdFile) return '# Guide\n\n![Image](img/picture1.png)';
+        throw new Error(`Unexpected read: ${file}`);
+      }) as never);
 
       await processSharedStaticAssets(
         settingsWith(sharedConfig(), { mdx: [mdxFile], md: [mdFile] })
       );
 
-      expect(fs.promises.readFile).toHaveBeenCalledWith(mdxFile, 'utf8');
-      expect(fs.promises.readFile).toHaveBeenCalledWith(mdFile, 'utf8');
+      expect(vi.mocked(fs.promises.writeFile).mock.calls).toEqual(
+        expect.arrayContaining([
+          [
+            mdxFile,
+            '# Reference \\{#prod\\}\n\n![Image](/shared/docs/api/img/picture1.png)',
+            'utf8',
+          ],
+          [
+            mdFile,
+            '# Guide\n\n![Image](/shared/docs/api/img/picture1.png)',
+            'utf8',
+          ],
+        ])
+      );
+      expect(fs.promises.writeFile).toHaveBeenCalledTimes(2);
     });
 
     it.each([

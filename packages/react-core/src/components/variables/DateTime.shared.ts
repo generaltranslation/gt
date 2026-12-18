@@ -1,3 +1,4 @@
+import { withDefaultDateStyle } from 'generaltranslation/internal';
 import { getI18nConfig } from 'gt-i18n/internal';
 import { getFormatLocales } from '../../hooks/utils/getFormatLocales';
 
@@ -6,37 +7,31 @@ import { getFormatLocales } from '../../hooks/utils/getFormatLocales';
 // components-rsc entrypoint.
 
 type DateTimeProps = {
-  children: Date | null | undefined;
-  locales?: string[];
+  /** Date instance or Unix timestamp in milliseconds to format; renders nothing when null or undefined. */
+  children: Date | number | null | undefined;
+  /** Intl.DateTimeFormat options overriding locale defaults. */
   options?: Intl.DateTimeFormatOptions;
+  /** Optional variable name used to identify this placeholder in translations. */
   name?: string;
-  _locale?: string;
-  _enableI18n?: boolean;
 };
 
 type ResolvedDateTimeProps = DateTimeProps & {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 function computeDateTime({
-  _enableI18n,
   _locale,
   children,
-  options = {},
-  locales: localesProp = [],
+  options,
 }: ResolvedDateTimeProps): string | null {
-  const locales = getFormatLocales({
-    locale: _locale,
-    enableI18n: _enableI18n,
-    localesProp,
-  });
+  const locales = getFormatLocales(_locale);
   // TODO: theres a world in which we don't need the i18n cache, if user passes their own params
-  const gt = getI18nConfig().getGTClass();
+  const i18nConfig = getI18nConfig();
   if (children == null) return null;
-  return gt
-    .formatDateTime(children, { locales, ...options })
-    .replace(/[\u200F\u202B\u202E]/g, '');
+  return i18nConfig.formatDateTime(children, {
+    locales,
+    ...withDefaultDateStyle(options),
+  });
 }
 
 export { computeDateTime };

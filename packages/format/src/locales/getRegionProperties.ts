@@ -1,5 +1,4 @@
-import { intlCache } from '../cache/IntlCache';
-import { libraryDefaultLocale } from '../settings/settings';
+import { displayNamesIn } from './displayNames';
 import { defaultEmoji, getRegionEmoji } from './getLocaleEmoji';
 
 export type CustomRegionMapping = {
@@ -15,14 +14,13 @@ export type CustomRegionMapping = {
  * Behavior:
  * - Accepts ISO 3166-1 alpha-2 or UN M.49 region codes (e.g., `"US"`, `"FR"`, `"419"`).
  * - If `customMapping` contains a `name` or `emoji` for the region, those override the default values.
- * - Otherwise, uses `Intl.DisplayNames` to get the localized region name in the given `defaultLocale`,
- *   falling back to `libraryDefaultLocale`.
+ * - Otherwise, uses `Intl.DisplayNames` to get the localized region name in the given `defaultLocale`.
  * - Falls back to the region code as `name` if display name resolution fails.
  * - Falls back to `defaultEmoji` if no emoji can be computed or found in `customMapping`.
  *
- * @param {string} region - The region code to look up (e.g., `"US"`, `"GB"`, `"DE"`).
- * @param {string} [defaultLocale=libraryDefaultLocale] - The locale to use when localizing the region name.
- * @param {CustomRegionMapping} [customMapping] - Optional mapping of region codes to custom names and/or emojis.
+ * @param region - ISO 3166-1 alpha-2 or UN M.49 region code.
+ * @param defaultLocale - BCP 47 locale tag used to localize `name`.
+ * @param customMapping - Optional custom region overrides mapping region codes to custom names, emojis, or locales.
  * @returns {{ code: string, name: string, emoji: string, locale?: string }} An object containing:
  *  - `code`: the input region code
  *  - `name`: the localized or custom region name
@@ -43,7 +41,7 @@ export type CustomRegionMapping = {
  */
 export function getRegionProperties(
   region: string,
-  defaultLocale: string = libraryDefaultLocale,
+  defaultLocale: string,
   customMapping?: CustomRegionMapping
 ): {
   code: string;
@@ -51,19 +49,23 @@ export function getRegionProperties(
   emoji: string;
   locale?: string; // locale is a hidden return field, because we don't want to guarantee it, but we also need customMapping to work with it
 } {
-  defaultLocale ||= libraryDefaultLocale;
   let name = region;
   let emoji = defaultEmoji;
   try {
-    const displayNames = intlCache.get(
-      'DisplayNames',
-      [defaultLocale, libraryDefaultLocale], // default language order
-      { type: 'region' }
-    );
+    const displayNames = displayNamesIn([defaultLocale], 'region');
     name = displayNames.of(region) || region;
     emoji = getRegionEmoji(region);
   } catch {
     // Keep fallbacks initialized above.
   }
-  return { code: region, name, emoji, ...customMapping?.[region] };
+  const override =
+    customMapping && Object.hasOwn(customMapping, region)
+      ? customMapping[region]
+      : undefined;
+  return {
+    code: region,
+    name: override?.name ?? name,
+    emoji: override?.emoji ?? emoji,
+    ...(override?.locale !== undefined && { locale: override.locale }),
+  };
 }

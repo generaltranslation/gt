@@ -1,0 +1,160 @@
+---
+
+title: Defining context for translations
+description: How to keep terminology, voice, and style consistent across translations using Context Groups.
+related:
+  links:
+    - /docs/platform/dashboard/guides/reviewing-translations
+    - /docs/platform/dashboard/guides/uploading-files
+    - /docs/platform/dashboard/guides/adding-annotations
+    - /docs/platform/dashboard/guides/managing-billing
+
+---
+
+Define the highest-quality translations of your product — including key terminology, brand voice, and style. Use Context Groups to apply shared guidance across your app, website, documentation, slides, and every other surface.
+
+## Basic context workflow [#basic-context-workflow]
+
+1. Open your Organization in the **[Dashboard](https://dash.generaltranslation.com)**.
+2. Go to the **Context** page.
+3. Create a **Context Group**.
+4. Add a **Glossary** (for terminology) and **Custom Prompts** (for style and tone).
+5. **Assign** your Context Group to relevant projects.
+6. Generate your translations or apply updates to existing translations.
+
+
+
+## What are Context Groups? [#context-groups]
+
+**Context Groups** are reusable instructions for translation. Assign a group to one or more projects to apply consistent terminology and voice across translations. *For example, the same Context Group can be applied across your app, website, documentation, and sales decks.*
+
+a) The **Glossary** defines wording and how key terms should be handled: including product terms, brand names, features, and technical terms. *Example: Keep "Locadex" untranslated in every locale.*
+
+b) **Custom Prompts** define how translations should sound: including audience, formality, voice, conventions, and formatting. *Example: Use active voice, avoid jargon, and use formal "Sie."*
+
+Context Groups live at the Organization level. We recommend applying a Context Group across all your projects, and then adding additional project-specific Context Groups if surfaces differ in terminology or style.
+
+## Using key terms in the Glossary [#using-key-terms]
+
+Use the Glossary for words and phrases that need consistent treatment across translations. Glossary terms are useful for:
+
+- Brand names
+- Product names
+- Feature names
+- Technical terms
+- Phrases that should stay untranslated
+
+Add terms to the Context Group that should own them. If the same term appears in multiple assigned groups, the higher-priority group wins. When that group has no translation for a target locale, a lower-priority group's translation fills the gap, and the higher-priority definition still applies (see [Set priority when groups overlap](#priority)).
+
+Use **Search terms** to find an existing Glossary entry.
+
+Terms created from source files show an **Added automatically** marker. Use the filter next to search to show only terms that were **Added manually** or **Added automatically**. Renaming an automatically added term, changing its definition, or adding a translation by hand makes it manually added when you save.
+
+## Using style and tone in Custom Prompts [#using-style-tone]
+
+Use Custom Prompts for translation instructions that are broader than a single term. Custom Prompts are useful for:
+
+- Style and tone
+- Target audience
+- Formal or informal address
+- Locale-specific style rules
+- Product or domain-specific instructions
+
+Each Custom Prompt can apply globally or to one locale. Use a locale-specific Custom Prompt when guidance should apply only to one target language or region.
+
+<Callout type="info">
+  When the source and target locales share a language and a writing system, such as `en-US` and `en-GB`, translation is a regional adaptation: it keeps the source wording and changes a word only for spelling, regional vocabulary, grammar, punctuation, or date, number, and unit conventions. Tone and word-choice prompts apply only to those changes. Locales that share a language but use different writing systems, such as `zh-Hans` and `zh-Hant`, are translated as usual.
+</Callout>
+
+Use **Search custom prompts** to filter the current Context Group.
+
+## How to create and assign a Context Group [#create-assign-context]
+
+You can create a Context Group from your Organization page or from a specific project page.
+
+*Note: Context Groups apply to new translations but do not automatically rewrite existing translations. (See [Apply Glossary translations](#apply-glossary)).*
+
+*Note: Creating, renaming, locking, deleting, assigning, and unassigning a Context Group requires the **Write Org context** permission, which the default **Admin** and **Editor** roles have. With **Write project context** alone, as in the default **Developer** role, you can edit the Glossary and Custom Prompts of groups assigned to a project, import into them, and reorder them from **Project > Context**. (See [Roles and permissions](/docs/platform/dashboard/reference/roles-and-permissions#permissions-reference)).*
+
+### a) Create a Context Group for multiple projects
+
+*Use the Organization-level flow when you want to create a shared group first, then assign it to one or more projects.*
+
+1. Open **Context** in the **[Organization](https://dash.generaltranslation.com)** sidebar.
+2. Click the plus sign and **Create new group**.
+3. Enter a name and confirm.
+4. Use the **Glossary** and **Custom Prompts** tabs to add relevant context.
+5. Open each relevant project.
+6. Assign the group from the project's **Context** tab.
+7. Use the **Translate** button to use AI to generate translations for Glossary terms for each target locale.
+
+Assigned Context Groups provide guidance for new translations, including translations generated by Locadex.
+
+### b) Create a Context Group for your current project
+
+*Use the project-level flow when you are already working in a project and want the group assigned there immediately.*
+
+1. Open **Context** in the project sidebar.
+2. Click the plus sign and **Create new group**.
+3. Enter a name. To populate the group from the project's current source files, select **Autogenerate from project files**. Then click **Create**.
+4. Use the **Glossary** and **Custom Prompts** tabs to add relevant context.
+5. Use the **Translate** button to use AI to generate translations for Glossary terms for each target locale.
+
+When you create a Context Group from a project, it is still created at the Organization level. The Dashboard automatically assigns it to the current project.
+
+### c) Import or export an existing Context Group
+
+*Use the import/export flow to manage existing Context Groups.*
+
+<Callout type="info">
+  **Developers:** To automate imports, exports, or any other Context Group change, use the [Context Management API](/docs/platform/openapi/reference/context-groups/list-context-groups) or its MCP tools. An Organization key with **Context** permissions can change any group. A project key with **Context** permissions can read and edit the Glossary and Custom Prompts of the groups assigned to its project.
+</Callout>
+
+In most cases, you should directly assign or reassign projects to Context Groups.
+
+However, for major changes, you can also use **Export** to download a group's Glossary and Custom Prompts. **Import** accepts CSV, TSV, JSON, and text files. Its preview skips existing Custom Prompts, definitions, and translations, but can include missing translations for an existing term.
+
+The exported CSV uses two sections:
+
+- Custom Prompts, with `name`, `description`, `locale`, and `value` columns.
+- Glossary, with `term`, `definition`, and one `translation_<locale>` column per translated locale. A Glossary with no translation columns is also valid.
+
+The importer reads this format exactly, including CSVs with stacked spreadsheet headers. It also accepts earlier exports that label the prompt section Directives. Content outside the recognized format is interpreted by AI. Each `translation_<locale>` column keeps the exact locale code in its header, including regional and script variants, and any [supported locale](/docs/platform/dashboard/reference/supported-locales) can be imported even when the project does not target it.
+
+Review the **Import Summary** before confirming. It lists the Custom Prompts, terms, definitions, and translations that will be added. Choose an imported locale in the summary to remap its translations before saving. You can choose any supported locale except the source locale or a locale already used by another imported column. Glossary translations for unsupported locales are skipped and those locales are listed in the preview.
+
+## Set priority when groups overlap [#priority]
+
+When a project has multiple assigned groups, context priority determines which guidance wins when groups overlap.
+
+- Reorder groups from **Project > Context** (the top group has the highest priority).
+- Newly generated terms are saved to the highest-priority unlocked group. (See [Control automatic updates](#automatic-updates)).
+
+## Control automatic updates [#automatic-updates]
+
+Turn on **Automatic Context Update** under **Project > Settings** to let translation runs add context and Glossary terms from your source files. New Context Groups accept automatic updates by default.
+
+To protect a group from automatic changes, open its actions menu on **Project > Context** or **Organization > Context** and choose **Lock**. A padlock marks the group. Locked groups still guide translations and accept manual edits, but translation runs do not add context, terms, or missing Glossary translations to them. Choose **Unlock** to allow automatic updates again.
+
+Newly generated context and terms go to the highest-priority unlocked group assigned to the project. Missing translations for existing Glossary terms can also be filled in other unlocked assigned groups. If every assigned group is locked, nothing is written. If the project has no assigned group, the first automatic update creates one and assigns it to the project.
+
+
+## Generate Glossary translations [#generate-glossary]
+
+Use the **Translate** button on the project **Context** page to generate AI translations for your Glossary terms in each target locale.
+
+## Apply Glossary translations [#apply-glossary]
+
+*Editing a Context Group applies to all new translations but does not automatically update existing translations. Prefer the **Glossary** over **Custom Prompts** for recurring product and technical terms so updates can be applied consistently.*
+
+Use the **Apply** button on the project **Context** page to update existing translated content with selected Glossary terms and locales.
+
+**Apply** updates translations stored in the Dashboard for matching non-media files on the branch. In fresh CI builds where generated files are not committed, the next [`gt translate`](/docs/cli/reference/commands/translate) run pulls those updates automatically. When translations and `gt-lock.json` are committed to your repository, run [`gt translate --force-download`](/docs/cli/reference/commands/translate) (or click **Run now** on your [Locadex](/docs/platform/locadex/quickstart) automation, which runs with `--force-download`) to write the updated translations into files whose source has not changed.
+
+For HTML files, **Apply** updates selected Glossary terms in the existing translation. The AI is instructed to preserve unrelated wording, including manual edits; review the result after applying.
+
+For full retranslation of a file instead, run [`gt translate --force`](/docs/cli/reference/commands/translate) with the [CLI](/docs/cli/quickstart).
+
+<Callout type="warn">
+  A full retranslation (`--force`) overwrites existing translations, including manual edits, and bills for the new translations. Use **Apply** when you only need to update specific Glossary terms.
+</Callout>

@@ -1,3 +1,6 @@
+import type { VariableType } from '@generaltranslation/format';
+import type { BranchElementName } from '@generaltranslation/format/internal';
+
 // ===== Tree Construction ===== //
 type MultiplicationNode = {
   nodeType: 'multiplication';
@@ -13,6 +16,12 @@ type ExpressionNode = {
 type ElementNode = {
   nodeType: 'element';
   type: string;
+  /**
+   * The GT branching component this element is. A component of the author's
+   * own with the same name has none.
+   */
+  branching?: BranchElementName;
+  variableType?: VariableType;
   props?: {
     children?: JsxTree | MultiplicationNode | (JsxTree | MultiplicationNode)[];
     [key: string]: unknown;
@@ -68,6 +77,8 @@ type WhitespaceMultiplicationNode = {
 type WhitespaceJsxTree = {
   nodeType?: 'element';
   type: string;
+  branching?: BranchElementName;
+  variableType?: VariableType;
   props?: {
     children?: (WhitespaceJsxTreeResult | WhitespaceMultiplicationNode)[];
     // Other attributess
@@ -119,6 +130,8 @@ export { isWhitespaceJsxTree, isWhitespaceMultiplicationNode };
 type MultipliedTree = {
   nodeType?: 'element';
   type: string;
+  branching?: BranchElementName;
+  variableType?: VariableType;
   props?: {
     children?: MultipliedTreeNode;
   };

@@ -1,18 +1,263 @@
 # gtx-cli
 
-## 2.29.2
+## 12.0.0-samsara.23
 
 ### Patch Changes
 
-- Updated dependencies [[`f26bb8e`](https://github.com/generaltranslation/gt/commit/f26bb8eb4bbe50769afa5dec003558104f608ac7)]:
-  - gt@2.29.2
+- Updated dependencies [7e717f6]
+- Updated dependencies [6c19119]
+- Updated dependencies [855c426]
+  - gt@12.0.0-samsara.23
 
-## 2.29.1
+## 12.0.0-samsara.22
 
 ### Patch Changes
 
-- Updated dependencies [[`289b5c0`](https://github.com/generaltranslation/gt/commit/289b5c0e35da0edae959f6b59394aea8a81c7094)]:
-  - gt@2.29.1
+- gt@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- gt@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- gt@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- Updated dependencies [a3060d0]
+- Updated dependencies [107aa79]
+- Updated dependencies [3c2ba91]
+  - gt@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- Updated dependencies [8525f79]
+- Updated dependencies [9f98f4f]
+- Updated dependencies [4604ac9]
+- Updated dependencies [289b5c0]
+- Updated dependencies [4604ac9]
+- Updated dependencies [9863807]
+- Updated dependencies [d09371d]
+- Updated dependencies [5cc0c24]
+- Updated dependencies [1336e43]
+- Updated dependencies [b3d67d4]
+  - gt@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- 03cd970: **Breaking:** the CLI updates commander to 14, which rejects extra positional arguments. For example, `gt translate foo` now exits with an error instead of ignoring `foo`.
+
+  The CLI also moves to `@clack/prompts` 1, dotenv 17, open 11, string-width 8, esbuild-wasm 0.28 and jsonpath-plus 10.4, which includes a security fix. Prompts now show keyboard hints, and dotenv warnings start with `⚠`. The supported Node versions are unchanged.
+
+- 7ecae95: **Breaking:** `Libraries`, exported from `gt/functions` and `gtx-cli/functions`, is an `as const` object instead of a TypeScript `enum`. Reading a member, as in `Libraries.GT_REACT`, is unchanged, and a plain `'gt-react'` is now accepted wherever a member was expected.
+
+  `getValidateJson()` passes its `pkg` argument on as given; it no longer reads an unlisted package as `gt-react`.
+
+  Migration:
+
+  - A member used as a type: `Libraries.GT_REACT` → `typeof Libraries.GT_REACT`.
+  - `Libraries` used as a type: `lib: Libraries` → `lib: InlineLibrary`, from the same entry.
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- e082f8f: Drop dependencies the packages no longer use, so installs pull in less. `gt` drops `@babel/plugin-transform-react-jsx`, `html-entities`, `json-pointer` and `mdast-util-find-and-replace`, `gtx-cli` drops `dotenv` (the `gt` CLI it wraps still loads `.env` files), and `gt-react-native` drops `@generaltranslation/format`. No public API changes.
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [03cd970]
+- Updated dependencies [b3b9698]
+- Updated dependencies [7ecae95]
+- Updated dependencies [c2f4c18]
+- Updated dependencies [17ec54f]
+- Updated dependencies [1754055]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [e082f8f]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+- Updated dependencies [1754055]
+- Updated dependencies [1754055]
+- Updated dependencies [1754055]
+- Updated dependencies [1754055]
+  - gt@12.0.0-samsara.17
+
+## 3.0.0-samsara.16
+
+### Patch Changes
+
+- Updated dependencies [88454f5]
+- Updated dependencies [5a90ce8]
+  - gt@3.0.0-samsara.16
+
+## 3.0.0-samsara.15
+
+### Patch Changes
+
+- Updated dependencies [6bc233c]
+  - gt@3.0.0-samsara.15
+
+## 3.0.0-samsara.14
+
+### Patch Changes
+
+- Updated dependencies [d04f77d]
+- Updated dependencies [66a1470]
+- Updated dependencies [d83ae4b]
+  - gt@3.0.0-samsara.14
+
+## 3.0.0-samsara.13
+
+### Patch Changes
+
+- Updated dependencies [b541712]
+- Updated dependencies [f4f6490]
+- Updated dependencies [c4457d5]
+- Updated dependencies [8f82244]
+- Updated dependencies [0e539ae]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [1a8e58d]
+  - gt@3.0.0-samsara.13
+
+## 3.0.0-samsara.12
+
+### Patch Changes
+
+- Updated dependencies [f253d7f]
+- Updated dependencies [7d841de]
+- Updated dependencies [c8e2b0b]
+- Updated dependencies [ea9a12e]
+  - gt@3.0.0-samsara.12
+
+## 3.0.0-samsara.11
+
+### Patch Changes
+
+- Updated dependencies [6d94125]
+- Updated dependencies [2eec421]
+- Updated dependencies [5cb51b4]
+- Updated dependencies [911fad6]
+- Updated dependencies [c0f8d3d]
+- Updated dependencies [b078069]
+- Updated dependencies [7d49a34]
+  - gt@3.0.0-samsara.11
+
+## 3.0.0-samsara.10
+
+### Major Changes
+
+- 943c094: `gt/types`, `gtx-cli/types/index` and the `gtx-cli/index` alias are removed. Import those types from `gt` (or `gtx-cli`), and replace `gtx-cli/index` with `gtx-cli`. `Updates` is no longer re-exported; import it from `generaltranslation`.
+
+### Patch Changes
+
+- Updated dependencies [96f428a]
+- Updated dependencies [831d39f]
+- Updated dependencies [63b6748]
+- Updated dependencies [ea429a2]
+- Updated dependencies [86e86b9]
+- Updated dependencies [82999f0]
+- Updated dependencies [831d39f]
+- Updated dependencies [2d7f9bd]
+- Updated dependencies [943c094]
+- Updated dependencies [63b6748]
+- Updated dependencies [a191c9a]
+- Updated dependencies [1a5e9ae]
+  - gt@3.0.0-samsara.10
+
+## 3.0.0-samsara.9
+
+### Patch Changes
+
+- gt@3.0.0-samsara.9
+
+## 3.0.0-samsara.8
+
+### Patch Changes
+
+- Updated dependencies [27c26cd]
+- Updated dependencies [27c26cd]
+  - gt@3.0.0-samsara.8
+
+## 3.0.0-samsara.7
+
+### Patch Changes
+
+- gt@3.0.0-samsara.7
+
+## 3.0.0-samsara.6
+
+### Patch Changes
+
+- Updated dependencies [886232a]
+  - gt@3.0.0-samsara.6
+
+## 3.0.0-samsara.5
+
+### Patch Changes
+
+- Updated dependencies [7ef8d91]
+  - gt@3.0.0-samsara.5
+
+## 3.0.0-samsara.4
+
+### Patch Changes
+
+- Updated dependencies [cf23e00]
+  - gt@3.0.0-samsara.4
+
+## 3.0.0-samsara.3
+
+### Patch Changes
+
+- gt@3.0.0-samsara.3
+
+## 3.0.0-samsara.2
+
+### Patch Changes
+
+- Updated dependencies [22b6915]
+- Updated dependencies [f3ed76d]
+- Updated dependencies [4b6ea22]
+- Updated dependencies [726168a]
+- Updated dependencies [f3c2c34]
+- Updated dependencies [b32ce03]
+- Updated dependencies [040ea63]
+- Updated dependencies [07209de]
+  - gt@3.0.0-samsara.2
+
+## 3.0.0-samsara.1
+
+### Patch Changes
+
+- gt@3.0.0-samsara.1
+
+## 3.0.0-samsara.0
+
+### Patch Changes
+
+- bb107a8: Fix published type declarations that failed to resolve, or resolved to CommonJS types, under `moduleResolution` `node16` or `nodenext`.
+- Updated dependencies [bb107a8]
+- Updated dependencies [469b2e2]
+- Updated dependencies [00227d1]
+- Updated dependencies [bb107a8]
+- Updated dependencies [de29049]
+- Updated dependencies [e6dac30]
+  - gt@3.0.0-samsara.0
 
 ## 2.29.0
 
@@ -153,6 +398,12 @@
 
 - Updated dependencies [[`4fee937`](https://github.com/generaltranslation/gt/commit/4fee937e7c8645f8c05a7d4ef82867e2776648da), [`e5bc047`](https://github.com/generaltranslation/gt/commit/e5bc04712794f7c9d08e83ad7b0e22cd38a853ce), [`e2aee57`](https://github.com/generaltranslation/gt/commit/e2aee57260df269e77b7082ae2b428c2ec9076bb)]:
   - gt@2.26.7
+
+## 2.26.7-samsara.0
+
+### Patch Changes
+
+- gt@2.26.7-samsara.0
 
 ## 2.26.6
 

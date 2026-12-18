@@ -1,7 +1,7 @@
 // Failures at the GT and Payload boundaries are reported and write nothing.
 import type { Payload } from 'payload';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { translateDocument } from '../../translation';
+import { translateDocument } from '../../translation/translation';
 import { sharedTestPayload } from '../support/createTestPayload';
 import { FakeGt } from '../support/fakeGt';
 import { createPage } from '../support/fixtures';
@@ -14,6 +14,7 @@ beforeAll(async () => {
 
 const read = (id: number | string, locale: string) =>
   payload.findByID({
+    overrideAccess: true,
     collection: 'pages',
     id,
     locale: locale as 'en',
@@ -25,6 +26,7 @@ const read = (id: number | string, locale: string) =>
 const versionCount = async (id: number | string) =>
   (
     await payload.findVersions({
+      overrideAccess: true,
       collection: 'pages',
       where: { parent: { equals: id } },
       limit: 0,
@@ -69,7 +71,11 @@ describe('translateDocument: failures', () => {
     const page = await createPage(payload);
     const gt = new FakeGt();
     gt.duringTranslation = async () => {
-      await payload.delete({ collection: 'pages', id: page.id });
+      await payload.delete({
+        overrideAccess: true,
+        collection: 'pages',
+        id: page.id,
+      });
     };
     const result = await translateDocument({
       payload,
@@ -93,10 +99,16 @@ describe('translateDocument: failures', () => {
     expect(result.locales).toEqual({});
   });
 
-  it("reports GT refusing the work at the plan's usage limit", async () => {
+  it.each([
+    'usage_limit_reached',
+    'spend_limit_reached',
+    'credits_insufficient',
+    'payment_required',
+    'a_code_newer_than_the_generated_types',
+  ])('reports GT refusing the work for billing (%s)', async (code) => {
     const page = await createPage(payload);
     const gt = new FakeGt();
-    gt.usageLimitReached = true;
+    gt.billingCode = code;
     const result = await translateDocument({
       payload,
       gt,
@@ -104,11 +116,15 @@ describe('translateDocument: failures', () => {
       locales: ['es'],
     });
 
-    expect(result.usageLimitReached).toBe(true);
+    expect(result.billingError).toEqual({
+      message:
+        'Translating 511 tokens would exceed your free usage limit for this month.',
+      code,
+    });
     expect(result.locales.es).toMatchObject({ status: 'failed' });
   });
 
-  it('does not report the usage limit for other failures', async () => {
+  it('does not report billing for other failures', async () => {
     const page = await createPage(payload);
     const gt = new FakeGt();
     gt.unreachable = true;
@@ -119,6 +135,6 @@ describe('translateDocument: failures', () => {
       locales: ['es'],
     });
 
-    expect(result.usageLimitReached).toBeUndefined();
+    expect(result.billingError).toBeUndefined();
   });
 });
