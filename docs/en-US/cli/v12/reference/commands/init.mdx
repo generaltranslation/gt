@@ -18,31 +18,31 @@ npx gt init [options]
 Flags answer individual wizard questions. Unanswered questions are prompted interactively, or reported as missing before any file changes when running with `--no-interactive`.
 
 <Callout type="info">
-  For the v12 release candidate, install `gt@samsara` and your framework SDK with the `@samsara` tag first. The wizard installs missing React runtimes without prerelease tags. In a fresh Vue or Svelte app, you must install `gt-vue@samsara` or `gt-svelte@samsara` yourself.
+  In a Vue or Svelte app, install `gt-vue` or `gt-svelte` before running `gt init`.
 </Callout>
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
   <Tab value="npm">
     ```bash
-    npm install -D gt@samsara
+    npm install -D gt
     npx gt init
     ```
   </Tab>
   <Tab value="yarn">
     ```bash
-    yarn add -D gt@samsara
+    yarn add -D gt
     yarn gt init
     ```
   </Tab>
   <Tab value="bun">
     ```bash
-    bun add -d gt@samsara
+    bun add -d gt
     bunx gt init
     ```
   </Tab>
   <Tab value="pnpm">
     ```bash
-    pnpm add -D gt@samsara
+    pnpm add -D gt
     pnpm exec gt init
     ```
   </Tab>

@@ -19,34 +19,34 @@ Initialize `gt-react` in a webpack bootstrap entry before React renders so compo
 
 ### 1. Install the packages
 
-Install `gt-react@samsara` as a runtime dependency, plus `@generaltranslation/compiler@samsara` and `gt@samsara` as development dependencies:
+Install `gt-react` as a runtime dependency, plus `@generaltranslation/compiler` and `gt` as development dependencies:
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
   <Tab value="npm">
     ```bash
-    npm install gt-react@samsara
-    npm install --save-dev @generaltranslation/compiler@samsara gt@samsara
+    npm install gt-react
+    npm install --save-dev @generaltranslation/compiler gt
     ```
   </Tab>
 
   <Tab value="yarn">
     ```bash
-    yarn add gt-react@samsara
-    yarn add --dev @generaltranslation/compiler@samsara gt@samsara
+    yarn add gt-react
+    yarn add --dev @generaltranslation/compiler gt
     ```
   </Tab>
 
   <Tab value="bun">
     ```bash
-    bun add gt-react@samsara
-    bun add --dev @generaltranslation/compiler@samsara gt@samsara
+    bun add gt-react
+    bun add --dev @generaltranslation/compiler gt
     ```
   </Tab>
 
   <Tab value="pnpm">
     ```bash
-    pnpm add gt-react@samsara
-    pnpm add --save-dev @generaltranslation/compiler@samsara gt@samsara
+    pnpm add gt-react
+    pnpm add --save-dev @generaltranslation/compiler gt
     ```
   </Tab>
 </Tabs>
@@ -220,7 +220,7 @@ With bundled `src/_gt/*.json` files, both development and production builds work
 
 Unlike Vite (which has `gtReact()` from `gt-react/vite`), General Translation does not provide a webpack plugin that scopes `GT_API_KEY` to `webpack serve`. Browser code in `gt-react` also never reads `process.env.GT_API_KEY` automatically. If you want live development translation under `webpack serve`, follow [Enable live development translations](/docs/react/v12/guides/developing-spa-translations#live-dev) to inject a generate-only runtime key strictly when `process.env.WEBPACK_SERVE === 'true'` and never in builds written to disk.
 
-(See the complete [`gt-react` webpack example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/webpack-spa)).
+(See the complete [`gt-react` webpack example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0/examples/webpack-spa)).
 
 ## Create React App [#cra]
 

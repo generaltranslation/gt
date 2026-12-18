@@ -76,17 +76,17 @@ export function LegalBanner() {
 Run `gt stage` to enqueue review-gated content without downloading unapproved outputs:
 
 ```bash
-npx gt@samsara stage
+npx gt stage
 ```
 
-`gt stage` sets `stageTranslations: true` in `gt.config.json` and records staged versions in `gt-lock.json`. Once reviewers approve translations in the Dashboard, run `npx gt@samsara download` to pull the approved files. While `stageTranslations` is `true`, `gt translate` also downloads only previously staged versions.
+`gt stage` sets `stageTranslations: true` in `gt.config.json` and records staged versions in `gt-lock.json`. Once reviewers approve translations in the Dashboard, run `npx gt download` to pull the approved files. While `stageTranslations` is `true`, `gt translate` also downloads only previously staged versions.
 
 ## Sync local edits with `gt save-local` [#save-local]
 
 When translators edit downloaded translation files locally, upload those edits back to the platform with `gt save-local`:
 
 ```bash
-npx gt@samsara save-local
+npx gt save-local
 ```
 
 `gt save-local` compares your local files against the last downloaded versions in `gt-lock.json`, submits only the changed diffs, and does not enqueue new translations.
@@ -100,7 +100,7 @@ npx gt@samsara save-local
 When multiple branches modify `gt-lock.json` or local GT JSON translation files, Git's default line-based merge can report avoidable conflicts. Configure the CLI's built-in Git merge drivers once per repository with `gt git setup`:
 
 ```bash
-npx gt@samsara git setup
+npx gt git setup
 ```
 
 `gt git setup` performs two updates:
@@ -120,5 +120,5 @@ The `gt-lock` merge driver requires a version 2 `gt-lock.json`. If your reposito
 
 Some file workflows require decoupling submission from download:
 
-- **Lottie animations** — Lottie files undergo asynchronous layout processing, so `gt translate` cannot finish them in a single run. Run `npx gt@samsara stage`, then run `npx gt@samsara download` once locales finish processing. Incomplete locales stay staged in `gt-lock.json` until downloaded.
+- **Lottie animations** — Lottie files undergo asynchronous layout processing, so `gt translate` cannot finish them in a single run. Run `npx gt stage`, then run `npx gt download` once locales finish processing. Incomplete locales stay staged in `gt-lock.json` until downloaded.
 - **Standalone file CI stages** — for JSON, Markdown, MDX, YAML, PO, and other standalone formats, you can run `gt upload`, `gt enqueue`, and `gt download` in separate jobs. (See [Splitting CI stages](/docs/cli/v12/guides/continuous-translation/splitting-ci-stages).)

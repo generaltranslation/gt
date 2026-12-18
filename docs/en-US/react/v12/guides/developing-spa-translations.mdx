@@ -33,30 +33,30 @@ Make sure your bundler defines `process.env.NODE_ENV` as `'production'` for prod
 
 ### 1. Install the compiler
 
-Install `@generaltranslation/compiler@samsara` as a development dependency:
+Install `@generaltranslation/compiler` as a development dependency:
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
   <Tab value="npm">
     ```bash
-    npm install --save-dev @generaltranslation/compiler@samsara
+    npm install --save-dev @generaltranslation/compiler
     ```
   </Tab>
 
   <Tab value="yarn">
     ```bash
-    yarn add --dev @generaltranslation/compiler@samsara
+    yarn add --dev @generaltranslation/compiler
     ```
   </Tab>
 
   <Tab value="bun">
     ```bash
-    bun add --dev @generaltranslation/compiler@samsara
+    bun add --dev @generaltranslation/compiler
     ```
   </Tab>
 
   <Tab value="pnpm">
     ```bash
-    pnpm add --save-dev @generaltranslation/compiler@samsara
+    pnpm add --save-dev @generaltranslation/compiler
     ```
   </Tab>
 </Tabs>
@@ -87,7 +87,7 @@ The compiler exports adapters for Vite, webpack, Rollup, Rspack, and esbuild. Ea
 
     `gtReact()` reads `GT_PROJECT_ID` and `GT_API_KEY` from `.env` files and your shell environment. It exposes `GT_PROJECT_ID` to client code in both `vite dev` and `vite build`, and exposes `GT_API_KEY` only during `vite dev`. It also fails the build if Vite's `envPrefix` would inline `GT_API_KEY` into a production bundle.
 
-    (See the complete [`gt-react` Vite example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/vite-spa)).
+    (See the complete [`gt-react` Vite example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0/examples/vite-spa)).
   </Tab>
 
   <Tab value="webpack">
@@ -115,7 +115,7 @@ The compiler exports adapters for Vite, webpack, Rollup, Rspack, and esbuild. Ea
     };
     ```
 
-    General Translation does not ship a webpack plugin that scopes `GT_API_KEY` to `webpack serve`. Keep production builds credential-free and follow [Enable live development translations](#live-dev) if you need live dev translation under `webpack serve`. (See the complete [`gt-react` webpack example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/webpack-spa)).
+    General Translation does not ship a webpack plugin that scopes `GT_API_KEY` to `webpack serve`. Keep production builds credential-free and follow [Enable live development translations](#live-dev) if you need live dev translation under `webpack serve`. (See the complete [`gt-react` webpack example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0/examples/webpack-spa)).
   </Tab>
 
   <Tab value="Rollup">
@@ -142,7 +142,7 @@ The compiler exports adapters for Vite, webpack, Rollup, Rspack, and esbuild. Ea
     };
     ```
 
-    Plain Rollup watch mode (`rollup -c -w`) rebuilds the bundle rather than providing HMR. Regenerate local translation files with `npx gt translate` or `npx gt generate` and rebuild when source text changes. (See the complete [`gt-react` Rollup example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/rollup-spa)).
+    Plain Rollup watch mode (`rollup -c -w`) rebuilds the bundle rather than providing HMR. Regenerate local translation files with `npx gt translate` or `npx gt generate` and rebuild when source text changes. (See the complete [`gt-react` Rollup example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0/examples/rollup-spa)).
   </Tab>
 
   <Tab value="Rspack">

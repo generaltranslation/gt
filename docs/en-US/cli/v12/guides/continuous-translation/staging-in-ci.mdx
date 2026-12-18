@@ -25,7 +25,7 @@ Running `gt stage` scans your inline source files and configured standalone file
 While `stageTranslations` is `true`, `gt download` (and `gt translate`) only downloads versions recorded as staged in `gt-lock.json`. If a translation is still processing or waiting for review approval, `gt download` skips the incomplete locale and keeps the staged entry in `gt-lock.json` until every configured locale finishes.
 
 <Callout type="warn">
-If you are upgrading an existing v11 inline project, run `npx gt@samsara migrate` **before** your first v12 `gt stage` run so existing translations carry over instead of being retranslated. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
+If you are upgrading an existing v11 inline project, run `npx gt migrate` **before** your first v12 `gt stage` run so existing translations carry over instead of being retranslated. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
 </Callout>
 
 ## Stage and download in separate CI jobs [#separate-jobs]
@@ -51,7 +51,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npx gt@samsara stage
+      - run: npx gt stage
       - uses: actions/upload-artifact@v4
         with:
           name: gt-staged-state
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: gt-staged-state
-      - run: npx gt@samsara download --timeout 300
+      - run: npx gt download --timeout 300
       - run: npm run build
 ```
 
@@ -86,8 +86,8 @@ On the **Enterprise** plan, combine `gt stage` with `requiresReview` so unapprov
 
 1. In the Dashboard, open **Project > Settings** and turn off **Auto approve translations**. (See [Project settings](/docs/platform/dashboard/reference/project-settings#review).)
 2. Enable `requiresReview` in `gt.config.json` (globally, per file type, or on specific `<T requiresReview>` / `t({ requiresReview: true })` messages).
-3. Run `npx gt@samsara stage` on pull requests or pushes to `main`.
-4. After reviewers approve translations in the Dashboard, run `npx gt@samsara download` in your release pipeline to fetch only approved translations.
+3. Run `npx gt stage` on pull requests or pushes to `main`.
+4. After reviewers approve translations in the Dashboard, run `npx gt download` in your release pipeline to fetch only approved translations.
 
 (See [Gate translations for human review](/docs/cli/v12/guides/managing-translations#review-gating).)
 

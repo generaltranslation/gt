@@ -24,34 +24,34 @@ Client-rendered React apps built with Vite can initialize `gt-react` once before
 
 ### 1. Install the packages
 
-Install `gt-react@samsara` as a runtime dependency, plus `@generaltranslation/compiler@samsara` and `gt@samsara` as development dependencies:
+Install `gt-react` as a runtime dependency, plus `@generaltranslation/compiler` and `gt` as development dependencies:
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
   <Tab value="npm">
     ```bash
-    npm install gt-react@samsara
-    npm install --save-dev @generaltranslation/compiler@samsara gt@samsara
+    npm install gt-react
+    npm install --save-dev @generaltranslation/compiler gt
     ```
   </Tab>
 
   <Tab value="yarn">
     ```bash
-    yarn add gt-react@samsara
-    yarn add --dev @generaltranslation/compiler@samsara gt@samsara
+    yarn add gt-react
+    yarn add --dev @generaltranslation/compiler gt
     ```
   </Tab>
 
   <Tab value="bun">
     ```bash
-    bun add gt-react@samsara
-    bun add --dev @generaltranslation/compiler@samsara gt@samsara
+    bun add gt-react
+    bun add --dev @generaltranslation/compiler gt
     ```
   </Tab>
 
   <Tab value="pnpm">
     ```bash
-    pnpm add gt-react@samsara
-    pnpm add --save-dev @generaltranslation/compiler@samsara gt@samsara
+    pnpm add gt-react
+    pnpm add --save-dev @generaltranslation/compiler gt
     ```
   </Tab>
 </Tabs>
@@ -262,4 +262,4 @@ Deployment requirements when `experimentalSplitTranslations` is enabled:
 
 During `vite dev`, `gtReact()` passes `GT_API_KEY` from `.env.local` so edits to `<T>` and `t` can translate live without re-running `gt translate`. During `vite build`, `gtReact()` omits `GT_API_KEY` and `initializeGTSPA` switches to the production snapshot loader.
 
-For live development credential setup, `devHotReload: { jsx: true }`, and troubleshooting, see [Developing with SPA translations](/docs/react/v12/guides/developing-spa-translations). To mark JSX and strings for translation next, see [Internationalizing a React SPA](/docs/react/v12/guides/spa/internationalizing-react-spa), or inspect the complete [`gt-react` Vite example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/vite-spa).
+For live development credential setup, `devHotReload: { jsx: true }`, and troubleshooting, see [Developing with SPA translations](/docs/react/v12/guides/developing-spa-translations). To mark JSX and strings for translation next, see [Internationalizing a React SPA](/docs/react/v12/guides/spa/internationalizing-react-spa), or inspect the complete [`gt-react` Vite example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0/examples/vite-spa).

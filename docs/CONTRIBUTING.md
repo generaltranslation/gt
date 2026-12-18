@@ -7,11 +7,9 @@ If you've found an error in our docs or have a suggestion, we're open to contrib
 ## How to contribute
 
 1. **Fork** this repository
-2. **Create a branch** off `samsara` for your changes (e.g. `fix/typo-in-quickstart`)
+2. **Create a branch** off `main` for your changes (e.g. `fix/typo-in-quickstart`)
 3. **Make your edits** following the conventions below and in [`DOCS-SKILL.md`](./DOCS-SKILL.md)
-4. **Open a pull request** against `samsara` with a [Conventional Commits](https://www.conventionalcommits.org/) title (e.g. `docs: fix typo in the CLI quickstart`)
-
-Until `samsara` ships, docs pull requests target `samsara` and need the `samsara` label; the **Prerelease label** check fails without it. If you can't add labels, ask a maintainer to add it. (See [Prerelease Branches](../CONTRIBUTING.md#prerelease-branches).)
+4. **Open a pull request** against `main` with a [Conventional Commits](https://www.conventionalcommits.org/) title (e.g. `docs: fix typo in the CLI quickstart`)
 
 A maintainer will review your PR. CI checks will run automatically to validate your changes. Merged changes under `en-US/` are published to [generaltranslation.com/docs](https://generaltranslation.com/docs) on the next site deploy, which the merge triggers.
 
@@ -44,7 +42,7 @@ Commit English source content only. The site build generates translations and th
 
 - To publish a preview, add a `v<major>` folder under each section with pages ready to publish. List it in its parent's `meta.json`. Set `"root": "version"` in the folder's own `meta.json`. List an overview or quickstart first. If the preview contains only a migration guide, list the guide directly in `pages` (for example, `["./migration-v12"]`). Keep matching pages at the same relative path so readers can switch versions. Missing pages never inherit another version's content.
 - Pin SDK links from versioned pages to the same major, including cards and related links (for example, `/docs/react/v11/reference/hooks/use-gt`). Shared pages link to SDK pages without a version so they follow stable. Link shared pages normally.
-- Pin install commands to the documented package line. Before v12 the packages had different majors, so each v11 folder's `description` lists the applicable package versions.
+- For the stable release, use package names without a version or tag (for example, `npm install gt-react` and `npx gt init`). For previews and archived releases, pin commands to the documented package version or tag. Before v12 the packages had different majors, so each v11 folder's `description` lists the applicable package versions.
 - To promote a release, provide the new version for every previously published section, check shared links, examples and agent instructions, then change `stable` without moving files. Limit archived changes to important corrections.
 
 ## SDK references and examples

@@ -108,16 +108,16 @@ Run `gt validate` offline to verify that every `<T>`, `t`, and `msg` call in you
 
 ```bash
 # Validate the entire project
-npx gt@samsara validate
+npx gt validate
 
 # Validate specific files with a custom tsconfig
-npx gt@samsara validate src/components/Checkout.tsx --tsconfig tsconfig.app.json
+npx gt validate src/components/Checkout.tsx --tsconfig tsconfig.app.json
 ```
 
 For large codebases, pass `--extraction-cache` to `translate`, `stage`, `generate`, `setup`, or `validate`:
 
 ```bash
-npx gt@samsara translate --extraction-cache
+npx gt translate --extraction-cache
 ```
 
 The CLI stores JavaScript and TypeScript extraction results in `gt-lock.json` (version 2). It rescans files when their content, dependencies, or extraction settings change. It covers JS/TS modules in Vue and Svelte projects, but not `.vue` or `.svelte` files. Caching is disabled for Python projects or when `includeSourceCodeContext` or `enableAutoJsxInjection` is enabled.

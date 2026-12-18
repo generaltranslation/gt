@@ -15,7 +15,7 @@ Add locale-prefixed URLs to a Hydrogen React Router storefront so `gt-react`, Sh
 ## Before you start [#before-start]
 
 - Start from Hydrogen's React Router template, or add Hydrogen to an existing React Router app with `npx @shopify/hydrogen setup`. Your root renders Hydrogen's `LocaleProvider`, and your root middleware creates the Shopify request context and runs `handleShopifyRoutes`.
-- Install `gt-react@samsara` and `gt@samsara` (dev dependency), and create `gt.config.json` and `app/loadTranslations.ts` as shown in the [React Router Quickstart](/docs/react/v12/react-router-quickstart). This guide replaces the Quickstart's root setup because the URL decides the locale rather than a cookie.
+- Install `gt-react` and `gt` (dev dependency), and create `gt.config.json` and `app/loadTranslations.ts` as shown in the [React Router Quickstart](/docs/react/v12/react-router-quickstart). This guide replaces the Quickstart's root setup because the URL decides the locale rather than a cookie.
 
 Define `defaultLocale` and target `locales` once in `gt.config.json`:
 
