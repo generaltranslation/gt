@@ -34,6 +34,8 @@ All types of contributions are encouraged and valued. See the [Table of Contents
   - [Join The Project Team](#join-the-project-team)
   - [Attribution](#attribution)
 
+When [opening an issue](https://github.com/generaltranslation/gt/issues/new/choose) about a GT library, choose **Library issue** and include each affected package and its exact version (e.g. `gt-next@12.0.0`). For everything else, choose **General issue**.
+
 ## I Have a Question
 
 > If you want to ask a question, we assume that you have read the available [Documentation](https://generaltranslation.com/docs).
@@ -42,7 +44,7 @@ Before you ask a question, it is best to search for existing [Issues](https://gi
 
 If you then still feel the need to ask a question and need clarification, we recommend the following:
 
-- Open an [Issue](https://github.com/generaltranslation/gt/issues/new).
+- [Open an issue](https://github.com/generaltranslation/gt/issues/new/choose).
 - Provide as much context as you can about what you're running into.
 - Provide project and platform versions (nodejs, npm, etc), depending on what seems relevant.
 
@@ -98,7 +100,7 @@ A good bug report shouldn't leave others needing to chase you up for more inform
 
 We use GitHub issues to track bugs and errors. If you run into an issue with the project:
 
-- Open an [Issue](https://github.com/generaltranslation/gt/issues/new). (Since we can't be sure at this point whether it is a bug or not, we ask you not to talk about a bug yet and not to label the issue.)
+- [Open an issue](https://github.com/generaltranslation/gt/issues/new/choose).
 - Explain the behavior you would expect and the actual behavior.
 - Please provide as much context as possible and describe the _reproduction steps_ that someone else can follow to recreate the issue on their own. This usually includes your code. For good bug reports you should isolate the problem and create a reduced test case.
 - Provide the information you collected in the previous section.
@@ -128,7 +130,7 @@ This section guides you through submitting an enhancement suggestion for General
 
 #### How Do I Submit a Good Enhancement Suggestion?
 
-Enhancement suggestions are tracked as [GitHub issues](https://github.com/generaltranslation/gt/issues).
+Enhancement suggestions are tracked as [GitHub issues](https://github.com/generaltranslation/gt/issues/new/choose).
 
 - Use a **clear and descriptive title** for the issue to identify the suggestion.
 - Provide a **step-by-step description of the suggested enhancement** in as many details as possible.
