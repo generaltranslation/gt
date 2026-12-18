@@ -1,7 +1,7 @@
 import {
   getBrowserCookieValue,
   setBrowserCookieValue,
-} from 'gt-i18n/internal/cookies';
+} from '@generaltranslation/web/client';
 
 type CreateCookieBackedLocaleOptions = {
   defaultLocale: string;

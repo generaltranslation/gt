@@ -16,6 +16,7 @@
     "vue": ">=3.3.0 <4.0.0"
   },
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "generaltranslation": "workspace:*",
     "gt-i18n": "workspace:*"

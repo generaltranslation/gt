@@ -146,11 +146,21 @@ module.exports = [
   i18n('gt-i18n', 'index'),
   i18n('gt-i18n/internal', 'internal'),
   i18n('gt-i18n/internal/compat', 'internal-compat'),
-  i18n('gt-i18n/internal/cookies', 'internal-cookies'),
+  entry('@generaltranslation/web', 'packages/web/dist/index.mjs', '3 kB'),
   entry(
-    'gt-i18n/internal/request',
-    'packages/i18n/dist/internal-request.mjs',
-    '2 kB'
+    '@generaltranslation/web/client',
+    'packages/web/dist/client.mjs',
+    '0.5 kB'
+  ),
+  entry(
+    '@generaltranslation/web/cookies',
+    'packages/web/dist/cookies.mjs',
+    '0.5 kB'
+  ),
+  entry(
+    '@generaltranslation/web/server',
+    'packages/web/dist/server.mjs',
+    '1 kB'
   ),
   i18n('gt-i18n/internal/string', 'internal-string'),
 

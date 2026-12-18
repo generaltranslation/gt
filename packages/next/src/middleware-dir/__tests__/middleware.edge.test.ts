@@ -5,7 +5,7 @@ import { GTIntl } from 'generaltranslation/internal';
 import {
   defaultLocaleCookieName as LOCALE_COOKIE,
   defaultResetLocaleCookieName as RESET_COOKIE,
-} from 'gt-i18n/internal/cookies';
+} from '@generaltranslation/web/cookies';
 import {
   defaultLocaleRoutingEnabledCookieName as ROUTING_COOKIE,
   defaultReferrerLocaleCookieName as REFERRER_COOKIE,

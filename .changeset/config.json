@@ -35,7 +35,8 @@
       "gt-svelte",
       "gt-tanstack-start",
       "@generaltranslation/vue-extractor",
-      "gt-vue"
+      "gt-vue",
+      "@generaltranslation/web"
     ]
   ],
   "linked": [],

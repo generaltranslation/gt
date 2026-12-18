@@ -11,6 +11,7 @@ const packages = [
   'format',
   'icu',
   'i18n',
+  'web',
   'node',
   'react',
   'react-native',
@@ -48,7 +49,7 @@ export const sdkCompilerOptions: ts.CompilerOptions = {
 
 // Resolve literal defaults without exposing the internal entry points to MDX or examples.
 const defaultSources = new Set([
-  'gt-i18n/internal/cookies',
+  '@generaltranslation/web/cookies',
   '@generaltranslation/format/internal',
   'generaltranslation/internal',
 ]);
@@ -61,7 +62,9 @@ export function sdkEntries(defaultsOnly = false) {
       if (
         defaultsOnly
           ? !defaultSources.has(specifier)
-          : key.split('/').includes('internal') || key.endsWith('.json')
+          : pkg.name === '@generaltranslation/web' ||
+            key.split('/').includes('internal') ||
+            key.endsWith('.json')
       )
         continue;
       // Self-resolution honors the package's public conditions without guessing declaration filenames.

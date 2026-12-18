@@ -1,5 +1,5 @@
 import { inject, ref, type InjectionKey } from 'vue';
-import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
+import { defaultLocaleCookieName } from '@generaltranslation/web/cookies';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
+import { createOrUpdateBrowserConditionStore } from '../createBrowserConditionStore';
 import { getCookieValue, setCookieValue } from '../cookies';
 
 let jar: Record<string, string>;
@@ -24,7 +26,55 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  Reflect.deleteProperty(globalThis, '__generaltranslation');
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('keeps the path locale and reload target when cookie access is denied', async () => {
+  vi.stubGlobal('document', {
+    get cookie(): string {
+      throw new DOMException('Blocked', 'SecurityError');
+    },
+    set cookie(_value: string) {
+      throw new DOMException('Blocked', 'SecurityError');
+    },
+  });
+  vi.stubGlobal('navigator', { languages: ['en'] });
+  const config = initializeI18nConfig({
+    defaultLocale: 'en',
+    locales: ['fr', 'es'],
+  });
+  const reload = vi.fn();
+  const store = createOrUpdateBrowserConditionStore({
+    locale: 'fr',
+    _reload: reload,
+  });
+
+  await Promise.resolve();
+  expect(store.getLocale()).toBe('fr');
+  store.setLocale(config.resolveSupportedLocale('es'));
+  expect(reload).toHaveBeenCalledWith({ locale: 'es' });
+});
+
+it('follows later cookie changes after a silently ignored write', async () => {
+  const config = initializeI18nConfig({
+    defaultLocale: 'en',
+    locales: ['fr', 'es'],
+  });
+  const cookieName = config.getLocaleCookieName();
+  jar[cookieName] = 'en';
+  vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {});
+  vi.stubGlobal('navigator', { languages: ['es'] });
+  const store = createOrUpdateBrowserConditionStore({ locale: 'fr' });
+  expect(store.getLocale()).toBe('fr');
+
+  delete jar[cookieName];
+  await Promise.resolve();
+  expect(store.getLocale()).toBe('es');
+  jar[cookieName] = 'en';
+  await Promise.resolve();
+  expect(store.getLocale()).toBe('en');
 });
 
 describe('getCookieValue', () => {

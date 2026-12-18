@@ -80,9 +80,7 @@ async function loadTranslations(locale: string) {
     await ensureGlobalTranslationsSnapshot(locale);
     return getLoadedSnapshotTranslations(locale);
   }
-  const cache = getReactI18nCache();
-  await cache.ensureTranslations(locale);
-  return cache.loadTranslations(locale);
+  return getReactI18nCache().loadTranslationsOrThrow(locale);
 }
 
 /**

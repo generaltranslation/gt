@@ -1044,6 +1044,21 @@ describe('I18nCache', () => {
       expect((await cache.loadTranslations('fr')).snapshotOnly).toBe('new');
     });
 
+    it('returns a strict snapshot in one load even when the cache expires immediately', async () => {
+      const table = { [expectedHash]: translatedString };
+      const loadTranslations = vi
+        .fn()
+        .mockResolvedValueOnce(table)
+        .mockRejectedValue(new Error('offline'));
+      const cache = createCache({ cacheExpiryTime: 0, loadTranslations });
+
+      await expect(cache.loadTranslationsOrThrow('fr')).resolves.toEqual(table);
+      await expect(cache.loadTranslationsOrThrow('fr')).rejects.toThrow(
+        'offline'
+      );
+      expect(loadTranslations).toHaveBeenCalledTimes(2);
+    });
+
     it('finds nothing while a reload fails, then loads the same table again', async () => {
       const table = { [expectedHash]: translatedString };
       const loadTranslations = vi

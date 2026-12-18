@@ -38,6 +38,22 @@ describe('browser cookies', () => {
     expect(cookieDocument.cookie).toBe('custom-locale=fr-CA;path=/');
   });
 
+  it('treats denied cookie access like unavailable storage', () => {
+    vi.stubGlobal('document', {
+      get cookie(): string {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+      set cookie(_value: string) {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+    });
+
+    expect(getBrowserCookieValue(defaultLocaleCookieName)).toBeUndefined();
+    expect(() =>
+      setBrowserCookieValue(defaultLocaleCookieName, 'fr')
+    ).not.toThrow();
+  });
+
   it('does not access browser globals during SSR', () => {
     expect(getBrowserCookieValue(defaultLocaleCookieName)).toBeUndefined();
     expect(() =>
