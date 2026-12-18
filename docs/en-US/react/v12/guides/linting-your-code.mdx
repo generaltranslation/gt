@@ -106,7 +106,7 @@ export default [
 | --- | --- | --- | --- |
 | `static-jsx` | Autofixable | `libs` | Children of `<T>` and branch props must be static JSX or wrapped in `<Var>` / formatters / `<Derive>`. |
 | `static-string` | None | `libs` | `msg('...')` string arguments must be static string literals. |
-| `static-branch` | Editor suggestions | None | Branches of `plural()`, `ordinal()`, and `select()` must be static strings or ``part`...` `` templates. |
+| `static-branch` | Editor suggestions or opt-in autofix | [`autoInsertPart`](/docs/react/v12/reference/lint-rules#static-branch) | Branches of `plural()`, `ordinal()`, and `select()` must be static strings or ``part`...` `` templates. |
 | `no-data-attrs-on-select` | None | `libs` | `<Select>` must not receive `data-*` attributes. |
 | `translation-function-placement` | None | `libs` | `getGT()`, `getMessages()`, `getTranslations()`, and `getLocale()` must not be called at module scope or inside component render bodies. |
 
@@ -156,8 +156,8 @@ export function FileCounter({ count }: { count: number }) {
 
   // Error: plain template literal inside plural() branch
   const bad = t`${plural({ count }, {
-    one: `${count} file`,
-    other: `${count} files`,
+    one: `${n} file`,
+    other: `${n} files`,
   })}`;
 
   // Valid: part`...` tagged template with ${n}
@@ -170,7 +170,23 @@ export function FileCounter({ count }: { count: number }) {
 }
 ```
 
-`static-branch` provides an editor suggestion to convert plain template literals into ``part`...` `` and add the `part` import if needed.
+By default, `static-branch` offers an editor suggestion to add [`part`](/docs/react/v12/reference/functions/branching-helpers#part) and its import. To fix both branches above with `eslint --fix` or your editor's ESLint fix on save, enable [`autoInsertPart`](/docs/react/v12/reference/lint-rules#static-branch) after the recommended preset:
+
+```js title="eslint.config.mjs"
+import gtLinter from '@generaltranslation/react-core-linter';
+
+export default [
+  gtLinter.configs.recommended,
+  {
+    rules: {
+      '@generaltranslation/react-core-linter/static-branch': [
+        'error',
+        { autoInsertPart: true },
+      ],
+    },
+  },
+];
+```
 
 ### `no-data-attrs-on-select` [#rule-no-data-attrs-on-select]
 

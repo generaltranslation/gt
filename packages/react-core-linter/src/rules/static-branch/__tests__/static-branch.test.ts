@@ -33,6 +33,52 @@ ruleTester.run('static-branch', staticBranch, {
   ],
   invalid: [
     {
+      name: 'imports part once for both plural branches when enabled',
+      options: [{ autoInsertPart: true }],
+      code: `import { plural, n } from 'gt-react';
+plural(count, { one: \`\${n} file\`, other: \`\${n} files\` });`,
+      errors: [{ messageId: 'needsPart' }, { messageId: 'needsPart' }],
+      output: [
+        `import { plural, n, part } from 'gt-react';
+plural(count, { one: part\`\${n} file\`, other: \`\${n} files\` });`,
+        `import { plural, n, part } from 'gt-react';
+plural(count, { one: part\`\${n} file\`, other: part\`\${n} files\` });`,
+      ],
+    },
+    {
+      name: 'resolves aliased ordinal, n and part imports',
+      options: [{ autoInsertPart: true }],
+      code: `import { ordinal as nth, n as rank, part as p } from 'gt-next';
+nth(place, { other: \`\${rank}th\` });`,
+      errors: [{ messageId: 'needsPart' }],
+      output: `import { ordinal as nth, n as rank, part as p } from 'gt-next';
+nth(place, { other: p\`\${rank}th\` });`,
+    },
+    ...[
+      'select(role, { other: `${n} items` })',
+      'plural(count, { other: `${n} for ${user}` })',
+      'function files(n: number) { return plural(n, { other: `${n} files` }); }',
+    ].map((call) => {
+      const code = `import { plural, select, n, part } from 'gt-react';\n${call}`;
+      return {
+        name: `only suggests part for ${call}`,
+        options: [{ autoInsertPart: true }] as const,
+        code,
+        output: null,
+        errors: [
+          {
+            messageId: 'needsPart' as const,
+            suggestions: [
+              {
+                messageId: 'wrapInPart' as const,
+                output: code.replace('`', 'part`'),
+              },
+            ],
+          },
+        ],
+      };
+    }),
+    {
       // Branches inside a deferred msg template are checked too
       code: `import { msg, plural, select } from 'gt-react';
 msg\`\${plural({ count }, { other: \`\${count} items\` })}\`;
@@ -117,11 +163,22 @@ plural({ n }, { one: \`\${a}\`, other: part\`\${[1, 2]}\` });`,
       ],
     },
     {
-      // `part` already means something else here, so there is no fix
-      code: `import { plural } from 'gt-react';
+      name: 'does not autofix when part already means something else',
+      options: [{ autoInsertPart: true }],
+      output: null,
+      code: `import { plural, n } from 'gt-react';
 const part = (s) => s;
 plural({ n }, { other: \`\${n} items\` });`,
       errors: [{ messageId: 'needsPart', suggestions: [] }],
+    },
+    {
+      name: 'does not introduce an import that captures a global part reference',
+      options: [{ autoInsertPart: true }],
+      code: `import { plural, n } from 'gt-react';
+part();
+plural(count, { other: \`\${n} files\` });`,
+      errors: [{ messageId: 'needsPart', suggestions: [] }],
+      output: null,
     },
     {
       // A type-only part can't run as a tag, so there is no fix
@@ -149,8 +206,10 @@ plural({ n }, { other: part\`\${n} items\` });`,
       ],
     },
     {
-      // part`...` can't take `as const`, so there is no fix
-      code: `import { plural } from 'gt-react';
+      name: 'does not autofix a template with a const assertion',
+      options: [{ autoInsertPart: true }],
+      output: null,
+      code: `import { plural, n } from 'gt-react';
 plural({ n }, { other: \`\${n} items\` as const });`,
       errors: [{ messageId: 'needsPart', suggestions: [] }],
     },

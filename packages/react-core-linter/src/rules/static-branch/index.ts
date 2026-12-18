@@ -28,7 +28,8 @@ import { RULE_URL } from '../../utils/constants.js';
 const createRule = ESLintUtils.RuleCreator((name) => `${RULE_URL}${name}`);
 
 type MessageIds = 'needsPart' | 'notStatic' | 'wrapInPart';
-type Context = Readonly<RuleContext<MessageIds, []>>;
+type Options = [{ autoInsertPart?: boolean }];
+type Context = Readonly<RuleContext<MessageIds, Options>>;
 
 const CHOICE_HELPERS: ReadonlySet<string> = new Set([
   'plural',
@@ -158,7 +159,14 @@ function getPartName(
       }
     }
   }
-  if (ASTUtils.findVariable(scope, PART_HELPER)) return undefined;
+  if (
+    ASTUtils.findVariable(scope, PART_HELPER) ||
+    context.sourceCode.scopeManager?.globalScope?.through.some(
+      (ref) => ref.identifier.name === PART_HELPER
+    )
+  ) {
+    return undefined;
+  }
   // Append after the last named import, as import-utils does.
   const declaration = helperImport.parent as TSESTree.ImportDeclaration;
   const named = declaration.specifiers.filter(
@@ -170,7 +178,7 @@ function getPartName(
   return PART_HELPER;
 }
 
-export const staticBranch = createRule<[], MessageIds>({
+export const staticBranch = createRule<Options, MessageIds>({
   name: 'static-branch',
   meta: {
     type: 'problem',
@@ -179,7 +187,20 @@ export const staticBranch = createRule<[], MessageIds>({
         'Require plural, ordinal, and select branches to be static text or part`...`.',
     },
     hasSuggestions: true,
-    schema: [],
+    fixable: 'code',
+    schema: [
+      {
+        type: 'object',
+        properties: {
+          autoInsertPart: {
+            type: 'boolean',
+            description:
+              'Insert part in plural and ordinal branches that interpolate only the imported n.',
+          },
+        },
+        additionalProperties: false,
+      },
+    ],
     messages: {
       needsPart:
         'This branch has values, and a plain template literal turns them into text, so the message never matches a translation. Write it as part`...` (e.g. other: part`${n} items`).',
@@ -188,17 +209,14 @@ export const staticBranch = createRule<[], MessageIds>({
       wrapInPart: 'Wrap the branch in part`...`.',
     },
   },
-  defaultOptions: [],
-  create(context) {
+  defaultOptions: [{ autoInsertPart: false }],
+  create(context, [{ autoInsertPart }]) {
     return {
       CallExpression(node) {
         const helperImport = getHelperImport(context, node.callee);
-        if (
-          !helperImport ||
-          !CHOICE_HELPERS.has(getImportedName(helperImport))
-        ) {
-          return;
-        }
+        if (!helperImport) return;
+        const helper = getImportedName(helperImport);
+        if (!CHOICE_HELPERS.has(helper)) return;
         const branches = node.arguments[1];
         if (branches?.type !== AST_NODE_TYPES.ObjectExpression) return;
         for (const property of branches.properties) {
@@ -223,33 +241,37 @@ export const staticBranch = createRule<[], MessageIds>({
             context.report({ node: property.value, messageId: 'notStatic' });
             continue;
           }
+          // A tagged template cannot take a const assertion.
+          if (value !== property.value) {
+            context.report({ node: value, messageId: 'needsPart' });
+            continue;
+          }
+          const wrapInPart = (fixer: RuleFixer) => {
+            const fixes: RuleFix[] = [];
+            const name = getPartName(
+              context,
+              value,
+              helperImport,
+              fixer,
+              fixes
+            );
+            if (!name) return null;
+            return [...fixes, fixer.insertTextBefore(value, name)];
+          };
+          // Only n is known to throw on string coercion; other values may change meaning under part.
+          const autoFix =
+            autoInsertPart &&
+            helper !== 'select' &&
+            value.expressions.every((expression) =>
+              isHelper(context, expression, 'n')
+            );
           context.report({
             node: value,
             messageId: 'needsPart',
-            // A suggestion, not an autofix: part`...` reads each value as a
-            // variable, which throws for some values text accepted, such as
-            // an array. A tagged template can't take `as const`, so wrapped
-            // ones get none.
-            suggest:
-              value === property.value
-                ? [
-                    {
-                      messageId: 'wrapInPart',
-                      fix: (fixer) => {
-                        const fixes: RuleFix[] = [];
-                        const name = getPartName(
-                          context,
-                          value,
-                          helperImport,
-                          fixer,
-                          fixes
-                        );
-                        if (!name) return null;
-                        return [...fixes, fixer.insertTextBefore(value, name)];
-                      },
-                    },
-                  ]
-                : [],
+            fix: autoFix ? wrapInPart : null,
+            suggest: autoFix
+              ? null
+              : [{ messageId: 'wrapInPart', fix: wrapInPart }],
           });
         }
       },
