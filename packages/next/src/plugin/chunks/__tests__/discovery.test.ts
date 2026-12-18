@@ -36,9 +36,13 @@ it.each([
 ] as const)(
   'rejects invalid chunk options before resolving the manifest (%j)',
   (options, key) => {
+    const expected = key === 'autoInject' ? 'boolean' : 'non-empty string';
     // @ts-expect-error JavaScript configs can supply invalid options.
     expect(() => withTranslationChunks({}, options)).toThrow(
-      new RegExp('Invalid withTranslationChunks option.*' + key, 's')
+      new RegExp(
+        `Invalid withTranslationChunks option.*${key}.*${expected}.*next\\.config`,
+        's'
+      )
     );
   }
 );
