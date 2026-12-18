@@ -126,6 +126,7 @@ export function followTagArgument(
   optionsFile: string,
   file: string,
   follower: HelperFollower,
+  hookOwner: t.Function | undefined,
   /** Parses `options` into a key, or reports them and returns undefined. */
   getOptionsKey: () => string | undefined
 ): boolean {
@@ -200,11 +201,17 @@ export function followTagArgument(
     return followable;
   };
   if (found) return queue(found);
-  if (field || binding?.kind !== 'param') return false;
+  if (
+    field ||
+    binding?.kind !== 'param' ||
+    !hookOwner ||
+    binding.path.parentPath?.node !== hookOwner
+  )
+    return false;
   return followInlineCallbacks(binding, (fn) => queue({ fn, file }));
 }
 
-/** A helper that receives only its callback cannot also receive a different tag at each call. */
+/** Only the helper that created the translator can safely supply it to all its inline callbacks. */
 function followInlineCallbacks(
   binding: Binding,
   queue: (fn: NodePath<t.Function>) => boolean

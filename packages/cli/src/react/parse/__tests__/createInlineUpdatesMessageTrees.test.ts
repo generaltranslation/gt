@@ -1311,6 +1311,18 @@ ${
       }),
       inline: ['t`Rendered`', 't`Second`'],
     },
+    'a stable configured tag created by the callback-taking helper': {
+      files: () => ({
+        'page.tsx': `import { useGT, type GT } from 'gt-next';
+          function useLabel(render: (t: ReturnType<GT>) => string) {
+            const t = useGT();
+            const tag = t({ context: 'button' });
+            return render(tag);
+          }
+          export function Page() { return useLabel(t => t\`Save\`); }`,
+      }),
+      inline: ["t({ context: 'button' })`Save`"],
+    },
     'an arrow function, at a later parameter with a default': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -2979,6 +2991,18 @@ ${
     [
       "return [wrap(t({context: 'a'}), t => t`A`), wrap(t({context: 'b'}), t => t`B`)];",
       'type Tag = ReturnType<GT>; function wrap(t: Tag, render: (t: Tag) => string) { return render(t); }',
+    ],
+    [
+      "return [label(t({context: 'a'}), true), label(t({context: 'b'}), false)];",
+      `type Tag = ReturnType<GT>;
+      function label(t: Tag, short: boolean) {
+        function run(render: (t: Tag) => string) { return render(t); }
+        return short ? run(t => t\`A\`) : run(t => t\`B\`);
+      }`,
+    ],
+    [
+      'function run(render: (t: GT) => string) { const alias = t; return render(alias); } return run(t => t`Captured`);',
+      '',
     ],
   ])(
     'warns without guessing the translator for %s',
