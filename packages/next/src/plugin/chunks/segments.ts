@@ -80,13 +80,18 @@ function attribute(element: t.JSXElement, name: string) {
   if (matching.length === 1 && t.isJSXAttribute(attr)) return attr.value;
 }
 
-function slotReferences(
+function layoutReferences(
   props: t.ObjectPattern,
   component: NodePath,
   references: Map<t.Node, string>
 ) {
   const names = new Set<string>();
+  let hasRest = false;
   for (const prop of props.properties) {
+    if (t.isRestElement(prop) && t.isIdentifier(prop.argument)) {
+      hasRest = true;
+      continue;
+    }
     if (
       !t.isObjectProperty(prop) ||
       prop.computed ||
@@ -97,13 +102,50 @@ function slotReferences(
       return;
     names.add(prop.key.name);
   }
-  names.delete('children');
   for (const name of names) {
+    // A rest prop can forward unverified slots. Destructuring excludes children from it.
+    if (hasRest && name !== 'children') continue;
     const binding = component.scope.getBinding(name);
     const [ref] = binding?.referencePaths ?? [];
     if (binding?.constant && binding.references === 1 && ref)
       references.set(ref.node, name);
   }
+}
+
+// A second provider can replace the segment snapshot, including through a
+// local alias or a shell defined elsewhere in this module.
+function importsProvider(node: t.Statement) {
+  return (
+    t.isImportDeclaration(node) &&
+    node.importKind !== 'type' &&
+    ['gt-next', 'gt-next/compat', 'gt-react', 'gt-react/compat'].includes(
+      node.source.value
+    ) &&
+    node.specifiers.some(
+      (specifier) =>
+        t.isImportNamespaceSpecifier(specifier) ||
+        (t.isImportSpecifier(specifier) &&
+          specifier.importKind !== 'type' &&
+          (t.isIdentifier(specifier.imported, { name: 'GTProvider' }) ||
+            t.isStringLiteral(specifier.imported, { value: 'GTProvider' })))
+    )
+  );
+}
+
+// Follow only JSX children. Props, callbacks and expressions can send the
+// router subtree somewhere outside the segment.
+function wrapsChildren(
+  element: t.JSXElement | t.JSXFragment,
+  references: ReadonlyMap<t.Node, string>
+): boolean {
+  return element.children.some((child) => {
+    if (t.isJSXElement(child) || t.isJSXFragment(child))
+      return wrapsChildren(child, references);
+    return (
+      t.isJSXExpressionContainer(child) &&
+      references.get(child.expression) === 'children'
+    );
+  });
 }
 
 function returnedElement(
@@ -133,7 +175,7 @@ function returnedElement(
     const children = component.scope.getBinding('children');
     if (!children?.constant || children.references !== 1) return;
     if (component.node.params.length === 1)
-      slotReferences(props, component, references);
+      layoutReferences(props, component, references);
   }
   const body = component.node.body;
   if (t.isJSXElement(body)) return body;
@@ -238,14 +280,18 @@ function inspectEntry(
       (child) =>
         t.isJSXExpressionContainer(child) &&
         t.isIdentifier(child.expression, { name: 'children' })
-    )
+    ) &&
+    (root ||
+      indirectProps ||
+      ast.program.body.some(importsProvider) ||
+      !wrapsChildren(wrapper, references))
   )
     unsupported(entry);
   if (enrolled && !indirectProps) {
     for (const child of wrapper.children) {
       if (!t.isJSXExpressionContainer(child)) continue;
       const name = references.get(child.expression);
-      if (name) slots.add(name);
+      if (name && name !== 'children') slots.add(name);
     }
   }
   return enrolled;
