@@ -13,6 +13,7 @@ export { deleteContextCustomPrompt } from './sdk/deleteContextCustomPrompt.gen';
 export { deleteContextGlossaryEntry } from './sdk/deleteContextGlossaryEntry.gen';
 export { deleteContextGlossaryTranslation } from './sdk/deleteContextGlossaryTranslation.gen';
 export { deleteContextGroup } from './sdk/deleteContextGroup.gen';
+export { deleteProject } from './sdk/deleteProject.gen';
 export { deleteProjectApiKey } from './sdk/deleteProjectApiKey.gen';
 export { exportContextContent } from './sdk/exportContextContent.gen';
 export { generateProjectContext } from './sdk/generateProjectContext.gen';
@@ -21,9 +22,11 @@ export { getContextGroup } from './sdk/getContextGroup.gen';
 export { getFileContent } from './sdk/getFileContent.gen';
 export { getFileStatus } from './sdk/getFileStatus.gen';
 export { getJob } from './sdk/getJob.gen';
+export { getOrg } from './sdk/getOrg.gen';
 export { getProject } from './sdk/getProject.gen';
 export { getProjectApiKey } from './sdk/getProjectApiKey.gen';
 export { getProjectContextGroup } from './sdk/getProjectContextGroup.gen';
+export { getProjectReviewSettings } from './sdk/getProjectReviewSettings.gen';
 export { importContextContent } from './sdk/importContextContent.gen';
 export { listBranches } from './sdk/listBranches.gen';
 export { listBranchFiles } from './sdk/listBranchFiles.gen';
@@ -31,6 +34,7 @@ export { listContextCustomPrompts } from './sdk/listContextCustomPrompts.gen';
 export { listContextGlossary } from './sdk/listContextGlossary.gen';
 export { listContextGlossaryTranslations } from './sdk/listContextGlossaryTranslations.gen';
 export { listContextGroups } from './sdk/listContextGroups.gen';
+export { listOrgProjects } from './sdk/listOrgProjects.gen';
 export { listOrgs } from './sdk/listOrgs.gen';
 export { listProjectApiKeys } from './sdk/listProjectApiKeys.gen';
 export { listProjectContextGroups } from './sdk/listProjectContextGroups.gen';
@@ -50,6 +54,7 @@ export { queryFilesContent } from './sdk/queryFilesContent.gen';
 export { queryJobs } from './sdk/queryJobs.gen';
 export { reorderContextGroup } from './sdk/reorderContextGroup.gen';
 export { setContextGlossaryTranslation } from './sdk/setContextGlossaryTranslation.gen';
+export { setProjectReviewSettings } from './sdk/setProjectReviewSettings.gen';
 export { setTag } from './sdk/setTag.gen';
 export { translateContent } from './sdk/translateContent.gen';
 export { translateFiles } from './sdk/translateFiles.gen';
@@ -59,6 +64,7 @@ export { updateContextCustomPrompt } from './sdk/updateContextCustomPrompt.gen';
 export { updateContextGlossaryEntry } from './sdk/updateContextGlossaryEntry.gen';
 export { updateContextGroup } from './sdk/updateContextGroup.gen';
 export { updateFiles } from './sdk/updateFiles.gen';
+export { updateOrg } from './sdk/updateOrg.gen';
 export { updateProject } from './sdk/updateProject.gen';
 export { uploadSourceFiles } from './sdk/uploadSourceFiles.gen';
 export { uploadTranslations } from './sdk/uploadTranslations.gen';
@@ -145,6 +151,11 @@ export {
   type DeleteProjectApiKeyErrors,
   type DeleteProjectApiKeyResponse,
   type DeleteProjectApiKeyResponses,
+  type DeleteProjectData,
+  type DeleteProjectError,
+  type DeleteProjectErrors,
+  type DeleteProjectResponse,
+  type DeleteProjectResponses,
   ErrorCode,
   type ErrorResponse,
   type ExportContextContentData,
@@ -184,6 +195,11 @@ export {
   type GetJobErrors,
   type GetJobResponse,
   type GetJobResponses,
+  type GetOrgData,
+  type GetOrgError,
+  type GetOrgErrors,
+  type GetOrgResponse,
+  type GetOrgResponses,
   type GetProjectApiKeyData,
   type GetProjectApiKeyError,
   type GetProjectApiKeyErrors,
@@ -199,6 +215,11 @@ export {
   type GetProjectErrors,
   type GetProjectResponse,
   type GetProjectResponses,
+  type GetProjectReviewSettingsData,
+  type GetProjectReviewSettingsError,
+  type GetProjectReviewSettingsErrors,
+  type GetProjectReviewSettingsResponse,
+  type GetProjectReviewSettingsResponses,
   type ImportContextContentData,
   type ImportContextContentError,
   type ImportContextContentErrors,
@@ -236,6 +257,11 @@ export {
   type ListContextGroupsErrors,
   type ListContextGroupsResponse,
   type ListContextGroupsResponses,
+  type ListOrgProjectsData,
+  type ListOrgProjectsError,
+  type ListOrgProjectsErrors,
+  type ListOrgProjectsResponse,
+  type ListOrgProjectsResponses,
   type ListOrgsData,
   type ListOrgsError,
   type ListOrgsErrors,
@@ -262,6 +288,7 @@ export {
   type MoveFilesErrors,
   type MoveFilesResponse,
   type MoveFilesResponses,
+  type Organization,
   OrgApiKeyPermission,
   type OverwriteTranslationsData,
   type OverwriteTranslationsError,
@@ -303,8 +330,10 @@ export {
   type PluginSyncErrors,
   type PluginSyncResponse,
   type PluginSyncResponses,
+  type Project,
   type ProjectApiKey,
   ProjectApiKeyPermission,
+  type ProjectReviewSettings,
   type PublishFilesData,
   type PublishFilesError,
   type PublishFilesErrors,
@@ -337,6 +366,11 @@ export {
   type SetContextGlossaryTranslationErrors,
   type SetContextGlossaryTranslationResponse,
   type SetContextGlossaryTranslationResponses,
+  type SetProjectReviewSettingsData,
+  type SetProjectReviewSettingsError,
+  type SetProjectReviewSettingsErrors,
+  type SetProjectReviewSettingsResponse,
+  type SetProjectReviewSettingsResponses,
   type SetTagData,
   type SetTagError,
   type SetTagErrors,
@@ -386,6 +420,11 @@ export {
   type UpdateFilesErrors,
   type UpdateFilesResponse,
   type UpdateFilesResponses,
+  type UpdateOrgData,
+  type UpdateOrgError,
+  type UpdateOrgErrors,
+  type UpdateOrgResponse,
+  type UpdateOrgResponses,
   type UpdateProjectData,
   type UpdateProjectError,
   type UpdateProjectErrors,
