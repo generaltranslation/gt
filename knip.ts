@@ -64,7 +64,11 @@ const config: KnipConfig = {
     'packages/next': {
       ...packageProject,
       // Turbopack loads the compiled loaders by path.
-      entry: ['src/plugin/chunks/loader.ts!', 'src/plugin/evidence/loader.ts!'],
+      entry: [
+        'src/plugin/chunks/loader.ts!',
+        'src/plugin/chunks/segmentLoader.ts!',
+        'src/plugin/evidence/loader.ts!',
+      ],
       // Next.js aliases server-only to its own compiled copy in every bundling layer; src/config.ts loads the compiler with require, which only production mode misses.
       ignoreDependencies: [
         'server-only',
