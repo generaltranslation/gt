@@ -638,6 +638,42 @@ describe('scanFiles with isolated files', () => {
 });
 
 describe('extraction with and without the cache', () => {
+  it.each([false, true])(
+    'keeps local helper hashes with reversed callers: %s',
+    async (reverse) => {
+      const calls = ['header({ t })', 'useLabel(t => t`Rendered`)'];
+      if (reverse) calls.reverse();
+      await inProject(
+        {
+          'gt.d.ts': fixture['gt.d.ts']!,
+          'tsconfig.json': tsconfig(),
+          'src/View.tsx': page(
+            `return [${calls.join(', ')}];`,
+            `import type { GT } from 'gt-next';
+        function header({ t }: { t: GT }) { return t\`Header\`; }
+        function useLabel(render: (t: GT) => string) { const t = useGT(); return render(t); }`
+          ),
+        },
+        async () => {
+          const { warm } = await expectCachedEqualsCold();
+          expect(warm.scanned).toEqual([]);
+          expect(warm.result.warnings).toEqual([]);
+          expect(
+            Object.fromEntries(
+              warm.result.updates.map(({ metadata, source }) => [
+                metadata.hash,
+                source,
+              ])
+            )
+          ).toEqual({
+            '9db33b41d0c1c895': 'Header',
+            d3c41bad582c2260: 'Rendered',
+          });
+        }
+      );
+    }
+  );
+
   it.each([
     [Libraries.GT_NODE, Libraries.GT_NODE, undefined],
     [Libraries.GT_VUE, Libraries.GT_SVELTE, ['src/**/*']],

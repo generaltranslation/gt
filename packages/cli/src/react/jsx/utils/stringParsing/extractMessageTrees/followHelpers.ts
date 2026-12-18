@@ -129,12 +129,39 @@ export function followTagArgument(
   /** Parses `options` into a key, or reports them and returns undefined. */
   getOptionsKey: () => string | undefined
 ): boolean {
+  let field: string | undefined;
+  if (call.isObjectProperty() && call.parentPath.isObjectExpression()) {
+    const { key, computed, value } = call.node;
+    if (
+      value !== arg ||
+      computed ||
+      !t.isIdentifier(key) ||
+      key.name === '__proto__'
+    )
+      return false;
+    if (
+      call
+        .getAllNextSiblings()
+        .some(
+          (p) =>
+            !p.isObjectProperty() ||
+            p.node.computed ||
+            !t.isIdentifier(p.node.key) ||
+            p.node.key.name === key.name
+        )
+    )
+      return false;
+    field = key.name;
+    arg = call.parentPath.node;
+    call = call.parentPath.parentPath;
+  }
   if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
     return false;
   }
   const index = getArgumentIndex(call, arg);
   if (index === undefined) return false;
   const binding = helperBinding(call.scope, call.node.callee.name);
+  if (field && binding?.kind === 'module') return false;
   const importKey = getImportKey(binding, file, follower);
   const imported =
     importKey && follower.importedParameters.get(`${importKey}\0${index}`);
@@ -150,27 +177,75 @@ export function followTagArgument(
   const { value: found, reads } = captureReads(() =>
     findBindingFunction(binding, file, follower, new Set())
   );
-  if (!found) return false;
-  const param = getParameter(found.fn, index);
-  if (param === undefined) return false;
-  // A function can also read the tag through `arguments`, which is not followed.
-  const followable = !found.reassigned && !readsArguments(found.fn);
-  if (param === null) return followable;
-  const key = getOptionsKey();
-  if (key === undefined) return true;
-  const parameter: ImportedParameter = {
-    param,
-    paramKey: `${toPathKey(found.file)}\0${param.identifier.start}`,
-    file: found.file,
-    followable,
-    skippedFiles: follower.skippedFiles.slice(skippedBefore),
-    reads,
+  const queue = (found: FoundFunction) => {
+    const param = getParameter(found.fn, index, field);
+    if (param === undefined) return false;
+    // A function can also read the tag through `arguments`, which is not followed.
+    const followable = !found.reassigned && !readsArguments(found.fn);
+    if (param === null) return followable;
+    const key = getOptionsKey();
+    if (key === undefined) return true;
+    const parameter: ImportedParameter = {
+      param,
+      paramKey: `${toPathKey(found.file)}\0${param.identifier.start}`,
+      file: found.file,
+      followable,
+      skippedFiles: follower.skippedFiles.slice(skippedBefore),
+      reads,
+    };
+    if (importKey) {
+      follower.importedParameters.set(`${importKey}\0${index}`, parameter);
+    }
+    queueParameter(parameter, key, options, optionsFile, follower);
+    return followable;
   };
-  if (importKey) {
-    follower.importedParameters.set(`${importKey}\0${index}`, parameter);
+  if (found) return queue(found);
+  if (field || binding?.kind !== 'param') return false;
+  return followInlineCallbacks(binding, (fn) => queue({ fn, file }));
+}
+
+/** A helper that receives only its callback cannot also receive a different tag at each call. */
+function followInlineCallbacks(
+  binding: Binding,
+  queue: (fn: NodePath<t.Function>) => boolean
+): boolean {
+  const fn = binding.path.parentPath;
+  if (
+    !fn?.isFunction() ||
+    fn.node.params.length !== 1 ||
+    fn.node.params[0] !== binding.identifier ||
+    isReassigned(binding)
+  )
+    return false;
+  const declaration = fn.parentPath;
+  const id = fn.isFunctionDeclaration()
+    ? fn.node.id
+    : declaration.isVariableDeclarator()
+      ? declaration.node.id
+      : undefined;
+  if (!t.isIdentifier(id)) return false;
+  const helper = declaration.scope.getBinding(id.name);
+  if (!helper || isReassigned(helper)) return false;
+  let followed = false;
+  let complete = true;
+  for (const ref of helper.referencePaths) {
+    if (isTypeReference(ref)) continue;
+    const site = ref.parentPath;
+    const callback =
+      site?.isCallExpression() && site.node.callee === ref.node
+        ? site.get('arguments')[0]
+        : undefined;
+    if (
+      !callback?.isArrowFunctionExpression() &&
+      !callback?.isFunctionExpression()
+    ) {
+      complete = false;
+      continue;
+    }
+    followed = true;
+    if (!queue(callback)) complete = false;
   }
-  queueParameter(parameter, key, options, optionsFile, follower);
-  return followable;
+  return followed && complete;
 }
 
 /** Queues the uses of a parameter for a tag configured as `key`, unless they already are. */
@@ -279,7 +354,8 @@ function getArgumentIndex(
  */
 function getParameter(
   fn: NodePath<t.Function>,
-  index: number
+  index: number,
+  field: string | undefined
 ): Binding | null | undefined {
   const params = fn.node.params.filter(
     (param) => !t.isIdentifier(param, { name: 'this' })
@@ -289,7 +365,23 @@ function getParameter(
   }
   const param = params[index];
   if (!param) return null;
-  const id = t.isAssignmentPattern(param) ? param.left : param;
+  let id = t.isAssignmentPattern(param) ? param.left : param;
+  if (field) {
+    if (!t.isObjectPattern(id)) return;
+    const [property, duplicate] = id.properties.filter(
+      (p) =>
+        t.isObjectProperty(p) &&
+        !p.computed &&
+        t.isIdentifier(p.key, { name: field })
+    );
+    if (
+      duplicate ||
+      !t.isObjectProperty(property) ||
+      !t.isIdentifier(property.value)
+    )
+      return;
+    id = property.value;
+  }
   if (!t.isIdentifier(id)) return;
   return fn.scope.getOwnBinding(id.name);
 }
