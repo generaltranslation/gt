@@ -34,13 +34,13 @@ export function injectSegment(
 ) {
   if (
     !/^(?:src\/)?app\/(?:[^/]+\/)*(?:page|layout)\.[jt]sx?$/.test(file) ||
-    /^(?:src\/)?app\/layout\./.test(file) ||
     file.includes('/_')
   )
     return source;
   const dot = file.lastIndexOf('.');
   const id = file.slice(0, dot),
     extension = file.slice(dot + 1);
+  if (id === 'app/layout' || id === 'src/app/layout') return source;
   if (pageExtensions && !pageExtensions.includes(extension)) return source;
   const ast = parse(source, {
     sourceType: 'module',

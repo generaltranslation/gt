@@ -44,6 +44,18 @@ it('wraps the entire concise arrow result even with a comma expression', () => {
 });
 
 it.each([
+  'app/layout.v2/page.tsx',
+  'app/layout.v2/layout.tsx',
+  'src/app/layout.v2/page.jsx',
+  'src/app/layout.v2/layout.jsx',
+])('injects a segment under a dotted route folder in %s', (path) => {
+  const route = path.slice(0, path.lastIndexOf('.'));
+  const result = injectSegment('export default () => <main/>', path, undefined);
+  expect(result).toContain(segmentToken(route));
+  expect(result).toContain(JSON.stringify(route));
+});
+
+it.each([
   ["'use client'; export default () => <Client/>", file],
   ["'use cache'; export default () => <View/>", file],
   ["export default function A(){'use cache: private';return 1}", file],
@@ -60,6 +72,7 @@ it.each([
     "import { GTSegment as S } from 'gt-next/experimental/chunks'; export default () => <S/>",
     file,
   ],
+  ['export default () => 1', 'app/layout.tsx'],
   ['export default () => 1', 'src/app/layout.tsx'],
   ['export default () => 1', 'app/shop/error.tsx'],
   ['export default () => 1', 'app/shop/loading.tsx'],
