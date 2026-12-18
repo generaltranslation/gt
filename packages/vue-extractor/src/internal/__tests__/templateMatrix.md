@@ -11,8 +11,8 @@ The React CLI parity audit additionally covers nested Select/Plural trees,
 legacy and CLDR plural forms, numeric boundaries and alternate literal forms,
 Unicode and control characters, empty translations and branches, HTML
 entities, Vue built-ins, custom and void elements, and formatter components
-using dynamic `value` props. `Num`, `Currency`, and `DateTime` values are opaque
-runtime variables; `Var` continues to require its value in the default slot.
+using dynamic `value` props. `Num`, `Currency`, `RelativeTime`, and `DateTime` values are opaque
+runtime variables; `Var` requires its value in the default slot. Each can carry a static `name`.
 
 Vue-specific cases cover `v-if`/`v-for` precedence, `v-for` and `v-slot`
 destructuring defaults, executable directive arguments, slot scope, explicit
@@ -30,7 +30,7 @@ be known deterministically at extraction time.
 The following behavior is intentionally unsupported and must produce a
 diagnostic instead of a partial catalog entry:
 
-- dynamic content outside Var, Num, DateTime, or Currency;
+- dynamic content outside Var, Num, DateTime, RelativeTime, or Currency;
 - nested T components unless the inner T is inside an opaque Var;
 - source-shaping directives inside T, including `v-if`, `v-for`, `v-html`, and
   `v-text`;

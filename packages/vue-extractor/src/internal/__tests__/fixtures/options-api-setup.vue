@@ -14,7 +14,7 @@ export default {
 <template>
   <T>Composition API</T>
   <component :is="LocalT">Setup component</component>
-  {{ t('Setup string') }}
-  {{ m('Setup message') }}
-  {{ register('Setup msg', { $context: 'classic' }) }}
+  {{ t`Setup string` }}
+  {{ m(register('Setup message')) }}
+  {{ register({ context: 'classic' })`Setup msg` }}
 </template>

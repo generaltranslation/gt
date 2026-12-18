@@ -4,7 +4,7 @@ import { validateProject } from '../validate.js';
 import { logger } from '../../console/logger.js';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { createPythonInlineUpdates } from '../../python/parse/createPythonInlineUpdates.js';
-import { Libraries } from '../../types/libraries.js';
+import { GT_LIBRARIES_UPSTREAM, Libraries } from '../../types/libraries.js';
 import type {
   ResolvedGTParsingFlags,
   ParsingConfigOptions,
@@ -136,7 +136,8 @@ describe('createUpdates', () => {
       skippedFiles,
       // No extraction cache without its options.
       undefined,
-      false
+      false,
+      GT_LIBRARIES_UPSTREAM[library]
     );
     // The same list, so what the extractor adds reaches the caller.
     expect(vi.mocked(createInlineUpdates).mock.lastCall?.[5]).toBe(

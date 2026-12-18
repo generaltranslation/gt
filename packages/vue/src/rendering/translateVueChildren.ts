@@ -40,6 +40,7 @@ const variableTypes = {
   currency: 'c',
   datetime: 'd',
   number: 'n',
+  relativetime: 'rt',
   variable: 'v',
 } as const satisfies Record<string, VariableType>;
 
@@ -195,18 +196,33 @@ export function translateVueChildren(
         state.defaultLocale
       );
     } else {
-      const hash =
-        options._hash ??
-        hashSource({
-          context: options.context ?? options.$context,
-          dataFormat: 'JSX',
-          // Current React lookups accept id/$id as compatibility metadata but
-          // deliberately exclude custom IDs from content-based catalog hashes.
-          maxChars: options.$maxChars ?? options.maxChars,
-          requiresReview: options.$requiresReview ?? options.requiresReview,
-          source: serializeRootNodes(source, root),
-        });
-      const target = state.getCatalog()[hash];
+      const context = options.context ?? options.$context;
+      const id = options.id ?? options.$id;
+      const maxChars = options.$maxChars ?? options.maxChars;
+      const requiresReview = options.$requiresReview ?? options.requiresReview;
+      let serialized: JsxChildren | undefined;
+      const getSource = () => (serialized ??= serializeRootNodes(source, root));
+      const target = state.lookupTranslation<JsxChildren>(
+        {
+          $format: 'JSX',
+          $_hash:
+            options._hash ??
+            hashSource({
+              context,
+              dataFormat: 'JSX',
+              // Current React lookups accept id/$id as compatibility metadata
+              // but deliberately exclude custom IDs from content-based hashes.
+              maxChars,
+              requiresReview,
+              source: getSource(),
+            }),
+          ...(context && { $context: context }),
+          ...(id && { $id: id }),
+          ...(maxChars != null && { $maxChars: maxChars }),
+          ...(requiresReview === true && { $requiresReview: true }),
+        },
+        getSource
+      );
       rendered =
         target == null
           ? renderDefaultNodes(
@@ -908,7 +924,12 @@ function serializeNode(
   }
   if (typeof node === 'string') return node;
   if (node.transformation === 'variable') {
-    return { i: node.id, v: node.variableType ?? 'v' };
+    const name = node.vnode.props?.name;
+    return {
+      i: node.id,
+      v: node.variableType ?? 'v',
+      ...(name && { k: name }),
+    };
   }
 
   const data: GTProp = {};

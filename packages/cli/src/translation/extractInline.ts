@@ -1,65 +1,59 @@
-import {
-  planVueExtraction,
-  type PrimaryInlineExtractor,
-} from '@generaltranslation/vue-extractor/integration';
+import { planVueExtraction } from '@generaltranslation/vue-extractor/integration';
 import type { InlineExtractionOutput } from '@generaltranslation/vue-extractor/project';
 import { planSvelteExtraction } from '@generaltranslation/svelte-extractor/integration';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import type { InlineLibrary } from '../types/libraries.js';
+import {
+  GT_LIBRARIES_UPSTREAM,
+  type GTLibrary,
+  type InlineLibrary,
+  isPythonLibrary,
+  Libraries,
+} from '../types/libraries.js';
 import type {
   ParsingConfigOptions,
   ResolvedGTParsingFlags,
 } from '../types/parsing.js';
 
-const missingVueExtractorDiagnostic = createDiagnosticMessage({
-  source: 'gt',
-  severity: 'Error',
-  whatHappened: 'The gt-vue extractor did not claim this project',
-  fix: 'Install compatible versions of gt and @generaltranslation/vue-extractor',
-});
-
-/**
- * Adds package-owned Vue extraction around the existing inline extractor.
- *
- * Non-Vue projects immediately call the historical extractor with the same
- * arguments. The standalone Vue package owns activation, source partitioning,
- * compiler resolution, extraction, and cross-framework result merging.
- */
 export function extractInlineFromProject(
   library: InlineLibrary,
   filePatterns: string[] | undefined,
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
-  extractPrimary?: PrimaryInlineExtractor,
+  extractPrimary: (
+    patterns: string[] | undefined,
+    messageLibraries: GTLibrary[]
+  ) => Promise<InlineExtractionOutput>,
   tsconfigPath?: string
 ): Promise<InlineExtractionOutput> {
-  const sveltePlan = planSvelteExtraction({
+  const options = {
     library,
     projectRoot: process.cwd(),
-    filePatterns,
     includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-  });
-  if (sveltePlan.handled) {
-    return sveltePlan.run({ extractPrimary });
+  };
+  const primaryExtractsModuleMessages = !isPythonLibrary(library);
+  const svelte = primaryExtractsModuleMessages
+    ? planSvelteExtraction({ ...options, filePatterns })
+    : undefined;
+
+  // Each plan excludes its own components before the single module scan.
+  function extractWithVue(patterns: string[] | undefined) {
+    const vue = planVueExtraction({
+      ...options,
+      filePatterns: patterns,
+      conditionNames: parsingOptions.conditionNames,
+      vueCompilerOptions: parsingFlags.vueCompilerOptions,
+      viteConfigPath: parsingFlags.viteConfigPath,
+      tsconfigPath,
+      primaryExtractsModuleMessages,
+    });
+    const libraries = new Set(GT_LIBRARIES_UPSTREAM[library]);
+    if (svelte?.handled) libraries.add(Libraries.GT_SVELTE);
+    if (vue.handled) libraries.add(Libraries.GT_VUE);
+    const scan = (files: string[] | undefined) =>
+      extractPrimary(files, [...libraries]);
+    return vue.handled ? vue.run({ extractPrimary: scan }) : scan(patterns);
   }
 
-  const plan = planVueExtraction({
-    library,
-    projectRoot: process.cwd(),
-    filePatterns,
-    includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-    conditionNames: parsingOptions.conditionNames,
-    vueCompilerOptions: parsingFlags.vueCompilerOptions,
-    viteConfigPath: parsingFlags.viteConfigPath,
-    tsconfigPath,
-  });
-
-  if (!plan.handled) {
-    if (!extractPrimary) {
-      throw new Error(missingVueExtractorDiagnostic);
-    }
-    return extractPrimary(filePatterns);
-  }
-
-  return plan.run({ extractPrimary });
+  return svelte?.handled
+    ? svelte.run({ extractPrimary: extractWithVue })
+    : extractWithVue(filePatterns);
 }

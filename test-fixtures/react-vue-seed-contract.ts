@@ -18,7 +18,6 @@ export type NonPortableSeed = {
   vueWireFingerprint: string;
 } & (
   | { reason: 'unsupported-derive' }
-  | { reason: 'unsupported-named-variable' }
   | { reason: 'vue-display-string-erasure' }
   | { reason: 'vue-text-coalescing' }
 );
@@ -64,16 +63,6 @@ export const NON_PORTABLE_SEEDS = [
       '28e1f5038ef0570e61f357ead1f761db90b8ef7cf58aae6908cd13ca304f3546',
   },
   {
-    id: 'complex-cases/five-level-nesting',
-    reason: 'unsupported-named-variable',
-    reactHash: 'd95c37b8713a162a',
-    reactWireFingerprint:
-      '44ddcc31c525a48c1562e706427a1e758ba08b1f701f7a85e4e3eb07c942efd3',
-    vueHash: '22d47431e86965d7',
-    vueWireFingerprint:
-      '28c410361d98c3245d5df978e9e1fc197fcfe2d344577c9020aa9e6203f98c8b',
-  },
-  {
     id: 'complex-cases/long-content-string',
     reason: 'vue-text-coalescing',
     reactHash: 'b6f724279e2928ee',
@@ -85,13 +74,13 @@ export const NON_PORTABLE_SEEDS = [
   },
   {
     id: 'complex-cases/many-edge-cases',
-    reason: 'unsupported-named-variable',
+    reason: 'vue-display-string-erasure',
     reactHash: '62e75a0353daf47d',
     reactWireFingerprint:
       '7a4ea1900ebe00c14a8a04a196b0c8303b359bcca0edafb64ba3a4db1e738790',
-    vueHash: '477589c8e27b73eb',
+    vueHash: '5e790d7e20165cfb',
     vueWireFingerprint:
-      '19700b6e8ac60debee959413771f4c640b2fc8b0dc821714b0ed8b3b4b260773',
+      '6eb095affd8a17aab71aef5e8e43012538b603bc75b41a081278e9476c11083c',
   },
   {
     id: 'complex-cases/mixed-component-types',
@@ -115,23 +104,23 @@ export const NON_PORTABLE_SEEDS = [
   },
   {
     id: 'complex-cases/more-extreme-edge-cases',
-    reason: 'unsupported-named-variable',
+    reason: 'vue-display-string-erasure',
     reactHash: '1ea13bd33e3b353e',
     reactWireFingerprint:
       'c9f1cf46d1ec20cc4336fbc44ec479233803ffd85d1e8b9ec40a6e0104c7b1ca',
-    vueHash: 'e10cb2cf28acfbc9',
+    vueHash: '14dc725aab928975',
     vueWireFingerprint:
-      '873fd741a9c8546659eaa06f2ec286049127b9f536698f1afedefc7911d83507',
+      '5adf23a3fb6b099b3c9e76125d1161265bb87a9bc9c0d771fdbdeec1422d08cb',
   },
   {
     id: 'complex-cases/multiple-variable-types-in-branch',
-    reason: 'unsupported-named-variable',
+    reason: 'vue-text-coalescing',
     reactHash: 'd244021848d879cf',
     reactWireFingerprint:
       '96f93f8d9c6bc9a52c80b229e8115bb16dca2dd4fc93203f4a34a8b4b5583bbd',
-    vueHash: 'bcb76782676a1afb',
+    vueHash: '51f0d983a29c214b',
     vueWireFingerprint:
-      '12fd5ffd7e8ec9ce8e78fb78be5226dc93249e16b1478db91d1649e52726c839',
+      'b2f08c6b5d67a86044f898dad6fd129cb4a9fbefe5b6c02eaf7e2a1808c62f74',
   },
   {
     id: 'complex-cases/whitespace',
@@ -263,17 +252,7 @@ export const NON_PORTABLE_SEEDS = [
     vueWireFingerprint:
       'b0a152107f6ceafa97b2484a83985cbe90cbbb3383f10bc6b2a1bab8b1283c24',
   },
-  {
-    id: 'variable-components/var/simple/name',
-    reason: 'unsupported-named-variable',
-    reactHash: '5313ec64034eb6b2',
-    reactWireFingerprint:
-      '7c6a5b2059e3b9e476d34008f66f700f7c662f5db0b007a164cf62b63cef06d7',
-    vueHash: 'bf3ca885fc9ed8b6',
-    vueWireFingerprint:
-      '86559330bd3911c6db7375a9b9296eb39411ecc09e091f92686fc04eb6d7d631',
-  },
 ] as const satisfies readonly NonPortableSeed[];
 
 /** Exact parity cannot regress below the first complete Vue seed port. */
-export const MINIMUM_EXACT_SEED_COUNT = 60;
+export const MINIMUM_EXACT_SEED_COUNT = 62;

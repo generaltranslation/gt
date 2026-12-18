@@ -15,6 +15,8 @@ description: Vue plugin interface returned by createGT and initializeGTSPA. API 
 | [`install(app)`](#install) | Provides GT state to a Vue application via `app.use()`. | `void` |
 | [`loadTranslations(locale)`](#load-translations) | Preloads and caches a locale catalog without changing the active locale. | `Promise<TranslationCatalog>` |
 | [`setLocale(locale)`](#set-locale) | Switches the active locale (reactively or via SPA reload). | `Promise<void>` |
+| [`getGT()`](#messages) | Gets a tag for this plugin’s locale. | `Promise<GT>` |
+| [`getMessages()`](#messages) | Gets a deferred message renderer for this locale. | `Promise<M>` |
 
 ## `getLocale()` [#get-locale]
 
@@ -26,7 +28,7 @@ description: Vue plugin interface returned by createGT and initializeGTSPA. API 
 
 Returns the plugin's current active locale. Inside components, prefer [`useLocale()`](/docs/vue/v12/reference/composables/use-locale) for a readonly reactive `Ref<string>`.
 
-- Under [`createGT()`](/docs/vue/v12/reference/functions/create-gt), `getLocale()` reads the current browser cookie (falling back to the explicit or default locale if the cookie was removed) or the request-local SSR locale on the server.
+- Under [`createGT()`](/docs/vue/v12/reference/functions/create-gt), the locale belongs to the current app or server request.
 - Under [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa), `getLocale()` stays pinned to the initialized locale until a page reload.
 
 ## `install()` [#install]
@@ -35,20 +37,21 @@ Returns the plugin's current active locale. Inside components, prefer [`useLocal
 
 | Parameter | Type | Description |
 | - | - | - |
-| `app` | `App` | Vue application instance to provide GT state to. |
+| `app` | `App` | Vue application instance. |
 
 **Returns:** `void`
 
 {/* /sdk */}
 
-Standard Vue plugin hook invoked by `app.use(plugin)`. It provides the plugin's internal GT state to all descendant components and kicks off a background [`loadTranslations()`](#load-translations) call for the initial locale when it is not `defaultLocale`.
+Standard Vue plugin hook invoked by `app.use(plugin)`. It provides the plugin's internal GT state to all descendant components and kicks off a background [`loadTranslations()`](#load-translations) call for the initial locale when it is not `defaultLocale` and no snapshot was supplied.
 
 ```ts title="src/main.ts" no-check
 import { createApp } from 'vue';
+import './gt';
 import { createGT } from 'gt-vue';
 import App from './App.vue';
 
-const gt = createGT({ defaultLocale: 'en' });
+const gt = createGT();
 createApp(App).use(gt).mount('#app');
 ```
 
@@ -58,7 +61,7 @@ createApp(App).use(gt).mount('#app');
 
 | Parameter | Type | Description |
 | - | - | - |
-| `locale` | `string` | Locale code or configured custom alias to preload. |
+| `locale` | `string` | Locale to match against the configured locales. |
 
 **Returns:** `Promise<TranslationCatalog>`
 
@@ -69,7 +72,11 @@ Preloads and caches the [`TranslationCatalog`](/docs/vue/v12/reference/types/cat
 - Calling `loadTranslations(defaultLocale)` resolves immediately to `{}` without invoking your [`LoadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) callback.
 - Concurrent calls for the same uncached locale share one in-flight promise.
 - Preloading a non-active locale does not rerender active components; preloading the active locale triggers a reactive update when it finishes.
-- In SSR, `await gt.loadTranslations(requestLocale)` before calling `renderToString(app)` so the initial HTML contains translated text.
+- For SSR, [pass the same snapshot](/docs/vue/v12/reference/functions/create-gt#ssr) to the server and browser.
+
+## `getGT()` and `getMessages()` [#messages]
+
+Await these methods to translate outside component setup, scoped to this plugin. They return the same [tag and renderer](/docs/vue/v12/reference/functions/get-gt) as the standalone functions. Use the request's plugin on the server.
 
 ## `setLocale()` [#set-locale]
 
@@ -77,7 +84,7 @@ Preloads and caches the [`TranslationCatalog`](/docs/vue/v12/reference/types/cat
 
 | Parameter | Type | Description |
 | - | - | - |
-| `locale` | `string` | Target locale code or configured custom alias to activate. |
+| `locale` | `NonNullable<(string \| string[] \| undefined)>` | Locale or preference-ordered list of locales. |
 
 **Returns:** `Promise<void>`
 

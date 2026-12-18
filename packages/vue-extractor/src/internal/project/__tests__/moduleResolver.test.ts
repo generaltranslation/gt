@@ -1200,7 +1200,7 @@ describe('local Vue wrapper provenance', () => {
           name: '@fixture/runtime-wrapper',
           exports: './src/index.ts',
         }),
-        'src/index.ts': `export { ${exportName} } from 'gt-vue';\n`,
+        'src/index.ts': `export { ${exportName} } from '${exportName === 'initializeGTSPA' ? 'gt-vue/spa' : 'gt-vue'}';\n`,
       });
 
       expect(exposesGT(root)).toBe(true);

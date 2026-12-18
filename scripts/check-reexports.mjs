@@ -36,6 +36,7 @@ const facadeReexportTargets = {
   'gt-next': reactConditionalTargets,
   'gt-tanstack-start': reactConditionalTargets,
   'gt-svelte': ['gt-i18n', ...coreTargets],
+  'gt-vue': ['gt-i18n', ...coreTargets],
   'gt-sanity': [
     '@sanity/document-internationalization',
     'sanity-plugin-internationalized-array',

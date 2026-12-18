@@ -49,6 +49,7 @@ function createTemplateBindings(): TemplateBindings {
     registeredComponents: new Map(),
     registeredVueBuiltins: new Map(),
     staticValues: new Map(),
+    messageVariables: new Map(),
     stringFunctions: new Map(),
     uncertainComponents: new Set(),
     uncertainGTComponents: new Set(),

@@ -7,6 +7,7 @@ import {
 import { warnUnfollowedMessageImportSync } from '../../../../../console/index.js';
 import {
   isGTImportSource,
+  Libraries,
   type GTLibrary,
 } from '../../../../../types/libraries.js';
 import {
@@ -19,7 +20,7 @@ import {
 import { loadTypeScript } from '../../typeChecker.js';
 import type { ParsingConfig, ParsingOutput } from '../types.js';
 import { formatLocation } from './diagnostics.js';
-import type { HelperFollower } from './followHelpers.js';
+import { resolveVueHelper, type HelperFollower } from './followHelpers.js';
 import {
   processFollowedParameters,
   processHookReference,
@@ -30,6 +31,16 @@ import { isDeriveCall } from '../derivation/isDeriveCall.js';
 
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
+
+function isMessageModifier(name: string): boolean {
+  return (
+    isGTMessageHelperName(name) &&
+    name !== T_REGISTRATION_FUNCTION &&
+    name !== MSG_REGISTRATION_FUNCTION &&
+    name !== INLINE_TRANSLATION_HOOK &&
+    name !== INLINE_TRANSLATION_HOOK_ASYNC
+  );
+}
 
 function onlyJsxReferences(binding: Binding): boolean {
   return binding.referencePaths.every((ref) => {
@@ -148,27 +159,53 @@ export async function extractMessageTrees(
         | t.ExportNamedDeclaration
         | t.ExportAllDeclaration;
       if (!node.source || !isExtractedSource(node.source.value)) return;
-      // export { T } from 'gt-react' re-exports no message helper.
-      const noHelper =
+      // Vue formatter re-exports are resolved at the call, but a re-exported tag still hides its uses.
+      const noUntrackedHelper =
         node.exportKind === 'type' ||
         (t.isExportNamedDeclaration(node) &&
           node.specifiers.every(
             (specifier) =>
               t.isExportSpecifier(specifier) &&
               (specifier.exportKind === 'type' ||
-                !isGTMessageHelperName(specifier.local.name))
+                !isGTMessageHelperName(specifier.local.name) ||
+                (node.source?.value === Libraries.GT_VUE &&
+                  isMessageModifier(specifier.local.name)))
           ));
-      if (!noHelper) warnUnfollowed(node.source.value, node);
+      if (!noUntrackedHelper) warnUnfollowed(node.source.value, node);
     },
     ImportDeclaration(path) {
       const source = path.node.source.value;
       if (!isExtractedSource(source)) return;
+      const tagConfig: ParsingConfig =
+        source === Libraries.GT_VUE || source === 'gt-vue/spa'
+          ? {
+              ...config,
+              vue: {
+                resolveHelper: (from, name) =>
+                  resolveVueHelper(config.file, from, name, follower),
+                variables: new WeakMap(),
+              },
+            }
+          : config;
       for (const specifier of path.node.specifiers) {
         if (
           t.isImportNamespaceSpecifier(specifier) &&
           path.node.importKind !== 'type'
         ) {
           const binding = path.scope.getBinding(specifier.local.name);
+          if (
+            binding &&
+            source === Libraries.GT_I18N &&
+            pkgs.includes(Libraries.GT_VUE) &&
+            binding.referencePaths.every(
+              ({ parent }) =>
+                t.isMemberExpression(parent) &&
+                !parent.computed &&
+                t.isIdentifier(parent.property) &&
+                isMessageModifier(parent.property.name)
+            )
+          )
+            continue;
           if (binding && !onlyJsxReferences(binding)) {
             warnUnfollowed(source, specifier);
           }
@@ -183,7 +220,7 @@ export async function extractMessageTrees(
           importedName === MSG_REGISTRATION_FUNCTION
         ) {
           processTagBinding(binding, undefined, {
-            config,
+            config: tagConfig,
             output,
             isMsg: importedName === MSG_REGISTRATION_FUNCTION,
           });
@@ -192,7 +229,7 @@ export async function extractMessageTrees(
           importedName === INLINE_TRANSLATION_HOOK_ASYNC
         ) {
           for (const ref of binding.referencePaths) {
-            processHookReference(ref, config, output, follower);
+            processHookReference(ref, tagConfig, output, follower);
           }
         }
       }

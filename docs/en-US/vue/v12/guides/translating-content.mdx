@@ -32,7 +32,7 @@ import { T } from 'gt-vue';
 </template>
 ```
 
-Keep runtime expressions out of plain interpolation inside [`<T>`](/docs/vue/v12/reference/components/t). Wrap dynamic values with [`<Var>`](/docs/vue/v12/reference/components/var), [`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), or [`<DateTime>`](/docs/vue/v12/reference/components/datetime).
+Keep runtime expressions out of plain interpolation inside [`<T>`](/docs/vue/v12/reference/components/t). Wrap dynamic values with [`<Var>`](/docs/vue/v12/reference/components/var), [`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), [`<DateTime>`](/docs/vue/v12/reference/components/datetime), or [`<RelativeTime>`](/docs/vue/v12/reference/components/relative-time).
 
 Do not nest one [`<T>`](/docs/vue/v12/reference/components/t) inside another unless the inner [`<T>`](/docs/vue/v12/reference/components/t) sits inside an opaque [`<Var>`](/docs/vue/v12/reference/components/var). Split independent blocks into sibling [`<T>`](/docs/vue/v12/reference/components/t) components instead.
 

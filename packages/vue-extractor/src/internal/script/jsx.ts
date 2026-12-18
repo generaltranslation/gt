@@ -15,11 +15,7 @@ import {
   getPluralBranchKey,
   isAcceptedPluralForm,
 } from 'generaltranslation/internal';
-import type {
-  ExtractionLocation,
-  GTComponentName,
-  VueExtractionContext,
-} from '../types.js';
+import type { ExtractionLocation, VueExtractionContext } from '../types.js';
 import {
   addVueError,
   applyStaticTMetadataValue,
@@ -27,6 +23,8 @@ import {
   createInlineMetadata,
   type ExtractedTMetadata,
   isBranchComponent,
+  isVariableComponent,
+  variableTypes,
   normalizeTMetadataKey,
   type StaticPrimitive,
   type StaticPrimitiveResult,
@@ -106,11 +104,6 @@ export type VueJSXAnalysis = {
 };
 
 const RESERVED_T_PROPS = new Set(['key', 'ref']);
-const FORMAT_COMPONENTS = new Set<GTComponentName>([
-  'Currency',
-  'DateTime',
-  'Num',
-]);
 const NON_BRANCH_PROP_NAMES = new Set([
   'class',
   'key',
@@ -211,7 +204,7 @@ export function isNestedInVueJSXTranslation(
         }
         if (
           identity?.type === 'component' &&
-          (identity.name === 'Var' || FORMAT_COMPONENTS.has(identity.name))
+          isVariableComponent(identity.name)
         ) {
           return false;
         }
@@ -254,7 +247,7 @@ export function isNestedInVueJSXTranslation(
       }
       if (identity?.type === 'component') {
         if (identity.name === 'T') return true;
-        if (identity.name === 'Var' || FORMAT_COMPONENTS.has(identity.name)) {
+        if (isVariableComponent(identity.name)) {
           return false;
         }
         // Select and Plural own stable slots, so an outer T reaches them.
@@ -369,7 +362,7 @@ export function resolveVueJSXElementIdentity(
 /** Enforces the one supported public shape for a gt-vue variable component. */
 export function validateVueJSXVariableComponent(
   element: babel.JSXElement,
-  component: 'Currency' | 'DateTime' | 'Num' | 'Var',
+  component: keyof typeof variableTypes,
   context: VueExtractionContext
 ): void {
   validateVariableElement(element, component, context);
@@ -639,7 +632,7 @@ function serializeExpression(
       context,
       babelLocation(expression.loc),
       'Found dynamic JSX content inside a gt-vue <T> component',
-      'Wrap runtime values in <Var>, <Num>, <DateTime>, or <Currency>'
+      'Wrap runtime values in <Var>, <Num>, <DateTime>, <RelativeTime>, or <Currency>'
     );
     return [];
   }
@@ -688,24 +681,28 @@ function serializeElement(
     );
     return [];
   }
-  if (
-    component === 'Var' ||
-    component === 'Num' ||
-    component === 'DateTime' ||
-    component === 'Currency'
-  ) {
+  if (isVariableComponent(component)) {
     validateVariableElement(element, component, context);
+    const attribute = element.openingElement.attributes.find(
+      (prop): prop is babel.JSXAttribute =>
+        prop.type === 'JSXAttribute' && readAttributeName(prop.name) === 'name'
+    );
+    const name =
+      attribute && readJSXAttributePrimitive(attribute, scope, analysis);
+    if (attribute && (!name?.ok || typeof name.value !== 'string')) {
+      addVueError(
+        context,
+        babelLocation(attribute.loc),
+        `The name prop on <${component}> must be a static string inside <T>`
+      );
+    }
     return [
       {
         i: id,
-        v:
-          component === 'Num'
-            ? 'n'
-            : component === 'DateTime'
-              ? 'd'
-              : component === 'Currency'
-                ? 'c'
-                : 'v',
+        v: variableTypes[component],
+        ...(name?.ok &&
+          typeof name.value === 'string' &&
+          name.value && { k: name.value }),
       },
     ];
   }
@@ -1793,7 +1790,7 @@ function isMeaningfulJSXChild(
 
 function validateVariableElement(
   element: babel.JSXElement,
-  component: 'Currency' | 'DateTime' | 'Num' | 'Var',
+  component: keyof typeof variableTypes,
   context: VueExtractionContext
 ): void {
   if (context.validatedVariableComponents.has(element)) return;
@@ -1817,12 +1814,11 @@ function validateVariableElement(
     );
   }
   if (component === 'Var') {
-    for (const prop of ['name', 'value']) {
-      if (!explicitProps.has(prop)) continue;
+    if (explicitProps.has('value')) {
       addVueError(
         context,
         babelLocation(element.openingElement.loc),
-        `Found unsupported ${prop} prop on a gt-vue <Var> component`,
+        'Found unsupported value prop on a gt-vue <Var> component',
         'Pass the variable as the default child of <Var>'
       );
     }
@@ -1834,14 +1830,6 @@ function validateVariableElement(
       babelLocation(element.openingElement.loc),
       `Found a gt-vue <${component}> component without a value prop`,
       `Pass the runtime value through <${component} value={value} />`
-    );
-  }
-  if (explicitProps.has('name')) {
-    addVueError(
-      context,
-      babelLocation(element.openingElement.loc),
-      `Found unsupported name prop on a gt-vue <${component}> component`,
-      'Remove name; named variables are not supported by gt-vue yet'
     );
   }
   if (hasMeaningfulChildren(element.children)) {

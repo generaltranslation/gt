@@ -21,7 +21,7 @@ import {
 } from '../scanPool.js';
 import { logger } from '../../../console/logger.js';
 import type { ResolvedGTParsingFlags } from '../../../types/parsing.js';
-import { Libraries } from '../../../types/libraries.js';
+import { GT_LIBRARIES_UPSTREAM, Libraries } from '../../../types/libraries.js';
 
 // Lets a test see when a file is parsed.
 vi.mock('@babel/parser', async (importOriginal) => {
@@ -48,6 +48,7 @@ const BUILT_WORKER = path.join(
 
 const context: ScanContext = {
   pkg: Libraries.GT_NEXT,
+  messageLibraries: GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT],
   validate: false,
   parsingFlags: {} as ResolvedGTParsingFlags,
   parsingOptions: {

@@ -1,56 +1,26 @@
 ---
 
-title: t
-description: Perform synchronous module-level string lookups in an initialized browser SPA. API reference for t.
+title: t and m
+description: Render synchronous module-level translations in a browser-only app. API reference for t and m.
 
 ---
 
-`t()` translates a static plain string synchronously outside Vue components using the browser-only SPA runtime initialized by [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa).
+Import these functions from `gt-vue/spa` only after [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) resolves. Statically importing a module that runs them before initialization, or running them on the server, throws.
 
-## Overview [#overview]
+```ts title="src/navigation.ts"
+import { msg } from 'gt-vue';
+import { m, t } from 'gt-vue/spa';
 
-Use `t()` in router definitions, store defaults, validation helpers, or any module imported after `await initializeGTSPA(...)`:
-
-```ts title="src/router/routes.ts"
-import { t } from 'gt-vue';
-
+const settings = msg`Settings`;
 export const routeTitles = {
-  home: t('Dashboard'),
-  settings: t('Settings', { $context: 'top navigation tab' }),
+  home: t({ context: 'navigation tab' })`Dashboard`,
+  settings: m(settings),
 };
 ```
 
-## Parameters [#parameters]
+## Usage [#usage]
 
-{/* sdk:parameters gt-vue#t */}
+- `t` has the [same tag syntax and options](/docs/vue/v12/reference/composables/use-gt#options) as the component tag.
+- `m(message, values?)` renders a [deferred message](/docs/vue/v12/reference/functions/msg) with the [same arguments](/docs/vue/v12/reference/composables/use-messages#render) as the component renderer.
 
-| Parameter | Type | Description |
-| - | - | - |
-| `message` | `string` | Static source string to translate. Braces remain literal. |
-| `options?` | `GTStringOptions` | Optional static context metadata used to disambiguate identical strings. Default: `{}` |
-
-{/* /sdk */}
-
-`t` implements [`GTFunction`](/docs/vue/v12/reference/types/string-types#gt-function) and accepts [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options).
-
-## Returns [#returns]
-
-{/* sdk:returns gt-vue#t */}
-
-**Returns:** `string`
-
-{/* /sdk */}
-
-The translated string from the preloaded SPA catalog, or `message` unchanged when the active locale is `defaultLocale`, when no matching catalog entry exists, or when the hash points to rich-content data instead of a plain string.
-
-## Behavior and constraints [#behavior]
-
-- **Plain-string lookup only:** `t()` is a regular function call—not a tagged template—and performs no ICU formatting or `{variable}` interpolation. Braces remain literal, and `$context` is the only supported option.
-- **Static extraction:** Pass literal strings and static `$context` strings so the CLI can extract them at build time.
-- **Not reactive:** `t()` evaluates once at call time using the pinned SPA locale. Changing locales via [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) reloads the page so module-level `t()` calls run again for the new locale.
-- **Alternative for SSR or no-reload switching:** If your app uses SSR or [`createGT()`](/docs/vue/v12/reference/functions/create-gt) reactive switching, register module-level strings with [`msg()`](/docs/vue/v12/reference/functions/msg) and resolve them inside components with [`useMessages()`](/docs/vue/v12/reference/composables/use-messages). (See [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations) and [Translating strings](/docs/vue/v12/guides/translating-strings)).
-
-## Errors [#errors]
-
-- **Server environment:** Calling `t()` where `window` or `document` is undefined throws a diagnostic error to prevent sharing mutable locale state across server requests.
-- **Called before initialization:** Calling `t()` before [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) resolves—typically caused by statically importing modules that call `t()` at top level inside the same entry file as [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa)—throws a diagnostic error. Dynamically import your app entry after `await initializeGTSPA(...)`.
+Module constants don't update in place. The [SPA bootstrap](/docs/vue/v12/guides/developing-spa-translations) runs again on locale changes. For reactive translations without a page reload, use [`useGT()`](/docs/vue/v12/reference/composables/use-gt) or [`useMessages()`](/docs/vue/v12/reference/composables/use-messages).

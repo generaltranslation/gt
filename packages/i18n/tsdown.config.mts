@@ -15,7 +15,7 @@ export default defineConfig(
   withPackageChecks([
     {
       ...cjs,
-      // Keep decodeOptions out of the shared runtime chunk so importing it from gt-i18n/internal/string stays small (gt-vue).
+      // Keep decodeOptions out of the shared runtime chunk so importing it from gt-i18n/internal/string stays small.
       outputOptions: {
         // A CommonJS import() loads the ESM copy of a dependency; require() stays in the copy the rest of the file uses.
         dynamicImportInCjs: false,

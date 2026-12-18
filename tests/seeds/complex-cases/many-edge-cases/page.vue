@@ -109,16 +109,16 @@ const markdown = `# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 
       <template #f><Fragment>fragment f</Fragment></template>
       <template #g><span>element g</span></template>
     </Select>
-    <Var>content</Var><Var>content</Var><Var>content</Var><Var>content</Var><Var>content</Var><Var>content</Var><Var>content</Var>
-    <Num value="42" /><Num :value="-42" /><Num value="3.14159" /><Num :value="0" /><Num :value="0xff" />
-    <Currency :value="price" currency="USD" />
-    <Currency value="1234.56" currency="EUR" />
-    <Currency value="1000" currency="JPY" />
-    <Currency value="0.00123456" currency="BTC" />
-    <DateTime :value="timestamp" />
-    <DateTime :value="new Date(0)" />
-    <DateTime :value="new Date(0)" />
-    <DateTime :value="new Date(0)" />
+    <Var name="_underscore">content</Var><Var name="camelCase">content</Var><Var name="kebab-case">content</Var><Var name="snake_case">content</Var><Var name="PascalCase">content</Var><Var name="123numeric">content</Var><Var name="special!@#$%">content</Var>
+    <Num name="n1" value="42" /><Num name="n2" :value="-42" /><Num name="n3" value="3.14159" /><Num name="n4" :value="0" /><Num name="n5" :value="0xff" />
+    <Currency name="usd1" :value="price" currency="USD" />
+    <Currency name="eur1" value="1234.56" currency="EUR" />
+    <Currency name="jpy1" value="1000" currency="JPY" />
+    <Currency name="btc1" value="0.00123456" currency="BTC" />
+    <DateTime name="dt1" :value="timestamp" />
+    <DateTime name="dt2" :value="new Date(0)" />
+    <DateTime name="dt3" :value="new Date(0)" />
+    <DateTime name="dt4" :value="new Date(0)" />
     <Select value="l1" option2="l1 end">
       <template #option1>
         <Plural :n="1" _2="l1 plural">
@@ -140,7 +140,7 @@ const markdown = `# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 
                                         <Plural :n="1" _2="l5 plural">
                                           <template #_1>
                                             <Select value="l6" option2="l6 end">
-                                              <template #option1><Var>maximum depth</Var></template>
+                                              <template #option1><Var name="deep7">maximum depth</Var></template>
                                             </Select>
                                           </template>
                                         </Plural>
@@ -169,10 +169,10 @@ const markdown = `# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 
             <span>Before plural</span>
             <Plural :n="count">
               <template #_1>
-                <div>Single item: <Num :value="count" />costing{{ ' ' }}<Currency :value="price" currency="USD" />at <DateTime :value="timestamp" />in{{ ' ' }}<Select value="location" work="office"><template #home><Fragment>home folder with <Var>variable</Var></Fragment></template></Select></div>
+                <div>Single item: <Num name="single_count" :value="count" />costing{{ ' ' }}<Currency name="single_price" :value="price" currency="USD" />at <DateTime name="single_time" :value="timestamp" />in{{ ' ' }}<Select value="location" work="office"><template #home><Fragment>home folder with <Var name="home_var">variable</Var></Fragment></template></Select></div>
               </template>
               <template #_2>
-                <div>Multiple items: <Num :value="count" />costing{{ ' ' }}<Currency :value="price * count" currency="USD" /><Fragment>with fragments</Fragment> and <span>elements</span></div>
+                <div>Multiple items: <Num name="multi_count" :value="count" />costing{{ ' ' }}<Currency name="multi_price" :value="price * count" currency="USD" /><Fragment>with fragments</Fragment> and <span>elements</span></div>
               </template>
             </Plural>
             <span>After plural</span>
@@ -210,8 +210,8 @@ const markdown = `# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 
     <span>word1</span> <span>word2</span> <span>word3</span>
     <Fragment>Fragment start</Fragment> middle text <Fragment>Fragment end</Fragment>
     <Select value="consistency">
-      <template #path_a><div><Var>var1</Var><Num value="42" /><Currency value="9.99" currency="USD" /></div></template>
-      <template #path_b><Fragment><Var>var1</Var><Num value="42" /><Currency value="9.99" currency="USD" /></Fragment></template>
+      <template #path_a><div><Var name="shared1">var1</Var><Num name="shared2" value="42" /><Currency name="shared3" value="9.99" currency="USD" /></div></template>
+      <template #path_b><Fragment><Var name="shared1">var1</Var><Num name="shared2" value="42" /><Currency name="shared3" value="9.99" currency="USD" /></Fragment></template>
     </Select>
   </T>
 </template>

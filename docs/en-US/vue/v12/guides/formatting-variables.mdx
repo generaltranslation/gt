@@ -17,12 +17,13 @@ Inside [`<T>`](/docs/vue/v12/reference/components/t), every dynamic value must s
 - [`<Num>`](/docs/vue/v12/reference/components/num) formats `number` and `bigint` values with `Intl.NumberFormat`.
 - [`<Currency>`](/docs/vue/v12/reference/components/currency) formats a `number` or `bigint` amount with an explicit ISO 4217 currency code.
 - [`<DateTime>`](/docs/vue/v12/reference/components/datetime) formats a `Date` or epoch-millisecond timestamp with `Intl.DateTimeFormat`.
+- [`<RelativeTime>`](/docs/vue/v12/reference/components/relative-time) formats a date relative to a reference time or a signed amount in a given unit.
 
-All three formatting components require a `:value` prop and ignore slot children.
+Pass `:value` to the four formatting components, not slot children. Give any variable a static `name` to tell translators what it represents.
 
 ## Preserve values with `<Var>` [#var]
 
-Place any value that should remain untranslated — usernames, IDs, API keys, or opaque subtrees — inside [`<Var>`](/docs/vue/v12/reference/components/var)'s default slot:
+Place any value that should remain untranslated — usernames, IDs, or opaque subtrees — inside [`<Var>`](/docs/vue/v12/reference/components/var)'s default slot:
 
 ```vue title="src/components/WelcomeHeader.vue"
 <script setup lang="ts">
@@ -32,11 +33,11 @@ defineProps<{ accountName: string }>();
 </script>
 
 <template>
-  <T>Welcome back, <Var>{{ accountName }}</Var>!</T>
+  <T>Welcome back, <Var name="accountName">{{ accountName }}</Var>!</T>
 </template>
 ```
 
-[`<Var>`](/docs/vue/v12/reference/components/var) is child-only: it does not accept `name` or `value` props, and it adds no wrapper HTML element.
+[`<Var>`](/docs/vue/v12/reference/components/var) takes its content from its default slot, not a `value` prop, and it adds no wrapper HTML element.
 
 ## Format numbers and currency [#numbers]
 
@@ -92,13 +93,27 @@ const publishedAt = new Date('2026-08-12T17:30:00Z');
 - [`<DateTime>`](/docs/vue/v12/reference/components/datetime) defaults to Latin digits (`numberingSystem: 'latn'`) and the Gregorian calendar (`calendar: 'gregory'`) unless overridden in `:options`, and preserves Unicode direction marks.
 - Pin `timeZone` in `:options` whenever the same instant renders on both the server and client so hydration matches across environments.
 
+## Show elapsed time [#relative-time]
+
+Use [`<RelativeTime>`](/docs/vue/v12/reference/components/relative-time) with a signed offset and unit. For dates rendered on the server, pass the same `baseDate` to both renders to avoid a time difference during hydration.
+
+```vue title="src/components/LastUpdated.vue"
+<script setup lang="ts">
+import { RelativeTime, T } from 'gt-vue';
+</script>
+
+<template>
+  <T>Updated <RelativeTime name="elapsed" :value="-3" unit="day" />.</T>
+</template>
+```
+
 ## Control formatting locales [#locales]
 
 Standalone formatting components format in the active locale. Inside [`<T>`](/docs/vue/v12/reference/components/t), source fallback content formats in `defaultLocale` while translated content formats in the active locale.
 
 Formatting components do not take a `locales` prop. Choose one of two patterns when formatting must use a specific locale:
 
-- **Alias a custom catalog locale:** Pass [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) to [`createGT()`](/docs/vue/v12/reference/functions/create-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) so a custom code such as `pirate` loads the `pirate` catalog while formatting with a canonical locale such as `fr-FR`.
+- **Alias a custom catalog locale:** Pass [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) so a custom code such as `pirate` loads the `pirate` catalog while formatting with a canonical locale such as `fr-FR`.
 - **Override a single value:** Format the value explicitly with `formatNum`, `formatCurrency`, or `formatDateTime` from `generaltranslation` and wrap the string in [`<Var>`](/docs/vue/v12/reference/components/var):
 
 ```vue title="src/components/GermanPrice.vue"

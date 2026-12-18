@@ -1,18 +1,57 @@
 export { Select, Ordinal, Plural } from './components/branches';
 export { T } from './components/T';
-export { Currency, DateTime, Num, Var } from './components/variables';
-export { useLocale, useSetLocale } from './composables/locale';
-export { useGT, useMessages } from './composables/strings';
-export { msg } from './messages/msg';
-export { initializeGTSPA, t } from './runtime/spa';
+export {
+  Currency,
+  DateTime,
+  Num,
+  RelativeTime,
+  Var,
+} from './components/variables';
+export {
+  getLocale,
+  setLocale,
+  getLocaleProperties,
+  useLocale,
+  useSetLocale,
+  useDefaultLocale,
+  useLocales,
+  useCustomMapping,
+  useFormatLocales,
+  useLocaleDirection,
+  useLocaleProperties,
+} from './composables/locale';
+export { getGT, getMessages, useGT, useMessages } from './composables/strings';
+export {
+  initializeGT,
+  getTranslationsSnapshot,
+  parseLocale,
+} from './runtime/config';
 export { createGT } from './runtime/state';
+export {
+  msg,
+  isMsg,
+  mSource,
+  derive,
+  plural,
+  ordinal,
+  select,
+  num,
+  date,
+  time,
+  part,
+  n,
+  getDefaultLocale,
+  getLocales,
+  resolveCanonicalLocale,
+  getVersionId,
+  onLocaleChange,
+} from 'gt-i18n';
+export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
 export type {
   CreateGTOptions,
-  GTFunction,
   GTPlugin,
-  GTStringOptions,
-  InitializeGTSPAOptions,
+  InitializeGTOptions,
   LoadTranslations,
-  MessagesFunction,
   TranslationCatalog,
+  TranslationsSnapshot,
 } from './types';

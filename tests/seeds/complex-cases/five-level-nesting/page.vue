@@ -15,7 +15,7 @@ import { Select, Plural, T, Var } from 'gt-vue';
                     <Select value="level3" option2="level3 option2">
                       <template #option1>
                         <Plural :n="1" _2="deep files">
-                          <template #_1><Var>deeply nested variable</Var></template>
+                          <template #_1><Var name="deep_var">deeply nested variable</Var></template>
                         </Plural>
                       </template>
                     </Select>

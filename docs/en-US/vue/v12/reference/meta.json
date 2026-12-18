@@ -5,6 +5,7 @@
     "./components",
     "./composables",
     "./functions",
-    "./types"
+    "./types",
+    "./testing"
   ]
 }

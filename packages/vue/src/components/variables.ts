@@ -3,24 +3,39 @@ import {
   formatCurrency,
   formatDateTime,
   formatNum,
+  formatRelativeTime,
+  formatRelativeTimeFromDate,
   withDefaultDateStyle,
 } from 'generaltranslation/internal';
 import { useGTState } from '../runtime/state';
 import { asFragmentRoot, getFormatLocales, withGTMetadata } from './utils';
 
-type NumberFormatProps = {
+type VariableProps = {
+  /** Static label shown to translators. */
+  name?: string;
+};
+
+type NumberFormatProps = VariableProps & {
   /** Formatting options forwarded to `Intl.NumberFormat`. */
   options?: Intl.NumberFormatOptions;
   /** Numeric value to format, or `null` to render empty. */
   value: number | bigint | null;
 };
 
-type DateTimeProps = {
+type DateTimeProps = VariableProps & {
   /** Formatting options forwarded to `Intl.DateTimeFormat`. */
   options?: Intl.DateTimeFormatOptions;
   /** `Date` instance, Unix timestamp in milliseconds, or `null` to render empty. */
   value: Date | number | null;
 };
+
+type RelativeTimeProps = VariableProps & {
+  baseDate?: Date;
+  options?: Intl.RelativeTimeFormatOptions;
+} & (
+    | { value: Date | null; unit?: Intl.RelativeTimeFormatUnit }
+    | { value: Date | number | null; unit: Intl.RelativeTimeFormatUnit }
+  );
 
 type CurrencyProps = NumberFormatProps & {
   /** ISO 4217 three-letter currency code such as `"USD"`, `"EUR"`, or `"JPY"`. */
@@ -32,18 +47,16 @@ type CurrencyProps = NumberFormatProps & {
  * The child renders unchanged and is reinserted wherever the translated rich
  * tree references it.
  *
- * `Var` is intentionally child-only: it does not accept `name` or `value`
- * props.
- *
  * @example
  * ```vue
  * <Var>{{ accountName }}</Var>
  * ```
  */
-export const Var = /* @__PURE__ */ withGTMetadata(
+export const Var = /* @__PURE__ */ withGTMetadata<VariableProps>(
   /* @__PURE__ */ defineComponent({
     inheritAttrs: false,
     name: 'Var',
+    props: { name: String },
     setup(_props, { slots }) {
       return () => asFragmentRoot(slots.default?.() ?? null);
     },
@@ -59,6 +72,7 @@ export const Num = /* @__PURE__ */ withGTMetadata<NumberFormatProps>(
     inheritAttrs: false,
     name: 'Num',
     props: {
+      name: String,
       /** @internal Locale selected by an owning rich translation pipeline. */
       _locale: String,
       /** Options forwarded to `Intl.NumberFormat`. */
@@ -97,6 +111,7 @@ export const DateTime = /* @__PURE__ */ withGTMetadata<DateTimeProps>(
     inheritAttrs: false,
     name: 'DateTime',
     props: {
+      name: String,
       /** @internal Locale selected by an owning rich translation pipeline. */
       _locale: String,
       /** Options forwarded to `Intl.DateTimeFormat`. */
@@ -117,6 +132,7 @@ export const DateTime = /* @__PURE__ */ withGTMetadata<DateTimeProps>(
           : formatDateTime(value, {
               locales: getVariableFormatLocales(props, state),
               ...withDefaultDateStyle(props.options),
+              timeZone: props.options?.timeZone ?? state.timeZone,
             });
         return asFragmentRoot(formatted);
       };
@@ -133,6 +149,7 @@ export const Currency = /* @__PURE__ */ withGTMetadata<CurrencyProps>(
     inheritAttrs: false,
     name: 'Currency',
     props: {
+      name: String,
       /** @internal Locale selected by an owning rich translation pipeline. */
       _locale: String,
       /** ISO 4217 currency code. */
@@ -164,6 +181,44 @@ export const Currency = /* @__PURE__ */ withGTMetadata<CurrencyProps>(
     },
   }),
   'variable-currency'
+);
+
+/** Formats a date relative to `baseDate` or now, or an offset in the given `unit`. */
+export const RelativeTime = /* @__PURE__ */ withGTMetadata<RelativeTimeProps>(
+  /* @__PURE__ */ defineComponent({
+    inheritAttrs: false,
+    name: 'RelativeTime',
+    props: {
+      _locale: String,
+      name: String,
+      baseDate: Date,
+      options: Object as PropType<Intl.RelativeTimeFormatOptions>,
+      unit: String as PropType<Intl.RelativeTimeFormatUnit>,
+      value: {
+        required: true,
+        type: [Date, Number, null] as unknown as PropType<Date | number | null>,
+      },
+    },
+    setup(props) {
+      const state = useGTState();
+      return () => {
+        const { value, unit, baseDate } = props;
+        if (value == null) return asFragmentRoot(null);
+        const options = {
+          ...props.options,
+          locales: getVariableFormatLocales(props, state),
+        };
+        return asFragmentRoot(
+          typeof value === 'number'
+            ? unit
+              ? formatRelativeTime(value, unit, options)
+              : null
+            : formatRelativeTimeFromDate(value, { ...options, baseDate })
+        );
+      };
+    },
+  }),
+  'variable-relativetime'
 );
 
 /** The locale of an owning rich translation pipeline, or the active one. */
