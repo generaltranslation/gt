@@ -34,7 +34,9 @@ All types of contributions are encouraged and valued. See the [Table of Contents
   - [Join The Project Team](#join-the-project-team)
   - [Attribution](#attribution)
 
-When [opening an issue](https://github.com/generaltranslation/gt/issues/new/choose) about a GT library, choose **Library issue**. List each package and its exact version on the `Affected packages:` line (e.g. `gt-next@12.0.0, gt-react@12.0.0`). GitHub automatically applies `v12` for 12.x, `pre-v12` for earlier versions, or both for mixed reports. For everything else, choose **General issue**.
+When [opening an issue](https://github.com/generaltranslation/gt/issues/new/choose), choose **Bug report**, **Feature request**, or **General issue** for questions and other topics.
+
+For any issue about a GT library, list each package and its exact version on the `Affected packages:` line (e.g. `gt-next@12.0.0, gt-react@12.0.0`). GitHub automatically applies `v12` for 12.x, `pre-v12` for earlier versions, or both for mixed reports.
 
 ## I Have a Question
 
@@ -44,7 +46,7 @@ Before you ask a question, it is best to search for existing [Issues](https://gi
 
 If you then still feel the need to ask a question and need clarification, we recommend the following:
 
-- [Open an issue](https://github.com/generaltranslation/gt/issues/new/choose).
+- [Open a general issue](https://github.com/generaltranslation/gt/issues/new?template=general.md).
 - Provide as much context as you can about what you're running into.
 - Provide project and platform versions (nodejs, npm, etc), depending on what seems relevant.
 
@@ -100,7 +102,7 @@ A good bug report shouldn't leave others needing to chase you up for more inform
 
 We use GitHub issues to track bugs and errors. If you run into an issue with the project:
 
-- [Open an issue](https://github.com/generaltranslation/gt/issues/new/choose).
+- [Open a bug report](https://github.com/generaltranslation/gt/issues/new?template=bug_report.md).
 - Explain the behavior you would expect and the actual behavior.
 - Please provide as much context as possible and describe the _reproduction steps_ that someone else can follow to recreate the issue on their own. This usually includes your code. For good bug reports you should isolate the problem and create a reduced test case.
 - Provide the information you collected in the previous section.
@@ -110,8 +112,6 @@ Once it's filed:
 - The project team will label the issue accordingly.
 - A team member will try to reproduce the issue with your provided steps. If there are no reproduction steps or no obvious way to reproduce the issue, the team will ask you for those steps and mark the issue as `needs-repro`. Bugs with the `needs-repro` tag will not be addressed until they are reproduced.
 - If the team is able to reproduce the issue, it will be marked `needs-fix`, as well as possibly other tags (such as `critical`), and the issue will be left to be [implemented by someone](#your-first-code-contribution).
-
-<!-- You might want to create an issue template for bugs and errors that can be used as a guide and that defines the structure of the information to be included. If you do so, reference it here in the description. -->
 
 ### Suggesting Enhancements
 
@@ -130,15 +130,13 @@ This section guides you through submitting an enhancement suggestion for General
 
 #### How Do I Submit a Good Enhancement Suggestion?
 
-Enhancement suggestions are tracked as [GitHub issues](https://github.com/generaltranslation/gt/issues/new/choose).
+[Open a feature request](https://github.com/generaltranslation/gt/issues/new?template=feature_request.md) and explain **why** you need the change and **what** you want GT to do.
 
 - Use a **clear and descriptive title** for the issue to identify the suggestion.
 - Provide a **step-by-step description of the suggested enhancement** in as many details as possible.
 - **Describe the current behavior** and **explain which behavior you expected to see instead** and why. At this point you can also tell which alternatives do not work for you.
 - You may want to **include screenshots or screen recordings** which help you demonstrate the steps or point out the part which the suggestion is related to. You can use [LICEcap](https://www.cockos.com/licecap/) to record GIFs on macOS and Windows, and the built-in [screen recorder in GNOME](https://help.gnome.org/users/gnome-help/stable/screen-shot-record.html.en) or [SimpleScreenRecorder](https://github.com/MaartenBaert/ssr) on Linux. <!-- this should only be included if the project has a GUI -->
 - **Explain why this enhancement would be useful** to most General Translation users. You may also want to point out the other projects that solved it better and which could serve as inspiration.
-
-<!-- You might want to create an issue template for enhancement suggestions that can be used as a guide and that defines the structure of the information to be included. If you do so, reference it here in the description. -->
 
 ### Your First Code Contribution
 
