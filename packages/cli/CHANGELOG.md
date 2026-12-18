@@ -1,5 +1,54 @@
 # gtx-cli
 
+## 12.0.0-samsara.24
+
+### Major Changes
+
+- 65ff4b2: `gt init` and `gt configure` support local and CDN storage for gt-vue and gt-svelte. They point to the runtime's `initializeGT()` or `initializeGTSPA()` loader option and, for Vite projects with saved credentials, to `gtVue()` from `gt-vue/vite` or `gtSvelte()` from `gt-svelte/vite`.
+
+  Install the frontend SDK before running setup. Declaring `gt-node` alongside Vue or Svelte no longer hides the frontend's plugin or messages. Use `files.gt.publish: true` for inline catalogs only; `--publish` sets the global publishing default.
+
+  **Breaking:** Instead of `t('Hello')`, write `` t`Hello` ``. The CLI extracts native tagged-template messages from JavaScript and TypeScript modules alongside Vue and Svelte components. Import standalone `t` from `gt-vue/spa` or `gt-svelte/spa` in apps initialized with `initializeGTSPA()`. To carry translations over to the new hashes, run `gt migrate` before `gt translate` or `gt stage`. Only if you do not use the platform, run `gt migrate --local` before `gt generate` instead.
+
+- c8b9bfc: Replace `--experimental-extraction-cache` with `--extraction-cache` in CLI commands and CI scripts. Caching remains opt-in and uses the same `gt-lock.json` entries.
+
+  In TypeScript, rename `Options.experimentalExtractionCache` to `Options.extractionCache` and `TranslateFlags.experimentalExtractionCache` to `TranslateFlags.extractionCache`.
+
+- 825afd7: Rename these file processing options in `gt.config.json` and flags in scripts before running any v12 CLI command, including `gt migrate`. Keep the values unchanged. URL, import and image path rewrites still apply only to Markdown and MDX.
+
+  - `options.experimentalLocalizeStaticUrls` → `options.localizeStaticUrls`; `--experimental-localize-static-urls` → `--localize-static-urls`.
+  - `options.experimentalHideDefaultLocale` → `options.hideDefaultLocale`; `--experimental-hide-default-locale` → `--hide-default-locale`.
+  - `options.experimentalLocalizeStaticImports` → `options.localizeStaticImports`; `--experimental-localize-static-imports` → `--localize-static-imports`.
+  - `options.experimentalLocalizeRelativeAssets` → `options.localizeRelativeAssets`; `--experimental-localize-relative-assets` → `--localize-relative-assets`.
+  - `options.experimentalCanonicalLocaleKeys` → `options.canonicalLocaleKeys`.
+  - In `options.jsonSchema` composite entries, `experimentalSort` → `sort`.
+
+### Minor Changes
+
+- 962b4b1: Add the experimental `gt extract` command to inspect per-file translation hashes, source spans and unresolved readers in JavaScript and TypeScript without updating locale files.
+- 5da171a: Run `gt generate --source-only` to update the source catalog without touching target translations. Add `--metadata` to write an adjacent JSON file with translator metadata keyed by the same hashes.
+
+### Patch Changes
+
+- f719ff8: The CLI now extracts messages from helpers imported by name from a CommonJS module that assigns a local function to `exports.getLabel` or `module.exports.getLabel`.
+- 25b051a: The CLI now extracts messages when you pass the translator from `useGT()` or `getGT()` to a helper through a `const` alias, including an alias exported from another file.
+- 0ce85b7: The CLI now finds the translator in calls like `getLabel(...args, t)` when `args` is a local `const` array literal used only in spreads, including tuples declared with `as const`.
+- f26bb8e: Compare stored GT JSON translations in the key order used for downloads so unchanged files are skipped. Report local edits that could not be compared.
+- Updated dependencies [402bd7a]
+- Updated dependencies [346b23e]
+- Updated dependencies [40fea81]
+- Updated dependencies [8d5428e]
+  - @generaltranslation/vue-extractor@12.0.0-samsara.24
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.24
+  - generaltranslation@12.0.0-samsara.24
+  - @generaltranslation/auth@12.0.0-samsara.24
+  - @generaltranslation/python-extractor@12.0.0-samsara.24
+  - @generaltranslation/api@12.0.0-samsara.24
+  - @generaltranslation/format@12.0.0-samsara.24
+  - @generaltranslation/icu@12.0.0-samsara.24
+  - gt-remark@12.0.0-samsara.24
+  - @generaltranslation/supported-locales@12.0.0-samsara.24
+
 ## 12.0.0-samsara.23
 
 ### Major Changes

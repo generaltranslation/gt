@@ -1,5 +1,9 @@
 # @generaltranslation/api
 
+## 12.0.0-samsara.24
+
+No changes in this release.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

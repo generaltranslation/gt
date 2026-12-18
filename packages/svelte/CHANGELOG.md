@@ -1,5 +1,44 @@
 # gt-svelte
 
+## 12.0.0-samsara.24
+
+### Major Changes
+
+- 40fea81: **Breaking:** `gt-svelte` uses tagged messages instead of ICU strings. Regenerate translations after migrating; message trees have new hashes.
+
+  - `const t = useGT(); t('Hello, {name}!', { name })` → `` const t = useGT(); t`Hello, ${{ name }}!` ``. Write metadata as `` t({ context: 'button' })`Save` `` instead of `t('Save', { $context: 'button' })`. For a different locale use `const t = await getGT(locale)`.
+  - Keep `msg('Saved')` for a literal or use `` msg`Saved` ``. Use tagged templates for variables or metadata and an array of messages instead of `msg([...])`. `useMessages()` and `getMessages(locale)` render these messages; a plain string passed to `m` is literal text, not ICU syntax.
+  - Replace the `GTFunctionType`, `MFunctionType` and `GTTranslationOptions` imports from `gt-svelte` with `GT`, `M` and `GTOptions`, respectively. Use `Msg` for the objects `msg` returns.
+
+  In tests, alias `gt-svelte` and `gt-svelte/spa` to `gt-svelte/testing` and call `initializeGT({ defaultLocale })` to render without a loader. Add `locale` and `translations` (by locale and then hash) to test a fixed catalog.
+
+  Use `parseLocale(request)` with `loadTranslations()` for SSR. The root browser provider syncs the locale cookie and the document's language and direction after a successful switch. `onLocaleChange` subscribes to changes. Browser-only apps can import `initializeGTSPA`, `t` and `m` from `gt-svelte/spa`. Locale changes reload an SPA so module-level text updates; a regular `<GTProvider>` switches in place.
+
+  `initializeGT` reads `GT_PROJECT_ID` and `GT_API_KEY`. Use `gtSvelte()` from `gt-svelte/vite` for live development translations; only the dev server passes the key to browser code. Server code can translate at runtime with `` await tx({ locale })`Saved` ``.
+
+### Minor Changes
+
+- 402bd7a: `<N />` in Vue and Svelte: the count of the nearest `<Plural>` or `<Ordinal>`, formatted as a number, as `#` is in ICU.
+
+  ```svelte
+  <Plural n={count} one="One file"><N /> files</Plural>
+  ```
+
+  Use it instead of `<Num>` for the count. A translation can then show the count in any branch: English `one` only covers 1, so "One file" has none, but Russian uses `one` for 21 and 31 too. `<N />` takes no props or children. Outside a `<Plural>` or `<Ordinal>` it throws in development; in production it logs an error and renders nothing.
+
+  It is stored as a variable of the new type `#`, which the runtime fills from the plural's `n` wherever a translation puts it.
+
+### Patch Changes
+
+- Updated dependencies [402bd7a]
+- Updated dependencies [346b23e]
+- Updated dependencies [40fea81]
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.24
+  - @generaltranslation/web@12.0.0-samsara.24
+  - gt-i18n@12.0.0-samsara.24
+  - generaltranslation@12.0.0-samsara.24
+  - @generaltranslation/format@12.0.0-samsara.24
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

@@ -1,5 +1,38 @@
 # @generaltranslation/svelte-extractor
 
+## 12.0.0-samsara.24
+
+### Major Changes
+
+- 40fea81: Svelte components and JavaScript and TypeScript modules now extract native message trees. `analyzeSvelteSource().strings` still holds the sites, but `StringSite.source` is a `MessageTree` and `dataFormat` is `MESSAGE_TREE`. Regenerate catalogs instead of reusing ICU hashes.
+
+  - Replace `t('Hello, {name}!', { name })` with `` t`Hello, ${{ name }}!` ``. Get `t` from `useGT()` or `await getGT()`, or import it from `gt-svelte/spa` in a client-only app. `tx` translates at runtime and is not extracted.
+  - Replace `$context`, `$maxChars`, and `$requiresReview` call options with tag options, as in `` t({ context: 'button' })`Save` ``. Remove `$format` and `$id` from message calls.
+  - Replace `msg(['Save', 'Close'])` with `[msg('Save'), msg('Close')]`. Use a tagged `msg` for variables or metadata. `m` renders a registered message and doesn't register another one.
+
+  Development preprocessors can pass `includeSource: true` to `transformSvelteSource` to supply `<T>` with its serialized children for missing translations. The `_source` prop is reserved; remove it from application markup.
+
+### Minor Changes
+
+- 402bd7a: `<N />` in Vue and Svelte: the count of the nearest `<Plural>` or `<Ordinal>`, formatted as a number, as `#` is in ICU.
+
+  ```svelte
+  <Plural n={count} one="One file"><N /> files</Plural>
+  ```
+
+  Use it instead of `<Num>` for the count. A translation can then show the count in any branch: English `one` only covers 1, so "One file" has none, but Russian uses `one` for 21 and 31 too. `<N />` takes no props or children. Outside a `<Plural>` or `<Ordinal>` it throws in development; in production it logs an error and renders nothing.
+
+  It is stored as a variable of the new type `#`, which the runtime fills from the plural's `n` wherever a translation puts it.
+
+### Patch Changes
+
+- Updated dependencies [40fea81]
+- Updated dependencies [346b23e]
+  - @generaltranslation/compiler@12.0.0-samsara.24
+  - generaltranslation@12.0.0-samsara.24
+  - @generaltranslation/format@12.0.0-samsara.24
+  - @generaltranslation/icu@12.0.0-samsara.24
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

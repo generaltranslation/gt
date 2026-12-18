@@ -1,5 +1,36 @@
 # @generaltranslation/vue-extractor
 
+## 12.0.0-samsara.24
+
+### Major Changes
+
+- 8d5428e: Vue extraction now emits `MESSAGE_TREE` entries instead of `STRING` entries. Read `source` as a message tree rather than an ICU string. JSX and template variables now preserve a static `name`, and `<RelativeTime>` is extracted like `<DateTime>`.
+
+  - Replace `t('Save', { $context: 'button' })` with `` t({ context: 'button' })`Save` ``. Use `const t = useGT()` or `const t = await getGT()` from `gt-vue`; move direct `t` imports from `gt-vue` to `gt-vue/spa`.
+  - Keep `msg('Save')` for a literal. Replace `msg(['Save', 'Cancel'])` with `[msg('Save'), msg('Cancel')]` and `msg('Save', { $context: 'button' })` with `` msg({ context: 'button' })`Save` ``.
+  - Replace `m('Save')` with `m(msg('Save'))`. Rendering a message no longer registers a source.
+
+### Minor Changes
+
+- 402bd7a: `<N />` in Vue and Svelte: the count of the nearest `<Plural>` or `<Ordinal>`, formatted as a number, as `#` is in ICU.
+
+  ```svelte
+  <Plural n={count} one="One file"><N /> files</Plural>
+  ```
+
+  Use it instead of `<Num>` for the count. A translation can then show the count in any branch: English `one` only covers 1, so "One file" has none, but Russian uses `one` for 21 and 31 too. `<N />` takes no props or children. Outside a `<Plural>` or `<Ordinal>` it throws in development; in production it logs an error and renders nothing.
+
+  It is stored as a variable of the new type `#`, which the runtime fills from the plural's `n` wherever a translation puts it.
+
+### Patch Changes
+
+- Updated dependencies [40fea81]
+- Updated dependencies [346b23e]
+  - @generaltranslation/compiler@12.0.0-samsara.24
+  - generaltranslation@12.0.0-samsara.24
+  - @generaltranslation/format@12.0.0-samsara.24
+  - @generaltranslation/icu@12.0.0-samsara.24
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

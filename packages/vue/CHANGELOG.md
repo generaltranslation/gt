@@ -1,5 +1,50 @@
 # gt-vue
 
+## 12.0.0-samsara.24
+
+### Major Changes
+
+- 8d5428e: Vue now shares gt-i18n's configuration, translation cache and native tagged templates. Configure `projectId` to load from the GT CDN without a custom loader. Add `gtVue()` from `gt-vue/vite` for development translations.
+
+  `<RelativeTime :value="-3" unit="day" />` formats relative times. Pass an optional `name` to a variable component to label it for translators. `<DateTime>` uses the configured time zone unless overridden.
+
+  Tests can alias `gt-vue` and `gt-vue/spa` to `gt-vue/testing` and pass a fixed locale and catalog to `initializeGT()` instead of installing a plugin. In tests, `locales` and `localeMatcher` also apply to request parsing and snapshot lookups.
+
+  - Replace `createGT({ defaultLocale, customMapping, loadTranslations, localeCookieName, locale })` with `initializeGT({ defaultLocale, locales, customMapping, loadTranslations, localeCookieName })` at module scope and `createGT({ locale })` per Vue app. List every supported target in `locales`; omitted targets now fall back to the source. A failed locale switch rejects and keeps the previous locale.
+  - For SSR, pass the same `createGT({ locale, translations })` options on both sides, using `await getTranslationsSnapshot(locale)` on the server.
+  - Replace `t('Save')` with `` t`Save` `` and `t('Save', { $context: 'button' })` with `` t({ context: 'button' })`Save` ``. Regenerate STRING catalogs as message trees.
+  - Keep `msg('Save')` for a literal or use `` msg`Save` ``. Use tagged templates for variables or metadata. Replace `msg(['Save', 'Cancel'])` with ``[msg`Save`, msg`Cancel`]``. Replace `m('Save', { $context: 'button' })` with ``m(msg({ context: 'button' })`Save`)``. The second argument to `m` now overrides values.
+  - Import `initializeGTSPA`, `InitializeGTSPAOptions` and `t` from `gt-vue/spa` instead of `gt-vue`. This browser-only entry also exports `m`. Elsewhere use `useGT()` and `useMessages()` or the async getters.
+  - Replace the `GTFunction`, `GTStringOptions` and `MessagesFunction` type imports from `gt-vue` with `GT`, `GTOptions` and `M`, respectively.
+
+### Minor Changes
+
+- 402bd7a: `<N />` in Vue and Svelte: the count of the nearest `<Plural>` or `<Ordinal>`, formatted as a number, as `#` is in ICU.
+
+  ```svelte
+  <Plural n={count} one="One file"><N /> files</Plural>
+  ```
+
+  Use it instead of `<Num>` for the count. A translation can then show the count in any branch: English `one` only covers 1, so "One file" has none, but Russian uses `one` for 21 and 31 too. `<N />` takes no props or children. Outside a `<Plural>` or `<Ordinal>` it throws in development; in production it logs an error and renders nothing.
+
+  It is stored as a variable of the new type `#`, which the runtime fills from the plural's `n` wherever a translation puts it.
+
+### Patch Changes
+
+- 346b23e: The web SDKs share credential resolution, request negotiation, browser cookies and Vite integration through `@generaltranslation/web`. `gtReact()` still exposes `GT_PROJECT_ID` to client code, and `GT_API_KEY` only while the dev server runs, and production browser code still drops an API key with a warning. Vite preview no longer receives development credentials.
+
+  Each Vite dev server supplies its own `.env` credentials to the code it transforms without writing them to `process.env`. Server code that Vite leaves external needs explicit credentials or shell environment variables.
+
+  Vite SSR builds using the framework plugin retain the build's `GT_PROJECT_ID` without embedding `GT_API_KEY`.
+
+  For internal integrations, replace `gt-i18n/internal/request` with `@generaltranslation/web/server`. Move browser cookie reads and writes from `gt-i18n/internal/cookies` to `@generaltranslation/web/client`, and cookie names and `getCookieValue` to `@generaltranslation/web/cookies`. Application imports from the framework SDKs are unchanged.
+
+- Updated dependencies [346b23e]
+  - @generaltranslation/web@12.0.0-samsara.24
+  - gt-i18n@12.0.0-samsara.24
+  - generaltranslation@12.0.0-samsara.24
+  - @generaltranslation/format@12.0.0-samsara.24
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

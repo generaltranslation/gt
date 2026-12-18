@@ -1,5 +1,40 @@
 # gt-next
 
+## 12.0.0-samsara.24
+
+### Major Changes
+
+- 03bb8f9: Rename the compiler option in your framework configuration. The compiler stays off by default. Keep the settings inside the object unchanged.
+
+  - Next.js: in `withGTConfig()`, replace `experimentalCompilerOptions` with `compilerOptions`.
+  - TanStack Start: in `gtTanstackStart()`, replace `experimentalCompilerOptions` with `compilerOptions`.
+
+### Minor Changes
+
+- 89b9997: Add an experimental Turbopack loader and chunk reader inventory under `gt-next/experimental/evidence` for builds with a version 1 extraction manifest.
+- ba16de9: Add an opt-in Next.js 16.5.1 Turbopack experiment that uses production translation evidence from a v1 extraction manifest to group translations by App Router segment and load locale packs alongside literal dynamic imports.
+
+### Patch Changes
+
+- 346b23e: The web SDKs share credential resolution, request negotiation, browser cookies and Vite integration through `@generaltranslation/web`. `gtReact()` still exposes `GT_PROJECT_ID` to client code, and `GT_API_KEY` only while the dev server runs, and production browser code still drops an API key with a warning. Vite preview no longer receives development credentials.
+
+  Each Vite dev server supplies its own `.env` credentials to the code it transforms without writing them to `process.env`. Server code that Vite leaves external needs explicit credentials or shell environment variables.
+
+  Vite SSR builds using the framework plugin retain the build's `GT_PROJECT_ID` without embedding `GT_API_KEY`.
+
+  For internal integrations, replace `gt-i18n/internal/request` with `@generaltranslation/web/server`. Move browser cookie reads and writes from `gt-i18n/internal/cookies` to `@generaltranslation/web/client`, and cookie names and `getCookieValue` to `@generaltranslation/web/cookies`. Application imports from the framework SDKs are unchanged.
+
+- Export `GTSegment` and `GTSegmentProps` from `gt-tanstack-start` so a subtree can supply its own translations for a locale. Export the existing `GTSegmentProps` type from `gt-next`, where the segment reads the locale automatically.
+- Updated dependencies [40fea81]
+- Updated dependencies [346b23e]
+  - @generaltranslation/compiler@12.0.0-samsara.24
+  - @generaltranslation/web@12.0.0-samsara.24
+  - gt-i18n@12.0.0-samsara.24
+  - gt-react@12.0.0-samsara.24
+  - @generaltranslation/react-core@12.0.0-samsara.24
+  - generaltranslation@12.0.0-samsara.24
+  - @generaltranslation/format@12.0.0-samsara.24
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

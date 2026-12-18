@@ -1,5 +1,13 @@
 # @generaltranslation/auth
 
+## 12.0.0-samsara.24
+
+### Patch Changes
+
+- Updated dependencies [346b23e]
+  - generaltranslation@12.0.0-samsara.24
+  - @generaltranslation/api@12.0.0-samsara.24
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes
