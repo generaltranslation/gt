@@ -34,9 +34,9 @@ Open [localhost:3000](http://localhost:3000). Use a production build to observe 
 
 ## Follow the code
 
-- [Build configuration](next.config.mjs) wraps `withGTConfig` with `withTranslationChunks` during the production build. The [build script](package.json) runs `gt extract` first, using the paths in [gt.config.json](gt.config.json).
-- The [root layout](app/layout.tsx) supplies `HOISTED`. The deferred title in [Navigation](app/Navigation.tsx) stays available across pages.
-- The [home page](app/page.tsx), [settings layout](app/settings/layout.tsx), and [settings page](app/settings/page.tsx) each use their file path without its extension as the segment ID.
+- [Build configuration](next.config.mjs) sets `autoInject: true` in the options for `withTranslationChunks` during the production Turbopack build. The [build script](package.json) runs `gt extract` first, using the paths in [gt.config.json](gt.config.json).
+- The [root layout](app/layout.tsx) keeps `<GTProvider disableProviderStreaming>` and its `<GTSegment id="HOISTED">` child. The deferred title in [Navigation](app/Navigation.tsx) stays available across pages.
+- The [home page](app/page.tsx), [settings layout](app/settings/layout.tsx), and [settings page](app/settings/page.tsx) export their Server Components directly with `export default function`. The build wraps each result in a translation segment and uses the file path without its extension as the ID.
 - [Preferences](app/settings/Preferences.tsx) renders the [lazy preview](app/settings/Preview.tsx) only after a click. The build associates its dynamic import with the preview translation.
 
 After editing messages, run `pnpm --filter next-translation-chunks exec gt generate`, update [the French catalog](translations/fr.json), and rebuild. The [setup guide](<../../docs/en-US/react/v12/(frameworks)/nextjs/splitting-translations-by-route.mdx>) explains how to apply this pattern to your own app.
