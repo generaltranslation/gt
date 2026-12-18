@@ -18,7 +18,7 @@ const packages = new Set(config.fixed.flat());
 const v12 = 'v12';
 const preV12 = 'pre-v12';
 
-export function issueVersionLabels(body: string | null | undefined) {
+function issueVersionLabels(body: string | null | undefined) {
   const intro = body?.split(/^#{1,6}\s/m, 1)[0];
   const field = intro
     ?.match(/^Affected packages:(.*)/ims)?.[1]
@@ -38,7 +38,7 @@ export function issueVersionLabels(body: string | null | undefined) {
   return labels;
 }
 
-export function issueLabelChanges(
+function issueLabelChanges(
   { body, labels }: Issue,
   previousBody: string | null | undefined
 ) {
