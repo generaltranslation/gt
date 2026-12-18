@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { defaultLocaleCookieName } from '@generaltranslation/web/cookies';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +10,7 @@ const {
   mockInitializeGTClient,
   mockPathname,
   mockRefreshServerComponents,
+  mockReplace,
   mockReloadBrowserPage,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
@@ -18,11 +20,11 @@ const {
   mockInitializeGTClient: vi.fn(),
   mockPathname: vi.fn(),
   mockRefreshServerComponents: vi.fn(),
+  mockReplace: vi.fn(),
   mockReloadBrowserPage: vi.fn(),
 }));
 
-vi.mock('gt-i18n/internal', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('gt-i18n/internal')>()),
+vi.mock('@generaltranslation/react-core/pure', () => ({
   getI18nConfig: mockGetI18nConfig,
 }));
 
@@ -33,7 +35,10 @@ vi.mock('gt-react', () => ({
 
 vi.mock('next/navigation', () => ({
   usePathname: mockPathname,
-  useRouter: () => ({ refresh: mockRefreshServerComponents }),
+  useRouter: () => ({
+    refresh: mockRefreshServerComponents,
+    replace: mockReplace,
+  }),
 }));
 
 vi.mock('../../setup/initGT.client', () => ({
@@ -51,13 +56,19 @@ type ProviderProps = Conditions & { _reload: (conditions: Conditions) => void };
 
 function stubPathname(pathname: string) {
   mockPathname.mockReturnValue(pathname);
-  vi.stubGlobal('location', { pathname, reload: mockReloadBrowserPage });
+  vi.stubGlobal('location', {
+    pathname,
+    search: '?tab=1',
+    hash: '#intro',
+    reload: mockReloadBrowserPage,
+  });
 }
 
 function stubI18nConfig(overrides: Record<string, unknown> = {}) {
   mockGetI18nConfig.mockReturnValue({
     determineLocale: vi.fn(),
     getDefaultLocale: () => 'en',
+    getLocaleCookieName: () => defaultLocaleCookieName,
     getLocales: () => ['en', 'en-GB', 'fr'],
     isGTServicesEnabled: () => false,
     resolveAliasLocale: (locale: string) => locale,
@@ -94,6 +105,7 @@ function expectSync(expected: { refresh?: number; reload?: number }) {
     expected.refresh ?? 0
   );
   expect(mockReloadBrowserPage).toHaveBeenCalledTimes(expected.reload ?? 0);
+  expect(mockReplace).not.toHaveBeenCalled();
 }
 
 describe('Client_GTProvider', () => {
@@ -113,6 +125,7 @@ describe('Client_GTProvider', () => {
     vi.unstubAllEnvs();
     for (const name of [
       ROUTING_COOKIE,
+      defaultLocaleCookieName,
       CUSTOM_ROUTING_COOKIE,
       CUSTOM_REFERRER_COOKIE,
     ]) {
@@ -122,23 +135,46 @@ describe('Client_GTProvider', () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
   });
 
-  it('refreshes without routing cookies when the browser denies access', async () => {
-    const denied = () => {
-      throw new DOMException('Blocked', 'SecurityError');
-    };
-    Object.defineProperty(document, 'cookie', {
-      configurable: true,
-      get: denied,
-      set: denied,
-    });
-    try {
-      stubPathname('/fr/about');
-      const { _reload } = await mount({ locale: 'fr' });
-      _reload({ locale: 'en' });
-      expectSync({ refresh: 1 });
-    } finally {
-      Reflect.deleteProperty(document, 'cookie');
+  it.each(['en', 'es'])(
+    'carries the selected locale %s in the URL when cookies are blocked',
+    async (locale) => {
+      const denied = () => {
+        throw new DOMException('Blocked', 'SecurityError');
+      };
+      Object.defineProperty(document, 'cookie', {
+        configurable: true,
+        get: denied,
+        set: denied,
+      });
+      try {
+        stubPathname('/fr/about');
+        stubI18nConfig({ determineLocale: firstCandidate });
+        const { _reload } = await mount({ locale: 'fr' });
+        _reload({ locale });
+        expect(mockReplace).toHaveBeenCalledWith(
+          `/${locale}/about?tab=1#intro`
+        );
+        expect(mockRefreshServerComponents).not.toHaveBeenCalled();
+        expect(mockReloadBrowserPage).not.toHaveBeenCalled();
+      } finally {
+        Reflect.deleteProperty(document, 'cookie');
+      }
     }
+  );
+
+  it('prefixes an unprefixed route when the browser silently ignores the locale write', async () => {
+    stubPathname('/about');
+    const { _reload } = await mount({ locale: 'en' });
+    _reload({ locale: 'fr' });
+    expect(mockReplace).toHaveBeenCalledWith('/fr/about?tab=1#intro');
+  });
+
+  it('keeps an unprefixed path when locale routing is disabled and writes are ignored', async () => {
+    stubPathname('/about');
+    document.cookie = `${ROUTING_COOKIE}=false;path=/`;
+    const { _reload } = await mount({ locale: 'en' });
+    _reload({ locale: 'fr' });
+    expectSync({ refresh: 1 });
   });
 
   it.each([false, true])(
@@ -149,6 +185,7 @@ describe('Client_GTProvider', () => {
       mockGetI18nConfig.mockReturnValue({
         determineLocale: ([locale]: string[]) => locale,
         getDefaultLocale: () => 'en-US',
+        getLocaleCookieName: () => defaultLocaleCookieName,
         getLocales: () => ['en-US', 'fr-FR', 'de-DE'],
       });
       const conditions = { locale: 'fr-FR' };
@@ -159,6 +196,7 @@ describe('Client_GTProvider', () => {
       expect(providerProps).not.toHaveProperty('supportsLocaleRefresh');
       expect(providerProps).toMatchObject(conditions);
       // The client cannot know whether middleware will accept or reject German.
+      document.cookie = `${defaultLocaleCookieName}=de-DE;path=/`;
       providerProps._reload({ ...conditions, locale: 'de-DE' });
       expectSync({ [sync]: 1 });
     }
@@ -289,6 +327,7 @@ describe('Client_GTProvider', () => {
       stubI18nConfig(config);
 
       const { _reload } = await mount({ locale });
+      document.cookie = `${defaultLocaleCookieName}=en;path=/`;
       _reload({ locale: 'en' });
 
       expectSync(expected);
@@ -317,6 +356,7 @@ describe('Client_GTProvider', () => {
 
     it('writes the referrer cookie and reads the routing cookie', async () => {
       const { _reload } = await mount({ locale: 'pt-BR' });
+      document.cookie = `${defaultLocaleCookieName}=en;path=/`;
       _reload({ locale: 'en' });
 
       expect(document.cookie).toContain(`${CUSTOM_REFERRER_COOKIE}=pt-BR`);

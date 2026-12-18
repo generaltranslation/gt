@@ -7,18 +7,21 @@ import {
   getBrowserCookieValue,
   setBrowserCookieValue,
 } from '@generaltranslation/web/client';
-import { getI18nConfig, I18nConfig } from 'gt-i18n/internal';
+import { getI18nConfig } from '@generaltranslation/react-core/pure';
+import type { I18nConfig } from 'gt-i18n/internal';
 import {
   GtInternalSnapshotProvider,
   type SharedGTProviderProps,
 } from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect } from 'react';
+import type { MiddlewareConfig } from '../middleware-dir/types';
 import { initializeGTClient } from '../setup/initGT.client';
 import {
   defaultLocaleRoutingEnabledCookieName,
   defaultReferrerLocaleCookieName,
 } from './cookies';
+import { parseEnvConfig } from './parseEnvConfig';
 import { compilePathRegex, pathnameMatchesRegex } from './pathRegex';
 
 const pathRegex = compilePathRegex(process.env._GENERALTRANSLATION_PATH_REGEX);
@@ -49,6 +52,7 @@ export function useAppRouterReload(
   locale: string
 ): NonNullable<SharedGTProviderProps['_reload']> {
   const router = useRouter();
+  const pathname = usePathname();
   const refreshServerComponents = useCallback(() => {
     // Older Next versions can retain a stale layout/provider after a redirect.
     if (!supportsLocaleRefresh) {
@@ -63,32 +67,52 @@ export function useAppRouterReload(
   const syncServerContent = useCallback<
     NonNullable<SharedGTProviderProps['_reload']>
   >(
-    ({ locale }) => {
-      const i18nConfig = getI18nConfig();
-      const localeRoutingEnabled =
-        getBrowserCookieValue(localeRoutingEnabledCookieName) === 'true';
-      const defaultLocale = i18nConfig.getDefaultLocale();
-      const currentPathname = globalThis.location.pathname;
-      const localeRoutingApplies =
-        localeRoutingEnabled &&
-        pathnameMatchesRegex(currentPathname, pathRegex);
-      if (localeRoutingApplies && locale === defaultLocale) {
-        const currentPathLocale = resolvePathLocale(
-          currentPathname,
-          i18nConfig,
-          defaultLocale
-        );
-        if (currentPathLocale !== defaultLocale) {
-          reloadBrowserPage();
+    ({ locale: target }) => {
+      const routing = getBrowserCookieValue(localeRoutingEnabledCookieName);
+      if (!pathnameMatchesRegex(pathname, pathRegex) || routing === 'false') {
+        refreshServerComponents();
+        return;
+      }
+
+      const config = getI18nConfig();
+      const defaultLocale = config.getDefaultLocale();
+      if (
+        target !== locale &&
+        getBrowserCookieValue(config.getLocaleCookieName()) !== target
+      ) {
+        const prefix = extractLocale(pathname);
+        const pathLocale = prefix && config.determineLocale([prefix]);
+        // Without a routing cookie, don't invent routes for an app without middleware.
+        const enabled =
+          routing === undefined
+            ? (parseEnvConfig<MiddlewareConfig>(
+                process.env._GENERALTRANSLATION_MIDDLEWARE_CONFIG
+              )?.localeRouting ?? pathLocale === locale)
+            : routing === 'true';
+        if (enabled) {
+          const path =
+            pathLocale && prefix ? pathname.slice(prefix.length + 1) : pathname;
+          const { search, hash } = globalThis.location;
+          router.replace(
+            `/${encodeURIComponent(target)}${path}${search}${hash}`
+          );
           return;
         }
       }
-
+      if (
+        routing === 'true' &&
+        target === defaultLocale &&
+        resolvePathLocale(pathname, config, defaultLocale) !== defaultLocale
+      ) {
+        reloadBrowserPage();
+        return;
+      }
       refreshServerComponents();
     },
-    [refreshServerComponents, reloadBrowserPage]
+    [locale, pathname, router, refreshServerComponents, reloadBrowserPage]
   );
   usePathCheck({
+    pathname,
     reloadBrowserPage,
     refreshServerComponents,
     locale,
@@ -97,16 +121,16 @@ export function useAppRouterReload(
 }
 
 function usePathCheck({
+  pathname,
   reloadBrowserPage,
   refreshServerComponents,
   locale,
 }: {
+  pathname: string;
   reloadBrowserPage: () => void;
   refreshServerComponents: () => void;
   locale: string;
 }) {
-  const pathname = usePathname();
-
   useEffect(() => {
     const i18nConfig = getI18nConfig();
     setBrowserCookieValue(referrerLocaleCookieName, locale);
