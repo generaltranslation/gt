@@ -11,14 +11,18 @@ import {
   readManifest,
   readText,
 } from '../plugin/evidence/manifest';
-import { appDirectory, fail, projectPath } from '../plugin/evidence/scope';
+import {
+  appDirectory,
+  fail,
+  nonEmptyPath,
+  projectPath,
+} from '../plugin/evidence/scope';
 import { collectReport } from '../plugin/evidence/report';
 
 export type TranslationEvidenceReport = ReturnType<typeof collectReport>;
 
-const path = v.pipe(v.string(), v.nonEmpty());
 const optionsSchema = v.object({
-  manifestPath: path,
+  manifestPath: nonEmptyPath,
   onReport: v.custom<
     (
       report: TranslationEvidenceReport,

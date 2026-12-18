@@ -51,6 +51,11 @@ it.each([
   ["import Page from './Page'; export default Page", file],
   ['export default function Missing(){notFound()}', file],
   ['const globalThis = null; export default () => 42', file],
+  ['enum globalThis { foo } export default () => 42', file],
+  [
+    'namespace globalThis { export const foo = 1 } export default () => 42',
+    file,
+  ],
   [
     "import { GTSegment as S } from 'gt-next/experimental/chunks'; export default () => <S/>",
     file,
