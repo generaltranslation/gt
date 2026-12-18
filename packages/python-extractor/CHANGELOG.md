@@ -1,5 +1,20 @@
 # @generaltranslation/python-extractor
 
+## 12.0.0
+
+`@generaltranslation/python-extractor` now reports which Python files it couldn’t fully parse, even when it extracted some messages from them.
+
+### Upgrading
+
+- The `@generaltranslation/python-extractor/types` entry was removed. Import `ExtractionResult` and `ExtractionMetadata` from `@generaltranslation/python-extractor`.
+- The package root no longer exports `PYTHON_*` constants. Import them from `@generaltranslation/python-extractor/constants`.
+
+### Highlights
+
+- Call `startExtraction()` once at the start of each project scan to clear cached imports and the previous list of incomplete files. After running `extractFromPythonSource()` on all files, call `getIncompleteFiles()` to get the paths of files the parser couldn’t fully read, including imported modules used by `derive()`.
+- When a scan is incomplete, `gt generate` warns you and keeps existing messages and translations by default. Passing `--ignore-errors` can remove entries the scan missed.
+- TypeScript now resolves the package’s declarations with `moduleResolution` set to `node16` or `nodenext`.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

@@ -1,0 +1,21 @@
+# @generaltranslation/web
+
+## 12.0.0
+
+`@generaltranslation/web` helps General Translation’s web SDKs read locale preferences and load credentials. Apps can use their framework’s setup functions and Vite plugin without installing or importing this package directly.
+
+### Vite credentials
+
+The React, Vue, and Svelte plugins reject any Vite `envPrefix` that matches `GT_API_KEY`. Remove matching prefixes such as `GT_` from your Vite config to keep the key out of client bundles.
+
+The plugins include `GT_PROJECT_ID` in client and server builds. They expose `GT_API_KEY` only through the dev server, never in builds or `vite preview`. They read `.env` files without changing `process.env`, so pass credentials explicitly or set them in the shell for server code that runs outside Vite.
+
+### Upgrading a custom integration
+
+If you used web helpers from `gt-i18n/internal` or `gt-i18n/internal/cookies`, add `@generaltranslation/web` as a direct dependency and move your imports.
+
+- Import `parseAcceptLanguage` from `@generaltranslation/web/server`. This module also exports `getRequestLocaleCandidates`, which lists the saved locale ahead of `Accept-Language` preferences.
+- Import `getBrowserCookieValue` and `setBrowserCookieValue` from `@generaltranslation/web/client`.
+- Import `getCookieValue`, `defaultLocaleCookieName`, and `defaultResetLocaleCookieName` from `@generaltranslation/web/cookies`.
+
+Remove `defaultRegionCookieName` and `defaultEnableI18nCookieName`. GT no longer reads or writes those cookies.

@@ -1,5 +1,34 @@
 # gt-payload
 
+## 12.0.0
+
+`gt-payload` now supports Payload 4 and translates blocks referenced by slug in both `blocks` fields and Lexical rich text. Slug fields stay unchanged.
+
+### Upgrading
+
+- Upgrade `payload`, `@payloadcms/next`, and `@payloadcms/ui` to v4 and use Next.js `>=16.4.0 <17`. If you’re staying on Payload 3, keep `gt-payload@^0.1`.
+- Regenerate the admin import map with `npx payload generate:importmap`. On PostgreSQL or SQLite, run `npx payload migrate:create` and apply the migration with `npx payload migrate`. In `gt-translation-runs`, `billingMessage` and `billingCode` replace `usageLimitReached`.
+- Load `GT_API_KEY` and `GT_PROJECT_ID` before calling `gtPlugin()`, which reads them only once. Nonempty `apiKey` and `projectId` options take precedence. Missing credentials fail the first run that needs them.
+- Replace `TranslateResult.usageLimitReached` with `TranslateResult.billingError`. For HTTP 402 responses, it contains the API’s `message` and optional `code`. The admin panel explains how to resolve the billing issue.
+
+### Custom clients
+
+If you pass `client` to `gtPlugin()` or `gt` to a server function, replace `new GT({ apiKey, projectId, customMapping })` with `new GeneralTranslation({ apiKey, projectId, localeConfig: { customMapping } })` from `generaltranslation`. Keep `customMapping` at the top level of `gtPlugin()` for the admin panel.
+
+`GtClient` now requires a [subset of `ProjectHandle`](https://generaltranslation.com/docs/integrations/payload/v12/reference/api#gtclient).
+
+- Replace `enqueueFiles` with `translateFiles`. Return jobs with Payload’s configured locale codes. The plugin no longer reads `client.customMapping`.
+- Replace `downloadFileBatch` with `queryFilesContent` and `checkJobStatus` with `queryJobs`.
+- `awaitJobs` takes job IDs and returns `{ complete, jobs }`. Each job has an `id`, a `status`, and an optional `error`.
+- `uploadSourceFiles` and `uploadTranslations` return `{ summary, results }`.
+
+### Highlights
+
+- **Translate** appears only for editable documents and globals with translatable fields. Site-wide runs skip documents the user can’t edit, including in `translateSite` and `saveSiteTranslations` with a `user`. Server calls without a `user` still bypass access checks.
+- `POST /gt/runs` rejects the source locale and unsupported or unconfigured targets with HTTP 400, naming each invalid locale. Server functions still filter out the source locale.
+- Runs report individual source and translation upload failures and continue with successfully uploaded documents.
+- Invalid link and text style references in translated rich text no longer produce malformed Lexical nodes.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

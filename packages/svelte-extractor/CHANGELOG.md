@@ -1,5 +1,17 @@
 # @generaltranslation/svelte-extractor
 
+## 12.0.0
+
+The first stable release of `@generaltranslation/svelte-extractor` brings Svelte 5 message extraction to the `gt` CLI and prepares `<T>` components for `gt-svelte` at build time. In your app, add `gtPreprocess()` from `gt-svelte/preprocess` last in your `preprocess` array. The extractor needs no separate installation.
+
+If you already use inline translations, first convert calls like `t('Save')` to tagged templates like `` t`Save` `` in Svelte components and JavaScript or TypeScript modules. To keep existing translations, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI. See the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12). New projects can skip migration.
+
+### Building custom tools
+
+- `analyzeSvelteSource(source, { parse })` uses `parse` from `svelte/compiler`. It returns `<T>` content in `translations` and message trees from `t` and `msg` in `strings`, each with a hash and source location.
+- `transformSvelteSource(source, { parse })` adds translation hashes and generates Svelte snippets so translations can reorder elements and variables.
+- `@generaltranslation/svelte-extractor/integration` exports `extractFromSvelteProject()` for `.svelte` files and `extractFromSvelteModule()` for individual JavaScript or TypeScript modules.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

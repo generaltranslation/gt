@@ -1,5 +1,32 @@
 # @generaltranslation/compiler
 
+## 12.0.0
+
+`@generaltranslation/compiler` now hashes tagged templates at build time and validates `<T>` in source JSX before React Compiler runs.
+
+### Upgrading
+
+Upgrade the compiler, runtime and `gt` CLI together. Tagged templates, unnamed JSX variables and branching components can change message hashes. To preserve matching inline translations, update your code and configuration, then **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI. See the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12).
+
+#### Messages and JSX
+
+- Remove `enableMacroTransform` and `stringTranslationMacro`. Get `t` explicitly from `useGT()` or `await getGT()`. Change `t('Hello, {name}', { name })` to `` t`Hello, ${{ name }}` ``. For standalone React SPA helpers, import `initializeGTSPA`, `t` and `m` from `gt-react/spa`.
+- Replace `gt-react/client` and `gt-react/browser` with `gt-react`. Remove `legacyGtReactImportSource` from both plugin options and parsing flags. Injected imports default to `gt-react` unless you set `autoJsxImportSource`.
+- Replace spreads like `{...props}` with explicit props on `<T>` and on `<Plural>`, `<Select>` and `<Ordinal>` inside translated content. Drop the `$` prefix from `<T>` props. Use a literal or a single `derive()` call for `context`.
+- Replace `<Branch branch={role}>` with `<Select value={role}>`. Put fallback content in children instead of `other`. On `<Plural>`, replace `singular` and `dual` with `one` and `two`, and move `plural` to children. Use `_0`, `_1` and `_2` for exact counts.
+
+#### Plugin configuration
+
+- In plugin options and `files.gt.parsingFlags`, replace `autoderive: { jsx: true }` with `autoderive: true`. Remove `strings` settings and the old string-only `devHotReload: true`. For JSX, use `devHotReload: { jsx: true }`.
+- `GTUnpluginOptions` limits top-level `gt.config.json` overrides to `defaultLocale`, `locales`, `projectId`, `_versionId`, `_tagIds` and `files`. Remove other project keys. `gtConfig` takes precedence over both the file and overrides. The compiler warns and ignores invalid config files.
+- Replace `@generaltranslation/compiler/dist/index.js` with `@generaltranslation/compiler`. For custom warnings, replace `createInvalidGTConfigWarning` with `createDiagnosticMessage` from `generaltranslation/diagnostics`.
+
+### Highlights
+
+- The bundler plugin precomputes static `t` messages when the runtime supports it. Set `precomputeMessages: false` to keep tagged templates with their hashes.
+- For Babel-only builds such as Metro, `precomputeMessages` from `@generaltranslation/compiler/babel` hashes static templates and `<T>`. Run `lowerTaggedTemplates` from the same entry after `precomputeMessages` or the bundler plugin and before `babel-plugin-react-compiler`.
+- In production Vite builds of React SPAs, set `experimentalSplitTranslations: {}` to load translations by chunk or `{ by: 'module' }` to split by module. Set `defaultLocale`, list target `locales` and include `[locale]` in `files.gt.output`.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

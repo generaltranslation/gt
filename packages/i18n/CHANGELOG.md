@@ -1,5 +1,85 @@
 # gt-i18n
 
+## 12.0.0
+
+`gt-i18n` adds standalone setup for programs using one locale at a time. Use `t` for inline messages and `msg` with `m` for reusable messages.
+
+### Upgrading
+
+**Run `gt migrate` before your first v12 `gt translate` or `gt stage`, including in CI.** Even `msg('Save')` can get a new hash. Once you upload v12 messages, you can no longer migrate existing translations to them.
+
+1. Set `defaultLocale` to the locale of your source text. Check the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12) for renamed configuration keys.
+2. Convert `t` and `msg` calls as shown below. Preserve text, whitespace and placeholder names.
+3. On the GT platform, review `gt migrate --dry-run`, then run `gt migrate`. Pass your translation job’s branch, configuration and locale flags to both commands. Only projects without the platform should run `gt migrate --local` before `gt generate`.
+
+### Writing messages
+
+Replace `t('Save')` with `` t`Save` ``. Templates treat ICU syntax as literal text. Preserve placeholder names with `${{ name: user.name }}`.
+
+```diff
+- t('Hello, {name}!', { name });
++ t`Hello, ${{ name }}!`;
+- t('Save', { $context: 'button', $maxChars: 10 });
++ t({ context: 'button', maxChars: 10 })`Save`;
+- t('{count, plural, one {# file} other {# files}}', { count });
++ t`${plural({ count }, { one: part`${n} file`, other: part`${n} files` })}`;
+- const label = msg('Order #{orderId}', { orderId });
++ const label = msg`Order #${{ orderId }}`;
+- mFallback(label);
++ mSource(label);
+```
+
+Import helpers from `gt-i18n`. Use `plural`, `ordinal` and `select` for branches, `part` for branches containing values, and `n` for the count. Format values with `num`, `date` and `time`. `derive()` now takes a string literal or finite string union and returns a template placeholder.
+
+Move `$context`, `$maxChars` and `$requiresReview` before the template and drop the `$` prefix. `$id`, `$format`, `$locale` and `$_hash` have no equivalents.
+
+`msg('Save')` still returns a string. Replace `msg(['Save', 'Cancel'])` with `[msg('Save'), msg('Cancel')]`. Templates with values or translation metadata return a `Msg` object, identifiable with `isMsg()`. Both `m()` and `mSource()` accept only value overrides as their second argument. `mSource()` formats source text in `defaultLocale`.
+
+Remove `gtFallback`, `decodeMsg`, `decodeOptions`, `declareVar` and `decodeVars` from root imports.
+
+### Standalone setup
+
+```ts
+import { initializeGT, m, msg, setLocale, t } from 'gt-i18n';
+import { loadTranslations } from './catalogs';
+
+const title = msg('Settings');
+await initializeGT({ defaultLocale: 'en', locales: ['de'], loadTranslations });
+t`Save`;
+await setLocale('de');
+m(title);
+```
+
+Await `initializeGT()` before rendering. `t`, `m` and `mSource` are synchronous. Use `gt-node` for servers handling requests in different locales concurrently.
+
+Set `locale` to choose a starting language. `localeMatcher` defaults to `'best fit'` and also accepts `'lookup'`. Startup falls back to source text if loading fails. `setLocale()` loads translations before switching and keeps the previous locale on failure. Use `onLocaleChange()` to refresh displayed text. Catalogs never expire, so `cacheExpiryTime` is ignored.
+
+For runtime translation, pass `projectId` and `apiKey` at setup. `gt-i18n` no longer reads credentials from the environment or accepts `devApiKey`. `runtimeTranslation.metadata` accepts only `sourceLocale` and `modelProvider`. Omit `runtimeTranslation.timeout` for the default. Zero now means zero milliseconds.
+
+`getRegion()` and `enableI18n` were removed. Track region preferences yourself and switch to `defaultLocale` to show source text.
+
+### Types and integration imports
+
+`gt-i18n/types`, `gt-i18n/internal/types` and `gt-i18n/internal/cookies` were removed.
+
+| Previous usage                                                                                        | v12 replacement                                                                 |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `GTFunctionType`, `MFunctionType`                                                                     | `GT`, `M` from `gt-i18n`                                                        |
+| `GTTranslationOptions`, `RuntimeTranslationOptions`                                                   | `GTOptions` from `gt-i18n`                                                      |
+| `Translation`, `GTConfig`                                                                             | `Content`, `GTConfig` from `generaltranslation`                                 |
+| `TranslationVariables`, `JsxTranslationOptions`, `Locale`                                             | `TranslationVariables`, `JsxLookupOptions`, `LocaleKey` from `gt-i18n/internal` |
+| `Dictionary*`, `TFunctionType`, `getTranslations`                                                     | `gt-i18n/internal/compat`                                                       |
+| ICU `msg`, `decodeOptions`, `interpolateMessage`, `EncodedTranslationOptions`, `RegisterableMessages` | `gt-i18n/internal/string`                                                       |
+| Browser cookie reads and writes                                                                       | `@generaltranslation/web/client`                                                |
+| Locale and reset cookie names, `getCookieValue`                                                       | `@generaltranslation/web/cookies`                                               |
+| `parseAcceptLanguage`                                                                                 | `@generaltranslation/web/server`                                                |
+
+Remove references to `TemplateSyncResolutionFunction`, `SyncResolutionFunction`, `SyncResolutionFunctionWithFallback`, `Message` and `LookupOptionsFor`.
+
+For dictionaries, use your framework’s `/compat` entry. Integration authors should move `dictionary` and `loadDictionary` from `I18nCache` to `initializeDictionaryManager()` from `gt-i18n/internal/compat` after setup.
+
+In `gt-i18n/internal`, use `getGT({ locale })` and `getMessages({ locale })` without message lists. Replace `tx` with `createTx(() => ({ locale }))` and `WritableConditionStore` with `ConditionStore`. Import `getVersionId` from `gt-i18n`.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

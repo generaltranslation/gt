@@ -1,5 +1,70 @@
 # gt-vue
 
+## 12.0.0
+
+`gt-vue` now shares configuration and cached translations across apps. Each app keeps its own locale. Tagged templates replace plain string lookups.
+
+### Upgrading
+
+Upgrade `gt-vue` and the `gt` CLI together. **After updating your code, run `gt migrate` before your first v12 `gt translate` or `gt stage`, including in CI.** Once you upload the new version, you can’t migrate existing translations into it.
+
+#### Initialize once, then create a plugin per app
+
+Move `defaultLocale`, `loadTranslations`, `customMapping` and `localeCookieName` from `createGT()` to `initializeGT()` at module scope. Both the initializer and `gt.config.json` require `defaultLocale`. Remove `enableI18n` from the file. Without targets in `locales`, only the source locale is available.
+
+```ts
+import { createGT, initializeGT } from 'gt-vue';
+
+initializeGT({ defaultLocale: 'en', locales: ['fr'], loadTranslations });
+app.use(createGT({ locale: 'fr' }));
+```
+
+To load translations from the GT CDN, pass `projectId` and omit `loadTranslations`. The browser checks the explicit locale, cookie and browser languages in order. A failed `setLocale()` rejects without changing the locale or cookie.
+
+- **SSR** — Initialize on both server and client. For each request, get `locale` from `parseLocale(request)` and `translations` from `await getTranslationsSnapshot(locale)`. Pass `{ locale, translations }` to `createGT()` on the server, then serialize those values for the client’s `createGT()` call during hydration.
+- **Browser-only SPAs** — Move `initializeGTSPA`, `InitializeGTSPAOptions` and module-level `t` imports from `gt-vue` to `gt-vue/spa`, which also exports `m`. Await `initializeGTSPA()` before dynamically importing your app. Install the returned plugin with `app.use()`. Skip `initializeGT()`.
+
+#### Convert messages in Vue files and shared modules
+
+With `const t = useGT()`, replace `t('Save')` with `` t`Save` `` and `t('Save', { $context: 'button' })` with `` t({ context: 'button' })`Save` ``. Braces like `{name}` remain literal. For dynamic values, use `` t`Hello, ${{ name }}!` ``. Evaluate translations in templates or `computed()` so they update with the locale.
+
+- `msg('Save')` still works for a single literal. Replace `msg(['Save', 'Cancel'])` with ``[msg`Save`, msg`Cancel`]``.
+- Move context from the second argument of `msg()` or `m()` onto `msg`. With `const m = useMessages()`, write ``m(msg({ context: 'button' })`Save`)``. The second argument to `m()` now overrides values.
+- Replace `GTFunction`, `GTStringOptions` and `MessagesFunction` with `GT`, `GTOptions` and `M`, respectively.
+
+#### Update Vue templates
+
+Import `Select` in place of `Branch` and change `<Branch :branch="role">` to `<Select :value="role">`. In `<Select>` and `<Plural>`, move `#other` or the `other` attribute into the default slot.
+
+```vue
+<T>
+  <Plural :n="count">
+    <template #_0>No files</template>
+    <template #one>One file</template>
+    <N /> files
+  </Plural>
+</T>
+```
+
+Exact counts (`#_0`, `#_1`) take precedence over locale categories (`#zero`, `#one`, `#two`). Replace `#singular` and `#dual` with `#one` and `#two`, and `#plural` with the default slot. `<N />` displays the nearest `<Plural>` or `<Ordinal>` count.
+
+Remove the `locales` prop from `<Plural>`, `<Num>`, `<Currency>` and `<DateTime>`. They use the active locale, or the source locale when `<T>` falls back to source text.
+
+- Bind a `number` or `bigint` to `:value` on `<Num>` and `<Currency>`. Convert numeric strings first. `<Currency>` requires `currency`. Use `currency="USD"` for the old default.
+- Pass a `Date` or millisecond timestamp to `<DateTime>`. Dates default to medium style and use the configured time zone. Formatters default to Latin digits and the Gregorian calendar.
+
+#### Migrate catalogs
+
+Plain strings become message trees. Both tagged messages and `<T>` blocks with branches or unnamed variables get new hashes. In local JSON files, preserve each variable’s ID (`i`). A static `name` on `<Var>` or a formatter labels the value for translators.
+
+Follow the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12) to preview matches, migrate and regenerate catalogs. Review unmatched branches for retranslation. Use `gt migrate --local` only if you manage translations entirely outside the GT platform.
+
+### Highlights
+
+- Add `gtVue()` from `gt-vue/vite` on Vite 6 or later for on-demand development translations.
+- Format relative times with `<RelativeTime :value="-3" unit="day" />`.
+- Alias `gt-vue` and `gt-vue/spa` to `gt-vue/testing` to render a fixed locale and catalog without installing a plugin.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

@@ -1,5 +1,18 @@
 # gt-remark
 
+## 12.0.0
+
+The only breaking change in `gt-remark` is the removal of the default export. If you used the default import, switch to a named import.
+
+```diff
+-import escapeHtmlInTextNodes from 'gt-remark';
++import { escapeHtmlInTextNodes } from 'gt-remark';
+```
+
+Keep your existing named imports and plugin registration unchanged.
+
+`gt-remark` now installs `unified` and `@types/mdast` as direct dependencies so TypeScript can resolve the plugin types without extra configuration.
+
 ## 12.0.0-samsara.23
 
 No changes in this release.

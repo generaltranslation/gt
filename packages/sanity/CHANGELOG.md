@@ -1,5 +1,30 @@
 # gt-sanity
 
+## 12.0.0
+
+`gt-sanity` now supports Sanity Studio 7. The plugin requires an explicit source locale and reads General Translation credentials exclusively from your Studio dataset.
+
+### Upgrading
+
+- Use Node.js 22.21 or later. Both `sanity` and `@sanity/schema` must satisfy `^6.27.0 || ^7.0.0`. For Studio 6, use React `^19.2.2`. Studio 7 requires React `^19.3.1` and `styled-components` `^6.7.0`.
+- Pass `sourceLocale` to `gtPlugin()` or use its alias `defaultLocale` if you share a `gt.config.json`. Omitting both now throws an error at startup. Earlier versions assumed English.
+- Remove `apiKey`, `devApiKey`, and `projectId` from `gtPlugin()`. [Store your credentials](https://generaltranslation.com/docs/integrations/sanity/v12/guides/configuring-sanity#store-credentials) in the private Sanity document specified by `secretsNamespace` (default `generaltranslation.secrets`). Set `secret` to your General Translation API key and `project` to your General Translation project ID.
+- Remove the unused `userTokenProvider`, `baseUrl`, and `targetLocale` options. List target locales in `locales`.
+- Rename the `internationalizedArray` plugin option to `fieldLevelLocalization`. Keep `translationLevel: 'internationalizedArray'` and any imports of `internationalizedArray` unchanged.
+
+### Custom serializers and adapters
+
+- Drop the `translationLevel` and `baseLang` arguments from `BaseDocumentSerializer(schema).serializeDocument()`. The new signature is `serializeDocument(doc, stopTypes?, serializers?)`.
+- If you used the serializer's legacy `'field'` mode, convert objects keyed by locale to internationalized arrays in your schema and existing documents. Set `translationLevel: 'internationalizedArray'` in `gtPlugin()`. The serializer's `languageObjectFieldFilter` and `BaseDocumentMerger.fieldLevelMerge` have been removed.
+- Remove imports of the retired types `Adapter`, `ExportForTranslation`, `ImportTranslation`, and `TranslationsTabConfigOptions`. The `TranslationsTab` component remains available.
+
+### Studio changes
+
+- Studio uses your project's default branch without renaming it to `main`. After a successful upload, the plugin updates the project's default locale to match your source locale. If your API key lacks `project:write`, the plugin logs a warning and continues.
+- Studio reports failed source uploads and skips those documents during translation and **Upload Existing**. Status checks and downloads now report persistent API errors, with guidance for common billing, locale, and permission issues.
+- The **Translations** tool loads when you first open it.
+- Imports skip array items whose HTML contains no Portable Text block.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

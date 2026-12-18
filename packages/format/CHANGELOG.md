@@ -1,5 +1,44 @@
 # @generaltranslation/format
 
+## 12.0.0
+
+`@generaltranslation/format` now requires explicit formatting inputs. For host locale, time zone and clock defaults, import the formatters and `GTIntl` from `generaltranslation`.
+
+### Upgrading
+
+- Pass `locales` (a string or array) to every standalone formatter. For dates, use `formatDateTime(date, { locales, timeZone })` and `formatRelativeTimeFromDate(date, { locales, baseDate })`.
+- Use `formatCurrency(value, currency, { locales })`. Remove `style` and `currency` from options. The second argument always sets the currency.
+- Replace standalone and instance `formatMessage` calls with `formatIcu(icu, locales, values, { timeZone })` from `@generaltranslation/icu/parser`. Add `@generaltranslation/icu` as a dependency. Pass `{}` for no values and skip formatting plain strings. TypeScript infers the values without `FormatVariables`.
+
+### Replacing `LocaleConfig`
+
+```diff
+- const config = new LocaleConfig({ defaultLocale, locales });
+- config.formatNum(n, 'fr');
++ const intl = new GTIntl({ defaultLocale, locales, timeZone, localeMatcher: 'best fit' });
++ intl.formatNum(n, { locale: 'fr' });
+```
+
+`LocaleConfig` replaces `LocaleConfigConstructorParams` as the type for partial settings. `GTIntl` takes `ResolvedLocaleConfig`, which requires `defaultLocale`, `timeZone` and `localeMatcher`.
+
+- Instance formatters use the call’s `locale`, then the constructor’s optional second argument `{ locale }`, then `defaultLocale`. The default locale and English are no longer appended automatically. Set fallbacks with `{ locales: [locale, defaultLocale] }`.
+- The instance supplies the time zone, but `intl.formatRelativeTimeFromDate(date, { baseDate })` now requires a reference `Date`.
+- Move approved `locales` to the constructor for `intl.determineLocale(candidates)` and `intl.requiresTranslation({ locale: target, sourceLocale: source })`. Omitted `locales` leave translation checks unrestricted. An empty list approves none.
+- `GTIntl` copies and freezes `locales` and `customMapping`. To change a read-only `CustomMapping`, pass a modified copy to a new instance.
+
+### Locale matching and names
+
+Standalone `determineLocale` uses `'best fit'`, so `en-AU` can match `en-GB` but `zh-TW` won’t match `zh-CN` across scripts. Choose `'lookup'` on `GTIntl` to progressively shorten requested tags. Both return the configured spelling or `undefined` if nothing matches.
+
+Standalone `getLocaleName` and `getLocaleProperties` now name locales in their own language. For English, pass `'en'` as the second argument. `getRegionProperties` requires a display locale.
+
+### Types and new inputs
+
+- Move types and `HTML_CONTENT_PROPS` from `@generaltranslation/format/types` to `@generaltranslation/format`. Replace `IcuMessage`, `I18nextMessage` and `StringMessage` with `string`.
+- In serialized JSX, match variables by ID (`i`). Each variable needs a type (`v`) and may have a name (`k`). `GTProp.t` changes from `'b'` to `'s'` for selects and adds `'o'` for ordinals.
+- `DataFormat` adds `'MESSAGE_TREE'`. Use `intl.formatMessageTree(tree, { values, formats })` to render one.
+- `formatNum` and `formatCurrency` accept `bigint`. `formatDateTime` accepts millisecond timestamps.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

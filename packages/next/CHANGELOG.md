@@ -1,5 +1,73 @@
 # gt-next
 
+## 12.0.0
+
+`gt-next` now uses tagged templates for inline messages in the App Router and Pages Router. Dictionary APIs move to `gt-next/compat`.
+
+### Upgrading
+
+Upgrade `gt-next`, `gt` and any separately installed `@generaltranslation/compiler` together. Update configuration and source before migrating. Tagged templates and `<T>` elements with branches or unnamed variables can change translation hashes.
+
+- To preserve inline translations on the platform, **run `gt migrate` before your first v12 `gt translate` or `gt stage`, including in CI**. Preview with `gt migrate --dry-run`. Repeat your upload’s branch and locale flags on both commands.
+- **Only if you don’t use the platform**, back up inline translations and run `gt migrate --local` before `gt generate`. See the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12).
+
+#### Configuration and compiler
+
+- `withGTConfig()` from `gt-next/config` requires `defaultLocale` in its options or `gt.config.json`. Invalid JSON or settings fail the build. Remove `eslint`, `eslintSeverity`, `overwriteESLintConfig` and arbitrary keys from typed options.
+- Rename `NEXT_PUBLIC_GT_PROJECT_ID` to `GT_PROJECT_ID` and `NEXT_PUBLIC_GT_DEV_API_KEY` to `GT_API_KEY`. If set, `projectId` and `GT_PROJECT_ID` must agree.
+- In `withGTConfig()`, rename `experimentalCompilerOptions` to `compilerOptions`. Use `type: 'none'` (the default) to disable compilation. `compileTimeHash: false` leaves the compiler running. SWC hashes only `<T>` and now works on Next.js 16.4+. Babel requires webpack.
+- Under `files.gt.parsingFlags`, make `autoderive` a boolean and use `{ "jsx": true }` for JSX `devHotReload`. Remove string-only settings.
+- Change TypeScript’s `moduleResolution` from `node` to `bundler`, `node16` or `nodenext`.
+
+#### Routing and dictionaries
+
+**App Router** — `createNextMiddleware()` from `gt-next/middleware` requires `withGTConfig()`. The default `'best fit'` can match `en` to `en-GB`. Set `localeMatcher: 'lookup'` in GT configuration for stricter matching. Import `resolveCanonicalLocale` from `gt-next` instead of `gt-next/server`. Move `GTSegment` and `GTSegmentProps` from `gt-next/experimental` to `gt-next`.
+
+**Pages Router** — Configure Next.js `i18n`. Without `context.locale`, `parseLocale()` warns and uses the Next.js or GT default, ignoring headers and cookies. Use `parseLocale` from `gt-next` and page wrappers only in server data functions.
+
+| API                                                                       | Inline translations           | Dictionaries                                   |
+| ------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------- |
+| `GTProvider`                                                              | `gt-next`                     | `gt-next/compat`                               |
+| Pages Router `withGTServerSideProps`, `withGTStaticProps` and their types | `gt-next`                     | `gt-next/compat`                               |
+| Component lookup                                                          | `useGT` from `gt-next`        | `useTranslations` from `gt-next/compat`        |
+| App Router server lookup                                                  | `getGT` from `gt-next/server` | `getTranslations` from `gt-next/compat/server` |
+
+The compat provider loads App Router dictionaries automatically. In the Pages Router, pass it `pageProps`. GT no longer detects source dictionaries like `en.json` automatically. Rename yours to `dictionary.json` or set `dictionary`.
+
+Use the default locale for source text. Delete `enableI18n` options and props, including `headersAndCookies.enableI18nCookieName`.
+
+Manage region in app state. Remove `useRegion()`, `getRegion()`, `<RegionSelector>`, `getRegionPath`, the `getRegion.ts` resolver and provider `region` and `id` props.
+
+#### Messages
+
+Use `const t = useGT()` in components or `const t = await getGT()` in async Server Components. Call both functions and `useMessages()` without arguments.
+
+```diff
+- t('Hello, {name}!', { name, $context: 'welcome' })
++ t({ context: 'welcome' })`Hello, ${{ name }}!`
+- msg('Order #{id}', { id })
++ msg`Order #${{ id }}`
+- await tx(userText)
++ await tx`${dyn(userText)}`
+```
+
+- Import `tx` and `dyn` from `gt-next/server` for runtime translation in the request locale. Use `context`, `maxChars` and `requiresReview` without `$`. Tagged templates have no `$locale`, `$id`, `$format` or `$_hash` equivalents.
+- Replace ICU expressions with `plural`, `ordinal`, `select`, `num`, `date` and `time` from `gt-next`. Use `part` for branches with values and `n` for the count.
+- Render `msg` values with `m` from `useMessages()` or server-side `await getMessages()`. Replace `mFallback` with `mSource`. Remove `gtFallback`, `decodeMsg`, `decodeOptions`, `declareVar` and `decodeVars`.
+- Replace `GTTranslationOptions` and `RuntimeTranslationOptions` with `GTOptions`. Import `StringFormat` from `generaltranslation`.
+
+#### JSX
+
+- On `<T>`, drop `$` from `id`, `context`, `maxChars` and `requiresReview`. For dynamic contexts, use one `derive()` call whose values TypeScript can infer.
+- Replace `<Branch branch={role}>` with `<Select value={role}>`. Move `other` to children on `<Select>` and `<Plural>`. Replace `singular`, `dual` and `plural` with `one`, `two` and children. Use `_0`, `_1` and `_2` for exact counts. `zero`, `one` and `two` follow locale rules. Use `<N />` for the count and `<Ordinal>` for ranks.
+- Pass numbers or bigints to `<Num>`, `<Currency>` and `<Plural n={count}>`. Specify `currency`. Pass a `Date` or timestamp to `<DateTime>` (now medium by default). Replace `<RelativeTime date={date} />` with `<RelativeTime>{date}</RelativeTime>`. Remove `locales` from these components.
+- On `<LocaleSelector>`, replace `customNames` with `customMapping={{ [locale]: { name } }}`.
+
+### Highlights
+
+- App Router locale switching respects custom routing and referrer cookie names. When cookies are blocked, middleware can supply the localized URL.
+- Next.js 16.5.1 Turbopack builds can [split local translations by route](https://generaltranslation.com/docs/react/v12/nextjs/splitting-translations-by-route) and load them alongside dynamic imports (experimental).
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

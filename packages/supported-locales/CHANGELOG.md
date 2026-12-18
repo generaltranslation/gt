@@ -1,5 +1,11 @@
 # @generaltranslation/supported-locales
 
+## 12.0.0
+
+`@generaltranslation/supported-locales` moves from `2.1.51` to `12.0.0` to match the shared version number across General Translation packages.
+
+No migration is required for this package. The list of supported locales is unchanged, and you can keep importing and calling `getSupportedLocale(locale)` and `listSupportedLocales()` as before.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

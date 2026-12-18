@@ -1,5 +1,30 @@
 # @generaltranslation/vue-extractor
 
+## 12.0.0
+
+`@generaltranslation/vue-extractor` now returns message trees for `t` and `msg` in Vue scripts and templates. `<T>` still produces `JSX` entries.
+
+### Upgrading
+
+Upgrade `gt-vue`, `gt`, and `@generaltranslation/compiler` together. To keep existing inline translations, update your source and run [`gt migrate`](https://generaltranslation.com/docs/cli/v12/migration-v12) **before your first v12 `gt translate` or `gt stage`**, including in CI.
+
+When reading `VueExtractionResult`, handle `MESSAGE_TREE` instead of `STRING`. The `source` field holds a message tree and `metadata.hash` holds its translation key. Identify JSX variables by `i`. Only variables with an explicit, nonempty `name` have a `k` label.
+
+The `/types` subpath was removed. Import source extraction types from `@generaltranslation/vue-extractor`. These exports now have a single import path each.
+
+- `/integration` — `planVueExtraction`, `PrimaryInlineExtractor`, `VueExtractionPlan`, `VueExtractionPlannerOptions`, `VueExtractionRunOptions`
+- `/project` — `InlineExtractionOutput`, `VueProjectExtractionOptions`, `VueProjectExtractionOutput`, `VueProjectExtractionResult`
+- `/inspect` — `VueProjectInspection`
+
+### Vue source changes
+
+- Get `t` from `useGT()` or `await getGT()`. Move direct `t` imports to `gt-vue/spa`. Replace `t('Save')` with `` t`Save` `` and `t('Save', { $context: 'button' })` with `` t({ context: 'button' })`Save` ``.
+- Keep `msg('Save')` for literals. Use the same tagged template syntax for `msg` with options. Call `msg` once per list item. Replace `m('Save')` with `m(msg('Save'))` because `m` no longer registers messages.
+- Replace `<Branch :branch="role">` with `<Select :value="role">`. For `<Select>` and `<Plural>`, move fallback content from the `other` prop or slot to the default slot.
+- Remove the `locales` prop from `<Plural>`. Replace `singular`, `dual`, and `plural` with `one`, `two`, and the default slot, respectively. Use `_0`, `_1`, and `_2` for exact counts. `zero`, `one`, and `two` follow the locale's plural rules.
+
+Extraction now supports `<Ordinal>`, `<N />`, and `<RelativeTime>`. It also finds imported helpers again with `@babel/traverse` 7.29.16 and later.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes

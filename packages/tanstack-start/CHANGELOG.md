@@ -1,5 +1,37 @@
 # gt-tanstack-start
 
+## 12.0.0
+
+`gt-tanstack-start` now uses Vite and TanStack Router to resolve each request's locale, load translations before server rendering, and hydrate them in the browser.
+
+### Upgrading
+
+Upgrade `gt` and `gt-tanstack-start` together. To preserve inline translations on the General Translation platform, **run `gt migrate` after updating your code and before your first v12 `gt translate` or `gt stage`, including in CI**. See the [v12 migration guide](https://generaltranslation.com/docs/cli/v12/migration-v12).
+
+1. Add `gtTanstackStart()` from `gt-tanstack-start/plugin/vite` to your Vite plugins (Vite 6+). Remove `initializeGT()` and put your locales, including the required `defaultLocale`, in `gt.config.json`. The plugin generates a loader from `files.gt.output`, such as `src/_gt/[locale].json`.
+2. In `getRouter()`, call `setupRouterGTIntegration({ router })` before returning the router. Import it from `gt-tanstack-start`. **For dictionaries**, import it together with `useTranslations` and `getTranslations` from `gt-tanstack-start/compat` so the router also loads and hydrates dictionaries. If you define `dehydrate()`, leave the `gt` key to the integration.
+3. Remove `gtMiddleware` from `requestMiddleware`, `getTranslationsSnapshot()` from the root loader, and the manual `<GTProvider>`. The router wraps the root route, so you can use `<html lang={useLocale()}>`.
+
+With `localeRouting` enabled, the router prefixes non-default locales automatically. Keep links and routes locale-free. If you already handle prefixes, call `setupRouterGTIntegration({ router, localeRewrite: false })`.
+
+### Vite configuration
+
+- Pass overrides such as `loadTranslationsPath` and `localeCookieName` to `gtTanstackStart()`. Type plugin options with `GTTanstackStartPluginOptions` from `gt-tanstack-start/plugin/vite`. `InitializeGTParams` was removed. `cacheExpiryTime` now applies only on the server.
+- Replace `VITE_GT_PROJECT_ID` and `VITE_GT_DEV_API_KEY` with `GT_PROJECT_ID` and `GT_API_KEY`. The plugin exposes the key to browsers only during `vite dev`. Set production credentials in the server environment.
+- To opt into the GT compiler, pass `compilerOptions: { type: 'babel' }`.
+
+### Helpers and components
+
+- The `/server` and `/experimental` entries were removed. Import `getLocale`, `getGT`, `getMessages`, `GTSegment`, and `GTSegmentProps` from `gt-tanstack-start`. Replace `parseLocale()` with `getLocale()`.
+- Replace the imported `t` with `const t = useGT()` in components or `const t = await getGT()` in loaders and server functions. Both calls and `useMessages()` now take no arguments. Change `t('Hello, {name}!', { name })` to `` t`Hello, ${{ name }}!` ``.
+- Move options before the template, as in `` t({ context: 'button' })`Save` ``. Replace ICU arguments with `plural`, `ordinal`, `select`, `num`, `date`, and `time` from the main entry.
+- Render `` msg`Hello, ${{ name }}!` `` with `m` from `useMessages()` or `await getMessages()`. Replace `mFallback` with `mSource` once GT has initialized. Remove `gtFallback`, `decodeMsg`, `decodeOptions`, `declareVar`, and `decodeVars`.
+- Remove `enableI18n`, `getEnableI18n()`, `useEnableI18n()`, and `useSetEnableI18n()`. Select the default locale for source text. GT no longer stores region preferences.
+- On `<T>`, drop the `$` prefix from `context`, `id`, `maxChars`, and `requiresReview`. Remove `$format` and `$_hash`. Replace `<LocaleSelector>`'s `customNames` with `customMapping`. Copy the read-only result of `useCustomMapping()` before editing it.
+- Replace `<Branch branch={role}>` with `<Select value={role}>`. Use children for the fallback in `<Select>` and `<Plural>`.
+- In `<Plural>`, replace `singular`, `dual`, and `plural` with `one`, `two`, and children. Categories follow locale rules. Use `_0` and `_1` for exact counts.
+- Pass numeric children to `<Num>` and `<Currency>`. Specify `currency` on `<Currency>`. Pass a `Date` or timestamp as children to `<DateTime>` and replace `<RelativeTime date={date} />` with `<RelativeTime>{date}</RelativeTime>`. Remove `locales` from formatting components and `<Plural>`, and call `useFormatLocales()` without arguments.
+
 ## 12.0.0-samsara.23
 
 ### Patch Changes
