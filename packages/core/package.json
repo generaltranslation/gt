@@ -1,6 +1,6 @@
 {
   "name": "generaltranslation",
-  "version": "9.5.13",
+  "version": "12.0.0",
   "description": "A language toolkit for AI developers",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -52,9 +52,10 @@
   },
   "dependencies": {
     "@generaltranslation/api": "workspace:*",
+    "@generaltranslation/format": "workspace:*",
     "@generaltranslation/icu": "workspace:*",
-    "@noble/hashes": "^2.2.0",
-    "@generaltranslation/format": "workspace:*"
+    "@noble/hashes": "^2.4.0",
+    "valibot": "catalog:"
   },
   "exports": {
     ".": {
@@ -108,26 +109,6 @@
         "default": "./dist/internal.mjs"
       }
     },
-    "./types": {
-      "require": {
-        "types": "./dist/types.d.cts",
-        "default": "./dist/types.cjs"
-      },
-      "import": {
-        "types": "./dist/types.d.mts",
-        "default": "./dist/types.mjs"
-      }
-    },
-    "./errors": {
-      "require": {
-        "types": "./dist/errors.d.cts",
-        "default": "./dist/errors.cjs"
-      },
-      "import": {
-        "types": "./dist/errors.d.mts",
-        "default": "./dist/errors.mjs"
-      }
-    },
     "./diagnostics": {
       "require": {
         "types": "./dist/diagnostics.d.cts",
@@ -137,31 +118,16 @@
         "types": "./dist/diagnostics.d.mts",
         "default": "./dist/diagnostics.mjs"
       }
-    }
-  },
-  "typesVersions": {
-    "*": {
-      "internal": [
-        "./dist/internal.d.cts"
-      ],
-      "api": [
-        "./dist/api.d.cts"
-      ],
-      "id": [
-        "./dist/id.d.cts"
-      ],
-      "types": [
-        "./dist/types.d.cts"
-      ],
-      "errors": [
-        "./dist/errors.d.cts"
-      ],
-      "diagnostics": [
-        "./dist/diagnostics.d.cts"
-      ],
-      "runtime": [
-        "./dist/runtime.d.cts"
-      ]
+    },
+    "./config-schema": {
+      "require": {
+        "types": "./dist/config-schema.d.cts",
+        "default": "./dist/config-schema.cjs"
+      },
+      "import": {
+        "types": "./dist/config-schema.d.mts",
+        "default": "./dist/config-schema.mjs"
+      }
     }
   }
 }

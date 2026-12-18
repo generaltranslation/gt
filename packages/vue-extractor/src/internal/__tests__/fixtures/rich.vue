@@ -1,12 +1,12 @@
 <script lang="ts">
 import { msg } from 'gt-vue';
 
-export const normalMessage = msg('Normal {literal}', { $context: 'normal' });
+export const normalMessage = msg({ context: 'normal' })`Normal {literal}`;
 </script>
 
 <script setup lang="ts">
 import {
-  Branch,
+  Select,
   Currency,
   DateTime as When,
   Num,
@@ -18,15 +18,18 @@ import {
   useMessages,
 } from 'gt-vue';
 
-const gt = useTranslate();
+const t = useTranslate();
 const m = useMessages();
-const alias = gt;
-const greeting = gt('Hello {name}', { $context: 'greeting' });
-const navigation = m('Navigation');
-const list = defineMessage(['First', 'Second'] as const, { $context: 'list' });
-const aliased = alias('Aliased call');
-function shadowed(gt: (value: string) => string) {
-  return gt('Not a GT call');
+const alias = t;
+const greeting = t({ context: 'greeting' })`Hello {name}`;
+const navigation = m(defineMessage('Navigation'));
+const list = [
+  defineMessage({ context: 'list' })`First`,
+  defineMessage({ context: 'list' })`Second`,
+];
+const aliased = alias`Aliased call`;
+function shadowed(t: (strings: TemplateStringsArray) => string) {
+  return t`Not a GT call`;
 }
 </script>
 
@@ -42,14 +45,10 @@ function shadowed(gt: (value: string) => string) {
         one
         <Value>{{ item }}</Value>
       </template>
-      <template #other>
-        other
-        <Value>{{ item }}</Value>
-      </template>
       fallback
       <Value>{{ item }}</Value>
     </Plural>
-    <Branch :branch="tone" key="stable">
+    <Select :value="tone" key="stable">
       <template #formal>
         formal
         <Value>{{ name }}</Value>
@@ -60,15 +59,15 @@ function shadowed(gt: (value: string) => string) {
       </template>
       fallback
       <Value>{{ name }}</Value>
-    </Branch>
+    </Select>
     <b>end</b>
     <Num :value="count" />
     <When :value="date" />
     <Currency :value="cost" />
     <var>native</var>
   </Translate>
-  {{ gt('Template call', { $context: 'template' }) }}
-  {{ m(defineMessage('Encoded message', { $context: 'encoded' })) }}
-  <p :title="gt('Template title')" />
-  <Some v-slot="{ gt }">{{ gt('Shadowed template call') }}</Some>
+  {{ t({ context: 'template' })`Template call` }}
+  {{ m(defineMessage({ context: 'encoded' })`Encoded message`) }}
+  <p :title="t`Template title`" />
+  <Some v-slot="{ t }">{{ t`Shadowed template call` }}</Some>
 </template>

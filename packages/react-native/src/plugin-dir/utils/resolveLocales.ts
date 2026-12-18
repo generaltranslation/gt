@@ -4,15 +4,21 @@ import {
   invalidLocalesWarning,
   resolveLocalesFailedWarning,
 } from '../../errors-dir/warnings';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
-import { failedToReadConfigFileError } from '../../errors-dir/errors';
 import { getSupportedLocale } from '@generaltranslation/supported-locales';
 import path from 'path';
+import {
+  describeConfigParseError,
+  gtConfigFilePaths,
+  validateGTConfig,
+} from 'generaltranslation/config-schema';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { PACKAGE_NAME } from '../../errors-dir/constants';
+import type { PluginOptions } from '../types';
 
-const DEFAULT_CONFIG_FILE_PATHS = [
-  path.join(process.cwd(), 'gt.config.json'),
-  path.join(process.cwd(), '.locadex', 'gt.config.json'),
-];
+// shortcut: keeps the plugin's existing search, which skips .gt/; drop the filter to match the CLI.
+const DEFAULT_CONFIG_FILE_PATHS = gtConfigFilePaths
+  .filter((configFilePath) => !configFilePath.startsWith('.gt/'))
+  .map((configFilePath) => path.join(process.cwd(), configFilePath));
 
 /**
  * Given a list of locales or a config object or a path to a config file, return a list of locales to polyfill.
@@ -22,14 +28,7 @@ export function resolveLocales({
   locales,
   config,
   configFilePath,
-}: {
-  locales?: string[];
-  config?: { defaultLocale: string; locales: string[] } & Record<
-    string,
-    unknown
-  >;
-  configFilePath?: string;
-}): string[] {
+}: Pick<PluginOptions, 'locales' | 'config' | 'configFilePath'>): string[] {
   let result: string[] = [];
 
   // Resolve locales from the given options
@@ -48,10 +47,8 @@ export function resolveLocales({
     result = result.filter((locale) => !invalidLocales.includes(locale));
   }
 
-  // Fallback to default locale if no locales were found
   if (result.length === 0) {
     console.warn(resolveLocalesFailedWarning);
-    result = [libraryDefaultLocale];
   }
 
   return result;
@@ -70,30 +67,45 @@ function resolveLocalesFromConfig(configFilePath: string | undefined) {
   let result: string[] = [];
 
   for (const filePath of configFilePaths) {
+    if (!fs.existsSync(filePath)) {
+      console.warn(couldNotLocateConfigWarning(filePath));
+      continue;
+    }
+
+    let config: unknown;
     try {
-      if (!fs.existsSync(filePath)) {
-        console.warn(couldNotLocateConfigWarning(filePath));
-        continue;
-      }
-
-      const resolvedConfig = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
-        defaultLocale?: string;
-        locales?: string[];
-      };
-
-      result = Array.from(
-        new Set([
-          ...(resolvedConfig.defaultLocale
-            ? [resolvedConfig.defaultLocale]
-            : []),
-          ...(resolvedConfig.locales || []),
-        ])
+      config = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    } catch (error) {
+      console.error(
+        createDiagnosticMessage({
+          source: PACKAGE_NAME,
+          severity: 'Error',
+          ...describeConfigParseError(error, filePath),
+        })
       );
       break;
-    } catch (error) {
-      console.error(failedToReadConfigFileError(filePath), error);
-      break;
     }
+
+    // An invalid config stops the build rather than polyfilling only the default locale.
+    const parsed = validateGTConfig(config, filePath);
+    if (!parsed.success) {
+      throw new Error(
+        createDiagnosticMessage({
+          source: PACKAGE_NAME,
+          severity: 'Error',
+          ...parsed.diagnostic,
+        })
+      );
+    }
+    const resolvedConfig = parsed.output;
+
+    result = Array.from(
+      new Set([
+        ...(resolvedConfig.defaultLocale ? [resolvedConfig.defaultLocale] : []),
+        ...(resolvedConfig.locales || []),
+      ])
+    );
+    break;
   }
   return result;
 }

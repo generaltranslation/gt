@@ -4,12 +4,14 @@
 
 ## Architecture
 
-The compiler uses a **4-pass Babel pipeline** on `.tsx/.jsx/.ts/.js` files:
+The compiler uses Babel passes on `.tsx/.jsx/.ts/.js` files:
 
 1. **JSX Insertion Pass** — Auto-wraps translatable JSX in `_T` / `_Var` components (when `enableAutoJsxInjection` is enabled)
-2. **Macro Expansion Pass** — Transforms `t`\`...\``tagged templates and`t("...")` calls
-3. **Collection Pass** — Collects translation data, computes hashes, validates usage
-4. **Injection Pass** — Injects hashes and metadata into the AST
+2. **Collection Pass** — Validates `<T>` content and collects each call with its hash. After validation, `injectJsxHashes` writes to those calls without another traversal.
+
+With `compileTimeHash`, files importing a message helper entry (`isGTMessageImportSource` in `generaltranslation/internal`) also run the **Tagged Template Hash Injection Pass**, which hashes and rewrites each static tagged template in one visit (no collection counters): `` t`...` `` becomes `` t({ $_hash })`...` `` for an imported `t` or `msg` and for the tag returned by `useGT()` / `getGT()`. Without `precomputeMessages` the tag stays a tagged template, and nothing rewrites it into a string call. Its walker mirrors the CLI's `extractMessageTrees`; `test-fixtures/message-tree-wire-format.json` keeps their hashes equal. With `precomputeMessages` (left out, it is on for a file whose GT runtime is found and reads them), a static `t` template becomes a call that passes its message (`$_hash`, `$_tree`, literal options), which gt-i18n's `renderPrecomputedMessage` reads: `t({ $_hash, $_tree }, { values })` for a message with values and `t({ $_hash, $_tree: 'Save' })` for text. The message is written at its call and nothing is declared at module scope, so a call can run before its module's body has, as through an import cycle. `msg`, `derive()` and other non-static templates keep the tagged template.
+
+The plugin's transform asks to run first (`order: 'pre'` in Vite and Rollup, `enforce: 'pre'` in webpack and rspack), so a file reaches it as it was written, still holding JSX. A file React Compiler has already compiled keeps its `<T>` unhashed and unchecked, with a warning: that compiler moves the children of an element into variables. The passes do not lower it in place: they read a lowered copy (`src/transform/jsx-source/lowerJsx.ts`), and `writeBack.ts` copies what they wrote onto the file's own JSX (each `_hash`, and the `_T` and `_Var` the insertion pass reports it put in), so the transforms that run afterwards still get JSX.
 
 Entry point: `src/index.ts` (creates the unplugin).
 
@@ -21,14 +23,12 @@ src/
 ├── config.ts             # PluginConfig / PluginSettings types
 ├── passes/               # Babel visitor passes (one per pipeline stage)
 │   ├── jsxInsertionPass.ts
-│   ├── macroExpansionPass.ts
 │   ├── collectionPass.ts
-│   ├── injectionPass.ts
+│   ├── taggedTemplateHashInjectionPass.ts
 │   └── __tests__/
 ├── processing/           # Core logic invoked by passes
 │   ├── jsx-insertion/    # JSX auto-insertion logic + rules doc
-│   ├── collection/
-│   └── injection/
+│   └── collection/
 ├── state/                # State management classes
 └── utils/                # Stateless helpers
 ```
@@ -44,18 +44,17 @@ Key concepts:
 - `_T` (`GtInternalTranslateJsx`) wraps the highest ancestor with translatable text
 - `_Var` (`GtInternalVar`) wraps dynamic expressions, only inside `_T` regions
 - User-written `<T>`, `<Var>`, `<Num>`, `<Currency>`, `<DateTime>` are never modified
-- `Branch`, `Plural`, `Derive`, `Static` trigger `_T` at the parent level
+- `Select`, `Plural`, `Derive`, `Static` trigger `_T` at the parent level
 - Nested `_T` inside `Derive` is expected — removed at runtime by `removeInjectedT()`
 
 ## Configuration
 
-Key flags in `PluginConfig` (`src/config.ts`):
+Key flags in `PluginConfig` (`src/config/pluginConfig.ts`):
 
 - `enableAutoJsxInjection` — enables JSX insertion pass
-- `enableMacroTransform` — enables t\`\` macro expansion
 - `compileTimeHash` — enables hash generation
 - `disableBuildChecks` — skips validation checks
-- `autoDerive` — treats interpolated values as `derive()` calls
+- `autoderive` — treats interpolated values in `<T>` as `derive()` calls
 
 Can be set via `gt.config.json` under `files.gt.parsingFlags.enableAutoJsxInjection`.
 
@@ -69,12 +68,14 @@ Test suites in `src/passes/__tests__/`:
 
 - `jsxInsertionPass.test.ts` — JSX insertion behavior, edge cases and regressions
 - `jsxInsertionE2E.test.ts` — end-to-end pipeline tests
-- `hashInjection.test.ts` — hash injection for derive, Branch/Plural ids and `gt` callbacks
+- `hashInjection.test.ts` — `<T>` hash injection for derive and Select/Plural ids
 - `testHelpers.ts` — shared parse/traverse/generate pipeline for pass tests
+
+`src/__tests__/taggedTemplateHashInjectionPass.test.ts` covers the tagged template hashes through the real plugin transform.
 
 ## Important Invariants
 
-- The JSX insertion pass operates on **compiled JSX** (after Vite/SWC transforms `<div>` into `jsx("div", ...)`), not raw JSX syntax.
+- The JSX passes operate on **compiled JSX** (`<div>` as `jsx("div", ...)`), not raw JSX syntax: either the file a JSX transform produced, or the lowered copy of a file that still holds JSX.
 - Each `{expression}` maps to exactly one `_Var` — never grouped or combined.
 - The CLI extraction tool must simulate the same insertion to compute matching hashes.
 - Processing functions have a 1-to-1 relationship with their Babel visitor counterparts.

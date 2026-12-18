@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/format",
-  "version": "0.1.11",
+  "version": "12.0.0",
   "description": "Locale and formatting utilities for General Translation",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -63,16 +63,6 @@
         "default": "./dist/index.mjs"
       }
     },
-    "./types": {
-      "require": {
-        "types": "./dist/types.d.cts",
-        "default": "./dist/types.cjs"
-      },
-      "import": {
-        "types": "./dist/types.d.mts",
-        "default": "./dist/types.mjs"
-      }
-    },
     "./internal": {
       "require": {
         "types": "./dist/internal.d.cts",
@@ -82,16 +72,6 @@
         "types": "./dist/internal.d.mts",
         "default": "./dist/internal.mjs"
       }
-    }
-  },
-  "typesVersions": {
-    "*": {
-      "types": [
-        "./dist/types.d.cts"
-      ],
-      "internal": [
-        "./dist/internal.d.cts"
-      ]
     }
   }
 }

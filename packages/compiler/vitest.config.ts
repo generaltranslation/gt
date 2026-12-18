@@ -11,7 +11,7 @@ export default mergeConfig(
       // by test bodies. Each project below runs in one reused worker, so those
       // imports happen once per project instead of once per test file.
       isolate: false,
-      poolOptions: { forks: { singleFork: true } },
+      maxWorkers: 1,
       projects: [
         {
           extends: true,

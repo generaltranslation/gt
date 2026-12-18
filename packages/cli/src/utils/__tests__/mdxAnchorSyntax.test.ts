@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   neutralizeAnchorIds,
-  restoreAnchorIds,
-  parseMdxTolerantly,
+  parseMdx,
   parseMdxForRoundTrip,
 } from '../mdxAnchorSyntax.js';
 import { visit } from 'unist-util-visit';
@@ -49,21 +48,9 @@ describe('mdxAnchorSyntax', () => {
     });
   });
 
-  describe('restoreAnchorIds', () => {
-    it('round-trips with neutralizeAnchorIds', () => {
-      const input = '## Foo {#bar}\n\n### Baz {#qux}\n';
-      expect(restoreAnchorIds(neutralizeAnchorIds(input).content)).toBe(input);
-    });
-
-    it('leaves escaped braces that are not anchors alone', () => {
-      const input = '### allowPasswordAutocomplete \\{Boolean}\n';
-      expect(restoreAnchorIds(input)).toBe(input);
-    });
-  });
-
-  describe('parseMdxTolerantly', () => {
+  describe('parseMdx', () => {
     it('parses a document that uses custom heading IDs', () => {
-      const ast = parseMdxTolerantly('## Foo {#bar}\n');
+      const ast = parseMdx('## Foo {#bar}\n', 'mintlify');
       const texts: string[] = [];
       visit(ast, 'heading', (node) => {
         visit(node, 'text', (t: { value: string }) => texts.push(t.value));
@@ -72,8 +59,9 @@ describe('mdxAnchorSyntax', () => {
     });
 
     it('reports correct line positions for anchored headings in JSX', () => {
-      const ast = parseMdxTolerantly(
-        '<Tabs>\n  <Tab title="x">\n\n## Foo {#bar}\n\n  </Tab>\n</Tabs>\n'
+      const ast = parseMdx(
+        '<Tabs>\n  <Tab title="x">\n\n## Foo {#bar}\n\n  </Tab>\n</Tabs>\n',
+        'mintlify'
       );
       const lines: number[] = [];
       visit(ast, 'heading', (node) => lines.push(node.position!.start.line));
@@ -81,14 +69,20 @@ describe('mdxAnchorSyntax', () => {
     });
 
     it('still throws for genuinely invalid MDX', () => {
-      expect(() => parseMdxTolerantly('<Foo {...bad syntax} />\n')).toThrow();
+      expect(() => parseMdx('<Foo {...bad syntax} />\n', 'mintlify')).toThrow();
     });
   });
 
-  describe('parseMdxForRoundTrip', () => {
-    it('flags when anchors were neutralized', () => {
-      expect(parseMdxForRoundTrip('## Foo {#bar}\n').neutralized).toBe(true);
-      expect(parseMdxForRoundTrip('## Foo\n').neutralized).toBe(false);
+  it('distinguishes authored escapes from braces escaped only for parsing', () => {
+    const ast = parseMdxForRoundTrip(
+      '## A {#a}\n\n## B \\{#b\\}\n',
+      'mintlify',
+      'test.mdx'
+    );
+    const texts: string[] = [];
+    visit(ast, 'text', (node) => {
+      texts.push(node.value);
     });
+    expect(texts).toEqual(['A {#a}', 'B \\{#b\\}']);
   });
 });

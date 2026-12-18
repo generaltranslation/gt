@@ -1,11 +1,12 @@
 {
   "name": "gt-node",
-  "version": "1.0.46",
+  "version": "12.0.0",
   "description": "Node.js utilities for General Translation",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
   "types": "dist/index.d.cts",
   "files": [
+    "config-schema.json",
     "dist",
     "CHANGELOG.md"
   ],
@@ -56,6 +57,7 @@
     "definition": "dist/index.d.cts"
   },
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "gt-i18n": "workspace:*",
     "generaltranslation": "workspace:*"
   },
@@ -70,14 +72,14 @@
         "default": "./dist/index.mjs"
       }
     },
-    "./types": {
+    "./compat": {
       "require": {
-        "types": "./dist/types.d.cts",
-        "default": "./dist/types.cjs"
+        "types": "./dist/compat.d.cts",
+        "default": "./dist/compat.cjs"
       },
       "import": {
-        "types": "./dist/types.d.mts",
-        "default": "./dist/types.mjs"
+        "types": "./dist/compat.d.mts",
+        "default": "./dist/compat.mjs"
       }
     },
     "./internal": {
@@ -89,16 +91,6 @@
         "types": "./dist/internal.d.mts",
         "default": "./dist/internal.mjs"
       }
-    }
-  },
-  "typesVersions": {
-    "*": {
-      "types": [
-        "./dist/types.d.cts"
-      ],
-      "internal": [
-        "./dist/internal.d.cts"
-      ]
     }
   }
 }

@@ -1,0 +1,10 @@
+{
+  "title": "Vue",
+  "icon": "Vue",
+  "root": true,
+  "description": "gt-vue",
+  "pages": [
+    "./v11",
+    "./v12"
+  ]
+}

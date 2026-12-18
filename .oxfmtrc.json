@@ -15,8 +15,12 @@
   "sortPackageJson": false,
   "ignorePatterns": [
     ".changeset/*.md",
+    ".changeset/pre/*.md",
+    "docs/en-US/**",
+    "docs/DOCS-SKILL.md",
     "examples/next-chatbot/lib/db/migrations/**",
     "tests/seeds/*",
+    "tools/message-format-bench/results/*",
     "tests/apps/compiler-cli-parity/**",
     "packages/vue-extractor/src/internal/__tests__/fixtures/template-runtime-parity.vue",
     "**/next-env.d.ts",

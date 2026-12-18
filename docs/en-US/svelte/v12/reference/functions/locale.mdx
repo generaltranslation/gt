@@ -1,0 +1,45 @@
+---
+
+title: Locale functions
+description: Resolve request preferences and read or change the active locale. API reference for parseLocale, locale getters, setLocale, and onLocaleChange.
+
+---
+
+Call [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) before resolving requests. For reactive reads inside components, use [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale).
+
+## `parseLocale` [#parse-locale]
+
+{/* sdk:call gt-svelte#parseLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `request` | `Pick<Request, 'headers'>` | An incoming Web Request or any object exposing a Fetch `Headers` instance. |
+
+**Returns:** `string`
+
+{/* /sdk */}
+
+Pass an incoming Web `Request` or an object with Fetch `Headers`. The configured locale cookie takes priority over `Accept-Language`. If neither matches, the result is `defaultLocale`. Pass the result to [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations).
+
+## Read configuration [#configuration]
+
+- `getDefaultLocale()` returns the source locale. `getLocales()` lists supported locales, including the source.
+- `getLocaleProperties(locale)` reads locale metadata, including configured overrides. `resolveCanonicalLocale(locale)` maps an alias to its canonical code.
+- `getVersionId()` returns the source version ID, if configured.
+
+## Change the browser locale [#browser]
+
+Use `getLocale()` to read the current locale. Await `setLocale(locale)` to change it. `onLocaleChange(listener)` subscribes to changes and returns a function that removes the listener.
+
+```ts title="src/locale.ts"
+import { getLocale, onLocaleChange, setLocale } from 'gt-svelte';
+
+export async function switchToFrench() {
+  const unsubscribe = onLocaleChange((locale) => console.log(locale));
+  try {
+    if (getLocale() !== 'fr') await setLocale('fr');
+  } finally {
+    unsubscribe();
+  }
+}
+```

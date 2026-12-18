@@ -1,13 +1,39 @@
 import { toast } from '@payloadcms/ui';
+import {
+  ApiError,
+  isTransientApiError,
+  type TranslateFilesErrors,
+} from '@generaltranslation/api';
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { useState } from 'react';
-import { createGtPayloadDiagnostic } from '../diagnostics';
-import type { RunProgress } from '../runs';
+import { createGtPayloadDiagnostic } from '../utils/diagnostics';
+import type { RunProgress } from '../plugin/runs';
 import { followRun, startRun, type Scope } from './api';
-import { localeNames, type LocaleOption } from './locales';
+import type { LocaleOption } from '../utils/locales';
+import { localeNames } from './locales';
 
 const documents = (count: number) =>
   count === 1 ? 'one document' : `${count} documents`;
+
+// The API's message names the billing stop; the hint says where to fix it.
+const billingHints: Partial<Record<string, string>> = {
+  usage_limit_reached:
+    'Upgrade your plan in the General Translation dashboard to keep translating.',
+  spend_limit_reached:
+    'Raise your spend limit in the General Translation dashboard to keep translating.',
+  credits_insufficient:
+    'Add credits in the General Translation dashboard to keep translating.',
+} satisfies Partial<
+  Record<NonNullable<TranslateFilesErrors[402]['code']>, string>
+>;
+const defaultBillingHint =
+  'Check your billing in the General Translation dashboard to keep translating.';
+
+// Only a failure that may clear, or one that never reached the plugin, is worth trying again.
+const retryAdvice = (error: unknown) =>
+  isTransientApiError(error) || !(error instanceof ApiError)
+    ? ' Try again.'
+    : ' Check the browser console for details.';
 
 // Starts and follows translation and save runs, and reports the outcome.
 export function useTranslate(options: LocaleOption[], onDone?: () => void) {
@@ -33,7 +59,13 @@ export function useTranslate(options: LocaleOption[], onDone?: () => void) {
           details: formatDiagnosticErrorDetails(error),
         })
       );
-      toast.error(failure);
+      // Trying again does not help when the user may not edit the document.
+      toast.error(
+        // Payload's own refusal has no code; a 403 relayed from GT has one.
+        error instanceof ApiError && error.status === 403 && !error.code
+          ? "You don't have permission to edit this document."
+          : failure + retryAdvice(error)
+      );
     } finally {
       setProgress(null);
       onDone?.();
@@ -50,9 +82,9 @@ export function useTranslate(options: LocaleOption[], onDone?: () => void) {
       route,
       () => startRun(route, 'translate', scope, { locales, saveLocalEdits }),
       (done) => {
-        if (done.usageLimitReached)
+        if (done.billingMessage !== null)
           toast.error(
-            "You've reached your plan's translation limit. Upgrade your plan in the General Translation dashboard to keep translating."
+            `${done.billingMessage.replace(/([^.!?])$/, '$1.')} ${billingHints[done.billingCode ?? ''] ?? defaultBillingHint}`
           );
         else if (done.failedLocales.length)
           toast.error(
@@ -68,7 +100,7 @@ export function useTranslate(options: LocaleOption[], onDone?: () => void) {
           );
         else toast.success(`Translated into ${localeNames(locales, options)}.`);
       },
-      "Couldn't translate. Try again."
+      "Couldn't translate."
     );
 
   const save = (route: string, scope: Scope, locales: string[]) =>
@@ -84,7 +116,7 @@ export function useTranslate(options: LocaleOption[], onDone?: () => void) {
           );
         else toast.success('Your edits are saved.');
       },
-      "Couldn't save your edits. Try again."
+      "Couldn't save your edits."
     );
 
   return { progress, busy: progress !== null, run, save };

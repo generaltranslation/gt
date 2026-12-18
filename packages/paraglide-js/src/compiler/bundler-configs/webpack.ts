@@ -15,6 +15,9 @@ export const rspackConfig = webpackLikeConfig('rspack', 'rspack.config');
 /**
  * `resolve.alias` of a config in webpack's format. The file is imported as it
  * is, so a TypeScript one needs a Node.js that runs TypeScript.
+ *
+ * @param name - Display name of the bundler for logs and warnings.
+ * @param baseName - Config filename prefix (for example, `'webpack.config'`).
  */
 export function webpackLikeConfig(
   name: string,

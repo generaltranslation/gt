@@ -1,17 +1,13 @@
-import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useLocale } from '../../hooks/condition-store';
 import { computeNum, type NumProps } from './Num.shared';
+import type { GTMarker } from '../../utils/marker';
 
 // ===== Component ===== //
 
-function GtInternalNum({
-  _enableI18n,
-  _locale,
-  ...props
-}: NumProps): string | null {
+function GtInternalNum(props: NumProps): string | null {
   return computeNum({
     ...props,
-    _enableI18n: _enableI18n ?? useEnableI18n(),
-    _locale: _locale ?? useLocale(),
+    _locale: useLocale(),
   });
 }
 
@@ -20,8 +16,12 @@ function Num(props: NumProps): React.JSX.Element {
 }
 
 /** @internal _gtt - The GT transformation for the component. */
-GtInternalNum._gtt = 'variable-number-automatic';
-Num._gtt = 'variable-number';
+GtInternalNum._gtt = {
+  kind: 'variable',
+  variableType: 'n',
+  automatic: true,
+} satisfies GTMarker;
+Num._gtt = { kind: 'variable', variableType: 'n' } satisfies GTMarker;
 
 // ===== Exports ===== //
 

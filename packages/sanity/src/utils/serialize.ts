@@ -55,25 +55,22 @@ export function serializeDocument(
   let docToSerialize = stripIgnoredFields(
     document,
     pluginConfig.getIgnoreFields(),
+    pluginConfig.getPreserveFields(),
     pluginConfig.getDedupeFields()
   );
 
   // The internationalized-array model collapses each localized field down to
   // its source-locale value, then serializes through the standard document
   // path so the existing HTML format and deserializer are reused as-is.
-  let innerLevel: TranslationLevel = level;
   if (level === 'internationalizedArray') {
     docToSerialize = collapseToSourceLocale(
       docToSerialize,
       baseLanguage
     ) as SanityDocument;
-    innerLevel = 'document';
   }
 
   const serialized = BaseDocumentSerializer(schema).serializeDocument(
     docToSerialize,
-    innerLevel,
-    baseLanguage,
     stopTypes,
     serializers
   );
@@ -83,9 +80,10 @@ export function serializeDocument(
 function stripIgnoredFields(
   document: SanityDocument,
   ignoreFields: FieldMatcher[],
+  preserveFields: FieldMatcher[],
   dedupeFields: FieldMatcher[]
 ): SanityDocument {
-  const fieldsToStrip = [...ignoreFields, ...dedupeFields];
+  const fieldsToStrip = [...ignoreFields, ...preserveFields, ...dedupeFields];
   if (fieldsToStrip.length === 0) return document;
 
   const strippedDoc = JSON.parse(JSON.stringify(document)) as SanityDocument;

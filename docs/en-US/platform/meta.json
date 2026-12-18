@@ -1,0 +1,7 @@
+{
+  "title": "Platform",
+  "icon": "GT",
+  "root": true,
+  "description": "Dashboard, Agents, APIs",
+  "pages": ["./index", "./dashboard", "./locadex", "./core", "./openapi"]
+}

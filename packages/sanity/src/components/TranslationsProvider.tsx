@@ -17,8 +17,9 @@ import {
   Secrets,
   TranslationLocale,
   TranslationFunctionContext,
-} from '../types';
-import { api, overrideConfig, pluginConfig } from '../adapter/core';
+} from '../types/types';
+import { pluginConfig, projectFor } from '../adapter/core';
+import { getDefaultBranchId } from '../adapter/getDefaultBranchId';
 import { getTranslationStrategy } from '../translation/strategy';
 import { uploadFiles } from '../translation/uploadFiles';
 import { resolvePreviewUrls } from '../translation/previewUrls';
@@ -52,6 +53,7 @@ import {
   ImportOptions,
 } from '../utils/importUtils';
 import { processBatch } from '../utils/batchProcessor';
+import { apiErrorCause } from '../utils/apiErrorCause';
 import {
   publishTranslations,
   TRANSLATION_DOCS_FOR_PUBLISH_QUERY,
@@ -92,6 +94,10 @@ import {
 } from '../utils/documentIds';
 import { getDocumentFileName } from '../utils/fileNames';
 import {
+  existingTranslationsUploadToasts,
+  filterUploadedDocuments,
+} from '../utils/batchResults';
+import {
   getPreferencesStorageKey,
   readPreferences,
   writePreferences,
@@ -130,7 +136,7 @@ export type TranslateAllOptions = {
   force?: boolean;
 };
 
-export type PublishTranslationsOptions = {
+type PublishTranslationsOptions = {
   /**
    * Publish only translations in these locales. Omitted or `null` publishes
    * every translation of the source documents, whatever its locale.
@@ -551,22 +557,9 @@ const TranslationsProviderContent: React.FC<
     }
   }, [allowNonDefault, client, singleDocument]);
 
-  const fetchLocales = useCallback(async () => {
+  const fetchLocales = useCallback(() => {
     if (!secrets) return;
-    try {
-      const availableLocales = await getLocales(
-        secrets,
-        singleDocumentLanguage
-      );
-      setLocales(availableLocales);
-    } catch {
-      toast.push({
-        title:
-          'Locales could not be loaded. Check your General Translation credentials and try again.',
-        status: 'error',
-        closable: true,
-      });
-    }
+    setLocales(getLocales(singleDocumentLanguage));
   }, [secrets, singleDocumentLanguage]);
 
   const fetchExistingTranslations = useCallback(async () => {
@@ -896,10 +889,25 @@ const TranslationsProviderContent: React.FC<
               )
             : availableLocaleIds;
 
+        // Without the branch, the result a forced run discards cannot be told
+        // from the new one.
+        if (force && !branchId) throw new Error('Branch not loaded');
+
+        const uploadResult = await uploadFiles(transformedDocuments, secrets);
+        // Only the documents General Translation saved can be translated.
+        const uploadedDocuments = filterUploadedDocuments(
+          transformedDocuments,
+          uploadResult
+        );
+        if (uploadedDocuments.length === 0) {
+          throw new Error('No documents were uploaded to General Translation');
+        }
+        await initProject(uploadResult, { timeout: 600 }, secrets);
+
         const enqueuedStatusKeys = new Set<string>();
         const enqueuedStableKeys = new Set<string>();
         const enqueuedFiles: FileProperties[] = [];
-        for (const { info } of transformedDocuments) {
+        for (const { info } of uploadedDocuments) {
           for (const localeId of targetLocaleIdsByDocument?.get(
             info.documentId
           ) ?? availableLocaleIds) {
@@ -923,13 +931,6 @@ const TranslationsProviderContent: React.FC<
             });
           }
         }
-
-        // Without the branch, the result a forced run discards cannot be told
-        // from the new one.
-        if (force && !branchId) throw new Error('Branch not loaded');
-
-        const uploadResult = await uploadFiles(transformedDocuments, secrets);
-        await initProject(uploadResult, { timeout: 600 }, secrets);
 
         // Recorded before the jobs exist, so a refresh that answers while they
         // are being created cannot report a discarded result as the new one.
@@ -965,7 +966,7 @@ const TranslationsProviderContent: React.FC<
         // imports bump it), so status lookups go through getVersionId instead.
         // Persisted to sessionStorage so the pins survive a page refresh.
         const nextUploadedVersions = new Map(uploadedVersions);
-        for (const { info } of transformedDocuments) {
+        for (const { info } of uploadedDocuments) {
           if (info.versionId) {
             nextUploadedVersions.set(info.documentId, info.versionId);
           }
@@ -1019,11 +1020,18 @@ const TranslationsProviderContent: React.FC<
 
         toast.push({
           title: force
-            ? `Retranslating ${sourceDocuments.length} documents from scratch`
-            : `Translation tasks created for ${sourceDocuments.length} documents`,
+            ? `Retranslating ${uploadedDocuments.length} documents from scratch`
+            : `Translation tasks created for ${uploadedDocuments.length} documents`,
           status: 'success',
           closable: true,
         });
+        if (uploadResult.summary.failed > 0) {
+          toast.push({
+            title: `${uploadResult.summary.failed} document(s) could not be uploaded and were not translated. Check the console for details.`,
+            status: 'warning',
+            closable: true,
+          });
+        }
         if (skippedOriginalCount > 0) {
           toast.push({
             title: `Skipped ${skippedOriginalCount} document(s) written in a locale other than ${pluginConfig.getSourceLocale()}`,
@@ -1034,10 +1042,10 @@ const TranslationsProviderContent: React.FC<
           });
         }
         return [...enqueuedStatusKeys];
-      } catch {
+      } catch (error) {
+        console.error('Error creating translation tasks:', error);
         toast.push({
-          title:
-            'Translation tasks could not be created. No documents were changed. Try again or check the console for details.',
+          title: `Translation tasks could not be created. No documents were changed. ${apiErrorCause(error, 'Try again or check the console for details.')}`,
           status: 'error',
           closable: true,
         });
@@ -1108,8 +1116,7 @@ const TranslationsProviderContent: React.FC<
     } catch (error) {
       console.error('Error saving local edits:', error);
       toast.push({
-        title:
-          'Local edits could not all be saved. Some may already have been saved. Try again or check the console for details.',
+        title: `Local edits could not all be saved. Some may already have been saved. ${apiErrorCause(error, 'Try again or check the console for details.')}`,
         status: 'error',
         closable: true,
       });
@@ -1166,14 +1173,17 @@ const TranslationsProviderContent: React.FC<
       // exist, and this action exists for projects whose translations predate
       // General Translation, where no source has been uploaded yet. Enqueueing
       // is deliberately skipped so nothing is retranslated.
-      await uploadFiles(transformedDocuments, secrets);
+      const uploadResult = await uploadFiles(transformedDocuments, secrets);
 
       const existing = await collectExistingTranslations(
         sourceDocuments,
         availableLocaleIds,
         translationContext
       );
-      const withTranslations = transformedDocuments
+      const withTranslations = filterUploadedDocuments(
+        transformedDocuments,
+        uploadResult
+      )
         .map((document) => ({
           ...document,
           translations: existing.get(document.info.documentId) ?? [],
@@ -1181,25 +1191,34 @@ const TranslationsProviderContent: React.FC<
         .filter((document) => document.translations.length > 0);
 
       const response = await uploadTranslations(withTranslations, secrets);
-      const count = response?.uploadedFiles.length ?? 0;
-
-      toast.push({
-        title:
-          count > 0
-            ? `Uploaded ${count} existing translation(s) across ${withTranslations.length} document(s)`
-            : 'No existing translations found to upload',
-        status: count > 0 ? 'success' : 'warning',
-        closable: true,
-      });
+      for (const params of existingTranslationsUploadToasts(
+        uploadResult,
+        response,
+        withTranslations.length
+      )) {
+        toast.push({ ...params, closable: true });
+      }
+      // Preview URLs are stored all or nothing, so a translation that failed
+      // to upload would keep the saved ones from getting theirs. Results come
+      // back one per submitted translation, in order; their locales are not
+      // compared, because `pt-br` comes back as `pt-BR`.
+      const submitted = withTranslations.flatMap(({ info, translations }) =>
+        translations.map((translation) => ({ info, ...translation }))
+      );
       warnTranslationPreviewUrlFailures(
         await updateTranslationPreviewUrls(
-          withTranslations.flatMap(({ info, translations }) =>
-            info.versionId
-              ? translations.map(({ locale, document }) => ({
-                  written: document,
-                  file: { fileId: info.documentId, versionId: info.versionId },
-                  language: locale,
-                }))
+          submitted.flatMap(({ info, locale, document }, index) =>
+            info.versionId && response?.results[index]?.status === 'succeeded'
+              ? [
+                  {
+                    written: document,
+                    file: {
+                      fileId: info.documentId,
+                      versionId: info.versionId,
+                    },
+                    language: locale,
+                  },
+                ]
               : []
           ),
           client,
@@ -1209,8 +1228,7 @@ const TranslationsProviderContent: React.FC<
     } catch (error) {
       console.error('Error uploading existing translations:', error);
       toast.push({
-        title:
-          'Existing translations could not be uploaded. No documents were changed. Try again or check the console for details.',
+        title: `Existing translations could not be uploaded. No documents were changed. ${apiErrorCause(error, 'Try again or check the console for details.')}`,
         status: 'error',
         closable: true,
       });
@@ -1303,8 +1321,7 @@ const TranslationsProviderContent: React.FC<
     } catch (error) {
       console.error('Error importing translations:', error);
       toast.push({
-        title:
-          'Translations could not be imported. No documents were changed. Try again or check the console for details.',
+        title: `Translations could not be imported. No documents were changed. ${apiErrorCause(error, 'Try again or check the console for details.')}`,
         status: 'error',
         closable: true,
       });
@@ -1457,8 +1474,7 @@ const TranslationsProviderContent: React.FC<
     } catch (error) {
       console.error('Error importing missing translations:', error);
       toast.push({
-        title:
-          'Missing translations could not be imported. No documents were changed. Try again or check the console for details.',
+        title: `Missing translations could not be imported. No documents were changed. ${apiErrorCause(error, 'Try again or check the console for details.')}`,
         status: 'error',
         closable: true,
       });
@@ -1481,12 +1497,14 @@ const TranslationsProviderContent: React.FC<
 
   const handleGetBranchId = useCallback(
     async (secrets: Secrets) => {
-      overrideConfig(secrets);
-      const defaultBranch = await api.createBranch({
-        branchName: 'main',
-        defaultBranch: true,
-      });
-      setBranchId(defaultBranch.branch.id);
+      try {
+        setBranchId(await getDefaultBranchId(projectFor(secrets)));
+      } catch (error) {
+        console.error(
+          'Could not resolve the default General Translation branch',
+          error
+        );
+      }
     },
     [secrets]
   );
@@ -1636,8 +1654,7 @@ const TranslationsProviderContent: React.FC<
       } catch (error) {
         console.error('Error refreshing translation status:', error);
         toast.push({
-          title:
-            'Translation status could not be refreshed. Try again before importing.',
+          title: `Translation status could not be refreshed. ${apiErrorCause(error, 'Try again before importing.')}`,
           status: 'error',
           closable: true,
         });
@@ -1706,7 +1723,7 @@ const TranslationsProviderContent: React.FC<
 
       setRunningLocaleImports((count) => count + 1);
       try {
-        const downloadedFiles = await downloadTranslations(
+        const [downloadedFile] = await downloadTranslations(
           [
             {
               fileId: status.fileData.fileId,
@@ -1718,7 +1735,7 @@ const TranslationsProviderContent: React.FC<
           secrets
         );
 
-        if (downloadedFiles.length > 0) {
+        if (downloadedFile) {
           try {
             const docInfo: GTFile = {
               documentId: getPublishedId(documentId),
@@ -1728,7 +1745,7 @@ const TranslationsProviderContent: React.FC<
             const written = await importDocument(
               docInfo,
               localeId,
-              downloadedFiles[0].data,
+              downloadedFile.data,
               translationContext,
               false
             );

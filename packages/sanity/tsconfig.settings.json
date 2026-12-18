@@ -1,16 +1,18 @@
 {
   "compilerOptions": {
+    "types": ["node"],
     "rootDir": ".",
     "outDir": "./dist",
 
     "target": "esnext",
-    "jsx": "preserve",
+    "jsx": "react-jsx",
     "module": "preserve",
     "moduleResolution": "bundler",
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "moduleDetection": "force",
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "allowSyntheticDefaultImports": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,

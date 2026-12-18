@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/react-core-linter",
-  "version": "0.1.16",
+  "version": "12.0.0",
   "description": "ESLint plugin for General Translation React Core integration",
   "type": "module",
   "main": "dist/index.js",
@@ -44,8 +44,7 @@
   },
   "scripts": {
     "patch": "pnpm version patch",
-    "emit-types": "sh ../../scripts/emit-types.sh",
-    "transpile": "tsdown && pnpm run emit-types",
+    "transpile": "tsdown",
     "build": "pnpm run transpile",
     "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
     "build:release": "pnpm run build:clean",
@@ -62,23 +61,20 @@
   "peerDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",
-    "eslint": "^8.0.0 || ^9.0.0"
+    "eslint": "^8.0.0 || ^9.0.0 || ^10.0.0"
   },
   "devDependencies": {
-    "@types/eslint": "^8.56.0",
-    "@types/estree": "^1.0.8",
-    "@types/estree-jsx": "^1.0.5",
     "@types/node": "catalog:",
-    "@typescript-eslint/eslint-plugin": "^8.0.0",
-    "@typescript-eslint/parser": "^8.0.0",
-    "@typescript-eslint/rule-tester": "^8.50.1",
-    "eslint": "^9.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "@typescript-eslint/rule-tester": "^8.74.0",
+    "eslint": "^10.16.0",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "dependencies": {
-    "@generaltranslation/icu": "workspace:*",
+    "generaltranslation": "workspace:*",
     "@typescript-eslint/utils": "^8.50.1"
   }
 }

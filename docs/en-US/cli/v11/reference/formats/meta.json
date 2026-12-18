@@ -1,0 +1,28 @@
+{
+  "title": "File formats",
+  "description": "Browse CLI File formats pages.",
+  "pages": [
+    "./gt-jsx-files",
+    "./json-files",
+    "./yaml-files",
+    "./ts-js-files",
+    "./po-pot-files",
+    "./mdx-md-files",
+    "./html-files",
+    "./plain-text-files",
+    "./xcstrings-files",
+    "./dot-strings-files",
+    "./dot-stringsdict-files",
+    "./android-strings-files",
+    "./resx-files",
+    "./srt-files",
+    "./lottie-files",
+    "./png-files",
+    "./jpeg-files",
+    "./webp-files",
+    "./tiff-files",
+    "./bmp-files",
+    "./avif-files",
+    "./heic-files"
+  ]
+}

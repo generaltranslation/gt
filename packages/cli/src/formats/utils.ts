@@ -1,5 +1,8 @@
-import { getLocaleProperties } from '@generaltranslation/format';
-import type { LocaleProperties } from '@generaltranslation/format/types';
+import {
+  getLocaleProperties,
+  type LocaleProperties,
+} from '@generaltranslation/format';
+import { LOCALE_NAME_LANGUAGE } from '../utils/constants.js';
 
 /**
  * Locale properties for a locale as it is written in the user's `locales` config.
@@ -26,7 +29,10 @@ import type { LocaleProperties } from '@generaltranslation/format/types';
 export function getConfiguredLocaleProperties(
   locale: string
 ): LocaleProperties {
-  return { ...getLocaleProperties(locale), code: locale };
+  return {
+    ...getLocaleProperties(locale, LOCALE_NAME_LANGUAGE),
+    code: locale,
+  };
 }
 
 // helper function to replace locale placeholders in a string

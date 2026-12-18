@@ -57,9 +57,10 @@ describe('getDesiredLocales', () => {
     expect(() => session.assertResolved()).toThrow(
       /--default-locale, --locales/
     );
+    // --defaults has no default locale to accept: no language is assumed.
     session.defaults = true;
-    await expect(getDesiredLocales(session, {})).resolves.toMatchObject({
-      defaultLocale: 'en',
+    await expect(getDesiredLocales(session, {})).resolves.toEqual({
+      defaultLocale: undefined,
       locales: undefined,
     });
   });

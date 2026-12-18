@@ -1,0 +1,165 @@
+---
+
+title: Recording walkthroughs
+description: How to capture a product flow with gt-rrweb, review the session, and save its recording bundle.
+related:
+  links:
+    - /docs/integrations/rrweb/v12/guides/configuring-recordings
+    - /docs/integrations/rrweb/v12/guides/replaying-recordings
+
+---
+
+Record a repeatable product flow once in your source locale, then save it as a self-contained JSON bundle you can review, version, and replay across locales.
+
+Complete the [rrweb Quickstart](/docs/integrations/rrweb/v12/quickstart) before following this guide.
+
+## Before you start [#before-start]
+
+Before starting a capture session:
+
+- [Configure the recorder](/docs/integrations/rrweb/v12/guides/configuring-recordings) with your `harvest` loader, capture region (`contentSelector`), and `frame` option.
+- Open the app in your source locale (matching `locales[0]`) and reset it to a clean, reproducible demo state with no sensitive data.
+- Confirm your target locale catalogs are up to date. (See [Configure localized replay](/docs/integrations/rrweb/v12/guides/configuring-recordings#localized-replay)).
+
+## Start and stop capture [#capture]
+
+Use [`useRecorder()`](/docs/integrations/rrweb/v12/reference/recorder#use-recorder) to drive capture from any component. Pass the source locale first in `locales`, followed by every target locale to harvest:
+
+```tsx title="src/RecordButton.tsx"
+'use client';
+
+import { useRecorder } from 'gt-rrweb';
+
+export function RecordButton() {
+  const { start, stop, status, isRecording } = useRecorder();
+
+  async function handleToggle() {
+    if (isRecording) {
+      const bundle = await stop();
+      if (bundle) {
+        console.log('Captured locales:', bundle.locales);
+      }
+      return;
+    }
+
+    await start({ locales: ['en', 'de', 'ja'] });
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void handleToggle()}
+      disabled={status === 'preparing'}
+    >
+      {status === 'preparing'
+        ? 'Preparing...'
+        : isRecording
+          ? 'Stop'
+          : 'Record'}
+    </button>
+  );
+}
+```
+
+Session lifecycle and persistence details:
+
+- **Status transitions:** [`status`](/docs/integrations/rrweb/v12/reference/recorder#recorder-status) moves from `'idle'` to `'preparing'` (while embedding readable same-origin `@font-face` fonts), to `'recording'`, back to `'preparing'` after `stop()` (while harvesting locale overlays), and returns to `'idle'`.
+- **Concurrent calls:** Calling `start()` while a session is already preparing or recording is ignored. Calling `stop()` while `'idle'` returns `null`; calling `stop()` during startup `'preparing'` cancels startup and returns `null`.
+- **SPA route transitions:** The recorder stores active session state at module level, so client-side navigation that remounts components does not interrupt capture.
+- **Full page unloads:** Reloading the tab or navigating away (`beforeunload`) aborts the active session without harvesting overlays or calling `onComplete`. Always call `stop()` before triggering a full document unload.
+- **Partial harvest failures:** A `loadTranslations` error for one locale skips only that locale. A broader harvest failure is non-fatal and resolves `stop()` with a valid source-only bundle.
+
+## Capture the product flow [#product-flow]
+
+After `start()` resolves, perform the walkthrough in the exact sequence viewers should see. DOM snapshots, mutations, clicks, scroll positions, SPA navigation events (`gt-nav`), and visible page content are captured into the event stream.
+
+For clean, predictable replays:
+
+- Start from a settled page and deterministic demo data.
+- Wait briefly for asynchronous views or modals to finish rendering before clicking the next target.
+- End on a clear confirmation or final state before stopping.
+- Keep secrets, real customer accounts, and internal URLs out of the recorded viewport.
+
+`gt-rrweb` automatically masks form inputs (`maskAllInputs: true`) and omits mouse-move telemetry (`sampling: { mousemove: false }`). To hide your own recording trigger buttons or internal toolbars from the captured DOM, add rrweb's `rr-block` class:
+
+```tsx title="src/RecorderToolbar.tsx"
+import { RecordButton } from './RecordButton';
+
+export function RecorderToolbar() {
+  return (
+    <div className="rr-block">
+      <RecordButton />
+    </div>
+  );
+}
+```
+
+## Drive recordings from automation [#automation]
+
+To record repeatable walkthroughs inside Playwright or another end-to-end test runner, enable `expose` on [`GTRecorder`](/docs/integrations/rrweb/v12/reference/recorder#gt-recorder):
+
+```tsx title="src/RecordingTools.tsx"
+import { GTRecorder } from 'gt-rrweb';
+import loadTranslations from './loadTranslations';
+
+export function RecordingTools() {
+  return (
+    <GTRecorder
+      expose="gtRecorder"
+      harvest={{ loadTranslations, sourceLocale: 'en' }}
+    />
+  );
+}
+```
+
+Then invoke `start()` and `stop()` from your TypeScript test and write the returned bundle to disk:
+
+```ts title="tests/record-walkthrough.spec.ts"
+import { writeFile } from 'node:fs/promises';
+import type { RecorderBundle, RecorderConfig } from 'gt-rrweb';
+
+interface ExposedRecorder {
+  start: (config: RecorderConfig) => Promise<void>;
+  stop: () => Promise<RecorderBundle | null>;
+}
+
+declare global {
+  interface Window {
+    gtRecorder?: ExposedRecorder;
+  }
+}
+
+await page.goto('http://localhost:3000/dashboard');
+await page.evaluate(() =>
+  window.gtRecorder?.start({ locales: ['en', 'es', 'fr'] })
+);
+
+// Perform walkthrough clicks and assertions...
+await page.getByRole('button', { name: 'Create report' }).click();
+
+const bundle = await page.evaluate(() => window.gtRecorder?.stop());
+if (!bundle) {
+  throw new Error('Recorder did not return a bundle');
+}
+
+await writeFile(
+  'public/walkthroughs/create-report.json',
+  JSON.stringify(bundle),
+  'utf8'
+);
+```
+
+## Store the bundle [#store-bundle]
+
+Serialize [`RecorderBundle`](/docs/integrations/rrweb/v12/reference/recorder#recorder-bundle) with `JSON.stringify(bundle)` and store it with your application assets, documentation repository, or object storage. `gt-rrweb` never uploads recordings anywhere.
+
+You can store either:
+
+- **The full bundle** (`{ events, locales, overlay }`), ready to pass directly to [`GTReplayer`](/docs/integrations/rrweb/v12/reference/replayer#gt-replayer) or [`createGTReplayer()`](/docs/integrations/rrweb/v12/reference/replayer#create-gt-replayer).
+- **Only `bundle.events`:** because `gt-rrweb` embeds [`GT_EVENT.locales`](/docs/integrations/rrweb/v12/reference/recorder#gt-event) (`gt-locales`) and `GT_EVENT.i18n` (`gt-i18n`) custom events inside the stream, the replayer automatically recovers locales and overlays when you pass `{ events }`.
+
+Note that `gt-rrweb` keeps stylesheet `<link>` tags rather than inlining full external CSS (`inlineStylesheet: false`). If your replayed recording loads stylesheets from a URL, make sure those stylesheet URLs remain reachable where the replay is viewed. (See [Styles, fonts, and privacy](/docs/integrations/rrweb/v12/reference/recorder#styles-fonts)).
+
+<Callout type="warn">
+  Inspect every serialized bundle before publishing it. Form input values are masked, but visible text, URLs, and rendered application state remain inside the event stream.
+</Callout>

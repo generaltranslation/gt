@@ -1,0 +1,33 @@
+---
+
+title: "<RelativeTime>"
+description: Format a time difference in the language of the surrounding text. API reference for the <RelativeTime> component.
+
+---
+
+Pass a date and reference time to describe when an event occurred, or a signed number with a unit for a fixed offset. Use a negative offset for the past and a positive one for the future.
+
+```vue title="src/Activity.vue"
+<script setup lang="ts">
+import { RelativeTime, T } from 'gt-vue';
+
+defineProps<{ updated: Date; now: Date }>();
+</script>
+
+<template>
+  <T>Updated <RelativeTime name="updated" :value="updated" :base-date="now" />.</T>
+  <T>Due <RelativeTime :value="1" unit="day" :options="{ numeric: 'auto' }" />.</T>
+</template>
+```
+
+## Props [#props]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `value` | Target date, signed offset, or `null` for empty output. | `Date \| number \| null` | No | — |
+| `unit` | Unit of the offset, such as `day`. Dates select a unit automatically. | `Intl.RelativeTimeFormatUnit` | Required for numbers | — |
+| `baseDate` | Reference time for a date. | `Date` | Yes | Current time |
+| `options` | Formatting options such as `numeric` and `style`. | `Intl.RelativeTimeFormatOptions` | Yes | — |
+| `name` | Static placeholder label for translators. | `string` | Yes | — |
+
+Pass the same `baseDate` on the server and client to avoid hydration differences. For `Intl.RelativeTimeFormat`, `numeric: 'auto'` allows words such as “tomorrow” instead of “in 1 day.” Use the optional static `name` to label the variable inside [`<T>`](/docs/vue/v12/reference/components/t).

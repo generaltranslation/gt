@@ -28,31 +28,33 @@ describe('@generaltranslation/format package exports', () => {
   it('loads and formats from the built CJS entrypoints', () => {
     const require = createRequire(import.meta.url);
     const format = require('@generaltranslation/format');
-    const { HTML_CONTENT_PROPS } = require('@generaltranslation/format/types');
-    const {
-      getCachedPluralRules,
-    } = require('@generaltranslation/format/internal');
 
-    expect(
-      format.formatMessage('Hi {name}', { variables: { name: 'Ada' } })
-    ).toBe('Hi Ada');
-    expect(format.formatCutoff('Hello, world!', { maxChars: 8 })).toBe(
+    const locales = 'en';
+    const now = Date.now();
+    expect(format.formatCutoff('Hello, world!', { locales, maxChars: 8 })).toBe(
       'Hello, …'
     );
-    expect(format.formatNum(1234.5)).toBe('1,234.5');
-    expect(format.formatCurrency(1234.5, 'USD')).toBe('$1,234.50');
-    expect(format.formatList(['apples', 'bananas'])).toBe('apples and bananas');
-    expect(format.formatRelativeTime(-1, 'day')).toBe('yesterday');
-    expect(
-      format.formatRelativeTimeFromDate(new Date(Date.now() - 86_400_000))
-    ).toBe('yesterday');
-    expect(new format.LocaleConfig().formatNum(1234.5, 'en-US')).toBe(
-      '1,234.5'
+    expect(format.formatNum(1234.5, { locales })).toBe('1,234.5');
+    expect(format.formatCurrency(1234.5, 'USD', { locales })).toBe('$1,234.50');
+    expect(format.formatList(['apples', 'bananas'], { locales })).toBe(
+      'apples and bananas'
     );
-    expect(format.getRegionProperties('US').name).toBe('United States');
+    expect(format.formatRelativeTime(-1, 'day', { locales })).toBe('yesterday');
+    expect(
+      format.formatRelativeTimeFromDate(new Date(now - 86_400_000), {
+        locales,
+        baseDate: new Date(now),
+      })
+    ).toBe('yesterday');
+    expect(
+      new format.GTIntl(
+        { defaultLocale: 'en', timeZone: 'UTC', localeMatcher: 'best fit' },
+        { locale: 'en-US' }
+      ).formatNum(1234.5)
+    ).toBe('1,234.5');
+    expect(format.getRegionProperties('US', 'en').name).toBe('United States');
     expect(format.standardizeLocale('en-us')).toBe('en-US');
-    expect(HTML_CONTENT_PROPS.pl).toBe('placeholder');
-    expect(getCachedPluralRules(['en'])).toBe(getCachedPluralRules(['en']));
+    expect(format.HTML_CONTENT_PROPS.pl).toBe('placeholder');
   });
 
   it('loads and formats from the built ESM entrypoints', () => {
@@ -64,11 +66,11 @@ describe('@generaltranslation/format package exports', () => {
         `
           import assert from 'node:assert/strict';
           import {
-            LocaleConfig,
+            GTIntl,
+            HTML_CONTENT_PROPS,
             formatCurrency,
             formatCutoff,
             formatList,
-            formatMessage,
             formatNum,
             formatRelativeTime,
             formatRelativeTimeFromDate,
@@ -76,34 +78,25 @@ describe('@generaltranslation/format package exports', () => {
             isValidLocale,
             resolveCanonicalLocale,
           } from '@generaltranslation/format';
-          import { HTML_CONTENT_PROPS } from '@generaltranslation/format/types';
-          import { getCachedPluralRules } from '@generaltranslation/format/internal';
 
+          const now = Date.now();
+          assert.equal(formatCutoff('Hello, world!', { locales: 'en', maxChars: 8 }), 'Hello, …');
+          assert.equal(formatNum(1234.5, { locales: 'en' }), '1,234.5');
+          assert.equal(formatCurrency(1234.5, 'USD', { locales: 'en' }), '$1,234.50');
+          assert.equal(formatList(['apples', 'bananas'], { locales: 'en' }), 'apples and bananas');
+          assert.equal(formatRelativeTime(-1, 'day', { locales: 'en' }), 'yesterday');
           assert.equal(
-            formatMessage('Hi {name}', { variables: { name: 'Ada' } }),
-            'Hi Ada'
-          );
-          assert.equal(formatCutoff('Hello, world!', { maxChars: 8 }), 'Hello, …');
-          assert.equal(formatNum(1234.5), '1,234.5');
-          assert.equal(formatCurrency(1234.5, 'USD'), '$1,234.50');
-          assert.equal(formatList(['apples', 'bananas']), 'apples and bananas');
-          assert.equal(formatRelativeTime(-1, 'day'), 'yesterday');
-          assert.equal(
-            formatRelativeTimeFromDate(new Date(Date.now() - 86_400_000)),
+            formatRelativeTimeFromDate(new Date(now - 86_400_000), { locales: 'en', baseDate: new Date(now) }),
             'yesterday'
           );
           assert.equal(
-            new LocaleConfig({ customMapping: { en: 'English' } }).getLocaleName('en'),
+            new GTIntl({ defaultLocale: 'en', timeZone: 'UTC', localeMatcher: 'best fit', customMapping: { en: 'English' } }).getLocaleName('en'),
             'English'
           );
-          assert.equal(getRegionProperties('419').emoji, '🌎');
+          assert.equal(getRegionProperties('419', 'en').emoji, '🌎');
           assert.equal(isValidLocale('en-US'), true);
           assert.equal(resolveCanonicalLocale('en-US'), 'en-US');
           assert.equal(HTML_CONTENT_PROPS.pl, 'placeholder');
-
-          const pluralRules = getCachedPluralRules(['en']);
-          assert.equal(pluralRules, getCachedPluralRules(['en']));
-          assert.equal(pluralRules.select(1), 'one');
         `,
       ],
       { cwd: packageRoot, stdio: 'pipe' }

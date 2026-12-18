@@ -1,0 +1,140 @@
+---
+
+title: Configuring Vue
+description: How to configure gt-vue, gt.config.json, build tooling, and server rendering for a Vue 3 application.
+related:
+  links:
+    - /docs/vue/v12/guides/storing-translations
+    - /docs/vue/v12/guides/managing-locales
+    - /docs/vue/v12/guides/developing-spa-translations
+    - /docs/vue/v12/guides/translating-content
+
+---
+
+Set up the runtime once, then install a Vue plugin for each app. The CLI uses the same locale configuration to extract messages and translate them.
+
+## Configure `gt.config.json` [#gt-config]
+
+Create `gt.config.json` at your project root so the CLI knows your source locale, target locales, and catalog output path:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "localeMatcher": "lookup",
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+- `defaultLocale` is required and names the language your source copy is written in. It also acts as the fallback locale.
+- `locales` lists the target locale codes the CLI generates. Choose codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales).
+- `files.gt.output` controls where local catalogs are written, using `[locale]` as the placeholder for each target locale.
+
+By default, Vue extraction scans root `*.vue` files and conventional Vue and Nuxt directories (`src`, `app`, `pages`, `components`, `composables`, `layers`, `layouts`, `middleware`, `modules`, `plugins`, `server`, `shared`, `stores`, `utils`, and `views`) across `.vue`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, and `.cts` files. Add a top-level `src` array of glob patterns when your source files live elsewhere.
+
+## Register the Vue plugin [#register-plugin]
+
+Call [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) at module scope in code shared by your client and server. For local files, pass a loader that matches [`files.gt.output`](/docs/vue/v12/reference/config#filesgtoutput):
+
+```ts title="src/gt.ts"
+import { initializeGT } from 'gt-vue';
+import gtConfig from '../gt.config.json';
+
+const { defaultLocale, locales, localeMatcher } = gtConfig;
+if (localeMatcher !== 'lookup' && localeMatcher !== 'best fit') {
+  throw new Error('Invalid localeMatcher in gt.config.json');
+}
+
+initializeGT({
+  defaultLocale,
+  locales,
+  localeMatcher,
+  loadTranslations: async (locale) => (await import(`./_gt/${locale}.json`)).default,
+});
+```
+
+This example uses strict [locale matching](/docs/vue/v12/reference/types/plugin-options#localematcher). TypeScript infers `localeMatcher` from JSON as `string`. Check the value before passing it to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa). To use the default, omit `localeMatcher` from both the JSON and the initializer and skip the check.
+
+Import this module before calling [`createGT()`](/docs/vue/v12/reference/functions/create-gt). The plugin owns the app's locale, not the shared configuration:
+
+```ts title="src/main.ts"
+import './gt';
+import { createApp } from 'vue';
+import { createGT } from 'gt-vue';
+import App from './App.vue';
+
+createApp(App).use(createGT()).mount('#app');
+```
+
+For browser-only apps that translate constants as soon as their modules load, use [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) **instead** of these two steps. (See [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).
+
+## Load translation catalogs [#load-catalogs]
+
+- **Local files or your own endpoint:** Supply [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations). The browser can show source content while the initial catalog loads.
+- **General Translation CDN:** Configure a project ID and omit the loader. [Publish the translations](/docs/vue/v12/guides/storing-translations#cdn) before serving the app.
+- **Development:** Add [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) to Vite and use a project key restricted to **Runtime translation**. Missing entries can then translate on demand without rebuilding catalogs.
+
+## Align build tooling and compiler options [#build-tooling]
+
+The Vue extractor parses Single-File Components (`.vue`), Vue JSX/TSX files, Composition API (`<script setup>` and `setup()`), and Options API (`defineComponent` and default-exported component objects).
+
+### Vite and Nuxt compiler options
+
+Vue template compiler options that change template text nodes — `whitespace` (`"condense"` or `"preserve"`) and custom interpolation `delimiters` — change content hashes. The CLI statically inspects `vite.config.*` (for `@vitejs/plugin-vue` and `@vitejs/plugin-vue-jsx`) or `nuxt.config.*` (`defineNuxtConfig`) without executing them so extraction matches your build.
+
+Keep those options as static literals. If your Vite config is in a non-standard location, or if both `vite.config.*` and `nuxt.config.*` exist at the project root, set `files.gt.parsingFlags` explicitly in `gt.config.json`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json",
+      "parsingFlags": {
+        "viteConfigPath": "config/vite.app.ts",
+        "vueCompilerOptions": {
+          "whitespace": "preserve",
+          "delimiters": ["${", "}"]
+        }
+      }
+    }
+  }
+}
+```
+
+### TypeScript and JavaScript path aliases
+
+When your app imports local wrapper modules or components through path aliases, pass your TypeScript or JavaScript config to the CLI:
+
+```bash
+npx gt translate --tsconfig tsconfig.app.json
+```
+
+`--tsconfig` is a CLI flag, not a `gt.config.json` key. When omitted, extraction discovers the nearest config automatically.
+
+## Configure server rendering [#ssr]
+
+Share configuration and the translation cache, not the active locale. Resolve each incoming request with [`parseLocale()`](/docs/vue/v12/reference/functions/locale#parse-locale), then load the initial catalogs with [`getTranslationsSnapshot()`](/docs/vue/v12/reference/functions/create-gt#ssr):
+
+```ts title="src/entry-server.ts"
+import './gt';
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { createGT, getTranslationsSnapshot, parseLocale } from 'gt-vue';
+import App from './App.vue';
+
+export async function render(request: Request) {
+  const locale = parseLocale(request);
+  const translations = await getTranslationsSnapshot(locale);
+  const state = { locale, translations };
+  const app = createSSRApp(App).use(createGT(state));
+  return { html: await renderToString(app), state };
+}
+```
+
+Transfer `state` with your framework's safe serialization mechanism. On the client, import `./gt` and hydrate with `createSSRApp(App).use(createGT(state)).mount('#app')`. Reusing both the locale and the snapshot keeps the first client render consistent with the HTML, even if a browser cookie or the shared cache has changed.

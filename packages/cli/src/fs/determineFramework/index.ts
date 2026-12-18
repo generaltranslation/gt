@@ -6,27 +6,18 @@ import { Libraries } from '../../types/libraries.js';
 import { detectPythonLibrary } from './detectPythonLibrary.js';
 import { manifestDirectlyDeclaresGTVue } from '@generaltranslation/vue-extractor/integration';
 
-type DeterminedLibrary = {
+type DeterminedCLILibrary = {
   library: SupportedLibraries;
   additionalModules: SupportedLibraries[];
-};
-
-type DeterminedCLILibrary = DeterminedLibrary & {
   directlyDeclaresVue: boolean;
 };
-
-/** Preserves the historical public detection result shape. */
-export function determineLibrary(): DeterminedLibrary {
-  const { directlyDeclaresVue: _directlyDeclaresVue, ...selection } =
-    determineLibraryForCLI();
-  return selection;
-}
 
 /** Includes the direct Vue signal needed to select a mixed command adapter. */
 export function determineLibraryForCLI(): DeterminedCLILibrary {
   let library: SupportedLibraries = 'base';
   const additionalModules: SupportedLibraries[] = [];
   let directlyDeclaresVue = false;
+  let declaresGTI18n = false;
   try {
     // Get the current working directory (where the CLI is being run)
     const cwd = process.cwd();
@@ -53,6 +44,8 @@ export function determineLibraryForCLI(): DeterminedCLILibrary {
         library = Libraries.GT_REACT_NATIVE;
       } else if (dependencies[Libraries.GT_NODE]) {
         library = Libraries.GT_NODE;
+      } else if (dependencies[Libraries.GT_SVELTE]) {
+        library = Libraries.GT_SVELTE;
       } else if (dependencies['next-intl']) {
         library = 'next-intl';
       } else if (dependencies['i18next']) {
@@ -62,6 +55,7 @@ export function determineLibraryForCLI(): DeterminedCLILibrary {
       if (dependencies['i18next-icu']) {
         additionalModules.push('i18next-icu');
       }
+      declaresGTI18n = Boolean(dependencies[Libraries.GT_I18N]);
     }
 
     // If no JS library found, check for Python project files
@@ -76,6 +70,11 @@ export function determineLibraryForCLI(): DeterminedCLILibrary {
     // keeps its historical command surface and priority in mixed projects.
     if (library === 'base' && directlyDeclaresVue) {
       library = Libraries.GT_VUE;
+    }
+
+    // Every GT framework package depends on gt-i18n, so any other match is more specific.
+    if (library === 'base' && declaresGTI18n) {
+      library = Libraries.GT_I18N;
     }
 
     // Fallback to base if neither is found

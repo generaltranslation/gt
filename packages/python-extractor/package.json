@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/python-extractor",
-  "version": "0.2.68",
+  "version": "12.0.0",
   "description": "Python source code extraction for General Translation",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -8,8 +8,7 @@
   "author": "General Translation, Inc.",
   "license": "MIT",
   "scripts": {
-    "emit-types": "sh ../../scripts/emit-types.sh",
-    "transpile": "tsdown && pnpm run emit-types",
+    "transpile": "tsdown",
     "build": "pnpm run transpile",
     "build:watch": "tsdown --watch",
     "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
@@ -26,16 +25,12 @@
   },
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    },
-    "./types": {
-      "import": "./dist/types.js",
-      "types": "./dist/types.d.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./constants": {
-      "import": "./dist/constants.js",
-      "types": "./dist/constants.d.ts"
+      "types": "./dist/constants.d.ts",
+      "import": "./dist/constants.js"
     },
     "./tree-sitter-python.wasm": "./dist/tree-sitter-python.wasm"
   },
@@ -66,6 +61,6 @@
   },
   "dependencies": {
     "generaltranslation": "workspace:*",
-    "web-tree-sitter": "^0.26.6"
+    "web-tree-sitter": "^0.27.2"
   }
 }

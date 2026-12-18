@@ -1,0 +1,44 @@
+---
+
+title: msg, isMsg, and mSource
+description: Define messages for later translation and inspect their source. API reference for msg, isMsg, and mSource.
+
+---
+
+Define messages at module scope without reading the active locale. The CLI registers the source here, not when you render it with [`useMessages()`](/docs/vue/v12/reference/composables/use-messages) or [`getMessages()`](/docs/vue/v12/reference/functions/get-gt).
+
+```ts title="src/messages.ts"
+import { msg } from 'gt-vue';
+
+export const save = msg`Save`;
+export const open = msg({ context: 'verb' })`Open`;
+export const greeting = (name: string) => msg`Hello, ${{ name }}!`;
+```
+
+## Call forms [#parameters]
+
+| Form | Result | When to use it |
+| --- | --- | --- |
+| `` msg`Save` `` or `msg('Save')` | `string` | A single literal without values or metadata. |
+| `` msg`Hello, ${{ name }}!` `` | `Msg` | Capture the message tree, values, and formats for later. |
+| `` msg(options)`Save` `` | `string \| Msg` | Use the same [static options](/docs/vue/v12/reference/composables/use-gt#options) as the translation tag. A context, character limit, or required review produces an object. |
+
+Use one tag per message in a list. When values arrive later, put the tag in a function that accepts those values, as in `greeting` above.
+
+## Check a message with `isMsg` [#is-msg]
+
+{/* sdk:call gt-vue#isMsg */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `value` | `unknown` | Unknown value to check against the Msg shape. |
+
+**Returns:** `value is Msg`
+
+{/* /sdk */}
+
+The guard checks the structure of a message object, not whether `Intl` accepts every format. Plain strings don't pass. To accept either result of `msg`, check `typeof value === 'string' || isMsg(value)`.
+
+## Render the source with `mSource` [#m-source]
+
+After initialization, `mSource(message, values?)` formats the source in `defaultLocale` without looking up a translation. It accepts the same [arguments as the message renderer](/docs/vue/v12/reference/composables/use-messages#render).

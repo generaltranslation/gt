@@ -9,7 +9,19 @@
     "sourceMap": true,
     "declarationMap": true,
     "jsx": "react-jsx",
-    "composite": true
+    "composite": true,
+    "paths": {
+      "gt-tanstack-start/internal/initializeGT.server": [
+        "./src/setup/initializeGT.server.ts"
+      ],
+      "gt-tanstack-start/internal/_config": ["./src/internal/_config.ts"],
+      "gt-tanstack-start/internal/_compat-config": [
+        "./src/internal/_compat-config.ts"
+      ],
+      "gt-tanstack-start/internal/localeRouting": [
+        "./src/internal/localeRouting.ts"
+      ]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["**/*.test.ts"],

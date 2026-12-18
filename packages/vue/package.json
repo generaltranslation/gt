@@ -1,20 +1,28 @@
 {
   "name": "gt-vue",
-  "version": "0.1.29",
+  "version": "12.0.0",
   "description": "A lightweight Vue internationalization library for General Translation.",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
   "types": "dist/index.d.cts",
   "files": [
+    "config-schema.json",
     "dist",
     "CHANGELOG.md",
     "README.md"
   ],
   "sideEffects": false,
   "peerDependencies": {
-    "vue": ">=3.3.0 <4.0.0"
+    "vue": ">=3.3.0 <4.0.0",
+    "vite": ">=6.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
   },
   "dependencies": {
+    "@generaltranslation/web": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "generaltranslation": "workspace:*",
     "gt-i18n": "workspace:*"
@@ -44,12 +52,13 @@
   "devDependencies": {
     "@generaltranslation/react-core": "workspace:*",
     "@types/node": "catalog:",
-    "@types/react": "19.1.15",
-    "react": "19.1.1",
+    "@types/react": "19.3.3",
+    "react": "19.3.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "vite": "^7.3.8",
     "vitest": "catalog:",
-    "vue": "^3.5.0"
+    "vue": "^3.5.46"
   },
   "exports": {
     ".": {
@@ -60,6 +69,36 @@
       "import": {
         "types": "./dist/index.d.mts",
         "default": "./dist/index.mjs"
+      }
+    },
+    "./spa": {
+      "require": {
+        "types": "./dist/spa.d.cts",
+        "default": "./dist/spa.cjs"
+      },
+      "import": {
+        "types": "./dist/spa.d.mts",
+        "default": "./dist/spa.mjs"
+      }
+    },
+    "./testing": {
+      "require": {
+        "types": "./dist/testing.d.cts",
+        "default": "./dist/testing.cjs"
+      },
+      "import": {
+        "types": "./dist/testing.d.mts",
+        "default": "./dist/testing.mjs"
+      }
+    },
+    "./vite": {
+      "require": {
+        "types": "./dist/vite.d.cts",
+        "default": "./dist/vite.cjs"
+      },
+      "import": {
+        "types": "./dist/vite.d.mts",
+        "default": "./dist/vite.mjs"
       }
     }
   },

@@ -1,4 +1,4 @@
-import { EnqueueFilesResult } from 'generaltranslation/types';
+import type { FileTranslationJob } from '../../workflows/steps/EnqueueStep.js';
 import {
   Settings,
   SupportedLibraries,
@@ -15,13 +15,13 @@ import { warnManualReviewSetup } from '../../translation/reviewSetupWarning.js';
  * Enqueues translations for a given set of files
  * @param options - The options for the enqueue operation
  * @param settings - The settings for the enqueue operation
- * @returns {Promise<EnqueueFilesResult>} The enqueue result
+ * @returns {Promise<FileTranslationJob[]>} The enqueued file translation jobs
  */
 export async function handleEnqueue(
   options: TranslateFlags,
   settings: Settings,
   library: SupportedLibraries
-): Promise<EnqueueFilesResult> {
+): Promise<FileTranslationJob[]> {
   if (!hasValidLocales(settings, { forApi: !options.dryRun }))
     return exitSync(1);
   // Validate credentials if not in dry run
@@ -31,7 +31,7 @@ export async function handleEnqueue(
   }
 
   // Collect the data for all files we need to enqueue
-  const { files, inlineLibrary } = await collectFiles(
+  const { files, inlineLibrary, saveExtractionCache } = await collectFiles(
     options,
     settings,
     library
@@ -40,5 +40,12 @@ export async function handleEnqueue(
   // Point at dashboard review setup when uploading review-gated content
   await warnManualReviewSetup(settings, files);
 
-  return runEnqueueWorkflow({ files, options, settings, inlineLibrary });
+  const result = await runEnqueueWorkflow({
+    files,
+    options,
+    settings,
+    inlineLibrary,
+  });
+  saveExtractionCache();
+  return result;
 }

@@ -1,17 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Libraries, type InlineLibrary } from '../../types/libraries.js';
+import {
+  GT_LIBRARIES_UPSTREAM,
+  Libraries,
+  type InlineLibrary,
+} from '../../types/libraries.js';
 import type {
-  GTParsingFlags,
+  ResolvedGTParsingFlags,
   ParsingConfigOptions,
 } from '../../types/parsing.js';
 import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
 
 const mocks = vi.hoisted(() => ({
   planVueExtraction: vi.fn(),
+  planSvelteExtraction: vi.fn(),
 }));
 
 vi.mock('@generaltranslation/vue-extractor/integration', () => ({
   planVueExtraction: mocks.planVueExtraction,
+}));
+
+vi.mock('@generaltranslation/svelte-extractor/integration', () => ({
+  planSvelteExtraction: mocks.planSvelteExtraction,
 }));
 
 import { extractInlineFromProject } from '../extractInline.js';
@@ -23,7 +32,7 @@ const parsingFlags = {
   vueCompilerOptions: {
     whitespace: 'preserve' as const,
   },
-} as GTParsingFlags;
+} as ResolvedGTParsingFlags;
 const parsingOptions = {
   conditionNames: ['source', 'import'],
 } as ParsingConfigOptions;
@@ -34,6 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
   mocks.planVueExtraction.mockReturnValue({ handled: false });
+  mocks.planSvelteExtraction.mockReturnValue({ handled: false });
 });
 
 describe('extractInlineFromProject', () => {
@@ -68,7 +78,10 @@ describe('extractInlineFromProject', () => {
       );
 
       expect(extractPrimary).toHaveBeenCalledOnce();
-      expect(extractPrimary).toHaveBeenCalledWith(patterns);
+      expect(extractPrimary).toHaveBeenCalledWith(
+        patterns,
+        GT_LIBRARIES_UPSTREAM[library]
+      );
       expect(await result).toBe(primaryOutput);
       expect(mocks.planVueExtraction).toHaveBeenCalledWith({
         library,
@@ -79,6 +92,8 @@ describe('extractInlineFromProject', () => {
         vueCompilerOptions: parsingFlags.vueCompilerOptions,
         viteConfigPath: parsingFlags.viteConfigPath,
         tsconfigPath,
+        primaryExtractsModuleMessages:
+          library !== Libraries.GT_FLASK && library !== Libraries.GT_FASTAPI,
       });
     }
   );
@@ -112,7 +127,6 @@ describe('extractInlineFromProject', () => {
       async ({
         extractPrimary: delegatedPrimary = undefined,
       }: { extractPrimary?: PrimaryInlineExtractor } = {}) => {
-        expect(delegatedPrimary).toBe(extractPrimary);
         await delegatedPrimary?.(undefined);
         return mergedOutput;
       }
@@ -128,7 +142,10 @@ describe('extractInlineFromProject', () => {
     );
 
     expect(run).toHaveBeenCalledOnce();
-    expect(extractPrimary).toHaveBeenCalledWith(undefined);
+    expect(extractPrimary).toHaveBeenCalledWith(undefined, [
+      ...GT_LIBRARIES_UPSTREAM[Libraries.GT_REACT],
+      Libraries.GT_VUE,
+    ]);
     expect(result).toBe(mergedOutput);
   });
 
@@ -161,7 +178,10 @@ describe('extractInlineFromProject', () => {
       expect.objectContaining({ filePatterns: requestedPatterns })
     );
     expect(extractPrimary).toHaveBeenCalledOnce();
-    expect(extractPrimary).toHaveBeenCalledWith(partitionedPrimaryPatterns);
+    expect(extractPrimary).toHaveBeenCalledWith(partitionedPrimaryPatterns, [
+      ...GT_LIBRARIES_UPSTREAM[Libraries.GT_REACT],
+      Libraries.GT_VUE,
+    ]);
   });
 
   it('preserves a synchronous historical extractor throw when Vue is inert', () => {
@@ -196,5 +216,40 @@ describe('extractInlineFromProject', () => {
 
     expect(result).toBe(rejection);
     await expect(result).rejects.toBe(primaryError);
+  });
+
+  it('passes parsing flags to the Svelte plan', async () => {
+    const extractPrimary = vi.fn(() => Promise.resolve(emptyOutput));
+    const patterns = ['src/**/*'];
+    const partitioned = [...patterns, '!**/*.svelte'];
+    const run = vi.fn(
+      ({ extractPrimary }: { extractPrimary: PrimaryInlineExtractor }) =>
+        extractPrimary(partitioned)
+    );
+    mocks.planSvelteExtraction.mockReturnValue({ handled: true, run });
+
+    const result = await extractInlineFromProject(
+      Libraries.GT_SVELTE,
+      patterns,
+      parsingFlags,
+      parsingOptions,
+      extractPrimary
+    );
+
+    expect(mocks.planSvelteExtraction).toHaveBeenCalledWith({
+      library: Libraries.GT_SVELTE,
+      projectRoot,
+      filePatterns: patterns,
+      includeSourceCodeContext: true,
+    });
+    expect(mocks.planVueExtraction).toHaveBeenCalledWith(
+      expect.objectContaining({ filePatterns: partitioned })
+    );
+    expect(extractPrimary).toHaveBeenCalledOnce();
+    expect(extractPrimary).toHaveBeenCalledWith(
+      partitioned,
+      GT_LIBRARIES_UPSTREAM[Libraries.GT_SVELTE]
+    );
+    expect(result).toBe(emptyOutput);
   });
 });

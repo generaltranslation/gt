@@ -1,27 +1,24 @@
-import { internalInitializeGTSRA } from '@generaltranslation/react-core/pure';
-import { getParams } from './shared';
-import type { NextSetupI18nConfigParams } from './shared';
-import type { NextI18nCacheParams } from '../i18n-cache/NextI18nCache';
+import { initializeBrowserI18n } from '@generaltranslation/react-core/pure';
+import { isI18nConfigInitialized } from 'gt-i18n/internal';
+import { getParams, type SetupParams } from './shared';
 
 /**
  * Initialize GT for Next.js client entrypoints.
  */
 export function initializeGTClient(
-  {
-    i18nConfigParams,
-    nextI18nCacheParams,
-  }: {
-    i18nConfigParams: NextSetupI18nConfigParams;
-    nextI18nCacheParams: NextI18nCacheParams;
-  } = getParams()
+  params: SetupParams | undefined = getParams()
 ): void {
-  internalInitializeGTSRA({
-    ...i18nConfigParams,
-    ...nextI18nCacheParams,
+  // Every gt-next client entry module calls this on import, so only the first call may set up GT.
+  if (isI18nConfigInitialized()) return;
+  if (!params) return;
+
+  initializeBrowserI18n({
+    ...params.i18nConfigParams,
+    ...params.i18nCacheParams,
     /**
      * Always disable cache expiry for client-side lookups.
-     * Translations and dictionaries are exclusively passed from server to
-     * client, so the client has no loader to refresh expired entries.
+     * Translations are exclusively passed from server to client, so the
+     * client has no loader to refresh expired entries.
      */
     cacheExpiryTime: null,
   });

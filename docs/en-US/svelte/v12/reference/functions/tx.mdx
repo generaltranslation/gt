@@ -1,0 +1,30 @@
+---
+
+title: tx and dyn
+description: Translate a message on demand when a cached translation is unavailable. API reference for tx and dyn.
+
+---
+
+Use `tx` in server code for text you can't prepare ahead of time. It returns a `Promise<string>` and can make a runtime translation request. The CLI doesn't extract these messages. For catalog translations, use [`getGT()`](/docs/svelte/v12/reference/functions/get-gt) or [`useGT()`](/docs/svelte/v12/reference/functions/use-gt).
+
+```ts title="src/lib/server/notification.ts"
+import '#lib/gt.ts';
+import { dyn, parseLocale, tx } from 'gt-svelte';
+
+export async function notification(request: Request, announcement: string) {
+  const locale = parseLocale(request);
+  return await tx({ locale, context: 'announcement' })`News: ${dyn(announcement)}`;
+}
+```
+
+## Locale and message options [#options]
+
+`TxOptions` accepts the [message options](/docs/svelte/v12/reference/functions/use-gt#options) plus an optional `locale`. Pass the request locale on the server: without it, `` await tx`Saved` `` uses the source locale there. In the browser it uses the active root locale. An unsupported override resolves to the source locale.
+
+## Translate runtime text [#dyn]
+
+`dyn(text)` inserts a string **for translation** as part of the surrounding message. Each distinct text creates a different message. To keep a value unchanged, use a named variable instead, as in `` await tx({ locale })`Hello, ${{ name }}!` ``.
+
+<Callout type="warn">
+  Runtime translation sends source text to the service and can incur charges. Don't put sensitive data in `dyn`. Set `GT_PROJECT_ID` and a project `GT_API_KEY` with **Runtime translation** permission on the server. Never bundle a key into production browser code.
+</Callout>

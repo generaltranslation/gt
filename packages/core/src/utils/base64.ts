@@ -1,4 +1,5 @@
-import { isBinaryFileFormat, type FileFormat } from '../types-dir/api/file';
+import type { FileFormat } from '@generaltranslation/api';
+import { isBinaryFileFormat } from '../types-dir/api/file';
 
 // Encode a string to base64
 export function encode(data: string): string {
@@ -10,7 +11,7 @@ export function encode(data: string): string {
   const bytes = new TextEncoder().encode(data);
   let binary = '';
   for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
+    binary += String.fromCharCode(bytes[i]!);
   }
   return btoa(binary);
 }
@@ -22,7 +23,10 @@ export function decode(base64: string): string {
     return Buffer.from(base64, 'base64').toString('utf8');
   }
   // Browser path.
-  return new TextDecoder().decode(decodeBytes(base64));
+  // Keep a leading BOM: it is file content, and Buffer keeps it too.
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(
+    decodeBytes(base64)
+  );
 }
 
 /** The bytes a base64 string encodes. */
@@ -35,12 +39,6 @@ export function decodeBytes(base64: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 }
 
-/** The number of bytes a padded base64 string encodes. */
-export function decodedByteLength(base64: string): number {
-  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  return (base64.length / 4) * 3 - padding;
-}
-
 export function encodeFileContent(
   content: string,
   fileFormat: FileFormat
@@ -48,9 +46,12 @@ export function encodeFileContent(
   return isBinaryFileFormat(fileFormat) ? content : encode(content);
 }
 
+/** Content without a file format decodes as text. */
 export function decodeFileContent(
   content: string,
-  fileFormat: FileFormat
+  fileFormat?: FileFormat
 ): string {
-  return isBinaryFileFormat(fileFormat) ? content : decode(content);
+  return fileFormat && isBinaryFileFormat(fileFormat)
+    ? content
+    : decode(content);
 }

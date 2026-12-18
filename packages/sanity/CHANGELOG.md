@@ -1,5 +1,295 @@
 # gt-sanity
 
+## 12.0.0
+
+`gt-sanity` now supports Sanity Studio 7. The plugin requires an explicit source locale and reads General Translation credentials exclusively from your Studio dataset.
+
+### Upgrading
+
+- Use Node.js 22.21 or later. Both `sanity` and `@sanity/schema` must satisfy `^6.27.0 || ^7.0.0`. For Studio 6, use React `^19.2.2`. Studio 7 requires React `^19.3.1` and `styled-components` `^6.7.0`.
+- Pass `sourceLocale` to `gtPlugin()` or use its alias `defaultLocale` if you share a `gt.config.json`. Omitting both now throws an error at startup. Earlier versions assumed English.
+- Remove `apiKey`, `devApiKey`, and `projectId` from `gtPlugin()`. [Store your credentials](https://generaltranslation.com/docs/integrations/sanity/v12/guides/configuring-sanity#store-credentials) in the private Sanity document specified by `secretsNamespace` (default `generaltranslation.secrets`). Set `secret` to your General Translation API key and `project` to your General Translation project ID.
+- Remove the unused `userTokenProvider`, `baseUrl`, and `targetLocale` options. List target locales in `locales`.
+- Rename the `internationalizedArray` plugin option to `fieldLevelLocalization`. Keep `translationLevel: 'internationalizedArray'` and any imports of `internationalizedArray` unchanged.
+
+### Custom serializers and adapters
+
+- Drop the `translationLevel` and `baseLang` arguments from `BaseDocumentSerializer(schema).serializeDocument()`. The new signature is `serializeDocument(doc, stopTypes?, serializers?)`.
+- If you used the serializer's legacy `'field'` mode, convert objects keyed by locale to internationalized arrays in your schema and existing documents. Set `translationLevel: 'internationalizedArray'` in `gtPlugin()`. The serializer's `languageObjectFieldFilter` and `BaseDocumentMerger.fieldLevelMerge` have been removed.
+- Remove imports of the retired types `Adapter`, `ExportForTranslation`, `ImportTranslation`, and `TranslationsTabConfigOptions`. The `TranslationsTab` component remains available.
+
+### Studio changes
+
+- Studio uses your project's default branch without renaming it to `main`. After a successful upload, the plugin updates the project's default locale to match your source locale. If your API key lacks `project:write`, the plugin logs a warning and continues.
+- Studio reports failed source uploads and skips those documents during translation and **Upload Existing**. Status checks and downloads now report persistent API errors, with guidance for common billing, locale, and permission issues.
+- The **Translations** tool loads when you first open it.
+- Imports skip array items whose HTML contains no Portable Text block.
+
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- Updated dependencies [268d9d4]
+  - @generaltranslation/api@12.0.0-samsara.23
+  - generaltranslation@12.0.0-samsara.23
+  - @generaltranslation/format@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- 20222d5: Clarify parameter, option and component prop descriptions and defaults in IntelliSense and the v12 SDK reference. Runtime behavior is unchanged.
+- Updated dependencies [20222d5]
+  - @generaltranslation/api@12.0.0-samsara.22
+  - @generaltranslation/format@12.0.0-samsara.22
+  - generaltranslation@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.21
+  - @generaltranslation/format@12.0.0-samsara.21
+  - @generaltranslation/api@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- Updated dependencies [124bbf0]
+  - @generaltranslation/api@12.0.0-samsara.20
+  - generaltranslation@12.0.0-samsara.20
+  - @generaltranslation/format@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- Updated dependencies [be8f9b0]
+- Updated dependencies [d666481]
+  - generaltranslation@12.0.0-samsara.19
+  - @generaltranslation/format@12.0.0-samsara.19
+  - @generaltranslation/api@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Minor Changes
+
+- a1be5fc: `ignoreFields` no longer resets a field to the source document's value when importing over an existing translation: the translated document keeps the value it has, and the source's value is copied only where it has none, such as on a new translation or a newly added block. The new `preserveFields` option keeps the previous behavior and copies the source's value on every import.
+
+### Patch Changes
+
+- e4eac56: `skipFields` now keeps the translated document's own value when importing over an existing translation, at any depth. Before, a skipped field nested in an object or array item was removed from the translated document instead of being left alone.
+- Updated dependencies [8525f79]
+  - @generaltranslation/api@12.0.0-samsara.18
+  - generaltranslation@12.0.0-samsara.18
+  - @generaltranslation/format@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- 9c0ad37: **Breaking:** a config has to name its `defaultLocale`. GT no longer assumes that source text is written in English when the config says nothing.
+
+  - `initializeGT()` of every package, `initializeGTSPA()`, `createGT()` of `gt-vue` and `gtPlugin()` of `gt-sanity` throw an error that says so when the config has no `defaultLocale`. Their types require it, and so does the `GTConfig` type and the schema of `gt.config.json`.
+  - `withGTConfig()` of `gt-next` takes it from its options or from `gt.config.json`, and fails the build when neither names it. A module that imports `gt-next` outside a build that went through `withGTConfig()`, as a unit test does, is no longer set up with English: what needs a locale there says that GT is not initialized.
+  - `mSource()` formats in the config's default locale, so it needs GT set up first. A message can still be written with `msg()` before that.
+  - The `/testing` entries of `gt-react` and `gt-react-native` no longer set themselves up when they are imported. Call their `initializeGT({ defaultLocale })` once, in the setup file of the tests.
+  - The Babel plugin of `gt-react-native` adds no `Intl` polyfill when it finds no locale to add the data of. It used to add them with the data of English.
+  - `gtPlugin()` of `gt-sanity` requires `sourceLocale` or `defaultLocale` in its type too.
+  - A config file that lacks a required key is reported as `key: Required, but missing`.
+
+  To migrate, add `"defaultLocale"`, the locale your source text is written in, to `gt.config.json` or to the config you pass in.
+
+- 52ba58f: **Breaking:** gt-sanity supports Sanity Studio v6 and v7. It needs `sanity` `^6.27.0 || ^7.0.0`, with `@sanity/schema` in the same range, and React `^19.2.2`. Studio 6.9 to 6.26 is no longer supported. The package stays ESM-only and needs Node.js 22.21 or later. Studio v7 itself needs React `^19.3.1` and styled-components `^6.7.0`.
+
+  - `@sanity/document-internationalization` 7 and `sanity-plugin-internationalized-array` 6 replace 6 and 5, the first majors that install in a Studio v7 project. gt-sanity re-exports both; their APIs did not change. `@sanity/language-filter` 6, which `sanity-plugin-internationalized-array` needs, is now a dependency and installs with gt-sanity.
+  - `@sanity/ui` and `@sanity/icons` are dependencies instead of peer dependencies.
+  - The Translations tool loads when it is first opened, so the Studio's first load no longer includes it.
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- 4e78cca: Declare the type packages that the published declarations import. The React packages list `@types/react` as an optional peer dependency, from the oldest version their declarations and client components type-check with: 18.2.8 for `gt-react`, `gt-next`, `gt-tanstack-start` and `@generaltranslation/react-core`, 18.2.6 for `gt-rrweb`, and 19.0.0 for `gt-react-native` and `gt-payload`. In a pnpm workspace with `hoist=false` where only the app, not the workspace root, depends on `@types/react`, TypeScript could not find React's types from inside these packages, and with `skipLibCheck` on, component props silently became `any`. `GTProvider` from `gt-react/testing` and `gt-react-native/testing` returns `ReactElement`, where its inferred type needed `@types/react` 19.1. `gt-react-native` lists `@types/babel__core` as a dependency, for the types of `gt-react-native/plugin`. `gt-remark` lists `unified` and `@types/mdast` as dependencies, like other remark plugins. `gt-react` no longer lists `react-dom` as a peer dependency, because it does not import it. No public API changes.
+- 67eeb1d: More fixes found by checking every array and record lookup (`noUncheckedIndexedAccess`):
+
+  - `gt-payload`: a translation whose inline tag has a negative number, such as `data-gt-link--1`, is reported as an unknown link or text style, on an element without text too. It passed validation and produced a node with no type.
+  - `gt-sanity`: an array member whose HTML holds no block, such as an empty `<div></div>`, is left out like any other member that cannot be read; it became a block with no children. A translation status the API does not return counts as not found.
+  - `gt-vue`: a `<Branch>` or `<Plural>` option named like an `Object.prototype` member, such as `constructor`, no longer reads the inherited value.
+
+- 03cd970: Update `@portabletext/to-html` to 6 and `@portabletext/block-tools` to 6. Nested list items serialize and deserialize as before. The package manifest no longer has a `module` field, and its `exports` map drops the redundant `import` condition. Import paths are unchanged.
+- 1754055: From `main` (gt-sanity 4.0.38): saving local edits no longer marks changed content as already translated. **Save Local Edits** (the button and the toggle) now only replaces a finished translation General Translation already holds for the same source, and skips locales that have not been translated from the current source yet. Uploading documents together with translations made elsewhere is now a separate **Upload Existing** button (#3015).
+- Updated dependencies [03cd970]
+- Updated dependencies [568b308]
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [57f0acb]
+- Updated dependencies [95bec0c]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [5854cdd]
+- Updated dependencies [9c0ad37]
+- Updated dependencies [03cd970]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+  - @generaltranslation/api@12.0.0-samsara.17
+  - generaltranslation@12.0.0-samsara.17
+  - @generaltranslation/format@12.0.0-samsara.17
+
+## 5.0.0-samsara.7
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+  - generaltranslation@10.0.0-samsara.14
+
+## 5.0.0-samsara.6
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.13
+- @generaltranslation/format@1.0.0-samsara.13
+
+## 5.0.0-samsara.5
+
+### Patch Changes
+
+- Updated dependencies [8f82244]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [8f82244]
+- Updated dependencies [da7213c]
+- Updated dependencies [fa6bee9]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [e43db74]
+- Updated dependencies [3a8cb11]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [90042b1]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [1a8e58d]
+- Updated dependencies [5b1c74c]
+  - @generaltranslation/api@0.7.0-samsara.4
+  - generaltranslation@10.0.0-samsara.12
+  - @generaltranslation/format@1.0.0-samsara.12
+
+## 5.0.0-samsara.4
+
+### Patch Changes
+
+- ea9a12e: From `main` (gt-sanity 4.0.36): the Translate dialog on a document has a **Retranslate** button that translates the selected locales again from scratch, even when the document has not changed (#2899). Retranslating no longer risks importing the translation it replaces when a retry follows a failed retranslation, or when one starts before the dialog has finished loading (#2901).
+- Updated dependencies [622199e]
+- Updated dependencies [7d841de]
+- Updated dependencies [c8e2b0b]
+  - @generaltranslation/format@1.0.0-samsara.11
+  - generaltranslation@10.0.0-samsara.11
+
+## 5.0.0-samsara.3
+
+### Patch Changes
+
+- Updated dependencies [2c3f4f6]
+- Updated dependencies [3b0eeea]
+- Updated dependencies [2c3f4f6]
+- Updated dependencies [2c3f4f6]
+- Updated dependencies [cdee423]
+- Updated dependencies [c30676f]
+- Updated dependencies [5cb51b4]
+- Updated dependencies [c0f8d3d]
+- Updated dependencies [b078069]
+  - @generaltranslation/api@0.7.0-samsara.3
+  - generaltranslation@10.0.0-samsara.10
+  - @generaltranslation/format@1.0.0-samsara.10
+
+## 5.0.0-samsara.2
+
+### Major Changes
+
+- 831d39f: Remove the remaining backward compatibility:
+  - The `internationalizedArray` plugin option is removed; use `fieldLevelLocalization`.
+  - The legacy object-keyed `'field'` translation level is removed: `BaseDocumentSerializer(schema).serializeDocument(doc, stopTypes?, serializers?)` no longer takes `translationLevel` or `baseLang`, and `BaseDocumentMerger.fieldLevelMerge` and `languageObjectFieldFilter` are removed. Use `translationLevel: 'internationalizedArray'`.
+  - The Translations Tab types `Adapter`, `ExportForTranslation`, `ImportTranslation`, and `TranslationsTabConfigOptions` are no longer exported, and the unused Translations Tab adapter and configuration modules are removed.
+  - The warning for the field-level options removed in 3.0.0 (`typePrefix`, `includeCompatibilityTypes`, `components`) is removed.
+  - `GTPluginConfig` no longer accepts `devApiKey`, `apiKey`, `userTokenProvider`, `baseUrl`, or `targetLocale`; the API key comes from the Studio secrets, and the others had no effect.
+  - `GTPluginConfig` no longer accepts `projectId`, which had no effect; the project comes from the Studio secrets. Each request builds a project-scoped `new GeneralTranslation({ apiKey: secrets.secret, projectId: secrets.project })`; a missing API key secret fails with a gt-sanity error. Locale labels use a credential-free `GTIntl`.
+
+### Patch Changes
+
+- ea429a2: Locale options now take their types from `GTConfig` or `LocaleConfig` instead of repeating them: `VueCompilerOptions`, gt-vue's `CreateGTOptions` and `InitializeGTSPAOptions`, gt-sanity's `GTPluginConfig`, gt-payload's `GtPluginOptions` and the gt-react-native plugin's `config` option. The accepted values are unchanged. gt-sanity links to the dashboard URL from `generaltranslation`.
+- e29f6f9: Resolve option defaults once, where the options are accepted, and pass required values to the code below. No behaviour change for apps.
+  - `@generaltranslation/api` exports `DEFAULT_TIMEOUT_MS`, the default request timeout.
+  - `gt-i18n/internal`: `I18nConfig`'s `resolveSupportedLocale(candidates)` no longer takes a config override and uses the configuration GT was initialized with. `determineSupportedLocale(candidates)` is removed; use `determineLocale(candidates)`, which matches the same way. `LocaleResolverConfig` is no longer exported.
+  - `gt-i18n/internal/compat`: `new DictionaryManager()` takes a config with `dictionary`, `loadDictionary` and `cacheExpiryTime` all set. `initializeDictionaryManager()` still accepts the optional params and fills in the defaults.
+
+- 831d39f: Use canonical GT operations. Report upload failures in Studio and the console, and exclude failed source uploads from translation and existing-translation uploads. Synchronize the project's default locale with the configured source locale after uploading; warn and continue if the API key lacks the permission to update it. Studio toasts show the API's error message, followed by a hint for billing, locale, plan, permission and API key errors instead of advice to retry. Checking translation status reads only failures that may clear as no translations ready yet, and downloading translations leaves retries to the API transport; both report other errors instead of showing no translations. Studio uses the project's existing default branch and no longer renames it to `main`.
+- 82999f0: Import `LocaleConfig`, format types, and API types from `@generaltranslation/format` and `@generaltranslation/api` instead of through `generaltranslation` (`GTIntl` still comes from `generaltranslation`, which fills in its defaults), and re-export the document internationalization plugin directly from `@sanity/document-internationalization`. gt-sanity now depends directly on `@generaltranslation/format` and `@generaltranslation/api`. No public API change.
+- 943c094: Import types and helpers from their single owning entry now that the types-only subpaths are removed. No public API change.
+- Updated dependencies [ac29d18]
+- Updated dependencies [ac29d18]
+- Updated dependencies [ac29d18]
+- Updated dependencies [ac29d18]
+- Updated dependencies [ac29d18]
+- Updated dependencies [8ba23e5]
+- Updated dependencies [82999f0]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [ac29d18]
+- Updated dependencies [96f428a]
+- Updated dependencies [2d7f9bd]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [63b6748]
+- Updated dependencies [ea429a2]
+- Updated dependencies [82999f0]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [943c094]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [82999f0]
+- Updated dependencies [96f428a]
+- Updated dependencies [3832c15]
+- Updated dependencies [943c094]
+- Updated dependencies [a191c9a]
+- Updated dependencies [2d7f9bd]
+- Updated dependencies [1a5e9ae]
+- Updated dependencies [e29f6f9]
+  - @generaltranslation/api@0.7.0-samsara.2
+  - generaltranslation@10.0.0-samsara.9
+  - @generaltranslation/format@1.0.0-samsara.9
+
+## 4.1.0
+
+### Minor Changes
+
+- [#3274](https://github.com/generaltranslation/gt/pull/3274) [`a1be5fc`](https://github.com/generaltranslation/gt/commit/a1be5fc4cf4b23b4f6e614dcfbdf5f502a7ebb69) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - `ignoreFields` no longer resets a field to the source document's value when importing over an existing translation: the translated document keeps the value it has, and the source's value is copied only where it has none, such as on a new translation or a newly added block. The new `preserveFields` option keeps the previous behavior and copies the source's value on every import.
+
+## 4.0.41
+
+### Patch Changes
+
+- [#3253](https://github.com/generaltranslation/gt/pull/3253) [`e4eac56`](https://github.com/generaltranslation/gt/commit/e4eac56806fc9ddbe7dad35ac90bbd4c96fec2af) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - `skipFields` now keeps the translated document's own value when importing over an existing translation, at any depth. Before, a skipped field nested in an object or array item was removed from the translated document instead of being left alone.
+
+## 4.0.40
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+
+## 4.0.39
+
+### Patch Changes
+
+- Updated dependencies [[`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - generaltranslation@9.5.14
+
 ## 4.0.38
 
 ### Patch Changes
@@ -21,12 +311,56 @@
 
 - [#2901](https://github.com/generaltranslation/gt/pull/2901) [`b976776`](https://github.com/generaltranslation/gt/commit/b976776a940ae1b1ec251d8c715c8a3cc0452618) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Retranslating a document no longer risks importing the translation it replaces. Retrying after a failed retranslation, or starting one before the Translate dialog has finished loading, could let auto-import bring back the old translation.
 
+## 4.0.36-samsara.1
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.8
+
+## 4.0.36-samsara.0
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.7
+
 ## 4.0.35
 
 ### Patch Changes
 
 - Updated dependencies []:
   - generaltranslation@9.5.12
+
+## 4.0.35-samsara.3
+
+### Patch Changes
+
+- Updated dependencies [6440bd1]
+- Updated dependencies [ada6894]
+  - generaltranslation@10.0.0-samsara.6
+
+## 4.0.35-samsara.2
+
+### Patch Changes
+
+- Updated dependencies [886232a]
+  - generaltranslation@10.0.0-samsara.5
+
+## 4.0.35-samsara.1
+
+### Patch Changes
+
+- Updated dependencies [7ef8d91]
+- Updated dependencies [7ef8d91]
+- Updated dependencies [3c013b5]
+  - generaltranslation@10.0.0-samsara.4
+
+## 4.0.35-samsara.0
+
+### Patch Changes
+
+- cf23e00: From `main` (gt-sanity 4.0.33): `previewUrl` resolvers get the Sanity language id of the page as a second argument, `resolve(doc, { language })`, so each locale links to its own page, and imported translations send their page as their preview URL (#2653). Save Local Edits sends each uploaded translation's page as its preview URL (#2656).
+- Updated dependencies [cf23e00]
+  - generaltranslation@10.0.0-samsara.3
 
 ## 4.0.34
 
@@ -53,6 +387,30 @@
 - Updated dependencies [[`e1c64a3`](https://github.com/generaltranslation/gt/commit/e1c64a3c27c7a05ffeb81eb2d04ace795d0c3ab5)]:
   - generaltranslation@9.5.10
 
+## 4.0.33-samsara.1
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.2
+
+## 4.0.33-samsara.0
+
+### Patch Changes
+
+- 9abfcf9: With `allowNonDefaultSourceLocales`, a document that stopped being its translation group's original no longer gets translations written over it or published from it:
+  - Importing never patches the original's own draft, even when its group records the original under the target locale too.
+  - Translate All leaves out an original whose language was changed to the source locale; its group still records it in its original language, so its translations could not be imported.
+  - Automatic import, and the reference patching and publishing after it, run only while the open document is verified as its group's original.
+
+- e3a7269: Add a `previewUrl` option that sends General Translation the page each source document is shown on, so reviewers can open a string where it appears. Set `origin` to your site and `locations` to each document type's page, in the shape of `presentationTool`'s `resolve.locations` (the Presentation tool itself is not required); each document links to its first location in its published version.
+- Updated dependencies [22b6915]
+- Updated dependencies [f3ed76d]
+- Updated dependencies [4b6ea22]
+- Updated dependencies [cc73381]
+- Updated dependencies [726168a]
+- Updated dependencies [040ea63]
+  - generaltranslation@10.0.0-samsara.1
+
 ## 4.0.32
 
 ### Patch Changes
@@ -72,6 +430,15 @@
 
 - [#2567](https://github.com/generaltranslation/gt/pull/2567) [`40b3939`](https://github.com/generaltranslation/gt/commit/40b3939e8e25f42e6c82d08678b060627a206d16) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Add a locale selector to the Translations page. Translate All, Import All, Import Missing, Save Local Edits, Patch References, and Publish Translations now act only on the selected locales, and each confirm dialog lists them.
 
+## 4.0.30-samsara.0
+
+### Patch Changes
+
+- Updated dependencies [da7af80]
+- Updated dependencies [bb107a8]
+- Updated dependencies [002f579]
+  - generaltranslation@10.0.0-samsara.0
+
 ## 4.0.29
 
 ### Patch Changes
@@ -84,6 +451,12 @@
 ### Patch Changes
 
 - [#2517](https://github.com/generaltranslation/gt/pull/2517) [`7c6547c`](https://github.com/generaltranslation/gt/commit/7c6547cc95f15ab5e5f0c5ac3635df945de378f9) Thanks [@ruymon](https://github.com/ruymon)! - Re-importing a translation no longer overwrites a custom `languageField` (for example `locale`) with the source document's value.
+
+## 4.0.28-samsara.0
+
+### Patch Changes
+
+- generaltranslation@9.5.8-samsara.0
 
 ## 4.0.27
 
@@ -231,7 +604,7 @@
   References in `translation.metadata` are weak, so deleting a translated
   document leaves its entry behind. Importing a translation for that locale then
   resolved the stale reference to nothing and threw `Cannot read properties of
-undefined (reading '_id')`, surfacing as "could not be imported. This document
+  undefined (reading '_id')`, surfacing as "could not be imported. This document
   was not changed." on every retry, with nothing to repair the metadata. The
   import now falls through to creating a fresh translated document, which
   replaces the stale entry.
@@ -462,7 +835,7 @@ undefined (reading '_id')`, surfacing as "could not be imported. This document
 
   `gtPlugin` built the `supportedLanguages` list as `[sourceLocale, ...locales]`
   without deduplicating, so a config like `{sourceLocale: 'en-US', locales:
-['de-DE', 'en-US', ...]}` — the shape you get from spreading `gt.config.json` —
+  ['de-DE', 'en-US', ...]}` — the shape you get from spreading `gt.config.json` —
   registered `en-US` twice with `@sanity/document-internationalization`.
 
   That duplicate made the Translations menu list the locale twice and offset every

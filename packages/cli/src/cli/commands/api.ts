@@ -3,19 +3,24 @@ import {
   createApiClient,
   type ApiClientConfig,
   type Client,
-} from 'generaltranslation/api';
-import openApiSpec from 'generaltranslation/api/openapi.json' with { type: 'json' };
+} from '@generaltranslation/api';
+import openApiSpec from '@generaltranslation/api/spec/openapi.json' with { type: 'json' };
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
+import { credentialEnvNames } from 'generaltranslation/internal';
 import { resolveApiBaseUrl } from '../../utils/apiBaseUrl.js';
-import { createUserTokenProvider } from '../../auth/oauth.js';
+import { createUserTokenProvider } from '@generaltranslation/auth';
+import { onAuthWarning } from '../../auth/warning.js';
 import { resolveCliApiKey } from '../../auth/cliApiKey.js';
 import { resolveConfig } from '../../config/resolveConfig.js';
 import { exitSync } from '../../console/logging.js';
-import { loadConfig, withJsonExtension } from '../../fs/config/loadConfig.js';
-import { resolveProjectId } from '../../fs/utils.js';
+import {
+  loadConfig,
+  withJsonExtension,
+  type GTConfigFile,
+} from '../../fs/config/loadConfig.js';
 import type { SharedFlags } from '../../types/index.js';
 
 export type ApiCommandOptions = SharedFlags & {
@@ -226,7 +231,7 @@ function specFragment(
 }
 
 // Accepts an operationId, a spec path, or a concrete path such as
-// /v2/project/info/abc so agents can look up the request they are about to make.
+// /v2/projects/abc so agents can look up the request they are about to make.
 function findOperations(
   endpoint: string
 ): Record<string, Record<string, SpecOperation>> {
@@ -268,13 +273,12 @@ function writeResponseMetadata(
 }
 
 function resolveApiProjectId(
-  config: Record<string, unknown>,
+  config: Pick<GTConfigFile, 'projectId'>,
   flagProjectId: string | undefined,
   dependencies: ApiCommandDependencies
 ): string | undefined {
-  const configProjectId =
-    typeof config.projectId === 'string' ? config.projectId : undefined;
-  const environmentProjectId = resolveProjectId();
+  const configProjectId = config.projectId;
+  const environmentProjectId = process.env[credentialEnvNames.projectId];
 
   if (configProjectId && flagProjectId && configProjectId !== flagProjectId) {
     fail(
@@ -374,42 +378,38 @@ export async function handleApiCommand(
   const config = options.config
     ? loadConfig(withJsonExtension(options.config))
     : (resolveConfig(process.cwd())?.config ?? {});
-  const baseUrl = resolveApiBaseUrl(
-    typeof config.baseUrl === 'string' ? config.baseUrl : undefined
-  );
+  const baseUrl = resolveApiBaseUrl(config.baseUrl);
   const client = createApiClient({
-    apiKey: options.apiKey ?? (await resolveCliApiKey(baseUrl)),
-    userTokenProvider: createUserTokenProvider({ baseUrl }),
+    apiKey:
+      options.apiKey ??
+      (await resolveCliApiKey(process.env[credentialEnvNames.apiKey], baseUrl)),
+    userTokenProvider: createUserTokenProvider({
+      baseUrl,
+      onWarning: onAuthWarning,
+    }),
     baseUrl,
     fetch: dependencies.fetch,
-    projectId: resolveApiProjectId(config, options.projectId, dependencies),
     retryPolicy: 'none',
   });
   const normalizedEndpoint = endpoint.startsWith('/')
     ? endpoint
     : `/${endpoint}`;
   const headers = parseHeaders(options.header ?? [], dependencies);
+  // Routes without a project in the path read it from this header.
+  const projectId = resolveApiProjectId(
+    config,
+    options.projectId,
+    dependencies
+  );
+  if (projectId && !headers.has('gt-project-id')) {
+    headers.set('gt-project-id', projectId);
+  }
   const body = options.input
     ? readInput(options.input, dependencies)
     : undefined;
-  let rawResponse: Response | undefined;
-
-  client.interceptors.response.use((response) => {
-    // Keep a clone because the generated client consumes non-2xx bodies.
-    rawResponse = response.clone();
-    return response;
-  });
-
-  const result = await client
-    .request({
-      body,
-      bodySerializer: () => body,
-      headers,
-      method,
-      parseAs: 'stream',
-      throwOnError: false,
-      url: normalizedEndpoint,
-    })
+  // The response as it arrived, body unread, whatever its status.
+  const rawResponse = await client
+    .send({ body, headers, method, url: normalizedEndpoint })
     .catch((error) =>
       fail(
         createDiagnosticMessage({
@@ -421,18 +421,6 @@ export async function handleApiCommand(
         dependencies
       )
     );
-
-  if (!rawResponse) {
-    fail(
-      createDiagnosticMessage({
-        source: 'gt',
-        severity: 'Error',
-        whatHappened: 'The API request did not return a response',
-        details: formatDiagnosticErrorDetails(result?.error),
-      }),
-      dependencies
-    );
-  }
 
   if (options.include) writeResponseMetadata(rawResponse, writeStdout);
   const responseBody = Buffer.from(await rawResponse.arrayBuffer());

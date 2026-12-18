@@ -13,26 +13,22 @@ import traverseModule, { NodePath } from '@babel/traverse';
 const traverse: typeof traverseModule.default =
   traverseModule.default || traverseModule;
 import { isStaticExpression } from '../../evaluateJsx.js';
+import { resolveJsxTag } from './resolveJsxTag.js';
 import {
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
   INTERNAL_VAR_COMPONENT,
-  VARIABLE_COMPONENTS,
-  BRANCH_COMPONENT,
-  PLURAL_COMPONENT,
-  getGtReactImportSource,
+  VARIABLE_TYPES,
+  SELECT_COMPONENT,
+  PLURAL_COMPONENTS,
+  DEFAULT_GT_IMPORT_SOURCE,
   DERIVE_COMPONENT,
-  BRANCH_CONTROL_PROPS,
+  SELECT_CONTROL_PROPS,
   PLURAL_CONTROL_PROPS,
 } from '../constants.js';
 
 /** Tracks which AST nodes were auto-inserted by this module */
 const autoInsertedNodes = new WeakSet<t.Node>();
-
-/** Check if a node was auto-inserted */
-export function isAutoInserted(node: t.Node): boolean {
-  return autoInsertedNodes.has(node);
-}
 
 // ===== Public API ===== //
 
@@ -45,8 +41,7 @@ export function isAutoInserted(node: t.Node): boolean {
  */
 export function ensureTAndVarImported(
   ast: t.File,
-  importAliases: Record<string, string>,
-  legacyGtReactImportSource = false
+  importAliases: Record<string, string>
 ): void {
   // Check if internal components are already imported
   const hasInternalT = Object.values(importAliases).includes(
@@ -81,7 +76,7 @@ export function ensureTAndVarImported(
 
   const importDecl = t.importDeclaration(
     specifiers,
-    t.stringLiteral(getGtReactImportSource(legacyGtReactImportSource))
+    t.stringLiteral(DEFAULT_GT_IMPORT_SOURCE)
   );
 
   traverse(ast, {
@@ -109,6 +104,19 @@ export function autoInsertJsxComponents(
   );
   const varLocalName = getLocalName(importAliases, INTERNAL_VAR_COMPONENT);
 
+  traverse(ast, {
+    'JSXElement|JSXFragment'(path) {
+      unfoldListChild(path.node as t.JSXElement | t.JSXFragment);
+    },
+    // What TypeScript compiles away: {'Hello' as const} is the string
+    'TSAsExpression|TSSatisfiesExpression|TSNonNullExpression|TSTypeAssertion'(
+      path
+    ) {
+      if (path.findParent((parent) => parent.isJSXExpressionContainer())) {
+        path.replaceWith(withoutAssertion(path.node as t.Expression));
+      }
+    },
+  });
   traverse(ast, {
     JSXElement(path) {
       if (processedNodes.has(path.node)) return;
@@ -155,9 +163,11 @@ function processJsxElement({
 }: { path: NodePath<t.JSXElement> } & InsertionContext): void {
   processedNodes.add(path.node);
 
-  // Get component type
-  const typeName = getElementTypeName(path.node);
-  const canonicalName = typeName ? importAliases[typeName] : undefined;
+  const canonicalName = resolveJsxTag(
+    path,
+    path.node.openingElement.name,
+    importAliases
+  );
 
   // User T → mark all descendants, hands off
   if (canonicalName === TRANSLATION_COMPONENT) {
@@ -165,11 +175,10 @@ function processJsxElement({
     return;
   }
 
-  // Branch/Plural/Derive → opaque, process props for dynamic Var
-  // Must be checked BEFORE user variable check because Derive is in VARIABLE_COMPONENTS
+  // Select/Plural/Derive → opaque, process props for dynamic Var
   if (
-    canonicalName === BRANCH_COMPONENT ||
-    canonicalName === PLURAL_COMPONENT ||
+    canonicalName === SELECT_COMPONENT ||
+    PLURAL_COMPONENTS.has(canonicalName) ||
     canonicalName === DERIVE_COMPONENT
   ) {
     if (!insideAutoT) {
@@ -191,7 +200,7 @@ function processJsxElement({
   }
 
   // User Var/Num/Currency/DateTime → mark descendants, hands off
-  if (canonicalName && VARIABLE_COMPONENTS.includes(canonicalName)) {
+  if (canonicalName && VARIABLE_TYPES[canonicalName]) {
     markDescendantJsx(path, processedNodes);
     return;
   }
@@ -248,7 +257,7 @@ function processElementChildren({
   };
 
   const hasText = hasTranslatableText(children);
-  const hasOpaque = hasOpaqueGTChild(children, importAliases);
+  const hasOpaque = hasOpaqueGTChild(path, importAliases);
   const shouldClaimT = !insideAutoT && (hasText || hasOpaque);
 
   if (shouldClaimT) {
@@ -266,6 +275,7 @@ function processElementChildren({
       processChild(childPath, ctx);
     }
   } else {
+    wrapChildrenAttributeInT(path, tLocalName, processedNodes);
     // No text, no opaque, not inside T: just recurse into child elements
     const childPaths = path.get('children');
     for (const childPath of childPaths) {
@@ -299,7 +309,7 @@ function processFragmentChildren({
   };
 
   const hasText = hasTranslatableText(children);
-  const hasOpaque = hasOpaqueGTChild(children, importAliases);
+  const hasOpaque = hasOpaqueGTChild(path, importAliases);
   const shouldClaimT = !insideAutoT && (hasText || hasOpaque);
 
   if (shouldClaimT) {
@@ -329,13 +339,13 @@ function processFragmentChildren({
 }
 
 function processChild(childPath: NodePath, ctx: InsertionContext): void {
-  if (childPath.isJSXElement() && !ctx.processedNodes.has(childPath.node)) {
-    processJsxElement({ path: childPath, ...ctx });
-  } else if (
-    childPath.isJSXFragment() &&
-    !ctx.processedNodes.has(childPath.node)
-  ) {
-    processJsxFragment({ path: childPath, ...ctx });
+  const jsxPath = childPath.isJSXExpressionContainer()
+    ? childPath.get('expression')
+    : childPath;
+  if (jsxPath.isJSXElement() && !ctx.processedNodes.has(jsxPath.node)) {
+    processJsxElement({ path: jsxPath, ...ctx });
+  } else if (jsxPath.isJSXFragment() && !ctx.processedNodes.has(jsxPath.node)) {
+    processJsxFragment({ path: jsxPath, ...ctx });
   } else if (
     childPath.isJSXExpressionContainer() &&
     ctx.insideAutoT &&
@@ -366,10 +376,10 @@ function processOpaqueComponentProps({
   path: NodePath<t.JSXElement>;
   canonicalName: string | undefined;
 } & InsertionContext): void {
-  // Branch/Plural children (fallback content) — process element-by-element before marking
+  // Select/Plural children (not rendered, still extracted) — process element-by-element before marking
   if (
     insideAutoT &&
-    (canonicalName === BRANCH_COMPONENT || canonicalName === PLURAL_COMPONENT)
+    (canonicalName === SELECT_COMPONENT || PLURAL_COMPONENTS.has(canonicalName))
   ) {
     const childPaths = path.get('children');
     for (const childPath of childPaths) {
@@ -444,7 +454,7 @@ function processOpaqueComponentProps({
   // Mark remaining descendant JSX as processed, but skip auto-inserted nodes
   // so the top-level visitor can still discover JSX inside _Var wrappers.
   // For Derive, only mark props — leave children unmarked so the
-  // top-level visitor can independently process them (e.g. Branch/Plural
+  // top-level visitor can independently process them (e.g. Select/Plural
   // inside Derive should get their own _T, matching compiler behavior).
   if (canonicalName === DERIVE_COMPONENT) {
     for (const attrPath of path.get('openingElement').get('attributes')) {
@@ -467,22 +477,16 @@ function isControlProp(
   propName: string | null
 ): boolean {
   if (!propName) return false;
-  if (canonicalName === BRANCH_COMPONENT) {
-    return BRANCH_CONTROL_PROPS.has(propName) || propName.startsWith('data-');
+  if (canonicalName === SELECT_COMPONENT) {
+    return SELECT_CONTROL_PROPS.has(propName) || propName.startsWith('data-');
   }
-  if (canonicalName === PLURAL_COMPONENT) {
+  if (PLURAL_COMPONENTS.has(canonicalName)) {
     return PLURAL_CONTROL_PROPS.has(propName);
   }
   return false;
 }
 
 // ===== Helper functions ===== //
-
-function getElementTypeName(element: t.JSXElement): string | null {
-  const name = element.openingElement.name;
-  if (t.isJSXIdentifier(name)) return name.name;
-  return null;
-}
 
 function getLocalName(
   importAliases: Record<string, string>,
@@ -495,23 +499,38 @@ function getLocalName(
 }
 
 function hasTranslatableText(children: t.Node[]): boolean {
-  return children.some(
-    (child) => t.isJSXText(child) && child.value.trim().length > 0
-  );
+  return children.some((child) => {
+    if (t.isJSXText(child)) return child.value.trim().length > 0;
+    if (!t.isJSXExpressionContainer(child)) return false;
+    const { expression } = child;
+    if (t.isStringLiteral(expression)) {
+      return expression.value.trim().length > 0;
+    }
+    return (
+      t.isTemplateLiteral(expression) &&
+      expression.expressions.length === 0 &&
+      (expression.quasis[0]?.value.cooked ?? '').trim().length > 0
+    );
+  });
 }
 
 function hasOpaqueGTChild(
-  children: t.Node[],
+  path: NodePath<t.JSXElement | t.JSXFragment>,
   importAliases: Record<string, string>
 ): boolean {
-  return children.some((child) => {
-    if (!t.isJSXElement(child)) return false;
-    const typeName = getElementTypeName(child);
-    if (!typeName) return false;
-    const canonical = importAliases[typeName];
+  return path.get('children').some((child) => {
+    const element = child.isJSXExpressionContainer()
+      ? child.get('expression')
+      : child;
+    if (!element.isJSXElement()) return false;
+    const canonical = resolveJsxTag(
+      element,
+      element.node.openingElement.name,
+      importAliases
+    );
     return (
-      canonical === BRANCH_COMPONENT ||
-      canonical === PLURAL_COMPONENT ||
+      canonical === SELECT_COMPONENT ||
+      PLURAL_COMPONENTS.has(canonical) ||
       canonical === DERIVE_COMPONENT
     );
   });
@@ -520,6 +539,14 @@ function hasOpaqueGTChild(
 function needsVarWrapping(container: t.JSXExpressionContainer): boolean {
   const expr = container.expression;
   if (t.isJSXEmptyExpression(expr)) return false;
+
+  // The plugin reads only a negative number as text; typeof 42 is a value
+  if (
+    t.isUnaryExpression(expr) &&
+    !(expr.operator === '-' && t.isNumericLiteral(expr.argument))
+  ) {
+    return true;
+  }
 
   // Use isStaticExpression to check — if static, no wrapping needed
   const analysis = isStaticExpression(expr, true);
@@ -570,6 +597,114 @@ function wrapChildrenInT(
   const tWrapper = createTWrapper(children, tName);
   processedNodes.add(tWrapper);
   elementPath.node.children = [tWrapper];
+}
+
+/** `<p children="text" />` compiles to the same call as `<p>text</p>`, so the text claims its element. */
+function wrapChildrenAttributeInT(
+  elementPath: NodePath<t.JSXElement>,
+  tName: string,
+  processedNodes: WeakSet<t.Node>
+): void {
+  if (hasNestedChildren(elementPath.node.children)) return;
+  const attribute =
+    elementPath.node.openingElement.attributes.find(isChildrenAttribute);
+  const text = t.isStringLiteral(attribute?.value)
+    ? t.jsxExpressionContainer(t.stringLiteral(attribute.value.value))
+    : attribute?.value;
+  if (
+    !attribute ||
+    !t.isJSXExpressionContainer(text) ||
+    !hasTranslatableText([text])
+  ) {
+    return;
+  }
+  const tWrapper = createTWrapper([text], tName);
+  processedNodes.add(tWrapper);
+  attribute.value = t.jsxExpressionContainer(tWrapper);
+}
+
+/** Whether the JSX transform emits children for the element, which replace a `children` attribute. */
+function hasNestedChildren(children: t.Node[]): boolean {
+  return children.some(isEmittedChild);
+}
+
+/** Whether the JSX transform emits a child: it drops a line break with its indentation, and a comment. */
+function isEmittedChild(child: t.Node): boolean {
+  if (t.isJSXText(child)) {
+    return !(child.value.includes('\n') && /^[ \t\r\n]*$/.test(child.value));
+  }
+  return !(
+    t.isJSXExpressionContainer(child) &&
+    t.isJSXEmptyExpression(child.expression)
+  );
+}
+
+function withoutAssertion(expression: t.Expression): t.Expression {
+  return t.isTSAsExpression(expression) ||
+    t.isTSSatisfiesExpression(expression) ||
+    t.isTSNonNullExpression(expression) ||
+    t.isTSTypeAssertion(expression)
+    ? withoutAssertion(expression.expression)
+    : expression;
+}
+
+/**
+ * `<p>{["Hello ", name]}</p>` and `<p children={["Hello ", name]} />` compile
+ * to the same call as `<p>Hello {name}</p>`, so a list that is the only child
+ * becomes the children it lists, without the items React renders nothing
+ * for. A list that leaves fewer than two compiles to a list no written-out
+ * children compile to, and stays one value.
+ */
+function unfoldListChild(node: t.JSXElement | t.JSXFragment): void {
+  const emitted = node.children.filter(isEmittedChild);
+  const attributes = t.isJSXElement(node) ? node.openingElement.attributes : [];
+  const attribute =
+    emitted.length === 0 ? attributes.find(isChildrenAttribute) : undefined;
+  const only = attribute ? attribute.value : emitted[0];
+  if (
+    emitted.length > 1 ||
+    !t.isJSXExpressionContainer(only) ||
+    !t.isExpression(only.expression)
+  ) {
+    return;
+  }
+  const list = withoutAssertion(only.expression);
+  if (!t.isArrayExpression(list)) return;
+  const elements: t.Expression[] = [];
+  for (const element of list.elements) {
+    // A spread or a hole does not say how many children it stands for
+    if (!t.isExpression(element)) return;
+    const item = withoutAssertion(element);
+    if (
+      !t.isBooleanLiteral(item) &&
+      !t.isNullLiteral(item) &&
+      !t.isIdentifier(item, { name: 'undefined' })
+    ) {
+      elements.push(item);
+    }
+  }
+  if (elements.length < 2) return;
+  if (attribute && t.isJSXElement(node)) {
+    attributes.splice(attributes.indexOf(attribute), 1);
+    node.openingElement.selfClosing = false;
+    node.closingElement ??= t.jsxClosingElement(
+      t.cloneNode(node.openingElement.name)
+    );
+  }
+  node.children = elements.map((element) =>
+    t.isJSXElement(element) || t.isJSXFragment(element)
+      ? element
+      : t.jsxExpressionContainer(element)
+  );
+}
+
+function isChildrenAttribute(
+  attribute: t.JSXAttribute | t.JSXSpreadAttribute
+): attribute is t.JSXAttribute {
+  return (
+    t.isJSXAttribute(attribute) &&
+    t.isJSXIdentifier(attribute.name, { name: 'children' })
+  );
 }
 
 function wrapFragmentChildrenInT(

@@ -1,20 +1,23 @@
-import { Updates } from '../../types/index.js';
+import { Updates } from 'generaltranslation';
 
 import { logger } from '../../console/logger.js';
 import { matchFiles } from '../../fs/matchFiles.js';
 import { DEFAULT_SRC_PATTERNS } from '../../config/generateSettings.js';
 import type {
   ParsingConfigOptions,
-  GTParsingFlags,
+  ResolvedGTParsingFlags,
 } from '../../types/parsing.js';
-import { GTLibrary } from '../../types/libraries.js';
+import {
+  GT_LIBRARIES_UPSTREAM,
+  type GTLibrary,
+} from '../../types/libraries.js';
 import {
   calculateHashes,
   dedupeUpdates,
   linkDeriveUpdates,
 } from '../../extraction/postProcess.js';
-import { warnDeprecatedTSugarPropsSync } from '../../console/index.js';
-import { type ScanContext, type ScanResult } from './scanFiles.js';
+import { resetScan, type ScanContext, type ScanResult } from './scanFiles.js';
+import type { ExtractionCache } from '../../extraction/cache/extractionCache.js';
 import {
   scanFilesInMainThread,
   scanFilesInThreads,
@@ -25,24 +28,51 @@ export async function createInlineUpdates(
   pkg: GTLibrary,
   validate: boolean,
   filePatterns: string[] | undefined,
-  parsingFlags: GTParsingFlags,
-  parsingOptions: ParsingConfigOptions
+  parsingFlags: ResolvedGTParsingFlags,
+  parsingOptions: ParsingConfigOptions,
+  /** Receives each file that could not be parsed: its messages are missing from the updates. */
+  skippedFiles: string[],
+  cache?: ExtractionCache,
+  preserveOccurrences = false,
+  messageLibraries = GT_LIBRARIES_UPSTREAM[pkg]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  resetScan();
+
   // Use the provided app directory or default to the current directory
   const files = matchFiles(process.cwd(), filePatterns || DEFAULT_SRC_PATTERNS);
 
-  const context: ScanContext = { pkg, parsingFlags, parsingOptions };
   // In these modes what a file reached through an import yields depends on which caller reaches it first.
   const needsOneThread =
     parsingFlags.enableAutoJsxInjection ||
     parsingFlags.includeSourceCodeContext;
-  const threads = needsOneThread ? 0 : scanThreads(files.length);
-  const results =
-    threads > 0
-      ? await scanFilesInThreads(files, context, threads)
-      : await scanFilesInMainThread(files, context);
+  // With or without the cache, so that both give the same result.
+  const context: ScanContext = {
+    pkg,
+    messageLibraries,
+    validate,
+    parsingFlags,
+    parsingOptions,
+    isolated: !needsOneThread,
+    traceReads: !!cache,
+  };
+  const scan = async (targets: readonly string[]) => {
+    const threads = needsOneThread ? 0 : scanThreads(targets.length);
+    return threads > 0
+      ? await scanFilesInThreads(targets, context, threads)
+      : await scanFilesInMainThread(targets, context);
+  };
+  const results = cache
+    ? await cache.extract(files, context, scan)
+    : await scan(files);
 
-  return collectScanResults(results);
+  const { skippedFiles: skipped, ...scanned } = await collectScanResults(
+    results,
+    !!cache,
+    preserveOccurrences
+  );
+  skippedFiles.push(...skipped);
+
+  return scanned;
 }
 
 /**
@@ -52,37 +82,41 @@ export async function createInlineUpdates(
  * A thread remembers the functions it resolved in other files, so it reports
  * what such a function yields once, at its first caller. Several threads each
  * report it. Everything is therefore kept once, at its first place in file
- * order: errors, warnings and locations here, updates by hash below.
+ * order: errors, warnings and skipped files here, updates by hash below.
  */
 export async function collectScanResults(
-  results: readonly ScanResult[]
-): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  results: readonly ScanResult[],
+  /** The updates already carry their hashes, as the extraction cache gives them. */
+  hashed = false,
+  preserveOccurrences = false
+): Promise<{
+  updates: Updates;
+  errors: string[];
+  warnings: string[];
+  skippedFiles: string[];
+}> {
   const updates: Updates = [];
   const errors: Set<string> = new Set();
   const warnings: Set<string> = new Set();
-  const sugarPropLocations: Set<string> = new Set();
+  const skippedFiles: Set<string> = new Set();
 
   for (const result of results) {
     for (const message of result.parseErrors) logger.error(message);
     for (const update of result.updates) updates.push(update);
     for (const error of result.errors) errors.add(error);
     for (const warning of result.warnings) warnings.add(warning);
-    for (const location of result.sugarPropLocations) {
-      sugarPropLocations.add(location);
-    }
-  }
-
-  // Warn once per scan about deprecated $-prefixed <T> props
-  if (sugarPropLocations.size > 0) {
-    warnings.add(warnDeprecatedTSugarPropsSync([...sugarPropLocations]));
+    for (const file of result.skippedFiles) skippedFiles.add(file);
   }
 
   // Post processing steps:
-  await calculateHashes(updates);
-  dedupeUpdates(updates);
+  if (!hashed) await calculateHashes(updates);
+  if (!preserveOccurrences) dedupeUpdates(updates);
   linkDeriveUpdates(updates);
 
-  return { updates, errors: [...errors], warnings: [...warnings] };
+  return {
+    updates,
+    errors: [...errors],
+    warnings: [...warnings],
+    skippedFiles: [...skippedFiles],
+  };
 }
-
-export { dedupeUpdates as _test_dedupeUpdates };

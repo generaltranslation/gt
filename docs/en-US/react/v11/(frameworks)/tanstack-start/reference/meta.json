@@ -1,0 +1,5 @@
+{
+  "title": "Reference",
+  "description": "Browse TanStack Start-specific Reference pages.",
+  "pages": ["./functions"]
+}

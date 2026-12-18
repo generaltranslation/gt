@@ -15,25 +15,30 @@ export type SourceCode = { before: string; target: string; after: string };
 export type SourceCodeByFile = Record<string, SourceCode[]>;
 
 export type SourceCodeOptions = {
-  /** The messages snippets are collected for. */
-  ids: ReadonlySet<string>;
-  /** Only usages of this project count; compared with `ParaglideUsage.inlangProject`. */
-  inlangProject: string;
+  /**
+   * The messages snippets are collected for, by inlang project. Only usages of
+   * these projects count; the key is compared with `ParaglideUsage.inlangProject`.
+   */
+  idsByProject: ReadonlyMap<string, ReadonlySet<string>>;
   /** Lines of context above and below each usage. */
   radius: number;
   /** Bytes of snippets kept in memory: see `SnippetStore`. Default: 16 MB. */
   blockSize?: number;
 };
 
-/** For each message that is used, the source code around its usages. */
+/** @internal For each message that is used, the source code around its usages. */
 export function sourceCodeByMessage(
   sourceFiles: readonly FileUsages[],
   options: SourceCodeOptions
 ): Map<string, SourceCodeByFile> {
   const collector = new SourceCodeCollector(options);
-  for (const sourceFile of sourceFiles) collector.add(sourceFile);
+  try {
+    for (const sourceFile of sourceFiles) collector.add(sourceFile);
 
-  return collector.byMessage();
+    return collector.byMessage();
+  } finally {
+    collector.close();
+  }
 }
 
 /** Where a snippet is in a metadata file whose message keys are not nested: the indentation it is kept with. */
@@ -58,15 +63,23 @@ export class SourceCodeCollector {
   }
 
   add({ file, code, usages }: FileUsages): void {
-    const { ids, inlangProject, radius } = this.options;
-    const ofProject = usages
-      .filter((usage) => usage.inlangProject === inlangProject)
-      .sort((a, b) => a.start - b.start || a.end - b.end);
-    if (ofProject.length === 0) return;
+    const { idsByProject, radius } = this.options;
+    const ofProjects = usages
+      .flatMap((usage) => {
+        const ids =
+          usage.inlangProject === undefined
+            ? undefined
+            : idsByProject.get(usage.inlangProject);
+        return ids ? [{ usage, ids }] : [];
+      })
+      .sort(
+        (a, b) => a.usage.start - b.usage.start || a.usage.end - b.usage.end
+      );
+    if (ofProjects.length === 0) return;
 
     const lines = code.split(/\r?\n/);
 
-    for (const usage of ofProject) {
+    for (const { usage, ids } of ofProjects) {
       const named = namedMessages(usage, ids);
       if (named.length === 0) continue;
 

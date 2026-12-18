@@ -1,0 +1,10 @@
+{
+  "title": "Node",
+  "icon": "Nodejs",
+  "root": true,
+  "description": "gt-node",
+  "pages": [
+    "./v11",
+    "./v12"
+  ]
+}

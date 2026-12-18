@@ -1,0 +1,94 @@
+---
+title: "<LocaleSelector>"
+description: Renders an accessible HTML select dropdown for switching the active locale. API reference for the LocaleSelector component.
+---
+
+`<LocaleSelector>` renders a native `<select>` element populated with your configured locales and wired to [`useLocaleSelector`](/docs/react/v12/reference/hooks/use-locale-selector). Selecting an option switches the active locale automatically.
+
+`<LocaleSelector>` is exported from `gt-react` (Client Components and SSR; throws in `gt-react` RSC), `gt-next` (works in both Server Components and Client Components via a client boundary), and `gt-tanstack-start`. It is not exported from `gt-react-native`—use [`useLocaleSelector`](/docs/react/v12/reference/hooks/use-locale-selector) to build a native picker in React Native.
+
+<Callout type="info">
+**Changed in v12:** The deprecated `customNames` prop has been removed. Pass `customMapping` instead (or configure `customMapping` once in your GT config).
+</Callout>
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locales`](#locales) | Explicit list of BCP 47 locale codes to display, in the given order. | `string[]` | Yes | Configured locales sorted alphabetically by native name |
+| [`customMapping`](#custommapping) | Overrides display labels or metadata for specific locales. | `CustomMapping` | Yes | `customMapping` from GT config |
+| [`ref`](#ref) | Ref forwarded to the underlying `<select>` element. | `Ref<HTMLSelectElement>` | Yes | `undefined` |
+| [`...props`](#html-select-attributes) | Standard `<select>` attributes (excluding controlled value/change/children props). | `Omit<SelectHTMLAttributes<HTMLSelectElement>, 'value' \| 'defaultValue' \| 'onChange' \| 'children' \| 'multiple' \| 'dangerouslySetInnerHTML'>` | Yes | `name="generaltranslation-locale"`, `aria-label="General Translation locale selector"` |
+
+### `locales`
+
+**Type** `string[]` · **Optional** · **Default** Configured locales from [`useLocales`](/docs/react/v12/reference/hooks/use-locales), sorted by `nativeNameWithRegionCode`
+
+Overrides which locales appear in the dropdown and in what order. When you pass `locales`, `<LocaleSelector>` preserves your exact array order. When omitted, it reads your configured locales and sorts them alphabetically by `nativeNameWithRegionCode` using `Intl.Collator`.
+
+If the resolved locale list is empty, `<LocaleSelector>` renders `null`.
+
+### `customMapping`
+
+**Type** `CustomMapping` (`Readonly<Record<string, string | Readonly<Partial<LocaleProperties>>>>`) · **Optional** · **Default** Value from [`useCustomMapping`](/docs/react/v12/reference/hooks/use-custom-mapping)
+
+Overrides the label displayed for specific locales without changing your global config. Map a locale code to either a plain display string (for example, `{ 'zh-CN': '简体中文' }`) or a partial `LocaleProperties` object overriding fields such as `nativeNameWithRegionCode`.
+
+### `ref`
+
+**Type** `Ref<HTMLSelectElement>` · **Optional** · **Default** `undefined`
+
+Forwarded directly to the rendered `<select>` DOM element.
+
+### HTML `<select>` attributes
+
+**Type** `Omit<SelectHTMLAttributes<HTMLSelectElement>, 'value' | 'defaultValue' | 'onChange' | 'children' | 'multiple' | 'dangerouslySetInnerHTML'>` · **Optional** · **Default** `name="generaltranslation-locale"`, `aria-label="General Translation locale selector"`
+
+Passes styling, accessibility, and form attributes (`className`, `style`, `id`, `name`, `aria-label`, `disabled`, and so on) to the underlying `<select>`. Passing `name` or `aria-label` overrides the built-in defaults. Controlled selection props (`value`, `defaultValue`, `onChange`, `children`, `multiple`, `dangerouslySetInnerHTML`) are managed internally and disallowed.
+
+## Examples [#examples]
+
+### Basic locale switcher
+
+```tsx title="src/Header.tsx"
+import { LocaleSelector, T } from 'gt-react';
+
+export function Header() {
+  return (
+    <header className="flex items-center justify-between">
+      <span>
+        <T>Documentation</T>
+      </span>
+      <LocaleSelector className="rounded border px-2 py-1" />
+    </header>
+  );
+}
+// Renders a <select> listing configured locales by nativeNameWithRegionCode
+// Selecting "Français" switches the active locale to "fr"
+```
+
+### Fixed locale order with custom labels
+
+```tsx title="src/RegionSwitcher.tsx"
+import { LocaleSelector } from 'gt-react';
+
+export function RegionSwitcher() {
+  return (
+    <LocaleSelector
+      locales={['en-US', 'es-MX', 'fr-CA', 'ja']}
+      customMapping={{
+        'en-US': 'English (US)',
+        'es-MX': 'Español (México)',
+      }}
+      aria-label="Choose display language"
+    />
+  );
+}
+// Options appear in the exact order: English (US), Español (México), Français (CA), 日本語
+```
+
+## Behavior [#behavior]
+
+- **Display labels:** Each `<option>` displays `getLocaleProperties(code).nativeNameWithRegionCode` (for example, `Deutsch (AT)` or `Français`), incorporating any `customMapping` overrides. See [Supported locales](/docs/platform/dashboard/reference/supported-locales) for BCP 47 locale codes.
+- **Locale switching behavior:** Selecting a new option delegates to [`useSetLocale`](/docs/react/v12/reference/hooks/use-set-locale)—switching in place inside self-loading [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider), refreshing Server Components in `gt-next` App Router, or reloading when required by SSR cookie routing.
+- **Custom dropdown UI:** If you need a custom popover, radio list, or React Native modal picker instead of a native HTML `<select>`, build it with [`useLocaleSelector`](/docs/react/v12/reference/hooks/use-locale-selector).

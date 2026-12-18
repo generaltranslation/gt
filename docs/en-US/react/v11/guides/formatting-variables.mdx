@@ -1,0 +1,163 @@
+---
+
+title: Formatting numbers and dates
+description: How to format numbers, currency, dates, relative time, and dynamic values for each locale in React.
+related:
+  links:
+    - /docs/react/v11/guides/handling-plurals-and-branches
+    - /docs/react/v11/guides/translating-jsx
+    - /docs/react/v11/guides/translating-strings
+    - /docs/react/v11/guides/managing-locales
+
+---
+
+Different locales have different conventions for formatting variables such as numbers, dates, times, and currency.
+
+Use the matching component for values that should adapt to the active locale, and use [`<Var>`](/docs/react/v11/reference/components/var) for dynamic values that should render unchanged.
+
+## Choose the right component [#choose]
+
+- [`<Var>`](/docs/react/v11/reference/components/var) renders a dynamic value without translating or formatting it.
+- [`<Num>`](/docs/react/v11/reference/components/num) formats numbers, percentages, and units for the active locale.
+- [`<Currency>`](/docs/react/v11/reference/components/currency) formats an amount and currency code without converting its value.
+- [`<DateTime>`](/docs/react/v11/reference/components/datetime) formats an absolute date, time, or both for the active locale.
+- [`<RelativeTime>`](/docs/react/v11/reference/components/relative-time) formats relative wording such as "yesterday" or "in 3 days."
+
+These components share the same behavior across React, Next.js, TanStack Start, and React Native. Import them from your framework's package.
+
+## Insert a raw value with `<Var>` [#var]
+
+Use [`<Var>`](/docs/react/v11/reference/components/var) for dynamic content that should render exactly as provided: such as a username, email address, or identifier. Inside [`<T>`](/docs/react/v11/reference/components/t), it keeps the value out of the translation while allowing the surrounding sentence to remain translatable.
+
+<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>
+  <Tab value="React">
+    ```tsx
+    import { T, Var } from 'gt-react';
+
+    <T>
+      <p>Signed in as <Var>{user.email}</Var></p>
+    </T>;
+    ```
+  </Tab>
+
+  <Tab value="Next.js">
+    ```tsx
+    import { T, Var } from 'gt-next';
+
+    <T>
+      <p>Signed in as <Var>{user.email}</Var></p>
+    </T>;
+    ```
+  </Tab>
+
+  <Tab value="TanStack Start">
+    ```tsx
+    import { T, Var } from 'gt-tanstack-start';
+
+    <T>
+      <p>Signed in as <Var>{user.email}</Var></p>
+    </T>;
+    ```
+  </Tab>
+
+  <Tab value="React Native">
+    ```tsx
+    import { T, Var } from 'gt-react-native';
+
+    <T>
+      <Text>Signed in as <Var>{user.email}</Var></Text>
+    </T>;
+    ```
+  </Tab>
+</Tabs>
+
+## Format numbers and currency [#numbers]
+
+Use [`<Num>`](/docs/react/v11/reference/components/num) and [`<Currency>`](/docs/react/v11/reference/components/currency) for locale-aware number and money formatting. Import both from your framework's package alongside [`<T>`](/docs/react/v11/reference/components/t).
+
+### Format a number
+
+Use [`<Num>`](/docs/react/v11/reference/components/num) for decimal grouping, percentages, and units. Pass [`options`](/docs/react/v11/reference/components/num#options) to customize the output.
+
+```tsx
+<T>
+  <p>
+    <Num>{count}</Num> downloads are complete.
+  </p>
+</T>;
+```
+
+```tsx
+<Num options={{ style: 'percent', maximumFractionDigits: 0 }}>
+  {completionRate}
+</Num>
+```
+
+### Format currency
+
+Use [`<Currency>`](/docs/react/v11/reference/components/currency) with an ISO 4217 [`currency`](/docs/react/v11/reference/components/currency#currency) code such as `USD` or `EUR`.
+
+```tsx
+<T>
+  <p>
+    Your total is <Currency currency="EUR">{total}</Currency>.
+  </p>
+</T>;
+```
+
+[`<Currency>`](/docs/react/v11/reference/components/currency) defaults to `USD`, but passing [`currency`](/docs/react/v11/reference/components/currency#currency) makes the intended unit explicit. It localizes the symbol, grouping, and decimal display; it does not convert exchange rates.
+
+Pass [`options`](/docs/react/v11/reference/components/currency#options) to control details such as currency display, rounding, and notation.
+
+## Format dates and times [#dates]
+
+Use [`<DateTime>`](/docs/react/v11/reference/components/datetime) for absolute dates and times, and [`<RelativeTime>`](/docs/react/v11/reference/components/relative-time) for relative values such as "3 days ago."
+
+### Format an absolute date or time
+
+Use [`<DateTime>`](/docs/react/v11/reference/components/datetime) for calendar dates and clock times. Pass [`options`](/docs/react/v11/reference/components/datetime#options) to control the date style, time style, and time zone.
+
+```tsx
+<T>
+  <p>
+    Published{' '}
+    <DateTime
+      options={{
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'UTC',
+      }}
+    >
+      {publishedAt}
+    </DateTime>
+    .
+  </p>
+</T>;
+```
+
+### Format relative time
+
+Use [`<RelativeTime>`](/docs/react/v11/reference/components/relative-time) with a `Date` to select an appropriate unit automatically:
+
+```tsx
+<T>
+  <p>
+    Published <RelativeTime>{publishedAt}</RelativeTime>.
+  </p>
+</T>;
+```
+
+For a known offset, pass [`value`](/docs/react/v11/reference/components/relative-time#value) and [`unit`](/docs/react/v11/reference/components/relative-time#unit) instead:
+
+```tsx
+<RelativeTime value={-3} unit="day" />
+```
+
+Pass [`options`](/docs/react/v11/reference/components/relative-time#options) to choose numeric or natural wording and a long, short, or narrow style.
+
+To override the active locale, choose the component you are formatting:
+
+- [`<Num>` `locales`](/docs/react/v11/reference/components/num#locales)
+- [`<Currency>` `locales`](/docs/react/v11/reference/components/currency#locales)
+- [`<DateTime>` `locales`](/docs/react/v11/reference/components/datetime#locales)
+- [`<RelativeTime>` `locales`](/docs/react/v11/reference/components/relative-time#locales)

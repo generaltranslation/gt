@@ -20,24 +20,8 @@ RCT_EXPORT_MODULE();
 }
 
 - (NSArray<NSString *> *)getNativeLocalesImpl {
-    NSMutableArray<NSString *> *locales = [[NSMutableArray alloc] init];
-    
-    // Add current locale first
-    NSString *currentLocale = [[NSLocale currentLocale] localeIdentifier];
-    if (currentLocale) {
-        [locales addObject:currentLocale];
-    }
-    
-    // Add preferred languages
-    NSArray<NSString *> *preferredLanguages = [NSLocale preferredLanguages];
-    for (NSString *language in preferredLanguages) {
-        // Avoid duplicates
-        if (![locales containsObject:language]) {
-            [locales addObject:language];
-        }
-    }
-    
-    return [locales copy];
+    // Not currentLocale: its language is the app bundle's localization, and its identifier is not BCP 47.
+    return [NSLocale preferredLanguages];
 }
 
 - (nullable NSString *)nativeStoreGetImpl:(NSString *)key

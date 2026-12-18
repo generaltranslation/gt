@@ -1,0 +1,126 @@
+---
+title: "<Select>"
+description: Renders a matching JSX branch for a string, number, or boolean value as a translatable ICU select message. API reference for the Select component.
+---
+
+`<Select>` matches a `value` against named branch props and falls back to `children` (`other`) when no branch matches. Inside [`<T>`](/docs/react/v12/reference/components/t), `<Select>` extracts as an ICU `select` expression so translators can translate all branches together in context.
+
+`<Select>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and renders synchronously in both Client Components and React Server Components.
+
+<Callout type="info">
+**Changed in v12:** `<Select>` replaces the v11 `<Branch>` component (which has been removed). Rename `branch` to `value` and move the fallback branch into `children`.
+</Callout>
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Discriminant value matched against branch props. | `V` (`V extends string \| number \| boolean`) | No | — |
+| [`[branchKey]`](#branch-props) | Branch content keyed by stringified values of `V`. | `ReactNode` | Conditional | `undefined` |
+| [`children`](#children) | Fallback (`other`) branch when `value` does not match any branch prop. | `ReactNode` | Conditional | `undefined` |
+
+### `value`
+
+**Type** `V` (`V extends string | number | boolean`) · **Required** · **Default** —
+
+The runtime value to match. `<Select>` converts `value` with `String(value)` and looks up the prop with that name (for example, `value={true}` matches the `true` prop, and `value={200}` matches `"200"`).
+
+### Branch props
+
+**Type** `ReactNode` · **Optional** (unless omitting `children` on a finite union) · **Default** `undefined`
+
+Named props matching possible stringified values of `value`—such as `admin="Administrator"` or `active="Active"`. A branch prop set to `undefined` is treated as absent and falls through to `children`.
+
+### `children`
+
+**Type** `ReactNode` · **Conditional** · **Default** `undefined`
+
+The fallback (`other`) branch. TypeScript enforces whether `children` is required based on the type of `value`:
+
+- **Optional** only when `value` is a finite literal union (such as `'admin' | 'member'` or `boolean`), every member of that union has a corresponding branch prop, and the union does not include `'other'` or `'value'`.
+- **Required** when `value` is an open type (`string`, `number`, or a template literal type), when any member of a finite union is uncovered, or when `'other'` or `'value'` is a possible value.
+
+## Examples [#examples]
+
+### Exhaustive finite union without `children`
+
+When every member of the union has a matching prop, TypeScript allows omitting `children`.
+
+```tsx title="src/RoleLabel.tsx"
+import { Select, T } from 'gt-react';
+
+type Role = 'admin' | 'editor' | 'viewer';
+
+export function RoleLabel({ role }: { role: Role }) {
+  return (
+    <p>
+      <T>
+        Permission level:{' '}
+        <Select
+          value={role}
+          admin="Administrator"
+          editor="Editor"
+          viewer="Viewer"
+        />
+      </T>
+    </p>
+  );
+}
+// role = 'editor' (en-US): "Permission level: Editor"
+// role = 'editor' (es-ES): "Nivel de permiso: Editor"
+```
+
+### Partial match or open `string` with `children` fallback
+
+```tsx title="src/OrderStatus.tsx"
+import { Select, T } from 'gt-react';
+
+export function OrderStatus({ status }: { status: string }) {
+  return (
+    <span>
+      <T>
+        <Select
+          value={status}
+          pending="Order received"
+          shipped="On the way"
+          delivered="Delivered"
+        >
+          Processing order
+        </Select>
+      </T>
+    </span>
+  );
+}
+// status = 'shipped' (en-US): "On the way"
+// status = 'custom_hold' (en-US): "Processing order"
+```
+
+### Boolean selection
+
+```tsx title="src/TwoFactorStatus.tsx"
+import { Select, T } from 'gt-react';
+
+export function TwoFactorStatus({ enabled }: { enabled: boolean }) {
+  return (
+    <p>
+      <T>
+        Two-factor authentication is{' '}
+        <Select
+          value={enabled}
+          {...{ true: 'enabled', false: 'disabled' }}
+        />
+        .
+      </T>
+    </p>
+  );
+}
+// enabled = true (en-US): "Two-factor authentication is enabled."
+```
+
+## Behavior [#behavior]
+
+- **`data-*` values resolve to `children`:** Values starting with `data-` always fall through to `children` (`other`) rather than reading a `data-*` prop, because test and build tools commonly attach `data-*` attributes to JSX elements.
+- **`'other'` and `'value'` keys:** Because `value` is the discriminant prop and `children` represents the ICU `other` branch, handle `'other'` and `'value'` via `children`.
+- **Missing match at runtime:** If no branch prop matches `value` and `children` is omitted, `<Select>` throws a diagnostic error in development, and logs an error while rendering nothing in production.
+- **Choosing between `<Select>` and [`<Derive>`](/docs/react/v12/reference/components/derive):** Use `<Select>` when you want explicit inline branches (including JSX markup or a fallback branch) inside a single ICU `select` message. Use [`<Derive>`](/docs/react/v12/reference/components/derive) when substituting a finite string value that affects surrounding sentence grammar and you want each combination extracted as its own full sentence.
+- **Tagged templates:** Inside [`useGT`](/docs/react/v12/reference/hooks/use-gt) template literals, use the `select()` helper function.

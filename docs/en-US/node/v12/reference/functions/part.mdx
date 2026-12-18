@@ -1,0 +1,88 @@
+---
+
+title: part
+description: Write branch text containing variables, formatting helpers, or n inside plural, ordinal, and select branches. API reference for part.
+
+---
+
+Use the `part` tagged template inside [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), or [`select`](/docs/node/v12/reference/functions/select) branches whenever a branch interpolates variables, helpers, or the plural count [`n`](/docs/node/v12/reference/functions/n).
+
+## Overview [#overview]
+
+```ts title="src/routes/files.ts"
+import { getGT, n, part, plural } from 'gt-node';
+
+export async function formatUploads(count: number, folder: string): Promise<string> {
+  const t = await getGT();
+  return t`${plural(
+    { count },
+    {
+      '=0': part`No files in ${{ folder }}.`,
+      one: part`${n} file in ${{ folder }}.`,
+      other: part`${n} files in ${{ folder }}.`,
+    }
+  )}`;
+}
+```
+
+Signature:
+
+```ts
+function part<const H extends readonly unknown[]>(
+  strings: TemplateStringsArray,
+  ...holes: CheckHoles<H, true, true>
+): Part<UsesPluralCount, UsesDyn>
+```
+
+## How it works [#how-it-works]
+
+- **Structured branch fragment:** unlike an ordinary JavaScript template literal (which eagerly concatenates values into an opaque string), `part` preserves static text and placeholders separately so the enclosing `t`, [`msg`](/docs/node/v12/reference/functions/msg), or [`tx`](/docs/node/v12/reference/functions/tx) call builds a single message tree with all placeholders intact.
+- **Type-tracked flags:** `part` infers two type-level flags on the returned [`Part`](/docs/node/v12/reference/types/part):
+  - Whether the fragment uses [`n`](/docs/node/v12/reference/functions/n), so TypeScript rejects a `part` using [`n`](/docs/node/v12/reference/functions/n) at the top level of a message or inside [`select`](/docs/node/v12/reference/functions/select).
+  - Whether the fragment uses [`dyn`](/docs/node/v12/reference/functions/dyn), so TypeScript rejects it inside `t` and [`msg`](/docs/node/v12/reference/functions/msg) while allowing it inside [`tx`](/docs/node/v12/reference/functions/tx).
+- **Nesting:** a `part` template can contain nested [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), [`select`](/docs/node/v12/reference/functions/select), [`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), [`time`](/docs/node/v12/reference/functions/time), [`derive`](/docs/node/v12/reference/functions/derive), or [`dyn`](/docs/node/v12/reference/functions/dyn) helpers.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`strings`](#strings-and-holes) | Static template text segments and interpolated holes. | `TemplateStringsArray` + holes | No | — |
+
+### `strings` and holes
+
+**Type** `TemplateStringsArray` and values / [`Placeholder`](/docs/node/v12/reference/types/placeholder) / [`n`](/docs/node/v12/reference/functions/n) / [`dyn`](/docs/node/v12/reference/functions/dyn) · **Required**
+
+A tagged template literal following the same placeholder rules as `t`, plus support for [`n`](/docs/node/v12/reference/functions/n) (when placed inside [`plural`](/docs/node/v12/reference/functions/plural) or [`ordinal`](/docs/node/v12/reference/functions/ordinal)) and [`dyn`](/docs/node/v12/reference/functions/dyn) (when placed inside [`tx`](/docs/node/v12/reference/functions/tx)).
+
+## Returns [#returns]
+
+**Type** [`Part`](/docs/node/v12/reference/types/part)`<UsesPluralCount, UsesDyn>`
+
+A fragment placeholder consumed by branch maps in [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), and [`select`](/docs/node/v12/reference/functions/select).
+
+## Examples [#examples]
+
+### Nested `plural` inside `select`
+
+```ts title="src/routes/teams.ts"
+import { getGT, n, part, plural, select } from 'gt-node';
+
+type Action = 'added' | 'removed';
+
+export async function formatTeamChange(action: Action, count: number): Promise<string> {
+  const t = await getGT();
+  return t`${select(
+    { action },
+    {
+      added: part`${plural({ count }, { one: part`Added ${n} member.`, other: part`Added ${n} members.` })}`,
+      removed: part`${plural({ count }, { one: part`Removed ${n} member.`, other: part`Removed ${n} members.` })}`,
+      other: 'Updated team membership.',
+    }
+  )}`;
+}
+```
+
+## Other notes [#other-notes]
+
+- Let TypeScript infer the return type of ``part`...` `` instead of annotating a variable as plain `Part` — widening to `Part` drops the compile-time checks for [`n`](/docs/node/v12/reference/functions/n) and [`dyn`](/docs/node/v12/reference/functions/dyn), leaving them to runtime validation only.
+- Static branches with no placeholders can be written as plain strings (`'=0': 'No files'`) without `part`.

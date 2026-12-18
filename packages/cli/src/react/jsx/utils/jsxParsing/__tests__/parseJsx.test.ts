@@ -1,11 +1,14 @@
+import compilerCliParity from '../../../../../../../../test-fixtures/compiler-cli-parity.json' with { type: 'json' };
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import nodePath from 'node:path';
 import { hashSource } from 'generaltranslation/id';
 import { resolveImportPath } from '../../resolveImportPath.js';
-import { resolveAutoderive } from '../../../../../types/parsing.js';
+import { calculateHashes } from '../../../../../extraction/postProcess.js';
+import deriveContext from '../../../../../../../../test-fixtures/derive-context.json' with { type: 'json' };
 import {
   extractUserT,
+  extractWithAutoInjection,
   mockFiles,
   page,
   parsingOptions,
@@ -154,9 +157,9 @@ describe('Derive resolution across files', () => {
       derived('utils3-a', 'utils3-b', 'utils1-a', 'utils1-b'),
     ],
     [
-      'a Derive next to a Branch',
+      'a Derive next to a Select',
       page(
-        '<T>Status: <Derive>{getStatus()}</Derive><Branch branch="mode" light="Light" dark="Dark">Default</Branch></T>',
+        '<T>Status: <Derive>{getStatus()}</Derive><Select value="mode" light="Light" dark="Dark">Default</Select></T>',
         { outer: 'import { getStatus } from "./libs/utils1";' }
       ),
       { 'libs/utils1.ts': 'export function getStatus() { return "Active"; }' },
@@ -165,10 +168,12 @@ describe('Derive resolution across files', () => {
           'Status: ',
           { t: 'Derive', i: 1, c: 'Active' },
           {
-            t: 'Branch',
+            t: 'Select',
             i: 2,
-            d: { b: { light: 'Light', dark: 'Dark' }, t: 'b' },
-            c: 'Default',
+            d: {
+              b: { light: 'Light', dark: 'Dark', other: 'Default' },
+              t: 's',
+            },
           },
         ],
       ],
@@ -432,6 +437,93 @@ describe('derive in the context prop', () => {
     expect(new Set(updates.map((u) => u.metadata.staticId)).size).toBe(1);
   });
 
+  it('hashes each derived context as the runtime does', async () => {
+    const { updates, errors } = extractUserT(
+      page(deriveContext.jsx, { outer: getFormality })
+    );
+    await calculateHashes(updates);
+
+    expect(errors).toEqual([]);
+    expect(
+      updates.map(({ source, metadata: { context, hash } }) => ({
+        source,
+        context,
+        hash,
+      }))
+    ).toEqual(
+      deriveContext.variants.map((variant) => ({
+        source: deriveContext.source,
+        ...variant,
+      }))
+    );
+  });
+
+  it.each([
+    ['an awaited call', 'derive(await getFormality())', ['formal', 'casual']],
+    [
+      'a conditional',
+      'derive(isFormal ? "formal" : "casual")',
+      ['formal', 'casual'],
+    ],
+    ['a const', 'derive(tone)', ['formal', 'casual']],
+    [
+      'a call that builds the full text',
+      'derive(getTone())',
+      ['tone: formal', 'tone: casual'],
+    ],
+  ])('follows %s inside derive()', (_name, context, contexts) => {
+    const { updates, errors } = extractUserT(
+      page(`<T context={${context}}>Hello</T>`, {
+        outer: `${getFormality}
+          function getTone() { return \`tone: \${getFormality()}\` as const; }`,
+        body: 'const tone = isFormal ? "formal" : "casual";',
+      }).replace('function Page', 'async function Page')
+    );
+
+    expect(errors).toEqual([]);
+    expect(updates.map((u) => u.metadata.context)).toEqual(contexts);
+  });
+
+  const NOT_WHOLE = 'reads derive() only as its whole context';
+  const UNRESOLVED_DERIVE = 'derive() rules violation: Could not resolve';
+
+  it.each([
+    ['text joined to derive()', '"tone: " + derive(getFormality())', NOT_WHOLE],
+    [
+      'derive() in a template literal',
+      '`tone: ${derive(getFormality())}`',
+      NOT_WHOLE,
+    ],
+    [
+      'derive() in one branch of a conditional',
+      'isFormal ? derive(getFormality()) : "casual"',
+      NOT_WHOLE,
+    ],
+    [
+      'derive() of a value it cannot follow',
+      'derive(props.tone)',
+      UNRESOLVED_DERIVE,
+    ],
+    ['derive() without an argument', 'derive()', UNRESOLVED_DERIVE],
+    [
+      'derive() with two arguments',
+      'derive(getFormality(), "casual")',
+      UNRESOLVED_DERIVE,
+    ],
+    [
+      'a call joined to text inside derive()',
+      'derive("tone: " + getFormality())',
+      UNRESOLVED_DERIVE,
+    ],
+  ])('rejects %s', (_name, context, error) => {
+    const { updates, errors } = extractUserT(
+      page(`<T context={${context}}>Hello</T>`, { outer: getFormality })
+    );
+
+    expect(updates).toEqual([]);
+    expect(errors).toContainEqual(expect.stringContaining(error));
+  });
+
   it('keeps a static string context', () => {
     const { updates, errors } = extractUserT(
       page('<T context="greeting">Hello</T>')
@@ -444,7 +536,7 @@ describe('derive in the context prop', () => {
   });
 });
 
-describe('Derive inside Plural/Branch props', () => {
+describe('Derive inside Plural/Select props', () => {
   const twoGreetings =
     'function getGreeting() { if (isFormal) return "Good day"; return "Hey"; }';
 
@@ -452,25 +544,25 @@ describe('Derive inside Plural/Branch props', () => {
     [
       'one Plural form',
       2,
-      '<Plural n={count} one={<><Derive>{getAnimal()}</Derive> is here</>} other="animals" />',
+      '<Plural n={count} one={<><Derive>{getAnimal()}</Derive> is here</>}>animals</Plural>',
       'function getAnimal() { if (Math.random() > 0.5) return "cat"; return "dog"; }',
     ],
     [
       'two Plural forms (3 x 3)',
       9,
-      '<Plural n={count} one={<><Derive>{getAnimal()}</Derive> is here</>} other={<><Derive>{getAnimal()}</Derive> are here</>} />',
+      '<Plural n={count} one={<><Derive>{getAnimal()}</Derive> is here</>}><Derive>{getAnimal()}</Derive> are here</Plural>',
       'function getAnimal() { if (Math.random() > 0.5) return "cat"; if (Math.random() > 0.5) return "dog"; return "bird"; }',
     ],
     [
-      'a Branch prop',
+      'a Select prop',
       2,
-      '<Branch branch={mode} formal={<><Derive>{getGreeting()}</Derive>, welcome</>} casual="What\'s up" />',
+      '<Select value={mode} formal={<><Derive>{getGreeting()}</Derive>, welcome</>} casual="What\'s up" />',
       twoGreetings,
     ],
     [
-      'a Branch prop and the Branch children (2 x 3)',
+      'a Select prop and the Select children (2 x 3)',
       6,
-      '<Branch branch={mode} formal={<><Derive>{getGreeting()}</Derive>, welcome</>}><Derive>{getDefault()}</Derive> there</Branch>',
+      '<Select value={mode} formal={<><Derive>{getGreeting()}</Derive>, welcome</>}><Derive>{getDefault()}</Derive> there</Select>',
       `${twoGreetings}
        function getDefault() { if (isNight) return "Good night"; if (isMorning) return "Good morning"; return "Hello"; }`,
     ],
@@ -481,14 +573,15 @@ describe('Derive inside Plural/Branch props', () => {
         <Plural
           n={count}
           one={<>Here is <Num>{count}</Num> <Derive>{getSubject()}</Derive> who is a racing driver</>}
-          other={<>Here are <Num>{count}</Num> <Derive>{getSubject()}</Derive> who are racing drivers</>}
-        />.
+        >
+          Here are <Num>{count}</Num> <Derive>{getSubject()}</Derive> who are racing drivers
+        </Plural>.
       </p>`,
       `function getSubject() {
         const subject = Math.random() > 0.5 ? 'man' : 'woman';
-        if (subject === 'man') return <Plural n={count} one='man' other='men' />;
-        if (subject === 'woman') return <Plural n={count} one='woman' other='women' />;
-        return <Plural n={count} one='child' other='children' />;
+        if (subject === 'man') return <Plural n={count} one='man'>men</Plural>;
+        if (subject === 'woman') return <Plural n={count} one='woman'>women</Plural>;
+        return <Plural n={count} one='child'>children</Plural>;
       }`,
     ],
   ])('multiplies Derive in %s into %i updates', (_name, count, jsx, outer) => {
@@ -500,15 +593,20 @@ describe('Derive inside Plural/Branch props', () => {
 });
 
 // https://github.com/generaltranslation/gt/issues/2449
-// IDs must match the runtime's addGTIdentifier (react-core), which keeps a
-// shared counter through Branch/Plural children. Branch props start their own
+// IDs must match the runtime's addGTIdentifier (react-core). The children of
+// a Select or a Plural are its `other` branch, and every branch starts its own
 // counter from the branching element's ID in both implementations.
-describe('GT IDs after Branch/Plural element children', () => {
+describe('GT IDs of Select/Plural children, which are the other branch', () => {
   const plural = {
     t: 'Plural',
     i: 1,
-    d: { b: { one: 'one bottle' }, t: 'p' },
-    c: [{ i: 2, k: '_gt_n_2', v: 'n' }, ' bottles'],
+    d: {
+      b: {
+        one: 'one bottle',
+        other: [{ i: 2, v: 'n' }, ' bottles'],
+      },
+      t: 'p',
+    },
   };
   const pluralJsx =
     '<Plural n={2} one="one bottle"><Num>{2}</Num> bottles</Plural>';
@@ -517,31 +615,35 @@ describe('GT IDs after Branch/Plural element children', () => {
     [
       'an element after Plural children',
       `<T>${pluralJsx}<span> live</span></T>`,
-      [plural, { t: 'span', i: 3, c: ' live' }],
+      [plural, { t: 'span', i: 2, c: ' live' }],
     ],
     [
-      'an element after Branch children',
-      '<T><Branch branch="open" open="Open"><span>Closed</span></Branch><span> live</span></T>',
+      'an element after Select children',
+      '<T><Select value="open" open="Open"><span>Closed</span></Select><span> live</span></T>',
       [
         {
-          t: 'Branch',
+          t: 'Select',
           i: 1,
-          d: { b: { open: 'Open' }, t: 'b' },
-          c: { t: 'span', i: 2, c: 'Closed' },
+          d: {
+            b: { open: 'Open', other: { t: 'span', i: 2, c: 'Closed' } },
+            t: 's',
+          },
         },
-        { t: 'span', i: 3, c: ' live' },
+        { t: 'span', i: 2, c: ' live' },
       ],
     ],
     [
       'branch props of a later element',
-      `<T>${pluralJsx}<Branch branch="open" open={<b>Open</b>}>Closed</Branch></T>`,
+      `<T>${pluralJsx}<Select value="open" open={<b>Open</b>}>Closed</Select></T>`,
       [
         plural,
         {
-          t: 'Branch',
-          i: 3,
-          d: { b: { open: { t: 'b', i: 4, c: 'Open' } }, t: 'b' },
-          c: 'Closed',
+          t: 'Select',
+          i: 2,
+          d: {
+            b: { open: { t: 'b', i: 3, c: 'Open' }, other: 'Closed' },
+            t: 's',
+          },
         },
       ],
     ],
@@ -550,6 +652,266 @@ describe('GT IDs after Branch/Plural element children', () => {
 
     expect(result.errors).toEqual([]);
     expect(sources(result)).toEqual([expected]);
+  });
+});
+
+describe('<N>, the count of its <Plural>', () => {
+  // The same source as the runtime writes, in react-core's addGTIdentifier test.
+  it('is a count variable', () => {
+    const result = extractUserT(
+      page('<T><Plural n={2} one="One file"><b><N /></b> files</Plural></T>')
+    );
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      {
+        t: 'Plural',
+        i: 1,
+        d: {
+          b: {
+            one: 'One file',
+            other: [{ t: 'b', i: 2, c: { i: 3, v: '#' } }, ' files'],
+          },
+          t: 'p',
+        },
+      },
+    ]);
+  });
+
+  // A component of the author's own called N is an element: in a named
+  // branch, and next to a GT <N> imported under another name.
+  it.each([false, true])(
+    'is not a component called N that GT did not export, auto injection %s',
+    (enableAutoJsxInjection) => {
+      const result = extractUserT(
+        [
+          'import { T, Plural, N as Count } from "gt-next";',
+          'const N = ({ children }) => children;',
+          'export default function Page() {',
+          '  return <T><Plural n={1} one={<N>One</N>}><Count /> files</Plural></T>;',
+          '}',
+        ].join('\n'),
+        { enableAutoJsxInjection }
+      );
+
+      expect(result.errors).toEqual([]);
+      expect(sources(result)).toEqual([
+        {
+          t: 'Plural',
+          i: 1,
+          d: {
+            b: {
+              one: { t: 'N', i: 2, c: 'One' },
+              other: [{ i: 2, v: '#' }, ' files'],
+            },
+            t: 'p',
+          },
+        },
+      ]);
+    }
+  );
+});
+
+describe('Select/Plural props that are never rendered', () => {
+  it.each([
+    [
+      'an exact number with a leading zero',
+      '<Plural n={2} _01="one bottle">bottles</Plural>',
+      'Ignored the _01 prop of <Plural> because it is not an exact number.',
+    ],
+    [
+      'an exact number with an exponent',
+      '<Plural n={2} _1e3="a thousand bottles">bottles</Plural>',
+      'Ignored the _1e3 prop of <Plural> because it is not an exact number.',
+    ],
+    [
+      'an exact number with a leading zero on <Ordinal>',
+      '<Ordinal n={2} _01="first">later</Ordinal>',
+      'Ignored the _01 prop of <Ordinal> because it is not an exact number.',
+    ],
+  ])('warns about %s', (_name, jsx, message) => {
+    const { errors, warnings } = extractUserT(page(`<T>${jsx}</T>`));
+
+    expect(errors).toEqual([]);
+    expect([...warnings]).toEqual([expect.stringContaining(message)]);
+  });
+
+  it('does not warn about exact numbers and children', () => {
+    const { warnings } = extractUserT(
+      page('<T><Plural n={2} _0="none" _10="ten">bottles</Plural></T>')
+    );
+
+    expect([...warnings]).toEqual([]);
+  });
+
+  it.each([
+    ['Plural', '<Plural n={2} one="one bottle" other="bottles" />'],
+    ['Ordinal', '<Ordinal n={2} one="1st" other="nth" />'],
+    ['Select', '<Select value="open" open="Open" other="Closed" />'],
+  ])('rejects an other prop on <%s>', (component, jsx) => {
+    const { errors } = extractUserT(page(`<T>${jsx}</T>`));
+
+    expect(errors).toEqual([
+      expect.stringContaining(
+        `<${component}> has no other prop. Write the fallback as its children.`
+      ),
+    ]);
+  });
+});
+
+describe('<Ordinal>', () => {
+  it('is stored as an ordinal plural, which hashes apart from a plural', () => {
+    const branches = (tag: string) =>
+      extractUserT(
+        page(
+          `<T><${tag} n={place} _1="Winner" one={<><Num>{place}</Num>st</>}><Num>{place}</Num>th</${tag}></T>`
+        )
+      );
+    const b = {
+      '=1': 'Winner',
+      one: { t: 'C2', i: 2, c: [{ i: 3, v: 'n' }, 'st'] },
+      other: [{ i: 2, v: 'n' }, 'th'],
+    };
+    const [ordinal, plural] = [branches('Ordinal'), branches('Plural')];
+
+    expect(ordinal.errors).toEqual([]);
+    expect(sources(ordinal)).toEqual([
+      { t: 'Ordinal', i: 1, d: { b, t: 'o' } },
+    ]);
+    expect(sources(plural)).toEqual([{ t: 'Plural', i: 1, d: { b, t: 'p' } }]);
+    const [ordinalHash, pluralHash] = [ordinal, plural].map((result) =>
+      hashSource({ dataFormat: 'JSX', source: result.updates[0].source })
+    );
+    expect(ordinalHash).not.toBe(pluralHash);
+  });
+
+  it.each([null, false, ''])('stores no branches for a lone %j', (empty) => {
+    expect(
+      sources(
+        extractUserT(
+          page(`<T><Ordinal n={place}>{${JSON.stringify(empty)}}</Ordinal></T>`)
+        )
+      )
+    ).toEqual([{ t: 'Ordinal', i: 1 }]);
+  });
+});
+
+describe('a component of the author named like a branching component', () => {
+  const module = (imports: string, jsx: string) =>
+    `${imports}\nexport default function Page() { return <T>${jsx}</T>; }`;
+
+  it.each(['Ordinal', 'Plural', 'Select'])(
+    'keeps their own <%s> an ordinary element',
+    (name) => {
+      const result = extractUserT(
+        module(
+          `import { T } from "gt-next";\nimport { ${name} } from "./ui";`,
+          `<${name} one="1st">Ranking</${name}>`
+        )
+      );
+
+      expect(result.errors).toEqual([]);
+      expect(sources(result)).toEqual([{ t: name, i: 1, c: 'Ranking' }]);
+    }
+  );
+
+  it.each([
+    ['an aliased', 'import { T, Ordinal as Place } from "gt-next";'],
+    ['a quoted', 'import { T, "Ordinal" as Place } from "gt-next";'],
+  ])('reads %s GT import as the component it is', (_name, imports) => {
+    // Through getPathsAndAliases, which collects the imports for gt.
+    const result = extractWithAutoInjection(
+      module(imports, '<Place n={2} one="1st">nth</Place>')
+    );
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Ordinal', i: 1, d: { b: { one: '1st', other: 'nth' }, t: 'o' } },
+    ]);
+  });
+});
+
+describe('a TypeScript assertion on static content', () => {
+  // TypeScript compiles these away, so the app renders the value they hold
+  it.each([
+    ['as const on a child', '<T>{"Hello" as const}</T>', '<T>{"Hello"}</T>'],
+    [
+      'satisfies on a child',
+      '<T>{"Hello" satisfies string}</T>',
+      '<T>{"Hello"}</T>',
+    ],
+    [
+      'a non-null assertion on a child',
+      '<T>{"Hello"!}</T>',
+      '<T>{"Hello"}</T>',
+    ],
+    [
+      'as const on a children prop',
+      '<T>Click <b children={"Open" as const} /></T>',
+      '<T>Click <b children={"Open"} /></T>',
+    ],
+    [
+      'as const on context and id',
+      '<T context={"menu" as const} id={"close" as const}>Close</T>',
+      '<T context={"menu"} id={"close"}>Close</T>',
+    ],
+    [
+      'as const on a branch of a Plural',
+      '<T><Plural n={count as number} one={"file" as const}>files</Plural></T>',
+      '<T><Plural n={count} one={"file"}>files</Plural></T>',
+    ],
+  ])('reads %s as the value it holds', (_, asserted, plain) => {
+    const { updates, errors } = extractUserT(page(asserted));
+
+    expect(errors).toEqual([]);
+    expect(updates).toHaveLength(1);
+    const written = extractUserT(page(plain));
+    expect(updates.map((update) => [update.source, update.metadata])).toEqual(
+      written.updates.map((update) => [update.source, update.metadata])
+    );
+  });
+});
+
+describe('a spread attribute on <T>', () => {
+  it.each([
+    '<T {...props}>Save</T>',
+    '<T context="menu" {...rest}>Save</T>',
+    '<T {...{ context: "menu" }}>Save</T>',
+  ])('is rejected: %s', (jsx) => {
+    const { updates, errors } = extractUserT(page(jsx));
+
+    expect(updates).toEqual([]);
+    expect(errors).toEqual([
+      expect.stringContaining(
+        '<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.'
+      ),
+    ]);
+  });
+});
+
+describe('a spread attribute on Select/Plural', () => {
+  it.each([
+    ['Plural', '<Plural n={count} {...forms} />'],
+    ['Ordinal', '<Ordinal n={place} {...forms} />'],
+    ['Select', '<Select value={status} {...branches}>Closed</Select>'],
+  ])('is rejected on <%s> inside <T>', (component, jsx) => {
+    const { updates, errors } = extractUserT(page(`<T>${jsx}</T>`));
+
+    expect(updates).toEqual([]);
+    expect(errors).toEqual([
+      expect.stringContaining(
+        `<${component}> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.`
+      ),
+    ]);
+  });
+
+  it('is left alone outside translated content', () => {
+    const { updates, errors } = extractUserT(
+      page('<Plural n={count} {...forms} />')
+    );
+
+    expect(updates).toEqual([]);
+    expect(errors).toEqual([]);
   });
 });
 
@@ -668,14 +1030,14 @@ describe('Derive of a variable', () => {
       page(
         `<T>
           <Derive>{includeOptionalPrefix ? "Optional prefix: " : ""}</Derive>
-          <Branch branch={showReviewerName} true={"Jordan"} false={""} />
+          <Select value={showReviewerName} true={"Jordan"} false={""} />
           {" approved the build for "}
           <Var name="release-name">{releaseName}</Var>
         </T>`
       )
     );
     const rest = [
-      { t: 'Branch', i: 2, d: { t: 'b', b: { true: 'Jordan', false: '' } } },
+      { t: 'Select', i: 2, d: { t: 's', b: { true: 'Jordan', false: '' } } },
       ' approved the build for ',
       { i: 3, k: 'release-name', v: 'v' },
     ];
@@ -758,6 +1120,15 @@ describe('Derive of a variable', () => {
 
 describe('autoderive: <T> implicitly acts as <Derive>', () => {
   const autoderive = (code: string) => extractUserT(code, { autoderive: true });
+
+  it('preserves the existing catalog hash for a lone false child', async () => {
+    const { updates, errors } = autoderive(page('<T>{false}</T>'));
+    expect(errors).toEqual([]);
+    await calculateHashes(updates);
+    expect(updates.map((update) => update.metadata.hash)).toEqual([
+      'a013c005483cdd19',
+    ]);
+  });
   const label = { body: 'const label = condition ? "boy" : "girl";' };
   const twoByTwo = {
     body: 'const a = c1 ? "x" : "y"; const b = c2 ? "1" : "2";',
@@ -906,18 +1277,283 @@ describe('autoderive: <T> implicitly acts as <Derive>', () => {
   });
 });
 
-describe('resolveAutoderive', () => {
+describe('a tag name rebound in the enclosing scope', () => {
   it.each([
-    [true, { jsx: true, strings: true }],
-    [false, { jsx: false, strings: false }],
-    [{}, { jsx: false, strings: false }],
-    [{ jsx: true }, { jsx: true, strings: false }],
-    [{ strings: true }, { jsx: false, strings: true }],
+    ['a parameter', 'export default function Page({ Plural }) {'],
     [
-      { jsx: false, strings: true },
-      { jsx: false, strings: true },
+      'a local const',
+      'export default function Page() {\n  const Plural = prop;\n',
     ],
-  ])('%j resolves to %j', (input, expected) => {
-    expect(resolveAutoderive(input)).toEqual(expected);
+  ])(
+    'reads %s as the rendered binding, not the imported GT component',
+    (_name, declaration) => {
+      const code = [
+        'import { T, Plural } from "gt-next";',
+        declaration,
+        '  return <T><Plural n={2} one="item">items</Plural></T>;',
+        '}',
+      ].join('\n');
+
+      const result = extractUserT(code);
+
+      expect(result.errors).toEqual([]);
+      expect(sources(result)).toEqual([{ t: 'Plural', i: 1, c: 'items' }]);
+    }
+  );
+
+  it.each([
+    ['parameter', 'function Page({ Var }) {'],
+    ['local const', 'function Page() { const Var = Local;'],
+  ])(
+    'distinguishes a %s from the imported Var in another scope',
+    (_, declaration) => {
+      const result = extractUserT(
+        [
+          'import { T, Var } from "gt-next";',
+          declaration,
+          '  return <T>Hello <Var>name</Var></T>;',
+          '}',
+          'function Other() { return <T>Hello <Var>{name}</Var></T>; }',
+        ].join('\n')
+      );
+      expect(result.errors).toEqual([]);
+      expect(sources(result)).toEqual([
+        ['Hello ', { t: 'Var', i: 1, c: 'name' }],
+        ['Hello ', { i: 1, v: 'v' }],
+      ]);
+    }
+  );
+
+  it('treats a shadowed branching component as its rendered binding', () => {
+    const code = [
+      'import { T, Select } from "gt-next";',
+      'export default function Page({ Select }) {',
+      '  return <T><Select value="selected" fallback="none">one</Select></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractUserT(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Select', i: 1, c: 'one' }]);
+  });
+
+  it('keeps CommonJS require imports as GT components', () => {
+    const code = [
+      'const { T, Plural } = require("gt-next");',
+      'export default function Page() {',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, d: { b: { one: 'item', other: 'items' }, t: 'p' } },
+    ]);
+  });
+
+  it('keeps an ordinary HTML content prop on a shadowed tag', () => {
+    const code = [
+      'import { T } from "gt-next";',
+      'export default function Page() {',
+      '  const Link = local;',
+      '  return <T><Link title="Help">Open</Link></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractUserT(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Link', i: 1, d: { ti: 'Help' }, c: 'Open' },
+    ]);
+  });
+
+  it('keeps a sibling GT component when only one tag is shadowed', () => {
+    const code = [
+      'import { T, Plural } from "gt-next";',
+      'export default function Page({ Plural }) {',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+      'function Other() { return <T><Plural n={3} one="item">more</Plural></T>; }',
+    ].join('\n');
+
+    const result = extractUserT(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, c: 'items' },
+      { t: 'Plural', i: 1, d: { b: { one: 'item', other: 'more' }, t: 'p' } },
+    ]);
+  });
+
+  it('resolves one local name to the export each binding imports', () => {
+    const code = [
+      'function First() {',
+      '  const { Plural: Choice } = require("gt-next");',
+      '  return <Choice n={2} one="item">items</Choice>;',
+      '}',
+      'function Second() {',
+      '  const { Select: Choice } = require("gt-next");',
+      '  return <Choice value="selected" fallback="none">items</Choice>;',
+      '}',
+      'export default function Page() { return <div><First/><Second/></div>; }',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, d: { b: { one: 'item', other: 'items' }, t: 'p' } },
+      {
+        t: 'Select',
+        i: 1,
+        d: { b: { fallback: 'none', other: 'items' }, t: 's' },
+      },
+    ]);
+  });
+
+  it('does not read an ordinary export under a GT alias as a GT component', () => {
+    const code = [
+      'function Outer() {',
+      '  const { Plural: Choice } = require("gt-next");',
+      '  return <Choice n={2} one="a">outer</Choice>;',
+      '}',
+      'function Inner() {',
+      '  const { GTProvider: Choice } = require("gt-next");',
+      '  return <Choice>Welcome</Choice>;',
+      '}',
+      'export default function Page() { return <div><Outer/><Inner/></div>; }',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, d: { b: { one: 'a', other: 'outer' }, t: 'p' } },
+      'Welcome',
+    ]);
+  });
+
+  it('reads a package that only starts with a GT name as unrelated', () => {
+    const code = [
+      'import { T } from "gt-next";',
+      'export default function Page() {',
+      '  const { Plural } = require("gt-next-widgets");',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractUserT(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Plural', i: 1, c: 'items' }]);
+  });
+});
+
+describe('CommonJS require bindings', () => {
+  it('extracts a <T> bound by a member require', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  return <T>Hello world</T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual(['Hello world']);
+  });
+
+  it('reads a member require as the GT export', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'const Plural = require("gt-next").Plural;',
+      'export default function Page() {',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, d: { b: { one: 'item', other: 'items' }, t: 'p' } },
+    ]);
+  });
+
+  it('does not read a computed require member as the GT export', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  const Plural = "GTProvider";',
+      '  const Choice = require("gt-next")[Plural];',
+      '  return <T><Choice>Welcome</Choice></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Choice', i: 1, c: 'Welcome' }]);
+  });
+
+  it('reads a reassigned require binding as the rendered local', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  const Local = () => null;',
+      '  let Choice = require("gt-next").Plural;',
+      '  Choice = Local;',
+      '  return <T><Choice n={2} one="item">Welcome</Choice></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Choice', i: 1, c: 'Welcome' }]);
+  });
+
+  it('does not read a call of a shadowed require as an import', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  const Card = () => null;',
+      '  const require = () => ({ Plural: Card });',
+      '  const Choice = require("gt-next").Plural;',
+      '  return <T><Choice n={2} one="item">Welcome</Choice></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Choice', i: 1, c: 'Welcome' }]);
+  });
+});
+
+describe('compiler-cli-parity fixtures', () => {
+  it.each(compilerCliParity)('$name', async (fixture) => {
+    const result = fixture.auto
+      ? extractWithAutoInjection(fixture.jsx)
+      : extractUserT(fixture.jsx);
+    expect(result.errors).toEqual([]);
+    await calculateHashes(result.updates);
+    expect(
+      result.updates.map((update) => ({
+        source: update.source,
+        ...(update.metadata.context && { context: update.metadata.context }),
+        hash: update.metadata.hash,
+      }))
+    ).toEqual(
+      fixture.sources.map((entry) => ({
+        ...entry,
+        hash: hashSource({ ...entry, dataFormat: 'JSX' }),
+      }))
+    );
   });
 });

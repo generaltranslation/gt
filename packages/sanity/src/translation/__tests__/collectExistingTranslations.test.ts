@@ -5,7 +5,7 @@ import type { SanityClient, SanityDocument } from 'sanity';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { pluginConfig } from '../../adapter/core';
 import { hasLocaleContent } from '../../serialization/internationalizedArray/detect';
-import type { TranslationFunctionContext } from '../../types';
+import type { TranslationFunctionContext } from '../../types/types';
 import { collectExistingTranslations } from '../collectExistingTranslations';
 
 // Minimal stand-ins for the types sanity-plugin-internationalized-array
@@ -129,10 +129,10 @@ describe('collectExistingTranslations (internationalized array)', () => {
 
     const translations = existing.get('post-1');
     expect(translations).toHaveLength(1);
-    expect(translations?.[0].locale).toBe('es');
-    expect(translations?.[0].content).toContain('Hola');
-    expect(translations?.[0].content).not.toContain('Hello');
-    expect(translations?.[0].document).toEqual({ id: 'post-1', type: 'post' });
+    expect(translations?.[0]?.locale).toBe('es');
+    expect(translations?.[0]?.content).toContain('Hola');
+    expect(translations?.[0]?.content).not.toContain('Hello');
+    expect(translations?.[0]?.document).toEqual({ id: 'post-1', type: 'post' });
     expect(existing.size).toBe(1);
   });
 
@@ -200,10 +200,10 @@ describe('collectExistingTranslations (document level)', () => {
 
     const translations = existing.get('page-1');
     expect(translations).toHaveLength(1);
-    expect(translations?.[0].locale).toBe('es');
-    expect(translations?.[0].content).toContain('Hola borrador');
-    expect(translations?.[0].content).not.toContain('Hola publicado');
-    expect(translations?.[0].document).toEqual({
+    expect(translations?.[0]?.locale).toBe('es');
+    expect(translations?.[0]?.content).toContain('Hola borrador');
+    expect(translations?.[0]?.content).not.toContain('Hola publicado');
+    expect(translations?.[0]?.document).toEqual({
       id: 'page-1-es',
       type: 'page',
     });

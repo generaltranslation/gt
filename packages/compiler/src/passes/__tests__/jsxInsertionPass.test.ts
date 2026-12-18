@@ -13,7 +13,7 @@ import {
 const IMPORTS = `
   import { jsx, jsxs } from 'react/jsx-runtime';
   import { Fragment } from 'react';
-  import { T, Var, Num, Currency, DateTime, RelativeTime, Branch, Plural, Derive } from 'gt-react';
+  import { T, Var, Num, Currency, DateTime, RelativeTime, Select, Plural, Ordinal, Derive } from 'gt-react';
 `;
 
 function insert(code: string, options: Record<string, unknown> = {}) {
@@ -270,7 +270,7 @@ describe('jsxInsertionPass', () => {
       expect(insertedCounts(`${IMPORTS}${compiled};`)).toEqual(counts);
     });
 
-    it('handles a page mixing text, links, Derive and Branch', () => {
+    it('handles a page mixing text, links, Derive and Select', () => {
       const code = `${IMPORTS}
         jsxs("div", { children: [
           jsx("header", { children: jsxs("h1", { children: ["Welcome to ", siteName] }) }),
@@ -283,10 +283,10 @@ describe('jsxInsertionPass', () => {
             jsx(Derive, { children: getGreeting() }),
             "!"
           ] }),
-          jsx("footer", { children: jsx(Branch, { branch: "type", legal: "Legal info", children: "Default footer" }) })
+          jsx("footer", { children: jsx(Select, { value: "type", legal: "Legal info", children: "Default footer" }) })
         ] });
       `;
-      // _T: h1, two links, main (text + Derive), footer (Branch). _Var: {siteName}
+      // _T: h1, two links, main (text + Derive), footer (Select). _Var: {siteName}
       expect(insertedCounts(code)).toEqual({ t: 5, var: 1 });
     });
   });
@@ -360,14 +360,14 @@ describe('jsxInsertionPass', () => {
       [
         'GtInternalTranslateJsx',
         `import { jsx } from 'react/jsx-runtime';
-         import { GtInternalTranslateJsx } from 'gt-react/browser';
+         import { GtInternalTranslateJsx } from 'gt-react';
          jsx("div", { children: jsx(GtInternalTranslateJsx, { children: "Hello" }) });`,
         { t: 1, var: 0 },
       ],
       [
         'GtInternalVar',
         `import { jsx, jsxs } from 'react/jsx-runtime';
-         import { GtInternalTranslateJsx, GtInternalVar } from 'gt-react/browser';
+         import { GtInternalTranslateJsx, GtInternalVar } from 'gt-react';
          jsxs("div", { children: ["Hello ", jsx(GtInternalVar, { children: name })] });`,
         { t: 1, var: 1 },
       ],
@@ -376,18 +376,18 @@ describe('jsxInsertionPass', () => {
     });
   });
 
-  describe('Branch, Plural and Derive', () => {
+  describe('Select, Plural and Derive', () => {
     it.each<Case>([
-      // Branch/Plural trigger _T at the parent (or around themselves at the
+      // Select/Plural trigger _T at the parent (or around themselves at the
       // root); their props and children get no _T of their own
       [
-        '<div><Branch branch="x" a="A" b="B">Fallback</Branch></div>',
-        `jsx("div", { children: jsx(Branch, { branch: "x", a: "A", b: "B", children: "Fallback" }) })`,
+        '<div><Select value="x" a="A" b="B">Fallback</Select></div>',
+        `jsx("div", { children: jsx(Select, { value: "x", a: "A", b: "B", children: "Fallback" }) })`,
         { t: 1, var: 0 },
       ],
       [
-        '<Branch branch="x" a="A">Default</Branch> (root)',
-        `jsx(Branch, { branch: "x", a: "A", children: "Default" })`,
+        '<Select value="x" a="A">Default</Select> (root)',
+        `jsx(Select, { value: "x", a: "A", children: "Default" })`,
         { t: 1, var: 0 },
       ],
       [
@@ -396,44 +396,44 @@ describe('jsxInsertionPass', () => {
         { t: 1, var: 0 },
       ],
       [
-        '<div><Branch branch="mode" summary={<p>Summary text</p>}>Fallback</Branch></div>',
-        `jsx("div", { children: jsx(Branch, { branch: "mode", summary: jsx("p", { children: "Summary text" }), children: "Fallback" }) })`,
+        '<div><Select value="mode" summary={<p>Summary text</p>}>Fallback</Select></div>',
+        `jsx("div", { children: jsx(Select, { value: "mode", summary: jsx("p", { children: "Summary text" }), children: "Fallback" }) })`,
         { t: 1, var: 0 },
       ],
       [
-        '<div><Plural n={count} one={<span>One item</span>} other={<span>Many items</span>} /></div>',
-        `jsx("div", { children: jsx(Plural, { n: count, one: jsx("span", { children: "One item" }), other: jsx("span", { children: "Many items" }) }) })`,
+        '<div><Plural n={count} one={<span>One item</span>}><span>Many items</span></Plural></div>',
+        `jsx("div", { children: jsx(Plural, { n: count, one: jsx("span", { children: "One item" }), children: jsx("span", { children: "Many items" }) }) })`,
         { t: 1, var: 0 },
       ],
       [
-        '<div><Branch branch="test"><p>Fallback text</p></Branch></div>',
-        `jsx("div", { children: jsx(Branch, { branch: "test", children: jsx("p", { children: "Fallback text" }) }) })`,
+        '<div><Select value="test"><p>Fallback text</p></Select></div>',
+        `jsx("div", { children: jsx(Select, { value: "test", children: jsx("p", { children: "Fallback text" }) }) })`,
         { t: 1, var: 0 },
       ],
       [
-        '<div>Label: <Branch branch="x">fb</Branch><Plural n={c} one="1" other="n" /></div>',
-        `jsxs("div", { children: ["Label: ", jsx(Branch, { branch: "x", children: "fb" }), jsx(Plural, { n: c, one: "1", other: "n" })] })`,
+        '<div>Label: <Select value="x">fb</Select><Plural n={c} one="1">n</Plural></div>',
+        `jsxs("div", { children: ["Label: ", jsx(Select, { value: "x", children: "fb" }), jsx(Plural, { n: c, one: "1", children: "n" })] })`,
         { t: 1, var: 0 },
       ],
       [
-        '<div><Plural n={c}><Branch branch="x">fb</Branch></Plural></div>',
-        `jsx("div", { children: jsx(Plural, { n: c, children: jsx(Branch, { branch: "x", children: "fb" }) }) })`,
+        '<div><Plural n={c}><Select value="x">fb</Select></Plural></div>',
+        `jsx("div", { children: jsx(Plural, { n: c, children: jsx(Select, { value: "x", children: "fb" }) }) })`,
         { t: 1, var: 0 },
       ],
       // Dynamic content props are wrapped in _Var; control and data-* props are not
       [
-        '<div><Branch branch="hello" hello={count} /></div>',
-        `jsx("div", { children: jsx(Branch, { branch: "hello", hello: count }) })`,
+        '<div><Select value="hello" hello={count} /></div>',
+        `jsx("div", { children: jsx(Select, { value: "hello", hello: count }) })`,
         { t: 1, var: 1 },
       ],
       [
-        '<div><Branch branch="x" data-testid="test" hello={val}>fb</Branch></div>',
-        `jsx("div", { children: jsx(Branch, { branch: "x", "data-testid": "test", hello: val, children: "fb" }) })`,
+        '<div><Select value="x" data-testid="test" hello={val}>fb</Select></div>',
+        `jsx("div", { children: jsx(Select, { value: "x", "data-testid": "test", hello: val, children: "fb" }) })`,
         { t: 1, var: 1 },
       ],
       [
-        '<div><Branch branch="mode" summary={cond ? <p>Option A</p> : <p>Option B</p>}>Fallback</Branch></div>',
-        `jsx("div", { children: jsx(Branch, { branch: "mode", summary: cond ? jsx("p", { children: "Option A" }) : jsx("p", { children: "Option B" }), children: "Fallback" }) })`,
+        '<div><Select value="mode" summary={cond ? <p>Option A</p> : <p>Option B</p>}>Fallback</Select></div>',
+        `jsx("div", { children: jsx(Select, { value: "mode", summary: cond ? jsx("p", { children: "Option A" }) : jsx("p", { children: "Option B" }), children: "Fallback" }) })`,
         { t: 3, var: 1 },
       ],
       // Derive children are opaque: no _Var
@@ -455,8 +455,8 @@ describe('jsxInsertionPass', () => {
       // The visitor cannot know an element sits inside Derive, so it still
       // inserts there; removeInjectedT() strips the nested _T at runtime
       [
-        '<div>Hello <Derive><Branch branch="x">fb</Branch></Derive></div>',
-        `jsxs("div", { children: ["Hello ", jsx(Derive, { children: jsx(Branch, { branch: "x", children: "fb" }) })] })`,
+        '<div>Hello <Derive><Select value="x">fb</Select></Derive></div>',
+        `jsxs("div", { children: ["Hello ", jsx(Derive, { children: jsx(Select, { value: "x", children: "fb" }) })] })`,
         { t: 2, var: 0 },
       ],
       [
@@ -474,9 +474,9 @@ describe('jsxInsertionPass', () => {
     });
 
     it('never wraps the Plural selector prop in _Var', () => {
-      // <div><Plural n={count} one="item" other="items" /></div>
+      // <div><Plural n={count} one="item">items</Plural></div>
       const { output, tCalls, varCalls } = insert(
-        `${IMPORTS}jsx("div", { children: jsx(Plural, { n: count, one: "item", other: "items" }) });`
+        `${IMPORTS}jsx("div", { children: jsx(Plural, { n: count, one: "item", children: "items" }) });`
       );
       expect(tCalls).toHaveLength(1);
       expect(varCalls).toHaveLength(0);
@@ -485,20 +485,25 @@ describe('jsxInsertionPass', () => {
 
     it.each<[jsx: string, compiled: string, kept: RegExp[]]>([
       [
-        '<div><Branch branch="mode" Ernest={<>Hello {userName}</>} /></div>',
-        `jsx("div", { children: jsx(Branch, { branch: "mode", Ernest: jsxs(Fragment, { children: ["Hello ", userName] }) }) })`,
-        [/branch:\s*"mode"/],
+        '<div><Select value="mode" Ernest={<>Hello {userName}</>} /></div>',
+        `jsx("div", { children: jsx(Select, { value: "mode", Ernest: jsxs(Fragment, { children: ["Hello ", userName] }) }) })`,
+        [/value:\s*"mode"/],
       ],
       // Fallback children are processed element by element, not wrapped whole
       [
-        '<>Hello, my good friend<Branch branch={userName}>Fallback with Var {userName}</Branch></>',
-        `jsxs(Fragment, { children: ["Hello, my good friend", jsxs(Branch, { branch: userName, children: ["Fallback with Var ", userName] })] })`,
-        [/branch:\s*userName/, /"Fallback with Var "/],
+        '<>Hello, my good friend<Select value={userName}>Fallback with Var {userName}</Select></>',
+        `jsxs(Fragment, { children: ["Hello, my good friend", jsxs(Select, { value: userName, children: ["Fallback with Var ", userName] })] })`,
+        [/value:\s*userName/, /"Fallback with Var "/],
       ],
       [
         '<div><Plural n={count}>You have {count} items</Plural></div>',
         `jsx("div", { children: jsxs(Plural, { n: count, children: ["You have ", count, " items"] }) })`,
         [/n:\s*count/, /"You have "/, /" items"/],
+      ],
+      [
+        '<div><Ordinal n={place} one="1st">Place {place}</Ordinal></div>',
+        `jsx("div", { children: jsxs(Ordinal, { n: place, one: "1st", children: ["Place ", place] }) })`,
+        [/n:\s*place/, /"Place "/],
       ],
     ])(
       '%s wraps only the dynamic identifier in _Var',
@@ -585,6 +590,70 @@ describe('jsxInsertionPass', () => {
     });
   });
 
+  describe('the key of an element that is wrapped whole', () => {
+    // items.map((i) => <Plural key={i.id} n={i.count}>Many</Plural>)
+    it('moves to the wrapper, which is what the list now holds', () => {
+      const { output } = insert(`
+        ${IMPORTS}
+        items.map((i) => jsx(Plural, { n: i.count, children: "Many" }, i.id));
+      `);
+      expect(output).toContain(
+        'jsx(GtInternalTranslateJsx, { children: jsx(Plural, { n: i.count, children: "Many" }) }, i.id)'
+      );
+    });
+
+    it('moves in a development build, where the key sits before the other arguments', () => {
+      const { tCalls } = insert(`
+        import { jsxDEV } from 'react/jsx-dev-runtime';
+        import { Plural } from 'gt-react';
+        items.map((i) => jsxDEV(Plural, { n: i.count, children: "Many" }, i.id, false, { fileName: "App.tsx" }, this));
+      `);
+      expect(tCalls).toHaveLength(1);
+      const [wrapper] = tCalls;
+      const inner = (wrapper.arguments[1] as t.ObjectExpression)
+        .properties[0] as t.ObjectProperty;
+      expect(t.isMemberExpression(wrapper.arguments[2])).toBe(true);
+      expect(t.isBooleanLiteral(wrapper.arguments[3], { value: false })).toBe(
+        true
+      );
+      const innerArguments = (inner.value as t.CallExpression).arguments;
+      expect(t.isUnaryExpression(innerArguments[2], { operator: 'void' })).toBe(
+        true
+      );
+      expect(innerArguments).toHaveLength(6);
+    });
+
+    it.each([
+      ['a spread', '{ ...row, children: "Hello" }'],
+      // What a build for older browsers makes of a spread
+      [
+        'a helper call',
+        '__spreadProps(__spreadValues({}, row), { children: "Hello" })',
+      ],
+      ['a key among them', '{ key: row.key, children: "Hello" }'],
+      ['a computed name among them', '{ [field]: row.id, children: "Hello" }'],
+    ])(
+      'stays where it is when the props are %s, which may hold the key React takes',
+      (_, props) => {
+        const { output } = insert(`
+          ${IMPORTS}
+          rows.map((row) => jsx(Derive, ${props}, "fallback"));
+        `);
+        // The element closes with its key, and the wrapper after it has none
+        expect(output).toMatch(/, "fallback"\) \}\)\);/);
+      }
+    );
+
+    it('stays where it is on an element whose children are wrapped', () => {
+      const { output } = insert(`
+        ${IMPORTS}
+        items.map((i) => jsxs("li", { children: ["Item ", i.name] }, i.id));
+      `);
+      expect(output).toMatch(/jsx\("li", \{[\s\S]*\}, i\.id\)/);
+      expect(output).not.toMatch(/GtInternalTranslateJsx, \{[^}]*\}\)?, i\.id/);
+    });
+  });
+
   describe('import injection', () => {
     const HELLO = `import { jsx } from 'react/jsx-runtime'; jsx("div", { children: "Hello" });`;
 
@@ -595,20 +664,11 @@ describe('jsxInsertionPass', () => {
       );
     });
 
-    it.each([
-      [
-        'gt-react/browser with the legacy flag',
-        { legacyGtReactImportSource: true },
-        'gt-react/browser',
-      ],
-      [
-        'a configured autoJsxImportSource',
-        { autoJsxImportSource: 'gt-next' },
-        'gt-next',
-      ],
-    ])('imports from %s', (_name, options, source) => {
-      const sources = importSources(insert(HELLO, options).ast);
-      expect(sources.filter((s) => s === source)).toHaveLength(1);
+    it('imports from a configured autoJsxImportSource', () => {
+      const sources = importSources(
+        insert(HELLO, { autoJsxImportSource: 'gt-next' }).ast
+      );
+      expect(sources.filter((s) => s === 'gt-next')).toHaveLength(1);
     });
 
     it('does not inject an import when nothing was inserted', () => {
@@ -619,7 +679,7 @@ describe('jsxInsertionPass', () => {
     });
 
     it.each([
-      ['gt-react/browser', {}],
+      ['gt-react', {}],
       ['@acme/gt', { autoJsxImportSource: '@acme/gt' }],
     ])('does not duplicate an existing import from %s', (source, options) => {
       const { ast } = insert(

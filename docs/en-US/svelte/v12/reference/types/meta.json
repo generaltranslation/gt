@@ -1,0 +1,9 @@
+{
+  "title": "Types",
+  "pages": [
+    "./gt-svelte-config",
+    "./gt-translations-data",
+
+    "./locale-properties"
+  ]
+}

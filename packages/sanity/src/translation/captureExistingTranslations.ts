@@ -1,14 +1,14 @@
 import type { SanityDocument } from 'sanity';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
-import { api, gt, overrideConfig } from '../adapter/core';
+import { projectFor } from '../adapter/core';
 import {
   createTranslationStatusKey,
   getDocumentPublishedId,
 } from '../utils/documentIds';
 import { getCompletedResults } from './checkTranslationStatus';
 import { collectExistingTranslations } from './collectExistingTranslations';
+import { failedResultsDiagnostic } from '../utils/batchResults';
 
-import type { Secrets, TranslationFunctionContext } from '../types';
+import type { Secrets, TranslationFunctionContext } from '../types/types';
 import type { ImportedTranslation } from './updatePreviewUrls';
 
 export type CaptureExistingTranslationsInput = {
@@ -65,17 +65,22 @@ export async function captureExistingTranslations({
     return EMPTY_RESULT;
   }
 
-  overrideConfig(secrets);
-  const sourceLocale = gt.sourceLocale || libraryDefaultLocale;
+  const project = projectFor(secrets);
 
-  const seedFiles = await api.downloadFileBatch(
+  // No versionId: read the latest source version General Translation holds.
+  const { results: seedFiles } = await project.queryFilesContent(
     documents.map((document) => ({
       fileId: getDocumentPublishedId(document),
       branchId,
     }))
   );
   const seedByFileId = new Map(
-    (seedFiles.files ?? []).map((file) => [file.fileId, file])
+    // A ready file always has a version and a branch; checking them only narrows the types.
+    seedFiles.flatMap(({ status, data, versionId, branchId, ...file }) =>
+      status === 'ready' && typeof data === 'string' && versionId && branchId
+        ? [[file.fileId, { ...file, data, versionId, branchId }] as const]
+        : []
+    )
   );
 
   const existing = await collectExistingTranslations(
@@ -136,7 +141,7 @@ export async function captureExistingTranslations({
     return { ...EMPTY_RESULT, skippedCount };
   }
 
-  const response = await api.uploadTranslations(
+  const uploadResult = await project.uploadTranslations(
     groups.map(({ seed, translations }) => {
       const reference = {
         fileName: seed.fileName ?? `sanity/${seed.fileId}`,
@@ -146,23 +151,29 @@ export async function captureExistingTranslations({
         branchId: seed.branchId,
       };
       return {
-        source: { ...reference, content: seed.data, locale: sourceLocale },
+        source: { ...reference, content: seed.data },
         translations: translations.map(({ locale, content }) => ({
           ...reference,
           content,
           locale,
         })),
       };
-    }),
-    { sourceLocale }
+    })
   );
-  const confirmed = new Set(
-    response.uploadedFiles.map((file) => `${file.fileId}:${file.locale}`)
-  );
-  const saved = groups.flatMap(({ seed, translations }) =>
-    translations
-      .filter(({ locale }) => confirmed.has(`${seed.fileId}:${locale}`))
-      .map(({ locale, document }) => ({
+  if (uploadResult.summary.failed > 0) {
+    console.warn(
+      failedResultsDiagnostic(
+        'Some existing translations could not be preserved',
+        uploadResult
+      )
+    );
+  }
+
+  // Results come back one per submitted translation, in order; their locales
+  // are not compared, because `pt-br` comes back as `pt-BR`.
+  const saved = groups
+    .flatMap(({ seed, translations }) =>
+      translations.map(({ locale, document }) => ({
         written: document,
         file: {
           branchId: seed.branchId,
@@ -171,7 +182,8 @@ export async function captureExistingTranslations({
         },
         language: locale,
       }))
-  );
+    )
+    .filter((_, index) => uploadResult.results[index]?.status === 'succeeded');
 
   return {
     capturedCount: saved.length,

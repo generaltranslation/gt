@@ -3,7 +3,7 @@
 // limit is translated again with the limit; only a maxLength is ever cut.
 import type { Payload } from 'payload';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { translateDocument } from '../../translation';
+import { translateDocument } from '../../translation/translation';
 import { sharedTestPayload } from '../support/createTestPayload';
 import { FakeGt } from '../support/fakeGt';
 
@@ -21,6 +21,7 @@ const DESCRIPTION =
 
 const createArticle = () =>
   payload.create({
+    overrideAccess: true,
     collection: 'articles',
     locale: 'en',
     data: {
@@ -33,6 +34,7 @@ const createArticle = () =>
 
 const read = async (id: string | number) =>
   payload.findByID({
+    overrideAccess: true,
     collection: 'articles',
     id,
     locale: 'es',

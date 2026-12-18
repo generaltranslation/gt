@@ -1,33 +1,41 @@
-import { useCallback } from 'react';
-import { decodeOptions } from 'gt-i18n';
-import { useGT } from './useGT';
-import type { GTTranslationOptions, MFunctionType } from 'gt-i18n/types';
-import { isEncodedTranslationOptions } from 'gt-i18n/internal';
-import { Message } from './external-store/useTrackedTranslationResolver';
+import { useMemo } from 'react';
+import type { M } from 'gt-i18n';
+import { createMessages } from 'gt-i18n/internal';
+import { useTranslationResolver } from './lookup';
+import { lookupUnderProvider } from '../i18n-store/utils/translations';
+import { useTranslationsSnapshot } from '../i18n-store/useI18nStore';
+import { useTranslationConditions } from './utils';
 
-// ===== Hook ===== //
-
-export function useMessages(_messages?: Message[]): MFunctionType {
-  const gt = useGT(_messages);
-
-  return useCallback(
-    <T extends string | null | undefined>(
-      encodedMsg: T,
-      options: GTTranslationOptions = {}
-    ): T extends string ? string : T => {
-      if (encodedMsg == null) {
-        return encodedMsg as T extends string ? string : T;
-      }
-
-      const decodedOptions = decodeOptions(encodedMsg) ?? {};
-      if (isEncodedTranslationOptions(decodedOptions)) {
-        return gt(decodedOptions.$_source, decodedOptions) as T extends string
-          ? string
-          : T;
-      }
-
-      return gt(encodedMsg, options) as T extends string ? string : T;
-    },
-    [gt]
+/**
+ * Returns an m bound to the render locale, which renders messages from msg().
+ * Like useGT(), it reads the provider's translations snapshot; outside
+ * production it then reads the I18nCache, and in dev hot reload sends misses
+ * for runtime translation.
+ *
+ * @example
+ * const m = useMessages();
+ * m(msg`Hello, ${{ name }}!`);
+ */
+export function useMessages(): M {
+  const translationsSnapshot = useTranslationsSnapshot();
+  const { locale, shouldTranslate } =
+    useTranslationConditions(translationsSnapshot);
+  const resolveTranslation = useTranslationResolver(shouldTranslate);
+  return useMemo(
+    () =>
+      createMessages({
+        getLocale: () => locale,
+        lookupTranslation: lookupUnderProvider(
+          locale,
+          translationsSnapshot,
+          (tree, options) =>
+            resolveTranslation({
+              locale: options.$locale,
+              content: tree,
+              options,
+            })
+        ),
+      }),
+    [locale, resolveTranslation, translationsSnapshot]
   );
 }

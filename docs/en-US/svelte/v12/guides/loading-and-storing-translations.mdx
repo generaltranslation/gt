@@ -1,0 +1,163 @@
+---
+
+title: Loading and storing translations
+description: How to generate, store, preload, and cache translations locally, in custom storage, or with General Translation remote storage.
+related:
+  links:
+    - /docs/svelte/v12/guides/configuring
+    - /docs/svelte/v12/guides/managing-locales
+    - /docs/svelte/v12/guides/translating-content
+    - /docs/svelte/v12/guides/translating-strings
+
+---
+
+Choose who generates translations and where to serve the catalogs. In development, [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) can also enable on-demand translations for missing entries. For server-side text known only at runtime, use [`tx`](/docs/svelte/v12/reference/functions/tx).
+
+## Generating vs. storing translations [#generating-vs-storing]
+
+| Decision | Options | When to choose it |
+| --- | --- | --- |
+| **Who translates** | `npx gt translate` (General Translation) | Automated AI translations with context, glossaries, review workflows, and incremental updates. Sign in with `gt login` locally or configure CI credentials. |
+| **Who translates** | `npx gt generate` (account-free) | Extracts your source catalog and scaffolds target JSON files locally with no GT account required — fill them in manually, with your own translation team, or with another provider. |
+| **Where translations are stored** | Local files (`src/_gt/[locale].json`) | Catalogs live in your repository and ship with your app bundle (code-split per locale via dynamic `import()`). Catalog lookup needs no translation service. |
+| **Where translations are stored** | Custom storage (`loadTranslations` callback) | Catalogs live on your own CDN, object storage (S3/R2), CMS, or database and are fetched on demand. |
+| **Where translations are stored** | General Translation remote storage (`projectId`) | Catalogs are published by `npx gt translate` and fetched from General Translation's remote store (or a custom `cacheUrl`) without rebuilding your app for copy updates. |
+
+These two axes combine freely: for example, you can translate with `npx gt translate` while storing files locally in `src/_gt/` (set `"files": { "gt": { "output": "src/_gt/[locale].json" } }` in `gt.config.json`).
+
+## Local file storage [#local-storage]
+
+Configure `files.gt.output` in `gt.config.json`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+Generate the JSON catalogs before building or deploying:
+
+<Tabs items={['Translate with GT', 'Extract locally (no account)']}>
+  <Tab value="Translate with GT">
+    ```bash
+    npx gt translate
+    ```
+  </Tab>
+
+  <Tab value="Extract locally (no account)">
+    ```bash
+    npx gt generate
+    ```
+  </Tab>
+</Tabs>
+
+Then configure a dynamic `import()` loader in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt):
+
+```ts title="src/lib/gt.ts"
+import { initializeGT } from 'gt-svelte';
+import gtConfig from '../../gt.config.json';
+
+initializeGT({
+  defaultLocale: gtConfig.defaultLocale,
+  locales: gtConfig.locales,
+  loadTranslations: async (locale) =>
+    (await import(`../_gt/${locale}.json`)).default,
+});
+```
+
+Vite automatically splits each `src/_gt/*.json` file into its own chunk so users only download the catalog for their active locale.
+
+## Custom storage and CDN loading [#custom-storage]
+
+To load catalogs from your own CDN, API endpoint, or object store, return a `Record<string, unknown>` object from [`loadTranslations`](/docs/svelte/v12/reference/types/gt-svelte-config#loadtranslations) in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt):
+
+```ts title="src/lib/gt.ts"
+import { initializeGT } from 'gt-svelte';
+
+initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'es', 'fr'],
+  cacheExpiryTime: 10 * 60 * 1000, // Refresh cached remote catalogs after 10 minutes
+  loadTranslations: async (locale) => {
+    const response = await fetch(
+      `https://cdn.example.com/i18n/${encodeURIComponent(locale)}.json`
+    );
+    if (!response.ok) {
+      throw new Error(`Failed to load ${locale} translations (${response.status})`);
+    }
+    return response.json();
+  },
+});
+```
+
+- [`cacheExpiryTime`](/docs/svelte/v12/reference/types/gt-svelte-config#cacheexpirytime) controls how long a loaded locale stays fresh in memory before the next lookup triggers a reload (`null` disables expiry).
+- Handle fetch errors inside your `loadTranslations` callback (for telemetry or fallback responses) or catch rejections from [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) and [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale). When a catalog cannot be loaded, [`<T>`](/docs/svelte/v12/reference/components/t) and [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) fall back to source content in `defaultLocale`.
+
+## General Translation remote storage [#remote-storage]
+
+Enable CDN delivery in your [project settings](/docs/platform/dashboard/reference/project-settings). Run [`gt configure`](/docs/cli/v12/reference/commands/configure) with `--storage cdn` to set [`files.gt.publish`](/docs/cli/v12/reference/config#cdn-publishing) to `true`, then run `npx gt translate`.
+
+<Callout type="warn">
+  `--publish` and top-level `publish: true` set a global default. They can also publish standalone files, such as internal JSON, unless you explicitly opt them out with `publish: false`.
+</Callout>
+
+Use [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) with `GT_PROJECT_ID`, then omit the loader from [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/svelte/v12/reference/functions/initialize-gt-spa):
+
+```ts title="src/lib/gt.ts"
+import { initializeGT } from 'gt-svelte';
+
+initializeGT({ defaultLocale: 'en-US', locales: ['es', 'fr'] });
+```
+
+- **Credentials.** Published catalogs need only the project ID. Never expose `GT_API_KEY` in production client code or prefix it with `PUBLIC_` or `VITE_`.
+- **Precedence.** If both `loadTranslations` and `projectId` are configured, `loadTranslations` takes precedence and the remote store is not fetched.
+- **Custom proxy or cache endpoint.** Pass [`cacheUrl`](/docs/svelte/v12/reference/types/gt-svelte-config#cacheurl) alongside `projectId` if your infrastructure proxies remote translation requests through your own domain. Setting it to `null` disables remote loading.
+
+## Preloading for SSR and client hydration [#ssr-and-hydration]
+
+In SvelteKit, preload the request's active locale on the server with [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) and pass the returned `{ locale, translations }` object to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider):
+
+```ts title="src/routes/+layout.server.ts"
+import { loadTranslations, parseLocale } from 'gt-svelte';
+import '#lib/gt.ts';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async ({ request }) => ({
+  gt: await loadTranslations(parseLocale(request)),
+});
+```
+
+```svelte title="src/routes/+layout.svelte"
+<script lang="ts">
+  import '#lib/gt.ts';
+  import { GTProvider } from 'gt-svelte';
+  import type { Snippet } from 'svelte';
+  import type { LayoutData } from './$types';
+
+  let { data, children }: { data: LayoutData; children: Snippet } = $props();
+</script>
+
+<GTProvider locale={data.gt.locale} translations={data.gt.translations}>
+  {@render children()}
+</GTProvider>
+```
+
+How hydration and caching work under the hood:
+
+- **Default locale sends empty payload.** When the resolved locale equals `defaultLocale`, [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) skips calling your loader and returns `{ locale: defaultLocale, translations: {} }`, avoiding unnecessary JSON serialization.
+- **Snapshot isolation.** Server rendering and initial hydration read the supplied translations, not entries another request added to the cache.
+- **No hydration flicker.** Passing `translations={data.gt.translations}` hydrates the client cache synchronously before the first render, so SSR HTML and hydrated client DOM match immediately.
+- **Missing SSR translations warning.** If you render `<GTProvider locale="es">` on the server without passing `translations`, `gt-svelte` logs a development warning because the server will render untranslated source text until the browser loads the catalog.
+
+## Troubleshooting missing translations [#troubleshooting]
+
+- **Source text renders instead of a translation**: Confirm `npx gt translate` or `npx gt generate` ran after your latest copy edits, that the locale is listed in `locales` in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt), and that the file exists at the path your `loadTranslations` callback imports.
+- **Warning that [`<T>`](/docs/svelte/v12/reference/components/t) was not preprocessed**: Ensure [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) is registered **last** in `vite.config.ts` (SvelteKit 3) or `svelte.config.js` (SvelteKit 2). (See [Configuring Svelte and SvelteKit](/docs/svelte/v12/guides/configuring#adding-preprocessor)).
+- **Vite dev error reading `gt.config.json`**: Add `server: { fs: { allow: ['gt.config.json'] } }` to `vite.config.ts`.
+- **Updated messages not matching:** Changing wording or [message options](/docs/svelte/v12/reference/functions/use-gt#options) can change a catalog key. Rerun `npx gt translate` or `npx gt generate` to update local files.

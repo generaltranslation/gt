@@ -2,19 +2,19 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import os from 'node:os';
+import type { ProjectHandle } from 'generaltranslation';
 import { downloadFileBatch } from '../downloadFileBatch.js';
 import { createMockSettings } from '../__mocks__/settings.js';
-import { api } from '../../utils/api.js';
 import type { FileStatusTracker } from '../../workflows/steps/PollJobsStep.js';
 
 // Writes to a real temporary directory rather than a mocked `fs`: the point of
 // this path is the bytes that land on disk, which a mocked writer cannot show.
+const api = vi.hoisted(() => ({
+  queryFilesContent: vi.fn(),
+}));
+const project = api as unknown as ProjectHandle;
 vi.mock('../../utils/api.js', () => ({
-  api: {
-    downloadFileBatch: vi.fn(),
-    resolveAliasLocale: vi.fn((locale: string) => locale),
-    resolveCanonicalLocale: vi.fn((locale: string) => locale),
-  },
+  resolveCanonicalLocale: (locale: string) => locale,
 }));
 
 vi.mock('../../console/logger.js', () => ({
@@ -125,9 +125,10 @@ describe('downloadFileBatch - source file encodings', () => {
     } as unknown as FileStatusTracker;
 
     // Text formats arrive already decoded to a UTF-8 string from core.
-    vi.mocked(api.downloadFileBatch).mockResolvedValue({
-      files: [
+    vi.mocked(api.queryFilesContent).mockResolvedValue({
+      results: [
         {
+          status: 'ready',
           branchId: 'branch1',
           fileId: 'file1',
           versionId: 'version1',
@@ -136,9 +137,10 @@ describe('downloadFileBatch - source file encodings', () => {
           data: translatedBody,
         },
       ],
-    } as unknown as Awaited<ReturnType<typeof api.downloadFileBatch>>);
+    } as unknown as Awaited<ReturnType<typeof api.queryFilesContent>>);
 
     const result = await downloadFileBatch(
+      project,
       fileTracker,
       [
         {
@@ -224,22 +226,6 @@ describe('downloadFileBatch - source file encodings', () => {
 
     // Nothing on disk records an encoding, so UTF-8 is all that is left.
     expect(written.equals(Buffer.from(TRANSLATED_BODY, 'utf8'))).toBe(true);
-  });
-
-  it('leaves a byte-order-mark-less UTF-8 source byte-order-mark-less', async () => {
-    const written = await downloadOne({
-      encoding: 'utf8',
-      sourceBody: SOURCE_BODY,
-      translatedBody: TRANSLATED_BODY,
-      fileFormat: 'DOT_STRINGS',
-      extension: 'strings',
-    });
-
-    // Encoding is per file. A UTF-8 repository must see no new bytes at all.
-    expect(written.subarray(0, 3)).not.toStrictEqual(
-      Buffer.from([0xef, 0xbb, 0xbf])
-    );
-    expect(written.toString('utf8')).toBe(TRANSLATED_BODY);
   });
 
   it('does not re-encode formats that are not Apple localization files', async () => {

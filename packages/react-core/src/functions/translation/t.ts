@@ -1,239 +1,111 @@
+import type { GT, GTOptions } from 'gt-i18n';
 import {
-  createLookupOptions,
-  getRuntimeEnvironment,
-  interpolateMessage,
+  createGT,
+  isPrecomputedMessage,
+  lookupSource,
+  renderCachedMessage,
+  type PrecomputedMessage,
 } from 'gt-i18n/internal';
-import type { GTTranslationOptions } from 'gt-i18n/types';
-import type { LookupOptionsFor } from 'gt-i18n/internal/types';
+import { getConditionStore } from '../../condition-store/singleton-operations';
 import { getI18nConfig } from '../../setup/i18nConfig';
-import {
-  getReadonlyConditionStore,
-  isReadonlyConditionStoreInitialized,
-} from '../../condition-store/singleton-operations';
-import { StringContent, StringFormat } from 'generaltranslation/types';
-import { getReactI18nCache } from '../../i18n-cache/singleton-operations';
-import { getShouldTranslate } from '../../hooks/utils/getShouldTranslate';
-import { createDiagnosticMessage } from 'generaltranslation/internal';
+import { lookupSpaTranslation } from './lookupSpaTranslation';
+import { isSpa, reportServerRenderedUse } from './spaOnly';
 
-/**
- * Translate a message
- * @param {string} message - The message to translate.
- * @param {GTTranslationOptions} [options] - The options for the translation.
- * @returns {string} The translated message.
- *
- * @example
- * t('Hello, world!'); // Translates 'Hello, world!'
- *
- * @example
- * t('Hello, {name}!', { name: 'John' }); // Translates 'Hello, John!'
- *
- * @example
- * t`Hello, ${name}` // Translate via tagged template literal
- *
- */
-export const t: StringOrTemplateSyncResolutionFunction = (
-  messageOrStrings: string | TemplateStringsArray,
-  ...values: unknown[]
-) => {
-  // Warnings and errors
-  enforceSSRRules(messageOrStrings);
+type LooseTag = (strings: TemplateStringsArray, ...holes: unknown[]) => string;
+type LooseGT = LooseTag & ((options: GTOptions) => LooseTag);
+type PrecomputedValues = Parameters<typeof renderCachedMessage>[1];
+type PrecomputedFormats = Parameters<typeof renderCachedMessage>[2];
 
-  //  t("Hello, {name}!", { name: "John" })
-  if (typeof messageOrStrings === 'string') {
-    const options = values.at(0) as GTTranslationOptions | undefined;
-    const locale = options?.$locale ?? getLocale();
-    return resolveStringContent(
-      locale,
-      messageOrStrings,
-      createLookupOptions(locale, options ?? {}, 'ICU')
-    );
-  }
+const gt = /* @__PURE__ */ createGT({
+  getLocale: () => getConditionStore().getLocale(),
+  lookupTranslation: lookupSpaTranslation,
+}) as unknown as typeof sourceGT;
 
-  // t`Hello, ${name}`
-  return handleTaggedTemplateLiteralTranslation(messageOrStrings, values);
-};
+// Outside an SPA, t renders the source once the misuse is reported.
+const sourceGT = /* @__PURE__ */ createGT({
+  getLocale: () => getI18nConfig().getDefaultLocale(),
+  lookupTranslation: lookupSource,
+}) as unknown as ((
+  site: PrecomputedMessage,
+  values: PrecomputedValues,
+  formats: PrecomputedFormats
+) => string) &
+  LooseGT;
 
-// ----- Helper Functions ----- //
+const T_FIX =
+  'In components, use useGT(); outside them, await getGT(), or write the message with msg()';
 
-export function resolveStringContent(
-  locale: string,
-  content: StringContent,
-  options: LookupOptionsFor<StringFormat> = {}
-): StringContent {
-  const i18nCache = getReactI18nCache();
-  const defaultLocale = getI18nConfig().getDefaultLocale();
-  if (!getShouldTranslate()) {
-    return interpolateMessage({
-      options,
-      source: content,
-      sourceLocale: defaultLocale,
+function sourceText(tree: PrecomputedMessage['$_tree']): string {
+  if (!Array.isArray(tree)) return tree;
+  return tree.filter((node) => typeof node === 'string').join('');
+}
+
+function translate(
+  options: GTOptions | undefined,
+  strings: TemplateStringsArray,
+  holes: unknown[]
+): string {
+  const spa = isSpa();
+  if (!spa) {
+    reportServerRenderedUse({
+      name: 't',
+      fix: T_FIX,
+      message: strings.join(''),
     });
   }
-
-  const lookupOptions = createLookupOptions(locale, options, 'ICU');
-  const translation = i18nCache.lookupTranslation(
-    lookupOptions.$locale,
-    content,
-    lookupOptions
-  );
-  return interpolateMessage({
-    source: content,
-    target: translation,
-    options: lookupOptions,
-    sourceLocale: defaultLocale,
-  });
+  const tagged = spa ? gt : sourceGT;
+  const tag = options ? tagged(options) : tagged;
+  return tag(strings, ...holes);
 }
 
 /**
- * Handle tagged template literal translation
- * @param messageOrStrings - The message or strings to translate.
- * @param values - The values to interpolate.
- * @returns The translated message.
+ * Translates a message tree with the current locale, anywhere in an app set
+ * up with initializeGTSPA(), which reloads to change locale. Other apps use
+ * useGT() in components and getGT() outside them.
  *
- * This is triggered when there has been no compiler transformation
- *
- * Try looking up interpolated template first
- * If not found, resolve uninterpolated message
+ * @example
+ * t`Hello, ${{ name }}!`;
+ * t({ context: 'button' })`Save`;
  */
-function handleTaggedTemplateLiteralTranslation(
-  messageOrStrings: TemplateStringsArray,
-  values: unknown[]
-): string {
-  const locale = getLocale();
-  // for tagged template literals, there has been no compiler transformation
-  // (1) lookup interpolated template (aka derived message)
-  const interpolatedTemplate = interpolateTemplateLiteral(
-    messageOrStrings,
-    values
-  );
-  const i18nCache = getReactI18nCache();
-  const translatedInterpolatedTemplate = i18nCache.lookupTranslation(
-    locale,
-    interpolatedTemplate,
-    { $format: 'STRING' }
-  );
-  if (translatedInterpolatedTemplate) return translatedInterpolatedTemplate;
-
-  // (2) resolve uninterpolated message
-  const { message, variables } = extractInterpolatableValues(
-    messageOrStrings,
-    values
-  );
-  return resolveStringContent(locale, message, variables);
-}
-
-/**
- * Given a TemplateStringsArray, and values, return the uninterpolated message and variables.
- * @param strings - The template strings.
- * @param values - The values to interpolate.
- * @returns The interpolated message and variables.
- */
-function extractInterpolatableValues(
-  strings: TemplateStringsArray,
-  values: unknown[]
-): {
-  message: string;
-  variables: Record<string, unknown>;
-} {
-  // String parts
-  const parts: string[] = [];
-  // Variables
-  const variables: Record<string, unknown> = {};
-  let varIndex = 0;
-
-  for (let i = 0; i < strings.length; i++) {
-    // Add the cooked text from the quasi (use cooked to handle escape sequences)
-    parts.push(strings[i]);
-
-    // If there's a corresponding expression, create a variable placeholder
-    if (i < values.length) {
-      const key = varIndex.toString();
-      parts.push(`{${key}}`);
-      variables[key] = values[i];
-      varIndex++;
+export const t = ((
+  first: TemplateStringsArray | GTOptions | PrecomputedMessage,
+  ...holes: unknown[]
+) => {
+  // A compiler passes the call site's precomputed message with its values.
+  if (isPrecomputedMessage(first)) {
+    if (!isSpa()) {
+      reportServerRenderedUse({
+        name: 't',
+        fix: T_FIX,
+        message: sourceText(first.$_tree),
+      });
+      return sourceGT(
+        first,
+        holes[0] as PrecomputedValues,
+        holes[1] as PrecomputedFormats
+      );
     }
+    if (process.env.NODE_ENV === 'production') {
+      return gt(
+        first,
+        holes[0] as PrecomputedValues,
+        holes[1] as PrecomputedFormats
+      );
+    }
+    return renderCachedMessage(
+      first,
+      holes[0] as PrecomputedValues,
+      holes[1] as PrecomputedFormats,
+      getConditionStore().getLocale()
+    );
   }
-
-  return {
-    message: parts.join(''),
-    variables,
-  };
-}
-
-/**
- * Interpolate a template literal
- * @param message - The message to interpolate.
- * @param variables - The variables to interpolate.
- * @returns The interpolated message.
- */
-function interpolateTemplateLiteral(
-  strings: TemplateStringsArray,
-  values: unknown[]
-): string {
-  return strings
-    .map((string, index) => {
-      return string + (values[index] ?? '');
-    })
-    .join('');
-}
-
-/**
- * Module-level t() only works for SPA.
- * We have to error or fallback in SSR.
- */
-function enforceSSRRules(messageOrStrings: string | TemplateStringsArray) {
-  const ssrEnabled = getI18nConfig().getRenderStrategy() === 'server-render';
-  const moduleLevel = !isReadonlyConditionStoreInitialized();
-  if (!ssrEnabled || !moduleLevel) return;
-
-  const message =
-    typeof messageOrStrings === 'string'
-      ? messageOrStrings
-      : messageOrStrings.join('');
-  const runtimeEnvironment = getRuntimeEnvironment();
-  const errorMessage = createDiagnosticMessage({
-    source: '@generaltranslation/react-core',
-    severity: 'Error',
-    whatHappened:
-      'Using the t() function at the module level is forbidden in server-rendered applications.',
-    fix: 'Either move the t() invocation into a request-time scope or register the string with the msg() function and translate with an m() function. Ensure that you have added the <GTProvider> at the root of your component tree.',
-    wayOut:
-      runtimeEnvironment === 'development'
-        ? undefined
-        : 'Falling back to defaultLocale value.',
-    details: `Message: "${message}"`,
-  });
-  if (getRuntimeEnvironment() === 'development') {
-    throw new Error(errorMessage);
-  } else {
-    console.error(errorMessage);
+  if (Array.isArray(first)) {
+    return translate(
+      undefined,
+      first as unknown as TemplateStringsArray,
+      holes
+    );
   }
-}
-
-function getLocale(): string {
-  return getReadonlyConditionStore().getLocale();
-}
-
-/**
- * Overloaded type for the `t` function.
- * - Tagged template: t`Hello, ${name}` (transformed by the compiler plugin at build time)
- * - Function call: t("Hello, {name}", { name: "John" })
- *
- * {@link TemplateSyncResolutionFunction}
- * {@link SyncResolutionFunction}
- */
-interface StringOrTemplateSyncResolutionFunction {
-  (strings: TemplateStringsArray, ...values: unknown[]): string;
-  (message: string, options?: GTTranslationOptions): string;
-}
-
-/**
- * Type for the `t` function when used as a tagged template literal.
- * @param strings - The template strings.
- * @param values - The values to interpolate.
- * @returns The translated message.
- */
-type TemplateSyncResolutionFunction = (
-  strings: TemplateStringsArray,
-  ...values: unknown[]
-) => string;
+  return (strings: TemplateStringsArray, ...nested: unknown[]) =>
+    translate(first as GTOptions, strings, nested);
+}) as GT;

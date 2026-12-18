@@ -1,5 +1,5 @@
 import { parseExpression, type ParserPlugin } from '@babel/parser';
-import traverseModule, { type Scope } from '@babel/traverse';
+import traverseModule, { type NodePath, type Scope } from '@babel/traverse';
 import * as babel from '@babel/types';
 import type {
   DirectiveNode,
@@ -14,10 +14,17 @@ import {
   type GTProp,
   type JsxChild,
   type JsxChildren,
-} from '@generaltranslation/format/types';
-import { isAcceptedPluralForm } from 'generaltranslation/internal';
+} from '@generaltranslation/format';
+import {
+  BRANCH_TRANSFORMATIONS,
+  type BranchElementName,
+} from '@generaltranslation/format/internal';
+import {
+  getPluralBranchKey,
+  isAcceptedPluralForm,
+} from 'generaltranslation/internal';
 import { ElementTypes, NodeTypes } from './compilerAst.js';
-import { processVueStringCall } from './stringCalls.js';
+import { processVueMessage } from './messages.js';
 import {
   appendTemplatePath,
   recursiveTemplatePathSegment,
@@ -35,6 +42,9 @@ import {
   applyStaticTMetadataValue,
   createInlineMetadata,
   type ExtractedTMetadata,
+  isBranchComponent,
+  isVariableComponent,
+  variableTypes,
   normalizeTMetadataKey,
   readStaticGlobalPrimitive,
   readStaticPrimitive,
@@ -137,10 +147,8 @@ type CompatibleSimpleExpressionNode = SimpleExpressionNode & {
 };
 
 const NON_BRANCH_ATTRIBUTE_NAMES = new Set([
-  'branch',
   'class',
   'n',
-  'locales',
   'key',
   'ref',
   'ref_for',
@@ -148,6 +156,7 @@ const NON_BRANCH_ATTRIBUTE_NAMES = new Set([
   'ref-for',
   'ref-key',
   'style',
+  'value',
 ]);
 
 const RESERVED_T_PROPS = new Set([
@@ -159,11 +168,9 @@ const RESERVED_T_PROPS = new Set([
   'ref-key',
 ]);
 
+const STRUCTURAL_DIRECTIVES = new Set(['if', 'else', 'else-if', 'for']);
 const SOURCE_SHAPING_DIRECTIVES = new Set([
-  'if',
-  'else',
-  'else-if',
-  'for',
+  ...STRUCTURAL_DIRECTIVES,
   'html',
   'text',
 ]);
@@ -353,13 +360,13 @@ function visitTemplateChildren(
         'Use a direct gt-vue import or an immutable alias that does not escape static analysis'
       );
     }
-    if (
-      component?.originalName === 'Var' ||
-      component?.originalName === 'Num' ||
-      component?.originalName === 'DateTime' ||
-      component?.originalName === 'Currency'
-    ) {
-      validateVariableComponentShape(child, component.originalName, context);
+    if (component && isVariableComponent(component.originalName)) {
+      validateVariableComponentShape(
+        child,
+        component.originalName,
+        context,
+        insideTranslation
+      );
     }
     if (component?.originalName === 'T' && !insideTranslation) {
       extractTranslationComponent(
@@ -382,8 +389,7 @@ function visitTemplateChildren(
         childBindings,
         expressionPlugins,
         context,
-        component?.originalName === 'Branch' ||
-          component?.originalName === 'Plural' ||
+        isBranchComponent(component?.originalName) ||
           component?.originalName === 'T'
       );
     } else {
@@ -405,7 +411,7 @@ function visitTemplateChildren(
  * A static default slot is React-equivalent `children` and therefore belongs
  * to the surrounding translation. Ordinary named slots are not materialized
  * by gt-vue's runtime, so they remain outside that translation and may contain
- * their own independent T. Branch and Plural are the deliberate exception:
+ * their own independent T. Select and Plural are the deliberate exception:
  * their named slots are persisted as translation branches.
  */
 function visitComponentSlotChildren(
@@ -903,6 +909,7 @@ function createScopedComponentBindings(
       ])
     ),
     staticValues: new Map(bindings.staticValues),
+    messageVariables: new Map(bindings.messageVariables),
     stringFunctions: new Map(bindings.stringFunctions),
     uncertainComponents: new Set(bindings.uncertainComponents),
     uncertainGTComponents: new Set(bindings.uncertainGTComponents),
@@ -910,6 +917,7 @@ function createScopedComponentBindings(
     vueBuiltins: new Map(bindings.vueBuiltins),
   };
   for (const alias of aliases) {
+    scoped.messageVariables.delete(alias);
     clearScopedPath(scoped.arrayLengths, alias);
     clearScopedPath(scoped.componentFactories, alias);
     clearScopedPath(scoped.components, alias);
@@ -940,6 +948,7 @@ function createScopedContainerBindings(
 ): TemplateBindings {
   const scoped = createScopedComponentBindings(bindings, new Set());
   for (const [alias, values] of aliases) {
+    scoped.messageVariables.delete(alias);
     clearScopedPath(scoped.arrayLengths, alias);
     clearScopedPath(scoped.componentFactories, alias);
     clearScopedPath(scoped.components, alias);
@@ -1030,76 +1039,68 @@ function processTemplateExpressionNode(
   const file = wrapForTraversal(expression);
   if (!file) return;
 
-  traverse(file, {
-    CallExpression(path) {
-      const kind = resolveTemplateStringFunction(
-        path.node.callee,
-        path.scope,
-        shadowed,
-        bindings
-      );
-      if (!kind) {
-        reportPossibleTemplateStringFunction(
-          path.node.callee,
-          path.scope,
-          location,
-          shadowed,
-          bindings,
-          context
-        );
-        return;
-      }
-      processVueStringCall(path.node, kind, location, context, (node) =>
-        readTemplatePrimitive(node, path.scope, shadowed, bindings)
-      );
-    },
-    OptionalCallExpression(path) {
-      const kind = resolveTemplateStringFunction(
-        path.node.callee,
-        path.scope,
-        shadowed,
-        bindings
-      );
-      if (!kind) {
-        reportPossibleTemplateStringFunction(
-          path.node.callee,
-          path.scope,
-          location,
-          shadowed,
-          bindings,
-          context
-        );
-        return;
-      }
-      processVueStringCall(path.node, kind, location, context, (node) =>
-        readTemplatePrimitive(node, path.scope, shadowed, bindings)
-      );
-    },
-    TaggedTemplateExpression(path) {
-      const kind = resolveTemplateStringFunction(
-        path.node.tag,
-        path.scope,
-        shadowed,
-        bindings
-      );
-      if (!kind) {
-        reportPossibleTemplateStringFunction(
-          path.node.tag,
-          path.scope,
-          location,
-          shadowed,
-          bindings,
-          context
-        );
-        return;
-      }
-      addVueError(
-        context,
+  function visit({
+    node,
+    scope,
+    parent,
+  }: NodePath<
+    | babel.CallExpression
+    | babel.OptionalCallExpression
+    | babel.TaggedTemplateExpression
+  >) {
+    if (parent.type === 'TaggedTemplateExpression' && parent.tag === node)
+      return;
+    const target =
+      node.type === 'TaggedTemplateExpression' ? node.tag : node.callee;
+    const tag = unwrapExpression(target);
+    const callee = tag?.type === 'CallExpression' ? tag.callee : target;
+    const value = resolveTemplateStringFunction(
+      callee,
+      scope,
+      shadowed,
+      bindings
+    );
+    if (!value) {
+      reportPossibleTemplateStringFunction(
+        callee,
+        scope,
         location,
-        'Found an unsupported tagged template translation in gt-vue',
-        'Call the translation function with a string literal instead'
+        shadowed,
+        bindings,
+        context
       );
-    },
+      return;
+    }
+    if (value.type === 'helper') return;
+    if (value.type === 'hook' && tag?.type !== 'CallExpression') return;
+    const binding =
+      value.type === 'hook'
+        ? { type: 'string' as const, kind: value.kind }
+        : tag?.type === 'CallExpression'
+          ? { ...value, config: tag }
+          : value;
+    processVueMessage(
+      node,
+      binding,
+      location,
+      context,
+      (local) => {
+        const root = local.split('.')[0];
+        if (!root || shadowed.has(root) || scope.getBinding(root))
+          return undefined;
+        const helper = bindings.stringFunctions.get(local);
+        return helper?.type === 'helper' ? helper.name : undefined;
+      },
+      (local) =>
+        shadowed.has(local) || scope.getBinding(local)
+          ? undefined
+          : bindings.messageVariables.get(local)
+    );
+  }
+  traverse(file, {
+    CallExpression: visit,
+    OptionalCallExpression: visit,
+    TaggedTemplateExpression: visit,
   });
 }
 
@@ -1146,6 +1147,7 @@ function resolvePossibleTemplateStringFunction(
   ) {
     return path;
   }
+  if (path) return undefined;
   if (
     node.type !== 'MemberExpression' &&
     node.type !== 'OptionalMemberExpression'
@@ -1163,7 +1165,9 @@ function resolvePossibleTemplateStringFunction(
   }
   const prefix = `${objectPath}.`;
   const hasPossibleChild = [
-    ...bindings.stringFunctions.keys(),
+    ...[...bindings.stringFunctions].flatMap(([name, value]) =>
+      value.type === 'string' ? [name] : []
+    ),
     ...bindings.uncertainStringFunctions,
   ].some((name) => {
     if (!name.startsWith(prefix)) return false;
@@ -1171,23 +1175,6 @@ function resolvePossibleTemplateStringFunction(
     return !suffix.includes('.');
   });
   return hasPossibleChild ? objectPath : undefined;
-}
-
-/** Reads a script-exposed primitive unless a Vue or expression scope masks it. */
-function readTemplatePrimitive(
-  input: babel.Node | null | undefined,
-  scope: Scope,
-  shadowed: Set<string>,
-  bindings: TemplateBindings
-) {
-  return readStaticPrimitive(input, (identifier) => {
-    // Babel's hasBinding() also reports globals such as `undefined`; only an
-    // actual lexical binding masks the immutable primitive here.
-    if (scope.getBinding(identifier.name)) {
-      return { ok: false };
-    }
-    return readTemplateIdentifierPrimitive(identifier, shadowed, bindings);
-  });
 }
 
 /**
@@ -1576,7 +1563,7 @@ function serializeChild(
         context,
         child.loc,
         'Found dynamic template content inside a gt-vue <T> component',
-        'Wrap runtime values in <Var>, <Num>, <DateTime>, or <Currency>'
+        'Wrap runtime values in <Var>, <Num>, <DateTime>, <RelativeTime>, or <Currency>'
       );
       return [];
     }
@@ -1759,25 +1746,28 @@ function serializeElement(
     );
   }
 
-  if (
-    originalName === 'Var' ||
-    originalName === 'Num' ||
-    originalName === 'DateTime' ||
-    originalName === 'Currency'
-  ) {
-    validateVariableComponentShape(element, originalName, context);
-    const variable =
-      originalName === 'Num'
-        ? { name: 'n', type: 'n' as const }
-        : originalName === 'DateTime'
-          ? { name: 'date', type: 'd' as const }
-          : originalName === 'Currency'
-            ? { name: 'cost', type: 'c' as const }
-            : { name: 'value', type: 'v' as const };
+  if (isVariableComponent(originalName)) {
+    validateVariableComponentShape(element, originalName, context, true);
+    const name = findElementProperty(
+      element,
+      'name',
+      expressionPlugins,
+      shadowed,
+      bindings
+    );
+    if (name.present && (!name.static || typeof name.value !== 'string')) {
+      addVueError(
+        context,
+        name.location,
+        `The name prop on <${originalName}> must be a static string inside <T>`
+      );
+    }
     return {
       i: id,
-      k: `_gt_${variable.name}_${id}`,
-      v: variable.type,
+      v: variableTypes[originalName],
+      ...(name.present &&
+        typeof name.value === 'string' &&
+        name.value && { k: name.value }),
     };
   }
 
@@ -1795,9 +1785,7 @@ function serializeElement(
           shadowed,
           expressionPlugins,
           context,
-          originalName === 'Branch' || originalName === 'Plural'
-            ? 'serialize'
-            : 'opaque'
+          isBranchComponent(originalName) ? 'serialize' : 'opaque'
         )
       : {
           defaultSlot: {
@@ -1808,14 +1796,18 @@ function serializeElement(
           namedSlots: new Map<string, SlotContent>(),
         };
 
-  const children = serializeChildren(
-    slotLayout.defaultSlot.children,
-    counter,
-    slotLayout.defaultSlot.shadowed,
-    bindings,
-    expressionPlugins,
-    context
-  );
+  // The default slot of a Select or a Plural is its `other` branch, which
+  // readBranches serializes.
+  const children = isBranchComponent(originalName)
+    ? []
+    : serializeChildren(
+        slotLayout.defaultSlot.children,
+        counter,
+        slotLayout.defaultSlot.shadowed,
+        bindings,
+        expressionPlugins,
+        context
+      );
   if (suspense && slotLayout.defaultSlot.rootCount > 1) {
     addVueError(
       context,
@@ -1825,7 +1817,7 @@ function serializeElement(
     );
   }
 
-  if (originalName === 'Branch' || originalName === 'Plural') {
+  if (isBranchComponent(originalName)) {
     const branches = readBranches(
       element,
       slotLayout,
@@ -1837,8 +1829,17 @@ function serializeElement(
       context
     );
     if (Object.keys(branches).length > 0) {
-      data.b = branches;
-      data.t = originalName === 'Plural' ? 'p' : 'b';
+      // Plural branches are stored under ICU keys: `_0` is `=0`.
+      data.b =
+        originalName !== 'Select'
+          ? Object.fromEntries(
+              Object.entries(branches).map(([name, branch]) => [
+                getPluralBranchKey(name),
+                branch,
+              ])
+            )
+          : branches;
+      data.t = BRANCH_TRANSFORMATIONS[originalName];
     }
   }
 
@@ -2094,7 +2095,7 @@ function validateRichElement(
         context,
         property.loc,
         `Found source-shaping directive ${readDirectiveSourceName(property)} inside a gt-vue <T> component`,
-        'Move conditional or repeated content outside <T>, or use Branch/Plural'
+        'Move conditional or repeated content outside <T>, or use Select/Plural'
       );
     } else if (property.name === 'bind' && !readDirectiveKey(property)) {
       addVueError(
@@ -2110,11 +2111,33 @@ function validateRichElement(
 /** Enforces the one supported public shape for every variable component. */
 function validateVariableComponentShape(
   element: ElementNode,
-  component: 'Currency' | 'DateTime' | 'Num' | 'Var',
-  context: VueExtractionContext
+  component: keyof typeof variableTypes,
+  context: VueExtractionContext,
+  insideTranslation: boolean
 ): void {
   if (context.validatedVariableComponents.has(element)) return;
   context.validatedVariableComponents.add(element);
+
+  if (component === 'N') {
+    const hasProps = element.props.some((property) => {
+      if (insideTranslation) return true;
+      if (isCompilerConsumedComponentSelectorProperty(element, property))
+        return false;
+      return (
+        property.type !== NodeTypes.DIRECTIVE ||
+        !STRUCTURAL_DIRECTIVES.has(property.name)
+      );
+    });
+    if (hasProps || hasMeaningfulSlotContent(element.children, context)) {
+      addVueError(
+        context,
+        element.loc,
+        'Found props or children on a gt-vue <N> component',
+        'Use <N /> without props or children inside a <Plural> or <Ordinal>'
+      );
+    }
+    return;
+  }
 
   if (component !== 'Var') {
     if (!hasTemplateProp(element, 'value')) {
@@ -2123,15 +2146,6 @@ function validateVariableComponentShape(
         element.loc,
         `Found a gt-vue <${component}> component without a value prop`,
         `Pass the runtime value through <${component} :value="value" />`
-      );
-    }
-    const nameProp = findTemplateProp(element, 'name');
-    if (nameProp) {
-      addVueError(
-        context,
-        nameProp.loc,
-        `Found unsupported name prop on a gt-vue <${component}> component`,
-        'Remove name; named variables are not supported by gt-vue yet'
       );
     }
     if (hasMeaningfulSlotContent(element.children, context)) {
@@ -2152,7 +2166,7 @@ function validateVariableComponentShape(
         : property.name === 'bind'
           ? readDirectiveKey(property)
           : undefined;
-    if (key === 'name' || key === 'value') {
+    if (key === 'value') {
       addVueError(
         context,
         property.loc,
@@ -2228,17 +2242,29 @@ function readBranches(
   element: ElementNode,
   slots: SlotLayout,
   branchElementId: number,
-  component: 'Branch' | 'Plural',
+  component: BranchElementName,
   shadowed: Set<string>,
   bindings: TemplateBindings,
   expressionPlugins: ParserPlugin[],
   context: VueExtractionContext
 ): Record<string, JsxChildren> {
   const branches: Record<string, JsxChildren> = {};
+  const rejectOther = (loc: Parameters<typeof addVueError>[1]) =>
+    addVueError(
+      context,
+      loc,
+      `Found an other branch on a gt-vue <${component}> component`,
+      'Write the fallback as the default slot'
+    );
 
   for (const [name, slot] of slots.namedSlots) {
-    if (name.startsWith('_')) continue;
-    if (component === 'Plural' && !isAcceptedPluralForm(name)) continue;
+    if (name === 'other') {
+      rejectOther(element.loc);
+      continue;
+    }
+    // Vue's own slot flags start with `_`; an exact plural form is `_0`.
+    if (component !== 'Select' ? !isAcceptedPluralForm(name) : name[0] === '_')
+      continue;
     branches[name] = collapseChildren(
       serializeChildren(
         slot.children,
@@ -2268,11 +2294,15 @@ function readBranches(
     if (property.type === NodeTypes.DIRECTIVE && property.name === 'on') {
       continue;
     }
+    if (key === 'other') {
+      rejectOther(property.loc);
+      continue;
+    }
     if (
       key &&
       (!isBranchAttributeName(key) ||
         Object.prototype.hasOwnProperty.call(branches, key) ||
-        (component === 'Plural' && !isAcceptedPluralForm(key)))
+        (component !== 'Select' && !isAcceptedPluralForm(key)))
     ) {
       continue;
     }
@@ -2319,6 +2349,19 @@ function readBranches(
     if (value.value === undefined) continue;
     branches[key] = branchPropToChildren(value.value);
   }
+
+  // The default slot is the fallback, stored as the `other` branch. As for
+  // React's children, an empty one is no fallback.
+  const fallback = serializeChildren(
+    slots.defaultSlot.children,
+    { value: branchElementId },
+    slots.defaultSlot.shadowed,
+    bindings,
+    expressionPlugins,
+    context
+  );
+  const other = fallback.length > 0 && collapseChildren(fallback);
+  if (other) branches.other = other;
   return branches;
 }
 
@@ -2523,7 +2566,7 @@ function getSlotLayout(
   ) {
     addVueError(
       context,
-      defaultChildren[0].loc,
+      defaultChildren[0]?.loc,
       'Found more than one default slot definition inside a gt-vue translation',
       'Use a single default slot'
     );
@@ -2981,7 +3024,7 @@ function normalizeTemplateBindingNames(sourceName: string): Set<string> {
     letter.toUpperCase()
   );
   const pascalized = camelized
-    ? camelized[0].toUpperCase() + camelized.slice(1)
+    ? camelized.charAt(0).toUpperCase() + camelized.slice(1)
     : camelized;
   return new Set([sourceName, camelized, pascalized]);
 }
@@ -5560,7 +5603,10 @@ function appendSerializedChild(
 }
 
 function collapseChildren(children: JsxChild[]): JsxChildren {
-  return children.length === 1 ? children[0] : children;
+  const [onlyChild, otherChild] = children;
+  return onlyChild !== undefined && otherChild === undefined
+    ? onlyChild
+    : children;
 }
 
 function unionSets(first: Set<string>, second: Set<string>): Set<string> {

@@ -17,7 +17,7 @@ import {
   gfmTaskListItemToMarkdown,
 } from 'mdast-util-gfm-task-list-item';
 
-const remarkGfmCustom: Plugin = function () {
+export const remarkGfmCustom: Plugin = function () {
   const data = this.data() as {
     micromarkExtensions?: unknown[];
     fromMarkdownExtensions?: unknown[];
@@ -50,5 +50,3 @@ const remarkGfmCustom: Plugin = function () {
     gfmFootnoteToMarkdown()
   );
 };
-
-export default remarkGfmCustom;

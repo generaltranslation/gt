@@ -120,7 +120,7 @@ const PureSpreadsheetEditor = ({ content, saveContent }: SheetEditorProps) => {
       onRowsChange={handleRowsChange}
       onCellClick={(args: CellMouseArgs<SheetRow>) => {
         if (args.column.key !== 'rowNumber') {
-          args.setActivePosition(true);
+          args.setActivePosition({ enableEditor: true });
         }
       }}
       style={{ height: '100%' }}

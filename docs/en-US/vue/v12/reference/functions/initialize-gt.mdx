@@ -1,0 +1,36 @@
+---
+
+title: initializeGT
+description: Configure the shared translation cache and supported locales. API reference for initializeGT.
+
+---
+
+Call `initializeGT(config)` once in a module that runs on both the client and the server, before creating any [Vue plugins](/docs/vue/v12/reference/functions/create-gt). Never initialize it per request. Reinitializing replaces the shared configuration and cache.
+
+```ts title="src/gt.ts"
+import { initializeGT } from 'gt-vue';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['es', 'fr'],
+  loadTranslations: async (locale) => (await import(`./_gt/${locale}.json`)).default,
+});
+```
+
+For unit tests, use the [testing entry](/docs/vue/v12/reference/testing) to render a fixed locale without an application loader.
+
+## Configuration [#configuration]
+
+{/* sdk:call gt-vue#initializeGT */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `config` | `InitializeGTOptions` | Source and target locales, translation loader and cache settings. |
+
+**Returns:** `void`
+
+{/* /sdk */}
+
+[`InitializeGTOptions`](/docs/vue/v12/reference/types/plugin-options#initialize-gt-options) requires an explicit source locale. For CDN loading, set a project ID and omit the custom loader. [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) reads environment credentials in Vite apps.
+
+Browser-only apps that need synchronous module-level translations call [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) instead. Don't combine the two initializers.

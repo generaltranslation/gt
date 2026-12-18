@@ -1,0 +1,7 @@
+{
+  "title": "Project",
+  "description": "Browse Core project pages.",
+  "pages": [
+    "./project-management"
+  ]
+}

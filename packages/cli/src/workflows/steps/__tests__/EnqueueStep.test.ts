@@ -15,7 +15,7 @@ vi.mock('../../../console/logger.js', () => ({
 
 describe('EnqueueStep', () => {
   const gt = {
-    enqueueFiles: vi.fn(),
+    translateFiles: vi.fn(),
   };
 
   const settings = {
@@ -33,13 +33,49 @@ describe('EnqueueStep', () => {
 
     const result = await step.run([]);
 
-    expect(result).toEqual({
-      jobData: {},
-      locales: ['es'],
-      message: 'No files need to be enqueued',
-    });
-    expect(gt.enqueueFiles).not.toHaveBeenCalled();
+    expect(result).toEqual([]);
+    expect(gt.translateFiles).not.toHaveBeenCalled();
     expect(spinner.start).not.toHaveBeenCalled();
     expect(spinner.stop).not.toHaveBeenCalled();
+  });
+
+  it('returns the file translation jobs and ignores other job types', async () => {
+    const fileJob = {
+      id: 'job-1',
+      status: 'queued',
+      subject: {
+        type: 'file_translation',
+        branchId: 'branch-id',
+        fileId: 'file-id',
+        versionId: 'version-id',
+        locale: 'es',
+      },
+    };
+    gt.translateFiles.mockResolvedValue({
+      jobs: [
+        fileJob,
+        { id: 'job-2', status: 'queued', subject: { type: 'search_index' } },
+      ],
+    });
+    const files = [
+      {
+        branchId: 'branch-id',
+        fileId: 'file-id',
+        versionId: 'version-id',
+        fileName: 'messages.json',
+        fileFormat: 'JSON' as const,
+      },
+    ];
+    const step = new EnqueueStep(gt, settings, true);
+
+    const result = await step.run(files);
+
+    expect(gt.translateFiles).toHaveBeenCalledWith(files, {
+      sourceLocale: 'en',
+      targetLocales: ['es'],
+      modelProvider: undefined,
+      force: true,
+    });
+    expect(result).toEqual([fileJob]);
   });
 });

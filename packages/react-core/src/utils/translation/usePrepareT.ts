@@ -1,50 +1,59 @@
 import { useMemo } from 'react';
-import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useLocale } from '../../hooks/condition-store';
 import { useDefaultLocale } from '../../hooks/i18n-config';
-import { getI18nConfig } from 'gt-i18n/internal';
-import {
-  prepareT,
-  type JsxTranslationOptions,
-  type PreparedT,
-} from './prepareT.shared';
+import { getI18nConfig, resolveDerivableText } from 'gt-i18n/internal';
+import type { JsxChildren } from '@generaltranslation/format';
+import type { TranslateLookup } from '../../i18n-store/storeTypes';
+import { prepareT, type JsxTranslationOptions } from './prepareT.shared';
 import type { ReactNode } from 'react';
+import type { TaggedChildren } from '../types';
+
+type UsePrepareTResult = {
+  taggedSourceChildren: TaggedChildren;
+  lookup: TranslateLookup<JsxChildren> | undefined;
+  hash: string | undefined;
+  defaultLocale: string;
+  locale: string;
+  shouldTranslate: boolean;
+};
 
 function usePrepareT({
   sourceChildren,
   params,
-  _locale,
-  _enableI18n,
 }: {
   sourceChildren: ReactNode;
   params: JsxTranslationOptions;
-  _locale?: string;
-  _enableI18n?: boolean;
-}): PreparedT & {
-  defaultLocale: string;
-  locale: string;
-  enableI18n: boolean;
-  shouldTranslate: boolean;
-} {
-  const contextLocale = useLocale();
-  const contextEnableI18n = useEnableI18n();
+}): UsePrepareTResult {
+  const locale = useLocale();
   const defaultLocale = useDefaultLocale();
-  const locale = _locale ?? contextLocale;
-  const enableI18n = _enableI18n ?? contextEnableI18n;
-  const shouldTranslate =
-    enableI18n && getI18nConfig().requiresTranslation(locale);
+  const shouldTranslate = getI18nConfig().requiresTranslation({ locale });
+  // The component passes a new params object on every render, and derive() a
+  // new placeholder.
+  const { id, _hash, format, maxChars, requiresReview } = params;
+  const context = resolveDerivableText(params.context);
   const prepared = useMemo(
     () =>
       prepareT({
         sourceChildren,
-        params,
+        params: { context, id, _hash, format, maxChars, requiresReview },
         locale,
+        shouldTranslate,
       }),
-    [locale, params, sourceChildren]
+    [
+      shouldTranslate,
+      locale,
+      sourceChildren,
+      context,
+      id,
+      _hash,
+      format,
+      maxChars,
+      requiresReview,
+    ]
   );
 
   return {
     defaultLocale,
-    enableI18n,
     locale,
     shouldTranslate,
     ...prepared,

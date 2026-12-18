@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isSupportedFileFormatTransform } from '../isSupportedFileFormatTransform';
-import type { FileFormat } from '../../types-dir/api/file';
+import type { FileFormat } from '@generaltranslation/api';
 
 describe('isSupportedFileFormatTransform', () => {
   const fileFormats: FileFormat[] = [
@@ -23,6 +23,13 @@ describe('isSupportedFileFormatTransform', () => {
     'SRT',
     'RESX',
     'XCSTRINGS',
+    'PNG',
+    'JPEG',
+    'WEBP',
+    'TIFF',
+    'BMP',
+    'AVIF',
+    'HEIC',
   ];
 
   it('supports identity transforms by default', () => {

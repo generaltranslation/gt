@@ -1,0 +1,103 @@
+---
+
+title: derive
+description: Interpolate a finite set of static strings into t, msg, or part templates so the CLI extracts every possible message variant. API reference for derive.
+
+---
+
+Creates a [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) that splices static text chosen in code into a message template, allowing the General Translation CLI to extract every possible variant from the argument's TypeScript type.
+
+## Overview [#overview]
+
+Use `derive()` when a fixed set of static words or phrases is computed in TypeScript (for example, from a string literal union, string enum, or `as const` lookup) and you want each resulting sentence extracted as its own complete translation entry.
+
+```ts title="src/actions.ts"
+import { derive, t } from 'gt-i18n';
+
+const VERBS = {
+  create: 'Create',
+  delete: 'Delete',
+  archive: 'Archive',
+} as const;
+
+type Action = keyof typeof VERBS;
+
+export function actionLabel(action: Action): string {
+  return t`${derive(VERBS[action])} project`;
+}
+
+console.log(actionLabel('archive')); // "Archive project"
+```
+
+When you run the CLI, it inspects the finite type `'Create' | 'Delete' | 'Archive'` and extracts three separate messages: `"Create project"`, `"Delete project"`, and `"Archive project"`.
+
+## How it works [#how-it-works]
+
+The CLI needs the TypeScript compiler API to read these values. Use TypeScript 6 or 7.1 or later if your project is on TypeScript 7.0, which lacks that API.
+
+- **Static expansion at extraction time:** the CLI reads every literal value in the TypeScript type of `value` and emits one catalog entry per combination.
+- **Same hash as literal text:** at runtime, `derive(text)` joins `text` into the surrounding literal template text before hashing and looking up the translation. `` t`${derive('Archive')} project` `` looks up the exact same catalog entry as `` t`Archive project` ``.
+- **When to use `derive()` vs [`select`](/docs/i18n/v12/reference/functions/select):**
+  - Use `derive()` when each combination should be translated as an independent sentence or when reusing an existing finite lookup table without duplicating strings.
+  - Use `select()` when translators should see all branches together in a single ICU `select` message (for example, grammatical agreement with a runtime variable).
+- **JavaScript files:** in plain `.js` files, extraction is best-effort: the CLI uses types TypeScript infers or JSDoc declares, and skips the message with a warning if the inferred type is too wide (open `string`).
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Static string whose type is a single literal or finite union of string literals. | `T extends string` (finite union) | No | — |
+
+### `value`
+
+**Type** `T extends string` (finite literal union) · **Required** · **Default** —
+
+The string value to splice into the message. Its static TypeScript type must resolve to a finite set of string literals—for example, a string literal union (`'Save' | 'Publish'`), a string `enum`, or a lookup into an `as const` object or tuple.
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/i18n/v12/reference/types/placeholder)
+
+A placeholder object consumed by [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part).
+
+## Examples [#examples]
+
+### String union helper
+
+```ts title="src/status-banner.ts"
+import { derive, t } from 'gt-i18n';
+
+type Environment = 'staging' | 'production';
+
+export function deployBanner(env: Environment, version: string): string {
+  return t`Deploying ${{ version }} to ${derive(env)}`;
+}
+
+console.log(deployBanner('staging', '2.4.0'));
+// "Deploying 2.4.0 to staging"
+```
+
+### String enum with [`msg`](/docs/i18n/v12/reference/functions/msg)
+
+```ts title="src/tabs.ts"
+import { derive, m, msg } from 'gt-i18n';
+
+enum Section {
+  Billing = 'Billing',
+  Security = 'Security',
+  Members = 'Members',
+}
+
+export function sectionHeading(section: Section) {
+  return msg`${derive(section)} settings`;
+}
+
+console.log(m(sectionHeading(Section.Security)));
+// "Security settings"
+```
+
+## Errors and edge cases [#errors]
+
+- **Open `string` types rejected:** passing a value typed as `string` or a template pattern like `` `item-${string}` `` fails TypeScript type checking (`derive() needs a finite set of strings: use a union type, a string enum, or as const`). Narrow the type with a union, string enum, or `as const`, or pass dynamic runtime values as named placeholders (`${{ value }}`) instead.
+- **Combinatorial growth:** combining multiple `derive()` calls in one template multiplies the number of extracted entries (for example, 4 × 5 = 20 entries). Keep each finite union small, or switch to [`select`](/docs/i18n/v12/reference/functions/select) or separate messages if the combination count grows large.
+- **Runtime-only strings:** never cast an arbitrary runtime string to a union with `as` to satisfy `derive()`—any value not present in the static type is not extracted and falls back to untranslated source text at runtime.

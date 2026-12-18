@@ -9,6 +9,11 @@ export type SourceCode = {
 // Cache file contents to avoid re-reading the same file for multiple translation sites
 const fileContentCache = new Map<string, string>();
 
+/** For a new scan: see resetScanCaches(). */
+export function resetSourceCodeCache(): void {
+  fileContentCache.clear();
+}
+
 /**
  * Extracts the surrounding lines of source code around a target node.
  *

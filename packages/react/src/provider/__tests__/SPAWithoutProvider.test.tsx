@@ -2,14 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
-import {
-  useEnableI18n,
-  useLocale,
-  useRegion,
-  useSetEnableI18n,
-  useSetLocale,
-  useSetRegion,
-} from '@generaltranslation/react-core/hooks';
+import { useLocale, useSetLocale } from '@generaltranslation/react-core/hooks';
 import { createOrUpdateBrowserConditionStore } from '../../condition-store/createBrowserConditionStore';
 
 // An in-memory cookie jar stands in for document.cookie, so no DOM is needed.
@@ -45,26 +38,40 @@ describe('SPA hooks without a provider', () => {
     );
     createOrUpdateBrowserConditionStore({
       locale: 'fr',
-      region: 'CA',
-      enableI18n: true,
       _reload: () => undefined,
     });
     let setLocale!: ReturnType<typeof useSetLocale>;
-    let setRegion!: ReturnType<typeof useSetRegion>;
-    let setEnableI18n!: ReturnType<typeof useSetEnableI18n>;
 
     function App() {
       setLocale = useSetLocale();
-      setRegion = useSetRegion();
-      setEnableI18n = useSetEnableI18n();
-      return <span>{`${useLocale()}:${useRegion()}:${useEnableI18n()}`}</span>;
+      return <span>{useLocale()}</span>;
     }
 
-    expect(renderToStaticMarkup(<App />)).toContain('fr:CA:true');
+    expect(renderToStaticMarkup(<App />)).toBe('<span>fr</span>');
     setLocale('es');
-    setRegion('MX');
-    setEnableI18n(false);
-    expect(renderToStaticMarkup(<App />)).toContain('es:MX:false');
+    expect(renderToStaticMarkup(<App />)).toBe('<span>es</span>');
+  });
+
+  it('saves the configured locale a requested dialect matches, and reloads on each request', () => {
+    const config = initializeI18nConfig(
+      { defaultLocale: 'en', locales: ['en', 'fr', 'es'] },
+      'SPA'
+    );
+    const reload = vi.fn();
+    createOrUpdateBrowserConditionStore({ locale: 'fr', _reload: reload });
+    let setLocale!: ReturnType<typeof useSetLocale>;
+
+    function App() {
+      setLocale = useSetLocale();
+      return null;
+    }
+
+    renderToStaticMarkup(<App />);
+    setLocale('es-MX');
+    expect(cookieValues.get(config.getLocaleCookieName())).toBe('es');
+    setLocale('es');
+    expect(cookieValues.get(config.getLocaleCookieName())).toBe('es');
+    expect(reload.mock.calls).toEqual([[{ locale: 'es' }], [{ locale: 'es' }]]);
   });
 
   it('still requires a provider in server-render mode', () => {

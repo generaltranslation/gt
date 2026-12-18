@@ -1,17 +1,13 @@
-import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useLocale } from '../../hooks/condition-store';
 import { computeCurrency, type CurrencyProps } from './Currency.shared';
+import type { GTMarker } from '../../utils/marker';
 
 // ===== Component ===== //
 
-function GtInternalCurrency({
-  _enableI18n,
-  _locale,
-  ...props
-}: CurrencyProps): string | null {
+function GtInternalCurrency(props: CurrencyProps): string | null {
   return computeCurrency({
     ...props,
-    _enableI18n: _enableI18n ?? useEnableI18n(),
-    _locale: _locale ?? useLocale(),
+    _locale: useLocale(),
   });
 }
 
@@ -20,8 +16,12 @@ function Currency(props: CurrencyProps): React.JSX.Element {
 }
 
 /** @internal _gtt - The GT transformation for the component. */
-GtInternalCurrency._gtt = 'variable-currency-automatic';
-Currency._gtt = 'variable-currency';
+GtInternalCurrency._gtt = {
+  kind: 'variable',
+  variableType: 'c',
+  automatic: true,
+} satisfies GTMarker;
+Currency._gtt = { kind: 'variable', variableType: 'c' } satisfies GTMarker;
 
 // ===== Exports ===== //
 

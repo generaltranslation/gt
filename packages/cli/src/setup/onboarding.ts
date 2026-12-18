@@ -3,8 +3,8 @@ import { Command, Option, type CommanderError } from 'commander';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
-} from 'generaltranslation/internal';
-import findFilepath from '../fs/findFilepath.js';
+} from 'generaltranslation/diagnostics';
+import { findFilepath } from '../fs/findFilepath.js';
 import { withJsonExtension } from '../fs/config/loadConfig.js';
 import { logger } from '../console/logger.js';
 import {
@@ -14,8 +14,10 @@ import {
   stripAnsi,
 } from '../console/logging.js';
 import {
+  SUPPORTED_FRAMEWORKS,
   SUPPORTED_REACT_FRAMEWORKS,
   type FrameworkObject,
+  type SupportedFrameworks,
   type SupportedReactFrameworks,
 } from '../types/index.js';
 import { DEFAULT_TRANSLATIONS_DIR } from '../utils/constants.js';
@@ -36,7 +38,7 @@ import {
 } from '../utils/packageManager.js';
 import { installPackage } from '../utils/installPackage.js';
 
-/** Answers accepted by `gt configure` (and the gt-vue `gt init`). */
+/** Answers accepted by `gt configure` and the Vue and Svelte `gt init` commands. */
 export type ConfigureOptions = {
   config: string;
   src?: string[];
@@ -496,13 +498,11 @@ export function setupConfigPath(
 
 export function getConfiguredFramework(
   config: Record<string, unknown>
-): SupportedReactFrameworks | 'mintlify' | undefined {
+): SupportedFrameworks | undefined {
   const framework = config.framework;
   return typeof framework === 'string' &&
-    [...SUPPORTED_REACT_FRAMEWORKS, 'mintlify'].includes(
-      framework as SupportedReactFrameworks
-    )
-    ? (framework as SupportedReactFrameworks | 'mintlify')
+    SUPPORTED_FRAMEWORKS.includes(framework as SupportedFrameworks)
+    ? (framework as SupportedFrameworks)
     : undefined;
 }
 
@@ -598,7 +598,7 @@ export async function installWithProgress(
   try {
     await installPackage(packageName, packageManager, asDevDependency);
   } catch (error) {
-    spinner.stop(`Could not install ${packageName}.`, 2);
+    spinner.error(`Could not install ${packageName}.`);
     throw new Error(
       createDiagnosticMessage({
         source: 'gt',

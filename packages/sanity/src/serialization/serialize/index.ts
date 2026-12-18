@@ -5,19 +5,16 @@ import {
   customSerializers,
 } from '../BaseSerializationConfig';
 import { ObjectField, SanityDocument, TypedObject, Schema } from 'sanity';
-import { TranslationLevel } from '../types';
 import {
   fieldFilter,
   isFieldExcludedFromTranslation,
   isTypeExcludedByOptions,
-  languageObjectFieldFilter,
 } from './fieldFilters';
 import {
   PortableTextHtmlComponents,
   PortableTextTypeComponent,
   toHTML,
 } from '@portabletext/to-html';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
 import { serializeString } from '../helpers';
 
 const META_FIELDS = ['_key', '_type', '_id', '_weak'];
@@ -142,7 +139,20 @@ export const BaseDocumentSerializer = (schemas: Schema) => {
 
     //we don't need to worry about PT types
     if (obj._type === 'span' || obj._type === 'block') {
-      return toHTML(obj, { components: serializers });
+      // to-html wraps a lone list item deeper than level 1 in placeholder
+      // lists, so each list item gets its own list at its level.
+      const value =
+        typeof obj.listItem === 'string'
+          ? {
+              _type: '@list',
+              _key: `${obj._key || '0'}-parent`,
+              mode: 'html',
+              level: obj.level || 1,
+              listItem: obj.listItem,
+              children: [obj],
+            }
+          : obj;
+      return toHTML(value, { components: serializers });
     }
 
     //if schema is available, encode values in the order they're declared in the schema,
@@ -312,7 +322,7 @@ export const BaseDocumentSerializer = (schemas: Schema) => {
         (def) => def.name === blockType || def.type === blockType
       );
       if (byName?.fields) return byName.fields;
-      if (!blockType && memberDefs.length === 1) return memberDefs[0].fields;
+      if (!blockType && memberDefs.length === 1) return memberDefs[0]?.fields;
       return undefined;
     };
 
@@ -352,29 +362,16 @@ export const BaseDocumentSerializer = (schemas: Schema) => {
    */
   const serializeDocument = (
     doc: SanityDocument,
-    translationLevel: TranslationLevel = 'document',
-    baseLang: string = libraryDefaultLocale,
     stopTypes = defaultStopTypes,
     serializers = customSerializers
   ) => {
     const schema = getSchema(doc._type);
-    let filteredObj: Record<string, unknown> = {};
-
-    //field level translations explicitly send over any fields that
-    //match the base language, regardless of depth
-    if (translationLevel === 'field') {
-      filteredObj = languageObjectFieldFilter(doc, baseLang);
-    }
-    //otherwise, we can refer to the schema and a list of stop types
-    //to determine what should not be sent
-    else {
-      filteredObj = fieldFilter(
-        doc,
-        schema?.fields ?? [],
-        stopTypes,
-        getSchema
-      );
-    }
+    const filteredObj = fieldFilter(
+      doc,
+      schema?.fields ?? [],
+      stopTypes,
+      getSchema
+    );
 
     //create a valid HTML file
     const rawHTMLBody = document.createElement('body');
@@ -414,7 +411,6 @@ export const BaseDocumentSerializer = (schemas: Schema) => {
   return {
     serializeDocument,
     fieldFilter,
-    languageObjectFieldFilter,
     serializeArray,
     serializeObject,
   };

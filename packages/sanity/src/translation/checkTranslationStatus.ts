@@ -1,5 +1,6 @@
-import type { Secrets } from '../types';
-import { api, overrideConfig } from '../adapter/core';
+import { isTransientApiError } from '@generaltranslation/api';
+import type { Secrets } from '../types/types';
+import { projectFor } from '../adapter/core';
 import { FileProperties } from '../adapter/types';
 import {
   createStableTranslationKey,
@@ -15,7 +16,6 @@ export async function checkTranslationStatus(
   },
   secrets: Secrets
 ) {
-  overrideConfig(secrets);
   try {
     // Only query for files that haven't been downloaded yet
     const currentQueryData = fileQueryData.filter((item) => {
@@ -45,19 +45,18 @@ export async function checkTranslationStatus(
       return true;
     }
     // Check for translations
-    const responseData = await api.queryFileData({
-      translatedFiles: currentQueryData,
+    const { results } = await projectFor(secrets).queryFiles(currentQueryData);
+
+    // Results follow the selector order; keep the completed translations.
+    return currentQueryData.flatMap((file, index) => {
+      const result = results[index];
+      return result?.status === 'found' && result.completedAt
+        ? [{ ...file, completedAt: result.completedAt }]
+        : [];
     });
-
-    const translations = responseData.translatedFiles || [];
-
-    // Filter for ready translations
-    const readyTranslations = translations.filter(
-      (translation) => translation.completedAt
-    );
-
-    return readyTranslations;
   } catch (error) {
+    // Only a failure that may clear reads as "nothing ready yet"; others surface.
+    if (!isTransientApiError(error)) throw error;
     console.error('Error checking translation status', error);
     return [];
   }
@@ -68,23 +67,22 @@ export async function getCompletedResults(
   fileQueryData: FileProperties[],
   secrets: Secrets
 ): Promise<Map<string, string>> {
-  overrideConfig(secrets);
-  const responseData = await api.queryFileData({
-    translatedFiles: fileQueryData,
-  });
+  const { results } = await projectFor(secrets).queryFiles(fileQueryData);
   const completed = new Map<string, string>();
-  for (const translation of responseData.translatedFiles || []) {
-    if (!translation.completedAt) continue;
+  // Results follow the selector order.
+  fileQueryData.forEach((file, index) => {
+    const result = results[index];
+    if (result?.status !== 'found' || !result.completedAt) return;
     completed.set(
       createTranslationStatusKey(
-        translation.branchId,
-        translation.fileId,
-        translation.versionId,
-        translation.locale
+        file.branchId,
+        file.fileId,
+        file.versionId,
+        file.locale
       ),
-      translation.completedAt
+      result.completedAt
     );
-  }
+  });
   return completed;
 }
 

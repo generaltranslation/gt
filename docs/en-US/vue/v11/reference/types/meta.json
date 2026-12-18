@@ -1,0 +1,14 @@
+{
+  "title": "Types",
+  "description": "Browse Vue type reference pages.",
+  "pages": [
+    "./translation-catalog",
+    "./load-translations",
+    "./gt-string-options",
+    "./gt-function",
+    "./messages-function",
+    "./create-gt-options",
+    "./initialize-gt-spa-options",
+    "./gt-plugin"
+  ]
+}

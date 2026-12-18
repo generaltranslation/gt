@@ -24,7 +24,7 @@ export function getCodeStyle(
 ): CodeStyle {
   const lastImport = getImports(statements).at(-1);
   return {
-    quote: lastImport ? content[lastImport.source.start!] : "'",
+    quote: lastImport ? content.charAt(lastImport.source.start!) : "'",
     semi:
       lastImport &&
       !content.slice(lastImport.start!, lastImport.end!).endsWith(';')

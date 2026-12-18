@@ -1,10 +1,16 @@
 import path from 'path';
 import fs from 'fs';
 import type { NextConfig } from 'next';
+// oxlint-disable-next-line no-restricted-imports -- a config schema module, which only Node loads
+import { safeParse } from 'valibot';
 import {
-  defaultWithGTConfigProps,
-  defaultCacheExpiryTime,
-} from './config-dir/props/defaultWithGTConfigProps';
+  describeConfigIssues,
+  describeConfigParseError,
+  gtConfigFilePaths,
+} from 'generaltranslation/config-schema';
+import { GTNextConfigSchema } from './config-dir/schema';
+import { credentialEnvNames } from 'generaltranslation/internal';
+import { defaultWithGTConfigProps } from './config-dir/props/defaultWithGTConfigProps';
 import {
   type BaseWithGTConfigProps,
   type withGTConfigProps,
@@ -17,21 +23,19 @@ import {
   createNextI18nConfigMismatchWarning,
   invalidCanonicalLocalesError,
   invalidLocalesError,
+  createProjectIdMismatchError,
   projectIdMissingWarn,
   standardizedCanonicalLocalesWarning,
   unresolvedLoadDictionaryBuildError,
   unresolvedLoadTranslationsBuildError,
+  missingDefaultLocaleBuildError,
 } from './errors/createErrors';
 import { compilePathRegex } from './utils/pathRegex';
-import {
-  getLocaleProperties,
-  isValidLocale,
-  standardizeLocale,
-} from '@generaltranslation/format';
-import type { CustomMapping } from '@generaltranslation/format/types';
+import { isValidLocale, standardizeLocale } from '@generaltranslation/format';
 import {
   localeRefreshSupported,
   rootParamStability,
+  swcPluginWasmFileName,
   turboConfigStable,
 } from './plugin/getStableNextVersionInfo';
 import { distDir, nodeRequire } from './plugin/nodeCompat';
@@ -47,38 +51,35 @@ import {
   cacheComponentsMissingLoadTranslationsError,
 } from './errors/cacheComponents';
 import { getRuntimeCredentials } from './setup/runtimeCredentials';
-import { nextLocaleCookieName } from './utils/cookies';
+import {
+  defaultLocaleRoutingEnabledCookieName,
+  defaultReferrerLocaleCookieName,
+  nextLocaleCookieName,
+} from './utils/cookies';
 import { splitMiddlewareConfig } from './middleware-dir/defaultMiddlewareConfig';
-
-type AutoderiveConfig = boolean | { jsx?: boolean; strings?: boolean };
-
-type ConfigFileShape = {
-  customMapping?: CustomMapping;
-  files?: {
-    gt?: {
-      parsingFlags?: {
-        autoderive?: AutoderiveConfig;
-      };
-    };
-  };
-};
+import { createGtNextPluginDiagnostic } from './errors/diagnostics';
 
 type RuntimeCredentialProps = {
   apiKey?: string;
-  devApiKey?: string;
   projectId?: string;
+  // Not a credential anymore, but a gt.config.json can still contain one.
+  devApiKey?: string;
 };
 
 type InternalGTConfigProps = BaseWithGTConfigProps &
-  RuntimeCredentialProps &
-  ConfigFileShape & {
+  RuntimeCredentialProps & {
     loadDictionaryEnabled?: boolean;
     loadTranslationsType?: 'remote' | 'custom' | 'disabled';
     _dictionaryFileType?: string;
     _cacheComponentsEnabled?: boolean;
-    _disableDevHotReload?: boolean;
-    // _tagIds is declared on BaseWithGTConfigProps (the public props).
   };
+
+// Next.js before 15.3 reads Turbopack options from experimental.turbo, which Next.js 16 removed from its types.
+type SupportedNextConfig = NextConfig & {
+  experimental?: NonNullable<NextConfig['experimental']> & {
+    turbo?: NextConfig['turbopack'];
+  };
+};
 
 type WithGTConfigValue<T> =
   T extends Promise<infer U>
@@ -99,6 +100,18 @@ function isThenable(value: unknown): value is PromiseLike<NextConfig> {
     value !== null &&
     'then' in value &&
     typeof value.then === 'function'
+  );
+}
+
+/** Validates the keys gt.config.json shares with withGTConfig() props. */
+function parseGTConfig(config: unknown, configName: string) {
+  const result = safeParse(GTNextConfigSchema, config);
+  if (result.success) return result.output;
+  throw new Error(
+    createGtNextPluginDiagnostic({
+      severity: 'Error',
+      ...describeConfigIssues(result.issues, configName),
+    })
   );
 }
 
@@ -167,33 +180,6 @@ function haveSameLocales(
  *   defaultLocale: 'en'
  * })
  *
- * @param {string|undefined} config - Optional config filepath (defaults to './gt.config.json'). If a file is found, it will be parsed for GT config variables.
- * @param {string|undefined} dictionary - Optional dictionary configuration file path. If a string is provided, it will be used as a path.
- * @param {string|null} [runtimeUrl=defaultInitGTProps.runtimeUrl] - The base URL for the GT API. Set to an empty string to disable automatic translations. Set to null to disable.
- * @param {string|null} [cacheUrl=defaultInitGTProps.cacheUrl] - The URL for cached translations. Set to null to disable.
- * @param {string[]|undefined} - Whether to use local translations.
- * @param {string[]} [locales=defaultInitGTProps.locales] - List of supported locales for the application.
- * @param {string} [defaultLocale=defaultInitGTProps.defaultLocale] - The default locale to use if none is specified.
- * @param {string|undefined} [getLocalePath="getLocale"] - The path to the custom getLocale function.
- * @param {string|undefined} [getRegionPath="getRegion"] - The path to the custom getRegion function.
- * @param {object} [renderSettings=defaultInitGTProps.renderSettings] - Render settings for how translations should be handled.
- * @param {number} [cacheExpiryTime] - The time in milliseconds for how long translations should be cached.
- * @param {number} [maxConcurrentRequests=defaultInitGTProps.maxConcurrentRequests] - Maximum number of concurrent requests allowed.
- * @param {number} [maxBatchSize=defaultInitGTProps.maxBatchSize] - Maximum translation requests in the same batch.
- * @param {number} [batchInterval=defaultInitGTProps.batchInterval] - The interval in milliseconds between batched translation requests.
- * @param {boolean} [ignoreBrowserLocales=defaultWithGTConfigProps.ignoreBrowserLocales] - Whether to ignore browser's preferred locales.
- * @param {boolean} [disableInvalidLocaleWarning=defaultWithGTConfigProps.disableInvalidLocaleWarning] - Whether to disable invalid request locale warnings.
- * @param {string|undefined} [pathRegex] - Regular expression that request pathnames must match for i18n middleware to be applied. Write it for paths without the locale prefix: `<Link>`, `useLocalizeHref()` and `getLocalizeHref()` test the unprefixed path and leave non-matching paths unprefixed.
- * @param {object} headersAndCookies - Additional headers and cookies that can be passed for extended configuration.
- * @param {boolean} [localeRouting] - Default for createNextMiddleware's `localeRouting` option.
- * @param {boolean} [prefixDefaultLocale] - Default for createNextMiddleware's `prefixDefaultLocale` option.
- * @param {boolean} [enableSmartRouting] - Default for createNextMiddleware's `enableSmartRouting` option.
- * @param {boolean} [ignoreSourceMaps] - Default for createNextMiddleware's `ignoreSourceMaps` option.
- * @param {object} [pathConfig] - Default for createNextMiddleware's `pathConfig` option.
- * @param {object} [routeOverrides] - Default for createNextMiddleware's `routeOverrides` option.
- * @param {object} [localeRoutes] - Default for createNextMiddleware's `localeRoutes` option.
- * @param {object} metadata - Additional metadata that can be passed for extended configuration.
- *
  * @param {object} nextConfig - The Next.js configuration object to extend
  * @param {withGTConfigProps} props - General Translation configuration properties
  * @returns {NextConfig} - An updated Next.js config with GT settings applied
@@ -222,31 +208,34 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     }) as unknown as WithGTConfigResult<TNextConfig>;
   }
 
-  const internalNextConfig = (nextConfig ?? {}) as unknown as NextConfig;
+  const internalNextConfig = (nextConfig ??
+    {}) as unknown as SupportedNextConfig;
 
   // ---------- LOAD GT CONFIG FILE ---------- //
 
   let loadedConfig: Partial<InternalGTConfigProps> = {};
-  try {
-    let configPath: string | undefined;
-    if (props.config) {
-      configPath = props.config;
-    } else if (fs.existsSync(defaultWithGTConfigProps.config)) {
-      configPath = defaultWithGTConfigProps.config;
-    } else if (fs.existsSync('./.gt/gt.config.json')) {
-      // Support config under .gt for parity with .locadex
-      configPath = './.gt/gt.config.json';
-    } else if (fs.existsSync('./.locadex/gt.config.json')) {
-      // Backward compatibility: support legacy .locadex directory
-      configPath = './.locadex/gt.config.json';
+  const configPath =
+    props.config ||
+    gtConfigFilePaths
+      .map((configFilePath) => `./${configFilePath}`)
+      .find((configFilePath) => fs.existsSync(configFilePath));
+  const configFileExists = !!configPath && fs.existsSync(configPath);
+  if (configFileExists) {
+    let fileContent: unknown;
+    try {
+      fileContent = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    } catch (error) {
+      throw new Error(
+        createGtNextPluginDiagnostic({
+          severity: 'Error',
+          ...describeConfigParseError(error, configPath),
+        })
+      );
     }
-    if (typeof configPath === 'string' && fs.existsSync(configPath)) {
-      const fileContent = fs.readFileSync(configPath, 'utf-8');
-      loadedConfig = JSON.parse(fileContent);
-    }
-  } catch (error) {
-    console.error('Error reading GT config file:', error);
+    loadedConfig = parseGTConfig(fileContent, configPath);
   }
+  // next.config.js is often plain JavaScript, so props are not type-checked.
+  parseGTConfig(props, 'The withGTConfig() configuration');
 
   // This warning intentionally compares Next.js i18n against explicit values
   // from the GT config file. Inline props use the conflict and merge paths below.
@@ -259,13 +248,20 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
   // ---------- LOAD ENVIRONMENT VARIABLES ---------- //
 
-  const { projectId, apiKey, devApiKey } = getRuntimeCredentials();
+  // The runtime uses the configured project ID before GT_PROJECT_ID, so a
+  // build that sees two different ones would not run as either says.
+  const configuredProjectId = props.projectId || loadedConfig.projectId;
+  const { projectId, apiKey } = getRuntimeCredentials({});
+  if (configuredProjectId && projectId && configuredProjectId !== projectId) {
+    throw new Error(
+      createProjectIdMismatchError(configuredProjectId, projectId)
+    );
+  }
 
   // conditionally add environment variables to config
   const envConfig: Partial<InternalGTConfigProps> = {
     ...(projectId ? { projectId } : {}),
     ...(apiKey ? { apiKey } : {}),
-    ...(devApiKey ? { devApiKey } : {}),
   };
 
   // ---------- CHECK FOR CONFIG CONFLICTS ---------- //
@@ -311,9 +307,10 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
       return false;
     })
-    .map(
-      ([key, value]) =>
-        `- Key: ${key} Next Config: ${JSON.stringify(propsRecord[key])} does not match GT Config: ${JSON.stringify(value)}`
+    .map(([key, value]) =>
+      key === 'apiKey' || key === 'devApiKey'
+        ? `- Key: ${key} Next Config does not match GT Config`
+        : `- Key: ${key} Next Config: ${JSON.stringify(propsRecord[key])} does not match GT Config: ${JSON.stringify(value)}`
     );
 
   if (conflicts.length) {
@@ -339,9 +336,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   };
 
   // Merge compiler options
-  const mergedExperimentalCompilerOptions = {
-    ...defaultWithGTConfigProps.experimentalCompilerOptions,
-    ...props.experimentalCompilerOptions,
+  const mergedCompilerOptions = {
+    ...defaultWithGTConfigProps.compilerOptions,
+    ...props.compilerOptions,
   };
 
   // precedence: input > env > config file > defaults
@@ -351,9 +348,13 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ...envConfig,
     ...props,
     headersAndCookies: mergedHeadersAndCookies,
-    experimentalCompilerOptions: mergedExperimentalCompilerOptions,
+    compilerOptions: mergedCompilerOptions,
     _usingPlugin: true, // flag to indicate plugin usage
   };
+
+  if (!mergedConfig.defaultLocale) {
+    throw new Error(missingDefaultLocaleBuildError);
+  }
 
   compilePathRegex(mergedConfig.pathRegex);
 
@@ -365,14 +366,14 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   // Resolve wasm filepath
   const turboPackEnabled = !!process.env.TURBOPACK;
   let resolvedWasmFilePath = '';
-  if (mergedConfig.experimentalCompilerOptions?.type === 'swc') {
+  if (mergedConfig.compilerOptions?.type === 'swc') {
     try {
       if (turboPackEnabled) {
-        const absolutePath = path.resolve(distDir, './gt_swc_plugin.wasm');
+        const absolutePath = path.resolve(distDir, swcPluginWasmFileName);
         resolvedWasmFilePath =
           './' + path.relative(process.cwd(), absolutePath).replace(/\\/g, '/');
       } else {
-        resolvedWasmFilePath = path.resolve(distDir, './gt_swc_plugin.wasm');
+        resolvedWasmFilePath = path.resolve(distDir, swcPluginWasmFileName);
       }
     } catch (error) {
       console.error(
@@ -381,36 +382,15 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         error
       );
       resolvedWasmFilePath = '';
-      mergedConfig.experimentalCompilerOptions.type = 'none';
+      mergedConfig.compilerOptions.type = 'none';
     }
   }
 
   // Resolve dictionary filepath
-  let resolvedDictionaryFilePath =
+  const resolvedDictionaryFilePath =
     typeof mergedConfig.dictionary === 'string'
       ? mergedConfig.dictionary
       : resolveConfigFilepath('dictionary', ['.ts', '.js', '.json']); // fallback to dictionary
-
-  // Check [defaultLocale].json file
-  if (!resolvedDictionaryFilePath && mergedConfig.defaultLocale) {
-    resolvedDictionaryFilePath = resolveConfigFilepath(
-      mergedConfig.defaultLocale,
-      ['.json']
-    );
-
-    // Check [defaultLanguageCode].json file
-    if (!resolvedDictionaryFilePath) {
-      const defaultLanguage = getLocaleProperties(
-        mergedConfig.defaultLocale
-      )?.languageCode;
-
-      if (defaultLanguage && defaultLanguage !== mergedConfig.defaultLocale) {
-        resolvedDictionaryFilePath = resolveConfigFilepath(defaultLanguage, [
-          '.json',
-        ]);
-      }
-    }
-  }
 
   // Get the type of dictionary file
   const resolvedDictionaryFilePathType = resolvedDictionaryFilePath
@@ -481,8 +461,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   // Check if using Services
   const gtRuntimeTranslationEnabled = !!(
     mergedConfig.runtimeUrl === defaultWithGTConfigProps.runtimeUrl &&
-    ((process.env.NODE_ENV === 'production' && mergedConfig.apiKey) ||
-      (process.env.NODE_ENV === 'development' && mergedConfig.devApiKey))
+    (process.env.NODE_ENV === 'production' ||
+      process.env.NODE_ENV === 'development') &&
+    mergedConfig.apiKey
   );
   const gtRemoteCacheEnabled = !!(
     mergedConfig.cacheUrl === defaultWithGTConfigProps.cacheUrl &&
@@ -494,10 +475,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   );
 
   // Standardize locales
-  if (mergedConfig.locales && mergedConfig.defaultLocale) {
-    mergedConfig.locales.unshift(mergedConfig.defaultLocale);
-  }
-  mergedConfig.locales = Array.from(new Set(mergedConfig.locales));
+  mergedConfig.locales = Array.from(
+    new Set([mergedConfig.defaultLocale, ...(mergedConfig.locales ?? [])])
+  );
 
   // Standardize canonical locales
   const updatedCanonicalLocales: string[] = [];
@@ -574,15 +554,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     mergedConfig.cacheExpiryTime = 0;
   }
 
-  // Set default cache expiry if and only if no dev key
-  if (
-    mergedConfig.loadTranslationsType == 'remote' &&
-    !mergedConfig.devApiKey &&
-    typeof mergedConfig.cacheExpiryTime === 'undefined'
-  ) {
-    mergedConfig.cacheExpiryTime = defaultCacheExpiryTime;
-  }
-
   // ---------- ERROR CHECKS ---------- //
 
   // Check: invalid locale
@@ -626,7 +597,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   if (
     mergedConfig.projectId && // must have projectId for this check to matter anyways
     mergedConfig.runtimeUrl &&
-    !(mergedConfig.apiKey || mergedConfig.devApiKey) &&
+    !mergedConfig.apiKey &&
     process.env.NODE_ENV === 'development'
   ) {
     console.warn(APIKeyMissingWarn);
@@ -654,9 +625,14 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     splitMiddlewareConfig(privateConfigParams);
   const I18NConfigParams = JSON.stringify(otherConfig);
   const clientI18NConfigParams = {
+    // Not a secret: it is in every CDN URL. One that only the environment
+    // sets is left out, so each deployment reads its own GT_PROJECT_ID.
+    projectId: configuredProjectId,
     defaultLocale: mergedConfig.defaultLocale,
     locales: mergedConfig.locales,
     customMapping: mergedConfig.customMapping,
+    timeZone: mergedConfig.timeZone,
+    localeMatcher: mergedConfig.localeMatcher,
     runtimeUrl: mergedConfig.runtimeUrl,
     cacheUrl: mergedConfig.cacheUrl,
     cacheExpiryTime: mergedConfig.cacheExpiryTime,
@@ -668,8 +644,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     },
     headersAndCookies: {
       localeCookieName: mergedConfig.headersAndCookies?.localeCookieName,
-      enableI18nCookieName:
-        mergedConfig.headersAndCookies?.enableI18nCookieName,
     },
     _versionId: mergedConfig._versionId,
     _disableDevHotReload: mergedConfig._disableDevHotReload,
@@ -677,28 +651,17 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   };
 
   const { type: _type, ...compilerOptions } =
-    mergedConfig.experimentalCompilerOptions || {};
+    mergedConfig.compilerOptions || {};
 
-  // Read autoderive from parsingFlags (single source of truth shared with CLI)
-  const rawAutoderive: boolean | { jsx?: boolean; strings?: boolean } =
-    loadedConfig?.files?.gt?.parsingFlags?.autoderive ?? false;
-  const autoderiveJsx =
-    typeof rawAutoderive === 'boolean'
-      ? rawAutoderive
-      : (rawAutoderive.jsx ?? false);
-  const autoderiveStrings =
-    typeof rawAutoderive === 'boolean'
-      ? rawAutoderive
-      : (rawAutoderive.strings ?? false);
+  // The SWC plugin reads autoderive only from gt.config.json parsingFlags.
 
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
-    autoderiveJsx,
-    autoderiveStrings,
+    autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
   };
 
   const swcPluginEntry: [string, Record<string, unknown>] | null =
-    mergedConfig.experimentalCompilerOptions?.type === 'swc'
+    mergedConfig.compilerOptions?.type === 'swc'
       ? [resolvedWasmFilePath, swcPluginOptions]
       : null;
 
@@ -750,20 +713,14 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       _GENERALTRANSLATION_LOCAL_TRANSLATION_ENABLED: (
         mergedConfig.loadTranslationsType === 'custom'
       ).toString(),
-      _GENERALTRANSLATION_DEFAULT_LOCALE: (
-        mergedConfig.defaultLocale ||
-        defaultWithGTConfigProps.defaultLocale ||
-        ''
-      ).toString(),
+      _GENERALTRANSLATION_DEFAULT_LOCALE: mergedConfig.defaultLocale,
       _GENERALTRANSLATION_GT_SERVICES_ENABLED: gtServicesEnabled.toString(),
       _GENERALTRANSLATION_IGNORE_BROWSER_LOCALES:
         mergedConfig.ignoreBrowserLocales?.toString() ||
-        defaultWithGTConfigProps.ignoreBrowserLocales?.toString() ||
+        defaultWithGTConfigProps.ignoreBrowserLocales.toString() ||
         'false',
       _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED:
         requestFunctionPaths.getLocale ? 'true' : 'false',
-      _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED:
-        requestFunctionPaths.getRegion ? 'true' : 'false',
       _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING:
         mergedConfig.disableInvalidLocaleWarning?.toString() || 'false',
       // Development only: exposes GT_PROJECT_ID and GT_API_KEY to client code
@@ -771,13 +728,19 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       // get no key.
       ...(isDevHotReloadEnabled(mergedConfig) &&
         !mergedConfig._disableDevHotReload && {
-          GT_PROJECT_ID: mergedConfig.projectId,
-          GT_API_KEY: mergedConfig.devApiKey,
+          [credentialEnvNames.projectId]: mergedConfig.projectId,
+          [credentialEnvNames.apiKey]: mergedConfig.apiKey,
         }),
-      // nextConfig.env intentionally makes this available to client-boundary.tsx.
+      // nextConfig.env intentionally makes these available to client-boundary.tsx.
       ...(mergedConfig.pathRegex !== undefined && {
         _GENERALTRANSLATION_PATH_REGEX: mergedConfig.pathRegex,
       }),
+      _GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME:
+        mergedHeadersAndCookies.localeRoutingEnabledCookieName ||
+        defaultLocaleRoutingEnabledCookieName,
+      _GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME:
+        mergedHeadersAndCookies.referrerLocaleCookieName ||
+        defaultReferrerLocaleCookieName,
     },
     ...(turboPackEnabled &&
       !experimentalTurbopack && {
@@ -817,19 +780,21 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       // Only apply webpack aliases if we're using webpack (not Turbopack)
       if (!turboPackEnabled) {
         // Try to load GT compiler if available
-        if (mergedConfig.experimentalCompilerOptions?.type === 'babel') {
+        if (mergedConfig.compilerOptions?.type === 'babel') {
           try {
             const { webpack: gtUnplugin } = nodeRequire(
               '@generaltranslation/compiler'
             );
             webpackConfig.plugins.unshift(
               gtUnplugin({
-                ...mergedConfig.experimentalCompilerOptions,
+                ...mergedConfig.compilerOptions,
+                // Without a file, the compiler warns that there is no config.
+                ...(configFileExists && { gtConfig: loadedConfig }),
                 autoJsxImportSource: 'gt-next',
               })
             );
           } catch (e) {
-            mergedConfig.experimentalCompilerOptions.type = 'none';
+            mergedConfig.compilerOptions.type = 'none';
             console.warn(
               createGTCompilerUnresolvedWarning('babel'),
               'Error message:',
@@ -900,10 +865,13 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
             // bundler that inlines this file elsewhere would otherwise widen
             // the rule to every .mjs under its output dir. The compiled
             // config always sits beside its ESM twin and the internal
-            // modules these aliases target.
+            // modules these aliases target. The sentinel is the native
+            // translation loader stub, which every gt-next build ships.
             if (
               fs.existsSync(path.join(__dirname, 'config.mjs')) &&
-              fs.existsSync(path.join(__dirname, 'internal', '_dictionary.mjs'))
+              fs.existsSync(
+                path.join(__dirname, 'internal', '_load-translations.mjs')
+              )
             ) {
               gtNextDistDirs.push(__dirname + path.sep);
             }
@@ -920,7 +888,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
           });
         }
       }
-      if (typeof internalNextConfig?.webpack === 'function') {
+      if (typeof internalNextConfig.webpack === 'function') {
         return internalNextConfig.webpack(webpackConfig, options);
       }
       return webpackConfig;
@@ -931,7 +899,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
 function isDevHotReloadEnabled(config: InternalGTConfigProps): boolean {
   return (
-    !!config.devApiKey &&
+    !!config.apiKey &&
     !!config.projectId &&
     config.runtimeUrl !== null &&
     config.runtimeUrl !== '' &&

@@ -4,6 +4,7 @@ import {
   NEXT_PAGES_QUICKSTART_URL,
   REACT_QUICKSTART_URL,
 } from '../../utils/constants.js';
+import type { ViteCredentialsRuntime } from '../../types/libraries.js';
 import { reactRouterSetup } from './reactRouter/index.js';
 import { tanstackStartSetup } from './tanstackStart/index.js';
 import { viteSetup } from './vite.js';
@@ -52,11 +53,19 @@ export type BuildToolSetup = {
   getCDNStorageAction?(
     ctx: BuildToolContext
   ): Promise<ManualAction | null | undefined>;
+  /**
+   * Reports the runtime's Vite plugin that saved credentials need, without
+   * editing any file, when the React setup is skipped.
+   */
+  checkCredentialsPlugin?(
+    appDirectory: string,
+    runtime: ViteCredentialsRuntime
+  ): Promise<SetupResult>;
   /** Configures the app entry after gt.config.json is written. */
   apply(ctx: BuildToolContext): Promise<SetupResult>;
 };
 
-export const BUILD_TOOL_SETUPS: BuildToolSetup[] = [
+const BUILD_TOOL_SETUPS: BuildToolSetup[] = [
   viteSetup,
   tanstackStartSetup,
   reactRouterSetup,

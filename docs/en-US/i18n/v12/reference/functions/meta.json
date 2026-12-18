@@ -1,0 +1,28 @@
+{
+  "title": "Functions",
+  "pages": [
+    "./initialize-gt",
+    "./set-locale",
+    "./on-locale-change",
+    "./t",
+    "./msg",
+    "./m",
+    "./m-source",
+    "./is-msg",
+    "./num",
+    "./date",
+    "./time",
+    "./plural",
+    "./ordinal",
+    "./select",
+    "./part",
+    "./n",
+    "./derive",
+    "./get-locale",
+    "./get-locales",
+    "./get-default-locale",
+    "./get-locale-properties",
+    "./resolve-canonical-locale",
+    "./get-version-id"
+  ]
+}

@@ -9,8 +9,7 @@ export { extractFromVueProject } from './internal/project/extractFromVueProject.
 export { mergeVueProjectExtraction } from './internal/project/mergeVueProjectExtraction.js';
 export type {
   VueProjectExtractionOptions,
-  VueProjectInspection,
   VueProjectExtractionOutput,
   VueProjectExtractionResult,
-} from './types.js';
+} from './types/types.js';
 export type { InlineExtractionOutput } from './internal/project/mergeVueProjectExtraction.js';

@@ -1,5 +1,193 @@
 # @generaltranslation/python-extractor
 
+## 12.0.0
+
+`@generaltranslation/python-extractor` now reports which Python files it couldn’t fully parse, even when it extracted some messages from them.
+
+### Upgrading
+
+- The `@generaltranslation/python-extractor/types` entry was removed. Import `ExtractionResult` and `ExtractionMetadata` from `@generaltranslation/python-extractor`.
+- The package root no longer exports `PYTHON_*` constants. Import them from `@generaltranslation/python-extractor/constants`.
+
+### Highlights
+
+- Call `startExtraction()` once at the start of each project scan to clear cached imports and the previous list of incomplete files. After running `extractFromPythonSource()` on all files, call `getIncompleteFiles()` to get the paths of files the parser couldn’t fully read, including imported modules used by `derive()`.
+- When a scan is incomplete, `gt generate` warns you and keeps existing messages and translations by default. Passing `--ignore-errors` can remove entries the scan missed.
+- TypeScript now resolves the package’s declarations with `moduleResolution` set to `node16` or `nodenext`.
+
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- Updated dependencies [20222d5]
+  - generaltranslation@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- Updated dependencies [be8f9b0]
+- Updated dependencies [d666481]
+  - generaltranslation@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- Updated dependencies [8525f79]
+  - generaltranslation@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- 03cd970: Update runtime dependencies within the Node versions each package already supports: `@noble/hashes` 2.4, `open` 11, `openid-client` 6.9, Babel 7.29.16, `web-tree-sitter` 0.27, `magic-string` 1.4.5, the `mdast-util-*` packages, and `parse5` 8.
+- Updated dependencies [03cd970]
+- Updated dependencies [568b308]
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [5854cdd]
+- Updated dependencies [9c0ad37]
+- Updated dependencies [03cd970]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+  - generaltranslation@12.0.0-samsara.17
+
+## 1.0.0-samsara.8
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+  - generaltranslation@10.0.0-samsara.14
+
+## 1.0.0-samsara.7
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.13
+
+## 1.0.0-samsara.6
+
+### Minor Changes
+
+- d83ae4b: `gt generate` no longer removes translations when it could not parse a source file. A file with a syntax error, or with syntax the scanner does not read, is skipped, and the messages in it used to be removed from the source file and from every locale's file, hand-written translations included. Now, when a file was skipped, every message and translation already saved is kept, and a warning names the files. Pass `--ignore-errors` to remove what was not found anyway.
+
+  This covers a file the scan reads, a file a `useGT()` or `getGT()` tag is followed into, a file a function called inside `<Derive>` is imported from, a JSON dictionary that is not valid JSON, and a Python file with a syntax error, including a module that `derive()` reads a function or a value from. While a file is skipped, a locale file that is new gets every kept message, and a source translation file that is not valid JSON stops the run, since its messages could not be kept.
+
+  The Python extractor exports `getIncompleteFiles()`: the files that could not be fully parsed, among those given to `extractFromPythonSource()` and the modules read for them, so that calls may be missing from what was extracted. It also exports `startExtraction()`, which starts a scan of a project afresh: a module read by an earlier scan in the same process is read again.
+
+## 1.0.0-samsara.5
+
+### Patch Changes
+
+- Updated dependencies [8f82244]
+- Updated dependencies [da7213c]
+- Updated dependencies [fa6bee9]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [e43db74]
+- Updated dependencies [3a8cb11]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [1a8e58d]
+- Updated dependencies [5b1c74c]
+  - generaltranslation@10.0.0-samsara.12
+
+## 1.0.0-samsara.4
+
+### Patch Changes
+
+- Updated dependencies [7d841de]
+- Updated dependencies [c8e2b0b]
+  - generaltranslation@10.0.0-samsara.11
+
+## 1.0.0-samsara.3
+
+### Patch Changes
+
+- Updated dependencies [2c3f4f6]
+- Updated dependencies [2c3f4f6]
+- Updated dependencies [cdee423]
+- Updated dependencies [5cb51b4]
+- Updated dependencies [c0f8d3d]
+- Updated dependencies [b078069]
+  - generaltranslation@10.0.0-samsara.10
+
+## 1.0.0-samsara.2
+
+### Major Changes
+
+- 943c094: Each name is now exported from one entry:
+  - `@generaltranslation/python-extractor/types` is removed. Import `ExtractionResult` and `ExtractionMetadata` from `@generaltranslation/python-extractor`.
+  - The `PYTHON_*` constants are no longer exported from `@generaltranslation/python-extractor`. Import them from `@generaltranslation/python-extractor/constants`.
+
+### Patch Changes
+
+- 82999f0: Import tree-sitter types from `web-tree-sitter` instead of through the internal parser module. No public API change.
+- Updated dependencies [96f428a]
+- Updated dependencies [2d7f9bd]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [63b6748]
+- Updated dependencies [ea429a2]
+- Updated dependencies [82999f0]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [ba09ee2]
+- Updated dependencies [943c094]
+- Updated dependencies [3832c15]
+- Updated dependencies [a191c9a]
+- Updated dependencies [2d7f9bd]
+- Updated dependencies [1a5e9ae]
+- Updated dependencies [e29f6f9]
+  - generaltranslation@10.0.0-samsara.9
+
+## 0.2.70
+
+### Patch Changes
+
+- [#3142](https://github.com/generaltranslation/gt/pull/3142) [`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Republish packages whose previous versions failed to publish
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+
+## 0.2.69
+
+### Patch Changes
+
+- Updated dependencies [[`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - generaltranslation@9.5.14
+
 ## 0.2.68
 
 ### Patch Changes
@@ -7,12 +195,55 @@
 - Updated dependencies []:
   - generaltranslation@9.5.13
 
+## 0.2.68-samsara.1
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.8
+
+## 0.2.68-samsara.0
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.7
+
 ## 0.2.67
 
 ### Patch Changes
 
 - Updated dependencies []:
   - generaltranslation@9.5.12
+
+## 0.2.67-samsara.3
+
+### Patch Changes
+
+- Updated dependencies [6440bd1]
+- Updated dependencies [ada6894]
+  - generaltranslation@10.0.0-samsara.6
+
+## 0.2.67-samsara.2
+
+### Patch Changes
+
+- Updated dependencies [886232a]
+  - generaltranslation@10.0.0-samsara.5
+
+## 0.2.67-samsara.1
+
+### Patch Changes
+
+- Updated dependencies [7ef8d91]
+- Updated dependencies [7ef8d91]
+- Updated dependencies [3c013b5]
+  - generaltranslation@10.0.0-samsara.4
+
+## 0.2.67-samsara.0
+
+### Patch Changes
+
+- Updated dependencies [cf23e00]
+  - generaltranslation@10.0.0-samsara.3
 
 ## 0.2.66
 
@@ -28,6 +259,24 @@
 - Updated dependencies [[`e1c64a3`](https://github.com/generaltranslation/gt/commit/e1c64a3c27c7a05ffeb81eb2d04ace795d0c3ab5)]:
   - generaltranslation@9.5.10
 
+## 0.2.65-samsara.1
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.2
+
+## 0.2.65-samsara.0
+
+### Patch Changes
+
+- Updated dependencies [22b6915]
+- Updated dependencies [f3ed76d]
+- Updated dependencies [4b6ea22]
+- Updated dependencies [cc73381]
+- Updated dependencies [726168a]
+- Updated dependencies [040ea63]
+  - generaltranslation@10.0.0-samsara.1
+
 ## 0.2.64
 
 ### Patch Changes
@@ -35,12 +284,28 @@
 - Updated dependencies [[`c460193`](https://github.com/generaltranslation/gt/commit/c46019337dda8440a7174d783ad94a0f9b15f79a)]:
   - generaltranslation@9.5.9
 
+## 0.2.64-samsara.0
+
+### Patch Changes
+
+- bb107a8: Fix published type declarations that failed to resolve, or resolved to CommonJS types, under `moduleResolution` `node16` or `nodenext`.
+- Updated dependencies [da7af80]
+- Updated dependencies [bb107a8]
+- Updated dependencies [002f579]
+  - generaltranslation@10.0.0-samsara.0
+
 ## 0.2.63
 
 ### Patch Changes
 
 - Updated dependencies []:
   - generaltranslation@9.5.8
+
+## 0.2.63-samsara.0
+
+### Patch Changes
+
+- generaltranslation@9.5.8-samsara.0
 
 ## 0.2.62
 

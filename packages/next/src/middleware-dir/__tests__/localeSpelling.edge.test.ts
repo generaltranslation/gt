@@ -1,12 +1,12 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GTRuntime } from 'generaltranslation/runtime';
+import { GTIntl } from 'generaltranslation/internal';
 import { NextRequest } from 'next/server';
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
-} from '@generaltranslation/react-core/pure';
-import type { CustomMapping } from '@generaltranslation/format/types';
+} from '@generaltranslation/web/cookies';
+import type { CustomMapping } from '@generaltranslation/format';
 import { createNextMiddleware } from '../createNextMiddleware';
 import {
   expectRoutedResponse,
@@ -340,6 +340,27 @@ describe('custom-mapped locale aliases', () => {
       }
     );
   });
+
+  describe('configured locale matcher', () => {
+    it.each([
+      [undefined, 307, '/en-GB/pricing'],
+      ['lookup', 200, undefined],
+    ])(
+      'routes a browser "en" preference with localeMatcher=%s',
+      (localeMatcher, status, target) => {
+        configure({
+          defaultLocale: 'fr',
+          locales: ['fr', 'en-GB'],
+          localeMatcher,
+        });
+        check(
+          createNextMiddleware()(request('/pricing', { browser: 'en' })),
+          status,
+          target
+        );
+      }
+    );
+  });
 });
 
 describe('resolved locale prefixes', () => {
@@ -622,7 +643,7 @@ describe('locale resolution during middleware initialization', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('bounds resolution work by distinct keys across aliases, overrides and availability', () => {
-    const determineLocale = vi.spyOn(GTRuntime.prototype, 'determineLocale');
+    const determineLocale = vi.spyOn(GTIntl.prototype, 'determineLocale');
     const pathConfig = Object.fromEntries(
       Array.from({ length: 120 }, (_, i) => [
         `/page-${i}`,
@@ -650,7 +671,7 @@ describe('locale resolution during middleware initialization', () => {
     'reuses string-alias locale resolutions with services=%s',
     (services) => {
       vi.stubEnv('_GENERALTRANSLATION_GT_SERVICES_ENABLED', services);
-      const determineLocale = vi.spyOn(GTRuntime.prototype, 'determineLocale');
+      const determineLocale = vi.spyOn(GTIntl.prototype, 'determineLocale');
       const pathConfig = Object.fromEntries(
         Array.from({ length: 120 }, (_, i) => [`/page-${i}`, `/alias-${i}`])
       );

@@ -24,13 +24,15 @@ import {
  */
 
 /** The scope manager's definition types, as strings. */
-export type DefinitionType = `${ManagedDefinition['type']}`;
+type DefinitionType = `${ManagedDefinition['type']}`;
 
 export type ResolvedDefinition = {
   type: DefinitionType;
   /** The declared identifier, or a string enum member's literal. */
   name: Node;
+  /** The import specifier, the function or the declarator. */
   node: Node;
+  /** The `VariableDeclaration` or `ImportDeclaration`. */
   parent: Node | undefined;
 };
 
@@ -38,7 +40,7 @@ export type ResolvedDefinition = {
  * A variable, and what the analysis reads of it once every name is
  * resolved: `definitions`, `assignments` and `isModuleLevel`.
  */
-export class ResolvedVariable {
+class ResolvedVariable {
   /** Every definition, types included. */
   readonly defs: ResolvedDefinition[] = [];
   /** In the order they were resolved to it. */
@@ -90,7 +92,7 @@ export class ResolvedVariable {
   }
 }
 
-export class ResolvedReference {
+class ResolvedReference {
   resolved: ResolvedVariable | undefined = undefined;
 
   constructor(
@@ -113,7 +115,7 @@ export class ResolvedReference {
   }
 }
 
-export type ScopeType =
+type ScopeType =
   | 'block'
   | 'catch'
   | 'class'
@@ -132,7 +134,7 @@ export type ScopeType =
   | 'tsModule'
   | 'type';
 
-export class NameScope {
+class NameScope {
   readonly set = new Map<string, ResolvedVariable>();
   /** Created in this scope or passed up by its children, until it closes. */
   leftToResolve: ResolvedReference[] | undefined = [];
@@ -158,8 +160,8 @@ export type ResolvedNames = {
 /** Thrown for what a module cannot hold, e.g. `with`: the caller falls back to the scope manager. */
 export class UnsupportedSyntax extends Error {}
 
-export const READ = 1;
-export const WRITE = 2;
+const READ = 1;
+const WRITE = 2;
 const VALUE = 1;
 const TYPE = 2;
 

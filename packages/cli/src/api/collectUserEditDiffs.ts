@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 import {
   readLockfile,
   EntryMap,
@@ -7,17 +6,15 @@ import {
 } from '../fs/config/downloadedVersions.js';
 import { Settings } from '../types/index.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
-import { getGitUnifiedDiff } from '../utils/gitDiff.js';
-import { api } from '../utils/api.js';
+import { requireProject, resolveCanonicalLocale } from '../utils/api.js';
 import {
   FileReference,
   isBinaryFileFormat,
-  SubmitUserEditDiff,
-  type FileFormat,
-} from 'generaltranslation/types';
+  type TranslationOverwrite,
+} from 'generaltranslation';
+import type { FileFormat } from '@generaltranslation/api';
 import { readFileContent } from '../fs/fileContent.js';
-import os from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { sortJsonString } from '../fs/sortedJson.js';
 import { hashStringSync } from '../utils/hash.js';
 import { extractJson } from '../formats/json/extractJson.js';
 import {
@@ -28,6 +25,10 @@ import { extractYaml } from '../formats/yaml/extractYaml.js';
 import { logger } from '../console/logger.js';
 import { recordWarning } from '../state/translateWarnings.js';
 import { getRelative } from '../fs/findFilepath.js';
+import {
+  getFileTranslationKey,
+  queryCompletedTranslationKeys,
+} from '../workflows/utils/queryCompletedTranslations.js';
 import {
   resolveMintlifyRefs,
   shouldResolveRefs,
@@ -41,19 +42,24 @@ import {
 } from '../formats/json/utils.js';
 import type { JSONObject, JSONValue } from '../types/data/json.js';
 import { getJSONPathMatches } from '../formats/json/jsonPath.js';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
 import { isDeepStrictEqual } from 'node:util';
 
 const unsavedJsonEditsWarning = (
   relativePath: string,
   locale: string,
-  reason: string
+  reason: string,
+  details: string | undefined
 ) =>
   createDiagnosticMessage({
     source: 'gt',
     severity: 'Warning',
     whatHappened: `Local edits to ${relativePath} were not saved for ${locale}`,
     why: reason,
+    details,
     reassurance: 'The stored translation was left unchanged',
   });
 
@@ -96,8 +102,8 @@ const unreadableRefsForLocale = (
   const json = parseJson(resolvedContent) as JSONValue | undefined;
   if (!composite || json === undefined) return unreadableRefs;
 
-  const localeKey = settings.options?.experimentalCanonicalLocaleKeys
-    ? api.resolveCanonicalLocale(locale)
+  const localeKey = settings.options?.canonicalLocaleKeys
+    ? resolveCanonicalLocale(locale)
     : locale;
   const otherLocalePointers: string[] = [];
   for (const [
@@ -158,6 +164,13 @@ const parseJson = (content: string): unknown => {
   }
 };
 
+type UserEditDiff = TranslationOverwrite & { fileName: string };
+
+type UserEditDiffResults = {
+  saved: UserEditDiff[];
+  failed: UserEditDiff[];
+};
+
 type LatestDownloadedVersion = {
   versionId: string;
   entry: DownloadedTranslation;
@@ -207,12 +220,14 @@ const findLatestDownloadedVersion = (
  * edit to one locale is submitted under that locale alone.
  *
  * Must run before enqueueing new translations so rules are available to the generator.
+ * Returns the edits the API saved and the ones it failed to save; each failure is logged.
  */
 export async function collectAndSendUserEditDiffs(
   files: FileReference[],
   settings: Settings
-): Promise<boolean> {
-  if (!settings.files) return false;
+): Promise<UserEditDiffResults> {
+  if (!settings.files) return { saved: [], failed: [] };
+  const project = requireProject(settings);
 
   const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
     settings.files;
@@ -231,9 +246,6 @@ export async function collectAndSendUserEditDiffs(
   const { entryMap } = readLockfile(
     branchId ? { ...settings, _branchId: branchId } : settings
   );
-
-  const tempDir = path.join(os.tmpdir(), randomUUID());
-  if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
 
   // Build candidates for diff and batch-fetch server contents
   type DiffCandidate = {
@@ -301,42 +313,38 @@ export async function collectAndSendUserEditDiffs(
     }
   }
 
-  const collectedDiffs: SubmitUserEditDiff[] = [];
+  const collectedDiffs: UserEditDiff[] = [];
 
   if (candidates.length > 0) {
-    const fileQueryData = candidates.map((c) => ({
-      versionId: c.versionId,
-      locale: c.locale,
-      fileId: c.fileId,
-      branchId: c.branchId,
-    }));
-
-    // Single batched check to obtain translation IDs
-    const checkResponse = await api.queryFileData({
-      translatedFiles: fileQueryData,
-    });
-    const translatedFiles =
-      checkResponse.translatedFiles?.filter((t) => t.completedAt) ?? [];
+    const completedKeys = await queryCompletedTranslationKeys(
+      project,
+      candidates
+    );
+    const translatedFiles = candidates.filter((c) =>
+      completedKeys.has(getFileTranslationKey(c))
+    );
 
     // The server's copy of each candidate, keyed like the candidates
     type ServerPayload = { data: string; fileFormat: FileFormat };
     const serverPayloadByKey = new Map<string, ServerPayload>();
     try {
-      const resp = await api.downloadFileBatch(
-        translatedFiles.map((file) => ({
-          branchId: file.branchId,
-          fileId: file.fileId,
-          locale: file.locale,
-          versionId: file.versionId,
-        }))
-      );
-      for (const f of resp?.files || []) {
-        if (!f.locale) continue;
+      const { results: contentResults } =
+        await project.queryFilesContent(translatedFiles);
+      contentResults.forEach((result, index) => {
+        const f = translatedFiles[index];
+        if (
+          !f ||
+          result.status !== 'ready' ||
+          typeof result.data !== 'string' ||
+          !result.fileFormat
+        ) {
+          return;
+        }
         serverPayloadByKey.set(
           `${f.branchId}:${f.fileId}:${f.versionId}:${f.locale}`,
-          { data: f.data, fileFormat: f.fileFormat }
+          { data: result.data, fileFormat: result.fileFormat }
         );
-      }
+      });
     } catch {
       // Ignore chunk failures; proceed with what we have
     }
@@ -355,7 +363,9 @@ export async function collectAndSendUserEditDiffs(
         if (c.knownEdited) {
           const relativePath = getRelative(c.outputPath);
           const reason = `the ${c.locale} baseline recorded in the lockfile could not be retrieved, so the edit could not be compared`;
-          logger.warn(unsavedJsonEditsWarning(relativePath, c.locale, reason));
+          logger.warn(
+            unsavedJsonEditsWarning(relativePath, c.locale, reason, undefined)
+          );
           recordWarning('skipped_file', relativePath, reason);
         }
         continue;
@@ -396,12 +406,19 @@ export async function collectAndSendUserEditDiffs(
         if (local === undefined) continue;
         const localBytes = contentBytes(local, c.fileFormat);
 
-        // Nothing was edited, so there is no diff to compute or report.
+        // Nothing was edited, so there is nothing to submit.
         if (localBytes.equals(serverBytes)) continue;
+        if (
+          payload.fileFormat === 'GTJSON' &&
+          serverContent !== '' &&
+          local === sortJsonString(serverContent)
+        ) {
+          continue;
+        }
 
-        // A unified diff and localContent are both UTF-8 text, and every text
-        // format's content is UTF-8 by the time it reaches here. Only a binary
-        // format's bytes — a Lottie zip — have no text form at all. Say so:
+        // The submitted content is UTF-8 text, and every text format's
+        // content is UTF-8 by the time it reaches here. Only a binary
+        // format's bytes — a Lottie zip, an image — have no text form at all. Say so:
         // the edit is real and will be lost on the next download.
         if (isBinaryFileFormat(c.fileFormat)) {
           const relativePath = getRelative(c.outputPath);
@@ -412,114 +429,131 @@ export async function collectAndSendUserEditDiffs(
           continue;
         }
 
-        const safeName = Buffer.from(
-          `${c.branchId}:${c.fileId}:${c.versionId}:${c.locale}`
-        )
-          .toString('base64')
-          .replace(/=+$/g, '');
-        const tempServerFile = path.join(tempDir, `${safeName}.server`);
-        await fs.promises.writeFile(tempServerFile, serverBytes);
+        const rawLocalContent = localBytes.toString('utf8');
 
-        // git diff reads bytes, so both sides are written from the content
-        // they represent rather than diffing the file as it sits on disk.
-        const tempLocalFile = path.join(tempDir, `${safeName}.local`);
-        await fs.promises.writeFile(tempLocalFile, localBytes);
-
-        const diff = await getGitUnifiedDiff(tempServerFile, tempLocalFile);
-        for (const tempFile of [tempServerFile, tempLocalFile]) {
-          try {
-            await fs.promises.unlink(tempFile);
-          } catch {
-            // Ignore cleanup errors for temporary comparison files.
-          }
-        }
-
-        if (diff && diff.trim().length > 0) {
-          const rawLocalContent = localBytes.toString('utf8');
-
-          // For JSON files with jsonSchema config, extract to composite format
-          let localContent = rawLocalContent;
-          if (
-            c.fileName.endsWith('.json') &&
-            settings.options?.jsonSchema &&
-            c.locale !== settings.defaultLocale
-          ) {
-            const resolvedLocal = resolveLocalRefs(
-              rawLocalContent,
-              c.outputPath,
-              settings
-            );
-            const extractedContent = extractJson(
+        // For JSON files with jsonSchema config, extract to composite format
+        let localContent = rawLocalContent;
+        if (
+          c.fileName.endsWith('.json') &&
+          settings.options?.jsonSchema &&
+          c.locale !== settings.defaultLocale
+        ) {
+          const resolvedLocal = resolveLocalRefs(
+            rawLocalContent,
+            c.outputPath,
+            settings
+          );
+          const extractedContent = extractJson(
+            resolvedLocal.content,
+            c.fileName,
+            settings.options,
+            c.locale,
+            settings.defaultLocale
+          );
+          if (extractedContent) {
+            const extracted = parseJson(extractedContent);
+            // The submitted content replaces the stored translation, so
+            // values missing from it would be erased.
+            const unreadableRefs = unreadableRefsForLocale(
+              resolvedLocal.unreadableRefs,
               resolvedLocal.content,
               c.fileName,
-              settings.options,
               c.locale,
-              settings.defaultLocale
+              settings
             );
-            if (extractedContent) {
-              const extracted = parseJson(extractedContent);
-              // The submitted content replaces the stored translation, so
-              // values missing from it would be erased.
-              const unreadableRefs = unreadableRefsForLocale(
-                resolvedLocal.unreadableRefs,
-                resolvedLocal.content,
-                c.fileName,
-                c.locale,
-                settings
+            const reason =
+              unreadableRefs.length > 0
+                ? `these $ref files could not be read: ${unreadableRefs.map((ref) => ref.refPath).join(', ')}`
+                : !hasLeafValue(extracted)
+                  ? 'no translated values for that locale could be read from the file'
+                  : undefined;
+            if (reason) {
+              const relativePath = getRelative(c.outputPath);
+              logger.warn(
+                unsavedJsonEditsWarning(
+                  relativePath,
+                  c.locale,
+                  reason,
+                  undefined
+                )
               );
-              const reason =
-                unreadableRefs.length > 0
-                  ? `these $ref files could not be read: ${unreadableRefs.map((ref) => ref.refPath).join(', ')}`
-                  : !hasLeafValue(extracted)
-                    ? 'no translated values for that locale could be read from the file'
-                    : undefined;
-              if (reason) {
-                const relativePath = getRelative(c.outputPath);
-                logger.warn(
-                  unsavedJsonEditsWarning(relativePath, c.locale, reason)
-                );
-                recordWarning('skipped_file', relativePath, reason);
-                continue;
-              }
-              if (isDeepStrictEqual(extracted, parseJson(serverContent))) {
-                continue;
-              }
-              localContent = extractedContent;
+              recordWarning('skipped_file', relativePath, reason);
+              continue;
             }
-          } else if (
-            (c.fileName.endsWith('.yaml') || c.fileName.endsWith('.yml')) &&
-            settings.options?.yamlSchema &&
-            c.locale !== settings.defaultLocale
-          ) {
-            const extractedContent = extractYaml(
-              rawLocalContent,
-              c.fileName,
-              settings.options
-            );
-            if (extractedContent) {
-              localContent = extractedContent;
+            if (isDeepStrictEqual(extracted, parseJson(serverContent))) {
+              continue;
             }
+            localContent = extractedContent;
           }
-
-          collectedDiffs.push({
-            fileName: c.fileName,
-            locale: c.locale,
-            diff,
-            branchId: c.branchId,
-            versionId: c.versionId,
-            fileId: c.fileId,
-            localContent,
-          } satisfies SubmitUserEditDiff);
+        } else if (
+          (c.fileName.endsWith('.yaml') || c.fileName.endsWith('.yml')) &&
+          settings.options?.yamlSchema &&
+          c.locale !== settings.defaultLocale
+        ) {
+          const extractedContent = extractYaml(
+            rawLocalContent,
+            c.fileName,
+            settings.options
+          );
+          if (extractedContent) {
+            localContent = extractedContent;
+          }
         }
-      } catch {
-        // Ignore failures for this file
+
+        // The API rejects empty content, so an emptied file cannot be saved
+        if (localContent.length === 0) {
+          const relativePath = getRelative(c.outputPath);
+          const reason =
+            'Edited file is empty, so its changes cannot be submitted';
+          logger.warn(`Skipping local edits to ${relativePath}: ${reason}`);
+          recordWarning('skipped_file', relativePath, reason);
+          continue;
+        }
+
+        collectedDiffs.push({
+          fileName: c.fileName,
+          locale: c.locale,
+          branchId: c.branchId,
+          versionId: c.versionId,
+          fileId: c.fileId,
+          content: localContent,
+        } satisfies UserEditDiff);
+      } catch (error) {
+        const relativePath = getRelative(c.outputPath);
+        const reason =
+          'the edit could not be compared with the stored translation';
+        logger.warn(
+          unsavedJsonEditsWarning(
+            relativePath,
+            c.locale,
+            reason,
+            error instanceof SyntaxError
+              ? undefined
+              : formatDiagnosticErrorDetails(error)
+          )
+        );
+        recordWarning('skipped_file', relativePath, reason);
       }
     }
   }
 
-  if (collectedDiffs.length > 0) {
-    await api.submitUserEditDiffs({ diffs: collectedDiffs });
-  }
+  const saveResults: UserEditDiffResults = { saved: [], failed: [] };
+  if (collectedDiffs.length === 0) return saveResults;
 
-  return collectedDiffs.length > 0;
+  // Results follow request order; a failed edit is reported and skipped.
+  const { results } = await project.overwriteTranslations(collectedDiffs);
+  results.forEach((result, index) => {
+    const edit = collectedDiffs[index];
+    if (!edit) return;
+    if (result.status !== 'failed') {
+      saveResults.saved.push(edit);
+      return;
+    }
+    const reason = `Locale ${edit.locale}: ${result.error}`;
+    logger.warn(`Failed to save local edits to ${edit.fileName}: ${reason}`);
+    recordWarning('failed_edit_save', edit.fileName, reason);
+    saveResults.failed.push(edit);
+  });
+
+  return saveResults;
 }

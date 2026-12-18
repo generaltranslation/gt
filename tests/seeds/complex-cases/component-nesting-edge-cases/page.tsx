@@ -1,24 +1,24 @@
-import { Branch, T, Plural, Var, Currency } from "gt-next";
+import { Select, T, Plural, Var, Currency } from "gt-next";
 
 export default function Home() {
   const count = 5;
   const amount = 100.5;
   return (
     <T>
-      <Branch
-        branch="structure"
+      <Select
+        value="structure"
         nested={
           <div>
             <Plural
               n={count}
-              singular={
+              _1={
                 <span>
                   Nested plural: <Var>single</Var>
                 </span>
               }
-              plural={
-                <Branch
-                  branch="inner"
+              _2={
+                <Select
+                  value="inner"
                   option1="Double nested!"
                   option2={
                     <>

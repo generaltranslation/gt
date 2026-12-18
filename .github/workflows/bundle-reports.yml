@@ -1,0 +1,147 @@
+name: Publish bundle comparison
+
+on:
+  workflow_run:
+    workflows: ['CI - Run Tests']
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: bundle-report-${{ github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      vars.BUNDLE_REPORTS_ENABLED == 'true' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0].number &&
+      github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    environment: bundle-reports
+    timeout-minutes: 10
+    env:
+      PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+      TARGET_BRANCH: ${{ github.event.workflow_run.pull_requests[0].base.ref }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      VIEWER_URL: ${{ vars.BUNDLE_VIEWER_ORIGIN }}
+      BUNDLE_DATA_ORIGIN: ${{ vars.BUNDLE_DATA_ORIGIN }}
+    steps:
+      - name: Check out the policy and verifier from the default branch, never the PR
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Find the matching size comment on the current PR head
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ ]] || exit 1
+          [[ "$VIEWER_URL" =~ ^https://[a-zA-Z0-9.-]+$ ]] || { echo '::error::Set BUNDLE_VIEWER_ORIGIN to an HTTPS origin without a trailing slash'; exit 1; }
+          repo="repos/$GITHUB_REPOSITORY"
+          pr=$(gh api "$repo/pulls/$PR")
+          merge=$(jq -r --arg head "$HEAD_SHA" --arg target "$TARGET_BRANCH" 'select(.state == "open" and .base.ref == $target and .head.sha == $head) | .merge_commit_sha' <<< "$pr")
+          [[ "$merge" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          eligible=$(node scripts/bundle-report-target.mjs "$TARGET_BRANCH")
+          [[ "$eligible" == true ]] || exit 0
+          # The PR's recorded base can lag the first parent that CI measured.
+          commit=$(gh api "$repo/git/commits/$merge")
+          base=$(jq -r --arg head "$HEAD_SHA" 'select((.parents | length) == 2 and .parents[1].sha == $head) | .parents[0].sha' <<< "$commit")
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          marker="<!-- bundle-report:$RUN_ID:$ATTEMPT:$merge -->"
+          id=$(gh api "$repo/issues/$PR/comments" --paginate | jq -r --arg marker "$marker" '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report") and (rtrimstr("\n") | endswith($marker)))) | .id' | tail -1)
+          [[ -n "$id" ]] || exit 0
+          gh api "$repo/issues/comments/$id" --jq .body > "$RUNNER_TEMP/comment.md"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "MARKER=$marker" "MERGE_SHA=$merge" "BASE_SHA=$base" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: steps.target.outputs.id
+        with:
+          name: bundle-data-${{ github.event.workflow_run.run_attempt }}
+          path: ${{ runner.temp }}/bundle-data
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+        if: steps.target.outputs.id
+
+      - name: Validate the snapshots against the trusted checkout and merge
+        if: steps.target.outputs.id
+        run: |
+          set -euo pipefail
+          node tools/bundle-analysis/analysis-app/server/verify.ts "$RUNNER_TEMP/bundle-data" > "$RUNNER_TEMP/report.json"
+          jq -e --arg merge "$MERGE_SHA" --arg base "$BASE_SHA" '.head.sha == $merge and .base.sha == $base' "$RUNNER_TEMP/report.json" >/dev/null
+
+      - name: Capture the package flow and bundle maps in the trusted viewer
+        id: preview
+        if: steps.target.outputs.id && vars.BUNDLE_DATA_ORIGIN != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [[ "$BUNDLE_DATA_ORIGIN" =~ ^https://[a-zA-Z0-9.-]+$ ]] || exit 1
+          pnpm install --filter gt-bundle-analysis --frozen-lockfile --ignore-scripts
+          pnpm --filter gt-bundle-analysis run report "$RUNNER_TEMP/viewer"
+          pnpm --filter gt-bundle-analysis run report:preview
+
+      - name: Pin the comparison and update the current size comment
+        if: steps.target.outputs.id
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT: ${{ steps.target.outputs.id }}
+          HAS_PREVIEW: ${{ steps.preview.outcome == 'success' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BUNDLE_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_ENDPOINT_URL_S3: https://${{ vars.BUNDLE_R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          BUCKET: ${{ vars.BUNDLE_R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          repo="repos/$GITHUB_REPOSITORY"
+          # The PR may have closed or changed while the preview was rendering.
+          pr=$(gh api "$repo/pulls/$PR")
+          jq -e --arg target "$TARGET_BRANCH" --arg head "$HEAD_SHA" --arg merge "$MERGE_SHA" \
+            '.state == "open" and .base.ref == $target and .head.sha == $head and .merge_commit_sha == $merge' <<< "$pr" >/dev/null || exit 0
+          eligible=$(node "$GITHUB_WORKSPACE/scripts/bundle-report-target.mjs" "$TARGET_BRANCH")
+          [[ "$eligible" == true ]] || exit 0
+          pin() {
+            local file=$1 key="pr/$PR/$MERGE_SHA.$2" type=$3
+            if ! aws s3api put-object --bucket "$BUCKET" --key "$key" --body "$file" --if-none-match '*' \
+              --content-type "$type" --cache-control 'public,max-age=31536000,immutable' 2>put.err; then
+              # A retry must not replace a different report at a pinned link.
+              grep -Eq '\(PreconditionFailed\)|\(412\)' put.err || { cat put.err >&2; return 1; }
+              aws s3api get-object --bucket "$BUCKET" --key "$key" existing >/dev/null || return 1
+              cmp "$file" existing
+            fi
+          }
+          pin report.json json application/json
+          if [[ "$HAS_PREVIEW" == true ]] && ! pin preview.png png image/png; then
+            echo '::warning::Could not pin the preview. Publishing the report link only.'
+            HAS_PREVIEW=false
+          fi
+          url="$repo/issues/comments/$COMMENT"
+          gh api "$url" --jq .body > current.md
+          cmp -s comment.md current.md || exit 0
+          body=$(<current.md)
+          [[ "$body" == *"$MARKER" ]] || exit 0
+          link="$VIEWER_URL/pr/$PR/$MERGE_SHA"
+          {
+            printf '%s' "${body%"$MARKER"}"
+            if [[ "$HAS_PREVIEW" == true ]]; then
+              printf '[![Package flow and before/after browser bundle maps](%s/pr/%s/%s.png)](%s)\n\n' "$BUNDLE_DATA_ORIGIN" "$PR" "$MERGE_SHA" "$link"
+            fi
+            printf '[Explore bundle breakdown](%s)\n' "$link"
+          } > published.md
+          gh api --method PATCH "$url" -F 'body=@published.md' --silent

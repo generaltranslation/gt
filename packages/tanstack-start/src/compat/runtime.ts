@@ -1,0 +1,18 @@
+import type { ConditionStoreInterface } from 'gt-i18n/internal';
+import {
+  getTranslationsInternal,
+  type TFunctionType,
+} from 'gt-i18n/internal/compat';
+
+export function createGetTranslations(
+  getStore: () => ConditionStoreInterface,
+  ensureDictionaryManager: () => void
+): (rootId?: string) => Promise<TFunctionType> {
+  return (rootId) => {
+    ensureDictionaryManager();
+    return getTranslationsInternal({
+      locale: getStore().getLocale(),
+      rootId,
+    });
+  };
+}

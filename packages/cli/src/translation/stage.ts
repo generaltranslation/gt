@@ -1,18 +1,30 @@
 import { logErrorAndExit } from '../console/logging.js';
+import { sourceCatalogError } from './sourceCatalog.js';
 import chalk from 'chalk';
 
-import findFilepath from '../fs/findFilepath.js';
-import { Settings, TranslateFlags, Updates } from '../types/index.js';
+import { findFilepath } from '../fs/findFilepath.js';
+import { Settings, TranslateFlags } from '../types/index.js';
+import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
 
 import { createUpdates } from './parse.js';
 import { InlineLibrary } from '../types/libraries.js';
+import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 
 export async function aggregateInlineTranslations(
-  options: TranslateFlags,
+  options: TranslateFlags & { check?: boolean; sourceOnly?: boolean },
   settings: Settings,
-  library: InlineLibrary
-): Promise<Updates> {
+  library: InlineLibrary,
+  /** Receives each source file that could not be parsed. */
+  skippedFiles?: string[],
+  /** The source locale's translation file `gt generate` writes, which gives the content of cached entries. */
+  translationFile?: string
+): Promise<{
+  updates: Updates;
+  dictionary?: string;
+  /** Saves what was extracted in gt-lock.json, once the command has not failed. */
+  saveExtractionCache: () => void;
+}> {
   // Resolve the dictionary path: --dictionary flag, then the `dictionary`
   // key from gt.config.json, then auto-detection (mirrors `gt validate`).
   const dictionary =
@@ -27,16 +39,36 @@ export async function aggregateInlineTranslations(
       './src/dictionary.ts',
     ]);
 
-  // ---- CREATING UPDATES ---- //
-  const { updates, errors, warnings } = await createUpdates(
-    options,
-    settings.src,
-    dictionary,
-    library,
-    false,
-    settings.files.gtJson.parsingFlags,
-    settings.parsingOptions
-  );
+  // Validation cache hits contain hashes without source content.
+  const cache = options.sourceOnly
+    ? undefined
+    : resolveExtractionCacheOptions(options, settings, true, translationFile);
+  const { updates, errors, warnings, saveExtractionCache } =
+    await createUpdates(
+      options,
+      settings.src,
+      dictionary,
+      library,
+      !!options.sourceOnly,
+      settings.files.gtJson.parsingFlags,
+      settings.parsingOptions,
+      skippedFiles,
+      cache
+    );
+
+  if (options.sourceOnly) {
+    if (errors.length) sourceCatalogError('The source scan failed', errors);
+    // Extractors report some omitted messages only as warnings.
+    if (warnings.length)
+      sourceCatalogError(
+        'Source-only generation stops on scan warnings',
+        warnings
+      );
+    if (!updates.length)
+      sourceCatalogError(
+        'The scan found no inline content or dictionary entries'
+      );
+  }
 
   if (warnings.length > 0) {
     logger.warn(
@@ -81,8 +113,7 @@ export async function aggregateInlineTranslations(
         )}. Are you sure you're running this command in the right directory?`
       )
     );
-    return updates;
   }
 
-  return updates;
+  return { updates, dictionary, saveExtractionCache };
 }

@@ -1,0 +1,52 @@
+---
+
+title: gt project status
+description: Check the current status of a translation or project context-generation job. API reference for the gt project status command.
+
+---
+
+Queries the current status of a translation or project context-generation job by job ID. Project creation via [`gt project create`](/docs/cli/v12/reference/commands/project-create) completes synchronously and does not return a job ID.
+
+## Overview [#overview]
+
+```bash
+npx gt project status <job-id> [options]
+```
+
+The command sends a single status query (`POST /v2/projects/{projectId}/jobs/query`) and prints the returned job status.
+
+## How it works [#how-it-works]
+
+1. Resolves the target project ID (`--project-id`, `gt.config.json`, or `GT_PROJECT_ID`) and authentication (`--api-key`, `GT_API_KEY`, or saved [`gt login`](/docs/cli/v12/reference/commands/login)).
+2. Requests the current state of `<job-id>` from the General Translation API.
+3. Prints the job's status string on stdout.
+
+If credentials are missing, the API rejects the request, or the API returns no status for `<job-id>`, the command logs an error and exits with status 1. A job that exists with status `failed` prints `failed` and exits with status 0.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `<job-id>` | Positional setup, context-generation, or translation job ID to inspect. | `string` | No | — |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | Auto-resolved `gt.config.json` |
+| `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID override. | `string` | Yes | Config or `GT_PROJECT_ID` |
+
+## Example [#example]
+
+```bash
+npx gt project status job_123
+```
+
+## Other notes [#notes]
+
+- Inspect the full request and response schema for job queries offline with [`npx gt api --spec queryJobs`](/docs/cli/v12/reference/commands/api).
+- Use [`gt setup`](/docs/cli/v12/reference/commands/setup) or [`gt enqueue`](/docs/cli/v12/reference/commands/enqueue) to start asynchronous project setup or translation work.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Exits with status 1 when the API returns no status for `<job-id>` (earlier releases printed `unknown` and exited 0). Updated to query `POST /v2/projects/{projectId}/jobs/query`. |

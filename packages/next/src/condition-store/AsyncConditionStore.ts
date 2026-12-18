@@ -1,33 +1,33 @@
-import { AsyncReadonlyConditionStoreInterface } from 'gt-i18n/internal/types';
-import { createDiagnosticMessage } from 'generaltranslation/internal';
-import { cookies, headers } from 'next/headers';
-import { noLocalesCouldBeDeterminedWarning } from '../errors/ssg';
 import {
+  AsyncReadonlyConditionStoreInterface,
+  type ConfiguredLocale,
   createConditionStoreSingleton,
   getI18nConfig,
-  parseAcceptLanguage,
 } from 'gt-i18n/internal';
-import {
-  defaultLocaleCookieName,
-  defaultRegionCookieName,
-} from '@generaltranslation/react-core/pure';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { cookies, headers } from 'next/headers';
+import { noLocalesCouldBeDeterminedWarning } from '../errors/ssg';
+import { defaultLocaleCookieName } from '@generaltranslation/web/cookies';
+import { parseAcceptLanguage } from '@generaltranslation/web/server';
 import { defaultLocaleHeaderName } from '../utils/headers';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { resolveLocaleOrDefault } from '../request/localeValidation';
+import * as react from 'react';
+
+// React 18 has no cache(); the computed key keeps bundlers from requiring the export.
+const cache: typeof react.cache | undefined = react['cache'.trim() as 'cache'];
 
 export type AsyncConditionStoreParams = {
   getLocale?: () => Promise<string>;
-  getRegion?: () => Promise<string | undefined>;
-  enableI18n?: boolean;
   headerName?: string;
   cookieName?: string;
-  regionCookieName?: string;
   ignorePreferredLanguages?: boolean;
 };
 
 export const {
   getConditionStore: getAsyncConditionStore,
   setConditionStore: setAsyncConditionStore,
+  isConditionStoreInitialized: isAsyncConditionStoreInitialized,
 } = createConditionStoreSingleton<AsyncConditionStore>(
   createDiagnosticMessage({
     source: 'gt-next',
@@ -49,30 +49,24 @@ export const {
  */
 export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface {
   private getLocaleFn: () => Promise<string>;
-  private getRegionFn: () => Promise<string | undefined>;
-  private enableI18n: boolean;
-  private localeStore: AsyncLocalStorage<string>;
+  private localeStore: AsyncLocalStorage<ConfiguredLocale>;
 
   constructor({
     getLocale,
-    getRegion,
-    enableI18n = true,
     headerName = defaultLocaleHeaderName,
     cookieName = defaultLocaleCookieName,
-    regionCookieName = defaultRegionCookieName,
     ignorePreferredLanguages = false,
   }: AsyncConditionStoreParams) {
-    this.localeStore = new AsyncLocalStorage<string>();
-    this.getLocaleFn =
-      getLocale ??
-      createDefaultGetLocale({
-        headerName,
-        cookieName,
-        ignorePreferredLanguages,
-      });
-    this.getRegionFn =
-      getRegion ?? createDefaultGetRegion({ regionCookieName });
-    this.enableI18n = enableI18n;
+    this.localeStore = new AsyncLocalStorage<ConfiguredLocale>();
+    const readLocale = getLocale
+      ? async () => resolveLocaleOrDefault(await getLocale())
+      : createDefaultGetLocale({
+          headerName,
+          cookieName,
+          ignorePreferredLanguages,
+        });
+    // One read per server render; outside a render, cache() calls through.
+    this.getLocaleFn = cache ? cache(readLocale) : readLocale;
   }
 
   async getLocale() {
@@ -80,19 +74,10 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     const registeredLocale = this.localeStore.getStore();
     if (registeredLocale) return registeredLocale;
 
-    return resolveLocaleOrDefault(await this.getLocaleFn());
+    return this.getLocaleFn();
   }
 
-  async getRegion(): Promise<string | undefined> {
-    return await this.getRegionFn();
-  }
-
-  async getEnableI18n(): Promise<boolean> {
-    // Technically does not need async, but good for parity
-    return this.enableI18n;
-  }
-
-  enterWith(locale: string) {
+  enterWith(locale: ConfiguredLocale) {
     this.localeStore.enterWith(locale);
   }
 }
@@ -138,23 +123,8 @@ function createDefaultGetLocale({
 
     const i18nConfig = getI18nConfig();
     return (
-      i18nConfig.determineSupportedLocale(preferredLocales) ||
+      i18nConfig.determineLocale(preferredLocales) ||
       i18nConfig.getDefaultLocale()
     );
-  };
-}
-
-/**
- * Default behavior is to read the region from the built-in region cookie
- * this can be overridden by the user
- */
-function createDefaultGetRegion({
-  regionCookieName,
-}: {
-  regionCookieName: string;
-}): () => Promise<string | undefined> {
-  return async () => {
-    const cookieRegion = (await cookies()).get(regionCookieName);
-    return cookieRegion?.value || undefined;
   };
 }

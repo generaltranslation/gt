@@ -1,18 +1,19 @@
 /**
  * A list of all the libraries names supported by the CLI
  */
-export enum Libraries {
-  GT_REACT = 'gt-react',
-  GT_NEXT = 'gt-next',
-  GT_REACT_NATIVE = 'gt-react-native',
-  GT_NODE = 'gt-node',
-  GT_I18N = 'gt-i18n',
-  GT_REACT_CORE = '@generaltranslation/react-core',
-  GT_TANSTACK_START = 'gt-tanstack-start',
-  GT_VUE = 'gt-vue',
-  GT_FLASK = 'gt-flask',
-  GT_FASTAPI = 'gt-fastapi',
-}
+export const Libraries = {
+  GT_REACT: 'gt-react',
+  GT_NEXT: 'gt-next',
+  GT_REACT_NATIVE: 'gt-react-native',
+  GT_NODE: 'gt-node',
+  GT_I18N: 'gt-i18n',
+  GT_REACT_CORE: '@generaltranslation/react-core',
+  GT_TANSTACK_START: 'gt-tanstack-start',
+  GT_VUE: 'gt-vue',
+  GT_SVELTE: 'gt-svelte',
+  GT_FLASK: 'gt-flask',
+  GT_FASTAPI: 'gt-fastapi',
+} as const;
 
 /**
  * A list of all the libraries that support the CLI
@@ -25,10 +26,25 @@ export const GT_LIBRARIES = [
   Libraries.GT_I18N,
   Libraries.GT_REACT_CORE,
   Libraries.GT_TANSTACK_START,
+  Libraries.GT_SVELTE,
   Libraries.GT_FLASK,
   Libraries.GT_FASTAPI,
 ] as const;
-export type GTLibrary = (typeof GT_LIBRARIES)[number];
+export type GTLibrary = (typeof GT_LIBRARIES)[number] | typeof Libraries.GT_VUE;
+
+/** The GT runtimes whose `/vite` plugin passes credentials to the app. */
+export type ViteCredentialsRuntime =
+  | typeof Libraries.GT_REACT
+  | typeof Libraries.GT_VUE
+  | typeof Libraries.GT_SVELTE;
+
+/** Whether an import source is one of `pkgs` or a subpath of one. */
+export function isGTImportSource(
+  source: string,
+  pkgs: readonly GTLibrary[]
+): boolean {
+  return pkgs.some((pkg) => source === pkg || source.startsWith(`${pkg}/`));
+}
 
 /**
  * Libraries that support inline translation
@@ -41,6 +57,7 @@ export const INLINE_LIBRARIES = [
   Libraries.GT_REACT_CORE,
   Libraries.GT_TANSTACK_START,
   Libraries.GT_VUE,
+  Libraries.GT_SVELTE,
   Libraries.GT_I18N,
   Libraries.GT_FLASK,
   Libraries.GT_FASTAPI,
@@ -54,8 +71,10 @@ export function isInlineLibrary(lib: string): lib is InlineLibrary {
 /** Returns the framework-specific label for the shared inline GTJSON file. */
 export function getInlineElementsLabel(
   inlineLibrary?: InlineLibrary
-): 'Vue Elements' | 'React Elements' {
-  return inlineLibrary === Libraries.GT_VUE ? 'Vue Elements' : 'React Elements';
+): 'Vue Elements' | 'Svelte Elements' | 'React Elements' {
+  if (inlineLibrary === Libraries.GT_VUE) return 'Vue Elements';
+  if (inlineLibrary === Libraries.GT_SVELTE) return 'Svelte Elements';
+  return 'React Elements';
 }
 
 /**
@@ -74,7 +93,6 @@ export type ReactLibrary = (typeof REACT_LIBRARIES)[number];
  * Node/server-side libraries
  */
 export const NODE_LIBRARIES = [Libraries.GT_NODE, Libraries.GT_I18N] as const;
-export type NodeLibrary = (typeof NODE_LIBRARIES)[number];
 
 /**
  * Python libraries
@@ -98,12 +116,14 @@ export const GT_LIBRARIES_UPSTREAM: Record<GTLibrary, GTLibrary[]> = {
     Libraries.GT_REACT_CORE,
     Libraries.GT_REACT,
     Libraries.GT_NEXT,
+    Libraries.GT_NODE, // server code in the same app, such as emails
   ],
   [Libraries.GT_REACT]: [
     Libraries.GT_I18N,
     Libraries.GT_REACT_CORE,
     Libraries.GT_REACT,
     Libraries.GT_REACT_NATIVE, // allow for cross-library compatibility (gt-react/gt-react-native only)
+    Libraries.GT_NODE, // server code in the same app, such as emails
   ],
   [Libraries.GT_REACT_NATIVE]: [
     Libraries.GT_I18N,
@@ -118,7 +138,10 @@ export const GT_LIBRARIES_UPSTREAM: Record<GTLibrary, GTLibrary[]> = {
     Libraries.GT_REACT_CORE,
     Libraries.GT_REACT,
     Libraries.GT_TANSTACK_START,
+    Libraries.GT_NODE, // server code in the same app, such as emails
   ],
+  [Libraries.GT_VUE]: [Libraries.GT_I18N, Libraries.GT_VUE],
+  [Libraries.GT_SVELTE]: [Libraries.GT_I18N, Libraries.GT_SVELTE],
   [Libraries.GT_I18N]: [Libraries.GT_I18N],
   [Libraries.GT_FLASK]: [Libraries.GT_FLASK],
   [Libraries.GT_FASTAPI]: [Libraries.GT_FASTAPI],

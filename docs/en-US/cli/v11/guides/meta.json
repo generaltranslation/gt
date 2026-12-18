@@ -1,0 +1,13 @@
+{
+  "title": "Guides",
+  "description": "Browse how-to Guides for the General Translation CLI.",
+  "pages": [
+    "./configuring",
+    "./generating-translations",
+    "./continuous-translation",
+    "./managing-translations",
+    "./branching",
+    "./using-autoderive",
+    "./using-auto-jsx"
+  ]
+}

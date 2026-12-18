@@ -1,2 +1,2 @@
-// Mentions gt-next without importing it, and names a variable like the global tag.
+// Mentions gt-next without importing it.
 export const t = 1;

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import type { ReactNode } from 'react';
-import type { JsxChildren } from '@generaltranslation/format/types';
+import type { JsxChildren } from '@generaltranslation/format';
 import { hashSource } from 'generaltranslation/id';
 import { describe, expect, it } from 'vitest';
-import { Branch } from '../../../components/branches/Branch';
+import { Select } from '../../../components/branches/Select';
 import { Plural } from '../../../components/branches/Plural';
 import { Num } from '../../../components/variables/Num';
 import { Var } from '../../../components/variables/Var';
@@ -29,13 +29,13 @@ const sources = {
     'Hello ',
     <Var key='name'>Ada</Var>,
     ', you have ',
-    <Num key='count'>3</Num>,
+    <Num key='count'>{3}</Num>,
     ' messages.',
   ],
   'independent-branch-numbering': [
-    <Branch
+    <Select
       key='branch'
-      branch='formal'
+      value={'formal' as string}
       formal={[
         <strong key='strong'>Hello</strong>,
         ' ',
@@ -44,17 +44,12 @@ const sources = {
       casual={[<em key='em'>Hi</em>, ' ', <Var key='name'>Ada</Var>]}
     >
       Fallback
-    </Branch>,
+    </Select>,
     <span key='after'>After</span>,
   ],
   'independent-plural-numbering': [
-    <Plural
-      key='plural'
-      n={2}
-      one={['One ', <Num key='count'>1</Num>]}
-      other={['Many ', <Num key='count'>2</Num>]}
-    >
-      Fallback
+    <Plural key='plural' n={2} one={['One ', <Num key='count'>{1}</Num>]}>
+      Many <Num key='count'>{2}</Num>
     </Plural>,
     <span key='after'>After</span>,
   ],

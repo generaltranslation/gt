@@ -1,0 +1,42 @@
+---
+
+title: Managing languages
+description: How to choose the source locale and target languages Locadex uses for translation automations.
+related:
+  links:
+    - /docs/platform/locadex/guides/configuring-automations
+    - /docs/platform/locadex/guides/auto-merging-prs
+    - /docs/platform/locadex/guides/viewing-automation-activity
+    - /docs/platform/locadex/guides/using-in-monorepos
+
+---
+
+Use languages to tell Locadex what your source content is written in and what languages it should translate into.
+
+## Open language settings [#open-language-settings]
+
+On the Dashboard, open **Project > Automations**. Choose **Keep locales in sync**, creating it from the template if it is not configured yet. Click **Run now** to open the locale editor.
+
+## Choose a source locale [#choose-source-locale]
+
+Choose or edit the language your source content is written in. Most English projects use `English` as the source locale.
+
+## Choose target languages [#choose-target-languages]
+
+Choose the languages Locadex should translate into. You can select any [supported locale](/docs/platform/dashboard/reference/supported-locales) as a target language. Read more about locale codes in [Understanding locale codes](/docs/platform/core/guides/locale-codes).
+
+## Save changes [#save-changes]
+
+Click **Run now** in the confirmation dialog. Locadex starts an automation that updates the locale configuration in your repository and opens a pull request.
+
+Review and merge the pull request to apply the language change.
+
+## When to update languages [#update-languages]
+
+Update languages when you need to:
+
+- Add a new target language.
+- Remove a target language.
+- Change the source locale.
+- Sync locale configuration after changing project requirements.
+

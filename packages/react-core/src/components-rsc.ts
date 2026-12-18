@@ -4,9 +4,13 @@
 // as each component is split into shared logic plus runtime-specific wrappers.
 
 // ===== Components ===== //
-export { Branch, GtInternalBranch } from './components/branches/Branch';
+export { Select, GtInternalSelect } from './components/branches/Select';
 export { Derive, GtInternalDerive } from './components/derivation/Derive';
 export { GtInternalVar, Var } from './components/variables/Var';
+export {
+  RscGtInternalOrdinal as GtInternalOrdinal,
+  RscOrdinal as Ordinal,
+} from './components/branches/Ordinal.rsc';
 export {
   RscGtInternalPlural as GtInternalPlural,
   RscPlural as Plural,
@@ -19,6 +23,7 @@ export {
   RscDateTime as DateTime,
   RscGtInternalDateTime as GtInternalDateTime,
 } from './components/variables/DateTime.rsc';
+export { RscN as N } from './components/variables/N.rsc';
 export {
   RscGtInternalNum as GtInternalNum,
   RscNum as Num,
@@ -30,23 +35,11 @@ export {
 export { RscT as T } from './components/translation/T.rsc';
 export { RscTx as Tx } from './components/translation/Tx.rsc';
 
-// ===== Functions ===== //
-export { getTranslationsSnapshot } from './functions/helpers/getTranslationsSnapshot';
-export { t } from './functions/translation/t';
-
 // ===== Helpers ===== //
-export { getFormatLocales } from './pure';
 export { getPluralBranch } from './utils/plurals/getPluralBranch';
 export { getShouldTranslate } from './hooks/utils/getShouldTranslate';
 export { prepareT } from './utils/translation/prepareT.shared';
 export { createRenderVariable } from './utils/rendering/createRenderVariable';
-export { createRenderPipeline } from './utils/rendering/createRenderPipeline';
-export type {
-  RenderDefaultChildrenArgs,
-  RenderPipeline,
-  RenderPreparedTParams,
-  RenderTranslatedChildrenArgs,
-} from './utils/rendering/createRenderPipeline';
 // Pre-instantiated RSC render pipeline: bound to the RSC renderVariable, so
 // consumers never thread a variable renderer through rendering calls.
 export {
@@ -56,19 +49,13 @@ export {
   renderVariable,
 } from './utils/rendering/renderPipeline.rsc';
 
-// ===== Internal ===== //
-export { internalInitializeGTSRA } from './setup/initializeGTSRA';
-export { getReadonlyConditionStore } from './condition-store/singleton-operations';
-export {
-  getReactI18nCache,
-  setReactI18nCache,
-} from './i18n-cache/singleton-operations';
-
 // ===== Types ===== //
 export type {
   JsxTranslationOptions,
   PreparedT,
+  TProps,
 } from './utils/translation/prepareT.shared';
+export type { SelectProps } from './components/branches/Select';
 export type {
   PluralProps,
   ResolvedPluralProps,
@@ -81,6 +68,7 @@ export type {
   DateTimeProps,
   ResolvedDateTimeProps,
 } from './components/variables/DateTime.shared';
+export type { NProps, ResolvedNProps } from './components/variables/N.shared';
 export type {
   NumProps,
   ResolvedNumProps,
@@ -89,4 +77,3 @@ export type {
   RelativeTimeProps,
   ResolvedRelativeTimeProps,
 } from './components/variables/RelativeTime.shared';
-export type { RelativeTimeFormatOptions, RenderVariable } from './utils/types';

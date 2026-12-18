@@ -1,4 +1,5 @@
-import { LocaleSelector, T, Var, t, useLocale } from 'gt-react';
+import { LocaleSelector, T, Var, useLocale } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 function Demo() {
   const locale = useLocale();
@@ -22,7 +23,7 @@ function Demo() {
             <Var>{String(new Date().getFullYear())}</Var>
           </p>
         </T>
-        <p>{t('A string translated with useGT.')}</p>
+        <p>{t`A string translated with useGT.`}</p>
       </section>
     </main>
   );

@@ -1,23 +1,25 @@
-import { Dictionary, Hash, Locale } from 'gt-i18n/internal/types';
-import { useGTContext } from '../context/context';
-import { I18nStore } from './I18nStore';
+import { useGTContext, type ProviderTranslations } from '../context/context';
+import type { I18nStore } from './I18nStore';
 import { getI18nStore } from './singleton-operations';
-import { Translation } from 'gt-i18n/types';
+import {
+  getGlobalTranslationsSnapshot,
+  isGlobalTranslationsSnapshotInitialized,
+  type TranslationsSnapshot,
+} from '../translations-snapshot/singleton-operations';
 
-export function useI18nStore(): I18nStore {
+// One object, so hooks that depend on the snapshot keep what they memoized.
+const NO_TRANSLATIONS: TranslationsSnapshot = Object.freeze({});
+
+export function useI18nStore(): I18nStore | undefined {
   const context = useGTContext();
-  return context?.i18nStore || getI18nStore();
+  if (context?.translationsSnapshot === null) return undefined;
+  return context?.i18nStore ?? getI18nStore();
 }
 
-export function useTranslationsSnapshot(): Record<
-  Locale,
-  Record<Hash, Translation>
-> {
+export function useTranslationsSnapshot(): ProviderTranslations {
   const context = useGTContext();
-  return context?.translationsSnapshot || {};
-}
-
-export function useDictionariesSnapshot(): Record<Locale, Dictionary> {
-  const context = useGTContext();
-  return context?.dictionariesSnapshot || {};
+  if (context) return context.translationsSnapshot;
+  return isGlobalTranslationsSnapshotInitialized()
+    ? getGlobalTranslationsSnapshot()
+    : NO_TRANSLATIONS;
 }

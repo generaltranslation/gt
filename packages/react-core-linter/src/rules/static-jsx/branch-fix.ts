@@ -1,12 +1,12 @@
 /**
- * Branch auto-fix: generates <Branch> JSX from ternary/logical-AND expressions.
+ * Select auto-fix: generates <Select> JSX from ternary/logical-AND expressions.
  *
  * Handles:
- * - Ternaries:    {cond ? "yes" : "no"}        → <Branch branch={cond} true="yes">no</Branch>
- * - Equality:     {x === "a" ? "A" : "other"}  → <Branch branch={x} a="A">other</Branch>
- * - Negation:     {!cond ? "no" : "yes"}        → <Branch branch={cond} true="yes">no</Branch>
- * - Logical AND:  {x && "Active"}               → <Branch branch={!!x} true="Active" />
- * - Nested:       {a ? "x" : b ? "y" : "z"}    → <Branch branch={a} true="x"><Branch ...>...</Branch></Branch>
+ * - Ternaries:    {cond ? "yes" : "no"}        → <Select value={cond} true="yes">no</Select>
+ * - Equality:     {x === "a" ? "A" : "other"}  → <Select value={x} a="A">other</Select>
+ * - Negation:     {!cond ? "no" : "yes"}        → <Select value={cond} true="yes">no</Select>
+ * - Logical AND:  {x && "Active"}               → <Select value={!!x} true="Active">{null}</Select>
+ * - Nested:       {a ? "x" : b ? "y" : "z"}    → <Select value={a} true="x"><Select ...>...</Select></Select>
  */
 
 import { TSESTree } from '@typescript-eslint/utils';
@@ -16,10 +16,11 @@ import {
   isBranchableConditional,
   isBranchableLogicalAnd,
 } from '../../utils/expression-utils.js';
+import { SELECT_COMPONENT_VALUE_PROPERTY } from '../../utils/branching-utils.js';
 
 const VALID_JSX_PROP_NAME = /^[a-zA-Z_$][a-zA-Z0-9_$-]*$/;
 
-export type BranchInfo = {
+type BranchInfo = {
   branchExpr: string;
   propName: string;
   swap: boolean;
@@ -30,7 +31,7 @@ export type BranchInfo = {
  * For equality comparisons, uses the comparison value as the prop name.
  * For negation, flips the swap flag so consequent/alternate are swapped.
  */
-export function extractBranchInfo(
+function extractBranchInfo(
   test: TSESTree.Expression,
   sourceCode: SourceCode
 ): BranchInfo {
@@ -62,7 +63,12 @@ export function extractBranchInfo(
         literal.value != null
       ) {
         const propName = String(literal.value);
-        if (VALID_JSX_PROP_NAME.test(propName)) {
+        // Neither is a branch prop: `other` is the children, `value` the selector.
+        if (
+          propName !== 'other' &&
+          propName !== SELECT_COMPONENT_VALUE_PROPERTY &&
+          VALID_JSX_PROP_NAME.test(propName)
+        ) {
           return {
             branchExpr: sourceCode.getText(variable),
             propName,
@@ -82,16 +88,18 @@ export function extractBranchInfo(
 
 /**
  * Formats an expression as a JSX prop value string.
- * String values become "value", JSX/Branch become {<element/>}.
+ * String values become "value", JSX/Select become {<element/>}.
  */
-export function formatAsPropValue(
+function formatAsPropValue(
   expr: TSESTree.Expression,
   branchTag: string,
   sourceCode: SourceCode
 ): string {
   const str = staticStringValue(expr);
   if (str !== null) {
-    if (str.includes('"')) return `{${JSON.stringify(str)}}`;
+    // A JSX attribute string cannot escape a quote, and decodes entities.
+    if (str.includes('"') || /&[#\w]+;/.test(str))
+      return `{${JSON.stringify(str)}}`;
     return `"${str}"`;
   }
   if (isBranchableConditional(expr))
@@ -101,25 +109,23 @@ export function formatAsPropValue(
   return `{${sourceCode.getText(expr)}}`;
 }
 
+// Text with no markup, entity or brace, and no whitespace JSX would trim or
+// collapse: only spaces, and only inside.
+const RAW_JSX_TEXT = /^[^\s{}<>&]( *[^\s{}<>&])*$/;
+
 /**
  * Formats an expression as JSX children text.
- * Strings become raw text, null returns null (self-closing tag),
- * JSX passes through, and dynamic expressions become {expr}.
+ * A string becomes raw text when JSX reads that text back as the same
+ * string, JSX passes through, and anything else, null included, is {expr}.
  */
-export function formatAsChildren(
+function formatAsChildren(
   expr: TSESTree.Expression,
   branchTag: string,
   sourceCode: SourceCode
-): string | null {
-  if (expr.type === TSESTree.AST_NODE_TYPES.Literal && expr.value === null)
-    return null;
+): string {
   const str = staticStringValue(expr);
   if (str !== null)
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/{/g, '&#123;')
-      .replace(/}/g, '&#125;');
+    return RAW_JSX_TEXT.test(str) ? str : `{${JSON.stringify(str)}}`;
   if (
     expr.type === TSESTree.AST_NODE_TYPES.JSXElement ||
     expr.type === TSESTree.AST_NODE_TYPES.JSXFragment
@@ -133,11 +139,11 @@ export function formatAsChildren(
 }
 
 /**
- * Generates <Branch branch={expr} propName=value>children</Branch> source text
+ * Generates <Select value={expr} propName=value>children</Select> source text
  * from a ConditionalExpression. When chained ternaries share the same branch
- * variable, collapses them into a single Branch with multiple props:
+ * variable, collapses them into a single Select with multiple props:
  *   status === "a" ? "A" : status === "b" ? "B" : "other"
- *   → <Branch branch={status} a="A" b="B">other</Branch>
+ *   → <Select value={status} a="A" b="B">other</Select>
  */
 export function generateBranch(
   expr: TSESTree.ConditionalExpression,
@@ -177,14 +183,12 @@ export function generateBranch(
 
   const propsStr = props.map((p) => `${p.name}=${p.value}`).join(' ');
   const children = formatAsChildren(tail, branchTag, sourceCode);
-  if (children === null)
-    return `<${branchTag} branch={${branchExpr}} ${propsStr} />`;
-  return `<${branchTag} branch={${branchExpr}} ${propsStr}>${children}</${branchTag}>`;
+  return `<${branchTag} value={${branchExpr}} ${propsStr}>${children}</${branchTag}>`;
 }
 
 /**
- * Generates <Branch branch={!!expr} true=value /> source text
- * from a LogicalExpression (&&).
+ * Generates <Select value={!!expr} true=value>{null}</Select> source text
+ * from a LogicalExpression (&&): a falsy value renders nothing.
  */
 export function generateLogicalAnd(
   expr: TSESTree.LogicalExpression,
@@ -193,5 +197,5 @@ export function generateLogicalAnd(
 ): string {
   const leftText = sourceCode.getText(expr.left);
   const propValue = formatAsPropValue(expr.right, branchTag, sourceCode);
-  return `<${branchTag} branch={!!${leftText}} true=${propValue} />`;
+  return `<${branchTag} value={!!${leftText}} true=${propValue}>{null}</${branchTag}>`;
 }

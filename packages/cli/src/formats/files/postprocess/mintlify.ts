@@ -1,6 +1,6 @@
 import type { Settings } from '../../../types/index.js';
-import localizeMintlifyFrontmatterUrls from '../../../utils/localizeMintlifyFrontmatterUrls.js';
-import processOpenApi from '../../../utils/processOpenApi.js';
+import { localizeMintlifyFrontmatterUrls } from '../../../utils/localizeMintlifyFrontmatterUrls.js';
+import { processOpenApi } from '../../../utils/processOpenApi.js';
 
 /**
  * Runs all Mintlify-specific postprocessing on translated files.

@@ -18,13 +18,13 @@ type TProps = {
   $maxChars?: number;
   /** @internal React-compatible alias accepted for compiler output. */
   $requiresReview?: boolean;
-  /** Translation context using a Vue-template-friendly prop name. */
+  /** Static context string included in the content hash to disambiguate identical source content. */
   context?: string;
-  /** Deprecated custom message ID retained for React API compatibility. */
+  /** Deprecated custom message ID retained for React API compatibility; ignored for catalog lookup. */
   id?: string;
-  /** Maximum translated character count supplied to translation tooling. */
+  /** Maximum translated character count hint supplied to translation tooling. */
   maxChars?: number;
-  /** Whether a human should review the translation. */
+  /** Marks the entry as requiring human review approval before publication. */
   requiresReview?: boolean;
 };
 

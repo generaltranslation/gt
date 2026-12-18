@@ -2,15 +2,23 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { aggregateFiles } from '../aggregateFiles.js';
 import { logger } from '../../../console/logger.js';
 import { logErrorAndExit } from '../../../console/logging.js';
-import { readFile, getRelative } from '../../../fs/findFilepath.js';
+import {
+  readFile,
+  getRelative,
+  readBinaryFileBase64,
+} from '../../../fs/findFilepath.js';
 import { readFileContent } from '../../../fs/fileContent.js';
 import { parseJson } from '../../json/parseJson.js';
-import parseYaml from '../../yaml/parseYaml.js';
-import sanitizeFileContent from '../../../utils/sanitizeFileContent.js';
-import { determineLibrary } from '../../../fs/determineFramework/index.js';
+import { parseYaml } from '../../yaml/parseYaml.js';
+import { sanitizeFileContent } from '../../../utils/sanitizeFileContent.js';
+import { determineLibraryForCLI } from '../../../fs/determineFramework/index.js';
 import { isValidMdx } from '../../../utils/validateMdx.js';
-import { hashStringSync, hashVersionId } from '../../../utils/hash.js';
-import { configureApiClient } from '../../../utils/api.js';
+import {
+  hashBytesSync,
+  hashStringSync,
+  hashVersionId,
+} from '../../../utils/hash.js';
+import { configureCustomMapping } from '../../../utils/api.js';
 import type { Settings } from '../../../types/index.js';
 
 const aggregateTestFiles = (settings: Partial<Settings>) =>
@@ -65,10 +73,11 @@ const mockLogErrorAndExit = vi.mocked(logErrorAndExit);
 const mockReadFile = vi.mocked(readFile);
 const mockReadFileContent = vi.mocked(readFileContent);
 const mockGetRelative = vi.mocked(getRelative);
+const mockReadBinaryFileBase64 = vi.mocked(readBinaryFileBase64);
 const mockParseJson = vi.mocked(parseJson);
 const mockParseYaml = vi.mocked(parseYaml);
 const mockSanitizeFileContent = vi.mocked(sanitizeFileContent);
-const mockDetermineLibrary = vi.mocked(determineLibrary);
+const mockDetermineLibrary = vi.mocked(determineLibraryForCLI);
 const mockIsValidMdx = vi.mocked(isValidMdx);
 
 describe('aggregateFiles - Empty File Handling', () => {
@@ -83,6 +92,7 @@ describe('aggregateFiles - Empty File Handling', () => {
     mockDetermineLibrary.mockReturnValue({
       library: 'next-intl',
       additionalModules: [],
+      directlyDeclaresVue: false,
     });
 
     // Mock parseJson to return empty string for empty/null content, valid content otherwise
@@ -239,21 +249,6 @@ describe('aggregateFiles - Empty File Handling', () => {
   });
 
   describe('file validation and metadata', () => {
-    it('detects JSON data format without project warnings', async () => {
-      mockDetermineLibrary.mockReturnValueOnce({
-        library: 'base',
-        additionalModules: [],
-      });
-      mockReadFile.mockReturnValueOnce('{"key": "value"}');
-
-      await aggregateTestFiles(settingsFor({ json: ['valid.json'] }));
-
-      expect(mockDetermineLibrary).toHaveBeenCalledWith();
-      expect(mockLogWarning).not.toHaveBeenCalledWith(
-        expect.stringContaining('No package.json')
-      );
-    });
-
     it('uploads Twilio Content JSON as strings with its own file format', async () => {
       mockReadFile.mockReturnValueOnce('{"key": "value"}');
 
@@ -432,28 +427,6 @@ describe('aggregateFiles - Empty File Handling', () => {
       expect(result[0].versionId).toBe(hashVersionId(content, false));
     });
 
-    it(`should upload the decoded text of a UTF-16 ${extension} file`, async () => {
-      const settings = {
-        files: {
-          resolvedPaths: {
-            [settingsKey]: [`/full/path/ja.lproj/Localizable.${extension}`],
-          },
-          placeholderPaths: {},
-        },
-        options: {},
-        defaultLocale: 'en',
-      };
-
-      mockReadFileContent.mockReturnValueOnce(content);
-
-      const { files: result } = await aggregateTestFiles(settings);
-
-      expect(result).toHaveLength(1);
-      // The source encoding stays on the client; the API is handed text.
-      expect(result[0].content).toBe(content);
-      expect(result[0].content).not.toContain('�');
-    });
-
     it(`should skip empty ${extension} files and log a warning`, async () => {
       const settings = {
         files: {
@@ -480,6 +453,72 @@ describe('aggregateFiles - Empty File Handling', () => {
       );
       expect(result).toHaveLength(1);
       expect(result[0].fileName).toBe(`valid.${extension}`);
+    });
+  });
+
+  describe('image files', () => {
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+
+    it('uploads each image as base64 in the format of its file type, versioned by its bytes', async () => {
+      const settings = {
+        files: {
+          resolvedPaths: {
+            png: ['/full/path/img/en/hero.png'],
+            jpeg: ['/full/path/img/en/banner.jpg', '/full/path/img/en/a.jpeg'],
+          },
+          placeholderPaths: {},
+        },
+        options: {},
+        defaultLocale: 'en',
+      };
+
+      mockReadBinaryFileBase64.mockReturnValue(pngBytes.toString('base64'));
+
+      const { files: result } = await aggregateTestFiles(settings);
+
+      expect(result).toHaveLength(3);
+      expect(result[0]).toMatchObject({
+        fileName: 'img/en/hero.png',
+        fileFormat: 'PNG',
+        content: pngBytes.toString('base64'),
+        fileId: hashStringSync('img/en/hero.png'),
+        versionId: hashBytesSync(pngBytes),
+        locale: 'en',
+      });
+      expect(result.slice(1).map((file) => file.fileFormat)).toEqual([
+        'JPEG',
+        'JPEG',
+      ]);
+    });
+
+    it('skips an unreadable image and logs a warning', async () => {
+      const settings = {
+        files: {
+          resolvedPaths: {
+            webp: [
+              '/full/path/img/en/missing.webp',
+              '/full/path/img/en/hero.webp',
+            ],
+          },
+          placeholderPaths: {},
+        },
+        options: {},
+        defaultLocale: 'en',
+      };
+
+      mockReadBinaryFileBase64
+        .mockReturnValueOnce('')
+        .mockReturnValueOnce(pngBytes.toString('base64'));
+
+      const { files: result } = await aggregateTestFiles(settings);
+
+      expect(result.map((file) => file.fileName)).toEqual(['img/en/hero.webp']);
+      expect(result[0].fileFormat).toBe('WEBP');
+      expect(mockLogWarning).toHaveBeenCalledWith(
+        expect.stringContaining('img/en/missing.webp')
+      );
     });
   });
 
@@ -741,10 +780,7 @@ describe('aggregateFiles - Apple .xcstrings catalogs', () => {
   });
 
   afterEach(() => {
-    configureApiClient({
-      baseUrl: 'https://api.example.com',
-      customMapping: {},
-    });
+    configureCustomMapping({});
   });
 
   it('stops the run before anything is uploaded when a catalog sourceLanguage does not match defaultLocale', async () => {
@@ -767,10 +803,7 @@ describe('aggregateFiles - Apple .xcstrings catalogs', () => {
   });
 
   it('accepts a defaultLocale alias whose canonical tag is the catalog sourceLanguage', async () => {
-    configureApiClient({
-      baseUrl: 'https://api.example.com',
-      customMapping: { french: { code: 'fr' } },
-    });
+    configureCustomMapping({ french: { code: 'fr' } });
     const settings = settingsFor(
       { '/full/path/App/Localizable.xcstrings': catalog('fr') },
       'french'

@@ -41,7 +41,7 @@ export function directoriesUpTo(directory: string, top: string): string[] {
 
   const directories: string[] = [];
 
-  for (let current = directory; current !== top; ) {
+  for (let current = directory; current !== top;) {
     directories.push(current);
     current = path.dirname(current);
   }

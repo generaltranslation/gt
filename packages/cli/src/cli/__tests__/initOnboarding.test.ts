@@ -2,26 +2,29 @@ import { Command } from 'commander';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ApiError } from 'generaltranslation/errors';
+import { ApiError, ErrorCode } from '@generaltranslation/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../utils/api.js', () => ({
-  configureApiClient: vi.fn(),
-  api: {
-    createProject: vi.fn(),
-    createProjectApiKey: vi.fn(),
-    listOrgs: vi.fn(),
-    listProjects: vi.fn(),
-  },
+const api = vi.hoisted(() => ({
+  createProject: vi.fn(),
+  createProjectApiKey: vi.fn(),
+  listOrgs: vi.fn(),
+  listProjects: vi.fn(),
 }));
-vi.mock('../../auth/oauth.js', () => ({
+vi.mock('generaltranslation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('generaltranslation')>()),
+  GeneralTranslation: (await import('./forwardingGT.js')).forwardingGT(api),
+}));
+vi.mock('@generaltranslation/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@generaltranslation/auth')>()),
   createUserTokenProvider: vi.fn(() => ({})),
   hasLogin: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
   whoAmI: vi.fn(),
 }));
-vi.mock('../../setup/detectFramework.js', () => ({
+vi.mock('../../setup/detectFramework.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../setup/detectFramework.js')>()),
   detectFramework: vi.fn(),
 }));
 vi.mock('../../utils/installPackage.js', () => ({
@@ -31,6 +34,7 @@ vi.mock('open', () => ({ default: vi.fn() }));
 vi.mock('../../console/logging.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../console/logging.js')>()),
   displayHeader: vi.fn(),
+  setBannerAnimation: vi.fn(),
   exitSync: vi.fn((code: number) => {
     throw new Error(`exit ${code}`);
   }),
@@ -47,7 +51,11 @@ vi.mock('../../console/logging.js', async (importOriginal) => ({
 }));
 vi.mock('../../console/logger.js', () => ({
   logger: {
-    createSpinner: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
+    createSpinner: vi.fn(() => ({
+      start: vi.fn(),
+      stop: vi.fn(),
+      error: vi.fn(),
+    })),
     debug: vi.fn(),
     endCommand: vi.fn(),
     error: vi.fn(),
@@ -65,7 +73,7 @@ vi.mock('../../console/logger.js', () => ({
 }));
 
 import open from 'open';
-import { hasLogin, login } from '../../auth/oauth.js';
+import { hasLogin, login } from '@generaltranslation/auth';
 import { logger } from '../../console/logger.js';
 import * as logging from '../../console/logging.js';
 import { createLoadTranslationsFile } from '../../fs/createLoadTranslationsFile.js';
@@ -73,9 +81,9 @@ import { detectFramework } from '../../setup/detectFramework.js';
 import { resolveDevelopmentProject } from '../../setup/developmentCredentials.js';
 import { OnboardingSession } from '../../setup/onboarding.js';
 import type { Settings } from '../../types/index.js';
-import { api } from '../../utils/api.js';
 import { installPackage } from '../../utils/installPackage.js';
 import { BaseCLI } from '../base.js';
+import { main } from '../../index.js';
 
 const prompts = [
   logging.promptConfirm,
@@ -108,7 +116,15 @@ function setTerminal(isTTY: boolean): void {
   process.stdout.isTTY = isTTY;
 }
 
+/** Runs a command. Setup has no default locale to recommend, so the tests name one unless they test its absence. */
 async function run(...args: string[]): Promise<void> {
+  await runAsGiven(
+    ...args,
+    ...(args.includes('--default-locale') ? [] : ['--default-locale', 'en'])
+  );
+}
+
+async function runAsGiven(...args: string[]): Promise<void> {
   const program = new Command().exitOverride();
   new BaseCLI(program, 'base');
   await program.parseAsync(args, { from: 'user' });
@@ -135,6 +151,14 @@ describe('init and configure onboarding', () => {
     fs.writeFileSync(file('package.json'), JSON.stringify(packageJson));
     process.chdir(appDirectory);
   }
+  /** Stands in for the mocked install: setup only imports an installed plugin. */
+  function installGTReact() {
+    fs.mkdirSync(file('node_modules/gt-react'), { recursive: true });
+    fs.writeFileSync(
+      file('node_modules/gt-react/package.json'),
+      JSON.stringify({ name: 'gt-react', exports: { './vite': './vite.mjs' } })
+    );
+  }
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -149,13 +173,12 @@ describe('init and configure onboarding', () => {
     vi.mocked(hasLogin).mockResolvedValue(true);
     vi.mocked(api.listProjects).mockResolvedValue(projects);
     vi.mocked(api.createProjectApiKey).mockResolvedValue({
-      apiKey: {
-        id: 'key-id',
-        name: 'Development key (gt init)',
-        key: SECRET_KEY,
-        projectId: 'p2',
-        type: 'production',
-      },
+      id: 'key-id',
+      name: 'Development key (gt init)',
+      key: SECRET_KEY,
+      permissions: ['project:translations:generate'],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      lastUsedAt: null,
     });
     stdoutEvents = [];
     const writeSync = fs.writeSync;
@@ -239,9 +262,7 @@ describe('init and configure onboarding', () => {
         gt: { output: path.join('public/i18n', '[locale].json') },
       },
     });
-    expect(prompted.env).toBe(
-      `GT_PROJECT_ID=p2\nGT_DEV_API_KEY=${SECRET_KEY}\n`
-    );
+    expect(prompted.env).toBe(`GT_PROJECT_ID=p2\nGT_API_KEY=${SECRET_KEY}\n`);
   });
 
   it.each([
@@ -253,7 +274,7 @@ describe('init and configure onboarding', () => {
     async (_case, isTTY, args) => {
       setTerminal(isTTY);
 
-      await expect(run('init', ...args)).rejects.toThrow(
+      await expect(runAsGiven('init', ...args)).rejects.toThrow(
         /Setup needs these options: --default-locale, --locales, --storage, --file-formats\./
       );
 
@@ -331,38 +352,271 @@ describe('init and configure onboarding', () => {
     });
   });
 
+  const localOutput = path.join('public/_gt', '[locale].json');
   it.each([
     [
       'keeps configured CDN storage under --defaults',
       { publish: true },
-      ['--defaults'],
-      true,
+      [],
+      undefined,
     ],
     [
-      'drops stale CDN intent for explicit local storage',
+      'overrides global publishing only for explicit local storage',
       { publish: true },
-      ['--defaults', '--storage', 'local'],
-      false,
+      ['--storage', 'local'],
+      { output: localOutput, publish: false },
+    ],
+    [
+      'respects an inline opt-out over global publishing',
+      { publish: true, files: { gt: { publish: false } } },
+      [],
+      { output: localOutput, publish: false },
     ],
     [
       'selects CDN storage explicitly',
       {},
-      ['--defaults', '--storage', 'cdn'],
-      true,
+      ['--storage', 'cdn'],
+      { publish: true },
     ],
-  ])('%s', async (_case, existing, args, publish) => {
+  ] as const)('%s', async (_case, existing, args, gt) => {
     fs.writeFileSync(
       file('gt.config.json'),
       JSON.stringify({ defaultLocale: 'en', locales: ['fr'], ...existing })
     );
 
-    await run('configure', '--no-interactive', '--no-dev-credentials', ...args);
+    await run(
+      'configure',
+      '--defaults',
+      '--no-interactive',
+      '--no-dev-credentials',
+      ...args
+    );
 
     const config = readConfig();
-    expect(config.publish).toBe(publish ? true : undefined);
-    expect(config.files?.gt?.output).toBe(
-      publish ? undefined : path.join('public/_gt', '[locale].json')
+    expect(config.publish).toBe(
+      'publish' in existing ? existing.publish : undefined
     );
+    expect(config.files?.gt).toEqual(gt);
+  });
+
+  async function setup(command: string, ...args: string[]) {
+    const actual = await vi.importActual<
+      typeof import('../../setup/detectFramework.js')
+    >('../../setup/detectFramework.js');
+    vi.mocked(detectFramework).mockImplementation(actual.detectFramework);
+    const program = new Command();
+    main(program);
+    await program.parseAsync(
+      [
+        '--skip-version-check',
+        command,
+        '--json',
+        '--defaults',
+        '--default-locale',
+        'en',
+        '--locales',
+        'fr',
+        '--no-dev-credentials',
+        ...args,
+      ],
+      { from: 'user' }
+    );
+    return events().at(-1);
+  }
+
+  it.each(['gt-node', 'gt-i18n'])(
+    'init --no-react-setup leaves Vite source untouched with only %s',
+    async (runtime) => {
+      useFreshApp({
+        dependencies: { [runtime]: '*' },
+        devDependencies: { gt: '*', vite: '*' },
+      });
+      fs.mkdirSync(file('src'));
+      expect(await setup('init', '--no-react-setup')).toMatchObject({
+        outcome: 'success',
+      });
+      expect(fs.readdirSync(file('src'))).toEqual([]);
+      expect(readConfig().framework).toBeUndefined();
+
+      const loader = 'export default () => ({});';
+      fs.writeFileSync(file('src/loadTranslations.ts'), loader);
+      expect(
+        await setup('init', '--no-react-setup', '--translations-dir', 'src/new')
+      ).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [expect.stringMatching(/src\/loadTranslations\.ts.*src\/new/)],
+      });
+      expect(fs.readdirSync(file('src'))).toEqual(['loadTranslations.ts']);
+      expect(fs.readFileSync(file('src/loadTranslations.ts'), 'utf8')).toBe(
+        loader
+      );
+    }
+  );
+
+  describe.each([
+    ['gt-vue', 'vue', 'gtVue'],
+    ['gt-svelte', 'svelte', 'gtSvelte'],
+  ] as const)('%s Vite setup', (runtime, frontend, plugin) => {
+    beforeEach(() => {
+      useFreshApp({
+        dependencies: { [runtime]: '*', vite: '*' },
+        devDependencies: { gt: '*' },
+      });
+    });
+
+    it.each(['init', 'configure'])(
+      'stops %s before React setup when the frontend SDK is missing',
+      async (command) => {
+        useFreshApp({
+          dependencies: { [frontend]: '*' },
+          devDependencies: { vite: '*' },
+        });
+        fs.writeFileSync(
+          file('index.html'),
+          '<script type="module" src="/src/main.ts"></script>'
+        );
+        await expect(
+          setup(command, '--storage', 'local', '--package-manager', 'npm')
+        ).rejects.toThrow(`Install ${runtime}`);
+        expect(events().at(-1)).toMatchObject({
+          outcome: 'failed',
+          completedSteps: [],
+        });
+        expect(installPackage).not.toHaveBeenCalled();
+        expect(fs.readdirSync(appDirectory).sort()).toEqual([
+          'index.html',
+          'package.json',
+        ]);
+      }
+    );
+
+    it.each(['init', 'configure'])(
+      'reports the chosen loader path in %s JSON',
+      async (command) => {
+        expect(
+          await setup(command, '--translations-dir', 'src/locales')
+        ).toMatchObject({
+          outcome: 'success',
+          nextSteps: [
+            expect.stringMatching(
+              /loadTranslations.*initializeGT\(\).*initializeGTSPA\(\).*src\/locales/
+            ),
+          ],
+        });
+        expect(fs.existsSync(file('src'))).toBe(false);
+      }
+    );
+
+    it('keeps the cache opt-out and reports both unmet CDN prerequisites before removing a loader', async () => {
+      fs.writeFileSync(
+        file('gt.config.json'),
+        JSON.stringify({
+          cacheUrl: null,
+          files: { gt: { output: 'src/locales/[locale].json' } },
+        })
+      );
+      const first = await setup('configure', '--storage', 'cdn');
+      expect(readConfig().cacheUrl).toBeNull();
+      expect(await setup('init', '--project-id', 'project')).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [expect.stringContaining('cacheUrl')],
+      });
+      const config = readConfig();
+      delete config.cacheUrl;
+      fs.writeFileSync(file('gt.config.json'), JSON.stringify(config));
+      expect(await setup('configure')).toMatchObject({ outcome: 'success' });
+      expect(readConfig().files.gt).toEqual({ publish: true });
+      expect(first).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [
+          expect.stringContaining('cacheUrl'),
+          expect.stringContaining('--project-id'),
+          expect.stringMatching(
+            /Once .*remove .*loadTranslations.*initializeGT\(\).*initializeGTSPA\(\)/
+          ),
+        ],
+      });
+    });
+
+    it('includes the loader step before retrying CDN setup with a project ID', async () => {
+      await setup('configure', '--storage', 'local');
+      const first = await setup('configure', '--storage', 'cdn');
+      expect(await setup('configure', '--project-id', 'project')).toMatchObject(
+        {
+          outcome: 'success',
+        }
+      );
+      expect(first.actions).toEqual([
+        expect.stringContaining('--project-id'),
+        expect.stringContaining('loadTranslations'),
+      ]);
+    });
+
+    it('reports a missing CDN project without provisioning credentials', async () => {
+      expect(await setup('init', '--storage', 'cdn')).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [expect.stringContaining('--project-id')],
+      });
+      expect(api.createProjectApiKey).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])(
+      'checks the frontend plugin with only an environment project ID (gt-node: %s)',
+      async (withNode) => {
+        if (withNode) {
+          useFreshApp({
+            dependencies: { 'gt-node': '*', [runtime]: '*' },
+            devDependencies: { vite: '*', gt: '*' },
+          });
+        }
+        vi.stubEnv('GT_PROJECT_ID', 'project');
+        const config = file('vite.config.ts');
+        const original =
+          "import { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [] });";
+        fs.writeFileSync(config, original);
+        expect(await setup('init', '--storage', 'cdn')).toMatchObject({
+          outcome: 'needs_human_action',
+          actions: [expect.stringContaining(`${plugin}()`)],
+        });
+        expect(fs.readFileSync(config, 'utf8')).toBe(original);
+        expect(readConfig().projectId).toBeUndefined();
+        const installed = `import { ${plugin} } from '${runtime}/vite';\n${original.replace('[]', `[${plugin}()]`)}`;
+        fs.writeFileSync(config, installed);
+        expect(await setup('configure')).toMatchObject({ outcome: 'success' });
+        const local = await setup(
+          'configure',
+          '--storage',
+          'local',
+          '--translations-dir',
+          'src/locales'
+        );
+        expect(local.nextSteps).toEqual([
+          expect.stringContaining('loadTranslations'),
+        ]);
+        expect(JSON.stringify(events())).not.toMatch(/react/i);
+        expect(fs.existsSync(file('src'))).toBe(false);
+        expect(fs.readFileSync(config, 'utf8')).toBe(installed);
+        expect(api.createProjectApiKey).not.toHaveBeenCalled();
+      }
+    );
+
+    it('reports a changed directory without editing the app loader', async () => {
+      const loader =
+        'export default (locale) => import(`./locales/${locale}.json`);';
+      fs.mkdirSync(file('src'));
+      fs.writeFileSync(file('src/loadTranslations.ts'), loader);
+      await setup('configure', '--translations-dir', 'src/locales');
+      expect(
+        await setup('configure', '--translations-dir', 'src/new')
+      ).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [expect.stringMatching(/src\/loadTranslations\.ts.*src\/new/)],
+      });
+      expect(fs.readFileSync(file('src/loadTranslations.ts'), 'utf8')).toBe(
+        loader
+      );
+      expect(await setup('configure')).toMatchObject({ outcome: 'success' });
+    });
   });
 
   it('propagates a framework override to the config, storage and runtime env names', async () => {
@@ -465,10 +719,15 @@ describe('init and configure onboarding', () => {
         dependencies: { 'react-router': '*', react: '*' },
         devDependencies: { '@react-router/dev': '*', vite: '*' },
       });
+      installGTReact();
       vi.mocked(detectFramework).mockResolvedValue({
         name: 'react-router',
         type: 'react',
       });
+      fs.writeFileSync(
+        file('vite.config.ts'),
+        "import { reactRouter } from '@react-router/dev/vite'\nimport { defineConfig } from 'vite'\n\nexport default defineConfig({\n  plugins: [reactRouter()],\n})\n"
+      );
       fs.mkdirSync(file('app'), { recursive: true });
       fs.writeFileSync(
         file('app/root.tsx'),
@@ -491,12 +750,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
     it.each([['configure'], ['init', '--no-react-setup']])(
       'reports the complete CDN initializer when switching storage with %s',
       async (...command) => {
-        vi.stubEnv('VITE_GT_PROJECT_ID', undefined);
-        vi.stubEnv('VITE_GT_DEV_API_KEY', undefined);
         const packageJson = JSON.parse(
           fs.readFileSync(file('package.json'), 'utf8')
         );
-        packageJson.dependencies['gt-react'] = '^11.1.3';
+        packageJson.dependencies['gt-react'] = '^12.0.0';
         packageJson.devDependencies.gt = '*';
         fs.writeFileSync(file('package.json'), JSON.stringify(packageJson));
 
@@ -514,9 +771,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
         const loader = fs.readFileSync(file('app/loadTranslations.ts'), 'utf8');
         expect(readConfig().projectId).toBeUndefined();
         expect(fs.readFileSync(file('.env.local'), 'utf8')).toContain(
-          'VITE_GT_PROJECT_ID=p1'
+          'GT_PROJECT_ID=p1'
         );
         vi.mocked(logger.warn).mockClear();
+        vi.stubEnv('GT_PROJECT_ID', 'p1');
 
         await run(
           ...command,
@@ -527,7 +785,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           '--no-dev-credentials'
         );
 
-        expect(readConfig()).toMatchObject({ publish: true });
+        expect(readConfig().files.gt).toEqual({ publish: true });
         expect(readConfig().projectId).toBeUndefined();
         expect(fs.readFileSync(file('app/root.tsx'), 'utf8')).toBe(root);
         expect(fs.readFileSync(file('app/loadTranslations.ts'), 'utf8')).toBe(
@@ -535,7 +793,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         );
         expect(logger.warn).toHaveBeenCalledWith(
           expect.stringContaining(
-            "initializeGT({ ...gtConfig, projectId: ('projectId' in gtConfig && typeof gtConfig.projectId === 'string' && gtConfig.projectId) || import.meta.env.VITE_GT_PROJECT_ID }) and remove the loadTranslations import"
+            'initializeGT(gtConfig) and remove the loadTranslations import'
           )
         );
       }
@@ -543,12 +801,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
     // The root never received the loader, so configure has nothing to report.
     it('reports nothing when configure moves a CDN root back to the CDN', async () => {
-      vi.stubEnv('VITE_GT_PROJECT_ID', undefined);
-      vi.stubEnv('VITE_GT_DEV_API_KEY', undefined);
       const packageJson = JSON.parse(
         fs.readFileSync(file('package.json'), 'utf8')
       );
-      packageJson.dependencies['gt-react'] = '^11.1.3';
+      packageJson.dependencies['gt-react'] = '^12.0.0';
       packageJson.devDependencies.gt = '*';
       fs.writeFileSync(file('package.json'), JSON.stringify(packageJson));
       const options = ['--json', '--defaults', '--no-dev-credentials'];
@@ -588,12 +844,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
       expect(fs.readFileSync(file('app/root.tsx'), 'utf8')).toContain(
         'initializeGT({ ...gtConfig, loadTranslations })'
       );
+      expect(fs.readFileSync(file('vite.config.ts'), 'utf8')).toContain(
+        'plugins: [reactRouter(), gtReact()]'
+      );
       expect(fs.readFileSync(file('app/_gt/es.json'), 'utf8')).toBe('{}\n');
       expect(events().at(-1)).toMatchObject({
         outcome: 'success',
         completedSteps: [
           'installed gt-react',
           'created gt.config.json',
+          'configured vite.config.ts',
           'created app/loadTranslations.ts',
           'configured app/root.tsx',
           'installed gt',
@@ -632,29 +892,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
         name: 'tanstack-start',
         type: 'react',
       });
-      fs.mkdirSync(file('src/routes'), { recursive: true });
+      fs.mkdirSync(file('src'), { recursive: true });
       fs.writeFileSync(
-        file('src/router.tsx'),
-        "import { createRouter } from '@tanstack/react-router'\n\nexport function getRouter() {}\n"
+        file('vite.config.ts'),
+        "import { defineConfig } from 'vite'\n\nexport default defineConfig({\n  plugins: [],\n})\n"
       );
       fs.writeFileSync(
-        file('src/routes/__root.tsx'),
-        `import { createRootRoute } from '@tanstack/react-router'
-
-export const Route = createRootRoute({
-  shellComponent: RootDocument,
-})
-
-function RootDocument({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="en">
-      <body>
-        {children}
-      </body>
-    </html>
-  )
-}
-`
+        file('src/router.tsx'),
+        "import { createRouter } from '@tanstack/react-router'\n\nexport function getRouter() {\n  const router = createRouter({ routeTree })\n  return router\n}\n"
       );
     });
 
@@ -681,24 +926,21 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       });
       expect(fs.existsSync(file('loadTranslations.js'))).toBe(false);
       expect(fs.readFileSync(file('src/router.tsx'), 'utf8')).toContain(
-        'initializeGT({ ...gtConfig, loadTranslations })'
+        '  setupRouterGTIntegration({ router })\n  return router'
       );
-      expect(fs.readFileSync(file('src/routes/__root.tsx'), 'utf8')).toContain(
-        '<GTProvider locale={locale} translations={translations}>'
+      expect(fs.readFileSync(file('vite.config.ts'), 'utf8')).toContain(
+        'plugins: [gtTanstackStart()]'
       );
-      expect(fs.readFileSync(file('src/start.ts'), 'utf8')).toContain(
-        'requestMiddleware: [csrfMiddleware, gtMiddleware]'
-      );
+      expect(fs.existsSync(file('src/loadTranslations.ts'))).toBe(false);
+      expect(fs.existsSync(file('src/start.ts'))).toBe(false);
       expect(fs.readFileSync(file('src/_gt/es.json'), 'utf8')).toBe('{}\n');
       expect(events().at(-1)).toMatchObject({
         outcome: 'success',
         completedSteps: [
           'installed gt-tanstack-start',
           'created gt.config.json',
-          'created src/loadTranslations.ts',
-          'created src/start.ts',
+          'configured vite.config.ts',
           'configured src/router.tsx',
-          'configured src/routes/__root.tsx',
           'installed gt',
         ],
       });
@@ -716,7 +958,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       );
     });
 
-    it('writes Vite runtime credentials for live translations', async () => {
+    it('writes runtime credentials for live translations', async () => {
       await run(
         'init',
         '--json',
@@ -729,13 +971,97 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       );
 
       expect(fs.readFileSync(file('.env.local'), 'utf8')).toBe(
-        `VITE_GT_PROJECT_ID=p1\nVITE_GT_DEV_API_KEY=${SECRET_KEY}\n`
+        `GT_PROJECT_ID=p1\nGT_API_KEY=${SECRET_KEY}\n`
       );
       expect(events().at(-1)).toMatchObject({ outcome: 'success' });
     });
 
-    it('stops before any change when the root route is missing', async () => {
-      fs.rmSync(file('src/routes/__root.tsx'));
+    // The Vite plugin loads translations with an existing loader over the CDN.
+    it('names a leftover loader after configure switches to the CDN', async () => {
+      await run(
+        'init',
+        '--json',
+        '--defaults',
+        '--locales',
+        'fr',
+        '--no-live-translations'
+      );
+      fs.writeFileSync(
+        file('src/loadTranslations.ts'),
+        'export default async () => ({});\n'
+      );
+      // installPackage is mocked, so record the runtime init installed.
+      const packageJson = JSON.parse(
+        fs.readFileSync(file('package.json'), 'utf8')
+      );
+      packageJson.dependencies['gt-tanstack-start'] = '*';
+      fs.writeFileSync(file('package.json'), JSON.stringify(packageJson));
+      stdoutEvents = [];
+
+      await run(
+        'configure',
+        '--json',
+        '--defaults',
+        '--no-dev-credentials',
+        '--project-id',
+        'p1',
+        '--storage',
+        'cdn'
+      );
+
+      expect(readConfig().files.gt).toEqual({ publish: true });
+      expect(events().at(-1)).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [
+          'Delete src/loadTranslations.ts so translations load from the CDN',
+        ],
+      });
+    });
+
+    it('names a leftover loader when configure keeps CDN storage', async () => {
+      await run(
+        'init',
+        '--json',
+        '--defaults',
+        '--locales',
+        'fr',
+        '--no-live-translations'
+      );
+      const packageJson = JSON.parse(
+        fs.readFileSync(file('package.json'), 'utf8')
+      );
+      packageJson.dependencies['gt-tanstack-start'] = '*';
+      fs.writeFileSync(file('package.json'), JSON.stringify(packageJson));
+      const configureCdn = [
+        'configure',
+        '--json',
+        '--defaults',
+        '--no-dev-credentials',
+        '--project-id',
+        'p1',
+        '--storage',
+        'cdn',
+      ];
+      await run(...configureCdn);
+      expect(readConfig().files.gt).toEqual({ publish: true });
+      fs.writeFileSync(
+        file('src/loadTranslations.ts'),
+        'export default async () => ({});\n'
+      );
+      stdoutEvents = [];
+
+      await run(...configureCdn);
+
+      expect(events().at(-1)).toMatchObject({
+        outcome: 'needs_human_action',
+        actions: [
+          'Delete src/loadTranslations.ts so translations load from the CDN',
+        ],
+      });
+    });
+
+    it('stops before any change when the Vite config is missing', async () => {
+      fs.rmSync(file('vite.config.ts'));
 
       await expect(
         run(
@@ -746,7 +1072,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           'fr',
           '--no-live-translations'
         )
-      ).rejects.toThrow('src/routes/__root.tsx was not found');
+      ).rejects.toThrow('vite.config.ts was not found');
 
       expect(events().at(-1)).toMatchObject({
         outcome: 'failed',
@@ -754,7 +1080,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       });
       expect(installPackage).not.toHaveBeenCalled();
       expect(fs.existsSync(file('gt.config.json'))).toBe(false);
-      expect(fs.existsSync(file('src/start.ts'))).toBe(false);
+      expect(fs.readFileSync(file('src/router.tsx'), 'utf8')).not.toContain(
+        'setupRouterGTIntegration'
+      );
     });
   });
 
@@ -1005,13 +1333,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     expect(events().at(-1)).toMatchObject({ outcome: 'success' });
   });
 
-  it('lets configure match an unsaved detected framework to its development key', async () => {
+  // No adapter passes .env.local to Gatsby client code.
+  it('tells a Gatsby app to pass the development credentials explicitly', async () => {
     vi.mocked(detectFramework).mockResolvedValue({
-      name: 'next-app',
+      name: 'gatsby',
       type: 'react',
     });
-    vi.stubEnv('NEXT_PUBLIC_GT_PROJECT_ID', 'p1');
-    vi.stubEnv('NEXT_PUBLIC_GT_DEV_API_KEY', SECRET_KEY);
 
     await run(
       'init',
@@ -1019,16 +1346,21 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       '--defaults',
       '--no-react-setup',
       '--locales',
-      'fr'
+      'fr',
+      '--dev-credentials',
+      '--project-id',
+      'p1'
     );
-    expect(readConfig().framework).toBeUndefined();
 
-    await run('configure', '--json', '--defaults');
-
-    expect(api.createProjectApiKey).not.toHaveBeenCalled();
-    expect(readConfig().framework).toBeUndefined();
-    expect(fs.existsSync(file('.env.local'))).toBe(false);
-    expect(events().at(-1)).toMatchObject({ outcome: 'success' });
+    expect(fs.readFileSync(file('.env.local'), 'utf8')).toBe(
+      `GT_PROJECT_ID=p1\nGT_API_KEY=${SECRET_KEY}\n`
+    );
+    expect(events().at(-1)).toMatchObject({
+      outcome: 'needs_human_action',
+      actions: [
+        expect.stringContaining('pass { projectId, apiKey } to your GT setup'),
+      ],
+    });
   });
 
   it('requires explicit consent and inputs for remote projects and keys', async () => {
@@ -1071,7 +1403,6 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         userCode: 'ABCD-EFGH',
         verificationUri: 'https://auth.example/device',
       });
-      return {} as Awaited<ReturnType<typeof login>>;
     });
     const stdoutWrite = vi.spyOn(process.stdout, 'write');
 
@@ -1166,7 +1497,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
   it('reuses existing development credentials instead of minting another key', async () => {
     vi.stubEnv('GT_PROJECT_ID', 'p1');
-    vi.stubEnv('GT_DEV_API_KEY', 'gtx-existing-dev-key');
+    vi.stubEnv('GT_API_KEY', 'gtx-existing-dev-key');
 
     await run(
       'init',
@@ -1233,7 +1564,13 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     it('creates a new project with the resolved default locale', async () => {
       vi.mocked(api.listOrgs).mockResolvedValue([{ id: 'o1', name: 'Acme' }]);
       vi.mocked(api.createProject).mockResolvedValue({
-        project: { id: 'p-new', name: 'App', orgId: 'o1', defaultLocale: 'es' },
+        id: 'p-new',
+        name: 'App',
+        orgId: 'o1',
+        defaultLocale: 'es',
+        currentLocales: [],
+        autoApprove: false,
+        cdnEnabled: false,
       });
 
       await run(
@@ -1265,7 +1602,11 @@ function RootDocument({ children }: { children: React.ReactNode }) {
             ? 'Missing required permission: org:projects:create'
             : 'Service unavailable';
         vi.mocked(api.createProject).mockRejectedValueOnce(
-          new ApiError(details, status, details)
+          new ApiError(
+            details,
+            status,
+            status === 403 ? ErrorCode.PERMISSION_MISSING : undefined
+          )
         );
 
         await expect(
@@ -1371,7 +1712,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
     it('only reuses runtime credentials that belong to the selected project', async () => {
       vi.stubEnv('GT_PROJECT_ID', 'p1');
-      vi.stubEnv('GT_DEV_API_KEY', 'gtx-p1-key');
+      vi.stubEnv('GT_API_KEY', 'gtx-p1-key');
       const args = [
         'configure',
         ...local,
@@ -1392,7 +1733,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         expect.anything()
       );
       expect(fs.readFileSync(file('.env.local'), 'utf8')).toBe(
-        `GT_PROJECT_ID=p2\nGT_DEV_API_KEY=${SECRET_KEY}\n`
+        `GT_PROJECT_ID=p2\nGT_API_KEY=${SECRET_KEY}\n`
       );
     });
 
@@ -1538,8 +1879,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       await run(...args);
 
       expect(readConfig()).toMatchObject({
-        publish: true,
-        files: { gt: { parsingFlags: { a: 1 } } },
+        files: { gt: { publish: true, parsingFlags: { a: 1 } } },
       });
       expect(readConfig().files.gt.output).toBeUndefined();
 
@@ -1631,7 +1971,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         [['init', '--json', '--locales'], "'--locales <locales...>' argument"],
       ] as const) {
         stdoutEvents = [];
-        await expect(run(...args)).rejects.toThrow('exit 1');
+        await expect(runAsGiven(...args)).rejects.toThrow('exit 1');
         expect(events()).toEqual([
           {
             type: 'result',
@@ -1864,9 +2204,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       await configure('--locales', 'fr', '--translations-dir', 'old-tx');
       stdoutEvents = [];
 
-      await configure('--storage', 'cdn');
+      await configure('--storage', 'cdn', '--project-id', 'p1');
 
-      expect(readConfig().files?.gt).toBeUndefined();
+      expect(readConfig().files.gt).toEqual({ publish: true });
       expect(fs.existsSync(file('loadTranslations.js'))).toBe(true);
       expect(events().at(-1)).toMatchObject({
         outcome: 'needs_human_action',
@@ -1882,7 +2222,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       fs.writeFileSync(file('src/loadTranslations.js'), 'export default {};\n');
       stdoutEvents = [];
 
-      await configure('--storage', 'cdn');
+      await configure('--storage', 'cdn', '--project-id', 'p1');
 
       const [action] = events().at(-1).actions;
       for (const loader of [
@@ -1965,6 +2305,11 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         );
         fs.mkdirSync(file('src'));
         fs.writeFileSync(file('src/main.tsx'), '// app');
+        installGTReact();
+        fs.writeFileSync(
+          file('vite.config.ts'),
+          "import { defineConfig } from 'vite'\n\nexport default defineConfig({\n  plugins: [],\n})\n"
+        );
         await configure('--locales', 'fr', '--translations-dir', 'old-tx');
         await run(
           'init',
@@ -1974,12 +2319,15 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           '--react-setup'
         );
         expect(viteLoader()).toContain('import(`../old-tx/${locale}.json`)');
+        expect(fs.readFileSync(file('vite.config.ts'), 'utf8')).toContain(
+          'plugins: [gtReact()]'
+        );
         stdoutEvents = [];
       });
 
       it('preserves an app-owned GT bootstrap and reports the review action', async () => {
         const html = '<script type="module" src="/src/index.ts"></script>\n';
-        const bootstrap = `import { initializeGTSPA } from 'gt-react';
+        const bootstrap = `import { initializeGTSPA } from 'gt-react/spa';
 import config from '../gt.config.json';
 import loadTranslations from './loadTranslations';
 await initializeGTSPA({ ...config, loadTranslations });
@@ -2152,9 +2500,9 @@ await import('./main');
       it('reports the local loader left in the bootstrap after switching to the CDN', async () => {
         const bootstrap = fs.readFileSync(file('src/gt-entry.ts'), 'utf8');
 
-        await configure('--storage', 'cdn');
+        await configure('--storage', 'cdn', '--project-id', 'p1');
 
-        expect(readConfig().files?.gt).toBeUndefined();
+        expect(readConfig().files.gt).toEqual({ publish: true });
         expect(fs.readFileSync(file('src/gt-entry.ts'), 'utf8')).toBe(
           bootstrap
         );
@@ -2165,14 +2513,13 @@ await import('./main');
       });
     });
 
-    it('matches the framework project to its development key', async () => {
+    it('replaces runtime credentials for another project only when asked', async () => {
       vi.mocked(detectFramework).mockResolvedValue({
         name: 'vite',
         type: 'react',
       });
-      vi.stubEnv('GT_PROJECT_ID', 'p2');
-      vi.stubEnv('VITE_GT_PROJECT_ID', 'p1');
-      vi.stubEnv('VITE_GT_DEV_API_KEY', 'gtx-fake-p1-key');
+      vi.stubEnv('GT_PROJECT_ID', 'p1');
+      vi.stubEnv('GT_API_KEY', 'gtx-fake-p1-key');
       const args = [
         'init',
         '--json',
@@ -2194,7 +2541,7 @@ await import('./main');
         expect.anything()
       );
       expect(fs.readFileSync(file('.env.local'), 'utf8')).toBe(
-        `VITE_GT_PROJECT_ID=p2\nVITE_GT_DEV_API_KEY=${SECRET_KEY}\n`
+        `GT_PROJECT_ID=p2\nGT_API_KEY=${SECRET_KEY}\n`
       );
     });
 

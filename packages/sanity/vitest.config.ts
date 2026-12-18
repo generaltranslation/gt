@@ -5,7 +5,7 @@ export default mergeConfig(
   vitestThreadsPreset,
   defineConfig({
     // Components are rendered in tests; the build uses the automatic runtime too.
-    esbuild: { jsx: 'automatic' },
+    oxc: { jsx: { runtime: 'automatic' } },
     test: {
       // Most suites are pure logic. Files that render components or use DOM
       // APIs (the HTML serializers do) opt in with `// @vitest-environment jsdom`.

@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { parse, SKELETON_TYPE, TYPE, type Location } from '../index';
+import { parse, SKELETON_TYPE, TYPE, type Location } from '../parser';
 
 describe('parse', () => {
   it('parses literals, arguments, and exact source locations', () => {
@@ -164,10 +164,7 @@ describe('parse', () => {
           value: undefined,
         });
       }
-      ast = parse(
-        '😀 {n, plural, one {one} other {# items}} {d, time, ::j  }',
-        { locale: new Intl.Locale('en-US') }
-      );
+      ast = parse('😀 {n, plural, one {one} other {# items}} {d, time, ::j  }');
     } finally {
       for (const [owner, key] of [
         [String.prototype, 'codePointAt'],
@@ -209,23 +206,18 @@ describe('parse', () => {
     });
   });
 
-  it('preserves exact plural selector spelling without treating equivalents as duplicates', () => {
+  it('reads an exact plural selector as its number, as ICU4C does', () => {
     const [element] = parse(
-      '{count, plural, =1 {canonical} =01 {leading} =+1 {positive} =0 {zero} =-0 {negative zero} =-01 {negative leading} other {other}}'
+      '{count, plural, =01 {one} =-0 {zero} =-01 {minus one} other {other}}'
     );
 
     expect(element).toMatchObject({
       type: TYPE.plural,
-      options: {
-        '=1': {},
-        '=01': {},
-        '=+1': {},
-        '=0': {},
-        '=-0': {},
-        '=-01': {},
-        other: {},
-      },
+      options: { '=1': {}, '=0': {}, '=-1': {}, other: {} },
     });
+    expect(() => parse('{count, plural, =1 {a} =+1 {b} other {c}}')).toThrow(
+      'A branch key appears twice'
+    );
   });
 
   it('parses ordinal plurals', () => {
@@ -279,17 +271,10 @@ describe('parse', () => {
     '__proto__',
     'valueOf',
     'hasOwnProperty',
-  ])('ignores inherited rounding-mode map key %j', (stem) => {
-    const [element] = parse(`{amount, number, ::${stem}}`);
-    if (
-      element.type !== TYPE.number ||
-      element.style == null ||
-      typeof element.style === 'string'
-    ) {
-      throw new Error('Expected a parsed number skeleton');
-    }
-
-    expect(element.style.parsedOptions).toEqual({});
+  ])('rejects %j, an inherited key that is not a stem', (stem) => {
+    expect(() => parse(`{amount, number, ::${stem}}`)).toThrow(
+      new SyntaxError(`"${stem}" is not an ICU number skeleton token.`)
+    );
   });
 
   it.each([
@@ -318,23 +303,40 @@ describe('parse', () => {
     }
   );
 
-  it.each(['C', 'S', 'A'])(
-    'preserves FormatJS parsing of the %s date/time skeleton field',
-    (field) => {
-      expect(
-        parse(`{date, time, ::${field}}`, {
-          locale: new Intl.Locale('en-US'),
-        })[0]
-      ).toMatchObject({
-        type: TYPE.time,
-        style: {
-          type: SKELETON_TYPE.dateTime,
-          pattern: field,
-          parsedOptions: {},
-        },
-      });
+  // ICU4C formats each of these; FormatJS skips them or reads them as another.
+  it.each(['A', 'C', 'J', 'g', 'EEEEEE', 'yyyyy', 'SSSS', 'haaaaa', 'jjjjj'])(
+    'rejects the date/time skeleton ::%s, which Intl cannot format',
+    (skeleton) => {
+      expect(() => parse(`{date, time, ::${skeleton}}`)).toThrow(RangeError);
     }
   );
+
+  it('reads a, the AM/PM marker, as nothing more than its hour', () => {
+    const options = (skeleton: string) =>
+      parse(`{date, time, ::${skeleton}}`)[0];
+    expect(options('ha')).toMatchObject({
+      style: { parsedOptions: { hour: 'numeric', hour12: true } },
+    });
+    // ICU4C shows 23 for `Ha`, where FormatJS turns the clock to 12 hours.
+    expect(options('Ha')).toMatchObject({
+      style: { parsedOptions: { hour: 'numeric', hourCycle: 'h23' } },
+    });
+    expect(() => options('a')).toThrow(
+      new RangeError(
+        'The date/time skeleton field a, the AM/PM marker, needs an hour field.'
+      )
+    );
+  });
+
+  it.each([
+    ['eee', 'short'],
+    ['cccc', 'long'],
+    ['eeeee', 'narrow'],
+  ])('reads the weekday ::%s as ICU4C does: %s', (skeleton, weekday) => {
+    expect(parse(`{date, date, ::${skeleton}}`)[0]).toMatchObject({
+      style: { parsedOptions: { weekday } },
+    });
+  });
 
   it('can skip skeleton option parsing while preserving tokens', () => {
     expect(
@@ -351,7 +353,7 @@ describe('parse', () => {
 
   it('rejects an empty number skeleton stem only when parsing options', () => {
     expect(() => parse('{amount, number, ::/USD}')).toThrow(
-      'Number skeleton token stem cannot be empty'
+      '"/USD" is not an ICU number skeleton token.'
     );
     expect(
       parse('{amount, number, ::/USD}', { shouldParseSkeletons: false })[0]
@@ -360,7 +362,7 @@ describe('parse', () => {
     });
   });
 
-  it('parses nested tags and normalizes self-closing tags as literals', () => {
+  it('parses nested tags and keeps a self-closing tag as the text it is', () => {
     expect(parse('this is <a>nested <b>{name}</b></a>')).toMatchObject([
       { type: TYPE.literal, value: 'this is ' },
       {
@@ -377,7 +379,7 @@ describe('parse', () => {
       },
     ]);
     expect(parse('<test-tag />')).toEqual([
-      { type: TYPE.literal, value: '<test-tag/>' },
+      { type: TYPE.literal, value: '<test-tag />' },
     ]);
   });
 
@@ -445,7 +447,7 @@ describe('parse', () => {
 
   it('allows missing other only when explicitly configured', () => {
     expect(() => parse('{x, select, one {One}}')).toThrow(
-      'MISSING_OTHER_CLAUSE'
+      'A plural, select or selectordinal needs an other branch.'
     );
     expect(() =>
       parse('{x, select, one {One}}', { requiresOtherClause: false })
@@ -516,7 +518,7 @@ describe('parse', () => {
     '.00/r',
   ])('rejects malformed significant-precision skeleton ::%s', (skeleton) => {
     expect(() => parse(`{n, number, ::${skeleton}}`)).toThrow(
-      'Significant precision must start with @'
+      new SyntaxError(`"${skeleton}" is not an ICU number skeleton token.`)
     );
   });
 
@@ -526,11 +528,12 @@ describe('parse', () => {
       parse('{name');
     } catch (error) {
       const syntaxError = error as SyntaxError & {
+        code?: string;
         location?: Location;
         originalMessage?: string;
       };
       expect(syntaxError).toBeInstanceOf(SyntaxError);
-      expect(syntaxError.message).toBe('EXPECT_ARGUMENT_CLOSING_BRACE');
+      expect(syntaxError.code).toBe('EXPECT_ARGUMENT_CLOSING_BRACE');
       expect(syntaxError.location).toEqual({
         start: { offset: 0, line: 1, column: 1 },
         end: { offset: 5, line: 1, column: 6 },
@@ -553,38 +556,57 @@ describe('parse', () => {
     ['<b>text', 'UNCLOSED_TAG'],
     ['{n, number, ::}', 'INVALID_NUMBER_SKELETON'],
     ['{n, number, ::currency/}', 'INVALID_NUMBER_SKELETON'],
-    ['{n, number, ::unit}', 'unit requires an option'],
-    ['{n, number, ::integer-width}', 'integer-width requires an option'],
+    ['{n, number, ::unit}', '"unit" is not an ICU number skeleton token.'],
     [
-      '{n, number, ::integer-width/000}',
-      'We currently do not support exact integer digits',
-    ],
-    [
-      '{n, number, ::integer-width/##00}',
-      'We currently do not support maximum integer digits',
+      '{n, number, ::integer-width}',
+      '"integer-width" is not an ICU number skeleton token.',
     ],
     [
       '{n, number, ::integer-width/*00/foo}',
-      'integer-width stems only accept a single optional option',
+      '"integer-width/*00/foo" is not an ICU number skeleton token.',
     ],
-    ['{n, number, ::Efoo}', 'Malformed concise eng/scientific notation'],
+    ['{n, number, ::Efoo}', '"Efoo" is not an ICU number skeleton token.'],
+    [
+      '{n, number, ::currency}',
+      '"currency" is not an ICU number skeleton token.',
+    ],
+    [
+      '{n, number, ::scale/2x}',
+      '"scale/2x" is not an ICU number skeleton token.',
+    ],
+    [
+      '{n, number, ::.##/@@@}',
+      '".##/@@@" is not an ICU number skeleton token.',
+    ],
+    ['{n, number, ::bogus}', '"bogus" is not an ICU number skeleton token.'],
+    // A setting given twice: the second token is the error.
+    ['{n, number, ::.00 .##}', '".##" is not an ICU number skeleton token.'],
+    ['{n, number, ::.00 @@@}', '"@@@" is not an ICU number skeleton token.'],
+    [
+      '{n, number, ::sign-accounting sign-always}',
+      '"sign-always" is not an ICU number skeleton token.',
+    ],
+    [
+      '{n, number, ::latin numbering-system/arab}',
+      '"numbering-system/arab" is not an ICU number skeleton token.',
+    ],
     ["{n, number, 'unclosed}", 'UNCLOSED_QUOTE_IN_ARGUMENT_STYLE'],
+    // ICU4C skips a letter that is no field, so a typo disappears.
+    ['{d, date, ::yMMMdT}', '"T" is not a date or time field.'],
   ])('rejects malformed ICU %j', (message, error) => {
-    expect(() => parse(message)).toThrow(error);
+    // An error in capitals is the code; the message is a sentence.
+    expect(() => parse(message)).toThrow(
+      /^[A-Z_]+$/.test(error) ? expect.objectContaining({ code: error }) : error
+    );
   });
 
   it.each([
-    ['{d, date, ::v}', RangeError, 'Unsupported date/time skeleton field: v.'],
     [
-      '{n, number, ::#}',
-      SyntaxError,
-      'Significant precision must start with @.',
+      '{d, date, ::vv}',
+      RangeError,
+      'Unsupported date/time skeleton field: vv.',
     ],
-    [
-      '{n, number, ::Efoo}',
-      SyntaxError,
-      'Malformed concise eng/scientific notation',
-    ],
+    ['{d, date, ::b}', RangeError, 'Unsupported date/time skeleton field: b.'],
   ])(
     'uses stable diagnostics instead of FormatJS incidental errors for %j',
     (message, ErrorType, error) => {

@@ -1,0 +1,88 @@
+---
+
+title: Translating strings
+description: How to translate Vue attributes, labels, and shared messages with tagged templates.
+related:
+  links:
+    - /docs/vue/v12/guides/translating-content
+    - /docs/vue/v12/guides/developing-spa-translations
+    - /docs/vue/v12/guides/formatting-variables
+    - /docs/vue/v12/guides/configuring
+
+---
+
+Use [`useGT()`](/docs/vue/v12/reference/composables/use-gt) when a prop or attribute needs a string. Use [`<T>`](/docs/vue/v12/reference/components/t) when the translation includes markup.
+
+## Translate strings with `useGT` [#use-gt]
+
+Get the tag in `<script setup>`. Write the sentence between backticks and give each value a name so a translation can move it:
+
+```vue title="src/components/SearchBar.vue"
+<script setup lang="ts">
+import { useGT } from 'gt-vue';
+
+defineProps<{ team: string }>();
+const t = useGT();
+</script>
+
+<template>
+  <input
+    type="search"
+    :placeholder="t`Search ${{ team }}`"
+    :aria-label="t({ context: 'search field' })`Search`"
+  />
+</template>
+```
+
+Keep the wording and [message options](/docs/vue/v12/reference/composables/use-gt#options) static. Pass runtime data in the template, not by concatenating words. For formatted numbers and plural branches, use [message helpers](/docs/vue/v12/reference/functions/message-helpers).
+
+## Keep lookups reactive [#reactivity]
+
+Read the translation in the template or a computed getter. A string evaluated once during setup won't change when another catalog loads.
+
+```vue title="src/components/SettingsHeader.vue"
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useGT } from 'gt-vue';
+
+const t = useGT();
+const pageTitle = computed(() => t`Account settings`);
+</script>
+
+<template>
+  <h1>{{ pageTitle }}</h1>
+</template>
+```
+
+## Share messages across modules [#messages]
+
+Define each message with [`msg`](/docs/vue/v12/reference/functions/msg) where you know the source text. The CLI extracts it there, without needing an active Vue app:
+
+```ts title="src/messages.ts"
+import { msg } from 'gt-vue';
+
+export const statusMessages = {
+  active: msg({ context: 'subscription status' })`Active`,
+  paused: msg({ context: 'subscription status' })`Paused`,
+};
+```
+
+Render the selected message with the function from [`useMessages()`](/docs/vue/v12/reference/composables/use-messages):
+
+```vue title="src/components/StatusBadge.vue"
+<script setup lang="ts">
+import { useMessages } from 'gt-vue';
+import { statusMessages } from '../messages';
+
+defineProps<{ status: keyof typeof statusMessages }>();
+const m = useMessages();
+</script>
+
+<template>
+  <span>{{ m(statusMessages[status]) }}</span>
+</template>
+```
+
+## Translate outside components [#what-to-use]
+
+For event handlers or route guards, await [`getGT()` or `getMessages()`](/docs/vue/v12/reference/functions/get-gt). For synchronous module-level constants in a browser-only app, [preload the SPA runtime](/docs/vue/v12/guides/developing-spa-translations) before importing the module.

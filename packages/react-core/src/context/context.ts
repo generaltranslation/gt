@@ -1,42 +1,25 @@
-import { Dictionary, Hash, Locale } from 'gt-i18n/internal/types';
-import { Translation } from 'gt-i18n/types';
-import { createDiagnosticMessage } from 'generaltranslation/internal';
 import { createGlobalSingleton } from 'gt-i18n/internal';
+import type { TranslationsSnapshot } from '../translations-snapshot/singleton-operations';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { createContext, useContext, type Context } from 'react';
-import { I18nStore } from '../i18n-store/I18nStore';
+import type { I18nStore } from '../i18n-store/I18nStore';
 import { getI18nConfig } from '../setup/i18nConfig';
-import type {
-  OnMissingTranslation,
-  OnMissingDictionaryEntry,
-  OnMissingDictionaryObj,
-} from '../hooks/utils/missing-translation';
+import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
-export type GTContextType = {
-  /**
-   * Source of truth for translations, streamed from server
-   * In SPA mode, these won't be accessible and translations
-   * can be accessed via useSyncExternalStore() directly
-   */
-  translationsSnapshot: Record<Locale, Record<Hash, Translation>>;
-  dictionariesSnapshot: Record<Locale, Dictionary>;
-  /**
-   * I18nStore allows us to sync state updates in ConditionStore and I18nCache
-   * with renders
-   */
-  i18nStore: I18nStore;
+/** A fallback (null) renders source text. An empty catalog can still resolve a segment or a global translation. */
+export type ProviderTranslations = TranslationsSnapshot | null;
+
+type GTContextType = {
+  translationsSnapshot: ProviderTranslations;
+  /** Development hot reload only. */
+  i18nStore?: I18nStore;
   locale: string;
-  region: string | undefined;
-  enableI18n: boolean;
   setLocale: (locale: string) => void;
-  setRegion: (region: string | undefined) => void;
-  setEnableI18n: (enabled: boolean) => void;
   /**
    * Custom override behavior on missing translations
    * Used for server triggering tx hmr b/c no access to useEffect
    */
   onMissingTranslation?: OnMissingTranslation;
-  onMissingDictionaryEntry?: OnMissingDictionaryEntry;
-  onMissingDictionaryObj?: OnMissingDictionaryObj;
 };
 
 const gtContextSingleton = createGlobalSingleton<
@@ -44,7 +27,6 @@ const gtContextSingleton = createGlobalSingleton<
 >({
   namespace: 'reactCore',
   key: 'gtContext',
-  source: '@generaltranslation/react-core',
   notInitialized: () =>
     createDiagnosticMessage({
       source: '@generaltranslation/react-core',

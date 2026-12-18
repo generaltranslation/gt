@@ -1,0 +1,10 @@
+{
+  "title": "CLI",
+  "icon": "Terminal",
+  "root": true,
+  "description": "gt",
+  "pages": [
+    "./v11",
+    "./v12"
+  ]
+}

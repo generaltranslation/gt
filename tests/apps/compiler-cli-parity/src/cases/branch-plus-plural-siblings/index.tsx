@@ -1,11 +1,11 @@
-import { Branch, Plural } from 'gt-react';
+import { Select, Plural } from 'gt-react';
 
 export default function BranchPluralSiblings() {
   const count = 3;
   return (
     <div>
-      Label: <Branch branch="x">fallback</Branch>
-      <Plural n={count} one="one" other="many" />
+      Label: <Select value="x">fallback</Select>
+      <Plural n={count} one="one">many</Plural>
     </div>
   );
 }

@@ -1,0 +1,272 @@
+---
+
+title: Configuring Svelte and SvelteKit
+description: How to configure gt-svelte for Svelte 5, SvelteKit 3, SvelteKit 2, and standalone Vite apps.
+related:
+  links:
+    - /docs/svelte/v12/guides/loading-and-storing-translations
+    - /docs/svelte/v12/guides/managing-locales
+    - /docs/svelte/v12/guides/translating-content
+    - /docs/svelte/v12/guides/translating-strings
+
+---
+
+Use [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) for markup and [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte) for Vite credentials. Configure locales and catalog loading once, then pass the request’s translations to the root [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider).
+
+## Supported versions [#supported-versions]
+
+| Dependency | Supported versions | Notes |
+| --- | --- | --- |
+| Svelte | `^5.0.0` | Required peer dependency (Svelte 5 runes and snippets). |
+| Vite | `>=6.0.0` | Required for [`gtSvelte()`](/docs/svelte/v12/reference/functions/gt-svelte). Follow your framework’s peer requirements too. |
+| SvelteKit 3 | `^3.0.0` | Version 3.4.1 requires Node.js 22.17 or later and Vite `^8.0.12`. Preprocessor goes in `vite.config.ts`; no `svelte.config.js`. |
+| SvelteKit 2 | `^2.0.0` | Preprocessor goes in `svelte.config.js` alongside `vitePreprocess()`. |
+| Standalone Svelte + Vite | `@sveltejs/vite-plugin-svelte` on Svelte 5 | Preprocessor goes in `vite.config.ts` or `svelte.config.js`. |
+
+## Installing packages [#installing-packages]
+
+Install `gt-svelte` as a runtime dependency and `gt` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-svelte
+    npm install --save-dev gt
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-svelte
+    yarn add --dev gt
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-svelte
+    bun add --dev gt
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-svelte
+    pnpm add --save-dev gt
+    ```
+  </Tab>
+</Tabs>
+
+## Adding the preprocessor [#adding-preprocessor]
+
+[`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) transforms every [`<T>`](/docs/svelte/v12/reference/components/t) block at build time so translations can reorder elements and variables safely. Always place [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) **last** in the `preprocess` array so TypeScript, Markdown, or other preprocessors run first.
+
+If your runtime config module imports `gt.config.json` from the project root, also add `server.fs.allow: ['gt.config.json']` in `vite.config.ts` so Vite allows serving it during development.
+
+<Tabs items={['SvelteKit 3', 'SvelteKit 2', 'Standalone Vite']}>
+  <Tab value="SvelteKit 3">
+    SvelteKit 3 has no `svelte.config.js`; pass `preprocess` directly to `sveltekit()` in `vite.config.ts`:
+
+    ```ts title="vite.config.ts"
+    import adapter from '@sveltejs/adapter-auto';
+    import { sveltekit } from '@sveltejs/kit/vite';
+    import { gtPreprocess } from 'gt-svelte/preprocess';
+    import { gtSvelte } from 'gt-svelte/vite';
+    import { defineConfig } from 'vite';
+
+    export default defineConfig({
+      plugins: [
+        sveltekit({
+          adapter: adapter(),
+          preprocess: [gtPreprocess()],
+        }),
+        gtSvelte(),
+      ],
+      server: { fs: { allow: ['gt.config.json'] } },
+    });
+    ```
+  </Tab>
+
+  <Tab value="SvelteKit 2">
+    SvelteKit 2 configures Svelte preprocessors in `svelte.config.js`:
+
+    ```js title="svelte.config.js"
+    import adapter from '@sveltejs/adapter-auto';
+    import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+    import { gtPreprocess } from 'gt-svelte/preprocess';
+
+    /** @type {import('@sveltejs/kit').Config} */
+    const config = {
+      preprocess: [vitePreprocess(), gtPreprocess()],
+      kit: { adapter: adapter() },
+    };
+
+    export default config;
+    ```
+
+    Allow Vite to read `gt.config.json` from the project root in `vite.config.ts`:
+
+    ```ts title="vite.config.ts"
+    import { sveltekit } from '@sveltejs/kit/vite';
+    import { gtSvelte } from 'gt-svelte/vite';
+    import { defineConfig } from 'vite';
+
+    export default defineConfig({
+      plugins: [sveltekit(), gtSvelte()],
+      server: { fs: { allow: ['gt.config.json'] } },
+    });
+    ```
+  </Tab>
+
+  <Tab value="Standalone Vite">
+    For a client-only Svelte 5 + Vite app without SvelteKit, pass `preprocess` to `svelte()` in `vite.config.ts`:
+
+    ```ts title="vite.config.ts"
+    import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+    import { gtPreprocess } from 'gt-svelte/preprocess';
+    import { gtSvelte } from 'gt-svelte/vite';
+    import { defineConfig } from 'vite';
+
+    export default defineConfig({
+      plugins: [
+        svelte({
+          preprocess: [vitePreprocess(), gtPreprocess()],
+        }),
+        gtSvelte(),
+      ],
+      server: { fs: { allow: ['gt.config.json'] } },
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## Configuring the CLI and runtime [#cli-and-runtime]
+
+Create `gt.config.json` at the project root (or run `npx gt init`, which writes `gt.config.json` without editing your Svelte source files). (See [Config reference](/docs/svelte/v12/reference/config) for every field).
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "localeMatcher": "lookup",
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+Then create a single module that calls [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) once and import it for side effects in every entry point (server hooks, server load functions, and the root layout). Keeping `gt.config.json` as the source of truth keeps your CLI locales and runtime locales in sync:
+
+```ts title="src/lib/gt.ts"
+import { initializeGT } from 'gt-svelte';
+import gtConfig from '../../gt.config.json';
+
+const { defaultLocale, locales, localeMatcher } = gtConfig;
+if (localeMatcher !== 'lookup' && localeMatcher !== 'best fit') {
+  throw new Error('Invalid localeMatcher in gt.config.json');
+}
+
+initializeGT({
+  defaultLocale,
+  locales,
+  localeMatcher,
+  loadTranslations: async (locale) =>
+    (await import(`../_gt/${locale}.json`)).default,
+});
+```
+
+This example uses strict [locale matching](/docs/svelte/v12/reference/types/gt-svelte-config#localematcher). TypeScript infers `localeMatcher` from JSON as `string`. Check the value before passing it to [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) or [`initializeGTSPA()`](/docs/svelte/v12/reference/functions/initialize-gt-spa). To use the default, omit `localeMatcher` from both the JSON and the initializer and skip the check.
+
+By default, the CLI scans `src/**/*.svelte`, `app/**/*.svelte`, and `components/**/*.svelte` along with `.ts`/`.js` modules importing `gt-svelte`, ignoring `node_modules` and `.svelte-kit`. Set `"src"` in `gt.config.json` only if your source files live outside those paths.
+
+## Wiring up server and browser boundaries [#server-and-browser]
+
+SvelteKit runs load functions and hooks on the server and mounts components in both SSR and the browser. Import your `gt.ts` module on both sides so [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) runs before any [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations), [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), or component hook executes.
+
+<Tabs items={['SvelteKit 3', 'SvelteKit 2', 'Standalone Vite']}>
+  <Tab value="SvelteKit 3">
+    SvelteKit 3 maps `#lib/*` to `./src/lib/*` in `package.json` `imports` and imports hook types from `@sveltejs/kit/hooks`:
+
+    ```ts title="src/routes/+layout.server.ts"
+    import '#lib/gt.ts';
+    import { loadTranslations, parseLocale } from 'gt-svelte';
+    import type { LayoutServerLoad } from './$types';
+
+    export const load: LayoutServerLoad = async ({ request }) => ({
+      gt: await loadTranslations(parseLocale(request)),
+    });
+    ```
+
+    ```svelte title="src/routes/+layout.svelte"
+    <script lang="ts">
+      import '#lib/gt.ts';
+      import { GTProvider } from 'gt-svelte';
+      import type { Snippet } from 'svelte';
+      import type { LayoutData } from './$types';
+
+      let { data, children }: { data: LayoutData; children: Snippet } = $props();
+    </script>
+
+    <GTProvider locale={data.gt.locale} translations={data.gt.translations}>
+      {@render children()}
+    </GTProvider>
+    ```
+  </Tab>
+
+  <Tab value="SvelteKit 2">
+    SvelteKit 2 uses the `$lib` alias and imports hook types from `@sveltejs/kit`:
+
+    ```ts title="src/routes/+layout.server.ts"
+    import '$lib/gt';
+    import { loadTranslations, parseLocale } from 'gt-svelte';
+    import type { LayoutServerLoad } from './$types';
+
+    export const load: LayoutServerLoad = async ({ request }) => ({
+      gt: await loadTranslations(parseLocale(request)),
+    });
+    ```
+
+    ```svelte title="src/routes/+layout.svelte"
+    <script lang="ts">
+      import '$lib/gt';
+      import { GTProvider } from 'gt-svelte';
+      import type { Snippet } from 'svelte';
+      import type { LayoutData } from './$types';
+
+      let { data, children }: { data: LayoutData; children: Snippet } = $props();
+    </script>
+
+    <GTProvider locale={data.gt.locale} translations={data.gt.translations}>
+      {@render children()}
+    </GTProvider>
+    ```
+  </Tab>
+
+  <Tab value="Standalone Vite">
+    Without SSR, the root [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) checks the cookie and browser languages after mount. For module-level translations, use [`initializeGTSPA()`](/docs/svelte/v12/reference/functions/initialize-gt-spa) instead.
+
+    ```svelte title="src/App.svelte"
+    <script lang="ts">
+      import './lib/gt.ts';
+      import { GTProvider, T } from 'gt-svelte';
+    </script>
+
+    <GTProvider>
+      <main>
+        <h1><T>Welcome</T></h1>
+      </main>
+    </GTProvider>
+    ```
+  </Tab>
+</Tabs>
+
+### Server vs. browser API availability
+
+| API category | Examples | Server modules & hooks | Component initialization |
+| --- | --- | --- | --- |
+| Configuration & helpers | [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt), [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations), [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction), [`msg`](/docs/svelte/v12/reference/functions/msg), [`useDefaultLocale()`](/docs/svelte/v12/reference/functions/use-default-locale), [`useLocales()`](/docs/svelte/v12/reference/functions/use-locales) | Yes | Yes |
+| Reactive hooks | [`useGT()`](/docs/svelte/v12/reference/functions/use-gt), [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages), [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale), [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale), [`useLocaleDirection()`](/docs/svelte/v12/reference/functions/use-locale-direction), [`useLocaleProperties()`](/docs/svelte/v12/reference/functions/use-locale-properties) | No (requires Svelte component context) | Yes (SSR and browser) |
+
+Use [`getGT()` and `getMessages()`](/docs/svelte/v12/reference/functions/get-gt) outside components. On the server, pass the locale from [`parseLocale()`](/docs/svelte/v12/reference/functions/locale#parse-locale). Use [`tx`](/docs/svelte/v12/reference/functions/tx) when translation must happen at runtime.

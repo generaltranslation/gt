@@ -1,7 +1,7 @@
 // What a document sends to GT: only text people read, one file per document.
 import type { Payload } from 'payload';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { translateDocument } from '../../translation';
+import { translateDocument } from '../../translation/translation';
 import { sharedTestPayload } from '../support/createTestPayload';
 import { FakeGt, readKeyedHtml } from '../support/fakeGt';
 import { createPage, setHeader } from '../support/fixtures';
@@ -42,12 +42,31 @@ describe('translateDocument: what is sent', () => {
     ]) {
       expect(sent.some((s) => s.includes(expected))).toBe(true);
     }
-    // A select value, a code field, an opted-out field and the slug stay in Payload.
+    // A select value, a code field and an opted-out field stay in Payload.
     const everything = sent.join('\n');
     expect(everything).not.toContain('full');
     expect(everything).not.toContain('const answer');
     expect(everything).not.toContain('Reviewed by legal');
-    expect(everything).not.toContain(page.slug as string);
+  });
+
+  it("never sends Payload's slug field", async () => {
+    const post = await payload.create({
+      overrideAccess: true,
+      collection: 'posts',
+      locale: 'en',
+      data: { title: 'Hello world', slug: 'unusual-slug-text' },
+    });
+    const gt = new FakeGt();
+    await translateDocument({
+      payload,
+      gt,
+      target: { collection: 'posts', id: post.id },
+      locales: ['es'],
+    });
+
+    const sent = await sentStrings(gt);
+    expect(sent).toContain('Hello world');
+    expect(sent.join('\n')).not.toContain('unusual-slug-text');
   });
 
   it('sends rich text links and formats as tags, never the link targets', async () => {

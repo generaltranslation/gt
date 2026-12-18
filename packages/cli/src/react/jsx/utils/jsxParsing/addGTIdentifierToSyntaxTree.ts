@@ -4,19 +4,31 @@ import {
   HTML_CONTENT_PROPS,
   JsxChild,
   JsxChildren,
-} from '@generaltranslation/format/types';
+} from '@generaltranslation/format';
 import {
-  defaultVariableNames,
-  getVariableName,
-  minifyVariableType,
-} from '../../../utils/getVariableName.js';
-import { isAcceptedPluralForm } from 'generaltranslation/internal';
+  BRANCH_TRANSFORMATIONS,
+  type BranchElementName,
+} from '@generaltranslation/format/internal';
+import {
+  getPluralBranchKey,
+  isAcceptedPluralForm,
+} from 'generaltranslation/internal';
 import { MultipliedTreeNode } from './types.js';
-import {
-  DATA_ATTR_PREFIX,
-  BRANCH_COMPONENT,
-  PLURAL_COMPONENT,
-} from '../constants.js';
+import { DATA_ATTR_PREFIX, SELECT_COMPONENT } from '../constants.js';
+
+// The children of a <Plural> or a <Select> are its `other` branch.
+function addFallbackBranch(
+  branches: Record<string, JsxChildren>,
+  children: unknown,
+  id: number
+): void {
+  if (children === undefined) return;
+  const fallback = addGTIdentifierToSyntaxTree(
+    children as MultipliedTreeNode,
+    id
+  );
+  if (fallback) branches.other = fallback;
+}
 
 /**
  * Construct the data-_gt prop
@@ -26,7 +38,7 @@ import {
  * @returns The data-_gt prop
  */
 function constructGTProp(
-  type: string,
+  branching: BranchElementName | undefined,
   props: Record<string, unknown>,
   id: number
 ): GTProp | undefined {
@@ -42,11 +54,11 @@ function constructGTProp(
   }, {});
 
   // Plural
-  if (type === PLURAL_COMPONENT) {
+  if (branching && branching !== SELECT_COMPONENT) {
     const pluralBranches = Object.entries(props).reduce(
       (acc: Record<string, JsxChildren>, [branchName, branch]) => {
         if (isAcceptedPluralForm(branchName)) {
-          acc[branchName] = addGTIdentifierToSyntaxTree(
+          acc[getPluralBranchKey(branchName)] = addGTIdentifierToSyntaxTree(
             branch as MultipliedTreeNode,
             id
           );
@@ -55,15 +67,16 @@ function constructGTProp(
       },
       {}
     );
+    addFallbackBranch(pluralBranches, props.children, id);
     // Add plural branches to the generaltranslation
     if (Object.keys(pluralBranches).length) {
-      generaltranslation.t = 'p';
+      generaltranslation.t = BRANCH_TRANSFORMATIONS[branching];
       generaltranslation.b = pluralBranches;
     }
 
-    // Branch
-  } else if (type === BRANCH_COMPONENT) {
-    const { children: _children, branch: _branch, ...allBranches } = props;
+    // Select
+  } else if (branching === SELECT_COMPONENT) {
+    const { children, value: _value, other: _other, ...allBranches } = props;
     // Filter out data-* attributes injected by build tools
     const branches = Object.fromEntries(
       Object.entries(allBranches).filter(
@@ -80,9 +93,10 @@ function constructGTProp(
       },
       {}
     );
+    addFallbackBranch(resultBranches, children, id);
     // Add branches to the generaltranslation
     if (Object.keys(resultBranches).length) {
-      generaltranslation.t = 'b';
+      generaltranslation.t = BRANCH_TRANSFORMATIONS[branching];
       generaltranslation.b = resultBranches;
     }
   }
@@ -98,10 +112,9 @@ function constructGTProp(
  * @param startingIndex - The starting index for GT IDs
  * @returns The tree with GT identifiers added
  */
-export default function addGTIdentifierToSyntaxTree(
+export function addGTIdentifierToSyntaxTree(
   tree: MultipliedTreeNode,
-  startingIndex = 0,
-  gtVariableNames?: Set<string>
+  startingIndex = 0
 ): JsxChildren {
   // Edge case: boolean or null, just return the tree
   if (typeof tree === 'boolean' || tree === null) {
@@ -120,7 +133,7 @@ export default function addGTIdentifierToSyntaxTree(
     // Handle JSX elements
     if (child && typeof child === 'object') {
       let { type } = child;
-      const { props } = child;
+      const { props, branching } = child;
       indexObject.index += 1;
 
       // Handle fragments
@@ -128,40 +141,32 @@ export default function addGTIdentifierToSyntaxTree(
         type = '';
       }
 
-      // Variables — only treat as GT variable if confirmed as GT import
-      const isGTVariable = gtVariableNames
-        ? gtVariableNames.has(type)
-        : Object.keys(defaultVariableNames).includes(type);
-      if (isGTVariable) {
-        const variableType = minifyVariableType(
-          type as keyof typeof defaultVariableNames
-        );
-        const variableName = getVariableName(
-          props,
-          type as keyof typeof defaultVariableNames,
-          indexObject.index
-        );
+      if (child.variableType) {
+        const name = (props as Record<string, unknown> | undefined)?.name;
         return {
           i: indexObject.index,
-          k: variableName,
-          v: variableType,
+          ...(typeof name === 'string' && name !== '' && { k: name }),
+          v: child.variableType,
         };
       }
 
       // Construct the data-_gt prop
       const generaltranslation = constructGTProp(
-        type as string,
+        branching,
         (props || {}) as Record<string, unknown>,
         indexObject.index
       );
 
-      // Save current index and recurse.
-      // Number Branch/Plural children with the running counter like any other
-      // children (only branch props restart), to match the runtime's addGTIdentifier.
+      // Save current index and recurse. The children of a Select or a Plural
+      // are a branch, constructed above.
       const currentIndex = indexObject.index;
-      const children = handleChildren(
-        props?.children === undefined ? null : props?.children
-      );
+      // React omits a lone numeric zero before converting numbers in child arrays to strings.
+      const children =
+        branching || props?.children === 0
+          ? false
+          : handleChildren(
+              props?.children === undefined ? null : props?.children
+            );
 
       // Enforce boolean rendering behavior
       // <T>{true}</T> -> true <- this is a boolean value, not a string

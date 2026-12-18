@@ -1,51 +1,44 @@
-import { FormatVariables } from '../types';
 import { intlCache } from '../cache/IntlCache';
-import { libraryDefaultLocale } from '../settings/settings';
-import { formatMessage } from '@generaltranslation/icu';
 
+// Every argument is passed in: this package applies no defaults of its own
+// to them. `generaltranslation` and the configs resolve what a caller leaves
+// out.
 type FormatParams<Value, Options> = {
   value: Value;
-  locales?: string | string[];
-  options?: Options;
+  locales: string | string[];
+  options: Options;
 };
 
 /**
- * Formats a message according to the specified locales and options.
- *
- * @param {string} message - The message to format.
- * @param {string | string[]} [locales=libraryDefaultLocale] - The locales to use for formatting.
- * @param {Record<string, any>} [variables={}] - The variables to use for formatting.
- * @returns {string} The formatted message.
- * @internal
+ * Date options with the time zone to format in. It is always passed in: this
+ * package does not read the host's.
  */
-export function _formatMessageICU(
-  message: string,
-  locales: string | string[] = libraryDefaultLocale,
-  variables: FormatVariables = {}
-): string {
-  // Preserve the previous IntlMessageFormat wrapper behavior for truthy
-  // non-string arguments such as booleans and Dates.
-  return (
-    (formatMessage(message, locales, variables) as unknown)?.toString() ?? ''
-  );
-}
+export type ZonedDateTimeFormatOptions = Intl.DateTimeFormatOptions & {
+  timeZone: string;
+};
+
+/** Number options for a currency, which comes from its own argument. */
+export type CurrencyFormatOptions = Omit<
+  Intl.NumberFormatOptions,
+  'currency' | 'style'
+>;
 
 /**
  * Formats a number according to the specified locales and options.
  *
  * @param {Object} params - The parameters for the number formatting.
- * @param {number} params.value - The number to format.
- * @param {string | string[]} [params.locales=[libraryDefaultLocale]] - The locales to use for formatting.
- * @param {Intl.NumberFormatOptions} [params.options={}] - Additional options for number formatting.
+ * @param {number | bigint} params.value - The number to format.
+ * @param {string | string[]} params.locales - The locales to use for formatting.
+ * @param {Intl.NumberFormatOptions} params.options - Options for number formatting.
  *
  * @returns {string} The formatted number.
  * @internal
  */
 export function _formatNum({
   value,
-  locales = [libraryDefaultLocale],
-  options = {},
-}: FormatParams<number, Intl.NumberFormatOptions>): string {
+  locales,
+  options,
+}: FormatParams<number | bigint, Intl.NumberFormatOptions>): string {
   return intlCache
     .get('NumberFormat', locales, {
       numberingSystem: 'latn',
@@ -58,18 +51,18 @@ export function _formatNum({
  * Formats a date according to the specified locales and options.
  *
  * @param {Object} params - The parameters for the date formatting.
- * @param {Date} params.value - The date to format.
- * @param {string | string[]} [params.locales=libraryDefaultLocale] - The locales to use for formatting.
- * @param {Intl.DateTimeFormatOptions} [params.options={}] - Additional options for date formatting.
+ * @param {Date | number} params.value - The date to format, or its timestamp.
+ * @param {string | string[]} params.locales - The locales to use for formatting.
+ * @param {ZonedDateTimeFormatOptions} params.options - Options for date formatting, with the time zone.
  *
  * @returns {string} The formatted date.
  * @internal
  */
 export function _formatDateTime({
   value,
-  locales = [libraryDefaultLocale],
-  options = {},
-}: FormatParams<Date, Intl.DateTimeFormatOptions>): string {
+  locales,
+  options,
+}: FormatParams<Date | number, ZonedDateTimeFormatOptions>): string {
   return intlCache
     .get('DateTimeFormat', locales, {
       calendar: 'gregory',
@@ -83,10 +76,10 @@ export function _formatDateTime({
  * Formats a currency value according to the specified locales, currency, and options.
  *
  * @param {Object} params - The parameters for the currency formatting.
- * @param {number} params.value - The currency value to format.
+ * @param {number | bigint} params.value - The currency value to format.
  * @param {string} params.currency - The currency code (e.g., 'USD').
- * @param {string | string[]} [params.locales=[libraryDefaultLocale]] - The locales to use for formatting.
- * @param {Intl.NumberFormatOptions} [params.options={}] - Additional options for currency formatting.
+ * @param {string | string[]} params.locales - The locales to use for formatting.
+ * @param {Intl.NumberFormatOptions} params.options - Options for currency formatting.
  *
  * @returns {string} The formatted currency value.
  * @internal
@@ -94,19 +87,18 @@ export function _formatDateTime({
 
 export function _formatCurrency({
   value,
-  locales = [libraryDefaultLocale],
-  currency = 'USD',
-  options = {},
-}: FormatParams<number, Intl.NumberFormatOptions> & {
-  value: number;
-  currency?: string;
+  locales,
+  currency,
+  options,
+}: FormatParams<number | bigint, Intl.NumberFormatOptions> & {
+  currency: string;
 }): string {
   return intlCache
     .get('NumberFormat', locales, {
-      style: 'currency',
-      currency,
       numberingSystem: 'latn',
       ...options,
+      style: 'currency',
+      currency,
     })
     .format(value);
 }
@@ -116,16 +108,16 @@ export function _formatCurrency({
  *
  * @param {Object} params - The parameters for the list formatting.
  * @param {Array<string | number>} params.value - The list of items to format.
- * @param {string | string[]} [params.locales=[libraryDefaultLocale]] - The locales to use for formatting.
- * @param {Intl.ListFormatOptions} [params.options={}] - Additional options for list formatting.
+ * @param {string | string[]} params.locales - The locales to use for formatting.
+ * @param {Intl.ListFormatOptions} params.options - Options for list formatting.
  *
  * @returns {string} The formatted list.
  * @internal
  */
 export function _formatList({
   value,
-  locales = [libraryDefaultLocale],
-  options = {},
+  locales,
+  options,
 }: FormatParams<Array<string | number>, Intl.ListFormatOptions>): string {
   return intlCache
     .get('ListFormat', locales, {
@@ -140,15 +132,15 @@ export function _formatList({
  * Formats a list of items according to the specified locales and options.
  * @param {Object} params - The parameters for the list formatting.
  * @param {Array<T>} params.value - The list of items to format.
- * @param {string | string[]} [params.locales=[libraryDefaultLocale]] - The locales to use for formatting.
- * @param {Intl.ListFormatOptions} [params.options={}] - Additional options for list formatting.
+ * @param {string | string[]} params.locales - The locales to use for formatting.
+ * @param {Intl.ListFormatOptions} params.options - Options for list formatting.
  * @returns {Array<T | string>} The formatted list parts.
  * @internal
  */
 export function _formatListToParts<T>({
   value,
-  locales = [libraryDefaultLocale],
-  options = {},
+  locales,
+  options,
 }: FormatParams<Array<T>, Intl.ListFormatOptions>) {
   const formatListParts = intlCache
     .get('ListFormat', locales, {
@@ -168,7 +160,8 @@ export function _formatListToParts<T>({
     );
   let partIndex = 0;
   return formatListParts.map((part) => {
-    if (part.type === 'element') return value[partIndex++];
+    // Intl.ListFormat returns one element part per item it is given.
+    if (part.type === 'element') return value[partIndex++] as T;
     return part.value;
   });
 }
@@ -220,8 +213,8 @@ export function _selectRelativeTimeUnit(
  * @param {Object} params - The parameters for the relative time formatting.
  * @param {number} params.value - The relative time value to format.
  * @param {Intl.RelativeTimeFormatUnit} params.unit - The unit of time (e.g., 'second', 'minute', 'hour', 'day', 'week', 'month', 'year').
- * @param {string | string[]} [params.locales=[libraryDefaultLocale]] - The locales to use for formatting.
- * @param {Intl.RelativeTimeFormatOptions} [params.options={}] - Additional options for relative time formatting.
+ * @param {string | string[]} params.locales - The locales to use for formatting.
+ * @param {Intl.RelativeTimeFormatOptions} params.options - Options for relative time formatting.
  *
  * @returns {string} The formatted relative time string.
  * @internal
@@ -229,8 +222,8 @@ export function _selectRelativeTimeUnit(
 export function _formatRelativeTime({
   value,
   unit,
-  locales = [libraryDefaultLocale],
-  options = {},
+  locales,
+  options,
 }: FormatParams<number, Intl.RelativeTimeFormatOptions> & {
   unit: Intl.RelativeTimeFormatUnit;
 }): string {

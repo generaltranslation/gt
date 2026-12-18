@@ -152,6 +152,7 @@ export function sliceTranslationCatalog(
 /**
  * Parses, slices to the catalog's source language, and serializes with the
  * pinned byte layout. Throws on invalid content.
+ * @internal
  */
 export function parseXcstrings(content: string): string {
   const catalog = parseXcstringsCatalog(content);

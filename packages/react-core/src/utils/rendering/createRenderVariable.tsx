@@ -3,7 +3,7 @@ import type { ResolvedDateTimeProps } from '../../components/variables/DateTime.
 import type { ResolvedNumProps } from '../../components/variables/Num.shared';
 import type { ResolvedRelativeTimeProps } from '../../components/variables/RelativeTime.shared';
 import type { RelativeTimeFormatOptions, RenderVariable } from '../types';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
+import { COUNT_VARIABLE_TYPE } from '../variables/_getVariableProps';
 import { ReactNode } from 'react';
 
 // Factory shared by the hook-based and RSC variable renderers: the branching
@@ -27,13 +27,11 @@ type VariableComponents = {
     children: ReactNode;
     name?: string;
     _locale: string;
-    _enableI18n: boolean;
   }) => RenderableNode;
   GtInternalVar: (props: {
     children: ReactNode;
     name?: string;
     _locale: string;
-    _enableI18n: boolean;
   }) => RenderableNode;
 };
 
@@ -54,35 +52,30 @@ function createRenderVariable({
     variableValue,
     variableOptions,
     locales,
-    enableI18n,
     injectionType,
   }) {
-    const locale = locales[0] ?? libraryDefaultLocale;
+    const [locale] = locales;
     const internalProps = {
       _locale: locale,
-      _enableI18n: enableI18n,
     };
 
-    if (variableType === 'n') {
+    if (variableType === 'n' || variableType === COUNT_VARIABLE_TYPE) {
       const Num = injectionType === 'automatic' ? GtExternalNum : GtInternalNum;
       const numOptions = variableOptions as
         | Intl.NumberFormatOptions
         | undefined;
       return (
         <Num {...internalProps} options={numOptions}>
-          {variableValue as number | string | null | undefined}
+          {variableValue as ResolvedNumProps['children']}
         </Num>
       );
     }
     if (variableType === 'd') {
       const DateTime =
         injectionType === 'automatic' ? GtExternalDateTime : GtInternalDateTime;
-      const dateTimeOptions = variableOptions as
-        | Intl.DateTimeFormatOptions
-        | undefined;
       return (
-        <DateTime {...internalProps} options={dateTimeOptions}>
-          {variableValue as Date | null | undefined}
+        <DateTime {...internalProps} options={variableOptions}>
+          {variableValue as ResolvedDateTimeProps['children']}
         </DateTime>
       );
     }
@@ -93,8 +86,12 @@ function createRenderVariable({
         | Intl.NumberFormatOptions
         | undefined;
       return (
-        <Currency {...internalProps} options={currencyOptions}>
-          {variableValue as number | string | null | undefined}
+        <Currency
+          {...internalProps}
+          currency={currencyOptions?.currency as string}
+          options={currencyOptions}
+        >
+          {variableValue as ResolvedCurrencyProps['children']}
         </Currency>
       );
     }
@@ -112,7 +109,7 @@ function createRenderVariable({
             {...internalProps}
             value={variableValue}
             unit={relativeTimeOptions.unit}
-            baseDate={relativeTimeOptions?.baseDate}
+            baseDate={relativeTimeOptions.baseDate}
             options={relativeTimeOptions}
           />
         );
@@ -127,12 +124,11 @@ function createRenderVariable({
       return (
         <RelativeTime
           {...internalProps}
-          date={
-            dateValue && !isNaN(dateValue.getTime()) ? dateValue : undefined
-          }
           baseDate={relativeTimeOptions?.baseDate}
           options={relativeTimeOptions}
-        />
+        >
+          {dateValue && !isNaN(dateValue.getTime()) ? dateValue : undefined}
+        </RelativeTime>
       );
     }
     const renderedValue = variableValue as ReactNode;

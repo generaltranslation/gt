@@ -1,5 +1,7 @@
 import type { Unsubscribe } from '../storeTypes';
 
+export const subscribeToNothing = () => () => undefined;
+
 export function subscribeToSet<T>(
   listenerSet: Set<T>,
   listener: T

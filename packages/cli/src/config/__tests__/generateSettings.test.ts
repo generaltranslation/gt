@@ -6,8 +6,8 @@ import { generateSettings } from '../generateSettings';
 import { resolveFiles } from '../../fs/config/parseFilesConfig';
 import { logger } from '../../console/logger.js';
 import { resolveConfig } from '../resolveConfig.js';
-import { createUserTokenProvider } from '../../auth/oauth.js';
-import { configureApiClient } from '../../utils/api.js';
+import { createUserTokenProvider } from '@generaltranslation/auth';
+import { onAuthWarning } from '../../auth/warning.js';
 import { logErrorAndExit } from '../../console/logging.js';
 
 // Mock resolveFiles
@@ -19,7 +19,6 @@ vi.mock('../../fs/config/parseFilesConfig', () => ({
 vi.mock('../../console/logging.js', () => ({
   logErrorAndExit: vi.fn(),
   displayProjectId: vi.fn(),
-  warnApiKeyInConfig: vi.fn(),
 }));
 vi.mock('../../console/logger.js', () => ({
   logger: {
@@ -54,15 +53,11 @@ vi.mock('../resolveConfig.js', () => ({
   }),
 }));
 
-vi.mock('../../fs/utils.js', () => ({
-  resolveProjectId: vi.fn().mockReturnValue('test-project-id'),
-}));
-
 vi.mock('../../utils/api.js', () => ({
-  configureApiClient: vi.fn(),
+  configureCustomMapping: vi.fn(),
 }));
 
-vi.mock('../../auth/oauth.js', () => ({
+vi.mock('@generaltranslation/auth', () => ({
   createUserTokenProvider: vi.fn(() => ({
     getAccessToken: vi.fn(),
     refreshAccessToken: vi.fn(),
@@ -237,6 +232,45 @@ describe('generateSettings - composite patterns', () => {
     );
   });
 
+  it('exits when neither the config nor --default-locale names a default locale, unless the command can run before setup', async () => {
+    mockResolveConfig.mockReturnValue({
+      config: { locales: ['fr'] },
+      path: '/test/gt.config.json',
+    });
+
+    await generateSettings({}, '/test/cwd');
+    expect(vi.mocked(logErrorAndExit)).toHaveBeenCalledWith(
+      expect.stringContaining('No default locale was found')
+    );
+
+    vi.mocked(logErrorAndExit).mockClear();
+    expect(
+      (await generateSettings({ defaultLocale: 'de' }, '/test/cwd'))
+        .defaultLocale
+    ).toBe('de');
+    const settings = await generateSettings({}, '/test/cwd', {
+      beforeSetup: true,
+    });
+    expect(settings.defaultLocale).toBeUndefined();
+    expect(vi.mocked(logErrorAndExit)).not.toHaveBeenCalled();
+  });
+
+  it('reads tag and tagMessage from the config', async () => {
+    mockResolveConfig.mockReturnValueOnce({
+      config: {
+        defaultLocale: 'en',
+        locales: ['fr'],
+        tag: 'release',
+        tagMessage: 'Launch',
+      },
+      path: '/test/gt.config.json',
+    });
+
+    const settings = await generateSettings({}, '/test/cwd');
+
+    expect(settings).toMatchObject({ tag: 'release', tagMessage: 'Launch' });
+  });
+
   it('rejects a docsUrlPattern list entry without [locale]', async () => {
     await generateSettings(
       { options: { docsUrlPattern: ['/docs/[locale]', '/ai/docs'] } },
@@ -263,18 +297,21 @@ describe('generateSettings - composite patterns', () => {
       expect(settings.options?.saveLocal).toBe(false);
     });
 
-    it('reads options.saveLocal from gt.config.json', async () => {
-      mockResolveConfig.mockReturnValueOnce({
-        config: {
-          defaultLocale: 'en',
-          locales: ['fr', 'es'],
-          options: { saveLocal: false },
-        },
-        path: '/test/gt.config.json',
-      });
-      const settings = await generateSettings({}, '/test/cwd');
-      expect(settings.options?.saveLocal).toBe(false);
-    });
+    it.each([true, false])(
+      'reads options.saveLocal %s from gt.config.json',
+      async (saveLocal) => {
+        mockResolveConfig.mockReturnValueOnce({
+          config: {
+            defaultLocale: 'en',
+            locales: ['fr', 'es'],
+            options: { saveLocal },
+          },
+          path: '/test/gt.config.json',
+        });
+        const settings = await generateSettings({}, '/test/cwd');
+        expect(settings.options?.saveLocal).toBe(saveLocal);
+      }
+    );
 
     it('lets --no-save-local override a config value of true', async () => {
       mockResolveConfig.mockReturnValueOnce({
@@ -306,7 +343,7 @@ describe('generateSettings - composite patterns', () => {
     });
   });
 
-  it('configures a lazy user token provider alongside any explicit API key', async () => {
+  it('keeps the API key, or else a lazy user token provider', async () => {
     const userSettings = await generateSettings({}, '/test/cwd');
     const keySettings = await generateSettings(
       { apiKey: 'explicit-api-key' },
@@ -320,19 +357,12 @@ describe('generateSettings - composite patterns', () => {
     expect(
       userSettings.userTokenProvider!.getAccessToken
     ).not.toHaveBeenCalled();
-    expect(vi.mocked(configureApiClient).mock.calls[0][0]).toMatchObject({
-      apiKey: undefined,
-      userTokenProvider: userSettings.userTokenProvider,
-    });
     expect(keySettings.apiKey).toBe('explicit-api-key');
-    expect(vi.mocked(configureApiClient).mock.calls[1][0]).toMatchObject({
-      apiKey: 'explicit-api-key',
-    });
   });
 
   it('sends requests to GT_API_URL over the configured base URL', async () => {
     mockResolveConfig.mockReturnValue({
-      config: { baseUrl: 'https://configured.example' },
+      config: { defaultLocale: 'en', baseUrl: 'https://configured.example' },
       path: '/test/gt.config.json',
     });
     expect((await generateSettings({}, '/test/cwd')).baseUrl).toBe(
@@ -345,6 +375,7 @@ describe('generateSettings - composite patterns', () => {
       expect(settings.baseUrl).toBe('https://staging.example');
       expect(vi.mocked(createUserTokenProvider)).toHaveBeenLastCalledWith({
         baseUrl: 'https://staging.example',
+        onWarning: onAuthWarning,
       });
     } finally {
       vi.unstubAllEnvs();
@@ -390,34 +421,5 @@ describe('generateSettings - composite patterns', () => {
       [],
       false
     );
-  });
-});
-
-describe('generateSettings - openapi config', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(resolveFiles).mockReturnValue({
-      resolvedPaths: {},
-      placeholderPaths: {},
-      transformPaths: {},
-      transformFormats: {},
-      publishPaths: new Set(),
-      unpublishPaths: new Set(),
-      parsingFlags: {},
-      gtJson: { parsingFlags: {} as unknown },
-    });
-  });
-
-  it('does not auto-add jsonSchema entries for openapi files', async () => {
-    const settings = await generateSettings({
-      options: {
-        openapi: {
-          framework: 'mintlify',
-          files: ['./openapi.json', './discovery-openapi.json'],
-        },
-      },
-    });
-
-    expect(settings.options?.jsonSchema).toBeUndefined();
   });
 });

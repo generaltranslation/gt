@@ -1,11 +1,17 @@
-import type { EnqueueFilesResult } from 'generaltranslation/types';
 import { logger } from '../../console/logger.js';
-import type { ApiClient } from '../../utils/api.js';
+import type { ProjectHandle, FileReference } from 'generaltranslation';
 import type { Settings } from '../../types/index.js';
-import type { FileReference } from 'generaltranslation/types';
+import type { TranslateFilesResponse } from '@generaltranslation/api';
 import chalk from 'chalk';
 
-type EnqueueClient = Pick<ApiClient, 'enqueueFiles'>;
+type EnqueueClient = Pick<ProjectHandle, 'translateFiles'>;
+
+type EnqueuedJob = TranslateFilesResponse['jobs'][number];
+
+/** A queued job that translates one file version into one locale. */
+export type FileTranslationJob = EnqueuedJob & {
+  subject: Extract<EnqueuedJob['subject'], { type: 'file_translation' }>;
+};
 
 export class EnqueueStep {
   private spinner = logger.createSpinner('dots');
@@ -16,24 +22,21 @@ export class EnqueueStep {
     private force?: boolean
   ) {}
 
-  async run(files: FileReference[]): Promise<EnqueueFilesResult> {
-    if (files.length === 0) {
-      return {
-        jobData: {},
-        locales: this.settings.locales,
-        message: 'No files need to be enqueued',
-      };
-    }
+  async run(files: FileReference[]): Promise<FileTranslationJob[]> {
+    if (files.length === 0) return [];
 
     this.spinner.start('Enqueuing translations...');
 
-    const result = await this.gt.enqueueFiles(files, {
+    const { jobs } = await this.gt.translateFiles(files, {
       sourceLocale: this.settings.defaultLocale,
       targetLocales: this.settings.locales,
       modelProvider: this.settings.modelProvider,
       force: this.force,
     });
     this.spinner.stop(chalk.green('Translations enqueued successfully'));
-    return result;
+    return jobs.filter(
+      (job): job is FileTranslationJob =>
+        job.subject.type === 'file_translation'
+    );
   }
 }

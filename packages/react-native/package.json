@@ -1,6 +1,6 @@
 {
   "name": "gt-react-native",
-  "version": "11.4.24",
+  "version": "12.0.0",
   "description": "An i18n package for React Native",
   "main": "./dist/commonjs/index.js",
   "module": "./dist/module/index.js",
@@ -10,6 +10,11 @@
       "source": "./src/index.tsx",
       "types": "./dist/module/index.d.ts",
       "default": "./dist/module/index.js"
+    },
+    "./compat": {
+      "source": "./src/compat.ts",
+      "types": "./dist/module/compat.d.ts",
+      "default": "./dist/module/compat.js"
     },
     "./plugin": {
       "source": "./src/plugin.ts",
@@ -23,19 +28,15 @@
       "types": "./dist/module/internal.d.ts",
       "default": "./dist/module/internal.js"
     },
+    "./testing": {
+      "types": "./dist/module/testing.d.ts",
+      "source": "./src/testing.ts",
+      "default": "./dist/commonjs/testing.js"
+    },
     "./package.json": "./package.json"
   },
-  "typesVersions": {
-    "*": {
-      "plugin": [
-        "./dist/module/plugin.d.ts"
-      ],
-      "internal": [
-        "./dist/module/internal.d.ts"
-      ]
-    }
-  },
   "files": [
+    "config-schema.json",
     "src",
     "dist",
     "android",
@@ -53,14 +54,13 @@
     "!**/.*"
   ],
   "sideEffects": [
-    "./dist/commonjs/NativeGtReactNative.*",
-    "./dist/module/NativeGtReactNative.*",
-    "./src/NativeGtReactNative.*"
+    "./dist/commonjs/specs/NativeGtReactNative.*",
+    "./dist/module/specs/NativeGtReactNative.*",
+    "./src/specs/NativeGtReactNative.*"
   ],
   "scripts": {
     "patch": "pnpm version patch",
-    "emit-types": "sh ../../scripts/emit-types.sh -p tsconfig.build.json --declaration --outDir dist/module --rootDir src",
-    "transpile": "tsdown && pnpm run emit-types",
+    "transpile": "tsdown",
     "build": "pnpm run transpile",
     "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
     "build:release": "pnpm run build:clean",
@@ -96,8 +96,14 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
+    "@types/react": ">=19.0.0",
     "react": ">=19.0.0",
     "react-native": ">=0.78.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@formatjs/intl-datetimeformat": "^6.18.2",
@@ -108,27 +114,30 @@
     "@formatjs/intl-numberformat": "^8.15.6",
     "@formatjs/intl-pluralrules": "^5.4.6",
     "@formatjs/intl-relativetimeformat": "^11.4.13",
-    "@generaltranslation/format": "workspace:*",
     "@generaltranslation/react-core": "workspace:*",
     "@generaltranslation/supported-locales": "workspace:*",
+    "@types/babel__core": "^7.20.5",
     "generaltranslation": "workspace:*",
     "gt-i18n": "workspace:*"
   },
   "devDependencies": {
-    "@babel/core": "^7.28.4",
-    "@types/babel__core": "^7.20.5",
+    "@generaltranslation/web": "workspace:*",
+    "@babel/core": "^7.29.16",
     "@types/node": "catalog:",
-    "@types/react": "^19.1.0",
-    "del-cli": "^6.0.0",
-    "react": "19.1.0",
-    "react-native": "0.81.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "del-cli": "^8.0.1",
+    "jsdom": "^31.0.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },
   "codegenConfig": {
     "name": "GtReactNativeSpec",
     "type": "modules",
-    "jsSrcsDir": "./src",
+    "jsSrcsDir": "./src/specs",
     "android": {
       "javaPackageName": "com.gtreactnative"
     }

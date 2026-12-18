@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  Branch as Choose,
+  Select as Choose,
   Currency,
   DateTime as When,
   Num,
@@ -30,7 +30,7 @@ const tone = 'formal';
       <When :value="date" />
       <Currency :value="cost" />
       <var>native</var>
-      <Choose :branch="tone" formal="Ignored because the slot wins">
+      <Choose :value="tone" formal="Ignored because the slot wins">
         <template #formal>
           Formal
           <Value>{{ name }}</Value>
@@ -45,10 +45,6 @@ const tone = 'formal';
       <Plural :n="count" zero="None">
         <template #one>
           One
-          <Value>{{ count }}</Value>
-        </template>
-        <template #other>
-          Many
           <Value>{{ count }}</Value>
         </template>
         Fallback

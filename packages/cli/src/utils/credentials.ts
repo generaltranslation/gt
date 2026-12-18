@@ -4,11 +4,12 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { promisify } from 'node:util';
 import dotenv from 'dotenv';
-import { Settings, SupportedFrameworks } from '../types/index.js';
+import { Settings } from '../types/index.js';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
-} from 'generaltranslation/internal';
+} from 'generaltranslation/diagnostics';
+import { credentialEnvNames } from 'generaltranslation/internal';
 
 const execFileAsync = promisify(execFile);
 
@@ -82,57 +83,19 @@ function gitCheckFailedError(file: string, stderr: string): string {
 
 export type Credentials = { apiKey: string; projectId: string };
 
-// Include server-rendered frameworks with client-side development translation.
-// Next.js reads GT_PROJECT_ID and GT_API_KEY instead; gt-next exposes them
-// to client code in development only.
-const FRAMEWORK_ENV_PREFIXES: Partial<
-  Record<NonNullable<SupportedFrameworks>, string>
-> = {
-  vite: 'VITE_',
-  gatsby: 'GATSBY_',
-  react: 'REACT_APP_',
-  redwood: 'REDWOOD_ENV_',
-  'tanstack-start': 'VITE_',
-  'react-router': 'VITE_',
-};
-
-/** Names of the runtime variables init writes for this framework. */
-export function getDevelopmentEnvNames(framework?: SupportedFrameworks) {
-  if (isNextFramework(framework)) {
-    return { projectId: 'GT_PROJECT_ID', devApiKey: 'GT_API_KEY' };
-  }
-  const prefix = (framework && FRAMEWORK_ENV_PREFIXES[framework]) ?? '';
-  return {
-    projectId: `${prefix}GT_PROJECT_ID`,
-    devApiKey: `${prefix}GT_DEV_API_KEY`,
-  };
-}
-
 /**
- * Whether the project has the framework's development key, or an explicit
- * API key for a server-only runtime. A tooling key cannot enable client-side
- * hot reload. Next.js uses GT_API_KEY for both, and still accepts the
- * NEXT_PUBLIC_ key earlier versions of init wrote. `settings.projectId`
- * already resolves every framework prefix. Login is checked separately.
+ * Whether the project has a runtime key. `settings.apiKey` drops a
+ * .env.local GT_API_KEY while the user is signed in, so the key found in the
+ * environment when the settings were built counts too. Login is checked
+ * separately.
  */
 export function areCredentialsSet(
-  settings: Pick<Settings, 'projectId' | 'apiKey'>,
-  framework?: SupportedFrameworks
+  settings: Pick<Settings, 'projectId' | 'apiKey' | 'runtimeCredentials'>
 ): boolean {
-  const { devApiKey } = getDevelopmentEnvNames(framework);
-  const devApiKeys = isNextFramework(framework)
-    ? [devApiKey, 'NEXT_PUBLIC_GT_DEV_API_KEY']
-    : [devApiKey];
-  const needsDevKey = Boolean(framework && FRAMEWORK_ENV_PREFIXES[framework]);
   return Boolean(
     settings.projectId &&
-    (devApiKeys.some((name) => process.env[name]) ||
-      (!needsDevKey && settings.apiKey))
+    (settings.runtimeCredentials.hasApiKey || settings.apiKey)
   );
-}
-
-function isNextFramework(framework?: SupportedFrameworks): boolean {
-  return framework === 'next-app' || framework === 'next-pages';
 }
 
 function assignedName(line: string): string | undefined {
@@ -147,6 +110,7 @@ function assignedName(line: string): string | undefined {
 function opensMultilineValue(line: string): boolean {
   const value = line.slice(line.indexOf('=') + 1).trim();
   const quote = value[0];
+  if (quote === undefined) return false;
   return (
     ['"', "'", '`'].includes(quote) &&
     !value.slice(1).replaceAll(`\\${quote}`, '').includes(quote)
@@ -275,17 +239,16 @@ type CredentialsEnvFile = {
  * .env.local itself gets an ignore rule added, by setCredentials.
  */
 export async function inspectCredentialsEnvFile(
-  cwd: string = process.cwd(),
-  /** Also checks that the framework's credentials can be saved safely. */
-  contentCheck?: { framework?: SupportedFrameworks }
+  cwd: string,
+  /** Also checks that the credentials can be saved safely. */
+  checkContent: boolean
 ): Promise<CredentialsEnvFile> {
   const envFile = path.resolve(cwd, '.env.local');
   const existing = await resolveEnvFile(envFile);
-  if (existing && contentCheck) {
+  if (existing && checkContent) {
     updateCredentialsEnvContent(
       await fs.promises.readFile(existing.target, 'utf8'),
-      { projectId: 'gt-preflight', apiKey: 'gt-preflight' },
-      contentCheck.framework
+      { projectId: 'gt-preflight', apiKey: 'gt-preflight' }
     );
   }
   const exposure = await inspectGitExposure(envFile);
@@ -318,7 +281,7 @@ async function appendGitignoreRule(cwd: string): Promise<void> {
   );
 }
 
-// Same-directory temporary file and rename, as in auth/credentialStore.ts:
+// Same-directory temporary file and rename, as in the @generaltranslation/auth credential store:
 // a failed write never truncates the existing file.
 async function writeEnvFileAtomically(
   target: string,
@@ -344,20 +307,16 @@ async function writeEnvFileAtomically(
 }
 
 /**
- * .env.local content with the runtime credentials set. Only the hot-reload
+ * .env.local content with the runtime credentials set. Only the runtime
  * key: the CLI itself acts as the signed-in user, and CI keys are created
  * deliberately rather than dropped into .env.local. Other lines and comments
- * are left untouched, as is GT_API_KEY except in Next.js, which
- * uses it as the development key. Throws when the edit could corrupt a
- * multiline value.
+ * are left untouched. Throws when the edit could corrupt a multiline value.
  */
 function updateCredentialsEnvContent(
   envContent: string,
-  credentials: Credentials,
-  framework?: SupportedFrameworks
+  credentials: Credentials
 ): string {
-  const names = getDevelopmentEnvNames(framework);
-  const targetNames = Object.values(names);
+  const targetNames: string[] = Object.values(credentialEnvNames);
   const targetOpensMultiline = envContent
     .split('\n')
     .some(
@@ -368,17 +327,17 @@ function updateCredentialsEnvContent(
   const original = dotenv.parse(envContent);
   const expected = {
     ...original,
-    [names.projectId]: credentials.projectId,
-    [names.devApiKey]: credentials.apiKey,
+    [credentialEnvNames.projectId]: credentials.projectId,
+    [credentialEnvNames.apiKey]: credentials.apiKey,
   };
   let updatedContent = upsertEnvAssignment(
     envContent,
-    names.projectId,
+    credentialEnvNames.projectId,
     credentials.projectId
   );
   updatedContent = upsertEnvAssignment(
     updatedContent,
-    names.devApiKey,
+    credentialEnvNames.apiKey,
     credentials.apiKey
   );
 
@@ -397,21 +356,19 @@ function updateCredentialsEnvContent(
 // Sets the credentials in .env.local file
 export async function setCredentials(
   credentials: Credentials,
-  framework?: SupportedFrameworks,
   cwd: string = process.cwd()
 ) {
   const {
     envFile,
     existing: existingEnvFile,
     exposure,
-  } = await inspectCredentialsEnvFile(cwd);
+  } = await inspectCredentialsEnvFile(cwd, false);
   // Rechecked here: the file may have changed since the setup preflight.
   const envContent = updateCredentialsEnvContent(
     existingEnvFile
       ? await fs.promises.readFile(existingEnvFile.target, 'utf8')
       : '',
-    credentials,
-    framework
+    credentials
   );
 
   if (exposure === 'unignored') {

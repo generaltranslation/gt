@@ -1,0 +1,220 @@
+---
+
+title: Moving from other i18n libraries
+description: How to migrate from react-i18next, react-intl, next-intl, or key-based JSON dictionaries to General Translation v12.
+related:
+  title: Related guides
+  links:
+    - /docs/react/v12/guides/configuring
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/storing-translations
+
+---
+
+If your app already uses `react-i18next`, `react-intl`, `next-intl`, or custom JSON message catalogs, you do not have to rewrite every component in one pull request. General Translation v12 gives you two clear paths: adopt the **native inline API** (`<T>`, ``t`...` ``, `msg`/`m`) directly for new or rewritten code, or keep your existing key-based dictionaries running via the separate **`/compat` dictionary entrypoints** while migrating component by component.
+
+<Callout type="warn">
+  Already using General Translation v11 inline `<T>` or string translations? Before running `npx gt translate` or `npx gt stage` on v12, run `npx gt migrate` so your existing translations map cleanly to v12 hashes without re-translating (for local-only projects without the GT platform, run `npx gt migrate --local` before `npx gt generate`).
+</Callout>
+
+## Choosing a migration strategy [#choosing-a-strategy]
+
+| Strategy | Best for | Entrypoint |
+| --- | --- | --- |
+| **Native inline first** | New apps, small codebases, or teams ready to replace key lookups with `<T>` and ``t`...` `` directly. | `gt-react`, `gt-next`, `gt-tanstack-start`, `gt-react-native` |
+| **Incremental migration via `/compat`** | Large apps with existing JSON/TS dictionaries that want to keep `useTranslations('namespace')` working while converting screens gradually to native inline. | `gt-react/compat`, `gt-next/compat`, `gt-tanstack-start/compat`, `gt-react-native/compat` |
+
+The `/compat` entrypoints are intentionally separate from the native entrypoints so dictionary code never leaks into pure native apps and you can remove `/compat` imports once migration is complete.
+
+## Mapping concepts to native inline v12 [#concept-mapping]
+
+When converting components to native inline syntax, each common i18n library pattern maps directly to a v12 primitive:
+
+| Pattern | `react-i18next` | `react-intl` | `next-intl` | General Translation v12 (native) |
+| --- | --- | --- | --- | --- |
+| Plain string | `t('checkout.submit')` | `intl.formatMessage({ id: 'checkout.submit' })` | `t('submit')` | ``t`Submit order` `` |
+| Rich JSX | `<Trans i18nKey="terms">Read <a href="/terms">terms</a></Trans>` | `<FormattedMessage id="terms" values={{ a: ... }} />` | `t.rich('terms', { a: ... })` | `<T>Read <a href="/terms">terms</a></T>` |
+| Named variable | `t('hi', { name })` | `intl.formatMessage({ id: 'hi' }, { name })` | `t('hi', { name })` | ``t`Hi, ${{ name }}` `` or `<T>Hi, <Var name="name">{name}</Var></T>` |
+| Plural | `t('items', { count })` | ICU `{count, plural, ...}` | ICU `{count, plural, ...}` | `plural({ count }, { one: ..., other: ... })` or `<Plural n={count} ...>` |
+| Number / currency | `t('price', { val, formatParams })` | `<FormattedNumber style="currency" ... />` | `format.number(val, { style: 'currency', ... })` | `num({ val }, { style: 'currency', currency })` or `<Currency currency={currency}>{val}</Currency>` |
+| Date / time | `t('date', { val })` | `<FormattedDate value={d} />` | `format.dateTime(d)` | `date({ d }, { style: 'medium' })` or `<DateTime>{d}</DateTime>` |
+| Module-scope constant | Key string `'nav.home'` | `defineMessages(...)` | Key string `'nav.home'` | `msg('Home')` rendered with `m(...)` |
+
+### Before and after example [#before-after]
+
+Here is a typical `react-i18next` component rewritten with native General Translation v12:
+
+```tsx title="src/components/CartBanner.before.tsx"
+import { Trans, useTranslation } from 'react-i18next';
+
+export function CartBanner({ count, total }: { count: number; total: number }) {
+  const { t } = useTranslation('cart');
+
+  return (
+    <section>
+      <h2>{t('itemCount', { count })}</h2>
+      <p>
+        <Trans i18nKey="checkoutPrompt" values={{ total }}>
+          Ready to pay <strong>{'{{total}}'}</strong>?
+        </Trans>
+      </p>
+    </section>
+  );
+}
+```
+
+```tsx title="src/components/CartBanner.after.tsx"
+import { Currency, n, part, plural, T, useGT } from 'gt-react';
+
+export function CartBanner({ count, total }: { count: number; total: number }) {
+  const t = useGT();
+
+  return (
+    <section>
+      <h2>
+        {t`${plural({ count }, {
+          one: part`${n} item in your cart`,
+          other: part`${n} items in your cart`,
+        })}`}
+      </h2>
+      <p>
+        <T>
+          Ready to pay{' '}
+          <strong>
+            <Currency name="total" currency="USD">
+              {total}
+            </Currency>
+          </strong>
+          ?
+        </T>
+      </p>
+    </section>
+  );
+}
+```
+
+No separate key file is needed: the source English lives directly in the component, placeholders are type-checked, and `npx gt translate` (or `npx gt generate`) extracts the messages automatically.
+
+## Keeping existing dictionaries with `/compat` [#using-compat]
+
+If you want to keep key-based dictionaries during a staged rollout, import the dictionary provider and hooks from your framework's `/compat` entrypoint. The `/compat` provider supports **both** key-based `useTranslations()` / `getTranslations()` and native `<T>` / `useGT()` inside the same component tree.
+
+<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>
+<Tab value="React">
+```tsx title="src/App.tsx"
+import { GTProvider, useTranslations, type GTProviderProps } from 'gt-react/compat';
+import { T } from 'gt-react';
+
+const dictionaries = {
+  'en-US': {
+    nav: { billing: 'Billing' },
+  },
+  es: {
+    nav: { billing: 'Facturación' },
+  },
+};
+
+function NavItem() {
+  // Existing dictionary lookup via /compat
+  const d = useTranslations('nav');
+  return (
+    <div>
+      <span>{d('billing')}</span>
+      {/* New UI written directly with native <T> */}
+      <T>Upgrade plan</T>
+    </div>
+  );
+}
+
+export function App({ locale, translations }: Pick<GTProviderProps, 'locale' | 'translations'>) {
+  return (
+    <GTProvider locale={locale} translations={translations} dictionaries={dictionaries}>
+      <NavItem />
+    </GTProvider>
+  );
+}
+```
+</Tab>
+<Tab value="Next.js">
+Render `GTProvider` from `gt-next/compat` in your root layout instead of `gt-next`, and use `getTranslations()` from `gt-next/compat/server` in Server Components (or `useTranslations()` from `gt-next/compat` in Client Components):
+
+```tsx title="src/app/layout.tsx"
+import { GTProvider } from 'gt-next/compat';
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en">
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+```tsx title="src/app/page.tsx"
+import { T } from 'gt-next';
+import { getTranslations } from 'gt-next/compat/server';
+
+export default async function HomePage() {
+  const d = await getTranslations('home');
+
+  return (
+    <main>
+      <h1>{d('title')}</h1>
+      <T>New sections can use native inline syntax immediately.</T>
+    </main>
+  );
+}
+```
+
+For Next.js Pages Router, wrap `getServerSideProps` or `getStaticProps` with `withGTServerSideProps` or `withGTStaticProps` from `gt-next/compat` so page props include both inline translations and dictionaries.
+</Tab>
+<Tab value="TanStack Start">
+Import `setupRouterGTIntegration` from `gt-tanstack-start/compat` in `src/router.tsx`, and use `useTranslations()` (in components) or `getTranslations()` (in loaders and server functions) from `gt-tanstack-start/compat`. Point `gtTanstackStart({ loadDictionaryPath })` in `vite.config.ts` to your dictionary loader if it is not at `loadDictionary.ts` / `src/loadDictionary.ts`.
+</Tab>
+<Tab value="React Native">
+```tsx title="src/App.tsx"
+import { Text, View } from 'react-native';
+import { GTProvider, useTranslations } from 'gt-react-native/compat';
+import { T } from 'gt-react-native';
+
+const dictionaries = {
+  'en-US': { home: { title: 'Home' } },
+  es: { home: { title: 'Inicio' } },
+};
+
+function Screen() {
+  const d = useTranslations('home');
+  return (
+    <View>
+      <Text>{d('title')}</Text>
+      <Text>
+        <T>Welcome back</T>
+      </Text>
+    </View>
+  );
+}
+
+export function App() {
+  return (
+    <GTProvider dictionaries={dictionaries}>
+      <Screen />
+    </GTProvider>
+  );
+}
+```
+</Tab>
+</Tabs>
+
+## Preserving existing translations during migration [#preserving-translations]
+
+1. **Keep existing locale JSON files working**: Configure your dictionary loader (`loadDictionary.ts` or `dictionaries` prop on `/compat` `GTProvider`) to read your existing translated JSON files directly so you do not lose human-reviewed copy.
+2. **Upload existing translations to the GT platform (optional)**: If you plan to have General Translation manage future updates to your JSON files, configure the `files.json` section in `gt.config.json` and run `npx gt upload` before running `npx gt translate` so existing translations are seeded into your project.
+3. **Convert screen by screen**: Replace `useTranslations()` / `getTranslations()` calls with `<T>`, ``t`...` ``, and `msg`/`m` one feature at a time. Run `npx gt validate` and `@generaltranslation/react-core-linter` on each PR to catch non-static expressions early.
+4. **Remove `/compat` when finished**: Once no components call `useTranslations()` or `getTranslations()`, switch your `GTProvider` (or `setupRouterGTIntegration`) import back from `/compat` to the main package entrypoint and delete your old dictionary files.

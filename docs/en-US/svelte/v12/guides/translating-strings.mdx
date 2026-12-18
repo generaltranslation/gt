@@ -1,0 +1,80 @@
+---
+
+title: Translating strings
+description: How to translate Svelte attributes, labels, and shared messages with tagged templates.
+related:
+  links:
+    - /docs/svelte/v12/guides/translating-content
+    - /docs/svelte/v12/guides/formatting-variables
+    - /docs/svelte/v12/guides/handling-plurals-and-branches
+    - /docs/svelte/v12/guides/loading-and-storing-translations
+
+---
+
+Use [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) when you need text rather than markup. For sentences with inline elements, use [`<T>`](/docs/svelte/v12/reference/components/t).
+
+## Translate a reactive label [#using-usegt]
+
+Call [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) during component initialization. Evaluate its tag in markup or `$derived` so changes to the locale, catalog, or values update the result:
+
+```svelte title="src/lib/SearchBar.svelte"
+<script lang="ts">
+  import { useGT } from 'gt-svelte';
+
+  let { team }: { team: string } = $props();
+  const t = useGT();
+  const label = $derived(t`Search ${{ team }}`);
+</script>
+
+<label for="search">{label}</label>
+<input id="search" type="search" placeholder={t`Filter by keyword`} />
+```
+
+## Add context and values [#interpolation-formats]
+
+Write the sentence between backticks. Put each runtime value in a named binding like `${{ team }}`. Use [message helpers](/docs/svelte/v12/reference/functions/message-helpers) for formatting and plural branches.
+
+Pass [static options](/docs/svelte/v12/reference/functions/use-gt#options) before the template to distinguish identical words or set a character limit:
+
+```svelte
+<button type="button">
+  {t({ context: 'Open a saved project', maxChars: 16 })`Open`}
+</button>
+```
+
+## Share messages outside components [#shared-messages]
+
+Use [`msg`](/docs/svelte/v12/reference/functions/msg) in shared modules or `<script module>`. Define each message separately. For values that arrive later, return the message from a function:
+
+```ts title="src/lib/plan-copy.ts"
+import { msg, num } from 'gt-svelte';
+
+export const plans = {
+  starter: msg({ context: 'subscription tier' })`Starter`,
+  enterprise: msg`Enterprise`,
+};
+
+export const seats = (used: number, limit: number) =>
+  msg`${num({ used })} of ${num({ limit })} seats used.`;
+```
+
+Render with [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages). The CLI extracts the message definition, not the call to `m`.
+
+```svelte title="src/lib/PlanSummary.svelte"
+<script lang="ts">
+  import { useMessages } from 'gt-svelte';
+  import { plans, seats } from './plan-copy';
+
+  let { tier, used, limit }: { tier: keyof typeof plans; used: number; limit: number } = $props();
+  const m = useMessages();
+</script>
+
+<h2>{m(plans[tier])}</h2>
+<p>{m(seats(used, limit))}</p>
+```
+
+## Translate outside components [#server-browser-boundaries]
+
+- In a SvelteKit load function or form action, pass the [request locale](/docs/svelte/v12/reference/functions/locale#parse-locale) to [`getGT()` or `getMessages()`](/docs/svelte/v12/reference/functions/get-gt). To keep validation messages reactive, return a deferred message and render it in the component instead.
+- For text known only at runtime, use [`tx` and `dyn`](/docs/svelte/v12/reference/functions/tx) on the server.
+- In a browser-only app, [initialize the SPA runtime](/docs/svelte/v12/reference/functions/initialize-gt-spa) before importing modules that evaluate translations at the top level.

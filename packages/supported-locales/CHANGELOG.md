@@ -1,5 +1,77 @@
 # @generaltranslation/supported-locales
 
+## 12.0.0
+
+`@generaltranslation/supported-locales` moves from `2.1.51` to `12.0.0` to match the shared version number across General Translation packages.
+
+No migration is required for this package. The list of supported locales is unchanged, and you can keep importing and calling `getSupportedLocale(locale)` and `listSupportedLocales()` as before.
+
+## 12.0.0-samsara.23
+
+### Patch Changes
+
+- @generaltranslation/format@12.0.0-samsara.23
+
+## 12.0.0-samsara.22
+
+### Patch Changes
+
+- Updated dependencies [20222d5]
+  - @generaltranslation/format@12.0.0-samsara.22
+
+## 12.0.0-samsara.21
+
+### Patch Changes
+
+- @generaltranslation/format@12.0.0-samsara.21
+
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- @generaltranslation/format@12.0.0-samsara.20
+
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- Updated dependencies [be8f9b0]
+  - @generaltranslation/format@12.0.0-samsara.19
+
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- @generaltranslation/format@12.0.0-samsara.18
+
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- Updated dependencies [57f0acb]
+- Updated dependencies [95bec0c]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [d933cfb]
+  - @generaltranslation/format@12.0.0-samsara.17
+
+## 2.1.51
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+
+## 2.1.50
+
+### Patch Changes
+
+- Updated dependencies [[`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - generaltranslation@9.5.14
+
 ## 2.1.49
 
 ### Patch Changes
@@ -7,12 +79,107 @@
 - Updated dependencies []:
   - generaltranslation@9.5.13
 
+## 2.1.49-samsara.6
+
+### Patch Changes
+
+- @generaltranslation/format@1.0.0-samsara.13
+
+## 2.1.49-samsara.5
+
+### Patch Changes
+
+- Updated dependencies [a43f5a2]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [90042b1]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [1a8e58d]
+  - @generaltranslation/format@1.0.0-samsara.12
+
+## 2.1.49-samsara.4
+
+### Patch Changes
+
+- Updated dependencies [622199e]
+- Updated dependencies [7d841de]
+  - @generaltranslation/format@1.0.0-samsara.11
+
+## 2.1.49-samsara.3
+
+### Patch Changes
+
+- Updated dependencies [cdee423]
+- Updated dependencies [c30676f]
+- Updated dependencies [c0f8d3d]
+- Updated dependencies [b078069]
+  - @generaltranslation/format@1.0.0-samsara.10
+
+## 2.1.49-samsara.2
+
+### Patch Changes
+
+- Updated dependencies [ba09ee2]
+- Updated dependencies [82999f0]
+- Updated dependencies [96f428a]
+- Updated dependencies [3832c15]
+- Updated dependencies [943c094]
+- Updated dependencies [2d7f9bd]
+  - @generaltranslation/format@1.0.0-samsara.9
+
+## 2.1.49-samsara.1
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.8
+
+## 2.1.49-samsara.0
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.7
+
 ## 2.1.48
 
 ### Patch Changes
 
 - Updated dependencies []:
   - generaltranslation@9.5.12
+
+## 2.1.48-samsara.3
+
+### Patch Changes
+
+- Updated dependencies [6440bd1]
+- Updated dependencies [ada6894]
+  - generaltranslation@10.0.0-samsara.6
+
+## 2.1.48-samsara.2
+
+### Patch Changes
+
+- Updated dependencies [886232a]
+  - generaltranslation@10.0.0-samsara.5
+
+## 2.1.48-samsara.1
+
+### Patch Changes
+
+- Updated dependencies [7ef8d91]
+- Updated dependencies [7ef8d91]
+- Updated dependencies [3c013b5]
+  - generaltranslation@10.0.0-samsara.4
+
+## 2.1.48-samsara.0
+
+### Patch Changes
+
+- Updated dependencies [cf23e00]
+  - generaltranslation@10.0.0-samsara.3
 
 ## 2.1.47
 
@@ -28,6 +195,24 @@
 - Updated dependencies [[`e1c64a3`](https://github.com/generaltranslation/gt/commit/e1c64a3c27c7a05ffeb81eb2d04ace795d0c3ab5)]:
   - generaltranslation@9.5.10
 
+## 2.1.46-samsara.1
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.2
+
+## 2.1.46-samsara.0
+
+### Patch Changes
+
+- Updated dependencies [22b6915]
+- Updated dependencies [f3ed76d]
+- Updated dependencies [4b6ea22]
+- Updated dependencies [cc73381]
+- Updated dependencies [726168a]
+- Updated dependencies [040ea63]
+  - generaltranslation@10.0.0-samsara.1
+
 ## 2.1.45
 
 ### Patch Changes
@@ -35,12 +220,27 @@
 - Updated dependencies [[`c460193`](https://github.com/generaltranslation/gt/commit/c46019337dda8440a7174d783ad94a0f9b15f79a)]:
   - generaltranslation@9.5.9
 
+## 2.1.45-samsara.0
+
+### Patch Changes
+
+- Updated dependencies [da7af80]
+- Updated dependencies [bb107a8]
+- Updated dependencies [002f579]
+  - generaltranslation@10.0.0-samsara.0
+
 ## 2.1.44
 
 ### Patch Changes
 
 - Updated dependencies []:
   - generaltranslation@9.5.8
+
+## 2.1.44-samsara.0
+
+### Patch Changes
+
+- generaltranslation@9.5.8-samsara.0
 
 ## 2.1.43
 

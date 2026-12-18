@@ -1,57 +1,41 @@
-import { useCallback } from 'react';
-import { createLookupOptions, interpolateMessage } from 'gt-i18n/internal';
+import { useMemo } from 'react';
+import type { GT } from 'gt-i18n';
+import { createGT } from 'gt-i18n/internal';
+import { useTranslationResolver } from './lookup';
+import { lookupUnderProvider } from '../i18n-store/utils/translations';
+import { useTranslationsSnapshot } from '../i18n-store/useI18nStore';
 import { useTranslationConditions } from './utils';
-import type { GTFunctionType, GTTranslationOptions } from 'gt-i18n/types';
-import type { StringFormat } from '@generaltranslation/format/types';
-import { useDefaultLocale } from './i18n-config';
-import {
-  type Message,
-  useTrackedTranslationResolver,
-} from './external-store/useTrackedTranslationResolver';
 
-// ===== Hook ===== //
-
-export function useGT(_messages?: Message[]): GTFunctionType {
-  const { locale, shouldTranslate } = useTranslationConditions();
-  const defaultLocale = useDefaultLocale();
-  const resolveTranslation = useTrackedTranslationResolver(
-    _messages,
-    locale,
-    shouldTranslate
-  );
-
-  /**
-   * gt() string translation callback
-   */
-  return useCallback(
-    (message: string, options: GTTranslationOptions = {}) => {
-      const lookupOptions = createLookupOptions<StringFormat>(
-        options.$locale ?? locale,
-        options,
-        'ICU'
-      );
-
-      if (!shouldTranslate) {
-        return interpolateMessage({
-          options: lookupOptions,
-          source: message,
-          sourceLocale: defaultLocale,
-        });
-      }
-
-      const translation = resolveTranslation({
-        locale: lookupOptions.$locale,
-        message,
-        options: lookupOptions,
-      });
-
-      return interpolateMessage({
-        source: message,
-        target: translation,
-        options: lookupOptions,
-        sourceLocale: defaultLocale,
-      });
-    },
-    [defaultLocale, locale, shouldTranslate, resolveTranslation]
+/**
+ * Returns a GT bound to the render locale. It reads the provider's
+ * translations snapshot; outside production it then reads the I18nCache, and
+ * in dev hot reload sends misses for runtime translation and re-renders when
+ * they arrive. Other misses render the source.
+ *
+ * @example
+ * const t = useGT();
+ * t`Hello, ${{ name }}!`;
+ */
+export function useGT(): GT {
+  const translationsSnapshot = useTranslationsSnapshot();
+  const { locale, shouldTranslate } =
+    useTranslationConditions(translationsSnapshot);
+  const resolveTranslation = useTranslationResolver(shouldTranslate);
+  return useMemo(
+    () =>
+      createGT({
+        getLocale: () => locale,
+        lookupTranslation: lookupUnderProvider(
+          locale,
+          translationsSnapshot,
+          (tree, options) =>
+            resolveTranslation({
+              locale: options.$locale,
+              content: tree,
+              options,
+            })
+        ),
+      }),
+    [locale, resolveTranslation, translationsSnapshot]
   );
 }

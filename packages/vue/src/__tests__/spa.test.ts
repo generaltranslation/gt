@@ -1,4 +1,4 @@
-import { hashStringMessage } from 'gt-i18n/internal/string';
+import { hashSource } from 'generaltranslation/id';
 import { defineComponent, h } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -8,15 +8,18 @@ import {
   Plural,
   T,
   createGT,
-  initializeGTSPA,
-  t,
+  getLocale,
+  msg,
   useGT,
   useSetLocale,
 } from '../index';
-import { resetGTSPAForTests } from '../runtime/spa';
+import { initializeGTSPA, t, m } from '../spa';
 import type { TranslationCatalog } from '../types';
 import {
+  createTestGT,
+  resetI18nSingletons,
   installCookieDocument,
+  mount,
   renderWithPlugin,
   stripFragmentMarkers,
   type TestCookieDocument,
@@ -24,7 +27,7 @@ import {
 
 describe('gt-vue SPA runtime', () => {
   afterEach(() => {
-    resetGTSPAForTests();
+    resetI18nSingletons();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -33,23 +36,25 @@ describe('gt-vue SPA runtime', () => {
     const browser = installBrowser('generaltranslation.locale=fr');
     const source = 'Documentation';
     const context = 'primary navigation';
-    const hash = hashStringMessage(source, { $context: context });
+    const hash = hashSource({ source, context, dataFormat: 'MESSAGE_TREE' });
     const loadTranslations = vi.fn(async () => ({
       [hash]: 'Documentation FR',
     }));
 
     const plugin = await initializeGTSPA({
       defaultLocale: 'en',
+      locales: ['fr', 'de', 'es'],
       loadTranslations,
     });
 
     expect(plugin.getLocale()).toBe('fr');
-    expect(t(source, { $context: context })).toBe('Documentation FR');
+    expect(t({ context })`Documentation`).toBe('Documentation FR');
+    expect(m(msg({ context })`Documentation`)).toBe('Documentation FR');
 
     const Root = defineComponent({
       setup() {
-        const gt = useGT();
-        return () => h('p', gt(source, { $context: context }));
+        const t = useGT();
+        return () => h('p', t({ context })`Documentation`);
       },
     });
     const html = await renderWithPlugin(Root, plugin);
@@ -60,12 +65,34 @@ describe('gt-vue SPA runtime', () => {
     expect(browser.cookies.get('generaltranslation.locale')).toBe('fr');
   });
 
+  it('restores an installed SPA and stops reloading after it unmounts', async () => {
+    const { cookies, reload } = installBrowser();
+    const plugin = await initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['fr'],
+    });
+    const Root = defineComponent({ render: () => null });
+    const spa = mount(Root, plugin);
+    const other = mount(
+      Root,
+      createGT({ locale: 'fr', translations: { fr: {} } })
+    );
+    expect(getLocale()).toBe('fr');
+    other.app.unmount();
+    expect(getLocale()).toBe('en');
+    expect(cookies.get('generaltranslation.locale')).toBe('en');
+    spa.app.unmount();
+    await plugin.setLocale('fr');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('uses an explicit locale before a stale cookie and persists it', async () => {
     const browser = installBrowser('generaltranslation.locale=fr');
     const loadTranslations = vi.fn(async () => ({}));
 
     const plugin = await initializeGTSPA({
       defaultLocale: 'en',
+      locales: ['fr', 'de', 'es'],
       loadTranslations,
       locale: 'de',
     });
@@ -89,6 +116,25 @@ describe('gt-vue SPA runtime', () => {
     expect(loadTranslations).toHaveBeenCalledWith('fr-CA');
     expect(browser.cookies.get('generaltranslation.locale')).toBe('fr-CA');
   });
+
+  it.each([
+    [undefined, 'en-GB'],
+    ['lookup', 'fr'],
+  ] as const)(
+    'resolves a bare language with localeMatcher %s',
+    async (localeMatcher, expected) => {
+      installBrowser('generaltranslation.locale=en');
+
+      const plugin = await initializeGTSPA({
+        defaultLocale: 'fr',
+        locales: ['en-GB'],
+        localeMatcher,
+        loadTranslations: vi.fn(async () => ({})),
+      });
+
+      expect(plugin.getLocale()).toBe(expected);
+    }
+  );
 
   it('preserves configured locale spelling for catalog file loading', async () => {
     const browser = installBrowser('generaltranslation.locale=fr');
@@ -136,6 +182,19 @@ describe('gt-vue SPA runtime', () => {
     expect(browser.cookies.get('generaltranslation.locale')).toBe('pirate');
   });
 
+  it('prefers the alias whose mapped code matches the cookie exactly', async () => {
+    installBrowser('generaltranslation.locale=en-GB');
+
+    const plugin = await initializeGTSPA({
+      defaultLocale: 'fr',
+      locales: ['brand', 'canonical'],
+      customMapping: { brand: { code: 'en-gb' }, canonical: { code: 'en-GB' } },
+      loadTranslations: vi.fn(async () => ({})),
+    });
+
+    expect(plugin.getLocale()).toBe('canonical');
+  });
+
   it('uses a custom alias canonical locale for standalone and rich formatting', async () => {
     installBrowser('generaltranslation.locale=pirate');
     const date = new Date('2024-01-02T00:00:00.000Z');
@@ -166,11 +225,11 @@ describe('gt-vue SPA runtime', () => {
       customMapping: { pirate: { code: 'fr-FR' } },
       loadTranslations: async () => ({
         formatters: [
-          { i: 1, k: '_gt_n_1', v: 'n' },
+          { i: 1, v: 'n' },
           '|',
-          { i: 2, k: '_gt_cost_2', v: 'c' },
+          { i: 2, v: 'c' },
           '|',
-          { i: 3, k: '_gt_date_3', v: 'd' },
+          { i: 3, v: 'd' },
         ],
         plural: {
           t: 'Plural',
@@ -183,7 +242,7 @@ describe('gt-vue SPA runtime', () => {
       setup() {
         const pluralSlots = {
           one: () => 'one',
-          other: () => 'other',
+          default: () => 'other',
         };
         return () =>
           h('div', [
@@ -290,58 +349,17 @@ describe('gt-vue SPA runtime', () => {
     expect(loadTranslations.mock.calls).toEqual([['FR-ca'], ['pirate']]);
   });
 
-  it('normalizes only default-locale casing when locales are omitted', async () => {
-    const browser = installBrowser('generaltranslation.locale=en-US');
+  it('only supports the source locale when locales are omitted', async () => {
+    installBrowser('generaltranslation.locale=fr');
     const loadTranslations = vi.fn(async () => ({}));
     const plugin = await initializeGTSPA({
-      defaultLocale: 'EN-us',
+      defaultLocale: 'en',
       loadTranslations,
     });
-
-    expect(plugin.getLocale()).toBe('EN-us');
-    expect(browser.cookies.get('generaltranslation.locale')).toBe('EN-us');
+    await plugin.loadTranslations('fr');
+    expect(plugin.getLocale()).toBe('en');
     expect(loadTranslations).not.toHaveBeenCalled();
-
-    await plugin.loadTranslations('FR-ca');
-    expect(loadTranslations).toHaveBeenCalledOnce();
-    expect(loadTranslations).toHaveBeenCalledWith('FR-ca');
   });
-
-  it.each([
-    {
-      cookieLocale: 'en',
-      customMapping: { source: { code: 'en' } },
-      defaultLocale: 'source',
-      name: 'configured alias',
-    },
-    {
-      cookieLocale: 'iw',
-      customMapping: undefined,
-      defaultLocale: 'he',
-      name: 'legacy locale alias',
-    },
-  ])(
-    'maps a canonical $name to the source locale when locales are omitted',
-    async ({ cookieLocale, customMapping, defaultLocale }) => {
-      const browser = installBrowser(
-        `generaltranslation.locale=${cookieLocale}`
-      );
-      const loadTranslations = vi.fn(async () => ({}));
-      const plugin = await initializeGTSPA({
-        customMapping,
-        defaultLocale,
-        loadTranslations,
-      });
-
-      await plugin.loadTranslations(cookieLocale);
-
-      expect(plugin.getLocale()).toBe(defaultLocale);
-      expect(browser.cookies.get('generaltranslation.locale')).toBe(
-        defaultLocale
-      );
-      expect(loadTranslations).not.toHaveBeenCalled();
-    }
-  );
 
   it('uses source strings without loading the default locale', async () => {
     installBrowser();
@@ -349,34 +367,26 @@ describe('gt-vue SPA runtime', () => {
 
     const plugin = await initializeGTSPA({
       defaultLocale: 'en',
+      locales: ['fr', 'de', 'es'],
       loadTranslations,
     });
 
     expect(plugin.getLocale()).toBe('en');
-    expect(t('Source text')).toBe('Source text');
+    expect(t`Source text`).toBe('Source text');
     expect(loadTranslations).not.toHaveBeenCalled();
-  });
-
-  it('falls back when a STRING hash points to rich content', async () => {
-    installBrowser('generaltranslation.locale=fr');
-    const source = 'Plain content';
-    const catalog: TranslationCatalog = {
-      [hashStringMessage(source)]: { t: 'strong', i: 1, c: 'Rich content' },
-    };
-    await initializeGTSPA({ loadTranslations: async () => catalog });
-
-    expect(t(source)).toBe(source);
   });
 
   it('reports t calls made before initialization completes', async () => {
     installBrowser();
 
-    expect(() => t('Too early')).toThrow(
+    expect(() => t`Too early`).toThrow(
       't() ran before the GT Vue SPA runtime finished initializing'
     );
 
     let resolveCatalog!: (catalog: TranslationCatalog) => void;
     const initialization = initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['fr', 'de', 'es'],
       locale: 'fr',
       loadTranslations: () =>
         new Promise((resolve) => {
@@ -387,7 +397,7 @@ describe('gt-vue SPA runtime', () => {
       interval: 1,
     });
 
-    expect(() => t('Still too early')).toThrow(
+    expect(() => t`Still too early`).toThrow(
       't() ran before the GT Vue SPA runtime finished initializing'
     );
 
@@ -401,6 +411,7 @@ describe('gt-vue SPA runtime', () => {
     let resolveCatalog!: (catalog: TranslationCatalog) => void;
     const initialization = initializeGTSPA({
       defaultLocale: 'en',
+      locales: ['fr', 'de', 'es'],
       loadTranslations: () =>
         new Promise((resolve) => {
           resolveCatalog = resolve;
@@ -411,19 +422,21 @@ describe('gt-vue SPA runtime', () => {
     });
 
     browser.cookies.cookie = 'generaltranslation.locale=de';
-    resolveCatalog({ [hashStringMessage(source)]: 'Bienvenue' });
+    resolveCatalog({
+      [hashSource({ source, dataFormat: 'MESSAGE_TREE' })]: 'Bienvenue',
+    });
     const plugin = await initialization;
 
     expect(plugin.getLocale()).toBe('fr');
-    expect(t(source)).toBe('Bienvenue');
+    expect(t`Welcome`).toBe('Bienvenue');
     expect(browser.cookies.get('generaltranslation.locale')).toBe('de');
   });
 
   it('rejects SPA initialization and t in server environments', async () => {
-    await expect(initializeGTSPA()).rejects.toThrow(
+    await expect(initializeGTSPA({ defaultLocale: 'en' })).rejects.toThrow(
       'initializeGTSPA() cannot run in a server-rendered environment'
     );
-    expect(() => t('Server message')).toThrow(
+    expect(() => t`Server message`).toThrow(
       't() cannot run in a server-rendered environment'
     );
   });
@@ -438,8 +451,16 @@ describe('gt-vue SPA runtime', () => {
         })
     );
 
-    const first = initializeGTSPA({ loadTranslations });
-    const second = initializeGTSPA({ loadTranslations });
+    const first = initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['fr'],
+      loadTranslations,
+    });
+    const second = initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['fr'],
+      loadTranslations,
+    });
     await vi.waitFor(() => expect(loadTranslations).toHaveBeenCalledOnce(), {
       interval: 1,
     });
@@ -447,6 +468,8 @@ describe('gt-vue SPA runtime', () => {
     resolveCatalog({});
     const [firstPlugin, secondPlugin] = await Promise.all([first, second]);
     const laterPlugin = await initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['fr', 'de', 'es'],
       loadTranslations: vi.fn(async () => ({})),
     });
 
@@ -455,44 +478,60 @@ describe('gt-vue SPA runtime', () => {
     expect(loadTranslations).toHaveBeenCalledOnce();
   });
 
-  it('clears failed initialization so a later call can retry', async () => {
-    installBrowser('generaltranslation.locale=fr');
+  it('keeps the previous browser locale and plugin until a retry succeeds', async () => {
+    const { cookies } = installBrowser('generaltranslation.locale=fr');
+    const options = { defaultLocale: 'en', locales: ['fr', 'ar'] };
+    createTestGT(options);
+    cookies.writes.length = 0;
     const error = new Error('catalog failed');
     const consoleError = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
 
     await expect(
-      initializeGTSPA({ loadTranslations: async () => Promise.reject(error) })
+      initializeGTSPA({
+        ...options,
+        locale: 'ar',
+        loadTranslations: async () => Promise.reject(error),
+      })
     ).rejects.toBe(error);
-    expect(() => t('Unavailable')).toThrow(
+    expect(cookies.writes).toEqual([]);
+    expect(cookies.documentElement).toEqual({ lang: 'fr', dir: 'ltr' });
+    expect(getLocale()).toBe('fr');
+    expect(() => t`Unavailable`).toThrow(
       't() ran before the GT Vue SPA runtime finished initializing'
     );
 
     const plugin = await initializeGTSPA({
+      ...options,
+      locale: 'ar',
       loadTranslations: async () => ({}),
     });
 
-    expect(plugin.getLocale()).toBe('fr');
+    expect(plugin.getLocale()).toBe('ar');
+    expect(getLocale()).toBe('ar');
+    expect(cookies.get('generaltranslation.locale')).toBe('ar');
+    expect(cookies.documentElement).toEqual({ lang: 'ar', dir: 'rtl' });
     expect(consoleError).toHaveBeenCalledOnce();
   });
 
   it('writes a new locale and reloads without preloading its catalog', async () => {
     const browser = installBrowser();
     const source = 'Welcome';
-    const frenchHash = hashStringMessage(source);
+    const frenchHash = hashSource({ source, dataFormat: 'MESSAGE_TREE' });
     const loadTranslations = vi.fn(async () => ({
       [frenchHash]: 'Bienvenue',
     }));
     const plugin = await initializeGTSPA({
       defaultLocale: 'en',
+      locales: ['fr', 'de', 'es'],
       loadTranslations,
     });
     let setLocale!: (locale: string) => Promise<void>;
     const Root = defineComponent({
       setup() {
         setLocale = useSetLocale();
-        return () => h('p', t(source));
+        return () => h('p', t`Welcome`);
       },
     });
     await renderWithPlugin(Root, plugin);
@@ -503,7 +542,7 @@ describe('gt-vue SPA runtime', () => {
     expect(browser.reload).toHaveBeenCalledOnce();
     expect(loadTranslations).not.toHaveBeenCalled();
     expect(plugin.getLocale()).toBe('en');
-    expect(t(source)).toBe(source);
+    expect(t`Welcome`).toBe(source);
   });
 
   it('supports a custom locale cookie for initial and changed locales', async () => {
@@ -511,6 +550,8 @@ describe('gt-vue SPA runtime', () => {
       'generaltranslation.locale=fr; custom-locale=es'
     );
     const plugin = await initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['fr', 'de', 'es'],
       localeCookieName: 'custom-locale',
       loadTranslations: async () => ({}),
     });
@@ -526,7 +567,7 @@ describe('gt-vue SPA runtime', () => {
   it('leaves ordinary createGT locale changes reactive and reload-free', async () => {
     const browser = installBrowser();
     const loadTranslations = vi.fn(async () => ({}));
-    const plugin = createGT({ loadTranslations });
+    const plugin = createTestGT({ defaultLocale: 'en', loadTranslations });
 
     await plugin.setLocale('fr');
 

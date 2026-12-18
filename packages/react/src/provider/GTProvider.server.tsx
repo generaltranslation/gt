@@ -1,0 +1,29 @@
+import { getI18nConfig } from '@generaltranslation/react-core/pure';
+import { InternalGTProvider } from '@generaltranslation/react-core/components';
+import type { GTProviderProps } from './GTProviderProps';
+import { ServerGTProvider } from './ServerGTProvider';
+
+/**
+ * Provides GT to the components below it in a server render. Given
+ * `translations` it renders them. Without them the browser loads them, so the
+ * server renders what the browser renders first: the fallback, as source text.
+ */
+export function GTProvider(props: GTProviderProps) {
+  if (props.translations !== undefined) return <ServerGTProvider {...props} />;
+  const { locale, fallback } = props;
+  return (
+    <InternalGTProvider
+      locale={getI18nConfig().resolveSupportedLocale(
+        typeof locale === 'object' ? [...locale] : locale
+      )}
+      translations={null}
+      setLocale={noop}
+    >
+      {/* The browser renders what it keeps for the whole page in this place, and useId() in the fallback counts it. */}
+      {null}
+      {fallback}
+    </InternalGTProvider>
+  );
+}
+
+const noop = () => undefined;

@@ -172,10 +172,10 @@ describe('Vue JSX rich extraction', () => {
             i: 1,
             t: 'C1',
           },
-          { i: 3, k: '_gt_value_3', v: 'v' },
-          { i: 4, k: '_gt_n_4', v: 'n' },
-          { i: 5, k: '_gt_cost_5', v: 'c' },
-          { i: 6, k: '_gt_date_6', v: 'd' },
+          { i: 3, v: 'v' },
+          { i: 4, v: 'n' },
+          { i: 5, v: 'c' },
+          { i: 6, v: 'd' },
         ],
         metadata: {
           context: 'hero',
@@ -194,7 +194,7 @@ describe('Vue JSX rich extraction', () => {
         dataFormat: 'JSX',
         source: output.results[0]!.source,
       })
-    ).toBe('93725f15b60d40ce');
+    ).toBe('ba8853225ad095d2');
   });
 
   it.each([
@@ -451,11 +451,11 @@ describe('Vue JSX rich extraction', () => {
   it('preserves scalar branch slot wires and drops literals in branch arrays', async () => {
     const output = await extractFromVueSource(
       `
-        import { Branch, T } from 'gt-vue';
+        import { Select, T } from 'gt-vue';
         export const View = () => (
           <T>
-            <Branch
-              branch="yes"
+            <Select
+              value="yes"
               v-slots={{
                 default: () => [true],
                 no: () => [false],
@@ -471,28 +471,34 @@ describe('Vue JSX rich extraction', () => {
       '/project/src/View.tsx'
     );
     const source = {
-      c: true,
       d: {
-        b: { array: [], empty: null, many: [], no: false, yes: true },
-        t: 'b',
+        b: {
+          array: [],
+          empty: null,
+          many: [],
+          no: false,
+          other: true,
+          yes: true,
+        },
+        t: 's',
       },
       i: 1,
-      t: 'Branch',
+      t: 'Select',
     };
 
     expect(output.errors).toEqual([]);
     expect(output.results[0]?.source).toEqual(source);
-    expect(hashSource({ dataFormat: 'JSX', source })).toBe('ffb22a789e8e9619');
+    expect(hashSource({ dataFormat: 'JSX', source })).toBe('a7fa8c3e7492b9fa');
   });
 
-  it('omits undefined Branch slots while retaining authored empty arrays', async () => {
+  it('omits undefined Select slots while retaining authored empty arrays', async () => {
     const output = await extractFromVueSource(
       `
-        import { Branch, T } from 'gt-vue';
+        import { Select, T } from 'gt-vue';
         export const View = () => (
           <T>
-            <Branch
-              branch="empty"
+            <Select
+              value="empty"
               v-slots={{
                 scalar: () => undefined,
                 wrapped: () => [undefined],
@@ -508,9 +514,9 @@ describe('Vue JSX rich extraction', () => {
 
     expect(output.errors).toEqual([]);
     expect(output.results[0]?.source).toEqual({
-      d: { b: { empty: [], nested: [] }, t: 'b' },
+      d: { b: { empty: [], nested: [] }, t: 's' },
       i: 1,
-      t: 'Branch',
+      t: 'Select',
     });
   });
 
@@ -546,9 +552,9 @@ describe('Vue JSX rich extraction', () => {
   it('serializes immutable primitive globals in JSX', async () => {
     const output = await extractFromVueSource(
       `
-        import { Branch, T } from 'gt-vue';
+        import { Select, T } from 'gt-vue';
         export const View = () => (
-          <T>{undefined}{NaN}{Infinity}<Branch branch="few" missing={undefined} few={Infinity} many={NaN}>Fallback</Branch></T>
+          <T>{undefined}{NaN}{Infinity}<Select value="few" missing={undefined} few={Infinity} many={NaN}>Fallback</Select></T>
         );
       `,
       '/project/src/View.tsx',
@@ -561,10 +567,9 @@ describe('Vue JSX rich extraction', () => {
         'NaN',
         'Infinity',
         {
-          c: 'Fallback',
-          d: { b: { few: 'Infinity', many: 'NaN' }, t: 'b' },
+          d: { b: { few: 'Infinity', many: 'NaN', other: 'Fallback' }, t: 's' },
           i: 1,
-          t: 'Branch',
+          t: 'Select',
         },
       ],
     ]);
@@ -684,7 +689,7 @@ describe('Vue JSX rich extraction', () => {
       {
         c: [
           { c: 'Visible', i: 2, t: 'span' },
-          { i: 3, k: '_gt_value_3', v: 'v' },
+          { i: 3, v: 'v' },
         ],
         d: { ti: 'Card' },
         i: 1,
@@ -826,11 +831,7 @@ describe('Vue JSX rich extraction', () => {
     expect(output.errors).toEqual([]);
     expect(output.results[0]?.source).toEqual([
       {
-        c: [
-          { c: 'Hello', i: 2, t: 'strong' },
-          ' ',
-          { i: 3, k: '_gt_value_3', v: 'v' },
-        ],
+        c: [{ c: 'Hello', i: 2, t: 'strong' }, ' ', { i: 3, v: 'v' }],
         i: 1,
         t: 'Card',
       },
@@ -1027,14 +1028,14 @@ describe('Vue JSX rich extraction', () => {
     ]);
   });
 
-  it('serializes Branch v-slots with independent IDs and slot precedence', async () => {
+  it('serializes Select v-slots with independent IDs and slot precedence', async () => {
     const output = await extractFromVueSource(
       `
         import * as GT from 'gt-vue';
         const name = getName();
         const tone = getTone();
         export const View = () => (
-          <GT.T><GT.Branch branch={tone} formal="ignored attribute" v-slots={{
+          <GT.T><GT.Select value={tone} formal="ignored attribute" v-slots={{
             formal: () => [<strong>Hello</strong>, ' ', <GT.Var>{name}</GT.Var>],
             casual: () => [<em>Hi</em>, ' ', <GT.Var>{name}</GT.Var>],
             default: () => 'Fallback',
@@ -1047,24 +1048,16 @@ describe('Vue JSX rich extraction', () => {
     expect(output.errors).toEqual([]);
     expect(output.results[0]?.source).toEqual([
       {
-        c: 'Fallback',
         d: {
           b: {
-            casual: [
-              { c: 'Hi', i: 2, t: 'em' },
-              ' ',
-              { i: 3, k: '_gt_value_3', v: 'v' },
-            ],
-            formal: [
-              { c: 'Hello', i: 2, t: 'strong' },
-              ' ',
-              { i: 3, k: '_gt_value_3', v: 'v' },
-            ],
+            casual: [{ c: 'Hi', i: 2, t: 'em' }, ' ', { i: 3, v: 'v' }],
+            formal: [{ c: 'Hello', i: 2, t: 'strong' }, ' ', { i: 3, v: 'v' }],
+            other: 'Fallback',
           },
-          t: 'b',
+          t: 's',
         },
         i: 1,
-        t: 'Branch',
+        t: 'Select',
       },
       { c: 'After', i: 2, t: 'span' },
     ]);
@@ -1078,9 +1071,8 @@ describe('Vue JSX rich extraction', () => {
         export const View = () => (
           <T><Plural n={count} zero="None" title="Tip" v-slots={{
             one: () => ['One ', <Num value={1} />],
-            other: () => ['Many ', <Num value={count} />],
             invalid: () => 'ignored',
-            default: () => 'Fallback',
+            default: () => ['Many ', <Num value={count} />],
           }} /><span>After</span></T>
         );
       `,
@@ -1090,11 +1082,10 @@ describe('Vue JSX rich extraction', () => {
     expect(output.errors).toEqual([]);
     expect(output.results[0]?.source).toEqual([
       {
-        c: 'Fallback',
         d: {
           b: {
-            one: ['One ', { i: 2, k: '_gt_n_2', v: 'n' }],
-            other: ['Many ', { i: 2, k: '_gt_n_2', v: 'n' }],
+            one: ['One ', { i: 2, v: 'n' }],
+            other: ['Many ', { i: 2, v: 'n' }],
             zero: 'None',
           },
           t: 'p',
@@ -1112,7 +1103,7 @@ describe('Vue JSX rich extraction', () => {
     async (filename) => {
       const output = await extractFromVueSource(
         `
-          import { Branch, Plural, T } from 'gt-vue';
+          import { Select, Plural, T } from 'gt-vue';
           export const View = () => (
             <T>
               <Plural
@@ -1122,11 +1113,12 @@ describe('Vue JSX rich extraction', () => {
                 two={-1}
                 few={3.14159}
                 many={1e6}
-                other={0xff}
                 ignored={false}
-              />
-              <Branch
-                branch="status"
+              >
+                {0xff}
+              </Plural>
+              <Select
+                value="status"
                 active={true}
                 inactive={false}
                 unknown={null}
@@ -1134,10 +1126,11 @@ describe('Vue JSX rich extraction', () => {
               />
               <Plural
                 n={1}
-                singular="Single 'quotes' inside"
-                plural={'Double "quotes" inside'}
-                other={\`Template with 'both' "types"\`}
-              />
+                _0="Single 'quotes' inside"
+                _12={'Double "quotes" inside'}
+              >
+                {\`Template with 'both' "types"\`}
+              </Plural>
             </T>
           );
         `,
@@ -1169,17 +1162,17 @@ describe('Vue JSX rich extraction', () => {
               pending: '',
               unknown: null,
             },
-            t: 'b',
+            t: 's',
           },
           i: 2,
-          t: 'Branch',
+          t: 'Select',
         },
         {
           d: {
             b: {
+              '=0': "Single 'quotes' inside",
+              '=12': 'Double "quotes" inside',
               other: 'Template with \'both\' "types"',
-              plural: 'Double "quotes" inside',
-              singular: "Single 'quotes' inside",
             },
             t: 'p',
           },
@@ -1192,9 +1185,31 @@ describe('Vue JSX rich extraction', () => {
           dataFormat: 'JSX',
           source: output.results[0]!.source,
         })
-      ).toBe('4d68f22fc6e97b8f');
+      ).toBe('47d280cc661fac4f');
     }
   );
+
+  it('stores an Ordinal as an ordinal plural in JSX', async () => {
+    const output = await extractFromVueSource(
+      `
+        import { Ordinal, Plural, T } from 'gt-vue';
+        export const View = () => (
+          <T>
+            <Ordinal n={2} _1="Winner" singular="Ignored" one="1st" v-slots={{ two: () => '2nd' }}>nth</Ordinal>
+            <Plural n={2} _1="Winner" one="1st" v-slots={{ two: () => '2nd' }}>nth</Plural>
+          </T>
+        );
+      `,
+      '/project/src/View.tsx'
+    );
+
+    expect(output.errors).toEqual([]);
+    const b = { '=1': 'Winner', one: '1st', two: '2nd', other: 'nth' };
+    expect(output.results[0]?.source).toEqual([
+      { t: 'Ordinal', i: 1, d: { b, t: 'o' } },
+      { t: 'Plural', i: 2, d: { b, t: 'p' } },
+    ]);
+  });
 
   it('preserves direct boolean and null props for accepted Plural forms', async () => {
     const output = await extractFromVueSource(
@@ -1207,7 +1222,7 @@ describe('Vue JSX rich extraction', () => {
               zero
               one={false}
               two="Two"
-              other={null}
+              few={null}
               invalid={true}
             />
           </T>
@@ -1218,7 +1233,7 @@ describe('Vue JSX rich extraction', () => {
 
     const source = {
       d: {
-        b: { one: false, other: null, two: 'Two', zero: true },
+        b: { few: null, one: false, two: 'Two', zero: true },
         t: 'p' as const,
       },
       i: 1,
@@ -1226,17 +1241,17 @@ describe('Vue JSX rich extraction', () => {
     };
     expect(output.errors).toEqual([]);
     expect(output.results[0]?.source).toStrictEqual(source);
-    expect(hashSource({ dataFormat: 'JSX', source })).toBe('5057e7a9d4100a95');
+    expect(hashSource({ dataFormat: 'JSX', source })).toBe('dd8f74483bcb5654');
   });
 
   it('keeps named JSX slots ahead of direct boolean and null props', async () => {
     const output = await extractFromVueSource(
       `
-        import { Branch, Plural, T } from 'gt-vue';
+        import { Select, Plural, T } from 'gt-vue';
         export const View = () => (
           <T>
-            <Branch
-              branch="formal"
+            <Select
+              value="formal"
               formal={false}
               casual={null}
               v-slots={{
@@ -1247,10 +1262,10 @@ describe('Vue JSX rich extraction', () => {
             <Plural
               n={1}
               one={false}
-              other={null}
+              few={null}
               v-slots={{
                 one: () => 'One slot',
-                other: () => 'Other slot',
+                few: () => 'Few slot',
               }}
             />
           </T>
@@ -1264,13 +1279,13 @@ describe('Vue JSX rich extraction', () => {
       {
         d: {
           b: { casual: 'Casual slot', formal: 'Formal slot' },
-          t: 'b',
+          t: 's',
         },
         i: 1,
-        t: 'Branch',
+        t: 'Select',
       },
       {
-        d: { b: { one: 'One slot', other: 'Other slot' }, t: 'p' },
+        d: { b: { few: 'Few slot', one: 'One slot' }, t: 'p' },
         i: 2,
         t: 'Plural',
       },
@@ -1360,12 +1375,12 @@ describe('Vue JSX rich extraction', () => {
     ]);
   });
 
-  it('rejects nested T inside a traversed Branch slot without extracting it twice', async () => {
+  it('rejects nested T inside a traversed Select slot without extracting it twice', async () => {
     const output = await extractFromVueSource(
       `
-        import { Branch, T } from 'gt-vue';
+        import { Select, T } from 'gt-vue';
         export const View = () => (
-          <T><Branch v-slots={{ formal: () => <T>Nested</T> }} /></T>
+          <T><Select v-slots={{ formal: () => <T>Nested</T> }} /></T>
         );
       `,
       '/project/src/View.tsx'
@@ -1391,6 +1406,31 @@ describe('Vue JSX rich extraction', () => {
       name: 'spread T props',
       source: `<T {...props}>Hello</T>`,
       diagnostic: 'spread prop',
+    },
+    {
+      name: 'other prop on Plural, whose fallback is its children',
+      source: `<T><Plural n={2} one="One" other="Other" /></T>`,
+      diagnostic: 'other branch on a gt-vue <Plural>',
+    },
+    {
+      name: 'other prop on Ordinal, whose fallback is its children',
+      source: `<T><Ordinal n={2} one="1st" other="nth" /></T>`,
+      diagnostic: 'other branch on a gt-vue <Ordinal>',
+    },
+    {
+      name: 'spread Ordinal props',
+      source: `<T><Ordinal n={2} {...forms} /></T>`,
+      diagnostic: 'spread prop',
+    },
+    {
+      name: 'missing ordinal selector',
+      source: `<T><Ordinal one="1st">nth</Ordinal></T>`,
+      diagnostic: 'gt-vue <Ordinal> component without an n prop',
+    },
+    {
+      name: 'other slot on Select, whose fallback is its children',
+      source: `<T><Select value="a" v-slots={{ a: () => 'A', other: () => 'Other' }} /></T>`,
+      diagnostic: 'other branch on a gt-vue <Select>',
     },
     {
       name: 'internal hash override',
@@ -1523,22 +1563,22 @@ describe('Vue JSX rich extraction', () => {
     },
     {
       name: 'scoped branch slot',
-      source: `<T><Branch v-slots={{ formal: (props) => <b>{props.label}</b> }} /></T>`,
+      source: `<T><Select v-slots={{ formal: (props) => <b>{props.label}</b> }} /></T>`,
       diagnostic: 'dynamic or scoped JSX slot',
     },
     {
       name: 'dynamic slots object',
-      source: `<T><Branch v-slots={getSlots()} /></T>`,
+      source: `<T><Select v-slots={getSlots()} /></T>`,
       diagnostic: 'dynamic v-slots',
     },
     {
       name: 'duplicate branch prop',
-      source: `<T><Branch formal="First" formal="Second" /></T>`,
+      source: `<T><Select formal="First" formal="Second" /></T>`,
       diagnostic: 'duplicate branch prop "formal"',
     },
     {
       name: 'spread branch props',
-      source: `<T><Branch {...branches} /></T>`,
+      source: `<T><Select {...branches} /></T>`,
       diagnostic: 'spread prop',
     },
     {
@@ -1548,7 +1588,7 @@ describe('Vue JSX rich extraction', () => {
     },
     {
       name: 'compiler-dependent object slots',
-      source: `<T><Branch>{{ formal: () => 'Formal' }}</Branch></T>`,
+      source: `<T><Select>{{ formal: () => 'Formal' }}</Select></T>`,
       diagnostic: 'object-slot child syntax',
     },
     {
@@ -1590,7 +1630,7 @@ describe('Vue JSX rich extraction', () => {
     const output = await extractFromVueSource(
       `
         import { Suspense } from 'vue';
-        import { Branch, DateTime, Num, Plural, T, Var } from 'gt-vue';
+        import { Select, DateTime, Num, Ordinal, Plural, T, Var } from 'gt-vue';
         ${setup}
         export const View = () => (${source});
       `,

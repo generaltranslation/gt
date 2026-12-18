@@ -1,15 +1,25 @@
 import * as t from '@babel/types';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { NodePath } from '@babel/traverse';
 import { ParsingConfigOptions } from '../../../types/parsing.js';
 import { StringNode } from './types.js';
+import {
+  findBindingFunction,
+  type HelperFollower,
+} from './stringParsing/extractMessageTrees/followHelpers.js';
 import { buildImportMap } from './buildImportMap.js';
 import { resolveImportPath } from './resolveImportPath.js';
-import { parse } from '@babel/parser';
-import fs from 'node:fs';
+import { readSourceFile } from './crossFileReads.js';
 import {
-  warnDeriveFunctionNoResultsSync,
+  memoizedRead,
+  recordUnreadFile,
+  type MemoizedRead,
+} from './memoizedReads.js';
+import { getSourceParserPlugins } from './sourceParserPlugins.js';
+import { parse } from '@babel/parser';
+import {
+  sourceParseErrorSync,
   warnFunctionNotFoundSync,
-  warnInvalidDeclareVarNameSync,
   warnDeriveNonConstVariableSync,
   warnDeriveUnresolvableValueSync,
   warnDeriveOptionalChainingSync,
@@ -18,14 +28,14 @@ import {
 } from '../../../console/index.js';
 
 import traverseModule from '@babel/traverse';
-import { DECLARE_VAR_FUNCTION } from '../../jsx/utils/constants.js';
-import { GTLibrary, GT_LIBRARIES } from '../../../types/libraries.js';
-import { declareVar } from 'generaltranslation/internal';
-import { isStaticExpression } from '../evaluateJsx.js';
 import generateModule from '@babel/generator';
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
 const generate = generateModule.default || generateModule;
+
+export type DerivationOptions = ParsingConfigOptions & {
+  manifestHelpers?: HelperFollower;
+};
 
 /**
  * Cache for resolved import paths to avoid redundant I/O operations.
@@ -35,12 +45,22 @@ const resolveImportPathCache = new Map<string, string | null>();
 /**
  * Cache for processed functions to avoid re-parsing the same files.
  */
-const processFunctionCache = new Map<string, StringNode | null>();
+const processFunctionCache = new Map<string, MemoizedRead<StringNode | null>>();
 
 /**
  * Cache for resolved object nodes to avoid re-parsing the same files.
  */
-const resolveObjectNodeCache = new Map<string, ResolvedObject[]>();
+const resolveObjectNodeCache = new Map<
+  string,
+  MemoizedRead<ResolvedObject[]>
+>();
+
+/** For a new scan: see resetScanCaches(). */
+export function resetStringCaches(): void {
+  resolveImportPathCache.clear();
+  processFunctionCache.clear();
+  resolveObjectNodeCache.clear();
+}
 
 /**
  * Guard against infinite recursion when resolving identifier chains.
@@ -541,16 +561,21 @@ function resolveObjectNodesInFile(
   name: string,
   parsingOptions: ParsingConfigOptions
 ): ResolvedObject[] {
-  const cacheKey = `${filePath}::${name}`;
-  if (resolveObjectNodeCache.has(cacheKey)) {
-    return resolveObjectNodeCache.get(cacheKey)!;
-  }
+  return memoizedRead(resolveObjectNodeCache, `${filePath}::${name}`, {}, () =>
+    readObjectNodesInFile(filePath, name, parsingOptions)
+  );
+}
 
+function readObjectNodesInFile(
+  filePath: string,
+  name: string,
+  parsingOptions: ParsingConfigOptions
+): ResolvedObject[] {
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     const results: ResolvedObject[] = [];
@@ -651,10 +676,9 @@ function resolveObjectNodesInFile(
       },
     });
 
-    resolveObjectNodeCache.set(cacheKey, results);
     return results;
   } catch {
-    resolveObjectNodeCache.set(cacheKey, []);
+    recordUnreadFile(filePath);
     return [];
   }
 }
@@ -678,10 +702,42 @@ export function parseStringExpression(
   node: t.Node,
   tPath: NodePath,
   file: string,
-  parsingOptions: ParsingConfigOptions,
+  parsingOptions: DerivationOptions,
   warnings: Set<string>,
   errors: string[]
 ): StringNode | null {
+  return parseStringValue(
+    node,
+    tPath,
+    file,
+    parsingOptions,
+    warnings,
+    errors,
+    false
+  );
+}
+
+// Await follows the value through aliases and returns, but operands are evaluated before string coercion.
+function parseStringValue(
+  node: t.Node,
+  tPath: NodePath,
+  file: string,
+  parsingOptions: DerivationOptions,
+  warnings: Set<string>,
+  errors: string[],
+  awaited: boolean
+): StringNode | null {
+  if (parsingOptions.manifestHelpers && t.isAwaitExpression(node))
+    return parseStringValue(
+      node.argument,
+      tPath,
+      file,
+      parsingOptions,
+      warnings,
+      errors,
+      true
+    );
+
   // Unwrap TypeScript type annotations (as, satisfies, !, <Type>)
   if (
     t.isTSAsExpression(node) ||
@@ -689,13 +745,14 @@ export function parseStringExpression(
     t.isTSNonNullExpression(node) ||
     t.isTSTypeAssertion(node)
   ) {
-    return parseStringExpression(
+    return parseStringValue(
       (node as t.TSAsExpression).expression,
       tPath,
       file,
       parsingOptions,
       warnings,
-      errors
+      errors,
+      awaited
     );
   }
 
@@ -723,8 +780,7 @@ export function parseStringExpression(
   if (t.isTemplateLiteral(node)) {
     const parts: StringNode[] = [];
 
-    for (let index = 0; index < node.quasis.length; index++) {
-      const quasi = node.quasis[index];
+    for (const [index, quasi] of node.quasis.entries()) {
       const text = quasi.value.cooked ?? quasi.value.raw ?? '';
       if (text) {
         parts.push({ type: 'text', text });
@@ -749,8 +805,9 @@ export function parseStringExpression(
     if (parts.length === 0) {
       return { type: 'text', text: '' };
     }
-    if (parts.length === 1) {
-      return parts[0];
+    const [onlyPart] = parts;
+    if (parts.length === 1 && onlyPart) {
+      return onlyPart;
     }
     return { type: 'sequence', nodes: parts };
   }
@@ -760,6 +817,15 @@ export function parseStringExpression(
     if (!t.isExpression(node.left) || !t.isExpression(node.right)) {
       return null;
     }
+
+    // The string tree has already lost the operand types by the time it joins them.
+    if (
+      parsingOptions.manifestHelpers &&
+      ![node.left, node.right].some(
+        (part) => t.isStringLiteral(part) || t.isTemplateLiteral(part)
+      )
+    )
+      return null;
 
     const leftResult = parseStringExpression(
       node.left,
@@ -791,21 +857,23 @@ export function parseStringExpression(
       return null;
     }
 
-    const consequentResult = parseStringExpression(
+    const consequentResult = parseStringValue(
       node.consequent,
       tPath,
       file,
       parsingOptions,
       warnings,
-      errors
+      errors,
+      awaited
     );
-    const alternateResult = parseStringExpression(
+    const alternateResult = parseStringValue(
       node.alternate,
       tPath,
       file,
       parsingOptions,
       warnings,
-      errors
+      errors,
+      awaited
     );
 
     if (consequentResult === null || alternateResult === null) {
@@ -874,13 +942,14 @@ export function parseStringExpression(
         // Recursively resolve the initializer with recursion guard
         resolvingIdentifiers.add(init);
         try {
-          return parseStringExpression(
+          return parseStringValue(
             unwrapped,
             binding.path,
             file,
             parsingOptions,
             warnings,
-            errors
+            errors,
+            awaited
           );
         } finally {
           resolvingIdentifiers.delete(init);
@@ -923,6 +992,17 @@ export function parseStringExpression(
   // Handle member expressions: obj[key], obj.prop, and nested obj.a.b / obj[a][b]
   if (t.isMemberExpression(node)) {
     if (!t.isExpression(node.object)) return null;
+
+    // A const binding does not prove the object is immutable, even when read through another function.
+    if (parsingOptions.manifestHelpers) {
+      warnings.add(
+        createDiagnosticMessage({
+          whatHappened: 'A derived property may differ from its initializer',
+          details: file,
+          fix: 'Use a literal or a conditional with known variants',
+        })
+      );
+    }
 
     // Resolve the object part to ObjectExpression node(s)
     const objectNodes = resolveToObjectNodes(
@@ -1026,7 +1106,8 @@ export function parseStringExpression(
     }
 
     if (branches.length === 0) return null;
-    if (branches.length === 1) return branches[0];
+    const [onlyBranch] = branches;
+    if (branches.length === 1 && onlyBranch) return onlyBranch;
     return { type: 'choice', nodes: branches };
   }
 
@@ -1047,6 +1128,36 @@ export function parseStringExpression(
       return null;
     }
 
+    if (parsingOptions.manifestHelpers) {
+      const found = findBindingFunction(
+        calleeBinding,
+        file,
+        parsingOptions.manifestHelpers,
+        new Set()
+      );
+      if (
+        !found ||
+        found.reassigned ||
+        found.fn.node.generator ||
+        (found.fn.node.async && !awaited) ||
+        resolvingIdentifiers.has(found.fn.node)
+      )
+        return null;
+      resolvingIdentifiers.add(found.fn.node);
+      try {
+        return readReturns(
+          found.fn,
+          found.file,
+          parsingOptions,
+          warnings,
+          errors,
+          awaited
+        );
+      } finally {
+        resolvingIdentifiers.delete(found.fn.node);
+      }
+    }
+
     // Check if this is an imported function
     const programPath = tPath.scope.getProgramParent().path;
     const importedFunctionsMap = buildImportMap(programPath);
@@ -1065,55 +1176,6 @@ export function parseStringExpression(
       }
 
       const importPath = importedFunctionsMap.get(functionName)!;
-
-      // Handle declareVar function
-      if (
-        originalName === DECLARE_VAR_FUNCTION &&
-        GT_LIBRARIES.includes(importPath as GTLibrary)
-      ) {
-        // check for name field eg declareVar('test', { $name: 'test' })
-        if (
-          node.arguments.length > 1 &&
-          t.isObjectExpression(node.arguments[1])
-        ) {
-          const name = node.arguments[1].properties
-            .filter((prop) => t.isObjectProperty(prop))
-            .find(
-              (prop) => t.isIdentifier(prop.key) && prop.key.name === '$name'
-            )?.value;
-          if (name) {
-            if (!t.isExpression(name)) {
-              warnings.add(
-                warnInvalidDeclareVarNameSync(
-                  file,
-                  generate(name).code,
-                  `${node.arguments[1].loc?.start?.line}:${node.arguments[1].loc?.start?.column}`
-                )
-              );
-              return null;
-            }
-            const staticResult = isStaticExpression(name);
-            if (!staticResult.isStatic) {
-              warnings.add(
-                warnInvalidDeclareVarNameSync(
-                  file,
-                  generate(name).code,
-                  `${node.arguments[1].loc?.start?.line}:${node.arguments[1].loc?.start?.column}`
-                )
-              );
-              return null;
-            }
-            return {
-              type: 'text',
-              text: declareVar('', { $name: staticResult.value }),
-            };
-          }
-        }
-        return {
-          type: 'text',
-          text: declareVar(''),
-        };
-      }
 
       const filePath = resolveImportPath(
         file,
@@ -1137,7 +1199,6 @@ export function parseStringExpression(
     // Resolve the function locally and get its return values
     return resolveFunctionCall(
       calleeBinding,
-      tPath,
       file,
       parsingOptions,
       warnings,
@@ -1147,18 +1208,25 @@ export function parseStringExpression(
 
   // Handle parenthesized expressions
   if (t.isParenthesizedExpression(node)) {
-    return parseStringExpression(
+    return parseStringValue(
       node.expression,
       tPath,
       file,
       parsingOptions,
       warnings,
-      errors
+      errors,
+      awaited
     );
   }
 
   // Handle unary expressions (e.g., -123)
   if (t.isUnaryExpression(node)) {
+    if (
+      parsingOptions.manifestHelpers &&
+      node.operator !== '-' &&
+      node.operator !== '+'
+    )
+      return null;
     let operator = '';
     if (node.operator === '-') {
       operator = node.operator;
@@ -1181,11 +1249,10 @@ export function parseStringExpression(
 }
 
 /**
- * Resolves a function call by traversing its body and collecting return values
+ * Resolves a function from a binding (local function) using parseStringExpression logic
  */
-function resolveFunctionCall(
+export function resolveFunctionCall(
   calleeBinding: ReturnType<NodePath['scope']['getBinding']>,
-  tPath: NodePath,
   file: string,
   parsingOptions: ParsingConfigOptions,
   warnings: Set<string>,
@@ -1196,104 +1263,106 @@ function resolveFunctionCall(
   }
 
   const bindingPath = calleeBinding.path;
-  const branches: StringNode[] = [];
-
-  // Handle function declarations: function time() { return "day"; }
   if (bindingPath.isFunctionDeclaration()) {
-    bindingPath.traverse({
-      // Don't skip nested functions - let parseStringExpression handle function calls
-      ReturnStatement(returnPath) {
-        // Only process return statements that are direct children of this function
-        // Skip return statements from nested functions (they'll be handled when those functions are called)
-        const parentFunction = returnPath.getFunctionParent();
-        if (parentFunction?.node !== bindingPath.node) {
-          // This return belongs to a nested function, skip it
-          return;
-        }
+    return readReturns(
+      bindingPath,
+      file,
+      parsingOptions,
+      warnings,
+      errors,
+      false
+    );
+  }
+  if (bindingPath.isVariableDeclarator()) {
+    const init = bindingPath.get('init');
+    if (init.isArrowFunctionExpression()) {
+      return readReturns(init, file, parsingOptions, warnings, errors, false);
+    }
+  }
+  return null;
+}
 
-        const returnArg = returnPath.node.argument;
-        if (!returnArg || !t.isExpression(returnArg)) {
-          return;
-        }
-        const returnResult = parseStringExpression(
-          returnArg,
-          returnPath,
-          file,
-          parsingOptions,
-          warnings,
-          errors
-        );
-        if (returnResult !== null) {
-          branches.push(returnResult);
-        }
+function terminates(statement: t.Statement): boolean {
+  if (t.isReturnStatement(statement) || t.isThrowStatement(statement))
+    return true;
+  if (t.isBlockStatement(statement)) return statement.body.some(terminates);
+  if (t.isSwitchStatement(statement)) {
+    if (!statement.cases.some((arm) => arm.test === null)) return false;
+    // A conditional break can bypass a later return in the same case.
+    let canBreak = false;
+    t.traverseFast(statement, (node) => {
+      if (t.isBreakStatement(node)) canBreak = true;
+      if (t.isFunction(node)) return t.traverseFast.skip;
+    });
+    return (
+      !canBreak &&
+      statement.cases.every((arm) => arm.consequent.some(terminates))
+    );
+  }
+  return (
+    t.isIfStatement(statement) &&
+    !!statement.alternate &&
+    terminates(statement.consequent) &&
+    terminates(statement.alternate)
+  );
+}
+
+export function visitReturns(
+  fn: NodePath<t.Function>,
+  options: DerivationOptions,
+  warnings: Set<string>,
+  collect: (value: NodePath<t.Expression>) => boolean
+) {
+  function unresolved() {
+    if (options.manifestHelpers) {
+      warnings.add(
+        createDiagnosticMessage({
+          whatHappened:
+            'A derived helper has a return path without a statically known value',
+        })
+      );
+    }
+  }
+  const body = fn.get('body');
+  if (body.isBlockStatement()) {
+    if (options.manifestHelpers && !terminates(body.node)) unresolved();
+    body.traverse({
+      Function(inner) {
+        inner.skip();
+      },
+      ReturnStatement(path) {
+        const value = path.get('argument');
+        if (!value.isExpression() || !collect(value)) unresolved();
       },
     });
-  }
-  // Handle arrow functions: const time = () => "day"
-  else if (bindingPath.isVariableDeclarator()) {
-    const init = bindingPath.get('init');
-    if (!init.isArrowFunctionExpression()) {
-      return null;
-    }
+  } else if (body.isExpression() && !collect(body)) unresolved();
+}
 
-    const body = init.get('body');
-
-    // Handle expression body: () => "day"
-    if (body.isExpression()) {
-      const bodyResult = parseStringExpression(
-        body.node,
-        body,
-        file,
-        parsingOptions,
-        warnings,
-        errors
-      );
-      if (bodyResult !== null) {
-        branches.push(bodyResult);
-      }
-    }
-    // Handle block body: () => { return "day"; }
-    else if (body.isBlockStatement()) {
-      const arrowFunction = init.node;
-      body.traverse({
-        // Don't skip nested functions - let parseStringExpression handle function calls
-        ReturnStatement(returnPath) {
-          // Only process return statements that are direct children of this function
-          // Skip return statements from nested functions (they'll be handled when those functions are called)
-          const parentFunction = returnPath.getFunctionParent();
-          if (parentFunction?.node !== arrowFunction) {
-            // This return belongs to a nested function, skip it
-            return;
-          }
-
-          const returnArg = returnPath.node.argument;
-          if (!returnArg || !t.isExpression(returnArg)) {
-            return;
-          }
-          const returnResult = parseStringExpression(
-            returnArg,
-            returnPath,
-            file,
-            parsingOptions,
-            warnings,
-            errors
-          );
-          if (returnResult !== null) {
-            branches.push(returnResult);
-          }
-        },
-      });
-    }
-  }
-
-  if (branches.length === 0) {
-    return null;
-  }
-
-  if (branches.length === 1) {
-    return branches[0];
-  }
-
+export function readReturns(
+  fn: NodePath<t.Function>,
+  file: string,
+  parsingOptions: DerivationOptions,
+  warnings: Set<string>,
+  errors: string[],
+  awaited: boolean
+): StringNode | null {
+  const branches: StringNode[] = [];
+  visitReturns(fn, parsingOptions, warnings, (value) => {
+    const result = parseStringValue(
+      value.node,
+      value,
+      file,
+      parsingOptions,
+      warnings,
+      errors,
+      awaited
+    );
+    if (result) branches.push(result);
+    return result !== null;
+  });
+  if (branches.length === 0) return null;
+  const [only] = branches;
+  if (branches.length === 1 && only) return only;
   return { type: 'choice', nodes: branches };
 }
 
@@ -1307,19 +1376,35 @@ function resolveFunctionInFile(
   warnings: Set<string>,
   errors: string[]
 ): StringNode | null {
-  // Check cache first
-  const cacheKey = `${filePath}::${functionName}`;
-  if (processFunctionCache.has(cacheKey)) {
-    return processFunctionCache.get(cacheKey) ?? null;
-  }
+  return memoizedRead(
+    processFunctionCache,
+    `${filePath}::${functionName}`,
+    { warnings, errors },
+    (recorded) =>
+      readFunctionInFile(
+        filePath,
+        functionName,
+        parsingOptions,
+        recorded.warnings,
+        recorded.errors
+      )
+  );
+}
 
+function readFunctionInFile(
+  filePath: string,
+  functionName: string,
+  parsingOptions: ParsingConfigOptions,
+  warnings: Set<string>,
+  errors: string[]
+): StringNode | null {
   let result: StringNode | null = null;
 
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     traverse(ast, {
@@ -1418,39 +1503,14 @@ function resolveFunctionInFile(
       // Handle function declarations: function interjection() { ... }
       FunctionDeclaration(path) {
         if (path.node.id?.name === functionName && result === null) {
-          const branches: StringNode[] = [];
-          path.traverse({
-            Function(innerPath) {
-              // Skip nested functions
-              innerPath.skip();
-            },
-            ReturnStatement(returnPath: NodePath) {
-              if (!t.isReturnStatement(returnPath.node)) {
-                return;
-              }
-              const returnArg = returnPath.node.argument;
-              if (!returnArg || !t.isExpression(returnArg)) {
-                return;
-              }
-              const returnResult = parseStringExpression(
-                returnArg,
-                returnPath,
-                filePath,
-                parsingOptions,
-                warnings,
-                errors
-              );
-              if (returnResult !== null) {
-                branches.push(returnResult);
-              }
-            },
-          });
-
-          if (branches.length === 1) {
-            result = branches[0];
-          } else if (branches.length > 1) {
-            result = { type: 'choice', nodes: branches };
-          }
+          result = readReturns(
+            path,
+            filePath,
+            parsingOptions,
+            warnings,
+            errors,
+            false
+          );
         }
       },
       // Handle variable declarations: const interjection = () => { ... }
@@ -1476,68 +1536,14 @@ function resolveFunctionInFile(
               return;
             }
 
-            const bodyPath = initPath.get('body');
-            const branches: StringNode[] = [];
-
-            // Handle expression body: () => "day"
-            if (!Array.isArray(bodyPath) && t.isExpression(bodyPath.node)) {
-              const bodyResult = parseStringExpression(
-                bodyPath.node,
-                bodyPath,
-                filePath,
-                parsingOptions,
-                warnings,
-                errors
-              );
-              if (bodyResult !== null) {
-                branches.push(bodyResult);
-              }
-            }
-            // Handle block body: () => { return "day"; }
-            else if (
-              !Array.isArray(bodyPath) &&
-              t.isBlockStatement(bodyPath.node)
-            ) {
-              const arrowFunction = initPath.node;
-              bodyPath.traverse({
-                Function(innerPath: NodePath) {
-                  // Skip nested functions
-                  innerPath.skip();
-                },
-                ReturnStatement(returnPath: NodePath) {
-                  // Only process return statements that are direct children of this function
-                  const parentFunction = returnPath.getFunctionParent();
-                  if (parentFunction?.node !== arrowFunction) {
-                    return;
-                  }
-
-                  if (!t.isReturnStatement(returnPath.node)) {
-                    return;
-                  }
-                  const returnArg = returnPath.node.argument;
-                  if (!returnArg || !t.isExpression(returnArg)) {
-                    return;
-                  }
-                  const returnResult = parseStringExpression(
-                    returnArg,
-                    returnPath,
-                    filePath,
-                    parsingOptions,
-                    warnings,
-                    errors
-                  );
-                  if (returnResult !== null) {
-                    branches.push(returnResult);
-                  }
-                },
-              });
-            }
-
-            if (branches.length === 1) {
-              result = branches[0];
-            } else if (branches.length > 1) {
-              result = { type: 'choice', nodes: branches };
-            }
+            result = readReturns(
+              initPath,
+              filePath,
+              parsingOptions,
+              warnings,
+              errors,
+              false
+            );
           }
           // Handle string/numeric/boolean/null constants
           else if (t.isStringLiteral(init)) {
@@ -1551,8 +1557,7 @@ function resolveFunctionInFile(
           else if (t.isTemplateLiteral(init)) {
             const parts: StringNode[] = [];
             let failed = false;
-            for (let index = 0; index < init.quasis.length; index++) {
-              const quasi = init.quasis[index];
+            for (const [index, quasi] of init.quasis.entries()) {
               const text = quasi.value.cooked ?? quasi.value.raw ?? '';
               if (text) {
                 parts.push({ type: 'text', text });
@@ -1575,10 +1580,11 @@ function resolveFunctionInFile(
               }
             }
             if (!failed) {
+              const [onlyPart] = parts;
               if (parts.length === 0) {
                 result = { type: 'text', text: '' };
-              } else if (parts.length === 1) {
-                result = parts[0];
+              } else if (parts.length === 1 && onlyPart) {
+                result = onlyPart;
               } else {
                 result = { type: 'sequence', nodes: parts };
               }
@@ -1604,7 +1610,8 @@ function resolveFunctionInFile(
               );
               if (resolved) branches.push(resolved);
             }
-            if (branches.length === 1) result = branches[0];
+            const [onlyBranch] = branches;
+            if (branches.length === 1 && onlyBranch) result = onlyBranch;
             else if (branches.length > 1)
               result = { type: 'choice', nodes: branches };
           }
@@ -1613,18 +1620,11 @@ function resolveFunctionInFile(
     });
   } catch (error) {
     // File read or parse error - return null
-    warnings.add(
-      warnDeriveFunctionNoResultsSync(
-        filePath,
-        functionName,
-        'file read/parse error: ' + error
-      )
-    );
+    warnings.add(sourceParseErrorSync(filePath, error));
+    recordUnreadFile(filePath);
     result = null;
   }
 
-  // Cache the result
-  processFunctionCache.set(cacheKey, result);
   return result;
 }
 
@@ -1680,22 +1680,17 @@ export function nodeToStrings(node: StringNode | null): string[] {
  * @example cartesianProduct([["Hello "], ["day", "night"]]) → ["Hello day", "Hello night"]
  */
 function cartesianProduct(arrays: string[][]): string[] {
-  if (arrays.length === 0) {
+  const [first, ...rest] = arrays;
+  if (!first) {
     return [];
   }
 
-  if (arrays.length === 1) {
-    return arrays[0];
-  }
+  let result = first;
 
-  // Start with first array
-  let result = arrays[0];
-
-  // Combine with each subsequent array
-  for (let i = 1; i < arrays.length; i++) {
+  for (const array of rest) {
     const newResult: string[] = [];
     for (const prev of result) {
-      for (const curr of arrays[i]) {
+      for (const curr of array) {
         newResult.push(prev + curr);
       }
     }

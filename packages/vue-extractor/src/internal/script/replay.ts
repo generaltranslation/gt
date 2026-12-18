@@ -1097,6 +1097,17 @@ export function createReplayAnalysis({
     return true;
   }
 
+  function isNonMutatingCallTarget(value: ReplayValue | undefined): boolean {
+    if (value?.type !== 'leaf') return false;
+    const { node, scope } = value.expression;
+    return (
+      value.knownValue?.type === 'string' ||
+      (node.type === 'Identifier' &&
+        !scope.getBinding(node.name) &&
+        ORDINARY_GLOBAL_VALUES.has(node.name))
+    );
+  }
+
   /** Evaluates known wrappers, transforms, and mutators in source order. */
   function evaluateReplayCall(
     node: t.CallExpression | t.OptionalCallExpression,
@@ -1166,7 +1177,10 @@ export function createReplayAnalysis({
         ? { type: 'computed', getter, writePolicy: 'forward' }
         : undefined;
     }
-    if (wrapper?.type === 'hook') {
+    if (
+      wrapper?.type === 'hook' ||
+      (wrapper?.type === 'string' && first?.type === 'ObjectExpression')
+    ) {
       return createReplayLeaf(node, scope, state);
     }
 
@@ -1316,15 +1330,7 @@ export function createReplayAnalysis({
       state,
       context
     );
-    if (
-      replayCallee?.type === 'leaf' &&
-      (replayCallee.knownValue?.type === 'string' ||
-        (replayCallee.expression.node.type === 'Identifier' &&
-          !replayCallee.expression.scope.getBinding(
-            replayCallee.expression.node.name
-          ) &&
-          ORDINARY_GLOBAL_VALUES.has(replayCallee.expression.node.name)))
-    ) {
+    if (isNonMutatingCallTarget(replayCallee)) {
       return {
         type: 'leaf',
         expression: { node, scope },
@@ -2322,6 +2328,19 @@ export function createReplayAnalysis({
       return;
     }
     const expression = unwrapExpression(path.node.expression);
+    if (expression?.type === 'TaggedTemplateExpression') {
+      const target = evaluateReplayExpression(
+        expression.tag,
+        path.scope,
+        state,
+        context
+      );
+      if (isNonMutatingCallTarget(target)) {
+        const quasi = state.paths.get(expression.quasi);
+        if (quasi) invalidateReplayStatement(quasi, state, context);
+        return;
+      }
+    }
     if (
       expression?.type === 'UnaryExpression' &&
       expression.operator === 'delete' &&

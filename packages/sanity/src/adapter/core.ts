@@ -1,13 +1,12 @@
-import { GT } from 'generaltranslation';
-import { configureApiClient } from './api';
-
-export { api } from './api';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
-import type { Secrets } from '../types';
+import { GTIntl } from 'generaltranslation/internal';
+import { GeneralTranslation, type ProjectHandle } from 'generaltranslation';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import type { Secrets } from '../types/types';
 import type {
   TranslateDocumentFilter,
   DedupeFields,
   IgnoreFields,
+  PreserveFields,
   SkipFields,
   FieldLevelTranslationMode,
   TranslationPreferences,
@@ -16,7 +15,13 @@ import { SECRETS_NAMESPACE } from '../utils/shared';
 import type { PortableTextHtmlComponents } from '@portabletext/to-html';
 import type { CustomDeserializers } from '../serialization/types';
 import type { PreviewUrlConfig } from '../translation/previewUrls';
-export const gt = new GT();
+/** The plugin's source locale and custom mapping; no credentials. */
+export let gt = new GTIntl();
+
+/** Replaces `gt` with the one the plugin built from its options. */
+export function configureGt(intl: GTIntl) {
+  gt = intl;
+}
 
 /**
  * Built-in defaults for the automatic actions.
@@ -41,16 +46,35 @@ export const DEFAULT_TRANSLATION_PREFERENCES: TranslationPreferences = {
   preserveExistingTranslations: false,
 };
 
-export function overrideConfig(secrets: Secrets | null) {
-  const config = {
-    ...(secrets?.project && { projectId: secrets.project }),
-    ...(secrets?.secret && { apiKey: secrets.secret }),
-  };
-  gt.setConfig(config);
-  configureApiClient({ ...config, customMapping: gt.customMapping });
+/** The project in the Studio secrets, authenticated with their API key. */
+export function projectFor(secrets: Secrets | null): ProjectHandle {
+  if (!secrets?.secret) throw new Error(missingSecretDiagnostic);
+  if (!secrets.project) throw new Error(missingProjectDiagnostic);
+  return new GeneralTranslation({
+    apiKey: secrets.secret,
+    projectId: secrets.project,
+    localeConfig: {
+      defaultLocale: gt.defaultLocale,
+      customMapping: gt.customMapping,
+    },
+  });
 }
 
-export class GTConfig {
+const missingSecretDiagnostic = createDiagnosticMessage({
+  source: 'gt-sanity',
+  severity: 'Error',
+  whatHappened: 'Translation needs a General Translation API key',
+  fix: 'Add the API key to the plugin secrets in the Studio',
+});
+
+const missingProjectDiagnostic = createDiagnosticMessage({
+  source: 'gt-sanity',
+  severity: 'Error',
+  whatHappened: 'Translation needs a General Translation project ID',
+  fix: 'Add the project ID to the plugin secrets in the Studio',
+});
+
+class GTConfig {
   secretsNamespace: string;
   languageField: string;
   sourceLocale: string;
@@ -60,6 +84,7 @@ export class GTConfig {
   ignoreFields: IgnoreFields[];
   dedupeFields: DedupeFields[];
   skipFields: SkipFields[];
+  preserveFields: PreserveFields[];
   translateDocuments: TranslateDocumentFilter[];
   additionalStopTypes: string[];
   additionalSerializers: Partial<PortableTextHtmlComponents>;
@@ -91,7 +116,8 @@ export class GTConfig {
     fieldLevelDocuments: TranslateDocumentFilter[] = [],
     preferences: TranslationPreferences = DEFAULT_TRANSLATION_PREFERENCES,
     allowNonDefaultSourceLocales: boolean = false,
-    previewUrl: PreviewUrlConfig | null = null
+    previewUrl: PreviewUrlConfig | null = null,
+    preserveFields: PreserveFields[] = []
   ) {
     this.secretsNamespace = secretsNamespace;
     this.languageField = languageField;
@@ -112,6 +138,7 @@ export class GTConfig {
     this.preferences = preferences;
     this.allowNonDefaultSourceLocales = allowNonDefaultSourceLocales;
     this.previewUrl = previewUrl;
+    this.preserveFields = preserveFields;
   }
 
   static getInstance() {
@@ -119,7 +146,7 @@ export class GTConfig {
       this.instance = new GTConfig(
         SECRETS_NAMESPACE,
         'language',
-        gt.sourceLocale || libraryDefaultLocale,
+        gt.defaultLocale,
         [],
         [],
         () => '',
@@ -155,7 +182,8 @@ export class GTConfig {
     fieldLevelDocuments: TranslateDocumentFilter[] = [],
     preferences: TranslationPreferences = DEFAULT_TRANSLATION_PREFERENCES,
     allowNonDefaultSourceLocales: boolean = false,
-    previewUrl: PreviewUrlConfig | null = null
+    previewUrl: PreviewUrlConfig | null = null,
+    preserveFields: PreserveFields[] = []
   ) {
     this.secretsNamespace = secretsNamespace;
     this.languageField = languageField;
@@ -176,6 +204,7 @@ export class GTConfig {
     this.preferences = preferences;
     this.allowNonDefaultSourceLocales = allowNonDefaultSourceLocales;
     this.previewUrl = previewUrl;
+    this.preserveFields = preserveFields;
   }
 
   getSecretsNamespace() {
@@ -206,6 +235,9 @@ export class GTConfig {
   }
   getSkipFields() {
     return this.skipFields;
+  }
+  getPreserveFields() {
+    return this.preserveFields;
   }
   getTranslateDocuments() {
     return this.translateDocuments;

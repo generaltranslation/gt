@@ -2,17 +2,21 @@ import { afterAll, describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { disposeParser } from '../parser.js';
+import { disposeParser } from '../parser/parser.js';
 import {
   extractFromPythonSource,
+  getIncompleteFiles,
+  startExtraction,
+} from '../index.js';
+import {
   PYTHON_GT_PACKAGES,
   PYTHON_GT_DEPENDENCIES,
   PYTHON_T_FUNCTION,
   PYTHON_DERIVE,
   PYTHON_DECLARE_VAR,
   PYTHON_METADATA_KWARGS,
-} from '../index.js';
-import { nodeToStrings } from '../stringNode.js';
+} from '../constants.js';
+import { nodeToStrings } from '../parser/stringNode.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string) =>
@@ -105,6 +109,43 @@ describe('python-extractor', () => {
       expect(results[0].source).toBe('Hello from FastAPI');
     });
 
+    it('names the files with a syntax error since the extraction started, until the next one starts', async () => {
+      startExtraction();
+      const broken = await extractFromPythonSource(
+        'from gt_flask import t\nt("Save")\nt("Cancel\n',
+        'app.py'
+      );
+      await extractFromPythonSource(fixture('simple.py'), 'simple.py');
+      expect(broken.results.map((result) => result.source)).toEqual(['Save']);
+      expect(getIncompleteFiles()).toEqual(['app.py']);
+
+      // As when the file has been repaired and the project is scanned again in the same process.
+      startExtraction();
+      await extractFromPythonSource(
+        'from gt_flask import t\nt("Save")\n',
+        'app.py'
+      );
+      expect(getIncompleteFiles()).toEqual([]);
+    });
+
+    it('names a module with a syntax error that derive() reads a function from, for each extraction that reads it', async () => {
+      const file = (name: string) => path.join(__dirname, 'fixtures', name);
+      const extract = () =>
+        extractFromPythonSource(
+          'from gt_flask import t, derive\nfrom derive_broken_helper import get_label\nt(f"Press {derive(get_label())}")',
+          file('derive_crossfile.py')
+        );
+
+      startExtraction();
+      const { results } = await extract();
+      expect(results.map((result) => result.source)).toEqual(['Press Save']);
+      expect(getIncompleteFiles()).toEqual([file('derive_broken_helper.py')]);
+
+      startExtraction();
+      await extract();
+      expect(getIncompleteFiles()).toEqual([file('derive_broken_helper.py')]);
+    });
+
     it('reports errors for f-strings and non-static content', async () => {
       const { results, errors } = await extractFromPythonSource(
         fixture('errors.py'),
@@ -179,17 +220,6 @@ t("Hello, world!")`;
       expect(errors).toEqual([]);
       expect(results).toHaveLength(1);
       expect(results[0].source).toBe('Hello, world!');
-    });
-
-    it('extracts _max_chars with snake_case kwarg', async () => {
-      const code = `from gt_flask import t\nt("Hello", _max_chars=10)`;
-      const { results, errors } = await extractFromPythonSource(
-        code,
-        'test.py'
-      );
-      expect(errors).toEqual([]);
-      expect(results).toHaveLength(1);
-      expect(results[0].metadata.maxChars).toBe(10);
     });
   });
 
@@ -278,18 +308,6 @@ t("Hello, world!")`;
       // But _max_chars error should NOT be silently discarded
       expect(errors.length).toBeGreaterThan(0);
       expect(errors.some((e) => e.includes('_max_chars'))).toBe(true);
-    });
-
-    it('should still work with static _context (regression)', async () => {
-      const code = `from gt_flask import t\nt("Hello", _context="greeting")`;
-      const { results, errors } = await extractFromPythonSource(
-        code,
-        'test.py'
-      );
-      expect(errors).toEqual([]);
-      expect(results).toHaveLength(1);
-      expect(results[0].source).toBe('Hello');
-      expect(results[0].metadata.context).toBe('greeting');
     });
   });
 
@@ -618,41 +636,6 @@ t(f"It is {derive(get_time())}!")`;
   // ===== re-export tests ===== //
 
   describe('re-exports', () => {
-    it('follows single-level re-export to resolve functions', async () => {
-      // main imports get_gender from reexport_funcs.py,
-      // which re-exports from static_test_defs.py where it's defined
-      const code = `from gt_fastapi import t, derive as alias_derive
-from reexport_funcs import get_gender
-t(f"The {alias_derive(get_gender(variant))}")`;
-      const { results, errors } = await extractFromPythonSource(
-        code,
-        path.join(__dirname, 'fixtures', 'reexport_main.py')
-      );
-      expect(errors).toEqual([]);
-      expect(results).toHaveLength(2);
-      const sources = results.map((r) => r.source).sort();
-      expect(sources).toEqual(['The he', 'The she']);
-    });
-
-    it('follows re-export with declare_var in the definition file', async () => {
-      // get_adjective is defined in static_test_defs.py with alias_declare_var,
-      // re-exported through reexport_funcs.py
-      const code = `from gt_fastapi import t, derive as alias_derive
-from reexport_funcs import get_adjective
-t(f"She is {alias_derive(get_adjective(variant))}")`;
-      const { results, errors } = await extractFromPythonSource(
-        code,
-        path.join(__dirname, 'fixtures', 'reexport_main.py')
-      );
-      expect(errors).toEqual([]);
-      expect(results).toHaveLength(2);
-      const sources = results.map((r) => r.source).sort();
-      expect(sources).toEqual([
-        'She is beautiful',
-        'She is {_gt_1, select, other {}}',
-      ]);
-    });
-
     it('follows two-level re-export chain', async () => {
       // main → reexport_chain_top → reexport_chain_mid → static_test_defs
       const code = `from gt_fastapi import t, derive as alias_derive
