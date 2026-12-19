@@ -20,7 +20,6 @@ import {
 import {
   followSiteCallbacks,
   getFieldRead,
-  getOverwrite,
   isWriteTarget,
 } from './objectValues.js';
 import { parseHashMetadata } from './parseHashMetadata.js';
@@ -214,7 +213,7 @@ function processTagReference(
     return;
   }
   // const { t: tag = t } = options
-  const defaulted = getDefaultBinding(argument);
+  const defaulted = !configuredOptions && getDefaultBinding(argument);
   if (defaulted) {
     processTagBinding(defaulted, configuredOptions, {
       ...context,
@@ -322,16 +321,7 @@ function processTagUse(
       processTagBinding(alias, parent.node.arguments, configuredContext);
       return true;
     }
-    // const { t: tag = t({ ...options }) } = props
-    const defaulted = getDefaultBinding(configured);
-    if (defaulted) {
-      processTagBinding(defaulted, parent.node.arguments, {
-        ...configuredContext,
-        conditional: true,
-      });
-      return true;
-    }
-    // { t: t({ ...options }) }
+    // helper({ t: t({ ...options }) })
     if (
       followObjectMember(configured, parent.node.arguments, configuredContext)
     ) {
@@ -388,7 +378,7 @@ function processObjectReference(
     }
     if (key !== undefined) return;
   }
-  // { ...options }, { nested: options }
+  // { nested: options }
   if (followObjectMember(value, options, context)) return;
   // const props = options
   const alias = getAliasBinding(parent, value.node);
@@ -443,8 +433,8 @@ function processObjectReference(
 }
 
 /**
- * Follows the object literal that `value` is a member or spread of, unless a
- * later member replaces it. False when the object cannot be followed.
+ * Follows the object literal that `value` is a field of. False when the
+ * object cannot be followed.
  */
 function followObjectMember(
   value: NodePath,
@@ -453,35 +443,60 @@ function followObjectMember(
 ): boolean {
   const member = value.parentPath;
   const object = member?.parentPath;
-  const fields = context.fields ?? [];
-  if (!member || !object?.isObjectExpression()) return false;
-  let objectFields: readonly string[];
-  if (member.isObjectProperty() && member.node.value === value.node) {
-    const key = getKey(member.node, member.scope);
-    if (key === undefined || key === '__proto__') return false;
-    objectFields = [key, ...fields];
-  } else if (member.isSpreadElement() && fields.length) {
-    objectFields = fields;
-  } else {
+  if (
+    !member?.isObjectProperty() ||
+    member.node.value !== value.node ||
+    !object?.isObjectExpression()
+  )
     return false;
-  }
+  const key = getKey(member.node, member.scope);
+  if (key === undefined || key === '__proto__') return false;
   if (
     value.isIdentifier() &&
     isReassigned(value.scope.getBinding(value.node.name))
   ) {
     return false;
   }
-  let conditional = context.conditional;
   for (const later of member.getAllNextSiblings()) {
-    const overwrite = getOverwrite(later, objectFields[0]!); // objectFields is never empty
-    if (overwrite === 'yes') return true;
-    if (overwrite === 'unknown') return false;
-    if (overwrite === 'caller') conditional = true;
+    if (later.isSpreadElement()) return false;
+    const laterKey = getKey(later.node as t.ObjectMember, later.scope);
+    if (laterKey === undefined || laterKey === key) return false;
+  }
+  const fields = [key, ...(context.fields ?? [])];
+  // helper({ ...props, t: t({ ...options }) }) is followed only into a local function that destructures `t`.
+  if (
+    options ||
+    member.getAllPrevSiblings().some((earlier) => earlier.isSpreadElement())
+  ) {
+    const { config, follower } = context;
+    const optionsFile = context.optionsFile ?? config.file;
+    return (
+      !!follower &&
+      !context.conditional &&
+      fields.length === 1 &&
+      followTagArgument(
+        object.parentPath,
+        object.node,
+        options,
+        optionsFile,
+        config.file,
+        follower,
+        context.hookOwner,
+        () =>
+          getOptionsKey(
+            options,
+            context.configuredAt ?? value.node,
+            optionsFile,
+            context
+          ),
+        fields,
+        true
+      )
+    );
   }
   processTagReference(object, options, {
     ...context,
-    fields: objectFields,
-    conditional,
+    fields,
     reportAt: context.reportAt ?? value.node,
   });
   return true;
@@ -512,14 +527,7 @@ function followCallerCallbacks(
   if (!follower || !call?.isCallExpression()) return false;
   const index = getArgumentIndex(call, argument.node);
   if (index === undefined) return false;
-  return followSiteCallbacks(
-    call,
-    argument,
-    index,
-    config.file,
-    follower,
-    (options, at) => getOptionsKey(options, at, config.file, context)
-  );
+  return followSiteCallbacks(call, argument, index, config.file, follower);
 }
 
 /** The argument position of each React hook's dependency array. */

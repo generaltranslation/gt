@@ -642,9 +642,9 @@ describe('extraction with and without the cache', () => {
     'keeps object argument hashes with reversed callers: %s',
     async (reverse) => {
       const calls = [
-        "renderHeader({ t: t({ context: 'page' }), id: 1 })",
+        'renderHeader({ t, id: 1 })',
         'useLabel({ label: (t) => t`Default` })',
-        "useLabel({ label: (t) => t`Own`, t: t({ context: 'own' }) })",
+        'useLabel({ label: (t) => t`Own`, t })',
       ];
       if (reverse) calls.reverse();
       await inProject(
@@ -658,7 +658,7 @@ describe('extraction with and without the cache', () => {
             `import type { GT } from 'gt-next';
         import { renderHeader } from './header';
         type Options = { t?: GT; label: (t: GT) => string };
-        function useLabel(options: Options) { const t = useGT(); const { label, t: tag = t({ context: 'default' }) } = options; return label(tag); }`
+        function useLabel(options: Options) { const t = useGT(); const { label, t: tag = t } = options; return label(tag); }`
           ),
         },
         async () => {
@@ -666,12 +666,9 @@ describe('extraction with and without the cache', () => {
           expect(warm.result.warnings).toEqual([]);
           expect(
             warm.result.updates
-              .map(
-                ({ metadata, source }) =>
-                  `${String(source)}:${String(metadata.context)}`
-              )
+              .map(({ source }) => String(source))
               .sort((a, b) => a.localeCompare(b))
-          ).toEqual(['Default:default', 'Header:page', 'Own:own']);
+          ).toEqual(['Default', 'Header', 'Own']);
         }
       );
     }

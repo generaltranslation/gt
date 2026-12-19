@@ -13,12 +13,12 @@ import {
   isTypeReference,
   queueParameter,
   readsArguments,
+  unconfiguredTagKey,
   visibleBinding,
   type HelperFollower,
 } from './followHelpers.js';
 import { getImportedName } from './imports.js';
 import { isTypeWrapper } from './staticValues.js';
-import type { TagOptions } from './types.js';
 
 /** The call each function was entered through, by function. */
 type Sites = ReadonlyMap<t.Node, NodePath<t.CallExpression>>;
@@ -30,11 +30,11 @@ type Sites = ReadonlyMap<t.Node, NodePath<t.CallExpression>>;
  */
 type Resolution =
   | { path: NodePath }
-  | { absent: 'missing' | 'undefined' }
+  | { absent: true }
   | { expand: NodePath<t.Function> }
   | undefined;
 
-const missing = { absent: 'missing' } as const;
+const absent = { absent: true } as const;
 const maxDepth = 64;
 const maxContexts = 256;
 const maxSites = 4;
@@ -86,24 +86,6 @@ function writesMember(binding: Binding): boolean {
   return writes;
 }
 
-/**
- * Whether a member written after a value under `key` replaces it: 'caller'
- * when that depends on the arguments a function is called with.
- */
-export function getOverwrite(
-  member: NodePath,
-  key: string
-): 'yes' | 'no' | 'unknown' | 'caller' {
-  if (!member.isSpreadElement()) {
-    const name = getKey(member.node as t.ObjectMember, member.scope);
-    return name === undefined ? 'unknown' : name === key ? 'yes' : 'no';
-  }
-  const value = resolveValue(member.get('argument'), [key], new Map());
-  if (!value) return 'unknown';
-  if ('expand' in value) return 'caller';
-  return 'absent' in value && value.absent === 'missing' ? 'no' : 'yes';
-}
-
 function resolveValue(
   path: NodePath,
   fields: readonly string[],
@@ -119,8 +101,7 @@ function resolveValue(
   if (path.isIdentifier()) {
     const binding = visibleBinding(path.scope, path.node.name);
     if (binding) return resolveBinding(binding, fields, sites, depth + 1);
-    if (path.node.name !== 'undefined') return;
-    return fields.length ? missing : { absent: 'undefined' };
+    return path.node.name === 'undefined' ? absent : undefined;
   }
   if (path.isMemberExpression()) {
     const key = getKey(path.node, path.scope);
@@ -132,13 +113,9 @@ function resolveValue(
   if (!path.isObjectExpression()) return;
   const [field, ...rest] = fields;
   const members = path.get('properties');
+  if (members.some((member) => member.isSpreadElement())) return;
   for (let i = members.length - 1; i >= 0; i--) {
     const member = members[i]!; // i is within members
-    if (member.isSpreadElement()) {
-      const value = next(member.get('argument'), fields);
-      if (value && 'absent' in value && value.absent === 'missing') continue;
-      return value;
-    }
     const key = getKey(member.node as t.ObjectMember, member.scope);
     if (key === undefined) return;
     if (key !== field) continue;
@@ -147,7 +124,7 @@ function resolveValue(
       ? { path: member }
       : undefined;
   }
-  return missing;
+  return absent;
 }
 
 function resolveBinding(
@@ -170,7 +147,7 @@ function resolveBinding(
       fields,
       (f) =>
         argument === null
-          ? missing
+          ? absent
           : resolveValue(argument, f, sites, depth + 1),
       sites,
       depth
@@ -220,13 +197,6 @@ function resolvePattern(
     );
   }
   if (!pattern.isObjectPattern()) return;
-  const keys: string[] = [];
-  for (const property of pattern.node.properties) {
-    if (t.isRestElement(property)) continue;
-    const key = getKey(property, pattern.scope);
-    if (key === undefined) return;
-    keys.push(key);
-  }
   for (const property of pattern.get('properties')) {
     const { start, end } = property.node;
     if (
@@ -237,12 +207,9 @@ function resolvePattern(
       target.start >= end
     )
       continue;
-    if (property.isRestElement()) {
-      const [field] = fields;
-      if (property.node.argument !== target || field === undefined) return;
-      return keys.includes(field) ? missing : valueOf(fields);
-    }
-    const key = getKey(property.node as t.ObjectProperty, pattern.scope)!; // checked above
+    if (!property.isObjectProperty()) return;
+    const key = getKey(property.node, pattern.scope);
+    if (key === undefined) return;
     return resolvePattern(
       property.get('value') as NodePath,
       target,
@@ -270,28 +237,16 @@ function getSiteArgument(
   return args[index] ?? null;
 }
 
-/** The options of a useGT() or getGT() tag that `path` creates or configures. */
-function getTag(
-  path: NodePath,
-  sites: Sites,
-  depth = 0
-): { options: TagOptions | undefined; at: t.Node } | undefined {
+/** Whether `path` creates a useGT() or getGT() tag. */
+function isHookCall(path: NodePath): boolean {
   while (isTypeWrapper(path.node) || path.isAwaitExpression()) {
     path = path.isAwaitExpression()
       ? path.get('argument')
       : (path.get('expression') as NodePath);
   }
-  if (!path.isCallExpression() || depth > maxDepth) return;
+  if (!path.isCallExpression()) return false;
   const callee = path.get('callee');
-  if (callee.isIdentifier() && isHookImport(callee)) {
-    return { options: undefined, at: path.node };
-  }
-  if (!t.isObjectExpression(path.node.arguments[0])) return;
-  const base = resolveValue(callee, [], sites);
-  const tag = base && 'path' in base && getTag(base.path, sites, depth + 1);
-  return tag && !tag.options
-    ? { options: path.node.arguments, at: path.node }
-    : undefined;
+  return callee.isIdentifier() && isHookImport(callee);
 }
 
 function isHookImport(id: NodePath<t.Identifier>): boolean {
@@ -377,20 +332,12 @@ export function followSiteCallbacks(
   argument: NodePath,
   index: number,
   file: string,
-  follower: HelperFollower,
-  getOptionsKey: (
-    options: TagOptions | undefined,
-    at: t.Node
-  ) => string | undefined
+  follower: HelperFollower
 ): boolean {
   const callee = call.get('callee');
   if (!readsField(callee)) return false;
   const pending: Sites[] = [new Map()];
-  const found: {
-    param: Binding;
-    options: TagOptions | undefined;
-    at: t.Node;
-  }[] = [];
+  const found: Binding[] = [];
   let contexts = 0;
   for (let sites = pending.pop(); sites; sites = pending.pop()) {
     if (++contexts > maxContexts) return false;
@@ -413,20 +360,17 @@ export function followSiteCallbacks(
     if ('absent' in fn || 'absent' in tag) continue;
     const callback = fn.path;
     if (!callback.isFunction() || readsArguments(callback)) return false;
-    const value = getTag(tag.path, sites);
-    if (!value) return false;
+    if (!isHookCall(tag.path)) return false;
     const target = getParameter(callback, index, []);
     if (target === undefined) return false;
-    if (target !== null) found.push({ param: target.param, ...value });
+    if (target !== null) found.push(target.param);
   }
   // Queued only once every caller is read, so the result does not depend on their order.
-  for (const { param, options, at } of found) {
-    const key = getOptionsKey(options, at);
-    if (key === undefined) continue;
+  for (const param of found) {
     queueParameter(
       { param, fields: [], paramKey: getParameterKey(file, param, []), file },
-      key,
-      options,
+      unconfiguredTagKey,
+      undefined,
       file,
       follower
     );

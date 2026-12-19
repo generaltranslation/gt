@@ -1583,7 +1583,7 @@ ${
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          "return [build({ jobs: [], t }), build({ jobs: [1], t: t({ context: 'jobs' }) })];",
+          'return [build({ jobs: [], t }), build({ t, jobs: [1] })];',
           "import { build } from './build';"
         ),
         'build.ts': nav(
@@ -1591,7 +1591,7 @@ ${
           'export const build = ({ jobs, t }: { jobs: number[]; t: ReturnType<GT> }) => jobs.map(() => t`Job`);'
         ),
       }),
-      inline: ['t`Job`', "t({ context: 'jobs' })`Job`"],
+      inline: ['t`Job`'],
     },
     'a nested field of an object argument': {
       files: (host) => ({
@@ -1603,45 +1603,15 @@ ${
       }),
       inline: ['t`Destructured`'],
     },
-    'a field of an object argument, also holding a configured tag': {
+    'a field of an object argument read as a member': {
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          "return [renderHeader({ t }), renderHeader({ t: t({ context: 'page' }) })];",
+          'return renderHeader({ t });',
           'function renderHeader(options: { t: ReturnType<GT> }) {\n  return options.t`Header`;\n}'
         ),
       }),
-      inline: ['t`Header`', "t({ context: 'page' })`Header`"],
-    },
-    'a tag spread into a helper argument': {
-      files: (host) => ({
-        'page.tsx': withTag(
-          host,
-          "const props = { t }; return header({ ...props, id: 'a' });",
-          'function header({ t }: { t: GT; id: string }) { return t`Header`; }'
-        ),
-      }),
       inline: ['t`Header`'],
-    },
-    'only the last tag supplied by a spread or an explicit property': {
-      files: (host) => ({
-        'page.tsx': withTag(
-          host,
-          "const overrides = { t: t({ context: 'new' }) }; const key = 't'; return [header({ t, ...overrides }), footer({ ...overrides, [key]: t })];",
-          'function header({ t }: { t: ReturnType<GT> }) { return t`Heading`; }\nfunction footer({ t }: { t: GT }) { return t`Footer`; }'
-        ),
-      }),
-      inline: ["t({ context: 'new' })`Heading`", 't`Footer`'],
-    },
-    'only the tag in the last of two local spreads': {
-      files: (host) => ({
-        'page.tsx': withTag(
-          host,
-          "const first = { t }; const overrides = { t: t({ context: 'new' }) }; return header({ ...first, ...overrides });",
-          'function header({ t }: { t: ReturnType<GT> }) { return t`Heading`; }'
-        ),
-      }),
-      inline: ["t({ context: 'new' })`Heading`"],
     },
     'a tag written and read through constant computed keys': {
       files: (host) => ({
@@ -1652,50 +1622,22 @@ ${
       }),
       inline: ['t`Member`', 't`Binding`'],
     },
-    'only nested rest fields retained at their own depth': {
-      files: (host) => ({
-        'page.tsx': withTag(
-          host,
-          "const props = { data: { data: 1, t: t({ context: 'nested' }) } };\n  const { data: { data, ...kept } } = props;\n  const { data: { t: removed, ...rest } } = props;\n  const merged = { t, ...rest };\n  return [kept.t`Kept`, merged.t`Default`];"
-        ),
-      }),
-      inline: ["t({ context: 'nested' })`Kept`", 't`Default`'],
-    },
-    'a destructuring default tag only when omitted or explicitly undefined': {
-      files: (host) => ({
-        'page.tsx': withTag(
-          host,
-          "return [useLabel({label: t => t`Missing`}), useLabel({t: undefined, label: t => t`Undefined`}), useLabel({t: t({context:'other'}),label: t => t`Override`})];",
-          `type Tag = ReturnType<GT>;
+    'a destructuring default tag when omitted, undefined or supplied by the caller':
+      {
+        files: (host) => ({
+          'page.tsx': withTag(
+            host,
+            'return [useLabel({label: t => t`Missing`}), useLabel({t: undefined, label: t => t`Undefined`}), useLabel({t, label: t => t`Own`})];',
+            `type Tag = ReturnType<GT>;
           function useLabel(options: { t?: Tag; label: (t: Tag) => string }) {
             const t = useGT();
-            const {label, t: tag = t({context: 'default'})} = options;
+            const {label, t: tag = t} = options;
             return label(tag);
           }`
-        ),
-      }),
-      inline: [
-        "t({ context: 'default' })`Missing`",
-        "t({ context: 'default' })`Undefined`",
-        "t({ context: 'other' })`Override`",
-      ],
-    },
-    'a default tag only for callers that omit their own tag': {
-      files: (host) => ({
-        'page.tsx': withTag(
-          host,
-          "return [useLabel({ label: t => t`A` }), useLabel({ label: t => t`B`, t: t({ context: 'b' }) }), pass({ label: t => t`C`, t: t({ context: 'c' }) }), pass({ label: t => t`D` }), pass({ label: t => t`E` })];",
-          "type Tag = ReturnType<GT>;\ntype Options = { t?: Tag; label: (t: Tag) => string };\nfunction useLabel(options: Options) {\n  const t = useGT();\n  const props = { t: t({ context: 'default' }), ...options };\n  return props.label(props.t);\n}\nfunction pass(options: Options) { return useLabel(options); }"
-        ),
-      }),
-      inline: [
-        "t({ context: 'default' })`A`",
-        "t({ context: 'b' })`B`",
-        "t({ context: 'c' })`C`",
-        "t({ context: 'default' })`D`",
-        "t({ context: 'default' })`E`",
-      ],
-    },
+          ),
+        }),
+        inline: ['t`Missing`', 't`Undefined`', 't`Own`'],
+      },
     'message helpers and derive() in another file': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -3216,15 +3158,27 @@ ${
       `type Tag = ReturnType<GT>; declare const format: Tag;
       function useLabel(options: { t?: Tag; label: (t: Tag) => string }) {
         const t = useGT();
-        const { label, t: tag = t({ context: 'default' }) } = options;
+        const { label, t: tag = t } = options;
         return label(tag);
       }`,
+    ],
+    [
+      "return header({ t: t({ context: 'page' }) });",
+      "import { header } from './header';",
+    ],
+    [
+      "const bound = { id: 'a' }; return header({ ...bound, t });",
+      "import { header } from './header';",
     ],
   ])(
     'warns without guessing the translator for %s',
     async (body, declarations) => {
       const { result } = await extractProject(Libraries.GT_NEXT, () => ({
         'page.tsx': withTag(nextHost, body, declarations),
+        'header.ts': nav(
+          nextHost,
+          'export function header({ t }: { t: ReturnType<GT>; id?: string }) { return t`Wrong`; }'
+        ),
       }));
       expect(treeUpdates(result)).toEqual([]);
       expect(result.warnings).toEqual([

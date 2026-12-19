@@ -158,10 +158,10 @@ export function getPatternTarget(
 ): { id: t.Identifier; fields: readonly string[] } | null | undefined {
   const [field, ...rest] = fields;
   const matches: t.ObjectProperty[] = [];
-  let restElement: t.RestElement | undefined;
+  let hasRest = false;
   for (const property of pattern.properties) {
     if (t.isRestElement(property)) {
-      restElement = property;
+      hasRest = true;
       continue;
     }
     const key = getKey(property, scope);
@@ -170,12 +170,7 @@ export function getPatternTarget(
   }
   const [match, duplicate] = matches;
   if (duplicate) return;
-  if (!match) {
-    if (!restElement) return null;
-    return t.isIdentifier(restElement.argument)
-      ? { id: restElement.argument, fields }
-      : undefined;
-  }
+  if (!match) return hasRest ? undefined : null;
   const value = t.isAssignmentPattern(match.value)
     ? match.value.left
     : match.value;
@@ -209,7 +204,9 @@ export function followTagArgument(
   /** Parses `options` into a key, or reports them and returns undefined. */
   getOptionsKey: () => string | undefined,
   /** The fields of `arg` that hold the tag, as in `helper({ t })`. */
-  fields: readonly string[] = []
+  fields: readonly string[] = [],
+  /** Follows the fields only into a local function that destructures them. */
+  localOnly = false
 ): boolean {
   if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
     return false;
@@ -218,8 +215,9 @@ export function followTagArgument(
   if (index === undefined) return false;
   const binding = helperBinding(call.scope, call.node.callee.name);
   if (
-    (fields.length || binding?.kind === 'param') &&
-    !visibleBinding(call.scope, call.node.callee.name)
+    (localOnly && binding?.kind === 'module') ||
+    ((fields.length || binding?.kind === 'param') &&
+      !visibleBinding(call.scope, call.node.callee.name))
   )
     return false;
   const importKey = getImportKey(binding, file, follower);
@@ -244,7 +242,11 @@ export function followTagArgument(
     const followable = !found.reassigned && !readsArguments(found.fn);
     if (target === null) return followable;
     const { param } = target;
-    if (fields.length && (!followable || isReassigned(param))) return false;
+    if (
+      (localOnly && target.fields.length) ||
+      (fields.length && (!followable || isReassigned(param)))
+    )
+      return false;
     const key = getOptionsKey();
     if (key === undefined) return true;
     const parameter: ImportedParameter = {
