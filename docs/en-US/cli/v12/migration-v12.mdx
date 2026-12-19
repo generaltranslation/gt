@@ -15,6 +15,332 @@ File-only projects can skip `gt migrate`. Before running the v12 CLI, check the 
   It updates files on disk and uploads nothing, so your next `gt translate` or `gt stage` could **retranslate everything**. Run `gt migrate` before either command, even if you store translations locally.
 </Callout>
 
+## Migrate with a coding agent [#agent]
+
+Copy this prompt into Claude Code, Codex, Cursor, or another coding agent in the directory that holds `gt.config.json`. The agent inspects the project, upgrades it, converts its messages, runs `gt migrate`, and checks the result. It stops for your answer before it changes translations in the cloud or overwrites translation files.
+
+````markdown title="migration-prompt.md"
+# Migrate this project from General Translation v11 to v12
+
+Upgrade this project to General Translation v12 and keep its existing
+translations. Work through the steps in order. Each step starts
+with a comment that says what it does and why. Stop where a step says STOP and
+wait for my answer. Check `--help` output and
+https://generaltranslation.com/docs/cli/v12/migration-v12.mdx instead of
+guessing a command or a flag.
+
+## Step 1. Inspect the project
+
+<!-- Decides which steps apply. Report what you find, then STOP. -->
+
+Read package.json, the package lockfile, gt.config.json, the scripts that run `gt`
+commands, and CI workflow files. Report:
+
+- The package manager.
+- Each General Translation package and its version: gt, gt-next, gt-react,
+  gt-react-native, gt-tanstack-start, gt-node, gt-i18n, gt-vue, gt-svelte,
+  generaltranslation.
+- Whether the project translates inline messages with gt-next, gt-react,
+  gt-react-native, gt-tanstack-start, gt-vue, gt-svelte, gt-node, or gt-i18n.
+  Only these projects need `gt migrate`. File-only projects skip steps 4
+  and 5.
+- Whether the project uses the cloud (`projectId` in gt.config.json,
+  GT_PROJECT_ID, or scripts that run `gt translate` or `gt stage`) or manages
+  translations independently of General Translation (`gt generate`). Projects
+  that run `gt translate` or `gt stage` use the cloud even if they store
+  translations locally.
+- Whether `stageTranslations` is true in gt.config.json.
+- Every flag that `gt translate` or `gt stage` receives in scripts and CI,
+  such as --branch, --config, --src, --dictionary, --locales, and
+  --enable-branching.
+- Whether the app loads translations from the General Translation CDN.
+- Whether gt.config.json sets options.experimentalAddHeaderAnchorIds.
+- Whether the git working tree is clean.
+
+Then tell me to pause CI jobs that run `gt translate` or `gt stage` until the
+migration is done. If the app uses the CDN, tell me to pin the deployed
+version first, because migration changes what unpinned apps receive.
+STOP until I confirm how the project manages translations and which
+destination flags to use.
+
+## Step 2. Rename the v11 file options
+
+<!-- v12 checks gt.config.json before every command, gt migrate included. -->
+
+In gt.config.json and in the matching flags in scripts and CI, rename these
+keys under `options` and keep their values:
+
+- experimentalLocalizeStaticUrls -> localizeStaticUrls
+  (flag --experimental-localize-static-urls -> --localize-static-urls)
+- experimentalHideDefaultLocale -> hideDefaultLocale
+  (flag --experimental-hide-default-locale -> --hide-default-locale)
+- experimentalLocalizeStaticImports -> localizeStaticImports
+  (flag --experimental-localize-static-imports -> --localize-static-imports)
+- experimentalLocalizeRelativeAssets -> localizeRelativeAssets
+  (flag --experimental-localize-relative-assets -> --localize-relative-assets)
+- experimentalCanonicalLocaleKeys -> canonicalLocaleKeys (no flag)
+- In each options.jsonSchema composite entry, experimentalSort -> sort.
+
+Leave experimentalFlattenJsonFiles and experimentalClearLocaleDirs unchanged.
+
+If options.experimentalAddHeaderAnchorIds is set, remove it. v12 replaces it
+with options.headingIds, which needs both `format` ("mintlify" or
+"fumadocs") and `mode` ("generate" or "preserve"). STOP and ask me which
+renderer the site uses before adding headingIds. Leave headingIds out if I do
+not want heading IDs. Plain MDX shows `\{#setup\}` as text, so never guess.
+
+## Step 3. Install v12
+
+<!-- The latest npm tag holds v12 of each package. -->
+
+Upgrade every General Translation package in package.json to the `@latest`
+tag with the project's package manager. Keep `gt` a dev dependency.
+For example, a Next.js project on npm runs:
+
+```bash
+# Install v12 of the SDK.
+npm install gt-next@latest
+# Install v12 of the CLI as a dev dependency.
+npm install --save-dev gt@latest
+```
+
+With pnpm, yarn, or bun, use `pnpm add`, `yarn add`, or `bun add` and
+`--save-dev` or `--dev`. Swap gt-next for the SDK this project uses.
+
+Confirm the v12 CLI runs. File-only projects have no `migrate` or `validate`
+command, so run `npx gt --help` there instead.
+
+```bash
+# Confirm the v12 CLI runs: an inline project lists --dry-run and --local.
+npx gt migrate --help
+```
+
+## Step 4. Convert messages to tagged templates
+
+<!-- v12 messages are tagged templates, and gt migrate scans this syntax. -->
+
+Trace imports and aliases for t, msg, tx and the functions returned by useGT()
+and getGT(). Leave unrelated functions, existing tags, JSX components and
+/compat dictionaries alone.
+
+In Vue and Svelte, include script blocks, template expressions and shared JS/TS
+modules. Keep Vue translations in templates or computed getters, and Svelte
+translations in markup or $derived expressions. Import module-level t and m
+only from gt-vue/spa or gt-svelte/spa after initializeGTSPA. Don't introduce
+/compat imports in either framework. Vue's previous plain strings treated
+braces as literal text. Don't turn them into variables. For Svelte runtime
+translations, import tx and dyn from gt-svelte and pass the request locale on
+the server. In Vue, move shared configuration to initializeGT() before creating
+the app plugin. Keep SvelteKit's server and browser setup separate from
+browser-only SPA initialization.
+
+Keep text, whitespace, punctuation and placeholder names intact. Import msg,
+plural, ordinal, select, part, n, num, date, time and derive from the SDK's
+main entry (for example, gt-react). Move derive there from generaltranslation.
+Only import the helpers you use. derive() now requires TypeScript: TypeScript
+must be able to determine every possible string value.
+
+In Next.js Server Components, use these import paths:
+
+```ts
+import { plural, part, n, derive } from 'gt-next';
+import { getGT, getMessages, tx, dyn } from 'gt-next/server';
+```
+
+In Node.js with gt-node, import tx and dyn from gt-node.
+
+Use plain strings for static branches and part for branches with values. Keep
+each message together so translators can reorder its parts.
+
+```ts
+// 1. Plain text
+t('Search products') // before
+t`Search products` // after
+
+// 2. Keep the placeholder name even when the value is a property
+t('{name} commented on your post', { name: user.displayName }) // before
+t`${{ name: user.displayName }} commented on your post` // after
+
+// 3. Move message options before the template and drop their $ prefix
+t('Open', { $context: 'verb', $maxChars: 12, $requiresReview: true }) // before
+t({ context: 'verb', maxChars: 12, requiresReview: true })`Open` // after
+
+// 4. Keep exact counts and use n for # inside a plural branch
+t('{count, plural, =0 {No unread messages} one {One unread message} other {# unread messages}}', { count }) // before
+t`${plural({ count }, {
+  '=0': 'No unread messages',
+  one: 'One unread message',
+  other: part`${n} unread messages`,
+})}` // after
+
+// 5. Use ordinal for ranks and preserve each suffix
+t('This is your {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} order with us', { place }) // before
+t`This is your ${ordinal({ place }, {
+  one: part`${n}st`, two: part`${n}nd`,
+  few: part`${n}rd`, other: part`${n}th`,
+})} order with us` // after
+
+// 6. Keep the fallback when selecting by string
+t('{gender, select, female {She} male {He} other {They}} liked your photo', { gender }) // before
+t`${select({ gender }, {
+  female: 'She', male: 'He', other: 'They',
+})} liked your photo` // after
+
+// 7. Preserve the currency from the ICU number skeleton
+t('Your balance is {amount, number, ::currency/USD}', { amount }) // before
+t`Your balance is ${num({ amount }, { style: 'currency', currency: 'USD' })}` // after
+
+// 8. Keep date and time styles on the same value
+t('Starts {start, date, medium} at {start, time, short}', { start }) // before
+t`Starts ${date({ start }, { style: 'medium' })} at ${time({ start }, { style: 'short' })}` // after
+
+// 9. Define a message now and render it later with m
+const label = msg('Order #{orderId}', { orderId }); // before
+const label = msg`Order #${{ orderId }}`; // after
+m(label); // unchanged
+
+// 10. Tag each message in a list separately
+const tabs = msg(['Home', 'Shop', 'Orders']); // before
+const tabs = [msg`Home`, msg`Shop`, msg`Orders`]; // after
+
+// 11. Derive a finite set of strings in TypeScript
+t(`Your ${derive(isAdmin ? 'admin' : 'member')} dashboard`) // before
+t`Your ${derive(isAdmin ? 'admin' : 'member')} dashboard` // after
+
+// 12. Translate text known only at runtime with tx from gt-node or gt-next/server
+await tx(userText) // before
+await tx`${dyn(userText)}` // after
+```
+
+Leave a call unchanged if it is ambiguous or uses $id, $format, $locale or
+$_hash. Record each file and line with the reason. Never guess a replacement
+or discard an option. Remove unused imports. Leave translation files unchanged.
+
+Other v12 API changes are listed in the `## 12.0.0` entry of each upgraded
+package's changelog, such as node_modules/gt-react/CHANGELOG.md. Read that
+entry up to the next version heading, including its Upgrading section and the
+sections for this project's framework, and apply each change that matches this
+project. Skip the 12.0.0-samsara prerelease entries below it. gt-svelte and
+gt-react-native ship without a changelog, so read theirs at
+https://github.com/generaltranslation/gt/blob/gt-svelte@12.0.0/packages/svelte/CHANGELOG.md
+and
+https://github.com/generaltranslation/gt/blob/gt-react-native@12.0.0/packages/react-native/CHANGELOG.md.
+For example, an app set up with initializeGTSPA() now imports
+initializeGTSPA, t and m from gt-react/spa.
+
+Run the project's typecheck and relevant tests. Fix what the conversion
+broke before moving on.
+
+## Step 5. Carry existing translations to the new hashes
+
+<!-- Runs before the first v12 gt translate or gt stage, CI included. -->
+
+Never run `gt translate` or `gt stage` before this step finishes. Once v12
+uploads a new version, existing translations cannot be migrated into it.
+
+### Translations in the cloud
+
+Check that gt.config.json has `projectId` or GT_PROJECT_ID is set, and that
+GT_API_KEY is set or a `gt login` session exists. Use a key that can read and
+upload files. Never print, create, or commit an API key, and never write it to
+gt.config.json. If a credential is missing, STOP and ask me to set it.
+
+Add every destination flag from step 1 to both commands below, for example
+`--branch release`. If CI detects the Git branch with --enable-branching, pass
+it and run both commands on the same Git branch. Add --save-local to both
+commands to carry unsaved edits in the downloaded translation files.
+
+```bash
+# Preview which translations carry over; this uploads nothing.
+npx gt migrate --dry-run
+```
+
+STOP. Show me what the dry run prints: the matched and unmatched counts, the
+totals for each locale, and each rejected hash with its reason. Wait for my
+approval.
+
+```bash
+# Upload the carried translations under the v12 hashes; run this once.
+npx gt migrate
+```
+
+Then ask me whether to run the usual workflow now with the same destination
+flags: `npx gt translate`, or with stageTranslations `npx gt stage`, then
+`npx gt download` once translations are ready and reviewed.
+
+### Self-managed translations
+
+Use `--local` only if I confirmed in step 1 that this project manages
+translations independently of General Translation. It uploads nothing, so
+the next `gt translate` or `gt stage` could retranslate everything.
+
+Back up the translation files that files.gt.output points to before you run
+these commands.
+
+```bash
+# Preview which translations carry over; this writes nothing.
+npx gt migrate --local --dry-run
+```
+
+STOP. Show me what the dry run prints: the matched and unmatched counts, the
+totals for each locale, and each rejected hash with its reason. Wait for my
+approval.
+
+```bash
+# Add each translation under its new hash; the old hashes stay for now.
+npx gt migrate --local
+```
+
+STOP. Show me the diff of the translation files and wait for my approval.
+
+```bash
+# Remove the old hashes and add the messages that did not carry over.
+npx gt generate
+```
+
+## Step 6. Download Markdown and MDX with the new heading settings
+
+<!-- Only if step 2 changed headingIds: translated files keep old IDs. -->
+
+STOP and ask me before this step, because it overwrites translation files.
+Back up local edits first.
+
+```bash
+# Overwrite translated files with the new heading settings; no new translations.
+npx gt download --force-download
+```
+
+If the project localizes URLs by flag, add --localize-static-urls. With
+stageTranslations, the CLI downloads only files still marked as staged in
+gt-lock.json, so set the options before the next staged download instead.
+
+## Step 7. Check the result
+
+<!-- Proves the migration worked before I resume CI. -->
+
+Skip this command in a file-only project, which has no `validate` command.
+
+```bash
+# Scan the project for inline content errors without uploading anything.
+npx gt validate
+```
+
+Run the project's typecheck, tests, and build. The approval rules above also
+cover gt commands that a script or lifecycle hook runs. If the build script
+runs a gt command I have not approved, as in `gt translate && next build`, run
+the framework's build alone, such as `npx next build`, or STOP and ask me.
+Then report:
+
+- The files you changed.
+- Each call you left unchanged, with its file, line, and reason.
+- The `gt migrate` result: how many translations carried over, the unmatched
+  count, and each rejected hash with its reason.
+- What I still need to do, such as resuming CI jobs, unpinning the CDN
+  version, or reviewing unmatched messages.
+````
+
+The sections below cover each step for a manual migration.
+
 ## Rename file options [#file-options]
 
 Before running any v12 command, including `gt migrate`, rename these keys in `gt.config.json` and the corresponding flags in scripts and CI. Keep their values unchanged. The CLI validates the configuration before it runs the migration.
@@ -37,122 +363,7 @@ Upgrade the CLI and SDK to v12. In the app directory containing `gt.config.json`
 
 For [Vue](/docs/vue/v12/guides/translating-strings) and [Svelte](/docs/svelte/v12/guides/translating-strings), convert message calls in single-file components as well as JavaScript and TypeScript modules. In Vue, move shared configuration to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) before creating the app plugin. Keep SvelteKit’s [server and browser setup](/docs/svelte/v12/guides/configuring#server-and-browser) separate from browser-only SPA initialization.
 
-Copy this prompt into your coding agent. Review the changes, then migrate [translations in the cloud](#platform) or [translations you manage independently](#local).
-
-<Accordions>
-  <Accordion title="Migration prompt with 12 before-and-after examples">
-
-```text
-Migrate this project's General Translation strings to tagged templates.
-
-Trace imports and aliases for t, msg, tx and the functions returned by
-useGT() and getGT(). Leave unrelated functions, existing tags, JSX
-components and /compat dictionaries alone. In Vue and Svelte, include
-script blocks, template expressions and shared JS/TS modules. Keep
-Vue translations in templates or computed getters, and Svelte
-translations in markup or $derived expressions. Import module-level
-t and m only from gt-vue/spa or gt-svelte/spa after initializeGTSPA.
-Don't introduce /compat imports in either framework. Vue's previous
-plain strings treated braces as literal text. Don't turn them into
-variables. For Svelte runtime translations, import tx and dyn from
-gt-svelte and pass the request locale on the server.
-
-Keep text, whitespace, punctuation and placeholder names intact.
-Import msg, plural, ordinal, select, part, n, num, date, time and derive
-from the SDK's main entry (for example, gt-react). Move derive there
-from generaltranslation. Only import the helpers you use.
-
-In Next.js Server Components, use these import paths.
-import { plural, part, n, derive } from 'gt-next';
-import { getGT, getMessages, tx, dyn } from 'gt-next/server';
-
-In Node.js with gt-node, import tx and dyn from gt-node.
-
-Use plain strings for static branches and part for branches with values.
-Keep each message together so translators can reorder its parts.
-
-// Before — 1. Plain text
-t('Search products')
-// After
-t`Search products`
-
-// Before — 2. Keep the placeholder name even when the value is a property
-t('{name} commented on your post', { name: user.displayName })
-// After
-t`${{ name: user.displayName }} commented on your post`
-
-// Before — 3. Move message options before the template and drop their $ prefix
-t('Open', { $context: 'verb', $maxChars: 12, $requiresReview: true })
-// After
-t({ context: 'verb', maxChars: 12, requiresReview: true })`Open`
-
-// Before — 4. Keep exact counts and use n for # inside a plural branch
-t('{count, plural, =0 {No unread messages} one {One unread message} other {# unread messages}}', { count })
-// After
-t`${plural({ count }, {
-  '=0': 'No unread messages',
-  one: 'One unread message',
-  other: part`${n} unread messages`,
-})}`
-
-// Before — 5. Use ordinal for ranks and preserve each suffix
-t('This is your {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} order with us', { place })
-// After
-t`This is your ${ordinal({ place }, {
-  one: part`${n}st`, two: part`${n}nd`,
-  few: part`${n}rd`, other: part`${n}th`,
-})} order with us`
-
-// Before — 6. Keep the fallback when selecting by string
-t('{gender, select, female {She} male {He} other {They}} liked your photo', { gender })
-// After
-t`${select({ gender }, {
-  female: 'She', male: 'He', other: 'They',
-})} liked your photo`
-
-// Before — 7. Preserve the currency from the ICU number skeleton
-t('Your balance is {amount, number, ::currency/USD}', { amount })
-// After
-t`Your balance is ${num({ amount }, { style: 'currency', currency: 'USD' })}`
-
-// Before — 8. Keep date and time styles on the same value
-t('Starts {start, date, medium} at {start, time, short}', { start })
-// After
-t`Starts ${date({ start }, { style: 'medium' })} at ${time({ start }, { style: 'short' })}`
-
-// Before — 9. Define a message now and render it later with m
-const label = msg('Order #{orderId}', { orderId });
-m(label);
-// After
-const label = msg`Order #${{ orderId }}`;
-m(label);
-
-// Before — 10. Tag each message in a list separately
-const tabs = msg(['Home', 'Shop', 'Orders']);
-// After
-const tabs = [msg`Home`, msg`Shop`, msg`Orders`];
-
-// Before — 11. Derive a finite set of strings in TypeScript
-t(`Your ${derive(isAdmin ? 'admin' : 'member')} dashboard`)
-// After
-t`Your ${derive(isAdmin ? 'admin' : 'member')} dashboard`
-
-// Before — 12. Translate text known only at runtime with tx from gt-node or gt-next/server
-await tx(userText)
-// After
-await tx`${dyn(userText)}`
-
-Leave a call unchanged if it is ambiguous or uses $id, $format, $locale
-or $_hash. Report each file and line with the reason. Never
-guess a replacement or discard an option.
-
-Remove unused imports. Run the project's typecheck and relevant tests.
-Report the results and stop. Leave translation files and CI unchanged.
-Do not run gt commands.
-```
-
-  </Accordion>
-</Accordions>
+Convert each message as [step 4 of the agent prompt](#agent) shows, with its 12 before-and-after examples. Run the typecheck and tests, then migrate [translations in the cloud](#platform) or [translations you manage independently](#local).
 
 ## Migrate translations in the cloud [#platform]
 
