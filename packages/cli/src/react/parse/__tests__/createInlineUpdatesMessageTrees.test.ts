@@ -1528,6 +1528,31 @@ ${
       }),
       inline: ['t`First`', 't`Second`', 't`Last`'],
     },
+    'a tag after a spread of a local tuple': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return render(...args, t);',
+          'const args = [1, ...[2] as const] as const;\nfunction render(a: number, b: number, t: GT) { return t`After tuple`; }'
+        ),
+      }),
+      inline: ['t`After tuple`'],
+    },
+    'a tag after nested tuple references': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return render(...outer, t);',
+          [
+            'const inner = [2] satisfies number[];',
+            'const middle = [...inner, ...[...[3]]] as const;',
+            'const outer = [1, ...middle] as const;',
+            'function render(a: number, b: number, c: number, t: GT) { return t`Nested`; }',
+          ].join('\n')
+        ),
+      }),
+      inline: ['t`Nested`'],
+    },
     'a tsconfig path': {
       files: (host, dir) => ({
         'page.tsx': withTag(
@@ -2940,6 +2965,16 @@ ${
     'const args = [1]; mutate(args);',
     'const args = [...unknown];',
     'const args = getArgs() as readonly [number];',
+    'const args = [1, ...[2] as const] as const; args.push(3);',
+    'const args = [1, ...[2]]; args.splice(0, 1);',
+    'const args = [1, ...[2]]; args[2] = 3;',
+    'const args = [1, ...[2]]; args.length = 1;',
+    'const inner = [2] as const; const args = [...inner] as const; inner.push(3);',
+    'const inner = [2]; const args = [...inner]; inner.splice(0, 1);',
+    'const inner = [2]; const args = [...inner]; inner[1] = 3;',
+    'const inner = [2]; const args = [...inner]; inner.length = 0;',
+    'let inner = [2]; inner = [2, 3]; const args = [...inner];',
+    'const args = [...args];',
   ])('does not guess the spread length for %s', async (setup) => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => ({
       'page.tsx': withTag(

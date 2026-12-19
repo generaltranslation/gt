@@ -293,12 +293,20 @@ function queueParameter(
 
 const spreadLengths = new WeakMap<Binding, number | undefined>();
 
-function arrayLength(array: t.Expression): number | undefined {
+function arrayLength(array: t.Expression, scope: Scope): number | undefined {
   if (!t.isArrayExpression(array)) return;
-  const { elements } = array;
-  if (elements.some((element) => !element || t.isSpreadElement(element)))
-    return;
-  return elements.length;
+  let length = 0;
+  for (const element of array.elements) {
+    if (!element) return;
+    if (!t.isSpreadElement(element)) {
+      length++;
+      continue;
+    }
+    const spread = spreadLength(element.argument, scope);
+    if (spread === undefined) return;
+    length += spread;
+  }
+  return length;
 }
 
 /** The number of arguments `...argument` passes, or undefined when it is not a known array. */
@@ -307,10 +315,12 @@ function spreadLength(
   scope: Scope
 ): number | undefined {
   argument = unwrapExpression(argument);
-  if (!t.isIdentifier(argument)) return arrayLength(argument);
+  if (!t.isIdentifier(argument)) return arrayLength(argument, scope);
   const binding = visibleBinding(scope, argument.name);
   if (!binding) return;
   if (!spreadLengths.has(binding)) {
+    // Seeding the entry stops a tuple that spreads itself.
+    spreadLengths.set(binding, undefined);
     spreadLengths.set(binding, constArrayLength(binding));
   }
   return spreadLengths.get(binding);
@@ -349,7 +359,7 @@ function constArrayLength(binding: Binding): number | undefined {
     if (parent?.isTSParameterProperty()) continue;
     if (!parent?.isSpreadElement() && !isTypeReference(ref)) return;
   }
-  return arrayLength(unwrapExpression(path.node.init));
+  return arrayLength(unwrapExpression(path.node.init), path.scope);
 }
 
 /** Babel reports parameter names of type signatures as references too. */
