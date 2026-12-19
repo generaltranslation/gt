@@ -1,6 +1,11 @@
 import type { Binding, NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
-import { isTypeReference, visibleBinding } from './followHelpers.js';
+import {
+  findImportedBinding,
+  isTypeReference,
+  visibleBinding,
+  type HelperFollower,
+} from './followHelpers.js';
 import { isTypeWrapper } from './staticValues.js';
 
 /** The call or element that passed a followed tag into `fn`. */
@@ -23,7 +28,11 @@ const missing = 'missing';
 
 type Resolved = (Value | typeof missing)[] | undefined;
 
-type Resolution = { site: CallSite | undefined; steps: number };
+type Resolution = {
+  site: CallSite | undefined;
+  follower: HelperFollower;
+  steps: number;
+};
 
 const maxSteps = 2000;
 
@@ -43,9 +52,14 @@ const mutatingMethods = new Set(
 export function resolveCallee(
   callee: NodePath,
   file: string,
-  site: CallSite | undefined
+  site: CallSite | undefined,
+  follower: HelperFollower
 ): { fns: FunctionValue[]; mayMiss: boolean } | undefined {
-  const values = resolveValues(callee, file, [], { site, steps: maxSteps });
+  const values = resolveValues(callee, file, [], {
+    site,
+    follower,
+    steps: maxSteps,
+  });
   if (!values) return;
   const fns: FunctionValue[] = [];
   let mayMiss = false;
@@ -71,7 +85,7 @@ function resolveValues(
   const next: Next = (value, valueKeys, valueFile = file) =>
     resolveValues(value, valueFile, valueKeys, r, inner);
   if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
-    const key = memberKey(path, r);
+    const key = memberKey(path, file, r);
     return next(path.get('object') as NodePath, [key, ...keys]);
   }
   if (path.isIdentifier()) return resolveIdentifier(path, file, keys, r, next);
@@ -85,12 +99,12 @@ function resolveValues(
   }
   if (path.isObjectExpression()) {
     if (typeof key === 'string')
-      return objectField(path, file, key, rest, next);
-    const names = key ?? fieldNames(path);
+      return objectField(path, file, key, rest, next, r.follower);
+    const names = key ?? fieldNames(path, file, r.follower);
     if (!names) return;
     const values: Resolved = [];
     for (const name of names) {
-      const field = objectField(path, file, name, rest, next);
+      const field = objectField(path, file, name, rest, next, r.follower);
       if (!field) return;
       values.push(...field);
     }
@@ -111,14 +125,37 @@ function resolveIdentifier(
   const { name } = path.node;
   const binding = visibleBinding(path.scope, name);
   if (!binding) return name === 'undefined' ? [missing] : undefined;
-  if (binding.kind === 'param') return resolveParameter(binding, keys, r, next);
-  if (!binding.constant) return;
+  return resolveBinding(binding, file, keys, r, next);
+}
+
+function resolveBinding(
+  binding: Binding,
+  file: string,
+  keys: Key[],
+  r: Resolution,
+  next: Next
+): Resolved {
+  if (--r.steps < 0) return;
+  if (binding.kind === 'param') {
+    return resolveParameter(binding, file, keys, r, next);
+  }
   const declaration = binding.path;
+  // import { labels } from './labels', which Babel never counts as constant
+  if (declaration.isImportSpecifier()) {
+    if (binding.constantViolations.length) return;
+    if (keys.length && !isReadOnlyTable(binding)) return;
+    const found = findImportedBinding(declaration, file, r.follower);
+    return found && resolveBinding(found.binding, found.file, keys, r, next);
+  }
+  if (!binding.constant) return;
   if (declaration.isFunctionDeclaration()) {
     return keys.length ? undefined : [{ path: declaration, file }];
   }
   if (!declaration.isVariableDeclarator()) return;
-  const patternKeys = getPatternKeys(declaration.get('id'), name);
+  const patternKeys = getPatternKeys(
+    declaration.get('id'),
+    binding.identifier.name
+  );
   if (!patternKeys) return;
   const init = declaration.get('init');
   if (init.node) {
@@ -128,17 +165,18 @@ function resolveIdentifier(
       !isReadOnlyTable(binding)
     )
       return;
-    return next(init as NodePath, [...patternKeys, ...keys]);
+    return next(init as NodePath, [...patternKeys, ...keys], file);
   }
   // for (const { label } of columns)
   const loop = declaration.parentPath.parentPath;
   if (loop?.isForOfStatement() && loop.node.left === declaration.parent) {
-    return next(loop.get('right'), [undefined, ...patternKeys, ...keys]);
+    return next(loop.get('right'), [undefined, ...patternKeys, ...keys], file);
   }
 }
 
 function resolveParameter(
   binding: Binding,
+  file: string,
   keys: Key[],
   r: Resolution,
   next: Next
@@ -158,13 +196,17 @@ function resolveParameter(
       method.isMemberExpression() &&
       iterationMethods.has(staticKey(method) ?? '')
     ) {
-      return next(method.get('object'), [undefined, ...patternKeys, ...keys]);
+      return next(
+        method.get('object'),
+        [undefined, ...patternKeys, ...keys],
+        file
+      );
     }
   }
   // A table argument of the call that passed the tag.
   if (!keys.length) return;
   const value = siteValue(binding, r.site);
-  if (value) return value === missing ? [missing] : next(value, keys);
+  if (value) return value === missing ? [missing] : next(value, keys, file);
 }
 
 /** What the call that passed the tag into its function gives `binding`. */
@@ -218,12 +260,14 @@ function siteValue(
  */
 function findField(
   object: NodePath<t.ObjectExpression>,
-  name: string
+  name: string,
+  file?: string,
+  follower?: HelperFollower
 ): NodePath | null | undefined {
   const properties = object.get('properties');
   if (properties.some((p) => p.isSpreadElement())) return;
   for (const property of properties.reverse()) {
-    const key = propertyName(property);
+    const key = propertyName(property, file, follower);
     if (key === undefined) return;
     if (key === name) return property;
   }
@@ -235,9 +279,10 @@ function objectField(
   file: string,
   name: string,
   keys: Key[],
-  next: Next
+  next: Next,
+  follower: HelperFollower
 ): Resolved {
-  const property = findField(object, name);
+  const property = findField(object, name, file, follower);
   if (property === null) return [missing];
   if (property?.isObjectMethod()) {
     return property.node.kind === 'method' && !keys.length
@@ -250,11 +295,13 @@ function objectField(
 
 /** The names an object literal has, or undefined when a spread or computed key hides them. */
 function fieldNames(
-  object: NodePath<t.ObjectExpression>
+  object: NodePath<t.ObjectExpression>,
+  file: string,
+  follower: HelperFollower
 ): Set<string> | undefined {
   const names = new Set<string>();
   for (const property of object.get('properties')) {
-    const name = propertyName(property);
+    const name = propertyName(property, file, follower);
     if (name === undefined) return;
     names.add(name);
   }
@@ -289,11 +336,13 @@ function arrayItems(
 /** The key a member expression reads: its name, or the names its key can be. */
 function memberKey(
   member: NodePath<t.MemberExpression | t.OptionalMemberExpression>,
+  file: string,
   r: Resolution
 ): Key {
   const name = staticKey(member);
   if (name !== undefined) return name;
-  return resolveKeys(member.get('property') as NodePath, r.site);
+  const key = member.get('property') as NodePath;
+  return resolveKeys(key, file, r.site, r.follower);
 }
 
 /**
@@ -303,26 +352,31 @@ function memberKey(
  */
 export function resolveKeys(
   key: NodePath,
-  site: CallSite | undefined
+  file: string,
+  site: CallSite | undefined,
+  follower: HelperFollower | undefined
 ): Set<string> | undefined {
   while (isTypeWrapper(key.node)) key = key.get('expression') as NodePath;
   const literal = literalKey(key.node);
   if (literal !== undefined) return new Set([literal]);
   if (!key.isIdentifier()) return;
-  const binding = visibleBinding(key.scope, key.node.name);
-  if (!binding) return;
-  if (binding.kind === 'param') {
+  let binding = visibleBinding(key.scope, key.node.name);
+  if (binding?.kind === 'param') {
     const value = siteValue(binding, site);
     if (value === missing) return new Set();
-    if (value) return resolveKeys(value, undefined);
+    if (value) return resolveKeys(value, file, undefined, follower);
   }
+  if (follower && binding?.path.isImportSpecifier()) {
+    binding = findImportedBinding(binding.path, file, follower)?.binding;
+  }
+  if (!binding) return;
   const { path } = binding;
   const init = path.isVariableDeclarator() ? path.node.init : undefined;
   const value = init && binding.constant ? literalKey(unwrap(init)) : undefined;
   if (value !== undefined) return new Set([value]);
   const annotation = binding.identifier.typeAnnotation;
   if (t.isTSTypeAnnotation(annotation)) {
-    return typeKeys(annotation.typeAnnotation, key, new Set());
+    return typeKeys(annotation.typeAnnotation, path, new Set());
   }
 }
 
@@ -396,9 +450,19 @@ function staticKey(
   return computed ? literalKey(property) : undefined;
 }
 
-function propertyName(property: NodePath): string | undefined {
+/** A field's name; with `file`, also a computed key that holds one constant. */
+function propertyName(
+  property: NodePath,
+  file?: string,
+  follower?: HelperFollower
+): string | undefined {
   if (!property.isObjectProperty() && !property.isObjectMethod()) return;
   const { key, computed } = property.node;
+  if (computed && file && literalKey(key) === undefined) {
+    const keyPath = property.get('key') as NodePath;
+    const names = resolveKeys(keyPath, file, undefined, follower);
+    return names?.size === 1 ? [...names][0] : undefined;
+  }
   const name = !computed && t.isIdentifier(key) ? key.name : literalKey(key);
   // A literal __proto__ sets the prototype instead of a field.
   if (name === '__proto__' && !computed) return;

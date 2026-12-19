@@ -1740,6 +1740,28 @@ ${
       }),
       inline: ['t`A`', 't`B`'],
     },
+    'closures in a table imported from another file': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return [labels[kind](t), providers[META].name(t)];',
+          "import { labels } from './labels';\nimport { providers, META } from './providers';\ndeclare const kind: 'a' | 'b';"
+        ),
+        'labels.ts': nav(
+          host,
+          'export const labels = { a: (t: GT) => t`A`, b: (t: GT) => t`B`, c: (t: GT) => t`Excluded` };'
+        ),
+        'providers.ts': nav(
+          host,
+          "export { providers } from './providerTable';\nexport const META = 'meta';"
+        ),
+        'providerTable.ts': nav(
+          host,
+          "import { META } from './providers';\nconst OTHER = 'other';\nexport const providers = { [META]: { name: (t: GT) => t`Meta` }, [OTHER]: { name: (t: GT) => t`Other` } } as const;"
+        ),
+      }),
+      inline: ['t`A`', 't`B`', 't`Meta`'],
+    },
     'fields of a table that another table reads': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -3288,6 +3310,27 @@ ${
         mutation.includes('list') ? source === 'First' : source !== 'First'
       )
     ).toEqual([]);
+  });
+
+  it.each([
+    ['in its own file', 'labels.a = (t: GT) => t`Wrong`;', ''],
+    ['by its importer', '', 'labels.a = (t: GT) => t`Wrong`;'],
+  ])('skips an imported table that is mutated %s', async (_, own, importer) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        'return labels.b(t);',
+        `import { labels } from './labels';\n${importer}`
+      ),
+      'labels.ts': nav(
+        nextHost,
+        `export const labels = { a: (t: GT) => t\`A\`, b: (t: GT) => t\`B\` };\n${own}`
+      ),
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
   });
 
   it.each([
