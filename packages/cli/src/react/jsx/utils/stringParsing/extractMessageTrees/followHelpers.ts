@@ -16,6 +16,7 @@ import {
   type RecordedRead,
 } from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
+import { resolveCallee, type CallSite } from './followTables.js';
 import { getImportedName } from './imports.js';
 import { isTypeWrapper } from './staticValues.js';
 import type { TagOptions } from './types.js';
@@ -31,6 +32,10 @@ type FollowedParameter = {
   optionsFile: string;
   /** The file the function is written in. */
   file: string;
+  /** The call that passed the tag, which a lookup in the function can read its keys from. */
+  site?: CallSite;
+  /** Where the parameter holds the tag, when it holds the tag in a nested object. */
+  tagKeys?: string[];
 };
 
 /**
@@ -77,6 +82,8 @@ type ImportedParameter = {
   skippedFiles: string[];
   /** What finding the parameter read, which every caller reads again. */
   reads: RecordedRead[];
+  site?: CallSite;
+  tagKeys?: string[];
 };
 
 const maxCachedPrograms = 8;
@@ -136,10 +143,28 @@ export function followTagArgument(
   follower: HelperFollower,
   hookOwner: t.Function | undefined,
   /** Parses `options` into a key, or reports them and returns undefined. */
-  getOptionsKey: () => string | undefined
+  getOptionsKey: () => string | undefined,
+  /** The call that passed the tag into the function `call` is written in. */
+  enclosingSite?: CallSite
 ): boolean {
-  let field: string | undefined;
-  if (call.isObjectProperty() && call.parentPath.isObjectExpression()) {
+  const fields: string[] = [];
+  // <Field t={t} /> passes the tag as the t field of the props.
+  if (call.isJSXExpressionContainer() && call.parentPath.isJSXAttribute()) {
+    const attribute = call.parentPath;
+    const { name } = attribute.node;
+    if (
+      !t.isJSXIdentifier(name) ||
+      attribute
+        .getAllNextSiblings()
+        .some(
+          (p) => !p.isJSXAttribute() || t.isJSXIdentifier(p.node.name, name)
+        )
+    )
+      return false;
+    fields.push(name.name);
+    call = attribute.parentPath;
+  }
+  while (call.isObjectProperty() && call.parentPath.isObjectExpression()) {
     const { key, computed, value } = call.node;
     if (
       value !== arg ||
@@ -161,20 +186,65 @@ export function followTagArgument(
         .some((p) => !p.isObjectMember() || mayMatchField(p.node, key.name))
     )
       return false;
-    field = key.name;
+    fields.unshift(key.name);
     arg = call.parentPath.node;
     call = call.parentPath.parentPath;
   }
-  if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
-    return false;
-  }
-  const index = getArgumentIndex(call, arg);
+  const element = call.isJSXOpeningElement() ? call : undefined;
+  if (element ? !fields.length : !isCall(call)) return false;
+  const site = call as CallSite['call'];
+  const field = fields.length === 1 ? fields[0] : undefined;
+  const tagKeys = fields.length > 1 ? fields : undefined;
+  const callee: NodePath = element
+    ? element.get('name')
+    : (site as NodePath<t.CallExpression>).get('callee');
+  const index = element
+    ? 0
+    : getArgumentIndex(site as NodePath<t.CallExpression>, arg);
   if (index === undefined) return false;
-  const binding = helperBinding(call.scope, call.node.callee.name);
+  const skippedBefore = follower.skippedFiles.length;
+  const queue = (found: FoundFunction, reads: RecordedRead[] = []) => {
+    const param = getParameter(found.fn, index, field);
+    if (param === undefined) return false;
+    // A function can also read the tag through `arguments`, which is not followed.
+    const followable = !found.reassigned && !readsArguments(found.fn);
+    if (param === null) return followable;
+    if (fields.length && (!followable || isReassigned(param))) return false;
+    const key = getOptionsKey();
+    if (key === undefined) return true;
+    const local = found.file === file;
+    const siteKey =
+      local && readsKeyParameter(found.fn) ? `\0${site.node.start}` : '';
+    const parameter: ImportedParameter = {
+      param,
+      paramKey: `${toPathKey(found.file)}\0${param.identifier.start}${siteKey}${tagKeys ? `\0${tagKeys.join('.')}` : ''}`,
+      file: found.file,
+      followable,
+      skippedFiles: follower.skippedFiles.slice(skippedBefore),
+      reads,
+      site: local ? { fn: found.fn.node, call: site } : undefined,
+      tagKeys,
+    };
+    queueParameter(parameter, key, options, optionsFile, follower);
+    return parameter;
+  };
+  const followTable = () => {
+    if (fields.length) return false;
+    const resolved = resolveCallee(callee, file, enclosingSite);
+    if (!resolved) return false;
+    let followable = true;
+    for (const fn of resolved.fns) followable = !!queue(fn) && followable;
+    return followable;
+  };
+  if (!callee.isIdentifier() && !callee.isJSXIdentifier()) return followTable();
+  if (callee.isJSXIdentifier() && t.react.isCompatTag(callee.node.name))
+    return false;
+  const calleeName = callee.node.name;
+  const binding = helperBinding(call.scope, calleeName);
   if (
-    (field && binding?.kind === 'module') ||
-    ((field || binding?.kind === 'param') &&
-      !visibleBinding(call.scope, call.node.callee.name))
+    (fields.length && binding?.kind === 'module') ||
+    ((fields.length || binding?.kind === 'param') &&
+      !visibleBinding(call.scope, calleeName))
   )
     return false;
   const importKey = getImportKey(binding, file, follower);
@@ -188,57 +258,74 @@ export function followTagArgument(
     queueParameter(imported, key, options, optionsFile, follower);
     return imported.followable;
   }
-  const skippedBefore = follower.skippedFiles.length;
   const { value: found, reads } = captureReads(() =>
     findBindingFunction(binding, file, follower, new Set())
   );
-  const queue = (found: FoundFunction) => {
-    const param = getParameter(found.fn, index, field);
-    if (param === undefined) return false;
-    // A function can also read the tag through `arguments`, which is not followed.
-    const followable = !found.reassigned && !readsArguments(found.fn);
-    if (param === null) return followable;
-    if (field && (!followable || isReassigned(param))) return false;
-    const key = getOptionsKey();
-    if (key === undefined) return true;
-    const parameter: ImportedParameter = {
-      param,
-      paramKey: `${toPathKey(found.file)}\0${param.identifier.start}`,
-      file: found.file,
-      followable,
-      skippedFiles: follower.skippedFiles.slice(skippedBefore),
-      reads,
-    };
+  if (found) {
+    const parameter = queue(found, reads);
+    if (typeof parameter !== 'object') return parameter;
     if (importKey) {
       follower.importedParameters.set(`${importKey}\0${index}`, parameter);
     }
-    queueParameter(parameter, key, options, optionsFile, follower);
-    return followable;
-  };
-  if (found) return queue(found);
+    return parameter.followable;
+  }
   if (
-    field ||
+    fields.length ||
     binding?.kind !== 'param' ||
     !hookOwner ||
     binding.path.parentPath?.node !== hookOwner ||
     binding.referencePaths.some(
-      (ref) => ref.node !== call.node.callee && !isTypeReference(ref)
+      (ref) => ref.node !== callee.node && !isTypeReference(ref)
     )
   )
-    return false;
-  return followInlineCallbacks(binding, (fn) => queue({ fn, file }));
+    return followTable();
+  return followInlineCallbacks(binding, file, (fn) => !!queue(fn));
 }
 
-/** Only the helper that created the translator can safely supply it to all its inline callbacks. */
+function isCall(
+  path: NodePath
+): path is NodePath<t.CallExpression | t.OptionalCallExpression> {
+  return path.isCallExpression() || path.isOptionalCallExpression();
+}
+
+const keyParameterReads = new WeakMap<t.Node, boolean>();
+
+/** Whether `fn` looks up a key that one of its parameters holds, which depends on the call. */
+function readsKeyParameter(fn: NodePath<t.Function>): boolean {
+  const cached = keyParameterReads.get(fn.node);
+  if (cached !== undefined) return cached;
+  let reads = false;
+  fn.traverse({
+    'MemberExpression|OptionalMemberExpression'(path) {
+      const { property, computed } = path.node as t.MemberExpression;
+      if (!computed || !t.isIdentifier(property)) return;
+      const binding = path.scope.getBinding(property.name);
+      if (
+        binding?.kind === 'param' &&
+        binding.path.parentPath?.node === fn.node
+      ) {
+        reads = true;
+        path.stop();
+      }
+    },
+  });
+  keyParameterReads.set(fn.node, reads);
+  return reads;
+}
+
+/** Only the helper that created the translator can safely supply it to all its callbacks. */
 function followInlineCallbacks(
   binding: Binding,
-  queue: (fn: NodePath<t.Function>) => boolean
+  file: string,
+  queue: (found: FoundFunction) => boolean
 ): boolean {
   const fn = binding.path.parentPath;
+  const [param] = fn?.isFunction() ? fn.node.params : [];
   if (
     !fn?.isFunction() ||
     fn.node.params.length !== 1 ||
-    fn.node.params[0] !== binding.identifier ||
+    (param !== binding.identifier &&
+      !t.isAssignmentPattern(param, { left: binding.identifier })) ||
     readsArguments(fn) ||
     isReassigned(binding)
   )
@@ -264,21 +351,29 @@ function followInlineCallbacks(
         ? site.get('arguments')[0]
         : undefined;
     if (
-      !callback?.isArrowFunctionExpression() &&
-      !callback?.isFunctionExpression()
+      callback?.isArrowFunctionExpression() ||
+      callback?.isFunctionExpression()
     ) {
+      followed = true;
+      if (!queue({ fn: callback, file })) complete = false;
+      continue;
+    }
+    // useLabel(labels[kind]) passes the callbacks of a table.
+    const resolved =
+      callback?.isExpression() && resolveCallee(callback, file, undefined);
+    if (!resolved || (resolved.mayMiss && param !== binding.identifier)) {
       complete = false;
       continue;
     }
     followed = true;
-    if (!queue(callback)) complete = false;
+    for (const found of resolved.fns) if (!queue(found)) complete = false;
   }
   return followed && complete;
 }
 
 /** Queues the uses of a parameter for a tag configured as `key`, unless they already are. */
 function queueParameter(
-  { param, paramKey, file }: ImportedParameter,
+  { param, paramKey, file, site, tagKeys }: ImportedParameter,
   key: string,
   options: TagOptions | undefined,
   optionsFile: string,
@@ -288,7 +383,14 @@ function queueParameter(
   if (followedOptions.has(key)) return;
   followedOptions.add(key);
   follower.followed.set(paramKey, followedOptions);
-  follower.pending.push({ binding: param, options, optionsFile, file });
+  follower.pending.push({
+    binding: param,
+    options,
+    optionsFile,
+    file,
+    site,
+    tagKeys,
+  });
 }
 
 const spreadLengths = new WeakMap<Binding, number | undefined>();
@@ -316,7 +418,7 @@ function spreadLength(
   return spreadLengths.get(binding);
 }
 
-function visibleBinding(scope: Scope, name: string) {
+export function visibleBinding(scope: Scope, name: string) {
   const binding = scope.getBinding(name);
   if (!binding) return;
   // Babel can bind a constructor parameter property to an outer variable of the same name.
@@ -353,7 +455,7 @@ function constArrayLength(binding: Binding): number | undefined {
 }
 
 /** Babel reports parameter names of type signatures as references too. */
-function isTypeReference(ref: NodePath): boolean {
+export function isTypeReference(ref: NodePath): boolean {
   return !!ref.find(
     (path) =>
       path.isTSType() ||
@@ -366,7 +468,7 @@ function isTypeReference(ref: NodePath): boolean {
 
 /** The parameter position of `arg`, or undefined when a spread hides it. */
 function getArgumentIndex(
-  call: NodePath<t.CallExpression>,
+  call: NodePath<t.CallExpression | t.OptionalCallExpression>,
   arg: t.Node
 ): number | undefined {
   let index = 0;
