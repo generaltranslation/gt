@@ -1,44 +1,23 @@
+<p align="center">
+  <a href="https://generaltranslation.com/docs/node">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://generaltranslation.com/brand/gt-logo-dark.svg">
+      <img alt="General Translation" src="https://generaltranslation.com/brand/gt-logo-light.svg" width="100" height="100">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://generaltranslation.com/docs/node"><strong>Documentation</strong></a> · <a href="https://github.com/generaltranslation/gt/issues">Report Bug</a>
+</p>
+
 # gt-node
 
-Node.js utilities for General Translation.
+Request-scoped i18n for Node.js.
 
 ## Installation
 
 ```bash
 npm install gt-node
-# or
-yarn add gt-node
-# or
-pnpm add gt-node
+npm install gt --save-dev
 ```
-
-## Usage
-
-```typescript
-import {} from /* utilities */ 'gt-node';
-```
-
-This package provides Node.js-specific utilities built on top of the General Translation toolkit. It includes all functionality from:
-
-- `gt-i18n` - Pure JS i18n library for General Translation
-- `generaltranslation` - Core General Translation functionality
-
-## Development
-
-```bash
-# Install dependencies
-pnpm install
-
-# Build the package
-pnpm build
-
-# Run tests
-pnpm test
-
-# Lint code from the repository root
-pnpm lint
-```
-
-## License
-
-MIT
