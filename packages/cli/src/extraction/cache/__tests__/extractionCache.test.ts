@@ -639,6 +639,49 @@ describe('scanFiles with isolated files', () => {
 
 describe('extraction with and without the cache', () => {
   it.each([false, true])(
+    'keeps callback table hashes with reversed callers: %s',
+    async (reverse) => {
+      const calls = [
+        'labels[kind](t)',
+        "render('c', t)",
+        'columns.map((column) => column.label(t))',
+      ];
+      if (reverse) calls.reverse();
+      await inProject(
+        {
+          'gt.d.ts': fixture['gt.d.ts']!,
+          'tsconfig.json': tsconfig(),
+          'src/View.tsx': page(
+            `return [${calls.join(', ')}];`,
+            `import type { GT } from 'gt-next';
+        declare const kind: 'a' | 'b';
+        const labels = { a: (t: GT) => t\`A\`, b: (t: GT) => t\`B\`, c: (t: GT) => t\`C\` };
+        const columns = [{ label: (t: GT) => t\`Name\` }];
+        function render(key: keyof typeof labels, t: GT) { return labels[key](t); }`
+          ),
+        },
+        async () => {
+          const { warm } = await expectCachedEqualsCold();
+          expect(warm.scanned).toEqual([]);
+          expect(warm.result.warnings).toEqual([]);
+          expect(
+            warm.result.updates
+              .map(({ metadata, source }) => [source, metadata.context])
+              .sort((a, b) =>
+                JSON.stringify(a).localeCompare(JSON.stringify(b))
+              )
+          ).toEqual([
+            ['A', undefined],
+            ['B', undefined],
+            ['C', undefined],
+            ['Name', undefined],
+          ]);
+        }
+      );
+    }
+  );
+
+  it.each([false, true])(
     'keeps local helper hashes with reversed callers: %s',
     async (reverse) => {
       const calls = ['header({ t })', 'useLabel(t => t`Rendered`)'];

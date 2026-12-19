@@ -10,9 +10,11 @@ import { NonStaticMessageError, formatLocation } from './diagnostics.js';
 import {
   followTagArgument,
   getConfiguredTagKey,
+  isTypeReference,
   unconfiguredTagKey,
   type HelperFollower,
 } from './followHelpers.js';
+import { resolveKeys, type CallSite } from './followTables.js';
 import { parseHashMetadata } from './parseHashMetadata.js';
 import { processMessage, reportSkippedMessage } from './processMessage.js';
 import { processMsgCall } from './processMsgCall.js';
@@ -37,6 +39,10 @@ export type TagContext = {
   configuredAt?: t.Node;
   /** Bindings being processed, which `var` redeclarations can make cyclic. */
   aliasPath?: ReadonlySet<Binding>;
+  /** The call that passed the tag into the function the binding belongs to. */
+  site?: CallSite;
+  /** Where the binding holds the tag, when it holds it in a nested object. */
+  tagKeys?: string[];
 };
 
 /** Follows `const t = useGT()` / `const t = await getGT()` to the t binding. */
@@ -115,6 +121,8 @@ export async function processFollowedParameters(
       isMsg: false,
       follower,
       optionsFile: next.optionsFile,
+      site: next.site,
+      tagKeys: next.tagKeys,
     });
   }
 }
@@ -140,8 +148,47 @@ export function processTagBinding(
   }
   // Exported declarations count as references, so they warn below.
   for (const ref of binding.referencePaths) {
-    processTagReference(ref, options, { ...context, aliasPath, hookOwner });
+    const read = context.tagKeys ? readTagKeys(ref, context) : ref;
+    if (read === null) warnUntrackedTag(ref.node, config, output);
+    else if (read) {
+      processTagReference(read, options, {
+        ...context,
+        aliasPath,
+        hookOwner,
+        tagKeys: undefined,
+      });
+    }
   }
+}
+
+/**
+ * The read of `ref` that reaches the tag at `context.tagKeys`, as in
+ * `rows[kind].t`, undefined when it reads another field, or null when the
+ * object that holds the tag is used some other way.
+ */
+function readTagKeys(
+  ref: NodePath,
+  context: TagContext
+): NodePath | undefined | null {
+  if (ref.parentPath?.isTSTypeQuery() || isTypeReference(ref)) return;
+  let read = ref;
+  for (const key of context.tagKeys ?? []) {
+    const member = unwrapTypeExpressions(read).parentPath;
+    if (
+      !(member?.isMemberExpression() || member?.isOptionalMemberExpression()) ||
+      member.node.object !== unwrapTypeExpressions(read).node
+    )
+      return null;
+    const property = member.get('property') as NodePath;
+    const keys = member.node.computed
+      ? resolveKeys(property, context.site)
+      : t.isIdentifier(property.node)
+        ? new Set([property.node.name])
+        : undefined;
+    if (keys && !keys.has(key)) return;
+    read = member;
+  }
+  return read;
 }
 
 function processTagReference(
@@ -229,7 +276,8 @@ function processTagReference(
             parent.node,
             config.file,
             context
-          )
+          ),
+        context.site
       )
     ) {
       return;
@@ -260,7 +308,8 @@ function processTagReference(
           context.configuredAt ?? ref.node,
           optionsFile,
           context
-        )
+        ),
+      context.site
     )
   ) {
     return;
