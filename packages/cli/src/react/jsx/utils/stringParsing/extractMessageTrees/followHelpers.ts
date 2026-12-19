@@ -140,6 +140,7 @@ export function followTagArgument(
 ): boolean {
   let field: string | undefined;
   const jsxProp = getJsxProp(call);
+  if (jsxProp && options) return false;
   if (jsxProp) {
     field = jsxProp.name;
     call = jsxProp.element;
@@ -240,6 +241,7 @@ export function followTagArgument(
   const prop = getComponentProp(local);
   if (prop) {
     return (
+      !options &&
       prop.component.node === hookOwner &&
       followCallbacks(componentPropCallbacks(prop, new Set()), (fn) =>
         queue({ fn, file })
@@ -248,7 +250,7 @@ export function followTagArgument(
   }
   if (local.kind !== 'param' || local.path.parentPath?.node !== hookOwner)
     return false;
-  return followInlineCallbacks(local, (fn) => queue({ fn, file }));
+  return followInlineCallbacks(local, !!options, (fn) => queue({ fn, file }));
 }
 
 /** The prop and component of `<Component prop={value} />` when `container` holds the value. */
@@ -301,13 +303,16 @@ function followCallbacks(
 /** Only the helper that created the translator can safely supply it to all its inline callbacks. */
 function followInlineCallbacks(
   binding: Binding,
+  configured: boolean,
   queue: (fn: NodePath<t.Function>) => boolean
 ): boolean {
   const fn = binding.path.parentPath;
   if (!fn?.isFunction()) return false;
   const [param] = fn.node.params;
   const fallback =
-    t.isAssignmentPattern(param) && param.left === binding.identifier
+    !configured &&
+    t.isAssignmentPattern(param) &&
+    param.left === binding.identifier
       ? (binding.path.get('right') as NodePath)
       : undefined;
   if (
@@ -345,7 +350,10 @@ function followInlineCallbacks(
       if (!queue(callback)) complete = false;
       continue;
     }
-    const callbacks = callback && forwardedPropCallbacks(callback, fallback);
+    const callbacks =
+      callback && !configured
+        ? forwardedPropCallbacks(callback, fallback)
+        : undefined;
     if (!callbacks?.some(Boolean)) {
       complete = false;
       continue;
@@ -507,52 +515,15 @@ function elementPropValue(
   name: string
 ): NodePath | null | undefined {
   for (const attribute of element.get('attributes').reverse()) {
-    if (attribute.isJSXAttribute()) {
-      if (!t.isJSXIdentifier(attribute.node.name, { name })) continue;
-      const value = attribute.get('value');
-      const expression = value.isJSXExpressionContainer()
-        ? value.get('expression')
-        : undefined;
-      return expression?.isExpression() ? expression : undefined;
-    }
-    if (!attribute.isJSXSpreadAttribute()) return;
-    const object = spreadObject(attribute.get('argument'));
-    if (!object) return;
-    for (const property of object.get('properties').reverse()) {
-      if (property.isSpreadElement()) return;
-      if (!property.isObjectMember() || !mayMatchField(property.node, name))
-        continue;
-      return property.isObjectProperty() && !property.node.computed
-        ? property.get('value')
-        : undefined;
-    }
+    if (!attribute.isJSXAttribute()) return;
+    if (!t.isJSXIdentifier(attribute.node.name, { name })) continue;
+    const value = attribute.get('value');
+    const expression = value.isJSXExpressionContainer()
+      ? value.get('expression')
+      : undefined;
+    return expression?.isExpression() ? expression : undefined;
   }
   return null;
-}
-
-/** The object literal that a JSX spread passes, when it is written there or in a const only spread. */
-function spreadObject(
-  argument: NodePath
-): NodePath<t.ObjectExpression> | undefined {
-  while (isTypeWrapper(argument.node))
-    argument = argument.get('expression') as NodePath;
-  if (argument.isObjectExpression()) return argument;
-  if (!argument.isIdentifier()) return;
-  const binding = visibleBinding(argument.scope, argument.node.name);
-  const { path } = binding ?? {};
-  if (
-    binding?.kind !== 'const' ||
-    isReassigned(binding) ||
-    !path?.isVariableDeclarator() ||
-    !t.isIdentifier(path.node.id) ||
-    binding.referencePaths.some(
-      (ref) => !ref.parentPath?.isJSXSpreadAttribute() && !isTypeReference(ref)
-    )
-  )
-    return;
-  let init = path.get('init') as NodePath;
-  while (isTypeWrapper(init.node)) init = init.get('expression') as NodePath;
-  return init.isObjectExpression() ? init : undefined;
 }
 
 /** Queues the uses of a parameter for a tag configured as `key`, unless they already are. */

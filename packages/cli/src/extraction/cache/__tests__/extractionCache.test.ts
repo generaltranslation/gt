@@ -677,11 +677,7 @@ describe('extraction with and without the cache', () => {
   it.each([false, true])(
     'keeps JSX prop hashes with reversed elements: %s',
     async (reverse) => {
-      const elements = [
-        '<Title t={t} />',
-        "<Title t={t({ context: 'x' })} />",
-        '<Field label={(t) => t`Email`} />',
-      ];
+      const elements = ['<Title t={t} />', '<Field label={(t) => t`Email`} />'];
       if (reverse) elements.reverse();
       await inProject(
         {
@@ -706,7 +702,6 @@ describe('extraction with and without the cache', () => {
               ])
             )
           ).toEqual({
-            '07d5bc7089e3690f': 'Title',
             '5f906399845f916b': 'Email',
             b8280dcc9dac7ca8: 'Title',
           });

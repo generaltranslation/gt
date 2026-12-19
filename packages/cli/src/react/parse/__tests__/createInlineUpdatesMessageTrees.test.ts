@@ -1344,13 +1344,6 @@ ${
       }),
       inline: ['t`Default`', 't`Custom`'],
     },
-    'a label prop that a spread passes': {
-      files: () => ({
-        'page.tsx':
-          "import { useGT, type GT } from 'gt-next';\nconst defaultLabel = (t: GT) => t`Default`;\nfunction Field({ label = defaultLabel }: { label?: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nconst props = { label: (t: GT) => t`Custom` };\nexport const field = <Field {...props} />;\n",
-      }),
-      inline: ['t`Custom`'],
-    },
     'a default in a local destructuring that is forwarded': {
       files: () => ({
         'page.tsx':
@@ -1362,16 +1355,12 @@ ${
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          "const nav = t({ context: 'nav' });\n  return [<Title count={2} t={t} />, <Title count={3} t={t({ context: 'x' })} />, <Title count={4} t={nav} />];",
+          'return <Title count={2} t={t} />;',
           'function Title({ t, count }: { t: GT; count: number }) {\n  return t`Showing ${{ count }} results`;\n}'
         ),
       }),
       declarations: 'declare const count: number;',
-      inline: [
-        't`Showing ${{ count }} results`',
-        "t({ context: 'x' })`Showing ${{ count }} results`",
-        "t({ context: 'nav' })`Showing ${{ count }} results`",
-      ],
+      inline: ['t`Showing ${{ count }} results`'],
     },
     'an arrow function, at a later parameter with a default': {
       files: (host) => ({
@@ -3039,10 +3028,10 @@ ${
       'export { Field };',
     ],
     [
-      'a mutated spread object',
+      'a spread object',
       'function Field',
       '<Field {...props} />',
-      'const props = { label: (t: GT) => t`Email` };\nprops.label = other;',
+      'const props = { label: (t: GT) => t`Email` };',
     ],
   ])(
     'skips a label prop of %s',
@@ -3061,11 +3050,18 @@ ${
     ['an intrinsic element', '<title t={t} />'],
     ['a memo wrapper', '<Memo t={t} />'],
     ['props read as a whole', '<Whole t={t} />'],
-  ])('skips a translator prop with %s', async (_, element) => {
+    ['a spread object', '<Title {...{ t }} />'],
+    ['a configured tag', "<Title t={t({ context: 'x' })} />"],
+    [
+      'a configured alias',
+      '<Title t={nav} />',
+      "const nav = t({ context: 'nav' });\n  ",
+    ],
+  ])('skips a translator prop with %s', async (_, element, setup = '') => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => ({
       'page.tsx': withTag(
         nextHost,
-        `return ${element};`,
+        `${setup}return ${element};`,
         [
           "import { memo } from 'react';",
           'declare const props: object;',
