@@ -67,10 +67,12 @@ For a full example `app/page.tsx` showing both `<T>` and `t`, see [Mark content 
 ## Generate locale files [#generate]
 
 <Callout type="warn">
-  **Upgrading from v11 inline translations?** Migrate before running `npx gt generate`. If you use `gt translate` or `gt stage`, run `npx gt migrate` even if you store translations locally. Use `npx gt migrate --local` only if you manage translations independently of GT.
+  **Upgrading from v11 inline translations?** If you manage translations independently of GT, back up your files and run [`npx gt migrate --local`](/docs/cli/v12/migration-v12#local) before `npx gt generate`.
+
+  If you translate in the cloud, skip `gt generate` even if you store translations locally. Run [`npx gt migrate`](/docs/cli/v12/migration-v12#platform), then resume your usual workflow with `npx gt translate` or `npx gt stage`. If you use `gt stage`, run `npx gt download` once translations are ready and any required reviews are complete.
 </Callout>
 
-Run `gt generate` from your app root:
+If you manage translations yourself, run `gt generate` from your app root.
 
 ```bash
 npx gt generate
