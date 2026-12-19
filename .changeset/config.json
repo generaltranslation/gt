@@ -19,7 +19,7 @@
   ],
   "linked": [],
   "access": "public",
-  "baseBranch": "main",
+  "baseBranch": "maintenance/pre-v12",
   "updateInternalDependencies": "minor",
   "ignore": [
     "base",

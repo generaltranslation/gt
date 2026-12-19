@@ -27,6 +27,7 @@ All types of contributions are encouraged and valued. See the [Table of Contents
       - [Before Submitting an Enhancement](#before-submitting-an-enhancement)
       - [How Do I Submit a Good Enhancement Suggestion?](#how-do-i-submit-a-good-enhancement-suggestion)
     - [Your First Code Contribution](#your-first-code-contribution)
+    - [Pre-v12 patches](#pre-v12-patches)
     - [Improving The Documentation](#improving-the-documentation)
   - [Styleguides](#styleguides)
     - [Commit Messages](#commit-messages)
@@ -151,6 +152,14 @@ mise trust # Approves this repository's mise.toml
 mise install
 pnpm install
 ```
+
+### Pre-v12 patches
+
+Target `maintenance/pre-v12` for security fixes and critical bug fixes affecting the last release before v12. Backport individual fixes and label the pull request `pre-v12`. Keep new features on `main`.
+
+Run `pnpm changeset` and select patch bumps. Keep the branch in normal Changesets mode. After a fix merges, CI opens or updates **[ci] legacy release** against this branch. Review the version bumps and changelogs before merging that PR.
+
+Merging the release PR publishes stable patches under the npm `legacy` tag. Each package gets the tag on its first backport. For example, a patch to `gt-react@11.4.27` becomes `11.4.28`. The default npm and CLI downloads stay on the current release.
 
 ### Improving The Documentation
 

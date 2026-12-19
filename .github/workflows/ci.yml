@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   push:
-    branches: [main]
+    branches: [maintenance/pre-v12]
 
 env:
   CI: true
@@ -44,6 +44,19 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install
+
+      - name: Check legacy release plan
+        run: |
+          mode=$(bash scripts/legacy-release-mode.sh)
+          if [[ "$mode" == version ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              git branch maintenance/pre-v12 HEAD^1
+            fi
+            pnpm exec changeset status --output=node_modules/legacy-plan.json
+            jq -e 'all(.releases[]; .type == "patch" or .type == "none") or error("Legacy releases only accept patches")' node_modules/legacy-plan.json
+          elif [[ "$mode" == publish && "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            pnpm run check:release-versions
+          fi
 
       - name: Rebuild packages
         run: pnpm rebuild --filter="...[$CHANGE_BASE]"
@@ -414,7 +427,7 @@ jobs:
         with:
           cache: true
 
-      - name: Check bundle sizes on main
+      - name: Check bundle sizes on the maintenance branch
         if: github.event_name == 'push' && steps.bundle_inputs.outputs.changed == 'true'
         run: |
           pnpm install --frozen-lockfile
