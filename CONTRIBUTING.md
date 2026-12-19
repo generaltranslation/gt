@@ -27,7 +27,7 @@ All types of contributions are encouraged and valued. See the [Table of Contents
       - [Before Submitting an Enhancement](#before-submitting-an-enhancement)
       - [How Do I Submit a Good Enhancement Suggestion?](#how-do-i-submit-a-good-enhancement-suggestion)
     - [Your First Code Contribution](#your-first-code-contribution)
-    - [Pre-v12 patches](#pre-v12-patches)
+    - [Maintenance releases](#maintenance-releases)
     - [Improving The Documentation](#improving-the-documentation)
   - [Styleguides](#styleguides)
     - [Commit Messages](#commit-messages)
@@ -153,7 +153,15 @@ mise install
 pnpm install
 ```
 
-### Pre-v12 patches
+### Maintenance releases
+
+Each supported release line keeps its own branch and npm tag. Before v12, packages had different major versions, so `maintenance/pre-v12` and `legacy` cover that entire group. Reserve `latest` for `main`.
+
+When a newer major ships, cut a maintenance branch from the last stable release of the previous major if it still needs support. For example, after v13 ships, use `maintenance/v12` and `legacy-v12` for v12 patches. Set the branch's Changesets base, CI triggers, publish tag and version checks together. Apply the maintenance protections before granting the branch access to the GitHub `release` environment.
+
+When support ends, remove the branch from the `release` environment and lock it. Leave each package's npm tag pointing to its final patch. Never reassign the tag to a newer major.
+
+#### Pre-v12 patches
 
 Target `maintenance/pre-v12` for security fixes and critical bug fixes affecting the last release before v12. Backport individual fixes and label the pull request `pre-v12`. Keep new features on `main`.
 
