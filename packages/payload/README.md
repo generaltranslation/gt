@@ -13,10 +13,11 @@
 
 # gt-payload
 
-Automatic translation for Payload CMS.
+Automatic translation for Payload CMS 4.
 
 ## Installation
 
 ```bash
 npm install gt-payload
+# For Payload 3, use npm install gt-payload@^0.1
 ```

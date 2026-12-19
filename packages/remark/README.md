@@ -13,7 +13,7 @@
 
 # gt-remark
 
-Remark plugin that escapes HTML-sensitive characters in Markdown and MDX.
+Escape HTML-sensitive characters in Markdown and MDX with the [`escapeHtmlInTextNodes` remark plugin](https://github.com/generaltranslation/gt/blob/gt-remark@12.0.0/packages/remark/README.md#usage).
 
 ## Installation
 
