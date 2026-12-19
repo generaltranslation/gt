@@ -13,10 +13,10 @@
 
 # @generaltranslation/react-core
 
-Pure React library for internationalization. Used internally by `gt-react` and `gt-next`.
+Shared React components and hooks for General Translation.
 
-See the [full documentation](https://generaltranslation.com/docs/react) for guides and API reference.
+## Installation
 
-## Notes
-
-This package should be runtime agnostic. Runtime compatability should be delegated to consumers.
+```bash
+npm install @generaltranslation/react-core
+```
