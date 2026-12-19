@@ -13,35 +13,10 @@
 
 # gtx-cli
 
-> **Deprecated:** This package has been renamed to [`gt`](https://www.npmjs.com/package/gt). Please use `gt` instead. This package is a backward-compatibility wrapper and will continue to work, but all future development happens in `gt`.
-
-The General Translation CLI for internationalizing and translating your application.
-
-## Migration
-
-```bash
-npm uninstall gtx-cli
-npm install gt --save-dev
-```
+Deprecated wrapper for `gt`, the General Translation CLI for internationalizing and translating your application.
 
 ## Installation
 
 ```bash
 npm install gt --save-dev
 ```
-
-## Quick Start
-
-Set up your project:
-
-```bash
-npx gt init
-```
-
-Generate translations:
-
-```bash
-npx gt translate
-```
-
-See the [full documentation](https://generaltranslation.com/docs/cli) for guides and API reference.
