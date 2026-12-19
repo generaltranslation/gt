@@ -1,9 +1,22 @@
+<p align="center">
+  <a href="https://generaltranslation.com/docs/react">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://generaltranslation.com/brand/gt-logo-dark.svg">
+      <img alt="General Translation" src="https://generaltranslation.com/brand/gt-logo-light.svg" width="100" height="100">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://generaltranslation.com/docs/react"><strong>Documentation</strong></a> · <a href="https://github.com/generaltranslation/gt/issues">Report Bug</a>
+</p>
+
 # @generaltranslation/web
 
-Shared by the General Translation web SDKs. Applications use their framework's setup functions and Vite plugin rather than importing this package directly.
+Locale detection, cookies, and Vite integration for General Translation web apps.
 
-- The main entry resolves runtime credentials and stores the configured cookie name per framework, never a request's locale.
-- `/client` reads and writes browser cookies through `document.cookie`.
-- `/server` negotiates locale candidates from request cookies and `Accept-Language` headers. Middleware can use it without loading browser code, the translation runtime or Vite.
-- `/cookies` provides shared cookie names and decodes cookie strings without accessing browser or server globals.
-- `/vite` exposes the project ID to client and server builds. Only the development server exposes a runtime API key to the browser. Use a development-only key restricted to runtime translation.
+## Installation
+
+```bash
+npm install @generaltranslation/web
+```

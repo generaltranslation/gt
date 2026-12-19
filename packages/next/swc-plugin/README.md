@@ -1,100 +1,23 @@
-# GT SWC Plugin
+<p align="center">
+  <a href="https://generaltranslation.com/docs/next">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://generaltranslation.com/brand/gt-logo-dark.svg">
+      <img alt="General Translation" src="https://generaltranslation.com/brand/gt-logo-light.svg" width="100" height="100">
+    </picture>
+  </a>
+</p>
 
-SWC plugin for GT translation components in Next.js.
+<p align="center">
+  <a href="https://generaltranslation.com/docs/next"><strong>Documentation</strong></a> · <a href="https://github.com/generaltranslation/gt/issues">Report Bug</a>
+</p>
 
-## Manual Setup
+# gt-swc-plugin
 
-**Install Rust:**
+SWC plugin for translating Next.js apps, bundled with `gt-next`.
 
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
-
-**Basic build (WASM only):**
-
-```bash
-rustup target add wasm32-wasip1
-cargo build --release --target wasm32-wasip1
-```
-
-### Next.js compatibility
-
-A wasm plugin only loads in a host built against a compatible `swc_core`, and
-Next.js changed its plugin ABI (`swc_plugin_runner` 33 to 34) in
-16.4.0-canary.15. gt-next ships two builds of this crate and picks one from the
-installed Next.js version:
-
-| Build                       | Cargo feature           | `swc_core` | Next.js                   |
-| --------------------------- | ----------------------- | ---------- | ------------------------- |
-| `gt_swc_plugin.wasm`        | `swc-current` (default) | 79         | 16.4.0-canary.15 and up   |
-| `gt_swc_plugin_legacy.wasm` | `swc-legacy`            | 49         | 16.1.0 - 16.4.0-canary.14 |
-
-The legacy build is verified on runners 23, 24, 30 and 33 (Next.js 16.1 to
-16.4.0-canary.14) and the current build on runners 34 (16.4), 35 (16.5) and 36
-(16.6 canary). Below Next.js 16.1.0
-gt-next disables the SWC plugin and logs a warning. Build both with
-`pnpm run build:swc-plugin`, and test the legacy build with
-`cargo test --no-default-features --features swc-legacy`.
-
-When Next.js bumps its `swc_plugin_runner` again, check the compatible range at
-https://plugins.swc.rs, add or move a build, and update
-`SWC_PLUGIN_CURRENT_ABI_SUPPORT` in `src/plugin/constants.ts`.
-
-### Testing
+## Installation
 
 ```bash
-# Run Rust tests (both builds)
-cargo test
-cargo test --no-default-features --features swc-legacy
-
-# Run all tests (JS + Rust)
-npm test
-```
-
-### Development Workflow
-
-```bash
-# Format code
-make format
-
-# Run linter
-make lint
-
-# Fix issues automatically
-make fix
-```
-
-## Configuration
-
-To enable the plug in, configure in your `next.config.js`:
-
-```javascript
-import { withGTConfig } from 'gt-next/config';
-
-const nextConfig = {};
-
-export default withGTConfig(nextConfig, {
-  compilerOptions: {
-    type: 'swc',
-    logLevel: 'silent', // 'silent' | 'error' | 'warn' | 'info' | 'debug'
-    compileTimeHash: true, // Enable compile-time hash generation
-  },
-});
-```
-
-## Options
-
-- `logLevel`: Control warning output level (default: `'warn'`)
-- `compileTimeHash`: Generate hash attributes at compile time (default: `true`)
-
-## Example
-
-```tsx
-import { T, Var } from 'gt-next';
-
-// ❌ Will trigger warning (if logLevel allows)
-<T>Hello {userName}!</T>
-
-// ✅ Correct usage
-<T>Hello <Var>{userName}</Var>!</T>
+npm install gt-next
+npm install gt --save-dev
 ```
