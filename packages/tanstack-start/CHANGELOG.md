@@ -1,5 +1,18 @@
 # gt-tanstack-start
 
+## 12.1.0
+
+### Patch Changes
+
+- [#3433](https://github.com/generaltranslation/gt/pull/3433) [`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7) Thanks [@eoinest](https://github.com/eoinest)! - Update package READMEs with concise descriptions, installation commands, and links to the relevant documentation.
+- Updated dependencies [[`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7)]:
+  - @generaltranslation/compiler@12.1.0
+  - generaltranslation@12.1.0
+  - gt-i18n@12.1.0
+  - @generaltranslation/react-core@12.1.0
+  - gt-react@12.1.0
+  - @generaltranslation/web@12.1.0
+
 ## 12.0.0
 
 `gt-tanstack-start` now uses Vite and TanStack Router to resolve each request's locale, load translations before server rendering, and hydrate them in the browser.
