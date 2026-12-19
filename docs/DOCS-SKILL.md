@@ -11,7 +11,7 @@ Rules for authoring and updating the General Translation docs. Follow these to p
 
 *This file is the single source of truth for docs style; the* `docs-skill` *skill loads it. Do not maintain a second copy.*
 
-General Translation is **one full-stack product**, and every top-level docs section is a capability of it. They all follow the same **Get Started/Quickstart/Introduction → Guides → Reference** spine. A few rules are specific to the Infrastructure section (Dashboard, Locadex, OpenAPI, Core) and are marked *(Infrastructure-specific)*.
+General Translation is **one full-stack product**, and every top-level docs section is a capability of it. They all follow the same **Get Started/Quickstart/Introduction → Guides → Reference** spine. A few rules are specific to the Infrastructure section (Dashboard, Locadex, OpenAPI, Core).
 
 ## Before you write: understand the system first
 
@@ -202,7 +202,7 @@ Capitalize the Organization scope noun even inside hyphenated compounds (Organiz
 - **The plans are Starter and Enterprise.** Capitalize both as product terms. The **Team** plan is retired: never write "Team plan" or "Starter, Team, or Enterprise," and replace any remaining mention with the plan that gates the feature today. An Organization that has not added a payment method is a *free Organization* (lowercase "free") that draws from a rolling allowance; do not invent a "Free plan" tier.
 - **Phrase a plan gate by the plans that unlock the feature.** Write "requires a Starter or Enterprise plan" for features that adding a payment method unlocks (member invitations, Locadex, annotations, project integrations, branching) and "requires an Enterprise plan" for Enterprise-only features (Audit Logs, SSO, model provider selection, webhooks, translation approval, custom roles). Call an Organization billed at Enterprise scope an *Enterprise-managed Organization*.
 - **Use the Dashboard's billing breadcrumbs and permission names exactly.** Plans live under **Organization > Billing > Plans**, usage under **Organization > Billing > Usage**, and the credit balance, auto-reload, and invoices under **Organization > Billing** (**Enterprise > Billing** for Enterprise-managed Organizations). Name the billing permissions as the Dashboard does — **View billing**, **Update billing**, and **Manage Projects & plan** — instead of a loose "billing access."
-- **Billing units.** Write "cloud credits" and "credit balance" in lowercase ($1 = 1M credits). Write **Locadex usage** for the resource costs of agent runs. Use **Locadex Usage** in titles and standalone UI labels. Capitalize **Layout Processing** charges and the **Usage Limit** setting as the Usage and Billing pages do.
+- **Billing units.** Write "credits" and "credit balance" in lowercase ($1 = 1M credits). Write **Locadex usage** for the resource costs of agent runs. Use **Locadex Usage** in titles and standalone UI labels. Capitalize **Layout Processing** charges and the **Usage Limit** setting as the Usage and Billing pages do.
 - **Link rates instead of copying them.** Point to the pricing and usage-rates pages for current amounts (see Preserve semantics while simplifying); the partner credits table on the **Managing billing** guide is the one place that records credit amounts.
 
 ### API keys
