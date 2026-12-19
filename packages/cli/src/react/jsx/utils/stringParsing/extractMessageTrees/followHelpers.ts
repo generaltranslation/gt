@@ -236,7 +236,7 @@ export function followTagArgument(
   };
   const followTable = () => {
     if (fields.length || options) return false;
-    const resolved = resolveCallee(callee, file, enclosingSite);
+    const resolved = resolveCallee(callee, file, enclosingSite, follower);
     if (!resolved) return false;
     let followable = true;
     for (const fn of resolved.fns) followable = !!queue(fn) && followable;
@@ -285,7 +285,7 @@ export function followTagArgument(
     )
   )
     return followTable();
-  return followInlineCallbacks(binding, file, (fn) => !!queue(fn));
+  return followInlineCallbacks(binding, file, follower, (fn) => !!queue(fn));
 }
 
 function isCall(
@@ -323,6 +323,7 @@ function readsKeyParameter(fn: NodePath<t.Function>): boolean {
 function followInlineCallbacks(
   binding: Binding,
   file: string,
+  follower: HelperFollower,
   queue: (found: FoundFunction) => boolean
 ): boolean {
   const fn = binding.path.parentPath;
@@ -366,7 +367,8 @@ function followInlineCallbacks(
     }
     // useLabel(labels[kind]) passes the callbacks of a table.
     const resolved =
-      callback?.isExpression() && resolveCallee(callback, file, undefined);
+      callback?.isExpression() &&
+      resolveCallee(callback, file, undefined, follower);
     if (!resolved || (resolved.mayMiss && param !== binding.identifier)) {
       complete = false;
       continue;
@@ -746,14 +748,55 @@ export function resolveVueHelper(
   return name;
 }
 
+type LocalFinder<T> = (
+  scope: Scope,
+  name: string,
+  file: string,
+  follower: HelperFollower,
+  seen: Set<string>
+) => T | undefined;
+
+/** The exported binding of an import, in the file that declares it. */
+export function findImportedBinding(
+  specifier: NodePath<t.ImportSpecifier | t.ImportDefaultSpecifier>,
+  file: string,
+  follower: HelperFollower
+): { binding: Binding; file: string } | undefined {
+  const declaration = specifier.parentPath;
+  const name = specifier.isImportSpecifier()
+    ? getImportedName(specifier.node)
+    : 'default';
+  // A default export can be an anonymous value, which has no binding.
+  if (
+    !declaration.isImportDeclaration() ||
+    declaration.node.importKind === 'type' ||
+    !specifier.isImportSpecifier() ||
+    specifier.node.importKind === 'type' ||
+    name === 'default'
+  )
+    return;
+  return findExport(
+    declaration.node.source.value,
+    name,
+    file,
+    follower,
+    new Set(),
+    (scope, name, file) => {
+      const binding = scope.getBinding(name);
+      return binding && { binding, file };
+    }
+  );
+}
+
 /** The function `source`, imported from `fromFile`, exports as `name`. */
-function findExport(
+function findExport<T = FoundFunction>(
   source: string,
   name: string,
   fromFile: string,
   follower: HelperFollower,
-  seen: Set<string>
-): FoundFunction | undefined {
+  seen: Set<string>,
+  findLocal: LocalFinder<T> = findLocalFunction as LocalFinder<T>
+): T | undefined {
   const file = resolveLocalImport(fromFile, source, follower);
   if (!file) return;
   const key = `${file}\0${name}`;
@@ -766,15 +809,21 @@ function findExport(
     // export * never re-exports a default.
     if (name === 'default') return;
     for (const starSource of summary.stars) {
-      const found = findExport(starSource, name, file, follower, seen);
+      const found = findExport(
+        starSource,
+        name,
+        file,
+        follower,
+        seen,
+        findLocal
+      );
       if (found) return found;
     }
     return;
   }
   const program = loadProgram(file, follower);
   if (!program) return;
-  if (local)
-    return findLocalFunction(program.scope, local, file, follower, seen);
+  if (local) return findLocal(program.scope, local, file, follower, seen);
   const starSources: string[] = [];
   for (const statement of program.get('body')) {
     if (statement.isExportDefaultDeclaration()) {
@@ -783,7 +832,7 @@ function findExport(
       // An overload signature, followed by the implementation.
       if (declaration.isTSDeclareFunction()) continue;
       if (declaration.isIdentifier()) {
-        return findLocalFunction(
+        return findLocal(
           program.scope,
           declaration.node.name,
           file,
@@ -795,13 +844,13 @@ function findExport(
         const id = declaration.node.id;
         const reassigned =
           !!id && isReassigned(program.scope.getBinding(id.name));
-        return { fn: declaration, file, reassigned };
+        return { fn: declaration, file, reassigned } as T;
       }
       if (
         declaration.isArrowFunctionExpression() ||
         declaration.isFunctionExpression()
       ) {
-        return { fn: declaration, file };
+        return { fn: declaration, file } as T;
       }
       return;
     }
@@ -823,7 +872,7 @@ function findExport(
       (t.isVariableDeclaration(declaration) &&
         declaration.declarations.some((d) => t.isIdentifier(d.id, { name })))
     ) {
-      return findLocalFunction(program.scope, name, file, follower, seen);
+      return findLocal(program.scope, name, file, follower, seen);
     }
     for (const specifier of specifiers) {
       if (
@@ -841,21 +890,16 @@ function findExport(
             specifier.local.name,
             file,
             follower,
-            seen
+            seen,
+            findLocal
           )
-        : findLocalFunction(
-            program.scope,
-            specifier.local.name,
-            file,
-            follower,
-            seen
-          );
+        : findLocal(program.scope, specifier.local.name, file, follower, seen);
     }
   }
   // export * never re-exports a default.
   if (name === 'default') return;
   for (const starSource of starSources) {
-    const found = findExport(starSource, name, file, follower, seen);
+    const found = findExport(starSource, name, file, follower, seen, findLocal);
     if (found) return found;
   }
 }

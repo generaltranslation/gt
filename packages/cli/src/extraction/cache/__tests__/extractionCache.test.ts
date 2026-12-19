@@ -638,6 +638,31 @@ describe('scanFiles with isolated files', () => {
 });
 
 describe('extraction with and without the cache', () => {
+  it('reads an imported callback table again when it changes', async () => {
+    const table = (label: string) =>
+      `import type { GT } from 'gt-next';\nexport const labels = { a: (t: GT) => t\`${label}\`, b: (t: GT) => t\`B\` };\n`;
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        'src/labels.ts': table('Old'),
+        'src/View.tsx': page(
+          'return labels.a(t);',
+          "import { labels } from './labels';"
+        ),
+      },
+      async (dir) => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync(path.join(dir, 'src/labels.ts'), table('New'))
+        );
+        expect(warm.result.warnings).toEqual([]);
+        expect(warm.result.updates.map(({ source }) => source)).toEqual([
+          'New',
+        ]);
+      }
+    );
+  });
+
   it.each([false, true])(
     'keeps callback table hashes with reversed callers: %s',
     async (reverse) => {

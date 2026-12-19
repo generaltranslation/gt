@@ -181,7 +181,12 @@ function readTagKeys(
       return null;
     const property = member.get('property') as NodePath;
     const keys = member.node.computed
-      ? resolveKeys(property, context.site)
+      ? resolveKeys(
+          property,
+          context.config.file,
+          context.site,
+          context.follower
+        )
       : t.isIdentifier(property.node)
         ? new Set([property.node.name])
         : undefined;
