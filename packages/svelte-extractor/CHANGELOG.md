@@ -1,5 +1,16 @@
 # @generaltranslation/svelte-extractor
 
+## 12.1.0
+
+### Patch Changes
+
+- [#3433](https://github.com/generaltranslation/gt/pull/3433) [`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7) Thanks [@eoinest](https://github.com/eoinest)! - Update package READMEs with concise descriptions, installation commands, and links to the relevant documentation.
+- Updated dependencies [[`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7)]:
+  - @generaltranslation/compiler@12.1.0
+  - generaltranslation@12.1.0
+  - @generaltranslation/format@12.1.0
+  - @generaltranslation/icu@12.1.0
+
 ## 12.0.0
 
 The first stable release of `@generaltranslation/svelte-extractor` brings Svelte 5 message extraction to the `gt` CLI and prepares `<T>` components for `gt-svelte` at build time. In your app, add `gtPreprocess()` from `gt-svelte/preprocess` last in your `preprocess` array. The extractor needs no separate installation.

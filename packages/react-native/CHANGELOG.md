@@ -1,5 +1,16 @@
 # gt-react-native
 
+## 12.1.0
+
+### Patch Changes
+
+- [#3433](https://github.com/generaltranslation/gt/pull/3433) [`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7) Thanks [@eoinest](https://github.com/eoinest)! - Update package READMEs with concise descriptions, installation commands, and links to the relevant documentation.
+- Updated dependencies [[`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7)]:
+  - generaltranslation@12.1.0
+  - gt-i18n@12.1.0
+  - @generaltranslation/react-core@12.1.0
+  - @generaltranslation/supported-locales@12.1.0
+
 ## 12.0.0
 
 `gt-react-native` now uses the same tagged templates as `gt-react`. Components and native alerts share one saved locale. Screens stay visible during language changes.

@@ -1,5 +1,13 @@
 # @generaltranslation/format
 
+## 12.1.0
+
+### Patch Changes
+
+- [#3433](https://github.com/generaltranslation/gt/pull/3433) [`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7) Thanks [@eoinest](https://github.com/eoinest)! - Update package READMEs with concise descriptions, installation commands, and links to the relevant documentation.
+- Updated dependencies [[`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7)]:
+  - @generaltranslation/icu@12.1.0
+
 ## 12.0.0
 
 `@generaltranslation/format` now requires explicit formatting inputs. For host locale, time zone and clock defaults, import the formatters and `GTIntl` from `generaltranslation`.

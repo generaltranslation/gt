@@ -1,5 +1,17 @@
 # @generaltranslation/react-core-linter
 
+## 12.1.0
+
+### Minor Changes
+
+- [#3422](https://github.com/generaltranslation/gt/pull/3422) [`cce0d56`](https://github.com/generaltranslation/gt/commit/cce0d56f4a1b74aa2a027bf3e784dd39b3e149bc) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Set `autoInsertPart: true` on the `static-branch` rule to let `eslint --fix` insert `part` and its import for inline `plural()` and `ordinal()` branches that interpolate only the imported `n`. Automatic fixes are off by default.
+
+### Patch Changes
+
+- [#3433](https://github.com/generaltranslation/gt/pull/3433) [`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7) Thanks [@eoinest](https://github.com/eoinest)! - Update package READMEs with concise descriptions, installation commands, and links to the relevant documentation.
+- Updated dependencies [[`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7)]:
+  - generaltranslation@12.1.0
+
 ## 12.0.0
 
 `@generaltranslation/react-core-linter` adds ESLint 10 support and enables two new rules as errors in `recommended`.

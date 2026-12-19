@@ -1,5 +1,17 @@
 # gt-svelte
 
+## 12.1.0
+
+### Patch Changes
+
+- [#3433](https://github.com/generaltranslation/gt/pull/3433) [`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7) Thanks [@eoinest](https://github.com/eoinest)! - Update package READMEs with concise descriptions, installation commands, and links to the relevant documentation.
+- Updated dependencies [[`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7)]:
+  - generaltranslation@12.1.0
+  - @generaltranslation/format@12.1.0
+  - gt-i18n@12.1.0
+  - @generaltranslation/svelte-extractor@12.1.0
+  - @generaltranslation/web@12.1.0
+
 ## 12.0.0
 
 The first stable release of `gt-svelte` brings General Translation to Svelte 5 and SvelteKit. Use `<T>` for sentences with markup and tagged templates for labels and attributes. Translations can reorder elements inside `<T>` while preserving existing DOM nodes.

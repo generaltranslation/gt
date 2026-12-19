@@ -1,5 +1,13 @@
 # gtx-cli
 
+## 12.1.0
+
+### Patch Changes
+
+- [#3433](https://github.com/generaltranslation/gt/pull/3433) [`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7) Thanks [@eoinest](https://github.com/eoinest)! - Update package READMEs with concise descriptions, installation commands, and links to the relevant documentation.
+- Updated dependencies [[`398506e`](https://github.com/generaltranslation/gt/commit/398506e27f5b1f628d42390d9dc39407c78ab582), [`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7)]:
+  - gt@12.1.0
+
 ## 12.0.0
 
 `gtx-cli` remains a deprecated wrapper for `gt`. It loads the same `.env` files and runs the same v12 commands. To switch, replace `gtx-cli` with `gt` in your dependencies and scripts.
