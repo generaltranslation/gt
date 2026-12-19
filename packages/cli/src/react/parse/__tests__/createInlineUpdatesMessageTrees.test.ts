@@ -1623,24 +1623,24 @@ ${
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          "return [withT(t({context:'a'})).t`A`, withT(t({context:'b'})).t`B`, withT(format).t`Unrelated`];",
-          'declare const format: GT; function withT(t: ReturnType<GT>) {return { t };}'
+          'return [withT(t).t`A`, withT(format).t`Unrelated`];',
+          'declare const format: GT; function withT(t: GT) {return { t };}'
         ),
       }),
-      inline: ["t({context:'a'})`A`", "t({context:'b'})`B`"],
+      inline: ['t`A`'],
     },
     'the original tag through a helper return alongside a type query': {
       files: (host) => ({
         'page.tsx': withTag(
           host,
-          "return [useForm().t`Local`, withT({t: t({context: 'a'})}).t`A`, withT({t: t({context: 'b'})}).t`B`, withT({t: format}).t`Unrelated`];",
+          'return [useForm().t`Local`, withT({t}).t`A`, withT({t: format}).t`Unrelated`];',
           `function useForm() {const t = useGT(); return {t};}
           type Form = ReturnType<typeof useForm>;
           declare const format: GT;
-          function withT({ t }: { t: ReturnType<GT> }) {return {t};}`
+          function withT({ t }: { t: GT }) {return {t};}`
         ),
       }),
-      inline: ['t`Local`', "t({ context: 'a' })`A`", "t({ context: 'b' })`B`"],
+      inline: ['t`Local`', 't`A`'],
     },
   };
 
@@ -3107,8 +3107,8 @@ ${
       'const { t } = useForm(true); return t`Wrong`;',
     ],
     [
-      'a spread after the translator',
-      'function useForm() { const t = useGT(); return { t, ...rest }; }',
+      'a spread in the returned object',
+      'function useForm() { const t = useGT(); return { ...rest, t }; }',
       'const { t } = useForm(); return t`Wrong`;',
     ],
     [
@@ -3155,6 +3155,11 @@ ${
       'a reassigned parameter',
       'function withT(t: Tag) { t = other; return { t }; }',
       'const t = useGT(); return withT(t).t`Wrong`;',
+    ],
+    [
+      'a configured tag passed to it',
+      'function withT(t: Tag) { return { t }; }',
+      "const t = useGT(); return withT(t({ context: 'a' })).t`Wrong`;",
     ],
     [
       'a parameter configured in the return',

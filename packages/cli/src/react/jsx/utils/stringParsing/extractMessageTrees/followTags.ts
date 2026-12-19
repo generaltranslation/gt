@@ -82,14 +82,13 @@ export function processHookReference(
       follower,
       hookOwner,
       () => unconfiguredTagKey,
-      (helperCall, returned) =>
-        followCallResult(helperCall, returned, undefined, context)
+      (helperCall, returned) => followCallResult(helperCall, returned, context)
     )
   ) {
     return;
   }
   // return { t: useGT() }
-  if (followReturnedTag(created, undefined, context)) return;
+  if (followReturnedTag(created, context)) return;
   // useGT()('Hello')
   if (declarator && warnStringCall(declarator, created.node, config, output)) {
     return;
@@ -223,12 +222,6 @@ function processTagReference(
       });
       return;
     }
-    const configuredContext: TagContext = {
-      ...context,
-      optionsFile: config.file,
-      configuredAt: parent.node,
-      aliasPath: undefined,
-    };
     // helper(t({ ...options })), helper(t({ ...options })!)
     if (
       follower &&
@@ -247,22 +240,8 @@ function processTagReference(
             parent.node,
             config.file,
             context
-          ),
-        (helperCall, returned) =>
-          followCallResult(
-            helperCall,
-            returned,
-            parent.node.arguments,
-            configuredContext
           )
       )
-    ) {
-      return;
-    }
-    // return { t: t({ ...options }) }
-    if (
-      follower &&
-      followReturnedTag(configured, parent.node.arguments, configuredContext)
     ) {
       return;
     }
@@ -293,14 +272,16 @@ function processTagReference(
           optionsFile,
           context
         ),
-      (helperCall, returned) =>
-        followCallResult(helperCall, returned, configuredOptions, context)
+      configuredOptions
+        ? undefined
+        : (helperCall, returned) =>
+            followCallResult(helperCall, returned, context)
     )
   ) {
     return;
   }
   // return { t }
-  if (follower && followReturnedTag(argument, configuredOptions, context)) {
+  if (follower && !configuredOptions && followReturnedTag(argument, context)) {
     return;
   }
   // useCallback(..., [t]) only lists the tag as a dependency.
@@ -312,11 +293,7 @@ function processTagReference(
  * Follows a tag that a same-file helper returns as a field to each call of
  * the helper. A returned parameter is followed from the call that passed it.
  */
-function followReturnedTag(
-  value: NodePath,
-  options: TagOptions | undefined,
-  context: TagContext
-): boolean {
+function followReturnedTag(value: NodePath, context: TagContext): boolean {
   const returned = getReturnedField(value);
   if (!returned) return false;
   if (context.enteredThrough === returned.fn.node) {
@@ -330,7 +307,7 @@ function followReturnedTag(
     );
   }
   for (const call of returned.calls) {
-    followCallResult(call, returned, options, context);
+    followCallResult(call, returned, context);
   }
   return true;
 }
@@ -342,7 +319,6 @@ function followReturnedTag(
 function followCallResult(
   call: NodePath<t.CallExpression>,
   { value, fn, field }: ReturnedField,
-  options: TagOptions | undefined,
   context: TagContext
 ): void {
   const { config, output } = context;
@@ -357,7 +333,7 @@ function followCallResult(
   if (!holder || holder.isExpressionStatement()) return;
   const read = getFieldRead(holder, result.node);
   if (read !== undefined) {
-    if (read === field) processTagReference(holder, options, resultContext);
+    if (read === field) processTagReference(holder, undefined, resultContext);
     else if (read === null) warnUntrackedTag(value, config, output);
     return;
   }
@@ -371,7 +347,7 @@ function followCallResult(
         return;
       }
       for (const binding of bindings) {
-        processTagBinding(binding, options, resultContext);
+        processTagBinding(binding, undefined, resultContext);
       }
       return;
     }
@@ -392,7 +368,7 @@ function followCallResult(
         if (name === field) reads.push(parent);
       }
       for (const read of reads) {
-        processTagReference(read, options, resultContext);
+        processTagReference(read, undefined, resultContext);
       }
       return;
     }

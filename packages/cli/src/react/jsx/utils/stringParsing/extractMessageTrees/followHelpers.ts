@@ -274,9 +274,11 @@ export function getReturnedField(value: NodePath): ReturnedField | undefined {
     return;
   const field = property.node.key.name;
   if (
-    property
-      .getAllNextSiblings()
-      .some((p) => !p.isObjectMember() || mayMatchField(p.node, field))
+    !t.isObjectExpression(property.parent) ||
+    property.parent.properties.some(
+      (p) =>
+        p !== property.node && (t.isSpreadElement(p) || mayMatchField(p, field))
+    )
   )
     return;
   const returned = unwrapTypeWrappers(property.parentPath);
