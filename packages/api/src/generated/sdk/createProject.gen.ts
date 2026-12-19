@@ -12,7 +12,7 @@ import type {
 /**
  * Create a Project
  *
- * Create a project in the specified Organization. Requires `org:projects:create`.
+ * Create a project with optional CDN and context groups. Requires `org:projects:create` and, when assigning groups, `org:context:write`.
  */
 export const createProject = <ThrowOnError extends boolean = false>(
   options: Options<CreateProjectData, ThrowOnError>

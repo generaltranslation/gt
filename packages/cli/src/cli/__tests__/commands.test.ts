@@ -227,7 +227,7 @@ describe('api-key create', () => {
     ],
     [
       ['--name', 'CI', '--permission', 'project:files:read', 'org:admin'],
-      /argument 'org:admin' is invalid\. Allowed choices are org:projects:create, .*project:translations:enqueue\./,
+      /argument 'org:admin' is invalid\. Allowed choices are (?=.*\borg:projects:create\b)(?=.*\bproject:translations:enqueue\b)/,
     ],
     [
       [
