@@ -1598,6 +1598,50 @@ ${
         't`Signed in as ${derive(role)}`',
       ],
     },
+    'a hook that returns { t } from a variable': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT } from 'gt-next';\nfunction useCreateForm() {\n  const t = useGT();\n  return { t, fields: [] };\n}\nexport function Form() {\n  const { t } = useCreateForm();\n  return t`Create`;\n}\n",
+      }),
+      inline: ['t`Create`'],
+    },
+    'a hook that returns { t: useGT() }, renamed and read as a field': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT } from 'gt-next';\nconst useCreateForm = () => ({ t: useGT() });\nexport function Form() {\n  const { t: translate } = useCreateForm();\n  const form = useCreateForm();\n  return [translate`Renamed`, form.t({ context: 'form' })`Field`];\n}\n",
+      }),
+      inline: ['t`Renamed`', "t({ context: 'form' })`Field`"],
+    },
+    'an awaited getGT() returned from a helper': {
+      files: () => ({
+        'page.tsx':
+          "import { getGT } from 'gt-next/server';\nasync function loadPage() {\n  return { t: await getGT() };\n}\nexport async function Page() {\n  const { t } = await loadPage();\n  return t({ context: 'page' })`Server`;\n}\n",
+      }),
+      inline: ["t({ context: 'page' })`Server`"],
+    },
+    'a positional tag returned only to the call that supplied it': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [withT(t({context:'a'})).t`A`, withT(t({context:'b'})).t`B`, withT(format).t`Unrelated`];",
+          'declare const format: GT; function withT(t: ReturnType<GT>) {return { t };}'
+        ),
+      }),
+      inline: ["t({context:'a'})`A`", "t({context:'b'})`B`"],
+    },
+    'the original tag through a helper return alongside a type query': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [useForm().t`Local`, withT({t: t({context: 'a'})}).t`A`, withT({t: t({context: 'b'})}).t`B`, withT({t: format}).t`Unrelated`];",
+          `function useForm() {const t = useGT(); return {t};}
+          type Form = ReturnType<typeof useForm>;
+          declare const format: GT;
+          function withT({ t }: { t: ReturnType<GT> }) {return {t};}`
+        ),
+      }),
+      inline: ['t`Local`', "t({ context: 'a' })`A`", "t({ context: 'b' })`B`"],
+    },
   };
 
   async function expectInlineEntries(host: Host, testCase: Case) {
@@ -3055,6 +3099,81 @@ ${
     expect(treeUpdates(result)).toEqual([]);
     expect(result.warnings.join('\n')).toContain('Could not follow this use');
   });
+
+  it.each([
+    [
+      'several returns',
+      'function useForm(flag: boolean) { const t = useGT(); if (flag) return { t }; return { t: other }; }',
+      'const { t } = useForm(true); return t`Wrong`;',
+    ],
+    [
+      'a spread after the translator',
+      'function useForm() { const t = useGT(); return { t, ...rest }; }',
+      'const { t } = useForm(); return t`Wrong`;',
+    ],
+    [
+      'a mutated result',
+      'function useForm() { const t = useGT(); return { t }; }',
+      'const form = useForm(); form.t = other; return form.t`Wrong`;',
+    ],
+    [
+      'an escaped result',
+      'function useForm() { const t = useGT(); return { t }; }',
+      'const form = useForm(); register(form); return form.t`Wrong`;',
+    ],
+    [
+      'an exported helper',
+      'export function useForm() { const t = useGT(); return { t }; }',
+      'return useForm().t`Wrong`;',
+    ],
+    [
+      'an aliased helper',
+      'function useForm() { const t = useGT(); return { t }; }',
+      'const alias = useForm; return alias().t`Wrong`;',
+    ],
+    [
+      'a rest pattern',
+      'function useForm() { const t = useGT(); return { t }; }',
+      'const { ...form } = useForm(); return form.t`Wrong`;',
+    ],
+    [
+      'a returned variable',
+      'function useForm() { const t = useGT(); const form = { t }; return form; }',
+      'return useForm().t`Wrong`;',
+    ],
+    [
+      'an unawaited async helper',
+      'async function load() { const t = useGT(); return { t }; }',
+      'return load().t`Wrong`;',
+    ],
+    [
+      'an alias of a parameter',
+      'function withT(t: Tag) { const tag = t; return { tag }; }',
+      'const t = useGT(); return [withT(t).tag`A`, withT(other).tag`Wrong`];',
+    ],
+    [
+      'a reassigned parameter',
+      'function withT(t: Tag) { t = other; return { t }; }',
+      'const t = useGT(); return withT(t).t`Wrong`;',
+    ],
+    [
+      'a parameter configured in the return',
+      "function withT(t: Tag) { return { t: t({ context: 'a' }) }; }",
+      'const t = useGT(); return [withT(t).t`A`, withT(other).t`Wrong`];',
+    ],
+  ])(
+    'skips a translator returned from a helper with %s',
+    async (_, helper, body) => {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': `import { useGT, type GT } from 'gt-next';
+      type Tag = ReturnType<GT>; declare const other: Tag; declare const rest: object; declare function register(value: unknown): void;
+      ${helper}
+      export function Page() { ${body} }`,
+      }));
+      expect(treeUpdates(result)).toEqual([]);
+      expect(result.warnings.join('\n')).toContain('Could not follow this use');
+    }
+  );
 
   it.each([
     [
