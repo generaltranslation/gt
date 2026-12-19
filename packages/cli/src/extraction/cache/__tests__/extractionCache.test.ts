@@ -674,6 +674,47 @@ describe('extraction with and without the cache', () => {
     }
   );
 
+  it.each([false, true])(
+    'keeps JSX prop hashes with reversed elements: %s',
+    async (reverse) => {
+      const elements = [
+        '<Title t={t} />',
+        "<Title t={t({ context: 'x' })} />",
+        '<Field label={(t) => t`Email`} />',
+      ];
+      if (reverse) elements.reverse();
+      await inProject(
+        {
+          'gt.d.ts': fixture['gt.d.ts']!,
+          'tsconfig.json': tsconfig(),
+          'src/View.tsx': page(
+            `return [${elements.join(', ')}];`,
+            `import type { GT } from 'gt-next';
+        function Title({ t }: { t: GT }) { return t\`Title\`; }
+        function Field({ label }: { label: (t: GT) => string }) { const t = useGT(); return label(t); }`
+          ),
+        },
+        async () => {
+          const { warm } = await expectCachedEqualsCold();
+          expect(warm.scanned).toEqual([]);
+          expect(warm.result.warnings).toEqual([]);
+          expect(
+            Object.fromEntries(
+              warm.result.updates.map(({ metadata, source }) => [
+                metadata.hash,
+                source,
+              ])
+            )
+          ).toEqual({
+            '07d5bc7089e3690f': 'Title',
+            '5f906399845f916b': 'Email',
+            b8280dcc9dac7ca8: 'Title',
+          });
+        }
+      );
+    }
+  );
+
   it.each([
     [Libraries.GT_NODE, Libraries.GT_NODE, undefined],
     [Libraries.GT_VUE, Libraries.GT_SVELTE, ['src/**/*']],
