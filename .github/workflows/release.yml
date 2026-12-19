@@ -104,12 +104,23 @@ jobs:
 
       # Stable backports must not replace the latest GitHub release.
       - name: Push legacy package tags
-        if: ${{ !cancelled() && steps.changesets.outputs.published == 'true' }}
+        if: ${{ !cancelled() && (steps.changesets.outputs.published == 'true' || steps.versions.outputs.published_tags != '') }}
         env:
-          PUBLISHED: ${{ steps.changesets.outputs.publishedPackages }}
+          PUBLISHED: ${{ steps.changesets.outputs.publishedPackages || '[]' }}
+          RETRIES: ${{ steps.versions.outputs.published_tags || '[]' }}
         run: |
           jq -r '.[] | "refs/tags/\(.name)@\(.version)"' <<< "$PUBLISHED" |
-            xargs git push origin
+            xargs -r git push origin
+          while read -r tag; do
+            ref="refs/tags/$tag"
+            remote=$(git ls-remote --tags origin "$ref" "$ref^{}")
+            if [[ -z "$remote" ]]; then
+              git push origin "HEAD:$ref"
+            elif ! grep -q "^$GITHUB_SHA[[:space:]]" <<< "$remote"; then
+              echo "::error::Existing $tag points to another commit"
+              exit 1
+            fi
+          done < <(jq -r '.[]' <<< "$RETRIES")
 
       - name: Build the fixed pair of CLI binaries
         if: steps.versions.outputs.cli != ''

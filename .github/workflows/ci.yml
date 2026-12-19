@@ -46,16 +46,23 @@ jobs:
         run: pnpm install
 
       - name: Check legacy release plan
+        env:
+          RELEASE_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == format('changeset-release/{0}', github.base_ref) }}
         run: |
           mode=$(bash scripts/legacy-release-mode.sh)
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            if [[ "$mode" == publish && "$RELEASE_PR" == true ]]; then
+              pnpm run check:release-versions
+            else
+              pnpm run check:release-versions --backport
+            fi
+          fi
           if [[ "$mode" == version ]]; then
             if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
               git branch maintenance/pre-v12 HEAD^1
             fi
             pnpm exec changeset status --output=node_modules/legacy-plan.json
             jq -e 'all(.releases[]; .type == "patch" or .type == "none") or error("Legacy releases only accept patches")' node_modules/legacy-plan.json
-          elif [[ "$mode" == publish && "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            pnpm run check:release-versions
           fi
 
       - name: Rebuild packages
