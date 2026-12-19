@@ -7,6 +7,7 @@ import {
 import type { ParsingConfig, ParsingOutput } from '../types.js';
 import { loadTypeScript } from '../../typeChecker.js';
 import { NonStaticMessageError, formatLocation } from './diagnostics.js';
+import type { CallbackEnv } from './followCallbacks.js';
 import {
   followTagArgument,
   getConfiguredTagKey,
@@ -37,6 +38,10 @@ export type TagContext = {
   configuredAt?: t.Node;
   /** Bindings being processed, which `var` redeclarations can make cyclic. */
   aliasPath?: ReadonlySet<Binding>;
+  /** The callbacks passed beside a tag followed into a function. */
+  callbacks?: CallbackEnv;
+  /** Set when the messages were already extracted for the same tag, so only the callbacks are followed. */
+  repeat?: boolean;
 };
 
 /** Follows `const t = useGT()` / `const t = await getGT()` to the t binding. */
@@ -115,6 +120,8 @@ export async function processFollowedParameters(
       isMsg: false,
       follower,
       optionsFile: next.optionsFile,
+      callbacks: next.callbacks,
+      repeat: next.repeat,
     });
   }
 }
@@ -155,6 +162,7 @@ function processTagReference(
   // `typeof t` in a type has no runtime use.
   if (parent?.isTSTypeQuery()) return;
   if (parent?.isTaggedTemplateExpression() && parent.node.tag === ref.node) {
+    if (context.repeat) return;
     // t`...`
     const start = output.updates.length;
     processMessage(parent, configuredOptions, optionsFile, config, output);
@@ -178,6 +186,7 @@ function processTagReference(
     const outer = parent.parentPath;
     const start = output.updates.length;
     if (outer?.isTaggedTemplateExpression() && outer.node.tag === parent.node) {
+      if (context.repeat) return;
       // t({ ...options })`...`
       processMessage(outer, parent.node.arguments, config.file, config, output);
       output.onMessage?.(
@@ -229,7 +238,8 @@ function processTagReference(
             parent.node,
             config.file,
             context
-          )
+          ),
+        context.callbacks
       )
     ) {
       return;
@@ -260,7 +270,8 @@ function processTagReference(
           context.configuredAt ?? ref.node,
           optionsFile,
           context
-        )
+        ),
+      context.callbacks
     )
   ) {
     return;

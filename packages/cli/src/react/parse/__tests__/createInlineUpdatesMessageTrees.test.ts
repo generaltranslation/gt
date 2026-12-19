@@ -1323,6 +1323,94 @@ ${
       }),
       inline: ["t({ context: 'button' })`Save`"],
     },
+    'a callback passed down a recursive helper': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return pick((t: GT) => t`Picked`, t);',
+          'declare const deeper: boolean;\nfunction pick(render: (t: GT) => string, t: GT): string {\n  return deeper ? pick(render, t) : render(t);\n}'
+        ),
+      }),
+      inline: ['t`Picked`'],
+    },
+    'a default callback when a call passes none, and spread callbacks': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst args = [(t: GT) => t`Spread`];\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(), useLabel(undefined), useLabel((t) => t`Custom`), useLabel(...args)];\n}\n",
+      }),
+      inline: ['t`Default`', 't`Custom`', 't`Spread`'],
+    },
+    'a default callback when a forwarded callback can be undefined': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nfunction useForward(cb?: (t: GT) => string) {\n  return useLabel(cb);\n}\nfunction useOptions(options: { label?: (t: GT) => string }) {\n  return useLabel(options.label);\n}\nexport function Component() {\n  return [useForward(), useForward((t) => t`Custom`), useOptions({}), useOptions({ label: (t) => t`Option` })];\n}\n",
+      }),
+      inline: ['t`Default`', 't`Custom`', 't`Option`'],
+    },
+    'a default callback when a spread passes undefined': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(...[undefined]), useLabel(...[,])];\n}\n",
+      }),
+      inline: ['t`Default`'],
+    },
+    'a field read from an object literal that spreads it': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  const t = useGT();\n  return render(t);\n}\nconst props = { label: (t: GT) => t`Custom` };\nexport function Component() {\n  return useLabel({ ...props }.label);\n}\n",
+      }),
+      inline: ['t`Custom`'],
+    },
+    'distinct callbacks and tag contexts forwarded through local helpers': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [wrap(t({ context: 'a' }), t => t`A`), wrap(t({ context: 'b' }), t => t`B`), wrap(t, t => t`C`), wrap(t, t => t`D`)];",
+          'type Tag = ReturnType<GT>;\ntype Label = (t: Tag) => string;\nfunction render(t: Tag, label: Label) { return label(t); }\nfunction outer(t: Tag, label: Label) { return render(t, label); }\nfunction wrap(t: Tag, label: Label) { return outer(t, label); }'
+        ),
+      }),
+      inline: [
+        "t({ context: 'a' })`A`",
+        "t({ context: 'b' })`B`",
+        't`C`',
+        't`D`',
+      ],
+    },
+    'every forwarded callback when the inner helper creates its own tag': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\ntype Label = (t: GT) => string;\nfunction useLabel(label: Label) { return label(useGT()); }\nfunction wrap(label: Label) { return useLabel(label); }\nexport function Page() { return [wrap(t => t`A`), wrap(t => t`B`)]; }",
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'each configured tag with the callback of its own call': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [render(t({ context: 'a' }), (t) => t`A`), render(t({ context: 'b' }), (t) => t`B`)];",
+          'type Tag = ReturnType<GT>;\nfunction render(t: Tag, label: (t: Tag) => string) {\n  return label(t);\n}'
+        ),
+      }),
+      inline: ["t({ context: 'a' })`A`", "t({ context: 'b' })`B`"],
+    },
+    'the callbacks of each call that passes the same tag': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return [render(t, (t) => t`A`), render(t, (t) => t`B`)];',
+          'function render(t: GT, label: (t: GT) => string) {\n  return label(t);\n}'
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'a callback after a spread argument': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(a: number, b: number, render: (t: GT) => string) {\n  const t = useGT();\n  return [a, b, render(t)];\n}\nexport function Component() {\n  return useLabel(...[1, 2], (t) => t`Label`);\n}\n",
+      }),
+      inline: ['t`Label`'],
+    },
+
     'an arrow function, at a later parameter with a default': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -3066,8 +3154,20 @@ ${
       'declare const other: {t: GT}; function header({ t }: { t: GT }) { return t`Overwritten`; }',
     ],
     [
-      "return [wrap(t({context: 'a'}), t => t`A`), wrap(t({context: 'b'}), t => t`B`)];",
-      'type Tag = ReturnType<GT>; function wrap(t: Tag, render: (t: Tag) => string) { return render(t); }',
+      'return [useLabel(...args), useLabel((t) => t`B`)];',
+      'const args = [(t: GT) => t`A`]; args.push((t: GT) => t`Pushed`); function useLabel(render: (t: GT) => string) { const t = useGT(); return render(t); }',
+    ],
+    [
+      'return wrap((t) => t`A`);',
+      'type Label = (t: GT) => string; function useLabel(render: Label) { const t = useGT(); return render(t); } function wrap(label: Label) { if (arguments.length > 1) return ""; return useLabel(label); }',
+    ],
+    [
+      'return [wrap(t, (t) => t`A`), wrap(t, (t) => t`B`)];',
+      'type Label = (t: GT) => string; function wrap(t: GT, label: Label) { function run(render: Label) { return render(t); } return run(label); }',
+    ],
+    [
+      'return useForward((t) => t`A`);',
+      'type Label = (t: GT) => string; function useLabel(render: Label) { const t = useGT(); return render(t); } export function useForward(label: Label) { return useLabel(label); }',
     ],
     [
       "return [label(t({context: 'a'}), true), label(t({context: 'b'}), false)];",

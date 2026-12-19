@@ -16,6 +16,13 @@ import {
   type RecordedRead,
 } from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
+import {
+  getCallEnv,
+  isOnlyCalledOrPassed,
+  resolveParameter,
+  type CallbackEnv,
+  type CallbackScope,
+} from './followCallbacks.js';
 import { getImportedName } from './imports.js';
 import { isTypeWrapper } from './staticValues.js';
 import type { TagOptions } from './types.js';
@@ -31,6 +38,10 @@ type FollowedParameter = {
   optionsFile: string;
   /** The file the function is written in. */
   file: string;
+  /** The callbacks the call passed beside the tag. */
+  callbacks?: CallbackEnv;
+  /** Set when the same tag was followed into the function with other callbacks, whose messages are already extracted. */
+  repeat?: boolean;
 };
 
 /**
@@ -99,7 +110,7 @@ export function createHelperFollower(
 }
 
 /** `reassigned` is set when the name may later hold another function. */
-type FoundFunction = {
+export type FoundFunction = {
   fn: NodePath<t.Function>;
   file: string;
   reassigned?: boolean;
@@ -136,7 +147,9 @@ export function followTagArgument(
   follower: HelperFollower,
   hookOwner: t.Function | undefined,
   /** Parses `options` into a key, or reports them and returns undefined. */
-  getOptionsKey: () => string | undefined
+  getOptionsKey: () => string | undefined,
+  /** The callbacks of the function the call is written in. */
+  callbacks?: CallbackEnv
 ): boolean {
   let field: string | undefined;
   if (call.isObjectProperty() && call.parentPath.isObjectExpression()) {
@@ -177,6 +190,9 @@ export function followTagArgument(
       !visibleBinding(call.scope, call.node.callee.name))
   )
     return false;
+  const scope: CallbackScope = { env: callbacks, hookOwner, file, follower };
+  const callEnv = (param: Binding) =>
+    field ? undefined : getCallEnv(param, call, scope);
   const importKey = getImportKey(binding, file, follower);
   const imported =
     importKey && follower.importedParameters.get(`${importKey}\0${index}`);
@@ -185,7 +201,14 @@ export function followTagArgument(
     const key = getOptionsKey();
     if (key === undefined) return true;
     follower.skippedFiles.push(...imported.skippedFiles);
-    queueParameter(imported, key, options, optionsFile, follower);
+    queueParameter(
+      imported,
+      key,
+      options,
+      optionsFile,
+      follower,
+      callEnv(imported.param)
+    );
     return imported.followable;
   }
   const skippedBefore = follower.skippedFiles.length;
@@ -212,83 +235,54 @@ export function followTagArgument(
     if (importKey) {
       follower.importedParameters.set(`${importKey}\0${index}`, parameter);
     }
-    queueParameter(parameter, key, options, optionsFile, follower);
+    queueParameter(
+      parameter,
+      key,
+      options,
+      optionsFile,
+      follower,
+      callEnv(param)
+    );
     return followable;
   };
   if (found) return queue(found);
-  if (
-    field ||
-    binding?.kind !== 'param' ||
-    !hookOwner ||
-    binding.path.parentPath?.node !== hookOwner ||
-    binding.referencePaths.some(
-      (ref) => ref.node !== call.node.callee && !isTypeReference(ref)
-    )
-  )
+  if (field || binding?.kind !== 'param' || !isOnlyCalledOrPassed(binding))
     return false;
-  return followInlineCallbacks(binding, (fn) => queue({ fn, file }));
-}
-
-/** Only the helper that created the translator can safely supply it to all its inline callbacks. */
-function followInlineCallbacks(
-  binding: Binding,
-  queue: (fn: NodePath<t.Function>) => boolean
-): boolean {
-  const fn = binding.path.parentPath;
-  if (
-    !fn?.isFunction() ||
-    fn.node.params.length !== 1 ||
-    fn.node.params[0] !== binding.identifier ||
-    readsArguments(fn) ||
-    isReassigned(binding)
-  )
-    return false;
-  const declaration = fn.parentPath;
-  const id = fn.isFunctionDeclaration()
-    ? fn.node.id
-    : declaration.isVariableDeclarator()
-      ? declaration.node.id
-      : undefined;
-  if (!t.isIdentifier(id)) return false;
-  const helper = declaration.scope.getBinding(id.name);
-  if (!helper || isReassigned(helper)) return false;
+  const values = resolveParameter(binding, scope);
+  if (!values) return false;
   let followed = false;
   let complete = true;
-  for (const ref of helper.referencePaths) {
-    if (isTypeReference(ref)) continue;
-    const site = ref.parentPath;
-    const callback =
-      site?.isCallExpression() &&
-      site.node.callee === ref.node &&
-      visibleBinding(ref.scope, id.name) === helper
-        ? site.get('arguments')[0]
-        : undefined;
-    if (
-      !callback?.isArrowFunctionExpression() &&
-      !callback?.isFunctionExpression()
-    ) {
-      complete = false;
-      continue;
-    }
+  for (const value of new Set(values)) {
+    if (!value) continue;
     followed = true;
-    if (!queue(callback)) complete = false;
+    if (!queue(value)) complete = false;
   }
   return followed && complete;
 }
 
-/** Queues the uses of a parameter for a tag configured as `key`, unless they already are. */
+/** Queues the uses of a parameter for a tag configured as `key` and the callbacks of `call`, unless they already are. */
 function queueParameter(
   { param, paramKey, file }: ImportedParameter,
   key: string,
   options: TagOptions | undefined,
   optionsFile: string,
-  follower: HelperFollower
+  follower: HelperFollower,
+  call?: { env: CallbackEnv; key: string }
 ): void {
   const followedOptions = follower.followed.get(paramKey) ?? new Set();
-  if (followedOptions.has(key)) return;
-  followedOptions.add(key);
+  const callKey = call ? `${key}\0${call.key}` : key;
+  if (followedOptions.has(callKey)) return;
+  const repeat = followedOptions.has(key);
+  followedOptions.add(key).add(callKey);
   follower.followed.set(paramKey, followedOptions);
-  follower.pending.push({ binding: param, options, optionsFile, file });
+  follower.pending.push({
+    binding: param,
+    options,
+    optionsFile,
+    file,
+    callbacks: call?.env,
+    repeat,
+  });
 }
 
 const spreadLengths = new WeakMap<Binding, number | undefined>();
@@ -316,7 +310,7 @@ function spreadLength(
   return spreadLengths.get(binding);
 }
 
-function visibleBinding(scope: Scope, name: string) {
+export function visibleBinding(scope: Scope, name: string) {
   const binding = scope.getBinding(name);
   if (!binding) return;
   // Babel can bind a constructor parameter property to an outer variable of the same name.
@@ -353,7 +347,7 @@ function constArrayLength(binding: Binding): number | undefined {
 }
 
 /** Babel reports parameter names of type signatures as references too. */
-function isTypeReference(ref: NodePath): boolean {
+export function isTypeReference(ref: NodePath): boolean {
   return !!ref.find(
     (path) =>
       path.isTSType() ||
@@ -422,7 +416,7 @@ function getParameter(
 const argumentReads = new WeakMap<t.Function, boolean>();
 
 /** Whether `fn` reads its own `arguments` object. */
-function readsArguments(fn: NodePath<t.Function>): boolean {
+export function readsArguments(fn: NodePath<t.Function>): boolean {
   if (fn.isArrowFunctionExpression()) return false;
   const cached = argumentReads.get(fn.node);
   if (cached !== undefined) return cached;
@@ -449,7 +443,7 @@ function unwrapExpression(node: t.Expression): t.Expression {
 
 const reassignedBindings = new WeakMap<Binding, boolean>();
 
-function isReassigned(binding: Binding | undefined): boolean {
+export function isReassigned(binding: Binding | undefined): boolean {
   if (!binding?.constant) return true;
   const cached = reassignedBindings.get(binding);
   if (cached !== undefined) return cached;
@@ -481,7 +475,7 @@ function isReassigned(binding: Binding | undefined): boolean {
 }
 
 /** Resolve local aliases before looking up the parameter of a cached import. */
-function helperBinding(scope: Scope, name: string): Binding | undefined {
+export function helperBinding(scope: Scope, name: string): Binding | undefined {
   let binding = scope.getBinding(name);
   const seen = new Set<Binding>();
   while (binding?.kind === 'const' && binding.path.isVariableDeclarator()) {

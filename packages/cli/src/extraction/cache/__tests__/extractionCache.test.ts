@@ -641,7 +641,12 @@ describe('extraction with and without the cache', () => {
   it.each([false, true])(
     'keeps local helper hashes with reversed callers: %s',
     async (reverse) => {
-      const calls = ['header({ t })', 'useLabel(t => t`Rendered`)'];
+      const calls = [
+        'header({ t })',
+        'useLabel(t => t`Rendered`)',
+        "render(t({ context: 'a' }), (t) => t`A`)",
+        'render(t, (t) => t`B`)',
+      ];
       if (reverse) calls.reverse();
       await inProject(
         {
@@ -651,7 +656,8 @@ describe('extraction with and without the cache', () => {
             `return [${calls.join(', ')}];`,
             `import type { GT } from 'gt-next';
         function header({ t }: { t: GT }) { return t\`Header\`; }
-        function useLabel(render: (t: GT) => string) { const t = useGT(); return render(t); }`
+        function useLabel(render: (t: GT) => string) { const t = useGT(); return render(t); }
+        function render(t: GT, label: (t: GT) => string) { return label(t); }`
           ),
         },
         async () => {
@@ -668,6 +674,8 @@ describe('extraction with and without the cache', () => {
           ).toEqual({
             '9db33b41d0c1c895': 'Header',
             d3c41bad582c2260: 'Rendered',
+            '386c2b40cc3be61f': 'A',
+            aade70c263f2bf2b: 'B',
           });
         }
       );
