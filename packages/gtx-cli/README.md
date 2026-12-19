@@ -13,7 +13,7 @@
 
 # gtx-cli
 
-Deprecated wrapper for the `gt` CLI.
+Deprecated wrapper for `gt`, the General Translation CLI for internationalizing and translating your application.
 
 ## Installation
 

@@ -406,7 +406,7 @@ export function AddToCartButton({ onAdd }: { onAdd: () => void }) {
 ```
 
 <Callout type="warn">
-  **Upgrading an existing v11 inline project?** Run `npx gt migrate` before `gt translate` or `gt stage`. Only run `npx gt migrate --local` before `gt generate` if you manage local translation files without the General Translation platform.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`, even if you store translations locally. Run `npx gt migrate --local` before `gt generate` only if you manage translations independently of GT.
 </Callout>
 
 Local files under `app/_gt/` control where translations are stored; the CLI command chooses who translates them:

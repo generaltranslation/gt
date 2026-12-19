@@ -363,7 +363,7 @@ For standard file types under [`files`](#files), override this default with a pe
 3. Per-file-type boolean `files.<type>.requiresReview`.
 4. Top-level `requiresReview` default (`false` when omitted).
 
-Unapproved standard files are skipped during download (with a warning in the summary) until approved in the Dashboard. For `files.gt` (GTJSON), the file is always requested and unapproved inline entries — marked with the `requiresReview` prop on `<T>` or `{ requiresReview: true }` on `t` — are withheld by the platform until approved.
+Unapproved standard files are skipped during download (with a warning in the summary) until approved in the Dashboard. For `files.gt` (GTJSON), the file is always requested and unapproved inline entries — marked with the `requiresReview` prop on `<T>` or `{ requiresReview: true }` on `t` — are withheld until approved.
 
 ```json title="gt.config.json"
 {

@@ -12,7 +12,7 @@ The complete, canonical style guide for General Translation documentation lives 
 1. Before creating, editing, reviewing, or restructuring any docs content, read `docs/AGENTS.md` and `docs/DOCS-SKILL.md` and follow them in full.
 2. Preserve the existing MDX component conventions, frontmatter shape, and page structure around the file being edited.
 3. Verify internal links point to logical absolute docs paths and that linked pages exist before adding them.
-4. Keep copy direct, practical, second person, present tense, active voice, and concise.
+4. Keep copy direct, practical, second person, present tense, active voice, and concise. Check product names and billing labels against [Naming and terminology](../../docs/DOCS-SKILL.md#naming-and-terminology) and [Plans and billing](../../docs/DOCS-SKILL.md#plans-and-billing).
 5. Run the validators listed in `docs/CONTRIBUTING.md` before finishing.
 
 ## Reference

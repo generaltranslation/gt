@@ -1,13 +1,13 @@
 ---
 
 title: gt save-local
-description: Sync local translation edits back to the General Translation platform. API reference for the gt save-local command.
+description: Sync local translation edits to your project. API reference for the gt save-local command.
 
 ---
 
-Sends local edits you have made to translation files back to the General Translation platform by submitting diffs. It does not enqueue any new translations — it only syncs your local changes. See [Manage translations](/docs/cli/v11/guides/managing-translations#save-local).
+The CLI uploads diffs of your local translation files to the cloud without enqueuing new translations. (See [Manage translations](/docs/cli/v11/guides/managing-translations#save-local)).
 
-Use it when you or a translator edits downloaded translation files by hand and you want those changes reflected on the platform.
+If you or a translator edited downloaded files by hand, use this command to save those edits in the cloud.
 
 *Note: Requires a project ID and [saved login or explicit tooling key](/docs/cli/v11/guides/configuring#credentials), with permissions for the requested operations.*
 
@@ -21,7 +21,7 @@ npx gt save-local
 2. Resolves the current git branch.
 3. Identifies files that changed since the last download by comparing content hashes.
 4. Fetches the original server content and computes a diff for each changed file.
-5. Submits the diffs to the platform. Only changed files are processed.
+5. Submits the diffs to the cloud. Only changed files are processed.
 6. When it saved at least one diff and publishing is configured or `--publish` is set, applies the configured CDN publish and unpublish rules. With no local changes, it skips publishing.
 
 ## Flags [#flags]
@@ -36,7 +36,7 @@ npx gt save-local
 ## Example [#example]
 
 ```bash
-# Send local edits to translation files back to the platform
+# Sync local translation edits to the cloud
 npx gt save-local
 
 # Sync edits and publish the updated translations to the CDN

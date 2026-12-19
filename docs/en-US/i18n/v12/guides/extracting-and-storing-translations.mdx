@@ -14,7 +14,7 @@ related:
 The `gt` CLI statically extracts [`t`](/docs/i18n/v12/reference/functions/t) and [`msg`](/docs/i18n/v12/reference/functions/msg) calls from your TypeScript and JavaScript source files into JSON message-tree catalogs. Decide two things independently: **who translates** your extracted entries (General Translation via `gt translate` or manual edits via `gt generate`) and **where catalogs are stored** at runtime (local files, the General Translation CDN, or your own host).
 
 <Callout type="warn">
-  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Only if you manage local translation files without the General Translation platform, run `npx gt migrate --local` before `gt generate`.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`, even if you store translations locally. Run `npx gt migrate --local` before `gt generate` only if you manage translations independently of GT.
 </Callout>
 
 ## Configure extraction paths [#configure-extraction]

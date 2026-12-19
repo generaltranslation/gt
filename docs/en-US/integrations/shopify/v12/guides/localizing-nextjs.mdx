@@ -95,7 +95,7 @@ import { T } from "gt-next"; // [!code ++]
 ```
 
 <Callout type="warn">
-  **Upgrading an existing v11 inline project?** Run `npx gt migrate` before `gt translate` or `gt stage`. Only run `npx gt migrate --local` before `gt generate` if you manage local translation files without the General Translation platform.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`, even if you store translations locally. Run `npx gt migrate --local` before `gt generate` only if you manage translations independently of General Translation.
 </Callout>
 
 Local files under `public/_gt/` store the translations; choose how to populate them:

@@ -11,7 +11,7 @@ The SDKs and CLI are open-source, non-interactive setup flags are deterministic,
 
 ## Start prompt [#start-prompt]
 
-The prompt below starts a coding-agent session that inspects your repository, selects the matching v12 integration, signs in with `gt login` when using the platform, implements a first working translation, and verifies it. Copy the prompt below or use the **Setup for Agents** button. The prompt is also available as raw Markdown at [`/agent-prompt.md`](/agent-prompt.md).
+The prompt below starts a coding-agent session that inspects your repository, selects the matching v12 integration, signs in with `gt login` for cloud translation, implements a first working translation, and verifies it. Copy the prompt below or use the **Setup for Agents** button. The prompt is also available as raw Markdown at [`/agent-prompt.md`](/agent-prompt.md).
 
 ````markdown title="agent-prompt.md"
 # Get started with General Translation v12
@@ -20,7 +20,7 @@ Help me add General Translation v12 to my app, website, or content, and get a re
 
 ## About General Translation
 
-General Translation (GT) combines open-source internationalization libraries, a translation CLI (`gt`), and a hosted translation platform. Source copy stays in your code or content files. The libraries render translations and format locale-sensitive values; the platform translates and hosts them (or you can manage local files offline with `gt generate`). Locadex is an optional managed GitHub agent that keeps translations up to date through pull requests.
+General Translation (GT) combines open-source internationalization libraries, a translation CLI (`gt`), and cloud translation services. Source copy stays in your code or content files. The libraries render translations and format locale-sensitive values. GT generates and hosts translations in the cloud. You can also manage local files offline with `gt generate`. Locadex is an optional managed GitHub agent that keeps translations up to date through pull requests.
 
 - Website: https://generaltranslation.com
 - Dashboard: https://dash.generaltranslation.com
@@ -53,9 +53,9 @@ Always check the installed package versions and command `--help` output instead 
 4. Confirm with me:
    - Default locale and target locales (start with 1–2 target locales for a fast first verification).
    - **Where translations are stored**: local files (`files.gt.output`) vs General Translation CDN (`files.gt.publish: true` for inline translations).
-   - **Who translates**: General Translation platform (`gt translate`) vs local-only without an account (`gt generate`).
+   - **Who translates**: GT (`gt translate`) or your team using local templates (`gt generate`, no account required).
    - Whether any existing v11 inline project needs migration first.
-5. **Existing v11 inline project rule**: if this repository already uses a v11 inline SDK (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), warn me, upgrade the CLI and SDK to v12, convert inline messages to tags, and run `npx gt migrate` **before** running `gt translate` or `gt stage` (or `npx gt migrate --local` before `gt generate` **only** for local-only projects that do not use the platform). Check https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx first.
+5. **Existing v11 inline project rule**: if this repository already uses a v11 inline SDK (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), warn me, upgrade the CLI and SDK to v12, convert inline messages to tags, and run `npx gt migrate` **before** running `gt translate` or `gt stage` (or `npx gt migrate --local` before `gt generate` **only** if you manage translations independently of GT). Check https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx first.
 
 ## Run CLI commands non-interactively
 
@@ -90,7 +90,7 @@ Always check the installed package versions and command `--help` output instead 
 
 ## Authenticate and protect secrets
 
-- For local interactive platform work, use `gt login` instead of asking me to paste an API key. Check session state first with `npx gt whoami`. If sign-in is required, run `npx gt login` (or `--no-browser` if no browser can open, then give me the URL and wait for confirmation).
+- For cloud translation from a local terminal, use `gt login` instead of asking me to paste an API key. Check session state first with `npx gt whoami`. If sign-in is required, run `npx gt login` (or `--no-browser` if no browser can open, then give me the URL and wait for confirmation).
 - In v12, **all** frameworks and the CLI use ONLY two environment variables: `GT_PROJECT_ID` and `GT_API_KEY`.
   - Never use `GT_DEV_API_KEY` or public framework prefixes such as `NEXT_PUBLIC_GT_*`, `VITE_GT_*`, or `EXPO_PUBLIC_GT_*`.
   - Never write `apiKey` into `gt.config.json` (the config validator rejects it).
@@ -120,7 +120,7 @@ Always check the installed package versions and command `--help` output instead 
    npx gt validate
    ```
 7. Generate translations:
-   - **Platform workflow**: inspect scope with `npx gt translate --dry-run`, confirm if the corpus is unexpectedly large, then run `npx gt translate`.
+   - **Cloud workflow**: inspect scope with `npx gt translate --dry-run`, confirm if the corpus is unexpectedly large, then run `npx gt translate`.
    - **Local-only (no account)**: run `npx gt generate` to create/sync source and target locale files, and use `npx gt generate --check` in CI.
 
 ## Verify and hand off
@@ -152,7 +152,7 @@ Check installed package versions and `--help` output before editing.
 - **Standalone JavaScript / TypeScript** -> `gt-i18n`
 - **Direct API client (no inline extraction)** -> `generaltranslation`
 - **Build-time compiler (optional auto JSX / chunk splitting)** -> `@generaltranslation/compiler`
-- **CLI (extraction, validation, local generation, platform translation, CI)** -> `gt`
+- **CLI (extraction, validation, local generation, cloud translation, CI)** -> `gt`
 
 ## Setup and configuration
 
@@ -160,7 +160,7 @@ Check installed package versions and `--help` output before editing.
 - Always pass `--no-interactive` (and `--json` for machine output) to `gt init` and `gt configure`. Run from the app directory, never a monorepo workspace root. Do not run `gt init` on React Native / Expo.
 - Never pass `--dev-credentials` or `--create-project` without explicit human approval. `--defaults` applies local defaults only and never creates projects or keys.
 - Never combine `--dev-credentials` and `--live-translations` (they conflict).
-- Distinguish **where translations are stored** (`files.gt.output` for local files vs `files.gt.publish: true` for the inline catalog on the CDN) from **who translates** (platform `gt translate`/`gt stage` vs account-free local `gt generate`).
+- Distinguish **where translations are stored** (`files.gt.output` for local files vs `files.gt.publish: true` for the inline catalog on the CDN) from **who translates** (GT with `gt translate` or `gt stage`, or your team with account-free local templates from `gt generate`).
 - Align `files.gt.output` with the framework's `loadTranslations` path (for example, `public/_gt/[locale].json` in Next.js or `src/translations/[locale].json` in Vite SPAs).
 
 Example `gt.config.json`:
@@ -190,7 +190,7 @@ Example `gt.config.json`:
 
 ## Upgrading existing v11 inline projects
 
-If an existing repository uses v11 inline packages (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), upgrade the CLI and SDK to v12, convert inline messages to tags, and run `npx gt migrate` **before** running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` **only** for local-only projects that do not use the General Translation platform. See https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx.
+If an existing repository uses v11 inline packages (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), upgrade the CLI and SDK to v12, convert inline messages to tags, and run `npx gt migrate` **before** running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` **only** if you manage translations independently of GT. See https://generaltranslation.com/docs/cli/v12/reference/commands/migrate.mdx.
 
 ## Native v12 SDK syntax
 
@@ -251,8 +251,8 @@ export function Welcome({ name, count }: { name: string; count: number }) {
 ## Everyday CLI commands
 
 - Validate offline: `npx gt validate`
-- Preview platform run: `npx gt translate --dry-run`
-- Translate with platform: `npx gt translate`
+- Preview cloud translation: `npx gt translate --dry-run`
+- Translate in the cloud: `npx gt translate`
 - Account-free local extraction / CI drift check: `npx gt generate` and `npx gt generate --check`
 - Review-gated staging: `npx gt stage` then `npx gt download`
 - Sync manual local edits: `npx gt save-local`
@@ -285,7 +285,7 @@ Give your agent direct access to machine-readable documentation so it reads exac
 Use a scoped v12 index when your agent already knows which stack it is working on:
 
 - [Overview](/docs/overview/llms.txt)
-- [Platform](/docs/platform/llms.txt), with focused indexes for [Dashboard](/docs/platform/dashboard/llms.txt), [Locadex](/docs/platform/locadex/llms.txt), [Core v12](/docs/platform/core/v12/llms.txt), and [OpenAPI](/docs/platform/openapi/llms.txt)
+- [Infrastructure](/docs/platform/llms.txt), with focused indexes for [Dashboard](/docs/platform/dashboard/llms.txt), [Locadex](/docs/platform/locadex/llms.txt), [Core v12](/docs/platform/core/v12/llms.txt), and [OpenAPI](/docs/platform/openapi/llms.txt)
 - [CLI v12](/docs/cli/v12/llms.txt)
 - [React v12](/docs/react/v12/llms.txt)
 - [Vue v12](/docs/vue/v12/llms.txt)

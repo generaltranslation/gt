@@ -13,7 +13,7 @@
 
 # gt
 
-Command-line tool for extracting and translating messages and files.
+The General Translation CLI for internationalizing and translating your application.
 
 ## Installation
 

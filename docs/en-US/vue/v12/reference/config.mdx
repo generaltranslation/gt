@@ -117,7 +117,7 @@ The shared `gt.config.json` schema includes options used by other SDKs that `gt-
 | Variable | Description | Required |
 | --- | --- | --- |
 | `GT_API_KEY` | Project API key. Use a key restricted to **Runtime translation** with the development server. | For development hot reload or unattended CLI requests |
-| `GT_PROJECT_ID` | Project identifier. | For CDN loading, development hot reload, and platform translation |
+| `GT_PROJECT_ID` | Project identifier. | For CDN loading, development hot reload, and cloud translation |
 
 Configure [`gtVue()`](/docs/vue/v12/reference/functions/gt-vue) for Vite. Keep keys in a git-ignored `.env.local` or CI secrets, never in shared JSON or client code. The development server exposes the key to its clients; production builds do not. (See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys)).
 

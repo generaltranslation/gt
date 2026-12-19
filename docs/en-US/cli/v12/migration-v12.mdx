@@ -11,13 +11,13 @@ Tagged templates can change message hashes. Once you upload the new version, you
 File-only projects can skip `gt migrate`. Before running the v12 CLI, check the [file option names](#file-options) and, for Markdown or MDX, the [heading ID settings](#heading-ids).
 
 <Callout type="warn">
-  **Use [`gt migrate --local`](#local) ONLY if you do not use the General Translation platform.**
-  It updates files on disk and uploads nothing. If you use the platform, your next `gt translate` or `gt stage` could **retranslate everything**.
+  **Use [`gt migrate --local`](#local) only if you manage translations independently of General Translation.**
+  It updates files on disk and uploads nothing, so your next `gt translate` or `gt stage` could **retranslate everything**. Run `gt migrate` before either command, even if you store translations locally.
 </Callout>
 
 ## Migrate with a coding agent [#agent]
 
-Copy this prompt into Claude Code, Codex, Cursor, or another coding agent in the directory that holds `gt.config.json`. The agent inspects the project, upgrades it, converts its messages, runs `gt migrate`, and checks the result. It stops for your answer before it changes translations on the platform or overwrites translation files.
+Copy this prompt into Claude Code, Codex, Cursor, or another coding agent in the directory that holds `gt.config.json`. The agent inspects the project, upgrades it, converts its messages, runs `gt migrate`, and checks the result. It stops for your answer before it changes translations in the cloud or overwrites translation files.
 
 ````markdown title="migration-prompt.md"
 # Migrate this project from General Translation v11 to v12
@@ -44,10 +44,11 @@ commands, and CI workflow files. Report:
   gt-react-native, gt-tanstack-start, gt-vue, gt-svelte, gt-node, or gt-i18n.
   Only these projects need `gt migrate`. File-only projects skip steps 4
   and 5.
-- Whether the project uses the General Translation platform (`projectId` in
-  gt.config.json, GT_PROJECT_ID, or scripts that run `gt translate` or
-  `gt stage`) or keeps translations in local files only (scripts that run
-  `gt generate`).
+- Whether the project uses the cloud (`projectId` in gt.config.json,
+  GT_PROJECT_ID, or scripts that run `gt translate` or `gt stage`) or manages
+  translations independently of General Translation (`gt generate`). Projects
+  that run `gt translate` or `gt stage` use the cloud even if they store
+  translations locally.
 - Whether `stageTranslations` is true in gt.config.json.
 - Every flag that `gt translate` or `gt stage` receives in scripts and CI,
   such as --branch, --config, --src, --dictionary, --locales, and
@@ -59,7 +60,8 @@ commands, and CI workflow files. Report:
 Then tell me to pause CI jobs that run `gt translate` or `gt stage` until the
 migration is done. If the app uses the CDN, tell me to pin the deployed
 version first, because migration changes what unpinned apps receive.
-STOP until I confirm platform or local-only mode and the destination flags.
+STOP until I confirm how the project manages translations and which
+destination flags to use.
 
 ## Step 2. Rename the v11 file options
 
@@ -236,7 +238,7 @@ broke before moving on.
 Never run `gt translate` or `gt stage` before this step finishes. Once v12
 uploads a new version, existing translations cannot be migrated into it.
 
-### Platform projects
+### Translations in the cloud
 
 Check that gt.config.json has `projectId` or GT_PROJECT_ID is set, and that
 GT_API_KEY is set or a `gt login` session exists. Use a key that can read and
@@ -266,11 +268,11 @@ Then ask me whether to run the usual workflow now with the same destination
 flags: `npx gt translate`, or with stageTranslations `npx gt stage`, then
 `npx gt download` once translations are ready and reviewed.
 
-### Local-only projects
+### Self-managed translations
 
-Use --local ONLY if I confirmed in step 1 that this project does not use the
-platform. With the platform, --local uploads nothing, and the next
-`gt translate` or `gt stage` could retranslate everything.
+Use `--local` only if I confirmed in step 1 that this project manages
+translations independently of General Translation. It uploads nothing, so
+the next `gt translate` or `gt stage` could retranslate everything.
 
 Back up the translation files that files.gt.output points to before you run
 these commands.
@@ -361,9 +363,9 @@ Upgrade the CLI and SDK to v12. In the app directory containing `gt.config.json`
 
 For [Vue](/docs/vue/v12/guides/translating-strings) and [Svelte](/docs/svelte/v12/guides/translating-strings), convert message calls in single-file components as well as JavaScript and TypeScript modules. In Vue, move shared configuration to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) before creating the app plugin. Keep SvelteKit’s [server and browser setup](/docs/svelte/v12/guides/configuring#server-and-browser) separate from browser-only SPA initialization.
 
-Convert each message as [step 4 of the agent prompt](#agent) shows, with its 12 before-and-after examples. Run the typecheck and tests, then migrate [on the platform](#platform) or [in local files](#local).
+Convert each message as [step 4 of the agent prompt](#agent) shows, with its 12 before-and-after examples. Run the typecheck and tests, then migrate [translations in the cloud](#platform) or [translations you manage independently](#local).
 
-## Migrate platform translations [#platform]
+## Migrate translations in the cloud [#platform]
 
 Set `projectId` in `gt.config.json` or set `GT_PROJECT_ID`. **We strongly recommend setting `GT_API_KEY` in your shell or CI secrets.** Use a key that can read and upload files.
 A saved `gt login` session takes precedence over an env-file key.
@@ -386,7 +388,7 @@ Review unmatched messages and rejected translations before migrating. Then resum
 - **Standard** — Run `npx gt translate`.
 - **Staged (`stageTranslations: true`)** — Run `npx gt stage`, then `npx gt download` once translations are ready and any required reviews are complete.
 
-## Migrate files without the platform [#local]
+## Migrate translations you manage independently [#local]
 
 1. Back up the translation files that `files.gt.output` points to in `gt.config.json`.
 2. Run **`npx gt migrate --local`** to add translations under their new hashes.
