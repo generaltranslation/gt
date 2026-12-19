@@ -52,7 +52,7 @@ For example, `fr` means French, which is equivalent to:
 - `fr-FR`, which means French as used in France.
 - `fr-Latn-FR`, which means French as used in France, written with the Latin alphabet.
 
-The libraries and General Translation Cloud usually do not distinguish between equivalent codes, since the translation output would be the same.
+The libraries and the translation service usually do not distinguish between equivalent codes, since the translation output would be the same.
 
 The Files API resolves request locales to the supported locale used for storage. Batch [download](/docs/platform/openapi/reference/files/query-files-content) and [file information](/docs/platform/openapi/reference/files/query-files) responses preserve the locale code from each request, even when two codes resolve to the same stored translation.
 
@@ -86,4 +86,4 @@ The Files API resolves request locales to the supported locale used for storage.
 
 The `generaltranslation` library supports any validly constructed locale tag, including private-use codes with no widely recognized meaning. 
 
-General Translation Cloud translates only the locales listed on the searchable [Supported locales](/docs/platform/dashboard/reference/supported-locales) page.
+General Translation can translate only into the locales listed on the [Supported locales](/docs/platform/dashboard/reference/supported-locales) page.

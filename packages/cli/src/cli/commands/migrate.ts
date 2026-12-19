@@ -67,7 +67,7 @@ const createMigrateError = (
   });
 
 const localMigrationRisk =
-  'Use `gt migrate --local` ONLY if you do not use General Translation Cloud. It uploads nothing, so your next `gt translate` or `gt stage` could retranslate everything';
+  'Use `gt migrate --local` only if you manage translations independently of General Translation. It uploads nothing, so your next `gt translate` or `gt stage` could retranslate everything';
 
 const platformMigrationFix = `Run \`gt migrate\` with your project ID (\`${credentialEnvNames.projectId}\`). We strongly recommend using an API key (\`${credentialEnvNames.apiKey}\`), especially in CI. You can also sign in with \`gt login\``;
 

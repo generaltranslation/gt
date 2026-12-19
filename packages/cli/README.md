@@ -13,7 +13,7 @@
 
 # gt
 
-Command-line tool for General Translation's localization infra.
+The General Translation CLI for internationalizing and translating your application.
 
 ## Installation
 

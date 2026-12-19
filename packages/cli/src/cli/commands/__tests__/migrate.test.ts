@@ -889,7 +889,7 @@ describe('handleMigrate without --local', () => {
     }
   );
 
-  it('reports a saved login read failure before contacting General Translation Cloud', async () => {
+  it('reports a saved login read failure before contacting the API', async () => {
     vi.mocked(hasLogin).mockRejectedValueOnce(
       new Error("EACCES: permission denied, open '/state/gt/credentials.json'")
     );
@@ -920,7 +920,7 @@ describe('handleMigrate without --local', () => {
       await expect(
         handleMigrate({} as MigrateFlags, settings, library)
       ).rejects.toThrow(
-        /project ID.*GT_API_KEY.*gt login.*gt migrate --local` ONLY if you do not use General Translation Cloud.*retranslate everything/
+        /project ID.*GT_API_KEY.*gt login.*gt migrate --local` only if you manage translations independently of General Translation.*retranslate everything/
       );
       expect(readOutput('fr')).toBe(original);
       expect(collectFiles).not.toHaveBeenCalled();
@@ -986,7 +986,7 @@ describe('handleMigrate --local', () => {
     expect(hasLogin).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
       expect.stringMatching(
-        /ONLY if you do not use General Translation Cloud.*retranslate everything.*GT_API_KEY/
+        /only if you manage translations independently of General Translation.*retranslate everything.*GT_API_KEY/
       )
     );
     expect(JSON.parse(readOutput('fr'))).toEqual({

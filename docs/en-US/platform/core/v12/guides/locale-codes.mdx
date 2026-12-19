@@ -9,7 +9,7 @@ related:
     - /docs/platform/core/v12/guides/managing-projects-and-organizations
 ---
 
-Locale codes tell the Core library and General Translation Cloud which language, writing system, and regional dialect content uses. They drive translation requests, locale negotiation, and locale-aware formatting for numbers, dates, currencies, lists, and plurals.
+Locale codes tell the Core library and the translation service which language, writing system, and regional dialect content uses. They drive translation requests, locale negotiation, and locale-aware formatting for numbers, dates, currencies, lists, and plurals.
 
 ## How locale codes work [#how-they-work]
 
@@ -129,4 +129,4 @@ console.log(intl.getLocaleName('cn')); // "Chinese (Mainland)"
 
 The `generaltranslation` and `@generaltranslation/format` libraries accept any valid BCP 47 tag, including private-use codes (`qaa`–`qtz`) and custom aliases mapped to valid codes.
 
-General Translation Cloud translates only the locales listed on the searchable [Supported locales](/docs/platform/dashboard/reference/supported-locales) page.
+General Translation can translate only into the locales listed on the [Supported locales](/docs/platform/dashboard/reference/supported-locales) page.

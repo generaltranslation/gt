@@ -15,7 +15,7 @@
 
 > **Deprecated:** This package has been renamed to [`gt`](https://www.npmjs.com/package/gt). Please use `gt` instead. This package is a backward-compatibility wrapper and will continue to work, but all future development happens in `gt`.
 
-Command-line tool for General Translation's localization infra.
+The General Translation CLI for internationalizing and translating your application.
 
 ## Migration
 

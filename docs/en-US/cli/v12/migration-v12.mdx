@@ -11,8 +11,8 @@ Tagged templates can change message hashes. Once you upload the new version, you
 File-only projects can skip `gt migrate`. Before running the v12 CLI, check the [file option names](#file-options) and, for Markdown or MDX, the [heading ID settings](#heading-ids).
 
 <Callout type="warn">
-  **Use [`gt migrate --local`](#local) only if you manage translations locally without General Translation Cloud.**
-  It updates files on disk and uploads nothing. If your project syncs with the cloud, your next `gt translate` or `gt stage` could **retranslate everything**.
+  **Use [`gt migrate --local`](#local) only if you manage translations independently of General Translation.**
+  It updates files on disk and uploads nothing, so your next `gt translate` or `gt stage` could **retranslate everything**. Run `gt migrate` before either command, even if you store translations locally.
 </Callout>
 
 ## Rename file options [#file-options]
@@ -37,7 +37,7 @@ Upgrade the CLI and SDK to v12. In the app directory containing `gt.config.json`
 
 For [Vue](/docs/vue/v12/guides/translating-strings) and [Svelte](/docs/svelte/v12/guides/translating-strings), convert message calls in single-file components as well as JavaScript and TypeScript modules. In Vue, move shared configuration to [`initializeGT()`](/docs/vue/v12/reference/functions/initialize-gt) before creating the app plugin. Keep SvelteKit’s [server and browser setup](/docs/svelte/v12/guides/configuring#server-and-browser) separate from browser-only SPA initialization.
 
-Copy this prompt into your coding agent. Review the changes, then migrate [translations in the cloud](#platform) or [local-only files](#local).
+Copy this prompt into your coding agent. Review the changes, then migrate [translations in the cloud](#platform) or [translations you manage independently](#local).
 
 <Accordions>
   <Accordion title="Migration prompt with 12 before-and-after examples">
@@ -154,7 +154,7 @@ Do not run gt commands.
   </Accordion>
 </Accordions>
 
-## Migrate translations in General Translation Cloud [#platform]
+## Migrate translations in the cloud [#platform]
 
 Set `projectId` in `gt.config.json` or set `GT_PROJECT_ID`. **We strongly recommend setting `GT_API_KEY` in your shell or CI secrets.** Use a key that can read and upload files.
 A saved `gt login` session takes precedence over an env-file key.
@@ -177,7 +177,7 @@ Review unmatched messages and rejected translations before migrating. Then resum
 - **Standard** — Run `npx gt translate`.
 - **Staged (`stageTranslations: true`)** — Run `npx gt stage`, then `npx gt download` once translations are ready and any required reviews are complete.
 
-## Migrate files without General Translation Cloud [#local]
+## Migrate translations you manage independently [#local]
 
 1. Back up the translation files that `files.gt.output` points to in `gt.config.json`.
 2. Run **`npx gt migrate --local`** to add translations under their new hashes.

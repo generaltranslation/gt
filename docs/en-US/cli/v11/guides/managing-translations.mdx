@@ -19,7 +19,7 @@ The [`gt translate`](/docs/cli/v11/reference/commands/translate) command runs th
 
 In a CI pipeline you often want to upload content, translate it, and download results in separate jobs. Three commands map to those stages.
 
-1. [`gt upload`](/docs/cli/v11/reference/commands/upload) uploads source files (and any existing translations) to General Translation Cloud.
+1. [`gt upload`](/docs/cli/v11/reference/commands/upload) uploads source files and any existing translations to your project.
 2. [`gt enqueue`](/docs/cli/v11/reference/commands/enqueue) queues the uploaded files for translation and returns immediately, without waiting for results.
 3. [`gt download`](/docs/cli/v11/reference/commands/download) downloads completed translations, saves them to the paths in your config, and runs the same postprocessing as [`gt translate`](/docs/cli/v11/reference/commands/translate).
 
@@ -67,4 +67,4 @@ npx gt save-local
 
 The command compares your local files against the last downloaded versions, computes a diff for anything that changed, and submits it. It does not enqueue any new translations. To perform this step automatically before [`gt translate`](/docs/cli/v11/reference/commands/translate) or [`gt stage`](/docs/cli/v11/reference/commands/stage) enqueues new work, pass `--save-local` or set [`options.saveLocal`](/docs/cli/v11/reference/config#save-local) to `true` in `gt.config.json`.
 
-For Apple `.strings` and `.stringsdict` files, Android `strings.xml` files, and .NET `.resx` and `.resw` files, General Translation Cloud validates and saves the complete edited document. For `.xcstrings`, the CLI tracks and submits each locale separately even though every locale is stored in the same file.
+For Apple `.strings` and `.stringsdict` files, Android `strings.xml` files, and .NET `.resx` and `.resw` files, the API validates and saves the complete edited document. For `.xcstrings`, the CLI tracks and submits each locale separately even though every locale is stored in the same file.

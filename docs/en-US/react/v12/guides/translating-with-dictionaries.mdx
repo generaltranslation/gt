@@ -15,7 +15,7 @@ related:
 Key-based dictionaries live under the `/compat` entrypoints so teams with centralized copy or existing i18n JSON files can adopt General Translation incrementally without rewriting every lookup up front. For new applications, prefer native inline [`<T>`](/docs/react/v12/nextjs-quickstart) for JSX and tagged templates (``const t = useGT(); t`...` ``) for plain strings — native entrypoints never bundle the dictionary runtime.
 
 <Callout type="warn">
-  **Existing v11 inline projects:** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage translations locally without syncing them to General Translation Cloud.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`, even if you store translations locally. Run `npx gt migrate --local` before `gt generate` only if you manage translations independently of GT.
 </Callout>
 
 ## Install the v12 packages [#install]
@@ -295,7 +295,7 @@ Every framework exposes its dictionary API from a dedicated `/compat` entrypoint
 
 ## Choose storage and translation workflows [#storage-and-translation]
 
-You can choose where to store files independently of who translates them (General Translation Cloud, your team, or an external provider). Every `/compat` lookup follows the same precedence order:
+You can choose where to store files independently of who translates them (General Translation, your team, or an external provider). Every `/compat` lookup follows the same precedence order:
 
 1. Target locale's dictionary (`dictionaries[locale]` or `loadDictionary(locale)`), matched by key.
 2. Target locale's hash-keyed `translations` snapshot or cache (`loadTranslations(locale)` or remote CDN), matched by the ICU hash of the source leaf and its metadata.

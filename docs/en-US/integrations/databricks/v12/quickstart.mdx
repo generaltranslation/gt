@@ -252,7 +252,7 @@ GT_API_KEY="your-project-api-key"
 ### 6. Generate translations and verify
 
 <Callout type="warn">
-  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage translations locally without syncing them to General Translation Cloud.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`, even if you store translations locally. Run `npx gt migrate --local` before `gt generate` only if you manage translations independently of GT.
 </Callout>
 
 Generate Spanish translations for your interface text in `client/src/_gt/es.json`:

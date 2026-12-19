@@ -45,7 +45,7 @@ If your build fails because an account hits a billing limit, a translation job t
 
 How the fallback behaves depends on your configuration:
 
-- **With `omitConfigIds: true` (recommended for CD)**: `gt download` derives each inline template's version ID from your current source files and downloads all matching cached translations from General Translation Cloud.
+- **With `omitConfigIds: true` (recommended for CD)**: `gt download` derives each inline template's version ID from your current source files and downloads all matching cached translations.
 - **With `omitConfigIds: false` (default)**: `gt download` requires `_versionId` to be committed in `gt.config.json` for inline projects (unless `stageTranslations: true`, which reads staged versions from `gt-lock.json`).
 
 If your project stores translations locally during the build and ignores the output directory in `.gitignore`, pass `--force-download` to ensure `gt download` writes fresh files even when `gt-lock.json` is committed:

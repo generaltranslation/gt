@@ -7,7 +7,7 @@ description: Upload source files and register a project for General Translation.
 
 Uploads your source files and sets up the project for translation, without downloading results. It runs the same file collection and upload step that [`gt translate`](/docs/cli/v11/reference/commands/translate) performs before translation begins.
 
-Use `setup` when you want to register your source content with General Translation Cloud as a discrete step — for example, at the start of a split CI pipeline. It requires a project ID and [saved login or explicit tooling key](/docs/cli/v11/guides/configuring#credentials), with permission to upload files and write project context.
+Use `setup` when you want to register your source content as a separate step, for example at the start of a split CI pipeline. It requires a project ID and [saved login or explicit tooling key](/docs/cli/v11/guides/configuring#credentials), with permission to upload files and write project context.
 
 *Note: `setup` is available for base (non-framework) projects, the React-family frameworks (`gt-react`, `gt-next`, `gt-react-native`, and `gt-tanstack-start`), and `gt-vue`. It is not registered for `gt-node` or Python projects.*
 

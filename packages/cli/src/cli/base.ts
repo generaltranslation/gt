@@ -940,9 +940,7 @@ export class BaseCLI {
     attachTranslateFlags(
       this.program
         .command('upload')
-        .description(
-          'Upload source files and translations to General Translation Cloud'
-        )
+        .description('Upload source files and translations')
     ).action(async (initOptions: UploadOptions) => {
       displayHeader('Starting upload...');
       const settings = await generateSettings(initOptions, undefined, {

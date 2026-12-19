@@ -214,7 +214,7 @@ export default async function ProductPage({
 ### 4. Generate translations
 
 <Callout type="warn">
-  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage translations locally without syncing them to General Translation Cloud.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`, even if you store translations locally. Run `npx gt migrate --local` before `gt generate` only if you manage translations independently of GT.
 </Callout>
 
 Sign in with the CLI, add your `GT_PROJECT_ID` to `.env.local`, and run `gt translate` to extract `<T>` and `t` strings and write Spanish translations to `public/_gt/es.json`:

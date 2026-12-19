@@ -8,7 +8,7 @@ description: Carry existing message and JSX translations forward to v12 content 
 Carries existing translations for messages and `<T>` content forward to the content hashes produced by General Translation v12, preventing unnecessary retranslation after upgrading.
 
 <Callout type="warn">
-  For existing v11 inline projects, run `gt migrate` **before** running [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage). Use `gt migrate --local` before [`gt generate`](/docs/cli/v12/reference/commands/generate) **only** if your project does not use General Translation Cloud.
+  For existing v11 inline projects, run `gt migrate` **before** running [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage), even if you store translations locally. Use `gt migrate --local` before [`gt generate`](/docs/cli/v12/reference/commands/generate) **only** if you manage translations independently of General Translation.
 </Callout>
 
 *Note: Available when the CLI detects a message-tree library: `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`. It is not registered for base (file-only) or Python projects.*
@@ -46,7 +46,7 @@ Cloud mode skips uploading (and reports why) when `--dry-run` is set, when nothi
 
 ### Local-only mode (`--local`)
 
-Use `--local` **only** when you manage translations locally without General Translation Cloud. If project or API credentials are present in the environment or config, `gt migrate --local` emits a warning because `--local` uploads nothing—running [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage) afterward could retranslate every message.
+Use `--local` **only** when you manage translations independently of General Translation. If project or API credentials are present in the environment or config, `gt migrate --local` emits a warning because `--local` uploads nothing—running [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage) afterward could retranslate every message.
 
 1. Reads `files.gt.output` from `gt.config.json` (the pattern must include `[locale]`).
 2. Scans your current source code and reads the existing default-locale and target-locale translation files on disk.
@@ -63,7 +63,7 @@ The [global options](/docs/cli/v12/reference/global-options) also apply.
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| `--local` | Migrate `files.gt.output` in place without contacting General Translation Cloud. Use only for local-only projects. | `boolean` | Yes | `false` |
+| `--local` | Migrate `files.gt.output` in place without contacting the API. Use only if you manage translations independently of General Translation. | `boolean` | Yes | `false` |
 | `--dry-run` | Report what would be carried over without uploading or writing translation files. | `boolean` | Yes | `false` |
 | `--from-version <id>` | Previous message version ID to migrate from. | `string` | Yes | `_versionId` in `gt.config.json`, then `gt-lock.json`, then latest on source branch |
 | `--from-branch <id>` | Source branch ID to read the previous version from. | `string` | Yes | `_branchId` in `gt.config.json`, then `gt-lock.json`, then default branch |
@@ -109,7 +109,7 @@ npx gt translate
 ```
 
 ```bash
-# Use this workflow only if you manage translations locally without General Translation Cloud
+# Use this workflow only if you manage translations independently of General Translation
 npx gt migrate --local --dry-run
 npx gt migrate --local
 npx gt generate
@@ -122,7 +122,7 @@ npx gt migrate --from-branch <source-branch-id> --from-version <previous-version
 
 ## Errors and edge cases [#errors]
 
-- **Local edits missing from the preview:** If the lockfile does not record the source branch and version, `--save-local` skips the edits and migration can still proceed using translations from the cloud. Back up your changes, restore the matching lockfile from the same checkout or CI artifact, and repeat the dry run. If you cannot recover the lockfile, preserve the edits separately and reconcile them before replacing the files. Do not switch to `--local` for a project that syncs with the cloud.
+- **Local edits missing from the preview:** If the lockfile does not record the source branch and version, `--save-local` skips the edits and migration can still proceed using translations from the cloud. Back up your changes, restore the matching lockfile from the same checkout or CI artifact, and repeat the dry run. If you cannot recover the lockfile, preserve the edits separately and reconcile them before replacing the files. Do not switch to `--local` if you use `gt translate` or `gt stage`.
 
 - **Unfinished seed version:** Cloud mode exits with an error if the latest version on the source branch is already an unfinished seed uploaded by an earlier `gt migrate` run. Pass `--from-version` pointing to the original pre-migration version, or complete the run with [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage).
 - **Ambiguous v1 lockfile:** If a version 1 `gt-lock.json` records `--from-version` across multiple branches without `--from-branch`, `gt migrate` exits and asks you to pass `--from-branch <id>`.

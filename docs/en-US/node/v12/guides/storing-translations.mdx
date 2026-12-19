@@ -26,7 +26,7 @@ Choose one workflow for creating translations and one delivery strategy for load
   - **Custom CDN or static host:** set [`cacheUrl`](/docs/node/v12/reference/config#cache-url) alongside `projectId`.
 
 <Callout type="warn">
-  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage translations locally without syncing them to General Translation Cloud.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`, even if you store translations locally. Run `npx gt migrate --local` before `gt generate` only if you manage translations independently of GT.
 </Callout>
 
 ## Store and load local translation files [#local]

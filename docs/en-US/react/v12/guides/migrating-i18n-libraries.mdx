@@ -15,7 +15,7 @@ related:
 If your app already uses `react-i18next`, `react-intl`, `next-intl`, or custom JSON message catalogs, you do not have to rewrite every component in one pull request. General Translation v12 gives you two clear paths: adopt the **native inline API** (`<T>`, ``t`...` ``, `msg`/`m`) directly for new or rewritten code, or keep your existing key-based dictionaries running via the separate **`/compat` dictionary entrypoints** while migrating component by component.
 
 <Callout type="warn">
-  Already using General Translation v11 inline `<T>` or string translations? Before running `npx gt translate` or `npx gt stage` on v12, run `npx gt migrate` so your existing translations map cleanly to v12 hashes without re-translating. Run `npx gt migrate --local` before `npx gt generate` only if you manage translations locally without syncing them to General Translation Cloud.
+  Already using General Translation v11 inline `<T>` or string translations? Run `npx gt migrate` before `npx gt translate` or `npx gt stage`, even if you store translations locally. This carries existing translations over to v12 hashes without retranslating them. Run `npx gt migrate --local` before `npx gt generate` only if you manage translations independently of GT.
 </Callout>
 
 ## Choosing a migration strategy [#choosing-a-strategy]
@@ -215,6 +215,6 @@ export function App() {
 ## Preserving existing translations during migration [#preserving-translations]
 
 1. **Keep existing locale JSON files working**: Configure your dictionary loader (`loadDictionary.ts` or `dictionaries` prop on `/compat` `GTProvider`) to read your existing translated JSON files directly so you do not lose human-reviewed copy.
-2. **Upload existing translations to General Translation Cloud (optional)**: To manage future JSON updates in the cloud, configure `files.json` in `gt.config.json`. Run `npx gt upload` before `npx gt translate` to seed your project with existing translations.
+2. **Upload existing translations (optional)**: To manage future JSON updates in the cloud, configure `files.json` in `gt.config.json`. Run `npx gt upload` before `npx gt translate` to seed your project with existing translations.
 3. **Convert screen by screen**: Replace `useTranslations()` / `getTranslations()` calls with `<T>`, ``t`...` ``, and `msg`/`m` one feature at a time. Run `npx gt validate` and `@generaltranslation/react-core-linter` on each PR to catch non-static expressions early.
 4. **Remove `/compat` when finished**: Once no components call `useTranslations()` or `getTranslations()`, switch your `GTProvider` (or `setupRouterGTIntegration`) import back from `/compat` to the main package entrypoint and delete your old dictionary files.

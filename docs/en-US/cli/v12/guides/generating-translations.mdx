@@ -11,15 +11,15 @@ related:
 
 ---
 
-Run `gt translate` to translate strings from your code and content with General Translation Cloud. To generate and maintain local source and target JSON files without an account, run `gt generate`.
+Run `gt translate` to translate strings from your code and content in the cloud. To generate and maintain local source and target JSON files without an account, run `gt generate`.
 
 <Callout type="warn">
-If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), run `npx gt migrate` **before** running `gt translate` or `gt stage` so your existing translations carry over to v12 hashes. For projects that manage translations locally without General Translation Cloud, run `npx gt migrate --local` **before** `gt generate`. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
+If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`), run `npx gt migrate` **before** running `gt translate` or `gt stage` so your existing translations carry over to v12 hashes, even if you store translations locally. Run `npx gt migrate --local` **before** `gt generate` only if you manage translations independently of General Translation. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
 </Callout>
 
 ## Translate in the cloud [#platform-translate]
 
-Run `gt translate` to scan your inline content and configured files, send new or changed strings to General Translation Cloud, wait for translations to complete, and write the output to `files.gt.output` (or publish the inline catalog to the CDN with [`files.gt.publish: true`](/docs/cli/v12/reference/config#cdn-publishing)).
+Run `gt translate` to scan your inline content and configured files, send new or changed strings for translation, wait for translations to complete, and write the output to `files.gt.output` (or publish the inline catalog to the CDN with [`files.gt.publish: true`](/docs/cli/v12/reference/config#cdn-publishing)).
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
 <Tab value="npm">
@@ -87,7 +87,7 @@ In non-interactive terminals and CI environments, the CLI automatically switches
 
 ## Generate local templates without an account [#local-generate]
 
-If you handle translations yourself—using in-house linguists, an external TMS, or manual edits—and do not use General Translation Cloud, run `gt generate`. It works completely offline with no account or `GT_API_KEY` required.
+If you handle translations yourself with in-house linguists, an external TMS, or manual edits, run `gt generate`. It works completely offline with no account or `GT_API_KEY` required.
 
 `gt generate` is available for inline SDKs (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, and Python `gt-flask`/`gt-fastapi`) when `files.gt.output` is configured in `gt.config.json`.
 

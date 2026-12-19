@@ -1,7 +1,7 @@
 ---
 
 title: gt upload
-description: Upload source files and local translations to General Translation Cloud. API reference for the gt upload command.
+description: Upload source files and local translations. API reference for the gt upload command.
 
 ---
 
@@ -20,7 +20,7 @@ npx gt upload [options]
 1. Reads `gt.config.json` to determine which source and translation files to collect.
 2. When `includeSourceCodeContext` is enabled on JSON files, collects Paraglide JS message context before reading those files.
 3. Hashes each source file to compute its `fileId` (from path) and `versionId` (from content).
-4. Checks General Translation Cloud to determine which files are new or changed.
+4. Compares the hashes with those in your project to identify new or changed files.
 5. Detects moved files (identical content at a new path) and preserves their existing translations rather than triggering retranslation.
 6. Uploads new and changed source files, plus any local translation files that differ from `gt-lock.json` (or all local translation files when no lockfile exists), to the resolved branch.
 7. Applies configured CDN publish and unpublish rules. Passing `--publish` sets publishing as the global default while explicit per-file `publish: false` rules still opt files out.
