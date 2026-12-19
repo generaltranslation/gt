@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 
-const base = process.argv[2] ?? 'HEAD^';
-const head = process.argv[3] ?? 'HEAD';
+const backport = process.argv[2] === '--backport';
+const [base = 'HEAD^', head = 'HEAD'] = process.argv.slice(backport ? 3 : 2);
+const publishedTags = [];
 
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -13,32 +15,6 @@ function parseStableVersion(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   return match?.slice(1).map(Number);
 }
-
-function compareVersions(left, right) {
-  const leftParts = parseStableVersion(left);
-  const rightParts = parseStableVersion(right);
-
-  if (!leftParts || !rightParts) return undefined;
-
-  for (let index = 0; index < leftParts.length; index++) {
-    if (leftParts[index] !== rightParts[index]) {
-      return leftParts[index] - rightParts[index];
-    }
-  }
-  return 0;
-}
-
-const changedManifests = git(
-  'diff',
-  '--name-only',
-  '--diff-filter=AM',
-  base,
-  head,
-  '--',
-  'packages/*/package.json'
-)
-  .split('\n')
-  .filter(Boolean);
 
 const errors = [];
 
@@ -80,35 +56,64 @@ for (const { path, manifest } of packageManifests) {
   }
 }
 
-for (const manifestPath of changedManifests) {
-  const manifest = JSON.parse(git('show', `${head}:${manifestPath}`));
-  if (manifest.private || !manifest.name || !manifest.version) continue;
+// Changesets publishes every unpublished workspace version, even if its manifest didn't change.
+for (const { path, manifest } of packageManifests) {
+  const previous = JSON.parse(git('show', `${base}:${path}`));
+  if (manifest.private && previous.private) continue;
+  const { name, version } = manifest;
+  if (backport) {
+    if (
+      name !== previous.name ||
+      version !== previous.version ||
+      !!manifest.private !== !!previous.private
+    ) {
+      errors.push(
+        `${path} must keep ${previous.name}@${previous.version} public until the release PR`
+      );
+    }
+    continue;
+  }
+  const [major, minor, patch] = parseStableVersion(previous.version) ?? [];
+  const nextPatch = `${major}.${minor}.${patch + 1}`;
 
-  const registryUrl = `https://registry.npmjs.org/${encodeURIComponent(manifest.name)}`;
-  const response = await fetch(registryUrl);
+  if (
+    name !== previous.name ||
+    !parseStableVersion(version) ||
+    (version !== previous.version && version !== nextPatch)
+  ) {
+    errors.push(
+      `${path} must keep ${previous.name}@${previous.version} or advance to ${nextPatch}`
+    );
+    continue;
+  }
 
-  if (response.status === 404) continue;
+  const response = await fetch(
+    `https://registry.npmjs.org/${encodeURIComponent(name)}`,
+    {
+      headers: { accept: 'application/vnd.npm.install-v1+json' },
+    }
+  );
   if (!response.ok) {
     throw new Error(
-      `Failed to read npm metadata for ${manifest.name}: ${response.status}`
+      `Failed to read npm metadata for ${name}: ${response.status}`
     );
   }
 
   const metadata = await response.json();
-  const latest = metadata['dist-tags']?.latest;
-
-  if (metadata.versions?.[manifest.version]) {
-    errors.push(`${manifest.name}@${manifest.version} is already published`);
-    continue;
+  const legacy = metadata['dist-tags']?.legacy;
+  if (!metadata.versions[previous.version]) {
+    errors.push(`${name}@${previous.version} is missing from npm`);
   }
+  if (version === previous.version) continue;
 
-  const versionComparison = latest
-    ? compareVersions(manifest.version, latest)
-    : undefined;
-  if (versionComparison !== undefined && versionComparison <= 0) {
-    errors.push(
-      `${manifest.name}@${manifest.version} does not advance npm latest ${latest}`
-    );
+  if (metadata.versions[version]) {
+    if (legacy === version) {
+      publishedTags.push(`${name}@${version}`);
+    } else {
+      errors.push(`${name}@${version} is already published outside legacy`);
+    }
+  } else if (legacy && legacy !== previous.version) {
+    errors.push(`${name}@${version} does not follow npm legacy ${legacy}`);
   }
 }
 
@@ -118,6 +123,11 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-process.stdout.write(
-  `Validated ${changedManifests.length} changed package version${changedManifests.length === 1 ? '' : 's'}.\n`
-);
+if (publishedTags.length && process.env.GITHUB_OUTPUT) {
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `published_tags=${JSON.stringify(publishedTags)}\n`
+  );
+}
+
+process.stdout.write('Validated legacy release versions.\n');

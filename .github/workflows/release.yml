@@ -1,60 +1,48 @@
-name: Release
+name: Legacy Release
 
 on:
   push:
-    branches:
-      - main
+    branches: [maintenance/pre-v12]
 
 permissions:
-  id-token: write # Required for OIDC
-  contents: write
-  pull-requests: write
-  packages: write
+  contents: read
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
 env:
   CI: true
+
 jobs:
-  release:
-    if: github.ref_name == 'main'
-    name: Release
+  plan:
     runs-on: ubuntu-latest
-    environment:
-      name: 'release'
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
     steps:
-      - name: Checkout Repo
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+      - id: plan
+        run: |
+          mode=$(bash scripts/legacy-release-mode.sh)
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: plan
+    if: needs.plan.outputs.mode != ''
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 2
 
-      - name: Detect unreleased changesets
-        id: changeset-state
-        # changesets/action only versions (opens the release PR) while
-        # unreleased changesets exist, and only publishes once none remain.
-        # Versioning needs no build output, so the build runs only for publish.
-        # In prerelease mode, consumed changesets stay on disk and are listed
-        # in pre.json.
-        run: |
-          consumed='[]'
-          if [ -f .changeset/pre.json ]; then
-            consumed=$(jq -c 'if .mode == "pre" then .changesets else [] end' .changeset/pre.json)
-          fi
-          has_changesets=false
-          for file in .changeset/*.md; do
-            [ -e "$file" ] || continue
-            name=$(basename "$file" .md)
-            [ "$name" = README ] && continue
-            if ! jq -e --arg name "$name" 'any(.[]; . == $name)' <<< "$consumed" > /dev/null; then
-              has_changesets=true
-              break
-            fi
-          done
-          echo "has_changesets=$has_changesets" >> "$GITHUB_OUTPUT"
-
       - name: Setup Rust
         # Only the package build (gt-next's SWC plugin) needs Rust.
-        if: steps.changeset-state.outputs.has_changesets == 'false'
+        if: needs.plan.outputs.mode == 'publish'
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
 
       - name: Setup development tools
@@ -76,16 +64,22 @@ jobs:
       - name: Configure npm registry
         run: npm config set registry https://registry.npmjs.org
 
-      - name: Validate release versions
-        if: startsWith(github.event.head_commit.message, '[ci] release')
-        run: pnpm run check:release-versions
+      - name: Validate legacy versions
+        id: versions
+        if: needs.plan.outputs.mode == 'publish'
+        run: |
+          pnpm run check:release-versions
+          version=$(jq -r .version packages/cli/package.json)
+          if [[ "$version" != "$(git show HEAD^1:packages/cli/package.json | jq -r .version)" ]]; then
+            echo "cli=$version" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Dependencies
         # not frozen since we are using workspaces & package versions will change
         run: pnpm install --no-frozen-lockfile
 
       - name: Build packages
-        if: steps.changeset-state.outputs.has_changesets == 'false'
+        if: needs.plan.outputs.mode == 'publish'
         run: pnpm run build:release
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -95,120 +89,47 @@ jobs:
         uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
         with:
           version: pnpm run version-packages
-          publish: pnpm run release
-          commit: '[ci] release'
-          title: '[ci] release'
+          # The action needs a publish command to describe automatic publishing in the PR.
+          publish: ${{ needs.plan.outputs.mode == 'publish' && 'pnpm run release' || 'false' }}
+          createGithubReleases: false
+          commit: '[ci] legacy release'
+          title: '[ci] legacy release'
+
+      - name: Label the legacy release PR
+        if: steps.changesets.outputs.pullRequestNumber != ''
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.changesets.outputs.pullRequestNumber }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" -f 'labels[]=pre-v12'
 
-      - name: Trigger benchmark baseline update
-        if: steps.changesets.outputs.published == 'true'
-        uses: peter-evans/repository-dispatch@ff45666b9427631e3450c54a1bcbee4d9ff4d7c0 # v3
-        with:
-          event-type: release-published
-          client-payload: '{"publishedPackages": ${{ steps.changesets.outputs.publishedPackages }}}'
-
-      - name: Find release PR
-        id: find-release-pr
-        if: steps.changesets.outputs.published == 'true'
-        run: |
-          pr_url=$(gh pr list --state merged --search "[ci] release" --limit 1 --json url --jq '.[0].url // ""')
-          echo "pr_url=$pr_url" >> $GITHUB_OUTPUT
+      # Stable backports must not replace the latest GitHub release.
+      - name: Push legacy package tags
+        if: ${{ !cancelled() && (steps.changesets.outputs.published == 'true' || steps.versions.outputs.published_tags != '') }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Format Slack release message
-        id: format-slack
-        if: steps.changesets.outputs.published == 'true'
+          PUBLISHED: ${{ steps.changesets.outputs.publishedPackages || '[]' }}
+          RETRIES: ${{ steps.versions.outputs.published_tags || '[]' }}
         run: |
-          published='${{ steps.changesets.outputs.publishedPackages }}'
-          pr_url='${{ steps.find-release-pr.outputs.pr_url }}'
+          jq -r '.[] | "refs/tags/\(.name)@\(.version)"' <<< "$PUBLISHED" |
+            xargs -r git push origin
+          while read -r tag; do
+            ref="refs/tags/$tag"
+            remote=$(git ls-remote --tags origin "$ref" "$ref^{}")
+            if [[ -z "$remote" ]]; then
+              git push origin "HEAD:$ref"
+            elif ! grep -q "^$GITHUB_SHA[[:space:]]" <<< "$remote"; then
+              echo "::error::Existing $tag points to another commit"
+              exit 1
+            fi
+          done < <(jq -r '.[]' <<< "$RETRIES")
 
-          # Build a bullet list of published packages
-          packages=$(echo "$published" | jq -r '.[] | "• `\(.name)` → `\(.version)`"')
-
-          # Compose the message
-          if [ -n "$pr_url" ]; then
-            message=$(printf '📦 *New packages published!*\n\n%s\n\n🔗 <%s|Release PR>\n\n<@U0AF0LK9ZDY>' "$packages" "$pr_url")
-          else
-            message=$(printf '📦 *New packages published!*\n\n%s\n\n<@U0AF0LK9ZDY>' "$packages")
-          fi
-
-          # Escape for JSON
-          message_escaped=$(echo "$message" | jq -Rs .)
-          echo "message=$message_escaped" >> $GITHUB_OUTPUT
-
-      - name: Notify Slack of release
-        if: steps.changesets.outputs.published == 'true'
-        continue-on-error: true
-        uses: slackapi/slack-github-action@91efab103c0de0a537f72a35f6b8cda0ee76bf0a # v2.1.1
-        with:
-          webhook: ${{ secrets.MOSS_PAGER_SLACK_WEBHOOK_URL }}
-          webhook-type: incoming-webhook
-          payload: |
-            {
-              "text": "New packages published",
-              "blocks": [
-                {
-                  "type": "section",
-                  "text": {
-                    "type": "mrkdwn",
-                    "text": ${{ steps.format-slack.outputs.message }}
-                  }
-                }
-              ]
-            }
-
-      # gt (primary CLI package, lives in packages/cli/)
-      - name: Check if gt binary release is needed
-        id: check-gt
+      - name: Build the fixed pair of CLI binaries
+        if: steps.versions.outputs.cli != ''
         run: |
-          published_packages='${{ steps.changesets.outputs.publishedPackages }}'
-          version=$(jq -r .version packages/cli/package.json)
-
-          etag() {
-            curl --silent --fail --head --retry 3 "https://assets.gtx.dev/cli/$1" | tr -d '\r' | grep -i '^etag:' | cut -d' ' -f2
-          }
-
-          # Comparing ETags also catches a failed upload to latest after the versioned upload succeeded.
-          binaries_uploaded() {
-            for binary in gt-darwin-x64 gt-darwin-arm64 gt-linux-x64 gt-linux-arm64 gt-win32-x64.exe; do
-              versioned=$(etag "v${version}/${binary}")
-              [ -n "$versioned" ] && [ "$versioned" = "$(etag "latest/${binary}")" ] || return 1
-            done
-          }
-
-          if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gt")' > /dev/null; then
-            echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gt@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
-            # A previous run published gt but failed before its binaries
-            # reached R2; finish it on this run.
-            echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          else
-            echo "should_release_bin=false" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Extract gt version
-        id: gt-version
-        if: steps.check-gt.outputs.should_release_bin == 'true'
-        run: |
-          version=$(jq -er .version packages/cli/package.json)
-          echo "version=$version" >> $GITHUB_OUTPUT
-
-      - name: Build gt binary dependencies
-        # A binary self-heal can land on a versioning run, which skipped the
-        # package build; the binary build needs its workspace deps' dist.
-        if: steps.changeset-state.outputs.has_changesets == 'true' && steps.check-gt.outputs.should_release_bin == 'true'
-        run: pnpm exec turbo run build:release --filter='gt^...'
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-
-      - name: Build gt binaries
-        if: steps.check-gt.outputs.should_release_bin == 'true'
-        run: pnpm --filter gt run build:bin:clean
+          pnpm --filter gt run build:bin:clean
+          pnpm --filter gtx-cli run build:bin:clean
 
       - name: Upload gt binaries to R2
-        if: steps.check-gt.outputs.should_release_bin == 'true'
+        if: steps.versions.outputs.cli != ''
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -216,112 +137,10 @@ jobs:
           r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           r2-bucket: ${{ secrets.R2_BUCKET_NAME }}
           source-dir: packages/cli/binaries
-          destination-dir: cli/v${{ steps.gt-version.outputs.version }}
-
-      - name: Upload gt binaries to R2 (latest)
-        if: steps.check-gt.outputs.should_release_bin == 'true'
-        uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
-        with:
-          r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
-          r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
-          r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          r2-bucket: ${{ secrets.R2_BUCKET_NAME }}
-          source-dir: packages/cli/binaries
-          destination-dir: cli/latest
-
-      # PyPI: gtx-cli (Python launcher with bundled gt binaries)
-      # TODO: Re-enable once PyPI raises the gtx-cli project size limit. The
-      # project hit PyPI's default 10 GiB quota, so uploads fail with
-      # "400 Bad Request" and block the npm binary releases below.
-      # - name: Publish gtx-cli to PyPI
-      #   if: steps.check-gt.outputs.should_release_bin == 'true'
-      #   working-directory: packages/cli/pypi
-      #   run: |
-      #     python -m pip install --upgrade build twine
-      #     python scripts/build_platform_wheels.py --version "${{ steps.gt-version.outputs.version }}" --source ../binaries --check --upload --skip-existing
-      #   env:
-      #     TWINE_USERNAME: __token__
-      #     TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
-
-      # TODO: Re-enable once the binaries are split into per-platform npm
-      # packages. A single tarball holding all five Bun binaries is now over
-      # npm's size limit, so the publish fails with "413 Payload Too Large".
-      # - name: Release gt binary to npm
-      #   if: steps.check-gt.outputs.should_release_bin == 'true'
-      #   run: |
-      #     pnpm --filter gt run bin:prep
-      #     bin_version="${{ steps.gt-version.outputs.version }}-bin.0"
-      #     # The registry intermittently rejects the short-lived trusted
-      #     # publishing token partway through these large uploads; each retry
-      #     # is a fresh npm invocation and a fresh OIDC token exchange.
-      #     for attempt in 1 2 3 4 5; do
-      #       if pnpm --filter gt publish --tag bin --no-git-checks; then
-      #         break
-      #       fi
-      #       if npm view "gt@${bin_version}" version > /dev/null 2>&1; then
-      #         echo "gt@${bin_version} reached the registry despite the error"
-      #         break
-      #       fi
-      #       if [ "$attempt" = 5 ]; then
-      #         echo "Publishing gt@${bin_version} failed after ${attempt} attempts"
-      #         exit 1
-      #       fi
-      #       echo "Publish attempt ${attempt} failed, retrying in 30s"
-      #       sleep 30
-      #     done
-      #     pnpm --filter gt run bin:restore
-      #     pnpm --filter gt run build:clean
-
-      # gtx-cli (backward-compat wrapper, lives in packages/gtx-cli/)
-      - name: Check if gtx-cli binary release is needed
-        id: check-gtx-cli
-        run: |
-          published_packages='${{ steps.changesets.outputs.publishedPackages }}'
-          version=$(jq -r .version packages/gtx-cli/package.json)
-
-          etag() {
-            curl --silent --fail --head --retry 3 "https://assets.gtx.dev/gtx-cli/$1" | tr -d '\r' | grep -i '^etag:' | cut -d' ' -f2
-          }
-
-          # Comparing ETags also catches a failed upload to latest after the versioned upload succeeded.
-          binaries_uploaded() {
-            for binary in gtx-cli-darwin-x64 gtx-cli-darwin-arm64 gtx-cli-linux-x64 gtx-cli-linux-arm64 gtx-cli-win32-x64.exe; do
-              versioned=$(etag "v${version}/${binary}")
-              [ -n "$versioned" ] && [ "$versioned" = "$(etag "latest/${binary}")" ] || return 1
-            done
-          }
-
-          if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gtx-cli")' > /dev/null; then
-            echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gtx-cli@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
-            # A previous run published gtx-cli but failed before its binaries
-            # reached R2; finish it on this run.
-            echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          else
-            echo "should_release_bin=false" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Extract gtx-cli version
-        id: gtx-cli-version
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
-        run: |
-          version=$(jq -er .version packages/gtx-cli/package.json)
-          echo "version=$version" >> $GITHUB_OUTPUT
-
-      - name: Build gtx-cli binary dependencies
-        # A binary self-heal can land on a versioning run, which skipped the
-        # package build; the binary build needs its workspace deps' dist.
-        if: steps.changeset-state.outputs.has_changesets == 'true' && steps.check-gtx-cli.outputs.should_release_bin == 'true'
-        run: pnpm exec turbo run build:release --filter='gtx-cli^...'
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-
-      - name: Build gtx-cli binaries
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
-        run: pnpm --filter gtx-cli run build:bin:clean
+          destination-dir: cli/v${{ steps.versions.outputs.cli }}
 
       - name: Upload gtx-cli binaries to R2
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
+        if: steps.versions.outputs.cli != ''
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -329,129 +148,4 @@ jobs:
           r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           r2-bucket: ${{ secrets.R2_BUCKET_NAME }}
           source-dir: packages/gtx-cli/binaries
-          destination-dir: gtx-cli/v${{ steps.gtx-cli-version.outputs.version }}
-
-      - name: Upload gtx-cli binaries to R2 (latest)
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
-        uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
-        with:
-          r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
-          r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
-          r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          r2-bucket: ${{ secrets.R2_BUCKET_NAME }}
-          source-dir: packages/gtx-cli/binaries
-          destination-dir: gtx-cli/latest
-
-      # TODO: Re-enable once the binaries are split into per-platform npm
-      # packages. A single tarball holding all five Bun binaries is now over
-      # npm's size limit, so the publish fails with "413 Payload Too Large".
-      # - name: Release gtx-cli binary to npm
-      #   if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
-      #   run: |
-      #     pnpm --filter gtx-cli run bin:prep
-      #     bin_version="${{ steps.gtx-cli-version.outputs.version }}-bin.0"
-      #     # The registry intermittently rejects the short-lived trusted
-      #     # publishing token partway through these large uploads; each retry
-      #     # is a fresh npm invocation and a fresh OIDC token exchange.
-      #     for attempt in 1 2 3 4 5; do
-      #       if pnpm --filter gtx-cli publish --tag bin --no-git-checks; then
-      #         break
-      #       fi
-      #       if npm view "gtx-cli@${bin_version}" version > /dev/null 2>&1; then
-      #         echo "gtx-cli@${bin_version} reached the registry despite the error"
-      #         break
-      #       fi
-      #       if [ "$attempt" = 5 ]; then
-      #         echo "Publishing gtx-cli@${bin_version} failed after ${attempt} attempts"
-      #         exit 1
-      #       fi
-      #       echo "Publish attempt ${attempt} failed, retrying in 30s"
-      #       sleep 30
-      #     done
-      #     pnpm --filter gtx-cli run bin:restore
-      #     pnpm --filter gtx-cli run build:clean
-
-  odysseus-release:
-    if: github.ref_name == 'odysseus'
-    name: Odysseus Release
-    runs-on: ubuntu-latest
-    environment:
-      name: 'release'
-    steps:
-      - name: Checkout Repo
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Verify Odysseus prerelease mode
-        run: |
-          test -f .changeset/pre.json
-          test "$(jq -r '.mode' .changeset/pre.json)" = "pre"
-          test "$(jq -r '.tag' .changeset/pre.json)" = "odysseus"
-
-      - name: Detect unreleased changesets
-        id: changeset-state
-        # changesets/action only versions (opens the release PR) while
-        # unreleased changesets exist, and only publishes once none remain.
-        # Versioning needs no build output, so the build runs only for publish.
-        # In prerelease mode, consumed changesets stay on disk and are listed
-        # in pre.json.
-        run: |
-          consumed='[]'
-          if [ -f .changeset/pre.json ]; then
-            consumed=$(jq -c 'if .mode == "pre" then .changesets else [] end' .changeset/pre.json)
-          fi
-          has_changesets=false
-          for file in .changeset/*.md; do
-            [ -e "$file" ] || continue
-            name=$(basename "$file" .md)
-            [ "$name" = README ] && continue
-            if ! jq -e --arg name "$name" 'any(.[]; . == $name)' <<< "$consumed" > /dev/null; then
-              has_changesets=true
-              break
-            fi
-          done
-          echo "has_changesets=$has_changesets" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Rust
-        # Only the package build (gt-next's SWC plugin) needs Rust.
-        if: steps.changeset-state.outputs.has_changesets == 'false'
-        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
-
-      - name: Setup development tools
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
-        with:
-          cache: true
-
-      - name: Get pnpm store directory
-        id: pnpm-store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache pnpm store
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: ${{ runner.os }}-pnpm-
-
-      - name: Configure npm registry
-        run: npm config set registry https://registry.npmjs.org
-
-      - name: Install Dependencies
-        # not frozen since we are using workspaces & package versions will change
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Build packages
-        if: steps.changeset-state.outputs.has_changesets == 'false'
-        run: pnpm run build:release
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-
-      - name: Create Odysseus Release Pull Request or Publish to npm
-        id: changesets
-        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
-        with:
-          version: bash scripts/version-packages-odysseus.sh
-          publish: pnpm run release
-          commit: '[ci] odysseus release'
-          title: '[ci] odysseus release'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          destination-dir: gtx-cli/v${{ steps.versions.outputs.cli }}
