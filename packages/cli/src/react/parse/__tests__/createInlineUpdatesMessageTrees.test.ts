@@ -1579,6 +1579,65 @@ ${
       }),
       inline: ['t`Ping`', 't`Pong`'],
     },
+    'a field of an object argument to an imported function': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return [build({ jobs: [], t }), build({ t, jobs: [1] })];',
+          "import { build } from './build';"
+        ),
+        'build.ts': nav(
+          host,
+          'export const build = ({ jobs, t }: { jobs: number[]; t: ReturnType<GT> }) => jobs.map(() => t`Job`);'
+        ),
+      }),
+      inline: ['t`Job`'],
+    },
+    'a nested field of an object argument': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return destructured({ nested: { t } });',
+          'function destructured({ nested: { t } }: { nested: { t: GT } }) {\n  return t`Destructured`;\n}'
+        ),
+      }),
+      inline: ['t`Destructured`'],
+    },
+    'a field of an object argument read as a member': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return renderHeader({ t });',
+          'function renderHeader(options: { t: ReturnType<GT> }) {\n  return options.t`Header`;\n}'
+        ),
+      }),
+      inline: ['t`Header`'],
+    },
+    'a tag written and read through constant computed keys': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const key = 't'; const props = { [key]: t }; const { [key]: label } = props; return [props[key]`Member`, label`Binding`];"
+        ),
+      }),
+      inline: ['t`Member`', 't`Binding`'],
+    },
+    'a destructuring default tag when omitted, undefined or supplied by the caller':
+      {
+        files: (host) => ({
+          'page.tsx': withTag(
+            host,
+            'return [useLabel({label: t => t`Missing`}), useLabel({t: undefined, label: t => t`Undefined`}), useLabel({t, label: t => t`Own`})];',
+            `type Tag = ReturnType<GT>;
+          function useLabel(options: { t?: Tag; label: (t: Tag) => string }) {
+            const t = useGT();
+            const {label, t: tag = t} = options;
+            return label(tag);
+          }`
+          ),
+        }),
+        inline: ['t`Missing`', 't`Undefined`', 't`Own`'],
+      },
     'message helpers and derive() in another file': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -3081,11 +3140,45 @@ ${
       'function run(render: (t: GT) => string) { const alias = t; return render(alias); } return run(t => t`Captured`);',
       '',
     ],
+    [
+      'const said = useRef({ t }); return said;',
+      "import { useRef } from 'react';",
+    ],
+    ['const said = { current: {} }; said.current = { t }; return said;', ''],
+    [
+      'const props = { t }; props.t = format; return header(props);',
+      'declare const format: GT; function header(props: { t: GT }) { return props.t`Wrong`; }',
+    ],
+    [
+      'return useLabel({ t, label: t => t`Wrong` });',
+      'export function useLabel(options: { t: GT; label: (t: GT) => string }) { return options.label(options.t); }',
+    ],
+    [
+      'return [useLabel({ label: t => t`A` }), useLabel({ t: format, label: t => t`B` })];',
+      `type Tag = ReturnType<GT>; declare const format: Tag;
+      function useLabel(options: { t?: Tag; label: (t: Tag) => string }) {
+        const t = useGT();
+        const { label, t: tag = t } = options;
+        return label(tag);
+      }`,
+    ],
+    [
+      "return header({ t: t({ context: 'page' }) });",
+      "import { header } from './header';",
+    ],
+    [
+      "const bound = { id: 'a' }; return header({ ...bound, t });",
+      "import { header } from './header';",
+    ],
   ])(
     'warns without guessing the translator for %s',
     async (body, declarations) => {
       const { result } = await extractProject(Libraries.GT_NEXT, () => ({
         'page.tsx': withTag(nextHost, body, declarations),
+        'header.ts': nav(
+          nextHost,
+          'export function header({ t }: { t: ReturnType<GT>; id?: string }) { return t`Wrong`; }'
+        ),
       }));
       expect(treeUpdates(result)).toEqual([]);
       expect(result.warnings).toEqual([
@@ -3106,7 +3199,6 @@ ${
           '(Math.random() ? helpers.label : helpers.label)(t);',
           'getNavLabels(...args, t);',
           'rest(t);',
-          'destructured({ nested: { t } });',
           'notAFunction(t);',
           'Translate(t);',
           'return getNavLabels(t);',
@@ -3119,7 +3211,6 @@ ${
           'declare const helpers: { label(t: GT): string };',
           'declare const args: GT[];',
           'function rest(...all: GT[]) {\n  return all[0]`Rest`;\n}',
-          'function destructured({ nested: { t } }: { nested: { t: GT } }) {\n  return t`Destructured`;\n}',
         ].join('\n')
       ),
       'nav.ts': nav(
@@ -3139,16 +3230,15 @@ ${
       w.includes('Could not follow this use')
     );
     expect(untracked.map((w) => w.match(/\((\d+):\d+\)/)?.[1])).toEqual([
+      '13',
+      '14',
+      '15',
       '16',
       '17',
       '18',
       '19',
       '20',
       '21',
-      '22',
-      '23',
-      '24',
-      '25',
     ]);
   });
 });

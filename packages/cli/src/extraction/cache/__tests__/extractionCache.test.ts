@@ -639,6 +639,41 @@ describe('scanFiles with isolated files', () => {
 
 describe('extraction with and without the cache', () => {
   it.each([false, true])(
+    'keeps object argument hashes with reversed callers: %s',
+    async (reverse) => {
+      const calls = [
+        'renderHeader({ t, id: 1 })',
+        'useLabel({ label: (t) => t`Default` })',
+        'useLabel({ label: (t) => t`Own`, t })',
+      ];
+      if (reverse) calls.reverse();
+      await inProject(
+        {
+          'gt.d.ts': fixture['gt.d.ts']!,
+          'tsconfig.json': tsconfig(),
+          'src/header.ts':
+            "import type { GT } from 'gt-next';\nexport function renderHeader(options: { t: GT; id: number }) { return options.t`Header`; }\n",
+          'src/View.tsx': page(
+            `return [${calls.join(', ')}];`,
+            `import type { GT } from 'gt-next';
+        import { renderHeader } from './header';
+        type Options = { t?: GT; label: (t: GT) => string };
+        function useLabel(options: Options) { const t = useGT(); const { label, t: tag = t } = options; return label(tag); }`
+          ),
+        },
+        async () => {
+          const { warm } = await expectCachedEqualsCold();
+          expect(warm.result.warnings).toEqual([]);
+          expect(
+            warm.result.updates
+              .map(({ source }) => String(source))
+              .sort((a, b) => a.localeCompare(b))
+          ).toEqual(['Default', 'Header', 'Own']);
+        }
+      );
+    }
+  );
+  it.each([false, true])(
     'keeps local helper hashes with reversed callers: %s',
     async (reverse) => {
       const calls = ['header({ t })', 'useLabel(t => t`Rendered`)'];
