@@ -1579,6 +1579,123 @@ ${
       }),
       inline: ['t`Ping`', 't`Pong`'],
     },
+    'a field of an object argument to an imported function': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [build({ jobs: [], t }), build({ jobs: [1], t: t({ context: 'jobs' }) })];",
+          "import { build } from './build';"
+        ),
+        'build.ts': nav(
+          host,
+          'export const build = ({ jobs, t }: { jobs: number[]; t: ReturnType<GT> }) => jobs.map(() => t`Job`);'
+        ),
+      }),
+      inline: ['t`Job`', "t({ context: 'jobs' })`Job`"],
+    },
+    'a nested field of an object argument': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return destructured({ nested: { t } });',
+          'function destructured({ nested: { t } }: { nested: { t: GT } }) {\n  return t`Destructured`;\n}'
+        ),
+      }),
+      inline: ['t`Destructured`'],
+    },
+    'a field of an object argument, also holding a configured tag': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [renderHeader({ t }), renderHeader({ t: t({ context: 'page' }) })];",
+          'function renderHeader(options: { t: ReturnType<GT> }) {\n  return options.t`Header`;\n}'
+        ),
+      }),
+      inline: ['t`Header`', "t({ context: 'page' })`Header`"],
+    },
+    'a tag spread into a helper argument': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const props = { t }; return header({ ...props, id: 'a' });",
+          'function header({ t }: { t: GT; id: string }) { return t`Header`; }'
+        ),
+      }),
+      inline: ['t`Header`'],
+    },
+    'only the last tag supplied by a spread or an explicit property': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const overrides = { t: t({ context: 'new' }) }; const key = 't'; return [header({ t, ...overrides }), footer({ ...overrides, [key]: t })];",
+          'function header({ t }: { t: ReturnType<GT> }) { return t`Heading`; }\nfunction footer({ t }: { t: GT }) { return t`Footer`; }'
+        ),
+      }),
+      inline: ["t({ context: 'new' })`Heading`", 't`Footer`'],
+    },
+    'only the tag in the last of two local spreads': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const first = { t }; const overrides = { t: t({ context: 'new' }) }; return header({ ...first, ...overrides });",
+          'function header({ t }: { t: ReturnType<GT> }) { return t`Heading`; }'
+        ),
+      }),
+      inline: ["t({ context: 'new' })`Heading`"],
+    },
+    'a tag written and read through constant computed keys': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const key = 't'; const props = { [key]: t }; const { [key]: label } = props; return [props[key]`Member`, label`Binding`];"
+        ),
+      }),
+      inline: ['t`Member`', 't`Binding`'],
+    },
+    'only nested rest fields retained at their own depth': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "const props = { data: { data: 1, t: t({ context: 'nested' }) } };\n  const { data: { data, ...kept } } = props;\n  const { data: { t: removed, ...rest } } = props;\n  const merged = { t, ...rest };\n  return [kept.t`Kept`, merged.t`Default`];"
+        ),
+      }),
+      inline: ["t({ context: 'nested' })`Kept`", 't`Default`'],
+    },
+    'a destructuring default tag only when omitted or explicitly undefined': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [useLabel({label: t => t`Missing`}), useLabel({t: undefined, label: t => t`Undefined`}), useLabel({t: t({context:'other'}),label: t => t`Override`})];",
+          `type Tag = ReturnType<GT>;
+          function useLabel(options: { t?: Tag; label: (t: Tag) => string }) {
+            const t = useGT();
+            const {label, t: tag = t({context: 'default'})} = options;
+            return label(tag);
+          }`
+        ),
+      }),
+      inline: [
+        "t({ context: 'default' })`Missing`",
+        "t({ context: 'default' })`Undefined`",
+        "t({ context: 'other' })`Override`",
+      ],
+    },
+    'a default tag only for callers that omit their own tag': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [useLabel({ label: t => t`A` }), useLabel({ label: t => t`B`, t: t({ context: 'b' }) }), pass({ label: t => t`C`, t: t({ context: 'c' }) }), pass({ label: t => t`D` }), pass({ label: t => t`E` })];",
+          "type Tag = ReturnType<GT>;\ntype Options = { t?: Tag; label: (t: Tag) => string };\nfunction useLabel(options: Options) {\n  const t = useGT();\n  const props = { t: t({ context: 'default' }), ...options };\n  return props.label(props.t);\n}\nfunction pass(options: Options) { return useLabel(options); }"
+        ),
+      }),
+      inline: [
+        "t({ context: 'default' })`A`",
+        "t({ context: 'b' })`B`",
+        "t({ context: 'c' })`C`",
+        "t({ context: 'default' })`D`",
+        "t({ context: 'default' })`E`",
+      ],
+    },
     'message helpers and derive() in another file': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -3081,6 +3198,28 @@ ${
       'function run(render: (t: GT) => string) { const alias = t; return render(alias); } return run(t => t`Captured`);',
       '',
     ],
+    [
+      'const said = useRef({ t }); return said;',
+      "import { useRef } from 'react';",
+    ],
+    ['const said = { current: {} }; said.current = { t }; return said;', ''],
+    [
+      'const props = { t }; props.t = format; return header(props);',
+      'declare const format: GT; function header(props: { t: GT }) { return props.t`Wrong`; }',
+    ],
+    [
+      'return useLabel({ t, label: t => t`Wrong` });',
+      'export function useLabel(options: { t: GT; label: (t: GT) => string }) { return options.label(options.t); }',
+    ],
+    [
+      'return [useLabel({ label: t => t`A` }), useLabel({ t: format, label: t => t`B` })];',
+      `type Tag = ReturnType<GT>; declare const format: Tag;
+      function useLabel(options: { t?: Tag; label: (t: Tag) => string }) {
+        const t = useGT();
+        const { label, t: tag = t({ context: 'default' }) } = options;
+        return label(tag);
+      }`,
+    ],
   ])(
     'warns without guessing the translator for %s',
     async (body, declarations) => {
@@ -3106,7 +3245,6 @@ ${
           '(Math.random() ? helpers.label : helpers.label)(t);',
           'getNavLabels(...args, t);',
           'rest(t);',
-          'destructured({ nested: { t } });',
           'notAFunction(t);',
           'Translate(t);',
           'return getNavLabels(t);',
@@ -3119,7 +3257,6 @@ ${
           'declare const helpers: { label(t: GT): string };',
           'declare const args: GT[];',
           'function rest(...all: GT[]) {\n  return all[0]`Rest`;\n}',
-          'function destructured({ nested: { t } }: { nested: { t: GT } }) {\n  return t`Destructured`;\n}',
         ].join('\n')
       ),
       'nav.ts': nav(
@@ -3139,16 +3276,15 @@ ${
       w.includes('Could not follow this use')
     );
     expect(untracked.map((w) => w.match(/\((\d+):\d+\)/)?.[1])).toEqual([
+      '13',
+      '14',
+      '15',
       '16',
       '17',
       '18',
       '19',
       '20',
       '21',
-      '22',
-      '23',
-      '24',
-      '25',
     ]);
   });
 });
