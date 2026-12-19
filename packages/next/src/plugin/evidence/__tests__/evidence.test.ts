@@ -136,6 +136,14 @@ function fixture(source = 'const title = t`Title`', project = '.') {
   };
 }
 
+it('points invalid report handlers to the Next.js configuration', () => {
+  const options = { manifestPath: 'missing.json', onReport: false };
+  // @ts-expect-error JavaScript configs can supply a non-function handler.
+  expect(() => withTranslationEvidence({}, options)).toThrow(
+    /Invalid withTranslationEvidence option.*onReport.*function.*next\.config/s
+  );
+});
+
 it('prepends production evidence, preserves nested JSX and reports each physical copy once', async () => {
   const view = '<T>{t`Title`}</T>';
   const source = 'const card = <>🌍' + view + '</>';

@@ -21,6 +21,8 @@ const esmDeclarationStubsPlugin = createEsmDeclarationStubsPlugin(
     'experimental/config',
     'experimental/evidence',
     'internal/_join',
+    'internal/_auto',
+    'internal/_auto.rsc',
     'server',
     'middleware',
     'link',
@@ -68,6 +70,7 @@ export default defineConfig(
         entry: [
           ...defaultUnbundleEntries,
           '!src/plugin/chunks/loader.ts',
+          '!src/plugin/chunks/segmentLoader.ts',
           '!src/plugin/evidence/loader.ts',
         ],
         clean: false,

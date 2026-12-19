@@ -5,5 +5,8 @@ import { withTranslationChunks } from 'gt-next/experimental/config';
 export default function nextConfig(phase) {
   const config = withGTConfig({});
   if (phase !== PHASE_PRODUCTION_BUILD) return config;
-  return withTranslationChunks(config, { manifestPath: '.gt/manifest.json' });
+  return withTranslationChunks(config, {
+    manifestPath: '.gt/manifest.json',
+    autoInject: true,
+  });
 }

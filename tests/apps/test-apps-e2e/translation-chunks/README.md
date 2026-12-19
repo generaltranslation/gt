@@ -22,6 +22,8 @@ Include the App Router entries in extraction. Use a single root `app/layout` or 
 
 To enroll a page or layout, return a single `GTSegment` from its default function export with a literal project-relative ID matching the file without its extension. Use an unconditional return and avoid spread props. The build rejects unsupported wrappers. The [plain page](fixture/app/plain/page.jsx) has no segment and gets its translations from the closest verified layout. With no enrolled ancestor, those translations go to `HOISTED`.
 
+The fixture enables `autoInject` on the unwrapped server home page. It checks that the page gets a translation table on clean and warm builds, the source stays unchanged, the Client Component page inherits its layout, and explicit segments still work.
+
 The fixture covers tagged templates, finite variants, JSX, a server-only message, mixed and computed imports, and an unused tag. It checks translated SSR, hydration, navigation, module-scope preloading and a nested click import from a second installation of `gt-next`. It also rejects stale source digests and checks that lazy and server-only translations stay out of the initial browser catalog.
 
 Navigating from `/plain` to `/other/missing` calls `notFound()`. The fixture checks the translated fallback on navigation and reload and verifies that its translation ships with `app/other/layout`, alongside the loading, error and summary slot translations.
