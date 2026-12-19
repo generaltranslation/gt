@@ -286,6 +286,8 @@ export async function mirrorAssetsToLocales(settings: Settings) {
 
   const assetPaths = resolveAssetPaths(include, cwd, settings);
   if (assetPaths.size === 0) return;
+  // Downloaded translations of images are not ours to overwrite with a shared copy
+  const translated = translatedImagePaths(settings, cwd);
 
   const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
     settings.files;
@@ -365,6 +367,7 @@ export async function mirrorAssetsToLocales(settings: Settings) {
 
       const relFromSource = path.relative(bestSource, assetAbs);
       const targetAsset = path.resolve(bestTarget, relFromSource);
+      if (translated.has(path.normalize(targetAsset))) continue;
 
       // Skip if target already exists with same size
       try {
