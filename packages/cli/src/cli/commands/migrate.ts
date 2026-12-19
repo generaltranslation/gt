@@ -67,14 +67,14 @@ const createMigrateError = (
   });
 
 const localMigrationRisk =
-  'Use `gt migrate --local` ONLY if you do not use the General Translation platform. It uploads nothing, so your next `gt translate` or `gt stage` could retranslate everything';
+  'Use `gt migrate --local` ONLY if you do not use General Translation Cloud. It uploads nothing, so your next `gt translate` or `gt stage` could retranslate everything';
 
 const platformMigrationFix = `Run \`gt migrate\` with your project ID (\`${credentialEnvNames.projectId}\`). We strongly recommend using an API key (\`${credentialEnvNames.apiKey}\`), especially in CI. You can also sign in with \`gt login\``;
 
 const missingCredentialsError = createDiagnosticMessage({
   source: 'gt',
   severity: 'Error',
-  whatHappened: 'Platform migration requires a project ID and authentication',
+  whatHappened: 'Cloud migration requires a project ID and authentication',
   fix: platformMigrationFix,
   wayOut: localMigrationRisk,
 });
@@ -139,7 +139,7 @@ const createUnreadableLocalFileError = (
 ) =>
   createMigrateError(
     `${filePath} ${problem}, so its local edits cannot be migrated`,
-    'Fix the file, or run `gt migrate --no-save-local` to migrate the platform translations instead',
+    'Fix the file, or run `gt migrate --no-save-local` to migrate the translations saved in the cloud instead',
     details
   );
 

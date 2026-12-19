@@ -11,7 +11,7 @@ _For fully automated localization that opens pull requests on its own, use our d
 
 ## Start prompt [#start-prompt]
 
-The prompt below starts an agent session that adds General Translation to your project: the agent reads the docs entry point, signs in with [`gt login`](/docs/cli/v11/reference/commands/login), selects a project, implements a first translation, and verifies it. [`gt login`](/docs/cli/v11/reference/commands/login) is how an agent works with the General Translation platform, so the prompt leads with it instead of asking you for an API key. The **Setup for Agents** button on [generaltranslation.com](https://generaltranslation.com) copies exactly this text, and the stable prompt is served raw at [`/agent-prompt.md`](/agent-prompt.md). The [`init`](/docs/cli/v11/reference/commands/init) command the prompt gives was verified against `gt` 2.24.0 on a fresh `create-next-app`: it asks nothing, adds [`GTProvider`](/docs/react/v11/reference/components/gt-provider) to the root layout and `withGTConfig` to `next.config.ts`, creates `loadTranslations.js` and `gt.config.json`, and ends with a success event.
+The prompt below starts an agent session that adds General Translation to your project: the agent reads the docs entry point, signs in with [`gt login`](/docs/cli/v11/reference/commands/login), selects a project, implements a first translation, and verifies it. [`gt login`](/docs/cli/v11/reference/commands/login) is how an agent connects to General Translation Cloud, so the prompt leads with it instead of asking you for an API key. The **Setup for Agents** button on [generaltranslation.com](https://generaltranslation.com) copies exactly this text, and the stable prompt is served raw at [`/agent-prompt.md`](/agent-prompt.md). The [`init`](/docs/cli/v11/reference/commands/init) command the prompt gives was verified against `gt` 2.24.0 on a fresh `create-next-app`: it asks nothing, adds [`GTProvider`](/docs/react/v11/reference/components/gt-provider) to the root layout and `withGTConfig` to `next.config.ts`, creates `loadTranslations.js` and `gt.config.json`, and ends with a success event.
 
 ````markdown title="agent-prompt.md"
 # Get started with General Translation
@@ -20,7 +20,7 @@ I landed on https://generaltranslation.com and clicked "Setup for Agents". Help 
 
 ## About General Translation
 
-General Translation (GT) combines open-source internationalization libraries, a translation CLI, and a hosted translation platform. Source content stays in your code or content files. The libraries render translations and format locale-sensitive values; the platform generates and manages translations. Locadex is an optional hosted agent that connects to GitHub and maintains localization through pull requests.
+General Translation (GT) combines open-source internationalization libraries, a translation CLI, and General Translation Cloud. Source content stays in your code or content files. The libraries render translations and format locale-sensitive values. General Translation Cloud generates and manages translations. Locadex is an optional hosted agent that connects to GitHub and maintains localization through pull requests.
 
 - Website: https://generaltranslation.com
 - Dashboard: https://dash.generaltranslation.com
@@ -372,7 +372,7 @@ On any docs page, open the menu next to **Copy page** to view the page as Markdo
 Use a scoped index when the agent already knows which part of the product it needs:
 
 - [Overview](/docs/overview/llms.txt)
-- [Platform](/docs/platform/llms.txt), with focused indexes for [Dashboard](/docs/platform/dashboard/llms.txt), [Locadex](/docs/platform/locadex/llms.txt), [Core](/docs/platform/core/v11/llms.txt), and [OpenAPI](/docs/platform/openapi/llms.txt)
+- [Cloud](/docs/platform/llms.txt), with focused indexes for [Dashboard](/docs/platform/dashboard/llms.txt), [Locadex](/docs/platform/locadex/llms.txt), [Core](/docs/platform/core/v11/llms.txt), and [OpenAPI](/docs/platform/openapi/llms.txt)
 - [CLI](/docs/cli/v11/llms.txt)
 - [React](/docs/react/v11/llms.txt)
 - [Vue](/docs/vue/v11/llms.txt)

@@ -13,7 +13,7 @@
 
 # gt
 
-Command-line tool for General Translation's i18n platform.
+Command-line tool for General Translation's localization infra.
 
 ## Installation
 

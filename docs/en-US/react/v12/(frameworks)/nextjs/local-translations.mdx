@@ -11,7 +11,7 @@ related:
 
 ---
 
-Run `npx gt generate` to extract source JSON templates into `public/_gt/` for every locale in `gt.config.json`, then translate the entries yourself so your app switches between English and Spanish with no platform sign-in or environment variables.
+Run `npx gt generate` to extract source JSON templates into `public/_gt/` for every locale in `gt.config.json`. Translate the entries yourself to let users switch between English and Spanish. You can do this without signing in to General Translation Cloud or setting environment variables.
 
 ## Before you start [#before-you-start]
 
@@ -21,7 +21,7 @@ Run `npx gt generate` to extract source JSON templates into `public/_gt/` for ev
 
 ## Set up your app without signing in [#setup]
 
-This workflow reuses the local-file setup from the [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart) without platform authentication.
+This workflow reuses the local-file setup from the [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart) without cloud credentials.
 
 ### 1. Install the packages
 
@@ -67,7 +67,7 @@ For a full example `app/page.tsx` showing both `<T>` and `t`, see [Mark content 
 ## Generate locale files [#generate]
 
 <Callout type="warn">
-  **New setups only:** If your app already uses v11 inline translations, run `npx gt migrate --local` first (or `npx gt migrate` if you also sync with the platform) before running `npx gt generate`.
+  **New setups only:** If your app already uses v11 inline translations, migrate them before running `npx gt generate`. Run `npx gt migrate` if you sync with General Translation Cloud. Use `npx gt migrate --local` only if you manage translations locally without syncing them to the cloud.
 </Callout>
 
 Run `gt generate` from your app root:
@@ -143,4 +143,4 @@ Those three entries translated to Spanish look like this:
 
 Open the page you updated (for example, `http://localhost:3000`) and verify both English and Spanish with the language selector. In Spanish, the `<T>` or `t` copy on your page should render the translations you edited in `public/_gt/es.json` (for the optional `app/page.tsx` example, **Buscar en la documentación**, **Encuentra guías y ejemplos.**, **Buscar**, and the input `placeholder` **Buscar guías...**).
 
-Follow [Verify in development and production](/docs/react/v12/nextjs-quickstart#5-verify-in-development-and-production) to run the development server and production build checks — no platform login, `gt translate` step, or environment variables are needed.
+Follow [Verify in development and production](/docs/react/v12/nextjs-quickstart#5-verify-in-development-and-production) to run the development server and production build checks. You can skip cloud sign-in, `gt translate`, and environment variable setup.

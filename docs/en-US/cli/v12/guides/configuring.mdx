@@ -173,7 +173,7 @@ Two separate decisions shape your `gt.config.json`: **where translations are sto
 | :--- | :--- | :--- |
 | **Where translations are stored** | Local files committed or built with your app | Set `files.gt.output` (for example, `"public/_gt/[locale].json"` or `"src/translations/[locale].json"`). |
 | **Where translations are stored** | General Translation CDN | Set [`files.gt.publish`](/docs/cli/v12/reference/config#cdn-publishing) to `true`. Omit `files.gt.output` for CDN-only delivery or keep it to also write local files. |
-| **Who translates** | General Translation platform | Run `gt translate` (or `gt stage` / `gt download`) with a login session or `GT_API_KEY`. |
+| **Who translates** | General Translation Cloud | Run `gt translate` (or `gt stage` / `gt download`) with a login session or `GT_API_KEY`. |
 | **Who translates** | Your own translators or external workflow | Run `gt generate` to extract and sync local locale JSON files at `files.gt.output` with no General Translation account or API key. |
 
 Enable CDN delivery in your [project settings](/docs/platform/dashboard/reference/project-settings) before publishing. `--storage cdn` configures only the inline catalog. Top-level `publish` and `gt translate --publish` also apply to standalone files unless a pattern overrides them.

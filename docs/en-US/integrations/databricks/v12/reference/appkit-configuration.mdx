@@ -49,7 +49,7 @@ A single `gt.config.json` at the app root configures locales for both `client/` 
 | --- | --- | --- | --- |
 | React client | `client/` | `gt-react` (`gt-react/spa`) | Loads bundled JSON from `client/src/_gt/`, renders `<T>`, ``t`...` ``, and `<LocaleSelector />`, and writes the `generaltranslation.locale` cookie. |
 | Express server | `server/` | `gt-node` | Initializes the runtime translation cache with `initializeGT()`, binds per-request locale context with `withGT()`, exposes `getLocale()`, and translates runtime strings with `tx` and `dyn()`. |
-| Build and CLI | Root | `gt` (dev dependency) | Extracts static UI copy from `client/src/` and writes `client/src/_gt/[locale].json` via `npx gt translate` (GT platform) or `npx gt generate` (source copies for manual translation). |
+| Build and CLI | Root | `gt` (dev dependency) | Extracts static UI copy from `client/src/` and writes `client/src/_gt/[locale].json` via `npx gt translate` (General Translation Cloud) or `npx gt generate` (source copies for manual translation). |
 
 For React SPA client options, see the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart). For standalone Node.js server APIs, see the [Node.js Quickstart](/docs/node/v12/quickstart).
 

@@ -941,7 +941,7 @@ export class BaseCLI {
       this.program
         .command('upload')
         .description(
-          'Upload source files and translations to the General Translation platform'
+          'Upload source files and translations to General Translation Cloud'
         )
     ).action(async (initOptions: UploadOptions) => {
       displayHeader('Starting upload...');

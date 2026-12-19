@@ -115,7 +115,7 @@ Use the layer that matches when the text is known:
 
 | Text type | Package and API | Where translations live | Who translates |
 | --- | --- | --- | --- |
-| Interface copy (headings, buttons, table headers, placeholders) | `gt-react` (`<T>`, ``t`...` ``) in `client/src/` | Bundled JSON files in `client/src/_gt/[locale].json` | `npx gt translate` (GT platform) or `npx gt generate` plus manual edits |
+| Interface copy (headings, buttons, table headers, placeholders) | `gt-react` (`<T>`, ``t`...` ``) in `client/src/` | Bundled JSON files in `client/src/_gt/[locale].json` | `npx gt translate` (General Translation Cloud) or `npx gt generate` plus manual edits |
 | Runtime data (SQL rows, catalog notes, model answers) | `gt-node` (``tx`${dyn(...)}` ``) in `server/` | In-memory server cache (`cacheExpiryTime`) | General Translation API at request time |
 | Native multilingual model output | `gt-node` (`getLocale()`) in `server/` | Not cached by `gt-node` | Your Databricks serving endpoint or agent |
 

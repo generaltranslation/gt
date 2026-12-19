@@ -11,7 +11,7 @@ Rules for authoring and updating the General Translation docs. Follow these to p
 
 *This file is the single source of truth for docs style; the* `docs-skill` *skill loads it. Do not maintain a second copy.*
 
-General Translation is **one full-stack product**, and every top-level docs section is a capability of it. They all follow the same **Get Started/Quickstart/Introduction → Guides → Reference** spine. A few rules are specific to the Platform section (Dashboard, Locadex, OpenAPI, Core) and are marked *(Platform-specific)*.
+General Translation is **one full-stack product**, and every top-level docs section is a capability of it. They all follow the same **Get Started/Quickstart/Introduction → Guides → Reference** spine. A few rules are specific to the Cloud section (Dashboard, Locadex, OpenAPI, Core) and are marked *(Cloud-specific)*.
 
 ## Before you write: understand the system first
 
@@ -168,6 +168,7 @@ Use a bolded breadcrumb with `>`: **Project > Automations**, **Project > Context
 
 ### General Translation vs. GT
 
+- Describe the overall offering as **localization infrastructure** or **infra** for short. Use **General Translation Cloud** for hosted translation, synchronization, and delivery, and **the Dashboard** for the web interface. Avoid calling General Translation or its features a “platform.” Keep existing URL paths such as `/docs/platform`, anchors, code identifiers, and third-party terminology intact.
 - Always write **General Translation** (singular) — never "General Translations". The API is the **General Translation API**, not "General Translations API".
 - Use **General Translation** when the page needs to identify the overall product, distinguish it from another service, or name an official term such as the **General Translation API**. Do not force the name into every page or `description`; the section title, sidebar, package name, or feature name often supplies enough context.
 - **Do not repeat the product or package name when the surrounding section already establishes it.** In page descriptions and opening sentences, omit **General Translation**, `gt-react`, `gt-next`, and similar ownership labels when the section, page title, sidebar, or reference grouping already supplies that context. Start with the reader action or API behavior instead.
@@ -201,7 +202,7 @@ Capitalize the Organization scope noun even inside hyphenated compounds (Organiz
 - **The plans are Starter and Enterprise.** Capitalize both as product terms. The **Team** plan is retired: never write "Team plan" or "Starter, Team, or Enterprise," and replace any remaining mention with the plan that gates the feature today. An Organization that has not added a payment method is a *free Organization* (lowercase "free") that draws from a rolling allowance; do not invent a "Free plan" tier.
 - **Phrase a plan gate by the plans that unlock the feature.** Write "requires a Starter or Enterprise plan" for features that adding a payment method unlocks (member invitations, Locadex, annotations, project integrations, branching) and "requires an Enterprise plan" for Enterprise-only features (Audit Logs, SSO, model provider selection, webhooks, translation approval, custom roles). Call an Organization billed at Enterprise scope an *Enterprise-managed Organization*.
 - **Use the Dashboard's billing breadcrumbs and permission names exactly.** Plans live under **Organization > Billing > Plans**, usage under **Organization > Billing > Usage**, and the credit balance, auto-reload, and invoices under **Organization > Billing** (**Enterprise > Billing** for Enterprise-managed Organizations). Name the billing permissions as the Dashboard does — **View billing**, **Update billing**, and **Manage Projects & plan** — instead of a loose "billing access."
-- **Billing units.** Write "platform credits" and "credit balance" in lowercase ($1 = 1M credits). Write **Locadex usage** for the resource costs of agent runs. Use **Locadex Usage** in titles and standalone UI labels. Capitalize **Layout Processing** charges and the **Usage Limit** setting as the Usage and Billing pages do.
+- **Billing units.** Write "cloud credits" and "credit balance" in lowercase ($1 = 1M credits). Write **Locadex usage** for the resource costs of agent runs. Use **Locadex Usage** in titles and standalone UI labels. Capitalize **Layout Processing** charges and the **Usage Limit** setting as the Usage and Billing pages do.
 - **Link rates instead of copying them.** Point to the pricing and usage-rates pages for current amounts (see Preserve semantics while simplifying); the partner credits table on the **Managing billing** guide is the one place that records credit amounts.
 
 ### API keys
@@ -255,7 +256,7 @@ Treat General Translation as **one full-stack product**, not a collection of sep
 The docs have these top-level sections, in this order:
 
 1. **Overview** — product-level: **Introduction**, **Key Concepts**, and **For coding agents**. Overview also acts as a landing hub (see Overview hub).
-2. **Platform** — the Dashboard, Locadex, OpenAPI, and Core capabilities.
+2. **Cloud** — the Dashboard, Locadex, OpenAPI, and Core capabilities.
 3. **CLI**
 4. **React** — the React ecosystem SDKs (`gt-react`, `gt-next`, TanStack Start, and `gt-react-native`) and the React Core linter, folded into **one multi-framework section** (see React section (multi-framework)).
 5. **Vue** — the Vue 3 SDK (`gt-vue`).
@@ -265,11 +266,11 @@ The docs have these top-level sections, in this order:
 
 ### When something gets its own top-level section
 
-Reserve a top-level section for a **framework**: a first-party SDK that developers install into their own application and build on directly — the React ecosystem, Vue, Node, and Python — plus the CLI and the Platform itself. A framework earns a tab because readers arrive already thinking in that framework's terms and need a whole spine (Quickstart → Guides → Reference) shaped around it.
+Reserve a top-level section for a **framework**: a first-party SDK that developers install into their own application and build on directly — the React ecosystem, Vue, Node, and Python — plus the CLI and Cloud. A framework earns a tab because readers arrive already thinking in that framework's terms and need a whole spine (Quickstart → Guides → Reference) shaped around it.
 
 Everything else lives under **Integrations**, as one plugin folder with its own Quickstart → Guides → Reference: content platforms and CMSs (Payload CMS, Sanity, Storyblok), storage and docs tools (Google Drive, Mintlify), and libraries that attach to another tool rather than host an app (`gt-rrweb` for rrweb recordings). **When in doubt, put it in Integrations.** Promote a plugin to its own section only when it has grown into a framework SDK in the sense above; that is an information-architecture change, and the Overview hub must be updated with it.
 
-Some sections are **multi-part**: they group several capabilities, and *each* capability carries its own **Get Started/Quickstart → Guides → Reference** spine (Platform groups Dashboard, Locadex, OpenAPI, and Core; Integrations groups one plugin per integration). **CLI, Vue, Node, and Python** are **single-part**: the section itself is directly **Quickstart → Guides → Reference**. **React** is a **multi-framework** section: it covers several closely-related frameworks that share one API, so it uses a **Get Started (Overview + one Quickstart per framework) → shared Guides → shared Reference → per-framework folders** shape (see React section (multi-framework)). **Overview** has its own shape (**Introduction → Key Concepts → For coding agents**).
+Some sections are **multi-part**: they group several capabilities, and *each* capability carries its own **Get Started/Quickstart → Guides → Reference** spine (Cloud groups Dashboard, Locadex, OpenAPI, and Core; Integrations groups one plugin per integration). **CLI, Vue, Node, and Python** are **single-part**: the section itself is directly **Quickstart → Guides → Reference**. **React** is a **multi-framework** section: it covers several closely-related frameworks that share one API, so it uses a **Get Started (Overview + one Quickstart per framework) → shared Guides → shared Reference → per-framework folders** shape (see React section (multi-framework)). **Overview** has its own shape (**Introduction → Key Concepts → For coding agents**).
 
 ### The three-section spine
 
@@ -312,10 +313,10 @@ A `meta.json` supports these keys:
 Entries in `pages` take three forms:
 
 - **A child page or folder** — a relative reference: `"./quickstart"`, `"./guides"`, `"./(frameworks)"`.
-- **A section separator** — a label wrapped in triple dashes: `"---Platform---"`, `"---Integrations---"`. This renders a labeled divider in the sidebar; use it to group entries within one section.
+- **A section separator** — a label wrapped in triple dashes: `"---Cloud---"`, `"---Integrations---"`. This renders a labeled divider in the sidebar; use it to group entries within one section.
 - **A cross-section link** — a Markdown link to another page: `"[Dashboard](/docs/platform/dashboard/get-started)"`. Use these to point out of the current section (see Overview hub).
 
-The Overview hub keeps **Frameworks** in the `(frameworks)` route group so its sidebar label comes from the translatable folder `title`. Keep **Platform** and **Integrations** as separators; the publishing app translates those registered metadata labels without rewriting the structural `pages` array.
+The Overview hub keeps **Frameworks** in the `(frameworks)` route group so its sidebar label comes from the translatable folder `title`. Keep **Cloud** and **Integrations** as separators; the publishing app translates those registered metadata labels without rewriting the structural `pages` array.
 
 Every immediate child folder listed by a top-level section root becomes a visible sidebar section. The section names and order are set by each root's `meta.json`. Do not add, remove, or reorder one unless the task explicitly calls for an information-architecture change.
 
@@ -323,13 +324,13 @@ Every immediate child folder listed by a top-level section root becomes a visibl
 
 ### Overview hub
 
-The **overview** section doubles as a **landing hub**: its `meta.json` lists the overview pages (introduction, key concepts, for coding agents) directly, then the `(frameworks)` route group, the **Platform** separator and links, and the **Integrations** separator and links. The route group gives **Frameworks** a translatable folder title without adding a URL segment. Keep these groups and their entries in this order:
+The **overview** section doubles as a **landing hub**: its `meta.json` lists the overview pages (introduction, key concepts, for coding agents) directly, then the `(frameworks)` route group, the **Cloud** separator and links, and the **Integrations** separator and links. The route group gives **Frameworks** a translatable folder title without adding a URL segment. Keep these groups and their entries in this order:
 
 - **Frameworks:** React, React SPA, Next.js App Router, Next.js Pages Router, TanStack Start, React Native, Vue, Node.js, Python, CLI, JSON
-- **Platform:** Dashboard, Locadex, Core, OpenAPI
+- **Cloud:** Dashboard, Locadex, Core, OpenAPI
 - **Integrations:** Google Drive, Databricks, Mintlify, Paraglide JS, Payload CMS, Sanity, Shopify, Storyblok, Webflow, rrweb
 
-Treat the Overview sidebar hub, each section's `meta.json`, and the corresponding landing-page card grid as one synchronized navigation surface. Whenever a framework, Platform capability, or integration is added, removed, renamed, or reordered, update all applicable surfaces in the same change and verify every route. Keep the Integrations sidebar and landing page in the order above, with Google Drive first. CI checks that every sidebar link resolves; it does not check the order.
+Treat the Overview sidebar hub, each section's `meta.json`, and the corresponding landing-page card grid as one synchronized navigation surface. Whenever a framework, Cloud capability, or integration is added, removed, renamed, or reordered, update all applicable surfaces in the same change and verify every route. Keep the Integrations sidebar and landing page in the order above, with Google Drive first. CI checks that every sidebar link resolves; it does not check the order.
 
 ### Machine-readable outputs
 
@@ -338,7 +339,7 @@ The publishing app generates machine-readable maps from the docs source:
 - `llms.txt` — a curated [llmstxt.org](https://llmstxt.org/)-style entry point with the primary Quickstarts and links to scoped indexes.
 - `llms-index.txt` — an exhaustive link index for every published docs page.
 - `llms-full.txt` — full page bodies for tools that can load a large context, excluding the generated OpenAPI reference.
-- `/docs/<section>/llms.txt` — exhaustive section indexes for Overview, Platform, CLI, React, Vue, Node, Python, and Integrations. Platform capabilities also have scoped indexes.
+- `/docs/<section>/llms.txt` — exhaustive section indexes for Overview, Cloud, CLI, React, Vue, Node, Python, and Integrations. Cloud capabilities also have scoped indexes.
 - `/docs/platform/openapi/llms.txt` and `/docs/platform/openapi/llms-full.txt` — the API index and operation bundle, with `/openapi.yaml` as the canonical OpenAPI specification.
 - `/AGENTS.md` — the default-language drop-in agent guide from the **For coding agents** page.
 - `/agent-prompt.md`: the default-language start prompt from the **For coding agents** page, the text the website's Setup for Agents button copies.
@@ -384,7 +385,7 @@ Shape the entry page itself:
 - **Default to a single condensed entry page** placed directly in the capability folder: open with what it does and when to use it, then include the steps on the same page (a **Quickstart** for technical capabilities; **Key workflows/Configuration/Navigation** for product capabilities).
 - **For single-part sections (CLI, Vue, Node, Python) and for each Integrations plugin, the section landing page is the Quickstart itself** (`quickstart.md` at the section root); there is no separate section index page.
 - **The React section is the exception:** it is multi-framework, so its landing page is **Get Started → Overview**, followed by one **[Framework] Quickstart** per framework (see React section (multi-framework)).
-- **Split into a Get Started section with separate Overview and Quickstart pages only when** the capability needs substantial conceptual grounding before a reader can act — concepts, architecture, or a mental model that would overwhelm a single page (typical of larger frameworks). Small libraries, single APIs, and the current Platform capabilities do not need a split.
+- **Split into a Get Started section with separate Overview and Quickstart pages only when** the capability needs substantial conceptual grounding before a reader can act — concepts, architecture, or a mental model that would overwhelm a single page (typical of larger frameworks). Small libraries, single APIs, and the current Cloud capabilities do not need a split.
   - When split: **Overview** covers what it is, why, when to use it, and the core concepts; **Quickstart** is the numbered path to first success.
   - The folder then displays as **Get Started** and its link/URL slug is `get-started` (see File and folder naming).
 

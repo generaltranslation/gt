@@ -18,7 +18,7 @@ Deciding **where translations live at runtime** is separate from deciding **who 
 
 Keep these two choices distinct when designing your setup:
 
-| Dimension | Option A: General Translation platform | Option B: Self-managed / local |
+| Dimension | General Translation Cloud | Self-managed |
 | --- | --- | --- |
 | **Who translates** | `npx gt translate` (CLI) or [Locadex](/docs/platform/locadex/quickstart) translates extracted messages using your GT project. | `npx gt generate` writes a source template JSON file (no GT account or API key required); your team or TMS fills in target locale files. |
 | **Where translations are stored** | Hosted on the General Translation CDN (fetched automatically using `GT_PROJECT_ID`), or downloaded to your repo via `files.gt.output`. | Committed in your repo and bundled or read from disk, or uploaded to your own CDN / object storage (`cacheUrl` or custom `loadTranslations`). |
@@ -27,10 +27,10 @@ You can combine them freely:
 
 - **GT translates + GT CDN**: Run `npx gt translate` in CI; your app fetches translations from the GT CDN at runtime using `GT_PROJECT_ID`.
 - **GT translates + local files**: Configure `files.gt.output` in `gt.config.json` and run `npx gt translate`; translations are saved locally so your app has zero runtime dependency on the GT CDN.
-- **Self-translated + local files (zero platform account)**: Configure `files.gt.output` and run `npx gt generate` to produce the source locale file. Your translators produce the target locale JSON files, and your app loads them locally. Use `npx gt generate --check` in CI to fail builds if the source template is out of date or any source file fails to parse.
+- **Self-translated + local files (no cloud account required)**: Configure `files.gt.output` and run `npx gt generate` to produce the source locale file. Your translators produce the target locale JSON files, and your app loads them locally. Use `npx gt generate --check` in CI to fail builds if the source template is out of date or any source file fails to parse.
 
 <Callout type="warn">
-  Upgrading an existing v11 inline project? Run `npx gt migrate` **before** running `npx gt translate` or `npx gt stage` so existing translations carry over to v12 hashes without re-translating. For local-only projects that do not use the GT platform, run `npx gt migrate --local` before `npx gt generate`.
+  Upgrading an existing v11 inline project? Run `npx gt migrate` **before** running `npx gt translate` or `npx gt stage` so existing translations carry over to v12 hashes without re-translating. Run `npx gt migrate --local` before `npx gt generate` only if you manage translations locally without syncing them to General Translation Cloud.
 </Callout>
 
 ## Loading local translations [#local-translations]

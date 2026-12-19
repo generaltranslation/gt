@@ -18,7 +18,7 @@ In `gt-node`, **where translations are stored** and **who translates them** are 
 Choose one workflow for creating translations and one delivery strategy for loading them at runtime:
 
 - **Who translates:**
-  - **General Translation (`npx gt translate`):** extracts tagged templates from your source files, translates them through the platform, and either writes local JSON files (`files.gt.output`) or publishes them to the CDN. Requires `GT_PROJECT_ID` and authentication (`gt login` locally or `GT_API_KEY` in CI).
+  - **General Translation (`npx gt translate`):** extracts tagged templates from your source files, translates them in the cloud, and either writes local JSON files (`files.gt.output`) or publishes them to the CDN. Requires `GT_PROJECT_ID` and authentication (`gt login` locally or `GT_API_KEY` in CI).
   - **Self-managed without an account (`npx gt generate`):** extracts tagged templates and writes source-language JSON catalogs to your local `files.gt.output` path with no account, login, or API keys. Your team or external translators edit those JSON files directly, preserving top-level hash keys and placeholder arrays.
 - **Where catalogs are stored at runtime:**
   - **Local files or custom storage:** configure [`loadTranslations`](/docs/node/v12/reference/config#load-translations) in [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt).
@@ -26,7 +26,7 @@ Choose one workflow for creating translations and one delivery strategy for load
   - **Custom CDN or static host:** set [`cacheUrl`](/docs/node/v12/reference/config#cache-url) alongside `projectId`.
 
 <Callout type="warn">
-  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage local translation files without the General Translation platform.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage translations locally without syncing them to General Translation Cloud.
 </Callout>
 
 ## Store and load local translation files [#local]

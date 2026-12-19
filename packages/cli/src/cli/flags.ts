@@ -70,7 +70,7 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
         )
         .option(
           '--local',
-          'Use ONLY if you do not use the platform. This updates files.gt.output in place and uploads nothing, so the platform could retranslate everything.'
+          'Use ONLY if you do not use General Translation Cloud. This updates files.gt.output in place and uploads nothing, so your next `gt translate` or `gt stage` could retranslate everything.'
         )
         .option(
           '--dry-run',
@@ -87,7 +87,7 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
         )
         .option(
           '--save-local',
-          'Upload unsaved edits from your translation files as part of the platform migration (default: false; configurable via options.saveLocal in gt.config.json)'
+          'Upload unsaved edits from your translation files as part of the cloud migration (default: false; configurable via options.saveLocal in gt.config.json)'
         )
         .option(
           '--no-save-local',

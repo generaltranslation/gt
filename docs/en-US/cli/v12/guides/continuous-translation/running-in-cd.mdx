@@ -45,7 +45,7 @@ If your build fails because an account hits a billing limit, a translation job t
 
 How the fallback behaves depends on your configuration:
 
-- **With `omitConfigIds: true` (recommended for CD)**: `gt download` derives each inline template's version ID from your current source files and downloads all matching cached translations from the platform.
+- **With `omitConfigIds: true` (recommended for CD)**: `gt download` derives each inline template's version ID from your current source files and downloads all matching cached translations from General Translation Cloud.
 - **With `omitConfigIds: false` (default)**: `gt download` requires `_versionId` to be committed in `gt.config.json` for inline projects (unless `stageTranslations: true`, which reads staged versions from `gt-lock.json`).
 
 If your project stores translations locally during the build and ignores the output directory in `.gitignore`, pass `--force-download` to ensure `gt download` writes fresh files even when `gt-lock.json` is committed:
@@ -85,5 +85,5 @@ npx gt translate \
 Because `gt translate` caches unchanged source strings, two cases need extra flags:
 
 - **After updating Glossary terms or Custom Prompts**: run a one-time `npx gt translate --force` to invalidate cached translations and retranslate with the updated context. Do not leave `--force` enabled in every CD build, as it retranslates the entire project on every deploy.
-- **Preserving manual edits in committed locale files**: if translators edit committed local files directly, pass `--save-local` (or set `options.saveLocal: true` in `gt.config.json`) so the CLI uploads those edits to the platform before enqueueing new translations.
+- **Preserving manual edits in committed locale files**: if translators edit committed local files directly, pass `--save-local` (or set `options.saveLocal: true` in `gt.config.json`) so the CLI uploads those edits to the cloud before enqueueing new translations.
 - **Controlling build timeouts**: increase `--timeout <seconds>` if large documentation or multi-locale releases need more time to finish translating during deployment.

@@ -11,9 +11,9 @@ related:
 
 ---
 
-Beyond single-command translation with `gt translate`, the CLI provides dedicated workflows for human review gating, syncing manual edits back to the platform, resolving Git merge conflicts on generated files, and running asynchronous file pipelines.
+Beyond single-command translation with `gt translate`, the CLI provides dedicated workflows for human review gating, syncing manual edits to General Translation Cloud, resolving Git merge conflicts on generated files, and running asynchronous file pipelines.
 
-All platform commands in this guide require a project ID and either a saved `gt login` session or an explicit `GT_API_KEY`. (See [Set up credentials safely](/docs/cli/v12/guides/configuring#credentials).)
+Commands in this guide that connect to the cloud require a project ID and either a saved `gt login` session or an explicit `GT_API_KEY`. (See [Set up credentials safely](/docs/cli/v12/guides/configuring#credentials).)
 
 ## Gate translations for human review [#review-gating]
 
@@ -83,7 +83,7 @@ npx gt stage
 
 ## Sync local edits with `gt save-local` [#save-local]
 
-When translators edit downloaded translation files locally, upload those edits back to the platform with `gt save-local`:
+When translators edit downloaded translation files locally, upload those edits to the cloud with `gt save-local`:
 
 ```bash
 npx gt save-local
@@ -93,7 +93,7 @@ npx gt save-local
 
 - Pass `--publish` to publish saved local edits directly to the CDN.
 - To run this sync automatically before `gt translate` or `gt stage` enqueues new translations, pass `--save-local` or set `"options": { "saveLocal": true }` in `gt.config.json` (defaults to `false`).
-- For Apple `.strings` and `.stringsdict`, Android `strings.xml`, and .NET `.resx` and `.resw` files, the platform validates and saves the full edited document. For `.xcstrings` catalogs, the CLI tracks and submits each locale independently inside the shared file.
+- For Apple `.strings` and `.stringsdict`, Android `strings.xml`, and .NET `.resx` and `.resw` files, General Translation Cloud validates and saves the full edited document. For `.xcstrings` catalogs, the CLI tracks and submits each locale independently inside the shared file.
 
 ## Resolve Git merge conflicts [#git-merge-drivers]
 

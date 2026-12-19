@@ -8,7 +8,7 @@ description: Generate local source and target translation templates without call
 Generates and updates local translation template files (`files.gt.output`) for your default and target locales without calling the General Translation API. Use `gt generate` when you translate content yourself (or through an external workflow) instead of translating through the General Translation API with [`gt translate`](/docs/cli/v12/reference/commands/translate).
 
 <Callout type="warn">
-  If you are upgrading an existing v11 **local-only** inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`) that does not use the General Translation platform, run [`gt migrate --local`](/docs/cli/v12/reference/commands/migrate) **before** running `gt generate` so existing target translations carry over to v12 hashes before stale hashes are pruned.
+  If you are upgrading an existing v11 **local-only** inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, `gt-node`, or `gt-i18n`) that does not use General Translation Cloud, run [`gt migrate --local`](/docs/cli/v12/reference/commands/migrate) **before** running `gt generate` so existing target translations carry over to v12 hashes before stale hashes are pruned.
 </Callout>
 
 *Note: Available when the CLI detects an inline library: `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`. It is not registered for base (file-only) projects.*
@@ -89,7 +89,7 @@ Default `--src` globs match the framework defaults documented under [`gt transla
 
 ### Accepted compatibility flags
 
-`gt generate` shares its option parser with [`gt translate`](/docs/cli/v12/reference/commands/translate), so the CLI also accepts the platform flags below without error, though they have no effect on local template generation:
+`gt generate` shares its option parser with [`gt translate`](/docs/cli/v12/reference/commands/translate), so the CLI also accepts the following flags for cloud translation without error, though they have no effect on local template generation:
 
 - `--api-key <key>`, `--project-id <id>`, `--version-id <id>`
 - `--timeout <seconds>`, `--save-local`, `--no-save-local`, `--publish`
