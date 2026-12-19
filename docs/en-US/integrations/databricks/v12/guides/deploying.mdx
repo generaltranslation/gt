@@ -20,7 +20,7 @@ A deployed Databricks App built with `@databricks/appkit` separates static UI tr
 - Have your General Translation project ID ready if your app uses `tx` on the server or `npx gt translate` for UI copy.
 
 <Callout type="warn">
-  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`. Only run `npx gt migrate --local` before `gt generate` if you manage local translation files without the General Translation platform.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`, even if you store translations locally. Run `npx gt migrate --local` before `gt generate` only if you manage translations independently of GT.
 </Callout>
 
 ## Ship interface translations [#translations]

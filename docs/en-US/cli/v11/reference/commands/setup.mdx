@@ -7,7 +7,7 @@ description: Upload source files and register a project for General Translation.
 
 Uploads your source files and sets up the project for translation, without downloading results. It runs the same file collection and upload step that [`gt translate`](/docs/cli/v11/reference/commands/translate) performs before translation begins.
 
-Use `setup` when you want to register your source content with the platform as a discrete step — for example, at the start of a split CI pipeline. It requires a project ID and [saved login or explicit tooling key](/docs/cli/v11/guides/configuring#credentials), with permission to upload files and write project context.
+Use `setup` when you want to register your source content as a separate step, for example at the start of a split CI pipeline. It requires a project ID and [saved login or explicit tooling key](/docs/cli/v11/guides/configuring#credentials), with permission to upload files and write project context.
 
 *Note: `setup` is available for base (non-framework) projects, the React-family frameworks (`gt-react`, `gt-next`, `gt-react-native`, and `gt-tanstack-start`), and `gt-vue`. It is not registered for `gt-node` or Python projects.*
 
@@ -19,7 +19,7 @@ npx gt setup
 
 1. Reads `gt.config.json` to determine which source files to collect.
 2. Collects and hashes your translatable source files, the same way [`gt translate`](/docs/cli/v11/reference/commands/translate) does before translating.
-3. Uploads new and changed source files, registering the project with the platform.
+3. Uploads new and changed source files, registering the project in the cloud.
 4. Exits without enqueuing translations or downloading results.
 
 ## Flags [#flags]
@@ -36,7 +36,7 @@ The `setup` command accepts the same flags as [`gt translate`](/docs/cli/v11/ref
 ## Example [#example]
 
 ```bash
-# Upload and register source files with the platform
+# Upload and register source files in the cloud
 npx gt setup
 
 # Report the files that would be uploaded without uploading them

@@ -26,7 +26,7 @@ export function attachSharedFlags(command: Command) {
       'Filepath to config file, by default gt.config.json',
       findFilepath(['gt.config.json'])
     )
-    .option('--api-key <key>', 'API key for General Translation cloud service')
+    .option('--api-key <key>', 'General Translation API key')
     .option('--project-id <id>', 'General Translation project ID');
   return command;
 }
@@ -70,7 +70,7 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
         )
         .option(
           '--local',
-          'Use ONLY if you do not use the platform. This updates files.gt.output in place and uploads nothing, so the platform could retranslate everything.'
+          'Use only if you manage translations independently of General Translation. This updates files.gt.output in place and uploads nothing, so your next `gt translate` or `gt stage` could retranslate everything.'
         )
         .option(
           '--dry-run',
@@ -87,7 +87,7 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
         )
         .option(
           '--save-local',
-          'Upload unsaved edits from your translation files as part of the platform migration (default: false; configurable via options.saveLocal in gt.config.json)'
+          'Upload unsaved edits from your translation files as part of the cloud migration (default: false; configurable via options.saveLocal in gt.config.json)'
         )
         .option(
           '--no-save-local',

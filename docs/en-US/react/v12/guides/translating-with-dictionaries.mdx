@@ -15,7 +15,7 @@ related:
 Key-based dictionaries live under the `/compat` entrypoints so teams with centralized copy or existing i18n JSON files can adopt General Translation incrementally without rewriting every lookup up front. For new applications, prefer native inline [`<T>`](/docs/react/v12/nextjs-quickstart) for JSX and tagged templates (``const t = useGT(); t`...` ``) for plain strings — native entrypoints never bundle the dictionary runtime.
 
 <Callout type="warn">
-  **Existing v11 inline projects:** Run `npx gt migrate` before running `gt translate` or `gt stage`. For local-only projects that do not sync with the platform, run `npx gt migrate --local` before `gt generate`.
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`, even if you store translations locally. Run `npx gt migrate --local` before `gt generate` only if you manage translations independently of GT.
 </Callout>
 
 ## Install the v12 packages [#install]
@@ -295,7 +295,7 @@ Every framework exposes its dictionary API from a dedicated `/compat` entrypoint
 
 ## Choose storage and translation workflows [#storage-and-translation]
 
-Where translated files live (storage) and who produces the translations (CLI/platform vs manual/external) are independent choices. Every `/compat` lookup follows the same precedence order:
+You can choose where to store files independently of who translates them (General Translation, your team, or an external provider). Every `/compat` lookup follows the same precedence order:
 
 1. Target locale's dictionary (`dictionaries[locale]` or `loadDictionary(locale)`), matched by key.
 2. Target locale's hash-keyed `translations` snapshot or cache (`loadTranslations(locale)` or remote CDN), matched by the ICU hash of the source leaf and its metadata.
@@ -305,10 +305,10 @@ Because dictionary leaves share the same hash space as `files.gt` translations, 
 
 ### Option A: Hash-keyed translations without `loadDictionary`
 
-Let `gt translate` (platform-translated) or `gt generate` (local templates you translate yourself) extract your source dictionary alongside any `<T>` or `t` calls into `files.gt` output files (such as `public/_gt/[locale].json`) or General Translation CDN storage.
+Both `gt translate` and `gt generate` extract your source dictionary alongside any `<T>` or `t` calls. With `gt translate`, you can save cloud translations to `files.gt` output files (such as `public/_gt/[locale].json`) or publish them to the General Translation CDN. With `gt generate`, you get local templates to translate yourself.
 
 - Set `"dictionary": "./dictionary.ts"` in `gt.config.json`, pass `--dictionary ./dictionary.ts`, or place `dictionary.{ts,js,json}` in the project root or `src/` for auto-detection.
-- Run `npx gt translate` (for platform translations) or `npx gt generate` (for self-managed local JSON files, no sign-in required).
+- Run `npx gt translate` to translate in the cloud or `npx gt generate` to manage local JSON files without signing in.
 - Omit `loadDictionary`; your existing `loadTranslations` helper serves both native messages and dictionary entries automatically.
 
 ### Option B: Bring your own per-locale dictionaries with `loadDictionary`

@@ -34,7 +34,7 @@ File translation separates uploading, queueing, polling, and downloading so pipe
 4. **Wait for completion** with [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs) (or poll manually with [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) / [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job)).
 5. **Download translated content** with [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content) or [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content), streaming files over 20 MB via [`fetchFileDownload`](/docs/platform/core/v12/reference/gt-class-methods/translation/fetch-file-download).
 
-After the first translation pass, the platform can run a consistency check across a file's translated units. Keyed formats (such as `JSON`, `YAML`, `HTML`, `PO`, Android, and Apple strings) compare strings, plurals, and variations, verifying corrections against format-specific placeholder and structural rules (invalid corrections leave the first-pass unit intact). Chunked formats (such as `MD`, `MDX`, `TS`, and `TXT`) compare translated chunks for consistent terminology.
+After the first translation pass, General Translation can run a consistency check across a file's translated units. Keyed formats (such as `JSON`, `YAML`, `HTML`, `PO`, Android, and Apple strings) compare strings, plurals, and variations, verifying corrections against format-specific placeholder and structural rules (invalid corrections leave the first-pass unit intact). Chunked formats (such as `MD`, `MDX`, `TS`, and `TXT`) compare translated chunks for consistent terminology.
 
 ## Complete translation pipeline [#full-pipeline]
 
@@ -154,7 +154,7 @@ Different file formats require specific encoding and post-processing handling:
 
 Beyond basic upload-and-translate runs, [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) supports the full file lifecycle:
 
-- **Seed existing translations.** Call [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations) to upload pre-existing translated files alongside their source files so the platform reuses your existing copy instead of re-translating from scratch.
+- **Seed existing translations.** Call [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations) to upload pre-existing translated files alongside their source files so the cloud service reuses your existing copy instead of re-translating from scratch.
 - **Push manual edits.** Call [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations) with the full local UTF-8 text of an edited translation so future [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) runs preserve human edits.
 - **Attach preview URLs.** Call [`updateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/update-files) to set or clear `metadata.previewUrl` on source or translated versions for reviewers in the Dashboard.
 - **Snapshot a release with a tag.** List head versions with [`listBranchFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#list-branch-files) and pass them to [`setTag`](/docs/platform/core/v12/reference/gt-class-methods/translation/set-tag) to create or atomically move a named tag across up to 5,000 file versions.

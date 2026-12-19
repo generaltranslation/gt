@@ -181,6 +181,7 @@ Load only the relevant file for the area being changed:
 - ESLint plugin packages: `.claude/rules/linter-plugins.md`
 - Tests: `.claude/rules/testing.md`
 - Documentation under `docs/`: `docs/AGENTS.md`
+- For GT wording in package READMEs, CLI help, diagnostics, and release notes, follow “Naming and terminology” and “Plans and billing” in `docs/DOCS-SKILL.md`.
 
 ## Important Patterns
 
