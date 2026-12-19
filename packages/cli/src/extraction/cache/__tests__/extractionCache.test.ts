@@ -643,7 +643,7 @@ describe('extraction with and without the cache', () => {
     async (reverse) => {
       const calls = [
         'labels[kind](t)',
-        "render('b', t({ context: 'x' }))",
+        "render('c', t)",
         'columns.map((column) => column.label(t))',
       ];
       if (reverse) calls.reverse();
@@ -672,8 +672,8 @@ describe('extraction with and without the cache', () => {
               )
           ).toEqual([
             ['A', undefined],
-            ['B', 'x'],
             ['B', undefined],
+            ['C', undefined],
             ['Name', undefined],
           ]);
         }

@@ -148,11 +148,13 @@ export function followTagArgument(
   enclosingSite?: CallSite
 ): boolean {
   const fields: string[] = [];
+  let spread = false;
   // <Field t={t} /> passes the tag as the t field of the props.
   if (call.isJSXExpressionContainer() && call.parentPath.isJSXAttribute()) {
     const attribute = call.parentPath;
     const { name } = attribute.node;
     if (
+      options ||
       !t.isJSXIdentifier(name) ||
       attribute
         .getAllNextSiblings()
@@ -187,9 +189,13 @@ export function followTagArgument(
     )
       return false;
     fields.unshift(key.name);
+    spread ||= call.parentPath.node.properties.some((p) =>
+      t.isSpreadElement(p)
+    );
     arg = call.parentPath.node;
     call = call.parentPath.parentPath;
   }
+  if (fields.length > 1 && (options || spread)) return false;
   const element = call.isJSXOpeningElement() ? call : undefined;
   if (element ? !fields.length : !isCall(call)) return false;
   const site = call as CallSite['call'];
@@ -229,7 +235,7 @@ export function followTagArgument(
     return parameter;
   };
   const followTable = () => {
-    if (fields.length) return false;
+    if (fields.length || options) return false;
     const resolved = resolveCallee(callee, file, enclosingSite);
     if (!resolved) return false;
     let followable = true;

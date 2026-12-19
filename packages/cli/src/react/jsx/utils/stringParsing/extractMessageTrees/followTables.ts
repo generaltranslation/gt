@@ -86,7 +86,7 @@ function resolveValues(
   if (path.isObjectExpression()) {
     if (typeof key === 'string')
       return objectField(path, file, key, rest, next);
-    const names = key ?? fieldNames(path, file, next);
+    const names = key ?? fieldNames(path);
     if (!names) return;
     const values: Resolved = [];
     for (const name of names) {
@@ -96,7 +96,7 @@ function resolveValues(
     }
     return values;
   }
-  if (path.isArrayExpression()) return arrayItems(path, file, key, rest, next);
+  if (path.isArrayExpression()) return arrayItems(path, key, rest, next);
 }
 
 type Next = (value: NodePath, keys: Key[], file?: string) => Resolved;
@@ -184,14 +184,12 @@ function siteValue(
   const { call } = site;
   if (call.isJSXOpeningElement()) {
     if (index !== 0 || field === undefined) return;
-    const attributes = call.get('attributes');
-    const attribute = [...attributes]
-      .reverse()
-      .find(
-        (a) =>
-          !a.isJSXAttribute() || t.isJSXIdentifier(a.node.name, { name: field })
-      );
-    if (!attribute?.isJSXAttribute()) return attribute ? undefined : missing;
+    let attribute: NodePath<t.JSXAttribute> | undefined;
+    for (const a of call.get('attributes')) {
+      if (!a.isJSXAttribute()) return;
+      if (t.isJSXIdentifier(a.node.name, { name: field })) attribute = a;
+    }
+    if (!attribute) return missing;
     const value = attribute.get('value');
     if (value.isStringLiteral()) return value;
     if (value.isJSXExpressionContainer()) {
@@ -209,15 +207,27 @@ function siteValue(
   if (!argument) return missing;
   if (field === undefined) return argument;
   if (!argument.isObjectExpression()) return;
-  const property = argument
-    .get('properties')
-    .reverse()
-    .find((p) => {
-      const name = propertyName(p);
-      return name === undefined || name === field;
-    });
-  if (!property?.isObjectProperty()) return property ? undefined : missing;
-  return property.get('value');
+  const property = findField(argument, field);
+  if (property === null) return missing;
+  return property?.isObjectProperty() ? property.get('value') : undefined;
+}
+
+/**
+ * The property that sets `name` in `object`, null when none does, or
+ * undefined when a spread or a later computed key hides it.
+ */
+function findField(
+  object: NodePath<t.ObjectExpression>,
+  name: string
+): NodePath | null | undefined {
+  const properties = object.get('properties');
+  if (properties.some((p) => p.isSpreadElement())) return;
+  for (const property of properties.reverse()) {
+    const key = propertyName(property);
+    if (key === undefined) return;
+    if (key === name) return property;
+  }
+  return null;
 }
 
 function objectField(
@@ -227,105 +237,43 @@ function objectField(
   keys: Key[],
   next: Next
 ): Resolved {
-  const values: Resolved = [];
-  for (const property of object.get('properties').reverse()) {
-    if (property.isSpreadElement()) {
-      const spread = next(property.get('argument'), [name, ...keys]);
-      if (!spread) return;
-      const present = spread.filter((value) => value !== missing);
-      values.push(...present);
-      if (present.length === spread.length) return values;
-      continue;
-    }
-    const key = propertyName(property);
-    if (key === undefined) return;
-    if (key !== name) continue;
-    if (property.isObjectMethod()) {
-      return property.node.kind === 'method' && !keys.length
-        ? [...values, { path: property, file }]
-        : undefined;
-    }
-    if (!property.isObjectProperty()) return;
-    const value = next(property.get('value') as NodePath, keys);
-    return value && [...values, ...value];
+  const property = findField(object, name);
+  if (property === null) return [missing];
+  if (property?.isObjectMethod()) {
+    return property.node.kind === 'method' && !keys.length
+      ? [{ path: property, file }]
+      : undefined;
   }
-  return [...values, missing];
+  if (!property?.isObjectProperty()) return;
+  return next(property.get('value') as NodePath, keys);
 }
 
-/** The names an object literal has, including those its spreads write. */
+/** The names an object literal has, or undefined when a spread or computed key hides them. */
 function fieldNames(
-  object: NodePath<t.ObjectExpression>,
-  file: string,
-  next: Next
+  object: NodePath<t.ObjectExpression>
 ): Set<string> | undefined {
   const names = new Set<string>();
   for (const property of object.get('properties')) {
-    if (!property.isSpreadElement()) {
-      const name = propertyName(property);
-      if (name === undefined) return;
-      names.add(name);
-      continue;
-    }
-    for (const value of next(property.get('argument'), [], file) ?? [
-      undefined,
-    ]) {
-      if (value === missing) continue;
-      if (!value?.path.isObjectExpression()) return;
-      const spread = fieldNames(value.path, value.file, next);
-      if (!spread) return;
-      for (const name of spread) names.add(name);
-    }
+    const name = propertyName(property);
+    if (name === undefined) return;
+    names.add(name);
   }
   return names;
 }
 
-type Item = { path: NodePath; file: string; spread: boolean } | null;
-
-/** The items of an array literal, with the spreads of local array literals expanded. */
-function arrayElements(
-  array: NodePath<t.ArrayExpression>,
-  file: string,
-  next: Next
-): Item[] {
-  const items: Item[] = [];
-  for (const element of array.get('elements')) {
-    if (!element.node) {
-      items.push(null);
-      continue;
-    }
-    if (!element.isSpreadElement()) {
-      items.push({ path: element as NodePath, file, spread: false });
-      continue;
-    }
-    const argument = element.get('argument');
-    const [spread, other] = next(argument, [], file) ?? [];
-    if (
-      spread &&
-      spread !== missing &&
-      !other &&
-      spread.path.isArrayExpression()
-    ) {
-      items.push(...arrayElements(spread.path, spread.file, next));
-    } else items.push({ path: argument, file, spread: true });
-  }
-  return items;
-}
-
 function arrayItems(
   array: NodePath<t.ArrayExpression>,
-  file: string,
   key: Key,
   keys: Key[],
   next: Next
 ): Resolved {
-  const items = arrayElements(array, file, next);
+  const items = array.get('elements') as NodePath<t.Node | null>[];
+  if (items.some((item) => item.isSpreadElement())) return;
   const values: Resolved = [];
-  const add = (item: Item) => {
-    const value: Resolved = !item
-      ? [missing]
-      : item.spread
-        ? next(item.path, [undefined, ...keys], item.file)
-        : next(item.path, keys, item.file);
+  const add = (item: NodePath<t.Node | null> | undefined) => {
+    const value: Resolved = item?.node
+      ? next(item as NodePath, keys)
+      : [missing];
     if (value) values.push(...value);
     return !!value;
   };
@@ -333,9 +281,7 @@ function arrayItems(
   for (const name of typeof key === 'string' ? [key] : key) {
     const index = Number(name);
     if (!Number.isInteger(index) || index < 0 || String(index) !== name) return;
-    const prefix = items.slice(0, index + 1);
-    if (prefix.some((item) => item?.spread)) return;
-    if (!add(items[index] ?? null)) return;
+    if (!add(items[index])) return;
   }
   return values;
 }
@@ -534,7 +480,6 @@ function isTableRead(ref: NodePath): boolean {
     );
   }
   if (
-    parent.isSpreadElement() ||
     parent.isExportSpecifier() ||
     parent.isExportDefaultDeclaration() ||
     (parent.isForOfStatement() && parent.node.right === use.node)
