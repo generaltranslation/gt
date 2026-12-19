@@ -32,7 +32,9 @@ export async function getTranslationsSnapshot(
   }
   const i18nCache = getReactI18nCache();
   try {
-    return { [locale]: await i18nCache.loadTranslations(locale) };
+    // A load that fails must reject so a production cache cannot hand back an
+    // empty catalog as if the locale had loaded; hydration would then never retry.
+    return { [locale]: await i18nCache.loadTranslationsOrThrow(locale) };
   } catch (error) {
     console.warn(createLoadWarning(locale, error));
     return {};

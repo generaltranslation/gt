@@ -228,6 +228,48 @@ describe('getTranslationsSnapshot', () => {
     expect(getGlobalTranslationsSnapshot()).toEqual({ fr: { hash: 'Sauver' } });
   });
 
+  it('production: omits a failed cache load so the next read and hydration retry', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const serverLoad = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ hash1: 'hola' });
+    setup(serverLoad);
+
+    const ssrSnapshot = await getTranslationsSnapshot('es');
+    expect(ssrSnapshot).toEqual({});
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"es"')
+    );
+    await expect(getTranslationsSnapshot('es')).resolves.toEqual({
+      es: { hash1: 'hola' },
+    });
+
+    // Hydrate a production browser with the failed SSR snapshot: the missing
+    // locale triggers the browser loader instead of being treated as loaded.
+    resetGTGlobals();
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'es'] }, 'SPA');
+    const browserLoad = vi.fn(async () => ({ hash1: 'hola' }));
+    setTranslationsSnapshotLoader({ loadTranslations: browserLoad });
+    setGlobalTranslationsSnapshot(ssrSnapshot);
+
+    await expect(getTranslationsSnapshot('es')).resolves.toEqual({
+      es: { hash1: 'hola' },
+    });
+    expect(browserLoad).toHaveBeenCalledWith('es');
+  });
+
+  it('production: keeps a valid empty catalog cached', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const loadTranslations = vi.fn(async () => ({}));
+    setup(loadTranslations);
+
+    await expect(getTranslationsSnapshot('es')).resolves.toEqual({ es: {} });
+    await expect(getTranslationsSnapshot('es')).resolves.toEqual({ es: {} });
+    expect(loadTranslations).toHaveBeenCalledTimes(1);
+    expect(consoleWarnSpy).not.toHaveBeenCalled();
+  });
+
   it('development: omits the locale and warns when the loader fails', async () => {
     // Reproduces gt#1937: a translation file that does not exist yet must not
     // crash the caller (eg a TanStack Start route loader) with a 500
