@@ -1,5 +1,24 @@
 # gtx-cli
 
+## 12.1.0
+
+### Patch Changes
+
+- [#3416](https://github.com/generaltranslation/gt/pull/3416) [`398506e`](https://github.com/generaltranslation/gt/commit/398506e27f5b1f628d42390d9dc39407c78ab582) Thanks [@eoinest](https://github.com/eoinest)! - Extract messages when a local helper destructures a translator passed in an object literal, or passes its own translator to an inline callback.
+
+- [#3433](https://github.com/generaltranslation/gt/pull/3433) [`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7) Thanks [@eoinest](https://github.com/eoinest)! - Update package READMEs with concise descriptions, installation commands, and links to the relevant documentation.
+- Updated dependencies [[`a12080c`](https://github.com/generaltranslation/gt/commit/a12080c0d41b3629db8245c95964e15527fc73a7)]:
+  - @generaltranslation/api@12.1.0
+  - @generaltranslation/auth@12.1.0
+  - generaltranslation@12.1.0
+  - @generaltranslation/format@12.1.0
+  - @generaltranslation/icu@12.1.0
+  - @generaltranslation/python-extractor@12.1.0
+  - gt-remark@12.1.0
+  - @generaltranslation/supported-locales@12.1.0
+  - @generaltranslation/svelte-extractor@12.1.0
+  - @generaltranslation/vue-extractor@12.1.0
+
 ## 12.0.0
 
 `gt` now extracts inline messages from tagged templates. Tagged messages and some `<T>` components get new hashes. **To reuse platform translations, run `gt migrate` before your first v12 `gt translate` or `gt stage`, including in CI.** Once you upload the new version, you can’t migrate translations into it.
