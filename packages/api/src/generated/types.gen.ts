@@ -48,6 +48,8 @@ export const ErrorCode = {
   PERMISSION_MISSING: 'permission_missing',
   PERMISSION_NOT_GRANTABLE: 'permission_not_grantable',
   PLAN_FEATURE_UNAVAILABLE: 'plan_feature_unavailable',
+  PROJECT_CREATED_INDEXING_FAILED: 'project_created_indexing_failed',
+  DELETION_CLEANUP_FAILED: 'deletion_cleanup_failed',
   PROJECT_LIMIT_REACHED: 'project_limit_reached',
   RESPONSE_TOO_LARGE: 'response_too_large',
   SCOPE_MISSING: 'scope_missing',
@@ -304,6 +306,71 @@ export const RuntimeFileFormat = { MD: 'MD', MDX: 'MDX' } as const;
 export type RuntimeFileFormat =
   (typeof RuntimeFileFormat)[keyof typeof RuntimeFileFormat];
 
+export type Project = {
+  id: string;
+  name: string;
+  orgId: string;
+  defaultLocale: string;
+  currentLocales: Array<string>;
+  autoApprove: boolean;
+  cdnEnabled: boolean;
+  contextEnabled: boolean;
+};
+
+export type ProjectReviewSettings = {
+  dueHours: number | null;
+  branchPattern: string | null;
+  autoAssign: boolean;
+  groups: Array<{
+    name: string;
+    locales: Array<string>;
+    integrationProviders: Array<
+      | 'AFTER_EFFECTS'
+      | 'FIGMA'
+      | 'GITHUB'
+      | 'GOOGLE_DRIVE'
+      | 'STORYBLOK'
+      | 'WEBFLOW'
+    >;
+    fileFormats: Array<
+      | 'GTJSON'
+      | 'JSON'
+      | 'YAML'
+      | 'MD'
+      | 'MDX'
+      | 'TS'
+      | 'JS'
+      | 'HTML'
+      | 'TXT'
+      | 'PO'
+      | 'POT'
+      | 'TWILIO_CONTENT_JSON'
+      | 'LOTTIE'
+      | 'SVG'
+      | 'XCSTRINGS'
+      | 'DOT_STRINGS'
+      | 'DOT_STRINGSDICT'
+      | 'ANDROID_STRINGS'
+      | 'SRT'
+      | 'RESX'
+      | 'PNG'
+      | 'JPEG'
+      | 'MP4'
+      | 'WEBP'
+      | 'TIFF'
+      | 'BMP'
+      | 'AVIF'
+      | 'HEIC'
+      | 'GIF'
+      | 'MP3'
+      | 'WEBM'
+      | 'PDF'
+    >;
+    userIds: Array<string>;
+    autoApprove: boolean;
+  }>;
+};
+
 export type ProjectApiKey = {
   id: string;
   name: string;
@@ -326,10 +393,18 @@ export const ProjectApiKeyPermission = {
   PROJECT_FILES_WRITE: 'project:files:write',
   PROJECT_TRANSLATIONS_GENERATE: 'project:translations:generate',
   PROJECT_TRANSLATIONS_ENQUEUE: 'project:translations:enqueue',
+  PROJECT_REVIEW_SETTINGS_READ: 'project:review_settings:read',
+  PROJECT_REVIEW_SETTINGS_WRITE: 'project:review_settings:write',
 } as const;
 
 export type ProjectApiKeyPermission =
   (typeof ProjectApiKeyPermission)[keyof typeof ProjectApiKeyPermission];
+
+export type Organization = {
+  id: string;
+  name: string;
+  enterpriseId: string | null;
+};
 
 export const OrgApiKeyPermission = {
   ORG_PROJECTS_CREATE: 'org:projects:create',
@@ -345,6 +420,10 @@ export const OrgApiKeyPermission = {
   PROJECT_FILES_WRITE: 'project:files:write',
   PROJECT_TRANSLATIONS_GENERATE: 'project:translations:generate',
   PROJECT_TRANSLATIONS_ENQUEUE: 'project:translations:enqueue',
+  PROJECT_REVIEW_SETTINGS_READ: 'project:review_settings:read',
+  PROJECT_REVIEW_SETTINGS_WRITE: 'project:review_settings:write',
+  ORG_MANAGE: 'org:manage',
+  ORG_PROJECTS_DELETE: 'org:projects:delete',
 } as const;
 
 export type OrgApiKeyPermission =
@@ -5369,6 +5448,82 @@ export type TranslateContentResponses = {
 export type TranslateContentResponse2 =
   TranslateContentResponses[keyof TranslateContentResponses];
 
+export type DeleteProjectData = {
+  body?: never;
+  headers?: {
+    /**
+     * API contract version. Defaults to the oldest supported version.
+     */
+    'gt-api-version'?: ApiVersion;
+  };
+  path: {
+    projectId: string;
+  };
+  query?: never;
+  url: '/v2/projects/{projectId}';
+};
+
+export type DeleteProjectErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?: 'invalid_request' | 'api_version_unsupported' | 'user_ip_missing';
+  };
+  /**
+   * Authentication is missing or invalid.
+   */
+  401: ErrorResponse & {
+    code?:
+      | 'unauthenticated'
+      | 'api_key_invalid'
+      | 'token_invalid'
+      | 'super_user_grant_revoked';
+  };
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'scope_missing'
+      | 'ip_not_allowed'
+      | 'permission_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found.
+   */
+  404: ErrorResponse & {
+    code?: 'not_found';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error' | 'deletion_cleanup_failed';
+  };
+};
+
+export type DeleteProjectError = DeleteProjectErrors[keyof DeleteProjectErrors];
+
+export type DeleteProjectResponses = {
+  /**
+   * Project marked for deletion. An already deleted project is no longer accessible.
+   */
+  200: {
+    deleted: true;
+  };
+};
+
+export type DeleteProjectResponse =
+  DeleteProjectResponses[keyof DeleteProjectResponses];
+
 export type GetProjectData = {
   body?: never;
   headers: {
@@ -5441,15 +5596,7 @@ export type GetProjectResponses = {
   /**
    * Project
    */
-  200: {
-    id: string;
-    name: string;
-    orgId: string;
-    defaultLocale: string;
-    currentLocales: Array<string>;
-    autoApprove: boolean;
-    cdnEnabled: boolean;
-  };
+  200: Project;
 };
 
 export type GetProjectResponse = GetProjectResponses[keyof GetProjectResponses];
@@ -5459,6 +5606,18 @@ export type UpdateProjectData = {
    * Omitted settings remain unchanged.
    */
   body: {
+    /**
+     * Trimmed Project name, 1–64 UTF-16 code units. Accepts letters, numbers, punctuation, symbols, emoji, and spaces in any script, but no control characters.
+     */
+    name?: string;
+    /**
+     * Enable project context.
+     */
+    contextEnabled?: boolean;
+    /**
+     * Changing automatic approval requires project:review_settings:write and translation approval on the organization plan.
+     */
+    autoApprove?: boolean;
     /**
      * Source locale for the project.
      */
@@ -5510,6 +5669,7 @@ export type UpdateProjectErrors = {
     code?:
       | 'scope_missing'
       | 'ip_not_allowed'
+      | 'plan_feature_unavailable'
       | 'permission_missing'
       | 'target_inaccessible';
   };
@@ -5551,19 +5711,179 @@ export type UpdateProjectResponses = {
   /**
    * Updated project
    */
-  200: {
-    id: string;
-    name: string;
-    orgId: string;
-    defaultLocale: string;
-    currentLocales: Array<string>;
-    autoApprove: boolean;
-    cdnEnabled: boolean;
-  };
+  200: Project;
 };
 
 export type UpdateProjectResponse =
   UpdateProjectResponses[keyof UpdateProjectResponses];
+
+export type GetProjectReviewSettingsData = {
+  body?: never;
+  headers?: {
+    /**
+     * API contract version. Defaults to the oldest supported version.
+     */
+    'gt-api-version'?: ApiVersion;
+  };
+  path: {
+    projectId: string;
+  };
+  query?: never;
+  url: '/v2/projects/{projectId}/reviews/settings';
+};
+
+export type GetProjectReviewSettingsErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?: 'invalid_request' | 'api_version_unsupported' | 'user_ip_missing';
+  };
+  /**
+   * Authentication is missing or invalid.
+   */
+  401: ErrorResponse & {
+    code?:
+      | 'unauthenticated'
+      | 'api_key_invalid'
+      | 'token_invalid'
+      | 'super_user_grant_revoked';
+  };
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'scope_missing'
+      | 'ip_not_allowed'
+      | 'plan_feature_unavailable'
+      | 'permission_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found.
+   */
+  404: ErrorResponse & {
+    code?: 'not_found';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type GetProjectReviewSettingsError =
+  GetProjectReviewSettingsErrors[keyof GetProjectReviewSettingsErrors];
+
+export type GetProjectReviewSettingsResponses = {
+  /**
+   * Project review settings
+   */
+  200: ProjectReviewSettings;
+};
+
+export type GetProjectReviewSettingsResponse =
+  GetProjectReviewSettingsResponses[keyof GetProjectReviewSettingsResponses];
+
+export type SetProjectReviewSettingsData = {
+  body: ProjectReviewSettings;
+  headers?: {
+    /**
+     * API contract version. Defaults to the oldest supported version.
+     */
+    'gt-api-version'?: ApiVersion;
+  };
+  path: {
+    projectId: string;
+  };
+  query?: never;
+  url: '/v2/projects/{projectId}/reviews/settings';
+};
+
+export type SetProjectReviewSettingsErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?:
+      | 'invalid_request'
+      | 'invalid_content_encoding'
+      | 'api_version_unsupported'
+      | 'user_ip_missing';
+  };
+  /**
+   * Authentication is missing or invalid.
+   */
+  401: ErrorResponse & {
+    code?:
+      | 'unauthenticated'
+      | 'api_key_invalid'
+      | 'token_invalid'
+      | 'super_user_grant_revoked';
+  };
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'scope_missing'
+      | 'ip_not_allowed'
+      | 'plan_feature_unavailable'
+      | 'permission_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The request conflicts with existing data or the current state of the project or organization.
+   */
+  409: ErrorResponse & {
+    code?: 'conflict';
+  };
+  /**
+   * The request, or the data it would return, exceeds a size or item limit.
+   */
+  413: ErrorResponse & {
+    code?: 'payload_too_large';
+  };
+  /**
+   * The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.
+   */
+  415: ErrorResponse & {
+    code?: 'unsupported_media_type' | 'unsupported_content_encoding';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type SetProjectReviewSettingsError =
+  SetProjectReviewSettingsErrors[keyof SetProjectReviewSettingsErrors];
+
+export type SetProjectReviewSettingsResponses = {
+  /**
+   * Review settings replaced. Repeating the same request preserves the same settings.
+   */
+  200: ProjectReviewSettings;
+};
+
+export type SetProjectReviewSettingsResponse =
+  SetProjectReviewSettingsResponses[keyof SetProjectReviewSettingsResponses];
 
 export type ListProjectApiKeysData = {
   body?: never;
@@ -5663,7 +5983,7 @@ export type CreateProjectApiKeyData = {
      */
     name: string;
     /**
-     * Project permissions to grant. Select at least one, or omit to grant all project permissions you can delegate. You must hold every selected permission. Duplicates are ignored. Write permissions do not include Read.
+     * Project permissions to grant. Omit for eligible defaults, excluding review permissions. You must hold every selected permission. Duplicates are ignored. Write permissions do not include Read.
      */
     permissions?: Array<ProjectApiKeyPermission>;
     /**
@@ -6863,6 +7183,170 @@ export type ListOrgsResponses = {
 
 export type ListOrgsResponse = ListOrgsResponses[keyof ListOrgsResponses];
 
+export type GetOrgData = {
+  body?: never;
+  headers?: {
+    /**
+     * API contract version. Defaults to the oldest supported version.
+     */
+    'gt-api-version'?: ApiVersion;
+  };
+  path: {
+    orgId: string;
+  };
+  query?: never;
+  url: '/v2/orgs/{orgId}';
+};
+
+export type GetOrgErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?: 'invalid_request' | 'api_version_unsupported' | 'user_ip_missing';
+  };
+  /**
+   * Authentication is missing or invalid.
+   */
+  401: ErrorResponse & {
+    code?:
+      | 'unauthenticated'
+      | 'api_key_invalid'
+      | 'token_invalid'
+      | 'super_user_grant_revoked';
+  };
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'scope_missing'
+      | 'ip_not_allowed'
+      | 'permission_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found.
+   */
+  404: ErrorResponse & {
+    code?: 'not_found';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type GetOrgError = GetOrgErrors[keyof GetOrgErrors];
+
+export type GetOrgResponses = {
+  /**
+   * Organization details
+   */
+  200: Organization;
+};
+
+export type GetOrgResponse = GetOrgResponses[keyof GetOrgResponses];
+
+export type UpdateOrgData = {
+  body: {
+    name: string;
+  };
+  headers?: {
+    /**
+     * API contract version. Defaults to the oldest supported version.
+     */
+    'gt-api-version'?: ApiVersion;
+  };
+  path: {
+    orgId: string;
+  };
+  query?: never;
+  url: '/v2/orgs/{orgId}';
+};
+
+export type UpdateOrgErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?:
+      | 'invalid_request'
+      | 'invalid_content_encoding'
+      | 'api_version_unsupported'
+      | 'user_ip_missing';
+  };
+  /**
+   * Authentication is missing or invalid.
+   */
+  401: ErrorResponse & {
+    code?:
+      | 'unauthenticated'
+      | 'api_key_invalid'
+      | 'token_invalid'
+      | 'super_user_grant_revoked';
+  };
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'scope_missing'
+      | 'ip_not_allowed'
+      | 'permission_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found.
+   */
+  404: ErrorResponse & {
+    code?: 'not_found';
+  };
+  /**
+   * The request, or the data it would return, exceeds a size or item limit.
+   */
+  413: ErrorResponse & {
+    code?: 'payload_too_large';
+  };
+  /**
+   * The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.
+   */
+  415: ErrorResponse & {
+    code?: 'unsupported_media_type' | 'unsupported_content_encoding';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type UpdateOrgError = UpdateOrgErrors[keyof UpdateOrgErrors];
+
+export type UpdateOrgResponses = {
+  /**
+   * Updated organization
+   */
+  200: Organization;
+};
+
+export type UpdateOrgResponse = UpdateOrgResponses[keyof UpdateOrgResponses];
+
 export type CreateOrgApiKeyData = {
   body: {
     /**
@@ -6870,7 +7354,7 @@ export type CreateOrgApiKeyData = {
      */
     name: string;
     /**
-     * Organization and project permissions to grant. Select at least one, or omit to grant all organization API key permissions you can delegate. You must hold every selected permission. Duplicates are ignored. Write permissions do not include Read.
+     * Select only permissions you hold. Omit to delegate eligible defaults, excluding review permissions, organization rename and project deletion. Duplicates are ignored. Write permissions do not include Read.
      */
     permissions?: Array<OrgApiKeyPermission>;
   };
@@ -6975,6 +7459,94 @@ export type CreateOrgApiKeyResponses = {
 export type CreateOrgApiKeyResponse =
   CreateOrgApiKeyResponses[keyof CreateOrgApiKeyResponses];
 
+export type ListOrgProjectsData = {
+  body?: never;
+  headers?: {
+    /**
+     * API contract version. Defaults to the oldest supported version.
+     */
+    'gt-api-version'?: ApiVersion;
+  };
+  path: {
+    orgId: string;
+  };
+  query?: {
+    /**
+     * The nextCursor from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    /**
+     * Maximum number of items to return, 1–100. Defaults to 50.
+     */
+    limit?: number;
+  };
+  url: '/v2/orgs/{orgId}/projects';
+};
+
+export type ListOrgProjectsErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?:
+      | 'invalid_request'
+      | 'api_version_unsupported'
+      | 'user_ip_missing'
+      | 'cursor_invalid';
+  };
+  /**
+   * Authentication is missing or invalid.
+   */
+  401: ErrorResponse & {
+    code?:
+      | 'unauthenticated'
+      | 'api_key_invalid'
+      | 'token_invalid'
+      | 'super_user_grant_revoked';
+  };
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'scope_missing'
+      | 'ip_not_allowed'
+      | 'permission_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type ListOrgProjectsError =
+  ListOrgProjectsErrors[keyof ListOrgProjectsErrors];
+
+export type ListOrgProjectsResponses = {
+  /**
+   * Page of Organization Projects
+   */
+  200: {
+    items: Array<Project>;
+    /**
+     * Opaque cursor for the next page; `null` when there are no more items. Pages are read independently, so items changed between requests may be missed or repeated.
+     */
+    nextCursor: string | null;
+  };
+};
+
+export type ListOrgProjectsResponse =
+  ListOrgProjectsResponses[keyof ListOrgProjectsResponses];
+
 export type CreateProjectData = {
   body: {
     /**
@@ -6989,6 +7561,10 @@ export type CreateProjectData = {
      * Enable CDN delivery. Defaults to false when omitted.
      */
     cdnEnabled?: boolean;
+    /**
+     * Ordered context groups to assign. Requires org:context:write when nonempty. Duplicate and out-of-organization IDs are ignored.
+     */
+    contextGroupIds?: Array<string>;
   };
   headers?: {
     /**
@@ -7061,9 +7637,14 @@ export type CreateProjectErrors = {
   /**
    * An unexpected server error occurred.
    */
-  500: ErrorResponse & {
-    code?: 'internal_error';
-  };
+  500:
+    | (ErrorResponse & {
+        code?: 'internal_error';
+      })
+    | (ErrorResponse & {
+        code?: 'project_created_indexing_failed';
+        projectId: string;
+      });
 };
 
 export type CreateProjectError = CreateProjectErrors[keyof CreateProjectErrors];
@@ -7072,15 +7653,7 @@ export type CreateProjectResponses = {
   /**
    * Project created. Each successful request creates a new project.
    */
-  201: {
-    id: string;
-    name: string;
-    orgId: string;
-    defaultLocale: string;
-    currentLocales: Array<string>;
-    autoApprove: boolean;
-    cdnEnabled: boolean;
-  };
+  201: Project;
 };
 
 export type CreateProjectResponse =
