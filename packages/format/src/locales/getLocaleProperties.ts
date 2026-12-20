@@ -132,9 +132,9 @@ export function _getLocaleProperties(
     const customNativeName =
       customLocaleProperties?.nativeName || customLocaleProperties?.name;
 
-    const name = customName || languageNames.of(locale) || locale; // "Austrian German"
+    const name = customName || languageNames.of(standardizedLocale) || locale; // "Austrian German"
     const nativeName =
-      customNativeName || nativeLanguageNames.of(locale) || locale; // "Österreichisches Deutsch"
+      customNativeName || nativeLanguageNames.of(standardizedLocale) || locale; // "Österreichisches Deutsch"
 
     const maximizedName =
       customLocaleProperties?.maximizedName ||

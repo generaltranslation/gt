@@ -44,6 +44,7 @@ import {
   plural,
   setLocale as changeLocale,
 } from 'gt-i18n';
+import { LocaleSelector } from '../../components/LocaleSelector';
 import { getCookieValue } from '../../condition-store/cookies';
 import { createOrUpdateBrowserConditionStore } from '../../condition-store/createBrowserConditionStore';
 import { initializeGTSRAClient } from '../../setup/initializeGTSRAClient';
@@ -870,6 +871,57 @@ describe('GTProvider without translations', () => {
     expect(shown()).toBe('fr-CA fr:Enregistrer');
     expect(getLocale()).toBe('fr-CA');
   });
+
+  it.each([
+    { defaultLocale: 'grc', locales: ['en'] },
+    { defaultLocale: 'en', locales: ['grc', 'el'] },
+  ] as const)(
+    'switches between greetings with $defaultLocale as the source',
+    async ({ defaultLocale, locales }) => {
+      const greetings = {
+        grc: 'Χαῖρε, ὦ ξένε.',
+        en: 'Hello, stranger.',
+        el: 'Γεια σου, ξένε.',
+      };
+      const source = greetings[defaultLocale];
+      const hash = hashSource({ source, dataFormat: 'JSX' });
+      const translations = Object.fromEntries(
+        locales.map((locale) => [locale, { [hash]: greetings[locale] }])
+      );
+      document.cookie = `generaltranslation.locale=${defaultLocale};path=/`;
+      initializeGTSRAClient({
+        defaultLocale,
+        locales: [...locales],
+        loadTranslations: async (locale) => translations[locale],
+      });
+      await act(async () => {
+        root.render(
+          <GTProvider>
+            <LocaleSelector />
+            <output>
+              <T>{source}</T>
+            </output>
+          </GTProvider>
+        );
+      });
+
+      const selector = container.querySelector('select')!;
+      const greeting = () => container.querySelector('output')?.textContent;
+      expect(selector.querySelector('option[value="grc"]')?.textContent).toBe(
+        'Ancient Greek'
+      );
+      expect(selector.value).toBe(defaultLocale);
+      expect(greeting()).toBe(source);
+      for (const locale of locales) {
+        await act(async () => {
+          selector.value = locale;
+          selector.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        expect(getLocale()).toBe(locale);
+        expect(greeting()).toBe(greetings[locale]);
+      }
+    }
+  );
 
   it('loads a locale whose alias is the name of a property every object has', async () => {
     initializeGTSRAClient({

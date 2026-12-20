@@ -36,6 +36,13 @@ describe('@generaltranslation/supported-locales', () => {
     expect(getSupportedLocale('el-GR')).toBe('el-GR');
   });
 
+  it('keeps Ancient Greek distinct from Modern Greek', () => {
+    expect(listSupportedLocales()).toContain('grc');
+    expect(getSupportedLocale('grc')).toBe('grc');
+    expect(getSupportedLocale('grc-Grek-GR')).toBe('grc');
+    expect(getSupportedLocale('el')).toBe('el');
+  });
+
   it('supports Mexican English', () => {
     expect(listSupportedLocales()).toContain('en-MX');
     expect(getSupportedLocale('en-MX')).toBe('en-MX');

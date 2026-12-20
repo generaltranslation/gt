@@ -19,6 +19,34 @@ import { _isValidLocale, _standardizeLocale } from '../isValidLocale';
 import { _resolveAliasLocale } from '../resolveAliasLocale';
 
 describe('_isValidLocale', () => {
+  it.each([
+    ['grc', 'Ancient Greek'],
+    ['zgh', 'Standard Moroccan Tamazight'],
+  ])(
+    'accepts and names %s when Intl returns the language code',
+    (code, name) => {
+      const original = Intl.DisplayNames.prototype.of;
+      const spy = vi
+        .spyOn(Intl.DisplayNames.prototype, 'of')
+        .mockImplementation(function (this: Intl.DisplayNames, value) {
+          return value === code ? value : original.call(this, value);
+        });
+      try {
+        expect(_isValidLocale(code)).toBe(true);
+        expect(_isValidLocale(`${code}-XX`)).toBe(false);
+        expect(_isValidLocale(`${code}-Xxxx`)).toBe(false);
+        expect(getLocaleName(code, 'en')).toBe(name);
+        expect(_getLocaleProperties(code.toUpperCase(), 'en')).toMatchObject({
+          code,
+          name,
+          languageName: name,
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  );
+
   it('accepts well-formed locales', () => {
     const locales = [
       // language, language-region
@@ -316,6 +344,7 @@ describe('_getLocaleName', () => {
     ['zh-Hans-CN', 'en', 'Chinese (Simplified, China)'],
     // display locale
     ['fr-FR', 'fr', 'français (France)'],
+    ['grc', 'fr', 'grec ancien'],
     ['ja-JP', 'de', 'Japanisch (Japan)'],
     ['en-US', 'invalid-display-locale', 'American English'],
     // unknown and malformed input

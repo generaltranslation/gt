@@ -1,5 +1,6 @@
 import { intlCache } from '../cache/IntlCache';
 import { getCustomLocaleCode, type CustomMapping } from './customLocaleMapping';
+import { languageDisplayName } from './displayNames';
 
 const scriptExceptions = new Set([
   'Cham',
@@ -44,7 +45,7 @@ export const _isValidLocale = (
   return isValid;
 };
 
-// CLDR names every subtag only in English, so a subtag with no English name is unknown; the names are tested for, never shown.
+// English has the most complete set of subtag names in CLDR.
 const SUBTAG_NAMES_LOCALE = 'en';
 
 const validateLocaleCode = (locale: string): boolean => {
@@ -69,7 +70,7 @@ const validateLocaleCode = (locale: string): boolean => {
       }
     );
     if (
-      displayLanguageNames.of(language) === language &&
+      languageDisplayName(displayLanguageNames, language) === language &&
       !isCustomLanguage(language)
     )
       return false;
