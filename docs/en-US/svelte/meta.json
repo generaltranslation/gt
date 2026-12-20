@@ -1,5 +1,6 @@
 {
   "title": "Svelte",
+  "icon": "Svelte",
   "root": true,
   "description": "gt-svelte",
   "pages": [
