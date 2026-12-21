@@ -274,7 +274,7 @@ The project-wide default for review gating: when `true`, translated artifacts re
 
 **Type** `string[]` · **Optional** · **Default** Framework-specific source globs
 
-An array of glob patterns for source files scanned for inline content. React-family projects scan JavaScript and TypeScript under `src`, `app`, `pages`, and `components` by default. Vue projects also scan root `*.vue` files plus JavaScript, TypeScript, and Vue files in conventional Vue and Nuxt directories such as `composables`, `layouts`, `plugins`, `server`, `stores`, `utils`, and `views`.
+An array of glob patterns for source files scanned for inline content. React-family projects scan JavaScript and TypeScript under `src`, `app`, `pages`, and `components` by default. Vue projects also scan root `*.vue` files plus JavaScript, TypeScript, and Vue files in conventional Vue and Nuxt directories such as `composables`, `layouts`, `plugins`, `server`, `stores`, `utils`, and `views`. Python projects that use `gt-flask` or `gt-fastapi` scan every `.py` file (`**/*.py`). They always skip `venv`, `.venv`, and `__pycache__` at the project root, every `migrations` and `tests` folder, and `test_*.py` and `*_test.py` files, also when you set `src`.
 
 ```json title="gt.config.json"
 {

@@ -78,13 +78,13 @@ Where you call [`initializeGT`](/docs/react/v11/reference/config#initialize) dep
 
 <Tabs items={['Expo', 'React Native CLI']}>
   <Tab value="Expo">
-    Initialize in your root layout, at the module level, then render the provider.
+    Initialize in your root layout, at the module level, then render the provider. If your project keeps its routes in a root `app/` directory and has no `src/app/` directory, the root layout is `app/_layout.tsx` and the imports are `../gt.config.json` and `../loadTranslations`.
 
-    ```tsx title="app/_layout.tsx"
+    ```tsx title="src/app/_layout.tsx"
     import { Slot } from 'expo-router';
     import { GTProvider, initializeGT } from 'gt-react-native';
-    import gtConfig from '../gt.config.json';
-    import { loadTranslations } from '../loadTranslations';
+    import gtConfig from '../../gt.config.json';
+    import { loadTranslations } from '../../loadTranslations';
 
     initializeGT({
       ...gtConfig,

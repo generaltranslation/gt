@@ -236,6 +236,8 @@ Every file imported in `loadTranslations.ts` must exist before Metro bundles the
   </Tab>
 
   <Tab value="Expo Router">
+    In projects that keep routes in `src/app/` (the default from Expo SDK 55), the file is `src/app/_layout.tsx` and the imports are `../../gt.config.json` and `../loadTranslations`.
+
     ```tsx title="app/_layout.tsx"
     import { Slot } from 'expo-router';
     import { GTProvider, initializeGT } from 'gt-react-native';

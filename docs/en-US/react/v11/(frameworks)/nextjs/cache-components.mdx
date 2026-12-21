@@ -82,7 +82,28 @@ Both of these render the route on each request. To prerender localized routes, r
 
 ## Resolve request values [#request-values]
 
-Put the `[locale]` segment at the root of the App Router tree. The root layout must be `app/[locale]/layout.tsx`, with no `app/layout.tsx` above it.
+Put the `[locale]` segment at the root of the App Router tree. The root layout must be `app/[locale]/layout.tsx`, with no `app/layout.tsx` above it. Add the [`proxy.ts` middleware](/docs/react/v11/nextjs/app-router-middleware#middleware) so that requests without a locale prefix, such as `/`, reach a locale route.
+
+Return every configured locale from `generateStaticParams` in the root layout. With Cache Components on, Next.js needs at least one value for each root parameter, and without it `next build` fails with "A required root parameter (locale) was not provided in generateStaticParams":
+
+```tsx title="app/[locale]/layout.tsx"
+import { GTProvider, getLocales, useLocale } from 'gt-next';
+
+export function generateStaticParams() {
+  return getLocales().map((locale) => ({ locale }));
+}
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = useLocale();
+  return (
+    <html lang={locale}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
 
 Create `getLocale.ts` at the project root:
 
@@ -122,6 +143,8 @@ export default async function loadTranslations(locale: string) {
   }
 }
 ```
+
+*Note: If your project uses `src/`, place the loader at `src/loadTranslations.ts` and import `../public/_gt/${locale}.json`.*
 
 `withGTConfig` detects `loadTranslations.ts` at the project root or in `src/`. You can also set [`loadTranslationsPath`](/docs/react/v11/nextjs/config#load-translations-path).
 

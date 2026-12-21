@@ -234,7 +234,7 @@ Initialize `gt-react-native` once before your app registers or renders, then wra
   </Tab>
 </Tabs>
 
-*Note: If your Expo app uses Expo Router, call `initializeGT(...)` at module scope in `app/_layout.tsx` and wrap `<Slot />` in `<GTProvider>`.*
+*Note: If your Expo app uses Expo Router, call `initializeGT(...)` at module scope in `src/app/_layout.tsx` (or `app/_layout.tsx` in older projects) and wrap `<Slot />` in `<GTProvider>`.*
 
 `<GTProvider>` reads the saved or device locale from native storage and loads translations through `loadTranslations` automatically, so you do not pass `locale` or `translations` props.
 

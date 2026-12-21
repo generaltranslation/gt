@@ -97,7 +97,7 @@ npx gt translate --tag v2.1.0 -m "Added checkout page translations"
 
 ## Other notes [#notes]
 
-- **Content sources:** the CLI uses framework-specific defaults. React-family projects scan `src`, `app`, `pages`, and `components`; Vue projects also cover root `.vue` files and conventional Vue and Nuxt directories. Override them with `--src` or the [`src`](/docs/cli/v11/reference/config#src) config key.
+- **Content sources:** the CLI uses framework-specific defaults. React-family projects scan `src`, `app`, `pages`, and `components`; Vue projects also cover root `.vue` files and conventional Vue and Nuxt directories; Python projects scan every `.py` file except virtual environments, migrations, and tests. Override them with `--src` or the [`src`](/docs/cli/v11/reference/config#src) config key.
 - **Dictionary:** when `--dictionary` is not set, the CLI looks for `dictionary.[json|ts|js]` in `./src` and `./`.
 - **Local edits:** local-edit syncing is off by default. Pass `--save-local` for one run or set [`options.saveLocal`](/docs/cli/v11/reference/config#save-local) to `true`.
 - **Overwriting:** `--force-download` can overwrite local edits. With staging off, `gt translate` still queues new or changed content. Use [`gt download --force-download`](/docs/cli/v11/reference/commands/download) for a download-only run.

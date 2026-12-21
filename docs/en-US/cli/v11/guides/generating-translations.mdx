@@ -50,7 +50,7 @@ For CD build guardrails, the GitHub Action, split CI stages, and [Locadex](/docs
 
 ## Control which content is translated [#content]
 
-By default, the CLI searches `src`, `app`, `pages`, and `components` for inline content. Override this with the `src` field in `gt.config.json` or the `--src` flag.
+By default, the CLI searches `src`, `app`, `pages`, and `components` for inline content. In a Python project it searches every `.py` file, except virtual environments, migrations, and tests. Override this with the `src` field in `gt.config.json` or the `--src` flag.
 
 ```bash
 npx gt translate --src "lib/**/*.{ts,tsx}"
