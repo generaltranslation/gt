@@ -65,6 +65,8 @@ export default async function getLocale() {
 
 ## Step 3: Set up `app/[locale]/layout.tsx` [#layout]
 
+Add [`proxy.ts`](/docs/react/v12/nextjs/app-router-middleware#add-middleware) so requests without a locale prefix, such as `/`, reach a locale route.
+
 Export `generateStaticParams()` from `app/[locale]/layout.tsx` so Next.js knows the valid `[locale]` values during prerendering:
 
 ```tsx title="app/[locale]/layout.tsx"

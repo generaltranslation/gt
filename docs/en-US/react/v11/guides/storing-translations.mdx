@@ -86,17 +86,43 @@ Provide a [`loadTranslations`](/docs/react/v11/reference/functions/load-translat
   </Tab>
 
   <Tab value="React Native">
-    Pass [`loadTranslations`](/docs/react/v11/reference/functions/load-translations) to the initialization call.
+    React Native apps are bundled by Metro, which rejects an `import()` whose path is built at runtime. Map each locale to its file with a static `require` instead. Create `loadTranslations.ts` at your project root, with one line for each locale in `gt.config.json`:
 
-    ```tsx
-    import { initializeGT } from 'gt-react-native';
-    import gtConfig from '../gt.config.json';
+    ```ts title="loadTranslations.ts"
+    const translations: Record<string, unknown> = {
+      es: require('./src/_gt/es.json'),
+      fr: require('./src/_gt/fr.json'),
+    };
 
-    const loadTranslations = (locale: string) =>
-      import(`./_gt/${locale}.json`).then((m) => m.default);
-
-    initializeGT({ ...gtConfig, loadTranslations });
+    export async function loadTranslations(locale: string) {
+      return translations[locale] ?? {};
+    }
     ```
+
+    Pass [`loadTranslations`](/docs/react/v11/reference/functions/load-translations) to the initialization call in your app's entry point, as in the [React Native Quickstart](/docs/react/v11/react-native-quickstart):
+
+    <Tabs items={['Expo', 'React Native CLI']}>
+      <Tab value="Expo">
+      If your project keeps its routes in a root `app/` directory and has no `src/app/` directory, the root layout is `app/_layout.tsx` and the imports are `../gt.config.json` and `../loadTranslations`.
+
+      ```tsx title="src/app/_layout.tsx"
+      import { initializeGT } from 'gt-react-native';
+      import gtConfig from '../../gt.config.json';
+      import { loadTranslations } from '../../loadTranslations';
+
+      initializeGT({ ...gtConfig, loadTranslations });
+      ```
+      </Tab>
+      <Tab value="React Native CLI">
+      ```js title="index.js"
+      import { initializeGT } from 'gt-react-native';
+      import gtConfig from './gt.config.json';
+      import { loadTranslations } from './loadTranslations';
+
+      initializeGT({ ...gtConfig, loadTranslations });
+      ```
+      </Tab>
+    </Tabs>
   </Tab>
 </Tabs>
 

@@ -25,7 +25,7 @@ All formatting is handled locally with [`Intl.RelativeTimeFormat`](https://devel
 ## How it works [#how-it-works]
 
 - **Two modes.** Provide a `Date` (via `children` or `date`) and the component auto-selects the best unit relative to `baseDate`, or provide an explicit `value` and `unit`, mirroring `Intl.RelativeTimeFormat`.
-- **Local formatting.** The relative time is computed and formatted in the browser; the value is never sent to the General Translation API.
+- **Local formatting.** The relative time is computed and formatted locally, on the server or in the browser depending on where the component renders. The value is never sent to the General Translation API.
 - **Renders nothing without input.** If neither a date nor a value is provided, the component renders `null`.
 
 ## Props [#props]
@@ -37,7 +37,7 @@ All formatting is handled locally with [`Intl.RelativeTimeFormat`](https://devel
 | [`value`](#value) | Explicit numeric amount. Requires `unit`. | `number` | Yes | — |
 | [`unit`](#unit) | Time unit, used with `value`. | `Intl.RelativeTimeFormatUnit` | Yes | — |
 | [`baseDate`](#base-date) | Date to measure against. | `Date` | Yes | `new Date()` |
-| [`options`](#options) | `Intl.RelativeTimeFormat` options. | `Intl.RelativeTimeFormatOptions` | Yes | `{ numeric: 'auto', style: 'long' }` |
+| [`options`](#options) | `Intl.RelativeTimeFormat` options. | `Intl.RelativeTimeFormatOptions` | Yes | `{}` |
 | [`locales`](#locales) | Locale override for formatting. | `string[]` | Yes | Active locale |
 | [`name`](#name) | Variable name for the entry. | `string` | Yes | — |
 
@@ -57,7 +57,7 @@ A `Date` to compute relative time from. When both `date` and `children` are prov
 
 **Type** `number` · **Optional**
 
-An explicit numeric value for the relative time (for example, `-1` for "yesterday"). Must be used together with `unit`.
+An explicit numeric value for the relative time (for example, `-1` with a `unit` of `'day'` for "1 day ago"). Must be used together with `unit`.
 
 ### `unit` [#unit]
 
@@ -73,7 +73,7 @@ The base date the relative time is measured against. Defaults to `new Date()` at
 
 ### `options` [#options]
 
-**Type** `Intl.RelativeTimeFormatOptions` · **Optional** · **Default** `{ numeric: 'auto', style: 'long' }`
+**Type** `Intl.RelativeTimeFormatOptions` · **Optional** · **Default** `{}`
 
 The prop uses [`Intl.RelativeTimeFormatOptions`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat/RelativeTimeFormat#options). `<RelativeTime>` currently reads these options:
 
@@ -81,7 +81,7 @@ The prop uses [`Intl.RelativeTimeFormatOptions`](https://developer.mozilla.org/e
 | --- | --- | --- | --- | --- |
 | `localeMatcher` | Locale matching algorithm. | `'lookup' \| 'best fit'` | Yes | `'best fit'` |
 | `style` | Width of the relative-time wording. | `'long' \| 'short' \| 'narrow'` | Yes | `'long'` |
-| `numeric` | Whether to always use a number or allow wording such as "yesterday" and "tomorrow." | `'always' \| 'auto'` | Yes | `'auto'` |
+| `numeric` | Whether to always use a number or allow wording such as "yesterday" and "tomorrow." | `'always' \| 'auto'` | Yes | `'always'` |
 
 Other fields from the broader `Intl.RelativeTimeFormatOptions` TypeScript type are not forwarded by `<RelativeTime>`.
 
@@ -92,6 +92,8 @@ See the [`Intl.RelativeTimeFormat` options documentation](https://developer.mozi
 **Type** `string[]` · **Optional** · **Default** Active locale
 
 Locales to format for. When omitted, the active locale is used. See the [locales argument](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl#locales_argument).
+
+`locales` applies only when the active locale needs translation. When the active locale is the default locale, or another locale that needs no translation from it, such as `en-US` for a default of `en`, the component formats with the default locale and ignores `locales`. When `locales` applies, the active locale and then the default locale follow it as fallbacks.
 
 ### `name` [#name]
 
@@ -152,14 +154,14 @@ export default function NumericTimestamp({ date }) {
   return (
     <RelativeTime
       options={{
-        numeric: 'always', // [!code highlight]
+        numeric: 'auto', // [!code highlight]
         style: 'narrow', // [!code highlight]
       }}
     >
       {date}
     </RelativeTime>
   );
-  // With numeric: 'always', outputs "1 day ago" instead of "yesterday"
+  // With numeric: 'auto', outputs "yesterday" instead of "1d ago"
 }
 ```
 

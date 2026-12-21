@@ -1,23 +1,23 @@
 ---
 
 title: msg
-description: Register and encode a string for translation at module scope. API reference for msg.
+description: Register a string for translation at module scope. API reference for msg.
 
 ---
 
-The `msg` function marks and encodes a string for translation. Use it to register strings at module scope — outside a component — then resolve them at runtime with [`useMessages`](/docs/react/v11/reference/hooks/use-messages).
+The `msg` function marks a string for translation. Use it to register strings at module scope, outside a component, then resolve them at runtime with [`useMessages`](/docs/react/v11/reference/hooks/use-messages).
 
 *Available in `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`.*
 
 ## Overview [#overview]
 
-Call `msg` with a string to get an encoded string. Pass that encoded value to [`useMessages`](/docs/react/v11/reference/hooks/use-messages) to retrieve the translation.
+Call `msg` with a string, then pass the result to [`useMessages`](/docs/react/v11/reference/hooks/use-messages) to retrieve the translation.
 
 ```tsx
 const encodedString = msg('Hello, world!');
 ```
 
-*Note: `msg` encodes its input, so you cannot render it directly. To recover the original string, decode it with [`decodeMsg`](/docs/node/v11/reference/functions/decode-msg).*
+*Note: without options, `msg` returns the string unchanged. With options, it returns an encoded string that you cannot render directly; decode it with [`decodeMsg`](/docs/node/v11/reference/functions/decode-msg) to recover the interpolated string.*
 
 ## How it works [#how-it-works]
 
@@ -47,7 +47,7 @@ console.log(decoded); // "Hello, world!"
 
 **Type** `string | string[]` · **Required**
 
-The string content to register and encode. An array registers multiple strings at once.
+The string content to register. An array registers multiple strings at once.
 
 ### `options` [#options]
 
@@ -57,9 +57,9 @@ Interpolation variables plus options such as `$context`, `$id`, and `$maxChars`.
 
 ## Returns [#returns]
 
-**Type** `string`
+**Type** `string | string[]`
 
-An encoded string, with any interpolated variables applied. For an array input, an array of encoded strings is returned. Resolve the result with [`useMessages`](/docs/react/v11/reference/hooks/use-messages).
+The input, unchanged, when no options are passed. With options, an encoded string that holds the interpolated string and the options. For an array input, an array of strings, each encoded when options are passed. Resolve the result with [`useMessages`](/docs/react/v11/reference/hooks/use-messages).
 
 ## Examples [#examples]
 

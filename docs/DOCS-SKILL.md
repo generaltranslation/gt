@@ -18,16 +18,17 @@ General Translation is **one full-stack product**, and every top-level docs sect
 Good docs come from understanding, not paraphrasing. Before applying any formatting rule below — especially on a first rewrite with access to the codebase — work in this order:
 
 1. **Understand the application and the logic of each piece first.** For the product/section you are documenting, work out what each feature, function, endpoint, or setting actually does, who uses it, and why it exists — including inputs, outputs, defaults, constraints, and failure modes. Only once the behavior is clear should you spin out into the structure and formatting conventions in this guide. Do not start from the formatting.
-2. **Read the existing docs for that area, but treat the code as the source of truth.** Existing pages often contain human-written explanations, product guardrails, edge cases, and nuance that are not evident from the code alone. Treat them as *supplementary* material only: mine them for intent and fold that in, and rework or delete duplicative content freely. They are a second pass on top of the code, never a substitute for it. **The code is ALWAYS the source of truth. Whenever the code and the existing docs disagree, follow the code without exception** and correct the docs to match. Never carry over a behavior, signature, parameter, default, return type, or option from the old docs once you have seen the code contradict it — do not "stay faithful to the old docs" in those cases. When you cannot find something in the code, verify it against the code before documenting it; do not invent or assume — use your best judgement and prefer omission over invention.
+2. **Read the existing docs for that area as a second pass on the code** (see Source of truth and best judgement).
 3. **Then apply the conventions below** for architecture, naming, structure, and voice. Settle the filetree structure before writing full docs content, using your best judgement.
 
 
 
 ## Source of truth and best judgement
 
-The codebase is always the source of truth. Resolve questions by reading the code, and use your best judgement to make a decision rather than deferring to a reviewer or leaving the choice open. Do not add review checklists, "flag for human review" notes, or lists of open questions to the docs or the change.
+The codebase is the source of truth. Resolve questions by reading the code, and use your best judgement to make a decision rather than deferring to a reviewer or leaving the choice open. Do not add review checklists, "flag for human review" notes, or lists of open questions to the docs or the change.
 
-- **Verify against the code, then decide.** When the code and the existing docs disagree, follow the code and correct the docs. When something is unclear, dig into the code until it is clear; when it genuinely cannot be verified from the code, use your best judgement from the existing docs and the live product, document the current known state plainly, and prefer omission over invention.
+- **Verify against the code, then decide.** When the code and the existing docs disagree, follow the code and correct the docs. Never carry over a behavior, signature, parameter, default, return type, or option from the old docs once the code contradicts it. When something is unclear, dig into the code until it is clear; when it genuinely cannot be verified from the code, use your best judgement from the existing docs and the live product, document the current known state plainly, and prefer omission over invention.
+- **Existing docs are supplementary.** Existing pages often hold human-written explanations, product guardrails, edge cases, and nuance that the code does not show. Mine them for intent and fold that in, and rework or delete duplicative content freely; they never substitute for reading the code.
 - **Verify what is shipped, not merely merged.** For a versioned library or CLI, the published artifact for the version the page targets is the source of truth for availability. Install and probe that exact release for exports, signatures, defaults, runtime requirements, and package versions; repository source may contain unreleased behavior.
 - **Prefer discovery over copied inventories.** When a public schema, generated reference, or CLI command already lists the available values, show how to inspect it instead of maintaining a second list or count. Distinguish the installed release from the live service. Link repeated defaults to the option that owns them, and keep examples of how to use them.
 - **Close calls:** when two options for structuring, displaying, or describing information are similarly good, pick the stronger one and move on — do not stall or leave both in the page.
@@ -300,7 +301,7 @@ This is the one **exception** to the single-part "section landing page is the Qu
 
 ### Filetree (`meta.json`)
 
-The filetree is defined by **per-folder** `meta.json` **files** (the Fumadocs convention), not a single root `filetree.json`. Every section and subsection folder has a `meta.json` that sets its display name and the order of its pages. When you add, remove, or reorder pages in *any* section, update the relevant folder's `meta.json` (and confirm the structure with the user before writing a new section's pages).
+The filetree is defined by **per-folder** `meta.json` **files** (the Fumadocs convention), not a single root `filetree.json`. Every section and subsection folder has a `meta.json` that sets its display name and the order of its pages. When you add, remove, or reorder pages in *any* section, update the relevant folder's `meta.json` (for a new top-level section, confirm the structure with the user before writing its pages).
 
 A `meta.json` supports these keys:
 

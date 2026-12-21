@@ -79,6 +79,8 @@ If you do not see a page, check that you are in the right Organization or projec
     To translate a file from your computer, use [**Project > Upload**](/docs/platform/dashboard/guides/uploading-files). The **Translations** page does not start a new full-file translation of a file already in the project; use the CLI or Locadex for that pass. Linked Google Drive files can be regenerated with **Force retranslation** from the [Google Drive integration](/docs/integrations/google-drive/guides/managing-translations#force).
   </Accordion>
   <Accordion title="How do I sync Dashboard edits back to GitHub?">
-    Use Locadex to create pull requests for Dashboard changes, such as manual translation edits or Apply Glossary updates.
+    Open your **Generate translations and push** automation under **Project > Automations**, click **Run now**, and confirm. A manual run downloads every translation again, including Dashboard changes such as manual translation edits or Apply Glossary updates, and Locadex opens or updates a pull request with them. (See [Configuring Locadex automations](/docs/platform/locadex/guides/configuring-automations)).
+
+    If your project uses only the CLI, run [`npx gt translate --force-download`](/docs/cli/reference/commands/translate). A plain [`npx gt translate`](/docs/cli/reference/commands/translate) keeps translation files it already downloaded for the same source version, so it does not pick up Dashboard edits. `--force-download` also overwrites local edits to those files.
   </Accordion>
 </Accordions>

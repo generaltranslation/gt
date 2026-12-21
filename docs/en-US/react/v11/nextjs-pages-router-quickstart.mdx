@@ -125,6 +125,8 @@ export default async function loadTranslations(locale: string) {
 }
 ```
 
+*Note: If your project uses `src/`, place the loader at `src/loadTranslations.ts` and import `../public/_gt/${locale}.json`.*
+
 <Callout type="info">
   **Note:** These translation files do not exist until you create them with [`npx gt generate`](/docs/cli/v11/reference/commands/generate) (no API key needed), [`npx gt translate`](/docs/cli/v11/reference/commands/translate) (with credentials), or by hand. Until then the bundler warns about the missing `public/_gt` directory, and the `try`/`catch` above returns `{}` so the app still runs with untranslated content.
 </Callout>

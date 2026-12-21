@@ -144,7 +144,7 @@ const translations: Record<string, unknown> = {
   ja: require('./src/_gt/ja.json'),
 };
 
-export function loadTranslations(locale: string) {
+export async function loadTranslations(locale: string) {
   return translations[locale] ?? {};
 }
 ```
@@ -161,11 +161,13 @@ Call [`initializeGT`](/docs/react/v11/reference/config#initialize) once at your 
 
 <Tabs items={['Expo', 'React Native CLI']}>
   <Tab value="Expo">
-    ```tsx title="app/_layout.tsx"
+    If your project keeps its routes in a root `app/` directory and has no `src/app/` directory, the root layout is `app/_layout.tsx` and the imports are `../gt.config.json` and `../loadTranslations`.
+
+    ```tsx title="src/app/_layout.tsx"
     import { Slot } from 'expo-router';
     import { GTProvider, initializeGT } from 'gt-react-native';
-    import gtConfig from '../gt.config.json';
-    import { loadTranslations } from '../loadTranslations';
+    import gtConfig from '../../gt.config.json';
+    import { loadTranslations } from '../../loadTranslations';
 
     // Initialize once, at the module level
     initializeGT({
