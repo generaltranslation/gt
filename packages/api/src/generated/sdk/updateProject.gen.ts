@@ -12,7 +12,7 @@ import type {
 /**
  * Update a Project
  *
- * Update a project's default locale or CDN delivery setting and return the updated project. Requires `project:write`.
+ * Update project settings. Requires `project:review_settings:write` and translation approval for autoApprove, and `project:write` for other fields.
  */
 export const updateProject = <ThrowOnError extends boolean = false>(
   options: Options<UpdateProjectData, ThrowOnError>

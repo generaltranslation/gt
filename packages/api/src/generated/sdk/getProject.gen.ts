@@ -12,7 +12,7 @@ import type {
 /**
  * Get a Project
  *
- * Get a project's ID, name, Organization, locales, auto-approval and CDN delivery settings. No permission is needed beyond access to the project.
+ * Get a project's ID, name, Organization, locales, context, auto-approval and CDN delivery settings. No permission is needed beyond access to the project.
  */
 export const getProject = <ThrowOnError extends boolean = false>(
   options: Options<GetProjectData, ThrowOnError>
