@@ -133,37 +133,37 @@ export function _getLocaleProperties(
       customLocaleProperties?.nativeName || customLocaleProperties?.name;
 
     const name =
-      customName || languageDisplayName(languageNames, standardizedLocale);
+      customName || languageDisplayName(languageNames, standardizedLocale); // "Austrian German"
     const nativeName =
       customNativeName ||
-      languageDisplayName(nativeLanguageNames, standardizedLocale);
+      languageDisplayName(nativeLanguageNames, standardizedLocale); // "Österreichisches Deutsch"
 
     const maximizedName =
       customLocaleProperties?.maximizedName ||
       customName ||
-      languageDisplayName(languageNames, maximizedCode);
+      languageDisplayName(languageNames, maximizedCode); // "Austrian German (Latin)"
     const nativeMaximizedName =
       customLocaleProperties?.nativeMaximizedName ||
       customNativeName ||
-      languageDisplayName(nativeLanguageNames, maximizedCode);
+      languageDisplayName(nativeLanguageNames, maximizedCode); // "Österreichisches Deutsch (Lateinisch)"
 
     const minimizedName =
       customLocaleProperties?.minimizedName ||
       customName ||
-      languageDisplayName(languageNames, minimizedCode);
+      languageDisplayName(languageNames, minimizedCode); // "Austrian German", but for "de-DE" would just be "German"
     const nativeMinimizedName =
       customLocaleProperties?.nativeMinimizedName ||
       customNativeName ||
-      languageDisplayName(nativeLanguageNames, minimizedCode);
+      languageDisplayName(nativeLanguageNames, minimizedCode); // "Österreichisches Deutsch", but for "de-DE" would just be "Deutsch"
 
     const languageName =
       customLocaleProperties?.languageName ||
       customName ||
-      languageDisplayName(languageNames, languageCode);
+      languageDisplayName(languageNames, languageCode); // "German"
     const nativeLanguageName =
       customLocaleProperties?.nativeLanguageName ||
       customNativeName ||
-      languageDisplayName(nativeLanguageNames, languageCode);
+      languageDisplayName(nativeLanguageNames, languageCode); // "Deutsch"
 
     const nameWithRegionCode =
       customLocaleProperties?.nameWithRegionCode ||
