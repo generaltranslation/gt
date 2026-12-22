@@ -8,6 +8,7 @@ const NO_NAMES: DisplayNames = { of: (code) => code };
 export function languageDisplayName(names: DisplayNames, code: string): string {
   const name = names.of(code);
   if (name && name !== code) return name;
+  // Two direct comparisons keep this simple until the list grows enough to warrant a lookup table.
   if (code === 'grc') return 'Ancient Greek';
   if (code === 'zgh') return 'Standard Moroccan Tamazight';
   return code;
