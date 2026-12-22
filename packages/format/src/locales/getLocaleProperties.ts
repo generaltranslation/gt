@@ -2,7 +2,7 @@ import { defaultEmoji } from './getLocaleEmoji';
 import { _isValidLocale, _standardizeLocale } from './isValidLocale';
 import { _getLocaleEmoji } from './getLocaleEmoji';
 import { intlCache } from '../cache/IntlCache';
-import { displayNamesIn } from './displayNames';
+import { displayNamesIn, languageDisplayName } from './displayNames';
 import { CustomMapping } from './customLocaleMapping';
 import { _resolveCanonicalLocale } from './resolveCanonicalLocale';
 
@@ -132,42 +132,38 @@ export function _getLocaleProperties(
     const customNativeName =
       customLocaleProperties?.nativeName || customLocaleProperties?.name;
 
-    const name = customName || languageNames.of(standardizedLocale) || locale; // "Austrian German"
+    const name =
+      customName || languageDisplayName(languageNames, standardizedLocale);
     const nativeName =
-      customNativeName || nativeLanguageNames.of(standardizedLocale) || locale; // "Österreichisches Deutsch"
+      customNativeName ||
+      languageDisplayName(nativeLanguageNames, standardizedLocale);
 
     const maximizedName =
       customLocaleProperties?.maximizedName ||
       customName ||
-      languageNames.of(maximizedCode) ||
-      locale; // "Austrian German (Latin)"
+      languageDisplayName(languageNames, maximizedCode);
     const nativeMaximizedName =
       customLocaleProperties?.nativeMaximizedName ||
       customNativeName ||
-      nativeLanguageNames.of(maximizedCode) ||
-      locale; // "Österreichisches Deutsch (Lateinisch)"
+      languageDisplayName(nativeLanguageNames, maximizedCode);
 
     const minimizedName =
       customLocaleProperties?.minimizedName ||
       customName ||
-      languageNames.of(minimizedCode) ||
-      locale; // "Austrian German", but for "de-DE" would just be "German"
+      languageDisplayName(languageNames, minimizedCode);
     const nativeMinimizedName =
       customLocaleProperties?.nativeMinimizedName ||
       customNativeName ||
-      nativeLanguageNames.of(minimizedCode) ||
-      locale; // "Österreichisches Deutsch", but for "de-DE" would just be "Deutsch"
+      languageDisplayName(nativeLanguageNames, minimizedCode);
 
     const languageName =
       customLocaleProperties?.languageName ||
       customName ||
-      languageNames.of(languageCode) ||
-      locale; // "German"
+      languageDisplayName(languageNames, languageCode);
     const nativeLanguageName =
       customLocaleProperties?.nativeLanguageName ||
       customNativeName ||
-      nativeLanguageNames.of(languageCode) ||
-      locale; // "Deutsch"
+      languageDisplayName(nativeLanguageNames, languageCode);
 
     const nameWithRegionCode =
       customLocaleProperties?.nameWithRegionCode ||

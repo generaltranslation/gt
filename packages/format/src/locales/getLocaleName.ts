@@ -1,5 +1,5 @@
 import { intlCache } from '../cache/IntlCache';
-import { displayNamesIn } from './displayNames';
+import { displayNamesIn, languageDisplayName } from './displayNames';
 import { CustomMapping, getCustomProperty } from './customLocaleMapping';
 import { _standardizeLocale } from './isValidLocale';
 import { _resolveCanonicalLocale } from './resolveCanonicalLocale';
@@ -34,10 +34,9 @@ export function _getLocaleName(
         if (customName) return customName;
       }
     }
-    return (
-      displayNamesIn([defaultLocale, standardizedLocale], 'language').of(
-        standardizedLocale
-      ) || standardizedLocale
+    return languageDisplayName(
+      displayNamesIn([defaultLocale, standardizedLocale], 'language'),
+      standardizedLocale
     );
   } catch {
     // In case Intl.DisplayNames construction fails, return empty string(s)

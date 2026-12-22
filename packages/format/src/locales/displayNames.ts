@@ -18,8 +18,8 @@ const maxSupportedLocales = 1000;
 const supportedLocales = new Map<string, string[]>();
 
 /**
- * Use the first supported display locale, then a known language name or the
- * code, so a server and browser never fall back to different host languages.
+ * Use the first supported display locale or return the code so a server
+ * and browser never fall back to different host languages.
  */
 export function displayNamesIn(
   locales: readonly (string | undefined)[],
@@ -37,10 +37,7 @@ export function displayNamesIn(
     }
     supportedLocales.set(key, supported);
   }
-  const names = supported.length
+  return supported.length
     ? intlCache.get('DisplayNames', supported, { type })
     : NO_NAMES;
-  return type === 'language'
-    ? { of: (code) => languageDisplayName(names, code) }
-    : names;
 }
