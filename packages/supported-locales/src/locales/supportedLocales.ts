@@ -87,6 +87,7 @@ export const supportedLocales = {
     'gl',
     'gl-ES', // Spain
   ],
+  grc: ['grc'], // Ancient Greek
   gu: ['gu'], // Gujarati
   ha: ['ha'], // Hausa
   hi: ['hi'], // Hindi

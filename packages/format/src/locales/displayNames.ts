@@ -4,14 +4,23 @@ type DisplayNames = { of(code: string): string | undefined };
 
 const NO_NAMES: DisplayNames = { of: (code) => code };
 
+// Chromium can return the code even when asked for these languages in English.
+export function languageDisplayName(names: DisplayNames, code: string): string {
+  const name = names.of(code);
+  if (name && name !== code) return name;
+  // Two direct comparisons keep this simple until the list grows enough to warrant a lookup table.
+  if (code === 'grc') return 'Ancient Greek';
+  if (code === 'zgh') return 'Standard Moroccan Tamazight';
+  return code;
+}
+
 // Asking the runtime which locales it has names in costs as much as reading a name. Locale strings can come from requests, so the memo is capped.
 const maxSupportedLocales = 1000;
 const supportedLocales = new Map<string, string[]>();
 
 /**
- * The display names in the first of `locales` the runtime has names in. With
- * none, each code is its own name: `Intl.DisplayNames` would answer in the
- * host's language, which differs between a server and a browser.
+ * Use the first supported display locale or return the code so a server
+ * and browser never fall back to different host languages.
  */
 export function displayNamesIn(
   locales: readonly (string | undefined)[],
