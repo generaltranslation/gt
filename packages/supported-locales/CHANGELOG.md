@@ -1,5 +1,13 @@
 # @generaltranslation/supported-locales
 
+## 12.2.0
+
+### Patch Changes
+
+- [#3439](https://github.com/generaltranslation/gt/pull/3439) [`06aa89b`](https://github.com/generaltranslation/gt/commit/06aa89bdff23de75af08ff68de1b4a76149258c0) Thanks [@eoinest](https://github.com/eoinest)! - Use Ancient Greek (`grc`) as a source or target locale independently of Modern Greek (`el`). Ancient Greek and Standard Moroccan Tamazight (`zgh`) remain selectable when a browser lacks their display names.
+- Updated dependencies [[`06aa89b`](https://github.com/generaltranslation/gt/commit/06aa89bdff23de75af08ff68de1b4a76149258c0)]:
+  - @generaltranslation/format@12.2.0
+
 ## 12.1.0
 
 ### Patch Changes

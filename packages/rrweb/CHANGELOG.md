@@ -1,5 +1,9 @@
 # gt-rrweb
 
+## 12.2.0
+
+No changes in this release.
+
 ## 12.1.0
 
 ### Patch Changes

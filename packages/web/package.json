@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/web",
-  "version": "12.1.0",
+  "version": "12.2.0",
   "description": "Shared web runtime and Vite integration for General Translation",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",

@@ -1,5 +1,11 @@
 # @generaltranslation/api
 
+## 12.2.0
+
+### Minor Changes
+
+- [#3432](https://github.com/generaltranslation/gt/pull/3432) [`f93dc8c`](https://github.com/generaltranslation/gt/commit/f93dc8c5aea4bd5db36adbb92895c466b523e7ac) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Add organization reads and rename, organization project listing, project deletion, and review settings to the SDK and CLI contract. Update the available project settings and permission choices.
+
 ## 12.1.0
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @generaltranslation/web
 
+## 12.2.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@12.2.0
+  - gt-i18n@12.2.0
+
 ## 12.1.0
 
 ### Patch Changes
