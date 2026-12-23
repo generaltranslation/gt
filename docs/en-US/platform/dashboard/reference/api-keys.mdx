@@ -14,7 +14,7 @@ General Translation supports two API key scopes:
 - **Organization keys** for Organization-level automation. Use them for org-level automation or workflows that need to operate across projects in the Organization.
 - **Project keys** for a single project. Use them in server environments, local development, and project-scoped tooling. Never include them in deployed browser or mobile app bundles.
 
-In the Dashboard, both scopes support **All** or **Custom** permissions. **All** grants every permission you can delegate within that scope. **Custom** lets you select a smaller set; select at least one permission. You can only grant permissions you hold.
+In the Dashboard, both scopes support **Default** or **Custom** permissions. **Default** grants the eligible default permissions you can delegate within that scope; opt-in scopes are excluded from defaults and must be granted explicitly (`project:review_settings:read` and `project:review_settings:write` for both scopes, plus `org:manage` and `org:projects:delete` for Organization keys). **Custom** lets you select a specific set; select at least one permission. You can only grant permissions you hold.
 
 ## Create Organization keys [#create-organization-keys]
 
@@ -34,8 +34,11 @@ In these Dashboard controls, permissions are configured per resource. `Write` in
 | **Runtime translation** | Not applicable                        | Translate content on demand                           |
 | **Translation queue**   | Not applicable                        | Queue file translation jobs for background processing |
 | **Project settings**    | Not applicable                        | Update project settings such as the default locale and CDN delivery |
+| **Review settings** | View review settings and reviewer groups | Change review settings, reviewer groups, and automatic approval |
+| **Delete projects** | Not applicable | Delete projects in the Organization |
+| **Rename organization** | Not applicable | Change the Organization name |
 
-Enable **Project creation** for automation that calls the [Create a project](/docs/platform/openapi/reference/projects/create-project) endpoint. Its `org:projects:create` permission also allows creation with CDN delivery enabled; **Project settings** (`project:write`) is needed only for later settings updates. Grant each key only the permissions it needs.
+Enable **Project creation** for automation that calls the [Create a project](/docs/platform/openapi/reference/projects/create-project) endpoint. Its `org:projects:create` permission also allows creation with CDN delivery enabled; **Project settings** (`project:write`) is needed only for later settings updates other than `autoApprove` (which requires `project:review_settings:write`). Grant each key only the permissions it needs.
 
 Set **Context** to **Read** or **Write** for automation that calls the [Context Management API](/docs/platform/openapi/reference/context-groups/list-context-groups) (`org:context:read` / `org:context:write`). An Organization key with this permission can act on every Context Group in the Organization. A [project key](#create-project-keys) reaches only the groups assigned to its project, and cannot create, update, delete, assign, or unassign a group.
 
@@ -43,14 +46,21 @@ Set **Organization assets** to **Write** for automation that uploads fonts for L
 
 Set **Project API keys** to **Write** for automation that calls [Create a project API Key](/docs/platform/openapi/reference/api-keys/create-project-api-key) or [Delete a project API key](/docs/platform/openapi/reference/api-keys/delete-project-api-key). **Read** is enough to [list](/docs/platform/openapi/reference/api-keys/list-project-api-keys) or [get](/docs/platform/openapi/reference/api-keys/get-project-api-key) a project's keys, which never returns their secrets. Use an Organization key with the required permissions for a project in that Organization. Project keys cannot list, create, or delete keys.
 
-When creating keys through the [HTTP API](/docs/platform/openapi/reference/api-keys/create-project-api-key), select permissions explicitly or omit the selection to grant all project permissions you can delegate. Unlike the Dashboard controls, explicit HTTP Write grants do not include Read.
+Organization keys also support four opt-in scopes that are excluded from default grants and must be requested explicitly:
+
+- `project:review_settings:read` — [read project review settings](/docs/platform/openapi/reference/projects/get-project-review-settings) and reviewer groups (requires translation approval on an Enterprise plan).
+- `project:review_settings:write` — [replace project review settings](/docs/platform/openapi/reference/projects/set-project-review-settings) and reviewer groups, or change `autoApprove` via [Update a Project](/docs/platform/openapi/reference/projects/update-project) (requires translation approval on an Enterprise plan).
+- `org:manage` — [rename an Organization](/docs/platform/openapi/reference/organizations/update-org) (Organization keys only).
+- `org:projects:delete` — [delete a project](/docs/platform/openapi/reference/projects/delete-project) (Organization keys only).
+
+When creating project keys through the [HTTP API](/docs/platform/openapi/reference/api-keys/create-project-api-key), select permissions explicitly or omit the selection to grant the eligible default project permissions you can delegate, excluding the opt-in review settings permissions (`project:review_settings:read` and `project:review_settings:write`). Unlike the Dashboard controls, explicit HTTP Write grants do not include Read.
 
 ## Create project keys [#create-project-keys]
 
 Create project keys from **Project > API Keys**. New keys start with `gtx-api-` and work in development, staging, and production. Their permissions determine which operations they can perform.
 
 1. Create a key and enter a descriptive **Name**.
-2. Under **Permissions**, choose **All** or **Custom**.
+2. Under **Permissions**, choose **Default** or **Custom**.
 3. For **Custom**, select the access each resource needs.
 4. Select **Create**, then copy the full key immediately. Store it in environment variables or a secrets manager.
 
@@ -63,8 +73,11 @@ Project keys support these resources:
 | **Runtime translation** | Not applicable | Translate content on demand |
 | **Translation queue** | Not applicable | Queue file translation jobs |
 | **Project settings** | Not applicable | Update project settings |
+| **Review settings** | View review settings and reviewer groups | Change review settings, reviewer groups, and automatic approval |
 
 With **Context**, a project key can call the [Context Management API](/docs/platform/openapi/reference/context-groups/list-context-groups) for the Context Groups assigned to its project. **Read** (`project:context:read`) lists those groups and reads and exports their Glossary and Custom Prompts. **Write** (`project:context:write`) also edits and imports that content, reorders the groups, and generates context. A project key cannot create, update, delete, assign, or unassign a Context Group; those actions need an Organization key. A group that is not assigned to the key's project returns the same `403` as a group that does not exist.
+
+Project keys also support two opt-in review settings permissions that are excluded from default grants and require translation approval on an Enterprise plan: `project:review_settings:read` to [read project review settings](/docs/platform/openapi/reference/projects/get-project-review-settings) and reviewer groups, and `project:review_settings:write` to [replace review settings](/docs/platform/openapi/reference/projects/set-project-review-settings) or change `autoApprove` via [Update a Project](/docs/platform/openapi/reference/projects/update-project). Request them explicitly when creating the key with **Custom** permissions, the [HTTP API](/docs/platform/openapi/reference/api-keys/create-project-api-key), or [`gt api-key create`](/docs/cli/reference/commands/api-key-create).
 
 For local on-demand translation, any project key with `project:translations:generate` works, including a full-access key. To minimize risk, we recommend a separate key with **Custom** permissions: set **Runtime translation** to **Enabled** and leave the other resources at **None**. For a file translation pipeline, grant **Files > Write** (which includes Read), **Translation queue > Enabled**, and **Context > Write**. [`gt translate`](/docs/cli/reference/commands/translate) generates context before it queues translations, so it fails without **Context > Write**. When you create the key through the HTTP API or [`gt api-key create`](/docs/cli/reference/commands/api-key-create) instead, request `project:files:read`, `project:files:write`, `project:translations:enqueue`, and `project:context:write` explicitly, because Write does not include Read there.
 

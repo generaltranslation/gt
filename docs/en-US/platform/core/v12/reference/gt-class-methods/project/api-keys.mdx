@@ -20,19 +20,21 @@ Methods on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-
 
 ## Permissions reference [#overview]
 
-When creating a project API key, you can grant any subset of the seven delegatable project permissions (or omit `permissions` to grant every delegatable project permission your Organization key holds). Write permissions do **not** automatically include Read.
+When creating a project API key, you can grant any subset of `ProjectApiKeyPermission`. Omitting `permissions` grants only the eligible default project permissions your Organization key holds, excluding the two opt-in review settings permissions (`project:review_settings:read` and `project:review_settings:write`). Request opt-in permissions explicitly when needed. Write permissions do **not** automatically include Read.
 
-| Permission | Scope |
-| --- | --- |
-| `project:write` | Update project settings (`defaultLocale`, `cdnEnabled`). |
-| `project:context:read` | Read project context and glossaries. |
-| `project:context:write` | Generate or update project context. |
-| `project:files:read` | Query and download source files, translations, and branches. |
-| `project:files:write` | Upload files, overwrite translations, update metadata, move, tag, publish, and manage branches. |
-| `project:translations:generate` | Run synchronous runtime string translation (`translate`, `translateMany`). |
-| `project:translations:enqueue` | Queue asynchronous file translation jobs (`translateFiles`) and poll job status. |
+| Permission | Default when omitted | Scope |
+| --- | --- | --- |
+| `project:write` | Included | Update project settings (`name`, `contextEnabled`, `defaultLocale`, `cdnEnabled`). Updating `autoApprove` requires `project:review_settings:write`. |
+| `project:context:read` | Included | Read project context and glossaries. |
+| `project:context:write` | Included | Generate or update project context. |
+| `project:files:read` | Included | Query and download source files, translations, branches, and job status. |
+| `project:files:write` | Included | Upload files, overwrite translations, update metadata, move, tag, publish, and manage branches. |
+| `project:translations:generate` | Included | Run synchronous runtime string translation (`translate`, `translateMany`). |
+| `project:translations:enqueue` | Included | Queue asynchronous file translation jobs (`translateFiles`). |
+| `project:review_settings:read` | Opt-in | Read project review settings and reviewer groups (requires translation approval on an Enterprise plan). |
+| `project:review_settings:write` | Opt-in | Update project review settings, reviewer groups, and `autoApprove` (requires translation approval on an Enterprise plan). |
 
-(See [API keys](/docs/platform/dashboard/reference/api-keys) for a full overview of key prefixes and Dashboard management.)
+(See [API keys](/docs/platform/dashboard/reference/api-keys) for a full overview of key prefixes and Dashboard management).
 
 ## `createApiKey` [#create-api-key]
 
@@ -53,7 +55,7 @@ Fields on `body`:
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `name` | Key name, 1–255 characters after trimming. | `string` | No | — |
-| `permissions` | Project permissions to grant (at least one if provided; duplicates ignored). Your Organization key must hold every requested permission. | `ProjectApiKeyPermission[]` | Yes | All delegatable project permissions you hold |
+| `permissions` | Project permissions to grant (at least one if provided; duplicates ignored). Your Organization key must hold every requested permission. Write permissions do not include Read. | `ProjectApiKeyPermission[]` | Yes | Eligible default project permissions you hold (excludes `project:review_settings:read` and `project:review_settings:write`) |
 
 ### Returns
 
