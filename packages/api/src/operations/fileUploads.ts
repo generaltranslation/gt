@@ -26,9 +26,9 @@ export async function putFileUpload(
   bytes: Uint8Array<ArrayBuffer>,
   options: Pick<ApiClientConfig, 'fetch' | 'retryPolicy' | 'timeoutMs'> = {}
 ): Promise<void> {
-  const { fetch, retryPolicy } = resolveTransportOptions(options);
+  const transport = resolveTransportOptions(options);
   const fetchUpload = createTimeoutFetch({
-    fetch: createRetryingFetch({ fetch, retryPolicy }),
+    fetch: createRetryingFetch(transport),
     timeoutMs: Math.min(
       Math.max(Date.parse(upload.expiresAt) - Date.now(), 0),
       options.timeoutMs ?? Infinity
