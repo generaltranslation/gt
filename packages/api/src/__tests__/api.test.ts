@@ -877,28 +877,44 @@ describe('createApiClient errors', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it('recognizes committed deletion in buffered fetch implementations without body streams', async () => {
-    const error = { code: 'deletion_cleanup_failed', error: 'Cleanup failed' };
-    const response = Response.json(error, { status: 500 });
-    const buffered = response.clone();
-    Object.defineProperty(buffered, 'body', { value: undefined });
-    vi.spyOn(response, 'clone').mockReturnValue(buffered);
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(response)
-      .mockResolvedValueOnce(
-        Response.json({ code: 'not_found' }, { status: 404 })
-      );
-    const client = createApiClient({ baseUrl: 'https://example.com', fetch });
-    await expect(
-      deleteProject({
-        client,
-        path: { projectId: 'prj_test' },
-        throwOnError: true,
-      })
-    ).rejects.toMatchObject({ status: 500, code: error.code });
-    expect(fetch).toHaveBeenCalledOnce();
-  });
+  it.each(['buffered', 'incompatible streams', 'unclonable'])(
+    'recognizes committed deletion with %s fetch responses',
+    async (kind) => {
+      const error = {
+        code: 'deletion_cleanup_failed',
+        error: 'Cleanup failed',
+      };
+      const response = Response.json(error, { status: 500 });
+      const copy = response.clone();
+      if (kind === 'buffered') {
+        Object.defineProperty(copy, 'body', { value: undefined });
+      } else if (kind === 'incompatible streams') {
+        // A native response stream can reject a transform from a different implementation.
+        vi.spyOn(copy.body!, 'pipeThrough').mockImplementation(() => {
+          throw new TypeError('Incompatible stream implementation');
+        });
+      }
+      vi.spyOn(response, 'clone').mockImplementation(() => {
+        if (kind === 'unclonable') throw new TypeError('Cannot tee response');
+        return copy;
+      });
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(response)
+        .mockResolvedValueOnce(
+          Response.json({ code: 'not_found' }, { status: 404 })
+        );
+      const client = createApiClient({ baseUrl: 'https://example.com', fetch });
+      await expect(
+        deleteProject({
+          client,
+          path: { projectId: 'prj_test' },
+          throwOnError: true,
+        })
+      ).rejects.toMatchObject({ status: 500, code: error.code });
+      expect(fetch).toHaveBeenCalledOnce();
+    }
+  );
 
   it.each(['caller', 'timeout'])(
     'stops inspecting a stalled DELETE response on %s cancellation',

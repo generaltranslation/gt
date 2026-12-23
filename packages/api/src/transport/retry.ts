@@ -38,6 +38,33 @@ function retryDelay(
   );
 }
 
+// A native fetch stream may reject a global TransformStream supplied by a polyfill.
+async function readDeletionBody(
+  copy: Response,
+  signal: AbortSignal
+): Promise<unknown> {
+  if (!copy.body?.getReader || typeof TextDecoder === 'undefined')
+    return copy.json();
+  const reader = copy.body.getReader();
+  const cancel = () => {
+    // The error may already have closed the stream.
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    const decoder = new TextDecoder();
+    let text = '';
+    while (!signal.aborted) {
+      const { done, value } = await reader.read();
+      if (done) return JSON.parse(text + decoder.decode());
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    reader.releaseLock();
+  }
+}
+
 // Inspect a copy so send() can return the received response even if inspection is interrupted.
 async function preserveDeletion(
   response: Response,
@@ -45,6 +72,13 @@ async function preserveDeletion(
   remainingMs: number
 ) {
   if (signal.aborted || remainingMs <= 0) return true;
+  let copy: Response;
+  try {
+    copy = response.clone();
+  } catch {
+    // Some fetch implementations cannot clone a readable body. Never replay an unverified deletion.
+    return true;
+  }
   const controller = new AbortController();
   const stop = () => controller.abort();
   const interrupted = new Promise<boolean>((resolve) => {
@@ -55,17 +89,7 @@ async function preserveDeletion(
   const timer = setTimeout(stop, Math.min(remainingMs, MAX_TIMER_DELAY_MS));
   signal.addEventListener('abort', stop, { once: true });
   try {
-    // Cancel the clone's reader on interruption, but keep buffered fetch polyfills working.
-    const copy = response.clone();
-    const probe =
-      copy.body?.pipeThrough && typeof TransformStream !== 'undefined'
-        ? new Response(
-            copy.body.pipeThrough(new TransformStream(), {
-              signal: controller.signal,
-            })
-          )
-        : copy;
-    const committed = probe.json().then(
+    const committed = readDeletionBody(copy, controller.signal).then(
       (body: unknown) => codeOf(body) === 'deletion_cleanup_failed',
       () => false
     );
