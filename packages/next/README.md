@@ -15,6 +15,8 @@
 
 Automatic i18n for Next.js.
 
+Use `npx gt generate` to create source-copy files for local translation without an account or API key.
+
 ## Installation
 
 ```bash
