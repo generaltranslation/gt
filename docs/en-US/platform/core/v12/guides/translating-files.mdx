@@ -17,9 +17,9 @@ Translate complete source files—such as JSON, YAML, Markdown, MDX, HTML, PO, S
 
 - Complete the [Quickstart](/docs/platform/core/v12/quickstart) to install `generaltranslation` and configure `GT_PROJECT_ID` and `GT_API_KEY`.
 - Ensure your project API key holds the permissions needed for your pipeline:
-  - **Files > Read** (`project:files:read`) to check status and download outputs
+  - **Files > Read** (`project:files:read`) to poll job status and download outputs
   - **Files > Write** (`project:files:write`) to upload files, overwrite edits, tag versions, or publish
-  - **File translation** (`project:translations:enqueue`) to queue translation jobs and poll job status
+  - **File translation** (`project:translations:enqueue`) to queue translation jobs
   - **Context > Write** (`project:context:write`) if you also call [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context)
 
 (See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys) to configure key permissions in the Dashboard.)
