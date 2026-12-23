@@ -688,6 +688,21 @@ describe('init development credentials', () => {
     expect(fs.existsSync(envPath())).toBe(false);
   });
 
+  it('points to the existing project when indexing fails during setup', async () => {
+    vi.mocked(api.listOrgs).mockResolvedValue([{ id: 'o1', name: 'Acme' }]);
+    api.createProject.mockRejectedValue(
+      ApiError.fromResponse(
+        { code: 'project_created_indexing_failed', projectId: 'prj_created' },
+        new Response(null, { status: 500 })
+      )
+    );
+    await expect(
+      runInit('--create-project', '--project-name', 'New App')
+    ).rejects.toThrow(/--project-id prj_created/);
+    expect(api.createProjectApiKey).not.toHaveBeenCalled();
+    expect(fs.existsSync(envPath())).toBe(false);
+  });
+
   it('explains the project limit without creating a key', async () => {
     vi.mocked(api.listOrgs).mockResolvedValue([{ id: 'o1', name: 'Acme' }]);
     vi.mocked(api.createProject).mockRejectedValue(

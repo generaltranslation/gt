@@ -1,3 +1,4 @@
+import { ApiError } from '@generaltranslation/api';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import fs from 'node:fs';
@@ -405,6 +406,33 @@ describe('project commands', () => {
       /project API key, which cannot create projects[\s\S]*Organization API key with org:projects:create[\s\S]*sign in/
     );
     expect(api.createProject).not.toHaveBeenCalled();
+  });
+
+  it('reports the created project ID when indexing fails', async () => {
+    vi.mocked(generateSettings).mockResolvedValue({
+      apiKey: 'gtx-organization-key',
+    } as Settings);
+    api.createProject.mockRejectedValue(
+      ApiError.fromResponse(
+        { code: 'project_created_indexing_failed', projectId: 'prj_created' },
+        new Response(null, { status: 500 })
+      )
+    );
+    await expect(
+      createProgram().parseAsync(
+        [
+          'project',
+          'create',
+          '--org-id',
+          'org-id',
+          '--name',
+          'Project',
+          '--default-locale',
+          'en',
+        ],
+        { from: 'user' }
+      )
+    ).rejects.toThrow(/created[\s\S]*indexing[\s\S]*prj_created/i);
   });
 
   it('formats project creation failures instead of leaking a rejection', async () => {
