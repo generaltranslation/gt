@@ -357,10 +357,12 @@ describe('createRetryingFetch', () => {
         : new Response('failed', { status: 500 });
     });
 
-    const pendingResponse = createRetryingFetch({
-      fetch: fetchMock,
-      retryPolicy: 'linear',
-    })('https://example.com/test');
+    const pendingResponse = createRetryingFetch(
+      resolveTransportOptions({
+        fetch: fetchMock,
+        retryPolicy: 'linear',
+      })
+    )('https://example.com/test');
     await vi.runAllTimersAsync();
 
     await expect(pendingResponse).resolves.toMatchObject({ status: 200 });
@@ -457,10 +459,12 @@ describe('createRetryingFetch', () => {
       .fn<typeof fetch>()
       .mockResolvedValue(new Response('failed', { status: 500 }));
 
-    const response = await createRetryingFetch({
-      fetch: fetchMock,
-      retryPolicy: 'none',
-    })('https://example.com/test');
+    const response = await createRetryingFetch(
+      resolveTransportOptions({
+        fetch: fetchMock,
+        retryPolicy: 'none',
+      })
+    )('https://example.com/test');
 
     expect(response.status).toBe(500);
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -870,6 +874,29 @@ describe('createApiClient errors', () => {
     });
     expect(result.error).toEqual(failure);
     expect(result.response?.status).toBe(500);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('recognizes committed deletion in buffered fetch implementations without body streams', async () => {
+    const error = { code: 'deletion_cleanup_failed', error: 'Cleanup failed' };
+    const response = Response.json(error, { status: 500 });
+    const buffered = response.clone();
+    Object.defineProperty(buffered, 'body', { value: undefined });
+    vi.spyOn(response, 'clone').mockReturnValue(buffered);
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(
+        Response.json({ code: 'not_found' }, { status: 404 })
+      );
+    const client = createApiClient({ baseUrl: 'https://example.com', fetch });
+    await expect(
+      deleteProject({
+        client,
+        path: { projectId: 'prj_test' },
+        throwOnError: true,
+      })
+    ).rejects.toMatchObject({ status: 500, code: error.code });
     expect(fetch).toHaveBeenCalledOnce();
   });
 
