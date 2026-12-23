@@ -929,6 +929,34 @@ describe('createApiClient errors', () => {
     expect((await pending).data).toEqual({ deleted: true });
   });
 
+  it('keeps the retry window for a delayed DELETE error when timeoutMs is Infinity', async () => {
+    vi.useFakeTimers();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        setTimeout(() => {
+          controller.enqueue(
+            new TextEncoder().encode('{"code":"internal_error"}')
+          );
+          controller.close();
+        }, 30);
+      },
+    });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(body, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ deleted: true }));
+    const pending = deleteProject({
+      client: createApiClient({
+        baseUrl: 'https://example.com',
+        fetch,
+        timeoutMs: Infinity,
+      }),
+      path: { projectId: 'prj_test' },
+    });
+    await vi.advanceTimersByTimeAsync(530);
+    expect((await pending).data).toEqual({ deleted: true });
+  });
+
   it('still retries a transient DELETE response', async () => {
     vi.useFakeTimers();
     const fetch = vi
