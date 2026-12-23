@@ -27,7 +27,7 @@ npx gt api-key create --name <name> --permission <permissions...> [options]
 ## How it works [#how-it-works]
 
 - **Project keys (default):** Require a resolved project ID (`--project-id`, `gt.config.json`, or `GT_PROJECT_ID`). The caller must hold `project:api_keys:write` and be authorized to delegate every requested grant. Project keys cannot hold `project:api_keys:write` and therefore cannot create other keys.
-- **Organization keys (`--org-id`):** Require a saved [`gt login`](/docs/cli/v12/reference/commands/login) session; `--api-key` and `GT_API_KEY` are ignored. Your account needs **Create & delete Organization API keys** in that Organization and permission to grant every requested scope. See [Roles and permissions](/docs/platform/dashboard/reference/roles-and-permissions).
+- **Organization keys (`--org-id`):** Require a saved [`gt login`](/docs/cli/v12/reference/commands/login) session; `--api-key` and `GT_API_KEY` are ignored. Your account needs **Create & delete Organization API keys** in that Organization and permission to grant every requested scope. (See [Roles and permissions](/docs/platform/dashboard/reference/roles-and-permissions)).
 - **All-or-nothing validation:** Missing or unauthorized grants fail the entire request; the CLI never silently narrows permissions. Requesting an Organization-only permission without `--org-id` fails locally before sending a request.
 - **Secret output:** On success, only the secret string followed by a newline is written to stdout. All diagnostics go to stderr. The secret bypasses the logger and `GT_LOG_FILE`, even under `--quiet` or `GT_LOG_FORMAT=json`.
 
@@ -45,7 +45,7 @@ Display name for the API key. Leading and trailing whitespace is trimmed; an emp
 
 **Type** `string[]` · **Required** · **Default** —
 
-Space-separated or repeated canonical permission identifiers. Wildcards and presets are not supported; omitting permissions is an error. Grant every required read and write permission explicitly—write grants do not imply read access.
+Space-separated or repeated canonical permission identifiers. Wildcards and presets are not supported; omitting permissions is an error. Grant every required read and write permission explicitly—write grants do not imply read access. Run `npx gt api-key create --help` to inspect the exact choices accepted by your installed CLI release.
 
 **Project permissions** (valid for both project keys and Organization keys):
 
@@ -56,6 +56,8 @@ Space-separated or repeated canonical permission identifiers. Wildcards and pres
 - `project:files:write`
 - `project:translations:generate`
 - `project:translations:enqueue`
+- `project:review_settings:read` *(opt-in; requires translation approval on an Enterprise plan)*
+- `project:review_settings:write` *(opt-in; requires translation approval on an Enterprise plan)*
 
 **Organization-only permissions** (require `--org-id`; can be combined with project permissions above):
 
@@ -65,6 +67,10 @@ Space-separated or repeated canonical permission identifiers. Wildcards and pres
 - `org:context:read`
 - `org:context:write`
 - `org:assets:write`
+- `org:manage` *(opt-in; rename an Organization)*
+- `org:projects:delete` *(opt-in; delete a project)*
+
+Opt-in scopes are not included when API callers omit `permissions` for default key grants; `gt api-key create` always requires every permission to be listed explicitly.
 
 ### `--org-id <orgId>`
 

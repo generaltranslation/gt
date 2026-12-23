@@ -40,23 +40,32 @@ Keep API keys out of deployed browser and mobile bundles.
 
 ### Permissions
 
-Most endpoints require a permission on the request identity. [List Organizations](/docs/platform/openapi/reference/organizations/list-orgs), [List Projects](/docs/platform/openapi/reference/projects/list-projects), and [Get a Project](/docs/platform/openapi/reference/projects/get-project) need no resource permission beyond access to the returned Organization or project. Both Organization and project keys support **All** or **Custom** permissions in the Dashboard, limited to permissions the creator can grant. The [project API-key endpoint](/docs/platform/openapi/reference/api-keys/create-project-api-key) lets you select permissions or omit the selection to grant all project permissions you can delegate. Write permissions do not include Read. Project keys cannot hold Organization permissions (`org:*`), `project:api_keys:read`, or `project:api_keys:write`, so the endpoints that require them need an Organization key.
+Most endpoints require a permission on the request identity. [List Organizations](/docs/platform/openapi/reference/organizations/list-orgs), [Get an Organization](/docs/platform/openapi/reference/organizations/get-org), [List Projects](/docs/platform/openapi/reference/projects/list-projects), [List Organization Projects](/docs/platform/openapi/reference/projects/list-organization-projects), and [Get a Project](/docs/platform/openapi/reference/projects/get-project) need no resource permission beyond access to the returned Organization or project.
 
-Common permissions:
+Both Organization and project keys support **Default** or **Custom** permissions in the Dashboard, limited to permissions the creator can grant. The [project API-key endpoint](/docs/platform/openapi/reference/api-keys/create-project-api-key) lets you select permissions explicitly or omit `permissions` to grant the eligible default project permissions you can delegate, excluding the two opt-in review settings permissions (`project:review_settings:read` and `project:review_settings:write`). For Organization keys, those two review settings permissions plus `org:manage` and `org:projects:delete` are opt-in and excluded from default grants—request them explicitly when needed. Write permissions do not include Read. Project keys cannot hold Organization permissions (`org:*`), `project:api_keys:read`, or `project:api_keys:write`, so the endpoints that require them need an Organization key.
 
-- `org:projects:create` for creating projects with `POST /v2/orgs/{orgId}/projects`.
-- `project:api_keys:read` for listing and reading project API keys.
-- `project:api_keys:write` for creating project API keys with `POST /v2/projects/{projectId}/api-keys` and deleting them.
-- `org:assets:write` for uploading fonts with `POST /v2/orgs/{orgId}/assets`.
+**Project permissions** (valid for both project keys and Organization keys):
+
 - `project:files:read` for downloading files; reading file metadata and status; listing branches and branch files; and reading jobs.
 - `project:files:write` for uploading source files and translations; overwriting translations; publishing; creating and updating branches; setting tags; and moving files.
 - `project:translations:enqueue` for translating files with `POST /v2/projects/{projectId}/files/translate`.
 - `project:translations:generate` for runtime translation.
 - `project:context:read` for reading the Context Groups assigned to the project, their Glossary and Custom Prompts, and exports.
 - `project:context:write` for generating context, and for editing the Glossary and Custom Prompts of the Context Groups assigned to the project, importing content into them, and reordering them.
+- `project:write` for updating project settings (`name`, `contextEnabled`, `defaultLocale`, `cdnEnabled`) with `PATCH /v2/projects/{projectId}`.
+- `project:review_settings:read` *(opt-in)* for reading review settings and reviewer groups with `GET /v2/projects/{projectId}/reviews/settings` (requires translation approval on an Enterprise plan).
+- `project:review_settings:write` *(opt-in)* for replacing review settings and reviewer groups with `PUT /v2/projects/{projectId}/reviews/settings` and updating `autoApprove` with `PATCH /v2/projects/{projectId}` (requires translation approval on an Enterprise plan).
+
+**Organization-only permissions** (Organization keys only):
+
+- `org:projects:create` for creating projects with `POST /v2/orgs/{orgId}/projects`.
+- `project:api_keys:read` for listing and reading project API keys.
+- `project:api_keys:write` for creating project API keys with `POST /v2/projects/{projectId}/api-keys` and deleting them.
+- `org:assets:write` for uploading fonts with `POST /v2/orgs/{orgId}/assets`.
 - `org:context:read` for reading every Context Group in the Organization, their Glossary and Custom Prompts, project assignments, and exports.
 - `org:context:write` for creating, updating, and deleting Context Groups and their content, importing content, and assigning, unassigning, and reordering groups on projects.
-- `project:write` for updating project settings.
+- `org:manage` *(opt-in)* for renaming an Organization with `PATCH /v2/orgs/{orgId}`.
+- `org:projects:delete` *(opt-in)* for marking a project for deletion with `DELETE /v2/projects/{projectId}`.
 
 The Context Management endpoints that read or edit a group's content, and those that list, read, or reorder a project's groups, accept either the Organization permission or the project permission on a project the group is assigned to. Listing an Organization's groups, creating, updating, and deleting a group, and assigning and unassigning it require the Organization permission. A group the request identity cannot act on returns the same `403` as a group that does not exist.
 
