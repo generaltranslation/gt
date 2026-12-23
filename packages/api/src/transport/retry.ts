@@ -45,21 +45,30 @@ async function preserveDeletion(
   remainingMs: number
 ) {
   if (signal.aborted || remainingMs <= 0) return true;
-  let stop!: () => void;
+  const controller = new AbortController();
+  const stop = () => controller.abort();
   const interrupted = new Promise<boolean>((resolve) => {
-    stop = () => resolve(true);
+    controller.signal.addEventListener('abort', () => resolve(true), {
+      once: true,
+    });
   });
   const timer = setTimeout(stop, Math.min(remainingMs, MAX_TIMER_DELAY_MS));
   signal.addEventListener('abort', stop, { once: true });
   try {
-    // Buffered fetch implementations can decode JSON without exposing a body stream.
-    const committed = response
-      .clone()
-      .json()
-      .then(
-        (body: unknown) => codeOf(body) === 'deletion_cleanup_failed',
-        () => false
-      );
+    // Cancel the clone's reader on interruption, but keep buffered fetch polyfills working.
+    const copy = response.clone();
+    const probe =
+      copy.body?.pipeThrough && typeof TransformStream !== 'undefined'
+        ? new Response(
+            copy.body.pipeThrough(new TransformStream(), {
+              signal: controller.signal,
+            })
+          )
+        : copy;
+    const committed = probe.json().then(
+      (body: unknown) => codeOf(body) === 'deletion_cleanup_failed',
+      () => false
+    );
     return await Promise.race([committed, interrupted]);
   } finally {
     clearTimeout(timer);
