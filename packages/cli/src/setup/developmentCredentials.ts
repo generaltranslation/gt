@@ -10,7 +10,7 @@ import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
-import { describeApiError } from '../console/index.js';
+import { describeApiError, projectIndexingFailure } from '../console/index.js';
 import { logger } from '../console/logger.js';
 import { promptConfirm, promptSelect, promptText } from '../console/logging.js';
 import type { Settings, SupportedFrameworks } from '../types/index.js';
@@ -158,6 +158,8 @@ function projectLimitReachedError(error: ApiError): string {
 function explainCreationFailure(diagnostic: (error: unknown) => string) {
   return (error: unknown): never => {
     if (!(error instanceof ApiError)) throw error;
+    const indexingFailure = projectIndexingFailure(error);
+    if (indexingFailure) throw new OnboardingError(indexingFailure);
     if (
       error.code === ErrorCode.PERMISSION_MISSING ||
       error.code === ErrorCode.PERMISSION_NOT_GRANTABLE

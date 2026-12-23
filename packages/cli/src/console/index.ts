@@ -545,6 +545,22 @@ export const fileEncodingSkipReason = (error: unknown): string =>
 const dashboardHint = (task: string) =>
   `Open the dashboard ${defaultDashboardUrl} to ${task}.`;
 
+export function projectIndexingFailure(error: unknown): string | undefined {
+  if (
+    !(error instanceof ApiError) ||
+    error.code !== ErrorCode.PROJECT_CREATED_INDEXING_FAILED
+  )
+    return;
+  return createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened: 'The project was created, but indexing could not be queued',
+    fix: error.projectId
+      ? `Use --project-id ${error.projectId} on subsequent commands. Do not create the project again`
+      : 'Find the existing project in the Dashboard instead of creating another project',
+  });
+}
+
 /** A short fix for an API failure whose code has one; the server message stays the detail. */
 export function describeApiError(error: unknown): string | undefined {
   if (!(error instanceof ApiError)) return undefined;

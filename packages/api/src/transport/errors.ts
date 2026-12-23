@@ -11,6 +11,8 @@ export class ApiError extends Error {
   public code?: ErrorCode | (string & {});
   /** For a 429, how long the API asked the client to wait before trying again. */
   public retryAfterMs?: number;
+  /** The created project's ID when the API could not queue indexing. */
+  public projectId?: string;
 
   constructor(message: string, status: number, code?: string) {
     super(message);
@@ -28,6 +30,16 @@ export class ApiError extends Error {
       response.statusText ||
       `HTTP ${response.status}`;
     const error = new ApiError(message, response.status, codeOf(body));
+    if (
+      error.code === 'project_created_indexing_failed' &&
+      typeof body === 'object' &&
+      body !== null &&
+      'projectId' in body &&
+      typeof body.projectId === 'string' &&
+      body.projectId.trim()
+    ) {
+      error.projectId = body.projectId;
+    }
     if (response.status === 429) {
       error.retryAfterMs = rateLimitDelayMs(response);
     }
@@ -35,7 +47,6 @@ export class ApiError extends Error {
   }
 }
 
-// The API answers with these only when a later attempt may succeed; gateways add 408 and 504.
 const transientStatuses = new Set([408, 423, 425, 429, 500, 502, 503, 504]);
 
 /**
@@ -44,7 +55,12 @@ const transientStatuses = new Set([408, 423, 425, 429, 500, 502, 503, 504]);
  * @param error - Caught value to inspect.
  */
 export function isTransientApiError(error: unknown): boolean {
-  return error instanceof ApiError && transientStatuses.has(error.status);
+  return (
+    error instanceof ApiError &&
+    error.code !== 'deletion_cleanup_failed' &&
+    error.code !== 'project_created_indexing_failed' &&
+    transientStatuses.has(error.status)
+  );
 }
 
 // API errors are `{ error, code }`; gateways and proxies can answer in plain text.
@@ -60,7 +76,7 @@ function messageOf(body: unknown, response: Response): string | undefined {
   return undefined;
 }
 
-function codeOf(body: unknown): string | undefined {
+export function codeOf(body: unknown): string | undefined {
   if (typeof body === 'object' && body !== null && 'code' in body) {
     return typeof body.code === 'string' ? body.code : undefined;
   }

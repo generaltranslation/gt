@@ -1,3 +1,4 @@
+import { codeOf } from './errors';
 import {
   callerSignal,
   rateLimitDelayMs,
@@ -68,6 +69,14 @@ export function createRetryingFetch({
         return response;
       }
       if (response && attempt === maxRetries) return response;
+      if (request.method === 'DELETE' && response?.status === 500) {
+        // Replaying a committed deletion would replace its cleanup error with a 404.
+        const code = await response
+          .clone()
+          .json()
+          .then(codeOf, () => undefined);
+        if (code === 'deletion_cleanup_failed') return response;
+      }
       // Caller gave up (e.g. a poll deadline); don't sleep through the abort.
       if (signal.aborted) {
         if (response) return response;
