@@ -905,13 +905,9 @@ describe('createApiClient errors', () => {
     async (cause) => {
       vi.useFakeTimers();
       const abort = new AbortController();
-      let stream!: ReadableStreamDefaultController<Uint8Array>;
+      const cancel = vi.fn();
       const response = new Response(
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            stream = controller;
-          },
-        }),
+        new ReadableStream<Uint8Array>({ cancel }),
         { status: 500 }
       );
       const fetch = vi
@@ -931,8 +927,10 @@ describe('createApiClient errors', () => {
       if (cause === 'caller') abort.abort();
       await vi.advanceTimersByTimeAsync(cause === 'caller' ? 1 : 50);
       const outcome = await Promise.race([sent, Promise.resolve(null)]);
-      stream.close();
       expect(outcome).toBe(response);
+      void response.body?.cancel();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cancel).toHaveBeenCalledOnce();
       expect(fetch).toHaveBeenCalledOnce();
     }
   );
