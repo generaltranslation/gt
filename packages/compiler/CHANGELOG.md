@@ -1,5 +1,15 @@
 # @generaltranslation/compiler
 
+## 12.2.0
+
+### Patch Changes
+
+- Updated dependencies [[`06aa89b`](https://github.com/generaltranslation/gt/commit/06aa89bdff23de75af08ff68de1b4a76149258c0)]:
+  - @generaltranslation/format@12.2.0
+  - generaltranslation@12.2.0
+  - @generaltranslation/web@12.2.0
+  - @generaltranslation/icu@12.2.0
+
 ## 12.1.0
 
 ### Patch Changes

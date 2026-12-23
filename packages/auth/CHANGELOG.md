@@ -1,5 +1,13 @@
 # @generaltranslation/auth
 
+## 12.2.0
+
+### Patch Changes
+
+- Updated dependencies [[`f93dc8c`](https://github.com/generaltranslation/gt/commit/f93dc8c5aea4bd5db36adbb92895c466b523e7ac)]:
+  - @generaltranslation/api@12.2.0
+  - generaltranslation@12.2.0
+
 ## 12.1.0
 
 ### Patch Changes

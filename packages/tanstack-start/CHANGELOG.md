@@ -1,5 +1,17 @@
 # gt-tanstack-start
 
+## 12.2.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @generaltranslation/compiler@12.2.0
+  - generaltranslation@12.2.0
+  - gt-i18n@12.2.0
+  - gt-react@12.2.0
+  - @generaltranslation/react-core@12.2.0
+  - @generaltranslation/web@12.2.0
+
 ## 12.1.0
 
 ### Patch Changes

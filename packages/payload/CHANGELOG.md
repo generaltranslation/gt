@@ -1,5 +1,14 @@
 # gt-payload
 
+## 12.2.0
+
+### Patch Changes
+
+- Updated dependencies [[`06aa89b`](https://github.com/generaltranslation/gt/commit/06aa89bdff23de75af08ff68de1b4a76149258c0), [`f93dc8c`](https://github.com/generaltranslation/gt/commit/f93dc8c5aea4bd5db36adbb92895c466b523e7ac)]:
+  - @generaltranslation/format@12.2.0
+  - @generaltranslation/api@12.2.0
+  - generaltranslation@12.2.0
+
 ## 12.1.0
 
 ### Patch Changes

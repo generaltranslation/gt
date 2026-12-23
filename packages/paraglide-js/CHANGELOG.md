@@ -1,5 +1,12 @@
 # @generaltranslation/paraglide-js
 
+## 12.2.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@12.2.0
+
 ## 12.1.0
 
 ### Patch Changes
