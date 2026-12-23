@@ -873,6 +873,62 @@ describe('createApiClient errors', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
+  it.each(['caller', 'timeout'])(
+    'stops inspecting a stalled DELETE response on %s cancellation',
+    async (cause) => {
+      vi.useFakeTimers();
+      const abort = new AbortController();
+      let stream!: ReadableStreamDefaultController<Uint8Array>;
+      const response = new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            stream = controller;
+          },
+        }),
+        { status: 500 }
+      );
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(response);
+      const client = createApiClient({
+        baseUrl: 'https://example.com',
+        fetch,
+        timeoutMs: 50,
+      });
+      const sent = client.send({
+        method: 'DELETE',
+        url: '/v2/projects/prj_test',
+        signal: abort.signal,
+      });
+      await vi.advanceTimersByTimeAsync(1);
+      if (cause === 'caller') abort.abort();
+      await vi.advanceTimersByTimeAsync(cause === 'caller' ? 1 : 50);
+      const outcome = await Promise.race([sent, Promise.resolve(null)]);
+      stream.close();
+      expect(outcome).toBe(response);
+      expect(fetch).toHaveBeenCalledOnce();
+    }
+  );
+
+  it('can discard a truncated DELETE error without an unhandled rejection', async () => {
+    vi.useFakeTimers();
+    const broken = new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError('terminated'));
+      },
+    });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(broken, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ deleted: true }));
+    const pending = deleteProject({
+      client: createApiClient({ baseUrl: 'https://example.com', fetch }),
+      path: { projectId: 'prj_test' },
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await pending).data).toEqual({ deleted: true });
+  });
+
   it('still retries a transient DELETE response', async () => {
     vi.useFakeTimers();
     const fetch = vi

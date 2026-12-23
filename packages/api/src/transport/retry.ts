@@ -1,6 +1,7 @@
 import { codeOf } from './errors';
 import {
   callerSignal,
+  DEFAULT_TIMEOUT_MS,
   rateLimitDelayMs,
   type RetryPolicy,
   type TransportOptions,
@@ -37,10 +38,40 @@ function retryDelay(
   );
 }
 
+// Inspect a copy so send() can return the received response even if inspection is interrupted.
+async function preserveDeletion(
+  response: Response,
+  signal: AbortSignal,
+  remainingMs: number
+) {
+  if (signal.aborted || remainingMs <= 0) return true;
+  const copy = response.clone().body;
+  if (!copy) return false;
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timer = setTimeout(stop, remainingMs);
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    const probe = copy.pipeThrough(new TransformStream(), {
+      signal: controller.signal,
+    });
+    const body: unknown = await new Response(probe).json();
+    return codeOf(body) === 'deletion_cleanup_failed';
+  } catch {
+    // A gateway can return plain text or close the stream before sending JSON.
+    return controller.signal.aborted;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  }
+}
+
 export function createRetryingFetch({
   fetch: fetchImplementation,
   retryPolicy,
-}: Pick<TransportOptions, 'fetch' | 'retryPolicy'>): typeof fetch {
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+}: Pick<TransportOptions, 'fetch' | 'retryPolicy'> &
+  Partial<Pick<TransportOptions, 'timeoutMs'>>): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     const signal = callerSignal(input, init) ?? request.signal;
@@ -52,6 +83,7 @@ export function createRetryingFetch({
       IDEMPOTENT_METHODS.has(request.method) || isReadOnlyPost;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const started = request.method === 'DELETE' ? Date.now() : 0;
       let response: Response | undefined;
       try {
         response = await fetchImplementation(request.clone(), { signal });
@@ -70,12 +102,14 @@ export function createRetryingFetch({
       }
       if (response && attempt === maxRetries) return response;
       if (request.method === 'DELETE' && response?.status === 500) {
-        // Replaying a committed deletion would replace its cleanup error with a 404.
-        const code = await response
-          .clone()
-          .json()
-          .then(codeOf, () => undefined);
-        if (code === 'deletion_cleanup_failed') return response;
+        if (
+          await preserveDeletion(
+            response,
+            signal,
+            timeoutMs - (Date.now() - started)
+          )
+        )
+          return response;
       }
       // Caller gave up (e.g. a poll deadline); don't sleep through the abort.
       if (signal.aborted) {
@@ -91,7 +125,8 @@ export function createRetryingFetch({
         throw signal.reason;
       }
       // Drain the discarded failure's body so undici can release the socket.
-      void response?.body?.cancel();
+      // An already errored stream rejects cancel() with the original read failure.
+      void response?.body?.cancel().catch(() => undefined);
     }
 
     throw new Error('Max retries exceeded');
