@@ -1,7 +1,6 @@
 import { codeOf } from './errors';
 import {
   callerSignal,
-  DEFAULT_TIMEOUT_MS,
   MAX_TIMER_DELAY_MS,
   rateLimitDelayMs,
   type RetryPolicy,
@@ -46,21 +45,22 @@ async function preserveDeletion(
   remainingMs: number
 ) {
   if (signal.aborted || remainingMs <= 0) return true;
-  const copy = response.clone().body;
-  if (!copy) return false;
-  const controller = new AbortController();
-  const stop = () => controller.abort();
+  let stop!: () => void;
+  const interrupted = new Promise<boolean>((resolve) => {
+    stop = () => resolve(true);
+  });
   const timer = setTimeout(stop, Math.min(remainingMs, MAX_TIMER_DELAY_MS));
   signal.addEventListener('abort', stop, { once: true });
   try {
-    const probe = copy.pipeThrough(new TransformStream(), {
-      signal: controller.signal,
-    });
-    const body: unknown = await new Response(probe).json();
-    return codeOf(body) === 'deletion_cleanup_failed';
-  } catch {
-    // A gateway can return plain text or close the stream before sending JSON.
-    return controller.signal.aborted;
+    // Buffered fetch implementations can decode JSON without exposing a body stream.
+    const committed = response
+      .clone()
+      .json()
+      .then(
+        (body: unknown) => codeOf(body) === 'deletion_cleanup_failed',
+        () => false
+      );
+    return await Promise.race([committed, interrupted]);
   } finally {
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
@@ -70,9 +70,8 @@ async function preserveDeletion(
 export function createRetryingFetch({
   fetch: fetchImplementation,
   retryPolicy,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
-}: Pick<TransportOptions, 'fetch' | 'retryPolicy'> &
-  Partial<Pick<TransportOptions, 'timeoutMs'>>): typeof fetch {
+  timeoutMs,
+}: TransportOptions): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     const signal = callerSignal(input, init) ?? request.signal;
