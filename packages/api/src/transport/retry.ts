@@ -2,6 +2,7 @@ import { codeOf } from './errors';
 import {
   callerSignal,
   DEFAULT_TIMEOUT_MS,
+  MAX_TIMER_DELAY_MS,
   rateLimitDelayMs,
   type RetryPolicy,
   type TransportOptions,
@@ -49,7 +50,7 @@ async function preserveDeletion(
   if (!copy) return false;
   const controller = new AbortController();
   const stop = () => controller.abort();
-  const timer = setTimeout(stop, remainingMs);
+  const timer = setTimeout(stop, Math.min(remainingMs, MAX_TIMER_DELAY_MS));
   signal.addEventListener('abort', stop, { once: true });
   try {
     const probe = copy.pipeThrough(new TransformStream(), {

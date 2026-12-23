@@ -2,7 +2,7 @@ const RATE_LIMIT_RETRY_DELAY_MS = 60_000;
 const COMPRESSION_THRESHOLD_BYTES = 32 * 1024;
 export const DEFAULT_TIMEOUT_MS = 60_000;
 // setTimeout runs a longer delay, Infinity included, after 1ms.
-const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
+export const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 export type RetryPolicy = 'exponential' | 'linear' | 'none';
 
