@@ -240,7 +240,7 @@ Use the official capitalization and spelling for third-party names: **Next.js**,
 - Write **"inline"** as one word (never "in-line").
 - **Articles** follow sound, not spelling: "an HTML element", "an LLM", "an API key"; but "a URL", "a user".
 - Treat **"data" as singular**: "the data is stored", not "the data are stored".
-- Use the **Oxford comma** before the final “and” or “or” in a list of three or more items. For example, write “Upload, translate, and download files” or “Choose JSON, YAML, or Markdown.”
+- Use the **Oxford comma** before the final `and`, `or`, or `&` in a list of three or more items. For example, write “Upload, translate, and download files” or “Choose JSON, YAML, or Markdown.” This also applies to short labels such as `Next.js, TanStack, & more`.
 - A comma after **"i.e." / "e.g."** is optional; be consistent within a file.
 - Place **commas and periods inside quotation marks**: `the "require a pull request before merging," rule`; `set the trigger to "On commit."`
 - Write **"pull request" in lowercase** in prose; capitalize only the abbreviation **PR** (and **PRs**).
@@ -307,7 +307,7 @@ A `meta.json` supports these keys:
 
 - `title` — the folder's sidebar display name using its established casing (see File and folder naming).
 - `description` — the meaning depends on the folder:
-  - **On top-level section roots (**`"root": true`**)** it is a very short **tab subtitle** shown under the section name in the nav — a few words or a package name, **not a full sentence**, and it does not need to spell out "General Translation." *Examples:* CLI = `gt`, Overview = `Quickstarts`, React = `Next.js, TanStack & more`, Python = `Flask, FastAPI`. The Integrations subtitle is always `CMS, Drive, Docs & more`; do not derive it from the current integration list.
+  - **On top-level section roots (**`"root": true`**)** it is a very short **tab subtitle** shown under the section name in the nav — a few words or a package name, **not a full sentence**, and it does not need to spell out "General Translation." *Examples:* CLI = `gt`, Overview = `Quickstarts`, React = `Next.js, TanStack, & more`, Python = `Flask, FastAPI`. The Integrations subtitle is always `CMS, Drive, Docs, & more`; do not derive it from the current integration list.
   - **On subsection folders** (`guides`, `reference`, `commands`, …) it is a one-line summary of the folder ending with a period, like every description (these folders have no landing page, so it is not rendered as page content). The short tab subtitles on section roots above are the only `description` values that omit the period.
 - `pages` — the ordered list of entries; **this array is the source of truth for page order**.
 - `icon` — a named icon token (e.g. `Terminal`, `React`, `Python`, `Globe`) shown next to the section in the nav. Set it only on the top-level section roots.

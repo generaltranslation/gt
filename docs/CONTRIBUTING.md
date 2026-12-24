@@ -67,7 +67,7 @@ Place a pair of MDX comments on separate lines where the reference belongs. Run 
 
 ## MDX formatting conventions
 
-- Use the [Oxford comma](./DOCS-SKILL.md#grammar-and-usage) in lists of three or more items, including in page descriptions and SDK reference text.
+- Use the [Oxford comma](./DOCS-SKILL.md#grammar-and-usage) in lists of three or more items, including in page descriptions, navigation subtitles, and SDK reference text. Put the comma before `&` in labels such as `CMS, Drive, Docs, & more`.
 - All content files use `.mdx` (Markdown with JSX support).
 - Use standard Markdown syntax: headings, lists, code blocks, links, images, tables.
 - Use fenced code blocks with a language identifier (e.g. ` ```tsx `).
