@@ -240,7 +240,7 @@ Use the official capitalization and spelling for third-party names: **Next.js**,
 - Write **"inline"** as one word (never "in-line").
 - **Articles** follow sound, not spelling: "an HTML element", "an LLM", "an API key"; but "a URL", "a user".
 - Treat **"data" as singular**: "the data is stored", not "the data are stored".
-- Use the **Oxford comma** in a series: "supports `<Currency>`, `<DateTime>`, and `<Num>`".
+- Use the **Oxford comma** before the final “and” or “or” in a list of three or more items. For example, write “Upload, translate, and download files” or “Choose JSON, YAML, or Markdown.”
 - A comma after **"i.e." / "e.g."** is optional; be consistent within a file.
 - Place **commas and periods inside quotation marks**: `the "require a pull request before merging," rule`; `set the trigger to "On commit."`
 - Write **"pull request" in lowercase** in prose; capitalize only the abbreviation **PR** (and **PRs**).
@@ -614,8 +614,8 @@ Reference pages are **comprehensive, exact lookups** for a **technical audience*
 - **Write for developers.** Assume familiarity with the terminal, code, and the relevant language or framework; do not simplify away technical detail or restate basics covered in the Quickstart.
 - **Place scope notes where they apply.** Keep API availability and framework scope near the intro. Put package, language, or framework context that only explains sample code immediately after the **Examples** heading, or directly before the first example code block it qualifies when the page has no Examples section.
 - **Document external-standard options locally.** When a public API accepts options from an external standard such as `Intl`, document the commonly used and currently supported fields, accepted values, defaults, and important constraints on the Reference page. Retain a link to the upstream standard as the source for future additions and runtime updates; do not make readers leave the page to discover basic options.
-- **Lead with a complete overview table.** Give each public parameter, property or flag a row (see Lists vs. tables). Keep the description short but useful. For supported SDK references, use [generated Markdown regions](CONTRIBUTING.md#sdk-references-and-examples). Fix descriptions and defaults in the SDK declarations, not in MDX.
-- **Add a section only when it helps someone use the API.** Link a row to a detail heading for behavior, constraints, interactions, examples or failure modes that do not fit in the table. Leave simple rows unlinked. Keep detail sections in table order and explain the behavior directly; do not repeat the row's type, requiredness, default or description as a second list.
+- **Lead with a complete overview table.** Give each public parameter, property, or flag a row (see Lists vs. tables). Keep the description short but useful. For supported SDK references, use [generated Markdown regions](CONTRIBUTING.md#sdk-references-and-examples). Fix descriptions and defaults in the SDK declarations, not in MDX.
+- **Add a section only when it helps someone use the API.** Link a row to a detail heading for behavior, constraints, interactions, examples, or failure modes that do not fit in the table. Leave simple rows unlinked. Keep detail sections in table order and explain the behavior directly; do not repeat the row's type, requiredness, default, or description as a second list.
 - **Group large reference sets into labeled tables** under H2/H3 headings. Always label every table column — never leave header cells blank.
 - **Keep the comments when you show code.** Preserve the `// ...` comments from real examples — especially those in the existing docs — because they carry intent that a bare snippet loses. Prefer pulling a complete, commented example over paraphrasing one.
 

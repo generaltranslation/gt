@@ -21,7 +21,7 @@ A maintainer will review your PR. CI checks will run automatically to validate y
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pnpm --filter gt-docs test`                 | Unit tests for the validators                                                                                                                          |
 | `pnpm --filter gt-docs validate`             | Every validator below                                                                                                                                  |
-| `pnpm --filter gt-docs validate:links`       | Every internal link, anchor and sidebar link in the docs, and that each page parses                                                                    |
+| `pnpm --filter gt-docs validate:links`       | Every internal link, anchor, and sidebar link in the docs, and that each page parses                                                                   |
 | `pnpm --filter gt-docs validate:unsafe-html` | `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements, `javascript:` URLs, and code in a page: `import`, `export`, and `{expressions}` |
 | `pnpm --filter gt-docs validate:structure`   | Each `meta.json` lists the pages and folders beside it, and each page has frontmatter                                                                  |
 | `pnpm --filter gt-docs typecheck`            | The validation scripts themselves                                                                                                                      |
@@ -43,7 +43,7 @@ Commit English source content only. The site build generates translations and th
 - To publish a preview, add a `v<major>` folder under each section with pages ready to publish. List it in its parent's `meta.json`. Set `"root": "version"` in the folder's own `meta.json`. List an overview or quickstart first. If the preview contains only a migration guide, list the guide directly in `pages` (for example, `["./migration-v12"]`). Keep matching pages at the same relative path so readers can switch versions. Missing pages never inherit another version's content.
 - Pin SDK links from versioned pages to the same major, including cards and related links (for example, `/docs/react/v11/reference/hooks/use-gt`). Shared pages link to SDK pages without a version so they follow stable. Link shared pages normally.
 - For the stable release, use package names without a version or tag (for example, `npm install gt-react` and `npx gt init`). For previews and archived releases, pin commands to the documented package version or tag. Before v12 the packages had different majors, so each v11 folder's `description` lists the applicable package versions.
-- To promote a release, provide the new version for every previously published section, check shared links, examples and agent instructions, then change `stable` without moving files. Limit archived changes to important corrections.
+- To promote a release, provide the new version for every previously published section, check shared links, examples, and agent instructions, then change `stable` without moving files. Limit archived changes to important corrections.
 
 ## SDK references and examples
 
@@ -62,11 +62,12 @@ Place a pair of MDX comments on separate lines where the reference belongs. Run 
 - Keep a manual table for schema-only configuration, CLI flags, or a union or overload that needs separate call forms. Do not expose private types or change a public signature to fit a table.
 - Document fields **in the SDK**. Use `@param name - Description.` for a function or method, and a documentation comment on each public property. For a callback type such as `type Loader = (locale: string) => Promise<Catalog>`, put the comment directly before the parameter inside the parentheses. Use `@defaultValue` on the parameter or property for an explicit default, referencing an exported constant when available. Optionality alone does not imply a default.
 - Tables follow declaration order. Missing or conflicting descriptions fail validation. Review new fields and comments for public use before merging. Do not add row descriptions or overrides in MDX.
-- Write examples, permissions, errors and behavioral details in MDX. A row links to a heading matching the field name or its lowercase ID, such as `### Retry behavior [#retrypolicy]`. For parameters, a heading matching the exact type takes precedence, so two helpers with different `options` types can link to different sections. Omit the heading if the table already answers the question. See [the API client](en-US/platform/core/v12/reference/api-client.mdx).
+- Write examples, permissions, errors, and behavioral details in MDX. A row links to a heading matching the field name or its lowercase ID, such as `### Retry behavior [#retrypolicy]`. For parameters, a heading matching the exact type takes precedence, so two helpers with different `options` types can link to different sections. Omit the heading if the table already answers the question. See [the API client](en-US/platform/core/v12/reference/api-client.mdx).
 - `pnpm check:sdk-examples` type-checks each `ts` or `typescript` block independently on pages with generated SDK references. Include imports and a filename. For an intentionally incomplete example, end the opening fence with `no-check` after the title. Guides without SDK blocks can opt in with `sdk: { checkExamples: true }` in frontmatter.
 
 ## MDX formatting conventions
 
+- Use the [Oxford comma](./DOCS-SKILL.md#grammar-and-usage) in lists of three or more items, including in page descriptions and SDK reference text.
 - All content files use `.mdx` (Markdown with JSX support).
 - Use standard Markdown syntax: headings, lists, code blocks, links, images, tables.
 - Use fenced code blocks with a language identifier (e.g. ` ```tsx `).
