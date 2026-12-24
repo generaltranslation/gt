@@ -2,7 +2,11 @@ import {
   fileEncodingSkipReason,
   noDefaultLocaleError,
 } from '../../console/index.js';
-import { exitSync, logErrorAndExit } from '../../console/logging.js';
+import {
+  exitSync,
+  logCollectedFiles,
+  logErrorAndExit,
+} from '../../console/logging.js';
 import { logger } from '../../console/logger.js';
 import { getRelative, readFile } from '../../fs/findFilepath.js';
 import { readFileContent } from '../../fs/fileContent.js';
@@ -123,7 +127,11 @@ export async function upload(
   if (!settings.defaultLocale) {
     return logErrorAndExit(noDefaultLocaleError);
   }
-  if (!hasValidCredentials(settings) || !hasValidServiceLocales(settings))
+  // Validate credentials and service locales if not in dry run
+  if (
+    !settings.dryRun &&
+    (!hasValidCredentials(settings) || !hasValidServiceLocales(settings))
+  )
     return exitSync(1);
 
   const locales = settings.locales || [];
@@ -231,6 +239,19 @@ export async function upload(
       translations,
     };
   });
+
+  // Dry run
+  if (settings.dryRun) {
+    logger.success(`Dry run: No files were uploaded to General Translation.`);
+    // Composite files and catalogs carry their translations in the source file
+    const fileNames = new Set(
+      uploadData.flatMap(({ source, translations }) =>
+        [source, ...translations].map((file) => file.fileName)
+      )
+    );
+    logCollectedFiles([...fileNames].map((fileName) => ({ fileName })));
+    return;
+  }
 
   try {
     // Send all files in a single API call

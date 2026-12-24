@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FileToUpload } from 'generaltranslation';
 import type { Settings, TranslateFlags } from '../../../types/index.js';
 import type { InlineLibrary } from '../../../types/libraries.js';
 import { handleEnqueue } from '../enqueue.js';
 import { collectFiles } from '../../../formats/files/collectFiles.js';
 import { runEnqueueWorkflow } from '../../../workflows/enqueue.js';
+import { logCollectedFiles } from '../../../console/logging.js';
 
 vi.mock('../../../formats/files/collectFiles.js', () => ({
   collectFiles: vi.fn(),
@@ -11,6 +13,11 @@ vi.mock('../../../formats/files/collectFiles.js', () => ({
 
 vi.mock('../../../workflows/enqueue.js', () => ({
   runEnqueueWorkflow: vi.fn(),
+}));
+
+vi.mock('../../../console/logging.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../console/logging.js')>()),
+  logCollectedFiles: vi.fn(),
 }));
 
 vi.mock('../utils/validation.js', () => ({
@@ -61,6 +68,26 @@ describe.each<InlineLibrary>(['gt-vue', 'gt-react'])(
 
       await handleEnqueue(options, settings, inlineLibrary);
       expect(saveExtractionCache).toHaveBeenCalledTimes(1);
+    });
+
+    it('lists the files without enqueuing them on a dry run', async () => {
+      const files = [{ fileName: 'en.json' }] as FileToUpload[];
+      const saveExtractionCache = vi.fn();
+      vi.mocked(collectFiles).mockResolvedValue({
+        files,
+        reactComponents: 2,
+        inlineLibrary,
+        publishMap: new Map(),
+        saveExtractionCache,
+      });
+
+      await expect(
+        handleEnqueue({ ...options, dryRun: true }, settings, inlineLibrary)
+      ).resolves.toEqual([]);
+
+      expect(runEnqueueWorkflow).not.toHaveBeenCalled();
+      expect(saveExtractionCache).not.toHaveBeenCalled();
+      expect(logCollectedFiles).toHaveBeenCalledWith(files, 2, inlineLibrary);
     });
 
     it('preserves the selected inline framework through logging', async () => {
