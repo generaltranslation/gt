@@ -127,7 +127,6 @@ export async function upload(
   if (!settings.defaultLocale) {
     return logErrorAndExit(noDefaultLocaleError);
   }
-  // Validate credentials and service locales if not in dry run
   if (
     !settings.dryRun &&
     (!hasValidCredentials(settings) || !hasValidServiceLocales(settings))
@@ -240,7 +239,6 @@ export async function upload(
     };
   });
 
-  // Dry run
   if (settings.dryRun) {
     logger.success(`Dry run: No files were uploaded to General Translation.`);
     // Composite files and catalogs carry their translations in the source file

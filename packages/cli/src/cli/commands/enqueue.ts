@@ -39,15 +39,14 @@ export async function handleEnqueue(
   const { files, reactComponents, inlineLibrary, saveExtractionCache } =
     await collectFiles(options, settings, library);
 
-  // Point at dashboard review setup when uploading review-gated content
-  await warnManualReviewSetup(settings, files);
-
-  // Dry run
   if (options.dryRun) {
     logger.success(`Dry run: No files were sent to General Translation.`);
     logCollectedFiles(files, reactComponents, inlineLibrary);
     return [];
   }
+
+  // Point at dashboard review setup when uploading review-gated content
+  await warnManualReviewSetup(settings, files);
 
   const result = await runEnqueueWorkflow({
     files,

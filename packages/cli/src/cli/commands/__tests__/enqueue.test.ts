@@ -6,6 +6,7 @@ import { handleEnqueue } from '../enqueue.js';
 import { collectFiles } from '../../../formats/files/collectFiles.js';
 import { runEnqueueWorkflow } from '../../../workflows/enqueue.js';
 import { logCollectedFiles } from '../../../console/logging.js';
+import { warnManualReviewSetup } from '../../../translation/reviewSetupWarning.js';
 
 vi.mock('../../../formats/files/collectFiles.js', () => ({
   collectFiles: vi.fn(),
@@ -86,6 +87,7 @@ describe.each<InlineLibrary>(['gt-vue', 'gt-react'])(
       ).resolves.toEqual([]);
 
       expect(runEnqueueWorkflow).not.toHaveBeenCalled();
+      expect(warnManualReviewSetup).not.toHaveBeenCalled();
       expect(saveExtractionCache).not.toHaveBeenCalled();
       expect(logCollectedFiles).toHaveBeenCalledWith(files, 2, inlineLibrary);
     });
