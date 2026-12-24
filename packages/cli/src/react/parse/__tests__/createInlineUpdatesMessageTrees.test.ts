@@ -1323,6 +1323,45 @@ ${
       }),
       inline: ["t({ context: 'button' })`Save`"],
     },
+    'a label prop that a component calls with t': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction Field({ label }: { label: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport const field = <Field label={(t) => t`Email`} />;\n",
+      }),
+      inline: ['t`Email`'],
+    },
+    'a label prop of an element with a closing tag': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction Field({ label }: { label: (t: GT) => string; children: string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport type FieldType = typeof Field;\nexport const field = <Field label={(t) => t`Email`}>child</Field>;\n",
+      }),
+      inline: ['t`Email`'],
+    },
+    'a default label prop when an element omits it': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst defaultLabel = (t: GT) => t`Default`;\nfunction Field({ label = defaultLabel }: { label?: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport const fields = [<Field />, <Field label={(t) => t`Custom`} />];\n",
+      }),
+      inline: ['t`Default`', 't`Custom`'],
+    },
+    'a default in a local destructuring that is forwarded': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst local = (t: GT) => t`Local`;\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  const t = useGT();\n  return render(t);\n}\nfunction Field(props: { label?: (t: GT) => string }) {\n  const { label = local } = props;\n  return <span>{useLabel(label)}</span>;\n}\nexport const field = <Field />;\n",
+      }),
+      inline: ['t`Local`'],
+    },
+    'a translator passed to a component as a prop': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return <Title count={2} t={t} />;',
+          'function Title({ t, count }: { t: GT; count: number }) {\n  return t`Showing ${{ count }} results`;\n}'
+        ),
+      }),
+      declarations: 'declare const count: number;',
+      inline: ['t`Showing ${{ count }} results`'],
+    },
     'an arrow function, at a later parameter with a default': {
       files: (host) => ({
         'page.tsx': withTag(
@@ -2954,6 +2993,87 @@ ${
     expect(result.warnings).toEqual([
       expect.stringContaining('Could not follow this use'),
     ]);
+  });
+
+  it.each([
+    [
+      'an exported component',
+      'export function Field',
+      '<Field label={(t) => t`Email`} />',
+    ],
+    [
+      'a component also called directly',
+      'function Field',
+      '<Field label={(t) => t`Email`} />, Field({ label: (t) => t`Email` })',
+    ],
+    [
+      'a memo wrapper',
+      'function Field',
+      '<Field label={(t) => t`Email`} />, memo(Field)',
+    ],
+    [
+      'an unknown spread',
+      'function Field',
+      '<Field label={(t) => t`Email`} />, <Field {...unknown} />',
+    ],
+    [
+      'a string prop',
+      'function Field',
+      '<Field label={(t) => t`Email`} />, <Field label="Email" />',
+    ],
+    [
+      'a component exported by name',
+      'function Field',
+      '<Field label={(t) => t`Email`} />',
+      'export { Field };',
+    ],
+    [
+      'a spread object',
+      'function Field',
+      '<Field {...props} />',
+      'const props = { label: (t: GT) => t`Email` };',
+    ],
+  ])(
+    'skips a label prop of %s',
+    async (_, declaration, elements, setup = '') => {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': `import { useGT, type GT } from 'gt-next';\nimport { memo } from 'react';\ndeclare const unknown: object;\ndeclare const other: (t: GT) => string;\n${setup}\n${declaration}({ label }: { label: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport const fields = [${elements}];\n`,
+      }));
+      expect(treeUpdates(result)).toEqual([]);
+      expect(result.warnings.join('\n')).toContain('Could not follow this use');
+    }
+  );
+
+  it.each([
+    ['a later spread', '<Title t={t} {...props} />'],
+    ['a later attribute of the same name', '<Title t={t} t={other} />'],
+    ['an intrinsic element', '<title t={t} />'],
+    ['a memo wrapper', '<Memo t={t} />'],
+    ['props read as a whole', '<Whole t={t} />'],
+    ['a spread object', '<Title {...{ t }} />'],
+    ['a configured tag', "<Title t={t({ context: 'x' })} />"],
+    [
+      'a configured alias',
+      '<Title t={nav} />',
+      "const nav = t({ context: 'nav' });\n  ",
+    ],
+  ])('skips a translator prop with %s', async (_, element, setup = '') => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        `${setup}return ${element};`,
+        [
+          "import { memo } from 'react';",
+          'declare const props: object;',
+          'declare const other: GT;',
+          'function Title({ t }: { t: GT }) { return t`Title`; }',
+          'const Memo = memo(({ t }: { t: GT }) => t`Title`);',
+          'function Whole(props: { t: GT }) { return props.t`Title`; }',
+        ].join('\n')
+      ),
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings.join('\n')).toContain('Could not follow this use');
   });
 
   it.each(['', ' = [1, 2]'])(
