@@ -136,7 +136,12 @@ export function followTagArgument(
   follower: HelperFollower,
   hookOwner: t.Function | undefined,
   /** Parses `options` into a key, or reports them and returns undefined. */
-  getOptionsKey: () => string | undefined
+  getOptionsKey: () => string | undefined,
+  /** Receives the call when the same-file helper returns the parameter as a field. */
+  onReturned?: (
+    call: NodePath<t.CallExpression>,
+    returned: ReturnedField
+  ) => void
 ): boolean {
   let field: string | undefined;
   if (call.isObjectProperty() && call.parentPath.isObjectExpression()) {
@@ -168,6 +173,7 @@ export function followTagArgument(
   if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
     return false;
   }
+  const helperCall = call;
   const index = getArgumentIndex(call, arg);
   if (index === undefined) return false;
   const binding = helperBinding(call.scope, call.node.callee.name);
@@ -192,7 +198,7 @@ export function followTagArgument(
   const { value: found, reads } = captureReads(() =>
     findBindingFunction(binding, file, follower, new Set())
   );
-  const queue = (found: FoundFunction) => {
+  const queue = (found: FoundFunction, direct = false) => {
     const param = getParameter(found.fn, index, field);
     if (param === undefined) return false;
     // A function can also read the tag through `arguments`, which is not followed.
@@ -213,9 +219,23 @@ export function followTagArgument(
       follower.importedParameters.set(`${importKey}\0${index}`, parameter);
     }
     queueParameter(parameter, key, options, optionsFile, follower);
+    if (
+      direct &&
+      followable &&
+      onReturned &&
+      !importKey &&
+      !isReassigned(param)
+    ) {
+      for (const ref of param.referencePaths) {
+        const returned = getReturnedField(unwrapTypeWrappers(ref));
+        if (returned?.calls.some((c) => c.node === helperCall.node)) {
+          onReturned(helperCall, returned);
+        }
+      }
+    }
     return followable;
   };
-  if (found) return queue(found);
+  if (found) return queue(found, true);
   if (
     field ||
     binding?.kind !== 'param' ||
@@ -227,6 +247,102 @@ export function followTagArgument(
   )
     return false;
   return followInlineCallbacks(binding, (fn) => queue({ fn, file }));
+}
+
+/** A field of the object a helper returns, and the calls of that helper. */
+export type ReturnedField = {
+  /** The returned value, where a call whose result cannot be followed is reported. */
+  value: t.Node;
+  fn: NodePath<t.Function>;
+  field: string;
+  calls: NodePath<t.CallExpression>[];
+};
+
+/**
+ * The helper whose only return is an object literal holding `value` at a
+ * field, when every use of that helper is a call in this file.
+ */
+export function getReturnedField(value: NodePath): ReturnedField | undefined {
+  const property = value.parentPath;
+  if (
+    !property?.isObjectProperty() ||
+    property.node.value !== value.node ||
+    property.node.computed ||
+    !t.isIdentifier(property.node.key) ||
+    property.node.key.name === '__proto__'
+  )
+    return;
+  const field = property.node.key.name;
+  if (
+    !t.isObjectExpression(property.parent) ||
+    property.parent.properties.some(
+      (p) =>
+        p !== property.node && (t.isSpreadElement(p) || mayMatchField(p, field))
+    )
+  )
+    return;
+  const returned = unwrapTypeWrappers(property.parentPath);
+  const holder = returned.parentPath;
+  const fn = holder?.isReturnStatement() ? holder.getFunctionParent() : holder;
+  if (
+    !fn?.isFunction() ||
+    fn.node.generator ||
+    (holder?.isReturnStatement()
+      ? countReturns(fn) !== 1
+      : fn.node.body !== returned.node)
+  )
+    return;
+  const binding = getFunctionBinding(fn);
+  if (!binding || isReassigned(binding)) return;
+  const calls: NodePath<t.CallExpression>[] = [];
+  for (const ref of binding.referencePaths) {
+    if (isTypeReference(ref)) continue;
+    const call = ref.parentPath;
+    if (!call?.isCallExpression() || call.node.callee !== ref.node) return;
+    calls.push(call);
+  }
+  return { value: value.node, fn, field, calls };
+}
+
+function getFunctionBinding(fn: NodePath<t.Function>): Binding | undefined {
+  const declarator = fn.parentPath;
+  const id = fn.isFunctionDeclaration()
+    ? fn.node.id
+    : (fn.isArrowFunctionExpression() || fn.isFunctionExpression()) &&
+        declarator?.isVariableDeclarator() &&
+        declarator.node.init === fn.node
+      ? declarator.node.id
+      : undefined;
+  if (!t.isIdentifier(id)) return;
+  const binding = declarator?.scope.getBinding(id.name);
+  const declaration = fn.isFunctionDeclaration() ? fn : declarator;
+  return binding?.path === declaration ? binding : undefined;
+}
+
+const returnCounts = new WeakMap<t.Function, number>();
+
+function countReturns(fn: NodePath<t.Function>): number {
+  const cached = returnCounts.get(fn.node);
+  if (cached !== undefined) return cached;
+  let count = 0;
+  fn.traverse({
+    Function(inner) {
+      inner.skip();
+    },
+    ReturnStatement() {
+      count++;
+    },
+  });
+  returnCounts.set(fn.node, count);
+  return count;
+}
+
+/** The outermost of `path as T`, `path!`, `path satisfies T` and `<T>path`. */
+function unwrapTypeWrappers(path: NodePath): NodePath {
+  while (path.parentPath && isTypeWrapper(path.parentPath.node)) {
+    path = path.parentPath;
+  }
+  return path;
 }
 
 /** Only the helper that created the translator can safely supply it to all its inline callbacks. */
@@ -353,7 +469,7 @@ function constArrayLength(binding: Binding): number | undefined {
 }
 
 /** Babel reports parameter names of type signatures as references too. */
-function isTypeReference(ref: NodePath): boolean {
+export function isTypeReference(ref: NodePath): boolean {
   return !!ref.find(
     (path) =>
       path.isTSType() ||
@@ -449,7 +565,7 @@ function unwrapExpression(node: t.Expression): t.Expression {
 
 const reassignedBindings = new WeakMap<Binding, boolean>();
 
-function isReassigned(binding: Binding | undefined): boolean {
+export function isReassigned(binding: Binding | undefined): boolean {
   if (!binding?.constant) return true;
   const cached = reassignedBindings.get(binding);
   if (cached !== undefined) return cached;
