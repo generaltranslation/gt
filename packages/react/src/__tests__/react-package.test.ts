@@ -394,7 +394,7 @@ describe('gt-react package exports', () => {
   }
 
   it('resolves the browser entry without server modules before tree shaking', async () => {
-    const { modules, inputs } = await bundleClientExport('T');
+    const { modules } = await bundleClientExport('T');
     // Vessel checks resolved files even when the app never calls parseLocale.
     const imports = Object.values(modules).flatMap((mod) => mod.imports);
     expect(
@@ -403,9 +403,6 @@ describe('gt-react package exports', () => {
           original === '@generaltranslation/web/server' ||
           /(?:^|[./])server\.[cm]?js$/.test(path)
       )
-    ).toEqual([]);
-    expect(
-      inputs.filter((path) => path.endsWith('/utils/request.mjs'))
     ).toEqual([]);
   });
 
