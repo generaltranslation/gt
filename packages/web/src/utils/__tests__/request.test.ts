@@ -1,11 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ts from 'typescript';
 import { getCookieValue } from '../getCookieValue';
 import { maxAcceptLanguageEntries, parseAcceptLanguage } from '../request';
 
 it('keeps the server entry and the shared entry on the same parsers', async () => {
-  const server = await import('@generaltranslation/web/server');
-  const shared = await import('@generaltranslation/web/internal/request');
+  // Typechecking can run before this package has built its own declarations.
+  type Parsers = typeof import('../../request');
+  const server = await vi.importActual<Parsers>(
+    '@generaltranslation/web/server'
+  );
+  const shared = await vi.importActual<Parsers>(
+    '@generaltranslation/web/internal/request'
+  );
   expect(server.getRequestLocaleCandidates).toBe(
     shared.getRequestLocaleCandidates
   );
