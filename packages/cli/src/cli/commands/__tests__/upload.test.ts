@@ -13,6 +13,7 @@ vi.mock('../../../console/logging.js', () => ({
     throw new Error('Process exit called');
   }),
   logErrorAndExit: vi.fn(),
+  logCollectedFiles: vi.fn(),
 }));
 vi.mock('../../../fs/findFilepath.js', () => ({
   readFile: vi.fn((filePath: string) => {
@@ -75,7 +76,10 @@ import { runPublishWorkflow } from '../../../workflows/publish.js';
 import { createFileMapping } from '../../../formats/files/fileMapping.js';
 import { logger } from '../../../console/logger.js';
 import { existsSync, readFileSync } from 'node:fs';
-import { logErrorAndExit } from '../../../console/logging.js';
+import {
+  logCollectedFiles,
+  logErrorAndExit,
+} from '../../../console/logging.js';
 import { configureCustomMapping } from '../../../utils/api.js';
 
 function setMockFiles(files: Record<string, string>) {
@@ -150,6 +154,35 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('upload - dry run', () => {
+  it.each([
+    ['with', 'test-project'],
+    ['without', undefined],
+  ])(
+    'lists the files %s a project ID and sends nothing',
+    async (_, projectId) => {
+      setMockFiles({ 'en.json': '{"greeting":"Hello"}' });
+      vi.mocked(createFileMapping).mockReturnValue({
+        es: { 'en.json': 'es.json' },
+      });
+      vi.mocked(existsSync).mockReturnValue(true);
+      vi.mocked(readFileSync).mockReturnValue('{"greeting":"Hola"}');
+
+      await uploadWithFiles(
+        { json: ['en.json'] },
+        makeSettings({ dryRun: true, projectId, options: {} })
+      );
+
+      expect(runUploadFilesWorkflow).not.toHaveBeenCalled();
+      expect(runPublishWorkflow).not.toHaveBeenCalled();
+      expect(logCollectedFiles).toHaveBeenCalledWith([
+        { fileName: 'en.json' },
+        { fileName: 'es.json' },
+      ]);
+    }
+  );
 });
 
 describe('upload - Twilio Content JSON', () => {
