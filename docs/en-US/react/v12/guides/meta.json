@@ -15,6 +15,7 @@
     "./spa",
     "./using-placeholders",
     "./reusing-messages",
-    "./deriving-variants"
+    "./deriving-variants",
+    "./using-vessel"
   ]
 }

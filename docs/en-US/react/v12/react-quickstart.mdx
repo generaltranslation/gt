@@ -121,6 +121,8 @@ initializeGT({
 });
 ```
 
+If you use Vessel, [configure your page loader](/docs/react/v12/guides/using-vessel) and skip the server and client entry files below.
+
 *Note: If your custom SSR app builds with Vite (Vite 6 or later), also add `gtReact()` from `gt-react/vite` to your `plugins` array in `vite.config.ts`. It passes `GT_PROJECT_ID` to client code and `GT_API_KEY` only while the Vite dev server runs, never in production builds.*
 
 In your server request handler, resolve the request locale with `parseLocale`, load the locale's snapshot with `getTranslationsSnapshot`, and wrap your app in `<GTProvider locale={locale} translations={translations}>`:

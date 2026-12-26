@@ -1,0 +1,98 @@
+---
+
+title: Using Vessel
+description: How to translate a server-rendered Vessel page with gt-react and let visitors switch languages.
+related:
+  links:
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/managing-locales
+    - /docs/react/v12/guides/storing-translations
+
+---
+
+[Vessel](https://vesseljs.com/start) runs your page's [`load` function](https://vesseljs.com/data) on the server and passes the result to the browser for hydration. You can use that data to show the same translated text on the first render and after React takes over.
+
+## Configure React [#configure-react]
+
+In your TypeScript Vessel app, [install the packages](/docs/react/v12/react-quickstart#1-install-the-packages) and follow [step 2 of the React Quickstart](/docs/react/v12/react-quickstart#2-configure-your-app) through `src/gt.ts`. You only need three files.
+
+- `gt.config.json` sets English as the default locale and Spanish as the target.
+- `src/loadTranslations.ts` loads translations from `src/_gt/`.
+- `src/gt.ts` calls [`initializeGT`](/docs/react/v12/reference/config#initialize-gt) once when the module loads.
+
+Skip `src/server.tsx` and `src/client.tsx`. Vessel handles both entry points.
+
+## Translate a page [#translate-page]
+
+Create `app/search/page.tsx` and import `../../src/gt` at the top so both the server and browser use the same configuration.
+
+```tsx title="app/search/page.tsx"
+import '../../src/gt';
+import { useHydrated, type LoadContext, type PageProps } from 'vessel-react';
+import {
+  GTProvider,
+  LocaleSelector,
+  T,
+  getTranslationsSnapshot,
+  parseLocale,
+  useGT,
+} from 'gt-react';
+
+export async function load({ request }: LoadContext) {
+  const locale = parseLocale(request);
+  return { locale, translations: await getTranslationsSnapshot(locale) };
+}
+
+export default function Page({ data }: PageProps<typeof load>) {
+  return (
+    <GTProvider locale={data.locale} translations={data.translations}>
+      <main lang={data.locale}>
+        <Search />
+      </main>
+    </GTProvider>
+  );
+}
+
+function Search() {
+  const t = useGT();
+  const ready = useHydrated();
+
+  return (
+    <>
+      <LocaleSelector disabled={!ready} aria-label={t`Language`} />
+      <h1 id="search-heading">
+        <T>Search guides</T>
+      </h1>
+      <input
+        type="search"
+        size={28}
+        aria-labelledby="search-heading"
+        placeholder={t`Enter a keyword`}
+      />
+    </>
+  );
+}
+```
+
+[`parseLocale`](/docs/react/v12/reference/functions/parse-locale) checks the visitor's language cookie first, then the `Accept-Language` header. If neither matches, it falls back to English. [`getTranslationsSnapshot`](/docs/react/v12/reference/functions/get-translations-snapshot) loads the translations for that request. The page passes both values to [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) through Vessel's `data` prop.
+
+<Callout type="warn">
+  Leave [Vessel's shared loader cache](https://vesseljs.com/cache) off for this route. Visitors who request the same URL can have different language preferences.
+</Callout>
+
+[`<T>`](/docs/react/v12/reference/components/t) translates the heading. [`useGT`](/docs/react/v12/reference/hooks/use-gt) translates the placeholder and the selector's accessible label. [`useHydrated`](https://vesseljs.com/rendering) keeps [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector) disabled until React can handle a selection.
+
+## Switch languages [#switch-languages]
+
+[Generate translations](/docs/react/v12/react-quickstart#4-generate-translations) for the page. If you translate manually, keep the generated keys in `src/_gt/es.json` and replace the English values.
+
+| English | Spanish |
+| --- | --- |
+| Language | Idioma |
+| Search guides | Buscar guías |
+| Enter a keyword | Escribe una palabra clave |
+
+Run `npm run dev`, open `/search`, and select **Español**. The heading changes to **Buscar guías** and the placeholder to **Escribe una palabra clave**. Refresh the page to confirm it stays in Spanish, then switch back to **English**.
+
+Include `src/_gt/` in your production build. Run `npm run build` and `npm start` to check both languages on `/search` again.
