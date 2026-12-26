@@ -79,14 +79,24 @@
         "default": "./dist/cookies.mjs"
       }
     },
-    "./server": {
+    "./internal/request": {
       "require": {
-        "types": "./dist/server.d.cts",
-        "default": "./dist/server.cjs"
+        "types": "./dist/request.d.cts",
+        "default": "./dist/request.cjs"
       },
       "import": {
-        "types": "./dist/server.d.mts",
-        "default": "./dist/server.mjs"
+        "types": "./dist/request.d.mts",
+        "default": "./dist/request.mjs"
+      }
+    },
+    "./server": {
+      "require": {
+        "types": "./dist/request.d.cts",
+        "default": "./dist/request.cjs"
+      },
+      "import": {
+        "types": "./dist/request.d.mts",
+        "default": "./dist/request.mjs"
       }
     },
     "./vite": {

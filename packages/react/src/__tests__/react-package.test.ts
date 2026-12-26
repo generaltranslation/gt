@@ -390,8 +390,24 @@ describe('gt-react package exports', () => {
       .map(([path]) => path);
     const [output] = result.outputFiles;
     assert.isDefined(output);
-    return { inputs, output };
+    return { inputs, output, modules: result.metafile.inputs };
   }
+
+  it('resolves the browser entry without server modules before tree shaking', async () => {
+    const { modules, inputs } = await bundleClientExport('T');
+    // Vessel checks resolved files even when the app never calls parseLocale.
+    const imports = Object.values(modules).flatMap((mod) => mod.imports);
+    expect(
+      imports.filter(
+        ({ original, path }) =>
+          original === '@generaltranslation/web/server' ||
+          /(?:^|[./])server\.[cm]?js$/.test(path)
+      )
+    ).toEqual([]);
+    expect(
+      inputs.filter((path) => path.endsWith('/utils/request.mjs'))
+    ).toEqual([]);
+  });
 
   it('keeps formatting out of a useLocale-only bundle', async () => {
     const { inputs } = await bundleClientExport('useLocale');

@@ -10,7 +10,7 @@ export default defineConfig(
       'src/index.ts',
       'src/client.ts',
       'src/cookies.ts',
-      'src/server.ts',
+      'src/request.ts',
       'src/vite.ts',
     ])
   )
