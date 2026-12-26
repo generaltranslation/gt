@@ -2,7 +2,7 @@
   "title": "Integrations",
   "icon": "Plug",
   "root": true,
-  "description": "CMS, Drive, Docs & more",
+  "description": "CMS, Drive, Docs, & more",
   "pages": [
     "./index",
     "./google-drive",

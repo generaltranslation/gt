@@ -119,11 +119,11 @@ npx gt migrate --help
 
 <!-- v12 messages are tagged templates, and gt migrate scans this syntax. -->
 
-Trace imports and aliases for t, msg, tx and the functions returned by useGT()
-and getGT(). Leave unrelated functions, existing tags, JSX components and
+Trace imports and aliases for t, msg, tx, and the functions returned by useGT()
+and getGT(). Leave unrelated functions, existing tags, JSX components, and
 /compat dictionaries alone.
 
-In Vue and Svelte, include script blocks, template expressions and shared JS/TS
+In Vue and Svelte, include script blocks, template expressions, and shared JS/TS
 modules. Keep Vue translations in templates or computed getters, and Svelte
 translations in markup or $derived expressions. Import module-level t and m
 only from gt-vue/spa or gt-svelte/spa after initializeGTSPA. Don't introduce
@@ -134,8 +134,8 @@ the server. In Vue, move shared configuration to initializeGT() before creating
 the app plugin. Keep SvelteKit's server and browser setup separate from
 browser-only SPA initialization.
 
-Keep text, whitespace, punctuation and placeholder names intact. Import msg,
-plural, ordinal, select, part, n, num, date, time and derive from the SDK's
+Keep text, whitespace, punctuation, and placeholder names intact. Import msg,
+plural, ordinal, select, part, n, num, date, time, and derive from the SDK's
 main entry (for example, gt-react). Move derive there from generaltranslation.
 Only import the helpers you use. derive() now requires TypeScript: TypeScript
 must be able to determine every possible string value.
@@ -212,7 +212,7 @@ await tx(userText) // before
 await tx`${dyn(userText)}` // after
 ```
 
-Leave a call unchanged if it is ambiguous or uses $id, $format, $locale or
+Leave a call unchanged if it is ambiguous or uses $id, $format, $locale, or
 $_hash. Record each file and line with the reason. Never guess a replacement
 or discard an option. Remove unused imports. Leave translation files unchanged.
 
@@ -226,7 +226,7 @@ https://github.com/generaltranslation/gt/blob/gt-svelte@12.0.0/packages/svelte/C
 and
 https://github.com/generaltranslation/gt/blob/gt-react-native@12.0.0/packages/react-native/CHANGELOG.md.
 For example, an app set up with initializeGTSPA() now imports
-initializeGTSPA, t and m from gt-react/spa.
+initializeGTSPA, t, and m from gt-react/spa.
 
 Run the project's typecheck and relevant tests. Fix what the conversion
 broke before moving on.
