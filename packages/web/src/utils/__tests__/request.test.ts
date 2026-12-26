@@ -5,7 +5,7 @@ import { maxAcceptLanguageEntries, parseAcceptLanguage } from '../request';
 
 it('can be consumed without ambient DOM or Node types', () => {
   const program = ts.createProgram(
-    ['client', 'cookies', 'request'].flatMap((entry) => [
+    ['client', 'cookies', 'server'].flatMap((entry) => [
       `dist/${entry}.d.mts`,
       `dist/${entry}.d.cts`,
     ]),

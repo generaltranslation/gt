@@ -155,8 +155,8 @@ module.exports = [
     '0.5 kB'
   ),
   entry(
-    '@generaltranslation/web/request',
-    'packages/web/dist/request.mjs',
+    '@generaltranslation/web/server',
+    'packages/web/dist/server.mjs',
     '1 kB'
   ),
   i18n('gt-i18n/internal/string', 'internal-string'),

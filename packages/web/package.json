@@ -79,14 +79,14 @@
         "default": "./dist/cookies.mjs"
       }
     },
-    "./request": {
+    "./server": {
       "require": {
-        "types": "./dist/request.d.cts",
-        "default": "./dist/request.cjs"
+        "types": "./dist/server.d.cts",
+        "default": "./dist/server.cjs"
       },
       "import": {
-        "types": "./dist/request.d.mts",
-        "default": "./dist/request.mjs"
+        "types": "./dist/server.d.mts",
+        "default": "./dist/server.mjs"
       }
     },
     "./vite": {
