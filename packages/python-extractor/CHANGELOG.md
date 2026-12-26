@@ -1,5 +1,12 @@
 # @generaltranslation/python-extractor
 
+## 12.2.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@12.2.1
+
 ## 12.2.0
 
 ### Patch Changes

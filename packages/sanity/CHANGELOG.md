@@ -1,5 +1,14 @@
 # gt-sanity
 
+## 12.2.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @generaltranslation/api@12.2.1
+  - generaltranslation@12.2.1
+  - @generaltranslation/format@12.2.1
+
 ## 12.2.0
 
 ### Patch Changes

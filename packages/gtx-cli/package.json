@@ -1,6 +1,6 @@
 {
   "name": "gtx-cli",
-  "version": "12.2.0",
+  "version": "12.2.1",
   "description": "CLI tool for AI-powered i18n (wrapper for gt)",
   "main": "dist/index.js",
   "bin": "bin/main.js",

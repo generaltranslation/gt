@@ -1,5 +1,17 @@
 # gt-react
 
+## 12.2.1
+
+### Patch Changes
+
+- [#3451](https://github.com/generaltranslation/gt/pull/3451) [`4c42fd5`](https://github.com/generaltranslation/gt/commit/4c42fd50f7677fbff80915ad44b26855545cb593) Thanks [@archie-mckenzie](https://github.com/archie-mckenzie)! - Fix Vessel browser builds by letting `gt-react` import the shared request parser from `@generaltranslation/web/client`. Existing imports of `parseLocale()` and `@generaltranslation/web/server` continue to work.
+- Updated dependencies [[`4c42fd5`](https://github.com/generaltranslation/gt/commit/4c42fd50f7677fbff80915ad44b26855545cb593)]:
+  - @generaltranslation/web@12.2.1
+  - @generaltranslation/react-core@12.2.1
+  - generaltranslation@12.2.1
+  - @generaltranslation/format@12.2.1
+  - gt-i18n@12.2.1
+
 ## 12.2.0
 
 ### Patch Changes

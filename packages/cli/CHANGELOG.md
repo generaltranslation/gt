@@ -1,5 +1,21 @@
 # gtx-cli
 
+## 12.2.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @generaltranslation/svelte-extractor@12.2.1
+  - @generaltranslation/vue-extractor@12.2.1
+  - @generaltranslation/api@12.2.1
+  - @generaltranslation/auth@12.2.1
+  - generaltranslation@12.2.1
+  - @generaltranslation/format@12.2.1
+  - @generaltranslation/icu@12.2.1
+  - @generaltranslation/python-extractor@12.2.1
+  - gt-remark@12.2.1
+  - @generaltranslation/supported-locales@12.2.1
+
 ## 12.2.0
 
 ### Patch Changes

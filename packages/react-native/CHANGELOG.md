@@ -1,5 +1,15 @@
 # gt-react-native
 
+## 12.2.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @generaltranslation/react-core@12.2.1
+  - generaltranslation@12.2.1
+  - gt-i18n@12.2.1
+  - @generaltranslation/supported-locales@12.2.1
+
 ## 12.2.0
 
 ### Patch Changes
