@@ -1,6 +1,6 @@
 {
   "name": "gt",
-  "version": "12.2.0",
+  "version": "12.2.1",
   "main": "dist/index.js",
   "bin": "bin/main.js",
   "files": [

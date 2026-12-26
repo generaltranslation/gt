@@ -1,5 +1,14 @@
 # gt-i18n
 
+## 12.2.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@12.2.1
+  - @generaltranslation/format@12.2.1
+  - @generaltranslation/icu@12.2.1
+
 ## 12.2.0
 
 ### Patch Changes

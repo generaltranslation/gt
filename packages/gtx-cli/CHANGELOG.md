@@ -1,5 +1,12 @@
 # gtx-cli
 
+## 12.2.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - gt@12.2.1
+
 ## 12.2.0
 
 ### Patch Changes

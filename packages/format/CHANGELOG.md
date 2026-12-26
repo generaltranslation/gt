@@ -1,5 +1,12 @@
 # @generaltranslation/format
 
+## 12.2.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @generaltranslation/icu@12.2.1
+
 ## 12.2.0
 
 ### Patch Changes
