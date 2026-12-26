@@ -9,7 +9,7 @@ import {
   addRuntimeCredentials,
   createLocaleCookie,
 } from '@generaltranslation/web';
-import { getRequestLocaleCandidates } from '@generaltranslation/web/client';
+import { getRequestLocaleCandidates } from '@generaltranslation/web/server';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,

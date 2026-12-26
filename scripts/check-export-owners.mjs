@@ -45,6 +45,13 @@ export const duplicateExceptions = [
       'Users import the resolving formatters from the root; sibling packages import them from /internal, which loads without the API client.',
   },
   {
+    packageName: '@generaltranslation/web',
+    subpaths: ['./client', './server'],
+    names: ['getRequestLocaleCandidates'],
+    reason:
+      'The v12 upgrade guide documents /server for custom integrations. Browser builds need the same parser without resolving a server module.',
+  },
+  {
     packageName: '@generaltranslation/react-core',
     subpaths: ['./components', './components-rsc'],
     names: '*',

@@ -1,1 +1,4 @@
-export { parseAcceptLanguage } from './utils/request';
+export {
+  getRequestLocaleCandidates,
+  parseAcceptLanguage,
+} from './utils/request';
