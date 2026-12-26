@@ -10,7 +10,7 @@ import {
   createLocaleCookie,
   type LocaleCookieConfig,
 } from '@generaltranslation/web';
-import { getRequestLocaleCandidates } from '@generaltranslation/web/server';
+import { getRequestLocaleCandidates } from '@generaltranslation/web/request';
 import type {
   I18nCacheConstructorParams,
   I18nConfigParams,

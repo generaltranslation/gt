@@ -79,17 +79,7 @@
         "default": "./dist/cookies.mjs"
       }
     },
-    "./internal/request": {
-      "require": {
-        "types": "./dist/request.d.cts",
-        "default": "./dist/request.cjs"
-      },
-      "import": {
-        "types": "./dist/request.d.mts",
-        "default": "./dist/request.mjs"
-      }
-    },
-    "./server": {
+    "./request": {
       "require": {
         "types": "./dist/request.d.cts",
         "default": "./dist/request.cjs"

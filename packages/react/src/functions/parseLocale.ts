@@ -1,5 +1,5 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
-import { getRequestLocaleCandidates } from '@generaltranslation/web/internal/request';
+import { getRequestLocaleCandidates } from '@generaltranslation/web/request';
 
 type RequestWithHeaders = Pick<Request, 'headers'>;
 

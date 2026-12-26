@@ -155,7 +155,7 @@ module.exports = [
     '0.5 kB'
   ),
   entry(
-    '@generaltranslation/web/server',
+    '@generaltranslation/web/request',
     'packages/web/dist/request.mjs',
     '1 kB'
   ),

@@ -3,4 +3,4 @@
 'gt-react': patch
 ---
 
-Fix browser builds in Vessel by letting `parseLocale()` read request headers without importing a server module. Existing imports and locale selection stay the same.
+Fix Vessel browser builds by moving the shared header parsers from `@generaltranslation/web/server` to `@generaltranslation/web/request`. Apps still import `parseLocale()` from `gt-react` and get the same locale selection.
