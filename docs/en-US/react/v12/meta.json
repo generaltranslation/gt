@@ -9,6 +9,7 @@
     "./nextjs-pages-router-quickstart",
     "./tanstack-start-quickstart",
     "./react-router-quickstart",
+    "./vessel-quickstart",
     "./react-native-quickstart",
     "./guides",
     "./reference",

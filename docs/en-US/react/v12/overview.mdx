@@ -11,7 +11,7 @@ related:
 
 ---
 
-The React libraries share one translation model across server-rendered React apps, single-page apps (SPAs), React Router, Next.js, TanStack Start, and React Native. Pick your framework quickstart below, then use the shared guides for every daily translation task.
+The React libraries share one translation model across server-rendered React apps, single-page apps (SPAs), React Router, Next.js, TanStack Start, Vessel, and React Native. Pick your framework quickstart below, then use the shared guides for every daily translation task.
 
 ## Choose your framework [#frameworks]
 
@@ -23,6 +23,7 @@ Initialization and translation delivery differ by runtime, while components, hoo
 - **Next.js App Router:** add `withGTConfig` in `next.config.ts`, wrap the root layout in `<GTProvider>`, and use `<T>` and `useGT()` in server and client components (`getGT()` from `gt-next/server` in `async` Server Components). (See [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart)).
 - **Next.js Pages Router:** resolve the locale and load translations through `withGTServerSideProps` or `withGTStaticProps`. (See [Next.js Pages Router Quickstart](/docs/react/v12/nextjs-pages-router-quickstart)).
 - **TanStack Start:** add the `gtTanstackStart()` Vite plugin and call `setupRouterGTIntegration({ router })` in `src/router.tsx`. (See [TanStack Start Quickstart](/docs/react/v12/tanstack-start-quickstart)).
+- In **Vessel**, resolve the locale and load translations in the page's [`load` function](https://vesseljs.com/data). (See [Vessel Quickstart](/docs/react/v12/vessel-quickstart)).
 - **React Native (Expo or bare CLI):** initialize `gt-react-native` at your entry point, add the Babel polyfill plugin, and wrap your app in `<GTProvider>`. (See [React Native Quickstart](/docs/react/v12/react-native-quickstart)).
 
 ## Shared translation model [#shared-model]
