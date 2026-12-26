@@ -18,6 +18,8 @@ import { paginate } from '../client/paginate';
 import { createRetryingFetch } from '../transport/retry';
 import { createDirectApiClient } from '../client/createDirectApiClient';
 import {
+  createProject,
+  deleteProject,
   listBranches,
   listProjects,
   pluginInfo,
@@ -355,10 +357,12 @@ describe('createRetryingFetch', () => {
         : new Response('failed', { status: 500 });
     });
 
-    const pendingResponse = createRetryingFetch({
-      fetch: fetchMock,
-      retryPolicy: 'linear',
-    })('https://example.com/test');
+    const pendingResponse = createRetryingFetch(
+      resolveTransportOptions({
+        fetch: fetchMock,
+        retryPolicy: 'linear',
+      })
+    )('https://example.com/test');
     await vi.runAllTimersAsync();
 
     await expect(pendingResponse).resolves.toMatchObject({ status: 200 });
@@ -455,10 +459,12 @@ describe('createRetryingFetch', () => {
       .fn<typeof fetch>()
       .mockResolvedValue(new Response('failed', { status: 500 }));
 
-    const response = await createRetryingFetch({
-      fetch: fetchMock,
-      retryPolicy: 'none',
-    })('https://example.com/test');
+    const response = await createRetryingFetch(
+      resolveTransportOptions({
+        fetch: fetchMock,
+        retryPolicy: 'none',
+      })
+    )('https://example.com/test');
 
     expect(response.status).toBe(500);
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -827,6 +833,187 @@ describe('createApiClient errors', () => {
     });
   });
 
+  it('keeps the project ID when indexing fails after creation', async () => {
+    const error = {
+      code: 'project_created_indexing_failed',
+      error: 'Indexing failed',
+      projectId: 'prj_created',
+    };
+    const client = createApiClient({
+      baseUrl: 'https://example.com',
+      fetch: async () => Response.json(error, { status: 500 }),
+    });
+    await expect(
+      createProject({
+        client,
+        path: { orgId: 'org_test' },
+        body: { name: 'Example', defaultLocale: 'en' },
+        throwOnError: true,
+      })
+    ).rejects.toMatchObject({
+      status: 500,
+      code: error.code,
+      projectId: 'prj_created',
+    });
+  });
+
+  it('preserves a committed deletion instead of retrying into not_found', async () => {
+    const failure = {
+      code: 'deletion_cleanup_failed',
+      error: 'Cleanup failed',
+    };
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json(failure, { status: 500 }))
+      .mockResolvedValueOnce(
+        Response.json({ code: 'not_found' }, { status: 404 })
+      );
+    const result = await deleteProject({
+      client: createApiClient({ baseUrl: 'https://example.com', fetch }),
+      path: { projectId: 'prj_test' },
+    });
+    expect(result.error).toEqual(failure);
+    expect(result.response?.status).toBe(500);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each(['buffered', 'incompatible streams', 'unclonable'])(
+    'recognizes committed deletion with %s fetch responses',
+    async (kind) => {
+      const error = {
+        code: 'deletion_cleanup_failed',
+        error: 'Cleanup failed',
+      };
+      const response = Response.json(error, { status: 500 });
+      const copy = response.clone();
+      if (kind === 'buffered') {
+        Object.defineProperty(copy, 'body', { value: undefined });
+      } else if (kind === 'incompatible streams') {
+        // A native response stream can reject a transform from a different implementation.
+        vi.spyOn(copy.body!, 'pipeThrough').mockImplementation(() => {
+          throw new TypeError('Incompatible stream implementation');
+        });
+      }
+      vi.spyOn(response, 'clone').mockImplementation(() => {
+        if (kind === 'unclonable') throw new TypeError('Cannot tee response');
+        return copy;
+      });
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(response)
+        .mockResolvedValueOnce(
+          Response.json({ code: 'not_found' }, { status: 404 })
+        );
+      const client = createApiClient({ baseUrl: 'https://example.com', fetch });
+      await expect(
+        deleteProject({
+          client,
+          path: { projectId: 'prj_test' },
+          throwOnError: true,
+        })
+      ).rejects.toMatchObject({ status: 500, code: error.code });
+      expect(fetch).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each(['caller', 'timeout'])(
+    'stops inspecting a stalled DELETE response on %s cancellation',
+    async (cause) => {
+      vi.useFakeTimers();
+      const abort = new AbortController();
+      const cancel = vi.fn();
+      const response = new Response(
+        new ReadableStream<Uint8Array>({ cancel }),
+        { status: 500 }
+      );
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(response);
+      const client = createApiClient({
+        baseUrl: 'https://example.com',
+        fetch,
+        timeoutMs: 50,
+      });
+      const sent = client.send({
+        method: 'DELETE',
+        url: '/v2/projects/prj_test',
+        signal: abort.signal,
+      });
+      await vi.advanceTimersByTimeAsync(1);
+      if (cause === 'caller') abort.abort();
+      await vi.advanceTimersByTimeAsync(cause === 'caller' ? 1 : 50);
+      const outcome = await Promise.race([sent, Promise.resolve(null)]);
+      expect(outcome).toBe(response);
+      void response.body?.cancel();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledOnce();
+    }
+  );
+
+  it('can discard a truncated DELETE error without an unhandled rejection', async () => {
+    vi.useFakeTimers();
+    const broken = new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError('terminated'));
+      },
+    });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(broken, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ deleted: true }));
+    const pending = deleteProject({
+      client: createApiClient({ baseUrl: 'https://example.com', fetch }),
+      path: { projectId: 'prj_test' },
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await pending).data).toEqual({ deleted: true });
+  });
+
+  it('keeps the retry window for a delayed DELETE error when timeoutMs is Infinity', async () => {
+    vi.useFakeTimers();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        setTimeout(() => {
+          controller.enqueue(
+            new TextEncoder().encode('{"code":"internal_error"}')
+          );
+          controller.close();
+        }, 30);
+      },
+    });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(body, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ deleted: true }));
+    const pending = deleteProject({
+      client: createApiClient({
+        baseUrl: 'https://example.com',
+        fetch,
+        timeoutMs: Infinity,
+      }),
+      path: { projectId: 'prj_test' },
+    });
+    await vi.advanceTimersByTimeAsync(530);
+    expect((await pending).data).toEqual({ deleted: true });
+  });
+
+  it('still retries a transient DELETE response', async () => {
+    vi.useFakeTimers();
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ code: 'internal_error' }, { status: 500 })
+      )
+      .mockResolvedValueOnce(Response.json({ deleted: true }));
+    const pending = deleteProject({
+      client: createApiClient({ baseUrl: 'https://example.com', fetch }),
+      path: { projectId: 'prj_test' },
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await pending).data).toEqual({ deleted: true });
+  });
+
   it('keeps a code this SDK does not know yet', async () => {
     const futureClient = createApiClient({
       baseUrl: 'https://example.com',
@@ -1133,7 +1320,16 @@ describe('isTransientApiError', () => {
     }
   );
 
-  it('goes by the status, not the code', () => {
+  it.each(['deletion_cleanup_failed', 'project_created_indexing_failed'])(
+    'does not suggest retrying committed writes after %s',
+    (code) => {
+      expect(isTransientApiError(new ApiError('committed', 500, code))).toBe(
+        false
+      );
+    }
+  );
+
+  it('uses the status for other codes', () => {
     expect(
       isTransientApiError(new ApiError('x', 500, 'upload_incomplete'))
     ).toBe(true);

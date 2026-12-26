@@ -28,6 +28,8 @@ Authenticate with a saved [`gt login`](/docs/cli/v12/reference/commands/login) s
 
 The command exits with status 1 if any required flag is missing, authentication is absent, an explicit key is project-scoped or lacks `org:projects:create`, or the API rejects the request. An invalid or unauthorized explicit key never falls back to a saved login.
 
+If the project was created but indexing could not be queued, the command exits with status 1 and prints the project ID. Use that ID for subsequent commands. Running `gt project create` again creates another project.
+
 ## Flags [#flags]
 
 The [global options](/docs/cli/v12/reference/global-options) also apply.

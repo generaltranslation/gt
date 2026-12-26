@@ -23,7 +23,11 @@ import {
   setBannerAnimation,
 } from '../console/logging.js';
 import { logger } from '../console/logger.js';
-import { describeApiError, lottieTranslateError } from '../console/index.js';
+import {
+  describeApiError,
+  lottieTranslateError,
+  projectIndexingFailure,
+} from '../console/index.js';
 import { parseGlobPatterns } from '../console/promptParsing.js';
 import path from 'node:path';
 import {
@@ -548,7 +552,8 @@ export class BaseCLI {
         logger.info(`Created ${project.name} (${project.id})`);
       } catch (error) {
         return logErrorAndExit(
-          createProjectCommandError('Failed to create the project', error)
+          projectIndexingFailure(error) ??
+            createProjectCommandError('Failed to create the project', error)
         );
       }
     });

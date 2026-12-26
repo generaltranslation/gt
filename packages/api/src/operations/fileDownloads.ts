@@ -2,7 +2,6 @@ import { ApiError } from '../transport/errors';
 import { createRetryingFetch } from '../transport/retry';
 import {
   createTimeoutFetch,
-  DEFAULT_TIMEOUT_MS,
   resolveTransportOptions,
 } from '../transport/transport';
 
@@ -56,10 +55,10 @@ function withIdleTimeout(
 export async function fetchFileDownload(
   downloadUrl: string
 ): Promise<ReadableStream<Uint8Array>> {
-  const { fetch, retryPolicy } = resolveTransportOptions({});
+  const transport = resolveTransportOptions({});
   const fetchDownload = createRetryingFetch({
-    fetch: createTimeoutFetch({ fetch, timeoutMs: DEFAULT_TIMEOUT_MS }),
-    retryPolicy,
+    ...transport,
+    fetch: createTimeoutFetch(transport),
   });
   const response = await fetchDownload(downloadUrl);
   if (!response.ok || !response.body) {
@@ -70,5 +69,5 @@ export async function fetchFileDownload(
       response.status
     );
   }
-  return withIdleTimeout(response.body, DEFAULT_TIMEOUT_MS);
+  return withIdleTimeout(response.body, transport.timeoutMs);
 }

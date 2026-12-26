@@ -20,6 +20,7 @@ export function createApiClient(config: ApiClientConfig): Client {
       // Timeout applies per attempt, inside the retry loop.
       fetch: createTimeoutFetch({ fetch, timeoutMs }),
       retryPolicy,
+      timeoutMs,
     })
   );
 }
