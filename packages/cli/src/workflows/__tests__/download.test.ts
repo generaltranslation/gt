@@ -333,5 +333,29 @@ describe('runDownloadWorkflow', () => {
 
     expect(result).toBe(false);
     expect(downloadFileBatch).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'gt Warning: 1 translation(s) did not finish within 1 seconds. They are still running on the server. Once they finish, run the command again with --force-download instead of --force to collect them without queuing them again.'
+    );
+  });
+
+  it('says how to collect translations when none finish before the timeout', async () => {
+    vi.mocked(api.queryFiles).mockResolvedValue({ results: [] });
+    vi.mocked(api.awaitJobs).mockResolvedValue({ complete: false, jobs: [] });
+
+    const result = await runDownloadWorkflow({
+      fileVersionData,
+      jobData: enqueueLocales(['fr', 'nb']),
+      branchData,
+      locales: ['fr', 'nb'],
+      timeoutDuration: 900,
+      resolveOutputPath: (_sourcePath, locale) => `messages/${locale}.json`,
+      options: settings,
+    });
+
+    expect(result).toBe(false);
+    expect(downloadFileBatch).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      'gt Warning: 2 translation(s) did not finish within 900 seconds. They are still running on the server. Run the command again later to collect them, or pass a larger --timeout <seconds> to wait longer.'
+    );
   });
 });

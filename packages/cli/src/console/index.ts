@@ -578,6 +578,44 @@ export function describeApiError(error: unknown): string | undefined {
   }
 }
 
+/** Whether the client stopped waiting for a response; the server may still have handled the request. */
+export const isRequestTimeoutError = (error: unknown): error is Error =>
+  error instanceof Error && error.name === 'TimeoutError';
+
+const rerunCommand = (force: boolean | undefined): string =>
+  force
+    ? 'Once they finish, run the command again with --force-download instead of --force to collect them without queuing them again'
+    : 'Run the command again later to collect them';
+
+export const enqueueTimeoutError = (
+  error: Error,
+  force: boolean | undefined
+): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened: 'The request to enqueue translations timed out',
+    reassurance: 'The translations may still have been queued on the server',
+    fix: rerunCommand(force),
+    details: formatDiagnosticErrorDetails(error),
+  });
+
+export const translationWaitTimeoutWarning = (
+  pendingCount: number,
+  timeoutSeconds: number,
+  force: boolean | undefined
+): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Warning',
+    whatHappened: `${pendingCount} translation(s) did not finish within ${timeoutSeconds} seconds`,
+    reassurance: 'They are still running on the server',
+    fix: rerunCommand(force),
+    wayOut: force
+      ? undefined
+      : 'pass a larger --timeout <seconds> to wait longer',
+  });
+
 /** A failed workflow: what happened, the API error's fix or a generic one, and the original error. */
 export const workflowFailureMessage = (
   whatHappened: string,

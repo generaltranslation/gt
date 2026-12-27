@@ -125,9 +125,10 @@ describe('createTimeoutFetch', () => {
       'https://example.com/test'
     );
 
-    const expectation = expect(response).rejects.toThrow(
-      'Request timed out after 10ms'
-    );
+    const expectation = expect(response).rejects.toMatchObject({
+      name: 'TimeoutError',
+      message: 'Request timed out after 10ms',
+    });
     await vi.advanceTimersByTimeAsync(10);
 
     await expectation;
