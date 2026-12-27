@@ -1,6 +1,7 @@
 import {
   enqueueTimeoutError,
   isRequestTimeoutError,
+  type EnqueueCommand,
 } from '../../console/index.js';
 import { logger } from '../../console/logger.js';
 import { logErrorAndExit } from '../../console/logging.js';
@@ -24,6 +25,7 @@ export class EnqueueStep {
   constructor(
     private gt: EnqueueClient,
     private settings: Settings,
+    private command: EnqueueCommand,
     private force?: boolean
   ) {}
 
@@ -43,7 +45,9 @@ export class EnqueueStep {
     } catch (error) {
       if (!isRequestTimeoutError(error)) throw error;
       this.spinner.stop(chalk.red('Timed out enqueuing translations'));
-      return logErrorAndExit(enqueueTimeoutError(error, this.force));
+      return logErrorAndExit(
+        enqueueTimeoutError(error, this.command, this.force)
+      );
     }
     this.spinner.stop(chalk.green('Translations enqueued successfully'));
     return jobs.filter(

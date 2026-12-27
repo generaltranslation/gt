@@ -119,7 +119,12 @@ describe('runStageFilesWorkflow font sync', () => {
     ];
     vi.mocked(collectFonts).mockResolvedValue(fonts);
 
-    const result = await runStageFilesWorkflow({ files, options, settings });
+    const result = await runStageFilesWorkflow({
+      files,
+      options,
+      settings,
+      command: 'translate',
+    });
 
     expect(collectFonts).toHaveBeenCalledWith(settings);
     expect(api.org).toHaveBeenCalledWith('org-id');
@@ -130,7 +135,12 @@ describe('runStageFilesWorkflow font sync', () => {
   it('skips the upload when no fonts are configured', async () => {
     vi.mocked(collectFonts).mockResolvedValue([]);
 
-    await runStageFilesWorkflow({ files, options, settings });
+    await runStageFilesWorkflow({
+      files,
+      options,
+      settings,
+      command: 'translate',
+    });
 
     expect(api.upsertAssets).not.toHaveBeenCalled();
   });
@@ -141,7 +151,12 @@ describe('runStageFilesWorkflow font sync', () => {
     ]);
     vi.mocked(api.upsertAssets).mockRejectedValueOnce(new Error('server down'));
 
-    const result = await runStageFilesWorkflow({ files, options, settings });
+    const result = await runStageFilesWorkflow({
+      files,
+      options,
+      settings,
+      command: 'translate',
+    });
 
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('Font sync failed')
@@ -168,7 +183,12 @@ describe('runStageFilesWorkflow font sync', () => {
       ],
     });
 
-    const result = await runStageFilesWorkflow({ files, options, settings });
+    const result = await runStageFilesWorkflow({
+      files,
+      options,
+      settings,
+      command: 'translate',
+    });
 
     expect(logger.success).toHaveBeenCalledWith('Synced 1 font(s)');
     expect(logger.warn).toHaveBeenCalledWith(
@@ -196,6 +216,7 @@ describe('runStageFilesWorkflow save-local gate', () => {
       files,
       options,
       settings: { ...settings, options: { saveLocal: true } } as Settings,
+      command: 'translate',
     });
 
     expect(userEditDiffsRun).toHaveBeenCalledTimes(1);
@@ -207,6 +228,7 @@ describe('runStageFilesWorkflow save-local gate', () => {
       files,
       options,
       settings: { ...settings, options: { saveLocal: false } } as Settings,
+      command: 'translate',
     });
 
     expect(userEditDiffsRun).not.toHaveBeenCalled();
@@ -215,7 +237,12 @@ describe('runStageFilesWorkflow save-local gate', () => {
   });
 
   it('skips saving local edits when options.saveLocal is not set', async () => {
-    const result = await runStageFilesWorkflow({ files, options, settings });
+    const result = await runStageFilesWorkflow({
+      files,
+      options,
+      settings,
+      command: 'translate',
+    });
 
     expect(userEditDiffsRun).not.toHaveBeenCalled();
     expect(result.enqueueResult).toEqual([]);
@@ -228,6 +255,7 @@ describe('runStageFilesWorkflow save-local gate', () => {
       files,
       options: { ...options, saveLocal: true } as TranslateFlags,
       settings: { ...settings, options: { saveLocal: false } } as Settings,
+      command: 'translate',
     });
 
     expect(userEditDiffsRun).not.toHaveBeenCalled();
@@ -248,6 +276,7 @@ describe('runStageFilesWorkflow errors', () => {
       files,
       options,
       settings,
+      command: 'translate',
     }).catch((caught: Error) => caught);
 
     expect(thrown).toBeInstanceOf(Error);
@@ -263,7 +292,7 @@ describe('runStageFilesWorkflow errors', () => {
     );
 
     await expect(
-      runStageFilesWorkflow({ files, options, settings })
+      runStageFilesWorkflow({ files, options, settings, command: 'translate' })
     ).rejects.toThrow(
       /^gt Error: Files could not be sent for translation\..*Details: Error: server down\.$/
     );

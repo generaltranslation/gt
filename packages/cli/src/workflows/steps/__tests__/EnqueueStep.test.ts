@@ -35,7 +35,7 @@ describe('EnqueueStep', () => {
   });
 
   it('does not call the enqueue API when there are no files to enqueue', async () => {
-    const step = new EnqueueStep(gt, settings);
+    const step = new EnqueueStep(gt, settings, 'translate');
 
     const result = await step.run([]);
 
@@ -72,7 +72,7 @@ describe('EnqueueStep', () => {
         fileFormat: 'JSON' as const,
       },
     ];
-    const step = new EnqueueStep(gt, settings, true);
+    const step = new EnqueueStep(gt, settings, 'translate', true);
 
     const result = await step.run(files);
 
@@ -103,27 +103,51 @@ describe('EnqueueStep', () => {
     it('says the translations may still have been queued after a timeout', async () => {
       gt.translateFiles.mockRejectedValue(timeoutError);
 
-      await expect(new EnqueueStep(gt, settings).run(files)).rejects.toThrow(
-        'gt Error: The request to enqueue translations timed out. The translations may still have been queued on the server. Run the command again later to collect them. Details: TimeoutError: Request timed out after 60000ms.'
+      await expect(
+        new EnqueueStep(gt, settings, 'translate').run(files)
+      ).rejects.toThrow(
+        'gt Error: The request to enqueue translations timed out. The translations may still have been queued on the server. Run `gt translate` again later to collect them. Details: TimeoutError: Request timed out after 60000ms.'
       );
       expect(spinner.stop).toHaveBeenCalledTimes(1);
     });
 
-    it('does not suggest repeating --force after a timeout', async () => {
-      gt.translateFiles.mockRejectedValue(timeoutError);
+    it.each([
+      ['translate', false, 'Run `gt translate` again later to collect them.'],
+      [
+        'translate',
+        true,
+        'Once they finish, run `gt translate` again with --force-download instead of --force to collect them without queuing them again.',
+      ],
+      [
+        'stage',
+        false,
+        'Run `gt stage` again, then run `gt download` once they finish.',
+      ],
+      [
+        'stage',
+        true,
+        'Run `gt stage` again without --force, then run `gt download --force-download` once they finish.',
+      ],
+      ['enqueue', false, 'Run `gt download` once they finish.'],
+      ['enqueue', true, 'Run `gt download --force-download` once they finish.'],
+    ] as const)(
+      'says how to collect translations after gt %s times out (force: %s)',
+      async (command, force, fix) => {
+        gt.translateFiles.mockRejectedValue(timeoutError);
 
-      await expect(
-        new EnqueueStep(gt, settings, true).run(files)
-      ).rejects.toThrow('with --force-download instead of --force');
-    });
+        await expect(
+          new EnqueueStep(gt, settings, command, force).run(files)
+        ).rejects.toThrow(`queued on the server. ${fix} Details:`);
+      }
+    );
 
     it('leaves other errors to the workflow', async () => {
       const error = new Error('server down');
       gt.translateFiles.mockRejectedValue(error);
 
-      await expect(new EnqueueStep(gt, settings).run(files)).rejects.toBe(
-        error
-      );
+      await expect(
+        new EnqueueStep(gt, settings, 'translate').run(files)
+      ).rejects.toBe(error);
     });
   });
 });

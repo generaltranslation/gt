@@ -334,7 +334,7 @@ describe('runDownloadWorkflow', () => {
     expect(result).toBe(false);
     expect(downloadFileBatch).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
-      'gt Warning: 1 translation(s) did not finish within 1 seconds. They are still running on the server. Once they finish, run the command again with --force-download instead of --force to collect them without queuing them again.'
+      'gt Warning: Could not confirm that 1 translation(s) finished within 1 seconds. They may still be queued or running on the server. Once they finish, run `gt translate` again with --force-download instead of --force to collect them without queuing them again.'
     );
   });
 
@@ -355,7 +355,7 @@ describe('runDownloadWorkflow', () => {
     expect(result).toBe(false);
     expect(downloadFileBatch).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-      'gt Warning: 2 translation(s) did not finish within 900 seconds. They are still running on the server. Run the command again later to collect them, or pass a larger --timeout <seconds> to wait longer.'
+      'gt Warning: Could not confirm that 2 translation(s) finished within 900 seconds. They may still be queued or running on the server. Run `gt translate` again later to collect them, or pass a larger --timeout <seconds> to wait longer.'
     );
   });
 });
