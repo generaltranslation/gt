@@ -105,9 +105,9 @@ Keep API keys on the server or in CI; never embed them in deployed browser or mo
 
 The client retries up to three times after the initial attempt. Set `retryPolicy: 'none'` to disable transport retries.
 
-- **Idempotent methods** (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`) and read-only file queries (`POST /v2/projects/{projectId}/files/query` and `POST /v2/projects/{projectId}/files/content/query`) retry network errors, `5xx` responses and `429` responses.
+- **Idempotent methods** (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`) and read-only file queries (`POST /v2/projects/{projectId}/files/query` and `POST /v2/projects/{projectId}/files/content/query`) retry network errors, `5xx` responses, and `429` responses.
 - **Other `POST` and `PATCH` requests** retry only `429` responses, never network errors or `5xx` responses.
-- **Delays:** For `429`, the client uses `Retry-After` (seconds or HTTP-date), then `RateLimit-Reset` (seconds), then a 60-second fallback. Other retries wait 500, 1000 and 2000 ms (`'exponential'`) or 500, 1000 and 1500 ms (`'linear'`).
+- **Delays:** For `429`, the client uses `Retry-After` (seconds or HTTP-date), then `RateLimit-Reset` (seconds), then a 60-second fallback. Other retries wait 500, 1000, and 2000 ms (`'exponential'`) or 500, 1000, and 1500 ms (`'linear'`).
 - **Cancellation:** Retry waits stop immediately when the caller's `AbortSignal` aborts. If a response arrived before cancellation, the client returns it so callers can distinguish a `429` from their own timeout. Otherwise it throws the abort reason.
 
 ### Timeouts [#timeoutms]

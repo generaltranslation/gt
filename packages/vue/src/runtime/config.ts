@@ -30,7 +30,7 @@ export function parseLocale(request: Pick<Request, 'headers'>): string {
 
 /**
  * Initialize once per module on both the server and the client. Calling again replaces the configuration and cache.
- * @param config - Source and target locales, translation loader and cache settings.
+ * @param config - Source and target locales, translation loader, and cache settings.
  */
 export function initializeGT(config: InitializeGTOptions): void {
   const runtimeConfig = addRuntimeCredentials(config ?? {}, 'gt-vue');

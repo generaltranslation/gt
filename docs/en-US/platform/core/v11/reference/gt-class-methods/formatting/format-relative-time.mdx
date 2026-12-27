@@ -35,7 +35,7 @@ formatRelativeTime(
 
 ## How it works [#how-it-works]
 
-- **Locale resolution.** When `locales` is omitted, the method uses the instance's target locale, then the source locale and `en`.
+- **Locale resolution.** When `locales` is omitted, the method uses the instance's target locale, then the source locale, and `en`.
 - **Intl-backed.** Formatting is delegated to the browser-native [`Intl.RelativeTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat).
 - **Defaults.** `numeric` defaults to `'auto'` (so `-1 day` becomes "yesterday" rather than "1 day ago") and `style` defaults to `'long'`.
 

@@ -2,7 +2,7 @@
   "title": "React",
   "icon": "React",
   "root": true,
-  "description": "Next.js, TanStack & more",
+  "description": "Next.js, TanStack, & more",
   "pages": [
     "./v11",
     "./v12"
