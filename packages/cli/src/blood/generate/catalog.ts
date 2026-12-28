@@ -1,13 +1,6 @@
 import type { CustomMapping } from '@generaltranslation/format';
-import {
-  translator,
-  deferred,
-  inlineLookup,
-  links,
-  fieldName,
-  signature,
-  scopedField,
-} from './methods.js';
+import { links, fieldName, signature } from './methods.js';
+import { provider } from './provider.js';
 import type { Distribution } from './distribution.js';
 import { taggedRuntime } from './tagged.js';
 import { localeConfig } from './locales.js';
@@ -83,7 +76,6 @@ function generateMessage(
   name: string,
   translations: Translation[],
   canonical: Map<string, string>,
-  scoped: string[],
   packs?: Distribution
 ) {
   const { tree, formats } =
@@ -91,16 +83,10 @@ function generateMessage(
       ? { tree: message.update.source, formats: {} }
       : icuToMessage(message.source);
   const fields = fieldsFor(tree);
-  if (message.fractional) fields.set('count', 'f64');
   message.tag?.slots.forEach((type, i) => {
     if (type === 'f64') fields.set('v' + i, type);
   });
-  const sig = signature(message, name, fields);
-  if (message.name && !message.inline) {
-    const wrapper = scopedField(name, sig, message.rich);
-    if (wrapper) scoped.push(wrapper);
-  }
-  const lines = sig.declaration;
+  const lines = signature(name, fields, message.rich, !!message.name);
   const feature = packs?.features.get(message.update.metadata.hash!);
   const source = translations.at(-1)!;
   // Check eligibility before emitting any packed leaves. All variants must
@@ -137,7 +123,6 @@ function generateMessage(
         indent(
           renderBody(translated, fields, formats, message.rich, language, {
             leaf: (text) => leaf(text, true),
-            count: sig.count,
           }),
           12
         ) +
@@ -177,15 +162,12 @@ function generateMessage(
   }
   if (!simple) lines.push('    move out');
   lines.push('}');
-  if (message.rich && message.name)
-    lines.push('', links(tree, name, sig, scoped));
+  if (message.rich && message.name) lines.push('', links(tree, name, fields));
   return lines.join('\n');
 }
 
 // Fail before upload on invalid signatures and unsupported source formats.
-// Plain inline calls have already been checked by the extractor.
 export function validateSource(message: BloodMessage) {
-  if (!message.name && !message.tag) return;
   if (message.name) fieldName(message.name);
   if (typeof message.update.source !== 'string') {
     const { tree, formats } = icuToMessage(message.source);
@@ -205,37 +187,33 @@ export function generateCatalog(
   const config = localeConfig(locales, mapping);
   const output = [
     header,
-    'namespace messages',
+    'namespace t',
     config.output,
-    translator(!!packs),
+    provider(locales, !!packs),
   ];
   const named = new Set(messages.map((m) => m.name).filter(Boolean));
-  const plain = new Map<string, string>();
-  const rich = new Map<string, string>();
   const tags = new Map<NonNullable<BloodMessage['tag']>, string>();
-  const scoped: string[] = [];
   // Formatting metadata and the kind of numeric input do not contribute
   // to the GT hash. Keep one translation but separate native signatures.
   const emitted = new Map<string, Map<string, string>>();
   for (const m of messages) {
-    const lookup = m.rich ? rich : plain;
     try {
-      if (!m.name && !m.tag && lookup.has(m.source)) continue;
       if (m.rich && m.name && named.has(m.name + '_links'))
         throw new Error(m.name + '_links is reserved for typed tag bindings');
       let name = m.name
         ? fieldName(m.name)
-        : 'gt_inline_' + m.update.metadata.hash + (m.rich ? '_rich' : '');
+        : 'gt_inline_' + m.update.metadata.hash;
       if (!m.name) {
+        if (!m.tag)
+          throw new Error('Expected a Blood string tag or declared field');
         const variants = emitted.get(name) ?? new Map<string, string>();
         emitted.set(name, variants);
-        const key = m.tag?.slots.some((type) => type !== 'str')
+        const key = m.tag.slots.some((type) => type !== 'str')
           ? JSON.stringify([m.source, m.tag.slots])
           : '';
         const existing = variants.get(key);
         name = existing ?? (variants.size ? name + '_' + variants.size : name);
-        if (m.tag) tags.set(m.tag, name);
-        else lookup.set(m.source, name);
+        tags.set(m.tag, name);
         if (existing) continue;
         variants.set(key, name);
       }
@@ -245,7 +223,6 @@ export function generateCatalog(
           name,
           variants(m, defaultLocale, catalogs, strict, config.canonical),
           config.canonical,
-          scoped,
           packs
         )
       );
@@ -256,8 +233,7 @@ export function generateCatalog(
       );
     }
   }
-  output.push(inlineLookup(plain, false), inlineLookup(rich, true), deferred);
   if (packs) output.push(packs.builder.output());
-  if (tags.size || scoped.length) output.push(taggedRuntime(tags, scoped));
+  if (tags.size) output.push(taggedRuntime(tags));
   return output.join('\n\n') + '\n';
 }

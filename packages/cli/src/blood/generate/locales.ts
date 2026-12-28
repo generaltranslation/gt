@@ -64,8 +64,8 @@ ${choices.join('\n')}
     default_locale()
 }
 
-pub fn is_rtl(locale: str) -> bool {
-${rtl.length ? '    let lang = resolve(locale)\n    ' + rtl.map((locale) => 'lang == ' + literal(locale)).join(' || ') : '    false'}
+pub fn is_rtl() -> bool needs { Intl } {
+${rtl.length ? '    let lang = locale()\n    ' + rtl.map((locale) => 'lang == ' + literal(locale)).join(' || ') : '    false'}
 }
 
 ${next}

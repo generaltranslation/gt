@@ -142,7 +142,7 @@ export class PackBuilder {
           `        ${literal(this.features[i]!.name)} => ${arm(items, i)},`
       );
       return [
-        `pub fn Translator.${signature} {`,
+        `pub fn Catalog.${signature} {`,
         '    match feature {',
         ...cases,
         `        _ => ${fallback}`,
@@ -152,12 +152,12 @@ export class PackBuilder {
     };
     return [
       method(
-        'pack_path(t: Translator, feature: str) -> str',
+        'pack_path(t: Catalog, feature: str) -> str',
         (items) => byLocale(items, ({ file }) => literal(file), '""'),
         '""'
       ),
       method(
-        'load(mut t: Translator, feature: str, bytes: [u8]) -> bool',
+        'load(mut t: Catalog, feature: str, bytes: [u8]) -> bool',
         (items, i) =>
           byLocale(
             items,
@@ -167,7 +167,7 @@ export class PackBuilder {
         'false'
       ),
       method(
-        'has_pack(t: Translator, feature: str) -> bool',
+        'has_pack(t: Catalog, feature: str) -> bool',
         (_, i) => `t.packs.has(${i})`,
         'false'
       ),

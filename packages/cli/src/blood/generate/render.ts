@@ -160,7 +160,6 @@ export function renderBody(
   language: string,
   options: {
     leaf?: (text: string) => string;
-    count?: string;
   } = {}
 ): string {
   const leaf = options.leaf ?? literal;
@@ -188,12 +187,7 @@ export function renderBody(
         continue;
       }
       const [name, kind, style] = node;
-      const value =
-        kind === 'tag'
-          ? ''
-          : name === 'count' && options.count
-            ? options.count
-            : 'values.' + identifier(name);
+      const value = kind === 'tag' ? '' : 'values.' + identifier(name);
       const context = Object.hasOwn(formats, name) ? formats[name]! : {};
       switch (kind) {
         case undefined:

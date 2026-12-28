@@ -12,17 +12,6 @@ export function startsWith(tokens: Token[], i: number, ...words: string[]) {
   return words.every((word, j) => tokens[i + j]?.text === word);
 }
 
-/** Nested argument lists are already grouped. A trailing comma is optional. */
-export function hasOneArgument(tokens: Token[]) {
-  return (
-    tokens.length > 0 &&
-    tokens[0]?.text !== ',' &&
-    !tokens.some(
-      (token, index) => token.text === ',' && index !== tokens.length - 1
-    )
-  );
-}
-
 export function literal(token?: Token) {
   const parts = token?.parts;
   return parts?.length === 1 && typeof parts[0] === 'string'

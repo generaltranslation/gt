@@ -138,10 +138,11 @@ describe('Blood catalogs', () => {
   });
   it('compiles finite inline variants once and emits static rich runs', async () => {
     const messages = await fromSource(`
-messages.t(l,"Archive")
-messages.msg("Archive")
-messages.T(l,"Read <link>this</link>.")
-messages.t(l,gt.derive(if flag { "Archive" } else { "Delete" }))
+t"Archive"
+t"Archive"
+t"Delete"
+@derive(gt.Messages) struct Rich { guide: str = "Read <link>this</link>." }
+t"\${t.derive(if flag { "Archive" } else { "Delete" })}"
 `);
     const code = generateCatalog(
       messages,
@@ -154,6 +155,7 @@ messages.t(l,gt.derive(if flag { "Archive" } else { "Delete" }))
     );
     expect(code.match(/"Archive" => gt_inline/g)).toHaveLength(1);
     expect(code).toContain('"Delete" => gt_inline');
+    expect(code.match(/priv fn gt_inline_/g)).toHaveLength(2);
     expect(code).toContain('gt.from_runs');
     expect(code).toContain('tags: ["link"]');
     expect(code).toContain('lang == "ar"');
@@ -164,7 +166,7 @@ messages.t(l,gt.derive(if flag { "Archive" } else { "Delete" }))
   it('rejects conflicting field types and generated names', async () => {
     const types = await field('{n} {n, number}');
     expect(() => types()).toThrow(/text and a numeric/);
-    const names = await field('Bad', 'msg');
+    const names = await field('Bad', 'locale');
     expect(() => names()).toThrow(/reserved/);
     const invalid = await field('{namespace}');
     expect(() => invalid()).toThrow(/identifier/);
@@ -174,7 +176,7 @@ messages.t(l,gt.derive(if flag { "Archive" } else { "Delete" }))
 describe('Blood file writes', () => {
   it('avoids changes in check mode and when current', () => {
     const file = path.join(root, 'gt_generated.blood');
-    const source = header + '\nnamespace messages\n';
+    const source = header + '\nnamespace t\n';
     expect(() => writeCatalog(file, source, true)).toThrow(/out of date/);
     expect(readdirSync(root)).toEqual([]);
     expect(writeCatalog(file, source, false)).toBe(true);
@@ -195,15 +197,41 @@ describe('Blood file writes', () => {
   });
 });
 
-describe('Blood bound translators', () => {
-  it('keeps both literal spellings of a normalized ICU message and emits its body once', async () => {
-    const messages = await fromSource(`let t = messages.bind(locale)
-t.text("Don't")
-t.text("Don''t")`);
-    const code = generateCatalog(messages, 'en', new Map());
-    expect(code).toContain('"Don\'t" => gt_inline_');
-    expect(code).toContain('"Don\'\'t" => gt_inline_');
-    expect(code.match(/priv fn gt_inline_/g)).toHaveLength(1);
+describe('Blood catalog scopes', () => {
+  it('exposes one scoped API for named, rich and inline messages', async () => {
+    const messages = await fromSource(`@derive(gt.Messages) struct Dialog {
+      help: str = "Read <guide>{topic}</guide>"
+      header: str = "Welcome"
+    }
+    t"Hello, $name!"`);
+    const code = generateCatalog(messages, 'en', new Map([['es', {}]]));
+    expect(code.match(/^namespace .+$/gm)).toEqual(['namespace t']);
+    expect(code).not.toMatch(
+      /\bTranslator\b|\bmessages\.|t\.text\.begin|pub fn (?:bind|msg|select|T|t|catalog)\(/
+    );
+    expect(code).toContain('pub fn header() -> str needs { Intl }');
+    expect(code).toContain(
+      'pub fn help(values: Args_help) -> gt.Rich needs { Intl }'
+    );
+    expect(code).toContain('pub fn help_links<Msg: std.Clone>');
+    expect(code).toContain('priv struct Catalog');
+    expect(code).toContain('pub fn set_locale(code: str) needs { Intl }');
+    expect(code).toContain('gt_index(resolve(gt.system_locale()))');
+    expect(code).toContain('std.cell.Cell.new(2u64)');
+    expect(code).not.toContain('pub layer Packs');
+  });
+
+  it.each([
+    'num',
+    'Ordinal',
+    'Packs',
+    'set_locale',
+    'gt_current',
+    'Args_help',
+    'begin',
+  ])('rejects collisions with the generated t namespace: %s', async (id) => {
+    const build = await field('Hello', id);
+    expect(() => build()).toThrow(/reserved/);
   });
 
   it('preserves the configured locale order and permits a source-only build', () => {
@@ -223,15 +251,11 @@ t.text("Don''t")`);
     ).toThrow(/reserved/);
   });
 
-  it('assigns one owner per hash, hoisting shared, ambiguous and deferred messages', async () => {
-    writeFileSync(
-      path.join(root, 'inbox.blood'),
-      'messages.t(locale, "Shared") messages.t(locale, "Inbox")'
-    );
-    writeFileSync(path.join(root, 'both.blood'), 'messages.t(locale, "Two")');
-    const messages = await fromSource(
-      'let t = messages.bind(locale) t.msg("Later") t.text("Shared") t.text("Menu")'
-    );
+  it('assigns one owner per hash, hoisting shared and ambiguous messages', async () => {
+    writeFileSync(path.join(root, 'inbox.blood'), 't"Shared" t"Inbox"');
+    writeFileSync(path.join(root, 'both.blood'), 't"Two"');
+    const messages = await fromSource('t"Shared" t"Menu"');
+    expect(messages).toHaveLength(5);
     const packs = distribution(messages, {
       mode: 'packs',
       chunks: {
@@ -251,8 +275,9 @@ t.text("Don''t")`);
   });
 
   it('borrows packed leaves and checks all actions and formatted arguments', async () => {
-    const messages = await fromSource(`let t = messages.bind(locale)
-t.item_links("Buy <item>{title}</item> for {cost, number}", title: title, cost: cost, item: .Buy)`);
+    const messages = await fromSource(`@derive(gt.Messages) struct Shop {
+  item: str = "Buy <item>{title}</item> for {cost, number}"
+}`);
     const hash = messages[0]!.update.metadata.hash!;
     const packs = distribution(messages, { mode: 'packs' });
     const tree = [
@@ -271,6 +296,11 @@ t.item_links("Buy <item>{title}</item> for {cost, number}", title: title, cost: 
     );
     expect(code).toContain('title: str, cost: f64, item: Msg');
     expect(code).toContain('out.push(m.packs.view_text(');
+    expect(code).toContain(
+      'pub layer Packs(m: view Catalog): Locale needs { Locale }'
+    );
+    expect(code).toContain('pub fn catalog(code: str) -> Catalog');
+    expect(code).toContain('else { Locale.with(i, f) }');
     expect(code).not.toContain('Comprar');
   });
 });
@@ -283,7 +313,7 @@ describe('Blood interpolators', () => {
         ' t"$name, you have ${t.Plural { n, one: "# file", other: "# files" }}."',
         '}',
         'fn other(user: str,k: i64) -> str needs { t.Intl } {',
-        ' t.text"$user, you have ${t.Plural { other: "# files", n: k, one: "# file" }}."',
+        ' t"$user, you have ${t.Plural { other: "# files", n: k, one: "# file" }}."',
         '}',
       ].join('\n')
     );
@@ -302,18 +332,17 @@ describe('Blood interpolators', () => {
     expect(output).toContain(
       'v0: b.first.text.clone(), v1: b.rest[0].quantity'
     );
-    expect(output).toContain('pub layer For(locale: str)');
-    expect(output).toContain('pub layer Loaded(m: view messages.Translator)');
+    expect(output).toContain('pub bundle Intl = { Locale.App, gt.Intl }');
     expect(output).toContain(
       'Builder.finish(move b: Builder) -> str needs { Intl }'
     );
   });
 
-  it('emits plain string tags without an ICU effect and allows existing bindings in other scopes', async () => {
+  it('keeps plain tags on the direct lookup path under the same provider', async () => {
     const messages = await fromSource(
       [
         'fn first() { t"Save" }',
-        'fn second(t: messages.Translator) { t.text("Save") }',
+        'fn second() { t"Save" }',
         'fn third(t: Widget) { t.text("ignored") }',
         'fn fourth() { other.t"No" }',
       ].join('\n')
@@ -321,11 +350,11 @@ describe('Blood interpolators', () => {
     expect(messages.map((m) => m.source)).toEqual(['Save', 'Save']);
     const output = generateCatalog(messages, 'en', new Map());
     expect(output.match(/priv fn gt_inline_/g)).toHaveLength(1);
-    expect(output).toContain('pub fn gt_label(m: Translator, value: str)');
+    expect(output).toContain('priv fn gt_label(m: Catalog, value: str)');
     expect(output).not.toContain('pub struct Slot');
     expect(output).not.toContain('Builder.step');
     expect(output).toContain(
-      'Builder.finish(move b: Builder) -> str needs { Locale }'
+      'Builder.finish(move b: Builder) -> str needs { Intl }'
     );
   });
 });

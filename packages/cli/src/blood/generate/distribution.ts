@@ -41,7 +41,7 @@ export function distribution(
       match: (file: string) => micromatch([file], patterns).length > 0,
     };
   });
-  // Resolve ownership by GT hash. Shared, ambiguous, deferred and unassigned
+  // Resolve ownership by GT hash. Shared, ambiguous and unassigned
   // messages must remain available before any specific feature loads.
   const files = new Map<string, string>();
   function feature(file: string) {
@@ -59,7 +59,7 @@ export function distribution(
     const { hash, filePaths } = message.update.metadata;
     if (!hash) throw new Error('Expected a Blood message hash');
     for (const file of filePaths?.length ? filePaths : [message.file]) {
-      const selected = message.deferred ? 'common' : feature(file);
+      const selected = feature(file);
       const previous = owners.get(hash);
       owners.set(hash, previous && previous !== selected ? 'common' : selected);
     }

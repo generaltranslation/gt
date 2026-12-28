@@ -1,19 +1,17 @@
 import { MAX_MESSAGE_VARIANTS } from 'generaltranslation/internal';
-import { startsWith, type Token } from './tokens.js';
+import { literal, startsWith, type Token } from './tokens.js';
 
 type Fail = (message: string, fix?: string) => never;
 
 export function messageVariants(
   tokens: Token[],
   source: string,
-  fail: Fail,
-  select = false,
-  namespace: 'gt' | 't' = 'gt'
+  fail: Fail
 ): string[] {
   function dynamic(): never {
     return fail(
       'A Blood message contains a dynamic expression',
-      `Use a literal, ${namespace}.derive with literal if or match branches, or an @derive(gt.Messages) field for variables`
+      'Use t.derive with literal if or match branches, or interpolate a value directly'
     );
   }
 
@@ -32,28 +30,6 @@ export function messageVariants(
     return result;
   }
 
-  function expand(parts: (string | Token[])[]) {
-    let texts = [''];
-    for (const part of parts) {
-      const values = typeof part === 'string' ? [part] : derived(part);
-      checkSize(texts.length * values.length);
-      texts = unique(
-        texts.flatMap((prefix) => values.map((value) => prefix + value))
-      );
-    }
-    return texts;
-  }
-
-  function derived(expression: Token[], receiver = 'gt'): string[] {
-    if (
-      expression.length !== 4 ||
-      !startsWith(expression, 0, receiver, '.', 'derive', '(')
-    )
-      return dynamic();
-    const args = expression[3]?.body ?? [];
-    return branches(args.at(-1)?.text === ',' ? args.slice(0, -1) : args);
-  }
-
   function branches(expression: Token[]): string[] {
     const { values, end } = branch(expression, 0);
     return end === expression.length ? values : dynamic();
@@ -64,7 +40,8 @@ export function messageVariants(
     start: number
   ): { values: string[]; end: number } {
     const first = expression[start];
-    if (first?.parts) return { values: expand(first.parts), end: start + 1 };
+    const text = literal(first);
+    if (text !== undefined) return { values: [text], end: start + 1 };
     if (first?.body && (first.text === '{' || first.text === '('))
       return { values: branches(first.body), end: start + 1 };
     if (first?.text === 'if') {
@@ -118,9 +95,8 @@ export function messageVariants(
   }
 
   // The Blood compiler checks exhaustiveness on the original match.
-  if (select) return tokens[0]?.text === 'match' ? branches(tokens) : dynamic();
-  const parts = tokens[0]?.parts;
-  return tokens.length === 1 && parts
-    ? expand(parts)
-    : derived(tokens, namespace);
+  if (tokens.length !== 4 || !startsWith(tokens, 0, 't', '.', 'derive', '('))
+    return dynamic();
+  const args = tokens[3]?.body ?? [];
+  return branches(args.at(-1)?.text === ',' ? args.slice(0, -1) : args);
 }

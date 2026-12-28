@@ -7,7 +7,7 @@ import { literal, startsWith, type Token } from './tokens.js';
 type Fail = (message: string, fix?: string) => never;
 type Slot = 'str' | 'i64' | 'f64';
 type Shape = { kind?: string; selectors?: string[] };
-type Tagged = {
+export type Tagged = {
   source: string;
   key: string[];
   slots: Slot[];
@@ -33,6 +33,15 @@ function escapeText(text: string) {
 
 const choiceKind = /^(?:Plural|Ordinal|Fractional)(?:Parts)?$/;
 const formatters = ['num', 'currency', 'unit', 'date', 'time'];
+
+export function isTagHelper(name: string): boolean {
+  return (
+    choiceKind.test(name) ||
+    formatters.includes(name) ||
+    name === 'derive' ||
+    name === 'part'
+  );
+}
 
 function selector(field: string) {
   return field.startsWith('eq_')
@@ -161,13 +170,7 @@ function checkValue(tokens: Token[], fail: Fail) {
     if (tokens[i - 1]?.text === '.' || !startsWith(tokens, i, 't', '.'))
       continue;
     const helper = tokens[i + 2]?.text;
-    if (
-      helper &&
-      (choiceKind.test(helper) ||
-        formatters.includes(helper) ||
-        helper === 'part' ||
-        helper === 'derive')
-    )
+    if (helper && isTagHelper(helper))
       fail(`Write t.${helper} directly in its own interpolation`);
   }
 }
@@ -311,7 +314,7 @@ export function taggedVariants(
 ): Tagged[] {
   let variants: string[][] = [[]];
   const first = tagged(token, fail, (expr) => {
-    const choices = messageVariants(expr, source, fail, false, 't');
+    const choices = messageVariants(expr, source, fail);
     if (variants.length * choices.length > MAX_MESSAGE_VARIANTS)
       fail(
         `A Blood message has more than ${MAX_MESSAGE_VARIANTS} possible texts`,

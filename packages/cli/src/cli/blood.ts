@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { Option, type Command } from 'commander';
 import { watchBlood } from '../blood/generate/watch.js';
+import { literal } from '../blood/generate/render.js';
 import { compileBlood } from '../blood/generate/compile.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { logger } from '../console/logger.js';
@@ -135,7 +136,11 @@ export class BloodCLI extends InlineCLI {
             config === 'gt.config.json'
               ? 'gt blood'
               : `gt blood --config ${JSON.stringify(config)}`;
-          const nextStep = `In main, use t"Save" inside provide { gt.Intl, t.For(locale) } { ... }, run ${build}, then run blood check.`;
+          const target = locales.locales?.[0];
+          const switchLocale = target
+            ? ` To switch languages, call t.set_locale(${literal(target)}) in that scope.`
+            : '';
+          const nextStep = `In main, use t"Save" inside provide { t.Intl } { ... }.${switchLocale} Run ${build}, then blood check.`;
           logger.endCommand(nextStep);
           return { outcome: 'success', nextSteps: [nextStep] };
         })

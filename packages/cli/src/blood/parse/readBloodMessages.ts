@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { tagged } from './tagged.js';
+import type { Tagged } from './tagged.js';
 import type { Updates } from 'generaltranslation';
 import {
   createDiagnosticMessage,
@@ -18,7 +18,6 @@ import { SURROUNDING_LINE_COUNT } from '../../utils/constants.js';
 import { validateSource } from '../generate/catalog.js';
 import { bloodError } from './tokens.js';
 import { findBloodMessages } from './findBloodMessages.js';
-import { validateBindings, type InlineMethod } from './inlineMethod.js';
 
 export type BloodMessage = {
   name?: string;
@@ -27,11 +26,7 @@ export type BloodMessage = {
   line: number;
   update: Updates[number];
   rich: boolean;
-  inline?: InlineMethod['inline'];
-  branches?: string[];
-  fractional?: boolean;
-  deferred?: boolean;
-  tag?: ReturnType<typeof tagged>;
+  tag?: Tagged;
 };
 
 const exclude = [
@@ -54,8 +49,7 @@ async function* sources(files: string[]) {
 
 async function scan(
   patterns: string[] | undefined,
-  includeSourceCode: boolean,
-  combineMethods = false
+  includeSourceCode: boolean
 ) {
   const messages: BloodMessage[] = [];
   const errors: string[] = [];
@@ -69,24 +63,19 @@ async function scan(
 
   for await (const { filename, code } of sources(files)) {
     const file = path.relative(cwd, filename);
-    if (
-      !code.includes('messages') &&
-      !code.includes('Messages') &&
-      !/\bt[".]/.test(code)
-    )
-      continue;
+    if (!code.includes('Messages') && !/\bt[".]/.test(code)) continue;
     const lines = includeSourceCode ? code.split('\n') : undefined;
     let line = 1;
     let nextLine = code.indexOf('\n');
     try {
       for (const site of findBloodMessages(file, code)) {
-        const { start, end, name, texts } = site;
+        const { start, end, name, variants } = site;
         while (nextLine >= 0 && nextLine < start) {
           line++;
           nextLine = code.indexOf('\n', nextLine + 1);
         }
         const metadata = { ...site.metadata, filePaths: [file] };
-        if (texts.length > 1) metadata.staticId = `${file}:${start}`;
+        if (variants.length > 1) metadata.staticId = `${file}:${start}`;
         if (lines) {
           const last = line + code.slice(start, end).split('\n').length - 1;
           metadata.sourceCode = {
@@ -106,8 +95,7 @@ async function scan(
             ],
           };
         }
-        for (const [index, source] of texts.entries()) {
-          const tag = site.tags?.[index];
+        for (const { source, tag } of variants) {
           let tree;
           try {
             // Text without ICU syntax is already a canonical message tree.
@@ -121,55 +109,10 @@ async function scan(
               formatDiagnosticErrorDetails(error)
             );
           }
-          let rich = site.rich;
-          if (site.bindings) {
-            try {
-              validateBindings(tree, site.bindings, site.branches, site.links);
-            } catch (error) {
-              throw bloodError(
-                file,
-                code,
-                start,
-                formatDiagnosticErrorDetails(error) ??
-                  'Invalid Blood message arguments'
-              );
-            }
-          }
-          if (typeof tree !== 'string')
+          let rich = false;
+          if (name && typeof tree !== 'string')
             forEachPlaceholder(tree, (node) => {
-              if (
-                site.fractional &&
-                node[0] === 'count' &&
-                (node[1] === 'date' ||
-                  node[1] === 'time' ||
-                  node[1] === 'selectordinal')
-              ) {
-                throw bloodError(
-                  file,
-                  code,
-                  start,
-                  `A fractional Blood count cannot be used for ${node[1]}`,
-                  'Supply a separate integer argument for this placeholder'
-                );
-              }
-              if (node[1] === 'tag') {
-                if (!name && !site.rich)
-                  throw bloodError(
-                    file,
-                    code,
-                    start,
-                    'This Blood message contains a tag',
-                    'Use messages.T or a bound translator’s rich method for rich text'
-                  );
-                rich = true;
-              } else if (!name && !tag)
-                throw bloodError(
-                  file,
-                  code,
-                  start,
-                  `Inline Blood message has a variable "${node[0]}"`,
-                  'Move the message into an @derive(gt.Messages) field to generate a typed function'
-                );
+              if (node[1] === 'tag') rich = true;
             });
           const update: Updates[number] = {
             dataFormat: 'MESSAGE_TREE',
@@ -199,32 +142,19 @@ async function scan(
             source,
             update,
             rich,
-            ...(site.inline && { inline: site.inline }),
-            ...(site.branches && { branches: site.branches }),
-            ...(site.fractional && { fractional: true }),
             ...(tag && { tag }),
-            ...(site.deferred && { deferred: true }),
           };
           if (name) {
             const previous = names.get(name);
-            if (!previous) names.set(name, message);
-            else if (
-              !site.inline ||
-              site.inline !== previous.inline ||
-              site.fractional !== previous.fractional ||
-              source !== previous.source
-            ) {
+            if (previous)
               throw bloodError(
                 file,
                 code,
                 start,
                 `Duplicate Blood message field "${name}", first declared at ${previous.file}:${previous.line}`,
-                'Use one template per method and unique names across @derive(gt.Messages) fields'
+                'Use unique names across @derive(gt.Messages) fields'
               );
-            } else if (combineMethods) {
-              dedupeUpdates([previous.update, update]);
-              continue;
-            }
+            names.set(name, message);
           }
           messages.push(message);
         }
@@ -241,7 +171,7 @@ async function scan(
 export async function readBloodMessages(
   patterns?: string[]
 ): Promise<BloodMessage[]> {
-  const { messages, errors } = await scan(patterns, false, true);
+  const { messages, errors } = await scan(patterns, false);
   if (errors.length)
     throw new Error(
       createDiagnosticMessage({

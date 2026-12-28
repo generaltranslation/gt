@@ -21,7 +21,7 @@ describe('Blood tagged strings', () => {
   });
 
   it('indexes arbitrary expressions by hole order, including empty literal fragments', () => {
-    expect(parse('t.text"😄 $who${format(a, b)}:é"')).toEqual({
+    expect(parse('t"😄 $who${format(a, b)}:é"')).toEqual({
       source: '😄 {v0}{v1}:é',
       key: ['😄 ', 'v', '', 'v', ':é'],
       slots: ['str', 'str'],

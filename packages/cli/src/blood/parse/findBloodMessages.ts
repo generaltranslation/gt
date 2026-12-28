@@ -1,24 +1,18 @@
 import type { Updates } from 'generaltranslation';
 import {
   bloodError,
-  hasOneArgument,
   literal,
   startsWith,
   tokenizeBlood,
   type Token,
 } from './tokens.js';
-import { taggedVariants } from './tagged.js';
-import { messageVariants } from './derive.js';
-import { inlineMethod, type InlineMethod } from './inlineMethod.js';
+import { isTagHelper, taggedVariants, type Tagged } from './tagged.js';
 
-type Site = Partial<InlineMethod> & {
+type Site = {
   start: number;
   end: number;
-  texts: string[];
-  rich: boolean;
-  deferred?: boolean;
-  links?: boolean;
-  tags?: ReturnType<typeof taggedVariants>;
+  name?: string;
+  variants: { source: string; tag?: Tagged }[];
   metadata: Updates[number]['metadata'];
 };
 
@@ -88,8 +82,7 @@ export function findBloodMessages(file: string, source: string): Site[] {
         start,
         end: value.end,
         name,
-        texts: [text],
-        rich: false,
+        variants: [{ source: text }],
         metadata,
       });
       i += 5;
@@ -97,113 +90,33 @@ export function findBloodMessages(file: string, source: string): Site[] {
     }
   }
 
-  function method(
-    tokens: Token[],
-    index: number,
-    start: number,
-    bound: boolean
-  ) {
-    const helper = tokens[index]?.text;
-    const call = tokens[index + 1];
-    if (!helper || call?.text !== '(' || !call.body) return;
-    const fail = failAt(start);
-    const args = call.body;
-    const rich = helper === (bound ? 'rich' : 'T');
-    const deferred = helper === 'msg';
-    const select = bound && helper === 'select';
-    if (!rich && !deferred && !select && helper !== (bound ? 'text' : 't')) {
-      if (bound) {
-        const links = helper.endsWith('_links');
-        const inline = inlineMethod(
-          links ? helper.slice(0, -6) : helper,
-          args,
-          fail
-        );
-        if (inline)
-          sites.push({
-            start,
-            end: call.end,
-            rich,
-            links,
-            metadata: {},
-            ...inline,
-          });
-      }
-      return;
-    }
-    const locale = !bound && !deferred;
-    const comma = locale ? args.findIndex((arg) => arg.text === ',') : -1;
-    if (locale && comma < 1)
-      fail(`messages.${helper} needs a locale and a message`);
-    const expression = args.slice(
-      comma + 1,
-      args.at(-1)?.text === ',' ? -1 : undefined
-    );
-    const text =
-      !select && expression.length === 1 ? literal(expression[0]) : undefined;
-    sites.push({
-      start,
-      end: call.end,
-      texts:
-        text === undefined
-          ? messageVariants(expression, source, fail, select)
-          : [text],
-      rich,
-      ...(deferred && { deferred: true }),
-      metadata: {},
-    });
-  }
-
-  // Only track translator names and local bindings that hide the messages namespace.
-  function declare(
-    scope: Map<string, boolean>,
-    name: string,
-    receiver: boolean
-  ) {
-    if (receiver || name === 'messages' || name === 't')
-      scope.set(name, receiver);
-    else scope.delete(name);
-  }
-
-  const quotes = new WeakSet<Token>();
-  function walk(
-    tokens: Token[],
-    parent?: ReadonlyMap<string, boolean>,
-    inTag = false
-  ) {
-    let scope = new Map(parent);
-    let blockScope: Map<string, boolean> | undefined;
-    let pending: { at: number; name: string; receiver: boolean } | undefined;
+  // Track local bindings that shadow the t namespace.
+  function walk(tokens: Token[], parentShadowed = false, inTag = false) {
+    let shadowed = parentShadowed;
+    let shadowBlock = false;
+    let nextQuote: Token | undefined;
+    let shadowAt = -1;
     for (const [i, token] of tokens.entries()) {
       const { start } = token;
-      if (pending?.at === i) {
-        declare(scope, pending.name, pending.receiver);
-        pending = undefined;
-      }
-      // Each match arm gets its own bindings, including enum payloads.
-      if (token.text === '=>' && parent?.size) {
-        scope = new Map(parent);
+      if (i === shadowAt) shadowed = true;
+      if (token.text === '=>') {
+        // A pattern's bindings end at the next arm.
         const pattern = tokens[i - 1];
-        if (pattern?.body) {
-          for (const part of pattern.body) {
-            if (scope.has(part.text) || part.text === 'messages')
-              declare(scope, part.text, false);
-          }
-        } else if (pattern && tokens[i - 2]?.text !== '.') {
-          declare(scope, pattern.text, false);
-        }
+        shadowed =
+          parentShadowed ||
+          (pattern?.text === 't' && tokens[i - 2]?.text !== '.') ||
+          !!pattern?.body?.some((part) => part.text === 't');
       }
-      if (
-        token.text === 't' &&
-        tokens[i - 1]?.text !== '.' &&
-        !scope.has('t')
-      ) {
+      if (!shadowed && token.text === 't' && tokens[i - 1]?.text !== '.') {
+        if (
+          startsWith(tokens, i + 1, '.', 'text', '"') &&
+          tokens[i + 2]!.end === tokens[i + 3]!.start
+        )
+          failAt(start)('Use t"…" instead of t.text"…"');
         if (
           !inTag &&
           tokens[i + 1]?.text === '.' &&
-          /^(?:(?:Plural|Ordinal|Fractional)(?:Parts)?|num|currency|unit|date|time|part|derive)$/.test(
-            tokens[i + 2]?.text ?? ''
-          ) &&
+          isTagHelper(tokens[i + 2]?.text ?? '') &&
           ['{', '(', '"'].includes(tokens[i + 3]?.text ?? '')
         ) {
           failAt(start)(
@@ -213,21 +126,14 @@ export function findBloodMessages(file: string, source: string): Site[] {
             'Keep the message structure in t"…" and pass variables as values'
           );
         }
-        const last = startsWith(tokens, i + 1, '.', 'text') ? i + 3 : i + 1;
-        const quote = tokens[last];
-        if (
-          quote?.parts &&
-          quote.text === '"' &&
-          tokens[last - 1]?.end === quote.start
-        ) {
-          quotes.add(quote);
+        const quote = tokens[i + 1];
+        if (quote?.parts && quote.text === '"' && token.end === quote.start) {
+          nextQuote = quote;
           const tags = taggedVariants(quote, source, failAt(start));
           sites.push({
             start,
             end: quote.end,
-            texts: tags.map((tag) => tag.source),
-            tags,
-            rich: false,
+            variants: tags.map((tag) => ({ source: tag.source, tag })),
             metadata: {},
           });
         }
@@ -254,26 +160,15 @@ export function findBloodMessages(file: string, source: string): Site[] {
 
       if (token.text === 'let' || token.text === 'const') {
         const j = i + (tokens[i + 1]?.text === 'mut' ? 2 : 1);
-        const name = tokens[j]?.text;
-        if (name) {
-          const receiver =
-            startsWith(tokens, j + 1, ':', 'messages', '.', 'Translator') ||
-            (!scope.has('messages') &&
-              startsWith(tokens, j + 1, '=', 'messages', '.', 'bind', '(') &&
-              tokens[j + 6]?.text !== '.');
-          if (tokens[i - 1]?.text === 'if' || tokens[i - 1]?.text === 'while') {
-            blockScope = new Map(scope);
-            declare(blockScope, name, receiver);
-          } else if (startsWith(tokens, j + 1, '=', name, '.')) {
-            // In "let t = t.text(...)" the initializer still sees the outer t.
-            pending = { at: j + 5, name, receiver };
-          } else declare(scope, name, receiver);
+        if (tokens[j]?.text === 't') {
+          if (tokens[i - 1]?.text === 'if' || tokens[i - 1]?.text === 'while')
+            shadowBlock = true;
+          // A direct initializer in let t = t"…" still sees the outer t.
+          else if (startsWith(tokens, j + 1, '=', 't', '"')) shadowAt = j + 4;
+          else shadowed = true;
         }
       }
-      if (token.text === 'for' && tokens[i + 2]?.text === 'in') {
-        blockScope = new Map(scope);
-        declare(blockScope, tokens[i + 1]!.text, false);
-      }
+      if (startsWith(tokens, i, 'for', 't', 'in')) shadowBlock = true;
       if (token.text === 'fn') {
         let j = i + 1;
         while (
@@ -283,31 +178,9 @@ export function findBloodMessages(file: string, source: string): Site[] {
         )
           j++;
         const parameters = tokens[j]?.body ?? [];
-        blockScope = new Map(scope);
-        for (const [k, param] of parameters.entries()) {
-          if (parameters[k + 1]?.text !== ':') continue;
-          declare(
-            blockScope,
-            param.text,
-            startsWith(parameters, k + 2, 'messages', '.', 'Translator')
-          );
-        }
-      }
-      if (
-        tokens[i + 1]?.text === '.' &&
-        tokens[i - 1]?.text !== '.' &&
-        tokens[i - 1]?.text !== 'fn'
-      ) {
-        if (token.text === 'messages' && !scope.has('messages')) {
-          if (
-            startsWith(tokens, i + 2, 'bind', '(') &&
-            !hasOneArgument(tokens[i + 3]?.body ?? [])
-          )
-            failAt(start)('messages.bind needs one locale');
-          if (startsWith(tokens, i + 2, 'bind', '(', '.'))
-            method(tokens, i + 5, start, true);
-          else method(tokens, i + 2, start, false);
-        } else if (scope.get(token.text)) method(tokens, i + 2, start, true);
+        shadowBlock = parameters.some((_, k) =>
+          startsWith(parameters, k, 't', ':')
+        );
       }
       if (token.body) {
         if (
@@ -316,19 +189,17 @@ export function findBloodMessages(file: string, source: string): Site[] {
             startsWith(tokens, i - 3, 'test', '"', '('))
         )
           continue;
-        if (
-          blockScope &&
+        const block =
           token.text === '{' &&
-          tokens[i - 1]?.text !== 'needs'
-        ) {
-          walk(token.body, blockScope, inTag);
-          blockScope = undefined;
-        } else walk(token.body, scope, inTag);
+          tokens[i - 1]?.text !== 'needs' &&
+          tokens[i - 1]?.text !== 'fails';
+        walk(token.body, shadowed || (block && shadowBlock), inTag);
+        if (block) shadowBlock = false;
       }
       if (!token.parts || token.parts.length === 1) continue;
       for (const part of token.parts) {
         if (typeof part !== 'string')
-          walk(part, scope, inTag || quotes.has(token));
+          walk(part, shadowed, inTag || token === nextQuote);
       }
     }
   }

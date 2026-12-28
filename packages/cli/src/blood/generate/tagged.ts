@@ -72,35 +72,6 @@ impl Part for Derived {
     }
 }`;
 
-const scope = `namespace t
-
-pub service Locale {
-    fn with(f: messages.Translator -> ())
-}
-
-pub layer For(locale: str): Locale {
-    let m: messages.Translator = messages.bind(locale)
-    fn with(f: messages.Translator -> ()) { f(m) }
-}
-
-pub layer Loaded(m: view messages.Translator): Locale {
-    fn with(f: messages.Translator -> ()) { f(m) }
-}
-
-pub bundle Intl = { Locale, gt.Intl }
-
-pub fn language() -> str needs { Locale } {
-    let code = ""
-    Locale.with { m => code = m.language() }
-    move code
-}
-
-pub fn is_rtl() -> bool needs { Locale } {
-    let rtl = false
-    Locale.with { m => rtl = m.is_rtl() }
-    rtl
-}`;
-
 function primitive(type: string) {
   return `impl Part for ${type} {
     fn append(value: ${type}, mut b: Builder) {
@@ -113,11 +84,6 @@ function primitive(type: string) {
 const begin = (init = 'Builder {}') => `@interpolator
 pub fn begin(holes: u64, static_bytes: u64) -> Builder {
     ${init}
-}
-
-@interpolator
-pub fn t.text.begin(holes: u64, static_bytes: u64) -> Builder {
-    begin(holes, static_bytes)
 }`;
 
 // Literal labels bypass the interpolation trie, even in mixed catalogs.
@@ -125,7 +91,7 @@ function labels(entries: Map<string, string>) {
   const arms = [...entries].map(
     ([text, name]) => `        ${literal(text)} => ${name}(m),`
   );
-  return `pub fn gt_label(m: Translator, value: str) -> str {
+  return `priv fn gt_label(m: Catalog, value: str) -> str {
     match value {
 ${arms.join('\n')}
         _ => value.clone()
@@ -134,28 +100,23 @@ ${arms.join('\n')}
 }
 
 // A label-only catalog needs no slots or transition table.
-function plain(providers: string) {
-  return `${providers}
-
-pub struct Builder { text: str = "" }
+function plain() {
+  return `pub struct Builder { text: str = "" }
 
 ${begin()}
 
 pub fn Builder.lit(mut b: Builder, value: str) { b.text = value.clone() }
 
-pub fn Builder.finish(move b: Builder) -> str needs { Locale } {
+pub fn Builder.finish(move b: Builder) -> str needs { Intl } {
     let result = ""
-    Locale.with { m => result = messages.gt_label(m, b.text) }
+    Locale.with(gt_current()) { m => result = gt_label(m, b.text) }
     move result
 }`;
 }
 
 export function taggedRuntime(
-  tags: Map<NonNullable<BloodMessage['tag']>, string>,
-  scoped: string[]
+  tags: Map<NonNullable<BloodMessage['tag']>, string>
 ) {
-  const providers = [scope, ...scoped].join('\n\n');
-  if (!tags.size) return scoped.length ? providers : '';
   const literalTags = new Map<string, string>();
   const helpers = new Set<string>();
   const exact = new Set<string>();
@@ -205,7 +166,7 @@ export function taggedRuntime(
     results.set(state, call);
   }
   const direct = labels(literalTags);
-  if (!results.size) return direct + '\n\n' + plain(providers);
+  if (!results.size) return direct + '\n\n' + plain();
   const labelState = transitions.length + 1;
   const states = transitions.flatMap((edges, i) => {
     if (!edges.size) return [];
@@ -234,15 +195,13 @@ export function taggedRuntime(
     );
   return `${direct}
 
-pub fn gt_render_tag(m: Translator, b: t.Builder) -> str${formatted ? ' needs { gt.Intl }' : ''} {
+priv fn gt_render_tag(m: Catalog, b: Builder) -> str${formatted ? ' needs { gt.Intl }' : ''} {
     match b.state {
         ${labelState} => gt_label(m, b.first.text),
 ${[...results].map(([state, call]) => '        ' + state + ' => ' + call + ',').join('\n')}
         _ => "[Uncompiled message. Run gt blood.]"
     }
 }
-
-${providers}
 
 pub struct Slot { text: str = "", quantity: i64 = 0, decimal: f64 = 0.0 }
 pub struct Builder {
@@ -278,9 +237,9 @@ pub fn Builder.val<T: Part>(mut b: Builder, value: T) {
     Part.append(value, mut b)
 }
 
-pub fn Builder.finish(move b: Builder) -> str needs { ${formatted ? 'Intl' : 'Locale'} } {
+pub fn Builder.finish(move b: Builder) -> str needs { Intl } {
     let result = ""
-    Locale.with { m => result = messages.gt_render_tag(m, b) }
+    Locale.with(gt_current()) { m => result = gt_render_tag(m, b) }
     move result
 }
 

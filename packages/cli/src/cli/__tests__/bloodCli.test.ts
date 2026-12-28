@@ -45,8 +45,19 @@ describe('Blood CLI onboarding', () => {
   }
 
   it('initializes a Blood-only app and compiles its first message offline', async () => {
-    fs.writeFileSync('main.blood', 'messages.t(locale, "Save")');
-    await run('init', '--default-locale', 'en', '--locales', 'es');
+    fs.writeFileSync('main.blood', 't"Save"');
+    const end = vi.spyOn(logger, 'endCommand');
+    try {
+      await run('init', '--default-locale', 'en', '--locales', 'es');
+      expect(end).toHaveBeenCalledWith(
+        expect.stringContaining('provide { t.Intl }')
+      );
+      expect(end).toHaveBeenCalledWith(
+        expect.stringContaining('t.set_locale("es")')
+      );
+    } finally {
+      end.mockRestore();
+    }
     expect(JSON.parse(fs.readFileSync('gt.config.json', 'utf8'))).toMatchObject(
       {
         defaultLocale: 'en',
@@ -71,16 +82,16 @@ describe('Blood CLI onboarding', () => {
     const generated = () => fs.readFileSync('gt_generated.blood', 'utf8');
     const log = vi.spyOn(logger, 'error');
     const abort = new AbortController();
-    source('messages.t(locale,"Save")');
+    source('t"Save"');
     const watching = watchBlood(settings, false, abort.signal);
     try {
       await vi.waitFor(() => expect(generated()).toContain('"Save"'), {
         timeout: 3000,
       });
-      source('messages.t(locale,');
+      source('t"Print');
       await vi.waitFor(() => expect(log).toHaveBeenCalled(), { timeout: 3000 });
       expect(generated()).toContain('"Save"');
-      source('messages.t(locale,"Print")');
+      source('t"Print"');
       await vi.waitFor(() => expect(generated()).toContain('"Print"'), {
         timeout: 3000,
       });
