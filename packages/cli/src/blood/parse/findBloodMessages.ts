@@ -7,7 +7,12 @@ import {
   type Fail,
   type Token,
 } from './tokens.js';
-import { isTagHelper, taggedVariants, type Tagged } from './tagged.js';
+import {
+  isChoiceCall,
+  isTagHelper,
+  taggedVariants,
+  type Tagged,
+} from './tagged.js';
 
 type Site = {
   start: number;
@@ -16,6 +21,14 @@ type Site = {
   variants: { source: string; tag?: Tagged }[];
   metadata: Updates[number]['metadata'];
 };
+
+function choiceCall(tokens: Token[], i: number) {
+  return (
+    startsWith(tokens, i, 't', '.') &&
+    isChoiceCall(tokens[i + 2]?.text ?? '') &&
+    tokens[i + 3]?.text === '('
+  );
+}
 
 function attributes(
   tokens: Token[],
@@ -95,7 +108,7 @@ export function findBloodMessages(file: string, source: string): Site[] {
   function walk(tokens: Token[], parentShadowed = false, inTag = false) {
     let shadowed = parentShadowed;
     let shadowBlock = false;
-    let nextQuote: Token | undefined;
+    let messageBody: Token | undefined;
     let shadowAt = -1;
     for (const [i, token] of tokens.entries()) {
       const { start } = token;
@@ -114,15 +127,22 @@ export function findBloodMessages(file: string, source: string): Site[] {
           tokens[i + 2]!.end === tokens[i + 3]!.start
         )
           failAt(start)('Use t"…" instead of t.text"…"');
+        if (!inTag && startsWith(tokens, i + 1, '.', 'COUNT'))
+          failAt(start)(
+            't.COUNT needs a surrounding plural, ordinal or fractional branch',
+            'Write t.part"${t.COUNT} files" inside the branch'
+          );
+        const call = !inTag && choiceCall(tokens, i);
         if (
           !inTag &&
+          !call &&
           tokens[i + 1]?.text === '.' &&
           isTagHelper(tokens[i + 2]?.text ?? '') &&
           ['{', '(', '"'].includes(tokens[i + 3]?.text ?? '')
         ) {
           if (tokens[i + 2]?.text === 'part')
             failAt(start)(
-              'Use t.part"..." as a branch of t.Plural, t.Ordinal or t.Fractional',
+              'Use t.part"..." as a branch of t.plural, t.ordinal or t.fractional',
               'Use t"..." for a complete message'
             );
           failAt(start)(
@@ -133,12 +153,19 @@ export function findBloodMessages(file: string, source: string): Site[] {
           );
         }
         const quote = tokens[i + 1];
-        if (quote?.parts && quote.text === '"' && token.end === quote.start) {
-          nextQuote = quote;
-          const tags = taggedVariants(quote, source, failAt(start));
+        if (
+          call ||
+          (quote?.parts && quote.text === '"' && token.end === quote.start)
+        ) {
+          messageBody = tokens[i + (call ? 3 : 1)]!;
+          const tags = taggedVariants(
+            call ? tokens.slice(i, i + 4) : messageBody,
+            source,
+            failAt(start)
+          );
           sites.push({
             start,
-            end: quote.end,
+            end: messageBody.end,
             variants: tags.map((tag) => ({ source: tag.source, tag })),
             metadata: {},
           });
@@ -169,9 +196,17 @@ export function findBloodMessages(file: string, source: string): Site[] {
         if (tokens[j]?.text === 't') {
           if (tokens[i - 1]?.text === 'if' || tokens[i - 1]?.text === 'while')
             shadowBlock = true;
-          // A direct initializer in let t = t"…" still sees the outer t.
-          else if (startsWith(tokens, j + 1, '=', 't', '"')) shadowAt = j + 4;
-          else shadowed = true;
+          else {
+            // A direct message initializer still sees the outer t.
+            const equals = startsWith(tokens, j + 1, ':', 'str')
+              ? j + 3
+              : j + 1;
+            if (startsWith(tokens, equals, '=', 't', '"'))
+              shadowAt = equals + 3;
+            else if (startsWith(tokens, equals, '=', 't', '.'))
+              shadowAt = equals + (choiceCall(tokens, equals + 1) ? 5 : 4);
+            else shadowed = true;
+          }
         }
       }
       if (startsWith(tokens, i, 'for', 't', 'in')) shadowBlock = true;
@@ -199,13 +234,17 @@ export function findBloodMessages(file: string, source: string): Site[] {
           token.text === '{' &&
           tokens[i - 1]?.text !== 'needs' &&
           tokens[i - 1]?.text !== 'fails';
-        walk(token.body, shadowed || (block && shadowBlock), inTag);
+        walk(
+          token.body,
+          shadowed || (block && shadowBlock),
+          inTag || token === messageBody
+        );
         if (block) shadowBlock = false;
       }
       if (!token.parts || token.parts.length === 1) continue;
       for (const part of token.parts) {
         if (typeof part !== 'string')
-          walk(part, shadowed, inTag || token === nextQuote);
+          walk(part, shadowed, inTag || token === messageBody);
       }
     }
   }

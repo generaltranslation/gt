@@ -1,13 +1,15 @@
-import type { Tagged } from '../parse/tagged.js';
-import { literal } from './render.js';
-
+import {
+  categories as branches,
+  isChoiceCall,
+  type Tagged,
+} from '../parse/tagged.js';
 import { fragments } from './parts.js';
-import { categories as branches } from '../parse/tagged.js';
+import { literal } from './render.js';
 
 // The extractor and the native interpolator visit branches in the same
 // canonical order, regardless of the order of fields in a Blood struct.
-function choice(name: string, exact: string[], mixed: boolean) {
-  const fractional = name === 'Fractional';
+function choices(names: string[], exact: string[], mixed: boolean) {
+  if (!names.length) return [];
   const keys = [...exact, ...branches];
   // Infer each branch independently. Omitted fields default to str, so
   // they don't allocate fragment builders.
@@ -15,10 +17,9 @@ function choice(name: string, exact: string[], mixed: boolean) {
   const declaration = mixed
     ? '<' + params.map((p) => p + ': Branch + Discard = str').join(', ') + '>'
     : '';
-  const constraints = mixed
-    ? '<' + params.map((p) => p + ': Branch').join(', ') + '>'
-    : '';
-  const record = mixed ? name + '<' + params.join(', ') + '>' : name;
+  const bounds = mixed ? params.map((p) => p + ': Branch') : [];
+  const constraints = mixed ? '<' + bounds.join(', ') + '>' : '';
+  const args = mixed ? '<' + params.join(', ') + '>' : '';
   const fields = keys.map((key, i) => {
     const type = mixed ? params[i] : 'str';
     const empty = mixed ? 'gt_absent<' + type + '>()' : '""';
@@ -36,17 +37,48 @@ function choice(name: string, exact: string[], mixed: boolean) {
     'b.step("@")',
     ...branches.map((key) => step(key, false)),
   ];
-  return `pub struct ${name}${declaration} {
-    n: ${fractional ? 'f64' : 'i64'}
+  const definitions: string[] = [];
+  if (names.some(isChoiceCall)) {
+    // Blood lowers all labeled arguments to one struct after the positional count.
+    definitions.push(`${mixed ? '@derive(Copy)\n' : ''}priv struct Forms${declaration} {
     ${fields.join('\n    ')}
 }
-impl${constraints} Part for ${record} {
+
+priv fn gt_choice${constraints}(kind: str, move count: Slot, value: Forms${args}) -> str needs { Intl } {
+    let b = Builder {}
+    b.step("")
+    b.step(kind)
+    b.save(move count)
+    ${steps.join('\n    ')}
+    b.step("")
+    b.finish()
+}`);
+  }
+  for (const name of names) {
+    const fractional = name.toLowerCase() === 'fractional';
+    const type = fractional ? 'f64' : 'i64';
+    const slot = fractional ? 'decimal' : 'quantity';
+    const step = name.charAt(0).toLowerCase();
+    if (isChoiceCall(name)) {
+      definitions.push(`pub fn ${name}${constraints}(n: ${type}, value: Forms${args}) -> str needs { Intl } {
+    gt_choice("${step}", Slot { ${slot}: n }, value)
+}`);
+      continue;
+    }
+    const record = name + args;
+    definitions.push(`${mixed ? '@derive(Copy)\n' : ''}pub struct ${name}${declaration} {
+    n: ${type}
+    ${fields.join('\n    ')}
+}
+impl<${['Place', ...bounds].join(', ')}> Part<Place> for ${record} {
     fn append(value: ${record}, mut b: Builder) {
-        b.step("${name[0]!.toLowerCase()}")
-        b.save(Slot { ${fractional ? 'decimal' : 'quantity'}: value.n })
+        b.step("${step}")
+        b.save(Slot { ${slot}: value.n })
         ${steps.join('\n        ')}
     }
-}`;
+}`);
+  }
+  return definitions;
 }
 
 function formatter(name: string) {
@@ -59,7 +91,7 @@ function formatter(name: string) {
 pub fn ${name}(value: ${type}, ${option}: str${option !== 'style' ? '' : ' = ""'}) -> ${marker} {
     ${marker} { value, style: ${option}.clone() }
 }
-impl Part for ${marker} {
+impl<Place> Part<Place> for ${marker} {
     fn append(value: ${marker}, mut b: Builder) {
         b.step("${name}")
         b.step(value.style)
@@ -70,7 +102,7 @@ impl Part for ${marker} {
 
 const derived = `pub struct Derived { value: str }
 pub fn derive(value: str) -> Derived { Derived { value: value.clone() } }
-impl Part for Derived {
+impl<Place> Part<Place> for Derived {
     fn append(value: Derived, mut b: Builder) {
         b.step("d")
         b.step(value.value)
@@ -78,7 +110,7 @@ impl Part for Derived {
 }`;
 
 function primitive(type: string) {
-  return `impl Part for ${type} {
+  return `impl<Place> Part<Place> for ${type} {
     fn append(value: ${type}, mut b: Builder) {
         b.step("v")
         b.save(Slot { text: ${type === 'str' ? 'value.clone()' : '"$value"'} })
@@ -106,7 +138,7 @@ ${arms.join('\n')}
 
 // A label-only catalog needs no slots or transition table.
 function plain() {
-  return `pub struct Builder { text: str = "" }
+  return `pub struct Builder { priv text: str = "" }
 
 ${begin()}
 
@@ -199,15 +231,13 @@ ${states.join('\n')}
     }
 }`;
   }
-  const definitions = [...helpers]
-    .sort()
-    .map((kind) =>
-      kind === 'derive'
-        ? derived
-        : /^[A-Z]/.test(kind)
-          ? choice(kind, [...exact].sort(), nested)
-          : formatter(kind)
-    );
+  const sorted = [...helpers].sort();
+  const choiceNames = sorted.filter((name) => isChoiceCall(name.toLowerCase()));
+  const definitions = choices(choiceNames, [...exact].sort(), nested);
+  for (const kind of sorted) {
+    if (choiceNames.includes(kind) || kind === 'COUNT') continue;
+    definitions.push(kind === 'derive' ? derived : formatter(kind));
+  }
   return `${direct}
 
 priv fn gt_render_tag(m: Catalog, b: Builder) -> str${formatted ? ' needs { gt.Intl }' : ''} {
@@ -218,14 +248,14 @@ ${[...results].map(([state, call]) => '        ' + state + ' => ' + call + ',').
     }
 }
 
-pub struct Slot { text: str = "", quantity: i64 = 0, decimal: f64 = 0.0 }
+priv struct Slot { text: str = "", quantity: i64 = 0, decimal: f64 = 0.0 }
 pub struct Builder {
-    state: u64 = 0
-    empty: bool = true
-    first: Slot = Slot {}
-    rest: Vec<Slot> = []
+    priv state: u64 = 0
+    priv empty: bool = true
+    priv first: Slot = Slot {}
+    priv rest: Vec<Slot> = []
 }
-pub trait Part { fn append(value: Self, mut b: Builder) }
+priv trait Part<Place> { fn append(value: Self, mut b: Builder) }
 
 ${begin(`Builder { state: if holes == 0 { ${labelState} } else { 0 } }`)}
 
@@ -243,7 +273,7 @@ pub fn Builder.lit(mut b: Builder, value: str) {
     else { b.step(value) }
 }
 
-pub fn Builder.val<T: Part>(mut b: Builder, value: T) {
+pub fn Builder.val<T: Part<Builder>>(mut b: Builder, value: T) {
     Part.append(value, mut b)
 }
 
@@ -255,5 +285,5 @@ pub fn Builder.finish(move b: Builder) -> str needs { Intl } {
 
 ${['str', 'bool', 'i8', 'i16', 'i32', 'i64', 'u8', 'u16', 'u32', 'u64', 'f32', 'f64'].map(primitive).join('\n')}
 
-${nested ? fragments() + '\n\n' : ''}${definitions.join('\n\n')}`;
+${nested ? fragments(helpers.has('COUNT')) + '\n\n' : ''}${definitions.join('\n\n')}`;
 }

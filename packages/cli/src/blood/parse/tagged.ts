@@ -26,14 +26,20 @@ export const categories = [
   'other',
 ];
 
-function escapeText(text: string) {
+function escapeText(text: string, inBranch = false) {
   // Consecutive pieces of quoted ICU syntax must share one pair of quotes.
-  return text.replace(/'|[{}<][{}<']*/g, (run) =>
+  // In a plural, only the typed t.COUNT hole generates the ICU pound.
+  const syntax = inBranch ? /'|[{}<#][{}<#']*/g : /'|[{}<][{}<']*/g;
+  return text.replace(syntax, (run) =>
     run === "'" ? "''" : "'" + run.replaceAll("'", "''") + "'"
   );
 }
 
 const choiceKind = /^(?:Plural|Ordinal|Fractional)$/;
+export function isChoiceCall(name: string) {
+  return name === 'plural' || name === 'ordinal' || name === 'fractional';
+}
+
 const formatters = ['num', 'currency', 'unit', 'date', 'time'];
 
 export function isTagHelper(name: string): boolean {
@@ -73,19 +79,47 @@ function fieldHint(field: string) {
 }
 
 function choiceFields(kind: string, expression: Token[], fail: Fail) {
+  const direct = isChoiceCall(kind);
   const body = expression[3]?.body;
-  if (expression.length !== 4 || expression[3]?.text !== '{' || !body)
+  if (
+    expression.length !== 4 ||
+    expression[3]?.text !== (direct ? '(' : '{') ||
+    !body
+  )
     return fail(
-      `Expected t.${kind} { n: count, other: "# items" }`,
+      direct
+        ? `Expected t.${kind}(count, other: "Items")`
+        : `Expected t.${kind} { n: count, other: "Items" }`,
       undefined,
       expression[0]
     );
 
   const fields = new Map<string, Token[]>();
   const extras: string[] = [];
-  for (let i = 0; i < body.length;) {
+  let i = 0;
+  if (direct) {
+    // Blood packs the named arguments after the count into a single record.
+    // The tokenizer already groups calls, blocks and brackets in the count.
+    const comma = body.findIndex((t) => t.text === ',');
+    const count = comma === -1 ? body : body.slice(0, comma);
+    if (!count.length || count.some((t) => t.text === ':'))
+      fail(
+        `t.${kind} needs a positional count`,
+        `Write t.${kind}(count, one: "One", other: "Many")`,
+        body[0] ?? expression[0]
+      );
+    fields.set('n', count);
+    i = count.length + 1;
+  }
+  for (; i < body.length;) {
     const fieldToken = body[i++]!;
     const field = fieldToken.text;
+    if (direct && field === 'n')
+      fail(
+        `t.${kind} already has a count`,
+        'Remove the extra n field',
+        fieldToken
+      );
     if (field !== 'n' && !categories.includes(field)) {
       if (!field.startsWith('eq_'))
         fail(
@@ -138,7 +172,7 @@ function choiceFields(kind: string, expression: Token[], fail: Fail) {
   if (!fields.has('other'))
     fail(
       `t.${kind} needs an "other" branch`,
-      'Supply the fallback with other: "# items"',
+      'Supply the fallback with other: t.part"${t.COUNT} items"',
       expression[0]
     );
 
@@ -230,9 +264,35 @@ function validate(source: string, expected: Map<string, Shape>, fail: Fail) {
 function checkValue(tokens: Token[], fail: Fail) {
   for (const [i, token] of tokens.entries()) {
     if (token.body) checkValue(token.body, fail);
+    if (token.parts) {
+      // The extractor visits nested t"…" messages separately. Interpolations
+      // in ordinary strings still belong to the enclosing expression.
+      const prefix = tokens[i - 1];
+      const tagged =
+        prefix?.text === 't' &&
+        prefix.end === token.start &&
+        tokens[i - 2]?.text !== '.';
+      if (!tagged) {
+        for (const part of token.parts) {
+          if (typeof part !== 'string') checkValue(part, fail);
+        }
+      }
+    }
     if (tokens[i - 1]?.text === '.' || !startsWith(tokens, i, 't', '.'))
       continue;
     const helper = tokens[i + 2]?.text;
+    if (helper === 'COUNT')
+      fail(
+        't.COUNT belongs directly in a t.part branch',
+        'Write t.part"${t.COUNT} files"',
+        token
+      );
+    if (helper && isChoiceCall(helper))
+      fail(
+        `t.${helper} returns a complete message`,
+        'Use a choice record inside a translated sentence',
+        token
+      );
     if (helper && isTagHelper(helper))
       fail(
         `Write t.${helper} directly in its own interpolation`,
@@ -244,7 +304,7 @@ function checkValue(tokens: Token[], fail: Fail) {
 
 /** Infer the catalog tree and runtime lookup key without evaluating user code. */
 export function tagged(
-  token: Token,
+  token: Token | Token[],
   fail: Fail,
   derive?: (expr: Token[]) => string
 ): Tagged {
@@ -264,8 +324,8 @@ export function tagged(
   function choice(kind: string, expression: Token[], key: Key) {
     const { fields, extras } = choiceFields(kind, expression, fail);
     checkValue(fields.get('n')!, fail);
-    const ordinal = kind.startsWith('Ordinal');
-    const fractional = kind.startsWith('Fractional');
+    const ordinal = kind === 'Ordinal' || kind === 'ordinal';
+    const fractional = kind === 'Fractional' || kind === 'fractional';
     const type = ordinal ? 'selectordinal' : 'plural';
     const step = ordinal ? 'o' : fractional ? 'f' : 'p';
     key.push(step);
@@ -293,7 +353,7 @@ export function tagged(
           );
         const nested: Key = [];
         key.push(nested);
-        text = template(value[3]!, nested);
+        text = template(value[3]!, nested, true);
       } else {
         const raw = value.length === 1 ? literal(value[0]) : undefined;
         if (raw === undefined)
@@ -301,7 +361,7 @@ export function tagged(
             `The "${field}" branch of t.${kind} needs a literal string or t.part"…"`,
             value[0]?.parts
               ? 'Prefix this interpolated string with t.part so its values can be translated in context'
-              : 'Keep the wording in the source and insert values with t.part"# items for $name"',
+              : 'Keep the wording in the source and insert values with t.part"${t.COUNT} items for $name"',
             value[0]
           );
         if (!raw && field !== 'other')
@@ -311,7 +371,7 @@ export function tagged(
             value[0]
           );
         key.push(raw);
-        text = raw;
+        text = escapeText(raw, true);
       }
       const id = selector(field);
       selectors.push(id);
@@ -327,13 +387,14 @@ export function tagged(
     return `{${name}, ${type}, ${branches.join(' ')}}`;
   }
 
-  function template(quote: Token, key: Key): string {
+  function template(quote: Token, key: Key, inBranch = false): string {
     if (!quote.parts?.length)
       return fail('Expected an interpolated Blood string');
     let source = '';
+    let text = '';
     for (const part of quote.parts) {
       if (typeof part === 'string') {
-        source += escapeText(part);
+        text += part;
         key.push(part);
         continue;
       }
@@ -355,7 +416,28 @@ export function tagged(
         helpers.add(helper);
         const value = derive(part);
         key.push('d', value);
-        source += escapeText(value);
+        text += value;
+        continue;
+      }
+      source += escapeText(text, inBranch);
+      text = '';
+      if (helper === 'COUNT') {
+        if (!inBranch || part.length !== 3)
+          fail(
+            't.COUNT belongs directly in a t.part branch',
+            'Write t.part"${t.COUNT} files"',
+            part[0]
+          );
+        helpers.add(helper);
+        key.push('count');
+        source += '#';
+      } else if (helper && isChoiceCall(helper)) {
+        const record = helper[0]!.toUpperCase() + helper.slice(1);
+        fail(
+          `t.${helper} returns a complete message`,
+          `Use t.${record} { n: count, one: "One", other: "Many" } inside a sentence`,
+          part[0]
+        );
       } else if (helper && choiceKind.test(helper)) {
         helpers.add(helper);
         source += choice(helper, part, key);
@@ -378,9 +460,18 @@ export function tagged(
         key.push('v');
       }
     }
-    return source;
+    return source + escapeText(text, inBranch);
   }
-  const source = template(token, key);
+  let source: string;
+  if (Array.isArray(token)) {
+    const kind = token[2]!.text;
+    helpers.add(kind);
+    // A complete choice shares the same catalog and renderer as the
+    // corresponding single-hole tag, including the two empty literals.
+    key.push('');
+    source = choice(kind, token, key);
+    key.push('');
+  } else source = template(token, key);
   if (slots.length) validate(source, expected, fail);
   return {
     source,
@@ -394,7 +485,7 @@ export function tagged(
 // Derived choices are source text. Emit one translation per combination.
 // Values in ordinary holes remain opaque.
 export function taggedVariants(
-  token: Token,
+  token: Token | Token[],
   source: string,
   fail: Fail
 ): Tagged[] {

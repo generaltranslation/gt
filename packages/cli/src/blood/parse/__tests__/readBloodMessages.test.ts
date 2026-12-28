@@ -478,11 +478,11 @@ describe('Blood tag scope', () => {
   it('keeps repeated sites for code generation and deduplicates upload by tree', async () => {
     write(
       'a.blood',
-      't"Hi $first $last" t"${t.Plural { n, one: "# like", other: "# likes" }}"'
+      't"Hi $first $last" t"${t.Plural { n, one: t.part"${t.COUNT} like", other: t.part"${t.COUNT} likes" }}"'
     );
     write(
       'b.blood',
-      't"Hi $firstName $lastName" t"${t.Plural { n: likes, other: "# likes", one: "# like" }}"'
+      't"Hi $firstName $lastName" t"${t.Plural { n: likes, other: t.part"${t.COUNT} likes", one: t.part"${t.COUNT} like" }}"'
     );
     const items = await readBloodMessages();
     expect(items).toHaveLength(4);
@@ -573,7 +573,10 @@ describe('Native Blood string tags', () => {
   it.each([
     ['t"${t.derive(input)}"', /dynamic/],
     ['t"${gt.derive(if x { "A" } else { "B" })}"', /t\.derive/],
-    ['let choice = t.Plural { n, other: "# items" }', /directly/],
+    [
+      'let choice = t.Plural { n, other: t.part"${t.COUNT} items" }',
+      /directly/,
+    ],
     ['let value = t.currency(total, "GBP")', /directly/],
     ['t"${t.num(price, style)}"', /literal/],
     ['t"${t.unit(price, "something")}"', /unit/],

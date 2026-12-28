@@ -310,10 +310,10 @@ describe('Blood interpolators', () => {
     const messages = await fromSource(
       [
         'fn summary(name: str,n: i64) -> str needs { t.Intl } {',
-        ' t"$name, you have ${t.Plural { n, one: "# file", other: "# files" }}."',
+        ' t"$name, you have ${t.Plural { n, one: t.part"${t.COUNT} file", other: t.part"${t.COUNT} files" }}."',
         '}',
         'fn other(user: str,k: i64) -> str needs { t.Intl } {',
-        ' t"$user, you have ${t.Plural { other: "# files", n: k, one: "# file" }}."',
+        ' t"$user, you have ${t.Plural { other: t.part"${t.COUNT} files", n: k, one: t.part"${t.COUNT} file" }}."',
         '}',
       ].join('\n')
     );
@@ -363,8 +363,8 @@ describe('Scoped message compilation', () => {
   it('keeps two numeric signatures and local format choices for shared GT hashes', async () => {
     const messages = await fromSource(
       [
-        't"${t.Plural { n, one: "# item", other: "# items" }}"',
-        't"${t.Fractional { n: kg, other: "# items", one: "# item" }}"',
+        't"${t.Plural { n, one: " item", other: " items" }}"',
+        't"${t.Fractional { n: kg, other: " items", one: " item" }}"',
         't"Price ${t.currency(price, "EUR")}"',
         't"Price ${t.currency(price, "JPY")}"',
         't"Price ${t.currency(order.value, "EUR")}"',
@@ -378,6 +378,36 @@ describe('Scoped message compilation', () => {
     expect(code).toContain('::currency/EUR');
     expect(code).toContain('::currency/JPY');
     expect(code).not.toContain('pub struct Fragment');
+  });
+  it('keeps one renderer and hash for a complete plural and its inline record', async () => {
+    const messages = await fromSource(
+      [
+        't.plural(n, one: "A file", other: t.part"${t.COUNT} files")',
+        't"${t.Plural { n, other: t.part"${t.COUNT} files", one: "A file" }}"',
+      ].join('\n')
+    );
+    expect(messages).toHaveLength(2);
+    expect(messages[0]!.update.metadata.hash).toEqual(
+      messages[1]!.update.metadata.hash
+    );
+    expect(messages[0]!.tag!.key).toEqual(messages[1]!.tag!.key);
+    const code = generateCatalog(messages, 'en', new Map());
+    expect(code.match(/priv fn gt_inline_/g)).toHaveLength(1);
+    expect(code).toContain('pub fn plural');
+    expect(code).toContain('pub struct Plural');
+    expect(code).toContain('pub const COUNT: Count');
+    expect(code).toContain('impl Part<Fragment> for Count');
+    expect(code).not.toContain('impl Part<Builder> for Count');
+  });
+  it('omits the fragment builder and unused forms for plain plural calls', async () => {
+    const messages = await fromSource(
+      't.plural(total, one: "File", other: "Files")'
+    );
+    const code = generateCatalog(messages, 'en', new Map());
+    expect(code).toContain('pub fn plural(n: i64, value: Forms)');
+    expect(code).not.toMatch(
+      /struct Fragment|struct Plural|const COUNT|fn ordinal|fn fractional/
+    );
   });
   it('shares the renderer for equivalent literal and fragment branches', async () => {
     const messages = await fromSource(
@@ -398,7 +428,7 @@ describe('Scoped message compilation', () => {
     const messages = await fromSource(
       [
         '@derive(gt.Messages) pub struct Screens { help: str = "See <guide>{who}</guide>" }',
-        't"${t.Plural { n, eq_neg_3: "Offline", other: t.part"$name ${t.Ordinal { n: rank, other: "#th" }}" }}"',
+        't"${t.Plural { n, eq_neg_3: "Offline", other: t.part"$name ${t.Ordinal { n: rank, other: t.part"${t.COUNT}th" }}" }}"',
       ].join('\n')
     );
     const code = generateCatalog(messages, 'en', new Map());

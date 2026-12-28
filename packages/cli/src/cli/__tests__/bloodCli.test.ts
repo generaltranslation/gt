@@ -91,7 +91,9 @@ describe('Blood CLI onboarding', () => {
       source('t"Print');
       await vi.waitFor(() => expect(log).toHaveBeenCalled(), { timeout: 3000 });
       expect(generated()).toContain('"Save"');
-      source('t"${t.Plural { n,\n  one: label, other: "# files" }}"');
+      source(
+        't"${t.Plural { n,\n  one: label, other: t.part"${t.COUNT} files" }}"'
+      );
       await vi.waitFor(
         () =>
           expect(log).toHaveBeenCalledWith(

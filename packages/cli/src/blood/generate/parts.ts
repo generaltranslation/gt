@@ -1,6 +1,6 @@
 // A fragment contributes its final trie state and typed values to the
 // enclosing builder. Only the outer message looks up a translation.
-export function fragments(): string {
+export function fragments(count: boolean): string {
   return `priv trait Branch {
     fn absent() -> Self
     fn present(value: Self) -> bool
@@ -29,8 +29,8 @@ pub fn t.part.begin(holes: u64, static_bytes: u64) -> Fragment {
 
 pub fn Fragment.lit(mut f: Fragment, value: str) { f.data.lit(value) }
 
-pub fn Fragment.val<T: Part>(mut f: Fragment, value: T) {
-    f.data.val(value)
+pub fn Fragment.val<T: Part<Fragment>>(mut f: Fragment, value: T) {
+    Part.append(value, mut f.data)
 }
 
 pub fn Fragment.finish(move f: Fragment) -> Fragment { move f }
@@ -46,5 +46,13 @@ impl Branch for Fragment {
             for slot in value.data.rest { b.save(slot.clone()) }
         }
     }
-}`;
+}${count ? '\n\n' + countMarker : ''}`;
 }
+
+const countMarker = `@derive(Copy)
+priv struct Count {}
+pub const COUNT: Count = Count {}
+
+impl Part<Fragment> for Count {
+    fn append(_value: Count, mut b: Builder) { b.step("count") }
+}`;

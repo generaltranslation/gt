@@ -5,9 +5,12 @@ import { tokenizeBlood } from '../tokens.js';
 
 function parse(source: string) {
   const tokens = tokenizeBlood('main.blood', source);
-  return tagged(tokens.at(-1)!, (message, fix) => {
-    throw new Error([message, fix].filter(Boolean).join(' '));
-  });
+  return tagged(
+    tokens[1]?.text === '.' ? tokens : tokens.at(-1)!,
+    (message, fix) => {
+      throw new Error([message, fix].filter(Boolean).join(' '));
+    }
+  );
 }
 
 describe('Blood tagged strings', () => {
@@ -42,7 +45,7 @@ describe('Blood tagged strings', () => {
 
   it('orders supplied plural categories and frames every omitted category', () => {
     const tag = parse(
-      't"Hi $name! ${t.Plural { other: "# items", n: total(a,b), one: "# item", eq_0: "None", }}"'
+      't"Hi $name! ${t.Plural { other: t.part"${t.COUNT} items", n: total(a,b), one: t.part"${t.COUNT} item", eq_0: "None", }}"'
     );
     expect(tag).toEqual({
       source: 'Hi {v0}! {v1, plural, =0 {None} one {# item} other {# items}}',
@@ -54,15 +57,15 @@ describe('Blood tagged strings', () => {
         '@',
         'None',
         '',
-        '# item',
+        ['', 'count', ' item'],
         '',
         '',
         '',
-        '# items',
+        ['', 'count', ' items'],
         '',
       ],
       slots: ['str', 'i64'],
-      helpers: ['Plural'],
+      helpers: ['COUNT', 'Plural'],
     });
     expect(icuToMessage(tag.source).tree).toEqual([
       'Hi ',
@@ -78,7 +81,7 @@ describe('Blood tagged strings', () => {
 
   it('supports shorthand n, ordinal counts, empty other, and multiple choices', () => {
     const tag = parse(
-      't"${t.Ordinal { n, other: "#th", one: "#st" }}${t.Plural { n: count, other: "" }}"'
+      't"${t.Ordinal { n, other: t.part"${t.COUNT}th", one: t.part"${t.COUNT}st" }}${t.Plural { n: count, other: "" }}"'
     );
     expect(tag).toEqual({
       source:
@@ -89,11 +92,11 @@ describe('Blood tagged strings', () => {
         '@',
         '',
         '',
-        '#st',
+        ['', 'count', 'st'],
         '',
         '',
         '',
-        '#th',
+        ['', 'count', 'th'],
         '',
         'p',
         '@',
@@ -107,7 +110,7 @@ describe('Blood tagged strings', () => {
         '',
       ],
       slots: ['i64', 'i64'],
-      helpers: ['Ordinal', 'Plural'],
+      helpers: ['COUNT', 'Ordinal', 'Plural'],
     });
   });
 
@@ -116,7 +119,7 @@ describe('Blood tagged strings', () => {
       't"${t.Plural { many: "é"\nn\ntwo: "٢"\nzero: "0"\nfew: "💭"\nother: "#" }}"'
     );
     expect(tag.source).toBe(
-      '{v0, plural, zero {0} two {٢} few {💭} many {é} other {#}}'
+      "{v0, plural, zero {0} two {٢} few {💭} many {é} other {'#'}}"
     );
     expect(tag.key).toEqual([
       '',
@@ -134,6 +137,23 @@ describe('Blood tagged strings', () => {
   });
 
   it.each([
+    '{someone}',
+    '{v0, number}',
+    'x} two {y',
+    '<link>go</link>',
+    '{bad',
+    "They'll pay #",
+    "'{}#<'",
+    '#2',
+  ])('keeps branch text literal without injecting ICU syntax in %s', (text) => {
+    const tag = parse('t.plural(n, other: "' + text + '")');
+    expect(icuToMessage(tag.source).tree).toEqual([
+      ['v0', 'plural', { other: text }],
+    ]);
+    expect(tag.slots).toEqual(['i64']);
+  });
+
+  it.each([
     ['other: "x"', /"n"/],
     ['n, one: "x"', /"other"/],
     ['n, onee: "x", other: "y"', /Unknown.*onee/],
@@ -148,27 +168,56 @@ describe('Blood tagged strings', () => {
     ['n, one: "", other: "x"', /empty/],
     ['n, other: variable', /literal/],
     ['n, other: "${dynamic}"', /literal/],
-    ['n, other: "{someone}"', /branch/],
-    ['n, other: "{v0, number}"', /branch/],
-    ['n, other: "x} two {y"', /branch/],
-    ['n, other: "<link>go</link>"', /branch/],
-    ['n, other: "{bad"', /branch/],
   ] as const)('rejects invalid branch record %s', (body, expected) => {
     expect(() => parse('t"${t.Plural { ' + body + ' }}"')).toThrow(expected);
   });
 });
 
 describe('Blood count parts and formatters', () => {
+  it('uses ordinary text for # and the branch-only token for the localized count', () => {
+    const tag = parse(
+      't.plural(total(a, b), one: "Ticket #", other: t.part"Ticket #${t.COUNT} for $name")'
+    );
+    expect(tag.slots).toEqual(['i64', 'str']);
+    expect(tag.helpers).toEqual(['COUNT', 'plural']);
+    expect(icuToMessage(tag.source).tree).toEqual([
+      [
+        'v0',
+        'plural',
+        { one: 'Ticket #', other: ['Ticket #', 0, ' for ', ['v1']] },
+      ],
+    ]);
+  });
+
+  it.each([
+    ['t.plural()', /positional count/],
+    ['t.plural(other: "Files")', /positional count/],
+    ['t.ordinal(n: place, other: "Files")', /positional count/],
+    ['t.fractional(kg, n: count, other: "Files")', /already has a count/],
+    ['t.plural(n, one: "One")', /"other"/],
+    ['t.plural(n, onee: "One", other: "Files")', /Did you mean "one"/],
+    ['t.plural(n, other: dynamic)', /literal string/],
+    ['t.plural(t.COUNT, other: "Files")', /t\.COUNT.*t\.part/],
+    ['t"File ${t.COUNT}"', /t\.COUNT.*t\.part/],
+    ['t.ordinal(n, other: t.part"${t.COUNT + 1}")', /t\.COUNT.*t\.part/],
+    ['t.fractional(kg, other: t.part"${t.num(t.COUNT)}")', /t\.COUNT.*t\.part/],
+    [
+      't.plural(n, other: t.part"${t.ordinal(rank, other: "Rank")}")',
+      /t\.ordinal.*t\.Ordinal/,
+    ],
+  ])('rejects invalid direct calls and count holes in %s', (input, error) => {
+    expect(() => parse(input)).toThrow(error);
+  });
   it('encodes arbitrary signed selectors in stable lexical order', () => {
     const tag = parse(
-      't"${t.Fractional { n: weight, eq_neg_4: "low", eq_2: "two", eq_10: "ten", eq_0: "zero", other: "# kg" }}"'
+      't"${t.Fractional { n: weight, eq_neg_4: "low", eq_2: "two", eq_10: "ten", eq_0: "zero", other: t.part"${t.COUNT} kg" }}"'
     );
     expect(tag).toEqual({
       source:
         '{v0, plural, =10 {ten} =2 {two} =-4 {low} =0 {zero} other {# kg}}',
       slots: ['f64'],
       exact: ['eq_10', 'eq_2', 'eq_neg_4'],
-      helpers: ['Fractional'],
+      helpers: ['COUNT', 'Fractional'],
       key: [
         '',
         'f',
@@ -185,7 +234,7 @@ describe('Blood count parts and formatters', () => {
         '',
         '',
         '',
-        '# kg',
+        ['', 'count', ' kg'],
         '',
       ],
     });
@@ -193,12 +242,12 @@ describe('Blood count parts and formatters', () => {
 
   it('retains the count slot first and walks branches in key order', () => {
     const tag = parse(
-      't"${t.Plural { other: t.part"# messages for $name", n, one: t.part"One from $sender", eq_neg_1: t.part"Unknown $reason" }}!"'
+      't"${t.Plural { other: t.part"${t.COUNT} messages for $name", n, one: t.part"One from $sender", eq_neg_1: t.part"Unknown $reason" }}!"'
     );
     expect(tag).toEqual({
       source:
         '{v0, plural, =-1 {Unknown {v1}} one {One from {v2}} other {# messages for {v3}}}!',
-      helpers: ['Plural'],
+      helpers: ['COUNT', 'Plural'],
       exact: ['eq_neg_1'],
       slots: ['i64', 'str', 'str', 'str'],
       key: [
@@ -213,7 +262,7 @@ describe('Blood count parts and formatters', () => {
         '',
         '',
         '',
-        ['# messages for ', 'v', ''],
+        ['', 'count', ' messages for ', 'v', ''],
         '!',
       ],
     });
@@ -221,10 +270,10 @@ describe('Blood count parts and formatters', () => {
 
   it('handles nested ordinal, fractional and simple plural branches', () => {
     const tag = parse(
-      't"Results ${t.Ordinal { n: place, eq_3: t.part"Third", other: t.part"# for ${t.Fractional { n: weight, other: t.part"# kg of ${t.Plural { n, eq_3: "three", other: "# items" }}" }}" }}"'
+      't"Results ${t.Ordinal { n: place, eq_3: t.part"Third", other: t.part"${t.COUNT} for ${t.Fractional { n: weight, other: t.part"${t.COUNT} kg of ${t.Plural { n, eq_3: "three", other: t.part"${t.COUNT} items" }}" }}" }}"'
     );
     expect(tag.slots).toEqual(['i64', 'f64', 'i64']);
-    expect(tag.helpers).toEqual(['Fractional', 'Ordinal', 'Plural']);
+    expect(tag.helpers).toEqual(['COUNT', 'Fractional', 'Ordinal', 'Plural']);
     expect(tag.exact).toEqual(['eq_3']);
     expect(tag.key).toEqual([
       'Results ',
@@ -239,7 +288,9 @@ describe('Blood count parts and formatters', () => {
       '',
       '',
       [
-        '# for ',
+        '',
+        'count',
+        ' for ',
         'f',
         '@',
         '',
@@ -249,7 +300,9 @@ describe('Blood count parts and formatters', () => {
         '',
         '',
         [
-          '# kg of ',
+          '',
+          'count',
+          ' kg of ',
           'p',
           'eq_3',
           'three',
@@ -260,7 +313,7 @@ describe('Blood count parts and formatters', () => {
           '',
           '',
           '',
-          '# items',
+          ['', 'count', ' items'],
           '',
         ],
         '',
@@ -397,12 +450,12 @@ describe('Blood count parts and formatters', () => {
     ['t.Ordinal { n, other: t.part "gap" }', /needs t.part/],
     ['t.Fractional { n, other: t.part"ok" + suffix }', /needs t.part/],
     [
-      't.Plural { n, other: t.part"${t.Ordinal { n, one: "#st" }}" }',
+      't.Plural { n, other: t.part"${t.Ordinal { n, one: t.part"${t.COUNT}st" }}" }',
       /needs an "other"/,
     ],
     ['t.Fractional { n, other: t"$x" }', /literal string/],
     ['t.part"invalid"', /inside/],
-    ['(t.Plural { n, other: "# items" })', /directly/],
+    ['(t.Plural { n, other: t.part"${t.COUNT} items" })', /directly/],
     ['if flag { t.num(price) } else { t.num(total) }', /directly/],
     ['other(t.currency(price, "USD"))', /directly/],
     ['t.num(t.num(price))', /directly/],

@@ -1,13 +1,120 @@
 import { describe, expect, it } from 'vitest';
 import { findBloodMessages } from '../findBloodMessages.js';
 
+describe('Blood choice calls', () => {
+  it.each([
+    ['plural', 'plural', 'i64'],
+    ['ordinal', 'selectordinal', 'i64'],
+    ['fractional', 'plural', 'f64'],
+  ])('extracts a whole t.%s call as one message', (helper, kind, count) => {
+    const call = [
+      't.' + helper + '(quantity(a, b),',
+      '  one: "One file",',
+      '  other: t.part"${t.COUNT} files for $who",',
+      ')',
+    ].join('\n');
+    const source = 'fn view() { v.label(' + call + ') }';
+    const sites = findBloodMessages('view.blood', source);
+    expect(sites).toHaveLength(1);
+    const site = sites[0]!;
+    expect(source.slice(site.start, site.end)).toBe(call);
+    expect(site.metadata).toEqual({});
+    expect(site.variants).toMatchObject([
+      {
+        source: '{v0, ' + kind + ', one {One file} other {# files for {v1}}}',
+        tag: { slots: [count, 'str'] },
+      },
+    ]);
+  });
+
+  it('groups derived branches inside a call without extracting its helpers again', () => {
+    const sites = findBloodMessages(
+      'view.blood',
+      't.plural(n, other: t.part"${t.derive(if done { "Done" } else { "Open" })} ${t.COUNT}")'
+    );
+    expect(sites).toHaveLength(1);
+    expect(sites[0]!.variants.map(({ source }) => source)).toEqual([
+      '{v0, plural, other {Done #}}',
+      '{v0, plural, other {Open #}}',
+    ]);
+  });
+
+  it('reports a nested standalone call at the inner choice', () => {
+    const source = 't"Files: ${t.plural(n, other: "many")}"';
+    expect(() => findBloodMessages('view.blood', source)).toThrow(
+      /view\.blood \(1:12\).*t\.plural.*t\.Plural/
+    );
+  });
+
+  it.each([
+    [
+      't"Report ${"prefix ${t.plural(n, other: "files")}"}"',
+      /t\.plural.*complete message/,
+    ],
+    ['t"Report ${label("prefix ${t.COUNT}")}"', /t\.COUNT.*t\.part/],
+  ])('checks ordinary interpolations inside %s', (source, error) => {
+    expect(() => findBloodMessages('view.blood', source)).toThrow(error);
+  });
+
+  it('checks a nested translated string in its own scope', () => {
+    const sites = findBloodMessages(
+      'view.blood',
+      't"Report ${label(t"Rank ${t.Ordinal { n, other: t.part"${t.COUNT}th" }}")}"'
+    );
+    expect(sites.map((s) => s.variants[0]?.source)).toEqual([
+      'Report {v0}',
+      'Rank {v0, selectordinal, other {#th}}',
+    ]);
+  });
+
+  it('keeps calls and COUNT local to the right scope', () => {
+    const source = `
+      test "ignored" { t.plural(n) t.COUNT }
+      fn other(t: Table) { t.plural(n) t.COUNT }
+      fn view() {
+        item.t.plural(n)
+        item.t.COUNT
+        for t in widgets { t.ordinal(n) t.COUNT }
+        widgets.map { t => t.fractional(n) }
+        if ready { let t = t.plural(n, other: "First"); t.COUNT }
+        if done { let t: str = t.ordinal(rank, other: "Second"); t.plural(n) }
+        t.fractional(weight, other: "Third")
+      }
+    `;
+    expect(
+      findBloodMessages('view.blood', source).map((s) => s.variants[0]?.source)
+    ).toEqual([
+      '{v0, plural, other {First}}',
+      '{v0, selectordinal, other {Second}}',
+      '{v0, plural, other {Third}}',
+    ]);
+  });
+
+  it.each([
+    'let n = t.COUNT',
+    'let t = t.COUNT',
+    'draw(t.COUNT)',
+    '"${t.COUNT}"',
+  ])('rejects an unbound count in %s', (source) => {
+    const parse = () => findBloodMessages('view.blood', source);
+    expect(parse).toThrow(
+      'view.blood (1:' + (source.indexOf('t.COUNT') + 1) + ')'
+    );
+    expect(parse).toThrow(/t\.COUNT.*branch.*t\.part/);
+  });
+});
+
 describe('Blood branch diagnostics', () => {
   it.each([
     ['onee: "One"', 5, /onee.*"one"/],
     ['eq_01: "One"', 5, /eq_01.*eq_1/],
     ['eq_0: "Again"', 5, /Duplicate.*eq_0/],
     ['one:', 5, /Missing.*one/],
-    ['one: dynamic', 10, /one.*literal string.*t\.part"# items for \$name"/],
+    [
+      'one: dynamic',
+      10,
+      /one.*literal string.*t\.part"\$\{t\.COUNT\} items for \$name"/,
+    ],
     ['one: "$who"', 10, /one.*Prefix.*t\.part/],
     ['one: t.part "One"', 10, /one.*no space/],
     ['one: ""', 10, /one.*empty.*t\.part""/],
@@ -20,7 +127,7 @@ describe('Blood branch diagnostics', () => {
         '  t"Status ${t.Plural {',
         '    n, eq_0: "None",',
         '    ' + field + ',',
-        '    other: t.part"# from $who"',
+        '    other: t.part"${t.COUNT} from $who"',
         '  }}"',
         '}',
       ].join('\r\n');
@@ -34,7 +141,7 @@ describe('Blood branch diagnostics', () => {
     const source = [
       't"${t.Plural {',
       '  n, one: "Winner",',
-      '  other: t.part"Rank ${t.Ordinal { n: rank, one: "#st" }}"',
+      '  other: t.part"Rank ${t.Ordinal { n: rank, one: "first" }}"',
       '}}"',
     ].join('\n');
     expect(() => findBloodMessages('scores.blood', source)).toThrow(
@@ -47,7 +154,7 @@ describe('Blood branch diagnostics', () => {
       't"${t.Plural { n, other: t.part"${t.derive(match mode {',
       '  .New => "Start"',
       '  .Edit => action',
-      '})} # items" }}"',
+      '})} ${t.COUNT} items" }}"',
     ].join('\n');
     expect(() => findBloodMessages('menu.blood', source)).toThrow(
       /menu\.blood \(3:12\).*dynamic.*literal/
@@ -58,7 +165,7 @@ describe('Blood branch diagnostics', () => {
     expect(() =>
       findBloodMessages('app.blood', 'let label = t.part"Hi"')
     ).toThrow(
-      /app\.blood \(1:13\).*t\.part.*branch.*t\.Plural.*complete message/
+      /app\.blood \(1:13\).*t\.part.*branch.*t\.plural.*complete message/
     );
   });
 });
