@@ -173,7 +173,11 @@ export function tokenizeBlood(file: string, source: string): Token[] {
           parts.push(text, group(start, '}'));
           text = '';
         } else if (/[\p{ID_Start}_]/u.test(source.charAt(at))) {
-          parts.push(text, []);
+          const start = at;
+          lexeme.lastIndex = at;
+          const name = lexeme.exec(source)![0];
+          at += name.length;
+          parts.push(text, [{ text: name, start, end: at }]);
           text = '';
         } else text += char;
       } else text += char;

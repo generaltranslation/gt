@@ -274,3 +274,55 @@ t.item_links("Buy <item>{title}</item> for {cost, number}", title: title, cost: 
     expect(code).not.toContain('Comprar');
   });
 });
+
+describe('Blood interpolators', () => {
+  it('combines a typed choice and value in a single GT message, independent of local names', async () => {
+    const messages = await fromSource(
+      [
+        'fn summary(name: str,n: i64) -> str needs { t.Intl } {',
+        ' t"$name, you have ${t.Plural { n, one: "# file", other: "# files" }}."',
+        '}',
+        'fn other(user: str,k: i64) -> str needs { t.Intl } {',
+        ' t.text"$user, you have ${t.Plural { other: "# files", n: k, one: "# file" }}."',
+        '}',
+      ].join('\n')
+    );
+    expect(messages).toHaveLength(2);
+    expect(messages[0]!.update.metadata.hash).toBe(
+      messages[1]!.update.metadata.hash
+    );
+    expect(messages[0]!.update.source).toEqual([
+      ['v0'],
+      ', you have ',
+      ['v1', 'plural', { one: [0, ' file'], other: [0, ' files'] }],
+      '.',
+    ]);
+    const output = generateCatalog(messages, 'en', new Map());
+    expect(output.match(/priv fn gt_inline_/g)).toHaveLength(1);
+    expect(output).toContain(
+      'v0: b.first.text.clone(), v1: b.rest[0].quantity'
+    );
+    expect(output).toContain('pub layer For(locale: str)');
+    expect(output).toContain('pub layer Loaded(m: view messages.Translator)');
+    expect(output).toContain(
+      'Builder.finish(move b: Builder) -> str needs { Intl }'
+    );
+  });
+
+  it('emits plain string tags without an ICU effect and allows existing bindings in other scopes', async () => {
+    const messages = await fromSource(
+      [
+        'fn first() { t"Save" }',
+        'fn second(t: messages.Translator) { t.text("Save") }',
+        'fn third(t: Widget) { t.text("ignored") }',
+        'fn fourth() { other.t"No" }',
+      ].join('\n')
+    );
+    expect(messages.map((m) => m.source)).toEqual(['Save', 'Save']);
+    const output = generateCatalog(messages, 'en', new Map());
+    expect(output.match(/priv fn gt_inline_/g)).toHaveLength(1);
+    expect(output).toContain(
+      'Builder.finish(move b: Builder) -> str needs { Locale }'
+    );
+  });
+});

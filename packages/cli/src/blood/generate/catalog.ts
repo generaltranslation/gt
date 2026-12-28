@@ -8,6 +8,7 @@ import {
   signature,
 } from './methods.js';
 import type { Distribution } from './distribution.js';
+import { taggedRuntime } from './tagged.js';
 import { localeConfig } from './locales.js';
 import { isMessageTree, type MessageTree } from '@generaltranslation/icu';
 import {
@@ -202,18 +203,20 @@ export function generateCatalog(
   const named = new Set(messages.map((m) => m.name).filter(Boolean));
   const plain = new Map<string, string>();
   const rich = new Map<string, string>();
+  const tags = new Map<NonNullable<BloodMessage['tag']>, string>();
   const emitted = new Set<string>();
   for (const m of messages) {
     const lookup = m.rich ? rich : plain;
     try {
-      if (!m.name && lookup.has(m.source)) continue;
+      if (!m.name && !m.tag && lookup.has(m.source)) continue;
       if (m.rich && m.name && named.has(m.name + '_links'))
         throw new Error(m.name + '_links is reserved for typed tag bindings');
       const name = m.name
         ? fieldName(m.name)
         : 'gt_inline_' + m.update.metadata.hash + (m.rich ? '_rich' : '');
       if (!m.name) {
-        lookup.set(m.source, name);
+        if (m.tag) tags.set(m.tag, name);
+        else lookup.set(m.source, name);
         // Different source spellings can normalize to the same ICU message.
         if (emitted.has(name)) continue;
         emitted.add(name);
@@ -236,5 +239,6 @@ export function generateCatalog(
   }
   output.push(inlineLookup(plain, false), inlineLookup(rich, true), deferred);
   if (packs) output.push(packs.builder.output());
+  if (tags.size) output.push(taggedRuntime(tags));
   return output.join('\n\n') + '\n';
 }

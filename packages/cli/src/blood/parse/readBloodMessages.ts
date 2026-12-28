@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { tagged } from './tagged.js';
 import type { Updates } from 'generaltranslation';
 import {
   createDiagnosticMessage,
@@ -30,6 +31,7 @@ export type BloodMessage = {
   branches?: string[];
   fractional?: boolean;
   deferred?: boolean;
+  tag?: ReturnType<typeof tagged>;
 };
 
 const exclude = [
@@ -67,7 +69,12 @@ async function scan(
 
   for await (const { filename, code } of sources(files)) {
     const file = path.relative(cwd, filename);
-    if (!code.includes('messages') && !code.includes('Messages')) continue;
+    if (
+      !code.includes('messages') &&
+      !code.includes('Messages') &&
+      !/\bt(?:\.text)?"/.test(code)
+    )
+      continue;
     const lines = includeSourceCode ? code.split('\n') : undefined;
     let line = 1;
     let nextLine = code.indexOf('\n');
@@ -154,7 +161,7 @@ async function scan(
                     'Use messages.T or a bound translator’s rich method for rich text'
                   );
                 rich = true;
-              } else if (!name)
+              } else if (!name && !site.tag)
                 throw bloodError(
                   file,
                   code,
@@ -194,6 +201,7 @@ async function scan(
             ...(site.inline && { inline: site.inline }),
             ...(site.branches && { branches: site.branches }),
             ...(site.fractional && { fractional: true }),
+            ...(site.tag && { tag: site.tag }),
             ...(site.deferred && { deferred: true }),
           };
           if (name) {

@@ -7,6 +7,7 @@ import {
   tokenizeBlood,
   type Token,
 } from './tokens.js';
+import { tagged } from './tagged.js';
 import { messageVariants } from './derive.js';
 import { inlineMethod, type InlineMethod } from './inlineMethod.js';
 
@@ -17,6 +18,7 @@ type Site = Partial<InlineMethod> & {
   rich: boolean;
   deferred?: boolean;
   links?: boolean;
+  tag?: ReturnType<typeof tagged>;
   metadata: Updates[number]['metadata'];
 };
 
@@ -158,7 +160,8 @@ export function findBloodMessages(file: string, source: string): Site[] {
     name: string,
     receiver: boolean
   ) {
-    if (receiver || name === 'messages') scope.set(name, receiver);
+    if (receiver || name === 'messages' || name === 't')
+      scope.set(name, receiver);
     else scope.delete(name);
   }
 
@@ -183,6 +186,29 @@ export function findBloodMessages(file: string, source: string): Site[] {
           }
         } else if (pattern && tokens[i - 2]?.text !== '.') {
           declare(scope, pattern.text, false);
+        }
+      }
+      if (
+        token.text === 't' &&
+        tokens[i - 1]?.text !== '.' &&
+        !scope.has('t')
+      ) {
+        const last = startsWith(tokens, i + 1, '.', 'text') ? i + 3 : i + 1;
+        const quote = tokens[last];
+        if (
+          quote?.parts &&
+          quote.text === '"' &&
+          tokens[last - 1]?.end === quote.start
+        ) {
+          const tag = tagged(quote, failAt(start));
+          sites.push({
+            start,
+            end: quote.end,
+            texts: [tag.source],
+            tag,
+            rich: false,
+            metadata: {},
+          });
         }
       }
       if (token.text === '@' && startsWith(tokens, i + 1, 'derive', '(')) {
