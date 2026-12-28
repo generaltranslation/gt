@@ -7,12 +7,13 @@ export function messageVariants(
   tokens: Token[],
   source: string,
   fail: Fail,
-  select = false
+  select = false,
+  namespace: 'gt' | 't' = 'gt'
 ): string[] {
   function dynamic(): never {
     return fail(
       'A Blood message contains a dynamic expression',
-      'Use a literal, gt.derive with literal if or match branches, or an @derive(gt.Messages) field for variables'
+      `Use a literal, ${namespace}.derive with literal if or match branches, or an @derive(gt.Messages) field for variables`
     );
   }
 
@@ -43,10 +44,10 @@ export function messageVariants(
     return texts;
   }
 
-  function derived(expression: Token[]): string[] {
+  function derived(expression: Token[], receiver = 'gt'): string[] {
     if (
       expression.length !== 4 ||
-      !startsWith(expression, 0, 'gt', '.', 'derive', '(')
+      !startsWith(expression, 0, receiver, '.', 'derive', '(')
     )
       return dynamic();
     const args = expression[3]?.body ?? [];
@@ -119,5 +120,7 @@ export function messageVariants(
   // The Blood compiler checks exhaustiveness on the original match.
   if (select) return tokens[0]?.text === 'match' ? branches(tokens) : dynamic();
   const parts = tokens[0]?.parts;
-  return tokens.length === 1 && parts ? expand(parts) : derived(tokens);
+  return tokens.length === 1 && parts
+    ? expand(parts)
+    : derived(tokens, namespace);
 }

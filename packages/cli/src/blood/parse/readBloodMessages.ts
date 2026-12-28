@@ -72,7 +72,7 @@ async function scan(
     if (
       !code.includes('messages') &&
       !code.includes('Messages') &&
-      !/\bt(?:\.text)?"/.test(code)
+      !/\bt[".]/.test(code)
     )
       continue;
     const lines = includeSourceCode ? code.split('\n') : undefined;
@@ -106,7 +106,8 @@ async function scan(
             ],
           };
         }
-        for (const source of texts) {
+        for (const [index, source] of texts.entries()) {
+          const tag = site.tags?.[index];
           let tree;
           try {
             // Text without ICU syntax is already a canonical message tree.
@@ -161,7 +162,7 @@ async function scan(
                     'Use messages.T or a bound translator’s rich method for rich text'
                   );
                 rich = true;
-              } else if (!name && !site.tag)
+              } else if (!name && !tag)
                 throw bloodError(
                   file,
                   code,
@@ -201,7 +202,7 @@ async function scan(
             ...(site.inline && { inline: site.inline }),
             ...(site.branches && { branches: site.branches }),
             ...(site.fractional && { fractional: true }),
-            ...(site.tag && { tag: site.tag }),
+            ...(tag && { tag }),
             ...(site.deferred && { deferred: true }),
           };
           if (name) {
@@ -266,7 +267,7 @@ export async function createBloodInlineUpdates(
       updates.push(message.update);
     } catch (error) {
       errors.push(
-        `${message.file}:${message.line} (${message.name}) ${formatDiagnosticErrorDetails(error) ?? String(error)}`
+        `${message.file}:${message.line} (${message.name ?? message.source}) ${formatDiagnosticErrorDetails(error) ?? String(error)}`
       );
     }
   }

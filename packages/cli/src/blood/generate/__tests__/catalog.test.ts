@@ -321,8 +321,48 @@ describe('Blood interpolators', () => {
     expect(messages.map((m) => m.source)).toEqual(['Save', 'Save']);
     const output = generateCatalog(messages, 'en', new Map());
     expect(output.match(/priv fn gt_inline_/g)).toHaveLength(1);
+    expect(output).toContain('pub fn gt_label(m: Translator, value: str)');
+    expect(output).not.toContain('pub struct Slot');
+    expect(output).not.toContain('Builder.step');
     expect(output).toContain(
       'Builder.finish(move b: Builder) -> str needs { Locale }'
     );
+  });
+});
+
+describe('Scoped message compilation', () => {
+  it('keeps two numeric signatures and local format choices for shared GT hashes', async () => {
+    const messages = await fromSource(
+      [
+        't"${t.Plural { n, one: "# item", other: "# items" }}"',
+        't"${t.Fractional { n: kg, other: "# items", one: "# item" }}"',
+        't"Price ${t.currency(price, "EUR")}"',
+        't"Price ${t.currency(price, "JPY")}"',
+        't"Price ${t.currency(order.value, "EUR")}"',
+      ].join('\n')
+    );
+    expect(new Set(messages.map((m) => m.update.metadata.hash)).size).toBe(2);
+    const code = generateCatalog(messages, 'en', new Map());
+    expect(code.match(/priv fn gt_inline_/g)).toHaveLength(4);
+    expect(code).toContain('gt.plural_fractional("en", values.v0)');
+    expect(code).toContain('gt.plural("en", values.v0, false)');
+    expect(code).toContain('::currency/EUR');
+    expect(code).toContain('::currency/JPY');
+    expect(code).not.toContain('pub struct Fragment');
+  });
+  it('compiles scoped rich actions and nested, typed branch values', async () => {
+    const messages = await fromSource(
+      [
+        '@derive(gt.Messages) pub struct Screens { help: str = "See <guide>{who}</guide>" }',
+        't"${t.PluralParts { n, eq_neg_3: t.part"Offline", other: t.part"$name ${t.Ordinal { n: rank, other: "#th" }}" }}"',
+      ].join('\n')
+    );
+    const code = generateCatalog(messages, 'en', new Map());
+    expect(code).toContain('pub fn help_links<Msg: std.Clone>');
+    expect(code).toContain('pub fn t.part.begin(');
+    expect(code).toContain('v0: i64, v1: str, v2: i64');
+    expect(code).toContain('eq_neg_3: Fragment');
+    expect(code).toContain('gt.plural("en", values.v2, true)');
+    expect(code).toContain('if values.v0 == -3i64');
   });
 });

@@ -7,7 +7,7 @@ import {
   tokenizeBlood,
   type Token,
 } from './tokens.js';
-import { tagged } from './tagged.js';
+import { taggedVariants } from './tagged.js';
 import { messageVariants } from './derive.js';
 import { inlineMethod, type InlineMethod } from './inlineMethod.js';
 
@@ -18,7 +18,7 @@ type Site = Partial<InlineMethod> & {
   rich: boolean;
   deferred?: boolean;
   links?: boolean;
-  tag?: ReturnType<typeof tagged>;
+  tags?: ReturnType<typeof taggedVariants>;
   metadata: Updates[number]['metadata'];
 };
 
@@ -165,7 +165,12 @@ export function findBloodMessages(file: string, source: string): Site[] {
     else scope.delete(name);
   }
 
-  function walk(tokens: Token[], parent?: ReadonlyMap<string, boolean>) {
+  const quotes = new WeakSet<Token>();
+  function walk(
+    tokens: Token[],
+    parent?: ReadonlyMap<string, boolean>,
+    inTag = false
+  ) {
     let scope = new Map(parent);
     let blockScope: Map<string, boolean> | undefined;
     let pending: { at: number; name: string; receiver: boolean } | undefined;
@@ -193,6 +198,21 @@ export function findBloodMessages(file: string, source: string): Site[] {
         tokens[i - 1]?.text !== '.' &&
         !scope.has('t')
       ) {
+        if (
+          !inTag &&
+          tokens[i + 1]?.text === '.' &&
+          /^(?:(?:Plural|Ordinal|Fractional)(?:Parts)?|num|currency|unit|date|time|part|derive)$/.test(
+            tokens[i + 2]?.text ?? ''
+          ) &&
+          ['{', '(', '"'].includes(tokens[i + 3]?.text ?? '')
+        ) {
+          failAt(start)(
+            'Place t.' +
+              tokens[i + 2]!.text +
+              ' directly inside a translated string',
+            'Keep the message structure in t"…" and pass variables as values'
+          );
+        }
         const last = startsWith(tokens, i + 1, '.', 'text') ? i + 3 : i + 1;
         const quote = tokens[last];
         if (
@@ -200,12 +220,13 @@ export function findBloodMessages(file: string, source: string): Site[] {
           quote.text === '"' &&
           tokens[last - 1]?.end === quote.start
         ) {
-          const tag = tagged(quote, failAt(start));
+          quotes.add(quote);
+          const tags = taggedVariants(quote, source, failAt(start));
           sites.push({
             start,
             end: quote.end,
-            texts: [tag.source],
-            tag,
+            texts: tags.map((tag) => tag.source),
+            tags,
             rich: false,
             metadata: {},
           });
@@ -300,13 +321,14 @@ export function findBloodMessages(file: string, source: string): Site[] {
           token.text === '{' &&
           tokens[i - 1]?.text !== 'needs'
         ) {
-          walk(token.body, blockScope);
+          walk(token.body, blockScope, inTag);
           blockScope = undefined;
-        } else walk(token.body, scope);
+        } else walk(token.body, scope, inTag);
       }
       if (!token.parts || token.parts.length === 1) continue;
       for (const part of token.parts) {
-        if (typeof part !== 'string') walk(part, scope);
+        if (typeof part !== 'string')
+          walk(part, scope, inTag || quotes.has(token));
       }
     }
   }

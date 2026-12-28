@@ -51,6 +51,7 @@ describe('Blood tagged strings', () => {
         'v',
         '! ',
         'p',
+        '@',
         'None',
         '',
         '# item',
@@ -61,6 +62,7 @@ describe('Blood tagged strings', () => {
         '',
       ],
       slots: ['str', 'i64'],
+      helpers: ['Plural'],
     });
     expect(icuToMessage(tag.source).tree).toEqual([
       'Hi ',
@@ -84,6 +86,7 @@ describe('Blood tagged strings', () => {
       key: [
         '',
         'o',
+        '@',
         '',
         '',
         '#st',
@@ -93,6 +96,7 @@ describe('Blood tagged strings', () => {
         '#th',
         '',
         'p',
+        '@',
         '',
         '',
         '',
@@ -103,6 +107,7 @@ describe('Blood tagged strings', () => {
         '',
       ],
       slots: ['i64', 'i64'],
+      helpers: ['Ordinal', 'Plural'],
     });
   });
 
@@ -113,14 +118,30 @@ describe('Blood tagged strings', () => {
     expect(tag.source).toBe(
       '{v0, plural, zero {0} two {٢} few {💭} many {é} other {#}}'
     );
-    expect(tag.key).toEqual(['', 'p', '', '0', '', '٢', '💭', 'é', '#', '']);
+    expect(tag.key).toEqual([
+      '',
+      'p',
+      '@',
+      '',
+      '0',
+      '',
+      '٢',
+      '💭',
+      'é',
+      '#',
+      '',
+    ]);
   });
 
   it.each([
     ['other: "x"', /"n"/],
     ['n, one: "x"', /"other"/],
     ['n, onee: "x", other: "y"', /Unknown.*onee/],
-    ['n, eq_1: "x", other: "y"', /Unknown.*eq_1/],
+    ['n, eq_neg_0: "x", other: "y"', /Invalid exact.*eq_neg_0/],
+    ['n, eq_01: "x", other: "y"', /Invalid exact.*eq_01/],
+    ['n, eq_1_000: "x", other: "y"', /Invalid exact.*eq_1_000/],
+    ['n, eq_9007199254740992: "x", other: "y"', /Invalid exact/],
+    ['n, eq_neg_9007199254740992: "x", other: "y"', /Invalid exact/],
     ['n, n: 2, other: "x"', /Duplicate.*n/],
     ['n, other: "x", other: "y"', /Duplicate.*other/],
     ['n:, other: "x"', /Missing/],
@@ -134,5 +155,275 @@ describe('Blood tagged strings', () => {
     ['n, other: "{bad"', /branch/],
   ] as const)('rejects invalid branch record %s', (body, expected) => {
     expect(() => parse('t"${t.Plural { ' + body + ' }}"')).toThrow(expected);
+  });
+});
+
+describe('Blood count parts and formatters', () => {
+  it('encodes arbitrary signed selectors in stable lexical order', () => {
+    const tag = parse(
+      't"${t.Fractional { n: weight, eq_neg_4: "low", eq_2: "two", eq_10: "ten", eq_0: "zero", other: "# kg" }}"'
+    );
+    expect(tag).toEqual({
+      source:
+        '{v0, plural, =10 {ten} =2 {two} =-4 {low} =0 {zero} other {# kg}}',
+      slots: ['f64'],
+      exact: ['eq_10', 'eq_2', 'eq_neg_4'],
+      helpers: ['Fractional'],
+      key: [
+        '',
+        'f',
+        'eq_10',
+        'ten',
+        'eq_2',
+        'two',
+        'eq_neg_4',
+        'low',
+        '@',
+        'zero',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '# kg',
+        '',
+      ],
+    });
+  });
+
+  it('retains the count slot first and walks branches in key order', () => {
+    const tag = parse(
+      't"${t.PluralParts { other: t.part"# messages for $name", n, one: t.part"One from $sender", eq_neg_1: t.part"Unknown $reason" }}!"'
+    );
+    expect(tag).toEqual({
+      source:
+        '{v0, plural, =-1 {Unknown {v1}} one {One from {v2}} other {# messages for {v3}}}!',
+      helpers: ['PluralParts'],
+      exact: ['eq_neg_1'],
+      slots: ['i64', 'str', 'str', 'str'],
+      key: [
+        '',
+        'P',
+        'eq_neg_1',
+        '+',
+        'Unknown ',
+        'v',
+        '',
+        '-',
+        '@',
+        '',
+        '',
+        '+',
+        'One from ',
+        'v',
+        '',
+        '-',
+        '',
+        '',
+        '',
+        '+',
+        '# messages for ',
+        'v',
+        '',
+        '-',
+        '!',
+      ],
+    });
+  });
+
+  it('handles nested ordinal, fractional and simple plural branches', () => {
+    const tag = parse(
+      't"Results ${t.OrdinalParts { n: place, eq_3: t.part"Third", other: t.part"# for ${t.FractionalParts { n: weight, other: t.part"# kg of ${t.Plural { n, eq_3: "three", other: "# items" }}" }}" }}"'
+    );
+    expect(tag.slots).toEqual(['i64', 'f64', 'i64']);
+    expect(tag.helpers).toEqual(['FractionalParts', 'OrdinalParts', 'Plural']);
+    expect(tag.exact).toEqual(['eq_3']);
+    expect(tag.key).toEqual([
+      'Results ',
+      'O',
+      'eq_3',
+      '+',
+      'Third',
+      '-',
+      '@',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '+',
+      '# for ',
+      'F',
+      '@',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '+',
+      '# kg of ',
+      'p',
+      'eq_3',
+      'three',
+      '@',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '# items',
+      '',
+      '-',
+      '',
+      '-',
+      '',
+    ]);
+    expect(icuToMessage(tag.source).tree).toEqual([
+      'Results ',
+      [
+        'v0',
+        'selectordinal',
+        {
+          '=3': 'Third',
+          other: [
+            0,
+            ' for ',
+            [
+              'v1',
+              'plural',
+              {
+                other: [
+                  0,
+                  ' kg of ',
+                  ['v2', 'plural', { '=3': 'three', other: [0, ' items'] }],
+                ],
+              },
+            ],
+          ],
+        },
+      ],
+    ]);
+  });
+
+  it('formats numbers and dates in nested branches with literal settings', () => {
+    const tag = parse(
+      't"${t.PluralParts { n, one: t.part"Paid ${t.currency(total(a,b), "USD",)}", other: t.part"${t.num(rate, "percent")} due ${t.date(stamp,"long")} ${t.time(stamp)}" }}"'
+    );
+    expect(tag.slots).toEqual(['i64', 'f64', 'f64', 'i64', 'i64']);
+    expect(tag.source).toBe(
+      '{v0, plural, one {Paid {v1, number, ::currency/USD}} other {{v2, number, percent} due {v3, date, long} {v4, time}}}'
+    );
+    expect(tag.helpers).toEqual([
+      'PluralParts',
+      'currency',
+      'date',
+      'num',
+      'time',
+    ]);
+    expect(icuToMessage(tag.source).formats).toEqual({
+      v1: { currency: 'USD' },
+    });
+  });
+
+  it('retains explicit formatter names and styles in the lookup key', () => {
+    const tag = parse(
+      't"${t.num(cost)}${t.num(count, "integer")}${t.num(x,"decimal")}${t.date(now,)}${t.time(now,"short")}${t.currency(price,"EUR")}"'
+    );
+    expect(tag).toEqual({
+      source:
+        '{v0, number}{v1, number, integer}{v2, number}{v3, date}{v4, time, short}{v5, number, ::currency/EUR}',
+      slots: ['f64', 'f64', 'f64', 'i64', 'i64', 'f64'],
+      helpers: ['currency', 'date', 'num', 'time'],
+      key: [
+        '',
+        'num',
+        '',
+        '',
+        'num',
+        'integer',
+        '',
+        'num',
+        'decimal',
+        '',
+        'date',
+        '',
+        '',
+        'time',
+        'short',
+        '',
+        'currency',
+        'EUR',
+        '',
+      ],
+    });
+  });
+
+  it('supports compact numbers and validated unit identifiers', () => {
+    const tag = parse(
+      't"Distance ${t.unit(d, "kilometer")}, speed ${t.unit(kph, "kilometer-per-hour")}, total ${t.num(x, "compact")}"'
+    );
+    expect(tag).toEqual({
+      source:
+        'Distance {v0, number, ::unit/kilometer}, speed {v1, number, ::unit/kilometer-per-hour}, total {v2, number, ::compact-short}',
+      key: [
+        'Distance ',
+        'unit',
+        'kilometer',
+        ', speed ',
+        'unit',
+        'kilometer-per-hour',
+        ', total ',
+        'num',
+        'compact',
+        '',
+      ],
+      slots: ['f64', 'f64', 'f64'],
+      helpers: ['num', 'unit'],
+    });
+    expect(icuToMessage(tag.source).formats).toEqual({
+      v2: { compactDisplay: 'short', notation: 'compact' },
+    });
+  });
+
+  it.each([
+    ['t.PluralParts { n, other: "plain" }', /needs t.part/],
+    ['t.OrdinalParts { n, other: t.part "gap" }', /needs t.part/],
+    ['t.FractionalParts { n, other: t.part"ok" + suffix }', /needs t.part/],
+    [
+      't.PluralParts { n, other: t.part"${t.Ordinal { n, one: "#st" }}" }',
+      /needs an "other"/,
+    ],
+    ['t.Fractional { n, other: t.part"$x" }', /literal string/],
+    ['t.part"invalid"', /inside/],
+    ['(t.Plural { n, other: "# items" })', /directly/],
+    ['if flag { t.num(price) } else { t.num(total) }', /directly/],
+    ['other(t.currency(price, "USD"))', /directly/],
+    ['t.num(t.num(price))', /directly/],
+    ['t.Ordinal { n: t.date(stamp), other: "rank" }', /directly/],
+    ['t.unit(x)', /supported literal unit/],
+    ['t.unit(x, "bogus")', /supported literal unit/],
+    ['t.unit(x, "meter-per-unknown")', /supported literal unit/],
+    ['t.unit(x, "meter compact-short")', /supported literal unit/],
+    ['t.unit(x, unit)', /literal/],
+    ['(t.unit(x, "meter"))', /directly/],
+    ['t.num()', /Expected a value/],
+    ['t.num(, "integer")', /Expected a value/],
+    ['t.num(cost, style)', /literal/],
+    ['t.num(cost, "integer", "percent")', /single literal/],
+    ['t.num(cost, "")', /literal/],
+    ['t.num(cost, "currency")', /Invalid.*style/],
+    ['t.date(stamp, "percent")', /Invalid.*style/],
+    ['t.time(stamp, style)', /literal/],
+    ['t.time(stamp, "long} {other")', /Invalid.*style/],
+    ['t.currency(cost)', /ISO currency/],
+    ['t.currency(cost, "EU")', /ISO currency/],
+    ['t.currency(cost, code)', /literal/],
+    ['t.currency(cost, "${code}")', /literal/],
+    ['t.currency(cost, "US0")', /ISO currency/],
+  ] as const)('rejects inconsistent interpolation %s', (body, expected) => {
+    expect(() => parse('t"${' + body + '}"')).toThrow(expected);
   });
 });

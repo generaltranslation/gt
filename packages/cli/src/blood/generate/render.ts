@@ -161,7 +161,6 @@ export function renderBody(
   options: {
     leaf?: (text: string) => string;
     count?: string;
-    fractional?: boolean;
   } = {}
 ): string {
   const leaf = options.leaf ?? literal;
@@ -250,7 +249,7 @@ export function renderBody(
         case 'plural':
         case 'selectordinal': {
           const plural = kind !== 'select';
-          const fractional = plural && name === 'count' && !!options.fractional;
+          const fractional = plural && fields.get(name) === 'f64';
           const numeric = (n: string | number) =>
             fractional ? int(n).replace('i64', '.0') : int(n);
           const offset = node[3] ?? 0;

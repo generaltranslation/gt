@@ -759,3 +759,58 @@ describe('bound Blood translators', () => {
     await expect(readBloodMessages()).rejects.toThrow(reason);
   });
 });
+
+describe('Native Blood string tags', () => {
+  it('links the product of finite choices and keeps runtime values opaque', async () => {
+    write(
+      'main.blood',
+      't"${t.derive(match role { .Member => "Join", .Admin => "Manage" })} ${t.derive(if shared { "shared" } else { "private" })} project $title"'
+    );
+    const messages = await readBloodMessages();
+    expect(messages.map((m) => m.source)).toEqual([
+      'Join shared project {v0}',
+      'Join private project {v0}',
+      'Manage shared project {v0}',
+      'Manage private project {v0}',
+    ]);
+    const id = hashMessageVariants(
+      messages.map((m) => m.update.metadata.hash!)
+    );
+    expect(messages.every((m) => m.update.metadata.staticId === id)).toBe(true);
+    expect(messages[3]?.tag?.key).toEqual([
+      '',
+      'd',
+      'Manage',
+      ' ',
+      'd',
+      'private',
+      ' project ',
+      'v',
+      '',
+    ]);
+    const { updates, errors } = await inline();
+    expect(errors).toEqual([]);
+    expect(updates).toHaveLength(4);
+    expect(updates[0]?.source).toEqual(['Join shared project ', ['v0']]);
+  });
+
+  it.each([
+    ['t"${t.derive(input)}"', /dynamic/],
+    ['t"${gt.derive(if x { "A" } else { "B" })}"', /t\.derive/],
+    ['let choice = t.Plural { n, other: "# items" }', /directly/],
+    ['let value = t.currency(total, "GBP")', /directly/],
+    ['t"${t.num(price, style)}"', /literal/],
+    ['t"${t.unit(price, "something")}"', /unit/],
+    ['t"${t.date(ms, "clock")}"', /date/],
+    ['t"${t.PluralParts { n, other: t.part"${t.derive(input)}" }}"', /dynamic/],
+  ] as const)(
+    'rejects unextractable calls before upload: %s',
+    async (code, match) => {
+      write('main.blood', code);
+      const { updates, errors } = await inline();
+      expect(updates).toEqual([]);
+      expect(errors.join(' ')).toMatch(match);
+      await expect(readBloodMessages()).rejects.toThrow(match);
+    }
+  );
+});

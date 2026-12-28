@@ -43,6 +43,8 @@ pub fn ${rich ? 'T' : 't'}(locale: str, source: str) -> ${result} { bind(locale)
 }
 
 const reserved = new Set([
+  'gt_label',
+  'gt_render_tag',
   'default_locale',
   'locales',
   'resolve',
@@ -125,7 +127,8 @@ export function signature(message: BloodMessage, name: string, fields: Fields) {
 export function links(
   tree: MessageTree,
   name: string,
-  sig: ReturnType<typeof signature>
+  sig: ReturnType<typeof signature>,
+  scoped: string[]
 ) {
   const tags = tagBindings(tree, sig.args.keys());
   if (!tags.size) return '';
@@ -139,9 +142,64 @@ export function links(
     ([tag, key]) =>
       `gt.Action { tag: ${literal(tag)}, msg: move bindings.${key} }`
   );
+  if (!sig.extra) {
+    // The service borrows captured bindings. Give the argument record its own strings.
+    const args = [...sig.args].map(
+      ([key, type]) =>
+        key + ': bindings.' + key + (type === 'str' ? '.clone()' : '')
+    );
+    scoped.push(`pub fn ${name}_links<Msg: std.Clone>(move bindings: messages.Links_${name}<Msg>) -> gt.Interactive<Msg> needs { ${sig.needs ? 'Intl' : 'Locale'} } {
+    let text = gt.rich()
+    Locale.with { m => text = m.${name}(${args.join(', ')}) }
+    gt.interactive(move text, [${actions.join(', ')}])
+}`);
+  }
   return `pub struct Links_${name}<Msg> { ${record.join(', ')} }
 pub fn Translator.${name}_links<Msg: std.Clone>(m: Translator${sig.extra}, move bindings: Links_${name}<Msg>) -> gt.Interactive<Msg>${sig.needs} {
     let text = m.${name}(${params.join(', ')})
     gt.interactive(move text, [${actions.join(', ')}])
+}`;
+}
+
+// Let reusable templates share the locale and packs of the current view.
+// Keep bindings available on messages.Translator even for names used by t.
+export function scopedField(
+  name: string,
+  sig: ReturnType<typeof signature>,
+  rich: boolean
+) {
+  if (
+    [
+      'begin',
+      'unit',
+      'derive',
+      'Derived',
+      'num',
+      'date',
+      'time',
+      'currency',
+      'part',
+      'Locale',
+      'Intl',
+      'For',
+      'Loaded',
+      'Builder',
+      'Slot',
+      'Part',
+      'Fragment',
+      'Plural',
+      'Ordinal',
+      'Fractional',
+      'PluralParts',
+      'FractionalParts',
+      'OrdinalParts',
+    ].includes(name) ||
+    name.startsWith('Format_')
+  )
+    return '';
+  return `pub fn ${name}(${sig.args.size ? 'values: messages.Args_' + name : ''}) -> ${rich ? 'gt.Rich' : 'str'} needs { ${sig.needs ? 'Intl' : 'Locale'} } {
+    let result = ${rich ? 'gt.rich()' : '""'}
+    Locale.with { m => result = m.${name}(${sig.args.size ? 'values' : ''}) }
+    move result
 }`;
 }
