@@ -1,6 +1,6 @@
 import type { CustomMapping } from '@generaltranslation/format';
 import { links, fieldName, signature } from './methods.js';
-import { provider } from './provider.js';
+import { provider, type RenderCall } from './provider.js';
 import type { Distribution } from './distribution.js';
 import { taggedRuntime } from './tagged.js';
 import { localeConfig } from './locales.js';
@@ -76,6 +76,7 @@ function generateMessage(
   name: string,
   translations: Translation[],
   canonical: Map<string, string>,
+  render: RenderCall,
   packs?: Distribution
 ) {
   const { tree, formats } =
@@ -86,7 +87,7 @@ function generateMessage(
   message.tag?.slots.forEach((type, i) => {
     if (type === 'f64') fields.set('v' + i, type);
   });
-  const lines = signature(name, fields, message.rich, !!message.name);
+  const lines = signature(name, fields, message.rich, !!message.name, render);
   const feature = packs?.features.get(message.update.metadata.hash!);
   const source = translations.at(-1)!;
   // Check eligibility before emitting any packed leaves. All variants must
@@ -185,12 +186,8 @@ export function generateCatalog(
 ) {
   const locales = [defaultLocale, ...catalogs.keys()];
   const config = localeConfig(locales, mapping);
-  const output = [
-    header,
-    'namespace t',
-    config.output,
-    provider(locales, !!packs),
-  ];
+  const scope = provider(locales, !!packs);
+  const output = [header, 'namespace t', config.output, scope.output];
   const named = new Set(messages.map((m) => m.name).filter(Boolean));
   const tags = new Map<NonNullable<BloodMessage['tag']>, string>();
   // Formatting metadata and the kind of numeric input do not contribute
@@ -223,6 +220,7 @@ export function generateCatalog(
           name,
           variants(m, defaultLocale, catalogs, strict, config.canonical),
           config.canonical,
+          scope.render,
           packs
         )
       );
@@ -234,6 +232,6 @@ export function generateCatalog(
     }
   }
   if (packs) output.push(packs.builder.output());
-  if (tags.size) output.push(taggedRuntime(tags));
+  if (tags.size) output.push(taggedRuntime(tags, scope.render));
   return output.join('\n\n') + '\n';
 }

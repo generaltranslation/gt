@@ -346,10 +346,10 @@ fn draw() {
     ],
     ['t"${t.derive(if b { "Hi $name" } else { "Hi" })}"', 'dynamic expression'],
     [
-      't"${t.derive(if b { "Hi ${gt.derive(input)}" } else { "Hi" })}"',
+      't"${t.derive(if b { "Hi ${user.name}" } else { "Hi" })}"',
       'dynamic expression',
     ],
-    ['t.text"Save"', 'Use t"…"'],
+    ['t.caption"Save"', 'Use t"…"'],
     ['@derive(gt.Messages) struct M { value: str = "<b>Open" }', 'Invalid ICU'],
     [
       '@derive(gt.Messages) struct M { value: str = lookup() }',
@@ -447,7 +447,7 @@ describe('Blood tag scope', () => {
       `
       fn other(t: Widget) needs { t.Intl } fails { Error } {
         t"parameter"
-        t.text"parameter alias"
+        t.caption"parameter tag"
         t.num(x)
       }
       fn screen() {
@@ -463,7 +463,7 @@ describe('Blood tag scope', () => {
         v.map { t => t"closure" }
         if ready { const t = widget(); t"constant" }
         obj.t"member"
-        obj.t.text"member alias"
+        obj.t.caption"member tag"
         t"Home"
       }
     `
@@ -482,13 +482,8 @@ describe('Blood tag scope', () => {
       @derive(gt.Messages)
       pub struct Screen { title: str = "Title" }
       fn view() {
-        let m = messages.bind("es")
-        messages.t(locale, "Old")
-        messages.T(locale, "<guide>Old</guide>")
-        messages.msg("Deferred")
-        m.text("Old")
-        m.plural(n, other: "# files")
-        m.notice_links("Read <guide>this</guide>", guide: .Help)
+        panel.text("Caption")
+        panel.plural(n, other: "Files")
         t.title()
         t.set_locale("es")
         t"Button"
@@ -619,7 +614,6 @@ describe('Native Blood string tags', () => {
 
   it.each([
     ['t"${t.derive(input)}"', /dynamic/],
-    ['t"${gt.derive(if x { "A" } else { "B" })}"', /t\.derive/],
     [
       'let choice = t.Plural { n, other: t.part"${t.COUNT} items" }',
       /directly/,

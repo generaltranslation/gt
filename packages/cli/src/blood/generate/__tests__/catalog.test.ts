@@ -206,15 +206,13 @@ describe('Blood catalog scopes', () => {
     t"Hello, $name!"`);
     const code = generateCatalog(messages, 'en', new Map([['es', {}]]));
     expect(code.match(/^namespace .+$/gm)).toEqual(['namespace t']);
-    expect(code).not.toMatch(
-      /\bTranslator\b|\bmessages\.|t\.text\.begin|pub fn (?:bind|msg|select|T|t|catalog)\(/
-    );
     expect(code).toContain('pub fn header() -> str needs { Intl }');
     expect(code).toContain(
       'pub fn help(values: Args_help) -> gt.Rich needs { Intl }'
     );
     expect(code).toContain('pub fn help_links<Msg: std.Clone>');
     expect(code).toContain('priv struct Catalog');
+    expect(code).toContain('pub bundle Intl = { Locale.App, gt.Intl }');
     expect(code).toContain('pub fn set_locale(code: str) needs { Intl }');
     expect(code).toContain('gt_index(resolve(gt.system_locale()))');
     expect(code).toContain('std.cell.Cell.new(2u64)');
@@ -249,6 +247,30 @@ describe('Blood catalog scopes', () => {
     expect(() =>
       distribution([], { mode: 'packs', chunks: { common: ['*.blood'] } })
     ).toThrow(/reserved/);
+  });
+
+  it('uses the source locale directly without a mutable provider or system lookup', async () => {
+    const messages = await fromSource(
+      '@derive(gt.Messages) struct App { title: str = "Title" } t"Name: $user"'
+    );
+    const code = generateCatalog(messages, 'ar', new Map());
+    expect(code).toContain('pub bundle Intl = { gt.Intl }');
+    expect(code).toContain(
+      'pub fn locale() -> str needs { Intl } { default_locale() }'
+    );
+    expect(code).toContain(
+      'gt_field_title(Catalog { locale: default_locale() })'
+    );
+    expect(code).toContain(
+      'gt_render_tag(Catalog { locale: default_locale() }, b)'
+    );
+    expect(code).toContain('priv struct Slot { text: str = "" }');
+    expect(code).toContain(
+      'pub fn is_rtl() -> bool needs { Intl } {\n    true'
+    );
+    expect(code).not.toMatch(
+      /gt_label|Locale\.App|gt_current|gt_index|gt\.system_locale|gt\.fold_locale|std\.cell/
+    );
   });
 
   it('assigns one owner per hash, hoisting shared and ambiguous messages', async () => {
@@ -332,7 +354,6 @@ describe('Blood interpolators', () => {
     expect(output).toContain(
       'v0: b.first.text.clone(), v1: b.rest[0].quantity'
     );
-    expect(output).toContain('pub bundle Intl = { Locale.App, gt.Intl }');
     expect(output).toContain(
       'Builder.finish(move b: Builder) -> str needs { Intl }'
     );
@@ -352,7 +373,7 @@ describe('Blood interpolators', () => {
     expect(output.match(/priv fn gt_inline_/g)).toHaveLength(1);
     expect(output).toContain('priv fn gt_label(m: Catalog, value: str)');
     expect(output).toContain('pub fn Builder.lit(mut b: Builder, value: str)');
-    expect(output).not.toContain('pub struct Slot');
+    expect(output).not.toContain('struct Slot');
     expect(output).not.toContain('Builder.step');
     expect(output).toContain(
       'Builder.finish(move b: Builder) -> str needs { Intl }'
@@ -415,6 +436,10 @@ describe('Scoped message compilation', () => {
     expect(code).toContain('pub fn plural');
     expect(code).toContain('pub struct Plural');
     expect(code).toContain('pub const COUNT: Count');
+    expect(code).toContain(
+      'priv struct Slot { text: str = "", quantity: i64 = 0 }'
+    );
+    expect(code).not.toContain('fn present(');
     expect(code).toContain('impl Part<Fragment> for Count');
     expect(code).not.toContain('impl Part<Builder> for Count');
   });
@@ -462,7 +487,8 @@ describe('Scoped message compilation', () => {
     expect(code).toContain('priv trait Branch');
     expect(code).toContain('impl Branch for str');
     expect(code).toContain('impl Branch for Fragment');
-    expect(code).not.toContain('PluralParts');
+    expect(code).toContain('if Branch.present(value.eq_neg_3)');
+    expect(code).toContain('fn present(value: Self) -> bool');
     expect(code).toContain('gt.plural("en", values.v2, true)');
     expect(code).toContain('if values.v0 == -3i64');
   });

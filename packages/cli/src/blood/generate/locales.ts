@@ -32,6 +32,8 @@ export function localeConfig(locales: string[], mapping?: CustomMapping) {
     result: string,
     expr: (code: string, index: number) => string
   ) {
+    if (locales.length === 1)
+      return `pub fn ${fn}(_locale: str) -> ${result} { ${expr(fallback, 0)} }`;
     const arms = locales.map(
       (code, i) =>
         `        ${i === 0 ? '_' : literal(code)} => ${expr(code, i)},`
@@ -51,21 +53,28 @@ ${[...arms.slice(1), arms[0]].join('\n')}
             language: ${literal(p.languageCode)}, region_code: ${literal(p.regionCode)}, script: ${literal(p.scriptCode)}
         }`;
   });
-  const next = lookup('next_locale', 'str', (_, i) =>
-    literal(locales[(i + 1) % locales.length]!)
-  );
-  const output = `pub fn default_locale() -> str { ${literal(fallback)} }
-pub fn locales() -> Vec<str> { [${locales.map(literal).join(', ')}] }
-
-pub fn resolve(locale: str) -> str {
+  const next =
+    locales.length === 1
+      ? 'pub fn next_locale(locale: str) -> str { resolve(locale) }'
+      : lookup('next_locale', 'str', (_, i) =>
+          literal(locales[(i + 1) % locales.length]!)
+        );
+  const resolve =
+    locales.length === 1
+      ? 'pub fn resolve(_locale: str) -> str { default_locale() }'
+      : `pub fn resolve(locale: str) -> str {
 ${locales.map((l) => '    if locale == ' + literal(l) + ' { return ' + literal(l) + ' }').join('\n')}
     let key = gt.fold_locale(locale)
 ${choices.join('\n')}
     default_locale()
-}
+}`;
+  const output = `pub fn default_locale() -> str { ${literal(fallback)} }
+pub fn locales() -> Vec<str> { [${locales.map(literal).join(', ')}] }
+
+${resolve}
 
 pub fn is_rtl() -> bool needs { Intl } {
-${rtl.length ? '    let lang = locale()\n    ' + rtl.map((locale) => 'lang == ' + literal(locale)).join(' || ') : '    false'}
+${rtl.length === locales.length ? '    true' : rtl.length ? '    let lang = locale()\n    ' + rtl.map((locale) => 'lang == ' + literal(locale)).join(' || ') : '    false'}
 }
 
 ${next}

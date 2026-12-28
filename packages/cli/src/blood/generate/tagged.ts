@@ -4,6 +4,7 @@ import {
   type Tagged,
 } from '../parse/tagged.js';
 import { fragments, literalInput } from './parts.js';
+import type { RenderCall } from './provider.js';
 import { literal } from './render.js';
 
 // The extractor and the native interpolator visit branches in the same
@@ -139,7 +140,7 @@ ${arms.join('\n')}
 }
 
 // A label-only catalog needs no slots or transition table.
-function plain() {
+function plain(render: RenderCall) {
   return `pub struct Builder { priv text: str = "" }
 
 ${begin()}
@@ -147,13 +148,11 @@ ${begin()}
 pub fn Builder.lit(mut b: Builder, value: ${literalInput}) { b.text = value.clone() }
 
 pub fn Builder.finish(move b: Builder) -> str needs { Intl } {
-    let result = ""
-    Locale.with(gt_current()) { m => result = gt_label(m, b.text) }
-    move result
+    ${render('gt_label', ', b.text')}
 }`;
 }
 
-export function taggedRuntime(tags: Map<Tagged, string>) {
+export function taggedRuntime(tags: Map<Tagged, string>, render: RenderCall) {
   const literalTags = new Map<string, string>();
   const helpers = new Set<string>();
   const exact = new Set<string>();
@@ -180,7 +179,8 @@ export function taggedRuntime(tags: Map<Tagged, string>) {
     }
     return state;
   }
-  let formatted = false;
+  let quantity = false;
+  let decimal = false;
   for (const [{ key, slots, helpers: used, exact: extra }, name] of tags) {
     if (key.length === 1 && typeof key[0] === 'string') {
       literalTags.set(key[0], name);
@@ -190,7 +190,8 @@ export function taggedRuntime(tags: Map<Tagged, string>) {
     for (const field of extra ?? []) exact.add(field);
     const state = insert(key);
     const args = slots.map((kind, i) => {
-      if (kind !== 'str') formatted = true;
+      if (kind === 'i64') quantity = true;
+      if (kind === 'f64') decimal = true;
       const slot = i === 0 ? 'b.first' : 'b.rest[' + (i - 1) + ']';
       return (
         'v' +
@@ -211,8 +212,11 @@ export function taggedRuntime(tags: Map<Tagged, string>) {
       throw new Error('Ambiguous Blood string tag');
     results.set(state, call);
   }
-  const direct = labels(literalTags);
-  if (!results.size) return direct + '\n\n' + plain();
+  if (!results.size) return labels(literalTags) + '\n\n' + plain(render);
+  const direct = literalTags.size ? labels(literalTags) + '\n\n' : '';
+  const slotFields = ['text: str = ""'];
+  if (quantity) slotFields.push('quantity: i64 = 0');
+  if (decimal) slotFields.push('decimal: f64 = 0.0');
   const labelState = transitions.length + 1;
   function advance(fragment: boolean) {
     const states = transitions.flatMap((edges, i) => {
@@ -240,17 +244,15 @@ ${states.join('\n')}
     if (choiceNames.includes(kind) || kind === 'COUNT') continue;
     definitions.push(kind === 'derive' ? derived : formatter(kind));
   }
-  return `${direct}
-
-priv fn gt_render_tag(m: Catalog, b: Builder) -> str${formatted ? ' needs { gt.Intl }' : ''} {
+  return `${direct}priv fn gt_render_tag(m: Catalog, b: Builder) -> str${quantity || decimal ? ' needs { gt.Intl }' : ''} {
     match b.state {
-        ${labelState} => gt_label(m, b.first.text),
+        ${labelState} => ${direct ? 'gt_label(m, b.first.text)' : 'b.first.text.clone()'},
 ${[...results].map(([state, call]) => '        ' + state + ' => ' + call + ',').join('\n')}
         _ => "[Uncompiled message. Run gt blood.]"
     }
 }
 
-priv struct Slot { text: str = "", quantity: i64 = 0, decimal: f64 = 0.0 }
+priv struct Slot { ${slotFields.join(', ')} }
 pub struct Builder {
     priv state: u64 = 0
     priv empty: bool = true
@@ -280,12 +282,10 @@ pub fn Builder.val<T: Part<Builder>>(mut b: Builder, value: T) {
 }
 
 pub fn Builder.finish(move b: Builder) -> str needs { Intl } {
-    let result = ""
-    Locale.with(gt_current()) { m => result = gt_render_tag(m, b) }
-    move result
+    ${render('gt_render_tag', ', b')}
 }
 
 ${['str', 'bool', 'i8', 'i16', 'i32', 'i64', 'u8', 'u16', 'u32', 'u64', 'f32', 'f64'].map(primitive).join('\n')}
 
-${nested ? fragments(helpers.has('COUNT')) + '\n\n' : ''}${definitions.join('\n\n')}`;
+${nested ? fragments(helpers.has('COUNT'), exact.size > 0) + '\n\n' : ''}${definitions.join('\n\n')}`;
 }

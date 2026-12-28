@@ -3,18 +3,21 @@ export const literalInput = 'str';
 
 // A fragment contributes its final trie state and typed values to the
 // enclosing builder. Only the outer message looks up a translation.
-export function fragments(count: boolean): string {
+export function fragments(count: boolean, exact: boolean): string {
+  function presence(type: string, test?: string) {
+    if (!exact) return '';
+    return `\n    fn present(value: ${type}) -> bool${test ? ' { ' + test + ' }' : ''}`;
+  }
+
   return `priv trait Branch {
-    fn absent() -> Self
-    fn present(value: Self) -> bool
+    fn absent() -> Self${presence('Self')}
     fn write(value: Self, mut b: Builder)
 }
 
 priv fn gt_absent<T: Branch>() -> T { T.absent() }
 
 impl Branch for ${literalInput} {
-    fn absent() -> ${literalInput} { "" }
-    fn present(value: ${literalInput}) -> bool { !value.is_empty() }
+    fn absent() -> ${literalInput} { "" }${presence(literalInput, '!value.is_empty()')}
     fn write(value: ${literalInput}, mut b: Builder) { b.step(value) }
 }
 
@@ -39,8 +42,7 @@ pub fn Fragment.val<T: Part<Fragment>>(mut f: Fragment, value: T) {
 pub fn Fragment.finish(move f: Fragment) -> Fragment { move f }
 
 impl Branch for Fragment {
-    fn absent() -> Fragment { Fragment {} }
-    fn present(value: Fragment) -> bool { value.present }
+    fn absent() -> Fragment { Fragment {} }${presence('Fragment', 'value.present')}
     fn write(value: Fragment, mut b: Builder) {
         if !value.present { b.step(""); return }
         b.fragment(value.data.state)

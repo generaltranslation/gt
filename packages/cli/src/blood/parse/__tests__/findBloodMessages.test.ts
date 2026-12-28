@@ -216,6 +216,10 @@ describe('Blood literal inputs', () => {
     ['let alias = t.fractional', /t\.fractional directly/],
     ['let alias = t.currency', /directly inside/],
     [
+      't"${t.Plura { n, other: "plain" }}"',
+      /Unsupported choice record.*t.Plural/,
+    ],
+    [
       't"Pay ${t.Format_currency { value: cost, style: code }}"',
       /manually constructed.*t\.currency/,
     ],

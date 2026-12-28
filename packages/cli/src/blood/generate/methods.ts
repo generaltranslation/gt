@@ -1,3 +1,4 @@
+import type { RenderCall } from './provider.js';
 import type { MessageTree } from '@generaltranslation/icu';
 import { tagBindings } from '../parse/tagBindings.js';
 import { identifier, literal, type Fields } from './render.js';
@@ -58,7 +59,8 @@ export function signature(
   name: string,
   fields: Fields,
   rich: boolean,
-  declared: boolean
+  declared: boolean,
+  render: RenderCall
 ) {
   const lines: string[] = [];
   const result = rich ? 'gt.Rich' : 'str';
@@ -74,9 +76,7 @@ export function signature(
   const renderer = declared ? 'gt_field_' + name : name;
   if (declared) {
     lines.push(`pub fn ${name}(${params}) -> ${result} needs { Intl } {
-    let result = ${rich ? 'gt.rich()' : '""'}
-    Locale.with(gt_current()) { m => result = ${renderer}(m${params ? ', values' : ''}) }
-    move result
+    ${render(renderer, params ? ', values' : '', rich)}
 }`);
   }
   lines.push(

@@ -446,7 +446,6 @@ describe('Blood count parts and formatters', () => {
   });
 
   it.each([
-    ['t.PluralParts { n, other: "plain" }', /Use t.Plural instead/],
     ['t.Ordinal { n, other: t.part "gap" }', /needs t.part/],
     ['t.Fractional { n, other: t.part"ok" + suffix }', /needs t.part/],
     [

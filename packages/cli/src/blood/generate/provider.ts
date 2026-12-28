@@ -1,8 +1,27 @@
 import { literal } from './render.js';
 
-// Each provider owns its locale index and immutable catalog handles.
-// The sentinel lets an explicit locale skip the system lookup entirely.
+export type RenderCall = (fn: string, args: string, rich?: boolean) => string;
+
 export function provider(locales: string[], packed: boolean) {
+  const fixed = locales.length === 1 && !packed;
+  const render: RenderCall = (fn, args, rich) => {
+    if (fixed) return `${fn}(Catalog { locale: default_locale() }${args})`;
+    return `let result = ${rich ? 'gt.rich()' : '""'}
+    Locale.with(gt_current()) { m => result = ${fn}(m${args}) }
+    move result`;
+  };
+  return { render, output: fixed ? singleLocale : scoped(locales, packed) };
+}
+
+const singleLocale = `priv struct Catalog { priv locale: str }
+
+pub bundle Intl = { gt.Intl }
+
+pub fn set_locale(_code: str) needs { Intl } {}
+pub fn locale() -> str needs { Intl } { default_locale() }`;
+
+// The sentinel lets an explicit locale skip the system lookup entirely.
+function scoped(locales: string[], packed: boolean) {
   const initial = locales.length;
   const entries = locales.map(
     (code) => 'Catalog { locale: ' + literal(code) + ' }'

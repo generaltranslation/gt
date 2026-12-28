@@ -220,11 +220,6 @@ export function findBloodMessages(file: string, source: string): Site[] {
         token.text === 't' &&
         tokens[i - 1]?.text !== '.'
       ) {
-        if (
-          startsWith(tokens, i + 1, '.', 'text', '"') &&
-          tokens[i + 2]!.end === tokens[i + 3]!.start
-        )
-          failAt(start)('Use t"…" instead of t.text"…"');
         if (!inTag && startsWith(tokens, i + 1, '.', 'COUNT'))
           failAt(start)(
             't.COUNT needs a surrounding plural, ordinal or fractional branch',
@@ -234,6 +229,16 @@ export function findBloodMessages(file: string, source: string): Site[] {
           tokens[i + 1]?.text === '.' ? tokens[i + 2]?.text : undefined;
         const call = !inTag && helper && isChoiceCall(helper);
         const arg = tokens[i + 3];
+        if (
+          helper &&
+          helper !== 'part' &&
+          arg?.text === '"' &&
+          tokens[i + 2]!.end === arg.start
+        )
+          failAt(start)(
+            `Unsupported string tag t.${helper}`,
+            'Use t"…" for a complete message or t.part"…" inside a branch'
+          );
         if (call && arg?.text !== '(')
           failAt(start)(
             `Call t.${helper} directly so GT can extract its branches`,
@@ -250,6 +255,11 @@ export function findBloodMessages(file: string, source: string): Site[] {
             `Use t.${method} directly inside an interpolation with literal options or alternatives`
           );
         }
+        if (inTag && helper && arg?.text === '{' && !isTagHelper(helper))
+          failAt(start)(
+            `Unsupported choice record t.${helper}`,
+            'Use t.Plural, t.Ordinal or t.Fractional inside a translated sentence'
+          );
         if (!inTag && helper && isTagHelper(helper)) {
           if (helper === 'part')
             failAt(start)(

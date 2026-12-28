@@ -425,18 +425,6 @@ export function tagged(
       }
       if (!part.length) fail('Expected an expression in a Blood interpolation');
       const helper = startsWith(part, 0, 't', '.') ? part[2]?.text : undefined;
-      if (startsWith(part, 0, 'gt', '.', 'derive')) {
-        fail(
-          'Use t.derive inside a tagged string so its alternatives can be translated'
-        );
-      }
-      if (helper?.endsWith('Parts') && choiceKind.test(helper.slice(0, -5))) {
-        fail(
-          `Use t.${helper.slice(0, -5)} instead of t.${helper}`,
-          'Use plain strings and t.part"…" together in the same choice',
-          part[0]
-        );
-      }
       if (helper === 'derive' && derive) {
         helpers.add(helper);
         const value = derive(part);
