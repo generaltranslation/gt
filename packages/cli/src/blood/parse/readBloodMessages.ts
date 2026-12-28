@@ -60,7 +60,7 @@ async function scan(
 
   for await (const { filename, code } of sources(files)) {
     const file = path.relative(cwd, filename);
-    if (!code.includes('Messages') && !/\bt[".]/.test(code)) continue;
+    if (!code.includes('Messages') && !/\bt\b/.test(code)) continue;
     const lines = includeSourceCode ? code.split('\n') : undefined;
     let line = 1;
     let nextLine = code.indexOf('\n');

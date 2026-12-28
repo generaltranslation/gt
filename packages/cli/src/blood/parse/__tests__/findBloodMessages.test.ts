@@ -169,3 +169,86 @@ describe('Blood branch diagnostics', () => {
     );
   });
 });
+
+describe('Blood literal inputs', () => {
+  it.each([
+    ['context: value()', 'value', /context.*literal.*Toolbar/],
+    ['context: "Hello $name"', '"Hello', /context.*literal/],
+    ['context: "Prefix" + name', '"Prefix"', /context.*literal/],
+    ['context: ""', '""', /context.*nonempty/],
+    ['id: code', 'code', /id.*literal.*toolbar/],
+    ['id: b"bytes"', 'b"', /id.*literal/],
+    ['max_chars: cap', 'cap', /positive integer literal/],
+    ['max_chars: 90 + cap', '90', /positive integer literal/],
+    ['requires_review: approved', 'approved', /boolean literal/],
+  ])(
+    'reports the exact metadata expression in %s',
+    (option, position, pattern) => {
+      const line = '   @gt.Messages(' + option + ')';
+      const source = [
+        '@derive(gt.Messages) struct Screen {',
+        line,
+        '   title: str = "Title"',
+        '}',
+      ].join('\n');
+      const parse = () => findBloodMessages('form.blood', source);
+      expect(parse).toThrow(
+        'form.blood (2:' + (line.indexOf(position) + 1) + ')'
+      );
+      expect(parse).toThrow(pattern);
+    }
+  );
+
+  it.each(['label', 'make()', '"$name"', '"Hi" + name', 'b"bytes"'])(
+    'rejects a computed template %s at its value',
+    (value) => {
+      const source =
+        '@derive(gt.Messages) struct Labels {\n  title: str = ' + value + '\n}';
+      expect(() => findBloodMessages('form.blood', source)).toThrow(
+        /form\.blood \(2:16\).*literal default.*ICU/
+      );
+    }
+  );
+
+  it.each([
+    ['(t.plural)(n, other: input)', /t\.plural directly/],
+    ['t.ordinal<str>(n, other: input)', /t\.ordinal directly/],
+    ['let alias = t.fractional', /t\.fractional directly/],
+    ['let alias = t.currency', /directly inside/],
+    [
+      't"Pay ${t.Format_currency { value: cost, style: code }}"',
+      /manually constructed.*t\.currency/,
+    ],
+    [
+      'let value = t.Derived { value: input }',
+      /manually constructed.*t\.derive/,
+    ],
+    [
+      't"${t.derive(if t.plural(n, other: input) == "A" { "A" } else { "B" })}"',
+      /t\.plural.*complete message/,
+    ],
+    ['t"${t.derive(match t.COUNT { _ => "A" })}"', /t\.COUNT.*t\.part/],
+    ['t"${t.unit(length, unit)}"', /literal unit.*kilometer/],
+    ['t"${t.currency(price, code)}"', /literal ISO currency.*gt\.currency/],
+    ['t"${t.date(now, style)}"', /literal style.*omit/],
+    ['t"${t.time(now, "short".trim())}"', /literal style.*omit/],
+    ['t"${t.num(n, "integer" + suffix)}"', /literal style.*omit/],
+  ])('rejects indirect or dynamic inputs in %s', (source, pattern) => {
+    expect(() => findBloodMessages('form.blood', source)).toThrow(pattern);
+  });
+
+  it('preserves dynamic holes, escaped dollars and raw literal strings', () => {
+    const sites = findBloodMessages(
+      'form.blood',
+      [
+        't.plural(n, one: r#"$name"#, other: t.part"$$ $br $r $b")',
+        't"${t.derive(if ok { "Hi" } else { "Goodbye" })} ${user.name}"',
+      ].join('\n')
+    );
+    expect(sites.flatMap((s) => s.variants.map((v) => v.source))).toEqual([
+      '{v0, plural, one {$name} other {$ {v1} {v2} {v3}}}',
+      'Hi {v0}',
+      'Goodbye {v0}',
+    ]);
+  });
+});

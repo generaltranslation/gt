@@ -22,39 +22,111 @@ type Site = {
   metadata: Updates[number]['metadata'];
 };
 
-function choiceCall(tokens: Token[], i: number) {
+function bindsT(pattern: Token | undefined): boolean {
+  if (!pattern) return false;
+  if (pattern.text === 't') return true;
   return (
-    startsWith(tokens, i, 't', '.') &&
-    isChoiceCall(tokens[i + 2]?.text ?? '') &&
-    tokens[i + 3]?.text === '('
+    pattern.body?.some((part, i, fields) => {
+      if (
+        part.text === 't' &&
+        (fields[i + 1]?.text === ':' || fields[i - 1]?.text === '.')
+      )
+        return false;
+      return bindsT(part);
+    }) ?? false
   );
 }
 
-function attributes(
-  tokens: Token[],
-  fail: (reason: string) => never
-): Site['metadata'] {
+function armBindsT(tokens: Token[], arrow: number) {
+  // A guard follows the pattern, while a closure parameter can have a type.
+  let end = arrow;
+  for (let i = arrow - 1; i >= 0; i--) {
+    const word = tokens[i]!.text;
+    if (word === '=>' || word === ',') break;
+    if (word === 'if') end = i;
+    if (word === ':' && tokens[i - 1]?.text === 't') return true;
+  }
+  return tokens[end - 2]?.text !== '.' && bindsT(tokens[end - 1]);
+}
+
+function afterInitializer(tokens: Token[], start: number, source: string) {
+  // Parenthesized expressions, calls, match arms and if bodies are already grouped.
+  for (let i = start; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (token.text === ';') return i;
+    const prev = tokens[i - 1];
+    if (
+      prev &&
+      i > start &&
+      token.text !== 'else' &&
+      prev.text !== 'else' &&
+      token.text !== '.' &&
+      prev.text !== '.' &&
+      token.text !== '{' &&
+      source.slice(prev.end, token.start).includes('\n')
+    )
+      return i;
+  }
+  return tokens.length;
+}
+
+function attributes(tokens: Token[], fail: Fail): Site['metadata'] {
   const metadata: Site['metadata'] = {};
   const seen = new Set<string>();
   for (let i = 0; i < tokens.length;) {
-    const key = tokens[i]?.text;
+    const key = tokens[i]!.text;
     const value = tokens[i + 2];
-    if (!key || tokens[i + 1]?.text !== ':' || !value || seen.has(key))
-      return fail('Invalid or duplicate @gt.Messages option');
+    if (tokens[i + 1]?.text !== ':' || !value || seen.has(key))
+      return fail(
+        'Invalid or duplicate @gt.Messages option',
+        'Supply each option once',
+        tokens[i]
+      );
     seen.add(key);
-    const str = literal(value);
-    if ((key === 'context' || key === 'id') && str) metadata[key] = str;
-    else if (
-      key === 'requires_review' &&
-      ['true', 'false'].includes(value.text)
-    )
+    const next = tokens[i + 3];
+    const extra =
+      next && next.text !== ',' && tokens[i + 4]?.text !== ':'
+        ? next
+        : undefined;
+    if (key === 'context' || key === 'id') {
+      const text = literal(value, extra);
+      if (!text)
+        return fail(
+          `@gt.Messages ${key} needs a nonempty literal string`,
+          key === 'context'
+            ? 'Write the context directly, for example context: "Toolbar button"'
+            : 'Use a fixed ID such as id: "toolbar.save"',
+          value
+        );
+      metadata[key] = text;
+    } else if (key === 'requires_review') {
+      if (extra || !['true', 'false'].includes(value.text))
+        return fail(
+          'requires_review must be a boolean literal',
+          'Use true or false',
+          value
+        );
       metadata.requiresReview = value.text === 'true';
-    else if (key === 'max_chars' && /^\d[\d_]*$/.test(value.text)) {
+    } else if (key === 'max_chars') {
       const max = Number(value.text.replaceAll('_', ''));
-      if (!Number.isSafeInteger(max) || max < 1)
-        return fail('max_chars must be a positive integer');
+      if (
+        extra ||
+        !/^\d[\d_]*$/.test(value.text) ||
+        !Number.isSafeInteger(max) ||
+        max < 1
+      )
+        return fail(
+          'max_chars must be a positive integer literal',
+          'Use a length such as max_chars: 40',
+          value
+        );
       metadata.maxChars = max;
-    } else return fail(`Invalid @gt.Messages option or value for ${key}`);
+    } else
+      return fail(
+        `Unknown @gt.Messages option "${key}"`,
+        'Use context, id, max_chars or requires_review',
+        tokens[i]
+      );
     i += 3;
     if (tokens[i]?.text === ',') i++;
   }
@@ -82,7 +154,14 @@ export function findBloodMessages(file: string, source: string): Site[] {
       if (tokens[i]?.text === 'pub') i++;
       const name = tokens[i]?.text;
       const value = tokens[i + 4];
-      const text = literal(value);
+      const next = tokens[i + 5];
+      const extra =
+        next &&
+        ![',', '@', 'pub'].includes(next.text) &&
+        tokens[i + 6]?.text !== ':'
+          ? next
+          : undefined;
+      const text = literal(value, extra);
       if (
         !name ||
         !startsWith(tokens, i + 1, ':', 'str', '=') ||
@@ -90,7 +169,9 @@ export function findBloodMessages(file: string, source: string): Site[] {
         text === undefined
       )
         return fail(
-          'Each @derive(gt.Messages) field must be a str with a literal default'
+          'Each @derive(gt.Messages) field must be a str with a literal default',
+          'Use a fixed ICU string such as "Hello, {name}!" and pass values when calling the generated function',
+          value ?? tokens[i]
         );
       sites.push({
         start,
@@ -108,20 +189,37 @@ export function findBloodMessages(file: string, source: string): Site[] {
   function walk(tokens: Token[], parentShadowed = false, inTag = false) {
     let shadowed = parentShadowed;
     let shadowBlock = false;
+    let condition = false;
+    let patternScope = false;
+    let patternEnds = -1;
     let messageBody: Token | undefined;
     let shadowAt = -1;
     for (const [i, token] of tokens.entries()) {
       const { start } = token;
       if (i === shadowAt) shadowed = true;
-      if (token.text === '=>') {
-        // A pattern's bindings end at the next arm.
-        const pattern = tokens[i - 1];
-        shadowed =
-          parentShadowed ||
-          (pattern?.text === 't' && tokens[i - 2]?.text !== '.') ||
-          !!pattern?.body?.some((part) => part.text === 't');
+      if (i === patternEnds) patternScope = true;
+      if (token.text === 'if' || token.text === 'while') condition = true;
+      if (condition && token.text === 'is') {
+        const index = i + (tokens[i + 1]?.text === '.' ? 3 : 1);
+        const pattern = tokens[index];
+        // A unit variant is followed immediately by the body of the if.
+        const body =
+          pattern?.text === '{' &&
+          !['{', '&', '|'].includes(tokens[index + 1]?.text ?? '');
+        if (!body && bindsT(pattern)) patternEnds = index + 1;
       }
-      if (!shadowed && token.text === 't' && tokens[i - 1]?.text !== '.') {
+      if (token.text === '=>') {
+        condition = false;
+        patternScope = false;
+        // A pattern's bindings end at the next arm.
+        shadowed = parentShadowed || armBindsT(tokens, i);
+      }
+      if (
+        !shadowed &&
+        !patternScope &&
+        token.text === 't' &&
+        tokens[i - 1]?.text !== '.'
+      ) {
         if (
           startsWith(tokens, i + 1, '.', 'text', '"') &&
           tokens[i + 2]!.end === tokens[i + 3]!.start
@@ -132,23 +230,34 @@ export function findBloodMessages(file: string, source: string): Site[] {
             't.COUNT needs a surrounding plural, ordinal or fractional branch',
             'Write t.part"${t.COUNT} files" inside the branch'
           );
-        const call = !inTag && choiceCall(tokens, i);
+        const helper =
+          tokens[i + 1]?.text === '.' ? tokens[i + 2]?.text : undefined;
+        const call = !inTag && helper && isChoiceCall(helper);
+        const arg = tokens[i + 3];
+        if (call && arg?.text !== '(')
+          failAt(start)(
+            `Call t.${helper} directly so GT can extract its branches`,
+            `Write t.${helper}(count, other: "Items") and let Blood infer the types`
+          );
         if (
-          !inTag &&
-          !call &&
-          tokens[i + 1]?.text === '.' &&
-          isTagHelper(tokens[i + 2]?.text ?? '') &&
-          ['{', '(', '"'].includes(tokens[i + 3]?.text ?? '')
+          arg?.text === '{' &&
+          (helper === 'Derived' || helper?.startsWith('Format_'))
         ) {
-          if (tokens[i + 2]?.text === 'part')
+          const method =
+            helper === 'Derived' ? 'derive' : helper.slice('Format_'.length);
+          failAt(start)(
+            `GT cannot extract a manually constructed t.${helper} record`,
+            `Use t.${method} directly inside an interpolation with literal options or alternatives`
+          );
+        }
+        if (!inTag && helper && isTagHelper(helper)) {
+          if (helper === 'part')
             failAt(start)(
               'Use t.part"..." as a branch of t.plural, t.ordinal or t.fractional',
               'Use t"..." for a complete message'
             );
           failAt(start)(
-            'Place t.' +
-              tokens[i + 2]!.text +
-              ' directly inside a translated string',
+            `Place t.${helper} directly inside a translated string`,
             'Keep the message structure in t"…" and pass variables as values'
           );
         }
@@ -193,19 +302,17 @@ export function findBloodMessages(file: string, source: string): Site[] {
 
       if (token.text === 'let' || token.text === 'const') {
         const j = i + (tokens[i + 1]?.text === 'mut' ? 2 : 1);
-        if (tokens[j]?.text === 't') {
+        const pattern = tokens[j]?.text === '.' ? j + 2 : j;
+        if (bindsT(tokens[pattern])) {
           if (tokens[i - 1]?.text === 'if' || tokens[i - 1]?.text === 'while')
             shadowBlock = true;
           else {
-            // A direct message initializer still sees the outer t.
-            const equals = startsWith(tokens, j + 1, ':', 'str')
-              ? j + 3
-              : j + 1;
-            if (startsWith(tokens, equals, '=', 't', '"'))
-              shadowAt = equals + 3;
-            else if (startsWith(tokens, equals, '=', 't', '.'))
-              shadowAt = equals + (choiceCall(tokens, equals + 1) ? 5 : 4);
-            else shadowed = true;
+            let equals = pattern + 1;
+            if (tokens[equals]?.text === ':') {
+              while (equals < tokens.length && tokens[equals]?.text !== '=')
+                equals++;
+            }
+            shadowAt = afterInitializer(tokens, equals + 1, source);
           }
         }
       }
@@ -236,10 +343,14 @@ export function findBloodMessages(file: string, source: string): Site[] {
           tokens[i - 1]?.text !== 'fails';
         walk(
           token.body,
-          shadowed || (block && shadowBlock),
+          shadowed || patternScope || (block && shadowBlock),
           inTag || token === messageBody
         );
-        if (block) shadowBlock = false;
+        if (block) {
+          shadowBlock = false;
+          condition = false;
+          patternScope = false;
+        }
       }
       if (!token.parts || token.parts.length === 1) continue;
       for (const part of token.parts) {

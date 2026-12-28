@@ -2,7 +2,13 @@ import { MAX_MESSAGE_VARIANTS } from 'generaltranslation/internal';
 import { messageVariants } from './derive.js';
 import { icuToMessage } from '@generaltranslation/icu/convert';
 import { forEachPlaceholder } from '@generaltranslation/icu/internal';
-import { literal, startsWith, type Fail, type Token } from './tokens.js';
+import {
+  literal,
+  startsWith,
+  type Fail,
+  type LiteralText,
+  type Token,
+} from './tokens.js';
 
 type Slot = 'str' | 'i64' | 'f64';
 type Shape = { kind?: string; selectors?: string[] };
@@ -192,12 +198,31 @@ function formatter(helper: string, expression: Token[], fail: Fail) {
   const comma = args.findIndex((token) => token.text === ',');
   const supplied = comma >= 0 && comma < end;
   const option = supplied ? args[comma + 1] : expression[0];
-  const style = supplied ? literal(args[comma + 1]) : '';
-  if (style === undefined || (supplied && (comma + 2 !== end || !style)))
-    return fail(`t.${helper} needs a single literal style`, undefined, option);
+  const style = supplied
+    ? literal(option, comma + 2 < end ? args[comma + 2] : undefined)
+    : '';
+  if (style === undefined || (supplied && !style)) {
+    if (helper === 'currency')
+      return fail(
+        't.currency needs a single literal ISO currency code',
+        'Use "USD" or format a runtime code with gt.currency and interpolate the result',
+        option
+      );
+    if (helper === 'unit')
+      return fail(
+        't.unit needs a single literal unit',
+        'Use a unit such as "kilometer"',
+        option
+      );
+    return fail(
+      `t.${helper} needs a single literal style`,
+      `Use "${helper === 'num' ? 'integer' : 'short'}" or omit the style`,
+      option
+    );
+  }
 
   const number = helper !== 'date' && helper !== 'time';
-  let format = style;
+  let format: string = style;
   if (helper === 'currency') {
     if (!/^[A-Z]{3}$/.test(style))
       fail(
@@ -306,7 +331,7 @@ function checkValue(tokens: Token[], fail: Fail) {
 export function tagged(
   token: Token | Token[],
   fail: Fail,
-  derive?: (expr: Token[]) => string
+  derive?: (expr: Token[]) => LiteralText
 ): Tagged {
   const slots: Slot[] = [];
   const key: Key = [];
@@ -355,11 +380,11 @@ export function tagged(
         key.push(nested);
         text = template(value[3]!, nested, true);
       } else {
-        const raw = value.length === 1 ? literal(value[0]) : undefined;
+        const raw = literal(value[0], value[1]);
         if (raw === undefined)
           return fail(
             `The "${field}" branch of t.${kind} needs a literal string or t.part"…"`,
-            value[0]?.parts
+            value[0]?.parts && value.length === 1
               ? 'Prefix this interpolated string with t.part so its values can be translated in context'
               : 'Keep the wording in the source and insert values with t.part"${t.COUNT} items for $name"',
             value[0]
@@ -489,9 +514,10 @@ export function taggedVariants(
   source: string,
   fail: Fail
 ): Tagged[] {
-  let variants: string[][] = [[]];
+  let variants: LiteralText[][] = [[]];
   const first = tagged(token, fail, (expr) => {
     const choices = messageVariants(expr, source, fail);
+    checkValue(expr[3]!.body!, fail);
     if (variants.length * choices.length > MAX_MESSAGE_VARIANTS)
       fail(
         `A Blood message has more than ${MAX_MESSAGE_VARIANTS} possible texts`,

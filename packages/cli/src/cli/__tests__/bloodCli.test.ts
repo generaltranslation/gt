@@ -104,6 +104,17 @@ describe('Blood CLI onboarding', () => {
         { timeout: 3000 }
       );
       expect(generated()).toContain('"Save"');
+      source('t"Total ${t.currency(cost, code)}"');
+      await vi.waitFor(
+        () =>
+          expect(log).toHaveBeenCalledWith(
+            expect.stringMatching(
+              /^main\.blood \(1:28\).*literal ISO currency code.*gt\.currency/
+            )
+          ),
+        { timeout: 3000 }
+      );
+      expect(generated()).toContain('"Save"');
       source('t"Print"');
       await vi.waitFor(() => expect(generated()).toContain('"Print"'), {
         timeout: 3000,

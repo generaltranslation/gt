@@ -1,3 +1,6 @@
+// Blood 0.0.25 represents literal inputs as str, so the extractor enforces their provenance.
+export const literalInput = 'str';
+
 // A fragment contributes its final trie state and typed values to the
 // enclosing builder. Only the outer message looks up a translation.
 export function fragments(count: boolean): string {
@@ -9,10 +12,10 @@ export function fragments(count: boolean): string {
 
 priv fn gt_absent<T: Branch>() -> T { T.absent() }
 
-impl Branch for str {
-    fn absent() -> str { "" }
-    fn present(value: str) -> bool { !value.is_empty() }
-    fn write(value: str, mut b: Builder) { b.step(value) }
+impl Branch for ${literalInput} {
+    fn absent() -> ${literalInput} { "" }
+    fn present(value: ${literalInput}) -> bool { !value.is_empty() }
+    fn write(value: ${literalInput}, mut b: Builder) { b.step(value) }
 }
 
 pub struct Fragment {
@@ -27,7 +30,7 @@ pub fn t.part.begin(holes: u64, static_bytes: u64) -> Fragment {
     gt_fragment()
 }
 
-pub fn Fragment.lit(mut f: Fragment, value: str) { f.data.lit(value) }
+pub fn Fragment.lit(mut f: Fragment, value: ${literalInput}) { f.data.lit(value) }
 
 pub fn Fragment.val<T: Part<Fragment>>(mut f: Fragment, value: T) {
     Part.append(value, mut f.data)

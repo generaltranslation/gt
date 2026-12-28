@@ -1,15 +1,21 @@
 import { MAX_MESSAGE_VARIANTS } from 'generaltranslation/internal';
-import { literal, startsWith, type Fail, type Token } from './tokens.js';
+import {
+  literal,
+  startsWith,
+  type Fail,
+  type LiteralText,
+  type Token,
+} from './tokens.js';
 
 export function messageVariants(
   tokens: Token[],
   source: string,
   fail: Fail
-): string[] {
+): LiteralText[] {
   function dynamic(at = tokens[0]): never {
     return fail(
-      'A Blood message contains a dynamic expression',
-      'Use t.derive with literal if or match branches, or interpolate a value directly',
+      't.derive contains a dynamic expression',
+      'Use a literal in each if or match branch and put runtime values in separate interpolations',
       at
     );
   }
@@ -24,13 +30,13 @@ export function messageVariants(
     }
   }
 
-  function unique(values: string[]) {
+  function unique(values: LiteralText[]) {
     const result = [...new Set(values)];
     checkSize(result.length);
     return result;
   }
 
-  function branches(expression: Token[]): string[] {
+  function branches(expression: Token[]): LiteralText[] {
     const { values, end } = branch(expression, 0);
     return end === expression.length ? values : dynamic(expression[end]);
   }
@@ -38,7 +44,7 @@ export function messageVariants(
   function branch(
     expression: Token[],
     start: number
-  ): { values: string[]; end: number } {
+  ): { values: LiteralText[]; end: number } {
     const first = expression[start];
     const text = literal(first);
     if (text !== undefined) return { values: [text], end: start + 1 };
@@ -69,7 +75,7 @@ export function messageVariants(
         index++;
       const body = expression[index]?.body;
       if (!body?.length) return dynamic(first);
-      const values: string[] = [];
+      const values: LiteralText[] = [];
       for (let i = 0; i < body.length;) {
         const pattern = i;
         while (i < body.length && body[i]?.text !== '=>') {

@@ -394,6 +394,53 @@ it('rejects fields that cannot compile before uploading updates', async () => {
 });
 
 describe('Blood tag scope', () => {
+  it.each([
+    't .plural(n, other: input.clone())',
+    'if opt is .Empty { t.plural(n, other: input.clone()) }',
+    'if opt is .Table { t: x } { t.plural(n, other: input.clone()) }',
+    't // spacing\n .plural(n, other: input.clone())',
+    'r#t.plural(n, other: input.clone())',
+    't.r#plural(n, other: input.clone())',
+    't.plural(n, other: "$b")',
+    't.plural(n, other: "$r")',
+    'let t = (t.plural(n, other: input.clone())); move t',
+    'let t = id(t.plural(n, other: input.clone())); move t',
+    'let t = if ready { t.plural(n, other: input.clone()) } else { "Done" }; move t',
+    'let t = match mode { .A => t.plural(n, other: input.clone()), .B => "Done" }; move t',
+    'match opt { .Table { t: x } => t.plural(n, other: input.clone()), .Other => "" }',
+  ])('checks static wording through %s', async (expression) => {
+    write('edge.blood', 'fn view() needs { t .Intl } { ' + expression + ' }');
+    await expect(readBloodMessages()).rejects.toThrow(
+      /literal string.*t\.part/
+    );
+    expect((await inline()).errors.join('')).toMatch(
+      /edge\.blood.*literal string.*t\.part/
+    );
+  });
+
+  it('keeps the outer namespace during initialization and restores it after local bindings', async () => {
+    write(
+      'scope.blood',
+      `
+      fn view() {
+        if ready { let t = (t.plural(n, other: "First")); t.plural(n) }
+        if ready { let (t, _) = (a, b); t.plural(n) }
+        if ready { let .Table(t) = opt else { return }; t.plural(n) }
+        if opt is .Table(t) && t.plural(n) == "test" { t.plural(n) }
+        if opt is .Table { item: t } { t.plural(n) }
+        use_tbl(item, { t: Table => t.plural(n) })
+        match opt { .Table(t) if n > 0 => t.plural(n), .Other => t"Second" }
+        t .plural(n, other: "Third")
+      }
+    `
+    );
+    expect((await readBloodMessages()).map((m) => m.source)).toEqual([
+      '{v0, plural, other {First}}',
+      'Second',
+      '{v0, plural, other {Third}}',
+    ]);
+  });
+
   it('ignores shadowed tags and restores the namespace outside each binding', async () => {
     write(
       'screen.blood',

@@ -3,7 +3,7 @@ import {
   isChoiceCall,
   type Tagged,
 } from '../parse/tagged.js';
-import { fragments } from './parts.js';
+import { fragments, literalInput } from './parts.js';
 import { literal } from './render.js';
 
 // The extractor and the native interpolator visit branches in the same
@@ -11,17 +11,18 @@ import { literal } from './render.js';
 function choices(names: string[], exact: string[], mixed: boolean) {
   if (!names.length) return [];
   const keys = [...exact, ...branches];
-  // Infer each branch independently. Omitted fields default to str, so
-  // they don't allocate fragment builders.
+  // Defaulting to a literal keeps omitted branches from allocating fragment builders.
   const params = keys.map((_, i) => 'B' + i);
   const declaration = mixed
-    ? '<' + params.map((p) => p + ': Branch + Discard = str').join(', ') + '>'
+    ? '<' +
+      params.map((p) => p + ': Branch + Discard = ' + literalInput).join(', ') +
+      '>'
     : '';
   const bounds = mixed ? params.map((p) => p + ': Branch') : [];
   const constraints = mixed ? '<' + bounds.join(', ') + '>' : '';
   const args = mixed ? '<' + params.join(', ') + '>' : '';
   const fields = keys.map((key, i) => {
-    const type = mixed ? params[i] : 'str';
+    const type = mixed ? params[i] : literalInput;
     const empty = mixed ? 'gt_absent<' + type + '>()' : '""';
     return key + ': ' + type + (key === 'other' ? '' : ' = ' + empty);
   });
@@ -88,7 +89,7 @@ function formatter(name: string) {
   const option =
     name === 'currency' ? 'code' : name === 'unit' ? 'unit' : 'style';
   return `pub struct ${marker} { value: ${type}, style: str }
-pub fn ${name}(value: ${type}, ${option}: str${option !== 'style' ? '' : ' = ""'}) -> ${marker} {
+pub fn ${name}(value: ${type}, ${option}: ${literalInput}${option !== 'style' ? '' : ' = ""'}) -> ${marker} {
     ${marker} { value, style: ${option}.clone() }
 }
 impl<Place> Part<Place> for ${marker} {
@@ -100,6 +101,7 @@ impl<Place> Part<Place> for ${marker} {
 }`;
 }
 
+// The alternatives are literals, but Blood passes the selected value to derive at runtime.
 const derived = `pub struct Derived { value: str }
 pub fn derive(value: str) -> Derived { Derived { value: value.clone() } }
 impl<Place> Part<Place> for Derived {
@@ -142,7 +144,7 @@ function plain() {
 
 ${begin()}
 
-pub fn Builder.lit(mut b: Builder, value: str) { b.text = value.clone() }
+pub fn Builder.lit(mut b: Builder, value: ${literalInput}) { b.text = value.clone() }
 
 pub fn Builder.finish(move b: Builder) -> str needs { Intl } {
     let result = ""
@@ -268,7 +270,7 @@ priv fn Builder.save(mut b: Builder, move slot: Slot) {
     } else { b.rest.push(move slot) }
 }
 
-pub fn Builder.lit(mut b: Builder, value: str) {
+pub fn Builder.lit(mut b: Builder, value: ${literalInput}) {
     if b.state == ${labelState} { b.first.text = value.clone() }
     else { b.step(value) }
 }

@@ -14,10 +14,17 @@ export function startsWith(tokens: Token[], i: number, ...words: string[]) {
   return words.every((word, j) => tokens[i + j]?.text === word);
 }
 
-export function literal(token?: Token) {
+declare const literalText: unique symbol;
+export type LiteralText = string & { readonly [literalText]: true };
+
+// Only the lexer can establish that the entire expression is static text.
+export function literal(
+  token?: Token,
+  continuation?: Token
+): LiteralText | undefined {
   const parts = token?.parts;
-  return parts?.length === 1 && typeof parts[0] === 'string'
-    ? parts[0]
+  return !continuation && parts?.length === 1 && typeof parts[0] === 'string'
+    ? (parts[0] as LiteralText)
     : undefined;
 }
 
@@ -58,6 +65,7 @@ const escapes: Readonly<Record<string, string>> = {
 export function tokenizeBlood(file: string, source: string): Token[] {
   const lexeme =
     /\s+|\/\/[^\n]*|br#*"|r#*"|b"|"""|"[^"$\\]*"|"|'(?:\\.|[^'\\])*'|(?:r#)?[\p{ID_Start}_]\p{ID_Continue}*|\d[\d_]*|=>|./uy;
+  const interpolationName = /[\p{ID_Start}_]\p{ID_Continue}*/uy;
   let at = 0;
 
   function decode(text: string, start: number, bytes: boolean) {
@@ -163,14 +171,18 @@ export function tokenizeBlood(file: string, source: string): Token[] {
           const start = at++;
           parts.push(text, group(start, '}'));
           text = '';
-        } else if (/[\p{ID_Start}_]/u.test(source.charAt(at))) {
+        } else {
+          interpolationName.lastIndex = at;
+          const name = interpolationName.exec(source)?.[0];
+          if (!name) {
+            text += char;
+            continue;
+          }
           const start = at;
-          lexeme.lastIndex = at;
-          const name = lexeme.exec(source)![0];
           at += name.length;
           parts.push(text, [{ text: name, start, end: at }]);
           text = '';
-        } else text += char;
+        }
       } else text += char;
     }
     throw bloodError(file, source, start, 'Unclosed Blood string');
@@ -216,7 +228,10 @@ export function tokenizeBlood(file: string, source: string): Token[] {
             ? { text, start, end: at }
             : { text: '"', start, end: at, parts }
         );
-      } else tokens.push({ text, start, end: at });
+      } else {
+        const name = text[0] === 'r' && text[1] === '#' ? text.slice(2) : text;
+        tokens.push({ text: name, start, end: at });
+      }
     }
     if (close)
       throw bloodError(file, source, from, `Missing ${close} in Blood source`);

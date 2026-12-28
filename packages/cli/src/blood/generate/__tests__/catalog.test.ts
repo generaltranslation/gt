@@ -351,6 +351,7 @@ describe('Blood interpolators', () => {
     const output = generateCatalog(messages, 'en', new Map());
     expect(output.match(/priv fn gt_inline_/g)).toHaveLength(1);
     expect(output).toContain('priv fn gt_label(m: Catalog, value: str)');
+    expect(output).toContain('pub fn Builder.lit(mut b: Builder, value: str)');
     expect(output).not.toContain('pub struct Slot');
     expect(output).not.toContain('Builder.step');
     expect(output).toContain(
@@ -360,6 +361,24 @@ describe('Blood interpolators', () => {
 });
 
 describe('Scoped message compilation', () => {
+  it('keeps fixed formats and runtime values on the native Blood string API', async () => {
+    const messages = await fromSource(
+      [
+        't"$name: ${t.derive(if paid { "Paid" } else { "Owed" })} ${t.currency(cost, "USD")}"',
+        't"${t.num(rate, "percent")} ${t.unit(length, "meter")}"',
+        't"${t.date(stamp, "full")} ${t.time(stamp, "short")}"',
+      ].join('\n')
+    );
+    const code = generateCatalog(messages, 'en', new Map());
+    expect(code).toContain('pub fn currency(value: f64, code: str)');
+    expect(code).toContain('pub fn unit(value: f64, unit: str)');
+    expect(code).toContain('pub fn num(value: f64, style: str = "")');
+    expect(code).toContain('pub fn date(value: i64, style: str = "")');
+    expect(code).toContain('pub fn time(value: i64, style: str = "")');
+    expect(code).toContain('pub fn derive(value: str) -> Derived');
+    expect(code).toContain('impl<Place> Part<Place> for str');
+    expect(code).toContain('v0: str, v1: f64');
+  });
   it('keeps two numeric signatures and local format choices for shared GT hashes', async () => {
     const messages = await fromSource(
       [
@@ -405,6 +424,8 @@ describe('Scoped message compilation', () => {
     );
     const code = generateCatalog(messages, 'en', new Map());
     expect(code).toContain('pub fn plural(n: i64, value: Forms)');
+    expect(code).toContain('one: str = ""');
+    expect(code).toContain('other: str\n}');
     expect(code).not.toMatch(
       /struct Fragment|struct Plural|const COUNT|fn ordinal|fn fractional/
     );
@@ -436,6 +457,8 @@ describe('Scoped message compilation', () => {
     expect(code).toContain('pub fn t.part.begin(');
     expect(code).toContain('v0: i64, v1: str, v2: i64');
     expect(code).toContain('eq_neg_3: B0 = gt_absent<B0>()');
+    expect(code).toContain('B0: Branch + Discard = str');
+    expect(code).toContain('pub fn Fragment.lit(mut f: Fragment, value: str)');
     expect(code).toContain('priv trait Branch');
     expect(code).toContain('impl Branch for str');
     expect(code).toContain('impl Branch for Fragment');
