@@ -135,7 +135,7 @@ export class BloodCLI extends InlineCLI {
             config === 'gt.config.json'
               ? 'gt blood'
               : `gt blood --config ${JSON.stringify(config)}`;
-          const nextStep = `Use messages.t(locale, "Save") in your source, run ${build}, then run blood check.`;
+          const nextStep = `Use let t = messages.bind(locale) and t.text("Save") in your source, run ${build}, then run blood check.`;
           logger.endCommand(nextStep);
           return { outcome: 'success', nextSteps: [nextStep] };
         })

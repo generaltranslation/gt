@@ -17,6 +17,7 @@ import { SURROUNDING_LINE_COUNT } from '../../utils/constants.js';
 import { validateSource } from '../generate/catalog.js';
 import { bloodError } from './tokens.js';
 import { findBloodMessages } from './findBloodMessages.js';
+import { validateBindings, type InlineMethod } from './inlineMethod.js';
 
 export type BloodMessage = {
   name?: string;
@@ -25,6 +26,10 @@ export type BloodMessage = {
   line: number;
   update: Updates[number];
   rich: boolean;
+  inline?: InlineMethod['inline'];
+  branches?: string[];
+  fractional?: boolean;
+  deferred?: boolean;
 };
 
 const exclude = [
@@ -47,11 +52,12 @@ async function* sources(files: string[]) {
 
 async function scan(
   patterns: string[] | undefined,
-  includeSourceCode: boolean
+  includeSourceCode: boolean,
+  combineMethods = false
 ) {
   const messages: BloodMessage[] = [];
   const errors: string[] = [];
-  const names = new Map<string, string>();
+  const names = new Map<string, BloodMessage>();
   const ids = new Map<string, string>();
   const inlineHashes = new Map<string, string>();
   const cwd = process.cwd();
@@ -71,18 +77,6 @@ async function scan(
         while (nextLine >= 0 && nextLine < start) {
           line++;
           nextLine = code.indexOf('\n', nextLine + 1);
-        }
-        if (name) {
-          const previous = names.get(name);
-          if (previous)
-            throw bloodError(
-              file,
-              code,
-              start,
-              `Duplicate Blood message field "${name}", first declared at ${previous}`,
-              'Choose a unique field name across all @derive(gt.Messages) structs'
-            );
-          names.set(name, `${file}:${line}`);
         }
         const metadata = { ...site.metadata, filePaths: [file] };
         if (texts.length > 1) metadata.staticId = `${file}:${start}`;
@@ -120,8 +114,36 @@ async function scan(
             );
           }
           let rich = site.rich;
+          if (site.bindings) {
+            try {
+              validateBindings(tree, site.bindings, site.branches, site.links);
+            } catch (error) {
+              throw bloodError(
+                file,
+                code,
+                start,
+                formatDiagnosticErrorDetails(error) ??
+                  'Invalid Blood message arguments'
+              );
+            }
+          }
           if (typeof tree !== 'string')
             forEachPlaceholder(tree, (node) => {
+              if (
+                site.fractional &&
+                node[0] === 'count' &&
+                (node[1] === 'date' ||
+                  node[1] === 'time' ||
+                  node[1] === 'selectordinal')
+              ) {
+                throw bloodError(
+                  file,
+                  code,
+                  start,
+                  `A fractional Blood count cannot be used for ${node[1]}`,
+                  'Supply a separate integer argument for this placeholder'
+                );
+              }
               if (node[1] === 'tag') {
                 if (!name && !site.rich)
                   throw bloodError(
@@ -129,7 +151,7 @@ async function scan(
                     code,
                     start,
                     'This Blood message contains a tag',
-                    'Use messages.T for rich text'
+                    'Use messages.T or a bound translator’s rich method for rich text'
                   );
                 rich = true;
               } else if (!name)
@@ -162,7 +184,40 @@ async function scan(
               );
             ids.set(metadata.id, hash);
           }
-          messages.push({ name, file, line, source, update, rich });
+          const message: BloodMessage = {
+            name,
+            file,
+            line,
+            source,
+            update,
+            rich,
+            ...(site.inline && { inline: site.inline }),
+            ...(site.branches && { branches: site.branches }),
+            ...(site.fractional && { fractional: true }),
+            ...(site.deferred && { deferred: true }),
+          };
+          if (name) {
+            const previous = names.get(name);
+            if (!previous) names.set(name, message);
+            else if (
+              !site.inline ||
+              site.inline !== previous.inline ||
+              site.fractional !== previous.fractional ||
+              source !== previous.source
+            ) {
+              throw bloodError(
+                file,
+                code,
+                start,
+                `Duplicate Blood message field "${name}", first declared at ${previous.file}:${previous.line}`,
+                'Use one template per method and unique names across @derive(gt.Messages) fields'
+              );
+            } else if (combineMethods) {
+              dedupeUpdates([previous.update, update]);
+              continue;
+            }
+          }
+          messages.push(message);
         }
       }
     } catch (error) {
@@ -177,7 +232,7 @@ async function scan(
 export async function readBloodMessages(
   patterns?: string[]
 ): Promise<BloodMessage[]> {
-  const { messages, errors } = await scan(patterns, false);
+  const { messages, errors } = await scan(patterns, false, true);
   if (errors.length)
     throw new Error(
       createDiagnosticMessage({

@@ -9,6 +9,7 @@ import { logErrorAndExit } from '../../console/logging.js';
 import { logger } from '../../console/logger.js';
 import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
 import type { Settings } from '../../types/index.js';
+import { chooseLocales, distribution } from './distribution.js';
 import { readBloodMessages } from '../parse/readBloodMessages.js';
 import { generateCatalog, header, type Catalogs } from './catalog.js';
 
@@ -66,7 +67,8 @@ export async function compileBlood(
     if (!messages.length)
       throw new Error('No Blood messages found. Check src in gt.config.json');
     const catalogs: Catalogs = new Map();
-    for (const locale of settings.locales) {
+    const packs = distribution(messages, settings.blood);
+    for (const locale of chooseLocales(settings)) {
       const file = resolveLocaleFiles(patterns, locale).gt!;
       catalogs.set(locale, readCatalog(file));
     }
@@ -75,13 +77,21 @@ export async function compileBlood(
       settings.defaultLocale,
       catalogs,
       strict,
-      settings.customMapping
+      settings.customMapping,
+      packs
     );
-    const changed = writeCatalog(
-      path.resolve('gt_generated.blood'),
-      content,
-      check
-    );
+    const file = path.resolve('gt_generated.blood');
+    if (packs) {
+      // Preflight the module before writing any resources. Each generated module
+      // explicitly verifies its expected resources before using them.
+      if (
+        fs.existsSync(file) &&
+        !fs.readFileSync(file, 'utf8').startsWith(header + '\n')
+      )
+        throw new Error(`Refusing to overwrite a handwritten file at ${file}`);
+      packs.builder.write(check);
+    }
+    const changed = writeCatalog(file, content, check);
     logger.step(
       changed
         ? 'Generated gt_generated.blood'

@@ -1,19 +1,22 @@
 import type { Updates } from 'generaltranslation';
 import {
   bloodError,
+  hasOneArgument,
   literal,
   startsWith,
   tokenizeBlood,
   type Token,
 } from './tokens.js';
 import { messageVariants } from './derive.js';
+import { inlineMethod, type InlineMethod } from './inlineMethod.js';
 
-type Site = {
+type Site = Partial<InlineMethod> & {
   start: number;
   end: number;
-  name?: string;
   texts: string[];
   rich: boolean;
+  deferred?: boolean;
+  links?: boolean;
   metadata: Updates[number]['metadata'];
 };
 
@@ -92,9 +95,96 @@ export function findBloodMessages(file: string, source: string): Site[] {
     }
   }
 
-  function walk(tokens: Token[]) {
+  function method(
+    tokens: Token[],
+    index: number,
+    start: number,
+    bound: boolean
+  ) {
+    const helper = tokens[index]?.text;
+    const call = tokens[index + 1];
+    if (!helper || call?.text !== '(' || !call.body) return;
+    const fail = failAt(start);
+    const args = call.body;
+    const rich = helper === (bound ? 'rich' : 'T');
+    const deferred = helper === 'msg';
+    const select = bound && helper === 'select';
+    if (!rich && !deferred && !select && helper !== (bound ? 'text' : 't')) {
+      if (bound) {
+        const links = helper.endsWith('_links');
+        const inline = inlineMethod(
+          links ? helper.slice(0, -6) : helper,
+          args,
+          fail
+        );
+        if (inline)
+          sites.push({
+            start,
+            end: call.end,
+            rich,
+            links,
+            metadata: {},
+            ...inline,
+          });
+      }
+      return;
+    }
+    const locale = !bound && !deferred;
+    const comma = locale ? args.findIndex((arg) => arg.text === ',') : -1;
+    if (locale && comma < 1)
+      fail(`messages.${helper} needs a locale and a message`);
+    const expression = args.slice(
+      comma + 1,
+      args.at(-1)?.text === ',' ? -1 : undefined
+    );
+    const text =
+      !select && expression.length === 1 ? literal(expression[0]) : undefined;
+    sites.push({
+      start,
+      end: call.end,
+      texts:
+        text === undefined
+          ? messageVariants(expression, source, fail, select)
+          : [text],
+      rich,
+      ...(deferred && { deferred: true }),
+      metadata: {},
+    });
+  }
+
+  // Only track translator names and local bindings that hide the messages namespace.
+  function declare(
+    scope: Map<string, boolean>,
+    name: string,
+    receiver: boolean
+  ) {
+    if (receiver || name === 'messages') scope.set(name, receiver);
+    else scope.delete(name);
+  }
+
+  function walk(tokens: Token[], parent?: ReadonlyMap<string, boolean>) {
+    let scope = new Map(parent);
+    let blockScope: Map<string, boolean> | undefined;
+    let pending: { at: number; name: string; receiver: boolean } | undefined;
     for (const [i, token] of tokens.entries()) {
       const { start } = token;
+      if (pending?.at === i) {
+        declare(scope, pending.name, pending.receiver);
+        pending = undefined;
+      }
+      // Each match arm gets its own bindings, including enum payloads.
+      if (token.text === '=>' && parent?.size) {
+        scope = new Map(parent);
+        const pattern = tokens[i - 1];
+        if (pattern?.body) {
+          for (const part of pattern.body) {
+            if (scope.has(part.text) || part.text === 'messages')
+              declare(scope, part.text, false);
+          }
+        } else if (pattern && tokens[i - 2]?.text !== '.') {
+          declare(scope, pattern.text, false);
+        }
+      }
       if (token.text === '@' && startsWith(tokens, i + 1, 'derive', '(')) {
         const traits = tokens[i + 2]?.body ?? [];
         if (
@@ -115,41 +205,62 @@ export function findBloodMessages(file: string, source: string): Site[] {
         }
       }
 
-      if (
-        token.text === 'messages' &&
-        tokens[i + 1]?.text === '.' &&
-        tokens[i - 1]?.text !== '.'
-      ) {
-        const helper = tokens[i + 2]?.text;
-        const call = tokens[i + 3];
-        if (
-          (helper === 't' || helper === 'T' || helper === 'msg') &&
-          call?.text === '(' &&
-          call.body
-        ) {
-          const fail = failAt(start);
-          const args = call.body;
-          const comma = args.findIndex((arg) => arg.text === ',');
-          if (helper !== 'msg' && comma < 1)
-            fail(`messages.${helper} needs a locale and a message`);
-          const expression = args.slice(
-            helper === 'msg' ? 0 : comma + 1,
-            args.at(-1)?.text === ',' ? -1 : undefined
-          );
-          const text =
-            expression.length === 1 ? literal(expression[0]) : undefined;
-          const texts =
-            text === undefined
-              ? messageVariants(expression, source, fail)
-              : [text];
-          sites.push({
-            start,
-            end: call.end,
-            texts,
-            rich: helper === 'T',
-            metadata: {},
-          });
+      if (token.text === 'let' || token.text === 'const') {
+        const j = i + (tokens[i + 1]?.text === 'mut' ? 2 : 1);
+        const name = tokens[j]?.text;
+        if (name) {
+          const receiver =
+            startsWith(tokens, j + 1, ':', 'messages', '.', 'Translator') ||
+            (!scope.has('messages') &&
+              startsWith(tokens, j + 1, '=', 'messages', '.', 'bind', '(') &&
+              tokens[j + 6]?.text !== '.');
+          if (tokens[i - 1]?.text === 'if' || tokens[i - 1]?.text === 'while') {
+            blockScope = new Map(scope);
+            declare(blockScope, name, receiver);
+          } else if (startsWith(tokens, j + 1, '=', name, '.')) {
+            // In "let t = t.text(...)" the initializer still sees the outer t.
+            pending = { at: j + 5, name, receiver };
+          } else declare(scope, name, receiver);
         }
+      }
+      if (token.text === 'for' && tokens[i + 2]?.text === 'in') {
+        blockScope = new Map(scope);
+        declare(blockScope, tokens[i + 1]!.text, false);
+      }
+      if (token.text === 'fn') {
+        let j = i + 1;
+        while (
+          j < tokens.length &&
+          tokens[j]?.text !== '(' &&
+          tokens[j]?.text !== '{'
+        )
+          j++;
+        const parameters = tokens[j]?.body ?? [];
+        blockScope = new Map(scope);
+        for (const [k, param] of parameters.entries()) {
+          if (parameters[k + 1]?.text !== ':') continue;
+          declare(
+            blockScope,
+            param.text,
+            startsWith(parameters, k + 2, 'messages', '.', 'Translator')
+          );
+        }
+      }
+      if (
+        tokens[i + 1]?.text === '.' &&
+        tokens[i - 1]?.text !== '.' &&
+        tokens[i - 1]?.text !== 'fn'
+      ) {
+        if (token.text === 'messages' && !scope.has('messages')) {
+          if (
+            startsWith(tokens, i + 2, 'bind', '(') &&
+            !hasOneArgument(tokens[i + 3]?.body ?? [])
+          )
+            failAt(start)('messages.bind needs one locale');
+          if (startsWith(tokens, i + 2, 'bind', '(', '.'))
+            method(tokens, i + 5, start, true);
+          else method(tokens, i + 2, start, false);
+        } else if (scope.get(token.text)) method(tokens, i + 2, start, true);
       }
       if (token.body) {
         if (
@@ -158,11 +269,18 @@ export function findBloodMessages(file: string, source: string): Site[] {
             startsWith(tokens, i - 3, 'test', '"', '('))
         )
           continue;
-        walk(token.body);
+        if (
+          blockScope &&
+          token.text === '{' &&
+          tokens[i - 1]?.text !== 'needs'
+        ) {
+          walk(token.body, blockScope);
+          blockScope = undefined;
+        } else walk(token.body, scope);
       }
       if (!token.parts || token.parts.length === 1) continue;
       for (const part of token.parts) {
-        if (typeof part !== 'string') walk(part);
+        if (typeof part !== 'string') walk(part, scope);
       }
     }
   }

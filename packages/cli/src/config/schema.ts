@@ -565,6 +565,15 @@ export const FontsConfigSchema = v.pipe(
 export const GTConfigFileSchema = v.pipe(
   v.strictObject({
     ...GTConfigSchema.entries,
+    blood: optionalDescribed(
+      v.strictObject({
+        mode: v.optional(v.picklist(['embedded', 'packs'])),
+        directory: v.optional(v.pipe(v.string(), v.minLength(1))),
+        chunks: v.optional(v.record(v.string(), nonEmptyStringArray)),
+        locales: v.optional(stringArray),
+      }),
+      'Native Blood builds. Embed selected locales or load language packs by source file glob.'
+    ),
     $schema: optionalDescribed(
       v.string(),
       'JSON Schema reference for this configuration file'

@@ -12,6 +12,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { readBloodMessages } from '../../parse/readBloodMessages.js';
 import { generateCatalog, header } from '../catalog.js';
 import { writeCatalog } from '../compile.js';
+import { chooseLocales, distribution } from '../distribution.js';
 import { literal } from '../render.js';
 
 let root: string;
@@ -191,5 +192,85 @@ describe('Blood file writes', () => {
     writeFileSync(file, 'namespace handwritten');
     expect(() => writeCatalog(file, 'generated', false)).toThrow(/handwritten/);
     expect(readFileSync(file, 'utf8')).toBe('namespace handwritten');
+  });
+});
+
+describe('Blood bound translators', () => {
+  it('keeps both literal spellings of a normalized ICU message and emits its body once', async () => {
+    const messages = await fromSource(`let t = messages.bind(locale)
+t.text("Don't")
+t.text("Don''t")`);
+    const code = generateCatalog(messages, 'en', new Map());
+    expect(code).toContain('"Don\'t" => gt_inline_');
+    expect(code).toContain('"Don\'\'t" => gt_inline_');
+    expect(code.match(/priv fn gt_inline_/g)).toHaveLength(1);
+  });
+
+  it('preserves the configured locale order and permits a source-only build', () => {
+    const locales = ['es', 'de', 'zh'];
+    expect(
+      chooseLocales({ locales, blood: { locales: ['zh', 'es'] } })
+    ).toEqual(['es', 'zh']);
+    expect(chooseLocales({ locales, blood: { locales: [] } })).toEqual([]);
+    expect(() =>
+      chooseLocales({ locales, blood: { locales: ['fr'] } })
+    ).toThrow(/fr/);
+    expect(() => distribution([], { chunks: { home: ['*.blood'] } })).toThrow(
+      /packs/
+    );
+    expect(() =>
+      distribution([], { mode: 'packs', chunks: { common: ['*.blood'] } })
+    ).toThrow(/reserved/);
+  });
+
+  it('assigns one owner per hash, hoisting shared, ambiguous and deferred messages', async () => {
+    writeFileSync(
+      path.join(root, 'inbox.blood'),
+      'messages.t(locale, "Shared") messages.t(locale, "Inbox")'
+    );
+    writeFileSync(path.join(root, 'both.blood'), 'messages.t(locale, "Two")');
+    const messages = await fromSource(
+      'let t = messages.bind(locale) t.msg("Later") t.text("Shared") t.text("Menu")'
+    );
+    const packs = distribution(messages, {
+      mode: 'packs',
+      chunks: {
+        inbox: ['inbox.blood', 'both.blood'],
+        menu: ['ui.blood', 'both.blood'],
+      },
+    })!;
+    for (const m of messages) {
+      const expected =
+        m.source === 'Inbox' || m.source === 'Menu'
+          ? m.source.toLowerCase()
+          : 'common';
+      expect(packs.features.get(m.update.metadata.hash!)).toBe(
+        packs.builder.feature(expected)
+      );
+    }
+  });
+
+  it('borrows packed leaves and checks all actions and formatted arguments', async () => {
+    const messages = await fromSource(`let t = messages.bind(locale)
+t.item_links("Buy <item>{title}</item> for {cost, number}", title: title, cost: cost, item: .Buy)`);
+    const hash = messages[0]!.update.metadata.hash!;
+    const packs = distribution(messages, { mode: 'packs' });
+    const tree = [
+      'Comprar ',
+      ['item', 'tag', [['title']]],
+      ' por ',
+      ['cost', 'number'],
+    ];
+    const code = generateCatalog(
+      messages,
+      'en',
+      new Map([['es', { [hash]: tree }]]),
+      true,
+      undefined,
+      packs
+    );
+    expect(code).toContain('title: str, cost: f64, item: Msg');
+    expect(code).toContain('out.push(m.packs.view_text(');
+    expect(code).not.toContain('Comprar');
   });
 });

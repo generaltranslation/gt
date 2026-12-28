@@ -1,4 +1,13 @@
 import type { CustomMapping } from '@generaltranslation/format';
+import {
+  translator,
+  deferred,
+  inlineLookup,
+  links,
+  fieldName,
+  signature,
+} from './methods.js';
+import type { Distribution } from './distribution.js';
 import { localeConfig } from './locales.js';
 import { isMessageTree, type MessageTree } from '@generaltranslation/icu';
 import {
@@ -10,7 +19,6 @@ import { isDeepStrictEqual } from 'node:util';
 import type { BloodMessage } from '../parse/readBloodMessages.js';
 import {
   fieldsFor,
-  identifier,
   interpolation,
   literal,
   renderBody,
@@ -69,108 +77,99 @@ function variants(
 }
 
 function generateMessage(
-  m: BloodMessage,
+  message: BloodMessage,
   name: string,
   translations: Translation[],
-  canonical: Map<string, string>
+  canonical: Map<string, string>,
+  packs?: Distribution
 ) {
   const { tree, formats } =
-    typeof m.update.source === 'string'
-      ? { tree: m.update.source, formats: {} }
-      : icuToMessage(m.source);
+    typeof message.update.source === 'string'
+      ? { tree: message.update.source, formats: {} }
+      : icuToMessage(message.source);
   const fields = fieldsFor(tree);
-  const needsIntl = [...fields.values()].some((type) => type !== 'str');
-  const argsName = 'Args_' + name;
-  const args = fields.size ? ', values: ' + argsName : '';
-  const lines: string[] = [];
-  if (fields.size) {
-    if (fields.size <= 8 && ![...fields.values()].includes('str'))
-      lines.push('@derive(Copy)');
-    lines.push(
-      `pub struct ${argsName} { ${[...fields].map(([key, type]) => key + ': ' + type).join(', ')} }`
-    );
-  }
-  const access = m.name ? 'pub' : 'priv';
-  const result = m.rich ? 'gt.Rich' : 'str';
-  lines.push(
-    `${access} fn ${name}(locale: str${args}) -> ${result}${needsIntl ? ' needs { gt.Intl }' : ''} {`
+  if (message.fractional) fields.set('count', 'f64');
+  const sig = signature(message, name, fields);
+  const lines = sig.declaration;
+  const feature = packs?.features.get(message.update.metadata.hash!);
+  const source = translations.at(-1)!;
+  // Check eligibility before emitting any packed leaves. All variants must
+  // compile to expressions, or all must write to the same output buffer.
+  const simple = translations.every(({ tree }) =>
+    message.rich
+      ? staticRich(tree) !== undefined
+      : interpolation(tree) !== undefined
   );
-  lines.push('    let lang = resolve(locale)');
-  const simple = translations.map(({ tree }) =>
-    m.rich ? staticRich(tree) : interpolation(tree)
-  );
-  if (simple.every((value) => value !== undefined)) {
-    lines.push('    match lang {');
-    translations.forEach(({ locale }, i) => {
-      const key = i === translations.length - 1 ? '_' : literal(locale);
-      lines.push(`        ${key} => ${simple[i]},`);
-    });
-    lines.push('    }', '}');
-    return lines.join('\n');
-  }
-  lines.push(
-    `    let out = ${m.rich ? 'gt.rich()' : '""'}`,
-    '    match lang {'
-  );
-  translations.forEach(({ tree, locale }, i) => {
-    const key = i === translations.length - 1 ? '_' : literal(locale);
-    const body = renderBody(
-      tree,
-      fields,
-      formats,
-      m.rich,
-      literal(canonical.get(locale)!)
-    );
-    lines.push(`        ${key} => {`, indent(body, 12), '        },');
-  });
-  lines.push('    }', '    move out', '}');
-  return lines.join('\n');
-}
-
-function inlineLookup(entries: Map<string, string>, rich: boolean) {
-  const cases = [...entries].map(
-    ([source, name]) => `        ${literal(source)} => ${name}(locale),`
-  );
-  const fallback = rich
-    ? '{ let out = gt.rich(); out.push(source); move out }'
-    : 'source.clone()';
-  const signature = `pub fn ${rich ? 'T' : 't'}(locale: str, source: str) -> ${rich ? 'gt.Rich' : 'str'}`;
-  if (!cases.length)
-    return signature + ' ' + (rich ? fallback : '{ ' + fallback + ' }');
-  return `${signature} {
-    match source {
-${cases.join('\n')}
-        _ => ${fallback}
+  const arms = new Map<string, string[]>();
+  let fallback = '';
+  for (const translation of translations) {
+    const { tree: translated, locale } = translation;
+    const external = packs && feature !== undefined && translation !== source;
+    let leaves = 0;
+    const leaf = (text: string, borrow = false) => {
+      if (!external) return literal(text);
+      leaves++;
+      const slot = packs.builder.add(feature, locale, text);
+      return `m.packs.${borrow ? 'view_text' : 'text'}(${feature}, ${slot})`;
+    };
+    let body: string;
+    if (simple) {
+      if (message.rich) body = staticRich(translated, leaf)!;
+      else if (typeof translated === 'string') body = leaf(translated);
+      else body = interpolation(translated, external ? leaf : undefined)!;
+    } else {
+      const language =
+        external && canonical.get(locale) === locale
+          ? 'm.locale'
+          : literal(canonical.get(locale)!);
+      body =
+        '{\n' +
+        indent(
+          renderBody(translated, fields, formats, message.rich, language, {
+            leaf: (text) => leaf(text, true),
+            count: sig.count,
+            fractional: message.fractional,
+          }),
+          12
+        ) +
+        '\n        }';
     }
-}`;
-}
-
-const deferred = `pub struct Message { source: str }
-pub fn msg(source: str) -> Message { Message { source: source.clone() } }
-pub fn Message.render(m: Message, locale: str) -> str { t(locale, m.source) }`;
-
-const builtins = new Set([
-  'default_locale',
-  'locales',
-  'resolve',
-  'is_rtl',
-  'properties',
-  'next_locale',
-  't',
-  'T',
-  'msg',
-  'Message',
-]);
-
-function fieldName(name: string) {
-  if (
-    builtins.has(name) ||
-    name.startsWith('gt_inline_') ||
-    name.startsWith('Args_')
-  ) {
-    throw new Error(`"${name}" is reserved by gt-blood. Rename this message`);
+    // Even a translation consisting only of reordered arguments participates
+    // in the feature's load/fallback policy.
+    if (external && !leaves) packs.builder.add(feature, locale, '');
+    if (translation === source) fallback = body;
+    else {
+      const locales = arms.get(body) ?? [];
+      locales.push(locale);
+      arms.set(body, locales);
+    }
   }
-  return identifier(name);
+  if (!simple) lines.push(`    let out = ${message.rich ? 'gt.rich()' : '""'}`);
+  const packed = feature !== undefined && arms.size > 0;
+  if (packed && arms.size === 1 && translations.length === canonical.size) {
+    // The layout is identical in all target locales. Skip dispatch entirely.
+    const translated = [...arms.keys()][0]!;
+    lines.push(
+      `    if m.packs.has(${feature}) {`,
+      indent(translated, 8),
+      '    } else {',
+      indent(fallback, 8),
+      '    }'
+    );
+  } else {
+    if (packed)
+      lines.push(
+        `    let lang = if m.packs.has(${feature}) { m.locale.clone() } else { default_locale() }`
+      );
+    lines.push(`    match ${packed ? 'lang' : 'm.locale'} {`);
+    for (const [body, locales] of arms)
+      lines.push(`        ${locales.map(literal).join(' | ')} => ${body},`);
+    lines.push(`        _ => ${fallback}`, '    }');
+  }
+  if (!simple) lines.push('    move out');
+  lines.push('}');
+  if (message.rich && message.name) lines.push('', links(tree, name, sig));
+  return lines.join('\n');
 }
 
 // Fail before upload on invalid signatures and unsupported source formats.
@@ -189,27 +188,43 @@ export function generateCatalog(
   defaultLocale: string,
   catalogs: Catalogs,
   strict = false,
-  mapping?: CustomMapping
+  mapping?: CustomMapping,
+  packs?: Distribution
 ) {
   const locales = [defaultLocale, ...catalogs.keys()];
   const config = localeConfig(locales, mapping);
-  const output = [header, 'namespace messages', config.output];
+  const output = [
+    header,
+    'namespace messages',
+    config.output,
+    translator(!!packs),
+  ];
+  const named = new Set(messages.map((m) => m.name).filter(Boolean));
   const plain = new Map<string, string>();
   const rich = new Map<string, string>();
+  const emitted = new Set<string>();
   for (const m of messages) {
     const lookup = m.rich ? rich : plain;
     try {
       if (!m.name && lookup.has(m.source)) continue;
+      if (m.rich && m.name && named.has(m.name + '_links'))
+        throw new Error(m.name + '_links is reserved for typed tag bindings');
       const name = m.name
         ? fieldName(m.name)
-        : 'gt_inline_' + (rich.size + plain.size);
-      if (!m.name) lookup.set(m.source, name);
+        : 'gt_inline_' + m.update.metadata.hash + (m.rich ? '_rich' : '');
+      if (!m.name) {
+        lookup.set(m.source, name);
+        // Different source spellings can normalize to the same ICU message.
+        if (emitted.has(name)) continue;
+        emitted.add(name);
+      }
       output.push(
         generateMessage(
           m,
           name,
           variants(m, defaultLocale, catalogs, strict, config.canonical),
-          config.canonical
+          config.canonical,
+          packs
         )
       );
     } catch (error) {
@@ -220,5 +235,6 @@ export function generateCatalog(
     }
   }
   output.push(inlineLookup(plain, false), inlineLookup(rich, true), deferred);
+  if (packs) output.push(packs.builder.output());
   return output.join('\n\n') + '\n';
 }

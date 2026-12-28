@@ -396,3 +396,366 @@ it('rejects fields that cannot compile before uploading updates', async () => {
   expect(result.errors.join('\n')).toContain('both text and a numeric');
   expect(result.errors.join('\n')).toContain('reserved by gt-blood');
 });
+
+describe('bound Blood translators', () => {
+  it('ignores translator runtime helpers and block-local rebindings', async () => {
+    write(
+      'runtime.blood',
+      `fn screen(t: messages.Translator) {
+      t.load("common", bytes)
+      t.pack_path("settings")
+      t.has_pack("settings")
+      t.language()
+      t.is_rtl()
+      t.properties()
+      t.render(t.msg("Later"))
+      for t in buttons { t.text("button") }
+      if let t = widget() { t.text("widget") }
+      if ready { let t = t.text("Ready"); t.text("shadowed") }
+      match state {
+        .Button(t) => t.text("shadowed")
+        .Screen => t.text("Screen")
+      }
+      t.text("Home")
+    }`
+    );
+    expect((await readBloodMessages()).map((m) => m.source)).toEqual([
+      'Later',
+      'Ready',
+      'Screen',
+      'Home',
+    ]);
+  });
+
+  it('shares link handler names for literal templates and deduplicates regular and linked calls', async () => {
+    write(
+      'links.blood',
+      `let t = messages.bind(locale)
+      t.terms_links("Read <guide>this</guide>.", guide: .Help)
+      t.notice_links("See <guide>{who}</guide>", who: name, guide: .Help)
+      t.notice("See <guide>{who}</guide>", who: user.name)
+      t.widget_links("<fn><user>{user}</user></fn> <user>again</user>", user: name, link_user: .User, link_fn: .Action)
+      t.counted_links(n, one: "<one># post</one>", other: "<one># posts</one>", link_one: .Open)
+    `
+    );
+    const items = await readBloodMessages();
+    expect(items.map((m) => m.name)).toEqual([
+      'terms',
+      'notice',
+      'widget',
+      'counted',
+    ]);
+    expect(items.every((m) => m.rich)).toBe(true);
+    expect(items[0]).toMatchObject({
+      inline: 'format',
+      source: 'Read <guide>this</guide>.',
+    });
+    expect(items[1]?.update.source).toEqual([
+      'See ',
+      ['guide', 'tag', [['who']]],
+    ]);
+    expect(items[3]).toMatchObject({
+      inline: 'plural',
+      branches: ['one', 'other'],
+    });
+  });
+
+  it('follows lexical bindings, parameters, direct chains and nested interpolations', async () => {
+    write(
+      'main.blood',
+      [
+        'fn draw() {',
+        '  let title = messages.bind(get(a, b)).text("Home")',
+        '  title.text("not a translator")',
+        '  let tr = messages.bind(s.locale)',
+        '  tr.text("Save")',
+        '  obj.tr.text("unrelated")',
+        '  if admin { let tr = menu(); tr.text("shadowed") }',
+        '  tr.rich("Read <a>more</a>")',
+        '  tr.msg("Later")',
+        '  let info = "Status ${tr.text("Ready")}"',
+        '}',
+        'fn widget(t: messages.Translator, menu: Menu) needs { gt.Intl } {',
+        '  menu.text("not a message")',
+        '  t.text("Next")',
+        '  let t = button()',
+        '  t.text("ignored")',
+        '}',
+        'fn other(tr: Button, t: Other) { tr.text("Other") t.text("Other") }',
+        'fn last(messages: Other) { messages.t(locale, "ignored") messages.bind(locale).text("ignored") }',
+        'messages.msg("Deferred")',
+      ].join('\n')
+    );
+    const items = await readBloodMessages();
+    expect(items.map((m) => m.source)).toEqual([
+      'Home',
+      'Save',
+      'Read <a>more</a>',
+      'Later',
+      'Ready',
+      'Next',
+      'Deferred',
+    ]);
+    expect(items[2]?.rich).toBe(true);
+    expect(items.filter((m) => m.deferred).map((m) => m.source)).toEqual([
+      'Later',
+      'Deferred',
+    ]);
+  });
+
+  it('uses Blood match arms as a linked group of derived messages', async () => {
+    write(
+      'roles.blood',
+      `fn title(tr: messages.Translator) {
+      tr.select(match role {
+        .Admin => "Admin",
+        .Member => { "Member" }
+      })
+    }`
+    );
+    const items = await readBloodMessages();
+    expect(items.map((item) => item.source)).toEqual(['Admin', 'Member']);
+    const staticId = hashMessageVariants(
+      items.map((item) => item.update.metadata.hash!)
+    );
+    expect(
+      items.every((item) => item.update.metadata.staticId === staticId)
+    ).toBe(true);
+  });
+
+  it('preserves typed declarations, infers inline formats and checks all named arguments', async () => {
+    write(
+      'home.blood',
+      `@derive(gt.Messages) struct Header { greeting: str = "Hello, {name}!" }
+      fn home() {
+        let t = messages.bind(locale)
+        t.greeting(name: user.name)
+        t.total("Pay {price, number, ::currency/USD}", price: cost)
+        t.visit("Read <a>{title}</a>", title: article(user, id))
+      }`
+    );
+    const items = await readBloodMessages();
+    expect(items).toHaveLength(3);
+    expect(items[0]).toMatchObject({
+      name: 'greeting',
+      source: 'Hello, {name}!',
+    });
+    expect(items[0]?.inline).toBeUndefined();
+    expect(items[1]).toMatchObject({
+      name: 'total',
+      inline: 'format',
+      source: 'Pay {price, number, ::currency/USD}',
+      update: { source: ['Pay ', ['price', 'number', 'currency']] },
+    });
+    expect(items[2]).toMatchObject({
+      name: 'visit',
+      inline: 'format',
+      rich: true,
+    });
+  });
+
+  it('canonicalizes exacts, offset, ordinal and fractional counts without treating bindings as branches', async () => {
+    write(
+      'status.blood',
+      `fn show(t: messages.Translator) {
+      t.unread(n, other: "{user} has # messages", eq_10: "Ten", user: user.name, one: "# message", eq_0: "None", offset: 1)
+      t.rank(gt.ordinal(n), other: "#th", one: "#st", two: "#nd", few: "#rd")
+      t.weight(gt.fractional(value), one: "# pound", other: "# pounds")
+    }`
+    );
+    const [unread, rank, weight] = await readBloodMessages();
+    expect(unread).toMatchObject({
+      name: 'unread',
+      inline: 'plural',
+      branches: ['offset', 'eq_0', 'eq_10', 'one', 'other'],
+      source:
+        '{count, plural, offset:1 =0 {None} =10 {Ten} one {# message} other {{user} has # messages}}',
+      update: {
+        source: [
+          [
+            'count',
+            'plural',
+            {
+              '=0': 'None',
+              '=10': 'Ten',
+              one: [0, ' message'],
+              other: [['user'], ' has ', 0, ' messages'],
+            },
+            1,
+          ],
+        ],
+      },
+    });
+    expect(rank).toMatchObject({
+      name: 'rank',
+      inline: 'ordinal',
+      branches: ['one', 'two', 'few', 'other'],
+      source:
+        '{count, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}',
+    });
+    expect(weight).toMatchObject({
+      name: 'weight',
+      inline: 'plural',
+      fractional: true,
+      branches: ['one', 'other'],
+    });
+  });
+
+  it('orders signed exacts numerically and preserves the original Blood field names', async () => {
+    write(
+      'deltas.blood',
+      `let t = messages.bind(locale)
+      t.delta(n, eq_1: "Up", eq_neg_1: "Down", other: "#", eq_neg_10: "Low", eq_0: "Same")
+      t.delta(n, eq_0: "Same", other: "#", eq_neg_10: "Low", eq_neg_1: "Down", eq_1: "Up")
+      t.position(gt.ordinal(n), eq_neg_1: "Unknown", other: "#th")
+      t.mass(gt.fractional(n), eq_neg_1: "Missing", other: "{count, number} kg")
+    `
+    );
+    const items = await readBloodMessages();
+    expect(items).toHaveLength(3);
+    expect(items[0]).toMatchObject({
+      branches: ['eq_neg_10', 'eq_neg_1', 'eq_0', 'eq_1', 'other'],
+      source:
+        '{count, plural, =-10 {Low} =-1 {Down} =0 {Same} =1 {Up} other {#}}',
+      update: {
+        source: [
+          [
+            'count',
+            'plural',
+            {
+              '=-10': 'Low',
+              '=-1': 'Down',
+              '=0': 'Same',
+              '=1': 'Up',
+              other: [0],
+            },
+          ],
+        ],
+      },
+    });
+    expect(items[1]?.source).toBe(
+      '{count, selectordinal, =-1 {Unknown} other {#th}}'
+    );
+    expect(items[2]?.source).toBe(
+      '{count, plural, =-1 {Missing} other {{count, number} kg}}'
+    );
+    expect((await inline()).errors).toEqual([]);
+  });
+
+  it('permits other date, time and ordinal bindings inside fractional plural branches', async () => {
+    write(
+      'weight.blood',
+      `let t = messages.bind(locale)
+      t.result(gt.fractional(weight), other: "# kg at {when, date}, {when, time}, {rank, selectordinal, one {#st} other {#th}}", when: timestamp, rank: index)
+    `
+    );
+    expect((await inline()).errors).toEqual([]);
+  });
+
+  it('deduplicates methods across files while preserving every source occurrence for GT', async () => {
+    write(
+      'a.blood',
+      `let t = messages.bind(locale)
+      t.hello("Hi {first} {last}", first: a, last: b)
+      t.likes(n, one: "# like", other: "# likes")`
+    );
+    write(
+      'b.blood',
+      `fn draw(tr: messages.Translator) {
+      tr.hello("Hi {first} {last}", last: y, first: x)
+      tr.likes(count, other: "# likes", one: "# like")
+    }`
+    );
+    const items = await readBloodMessages();
+    expect(items.map((item) => item.name)).toEqual(['hello', 'likes']);
+    for (const item of items)
+      expect(item.update.metadata.filePaths).toEqual(['a.blood', 'b.blood']);
+    const merged = await inline();
+    expect(merged.errors).toEqual([]);
+    expect(merged.updates).toHaveLength(2);
+    expect(Object.keys(merged.updates[0]!.metadata.sourceCode!)).toEqual([
+      'a.blood',
+      'b.blood',
+    ]);
+    expect((await inline(true)).updates).toHaveLength(4);
+  });
+
+  it.each([
+    ['messages.bind().text("Save")', 'messages.bind needs one locale'],
+    [
+      't.terms_links("Read <guide>this</guide>")',
+      'Missing Blood message argument "guide"',
+    ],
+    [
+      't.terms_links("Read <guide>this</guide>", help: .Help)',
+      'Unused Blood message argument "help"',
+    ],
+    ['t.terms_links("Plain")', 'needs a rich text tag'],
+    ['t.gt_inline_0("Save")', 'reserved by gt-blood'],
+    ['t.unread(n, one: "# message")', '"other" branch'],
+    ['t.unread(n, onne: "one", other: "many")', 'Unknown plural branch'],
+    ['t.unread(n, eq_01: "one", other: "many")', 'Invalid exact'],
+    ['t.unread(n, eq_neg_0: "zero", other: "many")', 'Invalid exact'],
+    ['t.unread(n, eq_neg_01: "one", other: "many")', 'Invalid exact'],
+    [
+      't.unread(n, eq_neg_9007199254740992: "big", other: "many")',
+      'Invalid exact',
+    ],
+    ['t.unread(n, eq_neg_: "missing", other: "many")', 'Invalid exact'],
+    [
+      't.x(gt.fractional(n), other: "{count, date}")',
+      'fractional Blood count cannot be used for date',
+    ],
+    [
+      't.x(gt.fractional(n), other: "<b>{count, time}</b>")',
+      'fractional Blood count cannot be used for time',
+    ],
+    [
+      't.x(gt.fractional(n), other: "{count, selectordinal, one {#st} other {#th}}")',
+      'fractional Blood count cannot be used for selectordinal',
+    ],
+    [
+      't.x(gt.ordinal(gt.fractional(n)), other: "#th")',
+      'fractional Blood count cannot be used for selectordinal',
+    ],
+    [
+      't.x(gt.fractional(gt.ordinal(n)), other: "#th")',
+      'fractional Blood count cannot be used for selectordinal',
+    ],
+    ['t.unread(n, eq_: "one", other: "many")', 'Invalid exact'],
+    [
+      't.unread(n, other: "many", other: "more")',
+      'Duplicate Blood message argument',
+    ],
+    ['t.unread(n, offset: x, other: "#")', 'offset must'],
+    ['t.unread(n, other: x)', 'literal ICU'],
+    ['t.unread(n, other: "{name}")', 'Missing Blood message argument'],
+    ['t.unread(n, count: 2, other: "#")', 'already supplies'],
+    ['t.unread(gt.ordinal(), other: "#")', 'needs one count'],
+    ['t.unread(gt.fractional(n,m), other: "#")', 'needs one count'],
+    ['t.greeting("Hello {name}")', 'Missing Blood message argument'],
+    ['t.greeting("Hello", name: n)', 'Unused Blood message argument'],
+    [
+      't.greeting("Hello {name}", name: n, name: other)',
+      'Duplicate Blood message argument',
+    ],
+    ['t.greeting("Hello {name}", name: )', 'Missing value'],
+    ['t.greeting("Hello {name}", name)', 'Expected a named'],
+    ['t.greeting(dynamic, name: n)', 'literal ICU'],
+    ['t.fn("Hello")', 'Blood identifier'],
+    ['t.greeting("{let}", let: n)', 'Blood identifier'],
+    ['t.select(match role { .Admin => dynamic })', 'dynamic expression'],
+    ['t.label("Open") t.label("Close")', 'Duplicate Blood message field'],
+    [
+      't.x(n, other: "#") t.x(gt.fractional(n), other: "#")',
+      'Duplicate Blood message field',
+    ],
+    [
+      '@derive(gt.Messages) struct M { title: str = "Save" } t.title("Save")',
+      'Duplicate Blood message field',
+    ],
+  ])('rejects invalid translator calls in %s', async (body, reason) => {
+    write('bad.blood', `let t = messages.bind(locale)\n${body}`);
+    await expect(readBloodMessages()).rejects.toThrow(reason);
+  });
+});

@@ -46,7 +46,7 @@ export function identifier(name: string): string {
   return name;
 }
 
-type Fields = Map<string, 'str' | 'i64' | 'f64'>;
+export type Fields = Map<string, 'str' | 'i64' | 'f64'>;
 
 export function fieldsFor(tree: MessageTree): Fields {
   const fields: Fields = new Map();
@@ -105,11 +105,15 @@ function skeleton(tree: MessageTree, formats: MessageFormats): string {
 
 // Emit one Blood literal for a simple interpolation. Only the source's own
 // argument names may become Blood expressions.
-export function interpolation(tree: MessageTree): string | undefined {
+export function interpolation(
+  tree: MessageTree,
+  leaf?: (text: string, borrow: boolean) => string
+): string | undefined {
   if (typeof tree === 'string') return literal(tree);
   let text = '"';
   for (const node of tree) {
-    if (typeof node === 'string') text += literal(node).slice(1, -1);
+    if (typeof node === 'string')
+      text += leaf ? '${' + leaf(node, true) + '}' : literal(node).slice(1, -1);
     else if (node !== 0 && node[1] === undefined)
       text += '${values.' + identifier(node[0]) + '}';
     else return undefined;
@@ -118,7 +122,10 @@ export function interpolation(tree: MessageTree): string | undefined {
 }
 
 // Precompute the tag path for every run when the whole message is static.
-export function staticRich(tree: MessageTree): string | undefined {
+export function staticRich(
+  tree: MessageTree,
+  leaf: (text: string) => string = literal
+): string | undefined {
   const runs: string[] = [];
   const tags: string[] = [];
   const counts = new Map<string, number>();
@@ -131,7 +138,7 @@ export function staticRich(tree: MessageTree): string | undefined {
           const key = literal(path + ':' + index);
           counts.set(path, index + 1);
           runs.push(
-            `gt.Run { key: ${key}, text: ${literal(node)}, tags: [${tags.map(literal).join(', ')}] }`
+            `gt.Run { key: ${key}, text: ${leaf(node)}, tags: [${tags.map(literal).join(', ')}] }`
           );
         }
       } else if (node !== 0 && node[1] === 'tag') {
@@ -150,29 +157,44 @@ export function renderBody(
   fields: Fields,
   formats: MessageFormats,
   rich: boolean,
-  language: string
+  language: string,
+  options: {
+    leaf?: (text: string) => string;
+    count?: string;
+    fractional?: boolean;
+  } = {}
 ): string {
+  const leaf = options.leaf ?? literal;
   const lines: string[] = [];
   let depth = 0;
   const emit = (s: string) => lines.push('    '.repeat(depth) + s);
   const push = (s: string) => emit(`out.push(${s})`);
-  function render(nodes: MessageTree, count?: string) {
+  function render(nodes: MessageTree, count?: string, decimalCount = false) {
     if (typeof nodes === 'string') {
-      push(literal(nodes));
+      push(leaf(nodes));
       return;
     }
     for (const node of nodes) {
       if (typeof node === 'string') {
-        push(literal(node));
+        push(leaf(node));
         continue;
       }
       if (node === 0) {
         if (!count) throw new Error('Missing enclosing plural for #');
-        push(`gt.integer(${language}, ${count})`);
+        push(
+          decimalCount
+            ? `gt.number(${language}, ${count}, "decimal", "")`
+            : `gt.integer(${language}, ${count})`
+        );
         continue;
       }
       const [name, kind, style] = node;
-      const value = kind === 'tag' ? '' : 'values.' + identifier(name);
+      const value =
+        kind === 'tag'
+          ? ''
+          : name === 'count' && options.count
+            ? options.count
+            : 'values.' + identifier(name);
       const context = Object.hasOwn(formats, name) ? formats[name]! : {};
       switch (kind) {
         case undefined:
@@ -221,47 +243,52 @@ export function renderBody(
         case 'tag':
           if (!rich) throw new Error('Expected a rich message for a tag');
           emit(`out.open(${literal(name)})`);
-          render(style, count);
+          render(style, count, decimalCount);
           emit(`out.close(${literal(name)})`);
           break;
         case 'select':
         case 'plural':
         case 'selectordinal': {
           const plural = kind !== 'select';
+          const fractional = plural && name === 'count' && !!options.fractional;
+          const numeric = (n: string | number) =>
+            fractional ? int(n).replace('i64', '.0') : int(n);
           const offset = node[3] ?? 0;
           const adjusted = !plural
             ? count
             : offset
-              ? `(${value} - ${int(offset)})`
+              ? `(${value} - ${numeric(offset)})`
               : value;
           const entries = Object.entries(style);
           const exact = entries.filter(
             ([key]) => plural && key.startsWith('=')
           );
           for (const [key, branch] of exact) {
-            emit(`if ${value} == ${int(key.slice(1))} {`);
+            emit(`if ${value} == ${numeric(key.slice(1))} {`);
             depth++;
-            render(branch, adjusted);
+            render(branch, adjusted, plural ? fractional : decimalCount);
             depth--;
             emit('} else {');
             depth++;
           }
-          const selector = plural
-            ? `gt.plural(${language}, ${adjusted}, ${kind === 'selectordinal'})`
-            : value;
+          const selector = fractional
+            ? `gt.plural_fractional(${language}, ${adjusted})`
+            : plural
+              ? `gt.plural(${language}, ${adjusted}, ${kind === 'selectordinal'})`
+              : value;
           emit(`match ${selector} {`);
           depth++;
           for (const [key, branch] of entries) {
             if (key === 'other' || (plural && key.startsWith('='))) continue;
             emit(`${literal(key)} => {`);
             depth++;
-            render(branch, adjusted);
+            render(branch, adjusted, plural ? fractional : decimalCount);
             depth--;
             emit('},');
           }
           emit('_ => {');
           depth++;
-          render(style.other!, adjusted);
+          render(style.other!, adjusted, plural ? fractional : decimalCount);
           depth--;
           emit('}');
           depth--;

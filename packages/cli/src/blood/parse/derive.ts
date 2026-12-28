@@ -6,7 +6,8 @@ type Fail = (message: string, fix?: string) => never;
 export function messageVariants(
   tokens: Token[],
   source: string,
-  fail: Fail
+  fail: Fail,
+  select = false
 ): string[] {
   function dynamic(): never {
     return fail(
@@ -115,6 +116,8 @@ export function messageVariants(
     return dynamic();
   }
 
+  // The Blood compiler checks exhaustiveness on the original match.
+  if (select) return tokens[0]?.text === 'match' ? branches(tokens) : dynamic();
   const parts = tokens[0]?.parts;
   return tokens.length === 1 && parts ? expand(parts) : derived(tokens);
 }
