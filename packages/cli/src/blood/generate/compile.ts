@@ -10,7 +10,10 @@ import { logger } from '../../console/logger.js';
 import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
 import type { Settings } from '../../types/index.js';
 import { chooseLocales, distribution } from './distribution.js';
-import { readBloodMessages } from '../parse/readBloodMessages.js';
+import {
+  BloodSourceError,
+  readBloodMessages,
+} from '../parse/readBloodMessages.js';
 import { generateCatalog, header, type Catalogs } from './catalog.js';
 
 function readCatalog(file: string): Record<string, unknown> {
@@ -98,13 +101,16 @@ export async function compileBlood(
         : 'gt_generated.blood is up to date.'
     );
   } catch (error) {
-    const diagnostic = createDiagnosticMessage({
-      source: 'gt blood',
-      severity: 'Error',
-      whatHappened: 'Could not build the Blood translations',
-      details: [formatDiagnosticErrorDetails(error) ?? String(error)],
-      fix: 'Check the source declarations and downloaded messages, then run gt blood',
-    });
+    const diagnostic =
+      error instanceof BloodSourceError
+        ? error.message
+        : createDiagnosticMessage({
+            source: 'gt blood',
+            severity: 'Error',
+            whatHappened: 'Could not build the Blood translations',
+            details: [formatDiagnosticErrorDetails(error) ?? String(error)],
+            fix: 'Check the source declarations and downloaded messages, then run gt blood',
+          });
     if (watch) logger.error(diagnostic);
     else logErrorAndExit(diagnostic);
   }

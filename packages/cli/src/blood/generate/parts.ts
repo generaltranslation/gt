@@ -1,14 +1,30 @@
-// A branch stays inside the outer GT message. Capture the same literal and
-// typed-value events as a top-level tag, without looking up a translation.
+// A fragment contributes its final trie state and typed values to the
+// enclosing builder. Only the outer message looks up a translation.
 export function fragments(): string {
-  return `pub struct Fragment {
-    present: bool = false
-    data: Builder = Builder { capture: true }
+  return `priv trait Branch {
+    fn absent() -> Self
+    fn present(value: Self) -> bool
+    fn write(value: Self, mut b: Builder)
 }
+
+priv fn gt_absent<T: Branch>() -> T { T.absent() }
+
+impl Branch for str {
+    fn absent() -> str { "" }
+    fn present(value: str) -> bool { !value.is_empty() }
+    fn write(value: str, mut b: Builder) { b.step(value) }
+}
+
+pub struct Fragment {
+    priv present: bool = false
+    priv data: Builder = Builder {}
+}
+
+priv fn gt_fragment() -> Fragment { Fragment { present: true } }
 
 @interpolator
 pub fn t.part.begin(holes: u64, static_bytes: u64) -> Fragment {
-    Fragment { present: true }
+    gt_fragment()
 }
 
 pub fn Fragment.lit(mut f: Fragment, value: str) { f.data.lit(value) }
@@ -19,11 +35,16 @@ pub fn Fragment.val<T: Part>(mut f: Fragment, value: T) {
 
 pub fn Fragment.finish(move f: Fragment) -> Fragment { move f }
 
-priv fn Fragment.replay(value: Fragment, mut b: Builder) {
-    for token in value.data.tokens { b.step(token) }
-    if !value.data.empty {
-        b.save(value.data.first.clone())
-        for slot in value.data.rest { b.save(slot.clone()) }
+impl Branch for Fragment {
+    fn absent() -> Fragment { Fragment {} }
+    fn present(value: Fragment) -> bool { value.present }
+    fn write(value: Fragment, mut b: Builder) {
+        if !value.present { b.step(""); return }
+        b.fragment(value.data.state)
+        if !value.data.empty {
+            b.save(value.data.first.clone())
+            for slot in value.data.rest { b.save(slot.clone()) }
+        }
     }
 }`;
 }

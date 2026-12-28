@@ -4,6 +4,7 @@ import {
   literal,
   startsWith,
   tokenizeBlood,
+  type Fail,
   type Token,
 } from './tokens.js';
 import { isTagHelper, taggedVariants, type Tagged } from './tagged.js';
@@ -50,9 +51,9 @@ function attributes(
 export function findBloodMessages(file: string, source: string): Site[] {
   const sites: Site[] = [];
   const failAt =
-    (start: number) =>
-    (reason: string, fix?: string): never => {
-      throw bloodError(file, source, start, reason, fix);
+    (start: number): Fail =>
+    (reason, fix, at) => {
+      throw bloodError(file, source, at?.start ?? start, reason, fix);
     };
 
   function fields(tokens: Token[]) {
@@ -119,6 +120,11 @@ export function findBloodMessages(file: string, source: string): Site[] {
           isTagHelper(tokens[i + 2]?.text ?? '') &&
           ['{', '(', '"'].includes(tokens[i + 3]?.text ?? '')
         ) {
+          if (tokens[i + 2]?.text === 'part')
+            failAt(start)(
+              'Use t.part"..." as a branch of t.Plural, t.Ordinal or t.Fractional',
+              'Use t"..." for a complete message'
+            );
           failAt(start)(
             'Place t.' +
               tokens[i + 2]!.text +

@@ -578,7 +578,7 @@ describe('Native Blood string tags', () => {
     ['t"${t.num(price, style)}"', /literal/],
     ['t"${t.unit(price, "something")}"', /unit/],
     ['t"${t.date(ms, "clock")}"', /date/],
-    ['t"${t.PluralParts { n, other: t.part"${t.derive(input)}" }}"', /dynamic/],
+    ['t"${t.Plural { n, other: t.part"${t.derive(input)}" }}"', /dynamic/],
   ] as const)(
     'rejects unextractable calls before upload: %s',
     async (code, match) => {

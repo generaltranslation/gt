@@ -1,17 +1,16 @@
 import { MAX_MESSAGE_VARIANTS } from 'generaltranslation/internal';
-import { literal, startsWith, type Token } from './tokens.js';
-
-type Fail = (message: string, fix?: string) => never;
+import { literal, startsWith, type Fail, type Token } from './tokens.js';
 
 export function messageVariants(
   tokens: Token[],
   source: string,
   fail: Fail
 ): string[] {
-  function dynamic(): never {
+  function dynamic(at = tokens[0]): never {
     return fail(
       'A Blood message contains a dynamic expression',
-      'Use t.derive with literal if or match branches, or interpolate a value directly'
+      'Use t.derive with literal if or match branches, or interpolate a value directly',
+      at
     );
   }
 
@@ -19,7 +18,8 @@ export function messageVariants(
     if (size > MAX_MESSAGE_VARIANTS) {
       fail(
         `A Blood message has more than ${MAX_MESSAGE_VARIANTS} possible texts`,
-        'Split it into smaller messages'
+        'Split it into smaller messages',
+        tokens[0]
       );
     }
   }
@@ -32,7 +32,7 @@ export function messageVariants(
 
   function branches(expression: Token[]): string[] {
     const { values, end } = branch(expression, 0);
-    return end === expression.length ? values : dynamic();
+    return end === expression.length ? values : dynamic(expression[end]);
   }
 
   function branch(
@@ -56,7 +56,7 @@ export function messageVariants(
         !yes.body ||
         (no !== '{' && no !== 'if')
       )
-        return dynamic();
+        return dynamic(first);
       const other = branch(expression, index + 1);
       return {
         values: unique([...branches(yes.body), ...other.values]),
@@ -68,15 +68,15 @@ export function messageVariants(
       while (index < expression.length && expression[index]?.text !== '{')
         index++;
       const body = expression[index]?.body;
-      if (!body?.length) return dynamic();
+      if (!body?.length) return dynamic(first);
       const values: string[] = [];
       for (let i = 0; i < body.length;) {
         const pattern = i;
         while (i < body.length && body[i]?.text !== '=>') {
-          if (body[i]?.text === ',') return dynamic();
+          if (body[i]?.text === ',') return dynamic(body[i]);
           i++;
         }
-        if (i === pattern || i >= body.length) return dynamic();
+        if (i === pattern || i >= body.length) return dynamic(body[pattern]);
         const arm = branch(body, i + 1);
         values.push(...arm.values);
         i = arm.end;
@@ -87,11 +87,11 @@ export function messageVariants(
           next &&
           !source.slice(body[i - 1]?.end, next.start).includes('\n')
         )
-          return dynamic();
+          return dynamic(next);
       }
       return { values: unique(values), end: index + 1 };
     }
-    return dynamic();
+    return dynamic(first);
   }
 
   // The Blood compiler checks exhaustiveness on the original match.

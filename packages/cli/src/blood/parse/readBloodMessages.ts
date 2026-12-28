@@ -2,10 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Tagged } from './tagged.js';
 import type { Updates } from 'generaltranslation';
-import {
-  createDiagnosticMessage,
-  formatDiagnosticErrorDetails,
-} from 'generaltranslation/diagnostics';
+import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { icuToMessage } from '@generaltranslation/icu/convert';
 import { forEachPlaceholder } from '@generaltranslation/icu/internal';
 import {
@@ -167,20 +164,15 @@ async function scan(
   return { messages, errors };
 }
 
+// Extraction errors already include the source location and a suggested fix.
+export class BloodSourceError extends Error {}
+
 /** The generator needs every field, even when two functions share a translation. */
 export async function readBloodMessages(
   patterns?: string[]
 ): Promise<BloodMessage[]> {
   const { messages, errors } = await scan(patterns, false);
-  if (errors.length)
-    throw new Error(
-      createDiagnosticMessage({
-        source: 'gt',
-        severity: 'Error',
-        whatHappened: 'Could not extract Blood messages',
-        details: errors,
-      })
-    );
+  if (errors.length) throw new BloodSourceError(errors.join('\n'));
   return messages;
 }
 

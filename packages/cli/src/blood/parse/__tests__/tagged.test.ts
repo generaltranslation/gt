@@ -193,39 +193,27 @@ describe('Blood count parts and formatters', () => {
 
   it('retains the count slot first and walks branches in key order', () => {
     const tag = parse(
-      't"${t.PluralParts { other: t.part"# messages for $name", n, one: t.part"One from $sender", eq_neg_1: t.part"Unknown $reason" }}!"'
+      't"${t.Plural { other: t.part"# messages for $name", n, one: t.part"One from $sender", eq_neg_1: t.part"Unknown $reason" }}!"'
     );
     expect(tag).toEqual({
       source:
         '{v0, plural, =-1 {Unknown {v1}} one {One from {v2}} other {# messages for {v3}}}!',
-      helpers: ['PluralParts'],
+      helpers: ['Plural'],
       exact: ['eq_neg_1'],
       slots: ['i64', 'str', 'str', 'str'],
       key: [
         '',
-        'P',
+        'p',
         'eq_neg_1',
-        '+',
-        'Unknown ',
-        'v',
-        '',
-        '-',
+        ['Unknown ', 'v', ''],
         '@',
         '',
         '',
-        '+',
-        'One from ',
-        'v',
-        '',
-        '-',
+        ['One from ', 'v', ''],
         '',
         '',
         '',
-        '+',
-        '# messages for ',
-        'v',
-        '',
-        '-',
+        ['# messages for ', 'v', ''],
         '!',
       ],
     });
@@ -233,18 +221,16 @@ describe('Blood count parts and formatters', () => {
 
   it('handles nested ordinal, fractional and simple plural branches', () => {
     const tag = parse(
-      't"Results ${t.OrdinalParts { n: place, eq_3: t.part"Third", other: t.part"# for ${t.FractionalParts { n: weight, other: t.part"# kg of ${t.Plural { n, eq_3: "three", other: "# items" }}" }}" }}"'
+      't"Results ${t.Ordinal { n: place, eq_3: t.part"Third", other: t.part"# for ${t.Fractional { n: weight, other: t.part"# kg of ${t.Plural { n, eq_3: "three", other: "# items" }}" }}" }}"'
     );
     expect(tag.slots).toEqual(['i64', 'f64', 'i64']);
-    expect(tag.helpers).toEqual(['FractionalParts', 'OrdinalParts', 'Plural']);
+    expect(tag.helpers).toEqual(['Fractional', 'Ordinal', 'Plural']);
     expect(tag.exact).toEqual(['eq_3']);
     expect(tag.key).toEqual([
       'Results ',
-      'O',
+      'o',
       'eq_3',
-      '+',
-      'Third',
-      '-',
+      ['Third'],
       '@',
       '',
       '',
@@ -252,33 +238,33 @@ describe('Blood count parts and formatters', () => {
       '',
       '',
       '',
-      '+',
-      '# for ',
-      'F',
-      '@',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '+',
-      '# kg of ',
-      'p',
-      'eq_3',
-      'three',
-      '@',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '# items',
-      '',
-      '-',
-      '',
-      '-',
+      [
+        '# for ',
+        'f',
+        '@',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        [
+          '# kg of ',
+          'p',
+          'eq_3',
+          'three',
+          '@',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '# items',
+          '',
+        ],
+        '',
+      ],
       '',
     ]);
     expect(icuToMessage(tag.source).tree).toEqual([
@@ -308,21 +294,39 @@ describe('Blood count parts and formatters', () => {
     ]);
   });
 
+  it('mixes literals and parts per branch and keeps literal markers distinct', () => {
+    const mixed = parse(
+      't"${t.Plural { n, eq_0: "+", one: t.part"$name", other: "++" }}"'
+    );
+    expect(mixed.source).toBe('{v0, plural, =0 {+} one {{v1}} other {++}}');
+    expect(mixed.key).toEqual([
+      '',
+      'p',
+      '@',
+      '+',
+      '',
+      ['', 'v', ''],
+      '',
+      '',
+      '',
+      '++',
+      '',
+    ]);
+    expect(mixed.slots).toEqual(['i64', 'str']);
+    expect(
+      parse('t"${t.Plural { n, eq_0: t.part"", other: "many" }}"').key
+    ).not.toEqual(parse('t"${t.Plural { n, other: "many" }}"').key);
+  });
+
   it('formats numbers and dates in nested branches with literal settings', () => {
     const tag = parse(
-      't"${t.PluralParts { n, one: t.part"Paid ${t.currency(total(a,b), "USD",)}", other: t.part"${t.num(rate, "percent")} due ${t.date(stamp,"long")} ${t.time(stamp)}" }}"'
+      't"${t.Plural { n, one: t.part"Paid ${t.currency(total(a,b), "USD",)}", other: t.part"${t.num(rate, "percent")} due ${t.date(stamp,"long")} ${t.time(stamp)}" }}"'
     );
     expect(tag.slots).toEqual(['i64', 'f64', 'f64', 'i64', 'i64']);
     expect(tag.source).toBe(
       '{v0, plural, one {Paid {v1, number, ::currency/USD}} other {{v2, number, percent} due {v3, date, long} {v4, time}}}'
     );
-    expect(tag.helpers).toEqual([
-      'PluralParts',
-      'currency',
-      'date',
-      'num',
-      'time',
-    ]);
+    expect(tag.helpers).toEqual(['Plural', 'currency', 'date', 'num', 'time']);
     expect(icuToMessage(tag.source).formats).toEqual({
       v1: { currency: 'USD' },
     });
@@ -389,14 +393,14 @@ describe('Blood count parts and formatters', () => {
   });
 
   it.each([
-    ['t.PluralParts { n, other: "plain" }', /needs t.part/],
-    ['t.OrdinalParts { n, other: t.part "gap" }', /needs t.part/],
-    ['t.FractionalParts { n, other: t.part"ok" + suffix }', /needs t.part/],
+    ['t.PluralParts { n, other: "plain" }', /Use t.Plural instead/],
+    ['t.Ordinal { n, other: t.part "gap" }', /needs t.part/],
+    ['t.Fractional { n, other: t.part"ok" + suffix }', /needs t.part/],
     [
-      't.PluralParts { n, other: t.part"${t.Ordinal { n, one: "#st" }}" }',
+      't.Plural { n, other: t.part"${t.Ordinal { n, one: "#st" }}" }',
       /needs an "other"/,
     ],
-    ['t.Fractional { n, other: t.part"$x" }', /literal string/],
+    ['t.Fractional { n, other: t"$x" }', /literal string/],
     ['t.part"invalid"', /inside/],
     ['(t.Plural { n, other: "# items" })', /directly/],
     ['if flag { t.num(price) } else { t.num(total) }', /directly/],

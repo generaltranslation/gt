@@ -1,4 +1,4 @@
-import type { BloodMessage } from '../parse/readBloodMessages.js';
+import type { Tagged } from '../parse/tagged.js';
 import { literal } from './render.js';
 
 import { fragments } from './parts.js';
@@ -6,38 +6,43 @@ import { categories as branches } from '../parse/tagged.js';
 
 // The extractor and the native interpolator visit branches in the same
 // canonical order, regardless of the order of fields in a Blood struct.
-function choice(name: string, exact: string[]) {
-  const parts = name.endsWith('Parts');
-  const fractional = name.startsWith('Fractional');
-  const id = parts ? name[0]! : name[0]!.toLowerCase();
-  const fields = [...exact, ...branches].map(
-    (key) =>
-      key +
-      ': ' +
-      (parts ? 'Fragment' : 'str') +
-      (key === 'other' ? '' : parts ? ' = Fragment {}' : ' = ""')
-  );
+function choice(name: string, exact: string[], mixed: boolean) {
+  const fractional = name === 'Fractional';
+  const keys = [...exact, ...branches];
+  // Infer each branch independently. Omitted fields default to str, so
+  // they don't allocate fragment builders.
+  const params = keys.map((_, i) => 'B' + i);
+  const declaration = mixed
+    ? '<' + params.map((p) => p + ': Branch + Discard = str').join(', ') + '>'
+    : '';
+  const constraints = mixed
+    ? '<' + params.map((p) => p + ': Branch').join(', ') + '>'
+    : '';
+  const record = mixed ? name + '<' + params.join(', ') + '>' : name;
+  const fields = keys.map((key, i) => {
+    const type = mixed ? params[i] : 'str';
+    const empty = mixed ? 'gt_absent<' + type + '>()' : '""';
+    return key + ': ' + type + (key === 'other' ? '' : ' = ' + empty);
+  });
   function step(key: string, optional: boolean) {
     const field = 'value.' + key;
-    const present = parts ? field + '.present' : '!' + field + '.is_empty()';
-    const emit = parts
-      ? 'b.step("+"); ' + field + '.replay(mut b); b.step("-")'
-      : 'b.step(' + field + ')';
-    if (optional) return `if ${present} { b.step("${key}"); ${emit} }`;
-    return parts ? `if ${present} { ${emit} } else { b.step("") }` : emit;
+    const emit = mixed ? `Branch.write(${field}, mut b)` : `b.step(${field})`;
+    if (!optional) return emit;
+    const present = mixed ? `Branch.present(${field})` : `!${field}.is_empty()`;
+    return `if ${present} { b.step("${key}"); ${emit} }`;
   }
   const steps = [
     ...exact.map((key) => step(key, true)),
     'b.step("@")',
     ...branches.map((key) => step(key, false)),
   ];
-  return `pub struct ${name} {
+  return `pub struct ${name}${declaration} {
     n: ${fractional ? 'f64' : 'i64'}
     ${fields.join('\n    ')}
 }
-impl Part for ${name} {
-    fn append(value: ${name}, mut b: Builder) {
-        b.step("${id}")
+impl${constraints} Part for ${record} {
+    fn append(value: ${record}, mut b: Builder) {
+        b.step("${name[0]!.toLowerCase()}")
         b.save(Slot { ${fractional ? 'decimal' : 'quantity'}: value.n })
         ${steps.join('\n        ')}
     }
@@ -114,26 +119,22 @@ pub fn Builder.finish(move b: Builder) -> str needs { Intl } {
 }`;
 }
 
-export function taggedRuntime(
-  tags: Map<NonNullable<BloodMessage['tag']>, string>
-) {
+export function taggedRuntime(tags: Map<Tagged, string>) {
   const literalTags = new Map<string, string>();
   const helpers = new Set<string>();
   const exact = new Set<string>();
   // The interpolator receives literals and values in order. Compile those
   // events into a trie. Application data never participates in lookup.
-  const transitions: Map<string, number>[] = [new Map()];
+  const transitions: Map<string | number, number>[] = [new Map()];
   const results = new Map<number, string>();
-  let formatted = false;
-  for (const [{ key, slots, helpers: used, exact: extra }, name] of tags) {
-    if (key.length === 1) {
-      literalTags.set(key[0]!, name);
-      continue;
-    }
-    for (const kind of used ?? []) helpers.add(kind);
-    for (const field of extra ?? []) exact.add(field);
+  let nested = false;
+  function insert(key: Tagged['key']): number {
     let state = 0;
-    for (const step of key) {
+    for (const token of key) {
+      // A nested fragment compiles to one numeric edge. It can never
+      // collide with a literal and requires no token buffer at runtime.
+      const step = typeof token === 'string' ? token : insert(token);
+      if (typeof step === 'number') nested = true;
       const edges = transitions[state]!;
       let next = edges.get(step);
       if (next === undefined) {
@@ -143,6 +144,17 @@ export function taggedRuntime(
       }
       state = next;
     }
+    return state;
+  }
+  let formatted = false;
+  for (const [{ key, slots, helpers: used, exact: extra }, name] of tags) {
+    if (key.length === 1 && typeof key[0] === 'string') {
+      literalTags.set(key[0], name);
+      continue;
+    }
+    for (const kind of used ?? []) helpers.add(kind);
+    for (const field of extra ?? []) exact.add(field);
+    const state = insert(key);
     const args = slots.map((kind, i) => {
       if (kind !== 'str') formatted = true;
       const slot = i === 0 ? 'b.first' : 'b.rest[' + (i - 1) + ']';
@@ -168,29 +180,32 @@ export function taggedRuntime(
   const direct = labels(literalTags);
   if (!results.size) return direct + '\n\n' + plain();
   const labelState = transitions.length + 1;
-  const states = transitions.flatMap((edges, i) => {
-    if (!edges.size) return [];
-    const arms = [...edges].map(
-      ([value, next]) => literal(value) + ' => ' + next + ','
-    );
-    return [
-      '        ' +
-        i +
-        ' => match value { ' +
-        arms.join(' ') +
-        ' _ => ' +
-        transitions.length +
-        ' },',
-    ];
-  });
-  const nested = [...helpers].some((kind) => kind.endsWith('Parts'));
+  function advance(fragment: boolean) {
+    const states = transitions.flatMap((edges, i) => {
+      const arms = [...edges].flatMap(([value, next]) => {
+        if (fragment !== (typeof value === 'number')) return [];
+        const pattern = typeof value === 'string' ? literal(value) : value;
+        return [`${pattern} => ${next},`];
+      });
+      if (!arms.length) return [];
+      return [
+        `        ${i} => match value { ${arms.join(' ')} _ => ${transitions.length} },`,
+      ];
+    });
+    return `priv fn Builder.${fragment ? 'fragment' : 'step'}(mut b: Builder, value: ${fragment ? 'u64' : 'str'}) {
+    b.state = match b.state {
+${states.join('\n')}
+        _ => ${transitions.length}
+    }
+}`;
+  }
   const definitions = [...helpers]
     .sort()
     .map((kind) =>
       kind === 'derive'
         ? derived
         : /^[A-Z]/.test(kind)
-          ? choice(kind, [...exact].sort())
+          ? choice(kind, [...exact].sort(), nested)
           : formatter(kind)
     );
   return `${direct}
@@ -208,18 +223,13 @@ pub struct Builder {
     state: u64 = 0
     empty: bool = true
     first: Slot = Slot {}
-    rest: Vec<Slot> = []${nested ? '\n    capture: bool = false\n    tokens: Vec<str> = []' : ''}
+    rest: Vec<Slot> = []
 }
 pub trait Part { fn append(value: Self, mut b: Builder) }
 
 ${begin(`Builder { state: if holes == 0 { ${labelState} } else { 0 } }`)}
 
-priv fn Builder.step(mut b: Builder, value: str) {
-    ${nested ? 'if b.capture { b.tokens.push(value.clone()); return }\n    ' : ''}b.state = match b.state {
-${states.join('\n')}
-        _ => ${transitions.length}
-    }
-}
+${advance(false)}${nested ? '\n\n' + advance(true) : ''}
 
 priv fn Builder.save(mut b: Builder, move slot: Slot) {
     if b.empty {

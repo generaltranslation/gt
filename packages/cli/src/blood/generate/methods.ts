@@ -21,6 +21,7 @@ const reserved = new Set([
   'Slot',
   'Part',
   'Fragment',
+  'Branch',
   'part',
   'derive',
   'Derived',
@@ -32,9 +33,6 @@ const reserved = new Set([
   'Plural',
   'Ordinal',
   'Fractional',
-  'PluralParts',
-  'OrdinalParts',
-  'FractionalParts',
 ]);
 
 export function fieldName(name: string) {
