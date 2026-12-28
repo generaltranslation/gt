@@ -13,6 +13,7 @@ export const Libraries = {
   GT_SVELTE: 'gt-svelte',
   GT_FLASK: 'gt-flask',
   GT_FASTAPI: 'gt-fastapi',
+  GT_BLOOD: 'gt-blood',
 } as const;
 
 /**
@@ -29,6 +30,7 @@ export const GT_LIBRARIES = [
   Libraries.GT_SVELTE,
   Libraries.GT_FLASK,
   Libraries.GT_FASTAPI,
+  Libraries.GT_BLOOD,
 ] as const;
 export type GTLibrary = (typeof GT_LIBRARIES)[number] | typeof Libraries.GT_VUE;
 
@@ -61,6 +63,7 @@ export const INLINE_LIBRARIES = [
   Libraries.GT_I18N,
   Libraries.GT_FLASK,
   Libraries.GT_FASTAPI,
+  Libraries.GT_BLOOD,
 ] as const;
 export type InlineLibrary = (typeof INLINE_LIBRARIES)[number];
 
@@ -71,7 +74,8 @@ export function isInlineLibrary(lib: string): lib is InlineLibrary {
 /** Returns the framework-specific label for the shared inline GTJSON file. */
 export function getInlineElementsLabel(
   inlineLibrary?: InlineLibrary
-): 'Vue Elements' | 'Svelte Elements' | 'React Elements' {
+): 'Vue Elements' | 'Svelte Elements' | 'React Elements' | 'Blood Messages' {
+  if (inlineLibrary === Libraries.GT_BLOOD) return 'Blood Messages';
   if (inlineLibrary === Libraries.GT_VUE) return 'Vue Elements';
   if (inlineLibrary === Libraries.GT_SVELTE) return 'Svelte Elements';
   return 'React Elements';
@@ -145,4 +149,5 @@ export const GT_LIBRARIES_UPSTREAM: Record<GTLibrary, GTLibrary[]> = {
   [Libraries.GT_I18N]: [Libraries.GT_I18N],
   [Libraries.GT_FLASK]: [Libraries.GT_FLASK],
   [Libraries.GT_FASTAPI]: [Libraries.GT_FASTAPI],
+  [Libraries.GT_BLOOD]: [Libraries.GT_BLOOD],
 } as const;

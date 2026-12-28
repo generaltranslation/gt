@@ -138,6 +138,7 @@ describe('generateSettings - composite patterns', () => {
 
   it.each([
     ['package.json', JSON.stringify({ dependencies: { next: '15.5.9' } })],
+    ['package.blood', 'Package { name: "demo" }'],
     ['pyproject.toml', '[project]\nname = "example"\n'],
     ['requirements.txt', 'flask\n'],
     ['setup.py', 'from setuptools import setup\nsetup(name="example")\n'],
@@ -152,7 +153,7 @@ describe('generateSettings - composite patterns', () => {
 
         expect(mockLogWarning).not.toHaveBeenCalledWith(
           expect.stringContaining(
-            'No package.json or Python project file found'
+            'No package.json, package.blood or Python project file found'
           )
         );
       } finally {
@@ -165,7 +166,9 @@ describe('generateSettings - composite patterns', () => {
     await generateSettings({}, '/test/cwd');
 
     expect(mockLogWarning).toHaveBeenCalledWith(
-      expect.stringContaining('No package.json or Python project file found')
+      expect.stringContaining(
+        'No package.json, package.blood or Python project file found'
+      )
     );
   });
 
@@ -180,7 +183,9 @@ describe('generateSettings - composite patterns', () => {
     );
 
     expect(mockLogWarning).toHaveBeenCalledWith(
-      expect.stringContaining('No package.json or Python project file found')
+      expect.stringContaining(
+        'No package.json, package.blood or Python project file found'
+      )
     );
   });
 

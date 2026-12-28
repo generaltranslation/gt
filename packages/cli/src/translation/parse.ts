@@ -5,6 +5,7 @@ import { logger } from '../console/logger.js';
 import { loadJSON } from '../fs/loadJSON.js';
 import { createDictionaryUpdates } from '../react/parse/createDictionaryUpdates.js';
 import { createInlineUpdates } from '../react/parse/createInlineUpdates.js';
+import { createBloodInlineUpdates } from '../blood/parse/readBloodMessages.js';
 import { createPythonInlineUpdates } from '../python/parse/createPythonInlineUpdates.js';
 import { createESBuildConfig } from '../react/config/createESBuildConfig.js';
 import chalk from 'chalk';
@@ -37,6 +38,14 @@ export async function createInlineUpdatesForLibrary(
   extractionCache: ExtractionCacheOptions | undefined,
   preserveOccurrences = false
 ) {
+  if (pkg === Libraries.GT_BLOOD) {
+    const result = await createBloodInlineUpdates(
+      src,
+      parsingFlags.includeSourceCodeContext,
+      preserveOccurrences
+    );
+    return { ...result, cache: undefined };
+  }
   let cache: ExtractionCache | undefined;
   const result = await extractInlineFromProject(
     pkg,

@@ -1,0 +1,195 @@
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { readBloodMessages } from '../../parse/readBloodMessages.js';
+import { generateCatalog, header } from '../catalog.js';
+import { writeCatalog } from '../compile.js';
+import { literal } from '../render.js';
+
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'gt-blood-'));
+  vi.spyOn(process, 'cwd').mockReturnValue(root);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function fromSource(code: string) {
+  writeFileSync(path.join(root, 'ui.blood'), code);
+  return readBloodMessages();
+}
+
+async function field(source: string, name = 'title') {
+  const messages = await fromSource(`@derive(gt.Messages)
+pub struct Screen {
+  ${name}: str = "${source}"
+}`);
+  const hash = messages[0]!.update.metadata.hash!;
+  return (tree?: unknown, strict = false) =>
+    generateCatalog(
+      messages,
+      'en',
+      new Map([['es', tree === undefined ? {} : { [hash]: tree }]]),
+      strict
+    );
+}
+
+describe('Blood catalogs', () => {
+  it('keeps identifiers typed and preserves source formatting', async () => {
+    const build = await field(
+      'Hello {name} {price, number, ::currency/USD .00} {created, date, ::yMMMd} {time, time, ::HHmm}'
+    );
+    const code = build();
+    expect(code).toContain('name: str, price: f64, created: i64, time: i64');
+    expect(code).toContain('needs { gt.Intl }');
+    expect(code).toContain('::currency/USD .00');
+    expect(code).toContain('::yMMMd');
+    expect(code).toContain('::HHmm');
+  });
+  it('checks locale plural categories and keeps the source fallback grammatical', async () => {
+    const build = await field('{n, plural, one {# book} other {# books}}');
+    expect(build()).toContain('gt.plural("en", values.n, false)');
+    expect(() =>
+      build(
+        [['n', 'plural', { one: [0, ' libro'], other: [0, ' libros'] }]],
+        true
+      )
+    ).toThrow('many');
+    expect(
+      build(
+        [
+          [
+            'n',
+            'plural',
+            { one: [0, ' libro'], many: [0, ' libros'], other: [0, ' libros'] },
+          ],
+        ],
+        true
+      )
+    ).toContain('gt.plural("es"');
+  });
+  it('uses GT number defaults and requires a currency code', async () => {
+    const build = await field('{n, number, integer} {m, number, ::unit/meter}');
+    expect(build()).toContain('::precision-integer rounding-mode-half-up');
+    expect(build()).toContain('::unit/meter .### rounding-mode-half-up');
+    const missing = await field('{n, number, currency}');
+    expect(() => missing()).toThrow('::currency/USD');
+  });
+  it('keeps source plural rules for pending templates', async () => {
+    const build = await field('{n, plural, one {Book} other {Books}}');
+    const code = build([['n', 'plural', { one: 'Book', other: 'Books' }]]);
+    expect(code).toContain('gt.plural("en"');
+    expect(code).not.toContain('gt.plural("es"');
+  });
+  it('uses the canonical language for formatting aliased locales', async () => {
+    const items = await fromSource(
+      '@derive(gt.Messages) struct Example { cost: str = "{n, number}" }'
+    );
+    const key = items[0]!.update.metadata.hash!;
+    const code = generateCatalog(
+      items,
+      'en',
+      new Map([['shop', { [key]: ['Preis ', ['n', 'number']] }]]),
+      true,
+      { shop: { code: 'de', nativeName: 'Deutsch' } }
+    );
+    expect(code).toContain('gt.number("de"');
+    expect(code).toContain('native_name: "Deutsch"');
+    expect(code).toContain('key == "de"');
+  });
+  it('rejects a missing record in strict mode', async () => {
+    const build = await field('Welcome');
+    expect(build()).toContain('_ => "Welcome"');
+    expect(() => build(undefined, true)).toThrow(
+      /ui.blood:3.*Missing es translation/
+    );
+  });
+  it('rejects malformed trees even outside strict mode', async () => {
+    const build = await field('Welcome');
+    expect(() => build({ invalid: 1 })).toThrow('Invalid es message tree');
+    expect(() => build([['variable']])).toThrow('translation');
+  });
+  it('rejects deleted arguments and moved tag boundaries', async () => {
+    const build = await field('Open <link>{name}</link>');
+    expect(() => build([['link', 'tag', 'abrir']])).toThrow(/missing/);
+    expect(() => build([['name'], ['link', 'tag', 'abrir']])).toThrow(
+      /translation/
+    );
+    const good = build([['link', 'tag', [['name']]], ' abrir']);
+    expect(good).toContain('-> gt.Rich');
+    expect(good).toContain('out.push(values.name)');
+  });
+  it('quotes remote text and only interpolates source arguments', async () => {
+    const build = await field('Hi {name}');
+    const code = build(['"${panic()} $x\n\\', ['name']]);
+    expect(code).toContain('\\"$${panic()} $$x\\u{a}\\\\${values.name}');
+    expect(() => literal('\ud800')).toThrow(/Unicode/);
+  });
+  it('compiles finite inline variants once and emits static rich runs', async () => {
+    const messages = await fromSource(`
+messages.t(l,"Archive")
+messages.msg("Archive")
+messages.T(l,"Read <link>this</link>.")
+messages.t(l,gt.derive(if flag { "Archive" } else { "Delete" }))
+`);
+    const code = generateCatalog(
+      messages,
+      'en',
+      new Map([
+        ['ar', {}],
+        ['zh-Hant', {}],
+        ['zh', {}],
+      ])
+    );
+    expect(code.match(/"Archive" => gt_inline/g)).toHaveLength(1);
+    expect(code).toContain('"Delete" => gt_inline');
+    expect(code).toContain('gt.from_runs');
+    expect(code).toContain('tags: ["link"]');
+    expect(code).toContain('lang == "ar"');
+    expect(code.indexOf('key == "zh-hant"')).toBeLessThan(
+      code.indexOf('key == "zh"')
+    );
+  });
+  it('rejects conflicting field types and generated names', async () => {
+    const types = await field('{n} {n, number}');
+    expect(() => types()).toThrow(/text and a numeric/);
+    const names = await field('Bad', 'msg');
+    expect(() => names()).toThrow(/reserved/);
+    const invalid = await field('{namespace}');
+    expect(() => invalid()).toThrow(/identifier/);
+  });
+});
+
+describe('Blood file writes', () => {
+  it('avoids changes in check mode and when current', () => {
+    const file = path.join(root, 'gt_generated.blood');
+    const source = header + '\nnamespace messages\n';
+    expect(() => writeCatalog(file, source, true)).toThrow(/out of date/);
+    expect(readdirSync(root)).toEqual([]);
+    expect(writeCatalog(file, source, false)).toBe(true);
+    const inode = statSync(file).ino;
+    expect(writeCatalog(file, source, false)).toBe(false);
+    expect(statSync(file).ino).toBe(inode);
+    expect(writeCatalog(file, source, true)).toBe(false);
+    expect(() => writeCatalog(file, source + 'x', true)).toThrow(/out of date/);
+    expect(readFileSync(file, 'utf8')).toBe(source);
+    expect(writeCatalog(file, source + 'x', false)).toBe(true);
+    expect(readdirSync(root)).toEqual(['gt_generated.blood']);
+  });
+  it('protects handwritten files', () => {
+    const file = path.join(root, 'gt_generated.blood');
+    writeFileSync(file, 'namespace handwritten');
+    expect(() => writeCatalog(file, 'generated', false)).toThrow(/handwritten/);
+    expect(readFileSync(file, 'utf8')).toBe('namespace handwritten');
+  });
+});

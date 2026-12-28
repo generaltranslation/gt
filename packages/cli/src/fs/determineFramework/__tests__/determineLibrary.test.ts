@@ -95,6 +95,23 @@ describe('determineLibraryForCLI', () => {
     });
   });
 
+  it.each([
+    ['Dep { name: "gt", source: .Path { path: "../gt" } }', Libraries.GT_BLOOD],
+    [
+      'Dep { source: .Git { url: "https://github.com/org/gt" }, name: "gt-blood" }',
+      Libraries.GT_BLOOD,
+    ],
+    ['// Dep { name: "gt" }', 'base'],
+    ['Dep { name: "unrelated", source: .Path { path: "gt" } }', 'base'],
+  ])('checks Blood dependency %s', (dep, expected) => {
+    mockExistsSync.mockImplementation((file) =>
+      String(file).endsWith('package.blood')
+    );
+    mockReadFileSync.mockReturnValue(`Package { name: "gt", deps: [${dep}
+] }`);
+    expect(determineLibraryForCLI().library).toBe(expected);
+  });
+
   describe('Python detection (integration)', () => {
     it('detects gt-flask from pyproject.toml', () => {
       mockExistsSync.mockImplementation((path) => {

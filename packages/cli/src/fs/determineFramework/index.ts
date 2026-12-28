@@ -3,6 +3,11 @@ import fs from 'node:fs';
 import { SupportedLibraries } from '../../types/index.js';
 import { logger } from '../../console/logger.js';
 import { Libraries } from '../../types/libraries.js';
+import {
+  literal,
+  startsWith,
+  tokenizeBlood,
+} from '../../blood/parse/tokens.js';
 import { detectPythonLibrary } from './detectPythonLibrary.js';
 import { manifestDirectlyDeclaresGTVue } from '@generaltranslation/vue-extractor/integration';
 
@@ -77,7 +82,13 @@ export function determineLibraryForCLI(): DeterminedCLILibrary {
       library = Libraries.GT_I18N;
     }
 
-    // Fallback to base if neither is found
+    if (library === 'base') {
+      const manifest = path.join(cwd, 'package.blood');
+      if (fs.existsSync(manifest) && declaresGtBlood(manifest)) {
+        library = Libraries.GT_BLOOD;
+      }
+    }
+
     return { library, additionalModules, directlyDeclaresVue };
   } catch (error) {
     logger.error('Error determining framework: ' + String(error));
@@ -87,4 +98,22 @@ export function determineLibraryForCLI(): DeterminedCLILibrary {
       directlyDeclaresVue: false,
     };
   }
+}
+
+function declaresGtBlood(file: string): boolean {
+  const tokens = tokenizeBlood(file, fs.readFileSync(file, 'utf8'));
+  const fields = tokens.find((token) => token.text === '{')?.body ?? [];
+  const deps = fields.findIndex((_, i) =>
+    startsWith(fields, i, 'deps', ':', '[')
+  );
+  if (deps < 0) return false;
+  const dependencies = fields[deps + 2]?.body ?? [];
+  return dependencies.some((_, i) => {
+    if (!startsWith(dependencies, i, 'Dep', '{')) return false;
+    const dep = dependencies[i + 1]?.body ?? [];
+    const index = dep.findIndex((_, j) => startsWith(dep, j, 'name', ':'));
+    if (index < 0) return false;
+    const name = literal(dep[index + 2]);
+    return name === 'gt' || name === Libraries.GT_BLOOD;
+  });
 }
