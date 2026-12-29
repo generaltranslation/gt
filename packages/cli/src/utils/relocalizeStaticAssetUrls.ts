@@ -90,7 +90,7 @@ function addReplacement(
   }
 
   const raw = source.slice(nodeStart, nodeEnd);
-  const markerIndex = searchAfter ? raw.indexOf(searchAfter) : 0;
+  const markerIndex = searchAfter ? raw.lastIndexOf(searchAfter) : 0;
   if (markerIndex < 0) return;
   const originalIndex = raw.indexOf(
     original,

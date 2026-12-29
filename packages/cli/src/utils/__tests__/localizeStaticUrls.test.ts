@@ -980,6 +980,8 @@ describe('relocalizeStaticAssetUrls', () => {
       '',
       '[View image](/images/en/guide.png)',
       '',
+      '[![Guide](/images/en/guide.png?w=200)](/images/en/guide.png)',
+      '',
       '![/images/en/guide.png](/images/en/guide.png)',
       '',
       '![Missing](/images/en/missing.png)',
@@ -1039,7 +1041,8 @@ describe('relocalizeStaticAssetUrls', () => {
 
     const expected = guide
       .replaceAll('/images/en/card.png', '/images/ja/card.png')
-      .replaceAll('](/images/en/guide.png)', '](/images/ja/guide.png)');
+      .replaceAll('](/images/en/guide.png)', '](/images/ja/guide.png)')
+      .replaceAll('/images/en/guide.png?w=200', '/images/ja/guide.png?w=200');
     expect(expected).toContain('og:image: /images/en/social.png');
     expect(fs.promises.writeFile).toHaveBeenCalledExactlyOnceWith(
       'docs/ja/guide.mdx',
