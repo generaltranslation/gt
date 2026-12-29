@@ -924,16 +924,20 @@ describe('createApiClient errors', () => {
       const abort = new AbortController();
       const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
         const { signal } = new Request(input, init);
-        return new Response(
+        const response = new Response(
           new ReadableStream({
             start(controller) {
-              signal.addEventListener('abort', () =>
-                controller.error(signal.reason)
-              );
+              signal.addEventListener('abort', () => {
+                // Node 20 and 22 cancel the original body on abort, marking it used.
+                if (!response.bodyUsed)
+                  void response.body?.cancel(signal.reason);
+                controller.error(signal.reason);
+              });
             },
           }),
           { status: 500 }
         );
+        return response;
       });
       const client = createApiClient({
         baseUrl: 'https://example.com',

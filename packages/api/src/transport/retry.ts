@@ -38,16 +38,20 @@ function retryDelay(
   );
 }
 
-async function preserveDeletion(response: Response, signal: AbortSignal) {
+async function inspectDeletion(response: Response, signal: AbortSignal) {
   let copy: Response;
   try {
     copy = response.clone();
   } catch {
     // Some fetch implementations cannot clone a readable body. Never replay an unverified deletion.
-    return true;
+    return { response, stopRetrying: true };
   }
-  const body: unknown = await copy.json().catch(() => undefined);
-  return signal.aborted || codeOf(body) === 'deletion_cleanup_failed';
+  // On abort, Node 20 and 22 mark the original body used, but the clone retains the abort reason.
+  const body: unknown = await response.json().catch(() => undefined);
+  return {
+    response: copy,
+    stopRetrying: signal.aborted || codeOf(body) === 'deletion_cleanup_failed',
+  };
 }
 
 export function createRetryingFetch({
@@ -77,8 +81,12 @@ export function createRetryingFetch({
         response.status === 500 &&
         attempt < maxRetries
       ) {
-        // Keep the attempt signal connected while reading the clone so abort also stops the original body.
-        stopRetrying = await preserveDeletion(response, init?.signal ?? signal);
+        const inspected = await inspectDeletion(
+          response,
+          init?.signal ?? signal
+        );
+        stopRetrying = inspected.stopRetrying;
+        return inspected.response;
       }
       return response;
     };
