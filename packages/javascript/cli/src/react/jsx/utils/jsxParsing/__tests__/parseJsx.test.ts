@@ -785,15 +785,16 @@ describe('<Ordinal>', () => {
     expect(ordinalHash).not.toBe(pluralHash);
   });
 
-  it.each([null, false, ''])('stores no branches for a lone %j', (empty) => {
-    expect(
-      sources(
-        extractUserT(
-          page(`<T><Ordinal n={place}>{${JSON.stringify(empty)}}</Ordinal></T>`)
+  it.each(['null', 'false', '""'])(
+    'stores no branches for a lone %s',
+    (empty) => {
+      expect(
+        sources(
+          extractUserT(page(`<T><Ordinal n={place}>{${empty}}</Ordinal></T>`))
         )
-      )
-    ).toEqual([{ t: 'Ordinal', i: 1 }]);
-  });
+      ).toEqual([{ t: 'Ordinal', i: 1 }]);
+    }
+  );
 });
 
 describe('a component of the author named like a branching component', () => {
