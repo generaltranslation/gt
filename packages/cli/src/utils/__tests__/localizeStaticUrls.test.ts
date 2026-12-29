@@ -963,6 +963,7 @@ describe('relocalizeStaticAssetUrls', () => {
     const guide = [
       '---',
       'og:image: /images/en/social.png',
+      'thumbnail: /images/en/card.png',
       '---',
       '',
       'A long',
