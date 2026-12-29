@@ -2039,6 +2039,27 @@ export const { a } = await import(\`./a.js\`);`,
       ).toThrow('could not write the loader of the unsplit translations');
     });
 
+    it('keeps the loader data inside an inline script', async () => {
+      const name = 'state</script>';
+      vi.resetModules();
+      vi.doMock(
+        '../transform/chunk-translations/resolveChunkTranslations',
+        () => ({
+          CHUNK_TRANSLATIONS_GLOBAL: name,
+          UNSPLIT_LOADER_PLACEHOLDER: P,
+        })
+      );
+      onTestFinished(() => {
+        vi.doUnmock('../transform/chunk-translations/resolveChunkTranslations');
+        vi.resetModules();
+      });
+      const { replaceUnsplitLoader: render } =
+        await import('../transform/chunk-translations/unsplitTranslations');
+      const code = render(`initialize(spa, config, "${P}")`, true)!;
+      expect(code).not.toContain('</script>');
+      expect(code).toContain('state\\u003c/script>');
+    });
+
     /** Starts an app whose build has unsplit files, and loads the catalog of fr. */
     function load(state: object | undefined, fetched = vi.fn()) {
       const code = replaceUnsplitLoader(
