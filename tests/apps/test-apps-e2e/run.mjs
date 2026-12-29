@@ -7,7 +7,7 @@ import { apps, getApp } from './apps.mjs';
 const packageDir = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(packageDir, '../../..');
 const workspacePackagesRoot = `${realpathSync(
-  path.join(repositoryRoot, 'packages')
+  path.join(repositoryRoot, 'packages/javascript')
 )}${path.sep}`;
 const requestedApps = process.env.GT_TEST_APPS
   ? process.env.GT_TEST_APPS.split(',')

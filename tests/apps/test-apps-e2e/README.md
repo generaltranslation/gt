@@ -2,7 +2,7 @@
 
 This workspace turns the manual test-app workflow into a sequential Playwright
 matrix. For every browser-capable app it first verifies that the app's GT entry
-package resolves inside this checkout's `packages/` directory, then starts the
+package resolves inside this checkout's `packages/javascript/` directory, then starts the
 app's development server and exercises its configured locale behavior in
 Chromium. The React Native app is excluded because it requires a native runtime.
 

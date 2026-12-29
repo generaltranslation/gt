@@ -17,7 +17,7 @@ The results are in [`results/bench-grid.json`](./results/bench-grid.json). The t
 | `intlayer`         | Intlayer dictionary with every locale in it           | `syncJSON({ format: 'icu' })`, then `vite-intlayer` |
 | `intlayer-dynamic` | Intlayer dictionary of one locale                     | the same, with `importMode: 'dynamic'`              |
 
-gt is `packages/icu` of this repository, built at the commit in `meta.gtCommit`. Every other package is pinned to an exact version in `package.json`; `meta.versions` lists what was installed.
+gt is `packages/javascript/icu` of this repository, built at the commit in `meta.gtCommit`. Every other package is pinned to an exact version in `package.json`; `meta.versions` lists what was installed.
 
 ## What the numbers stand for
 
@@ -169,7 +169,7 @@ pnpm --dir tools/message-format-bench exec playwright-core install chromium
 pnpm bench:message-formats
 ```
 
-The benchmark is a pnpm workspace of its own, with its own lockfile, so the libraries it installs do not change what the rest of the repository resolves. It links `packages/icu`.
+The benchmark is a pnpm workspace of its own, with its own lockfile, so the libraries it installs do not change what the rest of the repository resolves. It links `packages/javascript/icu`.
 
 `pnpm bench:message-formats` installs from the benchmark's lockfile, builds `@generaltranslation/icu`, then runs `src/build.ts` (every catalog in every format, the equality check, byte sizes; about 9 minutes) and `src/run.ts` (the timings; allow about 3 hours for 21 processes per cell), and rewrites `results/bench-grid.json` and the tables above. After the install, nothing uses the network.
 

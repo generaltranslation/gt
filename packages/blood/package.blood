@@ -1,0 +1,10 @@
+Package {
+    name: "gt"
+    version: "0.0.0"
+    caps: []
+    ffi: .Some { value: Ffi {
+        symbols: ["gt_icu_system_locale", "gt_icu_number", "gt_icu_datetime", "gt_icu_relative"]
+        macos: Link { c_sources: ["icu.c"], libs: ["icucore"] }
+        linux: Link { c_sources: ["icu.c"], libs: ["icui18n", "icuuc"] }
+    } }
+}

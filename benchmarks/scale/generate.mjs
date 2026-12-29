@@ -74,7 +74,7 @@ async function main() {
       set: { type: 'string', multiple: true, default: [] },
       cli: {
         type: 'string',
-        default: join(checkoutDir, 'packages/cli/dist/main.js'),
+        default: join(checkoutDir, 'packages/javascript/cli/dist/main.js'),
       },
       'gt-next': { type: 'string' },
       'no-translations': { type: 'boolean', default: false },
@@ -97,7 +97,10 @@ async function main() {
   const gtNextVersion =
     values['gt-next'] ??
     JSON.parse(
-      await readFile(join(checkoutDir, 'packages/next/package.json'), 'utf8')
+      await readFile(
+        join(checkoutDir, 'packages/javascript/next/package.json'),
+        'utf8'
+      )
     ).version;
 
   const started = performance.now();

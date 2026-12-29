@@ -114,7 +114,7 @@ function collectDeclarationTargets(value, targets = new Set()) {
 
 export function readWorkspace(repositoryRoot) {
   const packages = [];
-  const packagesDirectory = path.join(repositoryRoot, 'packages');
+  const packagesDirectory = path.join(repositoryRoot, 'packages/javascript');
   for (const directory of readdirSync(packagesDirectory).sort()) {
     const manifestPath = path.join(
       packagesDirectory,

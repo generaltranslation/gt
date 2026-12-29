@@ -1,0 +1,82 @@
+namespace desk
+
+@derive(gt.Messages)
+pub struct Inbox {
+    pub help: str = "Read the <guide>getting started guide</guide>."
+}
+
+@derive(Copy, Eq) pub enum Msg { Language, Read, Help }
+@derive(Copy) priv struct State {
+    priv count: i64 = 3
+    priv help: bool = false
+}
+
+pub fn summary(n: i64, sender: str) -> str needs { t.Intl } {
+    t.plural(n,
+        eq_0: "No unread messages",
+        one: t.part"${t.COUNT} unread message from $sender",
+        other: t.part"${t.COUNT} unread messages from $sender"
+    )
+}
+
+priv fn draw(s: State, mut v: ui.View<Msg>) needs { t.Intl } {
+    let name = "Ada"
+    let lang = t.locale()
+    let theme = ui.Theme.dark()
+    let root = v.style(ui.Style {
+        bg: .Some(theme.bg), pad: ui.Insets.all(28.0)
+        direction: if t.is_rtl() { .RightToLeft } else { .LeftToRight }
+    })
+    let title = v.style(ui.Style { font: ui.Font.sized(24.0, ui.FACE_SEMIBOLD) })
+    let link = v.style(ui.Style { color: .Some(ui.Color.from_rgb(0x80caff, 1.0)) })
+    v.col("inbox", ui.Box { h: .Fill, gap: 16.0, style: root }) { mut v =>
+        v.row("header", ui.Box { align: .Center }) { mut v =>
+            v.text("title", t"Hello, $name!", title)
+            v.describe_locale(lang)
+            v.space()
+            let next = t.properties(t.next_locale(lang))
+            ui.kit.button(mut v, "language", next.native_name, ui.kit.ButtonStyle { kind: .Secondary }, .Dark, .Language)
+            v.describe_locale(next.canonical)
+        }
+        v.text("summary", summary(s.count, "Lin"), ui.StyleId.none())
+        v.describe_locale(lang)
+        let label = match s.count {
+            0 => t"Reset"
+            _ => t"Mark all as read"
+        }
+        ui.kit.button(mut v, "read", label, ui.kit.ButtonStyle { kind: .Primary, size: .Lg, fill: true }, .Dark, .Read)
+        v.describe_locale(lang)
+        let help: gt.Interactive<Msg> = t.help_links(guide: .Help)
+        v.row("help", ui.Box { align: .Center }) { mut v =>
+            help.each(mut v) { mut v, move run, move action =>
+                if action is .Some(msg) {
+                    v.text(run.key, run.text, link)
+                    v.on_click(msg)
+                } else {
+                    v.text(run.key, run.text, ui.StyleId.none())
+                }
+                v.describe_locale(lang)
+            }
+        }
+        if s.help {
+            let button = t.properties(t.next_locale(lang)).native_name
+            v.label(t"Use $button to switch languages.")
+            v.describe_locale(lang)
+        }
+    }
+}
+
+priv fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { t.Intl } {
+    match msg {
+        .Language => t.set_locale(t.next_locale(t.locale()))
+        .Read => s.count = if s.count > 0 { 0 } else { 3 }
+        .Help => s.help = !s.help
+    }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, t.Intl } {
+        ui.run("gt-blood", 480.0, 300.0, State {}, draw, on)
+    }
+}

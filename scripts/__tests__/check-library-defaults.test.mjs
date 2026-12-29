@@ -43,21 +43,21 @@ describe('validateRepository', () => {
   test('normalizes Windows paths for declaration and exception matching', () => {
     const windowsPath = path.win32.relative(
       'C:\\repo',
-      'C:\\repo\\packages\\core\\src\\settings\\settings.ts'
+      'C:\\repo\\packages\\javascript\\core\\src\\settings\\settings.ts'
     );
 
     expect(normalizeRepositoryPath(windowsPath)).toBe(
-      'packages/core/src/settings/settings.ts'
+      'packages/javascript/core/src/settings/settings.ts'
     );
   });
 
   test('limits exceptions and declarations to their specific AST contexts', async () => {
     const repositoryRoot = await createRepository({
-      'packages/core/src/settings.ts': `
+      'packages/javascript/core/src/settings.ts': `
         export const defaultTimeout = 60_000;
         export const accidentalDeclarationFileFallback = 60_000;
       `,
-      'packages/core/src/request.ts': `
+      'packages/javascript/core/src/request.ts': `
         const RATE_LIMIT_RETRY_DELAY_MS = 60_000;
         export const accidentalRequestFallback = 60_000;
       `,
@@ -65,10 +65,10 @@ describe('validateRepository', () => {
     const groups = [
       {
         name: 'defaultTimeout',
-        declarations: ['packages/core/src/settings.ts'],
+        declarations: ['packages/javascript/core/src/settings.ts'],
         exceptions: [
           {
-            path: 'packages/core/src/request.ts',
+            path: 'packages/javascript/core/src/request.ts',
             reason: 'This duration controls rate-limit retries.',
             matches: isWithinVariableDeclaration('RATE_LIMIT_RETRY_DELAY_MS'),
             expectedMatches: 1,
@@ -82,17 +82,17 @@ describe('validateRepository', () => {
     expect(result.violations).toHaveLength(2);
     expect(result.violations).toEqual([
       expect.stringContaining(
-        'packages/core/src/request.ts:3:50 repeats defaultTimeout'
+        'packages/javascript/core/src/request.ts:3:50 repeats defaultTimeout'
       ),
       expect.stringContaining(
-        'packages/core/src/settings.ts:3:58 repeats defaultTimeout'
+        'packages/javascript/core/src/settings.ts:3:58 repeats defaultTimeout'
       ),
     ]);
   });
 
   test('forbids the literal of a group that has a value and no declaration', async () => {
     const repositoryRoot = await createRepository({
-      'packages/consumer/src/index.ts':
+      'packages/javascript/consumer/src/index.ts':
         "export const locale = config.defaultLocale ?? 'en';\n",
     });
     const groups = [
@@ -108,22 +108,22 @@ describe('validateRepository', () => {
 
     expect(result.violations).toEqual([
       expect.stringContaining(
-        'packages/consumer/src/index.ts:1:47 repeats an assumed locale'
+        'packages/javascript/consumer/src/index.ts:1:47 repeats an assumed locale'
       ),
     ]);
   });
 
   test('detects no-substitution template literals', async () => {
     const repositoryRoot = await createRepository({
-      'packages/core/src/settings.ts':
+      'packages/javascript/core/src/settings.ts':
         "export const defaultDefaultLocale = 'en';\n",
-      'packages/consumer/src/index.ts':
+      'packages/javascript/consumer/src/index.ts':
         'export const accidentalFallback = `en`;\n',
     });
     const groups = [
       {
         name: 'defaultDefaultLocale',
-        declarations: ['packages/core/src/settings.ts'],
+        declarations: ['packages/javascript/core/src/settings.ts'],
         exceptions: [],
       },
     ];
@@ -132,7 +132,7 @@ describe('validateRepository', () => {
 
     expect(result.violations).toEqual([
       expect.stringContaining(
-        'packages/consumer/src/index.ts:1:35 repeats defaultDefaultLocale'
+        'packages/javascript/consumer/src/index.ts:1:35 repeats defaultDefaultLocale'
       ),
     ]);
   });
@@ -142,9 +142,9 @@ describe('validateRepository', () => {
       (group) => group.name === 'API_VERSION'
     );
     const repositoryRoot = await createRepository({
-      'packages/api/src/transport/apiVersion.ts':
+      'packages/javascript/api/src/transport/apiVersion.ts':
         "export const API_VERSION = '2026-10-08.v1' satisfies ApiVersion;\n",
-      'packages/consumer/src/index.ts':
+      'packages/javascript/consumer/src/index.ts':
         "export const pinned = '2026-10-08.v1';\n",
     });
 
@@ -155,7 +155,7 @@ describe('validateRepository', () => {
 
     expect(result.violations).toEqual([
       expect.stringContaining(
-        'packages/consumer/src/index.ts:1:23 repeats API_VERSION ("2026-10-08.v1")'
+        'packages/javascript/consumer/src/index.ts:1:23 repeats API_VERSION ("2026-10-08.v1")'
       ),
     ]);
   });
@@ -167,9 +167,9 @@ describe('validateRepository', () => {
     expect(cookieGroup).toBeDefined();
 
     const repositoryRoot = await createRepository({
-      'packages/web/src/utils/cookieNames.ts':
+      'packages/javascript/web/src/utils/cookieNames.ts':
         "export const defaultLocaleCookieName = 'generaltranslation.locale';\n",
-      'packages/consumer/src/index.ts':
+      'packages/javascript/consumer/src/index.ts':
         "export const cookieName = 'generaltranslation.locale';\n",
     });
 
@@ -180,7 +180,7 @@ describe('validateRepository', () => {
 
     expect(result.violations).toEqual([
       expect.stringContaining(
-        'packages/consumer/src/index.ts:1:27 repeats defaultLocaleCookieName'
+        'packages/javascript/consumer/src/index.ts:1:27 repeats defaultLocaleCookieName'
       ),
     ]);
   });

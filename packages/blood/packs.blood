@@ -1,0 +1,58 @@
+namespace gt
+
+/// Each feature holds one owned UTF-8 buffer and the byte offsets of its translated leaves.
+pub struct Packs {
+    priv loaded: Vec<Pack> = []
+}
+
+priv struct Pack {
+    text: str = ""
+    offsets: Vec<u32> = []
+}
+
+pub fn packs() -> Packs { Packs {} }
+
+pub fn Packs.has(packs: Packs, feature: u64) -> bool {
+    feature < packs.loaded.len() && !packs.loaded[feature].offsets.is_empty()
+}
+
+/// Load or replace one feature. Reject stale, mismatched and malformed files without changing the previous value.
+pub fn Packs.load(mut packs: Packs, feature: u64, bytes: [u8], version: str) -> bool {
+    // GTB1, 16 bytes identifying the locale and feature, a u32 count, u32 end offsets, then UTF-8.
+    if feature >= 65536 || bytes.len() < 24 || std.bytes.cmp(bytes[..4], b"GTB1") != .Equal { return false }
+    if std.enc.hex_32(std.crypto.sha256(bytes)) != version { return false }
+    let reader = std.bytes.Reader.new(bytes[20..])
+    let count = (reader.u32_le() ?? 0).to_u64()
+    if count == 0 || count * 4 > reader.remaining() { return false }
+    let text = try {
+        std.text.from_utf8_slice(bytes[24 + count * 4..])?
+    } catch {
+        std.Malformed { .. } => return false
+    }
+    let offsets = Vec.with_capacity<u32>(count + 1)
+    offsets.push(0)
+    for i in 0..count {
+        let .Some(end) = reader.u32_le() else { return false }
+        if end < offsets[i] || end.to_u64() > text.len() || !text.is_char_boundary(end.to_u64()) { return false }
+        offsets.push(end)
+    }
+    if offsets[count].to_u64() != text.len() { return false }
+    if feature >= packs.loaded.len() {
+        packs.loaded.reserve(feature + 1 - packs.loaded.len())
+        while feature >= packs.loaded.len() { packs.loaded.push(Pack {}) }
+    }
+    packs.loaded[feature] = Pack { text: move text, offsets: move offsets }
+    true
+}
+
+/// Borrow a leaf for appending to a larger message without allocating an intermediate string.
+pub fn Packs.view_text(packs: Packs, feature: u64, leaf: u64) -> view str {
+    if !packs.has(feature) { return "" }
+    let pack = packs.loaded[feature]
+    if leaf >= pack.offsets.len() - 1 { return "" }
+    pack.text[pack.offsets[leaf].to_u64()..pack.offsets[leaf + 1].to_u64()]
+}
+
+pub fn Packs.text(packs: Packs, feature: u64, leaf: u64) -> str {
+    packs.view_text(feature, leaf).clone()
+}

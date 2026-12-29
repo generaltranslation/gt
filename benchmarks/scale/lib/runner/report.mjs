@@ -165,7 +165,7 @@ function swcPluginNote(base, head) {
     return `The SWC plugin was not built for ${unbuilt.join(' and ')}, so its builds were not compared.`;
   }
   if (base.wasmSha256 === head.wasmSha256) {
-    return `Warning: base and head packed the same SWC plugin (sha256 ${base.wasmSha256.slice(0, 12)}) although \`packages/next/swc-plugin\` differs between them.`;
+    return `Warning: base and head packed the same SWC plugin (sha256 ${base.wasmSha256.slice(0, 12)}) although the plugin sources differ between them.`;
   }
   return undefined;
 }

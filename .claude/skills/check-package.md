@@ -13,7 +13,7 @@ Run full validation on a specific package in the monorepo.
 Run these checks sequentially for the specified package (`$ARGUMENTS`):
 
 1. **Build:** `pnpm --filter $ARGUMENTS build`
-2. **Type check:** Resolve the package directory from the Key Packages table in `CLAUDE.md` (the directory name often differs from the npm package name, e.g. `gt` → `packages/cli`). Then run `cd packages/<dir> && npx tsc --noEmit`.
+2. **Type check:** Resolve the package directory from the Key Packages table in `CLAUDE.md` (the directory name often differs from the npm package name, e.g. `gt` → `packages/javascript/cli`). Then run `cd packages/javascript/<dir> && npx tsc --noEmit`.
 3. **Lint:** `pnpm --filter $ARGUMENTS lint`
 4. **Test:** `pnpm --filter $ARGUMENTS test`
 

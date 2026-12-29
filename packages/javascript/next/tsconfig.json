@@ -1,0 +1,30 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "sourceMap": true,
+    "declarationMap": true,
+    "jsx": "react-jsx",
+    "outDir": "./dist",
+    "rootDir": "./src",
+    // Next aliases replace these self-referenced entries at build time;
+    // typecheck them against their source fallbacks.
+    "paths": {
+      "gt-next/internal/_getLocale": ["./src/internal/_getLocale.ts"]
+    }
+  },
+  "include": ["src/**/*", "src/.ts"],
+  "exclude": ["**/__tests__/**/*", "**/__mocks__/**/*"],
+  "references": [
+    {
+      "path": "../core"
+    },
+    {
+      "path": "../react"
+    },
+    {
+      "path": "../i18n"
+    }
+  ]
+}

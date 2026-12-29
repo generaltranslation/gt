@@ -27,13 +27,16 @@ async function createWorkspace(files, links = {}) {
     for (const packageName of packageNames) {
       const link = path.join(
         repositoryRoot,
-        'packages',
+        'packages/javascript',
         from,
         'node_modules',
         packageName
       );
       await mkdir(path.dirname(link), { recursive: true });
-      await symlink(path.join(repositoryRoot, 'packages', packageName), link);
+      await symlink(
+        path.join(repositoryRoot, 'packages/javascript', packageName),
+        link
+      );
     }
   }
   return repositoryRoot;
@@ -51,17 +54,18 @@ const manifest = (name, subpaths) =>
   });
 
 const ownerAndFacade = {
-  'packages/owner/package.json': manifest('owner', {
+  'packages/javascript/owner/package.json': manifest('owner', {
     '.': './dist/index.d.ts',
     './extra': './dist/extra.d.ts',
   }),
-  'packages/owner/dist/index.d.ts':
+  'packages/javascript/owner/dist/index.d.ts':
     "export declare const one: number;\nexport { two } from './extra';\n",
-  'packages/owner/dist/extra.d.ts': 'export declare const two: number;\n',
-  'packages/facade/package.json': manifest('facade', {
+  'packages/javascript/owner/dist/extra.d.ts':
+    'export declare const two: number;\n',
+  'packages/javascript/facade/package.json': manifest('facade', {
     '.': './dist/index.d.ts',
   }),
-  'packages/facade/dist/index.d.ts':
+  'packages/javascript/facade/dist/index.d.ts':
     "export { one } from 'owner';\nexport declare const own: number;\n",
 };
 
@@ -96,7 +100,7 @@ describe('validateWorkspace', () => {
   test('reports a renamed export of the same declaration', async () => {
     const repositoryRoot = await createWorkspace({
       ...ownerAndFacade,
-      'packages/owner/dist/index.d.ts':
+      'packages/javascript/owner/dist/index.d.ts':
         "export declare const one: number;\nexport { two as renamed } from './extra';\n",
     });
 
@@ -110,7 +114,7 @@ describe('validateWorkspace', () => {
 
   test('checks every export condition of a subpath', async () => {
     const repositoryRoot = await createWorkspace({
-      'packages/cond/package.json': JSON.stringify({
+      'packages/javascript/cond/package.json': JSON.stringify({
         name: 'cond',
         exports: {
           '.': {
@@ -120,9 +124,12 @@ describe('validateWorkspace', () => {
           './server': { types: './dist/server.d.ts' },
         },
       }),
-      'packages/cond/dist/index.d.ts': 'export declare const other: number;\n',
-      'packages/cond/dist/rsc.d.ts': "export { only } from './server';\n",
-      'packages/cond/dist/server.d.ts': 'export declare const only: number;\n',
+      'packages/javascript/cond/dist/index.d.ts':
+        'export declare const other: number;\n',
+      'packages/javascript/cond/dist/rsc.d.ts':
+        "export { only } from './server';\n",
+      'packages/javascript/cond/dist/server.d.ts':
+        'export declare const only: number;\n',
     });
 
     expect(
@@ -137,14 +144,14 @@ describe('validateWorkspace', () => {
     const repositoryRoot = await createWorkspace(
       {
         ...ownerAndFacade,
-        'packages/app/package.json': manifest('app', {}),
-        'packages/app/src/index.ts': `
+        'packages/javascript/app/package.json': manifest('app', {}),
+        'packages/javascript/app/src/index.ts': `
 import { one } from 'facade';
 import { own } from 'facade';
 import { one as direct } from 'owner';
 export { one } from 'facade';
 `,
-        'packages/app/src/__fixtures__/user.ts':
+        'packages/javascript/app/src/__fixtures__/user.ts':
           "import { one } from 'facade';",
       },
       { facade: ['owner'], app: ['owner', 'facade'] }
@@ -161,8 +168,8 @@ export { one } from 'facade';
     expect(
       validateWorkspace({ repositoryRoot, duplicates, imports: [] }).violations
     ).toEqual([
-      "packages/app/src/index.ts:2:1 imports one from 'facade', but owner defines it; import it from owner",
-      "packages/app/src/index.ts:5:1 imports one from 'facade', but owner defines it; import it from owner",
+      "packages/javascript/app/src/index.ts:2:1 imports one from 'facade', but owner defines it; import it from owner",
+      "packages/javascript/app/src/index.ts:5:1 imports one from 'facade', but owner defines it; import it from owner",
     ]);
     expect(
       validateWorkspace({
@@ -187,12 +194,12 @@ export { one } from 'facade';
   test('checks every owner of a name that export conditions define differently', async () => {
     const repositoryRoot = await createWorkspace(
       {
-        'packages/owner/package.json': manifest('owner', {
+        'packages/javascript/owner/package.json': manifest('owner', {
           '.': './dist/index.d.ts',
         }),
-        'packages/owner/dist/index.d.ts':
+        'packages/javascript/owner/dist/index.d.ts':
           'export declare const useLocale: () => string;\n',
-        'packages/facade/package.json': JSON.stringify({
+        'packages/javascript/facade/package.json': JSON.stringify({
           name: 'facade',
           exports: {
             '.': {
@@ -201,12 +208,12 @@ export { one } from 'facade';
             },
           },
         }),
-        'packages/facade/dist/rsc.d.ts':
+        'packages/javascript/facade/dist/rsc.d.ts':
           'export declare const useLocale: () => string;\n',
-        'packages/facade/dist/index.d.ts':
+        'packages/javascript/facade/dist/index.d.ts':
           "export { useLocale } from 'owner';\n",
-        'packages/app/package.json': manifest('app', {}),
-        'packages/app/src/index.ts':
+        'packages/javascript/app/package.json': manifest('app', {}),
+        'packages/javascript/app/src/index.ts':
           "'use client';\nimport { useLocale } from 'facade';\n",
       },
       { facade: ['owner'], app: ['owner', 'facade'] }
@@ -216,13 +223,13 @@ export { one } from 'facade';
       validateWorkspace({ repositoryRoot, duplicates: [], imports: [] })
         .violations
     ).toEqual([
-      "packages/app/src/index.ts:2:1 imports useLocale from 'facade', but owner defines it; import it from owner",
+      "packages/javascript/app/src/index.ts:2:1 imports useLocale from 'facade', but owner defines it; import it from owner",
     ]);
   });
 
   test('skips packages whose declarations are not built', async () => {
     const repositoryRoot = await createWorkspace({
-      'packages/unbuilt/package.json': manifest('unbuilt', {
+      'packages/javascript/unbuilt/package.json': manifest('unbuilt', {
         '.': './dist/index.d.ts',
       }),
     });

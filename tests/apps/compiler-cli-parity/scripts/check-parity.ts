@@ -109,7 +109,7 @@ function main() {
   // 3. Run CLI (gt generate)
   writeLine('\n📝 Running gt generate...\n');
   const MONOREPO_ROOT = path.resolve(ROOT, '..', '..', '..');
-  const gtMain = path.join(MONOREPO_ROOT, 'packages', 'cli', 'dist', 'main.js');
+  const gtMain = path.join(MONOREPO_ROOT, 'packages/javascript', 'cli', 'dist', 'main.js');
   execFileSync('node', [gtMain, 'generate'], { cwd: ROOT, stdio: 'inherit' });
 
   // 4. Load manifests

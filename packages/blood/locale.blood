@@ -1,0 +1,18 @@
+namespace gt
+
+/// The app's catalog key and its display names, precomputed by the GT CLI.
+pub struct Locale {
+    code: str
+    canonical: str
+    name: str
+    native_name: str
+    language: str
+    region_code: str
+    script: str
+    emoji: str
+    rtl: bool
+}
+
+pub fn fold_locale(tag: str) -> str {
+    std.text.ascii_lower_str(tag).replace("_", "-")
+}

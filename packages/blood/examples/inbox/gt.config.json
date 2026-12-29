@@ -1,0 +1,8 @@
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "src": ["main.blood"],
+  "files": {
+    "gt": { "output": "translations/[locale].json" }
+  }
+}

@@ -273,7 +273,7 @@ async function main() {
               module.pkg === 'gt-react' && module.path.startsWith('dist/')
           )
           .sort((a, b) => b.bytes - a.bytes)[0]!;
-        probeFile = join(repoRoot, 'packages/react', target.path);
+        probeFile = join(repoRoot, 'packages/javascript/react', target.path);
         probeOriginal = readFileSync(probeFile, 'utf8');
         const before = await bundleSize(page, 'client');
         const builtBefore = await page.getAttribute(

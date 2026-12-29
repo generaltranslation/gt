@@ -1,0 +1,54 @@
+namespace gt
+
+pub struct MessageAttrs {
+    context: str = ""
+    id: str = ""
+    max_chars: i64 = 0
+    requires_review: bool = false
+}
+
+@deriver(gt.derive_messages, attrs: gt.MessageAttrs)
+pub trait Messages {
+    fn originals() -> Self from {}
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_messages(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    std.meta.check_target_non_generic(s, "gt.Messages")?
+    let info = std.meta.def_info(s, s.target)
+    let fields: Vec<std.meta.Field> = match info.shape {
+        .Struct { linear: false, fields } => fields
+        _ => fail std.meta.Refused { field: "", reason: "gt.Messages requires a struct" }
+    }
+    let b = std.meta.builder(s)
+    let inits: Vec<std.meta.FieldInit> = []
+    let ids = std.Set.new<str>()
+    for field in fields {
+        if !std.meta.is_str(s, field.ty) {
+            fail std.meta.Refused { field: field.name.clone(), reason: "gt.Messages fields must have type str" }
+        }
+        let value = match field.default {
+            .Literal { value: .Str { value } } => value.clone()
+            _ => fail std.meta.Refused { field: field.name.clone(), reason: "expected a string literal default" }
+        }
+        for attr in field.attrs {
+            if attr.key == "context" && attr.value is .Str { value: context } && context.is_empty() {
+                fail std.meta.Refused { field: field.name.clone(), reason: "context must be a nonempty string literal" }
+            }
+        }
+        let limit = std.meta.attr_int(field.attrs, "max_chars", 1)?
+        if limit < 1 || limit > 9_007_199_254_740_991 {
+            fail std.meta.Refused { field: field.name.clone(), reason: "max_chars must be a positive safe integer" }
+        }
+        let id = std.meta.attr_str(field.attrs, "id", field.name)?
+        if id.is_empty() || !ids.insert(move id) {
+            fail std.meta.Refused { field: field.name.clone(), reason: "expected a unique, nonempty message ID" }
+        }
+        let original = std.meta.str_lit(mut b, value)
+        inits.push(std.meta.FieldInit { name: field.name.clone(), value: original })
+    }
+    let body = std.meta.quote_record(mut b, s.target, inits)
+    std.meta.emit(b, [
+        std.meta.ImplFn { name: "originals", overflow: .Default, body }
+    ])
+}

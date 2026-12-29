@@ -1,0 +1,192 @@
+{
+  "name": "gt",
+  "version": "12.2.1",
+  "main": "dist/index.js",
+  "bin": "bin/main.js",
+  "files": [
+    "bin",
+    "dist",
+    "binaries",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "scripts": {
+    "generate-version": "node scripts/generate-version.js",
+    "transpile": "pnpm run generate-version && tsdown",
+    "copy-instructions": "rm -rf dist/setup/instructions && cp -r src/setup/instructions dist/setup/instructions",
+    "build": "pnpm run transpile && pnpm run copy-instructions",
+    "build:clean": "sh ../../../scripts/clean.sh && pnpm bin:restore && rm -rf binaries && pnpm run build",
+    "build:release": "pnpm run build:clean",
+    "build:bin": "pnpm run build && bash scripts/build-exe.sh all",
+    "build:bin:clean": "sh ../../../scripts/clean.sh && rm -rf binaries && pnpm run build:bin",
+    "build:bin:release": "pnpm run build:bin:clean",
+    "build:bin:darwin-x64": "bash scripts/build-exe.sh darwin-x64",
+    "build:bin:darwin-arm64": "bash scripts/build-exe.sh darwin-arm64",
+    "build:bin:linux-x64": "bash scripts/build-exe.sh linux-x64",
+    "build:bin:linux-arm64": "bash scripts/build-exe.sh linux-arm64",
+    "build:bin:windows-x64": "bash scripts/build-exe.sh windows-x64",
+    "test": "pnpm run generate-version && vitest run --config=./vitest.config.ts",
+    "test:watch": "pnpm run generate-version && vitest --config=./vitest.config.ts",
+    "release": "pnpm run release:normal && pnpm run release:bin",
+    "release:normal": "pnpm run build:clean && pnpm publish",
+    "release:bin": "pnpm run bin:prep && pnpm run build:bin:clean && pnpm publish --tag bin --no-git-checks && pnpm run bin:restore && pnpm run build:clean",
+    "release:alpha": "pnpm run build:clean && pnpm publish --tag alpha",
+    "release:beta": "pnpm run build:clean && pnpm publish --tag beta",
+    "release:latest": "pnpm run build:clean && pnpm publish --tag latest",
+    "bin:restore": "node scripts/restore-package-json.js",
+    "bin:prep": "node scripts/prepare-binary-release.js",
+    "typecheck": "pnpm run generate-version && tsc --noEmit",
+    "generate-globe-frames": "node scripts/globe/generate-frames.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./functions": {
+      "types": "./dist/functions.d.ts",
+      "import": "./dist/functions.js"
+    },
+    "./config/generateSettings": {
+      "types": "./dist/config/generateSettings.d.ts",
+      "import": "./dist/config/generateSettings.js"
+    },
+    "./config/resolveConfig": {
+      "types": "./dist/config/resolveConfig.d.ts",
+      "import": "./dist/config/resolveConfig.js"
+    },
+    "./fs/config/setupConfig": {
+      "types": "./dist/fs/config/setupConfig.d.ts",
+      "import": "./dist/fs/config/setupConfig.js"
+    },
+    "./fs/matchFiles": {
+      "types": "./dist/fs/matchFiles.d.ts",
+      "import": "./dist/fs/matchFiles.js"
+    },
+    "./next/parse/handleInitGT": {
+      "types": "./dist/next/parse/handleInitGT.d.ts",
+      "import": "./dist/next/parse/handleInitGT.js"
+    },
+    "./next/parse/wrapContent": {
+      "types": "./dist/next/parse/wrapContent.d.ts",
+      "import": "./dist/next/parse/wrapContent.js"
+    },
+    "./react/parse/wrapContent": {
+      "types": "./dist/react/parse/wrapContent.d.ts",
+      "import": "./dist/react/parse/wrapContent.js"
+    },
+    "./utils/installPackage": {
+      "types": "./dist/utils/installPackage.d.ts",
+      "import": "./dist/utils/installPackage.js"
+    },
+    "./utils/loadEnv": {
+      "types": "./dist/utils/loadEnv.d.ts",
+      "import": "./dist/utils/loadEnv.js"
+    },
+    "./utils/packageInfo": {
+      "types": "./dist/utils/packageInfo.d.ts",
+      "import": "./dist/utils/packageInfo.js"
+    },
+    "./utils/packageJson": {
+      "types": "./dist/utils/packageJson.d.ts",
+      "import": "./dist/utils/packageJson.js"
+    },
+    "./utils/packageManager": {
+      "types": "./dist/utils/packageManager.d.ts",
+      "import": "./dist/utils/packageManager.js"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/generaltranslation/gt.git"
+  },
+  "keywords": [
+    "i18n",
+    "l10n",
+    "translation",
+    "internationalization",
+    "localization",
+    "cli"
+  ],
+  "author": "General Translation, Inc.",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/generaltranslation/gt/issues"
+  },
+  "homepage": "https://generaltranslation.com/",
+  "description": "CLI tool for AI-powered i18n",
+  "dependencies": {
+    "@babel/generator": "^7.29.16",
+    "@babel/parser": "^7.29.15",
+    "@babel/traverse": "^7.29.16",
+    "@babel/types": "^7.29.15",
+    "@clack/prompts": "^1.9.0",
+    "@generaltranslation/api": "workspace:*",
+    "@generaltranslation/auth": "workspace:*",
+    "@generaltranslation/format": "workspace:*",
+    "@generaltranslation/icu": "workspace:*",
+    "@generaltranslation/python-extractor": "workspace:*",
+    "@generaltranslation/supported-locales": "workspace:*",
+    "@generaltranslation/svelte-extractor": "workspace:*",
+    "@generaltranslation/vue-extractor": "workspace:*",
+    "chalk": "^5.4.1",
+    "commander": "^14.0.3",
+    "dotenv": "^17.4.2",
+    "enhanced-resolve": "^5.27.1",
+    "esbuild-wasm": "^0.28.2",
+    "fast-glob": "^3.3.3",
+    "fast-json-stable-stringify": "^2.1.0",
+    "fflate": "^0.8.2",
+    "generaltranslation": "workspace:*",
+    "github-slugger": "^2.0.0",
+    "gt-remark": "workspace:*",
+    "json5": "^2.2.3",
+    "jsonpath-plus": "^10.4.0",
+    "jsonpointer": "^5.0.1",
+    "micromatch": "^4.0.8",
+    "open": "^11.0.4",
+    "package-manager-detector": "^1.10.0",
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
+    "remark-frontmatter": "^5.0.0",
+    "remark-mdx": "^3.1.0",
+    "remark-parse": "^11.0.0",
+    "remark-stringify": "^11.0.0",
+    "resolve": "^1.22.14",
+    "semver": "^7.8.6",
+    "smol-toml": "^1.9.1",
+    "string-width": "^8.3.0",
+    "tsconfig-paths": "^4.2.0",
+    "unified": "^11.0.5",
+    "unist-util-visit": "^5.2.0",
+    "valibot": "catalog:",
+    "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/babel__generator": "^7.27.0",
+    "@types/babel__traverse": "^7.20.6",
+    "@types/mdast": "^4.0.0",
+    "@types/micromatch": "^4.0.10",
+    "@types/node": "catalog:",
+    "@types/resolve": "^1.20.2",
+    "@types/semver": "^7.8.0",
+    "@valibot/to-json-schema": "^1.8.0",
+    "ajv": "^8.20.0",
+    "eslint": "^10.16.0",
+    "mdast-util-mdx-jsx": "^3.2.2",
+    "mdast-util-mdxjs-esm": "^2.0.1",
+    "prettier": "^3.10.1",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "typescript-native": "npm:typescript@7.1.0-beta",
+    "vitest": "catalog:"
+  }
+}

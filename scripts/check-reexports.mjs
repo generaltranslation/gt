@@ -47,11 +47,11 @@ const facadeReexportTargets = {
 // Non-entry source files that may re-export like an entry file.
 export const entryExceptions = [
   {
-    path: 'packages/tanstack-start/src/shared/exports.ts',
+    path: 'packages/javascript/tanstack-start/src/shared/exports.ts',
     reason: 'Shared body of the index.client and index.server entries.',
   },
   {
-    path: 'packages/next/src/utils/client-boundary.tsx',
+    path: 'packages/javascript/next/src/utils/client-boundary.tsx',
     reason:
       "'use client' shim so server entries can render gt-react client components.",
   },
@@ -76,8 +76,8 @@ const ignoredDirectories = new Set([
   'node_modules',
 ]);
 const generatedDirectories = new Set([
-  'packages/api/src/generated',
-  'packages/cli/src/generated',
+  'packages/javascript/api/src/generated',
+  'packages/javascript/cli/src/generated',
 ]);
 const sourceFilePattern = /\.(?:[cm]?[jt]sx?)$/;
 const sourceExtensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs'];
@@ -132,7 +132,7 @@ function resolveExportTarget(packageDirectory, target) {
 export function readPackageEntries(repositoryRoot, packageDirectoryName) {
   const packageDirectory = path.join(
     repositoryRoot,
-    'packages',
+    'packages/javascript',
     packageDirectoryName
   );
   const manifest = JSON.parse(
@@ -163,7 +163,9 @@ export function readPackageEntries(repositoryRoot, packageDirectoryName) {
     }
   }
   const toRepositoryPath = (entry) =>
-    normalizeRepositoryPath(path.join('packages', packageDirectoryName, entry));
+    normalizeRepositoryPath(
+      path.join('packages/javascript', packageDirectoryName, entry)
+    );
   return {
     name: manifest.name,
     entries: [...entries].map(toRepositoryPath),
@@ -323,7 +325,7 @@ export function validateRepository({
   const exceptionPaths = new Set(exceptions.map((exception) => exception.path));
 
   const packageDirectories = readdirSync(
-    path.join(repositoryRoot, 'packages'),
+    path.join(repositoryRoot, 'packages/javascript'),
     {
       withFileTypes: true,
     }
@@ -333,7 +335,12 @@ export function validateRepository({
         entry.isDirectory() &&
         !ungatedDirectories.has(entry.name) &&
         existsSync(
-          path.join(repositoryRoot, 'packages', entry.name, 'package.json')
+          path.join(
+            repositoryRoot,
+            'packages/javascript',
+            entry.name,
+            'package.json'
+          )
         )
     )
     .map((entry) => entry.name)
@@ -346,7 +353,7 @@ export function validateRepository({
   for (const directoryName of packageDirectories) {
     const sourceDirectory = path.join(
       repositoryRoot,
-      'packages',
+      'packages/javascript',
       directoryName,
       'src'
     );
@@ -387,7 +394,7 @@ export function validateRepository({
           !targetPackage &&
           !path.posix
             .join(path.posix.dirname(relativePath), reexport.specifier)
-            .startsWith(`packages/${directoryName}/`)
+            .startsWith(`packages/javascript/${directoryName}/`)
         ) {
           violations.push(
             `${reexport.location} re-exports ${names} from '${reexport.specifier}', a path outside ${packageName}; re-export the owner package entry instead`

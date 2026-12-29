@@ -92,7 +92,7 @@ Measure GT's share of the Next.js client bundle:
 
 Read \`bundles.client.gtBytes\` and \`bundles.client.gtPercent\`.
 
-Check the effect of a source change in packages/react:
+Check the effect of a source change in packages/javascript/react:
 
 1. Rebuild the package (\`pnpm --filter gt-react build\`), or let a running
    \`pnpm watch\` do it. The server rebuilds open examples when dist changes.

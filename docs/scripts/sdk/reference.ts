@@ -17,7 +17,10 @@ const contract: {
   >;
 } = JSON.parse(
   readFileSync(
-    new URL('../../../packages/api/spec/openapi.json', import.meta.url),
+    new URL(
+      '../../../packages/javascript/api/spec/openapi.json',
+      import.meta.url
+    ),
     'utf8'
   )
 );

@@ -1,0 +1,112 @@
+
+// Appended to the disposable example by test-e2e.mjs.
+@derive(gt.Messages)
+pub struct Extra {
+    rank: str = "{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}"
+    attendees: str = "{n, plural, offset:1 =0 {Nobody} =1 {Only me} one {Me and one other} other {Me and # others}}"
+    guests: str = "{n, plural, offset:1 =-1 {Unknown} =0 {Nobody} =1 {{who}} one {{who} and one guest} other {{who} and # guests}}"
+    nested: str = "{status, select, open {<a>Go to <strong>{title}</strong></a>} other {Closed}}"
+    rounded: str = "{amount, number, integer}"
+    total: str = "{amount, number, ::currency/USD .00}"
+    length: str = "{size, number, ::unit/meter}"
+    when: str = "{stamp, date, ::yMMMd} {time, time, ::HHmm}"
+    escaped: str = r#"Pay $4 for {item} or "$'{not_code}'"."#
+    visit: str = "Visit <website>our website</website>"
+    invite: str = "See <profile>{who}</profile> or <guide>more</guide>."
+    manage: str = "Manage <project>{name}</project>"
+    open_project: str = "View <project>{name}</project>"
+}
+
+priv fn action(archive: bool) -> str needs { t.Intl } {
+    t"${t.derive(if archive { "Archive" } else { "Remove" })} project"
+}
+
+test "generated formats, tags, derives and escaping" {
+    provide { t.Intl } {
+        t.set_locale("ar-EG")
+        assert t.is_rtl()
+        t.set_locale("en")
+        assert !t.is_rtl()
+        assert t.resolve("zh_Hant_TW") == "zh-Hant"
+        assert t.resolve("zh-CN") == "zh"
+        assert t.escaped(item: "tea") == r#"Pay $4 for tea or "${not_code}"."#
+        assert action(true) == "Archive project"
+        assert action(false) == "Remove project"
+        assert t.visit().runs[1].has("website")
+        let text = t.nested(status: "open", title: "</strong>💡")
+        assert text.plain() == "Go to </strong>💡"
+        assert text.runs[1].tags == ["a", "strong"]
+        assert t.nested(status: "other", title: "x").plain() == "Closed"
+        assert t.attendees(n: 1) == "Only me"
+        assert t.attendees(n: 2) == "Me and one other"
+        assert t.attendees(n: 3) == "Me and 2 others"
+        assert t.rank(n: 11) == "11th"
+        assert t.rank(n: 22) == "22nd"
+        assert t.total(amount: 1.5) == "$$1.50"
+        assert t.rounded(amount: 2.5) == "3"
+        assert t.total(amount: 1.225) == "$$1.23"
+        assert t.length(size: 1234.56789).contains("1,234.568")
+        assert t.when(stamp: 86400000, time: 0).contains("1970")
+    }
+}
+
+@derive(Copy) priv enum Access { Admin, Member }
+priv fn permission(role: Access) -> str needs { t.Intl } {
+    match role {
+        .Admin => t"Manage"
+        .Member => t"Read"
+    }
+}
+
+priv fn invitation(who: str) -> gt.Interactive<Msg> needs { t.Intl } {
+    t.invite_links(who: who.clone(), profile: .Read, guide: .Help)
+}
+
+priv fn prompt(role: Access, project: str) -> gt.Interactive<Msg> needs { t.Intl } {
+    match role {
+        .Admin => t.manage_links(name: project.clone(), project: .Read)
+        .Member => t.open_project_links(name: project.clone(), project: .Help)
+    }
+}
+
+priv fn position(n: i64) -> str needs { t.Intl } {
+    t.ordinal(n,
+        one: t.part"${t.COUNT}st",
+        two: t.part"${t.COUNT}nd",
+        few: t.part"${t.COUNT}rd",
+        other: t.part"${t.COUNT}th"
+    )
+}
+
+priv fn weight(n: f64) -> str needs { t.Intl } {
+    t.fractional(n, one: t.part"${t.COUNT} pound", other: t.part"${t.COUNT} pounds")
+}
+
+priv fn ticket(n: i64) -> str needs { t.Intl } {
+    t.plural(n, one: "Ticket #", other: t.part"Ticket #${t.COUNT}")
+}
+
+test "generated formats with a shared locale" {
+    provide { t.Intl } {
+        t.set_locale("en-US")
+        assert t.locale() == "en"
+        assert permission(.Admin) == "Manage"
+        assert permission(.Member) == "Read"
+        assert prompt(.Admin, "Arc").message.plain() == "Manage Arc"
+        assert prompt(.Member, "Arc").actions[0].msg == .Help
+        let links = invitation("</profile>Ada")
+        assert links.message.plain() == "See </profile>Ada or more."
+        assert links.actions.len() == 2
+        assert links.actions[0].msg == .Read
+        assert links.actions[1].msg == .Help
+        assert weight(1.0) == "1 pound"
+        assert weight(1.25) == "1.25 pounds"
+        assert position(23) == "23rd"
+        assert ticket(1) == "Ticket #"
+        assert ticket(1234) == "Ticket #1,234"
+        assert t.guests(n: -1, who: "Alex") == "Unknown"
+        assert t.guests(n: 1, who: "Alex") == "Alex"
+        assert t.guests(n: 2, who: "Alex") == "Alex and one guest"
+        assert t.guests(n: 4, who: "Alex") == "Alex and 3 guests"
+    }
+}

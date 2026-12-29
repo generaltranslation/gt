@@ -78,7 +78,7 @@ variables below. A framework only shows the bundles its build emits; the Next.js
 quickstart has no middleware, so there is no edge bundle.
 
 The examples are workspace packages, so they use the `dist` output of
-`packages/*` directly through `workspace:*` links. Nothing is copied or packed.
+`packages/javascript/*` directly through `workspace:*` links. Nothing is copied or packed.
 
 ## How a build is measured
 

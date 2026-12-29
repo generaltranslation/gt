@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '../../../..');
-const GT_NEXT_DIR = join(ROOT, 'packages/next');
+const GT_NEXT_DIR = join(ROOT, 'packages/javascript/next');
 const PKG_PATH = join(__dirname, 'package.json');
 
 const useCases = ['main', 'prefix-default', 'path-config', 'no-routing'];

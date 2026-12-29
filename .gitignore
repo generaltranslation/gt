@@ -1,5 +1,5 @@
 node_modules
-packages/*/package-lock.json
+packages/javascript/*/package-lock.json
 archived
 .DS_Store
 yarn.lock

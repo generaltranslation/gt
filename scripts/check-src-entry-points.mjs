@@ -226,7 +226,7 @@ export function listRepositoryFiles(repositoryRoot = process.cwd()) {
       '--cached',
       '--others',
       '--exclude-standard',
-      'packages',
+      'packages/javascript',
     ],
     { cwd: repositoryRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   );
@@ -238,7 +238,7 @@ export function listRepositoryFiles(repositoryRoot = process.cwd()) {
 export function findViolations(repositoryRoot = process.cwd()) {
   const sourceFilesByPackage = new Map();
   for (const file of listRepositoryFiles(repositoryRoot)) {
-    const match = file.match(/^packages\/([^/]+)\/src\/(.+)$/);
+    const match = file.match(/^packages\/javascript\/([^/]+)\/src\/(.+)$/);
     if (!match) continue;
     const [, packageName, sourceFile] = match;
     if (!sourceFilesByPackage.has(packageName)) {
@@ -252,7 +252,7 @@ export function findViolations(repositoryRoot = process.cwd()) {
     if (!sourceFiles.some((file) => !file.includes('/'))) continue;
     const packageJsonPath = path.join(
       repositoryRoot,
-      'packages',
+      'packages/javascript',
       packageName,
       'package.json'
     );
@@ -275,7 +275,7 @@ export function findViolations(repositoryRoot = process.cwd()) {
       sourceFiles,
       extraEntries,
     })) {
-      violations.push(`packages/${packageName}/src/${file}`);
+      violations.push(`packages/javascript/${packageName}/src/${file}`);
     }
   }
   return violations.sort();
@@ -289,13 +289,13 @@ export function run(repositoryRoot = process.cwd()) {
     );
     for (const violation of violations) console.error(`- ${violation}`);
     console.error(
-      'Files directly in packages/*/src/ must back an entry in package.json (exports, main, module, types, or bin, including files a bin shim imports). Move internal modules into a subdirectory.'
+      'Files directly in packages/javascript/*/src/ must back an entry in package.json (exports, main, module, types, or bin, including files a bin shim imports). Move internal modules into a subdirectory.'
     );
     return 1;
   }
 
   process.stdout.write(
-    'Validated that every file directly in packages/*/src/ is a package entry point.\n'
+    'Validated that every file directly in packages/javascript/*/src/ is a package entry point.\n'
   );
   return 0;
 }

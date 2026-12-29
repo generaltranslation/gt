@@ -18,8 +18,8 @@ importers:
         specifier: 6.2.1
         version: 6.2.1
       '@generaltranslation/icu':
-        specifier: link:../../packages/icu
-        version: link:../../packages/icu
+        specifier: link:../../packages/javascript/icu
+        version: link:../../packages/javascript/icu
       '@inlang/paraglide-js':
         specifier: 3.5.0
         version: 3.5.0(typescript@5.9.3)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0))

@@ -417,7 +417,9 @@ function listen(port: number) {
     baseUrl = url;
     log(`Bundle analysis running at ${url}`);
     log(`Agents: ${url}/llms.txt`);
-    log('Watching packages/*/dist and the example apps for changes.');
+    log(
+      'Watching packages/javascript/*/dist and the example apps for changes.'
+    );
     if (!args.has('--no-open')) openBrowser(url);
   });
 }

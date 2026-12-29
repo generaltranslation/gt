@@ -43,7 +43,7 @@ export const defaultGroups = [
     // The API package owns the pinned gt-api-version contract value; core
     // re-exports it from @generaltranslation/api.
     name: 'API_VERSION',
-    declarations: ['packages/api/src/transport/apiVersion.ts'],
+    declarations: ['packages/javascript/api/src/transport/apiVersion.ts'],
     exceptions: [],
   },
   {
@@ -54,33 +54,33 @@ export const defaultGroups = [
     declarations: [],
     exceptions: [
       {
-        path: 'packages/format/src/locales/isValidLocale.ts',
+        path: 'packages/javascript/format/src/locales/isValidLocale.ts',
         reason:
           'The one locale whose display names cover every subtag, read to test whether a subtag is known.',
         matches: isWithinVariableDeclaration('SUBTAG_NAMES_LOCALE'),
         expectedMatches: 1,
       },
       {
-        path: 'packages/cli/src/utils/constants.ts',
+        path: 'packages/javascript/cli/src/utils/constants.ts',
         reason:
           'The language the CLI names locales in, for its English prompts and the name placeholders of file transforms.',
         matches: isWithinVariableDeclaration('LOCALE_NAME_LANGUAGE'),
         expectedMatches: 1,
       },
       {
-        path: 'packages/supported-locales/src/locales/supportedLocales.ts',
+        path: 'packages/javascript/supported-locales/src/locales/supportedLocales.ts',
         reason: 'The locale is supported-locale data, not a fallback.',
         matches: isWithinVariableDeclaration('supportedLocales'),
         expectedMatches: 1,
       },
       {
-        path: 'packages/react-native/src/tools/testLocalePolyfill.ts',
+        path: 'packages/javascript/react-native/src/tools/testLocalePolyfill.ts',
         reason: 'The locale is a fixed Intl.DisplayNames probe.',
         matches: isWithinCallExpression("dn.of('en')"),
         expectedMatches: 1,
       },
       {
-        path: 'packages/react-native/src/tools/testLocalePolyfill.ts',
+        path: 'packages/javascript/react-native/src/tools/testLocalePolyfill.ts',
         reason: 'The locale is a fixed Intl.DisplayNames probe.',
         matches: isWithinCallExpression(
           "new Intl.DisplayNames(locale, { type: 'language' }).of('en')"
@@ -91,17 +91,17 @@ export const defaultGroups = [
   },
   {
     name: 'DEFAULT_TIMEOUT_MS',
-    declarations: ['packages/api/src/transport/transport.ts'],
+    declarations: ['packages/javascript/api/src/transport/transport.ts'],
     exceptions: [
       {
-        path: 'packages/api/src/transport/transport.ts',
+        path: 'packages/javascript/api/src/transport/transport.ts',
         reason:
           'The matching duration is a rate-limit retry delay, not a request timeout default.',
         matches: isWithinVariableDeclaration('RATE_LIMIT_RETRY_DELAY_MS'),
         expectedMatches: 1,
       },
       {
-        path: 'packages/i18n/src/i18n-cache/translations-manager/utils/constants.ts',
+        path: 'packages/javascript/i18n/src/i18n-cache/translations-manager/utils/constants.ts',
         reason: 'The matching duration is a translation cache TTL.',
         matches: isWithinVariableDeclaration('DEFAULT_CACHE_EXPIRY_TIME'),
         expectedMatches: 1,
@@ -112,17 +112,17 @@ export const defaultGroups = [
     // Runtimes leave cacheExpiryTime unset to use this TTL.
     name: 'DEFAULT_CACHE_EXPIRY_TIME',
     declarations: [
-      'packages/i18n/src/i18n-cache/translations-manager/utils/constants.ts',
+      'packages/javascript/i18n/src/i18n-cache/translations-manager/utils/constants.ts',
     ],
     exceptions: [
       {
-        path: 'packages/api/src/transport/transport.ts',
+        path: 'packages/javascript/api/src/transport/transport.ts',
         reason: 'The matching duration is the API request timeout.',
         matches: isWithinVariableDeclaration('DEFAULT_TIMEOUT_MS'),
         expectedMatches: 1,
       },
       {
-        path: 'packages/api/src/transport/transport.ts',
+        path: 'packages/javascript/api/src/transport/transport.ts',
         reason: 'The matching duration is a rate-limit retry delay.',
         matches: isWithinVariableDeclaration('RATE_LIMIT_RETRY_DELAY_MS'),
         expectedMatches: 1,
@@ -131,15 +131,15 @@ export const defaultGroups = [
   },
   {
     name: 'defaultCacheUrl',
-    declarations: ['packages/core/src/settings/settingsUrls.ts'],
+    declarations: ['packages/javascript/core/src/settings/settingsUrls.ts'],
     exceptions: [],
   },
   {
     name: 'defaultBaseUrl',
-    declarations: ['packages/core/src/settings/settingsUrls.ts'],
+    declarations: ['packages/javascript/core/src/settings/settingsUrls.ts'],
     exceptions: [
       {
-        path: 'packages/core/src/settings/settingsUrls.ts',
+        path: 'packages/javascript/core/src/settings/settingsUrls.ts',
         reason:
           'The runtime API intentionally uses the same unified API origin.',
         matches: isWithinVariableDeclaration('defaultRuntimeApiUrl'),
@@ -149,15 +149,15 @@ export const defaultGroups = [
   },
   {
     name: 'defaultDashboardUrl',
-    declarations: ['packages/core/src/settings/settingsUrls.ts'],
+    declarations: ['packages/javascript/core/src/settings/settingsUrls.ts'],
     exceptions: [],
   },
   {
     name: 'defaultRuntimeApiUrl',
-    declarations: ['packages/core/src/settings/settingsUrls.ts'],
+    declarations: ['packages/javascript/core/src/settings/settingsUrls.ts'],
     exceptions: [
       {
-        path: 'packages/core/src/settings/settingsUrls.ts',
+        path: 'packages/javascript/core/src/settings/settingsUrls.ts',
         reason: 'The primary API intentionally uses the same unified origin.',
         matches: isWithinVariableDeclaration('defaultBaseUrl'),
         expectedMatches: 1,
@@ -166,32 +166,32 @@ export const defaultGroups = [
   },
   {
     name: 'defaultLocaleCookieName',
-    declarations: ['packages/web/src/utils/cookieNames.ts'],
+    declarations: ['packages/javascript/web/src/utils/cookieNames.ts'],
     exceptions: [],
   },
   {
     name: 'defaultResetLocaleCookieName',
-    declarations: ['packages/web/src/utils/cookieNames.ts'],
+    declarations: ['packages/javascript/web/src/utils/cookieNames.ts'],
     exceptions: [],
   },
   {
     name: 'defaultLocaleRoutingEnabledCookieName',
-    declarations: ['packages/next/src/utils/cookies.ts'],
+    declarations: ['packages/javascript/next/src/utils/cookies.ts'],
     exceptions: [],
   },
   {
     name: 'defaultReferrerLocaleCookieName',
-    declarations: ['packages/next/src/utils/cookies.ts'],
+    declarations: ['packages/javascript/next/src/utils/cookies.ts'],
     exceptions: [],
   },
   {
     name: 'defaultLocaleHeaderName',
-    declarations: ['packages/next/src/utils/headers.ts'],
+    declarations: ['packages/javascript/next/src/utils/headers.ts'],
     exceptions: [],
   },
   {
     name: 'defaultLocaleMatcher',
-    declarations: ['packages/format/src/settings/settings.ts'],
+    declarations: ['packages/javascript/format/src/settings/settings.ts'],
     exceptions: [],
   },
 ];
@@ -338,14 +338,14 @@ export function validateRepository({
   });
 
   const packageSourceFiles = readdirSync(
-    path.join(repositoryRoot, 'packages'),
+    path.join(repositoryRoot, 'packages/javascript'),
     { withFileTypes: true }
   )
     .filter((entry) => entry.isDirectory())
     .flatMap((entry) => {
       const sourceDirectory = path.join(
         repositoryRoot,
-        'packages',
+        'packages/javascript',
         entry.name,
         'src'
       );

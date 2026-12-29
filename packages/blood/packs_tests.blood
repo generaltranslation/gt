@@ -1,0 +1,87 @@
+namespace gt
+
+priv fn fixture(text: str) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_bytes(b"GTB1")
+    b.push_bytes([0u8; 16])
+    b.push_u32_le(3)
+    b.push_u32_le(1)
+    b.push_u32_le(1)
+    b.push_u32_le(text.len().to_u32())
+    b.push_str(text)
+    move b
+}
+
+priv fn digest(data: [u8]) -> str {
+    std.enc.hex_32(std.crypto.sha256(data))
+}
+
+test "pack loading validates before replacing, handles sparse features and empty leaves" {
+    let packs = Packs {}
+    let file = fixture("1東京")
+    assert !packs.has(2)
+    assert packs.text(2, 0) == ""
+    assert packs.load(2, file, digest(file))
+    assert !packs.has(0)
+    assert packs.has(2)
+    assert packs.text(2, 0) == "1"
+    assert packs.text(2, 1) == ""
+    assert packs.view_text(2, 2) == "東京"
+    assert packs.text(2, 3) == ""
+    let second = fixture("A😄")
+    assert !packs.load(2, second, digest(file))
+    assert packs.text(2, 2) == "東京"
+    assert packs.load(0, second, digest(second))
+    assert packs.text(0, 2) == "😄"
+    assert packs.load(2, second, digest(second))
+    second.clear()
+    assert packs.text(2, 2) == "😄"
+    assert !packs.load(65536, file, digest(file))
+}
+
+test "pack loading rejects invalid UTF-8, offsets, counts and truncated input" {
+    let packs = Packs {}
+    let file = fixture("aé")
+    let data = file.view_of()
+    for i in 0..data.len() {
+        let cut = data[..i]
+        assert !packs.load(0, cut, digest(cut))
+    }
+    let split = fixture("é")
+    assert !packs.load(0, split, digest(split))
+    file.put_u32_le(28, 0)
+    assert !packs.load(0, file, digest(file))
+    file.put_u32_le(28, 5)
+    assert !packs.load(0, file, digest(file))
+    file.put_u32_le(28, 1)
+    file.put_u32_le(32, 2)
+    assert !packs.load(0, file, digest(file))
+    file.put_u32_le(20, 4294967295)
+    assert !packs.load(0, file, digest(file))
+    file.put_u32_le(20, 3)
+    file.put_u32_le(32, 4)
+    file.push_byte(255)
+    assert !packs.load(0, file, digest(file))
+    assert !packs.has(0)
+}
+
+priv fn linked(packs: Packs) -> Rich {
+    let text = gt.rich()
+    text.open("city")
+    text.push(packs.view_text(0, 2))
+    text.push("!")
+    text.close("city")
+    move text
+}
+
+test "rich runs own their text after a pack replacement" {
+    let packs = gt.packs()
+    let first = fixture("1東京")
+    let second = fixture("2Paris")
+    assert packs.load(0, first, digest(first))
+    let message = linked(packs)
+    assert packs.load(0, second, digest(second))
+    assert message.plain() == "東京!"
+    assert message.runs[0].has("city")
+    assert linked(packs).plain() == "Paris!"
+}
