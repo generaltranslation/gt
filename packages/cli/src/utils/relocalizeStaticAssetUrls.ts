@@ -1,11 +1,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Definition, Image, Literal, Root, Yaml } from 'mdast';
+import type { Definition, Image, Link, Literal, Root, Yaml } from 'mdast';
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx-jsx';
 import { visit } from 'unist-util-visit';
 import { createFileMapping } from '../formats/files/fileMapping.js';
 import { STATIC_ASSET_FILE_TYPES } from '../formats/files/supportedFiles.js';
-import { parseMdxForRoundTrip } from './mdxAnchorSyntax.js';
+import {
+  neutralizeAnchorIds,
+  parseMdxForRoundTrip,
+} from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 import {
   createAssetLocalizer,
@@ -31,16 +34,52 @@ type SourceReplacement = {
   text: string;
 };
 
+function createOriginalOffsetMap(
+  original: string,
+  parsed: string
+): number[] | undefined {
+  const offsets: number[] = [];
+  let originalIndex = 0;
+  let parsedIndex = 0;
+  while (parsedIndex < parsed.length) {
+    if (original[originalIndex] === parsed[parsedIndex]) {
+      offsets[parsedIndex] = originalIndex;
+      originalIndex++;
+      parsedIndex++;
+      continue;
+    }
+    if (
+      parsed[parsedIndex] === '\\' &&
+      original[originalIndex] === parsed[parsedIndex + 1]
+    ) {
+      offsets[parsedIndex] = originalIndex;
+      parsedIndex++;
+      continue;
+    }
+    return undefined;
+  }
+  if (originalIndex !== original.length) return undefined;
+  offsets[parsedIndex] = originalIndex;
+  return offsets;
+}
+
 function addReplacement(
   source: string,
   replacements: SourceReplacement[],
   node: NodeWithPosition,
   original: string,
   text: string,
-  searchAfter?: string
+  searchAfter?: string,
+  offsetMap?: readonly number[]
 ): void {
-  const nodeStart = node.position?.start.offset;
-  const nodeEnd = node.position?.end.offset;
+  const parsedStart = node.position?.start.offset;
+  const parsedEnd = node.position?.end.offset;
+  const nodeStart =
+    parsedStart === undefined
+      ? undefined
+      : (offsetMap?.[parsedStart] ?? parsedStart);
+  const nodeEnd =
+    parsedEnd === undefined ? undefined : (offsetMap?.[parsedEnd] ?? parsedEnd);
   if (
     nodeStart === undefined ||
     nodeEnd === undefined ||
@@ -71,9 +110,15 @@ function transformMdxAssetUrls(
   localizeAsset: AssetLocalizer
 ): { content: string; hasChanges: boolean } {
   let ast: Root;
+  const neutralized =
+    options?.headingIds?.format === 'mintlify'
+      ? neutralizeAnchorIds(mdxContent)
+      : { content: mdxContent, changed: false };
+  const offsetMap = createOriginalOffsetMap(mdxContent, neutralized.content);
+  if (!offsetMap) return { content: mdxContent, hasChanges: false };
   try {
     ast = parseMdxForRoundTrip(
-      mdxContent,
+      neutralized.content,
       options?.headingIds?.format,
       filePath
     );
@@ -89,8 +134,8 @@ function transformMdxAssetUrls(
     return localized;
   };
 
-  visit(ast, ['image', 'definition'], (node) => {
-    const assetNode = node as Image | Definition;
+  visit(ast, ['image', 'definition', 'link'], (node) => {
+    const assetNode = node as Image | Definition | Link;
     if (!assetNode.url) return;
     const localized = transformAsset(assetNode.url);
     if (!localized) return;
@@ -100,7 +145,8 @@ function transformMdxAssetUrls(
       assetNode,
       assetNode.url,
       localized,
-      assetNode.type === 'definition' ? ']:' : ']('
+      assetNode.type === 'definition' ? ']:' : '](',
+      offsetMap
     );
   });
 
@@ -115,7 +161,9 @@ function transformMdxAssetUrls(
       replacements,
       yamlNode,
       yamlNode.value,
-      localized
+      localized,
+      undefined,
+      offsetMap
     );
   });
 
@@ -129,10 +177,11 @@ function transformMdxAssetUrls(
         addReplacement(
           mdxContent,
           replacements,
-          jsxNode,
+          attr,
           attr.value,
           localized,
-          String(attr.name)
+          undefined,
+          offsetMap
         );
         continue;
       }
@@ -148,10 +197,11 @@ function transformMdxAssetUrls(
         addReplacement(
           mdxContent,
           replacements,
-          jsxNode,
+          attr,
           attr.value.value,
           localized,
-          String(attr.name)
+          undefined,
+          offsetMap
         );
       }
     }
@@ -170,17 +220,39 @@ function transformMdxAssetUrls(
       replacements,
       expression,
       expression.value,
-      localized
+      localized,
+      undefined,
+      offsetMap
     );
   });
 
+  const ordered = [...replacements].sort(
+    (a, b) => a.start - b.start || a.end - b.end
+  );
+  const accepted: SourceReplacement[] = [];
+  for (const replacement of ordered) {
+    const previous = accepted[accepted.length - 1];
+    if (
+      previous &&
+      replacement.start === previous.start &&
+      replacement.end === previous.end
+    ) {
+      if (replacement.text === previous.text) continue;
+      throw new Error('Conflicting static asset URL replacements');
+    }
+    if (previous && replacement.start < previous.end) {
+      throw new Error('Overlapping static asset URL replacements');
+    }
+    accepted.push(replacement);
+  }
+
   let content = mdxContent;
-  replacements
+  accepted
     .sort((a, b) => b.start - a.start)
     .forEach(({ start, end, text }) => {
       content = content.slice(0, start) + text + content.slice(end);
     });
-  return { content, hasChanges: replacements.length > 0 };
+  return { content, hasChanges: accepted.length > 0 };
 }
 
 function mappedOutput(

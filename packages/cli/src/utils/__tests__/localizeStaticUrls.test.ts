@@ -969,9 +969,16 @@ describe('relocalizeStaticAssetUrls', () => {
       'heading \\{#intro\\}',
       '---',
       '',
+      '## First {#first}',
+      '',
+      '## Second {#second}',
+      '',
       '<Section>',
       '  <Card cover="/images/en/card.png" media={{ src: "/images/en/card.png" }} />',
+      '  <img data-src="/images/en/card.png" src="/images/en/card.png" />',
       '</Section>',
+      '',
+      '[View image](/images/en/guide.png)',
       '',
       '![/images/en/guide.png](/images/en/guide.png)',
       '',
@@ -1022,7 +1029,10 @@ describe('relocalizeStaticAssetUrls', () => {
         },
         defaultLocale: 'en',
         locales: ['en', 'ja'],
-        options: { localizeStaticUrls: true },
+        options: {
+          localizeStaticUrls: true,
+          headingIds: { format: 'mintlify', mode: 'preserve' },
+        },
       },
       new Set(['images/ja/guide.png'])
     );
@@ -1030,7 +1040,7 @@ describe('relocalizeStaticAssetUrls', () => {
     const expected = guide
       .replaceAll('/images/en/social.png', '/images/ja/social.png')
       .replaceAll('/images/en/card.png', '/images/ja/card.png')
-      .replace('](/images/en/guide.png)', '](/images/ja/guide.png)');
+      .replaceAll('](/images/en/guide.png)', '](/images/ja/guide.png)');
     expect(fs.promises.writeFile).toHaveBeenCalledExactlyOnceWith(
       'docs/ja/guide.mdx',
       expected
