@@ -1,3 +1,4 @@
+import type { LocaleProperties } from '@generaltranslation/format';
 import {
   ResolvedFiles,
   TransformFiles,
@@ -15,6 +16,19 @@ import { FileMapping } from '../../types/files.js';
 import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import { replaceFileExtensionForFormat } from './transformFormat.js';
 import { localeForFilePath } from './localePath.js';
+
+// Configured matches are regexes, but locale values such as Android's
+// b+zh+Hans are literal path components. Preserve regex quantifiers like {2}.
+function compileMatch(pattern: string, properties: LocaleProperties) {
+  const source = pattern.replace(/\{\w+\}/g, (token) => {
+    const value = replaceLocalePlaceholders(token, properties);
+    if (value === token) return token;
+    return value
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replaceAll('-', '\\x2d');
+  });
+  return new RegExp(source, 'g');
+}
 
 /**
  * Creates a mapping between source files and their translated counterparts for each locale
@@ -77,86 +91,42 @@ export function createFileMapping(
             const directory = path.dirname(filePath);
             const fileName = path.basename(filePath);
             const [baseName = ''] = fileName.split('.');
-            const transformedFileName = transformPath
-              .replace('*', baseName)
-              .replace('[locale]', pathLocale);
+            const transformedFileName = transformPath.replace(
+              /\*|\[locale\]/g,
+              (token) => (token === '*' ? baseName : pathLocale)
+            );
             return path.join(directory, transformedFileName);
-          });
-        } else if (Array.isArray(transformPath)) {
-          translatedFiles = translatedFiles.map((filePath) => {
-            const relativePath = getRelative(filePath);
-
-            // Try each transform in order until one matches
-            for (const transform of transformPath) {
-              if (!transform.replace || typeof transform.replace !== 'string') {
-                continue;
-              }
-
-              // Replace all locale property placeholders in the replace string
-              const replaceString = replaceLocalePlaceholders(
-                transform.replace,
-                targetLocaleProperties
-              );
-
-              if (transform.match && typeof transform.match === 'string') {
-                // Replace locale placeholders in the match string using defaultLocale properties
-                let matchString = transform.match;
-                matchString = replaceLocalePlaceholders(
-                  matchString,
-                  defaultLocaleProperties
-                );
-
-                const regex = new RegExp(matchString);
-                if (regex.test(relativePath)) {
-                  // This transform matches, apply it and break
-                  const transformedPath = relativePath.replace(
-                    new RegExp(matchString, 'g'),
-                    replaceString
-                  );
-                  return path.resolve(transformedPath);
-                }
-              } else {
-                // No match provided: treat as a direct replacement (override)
-                return path.resolve(replaceString);
-              }
-            }
-
-            // If no transforms matched, return the original path
-            return filePath;
           });
         } else {
           if (
-            !transformPath.replace ||
-            typeof transformPath.replace !== 'string'
-          ) {
+            !Array.isArray(transformPath) &&
+            (!transformPath.replace ||
+              typeof transformPath.replace !== 'string')
+          )
             continue;
-          }
-          // Replace all locale property placeholders
-          const replaceString = replaceLocalePlaceholders(
-            transformPath.replace,
-            targetLocaleProperties
-          );
+          const transforms = Array.isArray(transformPath)
+            ? transformPath
+            : [transformPath];
           translatedFiles = translatedFiles.map((filePath) => {
-            let relativePath = getRelative(filePath);
-            if (
-              transformPath.match &&
-              typeof transformPath.match === 'string'
-            ) {
-              // Replace locale placeholders in the match string using defaultLocale properties
-              let matchString = transformPath.match;
-              matchString = replaceLocalePlaceholders(
-                matchString,
+            const relativePath = getRelative(filePath);
+            for (const transform of transforms) {
+              if (!transform.replace || typeof transform.replace !== 'string')
+                continue;
+              const replacement = replaceLocalePlaceholders(
+                transform.replace,
+                targetLocaleProperties
+              );
+              if (!transform.match || typeof transform.match !== 'string')
+                return path.resolve(replacement);
+
+              const match = compileMatch(
+                transform.match,
                 defaultLocaleProperties
               );
-
-              relativePath = relativePath.replace(
-                new RegExp(matchString, 'g'),
-                replaceString
-              );
-            } else {
-              relativePath = replaceString;
+              if (match.test(relativePath))
+                return path.resolve(relativePath.replace(match, replacement));
             }
-            return path.resolve(relativePath);
+            return filePath;
           });
         }
       }

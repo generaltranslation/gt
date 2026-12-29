@@ -38,6 +38,22 @@ describe('createFileMapping', () => {
     );
   });
 
+  it('substitutes every filename and locale token with literal text', () => {
+    const source = path.resolve('docs/price$&.draft.mdx');
+    const mapping = createFileMapping(
+      { mdx: [source] },
+      { mdx: [source] },
+      { mdx: '[locale]/*-*.[locale].mdx' },
+      {},
+      ['fr'],
+      'en'
+    );
+
+    expect(mapping.fr[getRelative(source)]).toBe(
+      'docs/fr/price$&-price$&.fr.mdx'
+    );
+  });
+
   describe('non-canonical locale tags', () => {
     // A locale written as "fr-ca" canonicalizes to "fr-CA". Everything that
     // names a path must use the tag as configured, because [locale]
@@ -127,6 +143,38 @@ describe('createFileMapping', () => {
   });
 
   describe('Android resource directory qualifiers', () => {
+    it.each(['object', 'array'])(
+      'matches literal locale qualifiers and preserves regex captures in %s transforms',
+      (form) => {
+        const files = ['b+zh+Hans', 'bzhHans'].map((tag) =>
+          path.resolve(`res/values-${tag}/ui12.xml`)
+        );
+        const transform = {
+          match: '^res/values-{locale}/(ui\\d{2})\\.xml$',
+          replace: 'res/values-{locale}/$1.xml',
+        };
+        const fallback = { replace: 'res/fallback.xml' };
+        const mapping = createFileMapping(
+          { androidStrings: files },
+          { androidStrings: files },
+          {
+            androidStrings:
+              form === 'array' ? [transform, fallback] : transform,
+          },
+          {},
+          ['fr-CA'],
+          'zh-Hans'
+        )['fr-CA'];
+
+        expect(mapping['res/values-b+zh+Hans/ui12.xml']).toBe(
+          'res/values-fr-rCA/ui12.xml'
+        );
+        expect(mapping['res/values-bzhHans/ui12.xml']).toBe(
+          form === 'array' ? 'res/fallback.xml' : 'res/values-bzhHans/ui12.xml'
+        );
+      }
+    );
+
     // A transform runs against the already-resolved translated path, so the
     // form that matters is a placeholder with no [locale] in it: the transform
     // is what routes the file per locale, and its `{locale}` has to spell the
