@@ -8,12 +8,31 @@ type GlobalWithRegistry = {
   __generaltranslation?: SingletonRegistry;
 };
 
+// Other bundles may have initialized the registry or a namespace with {}.
+// Only own properties are slots, even for keys such as `__proto__`.
+function readOwn<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(record, key)
+    ? record[key]
+    : undefined;
+}
+
+function writeOwn<T>(record: object, key: string, value: T): T {
+  Object.defineProperty(record, key, {
+    value,
+    configurable: true,
+    enumerable: true,
+    writable: true,
+  });
+  return value;
+}
+
 function getNamespace(namespace: string): Record<string, unknown> {
   const globalObj = globalThis as unknown as GlobalWithRegistry;
-  globalObj.__generaltranslation ??= {};
+  const registry =
+    readOwn(globalObj, '__generaltranslation') ??
+    writeOwn<SingletonRegistry>(globalObj, '__generaltranslation', {});
   // TODO: Consider checking package versions and using a compatibility matrix before sharing global singletons.
-  globalObj.__generaltranslation[namespace] ??= {};
-  return globalObj.__generaltranslation[namespace];
+  return readOwn(registry, namespace) ?? writeOwn(registry, namespace, {});
 }
 
 export type GlobalSingleton<T> = {
@@ -45,7 +64,7 @@ export function createGlobalSingleton<T>({
   notInitialized: () => string | Error;
 }): GlobalSingleton<T> {
   function get(): T {
-    const value = getNamespace(namespace)[key];
+    const value = readOwn(getNamespace(namespace), key);
     if (value === undefined || value === null) {
       const error = notInitialized();
       throw typeof error === 'string' ? new Error(error) : error;
@@ -54,11 +73,11 @@ export function createGlobalSingleton<T>({
   }
 
   function set(next: T): void {
-    getNamespace(namespace)[key] = next;
+    writeOwn(getNamespace(namespace), key, next);
   }
 
   function isInitialized(): boolean {
-    const value = getNamespace(namespace)[key];
+    const value = readOwn(getNamespace(namespace), key);
     return value !== undefined && value !== null;
   }
 

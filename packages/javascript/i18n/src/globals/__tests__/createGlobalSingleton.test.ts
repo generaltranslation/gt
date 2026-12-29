@@ -33,6 +33,40 @@ describe('createGlobalSingleton', () => {
     }
   );
 
+  it.each(['__proto__', 'constructor', 'toString'])(
+    'treats %s as an own namespace and slot in a preexisting registry',
+    (name) => {
+      const existing = registry();
+      const singleton = createGlobalSingleton({
+        namespace: name,
+        key: name,
+        notInitialized: () => 'singleton missing',
+      });
+      expect(singleton.isInitialized()).toBe(false);
+      expect(() => singleton.get()).toThrow('singleton missing');
+      expect(Object.getPrototypeOf(existing)).toBe(Object.prototype);
+      const bag = existing[name]!;
+      expect(Object.hasOwn(existing, name)).toBe(true);
+      const prototype = Object.getPrototypeOf(bag);
+      const instance = { id: 'instance' };
+      singleton.set(instance);
+      expect(Object.getPrototypeOf(bag)).toBe(prototype);
+      expect(Object.hasOwn(bag, name)).toBe(true);
+      expect(singleton.get()).toBe(instance);
+    }
+  );
+
+  it('ignores inherited slots in a namespace from another bundle', () => {
+    const bag = Object.create({ singleton: { id: 'inherited' } });
+    registry().testGlobalSingleton = bag;
+    const singleton = createTestSingleton();
+
+    expect(singleton.isInitialized()).toBe(false);
+    expect(() => singleton.get()).toThrow('singleton missing');
+    singleton.set({ id: 'own' });
+    expect(singleton.get()).toEqual({ id: 'own' });
+  });
+
   it('replaces the instance and keeps the other fields of its namespace', () => {
     registry().testGlobalSingleton = { marker: true };
     const singleton = createTestSingleton();
