@@ -290,15 +290,21 @@ export async function relocalizeStaticAssetUrls(
     const filesMap = fileMapping[locale];
     if (!filesMap) continue;
 
-    const downloadedAsset = STATIC_ASSET_FILE_TYPES.some((fileType) =>
-      (sourceFiles[fileType] ?? []).some((source) => {
-        const output = mappedOutput(filesMap, source);
-        return output !== undefined && includeFiles.has(output);
-      })
-    );
+    const downloadedFiles = { ...sourceFiles };
+    let downloadedAsset = false;
+    for (const fileType of STATIC_ASSET_FILE_TYPES) {
+      downloadedFiles[fileType] = (sourceFiles[fileType] ?? []).filter(
+        (source) => {
+          const output = mappedOutput(filesMap, source);
+          if (output === undefined || !includeFiles.has(output)) return false;
+          downloadedAsset = true;
+          return true;
+        }
+      );
+    }
     if (!downloadedAsset) continue;
 
-    const localizeAsset = createAssetLocalizer(sourceFiles, filesMap);
+    const localizeAsset = createAssetLocalizer(downloadedFiles, filesMap);
     if (!localizeAsset) continue;
     const pages = new Map<string, string>();
     for (const [source, output] of Object.entries(filesMap)) {

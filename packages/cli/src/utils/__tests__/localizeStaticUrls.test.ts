@@ -1034,13 +1034,13 @@ describe('relocalizeStaticAssetUrls', () => {
           headingIds: { format: 'mintlify', mode: 'preserve' },
         },
       },
-      new Set(['images/ja/guide.png'])
+      new Set(['images/ja/guide.png', 'images/ja/card.png'])
     );
 
     const expected = guide
-      .replaceAll('/images/en/social.png', '/images/ja/social.png')
       .replaceAll('/images/en/card.png', '/images/ja/card.png')
       .replaceAll('](/images/en/guide.png)', '](/images/ja/guide.png)');
+    expect(expected).toContain('og:image: /images/en/social.png');
     expect(fs.promises.writeFile).toHaveBeenCalledExactlyOnceWith(
       'docs/ja/guide.mdx',
       expected
