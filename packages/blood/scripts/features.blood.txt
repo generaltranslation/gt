@@ -6,6 +6,7 @@ pub struct Extra {
     attendees: str = "{n, plural, offset:1 =0 {Nobody} =1 {Only me} one {Me and one other} other {Me and # others}}"
     guests: str = "{n, plural, offset:1 =-1 {Unknown} =0 {Nobody} =1 {{who}} one {{who} and one guest} other {{who} and # guests}}"
     nested: str = "{status, select, open {<a>Go to <strong>{title}</strong></a>} other {Closed}}"
+    storage: str = "{n, number} / {n, plural, one {# byte} other {# bytes}}"
     rounded: str = "{amount, number, integer}"
     total: str = "{amount, number, ::currency/USD .00}"
     length: str = "{size, number, ::unit/meter}"
@@ -43,6 +44,7 @@ test "generated formats, tags, derives and escaping" {
         assert t.rank(n: 11) == "11th"
         assert t.rank(n: 22) == "22nd"
         assert t.total(amount: 1.5) == "$$1.50"
+        assert t.storage(n: 9007199254740993) == "9,007,199,254,740,993 / 9,007,199,254,740,993 bytes"
         assert t.rounded(amount: 2.5) == "3"
         assert t.total(amount: 1.225) == "$$1.23"
         assert t.length(size: 1234.56789).contains("1,234.568")

@@ -198,11 +198,23 @@ export function renderBody(
             throw new Error(
               'Specify an ISO currency code, for example ::currency/USD'
             );
+          const integer = fields.get(name) === 'i64';
+          const contextKeys = Object.keys(context);
+          // A count can appear as both {n, number} and #. Keep both exact
+          // above 2^53. ICU's integer style sets only maximumFractionDigits.
+          if (
+            integer &&
+            style === undefined &&
+            contextKeys.every((key) => key === 'maximumFractionDigits')
+          ) {
+            push(`gt.integer(${language}, ${value})`);
+            break;
+          }
           // Intl.NumberFormat defaults to half-expand and three decimal places
           // for ordinary units. ICU skeletons default to half-even and six.
           const defaults =
             typeof style === 'object' &&
-            !Object.keys(context).some((k) =>
+            !contextKeys.some((k) =>
               /Digits$|^notation$|^roundingIncrement$/.test(k)
             )
               ? { maximumFractionDigits: 3 }
@@ -212,10 +224,9 @@ export function renderBody(
             ...defaults,
             ...context,
           };
-          const input =
-            fields.get(name) === 'i64' ? value + '.to_f64()' : value;
+          const input = integer ? value + '.to_f64()' : value;
           const format =
-            typeof style !== 'object' && !Object.keys(context).length
+            typeof style !== 'object' && !contextKeys.length
               ? (style ?? 'decimal')
               : skeleton([node], { [name]: options });
           push(`gt.number(${language}, ${input}, ${literal(format)}, "")`);

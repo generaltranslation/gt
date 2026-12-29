@@ -9,7 +9,6 @@ import {
   checkTranslation,
   icuToMessage,
 } from '@generaltranslation/icu/convert';
-import { forEachPlaceholder } from '@generaltranslation/icu/internal';
 import { isDeepStrictEqual } from 'node:util';
 import type { BloodMessage } from '../parse/readBloodMessages.js';
 import {
@@ -44,11 +43,6 @@ function variants(
   if (!hash || !isMessageTree(source))
     throw new Error('Expected a GT message tree and hash');
   const variants: Translation[] = [];
-  let hasPlural = false;
-  if (typeof source !== 'string')
-    forEachPlaceholder(source, (node) => {
-      if (node[1] === 'plural' || node[1] === 'selectordinal') hasPlural = true;
-    });
   for (const [locale, catalog] of catalogs) {
     const tree = Object.hasOwn(catalog, hash) ? catalog[hash] : undefined;
     if (tree == null) {
@@ -57,15 +51,19 @@ function variants(
     }
     if (!isMessageTree(tree))
       throw new Error(`Invalid ${locale} message tree for ${hash}`);
-    // gt generate seeds pending locales with the source, including source plural categories.
-    const pending = hasPlural && isDeepStrictEqual(source, tree);
     const mismatch = checkTranslation(
       source,
       { tree, formats: {} },
-      pending && !strict ? {} : { locale: canonical.get(locale)! }
+      { locale: canonical.get(locale)! }
     );
-    if (mismatch) throw new Error(`${locale} (${hash}) ${mismatch}`);
-    if (!pending) variants.push({ locale, tree });
+    if (mismatch) {
+      // gt generate seeds pending locales with the source. Fall back only if
+      // its plural branches are invalid for the target. Identical translations
+      // still need the target's number formatting and plural rules.
+      if (!strict && isDeepStrictEqual(source, tree)) continue;
+      throw new Error(`${locale} (${hash}) ${mismatch}`);
+    }
+    variants.push({ locale, tree });
   }
   variants.push({ locale: defaultLocale, tree: source });
   return variants;

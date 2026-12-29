@@ -28,7 +28,7 @@ export type BloodMessage = {
 
 const exclude = [
   '!**/{node_modules,vendor,build,dist,std,std-store,test,tests,.blood}/**',
-  '!**/{package,workspace,gt_generated,test,tests,*_test,*_tests,test_*}.blood',
+  '!**/{package,workspace,gt_generated,test,tests,*_test,*_tests,*_spec,test_*}.blood',
 ];
 
 // Limit concurrent reads and consume each batch in path order.

@@ -64,6 +64,7 @@ fn draw() {
     for (const file of [
       'gt_generated.blood',
       'main_tests.blood',
+      'main_spec.blood',
       'std/strings.blood',
       'tests/ignored.blood',
     ])

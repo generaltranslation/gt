@@ -79,6 +79,24 @@ describe('Blood catalogs', () => {
       )
     ).toContain('gt.plural("es"');
   });
+  it.each(['number', 'number, integer'])(
+    'preserves i64 precision for %s shared with a plural',
+    async (format) => {
+      const build = await field(
+        `{n, ${format}} → {n, plural, other {# files}}`
+      );
+      const code = build();
+      expect(code).toContain('n: i64');
+      expect(code.match(/gt\.integer\("en", values\.n\)/g)).toHaveLength(2);
+      expect(code).not.toContain('values.n.to_f64()');
+    }
+  );
+  it('keeps explicit formatting on an integer shared with a plural', async () => {
+    const build = await field(
+      '{n, number, ::group-off} → {n, plural, other {# files}}'
+    );
+    expect(build()).toContain('group-off');
+  });
   it('uses GT number defaults and requires a currency code', async () => {
     const build = await field('{n, number, integer} {m, number, ::unit/meter}');
     expect(build()).toContain('::precision-integer rounding-mode-half-up');
@@ -88,10 +106,37 @@ describe('Blood catalogs', () => {
   });
   it('keeps source plural rules for pending templates', async () => {
     const build = await field('{n, plural, one {Book} other {Books}}');
-    const code = build([['n', 'plural', { one: 'Book', other: 'Books' }]]);
+    const seed = [['n', 'plural', { one: 'Book', other: 'Books' }]];
+    const code = build(seed);
     expect(code).toContain('gt.plural("en"');
     expect(code).not.toContain('gt.plural("es"');
+    expect(() => build(seed, true)).toThrow('many');
   });
+  it.each([false, true])(
+    'uses the target locale when valid plural wording is unchanged (strict=%s)',
+    async (strict) => {
+      const messages = await fromSource(
+        '@derive(gt.Messages) struct Example { storage: str = "{n, plural, one {# GB} other {# GB}}" }'
+      );
+      const { source, metadata } = messages[0]!.update;
+      const catalogs = new Map([
+        ['de', { [metadata.hash!]: structuredClone(source) }],
+      ]);
+      const embedded = generateCatalog(messages, 'en', catalogs, strict);
+      expect(embedded).toContain('gt.integer("de", values.n)');
+      const packs = distribution(messages, { mode: 'packs' });
+      const packed = generateCatalog(
+        messages,
+        'en',
+        catalogs,
+        strict,
+        undefined,
+        packs
+      );
+      expect(packed).toContain('gt.integer(m.locale, values.n)');
+      expect(packed).toContain('translations/packs/de/common.gtpack');
+    }
+  );
   it('uses the canonical language for formatting aliased locales', async () => {
     const items = await fromSource(
       '@derive(gt.Messages) struct Example { cost: str = "{n, number}" }'
