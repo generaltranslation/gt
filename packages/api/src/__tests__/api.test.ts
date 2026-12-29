@@ -847,7 +847,11 @@ describe('createApiClient errors', () => {
       createProject({
         client,
         path: { orgId: 'org_test' },
-        body: { name: 'Example', defaultLocale: 'en' },
+        body: {
+          name: 'Example',
+          defaultLocale: 'en',
+          contextGroupIds: ['cg_test'],
+        },
         throwOnError: true,
       })
     ).rejects.toMatchObject({
@@ -868,16 +872,17 @@ describe('createApiClient errors', () => {
       .mockResolvedValueOnce(
         Response.json({ code: 'not_found' }, { status: 404 })
       );
-    const result = await deleteProject({
-      client: createApiClient({ baseUrl: 'https://example.com', fetch }),
-      path: { projectId: 'prj_test' },
+    const client = createApiClient({ baseUrl: 'https://example.com', fetch });
+    const response = await client.send({
+      method: 'DELETE',
+      url: '/v2/projects/prj_test',
     });
-    expect(result.error).toEqual(failure);
-    expect(result.response?.status).toBe(500);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual(failure);
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it.each(['buffered', 'incompatible streams', 'unclonable'])(
+  it.each(['buffered', 'unclonable'])(
     'recognizes committed deletion with %s fetch responses',
     async (kind) => {
       const error = {
@@ -885,19 +890,15 @@ describe('createApiClient errors', () => {
         error: 'Cleanup failed',
       };
       const response = Response.json(error, { status: 500 });
-      const copy = response.clone();
       if (kind === 'buffered') {
+        const copy = response.clone();
         Object.defineProperty(copy, 'body', { value: undefined });
-      } else if (kind === 'incompatible streams') {
-        // A native response stream can reject a transform from a different implementation.
-        vi.spyOn(copy.body!, 'pipeThrough').mockImplementation(() => {
-          throw new TypeError('Incompatible stream implementation');
+        vi.spyOn(response, 'clone').mockReturnValue(copy);
+      } else {
+        vi.spyOn(response, 'clone').mockImplementation(() => {
+          throw new TypeError('Cannot tee response');
         });
       }
-      vi.spyOn(response, 'clone').mockImplementation(() => {
-        if (kind === 'unclonable') throw new TypeError('Cannot tee response');
-        return copy;
-      });
       const fetch = vi
         .fn<typeof globalThis.fetch>()
         .mockResolvedValueOnce(response)
@@ -917,36 +918,44 @@ describe('createApiClient errors', () => {
   );
 
   it.each(['caller', 'timeout'])(
-    'stops inspecting a stalled DELETE response on %s cancellation',
+    'stops a stalled DELETE body on %s cancellation without replaying it',
     async (cause) => {
       vi.useFakeTimers();
       const abort = new AbortController();
-      const cancel = vi.fn();
-      const response = new Response(
-        new ReadableStream<Uint8Array>({ cancel }),
-        { status: 500 }
-      );
-      const fetch = vi
-        .fn<typeof globalThis.fetch>()
-        .mockResolvedValue(response);
+      const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+        const { signal } = new Request(input, init);
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              signal.addEventListener('abort', () =>
+                controller.error(signal.reason)
+              );
+            },
+          }),
+          { status: 500 }
+        );
+      });
       const client = createApiClient({
         baseUrl: 'https://example.com',
         fetch,
         timeoutMs: 50,
       });
-      const sent = client.send({
-        method: 'DELETE',
-        url: '/v2/projects/prj_test',
+      const pending = deleteProject({
+        client,
+        path: { projectId: 'prj_test' },
         signal: abort.signal,
       });
       await vi.advanceTimersByTimeAsync(1);
-      if (cause === 'caller') abort.abort();
+      if (cause === 'caller') abort.abort(new Error('caller cancelled'));
       await vi.advanceTimersByTimeAsync(cause === 'caller' ? 1 : 50);
-      const outcome = await Promise.race([sent, Promise.resolve(null)]);
-      expect(outcome).toBe(response);
-      void response.body?.cancel();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(cancel).toHaveBeenCalledOnce();
+      const outcome = await Promise.race([pending, Promise.resolve(null)]);
+      expect(outcome?.response?.status).toBe(500);
+      expect(outcome?.error).toMatchObject({
+        message:
+          cause === 'caller'
+            ? 'caller cancelled'
+            : 'Request timed out after 50ms',
+      });
       expect(fetch).toHaveBeenCalledOnce();
     }
   );

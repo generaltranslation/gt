@@ -1,7 +1,7 @@
 import { codeOf } from './errors';
 import {
   callerSignal,
-  MAX_TIMER_DELAY_MS,
+  createTimeoutFetch,
   rateLimitDelayMs,
   type RetryPolicy,
   type TransportOptions,
@@ -38,40 +38,7 @@ function retryDelay(
   );
 }
 
-// A native fetch stream may reject a global TransformStream supplied by a polyfill.
-async function readDeletionBody(
-  copy: Response,
-  signal: AbortSignal
-): Promise<unknown> {
-  if (!copy.body?.getReader || typeof TextDecoder === 'undefined')
-    return copy.json();
-  const reader = copy.body.getReader();
-  const cancel = () => {
-    // The error may already have closed the stream.
-    void reader.cancel().catch(() => undefined);
-  };
-  signal.addEventListener('abort', cancel, { once: true });
-  try {
-    const decoder = new TextDecoder();
-    let text = '';
-    while (!signal.aborted) {
-      const { done, value } = await reader.read();
-      if (done) return JSON.parse(text + decoder.decode());
-      text += decoder.decode(value, { stream: true });
-    }
-  } finally {
-    signal.removeEventListener('abort', cancel);
-    reader.releaseLock();
-  }
-}
-
-// Inspect a copy so send() can return the received response even if inspection is interrupted.
-async function preserveDeletion(
-  response: Response,
-  signal: AbortSignal,
-  remainingMs: number
-) {
-  if (signal.aborted || remainingMs <= 0) return true;
+async function preserveDeletion(response: Response, signal: AbortSignal) {
   let copy: Response;
   try {
     copy = response.clone();
@@ -79,32 +46,18 @@ async function preserveDeletion(
     // Some fetch implementations cannot clone a readable body. Never replay an unverified deletion.
     return true;
   }
-  const controller = new AbortController();
-  const stop = () => controller.abort();
-  const interrupted = new Promise<boolean>((resolve) => {
-    controller.signal.addEventListener('abort', () => resolve(true), {
-      once: true,
-    });
-  });
-  const timer = setTimeout(stop, Math.min(remainingMs, MAX_TIMER_DELAY_MS));
-  signal.addEventListener('abort', stop, { once: true });
-  try {
-    const committed = readDeletionBody(copy, controller.signal).then(
-      (body: unknown) => codeOf(body) === 'deletion_cleanup_failed',
-      () => false
-    );
-    return await Promise.race([committed, interrupted]);
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', stop);
-  }
+  const body: unknown = await copy.json().catch(() => undefined);
+  return signal.aborted || codeOf(body) === 'deletion_cleanup_failed';
 }
 
 export function createRetryingFetch({
   fetch: fetchImplementation,
   retryPolicy,
   timeoutMs,
-}: TransportOptions): typeof fetch {
+}: Pick<TransportOptions, 'fetch' | 'retryPolicy'> & {
+  /** A signed upload has one deadline around the whole retry loop instead. */
+  timeoutMs: number | null;
+}): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     const signal = callerSignal(input, init) ?? request.signal;
@@ -115,11 +68,29 @@ export function createRetryingFetch({
     const isIdempotent =
       IDEMPOTENT_METHODS.has(request.method) || isReadOnlyPost;
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      const started = request.method === 'DELETE' ? Date.now() : 0;
+    let attempt = 0;
+    let stopRetrying = false;
+    const send: typeof fetch = async (input, init) => {
+      const response = await fetchImplementation(input, init);
+      if (
+        request.method === 'DELETE' &&
+        response.status === 500 &&
+        attempt < maxRetries
+      ) {
+        // Keep the attempt signal connected while reading the clone so abort also stops the original body.
+        stopRetrying = await preserveDeletion(response, init?.signal ?? signal);
+      }
+      return response;
+    };
+    const sendAttempt =
+      timeoutMs === null
+        ? send
+        : createTimeoutFetch({ fetch: send, timeoutMs });
+
+    for (; attempt <= maxRetries; attempt++) {
       let response: Response | undefined;
       try {
-        response = await fetchImplementation(request.clone(), { signal });
+        response = await sendAttempt(request.clone(), { signal });
       } catch (error) {
         if (signal.aborted || attempt === maxRetries || !isIdempotent) {
           throw error;
@@ -133,17 +104,7 @@ export function createRetryingFetch({
       ) {
         return response;
       }
-      if (response && attempt === maxRetries) return response;
-      if (request.method === 'DELETE' && response?.status === 500) {
-        if (
-          await preserveDeletion(
-            response,
-            signal,
-            timeoutMs - (Date.now() - started)
-          )
-        )
-          return response;
-      }
+      if (response && (stopRetrying || attempt === maxRetries)) return response;
       // Caller gave up (e.g. a poll deadline); don't sleep through the abort.
       if (signal.aborted) {
         if (response) return response;

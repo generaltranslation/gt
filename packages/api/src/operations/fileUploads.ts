@@ -28,7 +28,7 @@ export async function putFileUpload(
 ): Promise<void> {
   const transport = resolveTransportOptions(options);
   const fetchUpload = createTimeoutFetch({
-    fetch: createRetryingFetch(transport),
+    fetch: createRetryingFetch({ ...transport, timeoutMs: null }),
     timeoutMs: Math.min(
       Math.max(Date.parse(upload.expiresAt) - Date.now(), 0),
       options.timeoutMs ?? Infinity

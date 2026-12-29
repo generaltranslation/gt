@@ -1,9 +1,6 @@
 import { ApiError } from '../transport/errors';
 import { createRetryingFetch } from '../transport/retry';
-import {
-  createTimeoutFetch,
-  resolveTransportOptions,
-} from '../transport/transport';
+import { resolveTransportOptions } from '../transport/transport';
 
 /**
  * Passes `body` through and fails when no chunk arrives for `idleMs`. The
@@ -56,10 +53,7 @@ export async function fetchFileDownload(
   downloadUrl: string
 ): Promise<ReadableStream<Uint8Array>> {
   const transport = resolveTransportOptions({});
-  const fetchDownload = createRetryingFetch({
-    ...transport,
-    fetch: createTimeoutFetch(transport),
-  });
+  const fetchDownload = createRetryingFetch(transport);
   const response = await fetchDownload(downloadUrl);
   if (!response.ok || !response.body) {
     // Releases the connection of a response that is not read.
