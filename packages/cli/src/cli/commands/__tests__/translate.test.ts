@@ -3,10 +3,14 @@ import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { handleTranslate, postProcessTranslations } from '../translate.js';
 import type { Settings, TranslateFlags } from '../../../types/index.js';
 import { localizeStaticUrls } from '../../../utils/localizeStaticUrls.js';
+import { relocalizeStaticAssetUrls } from '../../../utils/relocalizeStaticAssetUrls.js';
 import { processAnchorIds } from '../../../utils/processAnchorIds.js';
 import { flattenJsonFiles } from '../../../utils/flattenJsonFiles.js';
 import { postprocessMintlify } from '../../../formats/files/postprocess/mintlify.js';
-import { persistPostProcessHashes } from '../../../utils/persistPostprocessHashes.js';
+import {
+  persistPostProcessHashes,
+  persistRelocalizedStaticAssetHashes,
+} from '../../../utils/persistPostprocessHashes.js';
 import { runDownloadWorkflow } from '../../../workflows/download.js';
 
 vi.mock('../../../workflows/download.js', () => ({
@@ -21,6 +25,9 @@ vi.mock('../../../formats/files/postprocess/mintlify.js', () => ({
 }));
 vi.mock('../../../utils/localizeStaticUrls.js', () => ({
   localizeStaticUrls: vi.fn(),
+}));
+vi.mock('../../../utils/relocalizeStaticAssetUrls.js', () => ({
+  relocalizeStaticAssetUrls: vi.fn(async () => []),
 }));
 vi.mock('../../../utils/localizeRelativeAssets.js', () => ({
   localizeRelativeAssets: vi.fn(),
@@ -39,6 +46,7 @@ vi.mock('../../../state/recentDownloads.js', () => ({
 }));
 vi.mock('../../../utils/persistPostprocessHashes.js', () => ({
   persistPostProcessHashes: vi.fn(),
+  persistRelocalizedStaticAssetHashes: vi.fn(),
 }));
 
 function makeSettings(): Settings {
@@ -115,6 +123,31 @@ describe('postProcessTranslations', () => {
       expect.anything(),
       new Set(['locales/fr/messages.json']),
       expect.anything()
+    );
+  });
+
+  it('persists pages relocalized by newly downloaded assets', async () => {
+    const downloaded = new Set(['images/fr/guide.png']);
+    const changes = [
+      {
+        filePath: 'docs/fr/guide.mdx',
+        sourcePath: 'docs/guide.mdx',
+        locale: 'fr',
+        previousContent: 'before',
+        content: 'after',
+      },
+    ];
+    vi.mocked(relocalizeStaticAssetUrls).mockResolvedValue(changes);
+
+    await postProcessTranslations(makeSettings(), downloaded);
+
+    expect(relocalizeStaticAssetUrls).toHaveBeenCalledWith(
+      expect.anything(),
+      downloaded
+    );
+    expect(persistRelocalizedStaticAssetHashes).toHaveBeenCalledWith(
+      expect.anything(),
+      changes
     );
   });
 });

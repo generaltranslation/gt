@@ -6,6 +6,7 @@ import {
   type StaticUrlSettings,
 } from '../localizeStaticUrls';
 import { createFileMapping } from '../../formats/files/fileMapping.js';
+import { relocalizeStaticAssetUrls } from '../relocalizeStaticAssetUrls.js';
 
 vi.mock('fs', () => ({
   promises: {
@@ -955,4 +956,117 @@ describe('transformUrlPath', () => {
       ).toBe(expected);
     }
   );
+});
+
+describe('relocalizeStaticAssetUrls', () => {
+  it('relocalizes pages after a streamed image arrives without rewriting other source text', async () => {
+    const guide = [
+      '---',
+      'og:image: /images/en/social.png',
+      '---',
+      '',
+      'A long',
+      'heading \\{#intro\\}',
+      '---',
+      '',
+      '<Section>',
+      '  <Card cover="/images/en/card.png" media={{ src: "/images/en/card.png" }} />',
+      '</Section>',
+      '',
+      '![/images/en/guide.png](/images/en/guide.png)',
+      '',
+      '![Missing](/images/en/missing.png)',
+      '',
+    ].join('\n');
+    const otherPage = '# No translated asset references\n';
+    const files = new Map([
+      ['docs/guide.mdx', guide],
+      ['docs/other.mdx', otherPage],
+    ]);
+    const mapping = {
+      'docs/guide.mdx': 'docs/ja/guide.mdx',
+      'docs/other.mdx': 'docs/ja/other.mdx',
+      'images/en/guide.png': 'images/ja/guide.png',
+      'images/en/card.png': 'images/ja/card.png',
+      'images/en/social.png': 'images/ja/social.png',
+      'images/en/missing.png': 'images/ja/missing.png',
+    };
+    vi.mocked(createFileMapping).mockReturnValue({ ja: mapping });
+    vi.mocked(fs.promises.readFile).mockImplementation(async (filePath) => {
+      const source = Object.entries(mapping).find(
+        ([, output]) => output === String(filePath)
+      )?.[0];
+      const content = source ? files.get(source) : undefined;
+      if (content === undefined)
+        throw new Error(`Unexpected read: ${filePath}`);
+      return content;
+    });
+    vi.mocked(fs.existsSync).mockImplementation(
+      (filePath) => String(filePath) !== 'images/ja/missing.png'
+    );
+
+    const changes = await relocalizeStaticAssetUrls(
+      {
+        files: {
+          placeholderPaths: {},
+          resolvedPaths: {
+            mdx: ['docs/guide.mdx', 'docs/other.mdx'],
+            png: [
+              'images/en/guide.png',
+              'images/en/card.png',
+              'images/en/social.png',
+              'images/en/missing.png',
+            ],
+          },
+          transformPaths: {},
+        },
+        defaultLocale: 'en',
+        locales: ['en', 'ja'],
+        options: { localizeStaticUrls: true },
+      },
+      new Set(['images/ja/guide.png'])
+    );
+
+    const expected = guide
+      .replaceAll('/images/en/social.png', '/images/ja/social.png')
+      .replaceAll('/images/en/card.png', '/images/ja/card.png')
+      .replace('](/images/en/guide.png)', '](/images/ja/guide.png)');
+    expect(fs.promises.writeFile).toHaveBeenCalledExactlyOnceWith(
+      'docs/ja/guide.mdx',
+      expected
+    );
+    expect(changes).toEqual([
+      {
+        filePath: 'docs/ja/guide.mdx',
+        sourcePath: 'docs/guide.mdx',
+        locale: 'ja',
+        previousContent: guide,
+        content: expected,
+      },
+    ]);
+  });
+
+  it('does not reread pages when no asset was downloaded', async () => {
+    vi.mocked(createFileMapping).mockReturnValue({
+      ja: { 'docs/guide.mdx': 'docs/ja/guide.mdx' },
+    });
+
+    const changes = await relocalizeStaticAssetUrls(
+      {
+        files: {
+          placeholderPaths: {},
+          resolvedPaths: { mdx: ['docs/guide.mdx'] },
+          transformPaths: {},
+        },
+        defaultLocale: 'en',
+        locales: ['en', 'ja'],
+        options: { localizeStaticUrls: true },
+      },
+      new Set(['docs/ja/guide.mdx'])
+    );
+
+    expect(changes).toEqual([]);
+    expect(fs.promises.readFile).not.toHaveBeenCalled();
+    expect(fs.promises.writeFile).not.toHaveBeenCalled();
+  });
 });

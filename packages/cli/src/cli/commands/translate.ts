@@ -9,6 +9,7 @@ import { createFileMapping } from '../../formats/files/fileMapping.js';
 import { copyFile } from '../../fs/copyFile.js';
 import { flattenJsonFiles } from '../../utils/flattenJsonFiles.js';
 import { localizeStaticUrls } from '../../utils/localizeStaticUrls.js';
+import { relocalizeStaticAssetUrls } from '../../utils/relocalizeStaticAssetUrls.js';
 import { localizeRelativeAssets } from '../../utils/localizeRelativeAssets.js';
 import { processAnchorIds } from '../../utils/processAnchorIds.js';
 import { localizeStaticImports } from '../../utils/localizeStaticImports.js';
@@ -16,7 +17,10 @@ import { postprocessMintlify } from '../../formats/files/postprocess/mintlify.js
 import { keepUntranslatedPagePaths } from '../../formats/files/postprocess/keepUntranslatedPagePaths.js';
 import { BranchData } from '../../types/branch.js';
 import { getDownloadedMeta } from '../../state/recentDownloads.js';
-import { persistPostProcessHashes } from '../../utils/persistPostprocessHashes.js';
+import {
+  persistPostProcessHashes,
+  persistRelocalizedStaticAssetHashes,
+} from '../../utils/persistPostprocessHashes.js';
 import { runPublishWorkflow } from '../../workflows/publish.js';
 import { SUPPORTED_FILE_EXTENSIONS } from '../../formats/files/supportedFiles.js';
 import { hasNonIdentityFileFormatTransformForType } from '../../formats/files/transformFormat.js';
@@ -149,8 +153,14 @@ export async function postProcessTranslations(
     await copyFile(settings);
   }
 
+  const relocalizedStaticAssets = await relocalizeStaticAssetUrls(
+    settings,
+    postProcessIncludes
+  );
+
   // Record postprocessed content hashes for newly downloaded files
   persistPostProcessHashes(settings, postProcessIncludes, getDownloadedMeta());
+  persistRelocalizedStaticAssetHashes(settings, relocalizedStaticAssets);
 }
 
 /**

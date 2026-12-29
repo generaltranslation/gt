@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import {
   findOrCreateEntry,
   readLockfile,
@@ -16,6 +17,14 @@ import {
 } from '../formats/files/localeContent.js';
 import type { DownloadMeta } from '../state/recentDownloads.js';
 import type { Settings } from '../types/index.js';
+
+export type RelocalizedStaticAsset = {
+  filePath: string;
+  sourcePath: string;
+  locale: string;
+  previousContent: string;
+  content: string;
+};
 
 /**
  * Persist postprocessed content hashes for recently downloaded files into gt-lock.json.
@@ -102,4 +111,46 @@ function findDownloadedBranchId(
     if (branchId) return branchId;
   }
   return undefined;
+}
+
+export function persistRelocalizedStaticAssetHashes(
+  settings: Settings,
+  changes: RelocalizedStaticAsset[]
+): void {
+  if (changes.length === 0) return;
+
+  const { data, originalV1 } = readLockfile(settings);
+  let lockUpdated = false;
+
+  for (const change of changes) {
+    for (const entry of data.entries) {
+      const translation = entry.translations[change.locale];
+      if (!translation?.postProcessHash) continue;
+
+      const outputMatches =
+        translation.fileName !== undefined &&
+        path.resolve(translation.fileName) === path.resolve(change.filePath);
+      const sourceMatches =
+        entry.fileName !== undefined &&
+        path.resolve(entry.fileName) === path.resolve(change.sourcePath);
+      if (!outputMatches && !sourceMatches) continue;
+      if (
+        translation.postProcessHash !== hashStringSync(change.previousContent)
+      ) {
+        continue;
+      }
+
+      const contentHash = hashStringSync(change.content);
+      if (translation.postProcessHash !== contentHash) {
+        entry.translations[change.locale] = {
+          ...translation,
+          postProcessHash: contentHash,
+        };
+        lockUpdated = true;
+      }
+      break;
+    }
+  }
+
+  if (lockUpdated) writeLockfile(data, originalV1);
 }

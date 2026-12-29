@@ -77,7 +77,7 @@ export function translationMissing(
  * its translation is not on disk, or `undefined` when the URL is not such an
  * asset.
  */
-type AssetLocalizer = (url: string) => string | null | undefined;
+export type AssetLocalizer = (url: string) => string | null | undefined;
 
 /** Where a URL was found: a link, or (`asset`) a value only a static asset URL can localize. */
 type UrlPosition = 'markdown' | 'href' | 'asset';
@@ -115,7 +115,7 @@ function encodeUrlPath(urlPath: string): string {
  * Maps root-relative URLs of static assets configured for translation to the
  * URL of the locale's translated file, wherever the file mapping puts it.
  */
-function createAssetLocalizer(
+export function createAssetLocalizer(
   sourceFiles: ResolvedFiles,
   filesMap: Record<string, string>
 ): AssetLocalizer | undefined {
@@ -159,7 +159,7 @@ function createAssetLocalizer(
  * Localizes frontmatter values that are asset URLs, such as `og:image`,
  * replacing only the value's own characters so the YAML keeps its formatting.
  */
-function localizeFrontmatterAssetUrls(
+export function localizeFrontmatterAssetUrls(
   frontmatter: string,
   transformUrl: TransformUrl
 ): string {
@@ -211,7 +211,7 @@ function localizeFrontmatterAssetUrls(
  * Every other string literal is offered as an `asset`, so an asset URL is
  * localized whichever attribute or data structure holds it.
  */
-function localizeUrlsInExpressionSource(
+export function localizeUrlsInExpressionSource(
   source: string,
   transformUrl: TransformUrl,
   urlAttributes: string[],
@@ -516,7 +516,7 @@ function shouldProcessAbsoluteUrl(
 /**
  * Checks if a URL should be excluded based on exclusion patterns
  */
-function isUrlExcluded(
+export function isUrlExcluded(
   originalUrl: string,
   exclude: string[],
   defaultLocale: string
