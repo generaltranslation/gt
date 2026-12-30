@@ -8,7 +8,12 @@ import { runEnqueueWorkflow } from '../../workflows/enqueue.js';
 import { collectFiles } from '../../formats/files/collectFiles.js';
 import { noFilesError } from '../../console/index.js';
 import { hasValidCredentials, hasValidLocales } from './utils/validation.js';
-import { exitSync, logErrorAndExit } from '../../console/logging.js';
+import { logger } from '../../console/logger.js';
+import {
+  exitSync,
+  logCollectedFiles,
+  logErrorAndExit,
+} from '../../console/logging.js';
 import { warnManualReviewSetup } from '../../translation/reviewSetupWarning.js';
 
 /**
@@ -31,11 +36,14 @@ export async function handleEnqueue(
   }
 
   // Collect the data for all files we need to enqueue
-  const { files, inlineLibrary, saveExtractionCache } = await collectFiles(
-    options,
-    settings,
-    library
-  );
+  const { files, reactComponents, inlineLibrary, saveExtractionCache } =
+    await collectFiles(options, settings, library);
+
+  if (options.dryRun) {
+    logger.success(`Dry run: No files were sent to General Translation.`);
+    logCollectedFiles(files, reactComponents, inlineLibrary);
+    return [];
+  }
 
   // Point at dashboard review setup when uploading review-gated content
   await warnManualReviewSetup(settings, files);
