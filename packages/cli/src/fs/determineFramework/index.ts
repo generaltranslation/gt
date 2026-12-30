@@ -3,11 +3,8 @@ import fs from 'node:fs';
 import { SupportedLibraries } from '../../types/index.js';
 import { logger } from '../../console/logger.js';
 import { Libraries } from '../../types/libraries.js';
-import {
-  literal,
-  startsWith,
-  tokenizeBlood,
-} from '../../blood/parse/tokens.js';
+import { literal, startsWith } from '../../blood/parse/tokens.js';
+import { manifestFields } from '../../blood/parse/manifest.js';
 import { detectPythonLibrary } from './detectPythonLibrary.js';
 import { manifestDirectlyDeclaresGTVue } from '@generaltranslation/vue-extractor/integration';
 
@@ -101,8 +98,7 @@ export function determineLibraryForCLI(): DeterminedCLILibrary {
 }
 
 function declaresGtBlood(file: string): boolean {
-  const tokens = tokenizeBlood(file, fs.readFileSync(file, 'utf8'));
-  const fields = tokens.find((token) => token.text === '{')?.body ?? [];
+  const fields = manifestFields(file);
   const deps = fields.findIndex((_, i) =>
     startsWith(fields, i, 'deps', ':', '[')
   );

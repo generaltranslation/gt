@@ -9,7 +9,8 @@ vi.mock('../../fs/findFilepath.js', () => ({
   findFilepath: vi.fn(() => './auto-detected/dictionary.json'),
 }));
 
-vi.mock('../parse.js', () => ({
+vi.mock('../parse.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../parse.js')>()),
   createUpdates: vi.fn(async () => ({ updates: [], errors: [], warnings: [] })),
 }));
 

@@ -8,7 +8,12 @@ import { watchBlood } from '../blood/generate/watch.js';
 import { literal } from '../blood/generate/render.js';
 import { compileBlood } from '../blood/generate/compile.js';
 import { chooseLocales } from '../blood/generate/distribution.js';
-import { generateSettings } from '../config/generateSettings.js';
+import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
+import { logErrorAndExit } from '../console/logging.js';
+import {
+  generateSettings,
+  type GenerateSettingsInput,
+} from '../config/generateSettings.js';
 import { logger } from '../console/logger.js';
 import { parseConfig } from '../fs/config/loadConfig.js';
 import {
@@ -61,13 +66,36 @@ export class BloodCLI extends InlineCLI {
       )
       .action(async (flags: BloodFlags) => {
         logger.startCommand('Compiling Blood messages...');
-        const settings = await generateSettings(flags, undefined, {
-          requireConfig: true,
-        });
+        const settings = await this.projectSettings(flags);
         if (flags.watch) await watchBlood(settings, flags.strict);
         else await compileBlood(settings, flags);
         logger.endCommand('Done!');
       });
+  }
+
+  protected override async projectSettings(flags: GenerateSettingsInput) {
+    const settings = await super.projectSettings(flags);
+    const paths = settings.files.placeholderPaths;
+    const locales = [settings.defaultLocale, ...settings.locales];
+    const destinations = new Set(
+      locales.map((locale) =>
+        resolveLocaleFiles(paths, locale).gt?.toLowerCase()
+      )
+    );
+    if (
+      !paths.gt?.includes('[locale]') ||
+      destinations.size !== locales.length
+    ) {
+      return logErrorAndExit(
+        createDiagnosticMessage({
+          source: 'gt blood',
+          severity: 'Error',
+          whatHappened: 'Blood needs a separate catalog for each locale',
+          fix: 'Set files.gt.output to a path containing [locale], such as translations/[locale].json',
+        })
+      );
+    }
+    return settings;
   }
 
   protected override getInlineSourceHelp() {
@@ -118,7 +146,10 @@ export class BloodCLI extends InlineCLI {
           const existing = parseConfig(readSetupConfig(config), config);
           const locales = await getDesiredLocales(session, existing, options);
           const output = options.translationsDir
-            ? path.join(options.translationsDir, '[locale].json')
+            ? path.posix.join(
+                options.translationsDir.replaceAll('\\', '/'),
+                '[locale].json'
+              )
             : (existing.files?.gt?.output ?? 'translations/[locale].json');
           if (!output.includes('[locale]')) {
             session.reject(

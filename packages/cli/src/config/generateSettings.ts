@@ -53,7 +53,7 @@ export const DEFAULT_PYTHON_SRC_EXCLUDES = [
   '**/*_test.py',
 ];
 
-type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
+export type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
   config?: string;
   projectId?: string;
   locales?: string[];

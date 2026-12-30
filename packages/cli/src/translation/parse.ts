@@ -5,6 +5,7 @@ import { logger } from '../console/logger.js';
 import { loadJSON } from '../fs/loadJSON.js';
 import { createDictionaryUpdates } from '../react/parse/createDictionaryUpdates.js';
 import { createInlineUpdates } from '../react/parse/createInlineUpdates.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import { createBloodInlineUpdates } from '../blood/parse/readBloodMessages.js';
 import { createPythonInlineUpdates } from '../python/parse/createPythonInlineUpdates.js';
 import { createESBuildConfig } from '../react/config/createESBuildConfig.js';
@@ -25,6 +26,24 @@ import {
   ExtractionCache,
   type ExtractionCacheOptions,
 } from '../extraction/cache/extractionCache.js';
+
+export function inlineDictionary(
+  library: InlineLibrary,
+  configured: string | undefined
+) {
+  if (library === Libraries.GT_BLOOD) return undefined;
+  return (
+    configured ||
+    findFilepath([
+      './dictionary.js',
+      './src/dictionary.js',
+      './dictionary.json',
+      './src/dictionary.json',
+      './dictionary.ts',
+      './src/dictionary.ts',
+    ])
+  );
+}
 
 /** Scans `src` for inline content with the extractor of `pkg`. */
 export async function createInlineUpdatesForLibrary(

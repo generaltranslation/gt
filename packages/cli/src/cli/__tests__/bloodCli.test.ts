@@ -77,6 +77,68 @@ describe('Blood CLI onboarding', () => {
     await run('blood', '--check');
   });
 
+  it('leaves both catalogs intact after an empty scan', async () => {
+    await run('init', '--default-locale', 'en', '--locales', 'es');
+    fs.mkdirSync('translations');
+    for (const locale of ['en', 'es'])
+      fs.writeFileSync(
+        `translations/${locale}.json`,
+        JSON.stringify({ label: locale })
+      );
+    await expect(
+      run('generate', '--src', 'missing/**/*.blood')
+    ).rejects.toThrow(/No Blood messages/);
+    for (const locale of ['en', 'es'])
+      expect(fs.readFileSync(`translations/${locale}.json`, 'utf8')).toBe(
+        JSON.stringify({ label: locale })
+      );
+  });
+
+  it.each(['generate', 'download', 'translate'])(
+    'rejects overlapping paths before %s',
+    async (command) => {
+      fs.writeFileSync('main.blood', 't"Save"');
+      fs.writeFileSync('es.json', '{"label":"Guardar"}');
+      fs.writeFileSync(
+        'gt.config.json',
+        JSON.stringify({
+          defaultLocale: 'en',
+          locales: ['es'],
+          files: { gt: { output: 'es.json' } },
+        })
+      );
+      await expect(run(command)).rejects.toThrow(/files.gt.output/);
+      expect(fs.readFileSync('es.json', 'utf8')).toBe('{"label":"Guardar"}');
+    }
+  );
+
+  it('uses the native source root without scanning child packages or JS dictionaries', async () => {
+    fs.writeFileSync(
+      'package.blood',
+      'Package { src: "src", deps: [Dep { name: "gt" }] }'
+    );
+    fs.mkdirSync('src/child', { recursive: true });
+    fs.writeFileSync('src/child/package.blood', 'Package { name: "child" }');
+    fs.writeFileSync('src/child/main.blood', 't"Nested"');
+    fs.writeFileSync('unrelated.blood', 't"Outside"');
+    fs.writeFileSync('src/test_results.blood', 't"Results"');
+    fs.writeFileSync(
+      'dictionary.js',
+      'throw new Error("unexpected JS import")'
+    );
+    await run('init', '--default-locale', 'en', '--locales', 'es');
+    await run('validate');
+    await run('generate');
+    expect(
+      Object.values(JSON.parse(fs.readFileSync('translations/en.json', 'utf8')))
+    ).toEqual(['Results']);
+    await run('blood');
+    expect(fs.readFileSync('src/gt_generated.blood', 'utf8')).toContain(
+      '"Results"'
+    );
+    expect(fs.existsSync('gt_generated.blood')).toBe(false);
+  });
+
   it('watches source and target files and recovers from a broken edit', async () => {
     await run('init', '--default-locale', 'en', '--locales', 'es');
     const settings = await generateSettings({ config: 'gt.config.json' });
@@ -207,7 +269,7 @@ describe('Blood CLI onboarding', () => {
       locales: ['fr', 'it'],
       src: ['main.blood'],
       files: {
-        gt: { output: path.join('locales', '[locale].json'), publish: false },
+        gt: { output: 'locales/[locale].json', publish: false },
       },
     });
   });
@@ -258,12 +320,22 @@ describe('Blood CLI onboarding', () => {
 
   it('limits help to flags relevant to Blood', () => {
     const commands = program().commands;
-    for (const name of ['init', 'configure', 'blood']) {
+    for (const name of [
+      'init',
+      'configure',
+      'blood',
+      'stage',
+      'translate',
+      'generate',
+      'validate',
+    ]) {
       const help = commands
         .find((entry) => entry.name() === name)!
         .helpInformation();
       expect(help).toContain('**/*.blood');
-      expect(help).not.toMatch(/--tsconfig|--dictionary|--react-setup/);
+      expect(help).not.toMatch(
+        /--tsconfig|--dictionary|--react-setup|--extraction-cache/
+      );
     }
   });
 });

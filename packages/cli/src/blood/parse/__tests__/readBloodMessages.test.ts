@@ -293,6 +293,7 @@ fn draw() {
       'labels.blood',
       '@derive(gt.Messages) struct Copy { @gt.Messages(id: "hello", requires_review: true) greeting: str = "Hi {name}" }'
     );
+    write('dictionary.json', '{"extra":"Only in JS"}');
     const result = await collectFiles(
       {} as TranslateFlags,
       {

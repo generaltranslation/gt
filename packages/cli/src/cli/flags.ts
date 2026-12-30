@@ -1,5 +1,7 @@
 import { Command, InvalidArgumentError } from 'commander';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import type { SupportedLibraries } from '../types/index.js';
+import { Libraries } from '../types/libraries.js';
 import { findFilepath } from '../fs/findFilepath.js';
 import {
   DEFAULT_GIT_REMOTE_NAME,
@@ -32,7 +34,11 @@ export function attachSharedFlags(command: Command) {
 }
 
 /** Lets a command that extracts from source files use the cache in gt-lock.json. */
-function attachExtractionCacheFlag(command: Command) {
+function attachExtractionCacheFlag(
+  command: Command,
+  library?: SupportedLibraries
+) {
+  if (library === Libraries.GT_BLOOD) return command;
   return command.option(
     '--extraction-cache',
     'Save extraction results in gt-lock.json and rescan only the source files that changed'
@@ -98,10 +104,13 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
   );
 }
 
-export function attachTranslateFlags(command: Command) {
+export function attachTranslateFlags(
+  command: Command,
+  library?: SupportedLibraries
+) {
   attachBranchFlags(
     attachDefaultLocaleFlag(
-      attachSharedFlags(attachExtractionCacheFlag(command)).option(
+      attachSharedFlags(attachExtractionCacheFlag(command, library)).option(
         '--version-id <id>',
         'General Translation version ID'
       )
@@ -198,8 +207,11 @@ export function attachTranslateFlags(command: Command) {
  */
 function attachInlineContentParsingFlags(
   command: Command,
-  sourceHelp?: string
+  sourceHelp?: string,
+  library?: SupportedLibraries
 ) {
+  if (library === Libraries.GT_BLOOD)
+    return command.option('--src <paths...>', sourceHelp);
   return command
     .option(
       '--tsconfig <path>',
@@ -219,16 +231,21 @@ function attachInlineContentParsingFlags(
  * @param command
  * @returns The command with the validate flags attached
  */
-export function attachValidateFlags(command: Command, sourceHelp?: string) {
+export function attachValidateFlags(
+  command: Command,
+  sourceHelp?: string,
+  library?: SupportedLibraries
+) {
   return attachInlineContentParsingFlags(
     attachDefaultLocaleFlag(
-      attachExtractionCacheFlag(command).option(
+      attachExtractionCacheFlag(command, library).option(
         '-c, --config <path>',
         'Filepath to config file, by default gt.config.json',
         findFilepath(['gt.config.json'])
       )
     ),
-    sourceHelp
+    sourceHelp,
+    library
   );
 }
 
@@ -239,7 +256,8 @@ export function attachValidateFlags(command: Command, sourceHelp?: string) {
  */
 export function attachInlineTranslateFlags(
   command: Command,
-  sourceHelp?: string
+  sourceHelp?: string,
+  library?: SupportedLibraries
 ) {
   return attachInlineContentParsingFlags(
     command.option(
@@ -247,6 +265,7 @@ export function attachInlineTranslateFlags(
       'Ignore errors encountered while scanning for inline content',
       false
     ),
-    sourceHelp
+    sourceHelp,
+    library
   );
 }
