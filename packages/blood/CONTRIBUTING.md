@@ -25,4 +25,6 @@ The SDK and the checked-in example run without Node.js. Keep JavaScript dependen
 - `pnpm test:blood:e2e` exercises the built CLI against the native SDK and checks the inbox catalogs for drift. Rebuild the CLI after changing the generator. When the example changes, regenerate its catalogs in `packages/blood/examples/inbox` and commit the outputs.
 - [Lefthook](../../lefthook.yml) checks staged files. The generated translation JSON stays outside the formatter.
 
-[CI](../../.github/workflows/ci.yml) tests native builds on Linux and macOS and runs the offline CLI round trip on macOS without GT credentials. The [test guide](docs/testing.md) covers the local GT Cloud round trip and benchmarks.
+`icu.c` serves macOS, Linux, Windows and Apple devices. `android.c` calls `android.icu` through JNI, and `wasm.c` imports [host/intl.mjs](host/intl.mjs). When you change one, keep `examples/platforms` passing on the others.
+
+[CI](../../.github/workflows/ci.yml) runs that check on each platform, tests native builds on Linux, macOS and Windows, and runs the offline CLI round trip on macOS and Windows without GT credentials. The [test guide](docs/testing.md) covers the local GT Cloud round trip and benchmarks.

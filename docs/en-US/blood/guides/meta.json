@@ -6,6 +6,7 @@
     "./managing-translations",
     "./switching-locales",
     "./adding-links",
-    "./loading-packs"
+    "./loading-packs",
+    "./building-for-platforms"
   ]
 }

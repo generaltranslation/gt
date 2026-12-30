@@ -17,7 +17,7 @@ Compile translated messages into native Blood functions and switch languages off
 
 ## Installation
 
-This developer preview uses [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and the host ICU libraries. Follow the [quickstart](../../docs/en-US/blood/quickstart.mdx) to build the preview CLI with Node.js 24 and pnpm 10.20.0. From the root of that checkout, save the CLI path and matching SDK revision.
+This developer preview uses [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and each platform's own formatter: ICU on macOS, Linux, Windows and Apple devices, `android.icu` on Android, and `Intl` in WebAssembly. See [Building for each platform](../../docs/en-US/blood/guides/building-for-platforms.mdx). Follow the [quickstart](../../docs/en-US/blood/quickstart.mdx) to build the preview CLI with Node.js 24 and pnpm 10.20.0. From the root of that checkout, save the CLI path and matching SDK revision.
 
 ```bash
 export GT_CLI="$PWD/packages/cli/dist/main.js"

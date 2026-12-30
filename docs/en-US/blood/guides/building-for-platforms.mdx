@@ -1,0 +1,95 @@
+---
+
+title: Building for each platform
+description: Build one translated Blood app for desktop, mobile, and WebAssembly.
+related:
+  links:
+    - /docs/blood/quickstart
+    - /docs/blood/guides/switching-locales
+    - /docs/blood/reference/functions/formatting
+
+---
+
+Your messages and generated translations are the same on every platform. Only the library that formats numbers, dates, and plurals changes. Pass a target to `blood build --target`, then follow the section for that platform.
+
+| Platform | Blood targets | Formatting | Checked in CI |
+| --- | --- | --- | --- |
+| macOS 15 or later | `macos-arm64`, `macos-x64` | System ICU | Runs |
+| Linux | `linux-x64`, `linux-arm64` | `libicu` | Runs |
+| Windows 10 version 1903 or later | `windows-x64`, `windows-arm64` | System `icu.dll` | Runs |
+| iOS and Mac Catalyst | `ios-arm64`, `ios-sim-arm64`, `maccatalyst-arm64` | System ICU | Runs in the simulator and on Mac Catalyst |
+| tvOS, visionOS, and watchOS | See [Apple apps](#apple) | System ICU | Links only |
+| Android 10 or later | `android-arm64` | `android.icu` | Runs in an emulator |
+| Browsers and WASI | `wasm32-unknown`, `wasm32-wasi` | JavaScript `Intl` | Runs in Node.js |
+
+Wording can differ slightly between platforms and operating system versions, because each one ships its own locale data.
+
+## Windows [#windows]
+
+Install [LLVM](https://releases.llvm.org/) and the Visual Studio Build Tools with the C++ desktop workload and a Windows SDK. For ARM64 builds, add the MSVC ARM64 build tools. You don't need to install ICU. Blood's own Windows support is experimental.
+
+Run the commands in these guides from Git Bash. The CLI accepts files with either Windows or Unix line endings.
+
+## Linux [#linux]
+
+On Ubuntu or Debian, install `clang` and `libicu-dev` to build. The app needs the matching ICU libraries at runtime. The musl targets aren't tested.
+
+## Apple apps [#apple]
+
+Build a static library for the app target, then add it and `libicucore.tbd` to **Link Binary With Libraries** in Xcode.
+
+```bash
+blood build app --target ios-arm64 --emit staticlib --emit-header app.h --release -o libapp.a
+```
+
+The other targets are `tvos-arm64`, `visionos-arm64`, and `watchos-arm64`. Each has a simulator version, such as `tvos-sim-arm64`.
+
+<Callout type="warn">
+  Apple ships these ICU formatting functions in `libicucore` but doesn't publish headers for them in its SDKs. App Review could treat them as private API. Test a submission before you depend on the SDK in an App Store app.
+</Callout>
+
+## Android [#android]
+
+Build a shared library with the Android NDK and package it under `lib/arm64-v8a`.
+
+```bash
+blood build app --target android-arm64 --emit cdylib --release -o libapp.so
+```
+
+On Android 10 and 11, pass the Java virtual machine to the SDK when Android loads your library. Later versions find it automatically. Add `JNI_OnLoad` to `ffi.symbols` in your `package.blood`.
+
+```text
+@export("JNI_OnLoad")
+pub fn load(vm: u64, _reserved: u64) -> i32 needs { gt.Android } {
+    gt.Android.set_vm(vm)
+    0x00010006
+}
+```
+
+Other platforms ignore this call, so you can keep it in shared code.
+
+## WebAssembly [#webassembly]
+
+WebAssembly has no ICU library, so the page supplies the formatters. Build the module with a Clang that supports `wasm32`, and `wasm-ld`.
+
+```bash
+blood build app --target wasm32-unknown-unknown --emit cdylib --release -o app.wasm
+```
+
+Copy [`intl.mjs`](https://github.com/generaltranslation/gt/blob/8678dd4dd6b6e682c92c6973966e83d4cad7556b/packages/blood/host/intl.mjs) from the SDK into your web app and install `@generaltranslation/icu`. Pass the imports when you create the module.
+
+```js
+import { formatIcu } from '@generaltranslation/icu/parser';
+import { createGTImports } from './intl.mjs';
+
+const gt = createGTImports({
+  formatIcu,
+  memory: () => instance.exports.memory,
+});
+const { instance } = await WebAssembly.instantiateStreaming(
+  fetch('/app.wasm'),
+  { gt }
+);
+```
+
+Always pass a currency code to [`gt.number`](/docs/blood/reference/functions/formatting#icu). `Intl` can't choose a locale's default currency, so the SDK shows the plain number without one.

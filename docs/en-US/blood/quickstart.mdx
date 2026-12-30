@@ -16,8 +16,9 @@ Write a greeting like [`t"Hello, $name!"`](/docs/blood/guides/writing-messages#g
 ## Requirements [#requirements]
 
 - [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Git, Node.js 24, and pnpm 10.20.0.
-- On Apple Silicon, install the Xcode command line tools. On x86-64 Ubuntu, install `clang` and `libicu-dev`.
-- Use a native macOS or Linux app. The preview does not support Windows, browsers, or WebAssembly.
+- On Apple Silicon, install the Xcode command line tools. On Ubuntu, install `clang` and `libicu-dev`.
+- On Windows, install LLVM and the Visual Studio C++ build tools, then run these commands in Git Bash.
+- For mobile, WebAssembly, and other targets, see [Building for each platform](/docs/blood/guides/building-for-platforms).
 
 ## Quickstart [#quickstart]
 
@@ -30,7 +31,7 @@ Start in an empty directory. This fetches a pinned preview of the General Transl
 ```bash
 git init -q gt
 cd gt
-git fetch --depth 1 https://github.com/generaltranslation/gt.git 47d84ba8b7ae57afc7aa8a63a0324c19f3f9acf4
+git fetch --depth 1 https://github.com/generaltranslation/gt.git 8678dd4dd6b6e682c92c6973966e83d4cad7556b
 git checkout --detach FETCH_HEAD
 pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
 pnpm exec turbo run build --filter=gt
@@ -151,4 +152,4 @@ blood test --frozen --release
 blood run desk.main
 ```
 
-Use the language button to switch between **English** and **español**. Mark the messages as read and reset the count. Follow the guide link to toggle a hint in the selected language. The [inbox source](https://github.com/generaltranslation/gt/blob/47d84ba8b7ae57afc7aa8a63a0324c19f3f9acf4/packages/blood/examples/inbox/main.blood) shows how the app handles each action.
+Use the language button to switch between **English** and **español**. Mark the messages as read and reset the count. Follow the guide link to toggle a hint in the selected language. The [inbox source](https://github.com/generaltranslation/gt/blob/8678dd4dd6b6e682c92c6973966e83d4cad7556b/packages/blood/examples/inbox/main.blood) shows how the app handles each action.

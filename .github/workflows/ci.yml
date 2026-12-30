@@ -467,7 +467,7 @@ jobs:
           ' "$archive" "$BLOOD_SHA256"
           mkdir toolchain
           if [[ $RUNNER_OS == Windows ]]; then
-            unzip -q "$archive" -d toolchain
+            "$SYSTEMROOT/System32/tar.exe" -xf "$archive" -C toolchain
             cygpath -w "$(dirname "$(find "$PWD/toolchain" -name blood.exe | head -1)")" >> "$GITHUB_PATH"
           else
             tar -xzf "$archive" -C toolchain
