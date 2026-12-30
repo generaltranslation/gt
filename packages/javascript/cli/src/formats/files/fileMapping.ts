@@ -1,3 +1,4 @@
+import { RegExpParser, visitRegExpAST } from '@eslint-community/regexpp';
 import type { LocaleProperties } from '@generaltranslation/format';
 import {
   ResolvedFiles,
@@ -18,17 +19,38 @@ import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import { replaceFileExtensionForFormat } from './transformFormat.js';
 import { localeForFilePath } from './localePath.js';
 
-function compileMatch(pattern: string, properties: LocaleProperties) {
-  const source = pattern.replace(/\{\w+\}/g, (token) => {
-    const value = replaceLocalePlaceholders(token, properties);
-    if (value === token) return token;
-    // Keep a leading digit separate from a preceding backreference, e.g. \1{regionCode}.
-    return escapeStringRegexp(value).replace(
-      /^[a-z0-9]/i,
-      (first) => '\\x' + first.charCodeAt(0).toString(16)
+function compileMatch(
+  pattern: string,
+  properties: LocaleProperties,
+  configKey: string
+) {
+  try {
+    const template = new RegExpParser().parsePattern(pattern);
+    // Only a literal, unescaped opening brace can start a placeholder, never a quantifier or \{.
+    const openings = new Set<number>();
+    visitRegExpAST(template, {
+      onCharacterEnter(node) {
+        if (node.raw === '{') openings.add(node.start);
+      },
+    });
+    const source = template.raw.replace(/\{\w+\}/g, (token, offset: number) => {
+      if (!openings.has(offset)) return token;
+      const value = replaceLocalePlaceholders(token, properties);
+      if (value === token) return token;
+      // Keep a leading digit separate from a preceding backreference, e.g. \1{regionCode}.
+      return escapeStringRegexp(value).replace(
+        /^[a-z0-9]/i,
+        (first) => '\\x' + first.charCodeAt(0).toString(16)
+      );
+    });
+    return new RegExp(source, 'g');
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new Error(
+      `Invalid regular expression in ${configKey}. ${error.message}`,
+      { cause: error }
     );
-  });
-  return new RegExp(source, 'g');
+  }
 }
 
 /**
@@ -108,9 +130,10 @@ export function createFileMapping(
           const transforms = Array.isArray(transformPath)
             ? transformPath
             : [transformPath];
+          const matches: RegExp[] = [];
           translatedFiles = translatedFiles.map((filePath) => {
             const relativePath = getRelative(filePath);
-            for (const transform of transforms) {
+            for (const [index, transform] of transforms.entries()) {
               if (!transform.replace || typeof transform.replace !== 'string')
                 continue;
               const replacement = replaceLocalePlaceholders(
@@ -120,10 +143,11 @@ export function createFileMapping(
               if (!transform.match || typeof transform.match !== 'string')
                 return path.resolve(replacement);
 
-              const match = compileMatch(
+              const match = (matches[index] ??= compileMatch(
                 transform.match,
-                defaultLocaleProperties
-              );
+                defaultLocaleProperties,
+                `files.${typeIndex}.transform${Array.isArray(transformPath) ? `[${index}]` : ''}.match`
+              ));
               if (match.test(relativePath))
                 return path.resolve(relativePath.replace(match, replacement));
             }

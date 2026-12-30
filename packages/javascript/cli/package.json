@@ -121,6 +121,7 @@
     "@babel/traverse": "^7.29.16",
     "@babel/types": "^7.29.15",
     "@clack/prompts": "^1.9.0",
+    "@eslint-community/regexpp": "^4.12.2",
     "@generaltranslation/api": "workspace:*",
     "@generaltranslation/auth": "workspace:*",
     "@generaltranslation/format": "workspace:*",
