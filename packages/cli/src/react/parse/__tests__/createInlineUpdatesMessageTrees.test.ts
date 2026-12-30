@@ -1598,6 +1598,175 @@ ${
         't`Signed in as ${derive(role)}`',
       ],
     },
+    'closures in a lookup table, chosen by a dynamic key': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "declare const kind: 'shipped' | 'pending';\nconst labels = {\n  shipped: (t: GT) => t`Shipped`,\n  pending: (t: GT) => t({ context: 'status' })`Pending`,\n};"
+        ),
+      }),
+      inline: ['t`Shipped`', "t({ context: 'status' })`Pending`"],
+    },
+    'only the closure a static key chooses': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels.shipped(t);',
+          'const labels = {\n  shipped: (t: GT) => t`Shipped`,\n  pending: (t: GT) => t`Pending`,\n};'
+        ),
+      }),
+      inline: ['t`Shipped`'],
+    },
+    'a closure called optionally': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind]?.(t);',
+          'declare const kind: string;\nconst labels: Partial<Record<string, (t: GT) => string>> = {\n  shipped: (t) => t`Shipped`,\n};'
+        ),
+      }),
+      inline: ['t`Shipped`'],
+    },
+    'closures that pass t to another lookup table': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return outer[kind](t);',
+          "declare const kind: 'a';\nconst inner = { a: (t: GT) => t`Inner` };\nconst outer = { a: (t: GT) => inner.a(t) };"
+        ),
+      }),
+      inline: ['t`Inner`'],
+    },
+    'label fields called through .map()': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return columns.map((column) => column.label(t));',
+          "const columns = [\n  { key: 'name', label: (t: GT) => t`Name` },\n  { key: 'email', label: (t: GT) => t`Email` },\n];"
+        ),
+      }),
+      inline: ['t`Name`', 't`Email`'],
+    },
+    'label fields destructured in a for...of loop': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'const labels: string[] = [];\n  for (const { label } of columns) labels.push(label(t));\n  return labels;',
+          'const columns = [{ label: (t: GT) => t`Name` }];'
+        ),
+      }),
+      inline: ['t`Name`'],
+    },
+    'only the supplied callbacks for a complete indexed table': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "function render(kind: keyof typeof labels) { return useLabel(labels[kind]); } return [render('a'), render('b')];",
+          'const labels = { a: (t: GT) => t`A`, b: (t: GT) => t`B` };\nfunction useLabel(label: (t: GT) => string = t => t`Fallback`) { return label(useGT()); }'
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'a literal key paired with the tag from the same positional or object argument':
+      {
+        files: (host) => ({
+          'page.tsx': withTag(
+            host,
+            "return [render('a', t), fromProps({ kind: 'b', t })];",
+            `type Tag = ReturnType<GT>;
+          const labels = { a: (t: Tag) => t\`A\`, b: (t: Tag) => t\`B\` };
+          function render(kind: keyof typeof labels, t: Tag) { return labels[kind](t); }
+          function fromProps({kind, t}: {kind: keyof typeof labels; t: Tag}) { return labels[kind](t); }`
+          ),
+        }),
+        inline: ['t`A`', 't`B`'],
+      },
+    'the selected translator as well as its callback from a table argument': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return render('a',{a:{t,label:t=>t`A`},b:{t,label:t=>t`B`}});",
+          `type Tag = ReturnType<GT>;
+          type Row = { t: Tag; label: (t: Tag) => string };
+          function render(kind: 'a' | 'b', rows: Record<'a' | 'b', Row>) {
+            return rows[kind].label(rows[kind].t);
+          }`
+        ),
+      }),
+      inline: ['t`A`'],
+    },
+    'one JSX element with the translator and a literal callback key': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return <Field kind="a" t={t} />;',
+          `type Tag = ReturnType<GT>;
+          const labels = { a: (t: Tag) => t\`A\`, b: (t: Tag) => t\`B\` };
+          function Field({ t, kind }: {t: Tag; kind: keyof typeof labels}) { return labels[kind](t); }`
+        ),
+      }),
+      inline: ['t`A`'],
+    },
+    'a caller key union narrower than the helper parameter': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return render(kind,t);',
+          `declare const kind: 'a'|'b';
+          const labels = { a: (t: GT) => t\`A\`, b: (t: GT) => t\`B\`, c: (t: GT) => t\`C\` };
+          function render(key: keyof typeof labels, t: GT) { return labels[key](t); }`
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'only callbacks in the finite key union': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "declare const kind: 'a' | 'b'; const labels = { a: (t: GT) => t`A`, b: (t: GT) => t`B`, c: (t: GT) => t`Excluded` };"
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'only callbacks in a local key type alias': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "type Kind = 'a' | 'b' | undefined;\ndeclare const kind: Kind;\nconst labels = { a: (t: GT) => t`A`, b: (t: GT) => t`B`, c: (t: GT) => t`Excluded` };"
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'fields of a table that another table reads': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "declare const kind: 'a' | 'b';\nconst shared = { a: (t: GT) => t`A`, b: (t: GT) => t`B` };\nconst labels = { a: shared.a, b: shared.b };"
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'table fields that each call of a helper passes': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst labels = { a: (t: GT) => t`A`, b: (t: GT) => t`B` };\nfunction useLabel(render: (t: GT) => string) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(labels.a), useLabel(labels.b)];\n}\n",
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'only the array element a literal index chooses': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[0](t);',
+          'const labels = [(t: GT) => t`First`, (t: GT) => t`Second`];'
+        ),
+      }),
+      inline: ['t`First`'],
+    },
   };
 
   async function expectInlineEntries(host: Host, testCase: Case) {
@@ -3093,6 +3262,113 @@ ${
       ]);
     }
   );
+
+  it.each([
+    ['an assigned field', 'labels.a = (t: GT) => t`Wrong`;'],
+    ['a deleted field', 'delete labels.b;'],
+    ['an escaping table', 'mutate(labels);'],
+    ['Object.assign', 'Object.assign(labels, { a: (t: GT) => t`Wrong` });'],
+    ['a mutated alias', 'const alias = labels; alias.a = (t: GT) => t`Wrong`;'],
+    ['a mutating method', 'list.push((t: GT) => t`Wrong`);'],
+  ])('skips a callback table with %s', async (_, mutation) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        'return [labels[kind](t), list[0](t)];',
+        `declare const kind: 'a' | 'b';
+        declare function mutate(value: unknown): void;
+        const labels = { a: (t: GT) => t\`A\`, b: (t: GT) => t\`B\` };
+        const list = [(t: GT) => t\`First\`];
+        ${mutation}`
+      ),
+    }));
+    expect(result.warnings.join('\n')).toContain('Could not follow this use');
+    expect(
+      treeUpdates(result).filter(({ source }) =>
+        mutation.includes('list') ? source === 'First' : source !== 'First'
+      )
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['an unknown spread', 'const labels = { ...unknown };'],
+    ['a computed field', 'const labels = { [name]: (t: GT) => t`A` };'],
+    ['a field that is not a function', "const labels = { a: 'A' };"],
+    [
+      'a reassigned table',
+      'let labels = { a: (t: GT) => t`A` }; labels = { a: (t: GT) => t`B` };',
+    ],
+    [
+      'a spread',
+      'const defaults = { a: (t: GT) => t`Old` }; const labels = { ...defaults, a: (t: GT) => t`A` };',
+    ],
+    [
+      'an unknown index after a spread',
+      'const labels = [...unknown, (t: GT) => t`A`];',
+    ],
+  ])('warns instead of guessing a table with %s', async (_, table) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        `return labels[${table.includes('[...') ? '1' : 'kind'}](t);`,
+        `declare const kind: string; declare const name: string; declare const unknown: never;\n${table}`
+      ),
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
+  });
+
+  it('warns about a configured tag passed as a value toward a callback table', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return [render('a', t({ context: 'a' })), fromProps({ kind: 'b', t: t({ context: 'b' }) }), fromRows('a', { a: { t: t({ context: 'a' }), label: (t) => t`A` } }), <Field kind=\"a\" t={t({ context: 'a' })} />];",
+        `type Tag = ReturnType<GT>;
+        const labels = { a: (t: Tag) => t\`A\`, b: (t: Tag) => t\`B\` };
+        function render(kind: keyof typeof labels, t: Tag) { return labels[kind](t); }
+        function fromProps({ kind, t }: { kind: keyof typeof labels; t: Tag }) { return labels[kind](t); }
+        function fromRows(kind: 'a', rows: Record<'a', { t: Tag; label: (t: Tag) => string }>) { return rows[kind].label(rows[kind].t); }
+        function Field({ kind, t }: { kind: keyof typeof labels; t: Tag }) { return labels[kind](t); }`
+      ),
+    }));
+    expect(treeUpdates(result)).toEqual([]);
+    expect(result.warnings).toEqual(
+      Array(4).fill(expect.stringContaining('Could not follow this use'))
+    );
+  });
+
+  it('does not read a key from the call when the parameter is reassigned', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return render('a', t);",
+        `const labels = { a: (t: GT) => t\`A\`, b: (t: GT) => t\`B\` };
+        function render(kind: keyof typeof labels, t: GT) { kind = 'b'; return labels[kind](t); }`
+      ),
+    }));
+    expect(result.warnings).toEqual([]);
+    expect(treeUpdates(result).map(({ source }) => source)).toEqual(['A', 'B']);
+  });
+
+  it('warns when a function passes on an object that holds the tag', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return render('a', { a: { t, label: (t) => t`A` } });",
+        `type Tag = ReturnType<GT>;
+        declare function other(rows: unknown): string;
+        function render(kind: 'a', rows: Record<'a', { t: Tag; label: (t: Tag) => string }>) {
+          return [rows[kind].label(rows[kind].t), other(rows[kind])];
+        }`
+      ),
+    }));
+    expect(treeUpdates(result).map(({ source }) => source)).toEqual(['A']);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('Could not follow this use'),
+    ]);
+  });
 
   it('warns about a function it cannot find, and extracts the rest', async () => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => ({
