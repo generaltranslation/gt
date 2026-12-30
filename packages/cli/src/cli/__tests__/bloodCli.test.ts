@@ -24,6 +24,8 @@ describe('Blood CLI onboarding', () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(tmpdir(), 'gt-blood-cli-'));
     process.chdir(root);
+    // Protect the runner's arguments if main() appends the default command.
+    process.argv = [...argv];
     fs.writeFileSync('package.blood', 'Package { deps: [Dep { name: "gt" }] }');
   });
 
@@ -34,15 +36,14 @@ describe('Blood CLI onboarding', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  function program(...args: string[]) {
-    process.argv = ['node', 'gt', '--quiet', ...args];
+  function program() {
     const cli = new Command().exitOverride();
     main(cli);
     return cli;
   }
 
   function run(...args: string[]) {
-    return program(...args).parseAsync(process.argv);
+    return program().parseAsync(['--quiet', ...args], { from: 'user' });
   }
 
   it('initializes a Blood-only app and compiles its first message offline', async () => {
@@ -243,7 +244,7 @@ describe('Blood CLI onboarding', () => {
   });
 
   it('limits help to flags relevant to Blood', () => {
-    const commands = program('blood').commands;
+    const commands = program().commands;
     for (const name of ['init', 'configure', 'blood']) {
       const help = commands
         .find((entry) => entry.name() === name)!
