@@ -11,7 +11,7 @@ related:
 
 ---
 
-A catalog maps each message's hash to its translation. Use the [preview CLI](/docs/blood/quickstart#quickstart) from your app directory. You can inspect the extracted messages before sending anything to the cloud.
+A catalog maps each message's hash to its translation. Use the [standalone CLI](/docs/blood/quickstart#quickstart) from your app directory. You can inspect the extracted messages before sending anything to the cloud.
 
 ## Inspect source messages [#source]
 
@@ -19,8 +19,8 @@ A catalog maps each message's hash to its translation. Use the [preview CLI](/do
 2. Open `translations/en.json` to check the source messages and `translations/en.metadata.json` to inspect their metadata. The paths follow [`files.gt.output`](/docs/blood/reference/config#sources).
 
 ```bash
-node "$GT_CLI" validate
-node "$GT_CLI" generate --source-only --metadata
+gt validate
+gt generate --source-only --metadata
 ```
 
 These commands work offline. In the file-count example the plural has one variable, `v0`. Both branches belong to the same message.
@@ -38,19 +38,19 @@ For the full translation workflow, grant the project API key `project:files:read
 To upload source messages, request translations, and download the results, run [`gt translate`](/docs/cli/reference/commands/translate). This can use translation credits.
 
 ```bash
-node "$GT_CLI" translate
+gt translate
 ```
 
 To fetch completed translations without requesting new ones, use [`gt download`](/docs/cli/reference/commands/download#notes). By default, it requires the `_versionId` saved in `gt.config.json` by `gt translate` or [`gt stage`](/docs/cli/reference/commands/stage).
 
 ```bash
-node "$GT_CLI" download
+gt download
 ```
 
 In a fresh checkout without `_versionId`, use the following command if your source matches a version already uploaded to the project. The CLI derives the version from your current messages.
 
 ```bash
-node "$GT_CLI" download --omit-config-ids
+gt download --omit-config-ids
 ```
 
 Both workflows rebuild the native module after a successful download. With the example configuration, inspect `translations/es.json`, then [select Spanish](/docs/blood/guides/switching-locales) and check the wording in the app.
@@ -58,16 +58,16 @@ Both workflows rebuild the native module after a successful download. With the e
 ## Check a release [#release]
 
 1. Commit the catalogs and `gt_generated.blood` together. In [pack mode](/docs/blood/guides/loading-packs), include the resources for the current build.
-2. In your continuous integration job, [build the preview CLI](/docs/blood/quickstart#quickstart) at the same revision as the SDK in `package.lock`. Set `GT_CLI` to the absolute path of `packages/cli/dist/main.js` in that checkout. If the build and checks run in separate shells, pass the path to the check step.
+2. Install the same [standalone CLI](/docs/blood/quickstart#quickstart) in CI. For a released version, replace `latest` in the download URL with `v` followed by the version from `gt --version`. Use the same source revision for a preview build.
 3. From the app directory, fetch the locked dependencies and run [strict validation and the freshness check](/docs/blood/reference/commands/blood#checks) before Blood's type checker.
 
 ```bash
 set -e
 blood pkg fetch
-node "${GT_CLI:?Set GT_CLI to the built preview CLI}" blood --strict --check
+gt blood --strict --check
 blood check --frozen
 ```
 
-If you also commit the source catalog and its metadata, check those files separately with `node "$GT_CLI" generate --source-only --metadata --check`.
+If you also commit the source catalog and its metadata, check those files separately with `gt generate --source-only --metadata --check`.
 
-Regenerate stale modules and packs with `node "$GT_CLI" blood`. Missing translations require an updated catalog. Review the translated text in the app for meaning and layout.
+Regenerate stale modules and packs with `gt blood`. Missing translations require an updated catalog. Review the translated text in the app for meaning and layout.

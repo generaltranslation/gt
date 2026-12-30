@@ -5,10 +5,10 @@ description: Compile local catalogs into a native module and optional language p
 
 ---
 
-Run the [preview CLI](/docs/blood/quickstart#quickstart) inside the app directory after installing the `gt` dependency. This command works offline and does not upload source.
+Run the [standalone CLI](/docs/blood/quickstart#quickstart) inside the app directory after installing the `gt` dependency. This command works offline and does not upload source.
 
 ```bash
-node "$GT_CLI" blood [options]
+gt blood [options]
 ```
 
 ## How it works [#how-it-works]
@@ -32,7 +32,7 @@ The app looks up a message by its static wording and typed placeholders. The CLI
 ## Example [#example]
 
 ```bash
-node "$GT_CLI" blood --src "main.blood" "views/**/*.blood"
+gt blood --src "main.blood" "views/**/*.blood"
 blood check --frozen
 ```
 

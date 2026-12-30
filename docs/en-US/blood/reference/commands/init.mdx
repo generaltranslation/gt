@@ -5,20 +5,23 @@ description: Set up local translation files in a Blood package. API reference fo
 
 ---
 
-Both commands update [`gt.config.json`](/docs/blood/reference/config) for a single app. Install the [native dependency](/docs/blood/quickstart#quickstart) first and run the preview CLI beside `package.blood`. Setup works without credentials.
+Run the [standalone CLI](/docs/blood/quickstart#quickstart) beside `package.blood`. Both commands update [`gt.config.json`](/docs/blood/reference/config) without credentials.
 
 ```bash
-node "$GT_CLI" init --default-locale en --locales es
+gt init --default-locale en --locales es
 ```
 
 ## How it works [#how-it-works]
 
-Use `init` for a new project and `configure` to revise an existing configuration. The Blood setup writes local catalog settings and preserves unrelated configuration. It leaves the app source unchanged. Run [`gt blood`](/docs/blood/reference/commands/blood) separately to generate the module.
+In a new Blood project, `gt init` asks before it runs `blood pkg add` to install the SDK from `generaltranslation/gt` with permission to call native ICU functions. Declining leaves your files unchanged. Non-interactive setup, including `--json`, requires `--allow-ffi` for this installation.
+
+The CLI selects the SDK revision and Blood records it in `package.lock`. If `package.blood` already declares `gt` or `gt-blood`, setup keeps the dependency and its permissions. Use `gt configure` after installation to change local catalog settings without installing packages. Both commands preserve unrelated configuration and leave the app source unchanged. Run [`gt blood`](/docs/blood/reference/commands/blood) separately to generate the module.
 
 ## Flags [#flags]
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
+| `--allow-ffi` | Let `gt init` install the missing SDK with native ICU access. | `boolean` | Required for non-interactive installation | Ask in a terminal |
 | `--default-locale <locale>` | Set the source language. | `string` | Required if missing in non-interactive setup | Configured source |
 | `-c, --config <path>` | Choose a config path. | `string` | Yes | `gt.config.json` |
 | `--src <paths...>` | Save source globs for the scanner. | `string[]` | Yes | Existing [source settings](/docs/blood/reference/config#sources) |
@@ -33,7 +36,7 @@ Use `init` for a new project and `configure` to revise an existing configuration
 To keep English as the source and configure Spanish and French as targets, run the following command.
 
 ```bash
-node "$GT_CLI" configure --default-locale en --locales es fr --translations-dir lang --no-interactive
+gt configure --default-locale en --locales es fr --translations-dir lang --no-interactive
 ```
 
 The output pattern becomes `lang/[locale].json`. The next build looks for `lang/es.json` and `lang/fr.json`. If an existing output path lacks `[locale]`, pass `--translations-dir` to replace it.

@@ -1,7 +1,7 @@
 ---
 
 title: Quickstart
-description: Install the Blood SDK and compile your first native message with the preview CLI.
+description: Install the Blood SDK and compile your first native message with the standalone CLI.
 related:
   links:
     - /docs/blood/guides/writing-messages
@@ -15,46 +15,42 @@ Write a greeting like [`t"Hello, $name!"`](/docs/blood/guides/writing-messages#g
 
 ## Requirements [#requirements]
 
-- [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Git, Node.js 24, and pnpm 10.20.0.
+- [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Git, and a Blood-enabled `gt` executable.
 - On Apple Silicon, install the Xcode command line tools. On Ubuntu, install `clang` and `libicu-dev`.
 - On Windows, install LLVM and the Visual Studio C++ build tools, then run these commands in Git Bash.
 - For mobile, WebAssembly, and other targets, see [Building for each platform](/docs/blood/guides/building-for-platforms).
 
 ## Quickstart [#quickstart]
 
-Build the preview CLI and install the SDK from the same Git commit. Keep the same shell open for the exported path and revision. If you already have a Blood app, complete step 1 and then skip to [Set up an existing app](#existing-app).
+If you have an app, install the CLI in step 1 and skip to [Set up an existing app](#existing-app).
 
-### 1. Build the preview CLI
+### 1. Install the standalone CLI
 
-Start in an empty directory. This fetches a pinned preview of the General Translation repository. Use its CLI throughout this guide, even if you already have `gt` installed from npm.
+<Callout type="info">
+  **Developer preview:** The 12.2.1 release doesn't include Blood. If `gt init --help` beside `package.blood` doesn't list `--allow-ffi`, [build the preview executable](https://github.com/generaltranslation/gt/blob/0b30cff32095fd6d71d8cd59c83ff92a8d1d44ed/packages/blood/CONTRIBUTING.md#build-the-standalone-cli) before continuing. Only the source build requires Node.js, pnpm, and Bun.
+</Callout>
 
-```bash
-git init -q gt
-cd gt
-git fetch --depth 1 https://github.com/generaltranslation/gt.git f164907e332043f20304c9d57620dae53c7f9236
-git checkout --detach FETCH_HEAD
-pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
-pnpm exec turbo run build --filter=gt
-export GT_CLI="$PWD/packages/cli/dist/main.js"
-export GT_REV="$(git rev-parse HEAD)"
-node "$GT_CLI" --version
-```
+For a release that includes Blood, download the executable for your computer. Rename it to `gt` (`gt.exe` on Windows) and put it in a directory on your `PATH`. On macOS and Linux, run `chmod +x gt` in that directory. You don't need Node.js to run the CLI.
+
+- macOS: [Apple Silicon](https://assets.gtx.dev/cli/latest/gt-darwin-arm64) or [Intel](https://assets.gtx.dev/cli/latest/gt-darwin-x64)
+- Linux: [x64](https://assets.gtx.dev/cli/latest/gt-linux-x64) or [ARM64](https://assets.gtx.dev/cli/latest/gt-linux-arm64)
+- Windows: [x64](https://assets.gtx.dev/cli/latest/gt-win32-x64.exe)
 
 ### 2. Create the demo app
 
-Create a new `demo` directory alongside the checkout.
+Create a directory with a Blood package manifest. Check the CLI's setup options from inside the package.
 
 ```bash
-cd ..
 mkdir demo
 cd demo
 echo 'Package { name: "demo", entry: "demo.main", deps: [] }' > package.blood
+gt init --help
 ```
 
-Install the native package as `gt`. The `--path` flag selects the SDK inside the repository. The `--allow-ffi` flag lets Blood call the host's International Components for Unicode (ICU) libraries for formatting.
+[Initialize the app](/docs/blood/reference/commands/init) with English as the source language and Spanish as the target. Confirm that the SDK can call the host's International Components for Unicode (ICU) libraries for formatting. The CLI runs `blood pkg add` with `--allow-ffi` and writes [`gt.config.json`](/docs/blood/reference/config).
 
 ```bash
-blood pkg add "github:generaltranslation/gt@$GT_REV" --path packages/blood --name gt --allow-ffi
+gt init --default-locale en --locales es
 ```
 
 Only the SDK and the generated translations ship with your app.
@@ -77,11 +73,10 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 
 ### 4. Generate and run
 
-[Initialize the app](/docs/blood/reference/commands/init) with English as the source language and Spanish as the target. The CLI detects the `gt` dependency and writes [`gt.config.json`](/docs/blood/reference/config). Run [`gt blood`](/docs/blood/reference/commands/blood) before checking the app so Blood can find the generated `t` namespace.
+Run [`gt blood`](/docs/blood/reference/commands/blood) before checking the app so Blood can find the generated `t` namespace.
 
 ```bash
-node "$GT_CLI" init --default-locale en --locales es
-node "$GT_CLI" blood
+gt blood
 blood check --frozen
 blood run demo.main
 ```
@@ -93,7 +88,7 @@ The app prints `3 files`. Until you add a translation, the app uses the source w
 Generate both catalogs. The CLI fills new entries in `translations/es.json` with the English source text.
 
 ```bash
-node "$GT_CLI" generate
+gt generate
 ```
 
 For this demo, replace `translations/es.json` with the following file. If you changed the English message, keep the hash the CLI generated for it.
@@ -115,7 +110,7 @@ Spanish uses a `many` branch as well as `one` and `other`. The number `0` stands
 Change `t.set_locale("en")` to `t.set_locale("es")` in `main.blood`. Rebuild with `--strict` to check that the translation includes every required branch.
 
 ```bash
-node "$GT_CLI" blood --strict
+gt blood --strict
 blood check --frozen
 blood run demo.main
 ```
@@ -124,17 +119,16 @@ The app prints `3 archivos`. Change `3i64` to `1i64` and repeat the last three c
 
 ## Set up an existing app [#existing-app]
 
-After [building the preview CLI](#quickstart), change to the directory containing your app's `package.blood`. Install the SDK and [configure your locales](/docs/blood/reference/commands/init). The CLI keeps your configured locales and prompts for any missing ones in an interactive terminal. Passing `--locales` replaces the whole target list.
+Run [`gt init`](/docs/blood/reference/commands/init) beside your app's `package.blood`. The CLI asks before installing the SDK. It keeps an existing dependency and prompts for missing locales. Passing `--locales` replaces the whole target list.
 
 ```bash
-blood pkg add "github:generaltranslation/gt@$GT_REV" --path packages/blood --name gt --allow-ffi
-node "$GT_CLI" configure
+gt init
 ```
 
 In your existing entry point, provide [`t.Intl`](/docs/blood/reference/functions/locales#scope) around your app and [add a message](/docs/blood/guides/writing-messages#greeting). Generate the module, then run your app as usual.
 
 ```bash
-node "$GT_CLI" blood
+gt blood
 blood check --frozen
 ```
 
@@ -142,10 +136,13 @@ Commit `package.blood`, `package.lock`, and `gt.config.json`. The CLI reads your
 
 ## Try the bilingual inbox [#inbox]
 
-On Apple Silicon, you can also run the included inbox with its English and Spanish catalogs. From the `demo` directory, run the following commands. The first fetch downloads Blood's UI packages.
+On Apple Silicon, you can also run the included inbox with its English and Spanish catalogs. Start outside your app. Fetch the example source and Blood's UI packages.
 
 ```bash
-cd ../gt
+git init -q gt-inbox
+cd gt-inbox
+git fetch --depth 1 https://github.com/generaltranslation/gt.git f164907e332043f20304c9d57620dae53c7f9236
+git checkout --detach FETCH_HEAD
 blood pkg fetch
 blood check --frozen
 blood test --frozen --release
