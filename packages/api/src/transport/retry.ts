@@ -1,5 +1,7 @@
+import { codeOf } from './errors';
 import {
   callerSignal,
+  createTimeoutFetch,
   rateLimitDelayMs,
   type RetryPolicy,
   type TransportOptions,
@@ -36,10 +38,30 @@ function retryDelay(
   );
 }
 
+async function inspectDeletion(response: Response, signal: AbortSignal) {
+  let copy: Response;
+  try {
+    copy = response.clone();
+  } catch {
+    // Some fetch implementations cannot clone a readable body. Never replay an unverified deletion.
+    return { response, stopRetrying: true };
+  }
+  // On abort, Node 20 and 22 mark the original body used, but the clone retains the abort reason.
+  const body: unknown = await response.json().catch(() => undefined);
+  return {
+    response: copy,
+    stopRetrying: signal.aborted || codeOf(body) === 'deletion_cleanup_failed',
+  };
+}
+
 export function createRetryingFetch({
   fetch: fetchImplementation,
   retryPolicy,
-}: Pick<TransportOptions, 'fetch' | 'retryPolicy'>): typeof fetch {
+  timeoutMs,
+}: Pick<TransportOptions, 'fetch' | 'retryPolicy'> & {
+  /** A signed upload has one deadline around the whole retry loop instead. */
+  timeoutMs: number | null;
+}): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     const signal = callerSignal(input, init) ?? request.signal;
@@ -50,10 +72,33 @@ export function createRetryingFetch({
     const isIdempotent =
       IDEMPOTENT_METHODS.has(request.method) || isReadOnlyPost;
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    let attempt = 0;
+    let stopRetrying = false;
+    const send: typeof fetch = async (input, init) => {
+      const response = await fetchImplementation(input, init);
+      if (
+        request.method === 'DELETE' &&
+        response.status === 500 &&
+        attempt < maxRetries
+      ) {
+        const inspected = await inspectDeletion(
+          response,
+          init?.signal ?? signal
+        );
+        stopRetrying = inspected.stopRetrying;
+        return inspected.response;
+      }
+      return response;
+    };
+    const sendAttempt =
+      timeoutMs === null
+        ? send
+        : createTimeoutFetch({ fetch: send, timeoutMs });
+
+    for (; attempt <= maxRetries; attempt++) {
       let response: Response | undefined;
       try {
-        response = await fetchImplementation(request.clone(), { signal });
+        response = await sendAttempt(request.clone(), { signal });
       } catch (error) {
         if (signal.aborted || attempt === maxRetries || !isIdempotent) {
           throw error;
@@ -67,7 +112,7 @@ export function createRetryingFetch({
       ) {
         return response;
       }
-      if (response && attempt === maxRetries) return response;
+      if (response && (stopRetrying || attempt === maxRetries)) return response;
       // Caller gave up (e.g. a poll deadline); don't sleep through the abort.
       if (signal.aborted) {
         if (response) return response;
@@ -82,7 +127,8 @@ export function createRetryingFetch({
         throw signal.reason;
       }
       // Drain the discarded failure's body so undici can release the socket.
-      void response?.body?.cancel();
+      // An already errored stream rejects cancel() with the original read failure.
+      void response?.body?.cancel().catch(() => undefined);
     }
 
     throw new Error('Max retries exceeded');

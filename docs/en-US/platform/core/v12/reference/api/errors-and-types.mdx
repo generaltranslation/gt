@@ -33,6 +33,7 @@ Thrown by generated endpoint helpers when `throwOnError: true` receives a non-2x
 | `status` | Numeric HTTP status code (for example, `403`, `429`, or `503`). | `number` | No |
 | `code` | Machine-readable API error code from JSON `body.code` (for example, `'permission_missing'`), or `undefined` when absent. | `ErrorCode \| (string & {})` | Yes |
 | `retryAfterMs` | On `429` responses built via `ApiError.fromResponse`, the wait duration in milliseconds parsed from `Retry-After`, `RateLimit-Reset`, or the 60-second fallback. | `number` | Yes |
+| `projectId` | ID of the project created before indexing failed (`project_created_indexing_failed`). Use this ID instead of creating another project. | `string` | Yes |
 
 ### Constructor and static factory
 
@@ -62,7 +63,7 @@ export function describeApiFailure(error: unknown): string {
 
 ## `isTransientApiError` [#is-transient-api-error]
 
-Checks whether an `error: unknown` value is an [`ApiError`](#api-error) with one of these HTTP statuses: `408`, `423`, `425`, `429`, `500`, `502`, `503`, or `504`.
+`isTransientApiError` returns `true` for an `ApiError` with status `408`, `423`, `425`, `429`, `500`, `502`, `503`, or `504`, except for the two completed writes below.
 
 {/* sdk:call generaltranslation/api#isTransientApiError */}
 
@@ -73,6 +74,8 @@ Checks whether an `error: unknown` value is an [`ApiError`](#api-error) with one
 **Returns:** `boolean`
 
 {/* /sdk */}
+
+`isTransientApiError` returns `false` for `project_created_indexing_failed` and `deletion_cleanup_failed` even on HTTP `500`: the write already took effect.
 
 This predicate indicates that the failure may clear if the same **read** is retried later. It does not mean a mutating request is safe to replay — never retry non-idempotent writes based on `isTransientApiError` alone.
 
