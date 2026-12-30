@@ -62,10 +62,10 @@ priv fn audience(x: f64) -> str needs { t.Intl } {
 }
 
 @derive(gt.Messages)
-pub struct Invoice {
-    more: str = "See <guide>{topic}</guide>."
+priv struct Invoice {
+    priv more: str = "See <guide>{topic}</guide>."
     @gt.Messages(context: "Invoice payments")
-    due: str = "Pay {amount, number, ::currency/USD} today"
+    priv due: str = "Pay {amount, number, ::currency/USD} today"
 }
 @derive(Copy, Eq) priv enum Action { Open }
 

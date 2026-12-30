@@ -170,6 +170,33 @@ describe('Blood branch diagnostics', () => {
   });
 });
 
+describe('Blood message visibility', () => {
+  it.each(['priv ', 'pub ', ''])(
+    'extracts fields in a %sstruct',
+    (visibility) => {
+      const source = [
+        `@derive(gt.Messages) ${visibility}struct Labels {`,
+        '  title: str = "Save"',
+        '  priv cancel: str = "Cancel"',
+        '  pub back: str = "Back",',
+        '  @gt.Messages(context: "Action")',
+        '  priv submit: str = "Continue"',
+        '}',
+      ].join('\n');
+      expect(findBloodMessages('form.blood', source)).toMatchObject([
+        { name: 'title', variants: [{ source: 'Save' }] },
+        { name: 'cancel', variants: [{ source: 'Cancel' }] },
+        { name: 'back', variants: [{ source: 'Back' }] },
+        {
+          name: 'submit',
+          variants: [{ source: 'Continue' }],
+          metadata: { context: 'Action' },
+        },
+      ]);
+    }
+  );
+});
+
 describe('Blood literal inputs', () => {
   it.each([
     ['context: value()', 'value', /context.*literal.*Toolbar/],

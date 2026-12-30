@@ -22,6 +22,10 @@ type Site = {
   metadata: Updates[number]['metadata'];
 };
 
+function isVisibility(token: Token | undefined): boolean {
+  return token?.text === 'pub' || token?.text === 'priv';
+}
+
 function bindsT(pattern: Token | undefined): boolean {
   if (!pattern) return false;
   if (pattern.text === 't') return true;
@@ -151,13 +155,15 @@ export function findBloodMessages(file: string, source: string): Site[] {
         metadata = attributes(tokens[i + 4]?.body ?? [], fail);
         i += 5;
       }
-      if (tokens[i]?.text === 'pub') i++;
+      if (isVisibility(tokens[i])) i++;
       const name = tokens[i]?.text;
       const value = tokens[i + 4];
       const next = tokens[i + 5];
       const extra =
         next &&
-        ![',', '@', 'pub'].includes(next.text) &&
+        next.text !== ',' &&
+        next.text !== '@' &&
+        !isVisibility(next) &&
         tokens[i + 6]?.text !== ':'
           ? next
           : undefined;
@@ -296,7 +302,7 @@ export function findBloodMessages(file: string, source: string): Site[] {
           traits.some((_, j) => startsWith(traits, j, 'gt', '.', 'Messages'))
         ) {
           let j = i + 3;
-          if (tokens[j]?.text === 'pub') j++;
+          if (isVisibility(tokens[j])) j++;
           const block = tokens[j + 2];
           if (
             tokens[j]?.text !== 'struct' ||
