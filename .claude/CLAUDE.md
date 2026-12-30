@@ -15,7 +15,7 @@ Open source i18n libraries for React, Next.js, and more. Repo: `generaltranslati
 
 ```sh
 pnpm build          # Build all packages (turbo, cached)
-pnpm test           # Test all packages
+pnpm test           # Test JavaScript packages; native Blood checks are separate
 pnpm lint           # Lint all packages
 pnpm lint:fix       # Lint + auto-fix
 pnpm format         # Check formatting with oxfmt
