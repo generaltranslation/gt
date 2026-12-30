@@ -30,7 +30,7 @@ Start in an empty directory. This fetches a pinned preview of the General Transl
 ```bash
 git init -q gt
 cd gt
-git fetch --depth 1 https://github.com/generaltranslation/gt.git 1ef5e2c2b9c7eee3193a9883730be9cc6a7d7b8e
+git fetch --depth 1 https://github.com/generaltranslation/gt.git 47d84ba8b7ae57afc7aa8a63a0324c19f3f9acf4
 git checkout --detach FETCH_HEAD
 pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
 pnpm exec turbo run build --filter=gt
@@ -128,4 +128,4 @@ blood test --frozen --release
 blood run desk.main
 ```
 
-Select **Español**, mark the messages as read, and reset the count. Follow the guide link to toggle a hint in the selected language. The [inbox source](https://github.com/generaltranslation/gt/blob/1ef5e2c2b9c7eee3193a9883730be9cc6a7d7b8e/packages/blood/examples/inbox/main.blood) shows how the app handles each action.
+Select **Español**, mark the messages as read, and reset the count. Follow the guide link to toggle a hint in the selected language. The [inbox source](https://github.com/generaltranslation/gt/blob/47d84ba8b7ae57afc7aa8a63a0324c19f3f9acf4/packages/blood/examples/inbox/main.blood) shows how the app handles each action.

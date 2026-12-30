@@ -56,12 +56,13 @@ priv fn balance(amount: f64, code: str) -> str needs { t.Intl } {
 }
 ```
 
-All arguments shown are required. The locale, style, currency code, date or time kind, time zone, and unit are `str` values.
+Only the `style` argument to `gt.integer` is optional.
+The locale, style, currency code, date or time kind, time zone, and unit are `str` values.
 
 | Function | Result | Fallback on failure |
 | --- | --- | --- |
 | `gt.system_locale()` | The host's language tag in BCP 47 format. | `"und"` |
-| `gt.integer(locale, n)` | An `i64` with localized digits and grouping. Preserves all 64 bits. | The original integer as text |
+| `gt.integer(locale, n, style)` | An `i64` passed to ICU at full precision. The default `"integer"` style uses localized digits and grouping. | The original integer as text |
 | `gt.number(locale, value, style, currency)` | An `f64` formatted with `"decimal"`, `"integer"`, `"percent"`, `"currency"`, or a number skeleton. | The original value as text |
 | `gt.currency(locale, value, code)` | An `f64` formatted in the specified currency. | The original value as text |
 | `gt.datetime(locale, ms, kind, style, zone)` | An `i64` Unix timestamp in milliseconds formatted as a `"date"` or `"time"`. | The original timestamp as text |
@@ -71,17 +72,19 @@ All arguments shown are required. The locale, style, currency code, date or time
 
 ### Numbers and currencies
 
-Pass `""` for an unused currency argument.
+`gt.integer` accepts the same styles as `gt.number`.
+Pass `""` for an unused currency argument to `gt.number`.
 With the `"currency"` style, an empty code requests the locale's currency from ICU.
 The direct functions accept three ASCII letters and convert them to uppercase.
 The currency determines the usual number of decimal places.
 
-Prefix a custom number skeleton with `::`.
+For `gt.integer` and `gt.number`, prefix a custom number skeleton with `::`.
 For example, `"::.00"` fixes the precision at two decimal places, `"::group-off"` disables grouping, and `"::currency/EUR"` specifies euros.
 
 ```text
 provide { gt.Intl } {
     assert gt.integer("en-US", 9007199254740993) == "9,007,199,254,740,993"
+    assert gt.integer("en-US", 9007199254740993, "::group-off") == "9007199254740993"
     assert gt.number("fr-FR", 4.5, "::.00", "") == "4,50"
     assert gt.currency("en-US", 42.0, "JPY") == "¥42"
 }
