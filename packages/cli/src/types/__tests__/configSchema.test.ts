@@ -18,16 +18,14 @@ const withDefaultLocale =
   (check: (config: unknown) => boolean) => (config: object) =>
     check({ defaultLocale: 'en', ...config });
 const validate = withDefaultLocale(validateFile);
-const bloodSchemaPath = new URL(
-  '../../../../../assets/blood-config-schema.json',
-  import.meta.url
-);
+const librarySchemaPath = (library: string) =>
+  new URL(`../../../../${library}/config-schema.json`, import.meta.url);
 
 describe('GT config JSON Schema', () => {
   it('publishes the Blood build options only at the Blood schema URL', () => {
-    expect(JSON.parse(fs.readFileSync(bloodSchemaPath, 'utf8')).$id).toBe(
-      BLOOD_CONFIG_SCHEMA_URL
-    );
+    expect(
+      JSON.parse(fs.readFileSync(librarySchemaPath('blood'), 'utf8')).$id
+    ).toBe(BLOOD_CONFIG_SCHEMA_URL);
     expect(validate({ blood: { mode: 'packs' } })).toBe(false);
   });
 
@@ -222,11 +220,9 @@ describe('library config JSON Schemas', () => {
   const react = [...reactDom, 'react-native'];
   const js = [...react, 'node', 'svelte', 'vue'];
   const schemas = [...js, 'blood'].map((library) => {
-    const path =
-      library === 'blood'
-        ? bloodSchemaPath
-        : new URL(`../../../../${library}/config-schema.json`, import.meta.url);
-    const json = JSON.parse(fs.readFileSync(path, 'utf8'));
+    const json = JSON.parse(
+      fs.readFileSync(librarySchemaPath(library), 'utf8')
+    );
     const flags = Object.keys(
       json.properties.files.properties.gt.properties.parsingFlags.properties
     );

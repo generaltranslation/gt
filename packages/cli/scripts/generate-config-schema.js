@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 
-// Writes the gt.config.json JSON Schemas from the built valibot schemas: the
-// hosted ones for CLI and Blood projects, and one in each JavaScript library
-// package. Build gt and gt-next first. --check compares instead of writing.
+// Build gt and gt-next first. --check compares the generated schemas instead of writing them.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -14,6 +12,12 @@ export const configJsonSchemaPath = fileURLToPath(
   new URL('../../../assets/config-schema.json', import.meta.url)
 );
 
+function packageSchemaPath(directory) {
+  return fileURLToPath(
+    new URL(`../../${directory}/config-schema.json`, import.meta.url)
+  );
+}
+
 /** Users author the input shape; unsupported actions fail instead of being dropped. */
 export function generateConfigJsonSchema(schema, definitions) {
   const { $schema, $id, title, description, ...rest } = toJsonSchema(schema, {
@@ -22,8 +26,7 @@ export function generateConfigJsonSchema(schema, definitions) {
     errorMode: 'throw',
     definitions,
   });
-  // Lead with the identifying keywords, as hand-written schemas do; a library
-  // schema has no $id.
+  // Only the schemas published to assets.gtx.dev have an absolute $id.
   return {
     $schema,
     ...($id && { $id }),
@@ -50,9 +53,7 @@ async function generateAll() {
       ),
     ],
     [
-      fileURLToPath(
-        new URL('../../../assets/blood-config-schema.json', import.meta.url)
-      ),
+      packageSchemaPath('blood'),
       generateConfigJsonSchema(
         BloodConfigFileSchema,
         GTConfigFileSchemaDefinitions
@@ -71,9 +72,7 @@ async function generateAll() {
       })
     );
     outputs.push([
-      fileURLToPath(
-        new URL(`../../${directory}/config-schema.json`, import.meta.url)
-      ),
+      packageSchemaPath(directory),
       generateConfigJsonSchema(schema, GTConfigFileSchemaDefinitions),
     ]);
   }
