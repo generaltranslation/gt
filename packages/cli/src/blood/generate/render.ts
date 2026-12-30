@@ -210,26 +210,31 @@ export function renderBody(
             push(`gt.integer(${language}, ${value})`);
             break;
           }
-          // Intl.NumberFormat defaults to half-expand and three decimal places
-          // for ordinary units. ICU skeletons default to half-even and six.
+          // ICU skeletons default to half-even and six decimal places.
+          // Match Intl for decimals, units and percentages. Currencies and
+          // compact notation have their own precision rules.
           const defaults =
-            typeof style === 'object' &&
-            !contextKeys.some((k) =>
-              /Digits$|^notation$|^roundingIncrement$/.test(k)
+            style !== 'currency' &&
+            !('notation' in context && context.notation === 'compact') &&
+            !contextKeys.some((key) =>
+              /(?:Fraction|Significant)Digits$|^roundingIncrement$/.test(key)
             )
-              ? { maximumFractionDigits: 3 }
+              ? { maximumFractionDigits: style === 'percent' ? 0 : 3 }
               : {};
           const options = {
             roundingMode: 'halfExpand' as const,
             ...defaults,
             ...context,
           };
-          const input = integer ? value + '.to_f64()' : value;
           const format =
             typeof style !== 'object' && !contextKeys.length
               ? (style ?? 'decimal')
               : skeleton([node], { [name]: options });
-          push(`gt.number(${language}, ${input}, ${literal(format)}, "")`);
+          push(
+            integer
+              ? `gt.integer(${language}, ${value}, ${literal(format)})`
+              : `gt.number(${language}, ${value}, ${literal(format)}, "")`
+          );
           break;
         }
         case 'date':

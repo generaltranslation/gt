@@ -77,6 +77,15 @@ test "integers preserve all 64 bits and localize digits and grouping" {
     }
 }
 
+test "number skeletons keep integer inputs exact across cached formatter reuse" {
+    provide { gt.Intl } {
+        assert gt.integer("en-US", 9007199254740993, "::group-off") == "9007199254740993"
+        assert gt.number("en-US", 1234.5, "::group-off", "") == "1234.5"
+        assert gt.integer("en-US", -9007199254740993, "::group-off") == "-9007199254740993"
+        assert gt.integer("en-US", 9223372036854775807, "::group-off .00") == "9223372036854775807.00"
+    }
+}
+
 test "large integer plural categories retain the final digits" {
     provide { gt.Intl } {
         assert gt.plural("en", 9007199254740992, true) == "two"

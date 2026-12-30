@@ -204,7 +204,7 @@ static int open_number(Handles *h, const Key *k) {
     if (k->style[0] == ':' && k->style[1] == ':') {
         options = k->style + 2;
         if (!*options) return 0;
-    } else if (!strcmp(k->style, "integer") || !strcmp(k->style, "int64")) {
+    } else if (!strcmp(k->style, "integer")) {
         options = "precision-integer rounding-mode-half-up";
     } else if (!strcmp(k->style, "percent")) {
         options = "percent scale/100 precision-integer rounding-mode-half-up";
@@ -232,9 +232,11 @@ static int open_number(Handles *h, const Key *k) {
     return 1;
 }
 
-uint64_t gt_icu_number(const uint8_t *tag, size_t tag_len, int64_t integer, double value,
-                       const uint8_t *mode, size_t mode_len, const uint8_t *code, size_t code_len,
-                       uint8_t *out, size_t cap) {
+// The cached formatter accepts either integer or floating-point input.
+// Keep the input type separate from the style, including for custom skeletons.
+static uint64_t format_number(const uint8_t *tag, size_t tag_len, int64_t integer, double value,
+                              const uint8_t *mode, size_t mode_len, const uint8_t *code, size_t code_len,
+                              uint8_t *out, size_t cap, int use_integer) {
     Key k = {.kind = NUMBER};
     if (!copy_locale(&k, tag, tag_len) || !ascii(k.style, sizeof k.style, mode, mode_len)) return 0;
     if (!strcmp(k.style, "currency") && code_len) {
@@ -276,13 +278,24 @@ uint64_t gt_icu_number(const uint8_t *tag, size_t tag_len, int64_t integer, doub
         else if (integer < -9007199254740992LL) integer = -suffix + integer % suffix;
         n = uplrules_select(h->rules, (double)integer, text, LENGTH(text), &status);
     } else {
-        if (!strcmp(k.style, "int64")) unumf_formatInt(h->number, integer, h->result, &status);
+        if (use_integer) unumf_formatInt(h->number, integer, h->result, &status);
         else unumf_formatDouble(h->number, value, h->result, &status);
         if (fractional) n = uplrules_selectFormatted(h->rules, h->result, text, LENGTH(text), &status);
         else n = unumf_resultToString(h->result, text, LENGTH(text), &status);
     }
     if (h == &local) release(h);
     return utf8(out, cap, text, n, status);
+}
+
+uint64_t gt_icu_number(const uint8_t *tag, size_t tag_len, int64_t integer, double value,
+                       const uint8_t *mode, size_t mode_len, const uint8_t *code, size_t code_len,
+                       uint8_t *out, size_t cap) {
+    return format_number(tag, tag_len, integer, value, mode, mode_len, code, code_len, out, cap, 0);
+}
+
+uint64_t gt_icu_integer(const uint8_t *tag, size_t tag_len, int64_t value,
+                        const uint8_t *mode, size_t mode_len, uint8_t *out, size_t cap) {
+    return format_number(tag, tag_len, value, 0, mode, mode_len, NULL, 0, out, cap, 1);
 }
 
 static UDateFormat *open_date(const Key *k) {

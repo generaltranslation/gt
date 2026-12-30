@@ -95,7 +95,11 @@ describe('Blood catalogs', () => {
     const build = await field(
       '{n, number, ::group-off} → {n, plural, other {# files}}'
     );
-    expect(build()).toContain('group-off');
+    const code = build();
+    expect(code).toContain(
+      'gt.integer("en", values.n, "::.### rounding-mode-half-up group-off")'
+    );
+    expect(code).not.toContain('values.n.to_f64()');
   });
   it('uses GT number defaults and requires a currency code', async () => {
     const build = await field('{n, number, integer} {m, number, ::unit/meter}');
@@ -103,6 +107,22 @@ describe('Blood catalogs', () => {
     expect(build()).toContain('::unit/meter .### rounding-mode-half-up');
     const missing = await field('{n, number, currency}');
     expect(() => missing()).toThrow('::currency/USD');
+  });
+  it.each([
+    ['group-off', '.### rounding-mode-half-up group-off'],
+    ['integer-width/*000', '.### rounding-mode-half-up integer-width/*000'],
+    ['scientific', 'scientific .### rounding-mode-half-up'],
+    ['group-off .00000', '.00000 rounding-mode-half-up group-off'],
+    ['@@@', '@@@ rounding-mode-half-up'],
+    ['compact-short', 'compact-short rounding-mode-half-up'],
+    ['currency/USD', 'currency/USD rounding-mode-half-up'],
+    [
+      '%x100 group-off',
+      '%x100 precision-integer rounding-mode-half-up group-off',
+    ],
+  ])('preserves GT precision for ::%s', async (input, expected) => {
+    const build = await field(`{n, number, ::${input}}`);
+    expect(build()).toContain(`"::${expected}"`);
   });
   it('keeps source plural rules for pending templates', async () => {
     const build = await field('{n, plural, one {Book} other {Books}}');

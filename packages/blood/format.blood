@@ -4,6 +4,7 @@ namespace gt
 pub extern service Intl {
     fn system_locale(mut out: [u8]) -> u64 = "gt_icu_system_locale"
     fn relative(locale: [u8], value: f64, unit: [u8], mut out: [u8]) -> u64 = "gt_icu_relative"
+    fn integer(locale: [u8], value: i64, style: [u8], mut out: [u8]) -> u64 = "gt_icu_integer"
     fn number(locale: [u8], integer: i64, value: f64, style: [u8], currency: [u8], mut out: [u8]) -> u64 = "gt_icu_number"
     fn datetime(locale: [u8], unix_ms: i64, kind: [u8], style: [u8], zone: [u8], mut out: [u8]) -> u64 = "gt_icu_datetime"
 }
@@ -28,9 +29,10 @@ pub fn plural(locale: str, value: i64, ordinal: bool) -> str needs { Intl } {
     std.text.from_utf8_slice(buf[0..n]) ?? "other"
 }
 
-pub fn integer(locale: str, value: i64) -> str needs { Intl } {
-    let buf = [0u8; 256]
-    let n = Intl.number(locale, value, 0.0, "int64", "", mut buf)
+/// Apply a number style or ICU skeleton without converting the count to f64.
+pub fn integer(locale: str, value: i64, style: str = "integer") -> str needs { Intl } {
+    let buf = [0u8; 3072]
+    let n = Intl.integer(locale, value, style, mut buf)
     if n == 0 || n > buf.len() { return "${value}" }
     std.text.from_utf8_slice(buf[0..n]) ?? "${value}"
 }
