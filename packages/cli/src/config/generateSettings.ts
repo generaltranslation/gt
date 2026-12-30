@@ -6,7 +6,12 @@ import {
   parseConfig,
   withJsonExtension,
 } from '../fs/config/loadConfig.js';
-import { JsonSchema, Settings, SettingsBeforeSetup } from '../types/index.js';
+import {
+  FilesOptions,
+  JsonSchema,
+  Settings,
+  SettingsBeforeSetup,
+} from '../types/index.js';
 import {
   defaultDashboardUrl,
   resolveCredentials,
@@ -187,16 +192,11 @@ export async function generateSettings(
     }
   }
 
-  // Programmatic callers can supply file transforms without loading a config file.
-  const files =
-    flags.files === undefined
-      ? gtConfig.files
-      : parseConfig({ files: flags.files }, flags.config ?? 'gt.config.json')
-          .files;
+  // merge options
   const mergedOptions: Settings = { ...gtConfig, ...flags } as Settings;
 
   if (
-    !Object.keys(files ?? {}).some((key) => key !== 'gt') &&
+    !Object.keys(mergedOptions.files ?? {}).some((key) => key !== 'gt') &&
     ![
       'package.json',
       'package.blood',
@@ -292,9 +292,9 @@ export async function generateSettings(
   )
     .filter(([, schema]) => schema.composite)
     .map(([key]) => key);
-  mergedOptions.files = files
+  mergedOptions.files = mergedOptions.files
     ? resolveFiles(
-        normalizeFilesOptions(files),
+        normalizeFilesOptions(mergedOptions.files as FilesOptions),
         mergedOptions.defaultLocale,
         mergedOptions.locales,
         cwd,

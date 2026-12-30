@@ -6,7 +6,6 @@ import {
   UNSPLIT_LOADER_PLACEHOLDER,
   type ChunkTranslations,
 } from './resolveChunkTranslations';
-import { toScriptJson } from './startupScript';
 
 /**
  * A build with chunk translations does not load a locale's catalog, so a
@@ -174,7 +173,7 @@ export function replaceUnsplitLoader(
     TIMEOUT_MS,
     LATE_WARNING,
     FAILED_WARNING,
-  ].map(toScriptJson);
+  ].map((value) => JSON.stringify(value));
   const loader = `(locale) => (${loadUnsplitTranslations.toString()})(${['locale', ...data].join(', ')})`;
   const replaced = replace(
     code,

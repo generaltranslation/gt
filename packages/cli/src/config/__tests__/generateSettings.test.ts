@@ -401,19 +401,6 @@ describe('generateSettings - composite patterns', () => {
     expect(resolveFiles).not.toHaveBeenCalled();
   });
 
-  it('validates file transform overrides before resolving paths', async () => {
-    vi.mocked(logErrorAndExit).mockImplementationOnce((message) => {
-      throw new Error(String(message));
-    });
-    await expect(
-      generateSettings(
-        { files: { mdx: { transform: { match: 42, replace: '$1' } } } },
-        '/test/cwd'
-      )
-    ).rejects.toThrow(/files\.mdx\.transform/);
-    expect(resolveFiles).not.toHaveBeenCalled();
-  });
-
   it('normalizes uppercase file format config keys before resolving files', async () => {
     const options = {
       files: {
