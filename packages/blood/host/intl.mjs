@@ -38,7 +38,7 @@ function localeCurrency(locale) {
   const { region } = tag;
   // Only the Unicode extension sets a currency or region, not private-use subtags.
   const extension =
-    /-u(-.*?)(?=-[a-z\d]-|$)/.exec(`${tag}`.split('-x-')[0])?.[1] ?? '';
+    /-u(-.*?)(?=-[a-z\d]-|$)/.exec(tag.toString().split('-x-')[0])?.[1] ?? '';
   const chosen = /-cu-([a-z]{3})(?=-|$)/.exec(extension)?.[1];
   if (chosen) return chosen;
   const place =
@@ -109,8 +109,33 @@ export function createGTImports({ formatIcu, memory }) {
   }
 
   function number(value, style, code, locale) {
-    if (style.startsWith('::'))
-      return skeleton('number', value, style, locale, 'UTC');
+    if (style.startsWith('::')) {
+      const tokens = style.slice(2).trim().split(/\s+/);
+      if (!tokens[0]) throw new RangeError('Empty number skeleton');
+      // Direct ICU skeletons default to half-even and six places, unlike Intl.
+      if (!tokens.some((token) => token.startsWith('rounding-mode-')))
+        tokens.push('rounding-mode-half-even');
+      if (
+        !tokens.some((token) =>
+          /^(?:[.@]|precision-|currency\/|compact-|KK?$)/.test(token)
+        )
+      )
+        tokens.push('.######');
+      if (typeof value === 'bigint') {
+        // Intl accepts exact decimal strings, but a fractional scale cannot multiply a bigint.
+        const index = tokens.findIndex((token) => token.startsWith('scale/'));
+        const scale = /^scale\/([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(
+          tokens[index]
+        );
+        if (scale && (scale[2] || scale[3])) {
+          const [, sign, whole, fraction = '', exponent = '0'] = scale;
+          const product = value * BigInt(sign + whole + fraction);
+          value = `${product}e${Number(exponent) - fraction.length}`;
+          tokens[index] = 'scale/1';
+        }
+      }
+      return skeleton('number', value, '::' + tokens.join(' '), locale, 'UTC');
+    }
     if (style === 'currency') {
       code ||= localeCurrency(locale);
       if (!/^[A-Za-z]{3}$/.test(code)) throw new RangeError('Invalid currency');
