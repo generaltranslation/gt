@@ -112,6 +112,19 @@ describe('DictionaryCache', () => {
     });
   });
 
+  it('update() keeps shared dictionary branches independent at every depth', () => {
+    const cache = createCache({});
+    const shared = { label: 'Old' };
+    cache.update({ a: shared, b: shared, nested: { a: shared, b: shared } });
+    cache.update({ a: { label: 'New' }, nested: { a: { label: 'New' } } });
+
+    expect(cache.getInternalCache()).toEqual({
+      a: { label: 'New' },
+      b: { label: 'Old' },
+      nested: { a: { label: 'New' }, b: { label: 'Old' } },
+    });
+  });
+
   it.each(['__proto__', 'constructor', 'prototype'])(
     'update() rejects %s before changing any cached entries',
     (segment) => {

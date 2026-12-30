@@ -126,7 +126,7 @@ export class DictionaryCache {
   }
 }
 
-function mergeDictionary(target: Dictionary, source: Dictionary): void {
+function mergeDictionary(target: Dictionary, source: Dictionary): Dictionary {
   for (const [key, value] of Object.entries(source)) {
     const targetValue = Object.prototype.hasOwnProperty.call(target, key)
       ? target[key]
@@ -135,11 +135,13 @@ function mergeDictionary(target: Dictionary, source: Dictionary): void {
       mergeDictionary(targetValue, value);
     } else {
       Object.defineProperty(target, key, {
-        value,
+        // Build each new branch independently because structuredClone preserves shared references.
+        value: isDictionaryValue(value) ? mergeDictionary({}, value) : value,
         configurable: true,
         enumerable: true,
         writable: true,
       });
     }
   }
+  return target;
 }
