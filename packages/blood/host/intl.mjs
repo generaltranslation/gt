@@ -90,6 +90,13 @@ export function createGTImports({ formatIcu, memory }) {
 
   function skeleton(kind, value, style, locale, timeZone) {
     if (/[{}'<]/.test(style)) throw new RangeError('Invalid skeleton');
+    // ICU can spell a compound unit in two tokens. Intl takes it whole.
+    const per = /per-measure-unit\/[a-z]+-(\S+) ?/.exec(style);
+    if (per)
+      style = style
+        .replace(per[0], '')
+        .replace(/measure-unit\/[a-z]+-(\S+)/, `unit/$1-per-${per[1]}`)
+        .trim();
     return formatIcu(
       `{v, ${kind}, ${style}}`,
       locale,
