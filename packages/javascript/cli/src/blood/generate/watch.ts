@@ -13,6 +13,7 @@ export async function watchBlood(
   strict = false,
   signal?: AbortSignal
 ) {
+  const cwd = process.cwd();
   const files = new Set(
     settings.locales
       .map(
@@ -22,6 +23,10 @@ export async function watchBlood(
       .filter((name): name is string => !!name)
       .map((name) => path.resolve(name))
   );
+  const sharedCatalogs = [...files].filter((file) => {
+    const relative = path.relative(cwd, file);
+    return path.isAbsolute(relative) || relative.startsWith('..' + path.sep);
+  });
   let pending = false;
   let building = false;
   let timer: NodeJS.Timeout | undefined;
@@ -38,25 +43,30 @@ export async function watchBlood(
       building = false;
     }
   }
-  const watcher = fs.watch(
-    process.cwd(),
-    { recursive: true, signal },
-    (_event, name) => {
-      if (!name) return;
-      const isSource =
-        name.endsWith('.blood') &&
-        path.basename(name) !== 'gt_generated.blood' &&
-        !/(^|[/\\])(?:\.git|\.blood|node_modules|dist|build|vendor)(?:[/\\]|$)/.test(
-          name
-        );
-      if (!isSource && !files.has(path.resolve(name))) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        void rebuild();
-      }, 60);
-    }
-  );
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      void rebuild();
+    }, 60);
+  }
+  function onSharedCatalog(current: fs.Stats, previous: fs.Stats) {
+    // watchFile reports a missing file at startup with two empty stat records.
+    if (current.nlink || previous.nlink) schedule();
+  }
+  const watcher = fs.watch(cwd, { recursive: true, signal }, (_event, name) => {
+    if (!name) return;
+    const isSource =
+      name.endsWith('.blood') &&
+      path.basename(name) !== 'gt_generated.blood' &&
+      !/(^|[/\\])(?:\.git|\.blood|node_modules|dist|build|vendor)(?:[/\\]|$)/.test(
+        name
+      );
+    if (isSource || files.has(path.resolve(cwd, name))) schedule();
+  });
   try {
+    // A shared directory may not exist until the first download.
+    for (const file of sharedCatalogs)
+      fs.watchFile(file, { interval: 200 }, onSharedCatalog);
     const closed = once(watcher, 'close');
     logger.step(
       'Watching Blood sources and translations. Restart after changing configuration.'
@@ -65,6 +75,7 @@ export async function watchBlood(
     await closed;
   } finally {
     clearTimeout(timer);
+    for (const file of sharedCatalogs) fs.unwatchFile(file, onSharedCatalog);
     watcher.close();
   }
 }

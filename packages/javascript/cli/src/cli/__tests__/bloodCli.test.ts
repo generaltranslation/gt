@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { watchBlood } from '../../blood/generate/watch.js';
+import { readBloodMessages } from '../../blood/parse/readBloodMessages.js';
 import { generateSettings } from '../../config/generateSettings.js';
 import { logger } from '../../console/logger.js';
 import { main } from '../../index.js';
@@ -134,6 +135,43 @@ describe('Blood CLI onboarding', () => {
       abort.abort();
       await watching;
       log.mockRestore();
+    }
+  });
+
+  it('watches shared catalogs created and replaced outside the app', async () => {
+    fs.mkdirSync('app');
+    fs.renameSync('package.blood', 'app/package.blood');
+    process.chdir('app');
+    fs.writeFileSync('main.blood', 't"Save"');
+    const settings = await generateSettings({}, undefined, {
+      resolvedConfig: {
+        defaultLocale: 'en',
+        locales: ['es'],
+        files: { gt: { output: '../translations/[locale].json' } },
+      },
+    });
+    const [message] = await readBloodMessages();
+    const hash = message!.update.metadata.hash!;
+    const waitForText = (text: string) =>
+      vi.waitFor(
+        () =>
+          expect(fs.readFileSync('gt_generated.blood', 'utf8')).toContain(text),
+        { timeout: 3000 }
+      );
+    const abort = new AbortController();
+    const watching = watchBlood(settings, false, abort.signal);
+    try {
+      await waitForText('"Save"');
+      fs.mkdirSync('../translations');
+      const target = '../translations/es.json';
+      fs.writeFileSync(target, JSON.stringify({ [hash]: 'Guardar' }));
+      await waitForText('"Guardar"');
+      fs.writeFileSync(target + '.tmp', JSON.stringify({ [hash]: 'Salvar' }));
+      fs.renameSync(target + '.tmp', target);
+      await waitForText('"Salvar"');
+    } finally {
+      abort.abort();
+      await watching;
     }
   });
 
