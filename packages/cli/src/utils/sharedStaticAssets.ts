@@ -260,9 +260,8 @@ function translatedImagePaths(settings: Settings, cwd: string): Set<string> {
 function resolveAssetPaths(
   include: string[],
   cwd: string,
-  settings: Settings
+  translated: Set<string>
 ): Set<string> {
-  const translated = translatedImagePaths(settings, cwd);
   const assetPaths = new Set<string>();
   for (let pattern of include) {
     if (pattern.startsWith('/')) pattern = pattern.slice(1);
@@ -275,6 +274,21 @@ function resolveAssetPaths(
   return assetPaths;
 }
 
+// Case-insensitive filesystems give one file several spellings, and Windows file IDs overflow a number.
+async function isSameFileAsAny(
+  file: string,
+  others: Set<string>
+): Promise<boolean> {
+  const { dev, ino } = await fs.promises.stat(file, { bigint: true });
+  for (const other of others) {
+    const stat = await fs.promises
+      .stat(other, { bigint: true })
+      .catch(() => undefined);
+    if (stat && stat.ino === ino && stat.dev === dev) return true;
+  }
+  return false;
+}
+
 export async function mirrorAssetsToLocales(settings: Settings) {
   const cfg = settings.sharedStaticAssets;
   if (!cfg?.mirrorToLocales) return;
@@ -284,7 +298,9 @@ export async function mirrorAssetsToLocales(settings: Settings) {
   const include = toArray(cfg.include);
   if (include.length === 0) return;
 
-  const assetPaths = resolveAssetPaths(include, cwd, settings);
+  // Downloaded translations of images are not ours to overwrite with a shared copy
+  const translated = translatedImagePaths(settings, cwd);
+  const assetPaths = resolveAssetPaths(include, cwd, translated);
   if (assetPaths.size === 0) return;
 
   const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
@@ -365,6 +381,7 @@ export async function mirrorAssetsToLocales(settings: Settings) {
 
       const relFromSource = path.relative(bestSource, assetAbs);
       const targetAsset = path.resolve(bestTarget, relFromSource);
+      if (translated.has(path.normalize(targetAsset))) continue;
 
       // Skip if target already exists with same size
       try {
@@ -373,6 +390,7 @@ export async function mirrorAssetsToLocales(settings: Settings) {
           fs.promises.stat(targetAsset),
         ]);
         if (dstStat.isFile() && srcStat.size === dstStat.size) continue;
+        if (await isSameFileAsAny(targetAsset, translated)) continue;
       } catch {
         // target doesn't exist, proceed with copy
       }
@@ -401,7 +419,11 @@ export async function processSharedStaticAssets(settings: Settings) {
   if (include.length === 0) return;
 
   // Resolve assets
-  const assetPaths = resolveAssetPaths(include, cwd, settings);
+  const assetPaths = resolveAssetPaths(
+    include,
+    cwd,
+    translatedImagePaths(settings, cwd)
+  );
   if (assetPaths.size === 0) return;
 
   if (!cfg.outDir) return;
