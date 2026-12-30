@@ -36,7 +36,7 @@ const CURRENCIES = `
 function localeCurrency(locale) {
   const tag = new Intl.Locale(locale);
   const { region } = tag;
-  // Only the Unicode extension sets a currency or region. Skip private use.
+  // Only the Unicode extension sets a currency or region, not private-use subtags.
   const extension =
     /-u(-.*?)(?=-[a-z\d]-|$)/.exec(`${tag}`.split('-x-')[0])?.[1] ?? '';
   const chosen = /-cu-([a-z]{3})(?=-|$)/.exec(extension)?.[1];
@@ -90,12 +90,15 @@ export function createGTImports({ formatIcu, memory }) {
 
   function skeleton(kind, value, style, locale, timeZone) {
     if (/[{}'<]/.test(style)) throw new RangeError('Invalid skeleton');
-    // ICU can spell a compound unit in two tokens. Intl takes it whole.
+    // Intl takes a compound unit whole, but ICU can spell it in two tokens.
     const per = /per-measure-unit\/[a-z]+-(\S+) ?/.exec(style);
     if (per)
       style = style
         .replace(per[0], '')
-        .replace(/measure-unit\/[a-z]+-(\S+)/, `unit/$1-per-${per[1]}`)
+        .replace(
+          /(?:measure-unit\/[a-z]+-|unit\/)(\S+)/,
+          `unit/$1-per-${per[1]}`
+        )
         .trim();
     return formatIcu(
       `{v, ${kind}, ${style}}`,

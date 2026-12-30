@@ -161,8 +161,7 @@ static int open_number(Handles *h, const Key *k) {
 }
 
 #if defined(_WIN32)
-// Windows 10 lacks uplrules_selectFormatted, and uplrules_select miscounts the decimals of some
-// doubles. A plural message counts them exactly.
+// Windows 10 lacks uplrules_selectFormatted, and uplrules_select miscounts some decimals.
 static UMessageFormat *open_plural_message(const char *locale) {
     static const char pattern[] =
         "{0,plural,zero{zero}one{one}two{two}few{few}many{many}other{other}}";

@@ -28,6 +28,7 @@ pub fn differences() -> str needs { gt.Intl } {
     expect(mut r, "compound unit", gt.number("en-US", 2.0, "::unit/kilometer-per-hour .### rounding-mode-half-up", ""), "2 km/h")
     expect(mut r, "split unit", gt.number("en-US", 2.0, "::measure-unit/length-kilometer per-measure-unit/duration-hour", ""), "2 km/h")
     expect(mut r, "separated unit", gt.number("en-US", 2.0, "::measure-unit/length-kilometer unit-width-full-name per-measure-unit/duration-hour", ""), "2 kilometers per hour")
+    expect(mut r, "mixed unit", gt.number("en-US", 2.0, "::unit/kilometer per-measure-unit/duration-hour", ""), "2 km/h")
     expect(mut r, "volume unit", gt.number("en-US", 2.5, "::unit/liter .### rounding-mode-half-up", ""), "2.5 L")
     expect(mut r, "integer width", gt.number("en-US", 7.0, "::integer-width/*000", ""), "007")
     expect(mut r, "percent skeleton", gt.number("en-US", 0.125, "::%x100 .0 rounding-mode-half-up", ""), "12.5%")

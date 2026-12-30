@@ -73,9 +73,8 @@ static int append_unit(char *out, size_t cap, const char *stem, const char *unit
     return 0;
 }
 
-// Windows 10 and Android 10 and 11 ship an ICU that predates `unit/`, `%x100` and
-// `integer-width/*`. Newer versions reject some of the older spellings, so callers
-// try this only after ICU refuses the original. Returns 0 if nothing can change.
+// Windows 10 and Android 10 and 11 need these older spellings, but newer ICU versions
+// reject some of them, so try this only after ICU refuses the original.
 static int legacy_skeleton(char *out, size_t cap, const char *skeleton) {
     static const char width[] = "integer-width/*";
     int changed = 0;
@@ -111,9 +110,7 @@ uint64_t gt_icu_number(const uint8_t *tag, size_t tag_len, int64_t integer, doub
                        const uint8_t *mode, size_t mode_len, const uint8_t *code, size_t code_len,
                        uint8_t *out, size_t cap);
 
-// These platforms pick a fractional category with a plural message, which rounds half-even.
-// Give it the value that readers see. Plural rules ignore the sign and treat every
-// non-finite value alike.
+// Plural messages round half-even, so they need the half-up value that readers see.
 static double visible_value(double value) {
     static const char style[] = "::.### rounding-mode-half-up group-off latin";
     uint8_t text[512];
