@@ -376,6 +376,26 @@ fn draw() {
       'Duplicate Blood message field "title"'
     );
   });
+
+  it.each(['a', 'b'])(
+    'reserves rich tag bindings before upload when the rich field is in %s.blood',
+    async (file) => {
+      write(
+        file + '.blood',
+        '@derive(gt.Messages) struct A { help: str = "<guide>Read</guide>" }'
+      );
+      write(
+        (file === 'a' ? 'b' : 'a') + '.blood',
+        '@derive(gt.Messages) struct B { help_links: str = "Links" }'
+      );
+      const conflict =
+        /b\.blood \(1:\d+\).*help_links.*tag bindings.*a\.blood:1/;
+      await expect(readBloodMessages()).rejects.toThrow(conflict);
+      expect((await inline()).errors).toEqual([
+        expect.stringMatching(conflict),
+      ]);
+    }
+  );
 });
 
 it('rejects fields that cannot compile before uploading updates', async () => {

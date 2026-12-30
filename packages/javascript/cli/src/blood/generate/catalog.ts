@@ -186,15 +186,12 @@ export function generateCatalog(
   const config = localeConfig(locales, mapping);
   const scope = provider(locales, !!packs);
   const output = [header, 'namespace t', config.output, scope.output];
-  const named = new Set(messages.map((m) => m.name).filter(Boolean));
   const tags = new Map<NonNullable<BloodMessage['tag']>, string>();
   // Formatting metadata and the kind of numeric input do not contribute
   // to the GT hash. Keep one translation but separate native signatures.
   const emitted = new Map<string, Map<string, string>>();
   for (const m of messages) {
     try {
-      if (m.rich && m.name && named.has(m.name + '_links'))
-        throw new Error(m.name + '_links is reserved for typed tag bindings');
       let name = m.name
         ? fieldName(m.name)
         : 'gt_inline_' + m.update.metadata.hash;

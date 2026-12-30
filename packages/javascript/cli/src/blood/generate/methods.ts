@@ -100,11 +100,12 @@ export function links(tree: MessageTree, name: string, fields: Fields) {
     ([tag, key]) =>
       `gt.Action { tag: ${literal(tag)}, msg: move bindings.${key} }`
   );
+  const method = name === 'bindings' || name === 'text' ? 't.' + name : name;
   // Generic Copy is conditional on the action type also being Copy.
   const copy = params.length <= 8 && ![...fields.values()].includes('str');
   return `${copy ? '@derive(Copy)\n' : ''}pub struct Links_${name}<Msg> { ${params.join(', ')} }
 pub fn ${name}_links<Msg: std.Clone>(move bindings: Links_${name}<Msg>) -> gt.Interactive<Msg> needs { Intl } {
-    let text = ${name}(${args.join(', ')})
+    let text = ${method}(${args.join(', ')})
     gt.interactive(move text, [${actions.join(', ')}])
 }`;
 }

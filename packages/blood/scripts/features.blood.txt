@@ -12,7 +12,7 @@ pub struct Extra {
     length: str = "{size, number, ::unit/meter}"
     when: str = "{stamp, date, ::yMMMd} {time, time, ::HHmm}"
     escaped: str = r#"Pay $4 for {item} or "$'{not_code}'"."#
-    visit: str = "Visit <website>our website</website>"
+    bindings: str = "Visit <website>our website</website>"
     invite: str = "See <profile>{who}</profile> or <guide>more</guide>."
     manage: str = "Manage <project>{name}</project>"
     open_project: str = "View <project>{name}</project>"
@@ -33,7 +33,9 @@ test "generated formats, tags, derives and escaping" {
         assert t.escaped(item: "tea") == r#"Pay $4 for tea or "${not_code}"."#
         assert action(true) == "Archive project"
         assert action(false) == "Remove project"
-        assert t.visit().runs[1].has("website")
+        let site: gt.Interactive<Msg> = t.bindings_links(website: .Help)
+        assert site.message.runs[1].has("website")
+        assert site.actions[0].msg == .Help
         let text = t.nested(status: "open", title: "</strong>💡")
         assert text.plain() == "Go to </strong>💡"
         assert text.runs[1].tags == ["a", "strong"]

@@ -142,16 +142,23 @@ async function scan(
             ...(tag && { tag }),
           };
           if (name) {
-            const previous = names.get(name);
-            if (previous)
+            const functions = rich ? [name, name + '_links'] : [name];
+            for (const key of functions) {
+              const previous = names.get(key);
+              if (!previous) continue;
+              const conflict =
+                previous.name === name
+                  ? `Duplicate Blood message field "${name}"`
+                  : `"${key}" is reserved for typed tag bindings`;
               throw bloodError(
                 file,
                 code,
                 start,
-                `Duplicate Blood message field "${name}", first declared at ${previous.file}:${previous.line}`,
-                'Use unique names across @derive(gt.Messages) fields'
+                `${conflict}, first declared at ${previous.file}:${previous.line}`,
+                'Use unique names across @derive(gt.Messages) fields and their generated helpers'
               );
-            names.set(name, message);
+            }
+            for (const key of functions) names.set(key, message);
           }
           messages.push(message);
         }

@@ -264,6 +264,16 @@ describe('Blood catalog scopes', () => {
     expect(code).not.toContain('pub layer Packs');
   });
 
+  it.each(['bindings', 'text'])(
+    'qualifies a rich message shadowed by the local %s',
+    async (name) => {
+      const build = await field('Read <guide>{topic}</guide>', name);
+      expect(build()).toContain(
+        `let text = t.${name}(topic: move bindings.topic)`
+      );
+    }
+  );
+
   it.each([
     'num',
     'Ordinal',
