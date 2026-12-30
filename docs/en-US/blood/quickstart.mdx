@@ -11,7 +11,7 @@ related:
 
 ---
 
-The General Translation CLI reads messages in your Blood source and generates native functions. Your app can display translated text offline. You can run this example without an account or an API key.
+Write a greeting like [`t"Hello, $name!"`](/docs/blood/guides/writing-messages#greeting) directly in your Blood source. The General Translation CLI compiles messages into native functions so your app can display translations offline. In this example, you'll switch a file count from English to Spanish without an account or an API key.
 
 ## Requirements [#requirements]
 
@@ -21,7 +21,7 @@ The General Translation CLI reads messages in your Blood source and generates na
 
 ## Quickstart [#quickstart]
 
-Build the preview CLI and install the SDK from the same Git commit. Keep the same shell open so the app can use the exported path and revision.
+Build the preview CLI and install the SDK from the same Git commit. Keep the same shell open for the exported path and revision. If you already have a Blood app, complete step 1 and then skip to [Set up an existing app](#existing-app).
 
 ### 1. Build the preview CLI
 
@@ -39,9 +39,9 @@ export GT_REV="$(git rev-parse HEAD)"
 node "$GT_CLI" --version
 ```
 
-### 2. Create a Blood app
+### 2. Create the demo app
 
-Create a sibling directory outside the checkout. If you have an existing app, change to the directory containing its `package.blood` instead.
+Create a new `demo` directory alongside the checkout.
 
 ```bash
 cd ..
@@ -56,7 +56,7 @@ Install the native package as `gt`. The `--path` flag selects the SDK inside the
 blood pkg add "github:generaltranslation/gt@$GT_REV" --path packages/blood --name gt --allow-ffi
 ```
 
-Commit `package.blood` and `package.lock`. Only the SDK and the generated translations ship with your app.
+Only the SDK and the generated translations ship with your app.
 
 ### 3. Add a message
 
@@ -89,22 +89,27 @@ The app prints `3 files`. Until you add a translation, the app uses the source w
 
 ### 5. Try Spanish offline
 
-In the new `demo` app, generate the English catalog and copy it to start a Spanish translation.
+Generate both catalogs. The CLI fills new entries in `translations/es.json` with the English source text.
 
 ```bash
-node "$GT_CLI" generate --source-only --metadata
-cp translations/en.json translations/es.json
+node "$GT_CLI" generate
 ```
 
-Open `translations/es.json`. Keep the message hash and the `"v0", "plural"` pair. Replace the object containing `one` and `other` with the following object. Spanish also uses a `many` branch. The number `0` stands for the formatted count, so keep the space before `archivos`.
+For this demo, replace `translations/es.json` with the following file. If you changed the English message, keep the hash the CLI generated for it.
 
-```json
+```json title="translations/es.json"
 {
-  "one": "Un archivo",
-  "many": [0, " archivos"],
-  "other": [0, " archivos"]
+  "17480c6d1ce7f779": [
+    ["v0", "plural", {
+      "one": "Un archivo",
+      "many": [0, " archivos"],
+      "other": [0, " archivos"]
+    }]
+  ]
 }
 ```
+
+Spanish uses a `many` branch as well as `one` and `other`. The number `0` stands for the formatted count, so keep the space before `archivos`.
 
 Change `t.set_locale("en")` to `t.set_locale("es")` in `main.blood`. Rebuild with `--strict` to check that the translation includes every required branch.
 
@@ -115,6 +120,24 @@ blood run demo.main
 ```
 
 The app prints `3 archivos`. Change `3i64` to `1i64` and repeat the last three commands to see `Un archivo`. For larger projects, [generate and download translations](/docs/blood/guides/managing-translations) with the CLI.
+
+## Set up an existing app [#existing-app]
+
+After [building the preview CLI](#quickstart), change to the directory containing your app's `package.blood`. Install the SDK and [configure your locales](/docs/blood/reference/commands/init). The CLI keeps your configured locales and prompts for any missing ones in an interactive terminal. Passing `--locales` replaces the whole target list.
+
+```bash
+blood pkg add "github:generaltranslation/gt@$GT_REV" --path packages/blood --name gt --allow-ffi
+node "$GT_CLI" configure
+```
+
+In your existing entry point, provide [`t.Intl`](/docs/blood/reference/functions/locales#scope) around your app and [add a message](/docs/blood/guides/writing-messages#greeting). Generate the module, then run your app as usual.
+
+```bash
+node "$GT_CLI" blood
+blood check --frozen
+```
+
+Commit `package.blood`, `package.lock`, and `gt.config.json`. The CLI reads your [existing catalogs](/docs/blood/reference/config#sources) when it builds the module.
 
 ## Try the bilingual inbox [#inbox]
 
@@ -128,4 +151,4 @@ blood test --frozen --release
 blood run desk.main
 ```
 
-Select **Español**, mark the messages as read, and reset the count. Follow the guide link to toggle a hint in the selected language. The [inbox source](https://github.com/generaltranslation/gt/blob/47d84ba8b7ae57afc7aa8a63a0324c19f3f9acf4/packages/blood/examples/inbox/main.blood) shows how the app handles each action.
+Use the language button to switch between **English** and **español**. Mark the messages as read and reset the count. Follow the guide link to toggle a hint in the selected language. The [inbox source](https://github.com/generaltranslation/gt/blob/47d84ba8b7ae57afc7aa8a63a0324c19f3f9acf4/packages/blood/examples/inbox/main.blood) shows how the app handles each action.

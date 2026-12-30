@@ -24,11 +24,11 @@ export GT_CLI="$PWD/packages/cli/dist/main.js"
 export GT_REV="$(git rev-parse HEAD)"
 ```
 
-In your app's `package.blood` directory, install the SDK and configure your locales. The `--allow-ffi` flag permits native ICU calls.
+In the directory containing your app's `package.blood`, install the SDK and configure your locales. The `--allow-ffi` flag permits native ICU calls. The CLI keeps your configured locales and prompts for any missing ones in an interactive terminal.
 
 ```bash
 blood pkg add "github:generaltranslation/gt@$GT_REV" --path packages/blood --name gt --allow-ffi
-node "$GT_CLI" init --default-locale en --locales es
+node "$GT_CLI" configure
 ```
 
 After adding your first message, generate the `t` namespace before checking the app.

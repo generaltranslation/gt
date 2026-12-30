@@ -331,6 +331,10 @@ description: A test
     'Allows the Vue docs index'
   );
   assert(
+    isGeneratedMachineRoute('/docs/blood/llms.txt'),
+    'Allows the Blood docs index'
+  );
+  assert(
     isGeneratedMachineRoute('/en-US/docs/platform/openapi/llms-full.txt'),
     'Allows a locale-prefixed OpenAPI bundle'
   );

@@ -41,10 +41,16 @@ To upload source messages, request translations, and download the results, run [
 node "$GT_CLI" translate
 ```
 
-If the project already has translations, use [`gt download`](/docs/cli/reference/commands/download) to fetch them.
+To fetch completed translations without requesting new ones, use [`gt download`](/docs/cli/reference/commands/download#notes). By default, it requires the `_versionId` saved in `gt.config.json` by `gt translate` or [`gt stage`](/docs/cli/reference/commands/stage).
 
 ```bash
 node "$GT_CLI" download
+```
+
+In a fresh checkout without `_versionId`, use the following command if your source matches a version already uploaded to the project. The CLI derives the version from your current messages.
+
+```bash
+node "$GT_CLI" download --omit-config-ids
 ```
 
 Both workflows rebuild the native module after a successful download. With the example configuration, inspect `translations/es.json`, then [select Spanish](/docs/blood/guides/switching-locales) and check the wording in the app.
@@ -52,12 +58,16 @@ Both workflows rebuild the native module after a successful download. With the e
 ## Check a release [#release]
 
 1. Commit the catalogs and `gt_generated.blood` together. In [pack mode](/docs/blood/guides/loading-packs), include the resources for the current build.
-2. Run [strict validation and the freshness check](/docs/blood/reference/commands/blood#checks) in continuous integration.
-3. Run Blood's type checker. Review the translated text in context for meaning and layout.
+2. In your continuous integration job, [build the preview CLI](/docs/blood/quickstart#quickstart) at the same revision as the SDK in `package.lock`. Set `GT_CLI` to the absolute path of `packages/cli/dist/main.js` in that checkout. If the build and checks run in separate shells, pass the path to the check step.
+3. From the app directory, fetch the locked dependencies and run [strict validation and the freshness check](/docs/blood/reference/commands/blood#checks) before Blood's type checker.
 
 ```bash
-node "$GT_CLI" blood --strict --check
+set -e
+blood pkg fetch --frozen
+node "${GT_CLI:?Set GT_CLI to the built preview CLI}" blood --strict --check
 blood check --frozen
 ```
 
-If an output is stale, regenerate it with `node "$GT_CLI" blood` before rerunning the checks. Missing translations require an updated catalog.
+If you also commit the source catalog and its metadata, check those files separately with `node "$GT_CLI" generate --source-only --metadata --check`.
+
+Regenerate stale modules and packs with `node "$GT_CLI" blood`. Missing translations require an updated catalog. Review the translated text in the app for meaning and layout.

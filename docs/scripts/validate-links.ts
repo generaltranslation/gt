@@ -53,6 +53,7 @@ const MACHINE_DOC_SCOPES = [
   'vue',
   'node',
   'python',
+  'blood',
   'integrations',
 ];
 const GENERATED_DOC_ROUTES = new Set([

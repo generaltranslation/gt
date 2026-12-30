@@ -32,7 +32,7 @@ For a UI app, put `ui.run` inside `provide { ui.WindowHost, t.Intl }`. Save the 
 
 ### 1. Label the control
 
-Get the next locale and show its name in its own language. With English and Spanish configured, an English-speaking user sees **Español**.
+Get the next locale and show its name in its own language. With English and Spanish configured, the button reads **español** when the app is in English and **English** when the app is in Spanish.
 
 ```text
 let current = t.locale()
