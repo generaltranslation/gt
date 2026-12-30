@@ -37,8 +37,6 @@ const config: KnipConfig = {
       // Loaded with `knip --config`.
       entry: ['knip.production.ts'],
       project: ['**', '!tests/seeds/**'],
-      // CI runs it from the ignored tests/apps/cli-test-app workspace.
-      ignoreBinaries: ['gt'],
       // Pinned at the root to keep one postcss instance across peer-dependency resolutions (#1944).
       ignoreDependencies: ['postcss'],
     },
