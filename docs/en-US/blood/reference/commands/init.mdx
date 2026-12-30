@@ -15,7 +15,9 @@ gt init --default-locale en --locales es
 
 In a new Blood project, `gt init` asks before it runs `blood pkg add` to install the SDK from `generaltranslation/gt` with permission to call native ICU functions. Declining leaves your files unchanged. Non-interactive setup, including `--json`, requires `--allow-ffi` for this installation.
 
-The CLI selects the SDK revision and Blood records it in `package.lock`. If `package.blood` already declares `gt` or `gt-blood`, setup keeps the dependency and its permissions. Use `gt configure` after installation to change local catalog settings without installing packages. Both commands preserve unrelated configuration and leave the app source unchanged. Run [`gt blood`](/docs/blood/reference/commands/blood) separately to generate the module.
+The CLI installs the matching SDK as `gt`. Blood records the revision in `package.lock`. If `package.blood` already declares `gt` or `gt-blood`, setup leaves that dependency and its permissions unchanged. The official SDK requires the name `gt`.
+
+Use `gt configure` after installation to change local catalog settings without installing packages. Both commands preserve unrelated configuration and leave the app source unchanged. Run [`gt blood`](/docs/blood/reference/commands/blood) separately to generate the module.
 
 ## Flags [#flags]
 
