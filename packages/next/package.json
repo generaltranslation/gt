@@ -284,6 +284,26 @@
         "types": "./dist/internal/_join.d.ts",
         "default": "./dist/internal/_join.js"
       }
+    },
+    "./internal/_auto": {
+      "react-server": {
+        "import": {
+          "types": "./dist/internal/_auto.rsc.d.mts",
+          "default": "./dist/internal/_auto.rsc.mjs"
+        },
+        "default": {
+          "types": "./dist/internal/_auto.rsc.d.ts",
+          "default": "./dist/internal/_auto.rsc.js"
+        }
+      },
+      "import": {
+        "types": "./dist/internal/_auto.d.mts",
+        "default": "./dist/internal/_auto.mjs"
+      },
+      "default": {
+        "types": "./dist/internal/_auto.d.ts",
+        "default": "./dist/internal/_auto.js"
+      }
     }
   },
   "keywords": [

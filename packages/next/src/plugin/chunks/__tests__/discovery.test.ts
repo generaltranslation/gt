@@ -27,6 +27,26 @@ function fixture(files: Record<string, string>) {
   return root;
 }
 
+it.each([
+  [{}, 'manifestPath'],
+  [{ manifestPath: '' }, 'manifestPath'],
+  [{ manifestPath: 42 }, 'manifestPath'],
+  [{ manifestPath: 'missing.json', autoInject: 'true' }, 'autoInject'],
+  [{ manifestPath: 'missing.json', autoInject: null }, 'autoInject'],
+] as const)(
+  'rejects invalid chunk options before resolving the manifest (%j)',
+  (options, key) => {
+    const expected = key === 'autoInject' ? 'boolean' : 'non-empty string';
+    // @ts-expect-error JavaScript configs can supply invalid options.
+    expect(() => withTranslationChunks({}, options)).toThrow(
+      new RegExp(
+        `Invalid withTranslationChunks option.*${key}.*${expected}.*next\\.config`,
+        's'
+      )
+    );
+  }
+);
+
 it('resolves the injected join helper from the app even for a sibling without gt-next', () => {
   const manifest = {
     format: 'gt-extract-manifest',
@@ -58,6 +78,21 @@ it('resolves the injected join helper from the app even for a sibling without gt
   const config = withTranslationChunks(
     { turbopack: { resolveAlias: { existing: './local.js' } } },
     { manifestPath: join(app, '.gt/manifest.json') }
+  );
+  expect(JSON.stringify(config.turbopack?.rules)).not.toContain(
+    'segmentLoader.js'
+  );
+  const enabled = withTranslationChunks(
+    {
+      turbopack: { rules: { '*.{js,jsx,ts,tsx}': { loaders: ['existing'] } } },
+    },
+    { manifestPath: join(app, '.gt/manifest.json'), autoInject: true }
+  );
+  expect(enabled.turbopack?.rules?.['*.{js,jsx,ts,tsx}']).toEqual({
+    loaders: ['existing'],
+  });
+  expect(JSON.stringify(enabled.turbopack?.rules)).toContain(
+    'segmentLoader.js'
   );
   const aliases = config.turbopack?.resolveAlias;
   expect(aliases?.existing).toBe('./local.js');

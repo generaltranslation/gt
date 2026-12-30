@@ -6,11 +6,11 @@ import micromatch from 'micromatch';
 import * as v from 'valibot';
 import { createGtNextPluginDiagnostic } from '../../errors/diagnostics';
 
-const pattern = v.pipe(v.string(), v.nonEmpty());
+export const nonEmptyPath = v.pipe(v.string(), v.nonEmpty());
 export const scopeSchema = v.object({
-  project: pattern,
-  include: v.pipe(v.array(pattern), v.nonEmpty()),
-  exclude: v.array(pattern),
+  project: nonEmptyPath,
+  include: v.pipe(v.array(nonEmptyPath), v.nonEmpty()),
+  exclude: v.array(nonEmptyPath),
 });
 
 export function fail(whatHappened: string, details: string): never {

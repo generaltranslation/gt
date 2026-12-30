@@ -18,6 +18,7 @@ export default function nextConfig(phase) {
       });
   if (phase !== PHASE_PRODUCTION_BUILD) return config;
   return withTranslationChunks(config, {
+    autoInject: true,
     manifestPath: app
       ? '.gt/manifest.json'
       : require.resolve('./.gt/manifest.json'),
