@@ -201,6 +201,13 @@ describe('Blood CLI onboarding', () => {
     }
   });
 
+  it('reports external source globs before starting a partial watch', async () => {
+    await run('init', '--default-locale', 'en', '--locales', 'es');
+    await expect(
+      run('blood', '--watch', '--src', '../shared/**/*.blood')
+    ).rejects.toThrow(/--watch cannot track src/);
+  });
+
   it('watches shared catalogs created and replaced outside the app', async () => {
     fs.mkdirSync('app');
     fs.renameSync('package.blood', 'app/package.blood');

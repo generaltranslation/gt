@@ -288,6 +288,38 @@ fn draw() {
     expect((await inline(true)).updates).toHaveLength(2);
   });
 
+  it.each(['a', 'z'])(
+    'retains unambiguous upload metadata when shared labels sort at %s',
+    async (name) => {
+      write('m.blood', 't"Save" t"Delete"');
+      write(
+        name + '.blood',
+        '@derive(gt.Messages) struct Copy { @gt.Messages(id: "toolbar.save") save: str = "Save" } t"${t.derive(if flag { "Delete" } else { "Archive" })}"'
+      );
+      const { files } = await collectFiles(
+        {} as TranslateFlags,
+        {
+          defaultLocale: 'en',
+          locales: ['es'],
+          publish: false,
+          files: {
+            placeholderPaths: { gt: '[locale].json' },
+            gtJson: { parsingFlags: GT_PARSING_FLAGS_DEFAULT },
+          },
+        } as Settings,
+        Libraries.GT_BLOOD
+      );
+      const key = (source: string) =>
+        hashSource({ dataFormat: 'MESSAGE_TREE', source });
+      const staticId = hashMessageVariants([key('Delete'), key('Archive')]);
+      expect(files[0]?.formatMetadata).toMatchObject({
+        [key('Save')]: { id: 'toolbar.save' },
+        [key('Delete')]: { staticId },
+        [key('Archive')]: { staticId },
+      });
+    }
+  );
+
   it('collects message trees and field metadata for the GTJSON upload', async () => {
     write(
       'labels.blood',
@@ -453,6 +485,7 @@ describe('Blood tag scope', () => {
         if opt is .Table(t) && t.plural(n) == "test" { t.plural(n) }
         if opt is .Table { item: t } { t.plural(n) }
         use_tbl(item, { t: Table => t.plural(n) })
+        gt.T(mut table, move text) { mut t, move run => t.num(run.text) }
         match opt { .Table(t) if n > 0 => t.plural(n), .Other => t"Second" }
         t .plural(n, other: "Third")
       }
@@ -462,6 +495,13 @@ describe('Blood tag scope', () => {
       '{v0, plural, other {First}}',
       'Second',
       '{v0, plural, other {Third}}',
+    ]);
+  });
+
+  it('respects closure bindings inside ordinary interpolations', async () => {
+    write('local.blood', 't"Results: ${items.map { t => t.num() }.len()}"');
+    expect((await readBloodMessages()).map((m) => m.source)).toEqual([
+      'Results: {v0}',
     ]);
   });
 

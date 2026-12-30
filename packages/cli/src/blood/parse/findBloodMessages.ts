@@ -1,5 +1,7 @@
 import type { Updates } from 'generaltranslation';
 import {
+  armBindsT,
+  bindsT,
   bloodError,
   literal,
   startsWith,
@@ -24,33 +26,6 @@ type Site = {
 
 function isVisibility(token: Token | undefined): boolean {
   return token?.text === 'pub' || token?.text === 'priv';
-}
-
-function bindsT(pattern: Token | undefined): boolean {
-  if (!pattern) return false;
-  if (pattern.text === 't') return true;
-  return (
-    pattern.body?.some((part, i, fields) => {
-      if (
-        part.text === 't' &&
-        (fields[i + 1]?.text === ':' || fields[i - 1]?.text === '.')
-      )
-        return false;
-      return bindsT(part);
-    }) ?? false
-  );
-}
-
-function armBindsT(tokens: Token[], arrow: number) {
-  // A guard follows the pattern, while a closure parameter can have a type.
-  let end = arrow;
-  for (let i = arrow - 1; i >= 0; i--) {
-    const word = tokens[i]!.text;
-    if (word === '=>' || word === ',') break;
-    if (word === 'if') end = i;
-    if (word === ':' && tokens[i - 1]?.text === 't') return true;
-  }
-  return tokens[end - 2]?.text !== '.' && bindsT(tokens[end - 1]);
 }
 
 function afterInitializer(tokens: Token[], start: number, source: string) {

@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { once } from 'node:events';
+import fg from 'fast-glob';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { logErrorAndExit } from '../../console/logging.js';
 import { logger } from '../../console/logger.js';
 import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
 import type { Settings } from '../../types/index.js';
@@ -14,6 +17,24 @@ export async function watchBlood(
   signal?: AbortSignal
 ) {
   const cwd = process.cwd();
+  for (const { base } of fg.generateTasks(settings.src ?? [])) {
+    const relative = path.relative(cwd, base);
+    if (
+      relative === '..' ||
+      relative.startsWith('..' + path.sep) ||
+      path.isAbsolute(relative)
+    ) {
+      return logErrorAndExit(
+        createDiagnosticMessage({
+          source: 'gt blood',
+          severity: 'Error',
+          whatHappened:
+            '--watch cannot track src paths outside the app directory',
+          fix: 'Use sources inside the app or run gt blood without --watch',
+        })
+      );
+    }
+  }
   const files = new Set(
     settings.locales
       .map(

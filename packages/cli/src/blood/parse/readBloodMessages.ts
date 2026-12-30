@@ -251,7 +251,7 @@ export async function createBloodInlineUpdates(
   );
   const updates = messages.map(({ update }) => update);
   if (!preserveOccurrences) {
-    resolveReviewPolicies(updates);
+    mergeSharedMetadata(updates);
     dedupeUpdates(updates);
   }
   return { updates, errors, warnings: [] };
@@ -259,13 +259,26 @@ export async function createBloodInlineUpdates(
 
 // Only requires_review: true changes a hash, so an opt-out can share one with
 // a use that inherits the project default. The default wins for both.
-function resolveReviewPolicies(updates: Updates) {
-  const inherited = new Set(
-    updates
-      .filter(({ metadata }) => metadata.requiresReview === undefined)
-      .map(({ metadata }) => metadata.hash)
-  );
-  for (const { metadata } of updates) {
-    if (inherited.has(metadata.hash)) delete metadata.requiresReview;
+function mergeSharedMetadata(updates: Updates) {
+  const groups = new Map<string, Updates>();
+  for (const update of updates) {
+    const hash = update.metadata.hash;
+    if (!hash) continue;
+    const group = groups.get(hash);
+    if (group) group.push(update);
+    else groups.set(hash, [update]);
+  }
+  for (const group of groups.values()) {
+    if (group.length === 1) continue;
+    // dedupeUpdates retains the first occurrence, but the upload has only one slot per hash.
+    const first = group[0]!.metadata;
+    if (group.some(({ metadata }) => metadata.requiresReview === undefined))
+      delete first.requiresReview;
+    for (const key of ['id', 'staticId'] as const) {
+      const values = new Set(group.map(({ metadata }) => metadata[key]));
+      values.delete(undefined);
+      if (values.size === 1) first[key] = [...values][0];
+      else delete first[key];
+    }
   }
 }

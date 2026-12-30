@@ -47,6 +47,45 @@ export function bloodError(
   );
 }
 
+export function bindsT(pattern: Token | undefined): boolean {
+  if (!pattern) return false;
+  if (pattern.text === 't') return true;
+  return (
+    pattern.body?.some((part, i, fields) => {
+      if (
+        part.text === 't' &&
+        (fields[i + 1]?.text === ':' || fields[i - 1]?.text === '.')
+      )
+        return false;
+      return bindsT(part);
+    }) ?? false
+  );
+}
+
+export function armBindsT(tokens: Token[], arrow: number) {
+  // A guard follows the pattern, while a closure parameter can have a type.
+  // The first closure parameter can precede several comma-separated parameters.
+  if (tokens.findIndex((token) => token.text === '=>') === arrow) {
+    for (let i = 0; i < arrow; i++) {
+      if (tokens[i]?.text === 'if') break;
+      if (
+        tokens[i]?.text === 't' &&
+        tokens[i - 1]?.text !== '.' &&
+        [',', ':'].includes(tokens[i + 1]?.text ?? '')
+      )
+        return true;
+    }
+  }
+  let end = arrow;
+  for (let i = arrow - 1; i >= 0; i--) {
+    const word = tokens[i]!.text;
+    if (word === '=>' || word === ',') break;
+    if (word === 'if') end = i;
+    if (word === ':' && tokens[i - 1]?.text === 't') return true;
+  }
+  return tokens[end - 2]?.text !== '.' && bindsT(tokens[end - 1]);
+}
+
 const pairs = new Map([
   ['(', ')'],
   ['[', ']'],

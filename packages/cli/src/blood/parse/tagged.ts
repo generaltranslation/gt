@@ -3,6 +3,7 @@ import { messageVariants } from './derive.js';
 import { icuToMessage } from '@generaltranslation/icu/convert';
 import { forEachPlaceholder } from '@generaltranslation/icu/internal';
 import {
+  armBindsT,
   literal,
   startsWith,
   type Fail,
@@ -287,7 +288,10 @@ function validate(source: string, expected: Map<string, Shape>, fail: Fail) {
 }
 
 function checkValue(tokens: Token[], fail: Fail) {
+  let shadowed = false;
   for (const [i, token] of tokens.entries()) {
+    if (token.text === '=>') shadowed = armBindsT(tokens, i);
+    if (shadowed) continue;
     if (token.body) checkValue(token.body, fail);
     if (token.parts) {
       // The extractor visits nested t"…" messages separately. Interpolations
