@@ -7,11 +7,13 @@ import { watchBlood } from '../../blood/generate/watch.js';
 import { readBloodMessages } from '../../blood/parse/readBloodMessages.js';
 import { generateSettings } from '../../config/generateSettings.js';
 import { logger } from '../../console/logger.js';
+import { promptConfirm } from '../../console/logging.js';
 import { BLOOD_CONFIG_SCHEMA_URL } from '../../utils/constants.js';
 import { main } from '../../index.js';
 
 vi.mock('../../console/logging.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../console/logging.js')>()),
+  promptConfirm: vi.fn(),
   logErrorAndExit(message: string): never {
     throw new Error(message);
   },
@@ -70,6 +72,42 @@ describe('Blood CLI onboarding', () => {
       run('init', '--allow-ffi', '--default-locale', 'en', '--locales', '!!!')
     ).rejects.toThrow(/not a valid locale/);
     expect(fs.readdirSync('.')).toEqual(['package.blood']);
+  });
+
+  it('leaves the project untouched when native access is declined', async () => {
+    const manifest = 'Package { name: "demo", deps: [] }';
+    fs.writeFileSync('package.blood', manifest);
+    const stdin = process.stdin.isTTY;
+    const stdout = process.stdout.isTTY;
+    try {
+      process.stdin.isTTY = process.stdout.isTTY = true;
+      vi.mocked(promptConfirm).mockResolvedValueOnce(false);
+      await expect(run('init')).rejects.toThrow(/installation declined/);
+      expect(promptConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultValue: false })
+      );
+    } finally {
+      process.stdin.isTTY = stdin;
+      process.stdout.isTTY = stdout;
+    }
+    expect(fs.readFileSync('package.blood', 'utf8')).toBe(manifest);
+    expect(fs.readdirSync('.')).toEqual(['package.blood']);
+  });
+
+  it('keeps the config intact when the Blood package manager cannot run', async () => {
+    const existing = JSON.stringify({ defaultLocale: 'en', locales: ['es'] });
+    fs.writeFileSync('gt.config.json', existing);
+    fs.writeFileSync('package.blood', 'Package { name: "demo", deps: [] }');
+    vi.stubEnv('PATH', root);
+    try {
+      await expect(
+        run('init', '--allow-ffi', '--locales', 'fr')
+      ).rejects.toThrow(/blood pkg add/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(fs.readFileSync('gt.config.json', 'utf8')).toBe(existing);
+    expect(fs.existsSync('package.lock')).toBe(false);
   });
 
   it('initializes a Blood-only app and compiles its first message offline', async () => {

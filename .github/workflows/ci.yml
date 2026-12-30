@@ -507,6 +507,9 @@ jobs:
           BLOOD
           "$GT_CLI" init --allow-ffi --default-locale en --locales es --no-interactive
           grep -Fq "commit: \"$GT_REV\"" package.lock
+          installed=$(sha256sum package.blood package.lock)
+          "$GT_CLI" init --no-interactive
+          test "$installed" = "$(sha256sum package.blood package.lock)"
           "$GT_CLI" blood
           blood check --frozen
           blood build demo.main --frozen --release -o "$RUNNER_TEMP/demo"
