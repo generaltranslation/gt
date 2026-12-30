@@ -49,7 +49,12 @@ export async function runEnqueueWorkflow({
     // Create workflow with steps
     const branchStep = new BranchStep(project, settings);
     // const queryFileDataStep = new QueryFileDataStep(gt);
-    const enqueueStep = new EnqueueStep(project, settings, options.force);
+    const enqueueStep = new EnqueueStep(
+      project,
+      settings,
+      'enqueue',
+      options.force
+    );
 
     // (1) run the branch step
     const branchData = await branchStep.run();

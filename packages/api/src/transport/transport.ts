@@ -62,6 +62,7 @@ export function createTimeoutFetch({
     else signal?.addEventListener('abort', forwardAbort, { once: true });
     // fetch rejects with the abort reason, so only our own timeout reads as one.
     const timeoutError = new Error(`Request timed out after ${timeoutMs}ms`);
+    timeoutError.name = 'TimeoutError';
     const timeoutId = setTimeout(
       () => controller.abort(timeoutError),
       Math.min(timeoutMs, MAX_TIMER_DELAY_MS)

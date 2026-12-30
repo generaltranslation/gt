@@ -31,11 +31,13 @@ export async function runStageFilesWorkflow({
   files,
   options,
   settings,
+  command,
   inlineLibrary,
 }: {
   files: FileToUpload[];
   options: TranslateFlags;
   settings: Settings;
+  command: 'translate' | 'stage';
   inlineLibrary?: InlineLibrary;
 }): Promise<{
   branchData: BranchData;
@@ -60,7 +62,12 @@ export async function runStageFilesWorkflow({
     const uploadStep = new UploadSourcesStep(project, settings);
     const userEditDiffsStep = new UserEditDiffsStep(settings);
     const setupStep = new SetupStep(project, settings, timeoutMs);
-    const enqueueStep = new EnqueueStep(project, settings, options.force);
+    const enqueueStep = new EnqueueStep(
+      project,
+      settings,
+      command,
+      options.force
+    );
 
     // first run the branch step
     const branchData = await branchStep.run();

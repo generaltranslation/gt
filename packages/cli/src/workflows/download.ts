@@ -10,7 +10,10 @@ import {
 } from './steps/PollJobsStep.js';
 import { DownloadTranslationsStep } from './steps/DownloadStep.js';
 import { BranchData } from '../types/branch.js';
-import { branchResolutionError } from '../console/index.js';
+import {
+  branchResolutionError,
+  translationWaitTimeoutWarning,
+} from '../console/index.js';
 import { logErrorAndExit } from '../console/logging.js';
 import { logger } from '../console/logger.js';
 import { recordWarning } from '../state/translateWarnings.js';
@@ -109,6 +112,16 @@ export async function runDownloadWorkflow({
       timeoutDuration,
       forceRetranslation,
     });
+
+    if (!pollResult.success) {
+      logger.warn(
+        translationWaitTimeoutWarning(
+          pollResult.fileTracker.inProgress.size,
+          timeoutDuration,
+          forceRetranslation
+        )
+      );
+    }
 
     if (pollResult.fileTracker.failed.size > 0) {
       const failures: string[] = [];

@@ -77,6 +77,7 @@ export async function handleStage(
       files: allFiles,
       options,
       settings,
+      command: stage ? 'stage' : 'translate',
       inlineLibrary,
     });
     jobData = enqueueResult;
