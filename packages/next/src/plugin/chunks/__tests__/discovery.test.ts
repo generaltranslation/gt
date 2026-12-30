@@ -93,6 +93,104 @@ it('only enrolls unconditional, import-bound boundaries and leaves unwrapped ent
   expect(ids).toEqual(new Set(['src/app/help/layout', 'src/app/shop/page']));
 });
 
+it('allows a nested layout shell to forward children without claiming a spread slot', () => {
+  const files = {
+    'app/layout.tsx': layout,
+    'app/shop/layout.tsx': `${imports}
+      import Shell from './Shell';
+      export default function Layout({ children, ...props }) {
+        return <Segment id="app/shop/layout"><Shell {...props}>{children}</Shell></Segment>;
+      }`,
+  };
+  const { segments, hosts } = discoverSegments(
+    fixture(files),
+    Object.keys(files),
+    undefined
+  );
+  expect([...segments]).toEqual(['app/shop/layout']);
+  expect(hosts.get('app/shop/layout')).toEqual(new Set());
+});
+
+it('accepts a renamed parameter without inferring a slot from the alias', () => {
+  const files = {
+    'app/layout.tsx': layout,
+    'app/shop/layout.tsx': `${imports}
+      export default ({ children, params: routeParams, cart: basket }) =>
+        <Segment id="app/shop/layout">
+          <Shell params={routeParams}>{children}</Shell>
+          {basket}
+        </Segment>`,
+  };
+  const { segments, hosts } = discoverSegments(
+    fixture(files),
+    Object.keys(files),
+    undefined
+  );
+  expect([...segments]).toEqual(['app/shop/layout']);
+  expect(hosts.get('app/shop/layout')).toEqual(new Set());
+});
+
+it('keeps named slot verification direct when children are wrapped', () => {
+  const files = {
+    'app/layout.tsx': layout,
+    'app/shop/layout.tsx': `${imports}
+      export default ({ children, cart, menu }) =>
+        <Segment id="app/shop/layout">
+          <main><>{children}</>{cart}</main>
+          {menu}
+        </Segment>`,
+  };
+  const { hosts } = discoverSegments(
+    fixture(files),
+    Object.keys(files),
+    undefined
+  );
+  expect(hosts.get('app/shop/layout')).toEqual(new Set(['menu']));
+});
+
+it.each([
+  ['children', '<Shell content={children}/>'],
+  ['children', '<Shell>{ready && children}</Shell>'],
+  ['children', '<Shell>{() => children}</Shell>'],
+  ['children', '<Shell>{children}{children}</Shell>'],
+  ['children', '<Shell {...arguments[0]}>{children}</Shell>'],
+  ['children', '<Shell other={eval("children")}>{children}</Shell>'],
+  ['children, "children": copy', '<Shell copy={copy}>{children}</Shell>'],
+  ['children, children: copy', '<Shell copy={copy}>{children}</Shell>'],
+  ['children, [key]: copy', '<Shell copy={copy}>{children}</Shell>'],
+])('rejects ambiguous layout forwarding through %s in %s', (props, body) => {
+  expect(() =>
+    discover({
+      'app/layout.tsx': layout,
+      'app/shop/layout.tsx': `${imports} export default function Layout({${props}}) {
+      return <Segment id="app/shop/layout">${body}</Segment>;
+    }`,
+    })
+  ).toThrow(/app\/shop\/layout/);
+});
+
+it.each([
+  "const { GTProvider: Reset } = require('gt-next');",
+  "const Reset = require('gt-next/compat').GTProvider;",
+  "function Reset({children}) { const { GTProvider } = require('gt-react'); return <GTProvider>{children}</GTProvider> }",
+  'const Reset = require(`gt-react/compat`).GTProvider;',
+  "const { GTProvider: Reset } = await import('gt-next');",
+  "import { GTProvider as Reset } from 'gt-next';",
+  "import { GTProvider } from 'gt-next/compat'; const Reset = GTProvider;",
+  "import * as GT from 'gt-next'; const Reset = GT.GTProvider;",
+  "import { GTProvider } from 'gt-next'; function Reset({children}) { return <GTProvider disableProviderStreaming>{children}</GTProvider> }",
+])('rejects a shell that could reset the provider (%s)', (provider) => {
+  expect(() =>
+    discover({
+      'app/layout.tsx': layout,
+      'app/shop/layout.tsx': `${imports}
+      ${provider}
+      export default ({children}) =>
+        <Segment id="app/shop/layout"><Reset disableProviderStreaming>{children}</Reset></Segment>`,
+    })
+  ).toThrow(/app\/shop\/layout/);
+});
+
 it('ignores JSX comments around the root boundaries but still rejects additional children', () => {
   const commented = layout
     .replace('<body>', '{/* app shell */}<body>')
@@ -171,6 +269,7 @@ it.each([
   ),
   layout.replace('HOISTED', 'app/layout'),
   layout.replace('{children}', '{other}'),
+  layout.replace('{children}', '<main>{children}</main>'),
   layout.replace("from 'gt-next'", "from 'another-package'"),
 ])('requires a proven root with streaming disabled (case %#)', (source) => {
   expect(() => discover({ 'app/layout.jsx': source })).toThrow(/app\/layout/);

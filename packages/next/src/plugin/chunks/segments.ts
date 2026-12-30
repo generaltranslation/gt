@@ -12,6 +12,12 @@ const traverse = (
 
 const rootLayout = /^(?:src\/)?app\/layout$/;
 const chunks = 'gt-next/experimental/chunks';
+const providerSources = new Set([
+  'gt-next',
+  'gt-next/compat',
+  'gt-react',
+  'gt-react/compat',
+]);
 
 function unsupported(entry: string): never {
   throw new Error(
@@ -80,30 +86,70 @@ function attribute(element: t.JSXElement, name: string) {
   if (matching.length === 1 && t.isJSXAttribute(attr)) return attr.value;
 }
 
-function slotReferences(
+function layoutReferences(
   props: t.ObjectPattern,
   component: NodePath,
   references: Map<t.Node, string>
 ) {
   const names = new Set<string>();
+  let simpleSlots = true;
   for (const prop of props.properties) {
-    if (
-      !t.isObjectProperty(prop) ||
-      prop.computed ||
-      !t.isIdentifier(prop.key) ||
-      !t.isIdentifier(prop.value, { name: prop.key.name }) ||
-      names.has(prop.key.name)
-    )
-      return;
-    names.add(prop.key.name);
+    if (t.isRestElement(prop) && t.isIdentifier(prop.argument)) {
+      simpleSlots = false;
+      continue;
+    }
+    if (!t.isObjectProperty(prop) || prop.computed) return;
+    const name = t.isIdentifier(prop.key)
+      ? prop.key.name
+      : t.isStringLiteral(prop.key)
+        ? prop.key.value
+        : undefined;
+    if (name === undefined || names.has(name)) return;
+    names.add(name);
+    if (!t.isIdentifier(prop.key) || !t.isIdentifier(prop.value, { name }))
+      simpleSlots = false;
   }
-  names.delete('children');
   for (const name of names) {
+    // Rest and renamed props obscure slot names but leave the children binding intact.
+    if (!simpleSlots && name !== 'children') continue;
     const binding = component.scope.getBinding(name);
     const [ref] = binding?.referencePaths ?? [];
     if (binding?.constant && binding.references === 1 && ref)
       references.set(ref.node, name);
   }
+}
+
+// A second provider can replace the segment snapshot, including through a
+// local alias or a shell defined elsewhere in this module.
+function importsProvider(node: t.Statement) {
+  return (
+    t.isImportDeclaration(node) &&
+    node.importKind !== 'type' &&
+    providerSources.has(node.source.value) &&
+    node.specifiers.some(
+      (specifier) =>
+        t.isImportNamespaceSpecifier(specifier) ||
+        (t.isImportSpecifier(specifier) &&
+          specifier.importKind !== 'type' &&
+          (t.isIdentifier(specifier.imported, { name: 'GTProvider' }) ||
+            t.isStringLiteral(specifier.imported, { value: 'GTProvider' })))
+    )
+  );
+}
+
+// Props, callbacks and expressions can send children outside the segment.
+function wrapsChildren(
+  element: t.JSXElement | t.JSXFragment,
+  references: ReadonlyMap<t.Node, string>
+): boolean {
+  return element.children.some((child) => {
+    if (t.isJSXElement(child) || t.isJSXFragment(child))
+      return wrapsChildren(child, references);
+    return (
+      t.isJSXExpressionContainer(child) &&
+      references.get(child.expression) === 'children'
+    );
+  });
 }
 
 function returnedElement(
@@ -133,7 +179,7 @@ function returnedElement(
     const children = component.scope.getBinding('children');
     if (!children?.constant || children.references !== 1) return;
     if (component.node.params.length === 1)
-      slotReferences(props, component, references);
+      layoutReferences(props, component, references);
   }
   const body = component.node.body;
   if (t.isJSXElement(body)) return body;
@@ -184,6 +230,7 @@ function inspectEntry(
   const references = new Map<t.Node, string>();
   // TypeScript cannot see the assignment inside the Babel visitor.
   let indirectProps = false as boolean;
+  let loadsProvider = ast.program.body.some(importsProvider);
   let returned: t.JSXElement | undefined;
   traverse(ast, {
     ExportDefaultDeclaration(path) {
@@ -193,6 +240,22 @@ function inspectEntry(
     ReferencedIdentifier({ node }) {
       if (node.name === 'arguments' || node.name === 'eval')
         indirectProps = true;
+    },
+    CallExpression({ node }) {
+      if (
+        !t.isIdentifier(node.callee, { name: 'require' }) &&
+        !t.isImport(node.callee)
+      )
+        return;
+      const [source] = node.arguments;
+      if (t.isStringLiteral(source) && providerSources.has(source.value))
+        loadsProvider = true;
+      if (
+        t.isTemplateLiteral(source) &&
+        !source.expressions.length &&
+        providerSources.has(source.quasis[0]?.value.cooked ?? '')
+      )
+        loadsProvider = true;
     },
     JSXElement(path) {
       const name = path.get('openingElement').get('name');
@@ -238,14 +301,18 @@ function inspectEntry(
       (child) =>
         t.isJSXExpressionContainer(child) &&
         t.isIdentifier(child.expression, { name: 'children' })
-    )
+    ) &&
+    (root ||
+      indirectProps ||
+      loadsProvider ||
+      !wrapsChildren(wrapper, references))
   )
     unsupported(entry);
   if (enrolled && !indirectProps) {
     for (const child of wrapper.children) {
       if (!t.isJSXExpressionContainer(child)) continue;
       const name = references.get(child.expression);
-      if (name) slots.add(name);
+      if (name && name !== 'children') slots.add(name);
     }
   }
   return enrolled;

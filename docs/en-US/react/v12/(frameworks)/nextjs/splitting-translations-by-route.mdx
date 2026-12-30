@@ -99,16 +99,22 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
 Import the experimental component directly. Its `id` is the file path from the app root without the extension, including `src/`, route groups, and dynamic folders where present. The [regular `<GTSegment>`](/docs/react/v12/reference/components/gt-segment) from `gt-next` takes a translations map and keeps its existing behavior.
 
-Return the segment unconditionally from the default function export. In a layout, destructure `children` and render it once as a direct child of the segment.
+Return the segment unconditionally from the default function export. In a layout, destructure `children` and render it once. Keep `{children}` directly inside the root segment. In a nested layout, you can wrap `{children}` in JSX inside the segment. This lets a section load its own translations while keeping its existing layout.
 
 ```tsx title="app/settings/layout.tsx"
 import type { ReactNode } from 'react';
 import { GTSegment } from 'gt-next/experimental/chunks';
 
 export default function SettingsLayout({ children }: { children: ReactNode }) {
-  return <GTSegment id="app/settings/layout">{children}</GTSegment>;
+  return (
+    <GTSegment id="app/settings/layout">
+      <section>{children}</section>
+    </GTSegment>
+  );
 }
 ```
+
+A wrapper such as `<SettingsShell>{children}</SettingsShell>` must keep its children in the same `GTSegment` subtree without replacing the `GTProvider`. The build checks the layout's JSX, but it cannot inspect an imported shell's internals. Use named imports in the nested layout and keep `{children}` out of props, callbacks, and conditional expressions.
 
 ```tsx title="app/settings/page.tsx"
 import { GTSegment } from 'gt-next/experimental/chunks';
