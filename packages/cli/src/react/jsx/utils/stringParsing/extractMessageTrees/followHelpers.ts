@@ -26,6 +26,8 @@ const traverse = traverseModule.default || traverseModule;
 /** A parameter of a function that receives a useGT() or getGT() tag. */
 type FollowedParameter = {
   binding: Binding;
+  /** The fields from the parameter's value to the tag, as in `options.t`. */
+  fields: readonly string[];
   options: TagOptions | undefined;
   /** The file the options are written in. */
   optionsFile: string;
@@ -70,6 +72,7 @@ type ExportSummary = {
 
 type ImportedParameter = {
   param: Binding;
+  fields: readonly string[];
   paramKey: string;
   file: string;
   followable: boolean;
@@ -115,12 +118,75 @@ export function getConfiguredTagKey(metadata: MessageTreeHashMetadata): string {
   )}`;
 }
 
-function mayMatchField(property: t.ObjectMember, name: string): boolean {
-  return (
-    property.computed ||
-    t.isIdentifier(property.key, { name }) ||
-    t.isStringLiteral(property.key, { value: name })
-  );
+/** A string key, or the value of a `const key = 'name'` used as a computed key. */
+function getConstantKey(node: t.Node, scope: Scope): string | undefined {
+  node = unwrapExpression(node as t.Expression);
+  if (t.isStringLiteral(node)) return node.value;
+  if (t.isNumericLiteral(node)) return String(node.value);
+  if (t.isTemplateLiteral(node) && !node.expressions.length) {
+    return node.quasis[0]?.value.cooked ?? undefined;
+  }
+  if (!t.isIdentifier(node)) return;
+  const binding = scope.getBinding(node.name);
+  if (binding?.kind !== 'const' || !binding.constant) return;
+  const { path } = binding;
+  if (!path.isVariableDeclarator() || !t.isIdentifier(path.node.id)) return;
+  const init = path.node.init;
+  if (!init) return;
+  const value = unwrapExpression(init);
+  return t.isIdentifier(value) ? undefined : getConstantKey(value, path.scope);
+}
+
+/** The key an object member, pattern property or member expression names, if it is constant. */
+export function getKey(
+  node: t.ObjectMember | t.MemberExpression,
+  scope: Scope
+): string | undefined {
+  const key = t.isMemberExpression(node) ? node.property : node.key;
+  if (!node.computed && t.isIdentifier(key)) return key.name;
+  return getConstantKey(key, scope);
+}
+
+/**
+ * The binding a pattern gives the value at `fields`, with the fields left
+ * from its value; null when no binding receives it.
+ */
+export function getPatternTarget(
+  pattern: t.ObjectPattern,
+  fields: readonly string[],
+  scope: Scope
+): { id: t.Identifier; fields: readonly string[] } | null | undefined {
+  const [field, ...rest] = fields;
+  const matches: t.ObjectProperty[] = [];
+  let hasRest = false;
+  for (const property of pattern.properties) {
+    if (t.isRestElement(property)) {
+      hasRest = true;
+      continue;
+    }
+    const key = getKey(property, scope);
+    if (key === undefined) return;
+    if (key === field) matches.push(property);
+  }
+  const [match, duplicate] = matches;
+  if (duplicate) return;
+  if (!match) return hasRest ? undefined : null;
+  const value = t.isAssignmentPattern(match.value)
+    ? match.value.left
+    : match.value;
+  if (t.isIdentifier(value)) return { id: value, fields: rest };
+  if (t.isObjectPattern(value) && rest.length) {
+    return getPatternTarget(value, rest, scope);
+  }
+}
+
+/** Key of a parameter and the fields its tag is read from. */
+export function getParameterKey(
+  file: string,
+  param: Binding,
+  fields: readonly string[]
+): string {
+  return `${toPathKey(file)}\0${param.identifier.start}\0${fields.join('\0')}`;
 }
 
 /**
@@ -136,35 +202,12 @@ export function followTagArgument(
   follower: HelperFollower,
   hookOwner: t.Function | undefined,
   /** Parses `options` into a key, or reports them and returns undefined. */
-  getOptionsKey: () => string | undefined
+  getOptionsKey: () => string | undefined,
+  /** The fields of `arg` that hold the tag, as in `helper({ t })`. */
+  fields: readonly string[] = [],
+  /** Follows the fields only into a local function that destructures them. */
+  localOnly = false
 ): boolean {
-  let field: string | undefined;
-  if (call.isObjectProperty() && call.parentPath.isObjectExpression()) {
-    const { key, computed, value } = call.node;
-    if (
-      value !== arg ||
-      computed ||
-      !t.isIdentifier(key) ||
-      key.name === '__proto__'
-    )
-      return false;
-    const source = t.isExpression(value) && unwrapExpression(value);
-    if (
-      source &&
-      t.isIdentifier(source) &&
-      isReassigned(helperBinding(call.scope, source.name))
-    )
-      return false;
-    if (
-      call
-        .getAllNextSiblings()
-        .some((p) => !p.isObjectMember() || mayMatchField(p.node, key.name))
-    )
-      return false;
-    field = key.name;
-    arg = call.parentPath.node;
-    call = call.parentPath.parentPath;
-  }
   if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
     return false;
   }
@@ -172,14 +215,14 @@ export function followTagArgument(
   if (index === undefined) return false;
   const binding = helperBinding(call.scope, call.node.callee.name);
   if (
-    (field && binding?.kind === 'module') ||
-    ((field || binding?.kind === 'param') &&
+    (localOnly && binding?.kind === 'module') ||
+    ((fields.length || binding?.kind === 'param') &&
       !visibleBinding(call.scope, call.node.callee.name))
   )
     return false;
   const importKey = getImportKey(binding, file, follower);
-  const imported =
-    importKey && follower.importedParameters.get(`${importKey}\0${index}`);
+  const importedKey = `${importKey}\0${index}\0${fields.join('\0')}`;
+  const imported = importKey && follower.importedParameters.get(importedKey);
   if (imported) {
     replayReads(imported.reads);
     const key = getOptionsKey();
@@ -193,31 +236,35 @@ export function followTagArgument(
     findBindingFunction(binding, file, follower, new Set())
   );
   const queue = (found: FoundFunction) => {
-    const param = getParameter(found.fn, index, field);
-    if (param === undefined) return false;
+    const target = getParameter(found.fn, index, fields);
+    if (target === undefined) return false;
     // A function can also read the tag through `arguments`, which is not followed.
     const followable = !found.reassigned && !readsArguments(found.fn);
-    if (param === null) return followable;
-    if (field && (!followable || isReassigned(param))) return false;
+    if (target === null) return followable;
+    const { param } = target;
+    if (
+      (localOnly && target.fields.length) ||
+      (fields.length && (!followable || isReassigned(param)))
+    )
+      return false;
     const key = getOptionsKey();
     if (key === undefined) return true;
     const parameter: ImportedParameter = {
       param,
-      paramKey: `${toPathKey(found.file)}\0${param.identifier.start}`,
+      fields: target.fields,
+      paramKey: getParameterKey(found.file, param, target.fields),
       file: found.file,
       followable,
       skippedFiles: follower.skippedFiles.slice(skippedBefore),
       reads,
     };
-    if (importKey) {
-      follower.importedParameters.set(`${importKey}\0${index}`, parameter);
-    }
+    if (importKey) follower.importedParameters.set(importedKey, parameter);
     queueParameter(parameter, key, options, optionsFile, follower);
     return followable;
   };
   if (found) return queue(found);
   if (
-    field ||
+    fields.length ||
     binding?.kind !== 'param' ||
     !hookOwner ||
     binding.path.parentPath?.node !== hookOwner ||
@@ -277,8 +324,13 @@ function followInlineCallbacks(
 }
 
 /** Queues the uses of a parameter for a tag configured as `key`, unless they already are. */
-function queueParameter(
-  { param, paramKey, file }: ImportedParameter,
+export function queueParameter(
+  {
+    param,
+    fields,
+    paramKey,
+    file,
+  }: Pick<ImportedParameter, 'param' | 'fields' | 'paramKey' | 'file'>,
   key: string,
   options: TagOptions | undefined,
   optionsFile: string,
@@ -288,7 +340,7 @@ function queueParameter(
   if (followedOptions.has(key)) return;
   followedOptions.add(key);
   follower.followed.set(paramKey, followedOptions);
-  follower.pending.push({ binding: param, options, optionsFile, file });
+  follower.pending.push({ binding: param, fields, options, optionsFile, file });
 }
 
 const spreadLengths = new WeakMap<Binding, number | undefined>();
@@ -316,7 +368,7 @@ function spreadLength(
   return spreadLengths.get(binding);
 }
 
-function visibleBinding(scope: Scope, name: string) {
+export function visibleBinding(scope: Scope, name: string) {
   const binding = scope.getBinding(name);
   if (!binding) return;
   // Babel can bind a constructor parameter property to an outer variable of the same name.
@@ -353,7 +405,7 @@ function constArrayLength(binding: Binding): number | undefined {
 }
 
 /** Babel reports parameter names of type signatures as references too. */
-function isTypeReference(ref: NodePath): boolean {
+export function isTypeReference(ref: NodePath): boolean {
   return !!ref.find(
     (path) =>
       path.isTSType() ||
@@ -365,7 +417,7 @@ function isTypeReference(ref: NodePath): boolean {
 }
 
 /** The parameter position of `arg`, or undefined when a spread hides it. */
-function getArgumentIndex(
+export function getArgumentIndex(
   call: NodePath<t.CallExpression>,
   arg: t.Node
 ): number | undefined {
@@ -383,14 +435,15 @@ function getArgumentIndex(
 }
 
 /**
- * Binding of the parameter that receives the argument at `index`, null when
- * the function declares none there, or undefined when it cannot be followed.
+ * Binding of the parameter that receives the argument at `index`, with the
+ * fields of its value that hold the tag; null when the function declares
+ * none there, or undefined when it cannot be followed.
  */
-function getParameter(
+export function getParameter(
   fn: NodePath<t.Function>,
   index: number,
-  field: string | undefined
-): Binding | null | undefined {
+  fields: readonly string[]
+): { param: Binding; fields: readonly string[] } | null | undefined {
   const params = fn.node.params.filter(
     (param) => !t.isIdentifier(param, { name: 'this' })
   );
@@ -399,30 +452,21 @@ function getParameter(
   }
   const param = params[index];
   if (!param) return null;
-  let id = t.isAssignmentPattern(param) ? param.left : param;
-  if (field) {
-    if (!t.isObjectPattern(id)) return;
-    const [property, duplicate] = id.properties.filter(
-      (p) => t.isObjectProperty(p) && mayMatchField(p, field)
-    );
-    if (
-      duplicate ||
-      !t.isObjectProperty(property) ||
-      property.computed ||
-      !t.isIdentifier(property.key) ||
-      !t.isIdentifier(property.value)
-    )
-      return;
-    id = property.value;
-  }
-  if (!t.isIdentifier(id)) return;
-  return fn.scope.getOwnBinding(id.name);
+  const id = t.isAssignmentPattern(param) ? param.left : param;
+  const target =
+    fields.length && t.isObjectPattern(id)
+      ? getPatternTarget(id, fields, fn.scope)
+      : { id, fields };
+  if (!target) return target;
+  if (!t.isIdentifier(target.id)) return;
+  const binding = fn.scope.getOwnBinding(target.id.name);
+  return binding && { param: binding, fields: target.fields };
 }
 
 const argumentReads = new WeakMap<t.Function, boolean>();
 
 /** Whether `fn` reads its own `arguments` object. */
-function readsArguments(fn: NodePath<t.Function>): boolean {
+export function readsArguments(fn: NodePath<t.Function>): boolean {
   if (fn.isArrowFunctionExpression()) return false;
   const cached = argumentReads.get(fn.node);
   if (cached !== undefined) return cached;
@@ -449,7 +493,7 @@ function unwrapExpression(node: t.Expression): t.Expression {
 
 const reassignedBindings = new WeakMap<Binding, boolean>();
 
-function isReassigned(binding: Binding | undefined): boolean {
+export function isReassigned(binding: Binding | undefined): boolean {
   if (!binding?.constant) return true;
   const cached = reassignedBindings.get(binding);
   if (cached !== undefined) return cached;
