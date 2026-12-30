@@ -1,0 +1,176 @@
+name: Blood CI
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - &native-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - &setup-tools
+        name: Setup development tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+        with:
+          cache: true
+
+      - name: Install SDK test dependencies
+        run: pnpm --filter gt-libraries --filter 'gt-blood...' --filter 'gt...' install --frozen-lockfile
+
+      - name: Lint the SDK
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          pnpm exec turbo run lint --filter=gt-blood
+          pnpm --filter gt-blood lint:fix
+          git diff --exit-code -- packages/blood benchmarks/blood
+
+      - name: Check the platform C bridge
+        if: runner.os == 'macOS' || matrix.os == 'ubuntu-24.04-arm'
+        run: pnpm --filter gt-blood lint:c
+
+      - name: Run the native release suite
+        run: pnpm exec turbo run test --filter=gt-blood
+
+      - name: Build the native inbox
+        working-directory: packages/blood
+        run: blood build desk.main --frozen --release -o "$RUNNER_TEMP/inbox"
+
+      - name: Verify embedded and packed catalogs offline
+        if: runner.os != 'Linux'
+        run: pnpm exec turbo run test:e2e --filter=gt-blood
+
+      - name: Build the platform check for Windows on ARM
+        if: runner.os == 'Windows'
+        working-directory: packages/blood
+        run: blood build platforms.main --target windows-arm64 --release -o "$RUNNER_TEMP/check.exe"
+
+      - name: Upload the Windows on ARM check
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: blood-windows-arm64
+          path: ${{ runner.temp }}/check.exe
+          retention-days: 1
+
+      - name: Run the platform check in WebAssembly
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          sudo apt-get update && sudo apt-get install -y lld
+          pnpm exec turbo build --filter=@generaltranslation/icu
+          cd packages/blood
+          blood build platforms --target wasm32-unknown-unknown --emit cdylib --release -o "$RUNNER_TEMP/check.wasm"
+          blood build platforms.main --target wasm32-wasip1 --release -o "$RUNNER_TEMP/check-wasi.wasm"
+          pnpm test:wasm "$RUNNER_TEMP/check.wasm" "$RUNNER_TEMP/check-wasi.wasm"
+
+      - name: Initialize a Blood app with the standalone CLI
+        if: runner.os == 'Linux'
+        env:
+          GT_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          GT_REV: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # Build the CLI from the same commit as the SDK, outside the PR merge checkout.
+          git worktree add --detach "$RUNNER_TEMP/gt-head" "$GT_REV"
+          cd "$RUNNER_TEMP/gt-head"
+          pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
+          pnpm exec turbo build --filter='gt^...'
+          target="linux-${RUNNER_ARCH,,}"
+          pnpm --filter gt run "build:bin:$target"
+          GT_CLI="$PWD/packages/cli/binaries/gt-$target"
+
+          cd "$(mktemp -d)"
+          echo 'Package { name: "demo", entry: "demo.main", deps: [] }' > package.blood
+          # Fork revisions may not be reachable from the official SDK repository.
+          if [[ "$GT_REPO" != "generaltranslation/gt" ]]; then
+            blood pkg add "github:$GT_REPO@$GT_REV" --path packages/blood --name gt --allow-ffi
+          fi
+          cat > main.blood <<'BLOOD'
+          namespace demo
+
+          pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+              provide { t.Intl } {
+                  t.set_locale("en")
+                  let text = t.plural(3i64, one: "One file", other: t.part"${t.COUNT} files")
+                  std.sys.Stdio.write_out("$text\n")?
+              }
+          }
+          BLOOD
+          "$GT_CLI" init --allow-ffi --default-locale en --locales es --no-interactive
+          grep -Fq "commit: \"$GT_REV\"" package.lock
+          installed=$(sha256sum package.blood package.lock)
+          "$GT_CLI" init --no-interactive
+          test "$installed" = "$(sha256sum package.blood package.lock)"
+          "$GT_CLI" blood
+          blood check --frozen
+          blood build demo.main --frozen --release -o "$RUNNER_TEMP/demo"
+          output=$("$RUNNER_TEMP/demo")
+          echo "$output"
+          test "$output" = "3 files"
+
+  windows-arm64:
+    needs: native
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: blood-windows-arm64
+      - run: ./check.exe
+
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      # Blood needs the watchOS 26 SDK.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - *native-checkout
+      - *setup-tools
+      - &blood-fetch
+        working-directory: packages/blood
+        run: blood pkg fetch
+      - run: packages/blood/fixtures/platforms/test-apple.sh
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *native-checkout
+      - *setup-tools
+      - *blood-fetch
+
+      - name: Build the Android check
+        run: packages/blood/fixtures/platforms/build-android.sh "$RUNNER_TEMP/check.apk"
+
+      - name: Allow the Android emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the check on Android
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # Android 11 images translate arm64 libraries and need gt.Android.set_vm.
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          script: packages/blood/fixtures/platforms/test-android.sh "$RUNNER_TEMP/check.apk"
