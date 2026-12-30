@@ -19,7 +19,7 @@ Run the tasks one at a time because `blood lint` and `blood check` can compete f
 
 After changing inbox messages, update the Spanish catalog and regenerate the checked-in files from `packages/blood/fixtures/inbox` with `node ../../../cli/dist/main.js generate --source-only --metadata` and `node ../../../cli/dist/main.js blood --strict`.
 
-[CI](../../.github/workflows/ci.yml) checks `native/icu.c` on desktop and Apple targets, `native/android.c` through JNI, and `native/wasm.c` with [the JavaScript host](host/intl.mjs). Linux also installs the reviewed Git revision in a standalone app.
+[Blood CI](../../.github/workflows/ci-blood.yml) checks `native/icu.c` on desktop and Apple targets, `native/android.c` through JNI, and `native/wasm.c` with [the JavaScript host](host/intl.mjs). Linux also installs the reviewed Git revision in a standalone app.
 
 ## Local translation service
 

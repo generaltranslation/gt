@@ -53,24 +53,20 @@ jobs:
           changed blood packages/blood/ benchmarks/blood/ \
             packages/{cli,api,auth,core,format,icu,supported-locales}/ \
             packages/{python-extractor,remark,svelte-extractor,vue-extractor}/ \
-            .github/workflows/ci.yml .nvmrc .oxfmtrc.json .oxlintrc.json mise.toml package.json \
+            .github/workflows/{ci,ci-blood}.yml .nvmrc .oxfmtrc.json .oxlintrc.json mise.toml package.json \
             pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsdown.preset.mts turbo.json
           changed size .size-limit.cjs package.json pnpm-lock.yaml pnpm-workspace.yaml \
             tsconfig.base.json tsdown.preset.mts turbo.json packages/ tools/bundle-analysis/
 
   lint:
-    needs: changes
     runs-on: ubuntu-latest
     steps:
-      - &checkout-full
-        name: Checkout code
+      - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          persist-credentials: false
 
-      - &setup-rust
-        name: Setup Rust
+      - name: Setup Rust
         id: rust
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
 
@@ -84,49 +80,42 @@ jobs:
             ${{ env.SWC_PLUGIN_DIR }}/target-legacy
           key: &swc-release-key ${{ runner.os }}-${{ runner.arch }}-cargo-release-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
 
-      - &setup-tools
-        name: Setup development tools
+      - name: Setup development tools
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
         with:
           cache: true
 
-      - &pnpm-store-path
-        name: Get pnpm store directory
+      - name: Get pnpm store directory
         id: pnpm-store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-      - &pnpm-cache
-        name: Cache pnpm store
+      - name: Cache pnpm store
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-pnpm-
 
-      - &install-dependencies
-        name: Install dependencies
+      - name: Install dependencies
         run: pnpm install
 
-      - &rebuild-packages
-        name: Rebuild packages
+      - name: Rebuild packages
         run: pnpm rebuild --filter="...[$CHANGE_BASE]"
 
       - name: Run lint
         run: pnpm lint
 
-      - name: Lint the native SDK
-        if: needs.changes.outputs.blood == 'true'
-        run: |
-          pnpm exec turbo run lint --filter=gt-blood
-          pnpm --filter gt-blood lint:fix
-          git diff --exit-code -- packages/blood benchmarks/blood
-
   tests:
-    needs: changes
     runs-on: ubuntu-latest
     steps:
-      - *checkout-full
-      - *setup-rust
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
 
       # Only this job compiles debug dependencies for cargo test.
       - name: Cache SWC plugin build
@@ -136,11 +125,27 @@ jobs:
           key: ${{ runner.os }}-cargo-tests-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
           restore-keys: *swc-release-key
 
-      - *setup-tools
-      - *pnpm-store-path
-      - *pnpm-cache
-      - *install-dependencies
-      - *rebuild-packages
+      - name: Setup development tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+        with:
+          cache: true
+
+      - name: Get pnpm store directory
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Rebuild packages
+        run: pnpm rebuild --filter="...[$CHANGE_BASE]"
 
       - name: Build packages
         run: pnpm exec turbo build --filter="...[$CHANGE_BASE]" --filter='!gt-next-middleware-e2e' --filter='!./examples/*'
@@ -157,10 +162,7 @@ jobs:
 
       # The build does not type-check source: tsdown emits declarations without semantic checks.
       - name: Typecheck and run tests
-        run: >-
-          pnpm exec turbo run typecheck test
-          --filter="...[$CHANGE_BASE]" --filter='!gt-next-middleware-e2e' --filter='!./examples/*'
-          ${{ needs.changes.outputs.blood == 'true' && '--filter=gt-blood' || '' }}
+        run: pnpm exec turbo run typecheck test --filter="...[$CHANGE_BASE]" --filter='!gt-next-middleware-e2e' --filter='!./examples/*'
 
   knip:
     runs-on: ubuntu-latest
@@ -173,10 +175,24 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
 
-      - *setup-tools
-      - *pnpm-store-path
-      - *pnpm-cache
-      - *install-dependencies
+      - name: Setup development tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+        with:
+          cache: true
+
+      - name: Get pnpm store directory
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install
 
       - name: Build packages for Knip and preview
         run: pnpm run build:release
@@ -239,7 +255,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - *setup-rust
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
 
       - name: Cache SWC plugin build
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -284,10 +302,24 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - *setup-tools
-      - *pnpm-store-path
-      - *pnpm-cache
-      - *install-dependencies
+      - name: Setup development tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+        with:
+          cache: true
+
+      - name: Get pnpm store directory
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install
 
       - name: Use Vue ${{ matrix.vue }}
         run: |
@@ -307,70 +339,62 @@ jobs:
           pnpm --filter @generaltranslation/vue-extractor typecheck
           pnpm --filter @generaltranslation/vue-extractor test
 
-  test-native:
-    name: Native (${{ matrix.target }})
+  test-cli-binaries:
     needs: changes
-    if: needs.changes.outputs.cli == 'true' || needs.changes.outputs.blood == 'true'
+    if: needs.changes.outputs.cli == 'true'
     strategy:
-      fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
+          - os: ubuntu-latest
             target: linux-x64
             binary: gt-linux-x64
-          - os: ubuntu-24.04-arm
+          - os: ubuntu-latest
             target: linux-arm64
             binary: gt-linux-arm64
-          - os: macos-15
+          - os: macos-latest
+            target: darwin-x64
+            binary: gt-darwin-x64
+          - os: macos-latest
             target: darwin-arm64
             binary: gt-darwin-arm64
-          - os: windows-2025
+          - os: windows-latest
             target: windows-x64
             binary: gt-win32-x64.exe
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
     steps:
-      - &native-checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup development tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
         with:
-          persist-credentials: false
-          fetch-depth: 2
+          cache: true
 
-      - *setup-tools
-
-      - name: Install CLI binary test dependencies
-        if: needs.changes.outputs.cli == 'true'
+      - name: Install CLI test dependencies
         run: >-
-          pnpm --filter gt-libraries --filter 'gt-blood...' --filter 'cli-test-app...'
-          --filter 'cli-vue-binary-test...' --filter 'cli-paraglide-binary-test...'
+          pnpm --filter gt-libraries --filter cli-test-app...
+          --filter cli-vue-binary-test... --filter cli-paraglide-binary-test...
           install --frozen-lockfile
 
-      - name: Install SDK test dependencies
-        if: needs.changes.outputs.cli != 'true'
-        run: pnpm --filter gt-libraries --filter 'gt-blood...' --filter 'gt...' install --frozen-lockfile
-
-      - name: Build CLI packages
-        if: needs.changes.outputs.cli == 'true'
+      - name: Build packages
         run: pnpm exec turbo build --filter='gt...' --filter='@generaltranslation/paraglide-js'
 
       - name: Build CLI binary
-        if: needs.changes.outputs.cli == 'true'
         run: pnpm --filter gt run build:bin:${{ matrix.target }}
 
-      - name: Cross-compile the Intel Mac CLI
-        if: needs.changes.outputs.cli == 'true' && runner.os == 'macOS'
-        run: pnpm --filter gt run build:bin:darwin-x64
-
-      - name: Check the CLI entry point
-        if: needs.changes.outputs.cli == 'true'
+      - name: Test CLI in test environment
+        shell: bash
         run: pnpm --filter cli-test-app exec gt --help
 
       - name: Exercise the native CLI binary
-        if: needs.changes.outputs.cli == 'true'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
+          if [[ "$(node -p 'process.arch')" != "${TARGET##*-}" ]]; then
+            echo "Skipping execution of the cross-compiled $TARGET binary on $(node -p 'process.arch')"
+            exit 0
+          fi
           cd tests/apps/cli-vue-binary-test
           ../../../packages/cli/binaries/${{ matrix.binary }} generate --config gt.config.json
           node --input-type=module -e "import fs from 'node:fs'; const catalog = JSON.parse(fs.readFileSync('dist/_gt/en.json', 'utf8')); for (const message of ['Hello from the native Vue extractor', 'Hello from module-level t in the native Vue extractor']) if (!Object.values(catalog).includes(message)) throw new Error('Native CLI did not extract: ' + message);"
@@ -380,144 +404,10 @@ jobs:
           echo "$output"
           grep -q 'Collected source code context for Paraglide messages' <<< "$output" || { echo 'Native CLI did not run @generaltranslation/paraglide-js'; exit 1; }
 
-      # The main tests job already runs the Linux x64 suite.
-      - name: Test the SDK on the target OS and architecture
-        if: needs.changes.outputs.blood == 'true' && matrix.target != 'linux-x64'
-        run: pnpm exec turbo run test --filter=gt-blood
-
-      - name: Check the platform C bridge
-        if: needs.changes.outputs.blood == 'true' && (runner.os == 'macOS' || matrix.target == 'linux-arm64')
-        run: pnpm --filter gt-blood lint:c
-
-      - name: Fetch inbox dependencies for the Linux x64 build
-        if: needs.changes.outputs.blood == 'true' && matrix.target == 'linux-x64'
-        working-directory: packages/blood
-        run: blood pkg fetch
-
-      - name: Build the native inbox
-        if: needs.changes.outputs.blood == 'true'
-        working-directory: packages/blood
-        run: blood build desk.main --frozen --release -o "$RUNNER_TEMP/inbox"
-
-      - name: Verify embedded and packed catalogs offline
-        if: needs.changes.outputs.blood == 'true' && runner.os != 'Linux'
-        run: pnpm exec turbo run test:e2e --filter=gt-blood
-
-      - name: Build the platform check for Windows on ARM
-        if: needs.changes.outputs.blood == 'true' && runner.os == 'Windows'
-        working-directory: packages/blood
-        run: blood build platforms.main --target windows-arm64 --release -o "$RUNNER_TEMP/check.exe"
-
-      - name: Upload the Windows on ARM check
-        if: needs.changes.outputs.blood == 'true' && runner.os == 'Windows'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: blood-windows-arm64
-          path: ${{ runner.temp }}/check.exe
-          retention-days: 1
-
-      - name: Run the platform check in WebAssembly
-        if: needs.changes.outputs.blood == 'true' && matrix.target == 'linux-x64'
-        run: |
-          sudo apt-get update && sudo apt-get install -y lld
-          pnpm exec turbo build --filter=@generaltranslation/icu
-          cd packages/blood
-          blood build platforms --target wasm32-unknown-unknown --emit cdylib --release -o "$RUNNER_TEMP/check.wasm"
-          blood build platforms.main --target wasm32-wasip1 --release -o "$RUNNER_TEMP/check-wasi.wasm"
-          pnpm test:wasm "$RUNNER_TEMP/check.wasm" "$RUNNER_TEMP/check-wasi.wasm"
-
-      - name: Install the Blood SDK from Git in a standalone app
-        if: needs.changes.outputs.blood == 'true' && runner.os == 'Linux'
-        env:
-          GT_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          GT_REV: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          # Build the CLI from the same commit as the SDK, outside the PR merge checkout.
-          git worktree add --detach "$RUNNER_TEMP/gt-head" "$GT_REV"
-          cd "$RUNNER_TEMP/gt-head"
-          pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
-          pnpm exec turbo build --filter=gt
-          GT_CLI="$PWD/packages/cli/dist/main.js"
-
-          cd "$(mktemp -d)"
-          echo 'Package { name: "demo", entry: "demo.main", deps: [] }' > package.blood
-          blood pkg add "github:$GT_REPO@$GT_REV" --path packages/blood --name gt --allow-ffi
-          cat > main.blood <<'BLOOD'
-          namespace demo
-
-          pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-              provide { t.Intl } {
-                  t.set_locale("en")
-                  let text = t.plural(3i64, one: "One file", other: t.part"${t.COUNT} files")
-                  std.sys.Stdio.write_out("$text\n")?
-              }
-          }
-          BLOOD
-          node "$GT_CLI" init --default-locale en --locales es
-          node "$GT_CLI" blood
-          blood check --frozen
-          blood build demo.main --frozen --release -o "$RUNNER_TEMP/demo"
-          output=$("$RUNNER_TEMP/demo")
-          echo "$output"
-          test "$output" = "3 files"
-
-  test-blood-windows-arm64:
-    name: Blood (windows-arm64)
-    needs: [changes, test-native]
-    if: needs.changes.outputs.blood == 'true'
-    runs-on: windows-11-arm
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: blood-windows-arm64
-      - run: ./check.exe
-
-  test-blood-apple:
-    name: Blood (Apple platforms)
+  blood:
     needs: changes
     if: needs.changes.outputs.blood == 'true'
-    runs-on: macos-15
-    timeout-minutes: 30
-    env:
-      # Blood needs the watchOS 26 SDK.
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    steps:
-      - *native-checkout
-      - *setup-tools
-      - &blood-fetch
-        working-directory: packages/blood
-        run: blood pkg fetch
-      - run: packages/blood/fixtures/platforms/test-apple.sh
-
-  test-blood-android:
-    name: Blood (Android)
-    needs: changes
-    if: needs.changes.outputs.blood == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - *native-checkout
-      - *setup-tools
-      - *blood-fetch
-
-      - name: Build the Android check
-        run: packages/blood/fixtures/platforms/build-android.sh "$RUNNER_TEMP/check.apk"
-
-      - name: Allow the Android emulator to use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run the check on Android
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          # Android 11 images translate arm64 libraries and need gt.Android.set_vm.
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          script: packages/blood/fixtures/platforms/test-android.sh "$RUNNER_TEMP/check.apk"
+    uses: ./.github/workflows/ci-blood.yml
 
   size:
     needs: changes
@@ -540,13 +430,18 @@ jobs:
       - name: Prepare the package worktree
         run: git worktree add --detach .bundle-build HEAD
 
-      - *setup-rust
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
 
       - name: Cache SWC plugin build
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with: *swc-release-cache
 
-      - *setup-tools
+      - name: Setup development tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+        with:
+          cache: true
 
       - name: Check bundle sizes on main
         if: github.event_name == 'push'
@@ -688,10 +583,8 @@ jobs:
         knip,
         test-builds,
         test-vue-versions,
-        test-native,
-        test-blood-windows-arm64,
-        test-blood-apple,
-        test-blood-android,
+        test-cli-binaries,
+        blood,
         size,
       ]
     runs-on: ubuntu-latest
