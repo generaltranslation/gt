@@ -15,10 +15,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { testStrings } from './test-strings.mjs';
 
-const root = resolve(import.meta.dirname, '../../..');
-const example = join(import.meta.dirname, 'inbox');
+const root = resolve(import.meta.dirname, '..');
+const example = join(root, 'fixtures/inbox');
 const cloud = process.argv.includes('--cloud');
-const cli = process.env.GT_CLI || join(root, 'packages/cli/dist/main.js');
+const cli = process.env.GT_CLI || join(root, '../cli/dist/main.js');
 const blood = process.env.BLOOD || 'blood';
 if (cloud) {
   const url = new URL(process.env.GT_API_URL);
@@ -67,7 +67,7 @@ function gt(args, failure) {
 try {
   mkdirSync(cwd, { recursive: true });
   for (const name of ['package.blood', 'src', 'native']) {
-    cpSync(join(root, 'packages/blood', name), join(scratch, 'gt', name), {
+    cpSync(join(root, name), join(scratch, 'gt', name), {
       recursive: true,
     });
   }
@@ -363,7 +363,7 @@ test "feature packs fallback and atomic updates" {
   // Extra features use the ordinary missing-locale fallback, with no cloud upload.
   write(
     'main.blood',
-    main + readFileSync(join(import.meta.dirname, 'features.blood.txt'), 'utf8')
+    main + readFileSync(join(root, 'fixtures/features.blood.txt'), 'utf8')
   );
   const config = json('gt.config.json');
   config.locales.push('ar', 'zh', 'zh-Hant');

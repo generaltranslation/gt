@@ -1,5 +1,0 @@
-Workspace {
-    // Blood excludes exports under tests/ from shared and static libraries.
-    members: ["packages/blood", "tests/apps/blood/inbox", "tools/blood-platforms"]
-    toolchain: "0.0.25"
-}

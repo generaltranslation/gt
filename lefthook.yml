@@ -10,18 +10,12 @@ pre-commit:
       glob:
         - '*.{js,ts,jsx,tsx,mjs,json,md,yml,yaml,html,css,toml}'
         - '**/*.{js,ts,jsx,tsx,mjs,json,md,yml,yaml,html,css,toml}'
-      exclude: 'tests/apps/blood/inbox/translations/**'
+      exclude: 'packages/blood/fixtures/inbox/translations/**'
       stage_fixed: true
     - run: blood lint --frozen
-      glob:
-        [
-          'workspace.blood',
-          'packages/blood/**/*.blood',
-          'tests/apps/blood/**/*.blood',
-          'tools/blood-platforms/**/*.blood',
-        ]
+      root: packages/blood
+      glob: ['*.blood', '**/*.blood', 'package.lock']
     - run: pnpm --filter gt-blood lint:c
-      glob:
-        ['packages/blood/native/*.{c,h}', 'tools/blood-platforms/**/*.{c,h}']
+      glob: 'packages/blood/**/*.{c,h}'
     - run: node scripts/generate-version.js
       root: packages/cli

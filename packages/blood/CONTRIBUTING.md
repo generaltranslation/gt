@@ -1,6 +1,6 @@
 # Contributing to gt-blood
 
-The [Blood workspace](../../workspace.blood) includes the SDK, the [inbox app](../../tests/apps/blood/inbox), and the [platform checks](../../tools/blood-platforms). Extraction, validation, and generation live in the [CLI](../cli/src/blood). Change the SDK and generator together. Follow the [repository conventions](../../CONTRIBUTING.md).
+The [Blood workspace](workspace.blood) includes the SDK, the [inbox app](fixtures/inbox), and the [platform checks](fixtures/platforms). Extraction, validation, and generation live in the [CLI](../cli/src/blood). Change the SDK and generator together. Follow the [repository conventions](../../CONTRIBUTING.md).
 
 ## Local checks
 
@@ -9,21 +9,21 @@ Use [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Cla
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec lefthook install
-blood pkg fetch
+(cd packages/blood && blood pkg fetch)
 pnpm exec turbo run lint test test:e2e --filter=gt-blood
 ```
 
 - `lint` checks the scripts, C bridges, and Blood workspace. Use `pnpm --filter gt-blood lint:fix` to apply available fixes. The repository formatter skips generated translation JSON.
-- `test` checks the frozen workspace, runs release tests, and runs the platform check. Commit `package.lock` when native dependencies change. Keep `src` in `package.blood` pointed at the SDK sources because Blood rejects symbolic links under the source root, including pnpm links.
-- `test:e2e` builds the CLI and runs it in a temporary native workspace. It checks extraction, metadata, diagnostics, typed calls, rich text, and embedded and packed translations. On macOS it also renders both languages headlessly. Set `GT_RENDER_DIR` to an existing directory to keep the PNGs. To test another CLI, run `GT_CLI=/absolute/path/to/cli node tests/apps/blood/test-e2e.mjs`.
+- `test` checks the frozen workspace, runs release tests, and runs the platform check. Commit `packages/blood/package.lock` when native dependencies change. Keep `src` in `package.blood` pointed at the SDK sources because Blood rejects symbolic links under the source root, including pnpm links.
+- `test:e2e` builds the CLI and runs it in a temporary native workspace. It checks extraction, metadata, diagnostics, typed calls, rich text, and embedded and packed translations. On macOS it also renders both languages headlessly. Set `GT_RENDER_DIR` to an existing directory to keep the PNGs. To test another CLI, run `GT_CLI=/absolute/path/to/cli node packages/blood/scripts/test-e2e.mjs`.
 
-After changing inbox messages, update the Spanish catalog and regenerate the checked-in files from `tests/apps/blood/inbox` with `node ../../../../packages/cli/dist/main.js generate --source-only --metadata` and `node ../../../../packages/cli/dist/main.js blood --strict`.
+After changing inbox messages, update the Spanish catalog and regenerate the checked-in files from `packages/blood/fixtures/inbox` with `node ../../../cli/dist/main.js generate --source-only --metadata` and `node ../../../cli/dist/main.js blood --strict`.
 
 [CI](../../.github/workflows/ci.yml) checks `native/icu.c` on desktop and Apple targets, `native/android.c` through JNI, and `native/wasm.c` with [the JavaScript host](host/intl.mjs). Linux also installs the reviewed Git revision in a standalone app.
 
 ## Local translation service
 
-Use **a disposable local project** configured for English to Spanish. Set `GT_API_URL` to a loopback URL such as `http://127.0.0.1:3000`, and set `GT_PROJECT_ID` and `GT_API_KEY`. Run `node tests/apps/blood/test-e2e.mjs --cloud`. This forces translation, deletes the scratch downloads, and fetches them again. It exercises the inbox and a second set of messages with nested branches, formats, derived choices, and links.
+Use **a disposable local project** configured for English to Spanish. Set `GT_API_URL` to a loopback URL such as `http://127.0.0.1:3000`, and set `GT_PROJECT_ID` and `GT_API_KEY`. Run `node packages/blood/scripts/test-e2e.mjs --cloud`. This forces translation, deletes the scratch downloads, and fetches them again. It exercises the inbox and a second set of messages with nested branches, formats, derived choices, and links.
 
 ## Benchmarks
 

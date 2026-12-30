@@ -25,6 +25,6 @@
     "packages/vue-extractor/src/internal/__tests__/fixtures/template-runtime-parity.vue",
     "**/next-env.d.ts",
     "**/routeTree.gen.ts",
-    "tests/apps/blood/inbox/translations/**"
+    "packages/blood/fixtures/inbox/translations/**"
   ]
 }
