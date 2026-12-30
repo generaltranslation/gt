@@ -160,7 +160,7 @@ function replaceDictionary(target: Dictionary, source: Dictionary): void {
   }
 }
 
-function assertSafeDictionaryObject(
+export function assertSafeDictionaryObject(
   dictionary: Dictionary,
   parentPath = ''
 ): void {
