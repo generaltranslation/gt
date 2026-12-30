@@ -26,13 +26,6 @@ function writeOwn<T>(record: object, key: string, value: T): T {
   return value;
 }
 
-function getNamespace(namespace: string): Record<string, unknown> {
-  const globalObj = globalThis as unknown as GlobalWithRegistry;
-  const registry = (globalObj.__generaltranslation ??= {});
-  // TODO: Consider checking package versions and using a compatibility matrix before sharing global singletons.
-  return readOwn(registry, namespace) ?? writeOwn(registry, namespace, {});
-}
-
 export type GlobalSingleton<T> = {
   get: () => T;
   set: (next: T) => void;
@@ -61,8 +54,31 @@ export function createGlobalSingleton<T>({
   key: string;
   notInitialized: () => string | Error;
 }): GlobalSingleton<T> {
+  const globalObj = globalThis as unknown as GlobalWithRegistry;
+  let ownSlots: Record<string, unknown> | undefined;
+
+  function slots(): Record<string, unknown> {
+    const registry = (globalObj.__generaltranslation ??= {});
+    const bag =
+      readOwn(registry, namespace) ??
+      writeOwn<Record<string, unknown>>(
+        registry,
+        namespace,
+        Object.create(null)
+      );
+    ownSlots = Object.getPrototypeOf(bag) === null ? bag : undefined;
+    return bag;
+  }
+
+  function read() {
+    // A null-prototype bag needs no per-message ownership checks while it remains installed.
+    if (ownSlots && globalObj.__generaltranslation?.[namespace] === ownSlots)
+      return ownSlots[key];
+    return readOwn(slots(), key);
+  }
+
   function get(): T {
-    const value = readOwn(getNamespace(namespace), key);
+    const value = read();
     if (value === undefined || value === null) {
       const error = notInitialized();
       throw typeof error === 'string' ? new Error(error) : error;
@@ -71,11 +87,11 @@ export function createGlobalSingleton<T>({
   }
 
   function set(next: T): void {
-    writeOwn(getNamespace(namespace), key, next);
+    writeOwn(slots(), key, next);
   }
 
   function isInitialized(): boolean {
-    const value = readOwn(getNamespace(namespace), key);
+    const value = read();
     return value !== undefined && value !== null;
   }
 

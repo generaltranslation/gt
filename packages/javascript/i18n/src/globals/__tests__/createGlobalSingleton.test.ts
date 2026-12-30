@@ -67,6 +67,17 @@ describe('createGlobalSingleton', () => {
     expect(singleton.get()).toEqual({ id: 'own' });
   });
 
+  it('observes replacement and deletion of a previously initialized namespace', () => {
+    const singleton = createTestSingleton();
+    singleton.set({ id: 'first' });
+    expect(singleton.get()).toEqual({ id: 'first' });
+    registry().testGlobalSingleton = { singleton: { id: 'second' } };
+    expect(singleton.get()).toEqual({ id: 'second' });
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
+    expect(singleton.isInitialized()).toBe(false);
+    expect(() => singleton.get()).toThrow('singleton missing');
+  });
+
   it('replaces the instance and keeps the other fields of its namespace', () => {
     registry().testGlobalSingleton = { marker: true };
     const singleton = createTestSingleton();
