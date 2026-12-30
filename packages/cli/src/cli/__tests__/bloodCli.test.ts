@@ -66,13 +66,26 @@ describe('Blood CLI onboarding', () => {
     expect(fs.readdirSync('.')).toEqual(['package.blood']);
   });
 
-  it('validates a fresh project before installing the SDK', async () => {
-    fs.writeFileSync('package.blood', 'Package { name: "demo", deps: [] }');
-    await expect(
-      run('init', '--allow-ffi', '--default-locale', 'en', '--locales', '!!!')
-    ).rejects.toThrow(/not a valid locale/);
-    expect(fs.readdirSync('.')).toEqual(['package.blood']);
-  });
+  it.each([
+    [['!!!'], /not a valid locale/],
+    [['es', 'ES'], /separate catalog/],
+  ] as const)(
+    'rejects %j before installing the SDK',
+    async (locales, error) => {
+      fs.writeFileSync('package.blood', 'Package { name: "demo", deps: [] }');
+      await expect(
+        run(
+          'init',
+          '--allow-ffi',
+          '--default-locale',
+          'en',
+          '--locales',
+          ...locales
+        )
+      ).rejects.toThrow(error);
+      expect(fs.readdirSync('.')).toEqual(['package.blood']);
+    }
+  );
 
   it('leaves the project untouched when native access is declined', async () => {
     const manifest = 'Package { name: "demo", deps: [] }';

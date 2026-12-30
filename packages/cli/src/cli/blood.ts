@@ -2,12 +2,12 @@ import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { Option } from 'commander';
 import { watchBlood } from '../blood/generate/watch.js';
 import { compileBlood } from '../blood/generate/compile.js';
-import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
 import { logErrorAndExit } from '../console/logging.js';
 import type { GenerateSettingsInput } from '../config/generateSettings.js';
 import { logger } from '../console/logger.js';
 import {
   attachBloodFlags,
+  bloodCatalogError,
   bloodSourceHelp,
   registerBloodSetup,
 } from './commands/bloodSetup.js';
@@ -56,23 +56,13 @@ export class BloodCLI extends InlineCLI {
 
   protected override async projectSettings(flags: GenerateSettingsInput) {
     const settings = await super.projectSettings(flags);
-    const paths = settings.files.placeholderPaths;
-    const locales = [settings.defaultLocale, ...settings.locales];
-    const destinations = new Set(
-      locales.map((locale) =>
-        resolveLocaleFiles(paths, locale).gt?.toLowerCase()
-      )
-    );
-    if (
-      !paths.gt?.includes('[locale]') ||
-      destinations.size !== locales.length
-    ) {
+    const issue = bloodCatalogError(settings);
+    if (issue) {
       return logErrorAndExit(
         createDiagnosticMessage({
           source: 'gt blood',
           severity: 'Error',
-          whatHappened: 'Blood needs a separate catalog for each locale',
-          fix: 'Set files.gt.output to a path containing [locale], such as translations/[locale].json',
+          ...issue,
         })
       );
     }

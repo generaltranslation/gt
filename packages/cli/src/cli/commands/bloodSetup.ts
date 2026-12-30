@@ -16,6 +16,8 @@ import {
   applySetupConfig,
   mergeSetupConfig,
 } from '../../fs/config/setupConfig.js';
+import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
+import type { Settings } from '../../types/index.js';
 import { findFilepath } from '../../fs/findFilepath.js';
 import {
   BLOOD_SDK_REVISION,
@@ -34,6 +36,21 @@ import { attachDefaultLocaleFlag } from '../flags.js';
 
 export const bloodSourceHelp =
   'Space-separated glob patterns for Blood sources, by default **/*.blood';
+
+export function bloodCatalogError(settings: Settings) {
+  const paths = settings.files.placeholderPaths;
+  const locales = [settings.defaultLocale, ...settings.locales];
+  const destinations = new Set(
+    locales.map((locale) => resolveLocaleFiles(paths, locale).gt?.toLowerCase())
+  );
+  if (!paths.gt?.includes('[locale]') || destinations.size !== locales.length) {
+    return {
+      whatHappened: 'Blood needs a separate catalog for each locale',
+      fix: 'Use distinct locale codes and set files.gt.output to a path containing [locale], such as translations/[locale].json',
+    };
+  }
+  return undefined;
+}
 
 async function installBloodSdk() {
   const ref = BLOOD_SDK_REVISION
@@ -151,6 +168,8 @@ export function registerBloodSetup(
         const settings = await generateSettings({ config }, undefined, {
           resolvedConfig: mergeSetupConfig(existing, update),
         });
+        const issue = bloodCatalogError(settings);
+        if (issue) session.reject(createDiagnosticMessage(issue));
         try {
           chooseLocales(settings);
         } catch (error) {
