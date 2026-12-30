@@ -28,9 +28,7 @@ function writeOwn<T>(record: object, key: string, value: T): T {
 
 function getNamespace(namespace: string): Record<string, unknown> {
   const globalObj = globalThis as unknown as GlobalWithRegistry;
-  const registry =
-    readOwn(globalObj, '__generaltranslation') ??
-    writeOwn<SingletonRegistry>(globalObj, '__generaltranslation', {});
+  const registry = (globalObj.__generaltranslation ??= {});
   // TODO: Consider checking package versions and using a compatibility matrix before sharing global singletons.
   return readOwn(registry, namespace) ?? writeOwn(registry, namespace, {});
 }
