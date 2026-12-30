@@ -23,7 +23,7 @@
     },
     {
       "name": "API keys",
-      "description": "List, create, read and delete Project API keys."
+      "description": "List, create, read, and delete Project API keys."
     },
     {
       "name": "Organizations",
@@ -31,11 +31,11 @@
     },
     {
       "name": "Branches and tags",
-      "description": "List, create and update branches, list a branch's files, and tag file versions."
+      "description": "List, create, and update branches, list a branch's files, and tag file versions."
     },
     {
       "name": "Files",
-      "description": "Upload, overwrite, move and publish files, and read their content, metadata and status."
+      "description": "Upload, overwrite, move, and publish files, and read their content, metadata, and status."
     },
     {
       "name": "Translation",
@@ -839,12 +839,12 @@
                   "fileId": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "File ID assigned by Google Drive, found in the Google Docs, Slides or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy."
+                    "description": "File ID assigned by Google Drive, found in the Google Docs, Slides, or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy."
                   },
                   "hostApp": {
                     "type": "string",
                     "enum": ["DOCS", "SLIDES", "SHEETS"],
-                    "description": "Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides or SHEETS for Google Sheets."
+                    "description": "Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides, or SHEETS for Google Sheets."
                   },
                   "targetLocales": {
                     "type": "array",
@@ -1558,12 +1558,12 @@
                   "fileId": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "File ID assigned by Google Drive, found in the Google Docs, Slides or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy."
+                    "description": "File ID assigned by Google Drive, found in the Google Docs, Slides, or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy."
                   },
                   "hostApp": {
                     "type": "string",
                     "enum": ["DOCS", "SLIDES", "SHEETS"],
-                    "description": "Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides or SHEETS for Google Sheets."
+                    "description": "Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides, or SHEETS for Google Sheets."
                   }
                 },
                 "required": ["projectId", "fileId", "hostApp"]
@@ -7976,12 +7976,12 @@
                   "fileId": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "File ID assigned by Google Drive, found in the Google Docs, Slides or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy. Supply hostApp with fileId for file-specific context; omit both to list connected projects."
+                    "description": "File ID assigned by Google Drive, found in the Google Docs, Slides, or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy. Supply hostApp with fileId for file-specific context; omit both to list connected projects."
                   },
                   "hostApp": {
                     "type": "string",
                     "enum": ["DOCS", "SLIDES", "SHEETS"],
-                    "description": "Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides or SHEETS for Google Sheets. Supply fileId with hostApp for file-specific context."
+                    "description": "Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides, or SHEETS for Google Sheets. Supply fileId with hostApp for file-specific context."
                   }
                 }
               }
@@ -9584,7 +9584,7 @@
         "operationId": "webflowPanelTranslate",
         "x-internal": true,
         "summary": "Translate Webflow content",
-        "description": "Queue translations of pages, components and CMS items.",
+        "description": "Queue translations of pages, components, and CMS items.",
         "tags": ["Integrations"],
         "security": [
           {
@@ -10302,7 +10302,7 @@
         "operationId": "webflowPanelStatus",
         "x-internal": true,
         "summary": "Webflow translation status",
-        "description": "Per-locale translation status of pages, components and CMS items.",
+        "description": "Per-locale translation status of pages, components, and CMS items.",
         "tags": ["Integrations"],
         "security": [
           {
@@ -10946,7 +10946,7 @@
         "operationId": "webflowPanelSiteResources",
         "x-internal": true,
         "summary": "List Webflow site resources",
-        "description": "Every page, component and CMS item GT can translate on the site.",
+        "description": "Every page, component, and CMS item GT can translate on the site.",
         "tags": ["Integrations"],
         "security": [
           {
@@ -12098,7 +12098,7 @@
                     },
                     "minItems": 1,
                     "maxItems": 100,
-                    "description": "1–100 translations; each branch, file, version and locale may appear once."
+                    "description": "1–100 translations; each branch, file, version, and locale may appear once."
                   }
                 },
                 "required": ["translations"]
@@ -12736,14 +12736,14 @@
             }
           },
           "400": {
-            "description": "The request is malformed or failed validation, including a file ID that is both an `oldFileId` and a `newFileId`, as in a swap, cycle or chain; move through an unused file ID in separate requests instead. Nothing is changed.",
+            "description": "The request is malformed or failed validation, including a file ID that is both an `oldFileId` and a `newFileId`, as in a swap, cycle, or chain; move through an unused file ID in separate requests instead. Nothing is changed.",
             "content": {
               "application/json": {
                 "examples": {
                   "invalid_request": {
                     "summary": "invalid_request",
                     "value": {
-                      "error": "The request is malformed or failed validation, including a file ID that is both an `oldFileId` and a `newFileId`, as in a swap, cycle or chain; move through an unused file ID in separate requests instead. Nothing is changed.",
+                      "error": "The request is malformed or failed validation, including a file ID that is both an `oldFileId` and a `newFileId`, as in a swap, cycle, or chain; move through an unused file ID in separate requests instead. Nothing is changed.",
                       "code": "invalid_request"
                     }
                   },
@@ -14190,7 +14190,7 @@
       "get": {
         "operationId": "getFileContent",
         "summary": "Get file content",
-        "description": "Download one source file, or its translation when `locale` is given. Requires `project:files:read`.",
+        "description": "Download one source file, its translation when `locale` is given, or one exact revision. Requires `project:files:read`.",
         "security": [
           {
             "BearerAuth": []
@@ -14254,6 +14254,30 @@
           },
           {
             "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "Read exactly this revision of any file in the project; the file ID in the path is not checked against it. Returned exactly as it was saved, including GTJSON strings still waiting for review, which reads without a revision leave out. Cannot be combined with `inputRevisionId`, `locale`, `branchId`, or `versionId`."
+            },
+            "required": false,
+            "description": "Read exactly this revision of any file in the project; the file ID in the path is not checked against it. Returned exactly as it was saved, including GTJSON strings still waiting for review, which reads without a revision leave out. Cannot be combined with `inputRevisionId`, `locale`, `branchId`, or `versionId`.",
+            "name": "revisionId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "Read the newest completed revision in `locale` that was made from this one, of any file in the project. Returned exactly as it was saved, including GTJSON strings still waiting for review, which reads without a revision leave out. Requires `locale`; cannot be combined with `branchId` or `versionId`."
+            },
+            "required": false,
+            "description": "Read the newest completed revision in `locale` that was made from this one, of any file in the project. Returned exactly as it was saved, including GTJSON strings still waiting for review, which reads without a revision leave out. Requires `locale`; cannot be combined with `branchId` or `versionId`.",
+            "name": "inputRevisionId",
+            "in": "query"
+          },
+          {
+            "schema": {
               "$ref": "#/components/schemas/ApiVersion"
             },
             "required": true,
@@ -14264,7 +14288,7 @@
         ],
         "responses": {
           "200": {
-            "description": "File content, or a pending translation: a result of `POST /v2/projects/{projectId}/files/content/query` with `status: ready` and the content, or, when the translation is stored but not completed yet, for example during a layout pass, `status: pending` with its `fileId`, `branchId`, `versionId` and requested `locale`, and `data: null`. A translation is not found while its translation job has not stored the translation yet, so wait for the job with `GET /v2/projects/{projectId}/jobs/{jobId}` or `POST /v2/projects/{projectId}/jobs/query` before reading it. Without `versionId`, a translation is the newest completed version on the branch, and `pending` only while none is completed; to wait for a specific version, pass its `versionId`.",
+            "description": "File content, or a pending translation: a result of `POST /v2/projects/{projectId}/files/content/query` with `status: ready` and the content, or, when the translation is stored but not completed yet, for example during a layout pass, `status: pending` with its `fileId`, `branchId`, `versionId`, and requested `locale`, and `data: null`. A translation is not found while its translation job has not stored the translation yet, so wait for the job with `GET /v2/projects/{projectId}/jobs/{jobId}` or `POST /v2/projects/{projectId}/jobs/query` before reading it. Without `versionId`, a translation is the newest completed version on the branch, and `pending` only while none is completed; to wait for a specific version, pass its `versionId`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14286,7 +14310,7 @@
                     },
                     "locale": {
                       "type": "string",
-                      "description": "The selector's locale, as requested; present only for translations."
+                      "description": "The selector's locale, as requested; with `revisionId` or `inputRevisionId`, the locale of the revision that is returned. Absent for a source file read without one."
                     },
                     "fileName": {
                       "type": "string",
@@ -14312,6 +14336,23 @@
                           "description": "Present when `status` is `ready`."
                         }
                       ]
+                    },
+                    "revisionId": {
+                      "type": "string",
+                      "description": "The revision of this content. Absent when the request names a `versionId`, which several revisions can share, or the content is not the current revision."
+                    },
+                    "input": {
+                      "type": ["object", "null"],
+                      "properties": {
+                        "revisionId": {
+                          "type": "string"
+                        },
+                        "locale": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["revisionId", "locale"],
+                      "description": "The revision in another locale that this one was made from, or `null` when it has none on record. Present with `revisionId`."
                     }
                   },
                   "required": [
@@ -14695,7 +14736,7 @@
                     },
                     "minItems": 1,
                     "maxItems": 100,
-                    "description": "1–100 file versions; each branch, file and version may appear once."
+                    "description": "1–100 file versions; each branch, file, and version may appear once."
                   }
                 },
                 "required": ["files"]
@@ -15505,7 +15546,7 @@
         },
         "responses": {
           "200": {
-            "description": "One result per file, in request order, even when every file fails; one failure does not affect the other files. `invalid_request`: content that is not valid base64 or does not parse as its `fileFormat`, or an upload that is missing or another format. `file_too_large`: larger than the API reads per file. `branch_not_found`: `branchId`, `checkedOutBranchId` or `incomingBranchId` names no branch. Retrying with the same content and identifiers is safe.",
+            "description": "One result per file, in request order, even when every file fails; one failure does not affect the other files. `invalid_request`: content that is not valid base64 or does not parse as its `fileFormat`, or an upload that is missing or another format. `file_too_large`: larger than the API reads per file. `branch_not_found`: `branchId`, `checkedOutBranchId`, or `incomingBranchId` names no branch. Retrying with the same content and identifiers is safe.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16144,7 +16185,7 @@
                     },
                     "minItems": 1,
                     "maxItems": 100,
-                    "description": "1–100 source files or translations; each branch, file, version and locale may appear once."
+                    "description": "1–100 source files or translations; each branch, file, version, and locale may appear once."
                   }
                 },
                 "required": ["files"],
@@ -20288,7 +20329,7 @@
                     },
                     "minItems": 1,
                     "maxItems": 100,
-                    "description": "1–100 files; each branch, file and version may appear once. Omitting `branchId` selects the default branch."
+                    "description": "1–100 files; each branch, file, and version may appear once. Omitting `branchId` selects the default branch."
                   },
                   "targetLocales": {
                     "type": "array",
@@ -22237,7 +22278,7 @@
       "get": {
         "operationId": "getProject",
         "summary": "Get a Project",
-        "description": "Get a project's ID, name, Organization, locales, context, auto-approval and CDN delivery settings. No permission is needed beyond access to the project.",
+        "description": "Get a project's ID, name, Organization, locales, context, auto-approval, and CDN delivery settings. No permission is needed beyond access to the project.",
         "security": [
           {
             "BearerAuth": []
@@ -25067,7 +25108,7 @@
       "get": {
         "operationId": "getProjectApiKey",
         "summary": "Get a Project API key",
-        "description": "Get a project API key's name, permissions and usage, without its secret. Requires `project:api_keys:read`.",
+        "description": "Get a project API key's name, permissions, and usage, without its secret. Requires `project:api_keys:read`.",
         "security": [
           {
             "BearerAuth": []
@@ -26109,6 +26150,973 @@
         "tags": ["Projects"]
       }
     },
+    "/v2/projects/{projectId}/context/glossary": {
+      "get": {
+        "operationId": "listProjectGlossary",
+        "summary": "List project glossary terms",
+        "description": "Lists merged Glossary terms by keyword, with the highest-priority definition and translations for the requested locales. Requires `org:context:read` or `project:context:read`.",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "UserBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Project ID."
+            },
+            "required": true,
+            "description": "Project ID.",
+            "name": "projectId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The nextCursor from the previous page. Omit for the first page."
+            },
+            "required": false,
+            "description": "The nextCursor from the previous page. Omit for the first page.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Maximum number of items to return, 1–100. Defaults to 50."
+            },
+            "required": false,
+            "description": "Maximum number of items to return, 1–100. Defaults to 50.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "description": "Up to 32 exact locale codes. Keep the same set when paging; order and duplicates do not matter."
+            },
+            "required": true,
+            "description": "Up to 32 exact locale codes. Keep the same set when paging; order and duplicates do not matter.",
+            "name": "locale",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/ApiVersion"
+            },
+            "required": false,
+            "description": "API contract version. Defaults to the oldest supported version.",
+            "name": "gt-api-version",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of project glossary terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "keyword": {
+                            "type": "string"
+                          },
+                          "definition": {
+                            "type": ["string", "null"]
+                          },
+                          "userDefined": {
+                            "type": "boolean"
+                          },
+                          "groupId": {
+                            "type": "string",
+                            "description": "The highest-priority group defining this keyword."
+                          },
+                          "translations": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "translation": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["translation"]
+                            },
+                            "description": "First nonempty translation per requested locale in group priority order. The source locale and missing translations are omitted."
+                          }
+                        },
+                        "required": [
+                          "keyword",
+                          "definition",
+                          "userDefined",
+                          "groupId",
+                          "translations"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": ["string", "null"],
+                      "description": "Opaque cursor for the next page; `null` when there are no more items. Pages are read independently, so items changed between requests may be missed or repeated."
+                    }
+                  },
+                  "required": ["items", "nextCursor"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "invalid_request",
+                    "value": {
+                      "error": "The request is malformed or failed validation.",
+                      "code": "invalid_request"
+                    }
+                  },
+                  "api_version_unsupported": {
+                    "summary": "api_version_unsupported",
+                    "value": {
+                      "error": "The gt-api-version header does not name a known API version.",
+                      "code": "api_version_unsupported"
+                    }
+                  },
+                  "user_ip_missing": {
+                    "summary": "user_ip_missing",
+                    "value": {
+                      "error": "A dashboard-actor token must send the user's IP address header.",
+                      "code": "user_ip_missing"
+                    }
+                  },
+                  "cursor_invalid": {
+                    "summary": "cursor_invalid",
+                    "value": {
+                      "error": "The pagination cursor is malformed or belongs to another query. Omit it to start from the first page.",
+                      "code": "cursor_invalid"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request",
+                            "api_version_unsupported",
+                            "user_ip_missing",
+                            "cursor_invalid"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": "Authentication is missing or invalid.",
+                      "code": "unauthenticated"
+                    }
+                  },
+                  "api_key_invalid": {
+                    "summary": "api_key_invalid",
+                    "value": {
+                      "error": "The API key is not recognized. It may be mistyped, revoked, or rotated.",
+                      "code": "api_key_invalid"
+                    }
+                  },
+                  "token_invalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "error": "The access token is invalid or expired. Sign in again.",
+                      "code": "token_invalid"
+                    }
+                  },
+                  "super_user_grant_revoked": {
+                    "summary": "super_user_grant_revoked",
+                    "value": {
+                      "error": "The super-user access grant behind this token is no longer active.",
+                      "code": "super_user_grant_revoked"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "unauthenticated",
+                            "api_key_invalid",
+                            "token_invalid",
+                            "super_user_grant_revoked"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope_missing": {
+                    "summary": "scope_missing",
+                    "value": {
+                      "error": "The user token lacks an OAuth scope this operation requires. The error names the scope.",
+                      "code": "scope_missing"
+                    }
+                  },
+                  "ip_not_allowed": {
+                    "summary": "ip_not_allowed",
+                    "value": {
+                      "error": "The caller's IP address is blocked by the credential's access policy.",
+                      "code": "ip_not_allowed"
+                    }
+                  },
+                  "permission_missing": {
+                    "summary": "permission_missing",
+                    "value": {
+                      "error": "The credential lacks a permission this operation requires. The error names the permission.",
+                      "code": "permission_missing"
+                    }
+                  },
+                  "target_inaccessible": {
+                    "summary": "target_inaccessible",
+                    "value": {
+                      "error": "The target project or organization does not exist, or the credential cannot access it.",
+                      "code": "target_inaccessible"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "scope_missing",
+                            "ip_not_allowed",
+                            "permission_missing",
+                            "target_inaccessible"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource was not found.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "not_found": {
+                    "summary": "not_found",
+                    "value": {
+                      "error": "The requested resource was not found.",
+                      "code": "not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["not_found"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request, or the data it would return, exceeds a size or item limit.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "payload_too_large": {
+                    "summary": "payload_too_large",
+                    "value": {
+                      "error": "The request, or the data it would return, exceeds a size or item limit.",
+                      "code": "payload_too_large"
+                    }
+                  },
+                  "response_too_large": {
+                    "summary": "response_too_large",
+                    "value": {
+                      "error": "The response would exceed its size limit. Request a smaller page.",
+                      "code": "response_too_large"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["payload_too_large", "response_too_large"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. The rate limit was exceeded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rate_limited": {
+                    "summary": "rate_limited",
+                    "value": {
+                      "error": "Too many requests. The rate limit was exceeded.",
+                      "code": "rate_limited"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["rate_limited"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected server error occurred.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "internal_error",
+                    "value": {
+                      "error": "An unexpected server error occurred.",
+                      "code": "internal_error"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Context groups"]
+      }
+    },
+    "/v2/projects/{projectId}/context/custom-prompts": {
+      "get": {
+        "operationId": "listProjectCustomPrompts",
+        "summary": "List project custom prompts",
+        "description": "Lists Custom Prompts for the requested locales in group priority order, including global prompts once. Requires `org:context:read` or `project:context:read`.",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "UserBearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Project ID."
+            },
+            "required": true,
+            "description": "Project ID.",
+            "name": "projectId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The nextCursor from the previous page. Omit for the first page."
+            },
+            "required": false,
+            "description": "The nextCursor from the previous page. Omit for the first page.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Maximum number of items to return, 1–100. Defaults to 50."
+            },
+            "required": false,
+            "description": "Maximum number of items to return, 1–100. Defaults to 50.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "description": "Up to 32 exact locale codes. Keep the same set when paging; order and duplicates do not matter."
+            },
+            "required": true,
+            "description": "Up to 32 exact locale codes. Keep the same set when paging; order and duplicates do not matter.",
+            "name": "locale",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/ApiVersion"
+            },
+            "required": false,
+            "description": "API contract version. Defaults to the oldest supported version.",
+            "name": "gt-api-version",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of project custom prompts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": ["string", "null"]
+                          },
+                          "locale": {
+                            "type": ["string", "null"],
+                            "description": "Locale the prompt applies to; null applies to all locales."
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "groupId": {
+                            "type": "string"
+                          },
+                          "groupName": {
+                            "type": "string"
+                          },
+                          "priority": {
+                            "type": "integer",
+                            "description": "Group priority; lower values come first."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "description",
+                          "locale",
+                          "value",
+                          "groupId",
+                          "groupName",
+                          "priority"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": ["string", "null"],
+                      "description": "Opaque cursor for the next page; `null` when there are no more items. Pages are read independently, so items changed between requests may be missed or repeated."
+                    }
+                  },
+                  "required": ["items", "nextCursor"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or failed validation.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_request": {
+                    "summary": "invalid_request",
+                    "value": {
+                      "error": "The request is malformed or failed validation.",
+                      "code": "invalid_request"
+                    }
+                  },
+                  "api_version_unsupported": {
+                    "summary": "api_version_unsupported",
+                    "value": {
+                      "error": "The gt-api-version header does not name a known API version.",
+                      "code": "api_version_unsupported"
+                    }
+                  },
+                  "user_ip_missing": {
+                    "summary": "user_ip_missing",
+                    "value": {
+                      "error": "A dashboard-actor token must send the user's IP address header.",
+                      "code": "user_ip_missing"
+                    }
+                  },
+                  "cursor_invalid": {
+                    "summary": "cursor_invalid",
+                    "value": {
+                      "error": "The pagination cursor is malformed or belongs to another query. Omit it to start from the first page.",
+                      "code": "cursor_invalid"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request",
+                            "api_version_unsupported",
+                            "user_ip_missing",
+                            "cursor_invalid"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": "Authentication is missing or invalid.",
+                      "code": "unauthenticated"
+                    }
+                  },
+                  "api_key_invalid": {
+                    "summary": "api_key_invalid",
+                    "value": {
+                      "error": "The API key is not recognized. It may be mistyped, revoked, or rotated.",
+                      "code": "api_key_invalid"
+                    }
+                  },
+                  "token_invalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "error": "The access token is invalid or expired. Sign in again.",
+                      "code": "token_invalid"
+                    }
+                  },
+                  "super_user_grant_revoked": {
+                    "summary": "super_user_grant_revoked",
+                    "value": {
+                      "error": "The super-user access grant behind this token is no longer active.",
+                      "code": "super_user_grant_revoked"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "unauthenticated",
+                            "api_key_invalid",
+                            "token_invalid",
+                            "super_user_grant_revoked"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to perform this operation or access the requested resource.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "scope_missing": {
+                    "summary": "scope_missing",
+                    "value": {
+                      "error": "The user token lacks an OAuth scope this operation requires. The error names the scope.",
+                      "code": "scope_missing"
+                    }
+                  },
+                  "ip_not_allowed": {
+                    "summary": "ip_not_allowed",
+                    "value": {
+                      "error": "The caller's IP address is blocked by the credential's access policy.",
+                      "code": "ip_not_allowed"
+                    }
+                  },
+                  "permission_missing": {
+                    "summary": "permission_missing",
+                    "value": {
+                      "error": "The credential lacks a permission this operation requires. The error names the permission.",
+                      "code": "permission_missing"
+                    }
+                  },
+                  "target_inaccessible": {
+                    "summary": "target_inaccessible",
+                    "value": {
+                      "error": "The target project or organization does not exist, or the credential cannot access it.",
+                      "code": "target_inaccessible"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "scope_missing",
+                            "ip_not_allowed",
+                            "permission_missing",
+                            "target_inaccessible"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource was not found.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "not_found": {
+                    "summary": "not_found",
+                    "value": {
+                      "error": "The requested resource was not found.",
+                      "code": "not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["not_found"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request, or the data it would return, exceeds a size or item limit.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "payload_too_large": {
+                    "summary": "payload_too_large",
+                    "value": {
+                      "error": "The request, or the data it would return, exceeds a size or item limit.",
+                      "code": "payload_too_large"
+                    }
+                  },
+                  "response_too_large": {
+                    "summary": "response_too_large",
+                    "value": {
+                      "error": "The response would exceed its size limit. Request a smaller page.",
+                      "code": "response_too_large"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["payload_too_large", "response_too_large"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. The rate limit was exceeded.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rate_limited": {
+                    "summary": "rate_limited",
+                    "value": {
+                      "error": "Too many requests. The rate limit was exceeded.",
+                      "code": "rate_limited"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["rate_limited"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected server error occurred.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "internal_error": {
+                    "summary": "internal_error",
+                    "value": {
+                      "error": "An unexpected server error occurred.",
+                      "code": "internal_error"
+                    }
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["internal_error"]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Context groups"]
+      }
+    },
     "/v2/projects/{projectId}/context-groups": {
       "get": {
         "operationId": "listProjectContextGroups",
@@ -26558,7 +27566,7 @@
       "get": {
         "operationId": "getProjectContextGroup",
         "summary": "Get a project context group",
-        "description": "Gets one assignment: the group's ID, name and priority. Requires `org:context:read` or `project:context:read`.",
+        "description": "Gets one assignment: the group's ID, name, and priority. Requires `org:context:read` or `project:context:read`.",
         "security": [
           {
             "BearerAuth": []
@@ -30416,7 +31424,7 @@
                       "$ref": "#/components/schemas/OrgApiKeyPermission"
                     },
                     "minItems": 1,
-                    "description": "Select only permissions you hold. Omit to delegate eligible defaults, excluding review permissions, organization rename and project deletion. Duplicates are ignored. Write permissions do not include Read."
+                    "description": "Select only permissions you hold. Omit to delegate eligible defaults, excluding review permissions, organization rename, and project deletion. Duplicates are ignored. Write permissions do not include Read."
                   }
                 },
                 "required": ["name"],
@@ -33420,7 +34428,7 @@
       "delete": {
         "operationId": "deleteContextGroup",
         "summary": "Delete a context group",
-        "description": "Deletes the group along with all its terms, custom prompts and project assignments. Requires `org:context:write`.",
+        "description": "Deletes the group along with all its terms, custom prompts, and project assignments. Requires `org:context:write`.",
         "security": [
           {
             "BearerAuth": []
@@ -39428,7 +40436,7 @@
                     "examples": [
                       "{\"glossary\":[{\"keyword\":\"Checkout\"}],\"customPrompts\":[]}"
                     ],
-                    "description": "One JSON or CSV transfer document, up to 1 MiB as a JSON string, so escaped quotes and line breaks count toward the limit. An exported page always fits. It is validated in full before anything is written. A JSON document has the shape `{ glossary: [{ keyword, definition?, translations?: { <locale>: { translation } | null } }], customPrompts: [{ name, locale, value, description? }] }`; definition, locale and description may be null. An absent field keeps its stored value. `null` clears a nullable field or removes a map entry; other fields reject `null`. In batches and imports, items match stored items by natural key, stored items absent from the batch are untouched, and nothing else is deleted. A blank CSV cell counts as absent. In CSV, a blank prompt locale means every locale, and the term, prompt name and prompt text can't be blank."
+                    "description": "One JSON or CSV transfer document, up to 1 MiB as a JSON string, so escaped quotes and line breaks count toward the limit. An exported page always fits. It is validated in full before anything is written. A JSON document has the shape `{ glossary: [{ keyword, definition?, translations?: { <locale>: { translation } | null } }], customPrompts: [{ name, locale, value, description? }] }`; definition, locale, and description may be null. An absent field keeps its stored value. `null` clears a nullable field or removes a map entry; other fields reject `null`. In batches and imports, items match stored items by natural key, stored items absent from the batch are untouched, and nothing else is deleted. A blank CSV cell counts as absent. In CSV, a blank prompt locale means every locale, and the term, prompt name, and prompt text can't be blank."
                   }
                 },
                 "required": ["format", "content"],
@@ -40371,7 +41379,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 255,
-                              "description": "Family that Lottie files reference the font by. When set, `family` and `style` alone set the font's identity. When absent, the family, weight and italic style come from the font's own tables, then its file name, and `style` is ignored."
+                              "description": "Family that Lottie files reference the font by. When set, `family` and `style` alone set the font's identity. When absent, the family, weight, and italic style come from the font's own tables, then its file name, and `style` is ignored."
                             },
                             "style": {
                               "type": "string",
@@ -40418,7 +41426,7 @@
                     },
                     "minItems": 1,
                     "maxItems": 10,
-                    "description": "OpenType or TrueType fonts (`assetType: FONT`) are the only asset type today. A font's identity is its family, weight and italic style: an asset with a stored identity replaces it for the whole organization, and two assets with the same identity reject the request. Assets sent by `upload` total at most 150MB per request."
+                    "description": "OpenType or TrueType fonts (`assetType: FONT`) are the only asset type today. A font's identity is its family, weight, and italic style: an asset with a stored identity replaces it for the whole organization, and two assets with the same identity reject the request. Assets sent by `upload` total at most 150MB per request."
                   }
                 },
                 "required": ["assets"],
@@ -40457,7 +41465,7 @@
                               },
                               "assetKey": {
                                 "type": "string",
-                                "description": "The asset's identity within its type: for a font, its normalized family, weight and italic style."
+                                "description": "The asset's identity within its type: for a font, its normalized family, weight, and italic style."
                               }
                             },
                             "required": [

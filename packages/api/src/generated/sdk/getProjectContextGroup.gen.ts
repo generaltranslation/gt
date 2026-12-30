@@ -12,7 +12,7 @@ import type {
 /**
  * Get a project context group
  *
- * Gets one assignment: the group's ID, name and priority. Requires `org:context:read` or `project:context:read`.
+ * Gets one assignment: the group's ID, name, and priority. Requires `org:context:read` or `project:context:read`.
  */
 export const getProjectContextGroup = <ThrowOnError extends boolean = false>(
   options: Options<GetProjectContextGroupData, ThrowOnError>
