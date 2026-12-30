@@ -1,6 +1,6 @@
 # Contributing to gt-blood
 
-The native SDK, example app and Blood tests live in `packages/blood`. Extraction, validation and code generation live in the [GT CLI](../javascript/cli/src/blood). Make changes to both in the same pull request. See the [GT contributor guide](../../CONTRIBUTING.md) for repository conventions.
+The native SDK, example app and Blood tests live in `packages/blood`. Extraction, validation and code generation live in the [GT CLI](../cli/src/blood). Make changes to both in the same pull request. See the [GT contributor guide](../../CONTRIBUTING.md) for repository conventions.
 
 ## Local setup
 

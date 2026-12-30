@@ -69,7 +69,7 @@
       }
     },
     {
-      "files": ["packages/javascript/*/src/**/*.{ts,tsx,mts,cts,svelte}"],
+      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -136,9 +136,7 @@
       }
     },
     {
-      "files": [
-        "packages/javascript/{core,format,icu}/src/**/*.{ts,tsx,mts,cts,svelte}"
-      ],
+      "files": ["packages/{core,format,icu}/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -160,14 +158,14 @@
     },
     {
       "files": [
-        "packages/javascript/{i18n,react-core,react,react-native,next,tanstack-start,node}/src/**/*.{ts,tsx,mts,cts,svelte}"
+        "packages/{i18n,react-core,react,react-native,next,tanstack-start,node}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": [
         "**/compat/**",
-        "packages/javascript/*/src/compat.ts",
-        "packages/javascript/*/src/compat.*.ts",
-        "packages/javascript/i18n/src/internal-compat.ts",
-        "packages/javascript/tanstack-start/src/internal/_compat-config.ts"
+        "packages/*/src/compat.ts",
+        "packages/*/src/compat.*.ts",
+        "packages/i18n/src/internal-compat.ts",
+        "packages/tanstack-start/src/internal/_compat-config.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -242,10 +240,10 @@
     },
     {
       "files": [
-        "packages/javascript/react-core/src/components-rsc.ts",
-        "packages/javascript/react-core/src/**/*.rsc.{ts,tsx}",
-        "packages/javascript/react-core/src/**/*.shared.{ts,tsx}",
-        "packages/javascript/react/src/context.rsc.ts"
+        "packages/react-core/src/components-rsc.ts",
+        "packages/react-core/src/**/*.rsc.{ts,tsx}",
+        "packages/react-core/src/**/*.shared.{ts,tsx}",
+        "packages/react/src/context.rsc.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -348,8 +346,8 @@
       }
     },
     {
-      "files": ["packages/javascript/cli/src/**/*.ts"],
-      "excludeFiles": ["packages/javascript/cli/src/cli/commands/api.ts"],
+      "files": ["packages/cli/src/**/*.ts"],
+      "excludeFiles": ["packages/cli/src/cli/commands/api.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -424,7 +422,7 @@
       }
     },
     {
-      "files": ["packages/javascript/sanity/src/**/*.{ts,tsx}"],
+      "files": ["packages/sanity/src/**/*.{ts,tsx}"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -505,8 +503,8 @@
     },
     {
       "files": [
-        "packages/javascript/*/src/**/__tests__/**",
-        "packages/javascript/*/src/**/__mocks__/**"
+        "packages/*/src/**/__tests__/**",
+        "packages/*/src/**/__mocks__/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -523,12 +521,12 @@
       }
     },
     {
-      "files": ["packages/javascript/*/src/**/*.{ts,tsx,mts,cts,svelte}"],
+      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "excludeFiles": [
         "**/__tests__/**",
         "**/__mocks__/**",
-        "packages/javascript/web/src/setup/runtimeCredentials.ts",
-        "packages/javascript/next/src/setup/runtimeCredentials.ts"
+        "packages/web/src/setup/runtimeCredentials.ts",
+        "packages/next/src/setup/runtimeCredentials.ts"
       ],
       "rules": {
         "no-restricted-properties": [
@@ -558,16 +556,16 @@
     },
     {
       "files": [
-        "packages/javascript/{icu,format,core,i18n,react-core,react,react-native,next,node,tanstack-start,vue,svelte}/src/**/*.{ts,tsx,mts,cts,svelte}"
+        "packages/{icu,format,core,i18n,react-core,react,react-native,next,node,tanstack-start,vue,svelte}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": [
         "**/__tests__/**",
         "**/__mocks__/**",
-        "packages/javascript/web/src/setup/runtimeCredentials.ts",
-        "packages/javascript/next/src/setup/runtimeCredentials.ts",
-        "packages/javascript/core/src/utils/hostLocale.ts",
-        "packages/javascript/core/src/utils/hostTimeZone.ts",
-        "packages/javascript/react-native/src/tools/testLocalePolyfill.ts"
+        "packages/web/src/setup/runtimeCredentials.ts",
+        "packages/next/src/setup/runtimeCredentials.ts",
+        "packages/core/src/utils/hostLocale.ts",
+        "packages/core/src/utils/hostTimeZone.ts",
+        "packages/react-native/src/tools/testLocalePolyfill.ts"
       ],
       "rules": {
         "no-restricted-properties": [
@@ -642,44 +640,44 @@
     },
     {
       "files": [
-        "packages/javascript/compiler/src/**/*.{test,spec}.ts",
-        "packages/javascript/react-core-linter/src/**/*.test.ts"
+        "packages/compiler/src/**/*.{test,spec}.ts",
+        "packages/react-core-linter/src/**/*.test.ts"
       ],
-      "excludeFiles": ["packages/javascript/compiler/src/__tests__/**"],
+      "excludeFiles": ["packages/compiler/src/__tests__/**"],
       "rules": {
         "no-restricted-properties": [
           "error",
           {
             "object": "vi",
             "property": "mock",
-            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/javascript/compiler/src/__tests__/."
+            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/compiler/src/__tests__/."
           },
           {
             "object": "vi",
             "property": "doMock",
-            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/javascript/compiler/src/__tests__/."
+            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/compiler/src/__tests__/."
           },
           {
             "object": "vi",
             "property": "stubGlobal",
-            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/javascript/compiler/src/__tests__/."
+            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/compiler/src/__tests__/."
           },
           {
             "object": "vi",
             "property": "stubEnv",
-            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/javascript/compiler/src/__tests__/."
+            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/compiler/src/__tests__/."
           }
         ]
       }
     },
     {
       "files": [
-        "packages/javascript/{core,i18n,react-core,react,react-native}/src/**/*.{ts,tsx,mts,cts,svelte}"
+        "packages/{core,i18n,react-core,react,react-native}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": [
         "**/__tests__/**",
         "**/__mocks__/**",
-        "packages/javascript/i18n/src/compat/**"
+        "packages/i18n/src/compat/**"
       ],
       "rules": {
         "no-restricted-globals": [
@@ -692,9 +690,7 @@
       }
     },
     {
-      "files": [
-        "packages/javascript/{format,icu}/src/**/*.{ts,tsx,mts,cts,svelte}"
-      ],
+      "files": ["packages/{format,icu}/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
       "rules": {
         "no-restricted-globals": [
@@ -705,22 +701,22 @@
           },
           {
             "name": "Date",
-            "message": "format and icu read nothing from the host. Take the value as a parameter; packages/javascript/core resolves the default."
+            "message": "format and icu read nothing from the host. Take the value as a parameter; packages/core resolves the default."
           },
           {
             "name": "process",
-            "message": "format and icu read nothing from the host. Take the value as a parameter; packages/javascript/core resolves the default."
+            "message": "format and icu read nothing from the host. Take the value as a parameter; packages/core resolves the default."
           },
           {
             "name": "navigator",
-            "message": "format and icu read nothing from the host. Take the value as a parameter; packages/javascript/core resolves the default."
+            "message": "format and icu read nothing from the host. Take the value as a parameter; packages/core resolves the default."
           }
         ]
       }
     },
     {
       "files": [
-        "packages/javascript/{core,i18n,react-core,supported-locales}/src/**/*.{ts,tsx,mts,cts,svelte}"
+        "packages/{core,i18n,react-core,supported-locales}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
       "plugins": ["node"],
@@ -735,7 +731,7 @@
     },
     {
       "files": [
-        "packages/javascript/{core,format,icu,i18n,supported-locales}/src/**/*.{ts,tsx,mts,cts,svelte}"
+        "packages/{core,format,icu,i18n,supported-locales}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
       "plugins": ["import"],
@@ -745,7 +741,7 @@
     },
     {
       "files": [
-        "packages/javascript/{core,format,icu,i18n,react-core,react,react-native,next,node,tanstack-start}/src/**/*.{ts,tsx,mts,cts,svelte}"
+        "packages/{core,format,icu,i18n,react-core,react,react-native,next,node,tanstack-start}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
       "rules": {
@@ -755,13 +751,13 @@
       }
     },
     {
-      "files": ["packages/javascript/*/src/**/*.{ts,tsx,mts,cts,svelte}"],
+      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "excludeFiles": [
         "**/__tests__/**",
         "**/__mocks__/**",
-        "packages/javascript/compiler/src/index.ts",
-        "packages/javascript/react-core-linter/src/index.ts",
-        "packages/javascript/next/src/link.ts"
+        "packages/compiler/src/index.ts",
+        "packages/react-core-linter/src/index.ts",
+        "packages/next/src/link.ts"
       ],
       "plugins": ["import"],
       "rules": {

@@ -70,20 +70,11 @@ const git = (...args: string[]) =>
   execFileSync('git', args, { cwd: packageDir, encoding: 'utf8' }).trim();
 /** The commit of `samsara` that gt was built from. */
 function gtCommit(): string {
-  if (git('status', '--porcelain', '--', '../../packages/javascript/icu'))
-    throw new Error('packages/javascript/icu has uncommitted changes');
+  if (git('status', '--porcelain', '--', '../../packages/icu'))
+    throw new Error('packages/icu has uncommitted changes');
   try {
     const base = git('merge-base', 'HEAD', 'origin/samsara');
-    if (
-      !git(
-        'diff',
-        '--stat',
-        base,
-        'HEAD',
-        '--',
-        '../../packages/javascript/icu'
-      )
-    )
+    if (!git('diff', '--stat', base, 'HEAD', '--', '../../packages/icu'))
       return base;
   } catch {
     // No origin/samsara here.

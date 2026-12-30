@@ -1,7 +1,7 @@
 ---
 paths:
-  - 'packages/javascript/compiler/**'
-  - 'packages/javascript/next/src/plugin/**'
+  - 'packages/compiler/**'
+  - 'packages/next/src/plugin/**'
 ---
 
 # Compiler & Build Plugin Rules

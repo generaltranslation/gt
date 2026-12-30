@@ -7,7 +7,6 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { javascriptPackagesPath } from '../../javascript-packages.mjs';
 import { failureReason, log, run, section } from './exec.ts';
 import { pseudoTranslate } from './pseudoTranslate.ts';
 import type { PreparedRef } from './refs.ts';
@@ -92,18 +91,11 @@ export function buildApp(
     env,
     quiet: true,
   });
-  run(
-    'node',
-    [
-      join(ref.root, javascriptPackagesPath(ref.root), 'cli/bin/main.js'),
-      'generate',
-    ],
-    {
-      cwd: dir,
-      env,
-      quiet: true,
-    }
-  );
+  run('node', [join(ref.root, 'packages/cli/bin/main.js'), 'generate'], {
+    cwd: dir,
+    env,
+    quiet: true,
+  });
   const translationsPath = join(
     dir,
     'public',

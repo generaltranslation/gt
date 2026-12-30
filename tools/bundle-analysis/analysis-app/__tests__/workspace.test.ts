@@ -6,10 +6,10 @@ import {
 
 const classify = createClassifier(
   [
-    { name: 'gt-react', dir: '/repo/packages/javascript/react' },
+    { name: 'gt-react', dir: '/repo/packages/react' },
     {
       name: '@generaltranslation/react-core',
-      dir: '/repo/packages/javascript/react-core',
+      dir: '/repo/packages/react-core',
     },
   ],
   '/repo/tools/bundle-analysis/examples/vite-react'
@@ -17,16 +17,12 @@ const classify = createClassifier(
 
 describe('createClassifier', () => {
   it('maps workspace package paths to their package names', () => {
-    expect(
-      classify('/repo/packages/javascript/react-core/dist/index.mjs')
-    ).toEqual({
+    expect(classify('/repo/packages/react-core/dist/index.mjs')).toEqual({
       pkg: '@generaltranslation/react-core',
       path: 'dist/index.mjs',
       gt: true,
     });
-    expect(classify('/repo/packages/javascript/react/dist/a.mjs').pkg).toBe(
-      'gt-react'
-    );
+    expect(classify('/repo/packages/react/dist/a.mjs').pkg).toBe('gt-react');
   });
 
   it('uses the innermost node_modules package, including scoped names', () => {

@@ -1,37 +1,37 @@
 # Link core
-cd packages/javascript/core
+cd packages/core
 pnpm link
-cd ../../..
+cd ../..
 
 # Link cli
-cd packages/javascript/cli
+cd packages/cli
 pnpm link
 pnpm link generaltranslation
-cd ../../..
+cd ../..
 
 # Link supported-locales
-cd packages/javascript/supported-locales
+cd packages/supported-locales
 pnpm link
 pnpm link generaltranslation
-cd ../../..
+cd ../.. 
 
 # Link react
-cd packages/javascript/react
+cd packages/react
 pnpm link
 pnpm link generaltranslation
 pnpm link @generaltranslation/supported-locales
-cd ../../..
+cd ../..
 
 # Link next
-cd packages/javascript/next
+cd packages/next
 pnpm link
 pnpm link generaltranslation
 pnpm link @generaltranslation/supported-locales
 pnpm link gt-react
-cd ../../..
+cd ../..
 
 # Link sanity
-cd packages/javascript/sanity
+cd packages/sanity
 pnpm link
 pnpm link generaltranslation
-cd ../../..
+cd ../..

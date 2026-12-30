@@ -183,12 +183,12 @@ describe('resolveSource', () => {
   it('resolves Turbopack [project] paths against the project root', () => {
     expect(
       resolveSource(
-        'turbopack:///[project]/repo/packages/javascript/next/src/a.ts',
+        'turbopack:///[project]/repo/packages/next/src/a.ts',
         undefined,
         '/x',
         '/Users/me'
       )
-    ).toBe('/Users/me/repo/packages/javascript/next/src/a.ts');
+    ).toBe('/Users/me/repo/packages/next/src/a.ts');
   });
 
   it('keeps other schemes as virtual ids', () => {
@@ -240,11 +240,11 @@ describe('file URLs', () => {
   it('decodes escaped characters into filesystem paths', () => {
     expect(
       resolveSource(
-        'file:///repo%20copy/packages/javascript/react/dist/a.mjs',
+        'file:///repo%20copy/packages/react/dist/a.mjs',
         undefined,
         '/x'
       )
-    ).toBe('/repo copy/packages/javascript/react/dist/a.mjs');
+    ).toBe('/repo copy/packages/react/dist/a.mjs');
   });
 });
 

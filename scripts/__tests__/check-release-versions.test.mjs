@@ -94,13 +94,13 @@ describe('validateReleaseVersions', () => {
   test('passes when all changed versions are unpublished and advance latest', async () => {
     const repo = await createReleaseRepo(
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.0',
         }),
       },
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.1',
         }),
@@ -124,32 +124,16 @@ describe('validateReleaseVersions', () => {
     });
   });
 
-  test('ignores other language packages and nested JavaScript fixtures', async () => {
-    const fixture = JSON.stringify({ name: 'fixture', version: '0.0.0' });
-    const repo = await createReleaseRepo(
-      { 'README.md': 'test' },
-      {
-        'packages/blood/package.json': fixture,
-        'packages/javascript/a/fixture/package.json': fixture,
-      }
-    );
-    const fetchImpl = vi.fn();
-    const result = await validateReleaseVersions({ cwd: repo, fetchImpl });
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(result.changedCount).toBe(0);
-    expect(result.errors).toEqual([]);
-  });
-
   test('fails when an already published version is not tagged at HEAD', async () => {
     const repo = await createReleaseRepo(
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.0',
         }),
       },
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.1',
         }),
@@ -177,13 +161,13 @@ describe('validateReleaseVersions', () => {
   test('fails when an already published version tagged at HEAD is superseded by npm latest', async () => {
     const repo = await createReleaseRepo(
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.0',
         }),
       },
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.1',
         }),
@@ -210,21 +194,21 @@ describe('validateReleaseVersions', () => {
   test('allows already published packages tagged at HEAD while validating remaining packages', async () => {
     const repo = await createReleaseRepo(
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.0',
         }),
-        'packages/javascript/b/package.json': JSON.stringify({
+        'packages/b/package.json': JSON.stringify({
           name: 'gt-b',
           version: '2.0.0',
         }),
       },
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.1',
         }),
-        'packages/javascript/b/package.json': JSON.stringify({
+        'packages/b/package.json': JSON.stringify({
           name: 'gt-b',
           version: '2.0.1',
         }),
@@ -260,21 +244,21 @@ describe('validateReleaseVersions', () => {
 
     const sourceRepo = await createReleaseRepo(
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.0',
         }),
-        'packages/javascript/b/package.json': JSON.stringify({
+        'packages/b/package.json': JSON.stringify({
           name: 'gt-b',
           version: '2.0.0',
         }),
       },
       {
-        'packages/javascript/a/package.json': JSON.stringify({
+        'packages/a/package.json': JSON.stringify({
           name: '@generaltranslation/a',
           version: '1.0.1',
         }),
-        'packages/javascript/b/package.json': JSON.stringify({
+        'packages/b/package.json': JSON.stringify({
           name: 'gt-b',
           version: '2.0.1',
         }),

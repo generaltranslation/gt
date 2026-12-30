@@ -14,7 +14,7 @@ Methods on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-
 | Method | Required permission | Purpose |
 | --- | --- | --- |
 | [`get()`](#get) | Project access | Read project metadata, locales, and CDN settings. |
-| [`update()`](#update) | `project:write` | Update `defaultLocale` or `cdnEnabled`. |
+| [`update()`](#update) | `project:review_settings:write` for `autoApprove`, `project:write` for other fields | Update project settings. |
 | [`syncDefaultLocale()`](#sync-default-locale) | `project:write` (soft-handled if missing) | Align the project's default locale with local config. |
 | [`moveFiles()`](#move-files) | `project:files:write` | Clone source files and translations to new file IDs. |
 | [`publishFiles()`](#publish-files) | `project:files:write` + CDN enabled | Publish or unpublish file versions on the CDN. |
@@ -71,7 +71,7 @@ console.log(info.name, info.defaultLocale, info.currentLocales, info.cdnEnabled)
 
 ## `update` [#update]
 
-Updates mutable project settings. Requires **Project > Write** (`project:write`). Omitted fields remain unchanged. Changing `cdnEnabled` affects subsequent publishing operations only—it does not publish or unpublish existing files.
+Changing `autoApprove` requires the opt-in `project:review_settings:write` permission and translation approval on an Enterprise plan. Changing any other field requires `project:write`. Include both permissions when updating both kinds of settings. Omitted fields remain unchanged. Changing `cdnEnabled` affects subsequent publishing operations only—it does not publish or unpublish existing files.
 
 ### Parameters
 
@@ -88,6 +88,9 @@ Fields on `body` and `options`:
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
+| `body.name` | New project name. | `string` | Yes | Unchanged |
+| `body.contextEnabled` | Enable or disable project context. | `boolean` | Yes | Unchanged |
+| `body.autoApprove` | Enable or disable automatic approval. Requires `project:review_settings:write` and translation approval. | `boolean` | Yes | Unchanged |
 | `body.defaultLocale` | New default source locale (resolved via `localeConfig.customMapping`). | `string` | Yes | Unchanged |
 | `body.cdnEnabled` | Enable or disable CDN delivery for subsequent operations. | `boolean` | Yes | Unchanged |
 | `options.timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |

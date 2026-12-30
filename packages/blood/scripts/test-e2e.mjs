@@ -19,8 +19,7 @@ const root = resolve(import.meta.dirname, '..');
 const example = join(root, 'examples/inbox');
 const cloud = process.argv.includes('--cloud');
 const cli =
-  process.env.GT_CLI ||
-  resolve(import.meta.dirname, '../../javascript/cli/dist/main.js');
+  process.env.GT_CLI || resolve(import.meta.dirname, '../../cli/dist/main.js');
 const blood = process.env.BLOOD || 'blood';
 if (cloud) {
   const url = new URL(process.env.GT_API_URL);

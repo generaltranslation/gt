@@ -100,7 +100,7 @@ export async function validateReleaseVersions({
       base,
       head,
       '--',
-      ':(glob)packages/javascript/*/package.json',
+      'packages/*/package.json',
     ],
     cwd
   )
@@ -110,12 +110,12 @@ export async function validateReleaseVersions({
   const errors = [];
 
   const packageManifests = git(
-    ['ls-tree', '-r', '--name-only', head, '--', 'packages/javascript'],
+    ['ls-tree', '-r', '--name-only', head, '--', 'packages'],
     cwd
   )
     .split('\n')
     .filter((manifestPath) =>
-      /^packages\/javascript\/[^/]+\/package\.json$/.test(manifestPath)
+      /^packages\/[^/]+\/package\.json$/.test(manifestPath)
     )
     .map((manifestPath) => ({
       path: manifestPath,

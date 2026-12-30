@@ -1,0 +1,88 @@
+{
+  "name": "gt-payload",
+  "version": "12.2.1",
+  "description": "General Translation plugin for Payload CMS",
+  "keywords": [
+    "payload",
+    "payload-plugin",
+    "translation",
+    "internationalization",
+    "localization",
+    "i18n",
+    "l10n"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js"
+    },
+    "./rsc": {
+      "types": "./dist/rsc/index.d.ts",
+      "import": "./dist/rsc/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "transpile": "tsdown",
+    "build": "pnpm run transpile",
+    "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
+    "build:release": "pnpm run build:clean",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/generaltranslation/gt.git"
+  },
+  "author": "General Translation, Inc.",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/generaltranslation/gt/issues"
+  },
+  "homepage": "https://generaltranslation.com/",
+  "dependencies": {
+    "@generaltranslation/api": "workspace:*",
+    "@generaltranslation/format": "workspace:*",
+    "generaltranslation": "workspace:*",
+    "parse5": "^8.1.1"
+  },
+  "peerDependencies": {
+    "@payloadcms/next": "^4.0.0-0",
+    "@payloadcms/ui": "^4.0.0-0",
+    "@types/react": ">=19.0.0",
+    "next": ">=16.4.0 <17.0.0",
+    "payload": "^4.0.0-0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@payloadcms/db-sqlite": "4.0.0-beta.6",
+    "@payloadcms/richtext-lexical": "4.0.0-beta.6",
+    "@payloadcms/ui": "4.0.0-beta.6",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "graphql": "^16.15.0",
+    "next": "16.5.1",
+    "payload": "4.0.0-beta.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

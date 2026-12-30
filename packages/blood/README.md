@@ -45,7 +45,7 @@ Switch to **Español**, mark all messages as read, then reset the count. Click t
 
 ## Install in an app
 
-The native SDK and the [CLI](../javascript/cli) live in the same repository. Only the SDK ships in your app. The SDK needs permission to call the host ICU libraries. It links `libicucore` on macOS and `icui18n` and `icuuc` on Linux. Install the ICU development headers for Linux builds. CI builds the inbox and runs the SDK tests on Apple Silicon and x86-64 Ubuntu. It checks headless rendering on macOS. Windows, browsers and WebAssembly are outside v0.
+The native SDK and the [CLI](../cli) live in the same repository. Only the SDK ships in your app. The SDK needs permission to call the host ICU libraries. It links `libicucore` on macOS and `icui18n` and `icuuc` on Linux. Install the ICU development headers for Linux builds. CI builds the inbox and runs the SDK tests on Apple Silicon and x86-64 Ubuntu. It checks headless rendering on macOS. Windows, browsers and WebAssembly are outside v0.
 
 ### 1. Build the CLI
 
@@ -56,7 +56,7 @@ git clone --depth 1 --branch codex/gt-blood https://github.com/generaltranslatio
 cd gt
 pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
 pnpm exec turbo run build --filter=gt
-export GT_CLI="$PWD/packages/javascript/cli/dist/main.js"
+export GT_CLI="$PWD/packages/cli/dist/main.js"
 export GT_REV="$(git rev-parse HEAD)"
 node "$GT_CLI" --version
 ```
@@ -346,7 +346,7 @@ The generated catalog uses `gt.packs()` for storage. Its low-level methods `.has
 
 ## Design decisions
 
-**Install the native SDK with Git.** Blood pins the `gt` package in `packages/blood` to a Git revision. Keeping the SDK and generator together lets an app pin both to the same commit. It depends on the host ICU libraries for international formatting. The example owns the UI dependency. Extraction, validation, translation and code generation stay in the [GT CLI](../javascript/cli/src/blood) so Blood uses the same message trees and cloud pipeline as other GT clients.
+**Install the native SDK with Git.** Blood pins the `gt` package in `packages/blood` to a Git revision. Keeping the SDK and generator together lets an app pin both to the same commit. It depends on the host ICU libraries for international formatting. The example owns the UI dependency. Extraction, validation, translation and code generation stay in the [GT CLI](../cli/src/blood) so Blood uses the same message trees and cloud pipeline as other GT clients.
 
 **Keep the sentence together.** The usual API is a tagged Blood string. You can add a variable without naming a new function or maintaining a translation key. The CLI assigns positional placeholders such as `v0` so renaming a local variable preserves the message. Translators can reorder values and choose different plural categories. A named ICU template is useful when a message needs context, reuse or typed actions.
 

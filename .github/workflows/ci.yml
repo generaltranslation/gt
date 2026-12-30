@@ -14,7 +14,7 @@ env:
   CHANGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
   CARGO_HTTP_MULTIPLEXING: false
   CARGO_NET_RETRY: 10
-  SWC_PLUGIN_DIR: packages/javascript/next/swc-plugin
+  SWC_PLUGIN_DIR: packages/next/swc-plugin
 permissions:
   contents: read
 
@@ -47,15 +47,15 @@ jobs:
               echo "$name=false" >> "$GITHUB_OUTPUT"
             fi
           }
-          changed next packages/javascript/next/
-          changed vue packages/javascript/{vue,vue-extractor}/
-          changed cli packages/javascript/{cli,auth,python-extractor,vue-extractor,paraglide-js}/
-          changed blood packages/blood/ packages/javascript/{cli,api,auth,core,format,icu,supported-locales}/ \
-            packages/javascript/{python-extractor,remark,svelte-extractor,vue-extractor}/ \
+          changed next packages/next/
+          changed vue packages/{vue,vue-extractor}/
+          changed cli packages/{cli,auth,python-extractor,vue-extractor,paraglide-js}/
+          changed blood packages/blood/ packages/{cli,api,auth,core,format,icu,supported-locales}/ \
+            packages/{python-extractor,remark,svelte-extractor,vue-extractor}/ \
             .github/workflows/ci.yml .nvmrc .oxfmtrc.json .oxlintrc.json mise.toml package.json \
             pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsdown.preset.mts turbo.json
           changed size .size-limit.cjs package.json pnpm-lock.yaml pnpm-workspace.yaml \
-            tsconfig.base.json tsdown.preset.mts turbo.json packages/javascript/ tools/bundle-analysis/
+            tsconfig.base.json tsdown.preset.mts turbo.json packages/ tools/bundle-analysis/
 
   lint:
     runs-on: ubuntu-latest
@@ -77,7 +77,7 @@ jobs:
             ~/.cargo/registry/cache
             ${{ env.SWC_PLUGIN_DIR }}/target
             ${{ env.SWC_PLUGIN_DIR }}/target-legacy
-          key: &swc-release-key ${{ runner.os }}-${{ runner.arch }}-cargo-release-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/javascript/next/swc-plugin/Cargo.lock') }}
+          key: &swc-release-key ${{ runner.os }}-${{ runner.arch }}-cargo-release-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
 
       - name: Setup development tools
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
@@ -121,7 +121,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: *swc-cache-paths
-          key: ${{ runner.os }}-cargo-tests-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/javascript/next/swc-plugin/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-tests-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
           restore-keys: *swc-release-key
 
       - name: Setup development tools
@@ -200,7 +200,7 @@ jobs:
         run: pnpm run knip:check
 
       - name: Archive preview packages
-        run: tar -cf preview-dist.tar packages/javascript/*/dist
+        run: tar -cf preview-dist.tar packages/*/dist
 
       - name: Upload preview packages
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -397,11 +397,11 @@ jobs:
             exit 0
           fi
           cd tests/apps/cli-vue-binary-test
-          ../../../packages/javascript/cli/binaries/${{ matrix.binary }} generate --config gt.config.json
+          ../../../packages/cli/binaries/${{ matrix.binary }} generate --config gt.config.json
           node --input-type=module -e "import fs from 'node:fs'; const catalog = JSON.parse(fs.readFileSync('dist/_gt/en.json', 'utf8')); for (const message of ['Hello from the native Vue extractor', 'Hello from module-level t in the native Vue extractor']) if (!Object.values(catalog).includes(message)) throw new Error('Native CLI did not extract: ' + message);"
-          ../../../packages/javascript/cli/binaries/${{ matrix.binary }} api --spec | node --input-type=module -e "let output = ''; for await (const chunk of process.stdin) output += chunk; const spec = JSON.parse(output); if (spec.openapi !== '3.1.0') throw new Error('Native CLI did not print the OpenAPI specification');"
+          ../../../packages/cli/binaries/${{ matrix.binary }} api --spec | node --input-type=module -e "let output = ''; for await (const chunk of process.stdin) output += chunk; const spec = JSON.parse(output); if (spec.openapi !== '3.1.0') throw new Error('Native CLI did not print the OpenAPI specification');"
           cd ../cli-paraglide-binary-test
-          output="$(../../../packages/javascript/cli/binaries/${{ matrix.binary }} translate --dry-run --config gt.config.json 2>&1)"
+          output="$(../../../packages/cli/binaries/${{ matrix.binary }} translate --dry-run --config gt.config.json 2>&1)"
           echo "$output"
           grep -q 'Collected source code context for Paraglide messages' <<< "$output" || { echo 'Native CLI did not run @generaltranslation/paraglide-js'; exit 1; }
 
@@ -473,7 +473,7 @@ jobs:
           cd "$RUNNER_TEMP/gt-head"
           pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
           pnpm exec turbo build --filter=gt
-          GT_CLI="$PWD/packages/javascript/cli/dist/main.js"
+          GT_CLI="$PWD/packages/cli/dist/main.js"
 
           cd "$(mktemp -d)"
           echo 'Package { name: "demo", entry: "demo.main", deps: [] }' > package.blood
@@ -507,7 +507,7 @@ jobs:
     env:
       RUSTFLAGS: '-C link-arg=--allow-undefined'
       TURBO_ENV_MODE: loose
-      SWC_PLUGIN_DIR: .bundle-build/packages/javascript/next/swc-plugin
+      SWC_PLUGIN_DIR: .bundle-build/packages/next/swc-plugin
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -581,8 +581,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bundle-data"
           # Keep the merge's installed tools fixed while the package worktree changes underneath them.
           pnpm --filter gt-bundle-analysis --filter 'gt-bundle-example-*' install --frozen-lockfile
-          mv packages/javascript .bundle-head-packages
-          ln -s ../.bundle-build/packages/javascript packages/javascript
+          mv packages .bundle-head-packages
+          ln -s .bundle-build/packages packages
           pnpm --filter gt-bundle-analysis run snapshot "$RUNNER_TEMP/bundle-data/head.json"
 
       - name: Measure bundle sizes on the base
@@ -600,12 +600,7 @@ jobs:
         if: steps.head_snapshot.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 8
-        run: |
-          # A base revision from before the language split has workspace packages one level higher.
-          if [[ ! -f .bundle-build/packages/javascript/core/package.json ]]; then
-            ln -sfn ../.bundle-build/packages packages/javascript
-          fi
-          pnpm --filter gt-bundle-analysis run snapshot "$RUNNER_TEMP/bundle-data/base.json"
+        run: pnpm --filter gt-bundle-analysis run snapshot "$RUNNER_TEMP/bundle-data/base.json"
 
       - name: Save comparison data for the trusted publisher
         id: bundle_data

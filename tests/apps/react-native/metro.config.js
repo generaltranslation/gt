@@ -4,7 +4,7 @@ const { getDefaultConfig } = require('expo/metro-config');
 
 const monorepoRoot = path.resolve(__dirname, '../../..');
 const appNodeModules = path.resolve(__dirname, 'node_modules');
-const packagesDir = path.resolve(monorepoRoot, 'packages/javascript');
+const packagesDir = path.resolve(monorepoRoot, 'packages');
 
 const reactDir = fs.realpathSync(path.resolve(appNodeModules, 'react'));
 const expoDir = fs.realpathSync(path.resolve(appNodeModules, 'expo'));

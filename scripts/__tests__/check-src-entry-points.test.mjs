@@ -380,11 +380,9 @@ describe('findUnexportedSourceRootFiles', () => {
 describe('run', () => {
   test('passes when every root file is an entry point', async () => {
     const repositoryRoot = await createRepository({
-      'packages/javascript/a/package.json': {
-        exports: { '.': './dist/index.js' },
-      },
-      'packages/javascript/a/src/index.ts': '',
-      'packages/javascript/a/src/utils/helper.ts': '',
+      'packages/a/package.json': { exports: { '.': './dist/index.js' } },
+      'packages/a/src/index.ts': '',
+      'packages/a/src/utils/helper.ts': '',
     });
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
 
@@ -393,33 +391,28 @@ describe('run', () => {
 
   test('fails and lists untracked root files that are not entry points', async () => {
     const repositoryRoot = await createRepository({
-      'packages/javascript/a/package.json': {
-        exports: { '.': './dist/index.js' },
-      },
-      'packages/javascript/a/src/index.ts': '',
-      'packages/javascript/a/src/helper.ts': '',
-      'packages/javascript/b/package.json': { main: 'dist/index.js' },
-      'packages/javascript/b/src/index.ts': '',
-      'packages/javascript/b/src/types.ts': '',
+      'packages/a/package.json': { exports: { '.': './dist/index.js' } },
+      'packages/a/src/index.ts': '',
+      'packages/a/src/helper.ts': '',
+      'packages/b/package.json': { main: 'dist/index.js' },
+      'packages/b/src/index.ts': '',
+      'packages/b/src/types.ts': '',
     });
     const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     expect(run(repositoryRoot)).toBe(1);
     const lines = stderr.mock.calls.map(([line]) => line);
-    expect(lines).toContain('- packages/javascript/a/src/helper.ts');
-    expect(lines).toContain('- packages/javascript/b/src/types.ts');
-    expect(lines).not.toContain('- packages/javascript/a/src/index.ts');
+    expect(lines).toContain('- packages/a/src/helper.ts');
+    expect(lines).toContain('- packages/b/src/types.ts');
+    expect(lines).not.toContain('- packages/a/src/index.ts');
   });
 
   test('accepts a root file imported by a bin shim', async () => {
     const repositoryRoot = await createRepository({
-      'packages/javascript/a/package.json': {
-        main: 'dist/index.js',
-        bin: 'bin/main.js',
-      },
-      'packages/javascript/a/bin/main.js': "import '../dist/main.js';\n",
-      'packages/javascript/a/src/index.ts': '',
-      'packages/javascript/a/src/main.ts': '',
+      'packages/a/package.json': { main: 'dist/index.js', bin: 'bin/main.js' },
+      'packages/a/bin/main.js': "import '../dist/main.js';\n",
+      'packages/a/src/index.ts': '',
+      'packages/a/src/main.ts': '',
     });
 
     expect(findViolations(repositoryRoot)).toEqual([]);
@@ -427,28 +420,25 @@ describe('run', () => {
 
   test('skips tracked files deleted from the working tree and keeps untracked ones', async () => {
     const repositoryRoot = await createRepository({
-      'packages/javascript/a/package.json': { main: 'dist/index.js' },
-      'packages/javascript/a/src/index.ts': '',
-      'packages/javascript/a/src/moved.ts': '',
+      'packages/a/package.json': { main: 'dist/index.js' },
+      'packages/a/src/index.ts': '',
+      'packages/a/src/moved.ts': '',
     });
     execFileSync('git', ['add', '-A'], { cwd: repositoryRoot });
-    await rm(path.join(repositoryRoot, 'packages/javascript/a/src/moved.ts'));
-    await writeFile(
-      path.join(repositoryRoot, 'packages/javascript/a/src/helper.ts'),
-      ''
-    );
+    await rm(path.join(repositoryRoot, 'packages/a/src/moved.ts'));
+    await writeFile(path.join(repositoryRoot, 'packages/a/src/helper.ts'), '');
 
     expect(findViolations(repositoryRoot)).toEqual([
-      'packages/javascript/a/src/helper.ts',
+      'packages/a/src/helper.ts',
     ]);
   });
 
   test('ignores gitignored files', async () => {
     const repositoryRoot = await createRepository({
-      '.gitignore': 'packages/javascript/a/src/generated.ts\n',
-      'packages/javascript/a/package.json': { main: 'dist/index.js' },
-      'packages/javascript/a/src/index.ts': '',
-      'packages/javascript/a/src/generated.ts': '',
+      '.gitignore': 'packages/a/src/generated.ts\n',
+      'packages/a/package.json': { main: 'dist/index.js' },
+      'packages/a/src/index.ts': '',
+      'packages/a/src/generated.ts': '',
     });
 
     expect(findViolations(repositoryRoot)).toEqual([]);

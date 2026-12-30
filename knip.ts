@@ -49,19 +49,19 @@ const config: KnipConfig = {
         'scripts/sdk/{generate,check-examples,packages}.ts!',
       ],
     },
-    'packages/javascript/*': packageWorkspace,
-    'packages/javascript/api': {
+    'packages/*': packageWorkspace,
+    'packages/api': {
       ...packageProject,
       ignoreIssues: { 'src/generated/**': ['files', 'exports', 'types'] },
     },
-    'packages/javascript/cli': {
+    'packages/cli': {
       ...packageProject,
       // Standalone binary entries used by scripts/build-exe.sh and scripts/prepare-binary-release.js.
       entry: ['src/bin/bin-{entry,main}.ts!'],
       // The project's own copy formats the output; the imports by name are the fallback, which only the standalone binary bundles.
       ignoreDependencies: ['prettier!', 'eslint!'],
     },
-    'packages/javascript/next': {
+    'packages/next': {
       ...packageProject,
       // Turbopack loads the compiled loaders by path.
       entry: ['src/plugin/chunks/loader.ts!', 'src/plugin/evidence/loader.ts!'],
@@ -72,7 +72,7 @@ const config: KnipConfig = {
         reactTypes,
       ],
     },
-    'packages/javascript/paraglide-js': {
+    'packages/paraglide-js': {
       ...packageProject,
       // Loaded by name: the Vite version-matrix and Paraglide aliases in tests, the pug plugin at runtime.
       ignoreDependencies: [
@@ -83,31 +83,31 @@ const config: KnipConfig = {
         '@vue/language-plugin-pug',
       ],
     },
-    'packages/javascript/payload': {
+    'packages/payload': {
       ...packageProject,
       // A documented requirement that the plugin never imports.
       ignoreDependencies: ['@payloadcms/next!', reactTypes],
     },
-    'packages/javascript/python-extractor': {
+    'packages/python-extractor': {
       ...packageProject,
       // tsdown copies its grammar WASM into dist.
       ignoreDependencies: ['tree-sitter-python'],
     },
-    'packages/javascript/react': {
+    'packages/react': {
       ...packageWorkspace,
       // vite is an optional peer, for the gt-react/vite entry.
       ignoreDependencies: ['vite!', reactTypes],
     },
-    'packages/javascript/react-core': {
+    'packages/react-core': {
       ...packageProject,
       ignoreDependencies: [reactTypes],
     },
-    'packages/javascript/react-native': {
+    'packages/react-native': {
       ...packageWorkspace,
       // The Babel plugin injects these polyfill imports into the app entry.
       ignoreDependencies: [/^@formatjs\//, reactTypes],
     },
-    'packages/javascript/react-core-linter': {
+    'packages/react-core-linter': {
       ...packageProject,
       // Peer dependencies installed for tests; RuleTester loads the parser by name.
       ignoreDependencies: [
@@ -115,7 +115,7 @@ const config: KnipConfig = {
         '@typescript-eslint/parser',
       ],
     },
-    'packages/javascript/rrweb': {
+    'packages/rrweb': {
       ...packageProject,
       // Loaded by e2e/harness/index.html.
       entry: ['e2e/harness/*.mjs'],
@@ -129,33 +129,33 @@ const config: KnipConfig = {
         reactTypes,
       ],
     },
-    'packages/javascript/sanity': {
+    'packages/sanity': {
       ...packageProject,
       // pkg-utils config, the Sanity v2 incompatibility shim referenced by sanity.json, and `sanity exec` scripts.
       entry: ['package.config.mts', 'v2-incompatible.cjs!', 'scripts/*.ts'],
       // Referenced by the package.json `browserslist` field.
       ignoreDependencies: ['@sanity/browserslist-config', reactTypes],
     },
-    'packages/javascript/svelte-extractor': {
+    'packages/svelte-extractor': {
       ...packageProject,
       // The React parity tests import react-core source by path; the dependency makes Turbo build what that source imports.
       ignoreDependencies: ['@generaltranslation/react-core'],
     },
-    'packages/javascript/svelte': {
+    'packages/svelte': {
       ...packageProject,
       entry: ['__tests__/*.types.ts'],
     },
-    'packages/javascript/tanstack-start': {
+    'packages/tanstack-start': {
       ...packageProject,
       // The compiler is loaded with createRequire in src/plugin/compiler.ts; vite is an optional peer, for the plugin entry.
       ignoreDependencies: ['@generaltranslation/compiler', 'vite!', reactTypes],
     },
-    'packages/javascript/web': {
+    'packages/web': {
       ...packageProject,
       // Only the build-time /vite entry needs this optional peer.
       ignoreDependencies: ['vite!'],
     },
-    'packages/javascript/vue-extractor': {
+    'packages/vue-extractor': {
       ...packageProject,
       // Tests resolve it and symlink it into fixture projects.
       ignoreDependencies: ['vue'],

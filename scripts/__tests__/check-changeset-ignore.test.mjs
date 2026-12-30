@@ -23,12 +23,9 @@ async function createRepository(ignore) {
   temporaryRoots.push(repositoryRoot);
   execFileSync('git', ['init', '-q'], { cwd: repositoryRoot });
   const files = {
-    'package.json': {
-      private: true,
-      workspaces: ['packages/javascript/*', 'apps/**/*'],
-    },
+    'package.json': { private: true, workspaces: ['packages/*', 'apps/**/*'] },
     '.changeset/config.json': { ignore },
-    'packages/javascript/lib/package.json': { name: 'lib' },
+    'packages/lib/package.json': { name: 'lib' },
     'apps/web/package.json': { name: 'web', private: true },
     'apps/group/deep/package.json': { name: 'deep', private: true },
     // Outside `workspaces`, so changesets never sees it.

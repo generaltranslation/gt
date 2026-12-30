@@ -41,40 +41,40 @@ async function createRepository(files) {
 
 describe('isMisplacedTestFile', () => {
   test.each([
-    'packages/javascript/core/src/__tests__/locale.test.ts',
-    'packages/javascript/react/src/__tests__/T.test.tsx',
+    'packages/core/src/__tests__/locale.test.ts',
+    'packages/react/src/__tests__/T.test.tsx',
     'scripts/__tests__/check.test.mjs',
-    'packages/javascript/sanity/src/__tests__/nested/deep.test.ts',
-    'packages/javascript/api/src/client/__tests__/createApiClient.test-d.ts',
-    'packages/javascript/icu/src/__tests__/formatMessageTree.type-test.ts',
-    'packages/javascript/sanity/src/__tests__/__snapshots__/deep.test.ts.snap',
-    'packages/javascript/core/src/locale.ts',
-    'packages/javascript/core/src/testing.ts',
-    'packages/javascript/core/src/test/helpers.ts',
+    'packages/sanity/src/__tests__/nested/deep.test.ts',
+    'packages/api/src/client/__tests__/createApiClient.test-d.ts',
+    'packages/icu/src/__tests__/formatMessageTree.type-test.ts',
+    'packages/sanity/src/__tests__/__snapshots__/deep.test.ts.snap',
+    'packages/core/src/locale.ts',
+    'packages/core/src/testing.ts',
+    'packages/core/src/test/helpers.ts',
     'tests/apps/next/e2e/main.spec.ts',
   ])('allows %s', (relativePath) => {
     expect(isMisplacedTestFile(relativePath)).toBe(false);
   });
 
   test.each([
-    'packages/javascript/core/src/locale.test.ts',
-    'packages/javascript/react/src/T.test.tsx',
-    'packages/javascript/api/src/client/createApiClient.test-d.ts',
-    'packages/javascript/icu/src/formatMessageTree.type-test.ts',
+    'packages/core/src/locale.test.ts',
+    'packages/react/src/T.test.tsx',
+    'packages/api/src/client/createApiClient.test-d.ts',
+    'packages/icu/src/formatMessageTree.type-test.ts',
     'scripts/check.test.mjs',
     'locale.test.ts',
     'tools/app/test/report.test.ts',
-    'packages/javascript/core/src/__tests__.test.ts',
-    'packages/javascript/core/src/not__tests__/locale.test.ts',
-    'packages\\javascript\\core\\src\\locale.test.ts',
+    'packages/core/src/__tests__.test.ts',
+    'packages/core/src/not__tests__/locale.test.ts',
+    'packages\\core\\src\\locale.test.ts',
   ])('rejects %s', (relativePath) => {
     expect(isMisplacedTestFile(relativePath)).toBe(true);
   });
 
   test('accepts Windows separators inside __tests__', () => {
-    expect(
-      isMisplacedTestFile('packages\\javascript\\core\\__tests__\\a.test.ts')
-    ).toBe(false);
+    expect(isMisplacedTestFile('packages\\core\\__tests__\\a.test.ts')).toBe(
+      false
+    );
   });
 });
 

@@ -17,4 +17,4 @@ pre-commit:
     - run: pnpm lint:blood:c
       glob: 'packages/blood/*.c'
     - run: node scripts/generate-version.js
-      root: packages/javascript/cli
+      root: packages/cli

@@ -26,7 +26,7 @@ import { median } from './lib/runner/stats.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const fixture = join(root, 'tests/apps/next-app-router');
-const cliPath = join(root, 'packages/javascript/cli/dist/main.js');
+const cliPath = join(root, 'packages/cli/dist/main.js');
 const profiles = {
   '1k': {
     sections: 4,

@@ -1,6 +1,6 @@
 ---
 paths:
-  - 'packages/javascript/react-core-linter/**'
+  - 'packages/react-core-linter/**'
 ---
 
 # ESLint Plugin Rules

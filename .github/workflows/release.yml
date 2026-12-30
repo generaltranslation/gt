@@ -149,12 +149,12 @@ jobs:
               ]
             }
 
-      # gt (primary CLI package, lives in packages/javascript/cli/)
+      # gt (primary CLI package, lives in packages/cli/)
       - name: Check if gt binary release is needed
         id: check-gt
         run: |
           published_packages='${{ steps.changesets.outputs.published-packages }}'
-          version=$(jq -r .version packages/javascript/cli/package.json)
+          version=$(jq -r .version packages/cli/package.json)
           latest_version=$(npm view gt dist-tags.latest 2> /dev/null || true)
 
           # A rerun of an older release must not put its binaries back at latest.
@@ -193,7 +193,7 @@ jobs:
         id: gt-version
         if: steps.check-gt.outputs.should_release_bin == 'true'
         run: |
-          version=$(jq -er .version packages/javascript/cli/package.json)
+          version=$(jq -er .version packages/cli/package.json)
           echo "version=$version" >> $GITHUB_OUTPUT
 
       - name: Build gt binary dependencies
@@ -216,7 +216,7 @@ jobs:
           r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           r2-bucket: ${{ secrets.R2_BUCKET_NAME }}
-          source-dir: packages/javascript/cli/binaries
+          source-dir: packages/cli/binaries
           destination-dir: cli/v${{ steps.gt-version.outputs.version }}
 
       - name: Upload gt binaries to R2 (latest)
@@ -227,7 +227,7 @@ jobs:
           r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           r2-bucket: ${{ secrets.R2_BUCKET_NAME }}
-          source-dir: packages/javascript/cli/binaries
+          source-dir: packages/cli/binaries
           destination-dir: cli/latest
 
       # PyPI: gtx-cli (Python launcher with bundled gt binaries)
@@ -236,7 +236,7 @@ jobs:
       # "400 Bad Request" and block the npm binary releases below.
       # - name: Publish gtx-cli to PyPI
       #   if: steps.check-gt.outputs.should_release_bin == 'true'
-      #   working-directory: packages/javascript/cli/pypi
+      #   working-directory: packages/cli/pypi
       #   run: |
       #     python -m pip install --upgrade build twine
       #     python scripts/build_platform_wheels.py --version "${{ steps.gt-version.outputs.version }}" --source ../binaries --check --upload --skip-existing
@@ -273,12 +273,12 @@ jobs:
       #     pnpm --filter gt run bin:restore
       #     pnpm --filter gt run build:clean
 
-      # gtx-cli (backward-compat wrapper, lives in packages/javascript/gtx-cli/)
+      # gtx-cli (backward-compat wrapper, lives in packages/gtx-cli/)
       - name: Check if gtx-cli binary release is needed
         id: check-gtx-cli
         run: |
           published_packages='${{ steps.changesets.outputs.published-packages }}'
-          version=$(jq -r .version packages/javascript/gtx-cli/package.json)
+          version=$(jq -r .version packages/gtx-cli/package.json)
           latest_version=$(npm view gtx-cli dist-tags.latest 2> /dev/null || true)
 
           # A rerun of an older release must not put its binaries back at latest.
@@ -317,7 +317,7 @@ jobs:
         id: gtx-cli-version
         if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
         run: |
-          version=$(jq -er .version packages/javascript/gtx-cli/package.json)
+          version=$(jq -er .version packages/gtx-cli/package.json)
           echo "version=$version" >> $GITHUB_OUTPUT
 
       - name: Build gtx-cli binary dependencies
@@ -340,7 +340,7 @@ jobs:
           r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           r2-bucket: ${{ secrets.R2_BUCKET_NAME }}
-          source-dir: packages/javascript/gtx-cli/binaries
+          source-dir: packages/gtx-cli/binaries
           destination-dir: gtx-cli/v${{ steps.gtx-cli-version.outputs.version }}
 
       - name: Upload gtx-cli binaries to R2 (latest)
@@ -351,7 +351,7 @@ jobs:
           r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           r2-bucket: ${{ secrets.R2_BUCKET_NAME }}
-          source-dir: packages/javascript/gtx-cli/binaries
+          source-dir: packages/gtx-cli/binaries
           destination-dir: gtx-cli/latest
 
       # TODO: Re-enable once the binaries are split into per-platform npm

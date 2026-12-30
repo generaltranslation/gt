@@ -1,6 +1,6 @@
 # Verify and measure
 
-Build the [workspace CLI](../README.md#1-build-the-cli), then run these commands from `packages/blood` after `blood pkg fetch`. The scripts use `packages/javascript/cli/dist/main.js` by default. Set `GT_CLI` to an absolute path to test a different build.
+Build the [workspace CLI](../README.md#1-build-the-cli), then run these commands from `packages/blood` after `blood pkg fetch`. The scripts use `packages/cli/dist/main.js` by default. Set `GT_CLI` to an absolute path to test a different build.
 
 ```sh
 node scripts/test-e2e.mjs

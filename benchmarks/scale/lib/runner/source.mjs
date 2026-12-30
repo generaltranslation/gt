@@ -9,13 +9,12 @@ import {
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
-import { javascriptPackagesPath } from '../../../javascript-packages.mjs';
 import { capture, log, run } from './proc.mjs';
 
 const CURRENT_CHECKOUT_REFS = new Set(['.', 'WORKTREE']);
-const SWC_PLUGIN = 'next/swc-plugin';
+const SWC_PLUGIN = join('packages', 'next', 'swc-plugin');
 const SWC_TARGET = join(SWC_PLUGIN, 'target');
-const SWC_WASM = 'next/dist/gt_swc_plugin.wasm';
+const SWC_WASM = join('packages', 'next', 'dist', 'gt_swc_plugin.wasm');
 
 export async function resolveSource(repoRoot, ref) {
   if (CURRENT_CHECKOUT_REFS.has(ref)) {
@@ -92,13 +91,10 @@ async function ensureWorktree(repoRoot, dir, sha, logFile) {
 }
 
 async function seedCargoTarget(dir, seedDirs, logFile) {
-  const packagesDir = join(dir, javascriptPackagesPath(dir));
-  const target = join(packagesDir, SWC_TARGET);
+  const target = join(dir, SWC_TARGET);
   if (existsSync(target)) return undefined;
   const seed = seedDirs
-    .map((seedDir) =>
-      join(seedDir, javascriptPackagesPath(seedDir), SWC_TARGET)
-    )
+    .map((seedDir) => join(seedDir, SWC_TARGET))
     .find((candidate) => existsSync(candidate));
   if (!seed) return undefined;
   cpSync(seed, target, { recursive: true, mode: constants.COPYFILE_FICLONE });
@@ -113,7 +109,7 @@ async function seedCargoTarget(dir, seedDirs, logFile) {
       '--package',
       'gt-swc-plugin',
     ],
-    { cwd: join(packagesDir, SWC_PLUGIN), logFile }
+    { cwd: join(dir, SWC_PLUGIN), logFile }
   );
   return seed;
 }
@@ -133,7 +129,7 @@ async function install(dir, logFile) {
 }
 
 function readWorkspacePackages(dir) {
-  const packagesDir = join(dir, javascriptPackagesPath(dir));
+  const packagesDir = join(dir, 'packages');
   const packages = new Map();
   for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
@@ -246,18 +242,17 @@ export async function prepareSource({
     `  packed ${packed.length} packages: ${packed.map((p) => p.name).join(', ')}`
   );
 
-  const packagesPath = javascriptPackagesPath(dir);
-  const cliPath = join(dir, packagesPath, 'cli/dist/main.js');
+  const cliPath = join(dir, 'packages', 'cli', 'dist', 'main.js');
   if (!existsSync(cliPath)) {
     throw new Error(`gt CLI is not built at ${cliPath}`);
   }
-  const wasmPath = join(dir, packagesPath, SWC_WASM);
+  const wasmPath = join(dir, SWC_WASM);
   const swcPlugin = {
     sourceTree: source.dirty
       ? undefined
       : await capture(
           'git',
-          ['rev-parse', `${source.sha}:${packagesPath}/${SWC_PLUGIN}`],
+          ['rev-parse', `${source.sha}:${SWC_PLUGIN}`],
           repoRoot
         ),
     wasmSha256: existsSync(wasmPath)

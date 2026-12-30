@@ -20,15 +20,15 @@ const nodeEntry = (name, path, limit, options = {}) =>
   });
 
 const core = (name, file) =>
-  entry(name, `packages/javascript/core/dist/${file}.mjs`, '30 kB');
+  entry(name, `packages/core/dist/${file}.mjs`, '30 kB');
 
 const format = (name, file) =>
-  entry(name, `packages/javascript/format/dist/${file}.mjs`, '15 kB');
+  entry(name, `packages/format/dist/${file}.mjs`, '15 kB');
 
 const icuImport = (name, file, limit) =>
   entry(
     `@generaltranslation/icu/${file} ${name}`,
-    `packages/javascript/icu/dist/${file}.mjs`,
+    `packages/icu/dist/${file}.mjs`,
     limit,
     {
       import: name,
@@ -36,27 +36,25 @@ const icuImport = (name, file, limit) =>
   );
 
 const i18n = (name, file) =>
-  entry(name, `packages/javascript/i18n/dist/${file}.mjs`, '35 kB');
+  entry(name, `packages/i18n/dist/${file}.mjs`, '35 kB');
 
 const reactCore = (name, file) =>
-  entry(name, `packages/javascript/react-core/dist/${file}.mjs`, '48 kB', {
+  entry(name, `packages/react-core/dist/${file}.mjs`, '48 kB', {
     ignore: ['react'],
   });
 
 const react = (name, file, limit = '50 kB') =>
-  entry(name, `packages/javascript/react/dist/${file}.mjs`, limit, {
+  entry(name, `packages/react/dist/${file}.mjs`, limit, {
     ignore: reactPeerIgnore,
   });
 
 const vue = (name, file, limit) =>
-  entry(name, `packages/javascript/vue/dist/${file}.mjs`, limit, {
-    ignore: ['vue'],
-  });
+  entry(name, `packages/vue/dist/${file}.mjs`, limit, { ignore: ['vue'] });
 
 const clientImport = (dir, ignore, name, limit) =>
   entry(
     `gt-${dir} { ${name} }`,
-    `packages/javascript/${dir}/dist/index.client.mjs`,
+    `packages/${dir}/dist/index.client.mjs`,
     limit,
     {
       ignore,
@@ -65,77 +63,62 @@ const clientImport = (dir, ignore, name, limit) =>
   );
 
 const reactNode = (name, file, limit = '50 kB') =>
-  nodeEntry(name, `packages/javascript/react/dist/${file}.mjs`, limit, {
+  nodeEntry(name, `packages/react/dist/${file}.mjs`, limit, {
     ignore: reactPeerIgnore,
   });
 
 const next = (name, file, limit = '55 kB') =>
-  entry(name, `packages/javascript/next/dist/${file}.js`, limit, {
+  entry(name, `packages/next/dist/${file}.js`, limit, {
     ignore: nextPeerIgnore,
   });
 
 const nextNode = (name, file, limit = '55 kB') =>
-  nodeEntry(name, `packages/javascript/next/dist/${file}.js`, limit, {
+  nodeEntry(name, `packages/next/dist/${file}.js`, limit, {
     ignore: nextPeerIgnore,
   });
 
 const node = (name, file, limit = '30 kB') =>
-  nodeEntry(name, `packages/javascript/node/dist/${file}.mjs`, limit);
+  nodeEntry(name, `packages/node/dist/${file}.mjs`, limit);
 
 const tanstack = (name, file) =>
-  entry(name, `packages/javascript/tanstack-start/dist/${file}.mjs`, '52 kB', {
+  entry(name, `packages/tanstack-start/dist/${file}.mjs`, '52 kB', {
     ignore: tanstackPeerIgnore,
   });
 
 const tanstackNode = (name, file) =>
-  nodeEntry(
-    name,
-    `packages/javascript/tanstack-start/dist/${file}.mjs`,
-    '52 kB',
-    {
-      ignore: tanstackPeerIgnore,
-    }
-  );
+  nodeEntry(name, `packages/tanstack-start/dist/${file}.mjs`, '52 kB', {
+    ignore: tanstackPeerIgnore,
+  });
 
 const reactNative = (name, file, limit = '50 kB') =>
-  entry(
-    name,
-    `packages/javascript/react-native/dist/module/${file}.js`,
-    limit,
-    {
-      ignore: reactNativePeerIgnore,
-    }
-  );
+  entry(name, `packages/react-native/dist/module/${file}.js`, limit, {
+    ignore: reactNativePeerIgnore,
+  });
 
 const reactNativeNode = (name, file) =>
-  nodeEntry(
-    name,
-    `packages/javascript/react-native/dist/module/${file}.js`,
-    '50 kB',
-    {
-      ignore: reactNativePeerIgnore,
-    }
-  );
+  nodeEntry(name, `packages/react-native/dist/module/${file}.js`, '50 kB', {
+    ignore: reactNativePeerIgnore,
+  });
 
 module.exports = [
   core('generaltranslation', 'index'),
   core('generaltranslation/api', 'api'),
   entry(
     'generaltranslation/runtime',
-    'packages/javascript/core/dist/runtime.mjs',
+    'packages/core/dist/runtime.mjs',
     '10 kB'
   ),
   core('generaltranslation/id', 'id'),
   core('generaltranslation/internal', 'internal'),
   entry(
     'generaltranslation/diagnostics',
-    'packages/javascript/core/dist/diagnostics.mjs',
+    'packages/core/dist/diagnostics.mjs',
     '1 kB'
   ),
   // Node-only: loads valibot to validate gt.config.json.
   nodeEntry(
     'generaltranslation/config-schema',
-    'packages/javascript/core/dist/config-schema.mjs',
+    'packages/core/dist/config-schema.mjs',
     '10 kB'
   ),
 
@@ -144,7 +127,7 @@ module.exports = [
 
   entry(
     '@generaltranslation/icu { isMessageTree }',
-    'packages/javascript/icu/dist/index.mjs',
+    'packages/icu/dist/index.mjs',
     '2.05 kB',
     { import: '{ isMessageTree }' }
   ),
@@ -160,24 +143,20 @@ module.exports = [
   i18n('gt-i18n', 'index'),
   i18n('gt-i18n/internal', 'internal'),
   i18n('gt-i18n/internal/compat', 'internal-compat'),
-  entry(
-    '@generaltranslation/web',
-    'packages/javascript/web/dist/index.mjs',
-    '3 kB'
-  ),
+  entry('@generaltranslation/web', 'packages/web/dist/index.mjs', '3 kB'),
   entry(
     '@generaltranslation/web/client',
-    'packages/javascript/web/dist/client.mjs',
+    'packages/web/dist/client.mjs',
     '0.5 kB'
   ),
   entry(
     '@generaltranslation/web/cookies',
-    'packages/javascript/web/dist/cookies.mjs',
+    'packages/web/dist/cookies.mjs',
     '0.5 kB'
   ),
   entry(
     '@generaltranslation/web/server',
-    'packages/javascript/web/dist/server.mjs',
+    'packages/web/dist/server.mjs',
     '1 kB'
   ),
   i18n('gt-i18n/internal/string', 'internal-string'),
@@ -196,16 +175,13 @@ module.exports = [
   // Keep the runtime cache out of both the reload-on-switch SPA and the in-place provider.
   entry(
     'gt-react/spa { initializeGTSPA } + gt-react { useGT }',
-    [
-      'packages/javascript/react/dist/spa.mjs',
-      'packages/javascript/react/dist/index.client.mjs',
-    ],
+    ['packages/react/dist/spa.mjs', 'packages/react/dist/index.client.mjs'],
     '19 kB',
     {
       ignore: reactPeerIgnore,
       import: {
-        'packages/javascript/react/dist/spa.mjs': '{ initializeGTSPA }',
-        'packages/javascript/react/dist/index.client.mjs': '{ useGT }',
+        'packages/react/dist/spa.mjs': '{ initializeGTSPA }',
+        'packages/react/dist/index.client.mjs': '{ useGT }',
       },
     }
   ),
@@ -219,7 +195,7 @@ module.exports = [
   // The Svelte compiler consumes the components; measure their dev-only warnings directly.
   entry(
     'gt-svelte dev warnings (production)',
-    'packages/javascript/svelte/dist/runtime/warnings.js',
+    'packages/svelte/dist/runtime/warnings.js',
     '0.2 kB',
     {
       import:

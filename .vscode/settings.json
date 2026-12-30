@@ -1,7 +1,5 @@
 {
-  "rust-analyzer.linkedProjects": [
-    "packages/javascript/next/swc-plugin/Cargo.toml"
-  ],
+  "rust-analyzer.linkedProjects": ["packages/next/swc-plugin/Cargo.toml"],
   "oxc.fmt.configPath": ".oxfmtrc.json",
   "editor.formatOnSave": true,
   "editor.codeActionsOnSave": {

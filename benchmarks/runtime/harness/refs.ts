@@ -6,7 +6,6 @@ import {
   rmSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
-import { javascriptPackagesPath } from '../../javascript-packages.mjs';
 import { log, run, section } from './exec.ts';
 import type { RefName } from './types.ts';
 
@@ -124,14 +123,13 @@ function buildRef(root: string, turboCacheDir: string, install: boolean): void {
 
 function readWorkspacePackages(root: string): Map<string, string> {
   const packages = new Map<string, string>();
-  const packagesDir = join(root, javascriptPackagesPath(root));
-  for (const entry of readdirSync(packagesDir)) {
-    const manifestPath = join(packagesDir, entry, 'package.json');
+  for (const entry of readdirSync(join(root, 'packages'))) {
+    const manifestPath = join(root, 'packages', entry, 'package.json');
     if (!existsSync(manifestPath)) continue;
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
       name: string;
     };
-    packages.set(manifest.name, join(packagesDir, entry));
+    packages.set(manifest.name, join(root, 'packages', entry));
   }
   return packages;
 }

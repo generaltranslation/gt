@@ -10,7 +10,7 @@ Run TypeScript type checking for the General Translation monorepo.
 
 ## Usage
 
-- If `$ARGUMENTS` specifies a package name: `cd packages/javascript/<package-dir> && npx tsc --noEmit`
+- If `$ARGUMENTS` specifies a package name: `cd packages/<package-dir> && npx tsc --noEmit`
 - If `$ARGUMENTS` is "all" or empty: `pnpm typecheck` or run `npx tsc --noEmit` in each package
 
 ## After running

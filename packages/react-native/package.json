@@ -1,0 +1,145 @@
+{
+  "name": "gt-react-native",
+  "version": "12.2.1",
+  "description": "An i18n package for React Native",
+  "main": "./dist/commonjs/index.js",
+  "module": "./dist/module/index.js",
+  "types": "./dist/module/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.tsx",
+      "types": "./dist/module/index.d.ts",
+      "default": "./dist/module/index.js"
+    },
+    "./compat": {
+      "source": "./src/compat.ts",
+      "types": "./dist/module/compat.d.ts",
+      "default": "./dist/module/compat.js"
+    },
+    "./plugin": {
+      "source": "./src/plugin.ts",
+      "types": "./dist/module/plugin.d.ts",
+      "require": "./dist/commonjs/plugin.js",
+      "import": "./dist/module/plugin.js",
+      "default": "./dist/commonjs/plugin.js"
+    },
+    "./internal": {
+      "source": "./src/internal.ts",
+      "types": "./dist/module/internal.d.ts",
+      "default": "./dist/module/internal.js"
+    },
+    "./testing": {
+      "types": "./dist/module/testing.d.ts",
+      "source": "./src/testing.ts",
+      "default": "./dist/commonjs/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "config-schema.json",
+    "src",
+    "dist",
+    "android",
+    "ios",
+    "*.podspec",
+    "!ios/build",
+    "!android/build",
+    "!android/gradle",
+    "!android/gradlew",
+    "!android/gradlew.bat",
+    "!android/local.properties",
+    "!**/__tests__",
+    "!**/__fixtures__",
+    "!**/__mocks__",
+    "!**/.*"
+  ],
+  "sideEffects": [
+    "./dist/commonjs/specs/NativeGtReactNative.*",
+    "./dist/module/specs/NativeGtReactNative.*",
+    "./src/specs/NativeGtReactNative.*"
+  ],
+  "scripts": {
+    "patch": "pnpm version patch",
+    "transpile": "tsdown",
+    "build": "pnpm run transpile",
+    "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
+    "build:release": "pnpm run build:clean",
+    "clean": "del-cli android/build dist",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest",
+    "release": "pnpm run build:clean && pnpm publish",
+    "release:alpha": "pnpm run build:clean && pnpm publish --tag alpha",
+    "release:beta": "pnpm run build:clean && pnpm publish --tag beta",
+    "release:latest": "pnpm run build:clean && pnpm publish --tag latest",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "react-native",
+    "translation",
+    "internationalization",
+    "localization",
+    "i18n",
+    "ios",
+    "android"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/generaltranslation/gt.git"
+  },
+  "author": "General Translation, Inc.",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/generaltranslation/gt/issues"
+  },
+  "homepage": "https://generaltranslation.com/",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
+  },
+  "peerDependencies": {
+    "@types/react": ">=19.0.0",
+    "react": ">=19.0.0",
+    "react-native": ">=0.78.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@formatjs/intl-datetimeformat": "^6.18.2",
+    "@formatjs/intl-displaynames": "^6.8.13",
+    "@formatjs/intl-getcanonicallocales": "^2.5.6",
+    "@formatjs/intl-listformat": "^7.7.13",
+    "@formatjs/intl-locale": "^4.2.13",
+    "@formatjs/intl-numberformat": "^8.15.6",
+    "@formatjs/intl-pluralrules": "^5.4.6",
+    "@formatjs/intl-relativetimeformat": "^11.4.13",
+    "@generaltranslation/react-core": "workspace:*",
+    "@generaltranslation/supported-locales": "workspace:*",
+    "@types/babel__core": "^7.20.5",
+    "generaltranslation": "workspace:*",
+    "gt-i18n": "workspace:*"
+  },
+  "devDependencies": {
+    "@generaltranslation/web": "workspace:*",
+    "@babel/core": "^7.29.16",
+    "@types/node": "catalog:",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "del-cli": "^8.0.1",
+    "jsdom": "^31.0.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
+    "tsdown": "catalog:",
+    "typescript": "catalog:"
+  },
+  "codegenConfig": {
+    "name": "GtReactNativeSpec",
+    "type": "modules",
+    "jsSrcsDir": "./src/specs",
+    "android": {
+      "javaPackageName": "com.gtreactnative"
+    }
+  }
+}

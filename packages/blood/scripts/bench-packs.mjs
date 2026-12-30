@@ -127,8 +127,7 @@ const chunks = Object.fromEntries(
   features.map((name) => [name, [name + '.blood']])
 );
 const cli =
-  process.env.GT_CLI ||
-  resolve(import.meta.dirname, '../../javascript/cli/dist/main.js');
+  process.env.GT_CLI || resolve(import.meta.dirname, '../../cli/dist/main.js');
 const blood = process.env.BLOOD || 'blood';
 const sdkSource = resolve(import.meta.dirname, '..');
 const scratch = mkdtempSync(join(tmpdir(), 'gt-blood-packs-'));

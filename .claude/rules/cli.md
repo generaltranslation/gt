@@ -1,12 +1,12 @@
 ---
 paths:
-  - 'packages/javascript/cli/**'
-  - 'packages/javascript/gtx-cli/**'
+  - 'packages/cli/**'
+  - 'packages/gtx-cli/**'
 ---
 
 # CLI Package Rules
 
-- The `gt` CLI (`packages/javascript/cli`) is the primary command-line tool. `gtx-cli` is a thin wrapper.
+- The `gt` CLI (`packages/cli`) is the primary command-line tool. `gtx-cli` is a thin wrapper.
 - CLI entry point is `src/main.ts`. Library entry point is `src/index.ts`.
 - Uses `commander` for argument parsing and `chalk` for terminal output.
 - `src/generated/version.ts` is ignored and generated from `package.json` by `node scripts/generate-version.js` — never edit or track it manually.

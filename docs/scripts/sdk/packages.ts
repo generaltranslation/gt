@@ -25,11 +25,7 @@ const packages = [
   'paraglide-js',
   'compiler',
 ].map((dir) => {
-  const root = resolve(
-    import.meta.dirname,
-    '../../../packages/javascript',
-    dir
-  );
+  const root = resolve(import.meta.dirname, '../../../packages', dir);
   const pkg: {
     name: string;
     version: string;

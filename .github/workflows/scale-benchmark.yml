@@ -68,8 +68,8 @@ jobs:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
-            packages/javascript/next/swc-plugin/target
-          key: ${{ runner.os }}-cargo-scale-bench-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/javascript/next/swc-plugin/Cargo.lock') }}
+            packages/next/swc-plugin/target
+          key: ${{ runner.os }}-cargo-scale-bench-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
 
       - name: Setup development tools
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
@@ -94,7 +94,7 @@ jobs:
         run: pnpm exec turbo run build --filter=generaltranslation
 
       - name: Build SWC plugin dependencies
-        working-directory: packages/javascript/next/swc-plugin
+        working-directory: packages/next/swc-plugin
         run: cargo build --release --target wasm32-wasip1
 
       - name: Resolve refs

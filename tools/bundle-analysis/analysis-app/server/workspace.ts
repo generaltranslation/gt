@@ -6,7 +6,7 @@ export const repoRoot = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../../..'
 );
-export const packagesDir = join(repoRoot, 'packages/javascript');
+export const packagesDir = join(repoRoot, 'packages');
 export const examplesDir = join(repoRoot, 'tools/bundle-analysis/examples');
 
 export interface WorkspacePackage {
@@ -14,7 +14,7 @@ export interface WorkspacePackage {
   dir: string;
 }
 
-/** Every package under packages/javascript/ with its published name. */
+/** Every package under packages/ with its published name. */
 export function readWorkspacePackages(root = packagesDir): WorkspacePackage[] {
   return readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -40,7 +40,7 @@ export const APP = '(app)';
 export const UNMAPPED = '(unmapped)';
 export const BUNDLER = '(bundler)';
 
-/** Names of GT packages that are not in this workspace's packages/javascript/ dir. */
+/** Names of GT packages that are not in this workspace's packages/ dir. */
 const GT_NAME = /^(generaltranslation|gt|gt-.+|@generaltranslation\/.+)$/;
 
 /** Classifies a resolved source-map source by the package that owns it. */
