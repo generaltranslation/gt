@@ -12,7 +12,10 @@ import {
 } from '../../formats/files/localeContent.js';
 import type { Settings } from '../../types/index.js';
 import { hashStringSync } from '../hash.js';
-import { persistPostProcessHashes } from '../persistPostprocessHashes.js';
+import {
+  persistPostProcessHashes,
+  persistRelocalizedStaticAssetHashes,
+} from '../persistPostprocessHashes.js';
 
 const mockFs = vi.hoisted(() => ({
   existsSync: vi.fn(),
@@ -201,6 +204,103 @@ describe('persistPostProcessHashes', () => {
       entry.translations.fr.postProcessHash
     );
     expect(hashStringSync).not.toHaveBeenCalledWith(content);
+    expect(writeLockfile).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('persistRelocalizedStaticAssetHashes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(hashStringSync).mockImplementation(
+      (content) => `hash:${content}`
+    );
+  });
+
+  it('updates untouched pages without hiding a real local edit', () => {
+    const guideBefore = '![Guide](/images/en/guide.png)';
+    const guideAfter = '![Guide](/images/ja/guide.png)';
+    const editedBefore = 'Local edit\n![Guide](/images/en/guide.png)';
+    const editedAfter = 'Local edit\n![Guide](/images/ja/guide.png)';
+    const untouched: DownloadedVersionEntry = {
+      fileId: 'guide',
+      versionId: 'version-1',
+      translations: {
+        ja: {
+          fileName: 'docs/ja/guide.mdx',
+          postProcessHash: `hash:${guideBefore}`,
+        },
+      },
+    };
+    const edited: DownloadedVersionEntry = {
+      fileId: 'edited',
+      versionId: 'version-1',
+      translations: {
+        ja: {
+          fileName: 'docs/ja/edited.mdx',
+          postProcessHash: 'hash:server content',
+        },
+      },
+    };
+    vi.mocked(readLockfile).mockReturnValue({
+      data: {
+        version: 2,
+        branchId: 'branch-1',
+        entries: [untouched, edited],
+      },
+      entryMap: new Map(),
+      originalV1: null,
+    });
+
+    persistRelocalizedStaticAssetHashes({} as Settings, [
+      {
+        filePath: 'docs/ja/guide.mdx',
+        sourcePath: 'docs/guide.mdx',
+        locale: 'ja',
+        previousContent: guideBefore,
+        content: guideAfter,
+      },
+      {
+        filePath: 'docs/ja/edited.mdx',
+        sourcePath: 'docs/edited.mdx',
+        locale: 'ja',
+        previousContent: editedBefore,
+        content: editedAfter,
+      },
+    ]);
+
+    expect(untouched.translations.ja.postProcessHash).toBe(
+      `hash:${guideAfter}`
+    );
+    expect(edited.translations.ja.postProcessHash).toBe('hash:server content');
+    expect(writeLockfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches older lock entries through the source file name', () => {
+    const before = 'before';
+    const after = 'after';
+    const entry: DownloadedVersionEntry = {
+      fileId: 'guide',
+      versionId: 'version-1',
+      fileName: 'docs/guide.mdx',
+      translations: { ja: { postProcessHash: `hash:${before}` } },
+    };
+    vi.mocked(readLockfile).mockReturnValue({
+      data: { version: 2, branchId: 'branch-1', entries: [entry] },
+      entryMap: new Map(),
+      originalV1: null,
+    });
+
+    persistRelocalizedStaticAssetHashes({} as Settings, [
+      {
+        filePath: 'docs/ja/guide.mdx',
+        sourcePath: 'docs/guide.mdx',
+        locale: 'ja',
+        previousContent: before,
+        content: after,
+      },
+    ]);
+
+    expect(entry.translations.ja.postProcessHash).toBe(`hash:${after}`);
     expect(writeLockfile).toHaveBeenCalledTimes(1);
   });
 });
