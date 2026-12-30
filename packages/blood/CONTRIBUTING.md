@@ -2,6 +2,29 @@
 
 The [Blood workspace](../../workspace.blood) includes the SDK, the [inbox app](../../tests/apps/blood/inbox), and the [platform checks](../../tools/blood-platforms). Extraction, validation, and generation live in the [CLI](../cli/src/blood). Change the SDK and generator together. Follow the [repository conventions](../../CONTRIBUTING.md).
 
+## Build the standalone CLI
+
+Use this preview if the released CLI doesn't list `--allow-ffi` in `gt init --help` beside a fresh `package.blood`. Building the CLI requires Git, Node.js 24, pnpm 10.20.0, and Bun 1. The executable doesn't need Node.js or Bun.
+
+Start in an empty directory. These commands build for Apple Silicon. For an Intel Mac or Linux, replace `darwin-arm64` with `darwin-x64`, `linux-arm64`, or `linux-x64`. For Windows x64, use Git Bash, set `target=windows-x64`, and replace the copy command with `cp packages/cli/binaries/gt-win32-x64.exe packages/cli/binaries/gt.exe`.
+
+```bash
+git init -q gt-src
+cd gt-src
+git fetch --depth 1 https://github.com/generaltranslation/gt.git 2a9a1ea7a3674dff35fa07b0e76726a5372b579c
+git checkout --detach FETCH_HEAD
+pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
+pnpm exec turbo build --filter='gt^...'
+target=darwin-arm64
+pnpm --filter gt run "build:bin:$target"
+cp "packages/cli/binaries/gt-$target" packages/cli/binaries/gt
+export PATH="$PWD/packages/cli/binaries:$PATH"
+cd ..
+gt --version
+```
+
+Keep this shell open for the [quickstart](../../docs/en-US/blood/quickstart.mdx). A Git build of `gt init` installs the SDK from the commit used to build the CLI. To test unpublished SDK changes, add a local path dependency named `gt` before running `gt init`.
+
 ## Local checks
 
 Use [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Clang, [Node.js](../../.nvmrc), and pnpm 10.20.0. On macOS, install the Xcode command line tools. On Ubuntu, install `clang` and `libicu-dev`. Run these commands at the repository root:
