@@ -17,15 +17,19 @@ import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import { replaceFileExtensionForFormat } from './transformFormat.js';
 import { localeForFilePath } from './localePath.js';
 
-// Configured matches are regexes, but locale values such as Android's
-// b+zh+Hans are literal path components. Preserve regex quantifiers like {2}.
+// A literal can follow a backreference, so even a leading digit must be escaped.
+function regexLiteral(value: string) {
+  let escaped = '';
+  for (let i = 0; i < value.length; i++) {
+    escaped += '\\u' + value.charCodeAt(i).toString(16).padStart(4, '0');
+  }
+  return escaped;
+}
+
 function compileMatch(pattern: string, properties: LocaleProperties) {
   const source = pattern.replace(/\{\w+\}/g, (token) => {
     const value = replaceLocalePlaceholders(token, properties);
-    if (value === token) return token;
-    return value
-      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      .replaceAll('-', '\\x2d');
+    return value === token ? token : regexLiteral(value);
   });
   return new RegExp(source, 'g');
 }

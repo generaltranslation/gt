@@ -54,6 +54,20 @@ describe('createFileMapping', () => {
     );
   });
 
+  it('keeps a numeric locale property separate from a preceding backreference', () => {
+    const source = path.resolve('docs/aa419.mdx');
+    const mapping = createFileMapping(
+      { mdx: [source] },
+      { mdx: [source] },
+      { mdx: { match: '^docs/(a)\\1{regionCode}\\.mdx$', replace: '$1.mdx' } },
+      {},
+      ['fr'],
+      'es-419'
+    );
+
+    expect(mapping.fr[getRelative(source)]).toBe('a.mdx');
+  });
+
   describe('non-canonical locale tags', () => {
     // A locale written as "fr-ca" canonicalizes to "fr-CA". Everything that
     // names a path must use the tag as configured, because [locale]
