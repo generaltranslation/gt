@@ -141,12 +141,13 @@ On Apple Silicon, you can also run the included inbox with its English and Spani
 ```bash
 git init -q gt-inbox
 cd gt-inbox
-git fetch --depth 1 https://github.com/generaltranslation/gt.git f164907e332043f20304c9d57620dae53c7f9236
+git fetch --depth 1 https://github.com/generaltranslation/gt.git b371ccc0c228184b8579ee9acdc606a68e1e634f
 git checkout --detach FETCH_HEAD
+cd packages/blood
 blood pkg fetch
 blood check --frozen
 blood test --frozen --release
 blood run desk.main
 ```
 
-Use the language button to switch between **English** and **español**. Mark the messages as read and reset the count. Follow the guide link to toggle a hint in the selected language. The [inbox source](https://github.com/generaltranslation/gt/blob/f164907e332043f20304c9d57620dae53c7f9236/tests/apps/blood/inbox/main.blood) shows how the app handles each action.
+Use the language button to switch between **English** and **español**. Mark the messages as read and reset the count. Follow the guide link to toggle a hint in the selected language. The [inbox source](https://github.com/generaltranslation/gt/blob/b371ccc0c228184b8579ee9acdc606a68e1e634f/packages/blood/fixtures/inbox/main.blood) shows how the app handles each action.

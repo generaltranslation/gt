@@ -29,7 +29,7 @@ Per-package commands: `pnpm --filter <pkg> <script>` (e.g., `pnpm --filter gt te
 
 Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `transpile`, `build:clean`, `build:release`.
 
-For the native Blood SDK, run `blood pkg fetch` at the repository root, then `pnpm exec turbo run lint test test:e2e --filter=gt-blood`. See [the Blood contributor guide](packages/blood/CONTRIBUTING.md) for the toolchain and platform checks.
+For the native Blood SDK, run `blood pkg fetch` in `packages/blood`, then `pnpm exec turbo run lint test test:e2e --filter=gt-blood` at the repository root. See [the Blood contributor guide](packages/blood/CONTRIBUTING.md) for the toolchain and platform checks.
 
 ## pnpm Worktrees
 

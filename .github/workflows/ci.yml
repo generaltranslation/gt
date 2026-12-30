@@ -50,7 +50,7 @@ jobs:
           changed next packages/next/
           changed vue packages/{vue,vue-extractor}/
           changed cli packages/{cli,auth,python-extractor,vue-extractor,paraglide-js}/
-          changed blood packages/blood/ tests/apps/blood/ tools/blood-platforms/ benchmarks/blood/ workspace.blood package.lock \
+          changed blood packages/blood/ benchmarks/blood/ \
             packages/{cli,api,auth,core,format,icu,supported-locales}/ \
             packages/{python-extractor,remark,svelte-extractor,vue-extractor}/ \
             .github/workflows/ci.yml .nvmrc .oxfmtrc.json .oxlintrc.json mise.toml package.json \
@@ -160,6 +160,7 @@ jobs:
 
       - &blood-fetch
         if: needs.changes.outputs.blood == 'true'
+        working-directory: packages/blood
         run: blood pkg fetch
 
       - name: Lint the native SDK
@@ -167,7 +168,7 @@ jobs:
         run: |
           pnpm exec turbo run lint --filter=gt-blood
           pnpm --filter gt-blood lint:fix
-          git diff --exit-code -- packages/blood tests/apps/blood tools/blood-platforms benchmarks/blood
+          git diff --exit-code -- packages/blood benchmarks/blood
 
   tests:
     needs: changes
@@ -447,6 +448,7 @@ jobs:
 
       - name: Build the native inbox
         if: needs.changes.outputs.blood == 'true'
+        working-directory: packages/blood
         run: blood build desk.main --frozen --release -o "$RUNNER_TEMP/inbox"
 
       - name: Verify embedded and packed catalogs offline
@@ -455,6 +457,7 @@ jobs:
 
       - name: Build the platform check for Windows on ARM
         if: needs.changes.outputs.blood == 'true' && runner.os == 'Windows'
+        working-directory: packages/blood
         run: blood build platforms.main --target windows-arm64 --release -o "$RUNNER_TEMP/check.exe"
 
       - name: Upload the Windows on ARM check
@@ -470,9 +473,10 @@ jobs:
         run: |
           sudo apt-get install -y lld
           pnpm exec turbo build --filter=@generaltranslation/icu
+          cd packages/blood
           blood build platforms --target wasm32-unknown-unknown --emit cdylib --release -o "$RUNNER_TEMP/check.wasm"
           blood build platforms.main --target wasm32-wasip1 --release -o "$RUNNER_TEMP/check-wasi.wasm"
-          pnpm --filter gt-blood test:wasm "$RUNNER_TEMP/check.wasm" "$RUNNER_TEMP/check-wasi.wasm"
+          pnpm test:wasm "$RUNNER_TEMP/check.wasm" "$RUNNER_TEMP/check-wasi.wasm"
 
       - name: Initialize a Blood app with the standalone CLI
         if: needs.changes.outputs.blood == 'true' && runner.os == 'Linux'
@@ -543,7 +547,7 @@ jobs:
       - *setup-tools
       - *blood-install
       - *blood-fetch
-      - run: tools/blood-platforms/test-apple.sh
+      - run: packages/blood/fixtures/platforms/test-apple.sh
 
   test-blood-android:
     name: Blood (Android)
@@ -558,7 +562,7 @@ jobs:
       - *blood-fetch
 
       - name: Build the Android check
-        run: tools/blood-platforms/build-android.sh "$RUNNER_TEMP/check.apk"
+        run: packages/blood/fixtures/platforms/build-android.sh "$RUNNER_TEMP/check.apk"
 
       - name: Allow the Android emulator to use KVM
         run: |
@@ -573,7 +577,7 @@ jobs:
           api-level: 30
           target: google_apis
           arch: x86_64
-          script: tools/blood-platforms/test-android.sh "$RUNNER_TEMP/check.apk"
+          script: packages/blood/fixtures/platforms/test-android.sh "$RUNNER_TEMP/check.apk"
 
   size:
     needs: changes

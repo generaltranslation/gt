@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="../../docs/en-US/blood/quickstart.mdx"><strong>Documentation</strong></a> · <a href="../../tests/apps/blood/inbox/main.blood">Inbox example</a> · <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="../../docs/en-US/blood/quickstart.mdx"><strong>Documentation</strong></a> · <a href="fixtures/inbox/main.blood">Inbox example</a> · <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 # gt-blood
