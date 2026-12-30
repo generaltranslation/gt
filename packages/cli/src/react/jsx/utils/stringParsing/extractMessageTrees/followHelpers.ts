@@ -139,7 +139,12 @@ export function followTagArgument(
   getOptionsKey: () => string | undefined
 ): boolean {
   let field: string | undefined;
-  if (call.isObjectProperty() && call.parentPath.isObjectExpression()) {
+  const jsxProp = getJsxProp(call);
+  if (jsxProp && options) return false;
+  if (jsxProp) {
+    field = jsxProp.name;
+    call = jsxProp.element;
+  } else if (call.isObjectProperty() && call.parentPath.isObjectExpression()) {
     const { key, computed, value } = call.node;
     if (
       value !== arg ||
@@ -165,16 +170,23 @@ export function followTagArgument(
     arg = call.parentPath.node;
     call = call.parentPath.parentPath;
   }
-  if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
-    return false;
-  }
-  const index = getArgumentIndex(call, arg);
+  const callee = jsxProp
+    ? jsxProp.component
+    : call.isCallExpression() && t.isIdentifier(call.node.callee)
+      ? call.node.callee
+      : undefined;
+  if (!callee) return false;
+  const index = jsxProp
+    ? 0
+    : call.isCallExpression()
+      ? getArgumentIndex(call, arg)
+      : undefined;
   if (index === undefined) return false;
-  const binding = helperBinding(call.scope, call.node.callee.name);
+  const binding = helperBinding(call.scope, callee.name);
   if (
     (field && binding?.kind === 'module') ||
     ((field || binding?.kind === 'param') &&
-      !visibleBinding(call.scope, call.node.callee.name))
+      !visibleBinding(call.scope, callee.name))
   )
     return false;
   const importKey = getImportKey(binding, file, follower);
@@ -216,29 +228,96 @@ export function followTagArgument(
     return followable;
   };
   if (found) return queue(found);
+  const local = binding ?? visibleBinding(call.scope, callee.name);
   if (
     field ||
-    binding?.kind !== 'param' ||
+    !local ||
     !hookOwner ||
-    binding.path.parentPath?.node !== hookOwner ||
-    binding.referencePaths.some(
-      (ref) => ref.node !== call.node.callee && !isTypeReference(ref)
+    local.referencePaths.some(
+      (ref) => ref.node !== callee && !isTypeReference(ref)
     )
   )
     return false;
-  return followInlineCallbacks(binding, (fn) => queue({ fn, file }));
+  const prop = getComponentProp(local);
+  if (prop) {
+    return (
+      !options &&
+      prop.component.node === hookOwner &&
+      followCallbacks(componentPropCallbacks(prop, new Set()), (fn) =>
+        queue({ fn, file })
+      )
+    );
+  }
+  if (local.kind !== 'param' || local.path.parentPath?.node !== hookOwner)
+    return false;
+  return followInlineCallbacks(local, !!options, (fn) => queue({ fn, file }));
+}
+
+/** The prop and component of `<Component prop={value} />` when `container` holds the value. */
+function getJsxProp(container: NodePath) {
+  const attribute = container.parentPath;
+  const element = attribute?.parentPath;
+  if (
+    !container.isJSXExpressionContainer() ||
+    !attribute?.isJSXAttribute() ||
+    !element?.isJSXOpeningElement() ||
+    !t.isJSXIdentifier(attribute.node.name) ||
+    !t.isJSXIdentifier(element.node.name)
+  )
+    return;
+  const { name } = attribute.node.name;
+  if (
+    isReservedProp(name) ||
+    attribute
+      .getAllNextSiblings()
+      .some(
+        (next) =>
+          !next.isJSXAttribute() || t.isJSXIdentifier(next.node.name, { name })
+      )
+  )
+    return;
+  return { name, component: element.node.name, element };
+}
+
+/** React passes none of these to a component as written. */
+function isReservedProp(name: string): boolean {
+  return name === 'key' || name === 'ref' || name === 'children';
+}
+
+/** Queues each function, and fails unless there is one and every value is known. */
+function followCallbacks(
+  callbacks: PropCallbacks | undefined,
+  queue: (fn: NodePath<t.Function>) => boolean
+): boolean {
+  if (!callbacks) return false;
+  let followed = false;
+  let complete = true;
+  for (const fn of callbacks) {
+    if (!fn) continue;
+    followed = true;
+    if (!queue(fn)) complete = false;
+  }
+  return followed && complete;
 }
 
 /** Only the helper that created the translator can safely supply it to all its inline callbacks. */
 function followInlineCallbacks(
   binding: Binding,
+  configured: boolean,
   queue: (fn: NodePath<t.Function>) => boolean
 ): boolean {
   const fn = binding.path.parentPath;
+  if (!fn?.isFunction()) return false;
+  const [param] = fn.node.params;
+  const fallback =
+    !configured &&
+    t.isAssignmentPattern(param) &&
+    param.left === binding.identifier
+      ? (binding.path.get('right') as NodePath)
+      : undefined;
   if (
-    !fn?.isFunction() ||
     fn.node.params.length !== 1 ||
-    fn.node.params[0] !== binding.identifier ||
+    (param !== binding.identifier && !fallback) ||
     readsArguments(fn) ||
     isReassigned(binding)
   )
@@ -264,16 +343,187 @@ function followInlineCallbacks(
         ? site.get('arguments')[0]
         : undefined;
     if (
-      !callback?.isArrowFunctionExpression() &&
-      !callback?.isFunctionExpression()
+      callback?.isArrowFunctionExpression() ||
+      callback?.isFunctionExpression()
     ) {
+      followed = true;
+      if (!queue(callback)) complete = false;
+      continue;
+    }
+    const callbacks =
+      callback && !configured
+        ? forwardedPropCallbacks(callback, fallback)
+        : undefined;
+    if (!callbacks?.some(Boolean)) {
       complete = false;
       continue;
     }
     followed = true;
-    if (!queue(callback)) complete = false;
+    if (!followCallbacks(callbacks, queue)) complete = false;
   }
   return followed && complete;
+}
+
+/** The functions a component prop that `value` forwards can hold, with `fallback` for an omitted one. */
+function forwardedPropCallbacks(
+  value: NodePath,
+  fallback: NodePath | undefined
+): PropCallbacks | undefined {
+  const binding = value.isIdentifier()
+    ? visibleBinding(value.scope, value.node.name)
+    : undefined;
+  const prop = binding && getComponentProp(binding);
+  const callbacks = prop && componentPropCallbacks(prop, new Set());
+  if (!callbacks?.includes(undefined) || !fallback) return callbacks;
+  const defaults = propCallbacks(fallback, new Set());
+  return defaults && [...callbacks.filter(Boolean), ...defaults];
+}
+
+/** Functions a prop can hold; undefined in the list stands for an omitted prop. */
+type PropCallbacks = (NodePath<t.Function> | undefined)[];
+
+/** A prop that a function component destructures from its only parameter. */
+type ComponentProp = {
+  component: NodePath<t.Function>;
+  name: string;
+  fallback: NodePath | undefined;
+};
+
+/** The prop `binding` holds, as in `function C({ label })` or `const { label } = props`. */
+function getComponentProp(binding: Binding): ComponentProp | undefined {
+  if (isReassigned(binding)) return;
+  let pattern: NodePath = binding.path;
+  let props: Binding | undefined = binding;
+  if (binding.kind === 'const' && pattern.isVariableDeclarator()) {
+    const init = pattern.node.init;
+    props = t.isIdentifier(init)
+      ? visibleBinding(pattern.scope, init.name)
+      : undefined;
+    if (!props || !t.isIdentifier(props.path.node) || isReassigned(props))
+      return;
+    pattern = pattern.get('id');
+  } else if (!pattern.isObjectPattern()) return;
+  const component = props.path.parentPath;
+  if (
+    props.kind !== 'param' ||
+    !component?.isFunction() ||
+    component.node.params.length !== 1 ||
+    component.node.params[0] !== props.path.node ||
+    !pattern.isObjectPattern()
+  )
+    return;
+  for (const property of pattern.get('properties')) {
+    if (!property.isObjectProperty() || property.node.computed) continue;
+    const { key, value } = property.node;
+    const fallback = t.isAssignmentPattern(value);
+    if ((fallback ? value.left : value) !== binding.identifier) continue;
+    const name = t.isIdentifier(key)
+      ? key.name
+      : t.isStringLiteral(key)
+        ? key.value
+        : undefined;
+    if (name === undefined || isReservedProp(name)) return;
+    return {
+      component,
+      name,
+      fallback: fallback
+        ? (property.get('value.right') as NodePath)
+        : undefined,
+    };
+  }
+}
+
+/** The functions each element passes as the prop, or undefined when one is unknown. */
+function componentPropCallbacks(
+  { component, name, fallback }: ComponentProp,
+  seen: Set<t.Node>
+): PropCallbacks | undefined {
+  if (seen.has(component.node)) return;
+  seen = new Set(seen).add(component.node);
+  const elements = componentElements(component);
+  if (!elements) return;
+  const callbacks: PropCallbacks = [];
+  for (const element of elements) {
+    const value = elementPropValue(element, name);
+    if (value === undefined) return;
+    let values = value ? propCallbacks(value, seen) : [undefined];
+    if (values?.includes(undefined) && fallback) {
+      const defaults = propCallbacks(fallback, seen);
+      values = defaults && [...values.filter(Boolean), ...defaults];
+    }
+    if (!values) return;
+    callbacks.push(...values);
+  }
+  return callbacks;
+}
+
+/** The functions `value` can hold, or undefined when it is not known. */
+function propCallbacks(
+  value: NodePath,
+  seen: Set<t.Node>
+): PropCallbacks | undefined {
+  while (isTypeWrapper(value.node)) value = value.get('expression') as NodePath;
+  if (value.isArrowFunctionExpression() || value.isFunctionExpression())
+    return [value];
+  if (!value.isIdentifier()) return;
+  const binding = visibleBinding(value.scope, value.node.name);
+  if (!binding) {
+    return value.node.name === 'undefined' ? [undefined] : undefined;
+  }
+  if (isReassigned(binding)) return;
+  const prop = getComponentProp(binding);
+  if (prop) return componentPropCallbacks(prop, seen);
+  const { path } = binding;
+  if (path.isFunctionDeclaration()) return [path];
+  const init =
+    path.isVariableDeclarator() && t.isIdentifier(path.node.id)
+      ? path.get('init')
+      : undefined;
+  if (init?.isArrowFunctionExpression() || init?.isFunctionExpression())
+    return [init];
+}
+
+/** The elements that render `component`, when nothing else uses it. */
+function componentElements(
+  component: NodePath<t.Function>
+): NodePath<t.JSXOpeningElement>[] | undefined {
+  const declaration = component.parentPath;
+  const id = component.isFunctionDeclaration()
+    ? component.node.id
+    : declaration?.isVariableDeclarator() &&
+        declaration.node.init === component.node
+      ? declaration.node.id
+      : undefined;
+  if (!t.isIdentifier(id)) return;
+  const binding = component.parentPath.scope.getBinding(id.name);
+  if (!binding || isReassigned(binding)) return;
+  const elements: NodePath<t.JSXOpeningElement>[] = [];
+  for (const ref of binding.referencePaths) {
+    if (isTypeReference(ref)) continue;
+    const element = ref.parentPath;
+    if (element?.isJSXClosingElement()) continue;
+    if (!element?.isJSXOpeningElement() || element.node.name !== ref.node)
+      return;
+    elements.push(element);
+  }
+  return elements;
+}
+
+/** The value an element passes as prop `name`, null when it passes none, or undefined when unknown. */
+function elementPropValue(
+  element: NodePath<t.JSXOpeningElement>,
+  name: string
+): NodePath | null | undefined {
+  for (const attribute of element.get('attributes').reverse()) {
+    if (!attribute.isJSXAttribute()) return;
+    if (!t.isJSXIdentifier(attribute.node.name, { name })) continue;
+    const value = attribute.get('value');
+    const expression = value.isJSXExpressionContainer()
+      ? value.get('expression')
+      : undefined;
+    return expression?.isExpression() ? expression : undefined;
+  }
+  return null;
 }
 
 /** Queues the uses of a parameter for a tag configured as `key`, unless they already are. */
