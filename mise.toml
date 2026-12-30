@@ -4,3 +4,15 @@ idiomatic_version_file_enable_tools = ["node", "pnpm", "rust"]
 [tools]
 bun = "1"
 python = "3.13"
+
+[tools."http:blood"]
+version = "0.0.25"
+os = ["linux/x64", "linux/arm64", "macos/arm64", "windows/x64"]
+url = 'https://github.com/anomalyco/blood/releases/download/v{{ version }}/blood-{{ version }}-{{ os() }}-{{ arch(x64="x86_64") }}.tar.gz'
+
+[tools."http:blood".platforms]
+linux-x64.checksum = "sha256:0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84"
+linux-arm64.checksum = "sha256:68a0dd09f4386ee8a39c4120857e015fc94afa1830ca98341bb7a0fb294b2249"
+macos-arm64.checksum = "sha256:d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566"
+windows-x64.url = "https://github.com/anomalyco/blood/releases/download/v{{ version }}/blood-{{ version }}-windows-x86_64.zip"
+windows-x64.checksum = "sha256:5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914"

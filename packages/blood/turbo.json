@@ -1,0 +1,13 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": { "passThroughEnv": ["BLOOD_*"] },
+    "lint": { "cache": false, "passThroughEnv": ["BLOOD_*"] },
+    "test:e2e": {
+      "dependsOn": ["gt#build"],
+      "passThroughEnv": ["BLOOD_*", "GT_RENDER_DIR"],
+      "cache": false
+    }
+  }
+}

@@ -14,7 +14,7 @@
     "watch": "pnpm build:watch",
     "build:watch": "turbo watch build --filter=\"./packages/*\" --ui tui",
     "analyze:bundle": "pnpm --filter gt-bundle-analysis start",
-    "test": "turbo run test --filter=\"./packages/*\" --filter=\"!gt-blood\"",
+    "test": "turbo run test --filter=\"./packages/*\"",
     "lint": "pnpm check:library-defaults && pnpm check:reexports && pnpm check:test-locations && pnpm check:src-entry-points && pnpm check:changeset-ignore && pnpm test:prerelease-label && pnpm test:size-report && pnpm test:release-versions && pnpm test:bench-runtime && pnpm check:config-schema && oxlint packages --type-aware && pnpm --filter \"./examples/*\" --filter \"./tests/apps/**/*\" --if-present run lint && oxfmt --check .",
     "lint:fix": "oxlint packages --fix && pnpm --filter \"./examples/*\" --filter \"./tests/apps/**/*\" --if-present lint --fix && oxfmt .",
     "transpile": "turbo run transpile --filter=\"./packages/*\"",

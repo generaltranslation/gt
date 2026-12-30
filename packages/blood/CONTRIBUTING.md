@@ -27,17 +27,17 @@ Keep this shell open for the [quickstart](../../docs/en-US/blood/quickstart.mdx)
 
 ## Local checks
 
-Use [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Clang, [Node.js](../../.nvmrc), and pnpm 10.20.0. On macOS, install the Xcode command line tools. On Ubuntu, install `clang` and `libicu-dev`. Run these commands at the repository root:
+[mise](../../mise.toml) installs Blood 0.0.25 on Linux x64 and ARM64, Apple Silicon, and Windows x64. On macOS, install the Xcode command line tools. On Ubuntu, install `clang` and `libicu-dev`. On Windows, install LLVM and the Visual Studio C++ build tools. After [setting up the repository](../../CONTRIBUTING.md#your-first-code-contribution), run the checks at the repository root:
 
 ```sh
-pnpm install --frozen-lockfile
 pnpm exec lefthook install
-(cd packages/blood && blood pkg fetch)
 pnpm exec turbo run lint test test:e2e --filter=gt-blood
 ```
 
+Each task fetches the native dependencies in `packages/blood/package.lock` before it runs. For direct `blood` commands, run `blood pkg fetch` in `packages/blood` first.
+
 - `lint` checks the scripts, C bridges, and Blood workspace. Use `pnpm --filter gt-blood lint:fix` to apply available fixes. The repository formatter skips generated translation JSON.
-- `test` checks the frozen workspace, runs release tests, and runs the platform check. Commit `packages/blood/package.lock` when native dependencies change. Keep `src` in `package.blood` pointed at the SDK sources because Blood rejects symbolic links under the source root, including pnpm links.
+- `test` also runs as part of `pnpm test`. It checks the frozen workspace, runs release tests, and runs the platform check. Commit `packages/blood/package.lock` when native dependencies change. Keep `src` in `package.blood` pointed at the SDK sources because Blood rejects symbolic links under the source root, including pnpm links.
 - `test:e2e` builds the CLI and runs it in a temporary native workspace. It checks extraction, metadata, diagnostics, typed calls, rich text, and embedded and packed translations. On macOS it also renders both languages headlessly. Set `GT_RENDER_DIR` to an existing directory to keep the PNGs. To test another CLI, run `GT_CLI=/absolute/path/to/cli node packages/blood/scripts/test-e2e.mjs`.
 
 After changing inbox messages, update the Spanish catalog and regenerate the checked-in files from `packages/blood/fixtures/inbox` with `node ../../../cli/dist/main.js generate --source-only --metadata` and `node ../../../cli/dist/main.js blood --strict`.

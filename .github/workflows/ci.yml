@@ -119,50 +119,6 @@ jobs:
         if: needs.changes.outputs.blood == 'true' && runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libicu-dev
 
-      - &blood-install
-        name: Install Blood 0.0.25
-        if: needs.changes.outputs.blood == 'true'
-        shell: bash
-        working-directory: ${{ runner.temp }}
-        run: |
-          case "$RUNNER_OS-$RUNNER_ARCH" in
-            Linux-X64)
-              platform=linux-x86_64
-              sha256=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84 ;;
-            Linux-ARM64)
-              platform=linux-arm64
-              sha256=68a0dd09f4386ee8a39c4120857e015fc94afa1830ca98341bb7a0fb294b2249 ;;
-            macOS-ARM64)
-              platform=macos-arm64
-              sha256=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566 ;;
-            Windows-X64)
-              platform=windows-x86_64
-              sha256=5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914 ;;
-            *) echo "Unsupported Blood runner: $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
-          esac
-          extension=tar.gz
-          if [[ $RUNNER_OS == Windows ]]; then extension=zip; fi
-          archive=blood-0.0.25-$platform.$extension
-          curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.25/$archive" -o "$archive"
-          node -e '
-            const { createHash } = require("node:crypto");
-            const bytes = require("node:fs").readFileSync(process.argv[1]);
-            if (createHash("sha256").update(bytes).digest("hex") !== process.argv[2]) throw new Error("Checksum mismatch");
-          ' "$archive" "$sha256"
-          mkdir toolchain
-          if [[ $RUNNER_OS == Windows ]]; then
-            "$SYSTEMROOT/System32/tar.exe" -xf "$archive" -C toolchain
-            cygpath -w "$(dirname "$(find "$PWD/toolchain" -name blood.exe | head -1)")" >> "$GITHUB_PATH"
-          else
-            tar -xzf "$archive" -C toolchain
-            echo "$PWD/toolchain" >> "$GITHUB_PATH"
-          fi
-
-      - &blood-fetch
-        if: needs.changes.outputs.blood == 'true'
-        working-directory: packages/blood
-        run: blood pkg fetch
-
       - name: Lint the native SDK
         if: needs.changes.outputs.blood == 'true'
         run: |
@@ -205,15 +161,13 @@ jobs:
         run: node docs/scripts/sdk/check-examples.ts
 
       - *blood-icu
-      - *blood-install
-      - *blood-fetch
 
       # The build does not type-check source: tsdown emits declarations without semantic checks.
       - name: Typecheck and run tests
         run: >-
           pnpm exec turbo run typecheck test
           --filter="...[$CHANGE_BASE]" --filter='!gt-next-middleware-e2e' --filter='!./examples/*'
-          --filter="${{ needs.changes.outputs.blood == 'true' && 'gt-blood' || '!gt-blood' }}"
+          ${{ needs.changes.outputs.blood == 'true' && '--filter=gt-blood' || '' }}
 
   knip:
     runs-on: ubuntu-latest
@@ -434,8 +388,6 @@ jobs:
           grep -q 'Collected source code context for Paraglide messages' <<< "$output" || { echo 'Native CLI did not run @generaltranslation/paraglide-js'; exit 1; }
 
       - *blood-icu
-      - *blood-install
-      - *blood-fetch
 
       # The main tests job already runs the Linux x64 suite.
       - name: Test the SDK on the target OS and architecture
@@ -445,6 +397,11 @@ jobs:
       - name: Check the platform C bridge
         if: needs.changes.outputs.blood == 'true' && (runner.os == 'macOS' || matrix.target == 'linux-arm64')
         run: pnpm --filter gt-blood lint:c
+
+      - name: Fetch inbox dependencies for the Linux x64 build
+        if: needs.changes.outputs.blood == 'true' && matrix.target == 'linux-x64'
+        working-directory: packages/blood
+        run: blood pkg fetch
 
       - name: Build the native inbox
         if: needs.changes.outputs.blood == 'true'
@@ -545,8 +502,9 @@ jobs:
     steps:
       - *native-checkout
       - *setup-tools
-      - *blood-install
-      - *blood-fetch
+      - &blood-fetch
+        working-directory: packages/blood
+        run: blood pkg fetch
       - run: packages/blood/fixtures/platforms/test-apple.sh
 
   test-blood-android:
@@ -558,7 +516,6 @@ jobs:
     steps:
       - *native-checkout
       - *setup-tools
-      - *blood-install
       - *blood-fetch
 
       - name: Build the Android check

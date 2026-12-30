@@ -15,7 +15,7 @@ Open source i18n libraries for React, Next.js, and more. Repo: `generaltranslati
 
 ```sh
 pnpm build          # Build all packages (turbo, cached)
-pnpm test           # Test JavaScript packages; native Blood checks are separate
+pnpm test           # Test all packages
 pnpm lint           # Lint all packages
 pnpm lint:fix       # Lint + auto-fix
 pnpm format         # Check formatting with oxfmt
@@ -29,7 +29,7 @@ Per-package commands: `pnpm --filter <pkg> <script>` (e.g., `pnpm --filter gt te
 
 Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `transpile`, `build:clean`, `build:release`.
 
-For the native Blood SDK, run `blood pkg fetch` in `packages/blood`, then `pnpm exec turbo run lint test test:e2e --filter=gt-blood` at the repository root. See [the Blood contributor guide](packages/blood/CONTRIBUTING.md) for the toolchain and platform checks.
+For the native Blood SDK, run `pnpm exec turbo run lint test test:e2e --filter=gt-blood` at the repository root. See [the Blood contributor guide](packages/blood/CONTRIBUTING.md) for the toolchain and platform checks.
 
 ## pnpm Worktrees
 
