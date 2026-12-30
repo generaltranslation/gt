@@ -9,6 +9,44 @@ const NUMBER_STYLES = {
 const UNITS = /^(year|quarter|month|week|day|hour|minute|second)s?$/;
 const CACHE_LIMIT = 64;
 
+// Intl can't look up a region's currency. Each entry lists the regions that use one, from CLDR.
+const CURRENCIES = `
+  AED:AE AFN:AF ALL:AL AMD:AM AOA:AO ARS:AR AUD:AUCCCXHMKINFNRTV AWG:AW
+  AZN:AZ BAM:BA BBD:BB BDT:BD BHD:BH BIF:BI BMD:BM BND:BN BOB:BO BRL:BR
+  BSD:BS BTN:BT BWP:BW BYN:BY BZD:BZ CAD:CA CDF:CD CHF:CHLI CLP:CL
+  CNY:CN COP:CO CRC:CR CUP:CU CVE:CV CZK:CZ DJF:DJ DKK:DKFOGL DOP:DO
+  DZD:DZ EGP:EG ERN:ER ETB:ET EUR:ADATAXBEBGBLCYDEEAEEESEUFIFRGFGPGRHRIC
+  IEITLTLULVMCMEMFMQMTNLPMPTRESISKSMTFVAXKYT FJD:FJ FKP:FK
+  GBP:GBGGGSIMJETA GEL:GE GHS:GH GIP:GI GMD:GM GNF:GN GTQ:GT GYD:GY
+  HKD:HK HNL:HN HTG:HT HUF:HU IDR:ID ILS:ILPS INR:IN IQD:IQ IRR:IR
+  ISK:IS JMD:JM JOD:JO JPY:JP KES:KE KGS:KG KHR:KH KMF:KM KPW:KP KRW:KR
+  KWD:KW KYD:KY KZT:KZ LAK:LA LBP:LB LKR:LK LRD:LR LYD:LY MAD:EHMA
+  MDL:MD MGA:MG MKD:MK MMK:MM MNT:MN MOP:MO MRU:MR MUR:MU MVR:MV MWK:MW
+  MXN:MX MYR:MY MZN:MZ NAD:NA NGN:NG NIO:NI NOK:BVNOSJ NPR:NP
+  NZD:CKNUNZPNTK OMR:OM PAB:PA PEN:PE PGK:PG PHP:PH PKR:PK PLN:PL PYG:PY
+  QAR:QA RON:RO RSD:RS RUB:RU RWF:RW SAR:SA SBD:SB SCR:SC SDG:SD SEK:SE
+  SGD:SG SHP:ACSH SLE:SL SOS:SO SRD:SR SSP:SS STN:ST SUR:SU SYP:SY
+  SZL:SZ THB:TH TJS:TJ TMT:TM TND:TN TOP:TO TPE:TP TRY:TR TTD:TT TWD:TW
+  TZS:TZ UAH:UA UGX:UG USD:ASBQDGECFMGUIOMHMPPRPWSVTCTLUMUSVGVI UYU:UY
+  UZS:UZ VED:VE VND:VN VUV:VU WST:WS XAF:CFCGCMGAGQTD
+  XCD:AGAIDMGDKNLCMSVC XCG:CWSX XOF:BFBJCIGWMLNESNTG XPF:NCPFWF XXX:AQCP
+  YER:YE ZAR:LSZA ZMW:ZM ZWG:ZW
+`;
+
+function localeCurrency(locale) {
+  const { region, baseName } = new Intl.Locale(locale);
+  const extension = locale.slice(baseName.length).toLowerCase();
+  const chosen = /-cu-([a-z]{3})(?=-|$)/.exec(extension)?.[1];
+  if (chosen) return chosen;
+  const place =
+    /-rg-([a-z]{2})zzzz/.exec(extension)?.[1].toUpperCase() ?? region;
+  const code =
+    place &&
+    new RegExp(`([A-Z]{3}):(?:[A-Z]{2})*?${place}`).exec(CURRENCIES)?.[1];
+  if (!code) throw new RangeError('No currency for this locale');
+  return code;
+}
+
 export function createGTImports({ formatIcu, memory }) {
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const encoder = new TextEncoder();
@@ -61,6 +99,7 @@ export function createGTImports({ formatIcu, memory }) {
     if (style.startsWith('::'))
       return skeleton('number', value, style, locale, 'UTC');
     if (style === 'currency') {
+      code ||= localeCurrency(locale);
       if (!/^[A-Za-z]{3}$/.test(code)) throw new RangeError('Invalid currency');
       return skeleton(
         'number',

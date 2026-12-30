@@ -38,11 +38,12 @@ export function bloodError(
   source: string,
   at: number,
   whatHappened: string,
-  fix?: string
+  fix?: string,
+  details?: string
 ) {
   const { line, column } = location(source, at);
   return new Error(
-    `${file} (${line}:${column}): ${createDiagnosticMessage({ whatHappened, fix })}`
+    `${file} (${line}:${column}): ${createDiagnosticMessage({ whatHappened, fix, details })}`
   );
 }
 

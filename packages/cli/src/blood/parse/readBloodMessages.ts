@@ -174,7 +174,8 @@ async function scan(
                 code,
                 start,
                 `Cannot compile Blood message ${JSON.stringify(name ?? source)}`,
-                error instanceof Error ? error.message : String(error)
+                'Correct the message or its field name, then run the command again',
+                formatDiagnosticErrorDetails(error)
               ).message
             );
             continue;

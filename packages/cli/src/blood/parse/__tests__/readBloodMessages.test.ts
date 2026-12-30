@@ -681,7 +681,9 @@ describe('Blood messages that share a hash', () => {
 
   it('keeps an explicit opt-out that every use agrees on', async () => {
     write('a.blood', optedOut);
-    expect((await inline()).updates[0]!.metadata.requiresReview).toBe(false);
+    expect((await inline()).updates).toMatchObject([
+      { metadata: { requiresReview: false } },
+    ]);
   });
 
   it('records source context once when derived combinations repeat', async () => {

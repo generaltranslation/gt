@@ -1,4 +1,8 @@
 import path from 'node:path';
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
 import { Option, type Command } from 'commander';
 import { watchBlood } from '../blood/generate/watch.js';
 import { literal } from '../blood/generate/render.js';
@@ -135,7 +139,11 @@ export class BloodCLI extends InlineCLI {
             chooseLocales(settings);
           } catch (error) {
             session.reject(
-              `${error instanceof Error ? error.message : String(error)} Update blood.locales in ${config}, then rerun the command.`
+              createDiagnosticMessage({
+                whatHappened: 'Cannot use the configured Blood locales',
+                fix: `Update blood.locales in ${config}, then rerun the command`,
+                details: formatDiagnosticErrorDetails(error),
+              })
             );
           }
           session.assertResolved();

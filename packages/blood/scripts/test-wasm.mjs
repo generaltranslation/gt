@@ -2,8 +2,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { WASI } from 'node:wasi';
-import { formatIcu } from '../../icu/dist/parser.mjs';
+import { createRequire } from 'node:module';
 import { createGTImports } from '../host/intl.mjs';
+
+// Resolve the published entry point without making the monorepo root depend on the package.
+const { formatIcu } = createRequire(
+  new URL('../../icu/package.json', import.meta.url)
+)('@generaltranslation/icu/parser');
 
 const [browser, wasip1] = process.argv.slice(2);
 

@@ -13,6 +13,8 @@ pub fn differences() -> str needs { gt.Intl } {
     expect(mut r, "percent", gt.number("en-US", 0.125, "percent", ""), "13%")
     expect(mut r, "currency", gt.number("en-US", 42.0, "currency", "eur"), "€42.00")
     expect(mut r, "yen", gt.number("en-US", 42.0, "currency", "JPY"), "¥42")
+    expect(mut r, "locale currency", gt.number("en-US", 42.0, "currency", ""), "$$42.00")
+    expect(mut r, "integer currency", gt.integer("en-GB", 42, "currency"), "£42.00")
     expect(mut r, "bad currency", gt.number("en-US", 42.5, "currency", "US1"), "42.5")
     expect(mut r, "i64", gt.integer("en-US", 9223372036854775807), "9,223,372,036,854,775,807")
     expect(mut r, "i64 skeleton", gt.integer("en-US", -9007199254740993, "::group-off"), "-9007199254740993")
