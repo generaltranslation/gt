@@ -202,6 +202,12 @@ static Handles *keep(JNIEnv *env, Cache *cache, const Key *k, jobject format, Ha
     return local->format ? remember(cache, k, local) : NULL;
 }
 
+static jobject new_message(JNIEnv *env, const char *pattern, jobject locale) {
+    jstring text = (*env)->NewStringUTF(env, pattern);
+    jobject format = text ? (*env)->NewObject(env, java.message, java.message_new, text, locale) : NULL;
+    return failed(env) ? NULL : format;
+}
+
 // MessageFormat is the only public android.icu class that reads number skeletons.
 static jobject open_message(JNIEnv *env, const Key *k) {
     static const char categories[] = "zero{zero}one{one}two{two}few{few}many{many}other{other}}";
@@ -234,8 +240,11 @@ static jobject open_message(JNIEnv *env, const Key *k) {
         }
         snprintf(pattern, sizeof pattern, "{0,number,::%s%s}", skeleton, code);
     }
-    jstring text = (*env)->NewStringUTF(env, pattern);
-    return text ? (*env)->NewObject(env, java.message, java.message_new, text, locale) : NULL;
+    jobject format = new_message(env, pattern, locale);
+    char legacy[STYLE_CAP];
+    if (format || skeleton != k->style + 2 || !legacy_skeleton(legacy, sizeof legacy, skeleton)) return format;
+    snprintf(pattern, sizeof pattern, "{0,number,::%s}", legacy);
+    return new_message(env, pattern, locale);
 }
 
 static uint64_t format_number(const uint8_t *tag, size_t tag_len, int64_t integer, double value,
@@ -248,6 +257,7 @@ static uint64_t format_number(const uint8_t *tag, size_t tag_len, int64_t intege
         integer = plural_operand(integer);
         use_integer = 1;
     }
+    if (!strcmp(k.style, "fractional") && !use_integer) value = visible_value(value);
     JNIEnv *env = enter();
     if (!env) return 0;
     if (!fill_locale(env, &k)) return leave(env, 0);

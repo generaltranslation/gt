@@ -1,7 +1,6 @@
 // Android and WebAssembly have their own bridges in android.c and wasm.c.
 #if !defined(__ANDROID__) && !defined(__wasm__)
 
-#include <math.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
@@ -125,8 +124,6 @@ static int open_number(Handles *h, const Key *k) {
     if (k->style[0] == ':' && k->style[1] == ':') {
         options = k->style + 2;
         if (!*options) return 0;
-    } else if (!strcmp(k->style, "fractional")) {
-        options = ".### rounding-mode-half-up group-off latin";
     } else if (!strcmp(k->style, "integer")) {
         options = "precision-integer rounding-mode-half-up";
     } else if (!strcmp(k->style, "percent")) {
@@ -144,6 +141,14 @@ static int open_number(Handles *h, const Key *k) {
         size += 3;
     }
     UNumberFormatter *number = unumf_openForSkeletonAndLocale(skeleton, size, k->locale, &status);
+    char legacy[STYLE_CAP];
+    if (U_FAILURE(status) && options == k->style + 2 && legacy_skeleton(legacy, sizeof legacy, options)) {
+        if (number) unumf_close(number);
+        status = U_ZERO_ERROR;
+        size = (int32_t)strlen(legacy);
+        u_uastrncpy(skeleton, legacy, size);
+        number = unumf_openForSkeletonAndLocale(skeleton, size, k->locale, &status);
+    }
     UFormattedNumber *result = unumf_openResult(&status);
     if (U_FAILURE(status) || !number || !result) {
         if (number) unumf_close(number);
@@ -157,7 +162,7 @@ static int open_number(Handles *h, const Key *k) {
 
 #if defined(_WIN32)
 // Windows 10 lacks uplrules_selectFormatted, and uplrules_select miscounts the decimals of some
-// doubles. A plural message counts them exactly, so give it the value the formatter rounded.
+// doubles. A plural message counts them exactly.
 static UMessageFormat *open_plural_message(const char *locale) {
     static const char pattern[] =
         "{0,plural,zero{zero}one{one}two{two}few{few}many{many}other{other}}";
@@ -169,31 +174,7 @@ static UMessageFormat *open_plural_message(const char *locale) {
     if (message) umsg_close(message);
     return NULL;
 }
-
-// Plural rules ignore the sign and treat every non-finite value alike.
-static double visible_value(const UChar *text, int32_t len) {
-    double digits = 0, scale = 1;
-    int seen = 0, fraction = 0;
-    for (int32_t i = 0; i < len; i++) {
-        if (text[i] >= '0' && text[i] <= '9') {
-            digits = digits * 10 + (text[i] - '0');
-            if (fraction) scale *= 10;
-            seen = 1;
-        } else if (seen) fraction = 1;
-    }
-    return seen ? digits / scale : INFINITY;
-}
 #endif
-
-static int32_t select_visible(const Handles *h, UChar *text, int32_t cap, UErrorCode *status) {
-#if defined(_WIN32)
-    int32_t n = unumf_resultToString(h->result, text, cap, status);
-    if (U_FAILURE(*status)) return 0;
-    return umsg_format(h->message, text, cap, status, visible_value(text, n));
-#else
-    return uplrules_selectFormatted(h->rules, h->result, text, cap, status);
-#endif
-}
 
 // The cached formatter accepts either integer or floating-point input.
 // Keep the input type separate from the style, including for custom skeletons.
@@ -208,6 +189,9 @@ static uint64_t format_number(const uint8_t *tag, size_t tag_len, int64_t intege
     int ordinal = !strcmp(k.style, "ordinal");
     int fractional = !strcmp(k.style, "fractional");
     int plural = ordinal || fractional || !strcmp(k.style, "cardinal");
+#if defined(_WIN32)
+    if (fractional && !use_integer) value = visible_value(value);
+#endif
     Cache *cache = thread_cache();
     Handles local = {0}, *h = find(cache, &k);
     if (!h) {
@@ -215,16 +199,12 @@ static uint64_t format_number(const uint8_t *tag, size_t tag_len, int64_t intege
             local.rules = uplrules_openForType(k.locale, ordinal ? UPLURAL_TYPE_ORDINAL : UPLURAL_TYPE_CARDINAL, &status);
             if (!local.rules || U_FAILURE(status)) { release(&local); return 0; }
         }
-        if ((!plural || fractional) && !open_number(&local, &k)) {
-            release(&local);
-            return 0;
-        }
 #if defined(_WIN32)
-        if (fractional && !(local.message = open_plural_message(k.locale))) {
-            release(&local);
-            return 0;
-        }
+        int ready = fractional ? !!(local.message = open_plural_message(k.locale)) : plural || open_number(&local, &k);
+#else
+        int ready = (plural && !fractional) || open_number(&local, &k);
 #endif
+        if (!ready) { release(&local); return 0; }
         h = remember(cache, &k, &local);
     }
 
@@ -232,11 +212,18 @@ static uint64_t format_number(const uint8_t *tag, size_t tag_len, int64_t intege
     int32_t n = 0;
     if (plural && (!fractional || use_integer)) {
         n = uplrules_select(h->rules, (double)plural_operand(integer), text, LENGTH(text), &status);
+#if defined(_WIN32)
+    } else if (fractional) {
+        n = umsg_format(h->message, text, LENGTH(text), &status, value);
+#endif
     } else {
         if (use_integer) unumf_formatInt(h->number, integer, h->result, &status);
         else unumf_formatDouble(h->number, value, h->result, &status);
-        if (fractional) n = select_visible(h, text, LENGTH(text), &status);
-        else n = unumf_resultToString(h->result, text, LENGTH(text), &status);
+#if !defined(_WIN32)
+        if (fractional) n = uplrules_selectFormatted(h->rules, h->result, text, LENGTH(text), &status);
+        else
+#endif
+        n = unumf_resultToString(h->result, text, LENGTH(text), &status);
     }
     if (h == &local) release(h);
     return utf8(out, cap, text, n, status);

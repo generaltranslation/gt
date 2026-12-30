@@ -3,6 +3,7 @@
 #ifndef GT_BLOOD_BRIDGE_H
 #define GT_BLOOD_BRIDGE_H
 
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +43,94 @@ static int64_t plural_operand(int64_t integer) {
     if (integer < -9007199254740992LL) return -suffix + integer % suffix;
     return integer;
 }
+
+static int append(char *out, size_t cap, const char *text, size_t len) {
+    size_t used = strlen(out);
+    if (len >= cap - used) return 0;
+    memcpy(out + used, text, len);
+    out[used + len] = 0;
+    return 1;
+}
+
+static int append_unit(char *out, size_t cap, const char *stem, const char *unit, size_t len) {
+    static const char *const types[][2] = {
+        {"angle", " degree "},
+        {"area", " acre hectare "},
+        {"digital", " bit byte gigabit gigabyte kilobit kilobyte megabit megabyte petabyte terabit terabyte "},
+        {"duration", " day hour microsecond millisecond minute month nanosecond second week year "},
+        {"length", " centimeter foot inch kilometer meter mile mile-scandinavian millimeter yard "},
+        {"mass", " gram kilogram ounce pound stone "},
+        {"temperature", " celsius fahrenheit "},
+        {"volume", " fluid-ounce gallon liter milliliter "},
+    };
+    char word[32] = " ";
+    if (!len || !append(word, sizeof word, unit, len) || !append(word, sizeof word, " ", 1)) return 0;
+    for (size_t i = 0; i < LENGTH(types); ++i) {
+        if (!strstr(types[i][1], word)) continue;
+        return append(out, cap, stem, strlen(stem)) && append(out, cap, types[i][0], strlen(types[i][0]))
+            && append(out, cap, "-", 1) && append(out, cap, unit, len);
+    }
+    return 0;
+}
+
+// Windows 10 and Android 10 and 11 ship an ICU that predates `unit/`, `%x100` and
+// `integer-width/*`. Newer versions reject some of the older spellings, so callers
+// try this only after ICU refuses the original. Returns 0 if nothing can change.
+static int legacy_skeleton(char *out, size_t cap, const char *skeleton) {
+    static const char width[] = "integer-width/*";
+    int changed = 0;
+    *out = 0;
+    while (*skeleton) {
+        size_t len = strcspn(skeleton, " ");
+        const char *end = skeleton + len;
+        int ok;
+        if (len > 5 && !strncmp(skeleton, "unit/", 5)) {
+            const char *unit = skeleton + 5, *per = strstr(unit, "-per-");
+            if (per && per >= end) per = NULL;
+            if (!per && len == 12 && !strncmp(unit, "percent", 7)) ok = append(out, cap, "percent", 7);
+            else ok = append_unit(out, cap, "measure-unit/", unit, (size_t)((per ? per : end) - unit))
+                && (!per || append_unit(out, cap, " per-measure-unit/", per + 5, (size_t)(end - per - 5)));
+            changed = 1;
+        } else if (len == 5 && !strncmp(skeleton, "%x100", 5)) {
+            ok = append(out, cap, "percent scale/100", 17);
+            changed = 1;
+        } else if (len >= sizeof width - 1 && !strncmp(skeleton, width, sizeof width - 1)) {
+            ok = append(out, cap, "integer-width/+", 15)
+                && append(out, cap, skeleton + sizeof width - 1, len - (sizeof width - 1));
+            changed = 1;
+        } else ok = append(out, cap, skeleton, len);
+        if (!ok) return 0;
+        skeleton = end;
+        if (*skeleton && !append(out, cap, skeleton++, 1)) return 0;
+    }
+    return changed;
+}
+
+#if defined(_WIN32) || defined(__ANDROID__)
+uint64_t gt_icu_number(const uint8_t *tag, size_t tag_len, int64_t integer, double value,
+                       const uint8_t *mode, size_t mode_len, const uint8_t *code, size_t code_len,
+                       uint8_t *out, size_t cap);
+
+// These platforms pick a fractional category with a plural message, which rounds half-even.
+// Give it the value that readers see. Plural rules ignore the sign and treat every
+// non-finite value alike.
+static double visible_value(double value) {
+    static const char style[] = "::.### rounding-mode-half-up group-off latin";
+    uint8_t text[512];
+    uint64_t len = gt_icu_number((const uint8_t *)"en", 2, 0, value,
+                                 (const uint8_t *)style, sizeof style - 1, NULL, 0, text, sizeof text);
+    double digits = 0, scale = 1;
+    int seen = 0, fraction = 0;
+    for (uint64_t i = 0; i < len; ++i) {
+        if (text[i] >= '0' && text[i] <= '9') {
+            digits = digits * 10 + (text[i] - '0');
+            if (fraction) scale *= 10;
+            seen = 1;
+        } else if (text[i] == '.') fraction = 1;
+    }
+    return seen ? digits / scale : INFINITY;
+}
+#endif
 
 // Mutable formatters and result buffers belong to one thread.
 // The 16-entry LRU is keyed only by formatting configuration.
