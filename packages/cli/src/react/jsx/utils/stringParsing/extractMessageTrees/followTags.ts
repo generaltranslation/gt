@@ -10,8 +10,12 @@ import { NonStaticMessageError, formatLocation } from './diagnostics.js';
 import {
   followTagArgument,
   getConfiguredTagKey,
+  getReturnedField,
+  isReassigned,
+  isTypeReference,
   unconfiguredTagKey,
   type HelperFollower,
+  type ReturnedField,
 } from './followHelpers.js';
 import { parseHashMetadata } from './parseHashMetadata.js';
 import { processMessage, reportSkippedMessage } from './processMessage.js';
@@ -37,6 +41,8 @@ export type TagContext = {
   configuredAt?: t.Node;
   /** Bindings being processed, which `var` redeclarations can make cyclic. */
   aliasPath?: ReadonlySet<Binding>;
+  /** The function whose parameter received the tag, whose calls get it back only from the call that passed it. */
+  enteredThrough?: t.Node;
 };
 
 /** Follows `const t = useGT()` / `const t = await getGT()` to the t binding. */
@@ -57,6 +63,13 @@ export function processHookReference(
   const created = unwrapTypeExpressions(call, true);
   const declarator = created.parentPath;
   const hookOwner = call.getFunctionParent()?.node;
+  const context: TagContext = {
+    config,
+    output,
+    isMsg: false,
+    follower,
+    hookOwner,
+  };
   // helper(useGT())
   if (
     declarator &&
@@ -68,11 +81,14 @@ export function processHookReference(
       config.file,
       follower,
       hookOwner,
-      () => unconfiguredTagKey
+      () => unconfiguredTagKey,
+      (helperCall, returned) => followCallResult(helperCall, returned, context)
     )
   ) {
     return;
   }
+  // return { t: useGT() }
+  if (followReturnedTag(created, context)) return;
   // useGT()('Hello')
   if (declarator && warnStringCall(declarator, created.node, config, output)) {
     return;
@@ -85,13 +101,7 @@ export function processHookReference(
     warnUntrackedTag(call.node, config, output);
     return;
   }
-  processTagBinding(binding, undefined, {
-    config,
-    output,
-    isMsg: false,
-    follower,
-    hookOwner,
-  });
+  processTagBinding(binding, undefined, context);
 }
 
 /**
@@ -115,6 +125,7 @@ export async function processFollowedParameters(
       isMsg: false,
       follower,
       optionsFile: next.optionsFile,
+      enteredThrough: next.binding.path.parentPath?.node,
     });
   }
 }
@@ -260,14 +271,165 @@ function processTagReference(
           context.configuredAt ?? ref.node,
           optionsFile,
           context
-        )
+        ),
+      configuredOptions
+        ? undefined
+        : (helperCall, returned) =>
+            followCallResult(helperCall, returned, context)
     )
   ) {
+    return;
+  }
+  // return { t }
+  if (follower && !configuredOptions && followReturnedTag(argument, context)) {
     return;
   }
   // useCallback(..., [t]) only lists the tag as a dependency.
   if (isHookDependency(ref)) return;
   warnUntrackedTag(ref.node, config, output);
+}
+
+/**
+ * Follows a tag that a same-file helper returns as a field to each call of
+ * the helper. A returned parameter is followed from the call that passed it.
+ */
+function followReturnedTag(value: NodePath, context: TagContext): boolean {
+  const returned = getReturnedField(value);
+  if (!returned) return false;
+  if (context.enteredThrough === returned.fn.node) {
+    const binding =
+      value.isIdentifier() && value.scope.getBinding(value.node.name);
+    return (
+      !!binding &&
+      binding.kind === 'param' &&
+      binding.path.parentPath?.node === returned.fn.node &&
+      !isReassigned(binding)
+    );
+  }
+  for (const call of returned.calls) {
+    followCallResult(call, returned, context);
+  }
+  return true;
+}
+
+/**
+ * Follows the tag the object `call` returns holds at `returned.field`. A
+ * result it cannot follow is reported where the helper returns the tag.
+ */
+function followCallResult(
+  call: NodePath<t.CallExpression>,
+  { value, fn, field }: ReturnedField,
+  context: TagContext
+): void {
+  const { config, output } = context;
+  const resultContext = { ...context, hookOwner: undefined };
+  const typed = unwrapTypeExpressions(call);
+  if (fn.node.async && !typed.parentPath?.isAwaitExpression()) {
+    warnUntrackedTag(value, config, output);
+    return;
+  }
+  const result = unwrapTypeExpressions(typed, true);
+  const holder = result.parentPath;
+  if (!holder || holder.isExpressionStatement()) return;
+  const read = getFieldRead(holder, result.node);
+  if (read !== undefined) {
+    if (read === field) processTagReference(holder, undefined, resultContext);
+    else if (read === null) warnUntrackedTag(value, config, output);
+    return;
+  }
+  if (holder.isVariableDeclarator() && holder.node.init === result.node) {
+    const id = holder.get('id');
+    // const { t } = useForm()
+    if (id.isObjectPattern()) {
+      const bindings = getDestructuredFields(id, field);
+      if (!bindings) {
+        warnUntrackedTag(value, config, output);
+        return;
+      }
+      for (const binding of bindings) {
+        processTagBinding(binding, undefined, resultContext);
+      }
+      return;
+    }
+    // const form = useForm(); form.t`...`
+    const binding = id.isIdentifier()
+      ? holder.scope.getBinding(id.node.name)
+      : undefined;
+    if (binding && !isReassigned(binding)) {
+      const reads: NodePath[] = [];
+      for (const ref of binding.referencePaths) {
+        if (isTypeReference(ref)) continue;
+        const parent = ref.parentPath;
+        const name = parent && getFieldRead(parent, ref.node);
+        if (!parent || !name) {
+          warnUntrackedTag(value, config, output);
+          return;
+        }
+        if (name === field) reads.push(parent);
+      }
+      for (const read of reads) {
+        processTagReference(read, undefined, resultContext);
+      }
+      return;
+    }
+  }
+  warnUntrackedTag(value, config, output);
+}
+
+/**
+ * The field `path` reads from `object`, null when it reads a computed field
+ * or writes one, or undefined when `path` does not read from `object`.
+ */
+function getFieldRead(
+  path: NodePath,
+  object: t.Node
+): string | null | undefined {
+  if (!path.isMemberExpression() || path.node.object !== object) return;
+  const { property, computed } = path.node;
+  if (computed || !t.isIdentifier(property)) return null;
+  const parent = path.parentPath;
+  const written =
+    (parent.isAssignmentExpression() && parent.node.left === path.node) ||
+    parent.isUpdateExpression() ||
+    parent.isUnaryExpression({ operator: 'delete' }) ||
+    parent.isArrayPattern() ||
+    parent.isRestElement() ||
+    (parent.isObjectProperty() && parent.parentPath.isObjectPattern()) ||
+    (parent.isAssignmentPattern() && parent.node.left === path.node) ||
+    (parent.isForXStatement() && parent.node.left === path.node);
+  return written ? null : property.name;
+}
+
+/** The bindings `pattern` destructures `field` into, or undefined when it may hide it. */
+function getDestructuredFields(
+  pattern: NodePath<t.ObjectPattern>,
+  field: string
+): Binding[] | undefined {
+  const bindings: Binding[] = [];
+  let rest = false;
+  for (const property of pattern.node.properties) {
+    if (t.isRestElement(property)) {
+      rest = true;
+      continue;
+    }
+    if (property.computed) return;
+    const key = property.key;
+    const name = t.isIdentifier(key)
+      ? key.name
+      : t.isStringLiteral(key)
+        ? key.value
+        : undefined;
+    if (name !== field) continue;
+    const value = t.isAssignmentPattern(property.value)
+      ? property.value.left
+      : property.value;
+    if (!t.isIdentifier(value)) return;
+    const binding = pattern.scope.getBinding(value.name);
+    if (!binding) return;
+    bindings.push(binding);
+  }
+  if (rest && !bindings.length) return;
+  return bindings;
 }
 
 /** The argument position of each React hook's dependency array. */

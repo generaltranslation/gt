@@ -639,6 +639,42 @@ describe('scanFiles with isolated files', () => {
 
 describe('extraction with and without the cache', () => {
   it.each([false, true])(
+    'keeps returned translator hashes with reversed callers: %s',
+    async (reverse) => {
+      const calls = ['useForm().t`Local`', 'withT(t).t`Passed`'];
+      if (reverse) calls.reverse();
+      await inProject(
+        {
+          'gt.d.ts': fixture['gt.d.ts']!,
+          'tsconfig.json': tsconfig(),
+          'src/View.tsx': page(
+            `return [${calls.join(', ')}];`,
+            `import type { GT } from 'gt-next';
+        function useForm() { const t = useGT(); return { t }; }
+        function withT(t: GT) { return { t }; }`
+          ),
+        },
+        async () => {
+          const { warm } = await expectCachedEqualsCold();
+          expect(warm.scanned).toEqual([]);
+          expect(warm.result.warnings).toEqual([]);
+          expect(
+            Object.fromEntries(
+              warm.result.updates.map(({ metadata, source }) => [
+                metadata.hash,
+                source,
+              ])
+            )
+          ).toEqual({
+            '90ccec40604a0e75': 'Passed',
+            '9d05421baf6e6d4b': 'Local',
+          });
+        }
+      );
+    }
+  );
+
+  it.each([false, true])(
     'keeps local helper hashes with reversed callers: %s',
     async (reverse) => {
       const calls = ['header({ t })', 'useLabel(t => t`Rendered`)'];
