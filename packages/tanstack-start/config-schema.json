@@ -168,7 +168,43 @@
                 }
               },
               "required": [],
-              "description": "Options controlling inline source extraction"
+              "description": "Options controlling inline source extraction",
+              "patternProperties": {
+                "^viteConfigPath$": {
+                  "type": "string",
+                  "pattern": "\\S",
+                  "description": "Vite config path relative to the project root"
+                },
+                "^vueCompilerOptions$": {
+                  "type": "object",
+                  "properties": {
+                    "whitespace": {
+                      "enum": ["condense", "preserve"],
+                      "type": "string",
+                      "description": "How Vue normalizes whitespace between template children"
+                    },
+                    "delimiters": {
+                      "type": "array",
+                      "items": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      ],
+                      "minItems": 2,
+                      "additionalItems": false,
+                      "description": "Replaces Vue's default {{ and }} interpolation delimiters"
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false,
+                  "description": "Hash-affecting Vue template compiler options"
+                }
+              }
             }
           },
           "required": [],

@@ -287,10 +287,22 @@ describe('library config JSON Schemas', () => {
       if (library === 'vue')
         expected.push('viteConfigPath', 'vueCompilerOptions');
       expect(flags.toSorted(), library).toEqual(expected.sort());
+      const accepts = (parsingFlags: object) =>
+        check({ files: { gt: { parsingFlags } } });
       expect(
-        check({ files: { gt: { parsingFlags: { customExtractor: true } } } }),
+        accepts({
+          autoderive: true,
+          vueCompilerOptions: { whitespace: 'preserve' },
+          customExtractor: true,
+          autoderiveExtra: 'custom',
+        }),
         library
       ).toBe(true);
+      expect(
+        accepts({ vueCompilerOptions: { whitespace: 'trim' } }),
+        library
+      ).toBe(false);
+      expect(accepts({ autoderive: 'yes' }), library).toBe(false);
     }
   });
 

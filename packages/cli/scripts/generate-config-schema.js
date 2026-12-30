@@ -43,15 +43,13 @@ async function generateAll() {
     await import('../dist/config/editorSchemas.js');
   const { gtNextConfigEntries } =
     await import('../../next/dist/config-dir/schema.mjs');
+  const cliSchema = generateConfigJsonSchema(
+    GTConfigFileSchema,
+    GTConfigFileSchemaDefinitions
+  );
   /** @type {Array<[string, ReturnType<typeof generateConfigJsonSchema>]>} */
   const outputs = [
-    [
-      configJsonSchemaPath,
-      generateConfigJsonSchema(
-        GTConfigFileSchema,
-        GTConfigFileSchemaDefinitions
-      ),
-    ],
+    [configJsonSchemaPath, cliSchema],
     [
       packageSchemaPath('blood'),
       generateConfigJsonSchema(
@@ -76,8 +74,20 @@ async function generateAll() {
       generateConfigJsonSchema(schema, GTConfigFileSchemaDefinitions),
     ]);
   }
-  // Keep shared keys in the same order across files, independently of how the groups compose.
+  const parsingFlags = (schema) =>
+    schema.properties.files.properties.gt.properties.parsingFlags;
+  const knownFlags = Object.entries(parsingFlags(cliSchema).properties);
   for (const [, schema] of outputs) {
+    if (schema === cliSchema) continue;
+    // Mixed projects need the other extractors' constraints without their autocomplete suggestions.
+    const flags = parsingFlags(schema);
+    flags.patternProperties = Object.fromEntries(
+      knownFlags
+        .filter(([key]) => !Object.hasOwn(flags.properties, key))
+        .map(([key, rule]) => [`^${key}$`, rule])
+    );
+
+    // Keep shared keys in the same order across files, independently of how the groups compose.
     const ordered = {};
     for (const key of Object.keys(GTConfigFileSchema.entries)) {
       if (Object.hasOwn(schema.properties, key))

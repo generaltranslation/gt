@@ -175,7 +175,28 @@
                 }
               },
               "required": [],
-              "description": "Options controlling inline source extraction"
+              "description": "Options controlling inline source extraction",
+              "patternProperties": {
+                "^autoderive$": {
+                  "type": "boolean",
+                  "description": "Treat interpolated values in <T> as derive() calls"
+                },
+                "^enableAutoJsxInjection$": {
+                  "type": "boolean",
+                  "description": "Automatically wrap translatable JSX"
+                },
+                "^devHotReload$": {
+                  "type": "object",
+                  "properties": {
+                    "jsx": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false,
+                  "description": "Compiler option for development hot reload: { jsx: true } injects runtime translation calls for <T> content"
+                }
+              }
             }
           },
           "required": [],
