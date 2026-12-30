@@ -54,10 +54,6 @@
       "description": "IANA time zone for dates and times formatted without one, such as 'America/New_York'. Defaults to the host's time zone, read once for the process",
       "examples": ["America/New_York", "UTC"]
     },
-    "localeRouting": {
-      "type": "boolean",
-      "description": "Enable framework-provided locale path routing when supported"
-    },
     "projectId": {
       "type": "string",
       "description": "The project ID for your General Translation project"
@@ -105,33 +101,6 @@
       "type": "string",
       "description": "AI model provider to use for translations"
     },
-    "maxConcurrentRequests": {
-      "type": "number",
-      "description": "Maximum number of concurrent translation requests"
-    },
-    "maxBatchSize": {
-      "type": "number",
-      "description": "Maximum translation requests in the same batch"
-    },
-    "batchInterval": {
-      "type": "number",
-      "description": "Interval between batched translation requests, in milliseconds"
-    },
-    "renderSettings": {
-      "type": "object",
-      "properties": {
-        "method": {
-          "enum": ["skeleton", "replace", "default"],
-          "type": "string"
-        },
-        "timeout": {
-          "type": "number"
-        }
-      },
-      "required": ["method"],
-      "additionalProperties": false,
-      "description": "How content renders while a translation loads"
-    },
     "_disableDevHotReload": {
       "type": "boolean",
       "description": "Disable development hot reload of translations"
@@ -144,14 +113,6 @@
       "type": "string",
       "description": "Optional string that specifies the relative path to the dictionary file",
       "examples": ["./dictionary.json", "./src/dictionary.ts"]
-    },
-    "loadTranslationsPath": {
-      "type": "string",
-      "description": "Path to a custom loadTranslations file"
-    },
-    "loadDictionaryPath": {
-      "type": "string",
-      "description": "Path to a custom loadDictionary file"
     },
     "description": {
       "type": "string",
@@ -200,40 +161,6 @@
                   "required": [],
                   "additionalProperties": false,
                   "description": "Compiler option for development hot reload: { jsx: true } injects runtime translation calls for <T> content"
-                },
-                "viteConfigPath": {
-                  "type": "string",
-                  "pattern": "\\S",
-                  "description": "Vite config path relative to the project root"
-                },
-                "vueCompilerOptions": {
-                  "type": "object",
-                  "properties": {
-                    "whitespace": {
-                      "enum": ["condense", "preserve"],
-                      "type": "string",
-                      "description": "How Vue normalizes whitespace between template children"
-                    },
-                    "delimiters": {
-                      "type": "array",
-                      "items": [
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        }
-                      ],
-                      "minItems": 2,
-                      "additionalItems": false,
-                      "description": "Replaces Vue's default {{ and }} interpolation delimiters"
-                    }
-                  },
-                  "required": [],
-                  "additionalProperties": false,
-                  "description": "Hash-affecting Vue template compiler options"
                 }
               },
               "required": [],

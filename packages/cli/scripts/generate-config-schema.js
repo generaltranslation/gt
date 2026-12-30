@@ -33,29 +33,14 @@ export function generateConfigJsonSchema(schema, definitions) {
   };
 }
 
-// Each library's file holds the CLI's keys and the library's own.
-const libraries = [
-  [
-    'gt-next',
-    'next',
-    async () =>
-      (await import('../../next/dist/config-dir/schema.mjs'))
-        .gtNextConfigEntries,
-  ],
-  ['gt-react', 'react'],
-  ['gt-react-native', 'react-native'],
-  ['gt-tanstack-start', 'tanstack-start'],
-  ['gt-vue', 'vue'],
-  ['gt-svelte', 'svelte'],
-  ['gt-node', 'node'],
-];
-
 async function generateAll() {
-  const {
-    GTConfigFileSchema,
-    BloodConfigFileSchema,
-    GTConfigFileSchemaDefinitions,
-  } = await import('../dist/config/schema.js');
+  const { GTConfigFileSchema, GTConfigFileSchemaDefinitions } =
+    await import('../dist/config/schema.js');
+  const { BloodConfigFileSchema, libraryConfigEntries } =
+    await import('../dist/config/editorSchemas.js');
+  const { gtNextConfigEntries } =
+    await import('../../next/dist/config-dir/schema.mjs');
+  /** @type {Array<[string, ReturnType<typeof generateConfigJsonSchema>]>} */
   const outputs = [
     [
       configJsonSchemaPath,
@@ -74,10 +59,12 @@ async function generateAll() {
       ),
     ],
   ];
-  for (const [library, directory, loadEntries] of libraries) {
-    const libraryEntries = loadEntries ? await loadEntries() : {};
+  for (const [directory, entries] of Object.entries(
+    libraryConfigEntries(gtNextConfigEntries)
+  )) {
+    const library = `gt-${directory}`;
     const schema = v.pipe(
-      v.strictObject({ ...GTConfigFileSchema.entries, ...libraryEntries }),
+      v.strictObject(entries),
       v.metadata({
         title: `General Translation Configuration for ${library}`,
         description: `gt.config.json for a project that uses ${library} and the gt CLI`,
@@ -89,6 +76,15 @@ async function generateAll() {
       ),
       generateConfigJsonSchema(schema, GTConfigFileSchemaDefinitions),
     ]);
+  }
+  // Keep shared keys in the same order across files, independently of how the groups compose.
+  for (const [, schema] of outputs) {
+    const ordered = {};
+    for (const key of Object.keys(GTConfigFileSchema.entries)) {
+      if (Object.hasOwn(schema.properties, key))
+        ordered[key] = schema.properties[key];
+    }
+    schema.properties = { ...ordered, ...schema.properties };
   }
   return outputs;
 }

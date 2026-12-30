@@ -54,10 +54,6 @@
       "description": "IANA time zone for dates and times formatted without one, such as 'America/New_York'. Defaults to the host's time zone, read once for the process",
       "examples": ["America/New_York", "UTC"]
     },
-    "localeRouting": {
-      "type": "boolean",
-      "description": "Enable framework-provided locale path routing when supported"
-    },
     "projectId": {
       "type": "string",
       "description": "The project ID for your General Translation project"
@@ -105,53 +101,14 @@
       "type": "string",
       "description": "AI model provider to use for translations"
     },
-    "maxConcurrentRequests": {
-      "type": "number",
-      "description": "Maximum number of concurrent translation requests"
-    },
-    "maxBatchSize": {
-      "type": "number",
-      "description": "Maximum translation requests in the same batch"
-    },
-    "batchInterval": {
-      "type": "number",
-      "description": "Interval between batched translation requests, in milliseconds"
-    },
-    "renderSettings": {
-      "type": "object",
-      "properties": {
-        "method": {
-          "enum": ["skeleton", "replace", "default"],
-          "type": "string"
-        },
-        "timeout": {
-          "type": "number"
-        }
-      },
-      "required": ["method"],
-      "additionalProperties": false,
-      "description": "How content renders while a translation loads"
-    },
     "_disableDevHotReload": {
       "type": "boolean",
       "description": "Disable development hot reload of translations"
-    },
-    "_tagIds": {
-      "type": "boolean",
-      "description": "Opt-in id-tagging, off by default. When true, each <T>'s translation hash is exposed on the DOM as a data-_gt-hash attribute so tooling (localized replay, in-context QA) can map a rendered node back to its published translation. No effect on gt() string translations; DOM-only (skipped on React Native). This injects markup: a <T> that renders bare text or a fragment has no element to hold the attribute, so its output is wrapped in a layout-neutral display:contents <span>. It is never enabled implicitly."
     },
     "dictionary": {
       "type": "string",
       "description": "Optional string that specifies the relative path to the dictionary file",
       "examples": ["./dictionary.json", "./src/dictionary.ts"]
-    },
-    "loadTranslationsPath": {
-      "type": "string",
-      "description": "Path to a custom loadTranslations file"
-    },
-    "loadDictionaryPath": {
-      "type": "string",
-      "description": "Path to a custom loadDictionary file"
     },
     "description": {
       "type": "string",
@@ -178,28 +135,9 @@
             "parsingFlags": {
               "type": "object",
               "properties": {
-                "autoderive": {
-                  "type": "boolean",
-                  "description": "Treat interpolated values in <T> as derive() calls"
-                },
                 "includeSourceCodeContext": {
                   "type": "boolean",
                   "description": "Include surrounding source code lines as context for translations"
-                },
-                "enableAutoJsxInjection": {
-                  "type": "boolean",
-                  "description": "Automatically wrap translatable JSX"
-                },
-                "devHotReload": {
-                  "type": "object",
-                  "properties": {
-                    "jsx": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [],
-                  "additionalProperties": false,
-                  "description": "Compiler option for development hot reload: { jsx: true } injects runtime translation calls for <T> content"
                 },
                 "viteConfigPath": {
                   "type": "string",
@@ -424,11 +362,6 @@
     "omitConfigIds": {
       "type": "boolean",
       "description": "Do not write _versionId or _branchId to gt.config.json",
-      "default": false
-    },
-    "skipVersionCheck": {
-      "type": "boolean",
-      "description": "Skip the monorepo GT package version consistency check",
       "default": false
     },
     "src": {

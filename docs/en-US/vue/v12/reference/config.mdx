@@ -106,8 +106,7 @@ Identifies your General Translation project when running CLI commands. Prefer se
 
 ## Unsupported options [#unsupported-options]
 
-The shared `gt.config.json` schema includes options used by other SDKs that `gt-vue` does not support:
-
+The `gt-vue` editor schema omits these options because Vue doesn't use them:
 
 - **`files.gt.parsingFlags.autoderive`:** Vue templates require explicit [`<Var>`](/docs/vue/v12/reference/components/var), [`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), or [`<DateTime>`](/docs/vue/v12/reference/components/datetime) wrappers; `autoderive` is not supported.
 - **`localeRouting`:** Vue does not include built-in router middleware; integrate locale paths with Vue Router or Nuxt directly.

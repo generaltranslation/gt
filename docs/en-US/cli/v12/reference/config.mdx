@@ -14,11 +14,13 @@ Place `gt.config.json` at the root of your project to configure locales, source 
 Add a `$schema` key for editor autocompletion and validation:
 
 - **CLI-only projects:** `"$schema": "https://assets.gtx.dev/config-schema.json"`
-- **Framework projects:** point `$schema` at the installed library's schema, such as `"./node_modules/gt-next/config-schema.json"`. `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, and `gt-node` each ship a `config-schema.json` that combines the CLI schema with that package's own keys. `gt init` writes this path automatically.
+- **Framework projects:** point `$schema` at the installed library's schema, such as `"./node_modules/gt-next/config-schema.json"`. `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-vue`, `gt-svelte`, and `gt-node` each ship a `config-schema.json` with the CLI and runtime settings for that integration. `gt init` writes this path automatically.
+- **[Blood projects](/docs/blood/reference/config):** `"$schema": "https://assets.gtx.dev/blood-config-schema.json"`
 
-The CLI validates `gt.config.json` once on load against its schema and reports every invalid key in a single diagnostic error:
+The `$schema` value guides your editor. It doesn't select the CLI's validator. For example, an editor using the Next.js schema accepts `localeRouting`, while the Vue schema flags it. The CLI validates the same shared keys in either project and reports invalid values together:
 
-- Unknown **top-level** keys are ignored at runtime so framework libraries can store their own keys in the same file, while the published JSON Schemas set `additionalProperties: false` to catch typos in editors.
+- The CLI preserves unknown top-level keys so framework libraries can read them. Editor schemas flag top-level keys outside the selected integration.
+- Editors suggest extractor options for the selected integration under `files.gt.parsingFlags`. That object accepts additional keys for projects that combine extractors.
 - Unknown keys inside **nested** objects (`files`, `files.gt`, `files.<type>`, `options`, `fonts`, `sharedStaticAssets`, `branchOptions`, `parsingOptions`, `renderSettings`) fail validation.
 - Placing `apiKey` in `gt.config.json` fails validation. Remove it and set the `GT_API_KEY` environment variable instead.
 
@@ -694,7 +696,7 @@ Set to `true` to disable the monorepo package-version consistency check for all 
 
 ## Shared runtime keys [#runtime-keys]
 
-Because framework SDKs and the CLI share `gt.config.json`, the CLI schema also accepts the shared runtime keys from `generaltranslation/config-schema`. The CLI validates their types when loading the file, while the runtime libraries consume them:
+The CLI validates the types of these settings when loading the file. Each integration's [editor schema](#schema-validation) lists the settings it uses. For example, only Next.js reads `loadTranslationsPath` from `gt.config.json`.
 
 | Key | Description | Type | Default |
 | --- | --- | --- | --- |

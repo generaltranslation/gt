@@ -59,8 +59,8 @@ const config: KnipConfig = {
     },
     'packages/cli': {
       ...packageProject,
-      // Standalone binary entries used by scripts/build-exe.sh and scripts/prepare-binary-release.js.
-      entry: ['src/bin/bin-{entry,main}.ts!'],
+      // The standalone build and JSON Schema generator use these outside the CLI import graph.
+      entry: ['src/bin/bin-{entry,main}.ts!', 'src/config/editorSchemas.ts!'],
       // The project's own copy formats the output; the imports by name are the fallback, which only the standalone binary bundles.
       ignoreDependencies: ['prettier!', 'eslint!'],
     },

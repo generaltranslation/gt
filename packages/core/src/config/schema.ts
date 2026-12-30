@@ -123,12 +123,7 @@ export const GTFilesConfigSchema = pipe(
   )
 );
 
-/**
- * The gt.config.json keys that more than one package reads. Unknown keys pass
- * so each reader accepts the whole file; the CLI and gt-next extend these
- * entries with their own.
- */
-export const GTConfigSchema = looseObject({
+export const gtLocaleEntries = {
   defaultLocale: pipe(
     string(),
     metadata({
@@ -157,6 +152,9 @@ export const GTConfigSchema = looseObject({
     ),
     'Custom locale properties by locale code. A string overrides the display name; an object overrides properties, and its code makes the locale an alias, such as { "cn": { "code": "zh" } }'
   ),
+};
+
+export const gtRuntimeLocaleEntries = {
   localeMatcher: optional(
     pipe(
       picklist(localeMatchers),
@@ -177,6 +175,49 @@ export const GTConfigSchema = looseObject({
       })
     )
   ),
+};
+
+export const gtEndpointEntries = {
+  runtimeUrl: optionalDescribed(
+    nullable(string()),
+    'Runtime URL for the General Translation service. Set to null or an empty string to disable runtime translation.'
+  ),
+  cacheUrl: optionalDescribed(
+    nullable(string()),
+    'URL for cached translations. Set to null to disable.'
+  ),
+};
+
+export const gtBatchEntries = {
+  maxConcurrentRequests: optionalDescribed(
+    number(),
+    'Maximum number of concurrent translation requests'
+  ),
+  maxBatchSize: optionalDescribed(
+    number(),
+    'Maximum translation requests in the same batch'
+  ),
+  batchInterval: optionalDescribed(
+    number(),
+    'Interval between batched translation requests, in milliseconds'
+  ),
+};
+
+export const gtLoaderEntries = {
+  loadTranslationsPath: optionalDescribed(
+    string(),
+    'Path to a custom loadTranslations file'
+  ),
+  loadDictionaryPath: optionalDescribed(
+    string(),
+    'Path to a custom loadDictionary file'
+  ),
+};
+
+/** Each reader accepts the whole file and validates the keys it owns. */
+export const GTConfigSchema = looseObject({
+  ...gtLocaleEntries,
+  ...gtRuntimeLocaleEntries,
   localeRouting: optionalDescribed(
     boolean(),
     'Enable framework-provided locale path routing when supported'
@@ -199,14 +240,7 @@ export const GTConfigSchema = looseObject({
     'Internal branch identifier for the configuration'
   ),
 
-  runtimeUrl: optionalDescribed(
-    nullable(string()),
-    'Runtime URL for the General Translation service. Set to null or an empty string to disable runtime translation.'
-  ),
-  cacheUrl: optionalDescribed(
-    nullable(string()),
-    'URL for cached translations. Set to null to disable.'
-  ),
+  ...gtEndpointEntries,
   cacheExpiryTime: optionalDescribed(
     number(),
     'How long a server caches translations before loading them again, in milliseconds. In gt-svelte it also applies in the browser.'
@@ -215,18 +249,7 @@ export const GTConfigSchema = looseObject({
     picklist(Object.values(ModelProvider)),
     'AI model provider to use for translations'
   ),
-  maxConcurrentRequests: optionalDescribed(
-    number(),
-    'Maximum number of concurrent translation requests'
-  ),
-  maxBatchSize: optionalDescribed(
-    number(),
-    'Maximum translation requests in the same batch'
-  ),
-  batchInterval: optionalDescribed(
-    number(),
-    'Interval between batched translation requests, in milliseconds'
-  ),
+  ...gtBatchEntries,
   renderSettings: optionalDescribed(
     strictObject({
       method: picklist(['skeleton', 'replace', 'default']),
@@ -252,14 +275,7 @@ export const GTConfigSchema = looseObject({
       examples(['./dictionary.json', './src/dictionary.ts'])
     )
   ),
-  loadTranslationsPath: optionalDescribed(
-    string(),
-    'Path to a custom loadTranslations file'
-  ),
-  loadDictionaryPath: optionalDescribed(
-    string(),
-    'Path to a custom loadDictionary file'
-  ),
+  ...gtLoaderEntries,
   description: optionalDescribed(
     string(),
     'Description of the project or configuration'
