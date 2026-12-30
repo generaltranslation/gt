@@ -13,11 +13,11 @@ type ListOptions = {
  * after the current one is consumed. A failed page request throws an
  * `ApiError` when the client came from `createApiClient`.
  */
-export async function* paginate<Options extends ListOptions, Item>(
+export async function* paginate<Options, Item>(
   list: (
     options: Options & { throwOnError: true }
   ) => Promise<{ data: Page<Item> }>,
-  options: Options
+  options: Options & ListOptions
 ): AsyncGenerator<Item> {
   let cursor = options.query?.cursor;
   do {

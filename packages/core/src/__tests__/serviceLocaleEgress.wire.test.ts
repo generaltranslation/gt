@@ -106,7 +106,8 @@ describe('GeneralTranslation service locale egress', () => {
       { ...ids, locale: 'brand-french', content: '{}' },
     ]);
     await gt.queryFiles([{ ...ids, locale: 'brand-french' }]);
-    await gt.getFileContent('file-id', { locale: 'brand-french' });
+    const file = await gt.getFileContent('file-id', { locale: 'brand-french' });
+    expect(file.locale).toBe('brand-french');
     await gt.queryFilesContent([
       { fileId: 'file-id', locale: 'brand-french' },
       { fileId: 'other-file-id', locale: 'es-es' },
