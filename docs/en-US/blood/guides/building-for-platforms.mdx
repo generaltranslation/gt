@@ -76,7 +76,7 @@ WebAssembly has no ICU library, so the page supplies the formatters. Build the m
 blood build app --target wasm32-unknown-unknown --emit cdylib --release -o app.wasm
 ```
 
-Copy [`intl.mjs`](https://github.com/generaltranslation/gt/blob/f480acd5fe6965fc34257c0da9c72069b395d85f/packages/blood/host/intl.mjs) from the SDK into your web app and install `@generaltranslation/icu`. Pass the imports when you create the module.
+Copy [`intl.mjs`](https://github.com/generaltranslation/gt/blob/0d9f2697c5dddae5234f233afcdffffcb9e3b320/packages/blood/host/intl.mjs) from the SDK into your web app and install `@generaltranslation/icu`. Pass the imports when you create the module.
 
 ```js
 import { formatIcu } from '@generaltranslation/icu/parser';
