@@ -11,7 +11,7 @@ Start in an empty directory. These commands build for Apple Silicon. For an Inte
 ```bash
 git init -q gt-src
 cd gt-src
-git fetch --depth 1 https://github.com/generaltranslation/gt.git 2a9a1ea7a3674dff35fa07b0e76726a5372b579c
+git fetch --depth 1 https://github.com/generaltranslation/gt.git f437076b7513dc15b4920d13c6c913ef2cc1dee6
 git checkout --detach FETCH_HEAD
 pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
 pnpm exec turbo build --filter='gt^...'
