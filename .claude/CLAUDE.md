@@ -25,11 +25,11 @@ pnpm version-packages  # Apply changesets to bump versions
 pnpm release        # Publish packages (changeset publish)
 ```
 
-Per-package commands: `pnpm --filter <pkg> <script>` (e.g., `pnpm --filter gt test`).
+Per-package commands: `pnpm --filter <pkg> <script>`. On a fresh checkout, use `pnpm exec turbo run test --filter=gt` for the CLI so its dependencies build first.
 
 Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `transpile`, `build:clean`, `build:release`.
 
-For the native Blood SDK, run `pnpm exec turbo run lint test test:e2e --filter=gt-blood` at the repository root. See [the Blood contributor guide](packages/blood/CONTRIBUTING.md) for the toolchain and platform checks.
+For the native Blood SDK, follow the [Blood contributor guide](packages/blood/CONTRIBUTING.md#local-checks) to run the checks serially in the shared workspace.
 
 ## pnpm Worktrees
 
