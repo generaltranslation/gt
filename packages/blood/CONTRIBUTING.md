@@ -31,10 +31,10 @@ Keep this shell open for the [quickstart](../../docs/en-US/blood/quickstart.mdx)
 
 ```sh
 pnpm exec lefthook install
-pnpm exec turbo run lint test test:e2e --filter=gt-blood
+pnpm exec turbo run lint test test:e2e --filter=gt-blood --concurrency=1
 ```
 
-Each task fetches the native dependencies in `packages/blood/package.lock` before it runs. For direct `blood` commands, run `blood pkg fetch` in `packages/blood` first.
+Run the tasks one at a time because `blood lint` and `blood check` can compete for the same workspace. Each task fetches the native dependencies in `packages/blood/package.lock` before it runs. For direct `blood` commands, run `blood pkg fetch` in `packages/blood` first.
 
 - `lint` checks the scripts, C bridges, and Blood workspace. Use `pnpm --filter gt-blood lint:fix` to apply available fixes. The repository formatter skips generated translation JSON.
 - `test` also runs as part of `pnpm test`. It checks the frozen workspace, runs release tests, and runs the platform check. Commit `packages/blood/package.lock` when native dependencies change. Keep `src` in `package.blood` pointed at the SDK sources because Blood rejects symbolic links under the source root, including pnpm links.

@@ -114,11 +114,6 @@ jobs:
       - name: Run lint
         run: pnpm lint
 
-      - &blood-icu
-        name: Install Linux ICU headers
-        if: needs.changes.outputs.blood == 'true' && runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libicu-dev
-
       - name: Lint the native SDK
         if: needs.changes.outputs.blood == 'true'
         run: |
@@ -159,8 +154,6 @@ jobs:
 
       - name: Typecheck SDK examples against the same build
         run: node docs/scripts/sdk/check-examples.ts
-
-      - *blood-icu
 
       # The build does not type-check source: tsdown emits declarations without semantic checks.
       - name: Typecheck and run tests
@@ -387,8 +380,6 @@ jobs:
           echo "$output"
           grep -q 'Collected source code context for Paraglide messages' <<< "$output" || { echo 'Native CLI did not run @generaltranslation/paraglide-js'; exit 1; }
 
-      - *blood-icu
-
       # The main tests job already runs the Linux x64 suite.
       - name: Test the SDK on the target OS and architecture
         if: needs.changes.outputs.blood == 'true' && matrix.target != 'linux-x64'
@@ -428,7 +419,7 @@ jobs:
       - name: Run the platform check in WebAssembly
         if: needs.changes.outputs.blood == 'true' && matrix.target == 'linux-x64'
         run: |
-          sudo apt-get install -y lld
+          sudo apt-get update && sudo apt-get install -y lld
           pnpm exec turbo build --filter=@generaltranslation/icu
           cd packages/blood
           blood build platforms --target wasm32-unknown-unknown --emit cdylib --release -o "$RUNNER_TEMP/check.wasm"
