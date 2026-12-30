@@ -48,7 +48,7 @@ static int64_t plural_operand(int64_t integer) {
 enum { CACHE_LIMIT = 16, LOCALE_CAP = 512, STYLE_CAP = 256, ZONE_CAP = 128 };
 
 typedef struct {
-    enum { NUMBER, DATE, TIME, DATETIME, RELATIVE } kind;
+    enum { KIND_NUMBER, KIND_DATE, KIND_TIME, KIND_DATETIME, KIND_RELATIVE } kind;
     char locale[LOCALE_CAP], style[STYLE_CAP], detail[ZONE_CAP];
 } Key;
 

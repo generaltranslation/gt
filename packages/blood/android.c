@@ -241,7 +241,7 @@ static jobject open_message(JNIEnv *env, const Key *k) {
 static uint64_t format_number(const uint8_t *tag, size_t tag_len, int64_t integer, double value,
                               const uint8_t *mode, size_t mode_len, const uint8_t *code, size_t code_len,
                               uint8_t *out, size_t cap, int use_integer) {
-    Key k = {.kind = NUMBER};
+    Key k = {.kind = KIND_NUMBER};
     if (!ascii(k.locale, sizeof k.locale, tag, tag_len) || !ascii(k.style, sizeof k.style, mode, mode_len)) return 0;
     if (!strcmp(k.style, "currency") && code_len && !currency_code(k.detail, code, code_len)) return 0;
     if (!strcmp(k.style, "cardinal") || !strcmp(k.style, "ordinal")) {
@@ -297,9 +297,9 @@ static jobject open_date(JNIEnv *env, const Key *k) {
         jstring skeleton = (*env)->NewStringUTF(env, k->style + 2);
         if (!skeleton) return NULL;
         format = (*env)->CallStaticObjectMethod(env, java.date, java.skeleton_of, skeleton, locale);
-    } else if (k->kind == DATE) {
+    } else if (k->kind == KIND_DATE) {
         format = (*env)->CallStaticObjectMethod(env, java.date, java.date_of, length, locale);
-    } else if (k->kind == TIME) {
+    } else if (k->kind == KIND_TIME) {
         format = (*env)->CallStaticObjectMethod(env, java.date, java.time_of, length, locale);
     } else {
         format = (*env)->CallStaticObjectMethod(env, java.date, java.datetime_of, length, length, locale);
@@ -312,12 +312,12 @@ static jobject open_date(JNIEnv *env, const Key *k) {
 uint64_t gt_icu_datetime(const uint8_t *tag, size_t tag_len, int64_t unix_ms,
                          const uint8_t *kind, size_t kind_len, const uint8_t *mode, size_t mode_len,
                          const uint8_t *zone, size_t zone_len, uint8_t *out, size_t cap) {
-    Key k = {.kind = DATETIME};
+    Key k = {.kind = KIND_DATETIME};
     char part[16];
     if (!ascii(k.locale, sizeof k.locale, tag, tag_len) || !ascii(k.style, sizeof k.style, mode, mode_len)
         || !ascii(part, sizeof part, kind, kind_len) || !ascii(k.detail, sizeof k.detail, zone, zone_len)) return 0;
-    if (!strcmp(part, "time")) k.kind = TIME;
-    if (!strcmp(part, "date")) k.kind = DATE;
+    if (!strcmp(part, "time")) k.kind = KIND_TIME;
+    if (!strcmp(part, "date")) k.kind = KIND_DATE;
     JNIEnv *env = enter();
     if (!env) return 0;
     if (!fill_locale(env, &k)) return leave(env, 0);
@@ -340,7 +340,7 @@ uint64_t gt_icu_datetime(const uint8_t *tag, size_t tag_len, int64_t unix_ms,
 
 uint64_t gt_icu_relative(const uint8_t *tag, size_t tag_len, double value,
                          const uint8_t *unit, size_t unit_len, uint8_t *out, size_t cap) {
-    Key k = {.kind = RELATIVE};
+    Key k = {.kind = KIND_RELATIVE};
     char name[16];
     if (!ascii(k.locale, sizeof k.locale, tag, tag_len) || !ascii(name, sizeof name, unit, unit_len)) return 0;
     if (unit_len && name[unit_len - 1] == 's') name[unit_len - 1] = 0;

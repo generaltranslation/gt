@@ -221,6 +221,10 @@ test "fractional plurals use the precision of the visible number" {
         assert gt.plural_fractional("en", 1.5) == "other"
         assert gt.plural_fractional("en", 1.0001) == "one"
         assert gt.plural_fractional("fr", 1.5) == "one"
+        assert gt.plural_fractional("lv", 575.31) == "one"
+        assert gt.plural_fractional("lv", 8217.3) == "other"
+        assert gt.plural_fractional("ar", 3.5) == "other"
+        assert gt.plural_fractional("en", -1.0) == "one"
         assert gt.plural("en", 11, true) == "other"
     }
 }
