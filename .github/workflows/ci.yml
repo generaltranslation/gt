@@ -425,6 +425,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - name: Setup development tools
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
@@ -460,6 +461,41 @@ jobs:
         run: |
           pnpm exec turbo build --filter=gt
           pnpm test:blood:e2e
+
+      - name: Install the Blood SDK from Git in a standalone app
+        if: runner.os == 'Linux'
+        env:
+          GT_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          GT_REV: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # Build the CLI from the same commit as the SDK, outside the PR merge checkout.
+          git worktree add --detach "$RUNNER_TEMP/gt-head" "$GT_REV"
+          cd "$RUNNER_TEMP/gt-head"
+          pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
+          pnpm exec turbo build --filter=gt
+          GT_CLI="$PWD/packages/javascript/cli/dist/main.js"
+
+          cd "$(mktemp -d)"
+          echo 'Package { name: "demo", entry: "demo.main", deps: [] }' > package.blood
+          blood pkg add "github:$GT_REPO@$GT_REV" --path packages/blood --name gt --allow-ffi
+          cat > main.blood <<'BLOOD'
+          namespace demo
+
+          pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+              provide { t.Intl } {
+                  t.set_locale("en")
+                  let text = t.plural(3i64, one: "One file", other: t.part"${t.COUNT} files")
+                  std.sys.Stdio.write_out("$text\n")?
+              }
+          }
+          BLOOD
+          node "$GT_CLI" init --default-locale en --locales es
+          node "$GT_CLI" blood
+          blood check --frozen
+          blood build demo.main --frozen --release -o "$RUNNER_TEMP/demo"
+          output=$("$RUNNER_TEMP/demo")
+          echo "$output"
+          test "$output" = "3 files"
 
   size:
     needs: changes
