@@ -79,6 +79,10 @@ describe('Blood catalogs', () => {
       )
     ).toContain('gt.plural("es"');
   });
+  it('saturates plural offsets at the smallest integer', async () => {
+    const build = await field('{n, plural, offset:1 other {# others}}');
+    expect(build()).toContain('values.n.saturating_sub(1i64)');
+  });
   it.each(['number', 'number, integer'])(
     'preserves i64 precision for %s shared with a plural',
     async (format) => {
@@ -253,6 +257,14 @@ describe('Blood file writes', () => {
     expect(readFileSync(file, 'utf8')).toBe(source);
     expect(writeCatalog(file, source + 'x', false)).toBe(true);
     expect(readdirSync(root)).toEqual(['gt_generated.blood']);
+  });
+  it('recognizes its own output after Git converts line endings', () => {
+    const file = path.join(root, 'gt_generated.blood');
+    const source = header + '\nnamespace t\n';
+    writeFileSync(file, source.replaceAll('\n', '\r\n'));
+    expect(writeCatalog(file, source, true)).toBe(false);
+    expect(writeCatalog(file, source + 'x', false)).toBe(true);
+    expect(readFileSync(file, 'utf8')).toBe(source + 'x');
   });
   it('protects handwritten files', () => {
     const file = path.join(root, 'gt_generated.blood');

@@ -46,6 +46,7 @@ test "generated formats, tags, derives and escaping" {
         assert t.attendees(n: 1) == "Only me"
         assert t.attendees(n: 2) == "Me and one other"
         assert t.attendees(n: 3) == "Me and 2 others"
+        assert t.attendees(n: -9223372036854775808) == "Me and -9,223,372,036,854,775,808 others"
         assert t.rank(n: 11) == "11th"
         assert t.rank(n: 22) == "22nd"
         assert t.total(amount: 1.5) == "$$1.50"

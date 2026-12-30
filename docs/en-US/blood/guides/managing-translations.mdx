@@ -63,7 +63,7 @@ Both workflows rebuild the native module after a successful download. With the e
 
 ```bash
 set -e
-blood pkg fetch --frozen
+blood pkg fetch
 node "${GT_CLI:?Set GT_CLI to the built preview CLI}" blood --strict --check
 blood check --frozen
 ```

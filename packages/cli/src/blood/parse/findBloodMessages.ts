@@ -146,6 +146,7 @@ export function findBloodMessages(file: string, source: string): Site[] {
     };
 
   function fields(tokens: Token[]) {
+    const ids = new Set<string>();
     for (let i = 0; i < tokens.length;) {
       // The loop starts at the first annotation or token of a field.
       const start = tokens[i]!.start;
@@ -179,6 +180,13 @@ export function findBloodMessages(file: string, source: string): Site[] {
           'Use a fixed ICU string such as "Hello, {name}!" and pass values when calling the generated function',
           value ?? tokens[i]
         );
+      const id = metadata.id ?? name;
+      if (ids.has(id))
+        return fail(
+          `Duplicate Blood message ID "${id}"`,
+          'Use a unique id for each field. A field without an id uses its name'
+        );
+      ids.add(id);
       sites.push({
         start,
         end: value.end,

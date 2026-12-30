@@ -514,12 +514,14 @@ export function taggedVariants(
     variants = variants.flatMap((prefix) =>
       choices.map((value) => [...prefix, value])
     );
+    // messageVariants returns at least one text or reports an error.
     return choices[0]!;
   });
   return [
     first,
     ...variants.slice(1).map((values) => {
       let i = 0;
+      // The first pass recorded one value for each derive expression.
       return tagged(token, fail, () => values[i++]!);
     }),
   ];

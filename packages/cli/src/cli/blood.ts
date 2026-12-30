@@ -3,6 +3,7 @@ import { Option, type Command } from 'commander';
 import { watchBlood } from '../blood/generate/watch.js';
 import { literal } from '../blood/generate/render.js';
 import { compileBlood } from '../blood/generate/compile.js';
+import { chooseLocales } from '../blood/generate/distribution.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { logger } from '../console/logger.js';
 import { parseConfig } from '../fs/config/loadConfig.js';
@@ -127,9 +128,17 @@ export class BloodCLI extends InlineCLI {
             src: options.src,
             files: { gt: { output } },
           };
-          await generateSettings({ config }, undefined, {
+          const settings = await generateSettings({ config }, undefined, {
             resolvedConfig: mergeSetupConfig(existing, update),
           });
+          try {
+            chooseLocales(settings);
+          } catch (error) {
+            session.reject(
+              `${error instanceof Error ? error.message : String(error)} Update blood.locales in ${config}, then rerun the command.`
+            );
+          }
+          session.assertResolved();
           const change = await applySetupConfig(config, update);
           if (change !== 'unchanged') session.step(`${change} ${config}`);
           const build =

@@ -168,6 +168,7 @@ export function taggedRuntime(tags: Map<Tagged, string>, render: RenderCall) {
       // collide with a literal and requires no token buffer at runtime.
       const step = typeof token === 'string' ? token : insert(token);
       if (typeof step === 'number') nested = true;
+      // Every state is the root or an index pushed below.
       const edges = transitions[state]!;
       let next = edges.get(step);
       if (next === undefined) {

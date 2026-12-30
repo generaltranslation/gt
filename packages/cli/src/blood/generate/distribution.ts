@@ -47,9 +47,7 @@ export function distribution(
   function feature(file: string) {
     const cached = files.get(file);
     if (cached) return cached;
-    const owners = rules.filter((rule) =>
-      rule.match(file.replaceAll('\\', '/'))
-    );
+    const owners = rules.filter((rule) => rule.match(file));
     const result = owners.length === 1 ? owners[0]!.name : 'common';
     files.set(file, result);
     return result;

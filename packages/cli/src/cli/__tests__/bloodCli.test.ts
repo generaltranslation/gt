@@ -243,6 +243,19 @@ describe('Blood CLI onboarding', () => {
     expect(fs.readFileSync('gt.config.json', 'utf8')).toBe(text);
   });
 
+  it('rejects locales that would orphan the embedded subset', async () => {
+    const text = JSON.stringify({
+      defaultLocale: 'en',
+      locales: ['es'],
+      blood: { locales: ['es'] },
+    });
+    fs.writeFileSync('gt.config.json', text);
+    await expect(run('configure', '--locales', 'fr')).rejects.toThrow(
+      /Unknown blood\.locales target "es"/
+    );
+    expect(fs.readFileSync('gt.config.json', 'utf8')).toBe(text);
+  });
+
   it('limits help to flags relevant to Blood', () => {
     const commands = program().commands;
     for (const name of ['init', 'configure', 'blood']) {

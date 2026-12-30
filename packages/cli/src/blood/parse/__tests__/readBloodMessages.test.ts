@@ -409,7 +409,9 @@ it('rejects fields that cannot compile before uploading updates', async () => {
   );
   const result = await inline();
   expect(result.updates).toEqual([]);
-  expect(result.errors.join('\n')).toMatch(/bad.blood:2.*::currency\/USD/);
+  expect(result.errors.join('\n')).toMatch(
+    /bad\.blood \(2:5\).*::currency\/USD/
+  );
   expect(result.errors.join('\n')).toContain('both text and a numeric');
   expect(result.errors.join('\n')).toContain('reserved by gt-blood');
 });
@@ -654,4 +656,66 @@ describe('Native Blood string tags', () => {
       await expect(readBloodMessages()).rejects.toThrow(match);
     }
   );
+});
+
+describe('Blood messages that share a hash', () => {
+  const tag = 'fn draw() { v.button("save", t"Save", .Save) }';
+  const optedOut = `@derive(gt.Messages) struct Copy {
+  @gt.Messages(requires_review: false)
+  save: str = "Save"
+}`;
+
+  it.each([
+    ['a.blood', 'z.blood'],
+    ['z.blood', 'a.blood'],
+  ])(
+    'inherits the project review policy when the tag is in %s',
+    async (tagFile, fieldFile) => {
+      write(tagFile, tag);
+      write(fieldFile, optedOut);
+      const { updates } = await inline();
+      expect(updates).toHaveLength(1);
+      expect(updates[0]!.metadata).not.toHaveProperty('requiresReview');
+    }
+  );
+
+  it('keeps an explicit opt-out that every use agrees on', async () => {
+    write('a.blood', optedOut);
+    expect((await inline()).updates[0]!.metadata.requiresReview).toBe(false);
+  });
+
+  it('records source context once when derived combinations repeat', async () => {
+    const star = '${t.derive(if ok { "★" } else { "" })}';
+    write('main.blood', `fn draw() { t"Rated ${star.repeat(5)}" }`);
+    const { updates, errors } = await inline();
+    expect(errors).toEqual([]);
+    expect(updates).toHaveLength(6);
+    for (const { metadata } of updates)
+      expect(metadata.sourceCode!['main.blood']).toHaveLength(1);
+  });
+
+  it('reports signature errors with a file, line and column', async () => {
+    write(
+      'main.blood',
+      '@derive(gt.Messages) struct Copy {\n  label: str = "{cost, number, currency}"\n}'
+    );
+    const { errors } = await inline();
+    expect(errors).toEqual([
+      expect.stringMatching(/^main\.blood \(2:3\): .*ISO currency code/),
+    ]);
+  });
+
+  it('rejects IDs the native deriver would reject', async () => {
+    write(
+      'main.blood',
+      `@derive(gt.Messages) struct Copy {
+  @gt.Messages(id: "other")
+  title: str = "Title"
+  other: str = "Other"
+}`
+    );
+    await expect(readBloodMessages()).rejects.toThrow(
+      /main\.blood \(4:3\).*Duplicate Blood message ID "other"/
+    );
+  });
 });

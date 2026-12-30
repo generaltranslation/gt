@@ -38,11 +38,20 @@ function readCatalog(file: string): Record<string, unknown> {
   return catalog as Record<string, unknown>;
 }
 
+// Git on Windows can check out generated files with CRLF line endings.
+function readGenerated(file: string) {
+  return fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+}
+
+function isGenerated(content: string) {
+  return content.startsWith(header + '\n');
+}
+
 export function writeCatalog(file: string, content: string, check: boolean) {
   if (fs.existsSync(file)) {
-    const current = fs.readFileSync(file, 'utf8');
+    const current = readGenerated(file);
     if (current === content) return false;
-    if (!current.startsWith(header + '\n'))
+    if (!isGenerated(current))
       throw new Error(`Refusing to overwrite a handwritten file at ${file}`);
   }
   if (check) throw new Error(`${file} is out of date. Run gt blood`);
@@ -87,10 +96,7 @@ export async function compileBlood(
     if (packs) {
       // Preflight the module before writing any resources. Each generated module
       // explicitly verifies its expected resources before using them.
-      if (
-        fs.existsSync(file) &&
-        !fs.readFileSync(file, 'utf8').startsWith(header + '\n')
-      )
+      if (fs.existsSync(file) && !isGenerated(readGenerated(file)))
         throw new Error(`Refusing to overwrite a handwritten file at ${file}`);
       packs.builder.write(check);
     }

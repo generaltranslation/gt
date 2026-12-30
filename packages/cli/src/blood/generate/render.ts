@@ -266,7 +266,9 @@ export function renderBody(
           const adjusted = !plural
             ? count
             : offset
-              ? `(${value} - ${numeric(offset)})`
+              ? fractional
+                ? `(${value} - ${numeric(offset)})`
+                : `${value}.saturating_sub(${numeric(offset)})`
               : value;
           const entries = Object.entries(style);
           const exact = entries.filter(

@@ -46,7 +46,8 @@ async function* sources(files: string[]) {
 
 async function scan(
   patterns: string[] | undefined,
-  includeSourceCode: boolean
+  includeSourceCode: boolean,
+  validate: boolean
 ) {
   const messages: BloodMessage[] = [];
   const errors: string[] = [];
@@ -59,7 +60,7 @@ async function scan(
     .sort();
 
   for await (const { filename, code } of sources(files)) {
-    const file = path.relative(cwd, filename);
+    const file = path.relative(cwd, filename).split(path.sep).join('/');
     if (!code.includes('Messages') && !/\bt\b/.test(code)) continue;
     const lines = includeSourceCode ? code.split('\n') : undefined;
     let line = 1;
@@ -92,6 +93,7 @@ async function scan(
             ],
           };
         }
+        const siteHashes = new Set<string>();
         for (const { source, tag } of variants) {
           let tree;
           try {
@@ -114,13 +116,16 @@ async function scan(
           const update: Updates[number] = {
             dataFormat: 'MESSAGE_TREE',
             source: tree,
-            metadata: { ...metadata },
+            metadata: structuredClone(metadata),
           };
           // Only fields can carry context or limits that change a text's hash.
           const cached = name ? undefined : inlineHashes.get(source);
           const hash = cached ?? hashUpdate(update);
           if (!name && !cached) inlineHashes.set(source, hash);
           update.metadata.hash = hash;
+          // Combinations of one derived message can spell the same text.
+          if (siteHashes.has(hash)) delete update.metadata.sourceCode;
+          siteHashes.add(hash);
           if (metadata.id) {
             const previous = ids.get(metadata.id);
             if (previous && previous !== hash)
@@ -160,6 +165,20 @@ async function scan(
             }
             for (const key of functions) names.set(key, message);
           }
+          try {
+            if (validate) validateSource(message);
+          } catch (error) {
+            errors.push(
+              bloodError(
+                file,
+                code,
+                start,
+                `Cannot compile Blood message ${JSON.stringify(name ?? source)}`,
+                error instanceof Error ? error.message : String(error)
+              ).message
+            );
+            continue;
+          }
           messages.push(message);
         }
       }
@@ -178,7 +197,7 @@ export class BloodSourceError extends Error {}
 export async function readBloodMessages(
   patterns?: string[]
 ): Promise<BloodMessage[]> {
-  const { messages, errors } = await scan(patterns, false);
+  const { messages, errors } = await scan(patterns, false, false);
   if (errors.length) throw new BloodSourceError(errors.join('\n'));
   return messages;
 }
@@ -188,18 +207,24 @@ export async function createBloodInlineUpdates(
   includeSourceCode: boolean,
   preserveOccurrences: boolean
 ) {
-  const { messages, errors } = await scan(patterns, includeSourceCode);
-  const updates: Updates = [];
-  for (const message of messages) {
-    try {
-      validateSource(message);
-      updates.push(message.update);
-    } catch (error) {
-      errors.push(
-        `${message.file}:${message.line} (${message.name ?? message.source}) ${formatDiagnosticErrorDetails(error) ?? String(error)}`
-      );
-    }
+  const { messages, errors } = await scan(patterns, includeSourceCode, true);
+  const updates = messages.map(({ update }) => update);
+  if (!preserveOccurrences) {
+    resolveReviewPolicies(updates);
+    dedupeUpdates(updates);
   }
-  if (!preserveOccurrences) dedupeUpdates(updates);
   return { updates, errors, warnings: [] };
+}
+
+// Only requires_review: true changes a hash, so an opt-out can share one with
+// a use that inherits the project default. The default wins for both.
+function resolveReviewPolicies(updates: Updates) {
+  const inherited = new Set(
+    updates
+      .filter(({ metadata }) => metadata.requiresReview === undefined)
+      .map(({ metadata }) => metadata.hash)
+  );
+  for (const { metadata } of updates) {
+    if (inherited.has(metadata.hash)) delete metadata.requiresReview;
+  }
 }
