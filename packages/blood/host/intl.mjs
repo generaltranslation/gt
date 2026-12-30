@@ -34,8 +34,11 @@ const CURRENCIES = `
 `;
 
 function localeCurrency(locale) {
-  const { region, baseName } = new Intl.Locale(locale);
-  const extension = locale.slice(baseName.length).toLowerCase();
+  const tag = new Intl.Locale(locale);
+  const { region } = tag;
+  // Only the Unicode extension sets a currency or region. Skip private use.
+  const extension =
+    /-u(-.*?)(?=-[a-z\d]-|$)/.exec(`${tag}`.split('-x-')[0])?.[1] ?? '';
   const chosen = /-cu-([a-z]{3})(?=-|$)/.exec(extension)?.[1];
   if (chosen) return chosen;
   const place =
@@ -87,6 +90,11 @@ export function createGTImports({ formatIcu, memory }) {
 
   function skeleton(kind, value, style, locale, timeZone) {
     if (/[{}'<]/.test(style)) throw new RangeError('Invalid skeleton');
+    // Intl takes a compound unit whole. Older ICU versions need it in two parts.
+    style = style.replace(
+      /measure-unit\/[a-z]+-(\S+) per-measure-unit\/[a-z]+-(\S+)/,
+      'unit/$1-per-$2'
+    );
     return formatIcu(
       `{v, ${kind}, ${style}}`,
       locale,

@@ -100,7 +100,42 @@ function skeleton(tree: MessageTree, formats: MessageFormats): string {
   if (start < 0 || Object.keys(converted.formats).length) {
     throw new Error(`Unsupported formatting in ${converted.icu}`);
   }
-  return converted.icu.slice(start, -1);
+  return portable(converted.icu.slice(start, -1));
+}
+
+const UNITS = {
+  angle: 'degree',
+  area: 'acre hectare',
+  concentr: 'percent',
+  digital:
+    'bit byte gigabit gigabyte kilobit kilobyte megabit megabyte petabyte terabit terabyte',
+  duration:
+    'day hour microsecond millisecond minute month nanosecond second week year',
+  length:
+    'centimeter foot inch kilometer meter mile mile-scandinavian millimeter yard',
+  mass: 'gram kilogram ounce pound stone',
+  temperature: 'celsius fahrenheit',
+  volume: 'fluid-ounce gallon liter milliliter',
+};
+const TYPED_UNITS = new Map(
+  Object.entries(UNITS).flatMap(([type, units]) =>
+    units.split(' ').map((unit) => [unit, `${type}-${unit}`] as const)
+  )
+);
+
+// Windows 10 and Android 10 and 11 ship an ICU that predates `unit/`, `%x100`
+// and `integer-width/*`. Newer versions still read these older spellings.
+function portable(skeleton: string) {
+  return skeleton
+    .replace('%x100', 'percent scale/100')
+    .replace('integer-width/*', 'integer-width/+')
+    .replace(/(?<=::| )unit\/(\S+)/, (token, unit: string) => {
+      const [value, per] = unit
+        .split('-per-')
+        .map((part) => TYPED_UNITS.get(part));
+      if (!value || (unit.includes('-per-') && !per)) return token;
+      return `measure-unit/${value}${per ? ` per-measure-unit/${per}` : ''}`;
+    });
 }
 
 // Emit one Blood literal for a simple interpolation. Only the source's own

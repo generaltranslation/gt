@@ -92,4 +92,4 @@ const { instance } = await WebAssembly.instantiateStreaming(
 );
 ```
 
-Always pass a currency code to [`gt.number`](/docs/blood/reference/functions/formatting#icu). `Intl` can't choose a locale's default currency, so the SDK shows the plain number without one.
+If you omit the currency code in [`gt.number`](/docs/blood/reference/functions/formatting#icu), `intl.mjs` uses the currency of the locale's region. A locale without a region, such as `en`, shows the plain number. Always pass a code when the amount is in a fixed currency, because the lookup changes only the symbol, not the amount.

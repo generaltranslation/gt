@@ -108,13 +108,15 @@ describe('Blood catalogs', () => {
   it('uses GT number defaults and requires a currency code', async () => {
     const build = await field('{n, number, integer} {m, number, ::unit/meter}');
     expect(build()).toContain('::precision-integer rounding-mode-half-up');
-    expect(build()).toContain('::unit/meter .### rounding-mode-half-up');
+    expect(build()).toContain(
+      '::measure-unit/length-meter .### rounding-mode-half-up'
+    );
     const missing = await field('{n, number, currency}');
     expect(() => missing()).toThrow('::currency/USD');
   });
   it.each([
     ['group-off', '.### rounding-mode-half-up group-off'],
-    ['integer-width/*000', '.### rounding-mode-half-up integer-width/*000'],
+    ['integer-width/*000', '.### rounding-mode-half-up integer-width/+000'],
     ['scientific', 'scientific .### rounding-mode-half-up'],
     ['group-off .00000', '.00000 rounding-mode-half-up group-off'],
     ['@@@', '@@@ rounding-mode-half-up'],
@@ -122,7 +124,11 @@ describe('Blood catalogs', () => {
     ['currency/USD', 'currency/USD rounding-mode-half-up'],
     [
       '%x100 group-off',
-      '%x100 precision-integer rounding-mode-half-up group-off',
+      'percent scale/100 precision-integer rounding-mode-half-up group-off',
+    ],
+    [
+      'unit/kilometer-per-hour',
+      'measure-unit/length-kilometer per-measure-unit/duration-hour .### rounding-mode-half-up',
     ],
   ])('preserves GT precision for ::%s', async (input, expected) => {
     const build = await field(`{n, number, ::${input}}`);
